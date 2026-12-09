@@ -233,7 +233,7 @@ TEST_CASE("restored refuses what is no stored world, and says why") {
     check_refused("", "the line 'evo-world' is missing");
     check_refused(changed(text, "evo-world 2", "evo-snapshot 3"),
                   "expected 'evo-world' and found 'evo-snapshot'");
-    check_refused(changed(text, "evo-world 2", "evo-world 1"), "this program reads versions 2 to 6");
+    check_refused(changed(text, "evo-world 2", "evo-world 1"), "this program reads versions 2 to 7");
     check_refused(changed(text, "senses 32 ", "senses 31 "), "its brains have another layout");
     check_refused(changed(text, "habitat meadow", "habitat desert"), "unknown habitat 'desert'");
     check_refused(changed(text, "\nticks ", "\ntocks "), "expected 'ticks' and found 'tocks'");

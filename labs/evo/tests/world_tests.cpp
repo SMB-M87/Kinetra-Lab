@@ -106,6 +106,13 @@ TEST_CASE("a seeded meadow is the recorded one on every platform") {
     run(patched, 900);
     CHECK(patched.creatures().size() == 120);
     CHECK(fingerprint(patched) == 2355608470710012125u);
+    // Of bodies with a heading, drag and a turn rate (#652).
+    evo::WorldSettings bodies;
+    bodies.movement = evo::Movement::body;
+    evo::World bodied(bodies, 42, founders);
+    run(bodied, 900);
+    CHECK(bodied.creatures().size() == 57);
+    CHECK(fingerprint(bodied) == 3139534831686092507u);
 }
 
 TEST_CASE("creatures stay between the walls and out of the rocks") {

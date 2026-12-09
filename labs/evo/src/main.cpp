@@ -42,7 +42,8 @@ constexpr const char *usage =
     "[--hunters demo|dotio|i4sim|random [--hunter-count N]] [--duel CODE CODE] [--imitation] [--experience] "
     "[--habitat "
     "meadow|maze|rift|open] [--tools] [--patches] [--no-bodies] [--body-drift X] [--temperament-drift X] "
-    "[--evolve-mutation] [--brain-kind reflex|mind [--reward X]] [--settle [--crafts N] "
+    "[--evolve-mutation] [--brain-kind reflex|mind [--reward X]] [--movement glide|body] [--settle [--crafts "
+    "N] "
     "[--diligence X] "
     "[--drift X]] "
     "[--handicap "
@@ -56,11 +57,13 @@ constexpr const char *usage =
     "       kinetra_evo --hold-school FILE [--habitat meadow|maze|rift|open] [--seed N] [--classes N] "
     "[--seconds N] [--exam-seconds N] [--school demo|dotio|i4sim|all | --unschooled]\n"
     "       kinetra_evo --stored-schools\n"
-    "       kinetra_evo --speed-table [--seed N] [--seconds N] [--brain-kind reflex|mind [--reward X]]\n"
+    "       kinetra_evo --speed-table [--seed N] [--seconds N] [--brain-kind reflex|mind [--reward X]] "
+    "[--movement glide|body]\n"
     "       kinetra_evo --load-world FILE | --open-world [--seconds N [--report N] [--save-world FILE] "
     "[--observe DIR] | "
     "--frames N | --record FILE.gif] [--imitation] [--experience] [--no-bodies] [--body-drift X] "
-    "[--temperament-drift X] [--evolve-mutation] [--brain-kind reflex|mind] [--reward X]\n"
+    "[--temperament-drift X] [--evolve-mutation] [--brain-kind reflex|mind] [--reward X] "
+    "[--movement glide|body]\n"
     "       kinetra_evo --open-world --seconds N --save-world FILE --admit-graduates\n"
     "       and with --seconds N: [--save-world FILE]";
 
@@ -587,11 +590,12 @@ constexpr std::uint64_t default_speed_seconds = 20;
 /// ticks per second of wall time on this thread over `seconds` simulated seconds. The
 /// creatures column is the mean of the living over the timed ticks, as the world fed them.
 void print_speed_table(std::uint32_t seed, std::uint64_t seconds, evo::BrainKind brain_kind,
-                       float reward_rate) {
+                       float reward_rate, evo::Movement movement) {
     const auto founders = evo::graduate_founders(evo::stored_schools());
     evo::WorldSettings meadow, open;
     meadow.brain_kind = open.brain_kind = brain_kind;
     meadow.reward_rate = open.reward_rate = reward_rate;
+    meadow.movement = open.movement = movement;
     open.habitat = evo::Habitat::open;
     open.settling = true;
     const std::array<std::pair<std::string_view, evo::WorldSettings>, 2> worlds{
@@ -599,7 +603,8 @@ void print_speed_table(std::uint32_t seed, std::uint64_t seconds, evo::BrainKind
     std::cout << "Speed of a tick against the population, seed " << seed << ", " << seconds
               << " simulated seconds per row on one thread"
               << (brain_kind == evo::BrainKind::mind ? ", minds" : "")
-              << (reward_rate > 0 ? ", reward " + std::to_string(reward_rate) : "") << '\n';
+              << (reward_rate > 0 ? ", reward " + std::to_string(reward_rate) : "")
+              << (movement == evo::Movement::body ? ", bodies" : "") << '\n';
     constexpr std::array<std::string_view, 6> headings{"world",   "asked",   "creatures",
                                                        "ticks/s", "ms/tick", "x real time"};
     const auto cell = [](const auto &value) { std::cout << std::setw(12) << value; };
@@ -747,6 +752,7 @@ int main(int argc, char **argv) {
         std::optional<float> diligence, drift, body_drift, temperament_drift, reward;
         std::optional<evo::Handicap> handicap;
         std::optional<evo::BrainKind> brain_kind;
+        std::optional<evo::Movement> movement;
         std::optional<std::array<std::string, 2>> duel;
         std::optional<std::vector<std::string>> tournament;
         std::optional<Schools> schools;
@@ -861,6 +867,10 @@ int main(int argc, char **argv) {
                 brain_kind = evo::brain_kind_named(argv[++i]);
                 if (!brain_kind)
                     throw std::invalid_argument("Invalid brain kind: pass reflex or mind");
+            } else if (option == "--movement" && i + 1 < argc) {
+                movement = evo::movement_named(argv[++i]);
+                if (!movement)
+                    throw std::invalid_argument("Invalid movement: pass glide or body");
             } else if (option == "--handicap" && i + 1 < argc)
                 handicap = handicap_of(argv[++i]);
             else
@@ -873,17 +883,18 @@ int main(int argc, char **argv) {
             return 0;
         }
         if (speed_table) {
-            // The table takes a seed, a length and the kind of brain it times; every other
-            // option would change what it times.
-            const int given =
-                2 + (seed_given ? 2 : 0) + (seconds ? 2 : 0) + (brain_kind ? 2 : 0) + (reward ? 2 : 0);
+            // The table takes a seed, a length, the kind of brain and the movement it times;
+            // every other option would change what it times.
+            const int given = 2 + (seed_given ? 2 : 0) + (seconds ? 2 : 0) + (brain_kind ? 2 : 0) +
+                              (reward ? 2 : 0) + (movement ? 2 : 0);
             if (argc != given)
                 throw std::invalid_argument(
-                    "--speed-table takes only --seed, --seconds, --brain-kind and --reward");
+                    "--speed-table takes only --seed, --seconds, --brain-kind, --reward and --movement");
             if (reward.value_or(0.f) > 0 && brain_kind != evo::BrainKind::mind)
                 throw std::invalid_argument("--reward needs --brain-kind mind");
             print_speed_table(seed, seconds.value_or(default_speed_seconds),
-                              brain_kind.value_or(evo::BrainKind::reflex), reward.value_or(0.f));
+                              brain_kind.value_or(evo::BrainKind::reflex), reward.value_or(0.f),
+                              movement.value_or(evo::Movement::glide));
             return 0;
         }
         if (tools && habitat != evo::Habitat::rift)
@@ -898,7 +909,7 @@ int main(int argc, char **argv) {
             if (keep_world || from_world || open_world || graduates || duel || load || schools || hunters ||
                 hunter_count || frames || record || report || speed || brain || keep || keep_every || code ||
                 handicap || settle || no_bodies || body_drift || temperament_drift || evolve_mutation ||
-                observe || brain_kind || reward)
+                observe || brain_kind || reward || movement)
                 throw std::invalid_argument("--tournament only takes --seconds, --seed, --habitat, "
                                             "--imitation, --experience, --tools and --patches");
             if (!seconds)
@@ -915,7 +926,8 @@ int main(int argc, char **argv) {
             if (keep_world || from_world || open_world || graduates || duel || load || hunters ||
                 hunter_count || frames || record || report || speed || brain || keep || keep_every || code ||
                 handicap || settle || tools || patches || imitation || experience || no_bodies ||
-                body_drift || temperament_drift || evolve_mutation || observe || brain_kind || reward)
+                body_drift || temperament_drift || evolve_mutation || observe || brain_kind || reward ||
+                movement)
                 throw std::invalid_argument(
                     "--hold-school only takes --habitat, --seed, --classes, --seconds, "
                     "--exam-seconds and --school or --unschooled");
@@ -951,7 +963,7 @@ int main(int argc, char **argv) {
                                         "--save, --save-every, --save-world, --observe, --code, --frames, "
                                         "--record, --speed, --brain, --imitation, --experience, "
                                         "--no-bodies, --body-drift, --temperament-drift, "
-                                        "--evolve-mutation, --brain-kind and --reward");
+                                        "--evolve-mutation, --brain-kind, --reward and --movement");
         if (!record && (speed || brain))
             throw std::invalid_argument("--speed and --brain are for --record FILE.gif");
         if (record && (frames || report))
@@ -997,6 +1009,8 @@ int main(int argc, char **argv) {
                 rules.brain_kind = *brain_kind;
             if (reward)
                 rules.reward_rate = *reward;
+            if (movement)
+                rules.movement = *movement;
         };
         // The labs' schools teach pupils of the world's kind: minds learn attention there (#651).
         const auto live_kind = brain_kind.value_or(evo::BrainKind::reflex);
@@ -1013,11 +1027,17 @@ int main(int argc, char **argv) {
                 std::istringstream file{std::string(evo::stored_open_world_text())};
                 stored = restored_world(file, lives_on);
             }
+            // A world of bodies goes on as bodies: as glides it would drop every turn.
+            if (movement == evo::Movement::glide && stored->settings().movement == evo::Movement::body)
+                throw std::invalid_argument("This world is of bodies, which --movement glide would drop: "
+                                            "leave --movement out, or pass --movement body");
             std::cout << "Loaded the " << evo::habitat_name(stored->settings().habitat)
                       << (stored->settings().habitat == evo::Habitat::open ? " world" : "") << " of seed "
                       << stored->seed() << " at tick " << stored->ticks() << " with "
                       << stored->creatures().size() << " creatures from "
                       << (from_world ? *from_world : "this release") << '\n';
+            if (stored->settings().movement == evo::Movement::body)
+                std::cout << "Movement: bodies\n";
         } else {
             start = duel   ? read_duel(*duel)
                     : load ? loaded(*load)
@@ -1047,6 +1067,8 @@ int main(int argc, char **argv) {
                 std::cout << "Brains: minds\n";
             if (start.settings.reward_rate > 0)
                 std::cout << "Reward: rate " << start.settings.reward_rate << '\n';
+            if (start.settings.movement == evo::Movement::body)
+                std::cout << "Movement: bodies\n";
             start.settings.tools = tools;
             start.settings.settling = settle;
             start.settings.crafts = crafts.value_or(start.settings.crafts);

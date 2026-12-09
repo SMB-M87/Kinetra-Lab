@@ -27,8 +27,11 @@ constexpr std::string_view magic = "evo-world", kind = "world";
 /// mind and only the units in a mind's state; it reads with every attention gene zero. A mind
 /// that reward has touched (#651 step 3) appends its critic, traces, reward and surprise to its
 /// state; one that it has not is written as before, and a shorter state reads with them zero.
+/// Version 7 is a world of bodies (Movement::body, #652): as 6, with each creature's angular
+/// velocity after its facing. A world that glides is written as before; a world read from an
+/// earlier version moves as its rules say, its angular velocities zero.
 constexpr int original_version = 2, hand_fire_version = 3, hand_food_version = 4, genes_version = 5,
-              mind_version = 6;
+              mind_version = 6, body_version = 7;
 /// More of anything than a world holds; a file that claims more is refused before memory is.
 constexpr std::uint64_t most_items = 1'000'000;
 constexpr std::uint64_t most32 = 0xffffffffu, most64 = ~std::uint64_t{0};
@@ -177,6 +180,8 @@ void put_brain(Row &row, const Brain &brain) {
 struct Held {
     BrainKind kind{BrainKind::reflex};
     std::size_t genes{gene_count};
+    /// Whether each creature holds an angular velocity (version 7).
+    bool bodies{};
 };
 
 /// `genes` as a brain of `held`'s kind, its missing genes zero.
@@ -299,11 +304,12 @@ Founder founder_of(std::istream &in, bool with_genes, const Held &held) {
     return founder;
 }
 
-void put(std::ostream &out, const Creature &creature, bool with_genes) {
+void put(std::ostream &out, const Creature &creature, bool with_genes, bool bodies) {
     // The listener's last caller is inspection state. It is filled again at the next decision.
-    const auto &[position, velocity, facing, felt, action, energy, age, brain, learned, mind, seen, exploring,
-                 at_rift_gate, crafting, carried, cart, body, temperament, mutation, know_how, id, parent,
-                 generation, tribe, role, handicap, eaten, children, heard_from] = creature;
+    const auto &[position, velocity, facing, angular_velocity, felt, action, energy, age, brain, learned,
+                 mind, seen, exploring, at_rift_gate, crafting, carried, cart, body, temperament, mutation,
+                 know_how, id, parent, generation, tribe, role, handicap, eaten, children, heard_from] =
+        creature;
     const auto &[materials, destination, memory, ready_at] = crafting;
     Row row(out, "c");
     row.whole(id).whole(parent).whole(generation).whole(tribe).whole(static_cast<unsigned>(role));
@@ -311,7 +317,10 @@ void put(std::ostream &out, const Creature &creature, bool with_genes) {
     for (const auto pieces : carried)
         row.whole(pieces);
     row.whole(cart).whole(exploring).whole(at_rift_gate);
-    row.point(position).point(velocity).point(facing).real(energy).real(age);
+    row.point(position).point(velocity).point(facing);
+    if (bodies)
+        row.real(angular_velocity);
+    row.real(energy).real(age);
     row.real(temperament.diligence);
     if (with_genes)
         put_genes(row, body, temperament, mutation);
@@ -349,6 +358,12 @@ Creature creature_of(std::istream &in, bool with_genes, const Held &held) {
     creature.position = line.point();
     creature.velocity = line.point();
     creature.facing = line.point();
+    // A world never writes a facing of zero (a founder faces inward or along x, a child away
+    // from its parent, and a turn keeps it one); a body could not turn it.
+    if (creature.facing == kinetra::Vec2{})
+        line.refuse("is a facing of zero");
+    if (held.bodies)
+        creature.angular_velocity = line.real();
     creature.energy = line.real();
     creature.age = line.real();
     creature.temperament.diligence = line.real();
@@ -489,16 +504,18 @@ void World::store(std::ostream &out) const {
         return holder.body == Body{} && usual(holder.temperament) && usual(holder.mutation);
     };
     const bool minds = settings_.brain_kind == BrainKind::mind;
-    const bool with_genes = minds || !std::ranges::all_of(founders_, plain) ||
+    const bool bodies = settings_.movement == Movement::body;
+    const bool with_genes = minds || bodies || !std::ranges::all_of(founders_, plain) ||
                             !std::ranges::all_of(creatures_, plain) ||
                             genome_ != std::mt19937(seed_ + genome_stream);
     Row(out, magic)
-        .whole(minds             ? mind_version
+        .whole(bodies            ? body_version
+               : minds           ? mind_version
                : with_genes      ? genes_version
                : with_hand_food  ? hand_food_version
                : with_hand_fires ? hand_fire_version
                                  : original_version);
-    if (minds)
+    if (minds || bodies)
         Row(out, "brain")
             .word(brain_kind_name(settings_.brain_kind))
             .whole(senses::count)
@@ -550,7 +567,7 @@ void World::store(std::ostream &out) const {
         put(out, founder, with_genes);
     Row(out, "creatures").whole(creatures_.size());
     for (const auto &creature : creatures_)
-        put(out, creature, with_genes);
+        put(out, creature, with_genes, bodies);
     Row(out, "food").whole(food_.size());
     for (std::size_t piece = 0; piece < food_.size(); ++piece) {
         Row row(out, "p");
@@ -594,11 +611,12 @@ void World::store(std::ostream &out) const {
 
 World World::restored(std::istream &in, const WorldSettings &rules) {
     const auto version = Line(in, magic).whole();
-    if (version < original_version || version > mind_version)
+    if (version < original_version || version > body_version)
         record::refuse(kind, "this program reads versions " + std::to_string(original_version) + " to " +
-                                 std::to_string(mind_version));
+                                 std::to_string(body_version));
     const bool with_genes = version >= genes_version;
     Held held;
+    held.bodies = version >= body_version;
     {
         Line layout(in, version >= mind_version ? "brain" : "senses");
         if (version >= mind_version) {
@@ -736,6 +754,10 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
         }
     }
     settings.brain_kind = held.kind == BrainKind::mind ? BrainKind::mind : settings.brain_kind;
+    // A world of bodies goes on as bodies, whatever the rules say (the program refuses an
+    // explicit `--movement glide` for it).
+    if (held.bodies)
+        settings.movement = Movement::body;
 
     World world(settings, Restored{});
     // A world stored before bodies had genes never drew from their stream.
