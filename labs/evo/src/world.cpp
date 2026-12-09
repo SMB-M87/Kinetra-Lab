@@ -10,6 +10,7 @@
 #include <functional>
 #include <limits>
 #include <stdexcept>
+#include <tuple>
 
 namespace evo {
 namespace {
@@ -51,6 +52,11 @@ constexpr float maze_patch_width_share = .15f, maze_patch_height_share = .325f;
 /// 350 times, and hearing gained no more there.
 constexpr int regime_patches = 3;
 constexpr float regime_smell_ranges = 1, regime_hearing_radii = 80;
+
+/// Passes of World::part() a tick takes at most. Each takes 60 % of a pair's depth, as
+/// Kinetra's contacts do: a hundred creatures pressed toward one point overlapped by up to
+/// 0.37 of a body's width after one pass, and by 0.058 after four.
+constexpr int part_passes = 4;
 
 /// The bounds of a point, as the indices of places hold it.
 kinetra::Aabb point_bounds(kinetra::Vec2 point) {
@@ -653,11 +659,77 @@ kinetra::Vec2 World::clear_maze_step(kinetra::Vec2 position, kinetra::Vec2 step)
 }
 
 void World::move(Creature &creature) {
-    const float dt = settings_.tick_seconds, radius = settings_.creature_radius;
+    const float dt = settings_.tick_seconds;
     const auto push = to_world({creature.action.forward, creature.action.left}, creature.facing);
     creature.velocity =
         kinetra::limited(creature.velocity + push * (settings_.max_acceleration * dt), settings_.max_speed);
-    const auto step = creature.velocity * dt;
+    travel(creature, creature.velocity * dt);
+}
+
+void World::part() {
+    const float radius = settings_.creature_radius, touch = 2 * radius;
+    std::vector<kinetra::Aabb> bounds;
+    bounds.reserve(creatures_.size());
+    for (const auto &creature : creatures_)
+        bounds.push_back(point_bounds(creature.position));
+    parted_.rebuild(bounds);
+    // A creature stands at most `pushed` from where the grid holds it, so a pair that
+    // touches now stood within `touch` and twice that apart there.
+    float pushed = 0;
+    const kinetra::ContactSettings contacts;
+    const auto body_of = [&](const Creature &creature) {
+        kinetra::Body body;
+        body.motion = kinetra::Motion::controlled;
+        body.position = creature.position;
+        body.velocity = creature.velocity;
+        body.radius = radius;
+        body.restitution = body.friction = 0;
+        return body;
+    };
+    // The first pass takes every pair once, the lower index first, in index order, each as
+    // it stands after the pushes before it. A later pass takes only the pairs with a creature
+    // that touched another in the pass before: only those can have been pushed into another.
+    std::vector<bool> active(creatures_.size()), touched(creatures_.size());
+    for (std::size_t index = 0; index < creatures_.size(); ++index)
+        active[index] = !caught_[index];
+    for (int pass = 0; pass < part_passes; ++pass) {
+        bool pressed = false;
+        touched.assign(touched.size(), false);
+        for (std::size_t first = 0; first < creatures_.size(); ++first) {
+            if (!active[first])
+                continue;
+            each_near(
+                &parted_, found_at_tick_, creatures_.size(), creatures_[first].position, touch + 2 * pushed,
+                [&](std::size_t second) {
+                    // A pair of two active creatures is taken from the lower of them.
+                    if (second == first || caught_[second] || (active[second] && second < first))
+                        return;
+                    auto &one = creatures_[first], &other = creatures_[second];
+                    // Most pairs found are apart; collide() decides the rest.
+                    if (kinetra::distance(one.position, other.position) > touch * 1.001f)
+                        return;
+                    auto a = body_of(one), b = body_of(other);
+                    const auto contact = kinetra::collide(a, b, contacts);
+                    if (!contact)
+                        return;
+                    kinetra::resolve_contact(a, b, *contact, contacts);
+                    pressed = pressed || contact->penetration > contacts.penetration_slop;
+                    touched[first] = touched[second] = true;
+                    for (auto [creature, body, index] : {std::tuple{&one, &a, first}, {&other, &b, second}}) {
+                        creature->velocity = body->velocity;
+                        travel(*creature, body->position - creature->position);
+                        pushed = std::max(pushed, kinetra::distance(creature->position, bounds[index].min));
+                    }
+                });
+        }
+        if (!pressed)
+            return;
+        std::swap(active, touched);
+    }
+}
+
+void World::travel(Creature &creature, kinetra::Vec2 step) {
+    const float radius = settings_.creature_radius;
     if (walls_.empty()) {
         creature.position += step;
     } else {
@@ -972,6 +1044,8 @@ void World::tick() {
         creature.energy -= (rest + settings_.speed_cost * share * share + settings_.call_cost * call) * dt;
         creature.age += dt;
     }
+    if (settings_.bodies)
+        part();
     if (rift_gate_ && rift_damage() == rift_hits_to_open)
         open_rift(*rift_gate_);
     breed_and_die();

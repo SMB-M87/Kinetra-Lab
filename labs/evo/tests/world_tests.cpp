@@ -90,13 +90,20 @@ TEST_CASE("a seeded meadow is the recorded one on every platform") {
     const auto founders = wanderers(2);
     evo::World world({}, 42, founders);
     run(world, 900);
-    CHECK(world.creatures().size() == 106);
-    CHECK(fingerprint(world) == 16449226659808426467u);
+    CHECK(world.creatures().size() == 104);
+    CHECK(fingerprint(world) == 15972140507430849483u);
+    // Without bodies, the meadow recorded before creatures had them (#626).
+    evo::WorldSettings ghosts;
+    ghosts.bodies = false;
+    evo::World passing(ghosts, 42, founders);
+    run(passing, 900);
+    CHECK(passing.creatures().size() == 106);
+    CHECK(fingerprint(passing) == 16449226659808426467u);
     // And among patches, which draw their own places and their pieces'.
     evo::World patched(evo::with_patches({}), 42, founders);
     run(patched, 900);
-    CHECK(patched.creatures().size() == 129);
-    CHECK(fingerprint(patched) == 2045233464132327849u);
+    CHECK(patched.creatures().size() == 120);
+    CHECK(fingerprint(patched) == 2355608470710012125u);
 }
 
 TEST_CASE("creatures stay between the walls and out of the rocks") {
@@ -825,8 +832,8 @@ TEST_CASE("imitating a better fed neighbor spreads foraging, and is not inherite
         CHECK(as_expected);
         return world.tally().eaten;
     };
-    // Measured with seeds 1 to 6 on 2026-12-05: 443 to 729 pieces without, 687 to 874 with
-    // rates of 0.01 to 0.3, every seed more with imitation.
+    // Measured with seeds 1 to 6 on 2026-12-09, with bodies: 484 to 631 pieces without, 592
+    // to 874 with rates of 0.01 to 0.3, every seed more with imitation.
     for (std::uint32_t seed = 1; seed <= 3; ++seed) {
         CAPTURE(seed);
         CHECK(eaten(seed, 0.03f) > eaten(seed, 0) * 5 / 4);
@@ -905,4 +912,69 @@ TEST_CASE("the same touches give the same world, and a touched world goes on ano
     run(untouched, 600);
     CHECK(fingerprint(touched) == fingerprint(again));
     CHECK(fingerprint(touched) != fingerprint(untouched));
+}
+
+namespace {
+
+/// The deepest overlap of two living creatures of `world`, in world units; zero for none.
+float deepest_overlap(const evo::World &world) {
+    const float touch = 2 * world.settings().creature_radius;
+    float deepest = 0;
+    const auto &creatures = world.creatures();
+    for (std::size_t first = 0; first < creatures.size(); ++first)
+        for (std::size_t second = first + 1; second < creatures.size(); ++second)
+            deepest = std::max(
+                deepest, touch - kinetra::distance(creatures[first].position, creatures[second].position));
+    return deepest;
+}
+
+/// A meadow where `count` chasers neither breed, die nor pay to live, and food falls on its
+/// middle at every tick, so they all press toward one point.
+evo::World pressed(int count, bool bodies, std::uint32_t seed) {
+    auto settings = bare(count, 0);
+    settings.breed_energy = settings.energy_limit = 1e6f;
+    settings.rest_cost = settings.speed_cost = settings.call_cost = 0;
+    settings.lifespan = 1e6f;
+    settings.hand_pieces = 1;
+    settings.hand_radius = 0.05f;
+    settings.bodies = bodies;
+    const std::vector<evo::Founder> founders{{chaser(), 0}};
+    return evo::World(settings, seed, founders);
+}
+
+} // namespace
+
+TEST_CASE("creatures have bodies: pressed toward one point they keep apart, without bodies they pile up") {
+    // Overlap allowed after a tick's pushes, a tenth of a body's width: a push takes 60 % of a
+    // pair's depth, as Kinetra's contacts do, and a creature in a crowd is pressed from several
+    // sides at once. Measured on 2026-12-09: at most 0.002 for two, 0.058 for a hundred.
+    constexpr float tolerance = 0.1f;
+    for (const int count : {2, 100}) {
+        CAPTURE(count);
+        auto world = pressed(count, true, 3);
+        auto ghosts = pressed(count, false, 3);
+        float deepest = 0;
+        for (int tick = 0; tick < 60 * 20; ++tick) {
+            world.scatter_food({0, 0});
+            ghosts.scatter_food({0, 0});
+            world.tick();
+            ghosts.tick();
+            if (tick > 60)
+                deepest = std::max(deepest, deepest_overlap(world));
+        }
+        CHECK(deepest <= tolerance);
+        // Without bodies they stand on the food, through each other.
+        CHECK(deepest_overlap(ghosts) > 4 * tolerance);
+        if (count == 100) {
+            // A hundred bodies cover a disc of more than five units around the food; without
+            // bodies they stand within about a unit of it.
+            float farthest = 0, farthest_ghost = 0;
+            for (const auto &creature : world.creatures())
+                farthest = std::max(farthest, kinetra::length(creature.position));
+            for (const auto &creature : ghosts.creatures())
+                farthest_ghost = std::max(farthest_ghost, kinetra::length(creature.position));
+            CHECK(farthest > 4);
+            CHECK(farthest_ghost < 1.5f);
+        }
+    }
 }

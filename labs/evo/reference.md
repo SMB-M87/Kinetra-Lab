@@ -87,6 +87,7 @@ cmake --build --preset release --target kinetra_evo
 | `--exam-seconds N` | With `--hold-school`: the length of each of the exam's duels in simulated seconds | 600 |
 | `--graduates` | Found the world from the graduates of the stored schools, a tribe per habitat's school, instead of the labs' pupils. No school is held, and the census counts the living per habitat's school. Not with `--school`, `--unschooled`, `--load` or `--duel` | the labs' pupils |
 | `--stored-schools` | Print the schools of this release, a row per habitat: its graduates and what their exams came to. Takes no other option | off |
+| `--no-bodies` | Creatures pass through each other, as before 2026-12-09: no parting after the moves. Not with `--tournament` or `--hold-school` | off |
 | `--speed-table` | Print the ticks per second of wall time on one thread against the population: the meadow and a settling open world, each grown to 100, 300, 1,000 and 3,000 creatures at the lab's density (`evo::crowd_settings()`) and founded by the graduates of the stored schools. A row runs two simulated seconds, then is timed over `--seconds` (default 20). Takes only `--seed` and `--seconds`; run it in a Release build | off |
 
 ## What the window draws

@@ -234,3 +234,20 @@ How fast a tick runs against the population, measured on 2026-12-09 with `kinetr
 
 From 1,000 to 3,000 creatures a tick now costs 3.4 to 3.7 times as much, where it cost 9 to 14 times as much: it grows with the population, no longer with its square. Below 300 creatures nothing changed, since a meadow of 100 creatures is small enough that every creature is near most others. Ten simulated minutes of the world of the release (107 to 117 creatures) took 2.8 s before and 2.6 s after. The goal of the issue, 50 times real time at 1,000 creatures on one core, is not reached yet: what is left is the lookups themselves, the senses and the brains, in about equal parts.
 
+**With bodies.** Since creatures have bodies ([#626](https://github.com/SMB-M87/Kinetra-Lab/issues/626)), a tick also parts the creatures that overlap. Measured on 2026-12-09 the same way, with bodies:
+
+| World | Creatures | ticks/s | ms/tick | x real time |
+| --- | ---: | ---: | ---: | ---: |
+| meadow | 100 | 21,267 | 0.047 | 355 |
+| meadow | 300 | 4,992 | 0.200 | 83 |
+| meadow | 1,000 | 1,385 | 0.722 | 23.1 |
+| meadow | 3,000 | 373 | 2.680 | 6.2 |
+| open, settling | 100 | 21,286 | 0.047 | 355 |
+| open, settling | 300 | 5,153 | 0.194 | 86 |
+| open, settling | 1,000 | 1,272 | 0.786 | 21.2 |
+| open, settling | 3,000 | 327 | 3.062 | 5.4 |
+
+Parting is about a third of a crowded tick: a crowd stands closer than one that walks through itself, so each creature also senses more neighbors. Ten simulated minutes of the world of the release took 2.9 s, where they took 2.6 s without bodies. `--no-bodies` gives the table before.
+
+Every other measurement on this page was made before creatures had bodies.
+

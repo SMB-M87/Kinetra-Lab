@@ -153,12 +153,15 @@ TEST_CASE("a crowd senses through the index of places what it senses among every
 
 TEST_CASE("crowds keep the fingerprints they had before the index of places") {
     // Recorded with the passes over every creature and piece of food that the index replaced
-    // (#649): looking things up by place changes no result.
+    // (#649): looking things up by place changes no result. Recorded before creatures had
+    // bodies (#626), so without them.
     const auto founders = crowd_founders();
-    evo::World hunted(hunted_crowd(300), 3, founders);
+    auto hunted_settings = hunted_crowd(300), settling_settings = settling_crowd(300);
+    hunted_settings.bodies = settling_settings.bodies = false;
+    evo::World hunted(hunted_settings, 3, founders);
     evo::testing::run(hunted, 1200);
     CHECK(crowd_fingerprint(hunted) == 18306565760926566742u);
-    evo::World settling(settling_crowd(300), 4, founders);
+    evo::World settling(settling_settings, 4, founders);
     evo::testing::run(settling, 1200);
     CHECK(crowd_fingerprint(settling) == 10338975934905811479u);
 }

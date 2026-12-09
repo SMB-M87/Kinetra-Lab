@@ -40,7 +40,8 @@ constexpr const char *usage =
     "Usage: kinetra_evo [--seed N] [--school demo|dotio|i4sim|all | --unschooled | --graduates] "
     "[--hunters demo|dotio|i4sim|random [--hunter-count N]] [--duel CODE CODE] [--imitation] [--experience] "
     "[--habitat "
-    "meadow|maze|rift|open] [--tools] [--patches] [--settle [--crafts N] [--diligence X] [--drift X]] "
+    "meadow|maze|rift|open] [--tools] [--patches] [--no-bodies] [--settle [--crafts N] [--diligence X] "
+    "[--drift X]] "
     "[--handicap "
     "deaf|mute] "
     "[--frames N | --seconds N "
@@ -53,7 +54,7 @@ constexpr const char *usage =
     "       kinetra_evo --stored-schools\n"
     "       kinetra_evo --speed-table [--seed N] [--seconds N]\n"
     "       kinetra_evo --load-world FILE | --open-world [--seconds N [--report N] [--save-world FILE] | "
-    "--frames N | --record FILE.gif] [--imitation] [--experience]\n"
+    "--frames N | --record FILE.gif] [--imitation] [--experience] [--no-bodies]\n"
     "       kinetra_evo --open-world --seconds N --save-world FILE --admit-graduates\n"
     "       and with --seconds N: [--save-world FILE]";
 
@@ -714,7 +715,7 @@ int main(int argc, char **argv) {
         std::optional<std::uint64_t> report;
         int frames = 0;
         bool brain = false, code = false, imitation = false, experience = false, tools = false;
-        bool patches = false, settle = false;
+        bool patches = false, settle = false, no_bodies = false;
         std::optional<int> crafts;
         std::optional<float> diligence, drift;
         std::optional<evo::Handicap> handicap;
@@ -804,6 +805,8 @@ int main(int argc, char **argv) {
                 experience = true;
             else if (option == "--tools")
                 tools = true;
+            else if (option == "--no-bodies")
+                no_bodies = true;
             else if (option == "--patches")
                 patches = true;
             else if (option == "--settle")
@@ -845,7 +848,7 @@ int main(int argc, char **argv) {
         if (tournament) {
             if (keep_world || from_world || open_world || graduates || duel || load || schools || hunters ||
                 hunter_count || frames || record || report || speed || brain || keep || keep_every || code ||
-                handicap || settle)
+                handicap || settle || no_bodies)
                 throw std::invalid_argument("--tournament only takes --seconds, --seed, --habitat, "
                                             "--imitation, --experience, --tools and --patches");
             if (!seconds)
@@ -861,7 +864,7 @@ int main(int argc, char **argv) {
         if (school_file) {
             if (keep_world || from_world || open_world || graduates || duel || load || hunters ||
                 hunter_count || frames || record || report || speed || brain || keep || keep_every || code ||
-                handicap || settle || tools || patches || imitation || experience)
+                handicap || settle || tools || patches || imitation || experience || no_bodies)
                 throw std::invalid_argument(
                     "--hold-school only takes --habitat, --seed, --classes, --seconds, "
                     "--exam-seconds and --school or --unschooled");
@@ -922,6 +925,8 @@ int main(int argc, char **argv) {
                 rules.imitation_rate = imitation_rate;
             if (experience)
                 rules.experience_rate = evo::experience_learning_rate;
+            if (no_bodies)
+                rules.bodies = false;
         };
         // A stored world goes on as it stands; any other run is founded now.
         std::optional<evo::World> stored;
