@@ -79,7 +79,10 @@ struct FlowSettings {
     float field_growth{2};
     /// Grains a second that a working kiln's smoke takes from the soil of each cell in its
     /// reach, lost to the world.
-    int smoke_loss{1};
+    int smoke_loss{2};
+    /// The share of a cell's plants in a working kiln's smoke that dies into its litter each
+    /// second, besides dieback_rate: so the plants thin where the soil runs out.
+    float smoke_dieback{0.03f};
     /// Bare soil erodes: a cell whose plants are below `bare_cover` units loses
     /// `erosion_rate * soil * (1 - plants / bare_cover)` grains a second, rounded up, lost.
     float bare_cover{2}, erosion_rate{0.02f};

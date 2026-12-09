@@ -279,23 +279,25 @@ void draw_trails(Runtime &runtime, const Application &application) {
     }
 }
 
-/// The plant layer of a world of flow, cell by cell within the world's walls, lit by its star.
-void draw_plants(Runtime &runtime, const World &world) {
+/// The plant layer of a world of flow, cell by cell within `area` (the world's walls, or the
+/// open world's view), lit by its star.
+void draw_plants(Runtime &runtime, const World &world, kinetra::Aabb area) {
     const auto *plants = world.plants();
     if (!plants)
         return;
     auto &renderer = runtime.renderer();
-    const auto bounds = world.bounds();
     const float daylight = night_share + (1 - night_share) * plants->star().light;
     const auto capacity = static_cast<float>(plants->capacity());
     const float soil_half = plants->flow().soil_half;
     for (const auto &block : plants->blocks()) {
         const auto &cells = block.plants;
+        if (!cells.bounds().overlaps(area))
+            continue;
         const float half = cells.cell_size() / 2;
         for (std::size_t index = 0; index < cells.size(); ++index) {
             const auto cell = cells.cell(index);
             const auto center = cells.center(cell);
-            if (block.ground.at(cell) == 0 || !bounds.overlaps({center, center}))
+            if (block.ground.at(cell) == 0 || !area.overlaps({center, center}))
                 continue;
             const auto soil = static_cast<float>(block.soil.at(cell));
             const auto tone = mixed(poor_soil, floor_color, soil / (soil + soil_half));
@@ -317,13 +319,14 @@ void draw_meadow(Runtime &runtime, const Application &application) {
             if (tile.shaded)
                 renderer.box(tile.area.center(), tile.area.half_extents(), 0, scaled(floor_color, 1.12f));
         });
+        draw_plants(runtime, world, view);
     } else {
         const float edge = 4 / runtime.camera.pixels_per_unit;
         renderer.box(bounds.center(), bounds.half_extents() + Vec2{edge, edge}, 0, border);
         const float daylight =
             world.plants() ? night_share + (1 - night_share) * world.plants()->star().light : 1.f;
         renderer.box(bounds.center(), bounds.half_extents(), 0, scaled(floor_color, daylight));
-        draw_plants(runtime, world);
+        draw_plants(runtime, world, bounds);
     }
     if (const auto beyond = world.beyond_rift())
         renderer.box(beyond->center(), beyond->half_extents(), 0, rift_floor);

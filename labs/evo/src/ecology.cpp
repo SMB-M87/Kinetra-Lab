@@ -397,7 +397,9 @@ void Plants::update_cell(PlantBlock &block, std::size_t index, const Fits &fits)
     const auto grown = std::clamp(whole(tended * growth(flow_, star_, plants, capacity_, soil)),
                                   std::int64_t{0}, std::max(room, std::int64_t{0}));
     const auto burnt = whole(respiration(flow_, star_, plants));
-    const auto died = whole(dieback(flow_, plants));
+    auto died = whole(dieback(flow_, plants));
+    if ((marks & PlantMark::smoke) != 0)
+        died += whole(static_cast<double>(flow_.smoke_dieback) * static_cast<double>(plants));
     plants += grown - burnt - died;
     litter += died;
     ledger_.light += grown;

@@ -215,7 +215,8 @@ void validate_flow(const WorldSettings &s) {
         f.catch_share <= 1 && rate(f.field_growth) && f.field_growth <= 100 && f.smoke_loss >= 0 &&
         f.smoke_loss <= 1'000'000 && positive(f.bare_cover) && rate(f.erosion_rate) && f.erosion_rate <= 1 &&
         rate(f.weathering) && f.weathering <= 1'000'000 && rate(f.open_fruit_budget) &&
-        f.open_fruit_budget <= 1e6f;
+        f.open_fruit_budget <= 1e6f && rate(f.smoke_dieback) &&
+        f.respiration_rate + f.dieback_rate + f.smoke_dieback < 1;
     if (!fits)
         throw std::invalid_argument("Invalid settings of the flow ecology");
 }

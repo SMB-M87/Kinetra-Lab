@@ -17,6 +17,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <optional>
 #include <random>
 #include <sstream>
 #include <stdexcept>
@@ -611,6 +612,81 @@ TEST_CASE("under flow the plants show as a green layer that the night darkens (#
     CHECK(midnight[1] < 0.5f * noon[1]);
     CHECK(midnight[1] > midnight[0]);
     CHECK(midnight[1] > 0);
+}
+
+TEST_CASE("under flow the open world draws its plants, and a working kiln's smoke pales them (#653)") {
+    kinetra::Runtime runtime("Evo open plants", 1280, 800);
+    runtime.reader().read_back(true);
+    // One grazer that knows the ladder up to smelting, sees every loose piece and never tires
+    // or dies: its camp builds a kiln, which smokes while it has stone and wood.
+    auto settings = evo::testing::bare(1, 0);
+    settings.habitat = evo::Habitat::open;
+    settings.ecology = evo::Ecology::flow;
+    settings.settling = true;
+    settings.rest_cost = settings.speed_cost = 0;
+    settings.lifespan = 1000;
+    settings.sense.radii = 64;
+    settings.material_per_second = 4;
+    settings.fire_wood_seconds = 1e6f;
+    settings.crafts = 5;
+    settings.population_limit = 1;
+    settings.metal_limit = 1000;
+    const auto bit = [](evo::Craft craft) { return static_cast<std::uint8_t>(craft); };
+    const auto know_how = static_cast<std::uint8_t>(bit(evo::Craft::fire) | bit(evo::Craft::building) |
+                                                    bit(evo::Craft::farming) | bit(evo::Craft::wheel) |
+                                                    bit(evo::Craft::smelting));
+    const std::vector<evo::Founder> founders{
+        {evo::testing::chaser(), 0, evo::Role::grazer, evo::Handicap::none, know_how}};
+    evo::World world(settings, 1, founders);
+    for (int tick = 0; tick < 60 * 900 && world.tally().smelted < 3; ++tick)
+        world.tick();
+    REQUIRE(world.tally().smelted >= 3);
+    // Five minutes of smoke, then on to noon, when the layer shows at its brightest.
+    for (int tick = 0; tick < 60 * 300 || world.plants()->star().light < 0.95f; ++tick)
+        world.tick();
+    REQUIRE(world.camps()[0].kiln);
+    const auto center = world.camps()[0].kiln->center;
+    const auto field = world.camps()[0].field;
+    // A cell of ground in the smoke and one beyond it, with nothing lying or walking on them.
+    const auto free = [&](Vec2 at) {
+        return std::ranges::none_of(world.food(),
+                                    [&](Vec2 piece) { return kinetra::distance(piece, at) < 0.6f; }) &&
+               std::ranges::none_of(world.creatures(),
+                                    [&](const evo::Creature &creature) {
+                                        return kinetra::distance(creature.position, at) < 1.5f;
+                                    }) &&
+               (!field || kinetra::distance(field->center, at) > settings.field_radius + 1);
+    };
+    std::optional<Vec2> smoked, clear;
+    for (const auto &block : world.plants()->blocks())
+        for (std::size_t index = 0; index < block.plants.size(); ++index) {
+            const auto cell = block.plants.cell(index);
+            const auto at = block.plants.center(cell);
+            const float away = kinetra::distance(at, center);
+            if (!block.awake || block.ground.at(cell) == 0 || !free(at))
+                continue;
+            if (!smoked && away < settings.smoke_reach - 2)
+                smoked = at;
+            if (!clear && away > settings.smoke_reach + 4 && away < settings.smoke_reach + 8)
+                clear = at;
+        }
+    REQUIRE(smoked);
+    REQUIRE(clear);
+    auto session = evo::create_session(std::move(world));
+    session->application().paused = true;
+    session->application().statistics = false;
+    kinetra::SyntheticInput input;
+    REQUIRE(runtime.poll(false));
+    session->advance(0, input.next_frame(), runtime.camera);
+    runtime.camera.position = center;
+    runtime.camera.pixels_per_unit = 20;
+    session->render(runtime);
+    const auto pale = pixel_at(runtime, *smoked), green = pixel_at(runtime, *clear);
+    // Beyond the smoke, plants: green over red and blue. In it, thinner plants on a poorer
+    // soil: less green and more of the pale soil's red.
+    CHECK(green[1] > green[0] + 10);
+    CHECK(pale[1] + 10 < green[1]);
+    CHECK(pale[0] > green[0] + 5);
 }
 
 TEST_CASE("a camp shows its trodden ground, its hearth and its fire, and the fire's light around it") {

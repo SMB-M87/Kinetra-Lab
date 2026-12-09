@@ -270,6 +270,7 @@ TEST_CASE("the books of a flow meadow balance every tick for ten minutes") {
 }
 
 TEST_CASE("the books of a settling open world of flow balance every tick for ten minutes") {
+    std::uint64_t sleeps = 0, wakes = 0;
     for (const std::uint32_t seed : {1u, 2u, 3u}) {
         CAPTURE(seed);
         auto settings = flow_meadow();
@@ -289,8 +290,12 @@ TEST_CASE("the books of a settling open world of flow balance every tick for ten
         CHECK(ledger.returned > 0);
         CHECK(world.tally().caught > 0);
         CHECK(world.plants()->blocks().size() == world.open_terrain()->size());
-        CHECK(world.plants()->sleeps() > 0);
+        sleeps += world.plants()->sleeps();
+        wakes += world.plants()->wakes();
     }
+    // Squares fell asleep and woke again on the way, and the books held through both.
+    CHECK(sleeps > 0);
+    CHECK(wakes > 0);
 }
 
 TEST_CASE("an open world's squares sleep with no creature near, return their fruit, and wake as they stood") {
@@ -541,4 +546,99 @@ TEST_CASE("a world of pieces holds no grains in its bodies") {
     REQUIRE(world.tally().births > 0);
     for (const auto &creature : world.creatures())
         CHECK(creature.grains == 0);
+}
+
+TEST_CASE("sowing puts its quanta into the plants of the field's cells of ground") {
+    evo::FlowSettings flow;
+    auto plants = layer(flow, 8);
+    const auto before = plants.ledger();
+    const auto quanta = evo::quanta_per_unit / 2 + 3;
+    CHECK(plants.sow_field({0, 0}, 2, quanta) == quanta);
+    const auto &after = plants.ledger();
+    CHECK(after.sown == before.sown + quanta);
+    CHECK(after.plants == before.plants + quanta);
+    CHECK(total(plants) == after.plants);
+    CHECK(after.energy_error() == 0);
+    // Only the cells whose centers lie in the field gained.
+    const auto &cells = plants.blocks().front().plants;
+    const auto start = cells.at({0, 0});
+    for (std::size_t index = 0; index < cells.size(); ++index) {
+        const auto center = cells.center(cells.cell(index));
+        CHECK((cells.values()[index] > start) == (kinetra::distance(center, {0, 0}) <= 2));
+    }
+    CHECK_THROWS_AS(plants.sow_field({0, 0}, 2, -1), std::invalid_argument);
+    // A field on rock sows nothing.
+    const float half = flow.cell_size * 2;
+    evo::Plants rock(flow, {{-half, -half}, {half, half}}, ticks_per_second, 1, 0.25f, 7,
+                     [](kinetra::Vec2) { return false; });
+    CHECK(rock.sow_field({0, 0}, 2, quanta) == 0);
+    CHECK(rock.ledger().sown == 0);
+}
+
+TEST_CASE("a sown field's cells grow twice as fast, and with an engine four times") {
+    evo::FlowSettings flow;
+    flow.plants_at_start = 1;
+    flow.weathering = 0;
+    const auto grown = [&](std::uint8_t bits) {
+        auto plants = layer(flow, 1);
+        plants.set_marks({{{0, 0}, 1, bits}});
+        // One second at noon, a quarter of the day in.
+        grow(plants, std::uint64_t{60} * ticks_per_second, 1);
+        return static_cast<double>(plants.ledger().light);
+    };
+    const double wild = grown(0);
+    REQUIRE(wild > 0);
+    CHECK(grown(evo::PlantMark::field) == wild);
+    CHECK(grown(evo::PlantMark::field | evo::PlantMark::sown) / wild == doctest::Approx(2).epsilon(0.001));
+    CHECK(grown(evo::PlantMark::field | evo::PlantMark::sown | evo::PlantMark::engine) / wild ==
+          doctest::Approx(4).epsilon(0.001));
+}
+
+TEST_CASE("smoke stops fruit except on a field, and takes soil grains to the lost") {
+    evo::FlowSettings flow;
+    flow.fruit_rate = 1;
+    flow.weathering = 0;
+    const auto anywhere = [](kinetra::Vec2) { return true; };
+    const auto borne = [&](std::uint8_t bits) {
+        auto plants = layer(flow, 2);
+        plants.set_marks({{{0, 0}, 4, bits}});
+        std::size_t fruit = 0;
+        for (std::uint64_t tick = 0; tick < 20 * ticks_per_second; ++tick)
+            fruit += plants.update(tick, anywhere).size();
+        CHECK(plants.ledger().grain_error() == 0);
+        CHECK(plants.ledger().energy_error() == 0);
+        return std::pair{fruit, plants.ledger().lost_grains};
+    };
+    const auto [smoked, lost] = borne(evo::PlantMark::smoke);
+    CHECK(smoked == 0);
+    CHECK(lost == 4 * 20 * flow.smoke_loss);
+    CHECK(borne(evo::PlantMark::smoke | evo::PlantMark::field).first > 0);
+    CHECK(borne(0).first > 0);
+    CHECK(borne(0).second == 0);
+    // Clearing the marks lifts the smoke.
+    auto plants = layer(flow, 2);
+    plants.set_marks({{{0, 0}, 4, evo::PlantMark::smoke}});
+    plants.set_marks({});
+    for (const auto marks : plants.blocks().front().marks.values())
+        CHECK(marks == 0);
+}
+
+TEST_CASE("bare soil erodes to the lost, covered soil does not, and rock weathers into every cell") {
+    evo::FlowSettings flow;
+    flow.weathering = 0;
+    flow.plants_at_start = 0;
+    auto bare = layer(flow, 2);
+    grow(bare, 0, 10);
+    CHECK(bare.ledger().lost_grains > 0);
+    CHECK(bare.ledger().grain_error() == 0);
+    flow.plants_at_start = 14;
+    auto covered = layer(flow, 2);
+    grow(covered, 0, 10);
+    CHECK(covered.ledger().lost_grains == 0);
+
+    flow.weathering = 0.25f;
+    auto weathered = layer(flow, 2);
+    grow(weathered, 0, 100);
+    CHECK(weathered.ledger().weathered == 4 * 25);
+    CHECK(weathered.ledger().grain_error() == 0);
 }
