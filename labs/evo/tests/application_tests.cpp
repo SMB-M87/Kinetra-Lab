@@ -4,7 +4,12 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
+#include <iterator>
+#include <map>
+#include <optional>
 #include <random>
 #include <sstream>
 #include <stdexcept>
@@ -130,7 +135,7 @@ TEST_CASE("the camera keeps following a creature until released, and can lock on
     application.advance(0.5, {}, camera);
     REQUIRE(application.selected() != nullptr);
     CHECK(application.selected()->position != start);
-    CHECK(camera.position == application.selected()->position);
+    CHECK(camera.position == application.drawn(*application.selected()).position);
     const auto id = application.selected()->id;
     const auto followed = camera.position;
     application.advance(0.25, {.pan = {1, 0}}, camera);
@@ -140,7 +145,7 @@ TEST_CASE("the camera keeps following a creature until released, and can lock on
     CHECK(application.selected()->id == id);
     application.advance(0, {.toggle_camera_lock = true}, camera);
     CHECK(application.camera_locked());
-    CHECK(camera.position == application.selected()->position);
+    CHECK(camera.position == application.drawn(*application.selected()).position);
 }
 
 TEST_CASE("a lock taken from the overview gives the overview back when it ends") {
@@ -406,4 +411,160 @@ TEST_CASE("a frame remembers where each creature stood when its ticks began, for
     CHECK(application.trail_start(before.front().first) == before.front().second);
     application.restart();
     CHECK_FALSE(application.trail_start(before.front().first));
+}
+
+namespace {
+/// Each living creature's pose in `world`, by id.
+std::map<std::uint32_t, evo::Pose> poses_of(const evo::World &world) {
+    std::map<std::uint32_t, evo::Pose> poses;
+    for (const auto &creature : world.creatures())
+        poses.emplace(creature.id, evo::Pose{creature.position, creature.facing});
+    return poses;
+}
+} // namespace
+
+TEST_CASE("the window draws each creature between its last two ticks, paired by id (#652)") {
+    evo::Application application(1, wanderers());
+    auto camera = window();
+    application.advance(0, {}, camera);
+    // A few ticks a frame, and a fraction of the next left over.
+    application.ups = 4 * evo::Application::real_time_ups;
+    bool born = false, shifted = false;
+    for (int frame = 0; frame < 4000 && !(born && shifted); ++frame) {
+        // A copy of the world runs the same ticks, to know where each creature was a tick before
+        // the last.
+        auto shadow = application.world();
+        const auto start = poses_of(shadow);
+        application.advance(4.3 / 240, {}, camera);
+        const auto ticks = application.ticks_run();
+        REQUIRE(ticks > 0);
+        for (std::uint64_t tick = 1; tick < ticks; ++tick)
+            shadow.tick();
+        const auto before = poses_of(shadow);
+        shadow.tick();
+        REQUIRE(shadow.creatures().size() == application.world().creatures().size());
+        const float share = application.interpolation();
+        REQUIRE(share >= 0);
+        REQUIRE(share < 1);
+        for (const auto &creature : application.world().creatures()) {
+            const auto drawn = application.drawn(creature);
+            CHECK(kinetra::length(drawn.facing) == doctest::Approx(1).epsilon(1e-5));
+            const auto earlier = before.find(creature.id);
+            if (earlier == before.end()) {
+                // Born in the last tick: drawn where it is.
+                CHECK(drawn.position == creature.position);
+                CHECK(drawn.facing == creature.facing);
+                born = true;
+                continue;
+            }
+            // On the segment between its last two ticks, as far along as the clock is.
+            const auto from = earlier->second.position;
+            CHECK(kinetra::distance_to_segment(drawn.position, from, creature.position) <= 1e-4f);
+            CHECK(kinetra::distance(drawn.position, kinetra::lerp(from, creature.position, share)) <= 1e-4f);
+        }
+        // A death before the newest creature moves every later one to a lower index.
+        for (auto id = start.begin(); id != start.end() && std::next(id) != start.end(); ++id)
+            if (std::ranges::none_of(application.world().creatures(),
+                                     [&](const evo::Creature &creature) { return creature.id == id->first; }))
+                shifted = true;
+    }
+    CHECK(born);
+    CHECK(shifted);
+
+    SUBCASE("a frame that runs no tick keeps the earlier poses and moves on along the segment") {
+        application.ups = evo::Application::real_time_ups;
+        application.advance(1.0 / 60, {}, camera);
+        REQUIRE(application.ticks_run() > 0);
+        const auto &creature = application.world().creatures().front();
+        const auto first = application.drawn(creature).position;
+        const float share = application.interpolation();
+        application.advance((1 - share) / 2 / 60, {}, camera);
+        REQUIRE(application.ticks_run() == 0);
+        CHECK(application.interpolation() > share);
+        const auto later = application.drawn(creature).position;
+        // Further toward where the last tick left it, on the same line.
+        CHECK(kinetra::distance(later, creature.position) <= kinetra::distance(first, creature.position));
+        if (kinetra::distance(first, creature.position) > 1e-3f)
+            CHECK(kinetra::distance(later, creature.position) < kinetra::distance(first, creature.position));
+    }
+    SUBCASE("at a share of one, paused, each is drawn exactly where the last tick left it") {
+        application.paused = true;
+        application.advance(1.0 / 60, {}, camera);
+        CHECK(application.interpolation() == 1);
+        for (const auto &creature : application.world().creatures()) {
+            CHECK(application.drawn(creature).position == creature.position);
+            CHECK(application.drawn(creature).facing == creature.facing);
+        }
+        // A resumed run blends from where it stands, not from before the pause.
+        application.request_single_tick();
+        application.advance(0, {}, camera);
+        application.paused = false;
+        application.advance(0, {}, camera);
+        REQUIRE(application.ticks_run() == 0);
+        for (const auto &creature : application.world().creatures())
+            CHECK(application.drawn(creature).position == creature.position);
+    }
+    SUBCASE("a restart forgets the earlier poses") {
+        application.restart();
+        for (const auto &creature : application.world().creatures())
+            CHECK(application.drawn(creature).position == creature.position);
+    }
+}
+
+TEST_CASE("a gait's phase follows the distance a body travelled, by its size (#652)") {
+    const float radius = evo::gait_radius({}, 0.5f);
+    CHECK(radius > 0);
+    CHECK(evo::gait_radius({.size = 2}, 0.5f) == doctest::Approx(2 * radius));
+    // At rest it stands still; at twice the speed it turns twice as far in the same time.
+    CHECK(evo::gait_advance(0.3f, 0, radius) == 0.3f);
+    const float slow = evo::gait_advance(0.3f, 0.01f, radius) - 0.3f,
+                fast = evo::gait_advance(0.3f, 0.02f, radius) - 0.3f;
+    CHECK(slow > 0);
+    CHECK(fast == doctest::Approx(2 * slow));
+    // It stays within a turn.
+    CHECK(std::abs(evo::gait_advance(3, 100, radius)) <= 3.1416f);
+}
+
+TEST_CASE("the window keeps each creature's gait by id while it lives (#652)") {
+    evo::Application application(1, wanderers());
+    auto camera = window();
+    application.advance(0, {}, camera);
+    const auto &world = application.world();
+    for (const auto &creature : world.creatures())
+        CHECK(application.gait_phase(creature.id) == 0.f);
+    application.ups = 4 * evo::Application::real_time_ups;
+    std::optional<std::uint32_t> dead;
+    for (int frame = 0; frame < 4000 && !dead; ++frame) {
+        std::map<std::uint32_t, std::pair<kinetra::Vec2, float>> earlier;
+        for (const auto &creature : world.creatures())
+            earlier.emplace(creature.id, std::pair{application.drawn(creature).position,
+                                                   *application.gait_phase(creature.id)});
+        application.advance(4.3 / 240, {}, camera);
+        for (const auto &creature : world.creatures()) {
+            const auto phase = application.gait_phase(creature.id);
+            REQUIRE(phase);
+            const auto found = earlier.find(creature.id);
+            if (found == earlier.end()) {
+                CHECK(*phase == 0);
+                continue;
+            }
+            const float moved = kinetra::distance(found->second.first, application.drawn(creature).position);
+            const float turned = kinetra::wrapped_angle(*phase - found->second.second);
+            CHECK(turned ==
+                  doctest::Approx(kinetra::wrapped_angle(moved / evo::gait_radius(creature.body, 0.5f)))
+                      .epsilon(1e-3));
+        }
+        for (const auto &[id, place] : earlier)
+            if (std::ranges::none_of(world.creatures(), [&](const evo::Creature &c) { return c.id == id; }))
+                dead = id;
+    }
+    REQUIRE(dead);
+    CHECK_FALSE(application.gait_phase(*dead));
+    // A paused frame moves no one, and no gait.
+    application.paused = true;
+    application.advance(1.0 / 60, {}, camera);
+    const auto &first = world.creatures().front();
+    const auto phase = application.gait_phase(first.id);
+    application.advance(1.0 / 60, {}, camera);
+    CHECK(application.gait_phase(first.id) == phase);
 }

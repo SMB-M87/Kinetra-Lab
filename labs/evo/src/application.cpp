@@ -14,7 +14,17 @@ constexpr float fit_margin = 24, fit_footer = 96;
 constexpr float closest_zoom = 120;
 /// A click selects the nearest creature within this many body radii.
 constexpr float select_radii = 3;
+/// The gait's wheel, in body radii: a stride of 2 pi times this, near four radii.
+constexpr float gait_radii = 0.6f;
 } // namespace
+
+float gait_radius(const Body &body, float creature_radius) {
+    return gait_radii * creature_radius * body.size;
+}
+
+float gait_advance(float phase, float distance, float radius) {
+    return kinetra::wrapped_angle(phase + distance / radius);
+}
 
 kinetra::Aabb camera_view(const kinetra::Camera2D &camera) {
     return {camera.screen_to_world({0, camera.viewport.y}), camera.screen_to_world({camera.viewport.x, 0})};
@@ -117,6 +127,8 @@ void Application::restart() {
     return_to_overview_ = false;
     names_.clear();
     trail_starts_.clear();
+    previous_.clear();
+    gait_.clear();
     fire_lit_by_hand_.reset();
     history_.clear();
     fitted_ = false;
@@ -130,6 +142,54 @@ std::optional<kinetra::Vec2> Application::trail_start(std::uint32_t id) const {
     if (found == trail_starts_.end() || found->first != id)
         return std::nullopt;
     return found->second;
+}
+
+Pose Application::drawn(const Creature &creature) const {
+    const Pose now{creature.position, creature.facing};
+    const float share = interpolation();
+    if (share >= 1)
+        return now;
+    // Creatures are kept oldest first, and a newer one has a higher id.
+    const auto found = std::ranges::lower_bound(previous_, creature.id, {},
+                                                [](const auto &earlier) { return earlier.first; });
+    if (found == previous_.end() || found->first != creature.id)
+        return now;
+    const auto &before = found->second;
+    const auto facing = kinetra::normalized(kinetra::lerp(before.facing, now.facing, share));
+    // A facing that turned half round in one tick blends through zero: it shows the new one.
+    return {kinetra::lerp(before.position, now.position, share),
+            facing == kinetra::Vec2{} ? now.facing : facing};
+}
+
+std::optional<float> Application::gait_phase(std::uint32_t id) const {
+    const auto found = std::ranges::lower_bound(gait_, id, {}, &Stride::id);
+    if (found == gait_.end() || found->id != id)
+        return std::nullopt;
+    return found->phase;
+}
+
+void Application::remember_poses() {
+    previous_.clear();
+    for (const auto &creature : world_.creatures())
+        previous_.emplace_back(creature.id, Pose{creature.position, creature.facing});
+}
+
+void Application::follow_gait() {
+    gait_spare_.clear();
+    auto earlier = gait_.begin();
+    const float radius = settings_.creature_radius;
+    for (const auto &creature : world_.creatures()) {
+        while (earlier != gait_.end() && earlier->id < creature.id)
+            ++earlier;
+        const auto at = drawn(creature).position;
+        float phase = 0;
+        if (earlier != gait_.end() && earlier->id == creature.id)
+            phase = gait_advance(earlier->phase, kinetra::distance(earlier->at, at),
+                                 gait_radius(creature.body, radius));
+        gait_spare_.push_back({creature.id, at, phase});
+    }
+    // The dead are not carried over.
+    gait_.swap(gait_spare_);
 }
 
 void Application::advance(double elapsed, const Commands &commands, kinetra::Camera2D &camera) {
@@ -184,7 +244,12 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         for (const auto &creature : world_.creatures())
             trail_starts_.emplace_back(creature.id, creature.position);
     }
+    // A run that resumes blends from where it stands, not from before the pause.
+    if (run_.resumed())
+        remember_poses();
     for (std::uint64_t tick = 0; tick < ticks; ++tick) {
+        if (tick + 1 == ticks)
+            remember_poses();
         world_.tick();
         if (world_.ticks() >= next_sample_tick_)
             sample();
@@ -200,9 +265,10 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         camera.position = overview_position(camera.pixels_per_unit);
         zoom.observe(camera);
     }
+    follow_gait();
     if (const auto *creature = selected()) {
         if (camera_locked_)
-            camera.position = creature->position;
+            camera.position = drawn(*creature).position;
     } else {
         clear_selection();
     }

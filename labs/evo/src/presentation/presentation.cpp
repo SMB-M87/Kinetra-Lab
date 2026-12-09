@@ -46,6 +46,11 @@ constexpr float hunter_ring = 1.4f, hunter_hollow = 0.85f;
 /// tribe's color. Its pattern is a dark mark in the middle, of this many body radii at a
 /// pattern of 1 and this brightness against its color.
 constexpr float body_fill = 0.8f, mark_radius = 0.5f, mark_brightness = 0.35f;
+/// A round body walks on four legs and a long one swims with two fins, each a circle of this
+/// many body radii in its rim's color at this brightness. Legs stand this far out and swing
+/// this far forward and back by the gait (Application::gait_phase()); a long body's tail swings
+/// sideways this many radii (body_spine()).
+constexpr float limb_radius = 0.24f, limb_shade = 0.55f, leg_reach = 0.4f, tail_swing = 0.6f;
 /// A trail's width in body radii, and its brightness against the tribe's color.
 constexpr float trail_width = 0.5f, trail_brightness = 0.45f;
 
@@ -75,11 +80,11 @@ void screen_line(Runtime &runtime, Vec2 from, Vec2 to, float width, Color color)
                             width / camera.pixels_per_unit, color);
 }
 
-void draw_carried(Runtime &runtime, const Creature &creature, float radius) {
+void draw_carried(Runtime &runtime, const Creature &creature, Vec2 drawn_at, float radius) {
     const auto materials = creature.crafting.materials;
     if (materials == Materials::empty)
         return;
-    const auto at = creature.position + Vec2{0, 1.4f * radius};
+    const auto at = drawn_at + Vec2{0, 1.4f * radius};
     auto &renderer = runtime.renderer();
     if (materials == Materials::wedge) {
         renderer.box(at, Vec2{.65f, .22f} * radius, 0, wedge_color);
@@ -91,9 +96,9 @@ void draw_carried(Runtime &runtime, const Creature &creature, float radius) {
 }
 
 /// The wood and stone a settling creature carries, above its body.
-void draw_load(Runtime &runtime, const Creature &creature, float radius) {
+void draw_load(Runtime &runtime, const Creature &creature, Vec2 drawn_at, float radius) {
     auto &renderer = runtime.renderer();
-    auto at = creature.position + Vec2{-.3f * radius, 1.4f * radius};
+    auto at = drawn_at + Vec2{-.3f * radius, 1.4f * radius};
     for (const auto kind : {Material::wood, Material::stone})
         for (int piece = 0; piece < creature.carried[static_cast<std::size_t>(kind)]; ++piece) {
             if (kind == Material::wood)
@@ -249,9 +254,10 @@ void draw_trails(Runtime &runtime, const Application &application) {
     const float radius = world.settings().creature_radius;
     for (const auto &creature : world.creatures()) {
         const auto start = application.trail_start(creature.id);
-        if (!start || kinetra::distance(*start, creature.position) <= 2 * radius)
+        const auto end = application.drawn(creature).position;
+        if (!start || kinetra::distance(*start, end) <= 2 * radius)
             continue;
-        runtime.renderer().line(*start, creature.position, trail_width * radius,
+        runtime.renderer().line(*start, end, trail_width * radius,
                                 scaled(tribe_color(creature.tribe), trail_brightness));
     }
 }
@@ -316,44 +322,57 @@ void draw_meadow(Runtime &runtime, const Application &application) {
         const auto rim = scaled(tribe_color(creature.tribe), brightness);
         const auto body = scaled(creature_color(creature.tribe, creature.body), brightness);
         const float outer = creature.role == Role::hunter ? hunter_ring : 1.f;
+        // Drawn between its last two ticks, and moving its legs or its body by its gait (#652).
+        const auto pose = application.drawn(creature);
+        const auto facing = pose.facing;
+        const float phase = application.gait_phase(creature.id).value_or(0);
         // Its size scales every part of it; an elongated body is a capsule along its facing,
         // as wide as its half width, and a round one a circle as before.
         const float radius = settings.creature_radius * creature.body.size * scale.width;
         const float core = settings.creature_radius * creature.body.size * scale.length - radius;
+        const auto spine = body_spine(pose, core, radius, phase);
+        for (const auto &limb : limbs(pose, core, radius, phase))
+            renderer.circle(limb, radius * limb_radius, scaled(rim, limb_shade));
         const auto blob = [&](float half, Color color) {
             if (core <= 0) {
-                renderer.circle(creature.position, half, color);
+                renderer.circle(pose.position, half, color);
                 return;
             }
-            const auto along = creature.facing * core,
-                       across = kinetra::perpendicular(creature.facing) * half;
-            const std::array corners{creature.position + along + across, creature.position - along + across,
-                                     creature.position - along - across, creature.position + along - across};
-            renderer.polygon(corners, color);
-            renderer.circle(creature.position + along, half, color);
-            renderer.circle(creature.position - along, half, color);
+            // Beads along its bent spine, joined by quadrilaterals as wide as they are.
+            for (std::size_t bead = 0; bead < spine.size(); ++bead) {
+                renderer.circle(spine[bead], half, color);
+                if (bead == 0)
+                    continue;
+                const auto across =
+                    kinetra::perpendicular(kinetra::normalized(spine[bead - 1] - spine[bead])) * half;
+                const std::array corners{spine[bead - 1] + across, spine[bead] + across, spine[bead] - across,
+                                         spine[bead - 1] - across};
+                renderer.polygon(corners, color);
+            }
         };
         blob(radius * outer, rim);
         blob(radius * outer * body_fill, body);
         if (creature.role == Role::hunter)
             blob(radius * hunter_hollow, hunter_core);
+        const auto middle = spine[spine.size() / 2];
         if (creature.body.pattern > 0)
-            renderer.circle(creature.position, radius * mark_radius * creature.body.pattern,
+            renderer.circle(middle, radius * mark_radius * creature.body.pattern,
                             scaled(body, mark_brightness));
-        const auto front = creature.position + creature.facing * core,
-                   back = creature.position - creature.facing * core;
-        renderer.circle(front + creature.facing * (radius * 0.55f), radius * 0.28f, eye_color);
+        const auto front = spine.front(), back = spine.back();
+        const auto tail = kinetra::normalized(back - spine[spine.size() - 2]);
+        const auto behind = core > 0 && tail != Vec2{} ? tail : -facing;
+        renderer.circle(front + facing * (radius * 0.55f), radius * 0.28f, eye_color);
         if (creature.action.call > 0)
-            kinetra::draw_debug_circle(runtime, creature.position,
+            kinetra::draw_debug_circle(runtime, pose.position,
                                        (radius + core) * (call_circle + call_spread * creature.action.call),
                                        scaled(call_color, 0.5f + 0.5f * creature.action.call));
         // A creature that knows fire carries a spark on its back.
         if ((creature.know_how & static_cast<std::uint8_t>(Craft::fire)) != 0)
-            renderer.circle(back - creature.facing * (radius * 0.45f), radius * 0.22f, flame_color);
+            renderer.circle(back + behind * (radius * 0.45f), radius * 0.22f, flame_color);
         if (creature.cart)
-            draw_cart(runtime, back - creature.facing * (1.7f * radius), creature.facing, radius);
-        draw_carried(runtime, creature, radius);
-        draw_load(runtime, creature, radius);
+            draw_cart(runtime, back + behind * (1.7f * radius), -behind, radius);
+        draw_carried(runtime, creature, pose.position, radius);
+        draw_load(runtime, creature, pose.position, radius);
     }
 }
 
@@ -541,15 +560,15 @@ std::size_t draw_call_listeners(Runtime &runtime, const World &world, const Crea
     return listeners;
 }
 
-void draw_selection(Runtime &runtime, const World &world, const Creature &creature) {
+/// The selected creature's attractor and sense range, around where it is drawn, `at`.
+void draw_selection(Runtime &runtime, const World &world, const Creature &creature, Vec2 at) {
     const auto &settings = world.settings();
     // Its senses reach in its own radii (evo::BodyScale).
     const float radius = settings.creature_radius * creature.body.size;
     if (const auto attractor = world.attractor_of(creature))
-        runtime.renderer().line(creature.position, *attractor, 1.5f / runtime.camera.pixels_per_unit,
-                                attractor_color);
-    kinetra::draw_debug_circle(runtime, creature.position, radius * (1 + settings.sense.radii), range_color);
-    kinetra::draw_debug_circle(runtime, creature.position, radius * 1.5f, selection_color);
+        runtime.renderer().line(at, *attractor, 1.5f / runtime.camera.pixels_per_unit, attractor_color);
+    kinetra::draw_debug_circle(runtime, at, radius * (1 + settings.sense.radii), range_color);
+    kinetra::draw_debug_circle(runtime, at, radius * 1.5f, selection_color);
 }
 
 void draw_debug_layers(Runtime &runtime, const World &world, const DebugLayers &layers) {
@@ -785,6 +804,38 @@ BrainPanel brain_panel(Vec2 viewport) {
             {name, name + Vec2{brain_width - 2 * brain_pad, 18}}};
 }
 
+std::array<Vec2, spine_beads> body_spine(const Pose &pose, float core, float radius, float phase) {
+    std::array<Vec2, spine_beads> spine;
+    spine.fill(pose.position);
+    if (core <= 0)
+        return spine;
+    // The tail swings most and the head not at all, as a fish's body beats behind its head.
+    const auto side = kinetra::perpendicular(pose.facing) * (tail_swing * radius * kinetra::sin(phase));
+    for (std::size_t bead = 0; bead < spine_beads; ++bead) {
+        const float behind = static_cast<float>(bead) / static_cast<float>(spine_beads - 1);
+        spine[bead] = pose.position + pose.facing * (core * (1 - 2 * behind)) + side * (behind * behind);
+    }
+    return spine;
+}
+
+Limbs limbs(const Pose &pose, float core, float radius, float phase) {
+    const auto side = kinetra::perpendicular(pose.facing);
+    const float swing = leg_reach * radius * kinetra::sin(phase);
+    Limbs result;
+    if (core > 0) {
+        // Fins at the shoulders, a quarter of the way from head to middle, rowing together.
+        const auto shoulder = pose.position + pose.facing * (core * 0.5f);
+        for (const float hand : {1.f, -1.f})
+            result.at[result.count++] = shoulder + side * (hand * radius) + pose.facing * swing;
+        return result;
+    }
+    for (const float hand : {1.f, -1.f})
+        for (const float end : {1.f, -1.f})
+            result.at[result.count++] = pose.position + side * (hand * radius) +
+                                        pose.facing * (end * leg_reach * radius + hand * end * swing);
+    return result;
+}
+
 kinetra::SettingsOverlay make_settings(Application &application) {
     const bool settling = application.world().settings().settling;
     auto rows = kinetra_lab::settings_rows(application.statistics, application.debug, application.frame_times,
@@ -809,7 +860,7 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
     std::size_t listeners = 0;
     if (chosen) {
         listeners = draw_call_listeners(runtime, world, *chosen);
-        draw_selection(runtime, world, *chosen);
+        draw_selection(runtime, world, *chosen, application.drawn(*chosen).position);
         const auto name = application.selected_name();
         if (!name.empty())
             kinetra::draw_debug_label(runtime, chosen->position, name, selection_color, {8, -20});

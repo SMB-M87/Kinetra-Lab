@@ -978,3 +978,66 @@ TEST_CASE("a body is drawn at its size and shape: large, small and elongated (#6
     CHECK_FALSE(filled(long_one, side(long_one) * 0.7f));
     CHECK(filled(long_one, side(long_one) * 0.3f));
 }
+
+TEST_CASE("legs swing by the gait, and a long body bends by it (#652)") {
+    const evo::Pose pose{{1, 2}, {0, 1}};
+    const auto side = kinetra::perpendicular(pose.facing);
+    // At phase zero a round body's legs stand in their middle place, and a long body is straight.
+    const auto rest = evo::limbs(pose, 0, 1, 0), swung = evo::limbs(pose, 0, 1, 1.2f);
+    REQUIRE(rest.count == 4);
+    REQUIRE(swung.count == 4);
+    // Diagonal legs swing the same way, the legs of one side against each other.
+    const auto along = [&](std::size_t leg) {
+        return kinetra::dot(swung.at[leg] - rest.at[leg], pose.facing);
+    };
+    CHECK(along(0) > 0.2f);
+    CHECK(along(3) == doctest::Approx(along(0)));
+    CHECK(along(1) == doctest::Approx(-along(0)));
+    CHECK(along(2) == doctest::Approx(-along(0)));
+    const auto straight = evo::body_spine(pose, 2, 1, 0), bent = evo::body_spine(pose, 2, 1, 1.2f);
+    CHECK(kinetra::distance(straight.front(), pose.position + pose.facing * 2) < 1e-5f);
+    CHECK(kinetra::distance(straight.back(), pose.position - pose.facing * 2) < 1e-5f);
+    CHECK(kinetra::distance(bent.front(), straight.front()) < 1e-5f);
+    CHECK(kinetra::dot(bent.back() - straight.back(), side) > 0.3f);
+    CHECK(evo::limbs(pose, 2, 1, 0).count == 2);
+
+    // In a frame: the legs of a walker are drawn where its gait swung them.
+    kinetra::Runtime runtime("Evo gait", 1280, 800);
+    runtime.reader().read_back(true);
+    auto session = evo::create_session(evo::World(evo::testing::bare(1, 0), 3, wanderers(1)));
+    auto &application = session->application();
+    application.statistics = false;
+    kinetra::SyntheticInput input;
+    const evo::Creature *walker = nullptr;
+    float phase = 0;
+    for (int frame = 0; frame < 600; ++frame) {
+        REQUIRE(runtime.poll(false));
+        session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+        walker = &application.world().creatures().front();
+        phase = *application.gait_phase(walker->id);
+        if (std::abs(kinetra::sin(phase)) > 0.7f)
+            break;
+    }
+    REQUIRE(std::abs(kinetra::sin(phase)) > 0.7f);
+    application.paused = true;
+    REQUIRE(runtime.poll(false));
+    session->advance(0, input.next_frame(), runtime.camera);
+    runtime.camera.position = walker->position;
+    runtime.camera.pixels_per_unit = 80;
+    session->render(runtime);
+    const auto &settings = application.world().settings();
+    const float radius = settings.creature_radius;
+    const evo::Pose at{walker->position, walker->facing};
+    const float share = std::clamp(walker->energy / settings.breed_energy, 0.f, 1.f);
+    // The legs are the rim's color at 0.55 of the body's brightness.
+    const auto leg = evo::tribe_color(1);
+    const float brightness = (0.4f + 0.6f * share) * 0.55f;
+    const auto outside = [&](Vec2 limb) {
+        return limb + kinetra::normalized(limb - at.position) * (0.15f * radius);
+    };
+    const auto now = evo::limbs(at, 0, radius, phase), mirrored = evo::limbs(at, 0, radius, -phase);
+    for (std::size_t limb = 0; limb < now.count; ++limb) {
+        CHECK(is_color(pixel_at(runtime, outside(now.at[limb])), leg, brightness));
+        CHECK_FALSE(is_color(pixel_at(runtime, outside(mirrored.at[limb])), leg, brightness));
+    }
+}

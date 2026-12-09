@@ -6,6 +6,8 @@
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/settings_view.h>
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string_view>
@@ -19,6 +21,25 @@ kinetra::Color tribe_color(std::uint8_t tribe);
 /// around the color wheel by its hue (evo::Body::hue), with the same saturation and value;
 /// exactly its tribe's color at a hue of 0.
 kinetra::Color creature_color(std::uint8_t tribe, const Body &body);
+
+/// The points a creature's body is drawn through, from its head to its tail: on its facing
+/// for a long body, `core` (the distance from its middle to the center of each round end) each
+/// way of its pose, its tail bent sideways by its gait's `phase` up to tail_swing body radii
+/// (`radius`); all at its pose for a round body (`core` 0 or less). At phase 0 it is straight.
+inline constexpr std::size_t spine_beads = 5;
+std::array<kinetra::Vec2, spine_beads> body_spine(const Pose &pose, float core, float radius, float phase);
+
+/// The centers of a creature's limbs: four legs at the edge of a round body (`core` 0 or less)
+/// that swing forward and back by its gait's `phase`, the diagonal pairs together as in a trot,
+/// or two fins at the shoulders of a long body that row the same way. At phase 0 they stand in
+/// their middle place.
+struct Limbs {
+    std::array<kinetra::Vec2, 4> at{};
+    std::size_t count{};
+    const kinetra::Vec2 *begin() const { return at.data(); }
+    const kinetra::Vec2 *end() const { return at.data() + count; }
+};
+Limbs limbs(const Pose &pose, float core, float radius, float phase);
 
 struct BrainPanel {
     kinetra::Aabb bounds, camera_button, name_button;
