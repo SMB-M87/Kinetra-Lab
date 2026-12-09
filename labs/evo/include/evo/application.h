@@ -51,7 +51,26 @@ struct Pose {
     kinetra::Vec2 position;
     /// Unit vector of the way it faces.
     kinetra::Vec2 facing{1, 0};
+    /// How far it leans into its turn (lean_of()) and swings its tail (swing_of()), each a
+    /// share in [-1, 1], positive to its left; zero going straight (#652).
+    float lean{};
+    float swing{};
 };
+
+/// How far a body leans into a turn whose centripetal acceleration, toward its left, is
+/// `lateral_acceleration`: that as a share of its `largest_push`, within [-1, 1]. Zero going
+/// straight, growing with the turn and keeping its sign. Drawing only: no rule reads it.
+float lean_of(float lateral_acceleration, float largest_push);
+/// How far a long body's tail swings at `angular_velocity` (radians a second, positive to its
+/// left): that as a share of its `turn_rate`, within [-1, 1]. Drawing only.
+float swing_of(float angular_velocity, float turn_rate);
+/// `creature`'s pose with its lean and swing (#652). Under Movement::body its centripetal
+/// acceleration is its speed times its angular velocity, and its tail swings by that angular
+/// velocity. Under Movement::glide both come from the change since `tick_before`, its
+/// velocity and facing a tick earlier: the change of velocity across its facing and the turn
+/// of its facing, over a tick; with no `tick_before` it neither leans nor swings.
+Pose posed(const Creature &creature, const WorldSettings &settings, const Pose *tick_before,
+           kinetra::Vec2 velocity_before);
 
 /// The radius of the wheel that a creature's gait turns like (#652): its phase, in radians, is
 /// the distance it travelled divided by this, so a cycle of legs, fins or sway covers a stride
@@ -124,7 +143,8 @@ class Application {
     /// its facing turns by a normalized blend. Exactly its pose at a share of one (a paused or
     /// single-stepped frame) and for a creature with no earlier pose, such as one just born.
     /// The earlier poses are taken just before the last tick of a frame that runs ticks, kept
-    /// through frames that run none, and paired with the living by id (#652).
+    /// through frames that run none, and paired with the living by id (#652). Its lean and
+    /// swing (posed()) blend the same way, the earlier ones from the tick before that.
     Pose drawn(const Creature &creature) const;
     /// The share of the next tick at which drawn() blends.
     float interpolation() const { return static_cast<float>(run_.interpolation()); }
@@ -184,8 +204,19 @@ class Application {
     /// Ids and places of the living when the last advance() that ran ticks began them, in
     /// the world's order, which is by id (trail_start()).
     std::vector<std::pair<std::uint32_t, kinetra::Vec2>> trail_starts_;
-    /// Ids and poses of the living a tick before the last that ran, by id (drawn()).
-    std::vector<std::pair<std::uint32_t, Pose>> previous_;
+    /// A living creature's pose and velocity at a tick, by id.
+    struct Earlier {
+        std::uint32_t id{};
+        Pose pose{};
+        kinetra::Vec2 velocity{};
+    };
+    /// The living a tick before the last that ran, by id (drawn()), and the world's tick then.
+    std::vector<Earlier> previous_;
+    std::optional<std::uint64_t> previous_tick_{};
+    /// The living a tick before previous_, when a frame ran two ticks or more, so that the
+    /// earlier pose has its own lean and swing (posed()), and the world's tick then.
+    std::vector<Earlier> older_;
+    std::optional<std::uint64_t> older_tick_{};
     /// The gait of each living creature, by id: where it was drawn in the last frame and its
     /// phase. `gait_spare_` keeps its storage for the next frame.
     struct Stride {
@@ -199,6 +230,8 @@ class Application {
     void sample();
     /// Takes the poses of the living as the earlier poses drawn() blends from.
     void remember_poses();
+    /// Takes the velocities and facings of the living as older_, before the tick before the last.
+    void remember_older();
     /// Moves each living creature's gait on by how far its drawn position went.
     void follow_gait();
 };

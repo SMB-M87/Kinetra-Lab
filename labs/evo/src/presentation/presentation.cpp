@@ -51,6 +51,10 @@ constexpr float body_fill = 0.8f, mark_radius = 0.5f, mark_brightness = 0.35f;
 /// this far forward and back by the gait (Application::gait_phase()); a long body's tail swings
 /// sideways this many radii (body_spine()).
 constexpr float limb_radius = 0.24f, limb_shade = 0.55f, leg_reach = 0.4f, tail_swing = 0.6f;
+/// A body leaning fully into its turn (Pose::lean) shifts its body this many radii toward the
+/// inside over its limbs; a tail at a full swing (Pose::swing) bends this many radii to the
+/// outside of the turn, behind it (body_spine()).
+constexpr float lean_shift = 0.3f, tail_bend = 0.8f;
 /// A trail's width in body radii, and its brightness against the tribe's color.
 constexpr float trail_width = 0.5f, trail_brightness = 0.45f;
 
@@ -335,7 +339,7 @@ void draw_meadow(Runtime &runtime, const Application &application) {
             renderer.circle(limb, radius * limb_radius, scaled(rim, limb_shade));
         const auto blob = [&](float half, Color color) {
             if (core <= 0) {
-                renderer.circle(pose.position, half, color);
+                renderer.circle(spine.front(), half, color);
                 return;
             }
             // Beads along its bent spine, joined by quadrilaterals as wide as they are.
@@ -815,15 +819,19 @@ BrainPanel brain_panel(Vec2 viewport) {
 }
 
 std::array<Vec2, spine_beads> body_spine(const Pose &pose, float core, float radius, float phase) {
+    const auto left = kinetra::perpendicular(pose.facing);
+    // The whole body leans into its turn, over limbs that stay (limbs()).
+    const auto middle = pose.position + left * (lean_shift * radius * pose.lean);
     std::array<Vec2, spine_beads> spine;
-    spine.fill(pose.position);
+    spine.fill(middle);
     if (core <= 0)
         return spine;
-    // The tail swings most and the head not at all, as a fish's body beats behind its head.
-    const auto side = kinetra::perpendicular(pose.facing) * (tail_swing * radius * kinetra::sin(phase));
+    // The tail swings most and the head not at all, as a fish's body beats behind its head; it
+    // trails to the outside of a turn.
+    const auto side = left * (radius * (tail_swing * kinetra::sin(phase) - tail_bend * pose.swing));
     for (std::size_t bead = 0; bead < spine_beads; ++bead) {
         const float behind = static_cast<float>(bead) / static_cast<float>(spine_beads - 1);
-        spine[bead] = pose.position + pose.facing * (core * (1 - 2 * behind)) + side * (behind * behind);
+        spine[bead] = middle + pose.facing * (core * (1 - 2 * behind)) + side * (behind * behind);
     }
     return spine;
 }
