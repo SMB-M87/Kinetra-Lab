@@ -75,6 +75,34 @@ inline constexpr kinetra::Color attention_color{0.95f, 0.45f, 0.95f};
 inline constexpr kinetra::Color surprise_better_color{0.30f, 0.95f, 0.35f};
 inline constexpr kinetra::Color surprise_worse_color{0.95f, 0.25f, 0.20f};
 
+/// The flows panel of a world of flow (#653 step 3), drawn with the statistics at the top left,
+/// below the settings button,
+/// once a whole simulated minute has run (Application::minute_flows()): a title with the
+/// minute, the day and the temperature; a row of four boxes, light, plants, grazers and hunters,
+/// with a band between each two as tall as the energy that passed in that minute (the light the
+/// plants took, the fruit the grazers took in, the catches the hunters took in); below the
+/// last three, bands down to a bar of the litter (what died) and through it to a bar of the heat
+/// (what was burnt), and one from the litter to the heat (its decay); a line of the soil's
+/// grains with what weathered and was lost; and the trophic efficiency of each level as one in
+/// so many. Before its first minute it is a title only.
+struct FlowsPanel {
+    kinetra::Aabb bounds;
+    /// Light, plants, grazers and hunters, and the litter's and the heat's bars.
+    std::array<kinetra::Aabb, 4> boxes;
+    kinetra::Aabb litter, heat;
+};
+/// The panel's rectangles, the same at every viewport.
+FlowsPanel flows_panel();
+/// The height in pixels of a band for `flow` when the largest of its minute is `largest`: by
+/// the square root of their ratio, so the hunters' catches show beside the light, from one
+/// pixel up to flows_band_most; none for no flow.
+float flows_band(double flow, double largest);
+inline constexpr float flows_band_most = 24;
+/// The colors of the panel's boxes, bands and bars.
+inline constexpr kinetra::Color light_flow_color{0.95f, 0.85f, 0.35f}, plants_flow_color{0.30f, 0.70f, 0.25f},
+    grazers_flow_color{0.40f, 0.75f, 0.95f}, hunters_flow_color{0.90f, 0.12f, 0.16f},
+    litter_flow_color{0.55f, 0.36f, 0.18f}, heat_flow_color{1.00f, 0.50f, 0.12f};
+
 /// Builds the Evo settings panel, borrowing flags from `application` for its lifetime.
 kinetra::SettingsOverlay make_settings(Application &application);
 

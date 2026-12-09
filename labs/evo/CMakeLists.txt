@@ -94,7 +94,7 @@ if(KINETRA_BUILD_RUNTIME)
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME AND KINETRA_TEST_GRAPHICS)
     kinetra_add_doctest(kinetra_evo_presentation_tests PREFIX kinetra_evo_graphics
-        SOURCES tests/presentation_tests.cpp LIBRARIES kinetra_evo_presentation
+        SOURCES tests/presentation_tests.cpp LIBRARIES kinetra_evo_presentation kinetra_lab_testing
         LABELS graphics)
 endif()
 kinetra_lab_add_argument_check(kinetra_evo_arguments:seed-text kinetra_evo "^Invalid seed" --seed abc)

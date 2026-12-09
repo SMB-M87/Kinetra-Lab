@@ -65,12 +65,14 @@ kinetra::Aabb camera_view(const kinetra::Camera2D &camera) {
 Application::Application(std::uint32_t seed, std::vector<Founder> founders, const WorldSettings &settings)
     : seed_(seed), founders_(std::move(founders)), settings_(settings), world_(settings_, seed_, founders_) {
     sample();
+    turn_minute();
 }
 
 Application::Application(World world)
     : seed_(world.seed()), founders_(world.founders().begin(), world.founders().end()),
       settings_(world.settings()), began_(world), world_(std::move(world)) {
     sample();
+    turn_minute();
 }
 
 float Application::fit_zoom(kinetra::Vec2 viewport) const {
@@ -166,8 +168,26 @@ void Application::restart() {
     gait_.clear();
     fire_lit_by_hand_.reset();
     history_.clear();
+    minute_start_.reset();
+    minute_flows_.reset();
     fitted_ = false;
     sample();
+    turn_minute();
+}
+
+void Application::turn_minute() {
+    const auto *plants = world_.plants();
+    const auto minute = std::uint64_t{60} * static_cast<std::uint64_t>(ticks_per_second(world_.settings()));
+    if (!plants || minute == 0 || world_.ticks() % minute != 0)
+        return;
+    if (minute_start_) {
+        MinuteFlows flows{.minute = world_.ticks() / minute,
+                          .flows = flows_between(*minute_start_, plants->ledger())};
+        for (const auto &creature : world_.creatures())
+            (creature.role == Role::hunter ? flows.hunters : flows.grazers) += creature.energy;
+        minute_flows_ = flows;
+    }
+    minute_start_ = plants->ledger();
 }
 
 std::optional<kinetra::Vec2> Application::trail_start(std::uint32_t id) const {
@@ -334,6 +354,7 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         world_.tick();
         if (world_.ticks() >= next_sample_tick_)
             sample();
+        turn_minute();
     }
     if (ticks > 0) {
         std::erase_if(names_, [&](const auto &entry) {

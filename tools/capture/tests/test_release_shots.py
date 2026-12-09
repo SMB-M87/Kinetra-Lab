@@ -166,9 +166,13 @@ class ReleaseShots(unittest.TestCase):
         self.assertEqual(spec["stats"], "1", "the panel shows with the statistics")
         seconds, made = worlds[Path(options[options.index("--load-world") + 1]).stem]
         self.assertEqual(made[made.index("--ecology") + 1], "flow")
-        # A minute turns over within the shot: its frames at speed 1 cover the next whole minute.
-        start, length = float(seconds), int(spec["frames"]) / 30
-        self.assertLess(math.floor(start / 60), math.floor((start + length) / 60))
+        # The panel counts whole minutes: the world starts on one, and the shot runs past its end.
+        self.assertEqual(float(seconds) % 60, 0)
+        keys = [tuple(float(value) for value in key.split(":")) for key in spec["speed"].split(",")]
+        keys.append((float(spec["frames"]), keys[-1][1]))
+        simulated = sum((end - start) * (low + high) / 2 / 30
+                        for (start, low), (end, high) in zip(keys, keys[1:]))
+        self.assertGreater(simulated, 61)
 
     @unittest.skipUnless(os.environ.get("KINETRA_EVO"), "KINETRA_EVO names no program to grow the energy world")
     def test_the_energy_shot_turns_over_a_minute_with_light_and_catches(self):

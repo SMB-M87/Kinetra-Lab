@@ -9,10 +9,12 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdio>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 
 namespace evo {
@@ -698,6 +700,137 @@ void draw_history(Runtime &runtime, const Application &application) {
                        kinetra::overlay::dim_color);
 }
 
+/// A flow of a minute in a few characters: 0.4, 37, 1300 as 1.3K, two million as 2.0M.
+std::string short_amount(double amount) {
+    char text[24];
+    if (amount >= 1e6)
+        std::snprintf(text, sizeof text, "%.1fM", amount / 1e6);
+    else if (amount >= 1e4)
+        std::snprintf(text, sizeof text, "%.0fK", amount / 1e3);
+    else if (amount >= 10)
+        std::snprintf(text, sizeof text, "%.0f", amount);
+    else
+        std::snprintf(text, sizeof text, "%.1f", amount);
+    return text;
+}
+
+/// A share as one in so many, or a dash when there is none.
+std::string one_in(std::optional<double> share) {
+    if (!share || *share <= 0)
+        return "-";
+    char text[24];
+    std::snprintf(text, sizeof text, "1/%.0f", 1 / *share);
+    return text;
+}
+
+/// The flows of the last whole minute of a world of flow (FlowsPanel).
+void draw_flows(Runtime &runtime, const Application &application) {
+    const auto &world = application.world();
+    const auto *plants = world.plants();
+    if (!plants)
+        return;
+    const auto panel = flows_panel();
+    const auto &minute = application.minute_flows();
+    const auto corner = panel.bounds.min;
+    const float day_seconds = static_cast<float>(plants->flow().day_seconds);
+    char line[96];
+    if (!minute) {
+        kinetra::overlay::draw_rectangle(runtime, corner, {panel.bounds.max.x - corner.x, 20},
+                                         scaled(kinetra::overlay::panel_color, 0.9f));
+        kinetra::draw_text(runtime, "ENERGY: AFTER THE FIRST WHOLE MINUTE", corner + Vec2{6, 6}, 1,
+                           kinetra::overlay::dim_color);
+        return;
+    }
+    kinetra::overlay::draw_rectangle(runtime, corner, panel.bounds.max - corner,
+                                     scaled(kinetra::overlay::panel_color, 0.9f));
+    const auto &flows = minute->flows;
+    constexpr auto grazers = static_cast<std::size_t>(Level::grazers),
+                   hunters = static_cast<std::size_t>(Level::hunters);
+    std::snprintf(line, sizeof line, "ENERGY, MINUTE %llu   DAY %.0f   %.0f K",
+                  static_cast<unsigned long long>(minute->minute),
+                  std::floor(static_cast<float>(world.seconds()) / day_seconds) + 1,
+                  static_cast<double>(plants->star().temperature));
+    kinetra::draw_text(runtime, line, corner + Vec2{6, 6}, 1, kinetra::overlay::dim_color);
+
+    // Every band of the minute on one scale.
+    const std::array<double, 3> along{flows.light, flows.intake[grazers], flows.intake[hunters]};
+    const std::array<double, 3> died{flows.died, flows.returned[grazers], flows.returned[hunters]};
+    const std::array<double, 3> burnt{flows.respired, flows.heat[grazers], flows.heat[hunters]};
+    double largest = flows.decayed;
+    for (const auto &list : {along, died, burnt})
+        for (const double flow : list)
+            largest = std::max(largest, flow);
+    const auto band = [&](double flow) { return flows_band(flow, largest); };
+
+    const auto &ledger = plants->ledger();
+    const auto units = [](std::int64_t quanta) {
+        return static_cast<double>(quanta) / static_cast<double>(quanta_per_unit);
+    };
+    const std::array<Color, 4> colors{light_flow_color, plants_flow_color, grazers_flow_color,
+                                      hunters_flow_color};
+    const std::array<const char *, 4> names{"LIGHT", "PLANTS", "GRAZERS", "HUNTERS"};
+    char amount[24];
+    std::snprintf(amount, sizeof amount, "%.0f/100", static_cast<double>(plants->star().light) * 100);
+    const std::array<std::string, 4> stocks{amount, short_amount(units(ledger.plants + ledger.fruit)),
+                                            short_amount(minute->grazers), short_amount(minute->hunters)};
+    // The litter and the heat first, so the bands down run over the litter's bar.
+    for (const auto &[bar, color, name] : {std::tuple{panel.litter, litter_flow_color, "LITTER"},
+                                           std::tuple{panel.heat, heat_flow_color, "HEAT"}}) {
+        kinetra::overlay::draw_rectangle(runtime, bar.min, bar.max - bar.min, scaled(color, 0.45f));
+        kinetra::draw_text(runtime, name, {corner.x + 6, bar.min.y + 3}, 1, color);
+    }
+    std::snprintf(line, sizeof line, "%s HELD", short_amount(units(ledger.litter)).c_str());
+    kinetra::draw_text(runtime, line,
+                       {panel.litter.max.x - kinetra::text_width(line) - 4, panel.litter.min.y + 3}, 1,
+                       kinetra::overlay::dim_color);
+    std::snprintf(
+        line, sizeof line, "+%s THIS MINUTE",
+        short_amount(flows.respired + flows.decayed + flows.heat[grazers] + flows.heat[hunters]).c_str());
+    kinetra::draw_text(runtime, line,
+                       {panel.heat.max.x - kinetra::text_width(line) - 4, panel.heat.min.y + 3}, 1,
+                       kinetra::overlay::dim_color);
+    for (std::size_t box = 0; box < panel.boxes.size(); ++box) {
+        const auto &area = panel.boxes[box];
+        kinetra::overlay::draw_rectangle(runtime, area.min, area.max - area.min, scaled(colors[box], 0.3f));
+        kinetra::overlay::draw_rectangle(runtime, area.min, {area.max.x - area.min.x, 2}, colors[box]);
+        kinetra::draw_text(runtime, names[box], area.min + Vec2{4, 6}, 1, colors[box]);
+        kinetra::draw_text(runtime, stocks[box], area.min + Vec2{4, 18}, 1, kinetra::overlay::dim_color);
+        if (box + 1 < panel.boxes.size()) {
+            // A band to the next level, in the color of what it carries, its amount below it.
+            const auto &next = panel.boxes[box + 1];
+            const float tall = band(along[box]), middle = (area.min.y + area.max.y) / 2;
+            if (tall > 0)
+                kinetra::overlay::draw_rectangle(runtime, {area.max.x, middle - tall / 2},
+                                                 {next.min.x - area.max.x, tall}, colors[box]);
+            const auto text = short_amount(along[box]);
+            kinetra::draw_text(runtime, text,
+                               {(area.max.x + next.min.x - kinetra::text_width(text)) / 2, area.max.y + 4}, 1,
+                               colors[box]);
+        }
+        if (box == 0)
+            continue;
+        // Down to the litter from the left of the box, and to the heat from its right.
+        const float wide_died = band(died[box - 1]), wide_burnt = band(burnt[box - 1]);
+        if (wide_died > 0)
+            kinetra::overlay::draw_rectangle(runtime, {area.min.x + 10, area.max.y},
+                                             {wide_died, panel.litter.min.y - area.max.y}, litter_flow_color);
+        if (wide_burnt > 0)
+            kinetra::overlay::draw_rectangle(runtime, {area.max.x - 10 - wide_burnt, area.max.y},
+                                             {wide_burnt, panel.heat.min.y - area.max.y}, heat_flow_color);
+    }
+    // The litter decays into heat.
+    if (const float wide = band(flows.decayed); wide > 0)
+        kinetra::overlay::draw_rectangle(runtime, {panel.litter.max.x - 4 - wide, panel.litter.max.y},
+                                         {wide, panel.heat.min.y - panel.litter.max.y}, heat_flow_color);
+    std::snprintf(line, sizeof line, "SOIL %lld GRAINS   +%lld WEATHERED   -%lld LOST",
+                  static_cast<long long>(ledger.soil), static_cast<long long>(flows.weathered),
+                  static_cast<long long>(flows.lost));
+    kinetra::draw_text(runtime, line, {corner.x + 6, panel.heat.max.y + 6}, 1, kinetra::overlay::dim_color);
+    std::snprintf(line, sizeof line, "GRAZERS TOOK %s OF THE LIGHT, HUNTERS %s OF THAT",
+                  one_in(flows.grazer_efficiency()).c_str(), one_in(flows.hunter_efficiency()).c_str());
+    kinetra::draw_text(runtime, line, {corner.x + 6, panel.heat.max.y + 18}, 1, kinetra::overlay::dim_color);
+}
+
 void draw_statistics(Runtime &runtime, const Application &application) {
     const auto &world = application.world();
     const auto count = census(world);
@@ -849,6 +982,26 @@ Vec2 brain_unit(Vec2 viewport, std::size_t unit) {
     return {corner.x + 150, first + step * static_cast<float>(unit)};
 }
 
+FlowsPanel flows_panel() {
+    // Below the settings button at the top left.
+    constexpr float left = 12, top = 36, width = 380, box_width = 56, box_height = 30, gap = 32;
+    FlowsPanel panel;
+    panel.bounds = {{left, top}, {left + width, top + 190}};
+    for (std::size_t box = 0; box < panel.boxes.size(); ++box) {
+        const float x = left + 8 + static_cast<float>(box) * (box_width + gap);
+        panel.boxes[box] = {{x, top + 22}, {x + box_width, top + 22 + box_height}};
+    }
+    panel.litter = {{left + 88, top + 118}, {left + width - 8, top + 132}};
+    panel.heat = {{left + 88, top + 146}, {left + width - 8, top + 160}};
+    return panel;
+}
+
+float flows_band(double flow, double largest) {
+    if (!(flow > 0) || !(largest > 0))
+        return 0;
+    return std::max(1.f, flows_band_most * static_cast<float>(std::sqrt(std::min(1.0, flow / largest))));
+}
+
 kinetra::Aabb attention_panel(Vec2 viewport) {
     const auto below = brain_panel(viewport).bounds;
     const Vec2 corner{below.min.x, below.max.y + 4};
@@ -934,6 +1087,8 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
         draw_statistics(runtime, application);
         draw_history(runtime, application);
     }
+    if (application.statistics)
+        draw_flows(runtime, application);
     if (chosen)
         draw_brain(runtime, application, *chosen, listeners, name_draft);
     if (application.light_fires) {

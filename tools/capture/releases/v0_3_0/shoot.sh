@@ -38,8 +38,9 @@ world stream 84 --seed 7 --movement body
 # drawing between ticks, the gait, the lean into the turn and the swing of a tail show.
 take stream "follow=point at=-0.01,0.99 zoom=0:72,360:56 speed=0:0.25 smooth=2 frames=480" --load-world "$dir/stream.world" --seconds 20 --speed 1
 
-# Energy flows (#653): the release's world under --ecology flow, mid-morning of its third day, with the
-# statistics on, so the flows panel shows the minute that ends at 540 s turn over while a hunter is
-# followed: light taken, plants, grazers and hunters, with the litter, soil and heat beside them.
-world energy 530 --graduates --habitat open --settle --hunters demo --ecology flow --seed 1
-take energy "follow=hunter zoom=0:40 speed=0:1 smooth=2 stats=1 frames=600" --load-world "$dir/energy.world" --seconds 40 --speed 1
+# Energy flows (#653): the release's world under --ecology flow from the start of its ninth minute, the
+# morning of its third day, with the statistics on. A hunter is followed at four times real time through
+# the minute, slowing to real time as the flows panel turns over at 540 s and shows it whole: light
+# taken, plants, grazers and hunters, with the litter, soil and heat beside them.
+world energy 480 --graduates --habitat open --settle --hunters demo --ecology flow --seed 1
+take energy "follow=hunter zoom=0:40 speed=0:4,420:4,450:1 smooth=2 stats=1 frames=600" --load-world "$dir/energy.world" --seconds 90 --speed 1
