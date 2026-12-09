@@ -115,7 +115,7 @@ TEST_CASE("a file that is no stored generation is refused with what is wrong") {
     const auto good = out.str();
     check_refused("", "'evo-snapshot' is missing");
     check_refused("GIF89a", "expected 'evo-snapshot'");
-    check_refused(changed(good, "evo-snapshot 3", "evo-snapshot 2"), "reads version 3");
+    check_refused(changed(good, "evo-snapshot 3", "evo-snapshot 2"), "reads versions 3 and 4");
     check_refused(changed(good, "senses 32 12 3", "senses 29 12 3"), "another layout");
     check_refused(changed(good, "senses 32 12 3", "senses 32 12 2"), "3 outputs");
     check_refused(changed(good, "seed 11", "seed eleven"), "the seed is missing or out of range");
@@ -128,4 +128,30 @@ TEST_CASE("a file that is no stored generation is refused with what is wrong") {
     check_refused(changed(good, " 40000000 ", " 7f800000 "), "creature 1's energy is not finite");
     check_refused(changed(good, " 40000000 ", " 4000000g "), "creature 1's energy is not eight");
     check_refused(good.substr(0, good.size() - 9) + "\n", "genome does not hold 435 genes");
+}
+
+TEST_CASE("a generation of other bodies is stored as version 4 and founds them again (#650)") {
+    auto taken = evo::snapshot(grown(300), 11);
+    REQUIRE(taken.creatures.size() > 1);
+    {
+        // Today's bodies are written as before bodies had genes.
+        std::ostringstream plain;
+        evo::write(plain, taken);
+        CHECK(plain.str().starts_with("evo-snapshot 3\n"));
+    }
+    const evo::Body striped{.hue = 0.75f, .pattern = 1};
+    taken.creatures[1].body = striped;
+    std::ostringstream out;
+    evo::write(out, taken);
+    CHECK(out.str().starts_with("evo-snapshot 4\n"));
+    std::istringstream in(out.str());
+    const auto read = evo::read(in);
+    REQUIRE(read.creatures.size() == taken.creatures.size());
+    CHECK(read.creatures[0].body == evo::Body{});
+    CHECK(read.creatures[1].body == striped);
+    CHECK(evo::founders(read)[1].body == striped);
+    std::ostringstream again;
+    evo::write(again, read);
+    CHECK(again.str() == out.str());
+    check_refused(changed(out.str(), "3f400000", "3f800000"), "body is not the genes of a body");
 }

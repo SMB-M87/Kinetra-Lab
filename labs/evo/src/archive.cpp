@@ -2,6 +2,7 @@
 
 #include "record_lines.h"
 
+#include <algorithm>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -10,8 +11,10 @@
 namespace evo {
 namespace {
 constexpr std::string_view magic = "evo-snapshot", layout = "senses";
-/// Version 2 added the role after the tribe, version 3 the number of outputs to the layout.
-constexpr int version = 3;
+/// Version 2 added the role after the tribe, version 3 the number of outputs to the layout,
+/// version 4 the genes of each body after its brain (evo/genes.h). A snapshot is written in
+/// the lowest version that holds it, and versions 3 and 4 are read.
+constexpr int plain_version = 3, version = 4;
 /// More creatures than any meadow holds; a file that claims more is refused before memory is.
 constexpr std::uint64_t most_creatures = 1'000'000;
 
@@ -39,7 +42,9 @@ Snapshot snapshot(const World &world, std::uint32_t seed) {
 }
 
 void write(std::ostream &out, const Snapshot &snapshot) {
-    out << magic << ' ' << version << '\n'
+    const bool with_genes = std::ranges::any_of(
+        snapshot.creatures, [](const Creature &creature) { return creature.body != Body{}; });
+    out << magic << ' ' << (with_genes ? version : plain_version) << '\n'
         << layout << ' ' << senses::count << ' ' << hidden_count << ' ' << output_count << '\n'
         << "seed " << snapshot.seed << '\n'
         << "tick " << snapshot.tick << '\n'
@@ -54,6 +59,11 @@ void write(std::ostream &out, const Snapshot &snapshot) {
         out.put(' ');
         for (const float gene : creature.brain.genome())
             put_float(out, gene);
+        if (with_genes) {
+            out.put(' ');
+            for (const float gene : genes_of(creature.body))
+                put_float(out, gene);
+        }
         out.put('\n');
     }
 }
@@ -61,8 +71,10 @@ void write(std::ostream &out, const Snapshot &snapshot) {
 Snapshot read(std::istream &in) {
     constexpr std::uint64_t most32 = 0xffffffffu;
     auto header = keyed_line(in, magic);
-    if (number(header, "the version", most32) != version)
-        refuse("this program reads version " + std::to_string(version));
+    const auto read_version = number(header, "the version", most32);
+    if (read_version < plain_version || read_version > version)
+        refuse("this program reads versions " + std::to_string(plain_version) + " and " +
+               std::to_string(version));
     auto brain = keyed_line(in, layout);
     if (number(brain, "the number of senses", most32) != senses::count ||
         number(brain, "the number of hidden units", most32) != hidden_count ||
@@ -98,6 +110,18 @@ Snapshot read(std::istream &in) {
         for (std::size_t gene = 0; gene < gene_count; ++gene)
             genome[gene] = float_of(std::string_view(genes).substr(gene * 8, 8), where + "'s gene");
         creature.brain = creature.learned = Brain(genome);
+        if (read_version >= version) {
+            std::string body;
+            line >> body;
+            std::vector<float> values(body.size() / 8);
+            for (std::size_t gene = 0; gene < values.size(); ++gene)
+                values[gene] =
+                    float_of(std::string_view(body).substr(gene * 8, 8), where + "'s gene of a body");
+            const auto read_body = body_of(values);
+            if (body.empty() || body.size() % 8 != 0 || !read_body)
+                refuse(where + "'s body is not the genes of a body");
+            creature.body = *read_body;
+        }
         snapshot.creatures.push_back(creature);
     }
     return snapshot;
@@ -106,7 +130,8 @@ Snapshot read(std::istream &in) {
 std::vector<Founder> founders(const Snapshot &snapshot) {
     std::vector<Founder> out;
     for (const auto &creature : snapshot.creatures)
-        out.push_back({creature.brain, creature.tribe, creature.role});
+        out.push_back(
+            {.brain = creature.brain, .tribe = creature.tribe, .role = creature.role, .body = creature.body});
     return out;
 }
 

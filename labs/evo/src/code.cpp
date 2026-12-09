@@ -9,13 +9,15 @@
 
 namespace evo {
 namespace {
-constexpr std::string_view prefix = "EVO1-";
+/// A code of a creature whose body is today's keeps version 1, as before bodies had genes;
+/// version 2 adds the genes of its body.
+constexpr std::string_view prefix = "EVO1-", genes_prefix = "EVO2-";
 constexpr std::string_view alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 /// Largest size of a gene as a byte: a gene of the scale is this many steps.
 constexpr int steps = 127;
 /// Bytes before the genes: the layout, the role and the scale.
 constexpr std::size_t head = 3 + 1 + 4;
-constexpr std::size_t payload = head + gene_count, total = payload + 4;
+constexpr std::size_t brain_payload = head + gene_count, total = brain_payload + 4;
 
 [[noreturn]] void refuse(const std::string &what) {
     throw std::invalid_argument("Invalid creature code: " + what);
@@ -59,7 +61,7 @@ int nearest_step(float value) {
 }
 } // namespace
 
-std::string encode(const Brain &brain, Role role) {
+std::string encode(const Brain &brain, Role role, const Body &body) {
     const auto &genome = brain.genome();
     const float scale = largest(genome) / steps;
     std::vector<std::uint8_t> bytes{static_cast<std::uint8_t>(senses::count),
@@ -69,8 +71,14 @@ std::string encode(const Brain &brain, Role role) {
     for (const float gene : genome)
         bytes.push_back(
             static_cast<std::uint8_t>(static_cast<std::int8_t>(scale > 0 ? nearest_step(gene / scale) : 0)));
+    const bool with_genes = body != Body{};
+    if (with_genes) {
+        bytes.push_back(static_cast<std::uint8_t>(body_gene_count));
+        for (const float gene : genes_of(body))
+            put32(bytes, std::bit_cast<std::uint32_t>(gene));
+    }
     put32(bytes, checksum(bytes, bytes.size()));
-    std::string code(prefix);
+    std::string code(with_genes ? genes_prefix : prefix);
     // Three bytes are four characters; a last group of one or two bytes is two or three.
     for (std::size_t at = 0; at < bytes.size(); at += 3) {
         const std::size_t count = std::min<std::size_t>(3, bytes.size() - at);
@@ -88,8 +96,9 @@ Decoded decode(std::string_view code) {
     for (const char c : code)
         if (c != ' ' && c != '\n' && c != '\r' && c != '\t')
             clean += c;
-    if (!clean.starts_with(prefix))
-        refuse("it does not start with " + std::string(prefix));
+    const bool with_genes = clean.starts_with(genes_prefix);
+    if (!with_genes && !clean.starts_with(prefix))
+        refuse("it does not start with " + std::string(prefix) + " or " + std::string(genes_prefix));
     const std::string_view text = std::string_view(clean).substr(prefix.size());
     std::vector<std::uint8_t> bytes;
     std::uint32_t group = 0;
@@ -112,11 +121,18 @@ Decoded decode(std::string_view code) {
                " hidden units and " + std::to_string(bytes[2]) + " outputs, and this program's " +
                std::to_string(senses::count) + ", " + std::to_string(hidden_count) + " and " +
                std::to_string(output_count));
-    if (bytes.size() != total)
+    // A code of version 2 says after the brain how many genes of a body follow, four bytes each.
+    const std::size_t body_genes =
+        with_genes && bytes.size() > brain_payload ? std::size_t{bytes[brain_payload]} : 0;
+    const std::size_t payload = with_genes ? brain_payload + 1 + 4 * body_genes : brain_payload;
+    if (bytes.size() != payload + 4)
         refuse("it holds " + std::to_string(bytes.size()) + " bytes, and a creature " +
-               std::to_string(total) + ": a part is missing or added");
+               std::to_string(payload + 4) + ": a part is missing or added");
     if (checksum(bytes, payload) != get32(bytes, payload))
         refuse("its checksum does not match: a character was changed");
+    if (body_genes > body_gene_count)
+        refuse("its body has " + std::to_string(body_genes) + " genes, and this program knows " +
+               std::to_string(body_gene_count));
     if (bytes[3] > static_cast<std::uint8_t>(Role::hunter))
         refuse("its role " + std::to_string(bytes[3]) + " is unknown");
     const float scale = std::bit_cast<float>(get32(bytes, 4));
@@ -125,7 +141,13 @@ Decoded decode(std::string_view code) {
     Genome genome;
     for (std::size_t gene = 0; gene < gene_count; ++gene)
         genome[gene] = static_cast<float>(static_cast<std::int8_t>(bytes[head + gene])) * scale;
-    return {Brain(genome), static_cast<Role>(bytes[3])};
+    std::vector<float> genes(body_genes);
+    for (std::size_t gene = 0; gene < body_genes; ++gene)
+        genes[gene] = std::bit_cast<float>(get32(bytes, brain_payload + 1 + 4 * gene));
+    const auto body = body_of(genes);
+    if (!body)
+        refuse("a gene of its body is out of its range");
+    return {Brain(genome), static_cast<Role>(bytes[3]), *body};
 }
 
 } // namespace evo

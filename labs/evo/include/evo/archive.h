@@ -23,9 +23,10 @@ struct Snapshot {
 /// The creatures of `world` as they stand, for the meadow of `seed`.
 Snapshot snapshot(const World &world, std::uint32_t seed);
 
-/// Writes `snapshot` as text: a header, then a line per creature with its numbers and its
-/// genome. Every float is written as the eight hexadecimal digits of its bits, so read()
-/// returns the same values bit for bit, on every platform.
+/// Writes `snapshot` as text: a header, then a line per creature with its numbers, its
+/// genome and, when any body differs from today's (evo::Body), the genes of its body. Every
+/// float is written as the eight hexadecimal digits of its bits, so read() returns the same
+/// values bit for bit, on every platform.
 void write(std::ostream &out, const Snapshot &snapshot);
 
 /// Reads what write() wrote. Throws std::runtime_error that says what is wrong for anything
@@ -33,7 +34,8 @@ void write(std::ostream &out, const Snapshot &snapshot);
 /// a number out of range, a value that is not finite.
 Snapshot read(std::istream &in);
 
-/// The creatures of `snapshot` as founders, each with its own brain, tribe and role, in order.
+/// The creatures of `snapshot` as founders, each with its own brain, tribe, role and body, in
+/// order.
 std::vector<Founder> founders(const Snapshot &snapshot);
 
 } // namespace evo

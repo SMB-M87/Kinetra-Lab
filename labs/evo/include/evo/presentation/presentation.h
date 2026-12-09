@@ -15,6 +15,10 @@ namespace evo {
 /// The body color of a creature of `tribe` at full energy; one hue per tribe, repeating
 /// after eight.
 kinetra::Color tribe_color(std::uint8_t tribe);
+/// The color of a creature of `tribe` with `body` at full energy: its tribe's color turned
+/// around the color wheel by its hue (evo::Body::hue), with the same saturation and value;
+/// exactly its tribe's color at a hue of 0.
+kinetra::Color creature_color(std::uint8_t tribe, const Body &body);
 
 struct BrainPanel {
     kinetra::Aabb bounds, camera_button, name_button;

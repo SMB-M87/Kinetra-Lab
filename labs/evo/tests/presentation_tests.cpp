@@ -786,3 +786,55 @@ TEST_CASE("the hand setting changes right click between relighting hearths and s
     CHECK(world.tally().scattered > scattered);
     CHECK(world.ticks() == tick);
 }
+
+TEST_CASE("a creature is drawn in its hue with its pattern, its tribe as a rim (#650)") {
+    kinetra::Runtime runtime("Evo bodies", 1280, 800);
+    runtime.reader().read_back(true);
+    const evo::Body striped{.hue = 0.5f, .pattern = 1}, turned{.hue = 0.25f};
+    const std::array founders{
+        evo::Founder{.brain = evo::Brain{}, .tribe = 1, .body = striped},
+        evo::Founder{.brain = evo::Brain{}, .tribe = 2, .role = evo::Role::hunter, .body = turned}};
+    auto session = evo::create_session(evo::World(evo::testing::bare(1, 1), 4, founders));
+    auto &application = session->application();
+    application.paused = true;
+    application.statistics = false;
+    kinetra::SyntheticInput input;
+    REQUIRE(runtime.poll(false));
+    session->advance(0, input.next_frame(), runtime.camera);
+    runtime.camera.position = {};
+    runtime.camera.pixels_per_unit = 40;
+    session->render(runtime);
+    const auto creatures = application.world().creatures();
+    REQUIRE(creatures.size() == 2);
+    const auto &grazer = creatures[0], &hunter = creatures[1];
+    const float radius = application.world().settings().creature_radius;
+    // A newborn holds half the energy that breeds: its colors at 0.7.
+    const auto grazer_color = evo::creature_color(1, striped);
+    CHECK(grazer_color.r != doctest::Approx(evo::tribe_color(1).r));
+    CHECK(
+        is_color(pixel_at(runtime, grazer.position - grazer.facing * (0.65f * radius)), grazer_color, 0.7f));
+    CHECK(is_color(pixel_at(runtime, grazer.position - grazer.facing * (0.92f * radius)), evo::tribe_color(1),
+                   0.7f));
+    // Its pattern is a dark mark in the middle.
+    CHECK(is_color(pixel_at(runtime, grazer.position), grazer_color, 0.7f * 0.35f));
+    // A hunter's ring is its own color inside its tribe's.
+    CHECK(is_color(pixel_at(runtime, hunter.position - hunter.facing * (1.0f * radius)),
+                   evo::creature_color(2, turned), 0.7f));
+    CHECK(is_color(pixel_at(runtime, hunter.position - hunter.facing * (1.3f * radius)), evo::tribe_color(2),
+                   0.7f));
+}
+
+TEST_CASE("a hue turns a tribe's color around the wheel and keeps it at zero (#650)") {
+    const auto red = evo::tribe_color(0);
+    CHECK(evo::creature_color(0, {}).r == red.r);
+    CHECK(evo::creature_color(0, {}).g == red.g);
+    CHECK(evo::creature_color(0, {}).b == red.b);
+    // Half a turn is the opposite hue: the largest and smallest channel trade places.
+    const auto opposite = evo::creature_color(0, {.hue = 0.5f});
+    CHECK(opposite.r == doctest::Approx(0.30f));
+    CHECK(opposite.b == doctest::Approx(0.95f));
+    // A full turn in three thirds comes back.
+    const auto third = evo::creature_color(0, {.hue = 1.f / 3});
+    CHECK(third.g == doctest::Approx(red.r));
+    CHECK(third.b == doctest::Approx(red.g));
+}

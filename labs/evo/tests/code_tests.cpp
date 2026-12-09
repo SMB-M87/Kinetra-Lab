@@ -71,12 +71,44 @@ TEST_CASE("a code wrapped over lines and spaces still reads") {
 
 TEST_CASE("a code that is not one is refused with what is wrong") {
     const auto code = evo::encode(grown_brain(8), evo::Role::grazer);
-    check_refused("", "does not start with EVO1-");
-    check_refused("EVO2-" + code.substr(5), "does not start with EVO1-");
+    check_refused("", "does not start with EVO1- or EVO2-");
+    check_refused("EVO3-" + code.substr(5), "does not start with EVO1- or EVO2-");
+    // A code of today's body read as one of version 2 lacks its genes, or its checksum fails.
+    check_refused("EVO2-" + code.substr(5), "Invalid creature code");
     check_refused(code.substr(0, 40) + "!" + code.substr(41), "the character '!'");
     check_refused(code.substr(0, code.size() - 8), "a part is missing or added");
     check_refused(code + "AAAA", "a part is missing or added");
     check_refused(changed_at(code, 300), "checksum does not match");
     // The first four characters after the prefix hold the layout; IAAD is 32, 0 and 3.
     check_refused("EVO1-IAAD" + code.substr(9), "its brain has 32 senses, 0 hidden units");
+}
+
+TEST_CASE("a creature of another body shares as EVO2 and keeps its body exactly (#650)") {
+    const auto brain = grown_brain(11);
+    const evo::Body body{.size = 1.25f, .elongation = 0.75f, .hue = 0.375f, .pattern = 0.8f};
+    for (const auto role : {evo::Role::grazer, evo::Role::hunter}) {
+        const auto code = evo::encode(brain, role, body);
+        CHECK(code.starts_with("EVO2-"));
+        const auto decoded = evo::decode(code);
+        CHECK(decoded.role == role);
+        CHECK(decoded.body == body);
+        // The brain is kept as an EVO1 code keeps it.
+        CHECK(decoded.brain.genome() == evo::decode(evo::encode(brain, role)).brain.genome());
+        CHECK(evo::encode(decoded.brain, role, decoded.body) == code);
+    }
+    // Today's body keeps the code it had before bodies had genes, and reads as today's body.
+    const auto plain = evo::encode(brain, evo::Role::grazer, evo::Body{});
+    CHECK(plain == evo::encode(brain, evo::Role::grazer));
+    CHECK(plain.starts_with("EVO1-"));
+    CHECK(evo::decode(plain).body == evo::Body{});
+}
+
+TEST_CASE("an EVO2 code that is not one is refused with what is wrong (#650)") {
+    const auto code = evo::encode(grown_brain(12), evo::Role::grazer, {.hue = 0.5f});
+    REQUIRE(code.starts_with("EVO2-"));
+    check_refused(changed_at(code, code.size() - 10), "checksum does not match");
+    check_refused(code.substr(0, code.size() - 4), "a part is missing or added");
+    check_refused("EVO1-" + code.substr(5), "a part is missing or added");
+    // A hue outside [0, 1) is out of its range, with a checksum that matches.
+    check_refused(evo::encode(grown_brain(12), evo::Role::grazer, {.hue = 1.5f}), "out of its range");
 }
