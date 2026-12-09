@@ -51,7 +51,8 @@ The program first prints what the school did. Five simulated minutes without a w
 | Control | Effect |
 | --- | --- |
 | Click | Select and follow the creature under the pointer. Clicking empty ground clears the selection. In an enclosed habitat, a lock that began at the overview returns to it when it ends, unless you panned in between |
-| Right click | The hand: scatter twelve pieces of food within 2.5 units of the pointer, including while paused. In a settling world, enable LIGHT FIRE WITH HAND in Settings to use right-click on cold hearths instead |
+| Right click | The hand: use the selected tool of the toolbar at the top left under the pointer, including while paused. FOOD scatters twelve pieces of food within 2.5 units; FIRE lights a cold hearth |
+| 1, 2, or a click on the toolbar | Pick the hand's tool: 1 FOOD, 2 FIRE. FIRE is offered only in a settling world, which has hearths; elsewhere it is dimmed |
 | LOCK CAMERA / UNLOCK CAMERA | Toggle following in the selected creature’s brain panel |
 | NAME CREATURE | Name the selected creature for this run |
 | Space | Pause and resume |
@@ -71,7 +72,7 @@ The program first prints what the school did. Five simulated minutes without a w
 
 The [reference](reference.md#what-the-window-draws) describes every shape the window draws.
 
-**The hand.** A right click scatters twelve pieces of food within 2.5 units of the pointer, also while paused and in every habitat. In a settling world, LIGHT FIRE WITH HAND in Settings switches the right click to lighting a cold hearth: the hand gives the first charge of fuel, after which the camp burns its own wood. Either intervention makes the run a *touched run*: the statistics say so, and a stored world keeps the count, so a touched run is never taken for a measurement.
+**The hand.** The toolbar at the window's top left holds the hand's tools, picked with 1 and 2 or a click on a button, and a right click uses the selected one, also while paused ([issue 628](https://github.com/SMB-M87/Kinetra-Lab/issues/628)). FOOD, the tool a session starts with, scatters twelve pieces of food within 2.5 units of the pointer, in every habitat. FIRE, offered only in a settling world, lights a cold hearth: the hand gives the first charge of fuel, after which the camp burns its own wood. Before a click the selected tool shows what it would do: FOOD a green ring of the area the food falls in, FIRE an orange ring around the camp whose cold hearth it would light, with RIGHT CLICK: LIGHT FIRE beside the pointer, or NO COLD HEARTH HERE where it would light none. The toolbar and the hint are logic (`evo/hand.h`, `Application::hand_preview`), tested without a window. Either intervention makes the run a *touched run*: the statistics say so, and a stored world keeps the count, so a touched run is never taken for a measurement.
 
 **Names.** NAME CREATURE in the brain panel names the selected creature. The window pauses while you type; Enter saves, Escape cancels and an empty name clears it. A name has up to 24 letters, digits, spaces or hyphens, is drawn beside the creature while you follow it, and lasts for the current run.
 
@@ -97,7 +98,7 @@ The [reference](reference.md#what-the-window-draws) describes every shape the wi
 | Founder, tribe | A brain a meadow starts with, and the number its line of descent carries, such as the school it went to; a founder also gives its line its role |
 | Meadow | The starting world, 64 by 40 units on the default settings, with food that grows |
 | Generation | Births between a founder and a creature |
-| Hand, touched run | A right click scatters food or lights a cold hearth in fire mode. The tally counts both interventions as `scattered` and `hand_fires`. The statistics mark either as a touched run ([issue 576](https://github.com/SMB-M87/Kinetra-Lab/issues/576)) |
+| Hand, touched run | A right click uses the hand's selected tool: FOOD scatters food, FIRE lights a cold hearth. The tally counts both interventions as `scattered` and `hand_fires`. The statistics mark either as a touched run and name each tool, as `TOUCHED BY HAND: FOOD 12  FIRE 1` ([issue 576](https://github.com/SMB-M87/Kinetra-Lab/issues/576), [issue 628](https://github.com/SMB-M87/Kinetra-Lab/issues/628)) |
 | Stored world | A world written whole to a text file (`--save-world`): every creature with its brain, place and traits, the food and material, the camps and what stands there, the chronicle, the terrain and the state of the random streams. Read back (`--load-world`), it goes on tick for tick as the world would have |
 | Code, duel | A creature's brain and role as text to share (`EVO1-…`), and a meadow founded by two codes to see which line outlives the other |
 | Habitat's school, class | A habitat has no teacher, so its school is evolution in it: a class is one run of the habitat on one seed for a fixed time, founded by that seed's pupils of the labs' schools. A habitat's school is its classes of seeds 1 to 8 |

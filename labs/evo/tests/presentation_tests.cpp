@@ -999,35 +999,33 @@ TEST_CASE("a right click in the window scatters food under the pointer, and the 
     CHECK(session->status().find(" scattered ") != std::string::npos);
 }
 
-TEST_CASE("the hand setting changes right click between relighting hearths and scattering food") {
+TEST_CASE("the hand's toolbar picks FIRE and FOOD in the window, by key and by click (#628)") {
     kinetra::Runtime runtime("Evo hand", 1280, 800);
     auto session = evo::create_session(evo::stored_open_world());
     auto &application = session->application();
     application.paused = true;
+    application.statistics = true;
     const auto &world = application.world();
     const auto cold =
         std::ranges::find_if(world.camps(), [](const evo::Camp &camp) { return camp.hearth && !camp.fire; });
     REQUIRE(cold != world.camps().end());
     const auto tick = world.ticks();
     const auto scattered = world.tally().scattered;
-    const auto settings = evo::make_settings(application);
     kinetra::SyntheticInput input;
     REQUIRE(runtime.poll(false));
     session->advance(0, input.next_frame(), runtime.camera);
     runtime.camera.position = cold->center;
-    const auto switch_tools = [&] {
-        session->advance(0, input.tap(kinetra::Key::control).next_frame(), runtime.camera);
-        input.move_to(settings.row_point(runtime.camera.viewport, 0)).click();
-        session->advance(0, input.next_frame(), runtime.camera);
-        session->advance(0, input.tap(kinetra::Key::control).next_frame(), runtime.camera);
-    };
     const auto use_hand = [&] {
         input.move_to(runtime.camera.world_to_screen(cold->center)).click(kinetra::MouseButton::right);
         session->advance(0, input.next_frame(), runtime.camera);
+        session->render(runtime);
     };
 
-    switch_tools();
-    REQUIRE(application.light_fires);
+    session->advance(0, input.tap(kinetra::Key::two).next_frame(), runtime.camera);
+    REQUIRE(application.hand_tool == evo::HandTool::fire);
+    input.move_to(runtime.camera.world_to_screen(cold->center));
+    session->advance(0, input.next_frame(), runtime.camera);
+    session->render(runtime);
     use_hand();
     CHECK(cold->fire);
     CHECK(world.tally().hand_fires == 1);
@@ -1038,12 +1036,18 @@ TEST_CASE("the hand setting changes right click between relighting hearths and s
     CHECK(world.tally().hand_fires == 1);
     CHECK(application.fire_feedback() == "FIND A COLD HEARTH");
 
-    switch_tools();
-    CHECK_FALSE(application.light_fires);
+    // A click on FOOD's button picks it and selects no creature under the toolbar.
+    const auto food_button = evo::HandToolbar::button(0);
+    input.move_to((food_button.min + food_button.max) / 2).click();
+    session->advance(0, input.next_frame(), runtime.camera);
+    CHECK(application.hand_tool == evo::HandTool::food);
+    CHECK_FALSE(application.selected());
     use_hand();
     CHECK(world.tally().hand_fires == 1);
     CHECK(world.tally().scattered > scattered);
     CHECK(world.ticks() == tick);
+    CHECK(application.touched() ==
+          "TOUCHED BY HAND: FOOD " + std::to_string(world.tally().scattered) + "  FIRE 1");
 }
 
 TEST_CASE("a creature is drawn in its hue with its pattern, its tribe as a rim (#650)") {
