@@ -78,8 +78,10 @@ std::optional<Ecology> ecology_named(std::string_view name) {
 }
 
 double Ledger::body_residual() const {
-    return static_cast<double>(eaten) / static_cast<double>(quanta_per_unit) + body_imported -
-           (bodies + body_heat);
+    const auto units = [](std::int64_t quanta) {
+        return static_cast<double>(quanta) / static_cast<double>(quanta_per_unit);
+    };
+    return units(eaten) + body_imported - (bodies + body_heat + units(returned));
 }
 
 Star star_at(const FlowSettings &flow, std::uint64_t tick, int ticks_per_second) {
@@ -165,8 +167,10 @@ std::optional<kinetra::Vec2> Plants::bear_anywhere(const Fits &fits) {
     for (int attempt = 0; attempt < cell_tries; ++attempt) {
         const auto index =
             static_cast<std::size_t>(kinetra::uniform_index(random_, static_cast<int>(plants_.size())));
-        if (can_bear(index))
-            return bear_on(index, fits);
+        if (!can_bear(index))
+            continue;
+        if (const auto point = bear_on(index, fits))
+            return point;
     }
     return std::nullopt;
 }
@@ -254,15 +258,32 @@ void Plants::sow(kinetra::GridCell cell, std::int64_t quanta) {
     ledger_.plants += quanta;
 }
 
-void Plants::eat_fruit(kinetra::Vec2 point) {
+void Plants::eat_fruit(kinetra::Vec2 point, std::int32_t kept) {
+    if (kept < 0 || kept > fruit_grains_)
+        throw std::invalid_argument("A creature keeps between none and all of a piece's grains");
     const auto index = index_of(point);
     auto &count = fruit_.values()[index];
     count = std::max(count - 1, 0);
-    soil_.values()[index] += fruit_grains_;
     ledger_.fruit -= fruit_quanta_;
     ledger_.eaten += fruit_quanta_;
     ledger_.fruit_grains -= fruit_grains_;
-    ledger_.soil += fruit_grains_;
+    ledger_.body_grains += fruit_grains_;
+    drop_dung(point, fruit_grains_ - kept);
+}
+
+void Plants::drop_dung(kinetra::Vec2 point, std::int32_t grains) {
+    if (grains < 0)
+        throw std::invalid_argument("A creature cannot drop a negative amount of dung");
+    soil_.values()[index_of(point)] += grains;
+    ledger_.body_grains -= grains;
+    ledger_.soil += grains;
+}
+
+void Plants::import_grains(std::int32_t grains) {
+    if (grains < 0)
+        throw std::invalid_argument("A creature cannot bring a negative amount of grains");
+    ledger_.grains_arrived += grains;
+    ledger_.body_grains += grains;
 }
 
 void Plants::import_fruit(kinetra::Vec2 point) {
@@ -282,13 +303,21 @@ void Plants::book_body(float before, float after, double source, bool imported) 
     ledger_.body_flowed += std::abs(source) + std::abs(change);
 }
 
-void Plants::book_death(float energy) {
-    ledger_.bodies -= static_cast<double>(energy);
-    ledger_.body_heat += static_cast<double>(energy);
-    ledger_.body_flowed += std::abs(static_cast<double>(energy));
+void Plants::book_death(float energy, std::int32_t grains, kinetra::Vec2 point) {
+    // A float times a power of two is exact in double; the litter takes the whole quanta.
+    const auto quanta = whole(static_cast<double>(energy) * static_cast<double>(quanta_per_unit));
+    const auto index = index_of(point);
+    litter_.values()[index] += quanta;
+    litter_grains_.values()[index] += grains;
+    ledger_.returned += quanta;
+    ledger_.litter += quanta;
+    ledger_.body_grains -= grains;
+    ledger_.litter_grains += grains;
+    book_body(energy, 0, -static_cast<double>(quanta) / static_cast<double>(quanta_per_unit), false);
 }
 
-Ledger Plants::audited(std::size_t food, const std::vector<float> &energies) const {
+Ledger Plants::audited(std::size_t food, const std::vector<float> &energies,
+                       const std::vector<std::int32_t> &grains) const {
     Ledger sums = ledger_;
     const auto sum = [](const auto &grid) {
         std::int64_t total = 0;
@@ -306,6 +335,9 @@ Ledger Plants::audited(std::size_t food, const std::vector<float> &energies) con
     sums.bodies = 0;
     for (const float energy : energies)
         sums.bodies += static_cast<double>(energy);
+    sums.body_grains = 0;
+    for (const auto held : grains)
+        sums.body_grains += held;
     return sums;
 }
 

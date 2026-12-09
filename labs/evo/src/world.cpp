@@ -207,9 +207,18 @@ void validate_flow(const WorldSettings &s) {
         quanta_per_unit % f.grains_per_unit == 0 && quanta <= 1e12 &&
         static_cast<double>(static_cast<std::int64_t>(quanta)) == quanta && rate(f.fruit_rate) &&
         f.fruit_rate <= 1 && f.fruit_per_cell >= 1 && f.spread_denominator >= 1 && f.spread_numerator >= 0 &&
-        f.spread_numerator <= f.spread_denominator;
+        f.spread_numerator <= f.spread_denominator && rate(f.body_grains) && f.body_grains <= 1e6f &&
+        rate(f.birth_grains) && f.birth_grains <= f.body_grains && rate(f.catch_share) && f.catch_share <= 1;
     if (!fits)
         throw std::invalid_argument("Invalid settings of the flow ecology");
+}
+
+/// Grains of `per_mass` for a body of `mass` (FlowSettings::body_grains, birth_grains),
+/// truncated to whole grains and at most a billion.
+std::int32_t grains_of(float per_mass, float mass) {
+    constexpr double most = 1e9;
+    return static_cast<std::int32_t>(
+        std::min(static_cast<double>(per_mass) * static_cast<double>(mass), most));
 }
 } // namespace
 
@@ -559,8 +568,11 @@ Creature World::make_founder_creature(const Founder &founder, bool mutate) {
     creature.facing = inward == kinetra::Vec2{} ? kinetra::Vec2{1, 0} : inward;
     creature.energy = settings_.birth_energy * scale_of(founder.body).mass;
     // A founder arrives from outside the books.
-    if (plants_)
+    if (plants_) {
         plants_->book_body(0, creature.energy, static_cast<double>(creature.energy), true);
+        creature.grains = grains_of(settings_.flow.birth_grains, scale_of(founder.body).mass);
+        plants_->import_grains(creature.grains);
+    }
     const auto brain = kind_of_world(founder.brain);
     creature.brain = mutate ? brain.mutated(mutation_, settings_.mutation_chance * founder.mutation.chance,
                                             settings_.mutation_strength * founder.mutation.strength)
@@ -1122,7 +1134,12 @@ void World::eat(Creature &creature) {
         const float before = creature.energy;
         creature.energy = std::min(limit, creature.energy + settings_.food_energy);
         if (plants_) {
-            plants_->eat_fruit(food_[piece]);
+            // The body keeps the piece's grains up to what it holds; the rest is dung.
+            const auto room = std::max(
+                grains_of(settings_.flow.body_grains, scale_of(creature.body).mass) - creature.grains, 0);
+            const auto kept = std::min(plants_->fruit_grains(), room);
+            creature.grains += kept;
+            plants_->eat_fruit(food_[piece], kept);
             plants_->book_body(before, creature.energy, static_cast<double>(settings_.food_energy), false);
         }
         ++creature.eaten;
@@ -1161,15 +1178,37 @@ void World::hunt(Creature &hunter) {
                       sheltered(prey.position))
                       return;
                   caught_[index] = true;
-                  // A larger grazer feeds its hunter more, in proportion to its mass.
-                  const float before = hunter.energy, gain = settings_.prey_energy * scale_of(prey.body).mass;
-                  hunter.energy = std::min(limit, hunter.energy + gain);
-                  // Until a catch passes the prey's own energy (#653 step 2a), it is an import.
                   if (plants_)
-                      plants_->book_body(before, hunter.energy, static_cast<double>(gain), true);
+                      take_share(hunter, creatures_[index]);
+                  else
+                      // A larger grazer feeds its hunter more, in proportion to its mass.
+                      hunter.energy =
+                          std::min(limit, hunter.energy + settings_.prey_energy * scale_of(prey.body).mass);
                   ++hunter.eaten;
                   ++tally_.caught;
               });
+}
+
+void World::take_share(Creature &hunter, Creature &prey) {
+    // The hunter takes its share of what the grazer holds; the rest stays in the grazer's body
+    // and goes with it into the litter as it leaves the world (breed_and_die).
+    const auto &flow = settings_.flow;
+    const float limit = settings_.energy_limit * scale_of(hunter.body).mass;
+    const float held = prey.energy, gain = flow.catch_share * std::max(0.f, prey.energy);
+    prey.energy -= gain;
+    plants_->book_body(held, prey.energy, -static_cast<double>(gain), false);
+    const float before = hunter.energy;
+    hunter.energy = std::min(limit, hunter.energy + gain);
+    plants_->book_body(before, hunter.energy, static_cast<double>(gain), false);
+    // Grains likewise, up to what the hunter's body holds; the rest of its share is dung.
+    const auto share = static_cast<std::int32_t>(
+        std::min(static_cast<double>(flow.catch_share) * static_cast<double>(prey.grains),
+                 static_cast<double>(prey.grains)));
+    prey.grains -= share;
+    const auto room = std::max(grains_of(flow.body_grains, scale_of(hunter.body).mass) - hunter.grains, 0);
+    const auto kept = std::min(share, room);
+    hunter.grains += kept;
+    plants_->drop_dung(prey.position, share - kept);
 }
 
 void World::record_death(const Creature &creature, Cause cause) {
@@ -1193,6 +1232,10 @@ void World::breed_and_die() {
         if (caught_[index] || creatures_[index].energy < settings_.breed_energy * mass ||
             creatures_.size() >= static_cast<std::size_t>(settings_.population_limit))
             continue;
+        // Under flow a child's body needs its grains too, which its parent must hold.
+        const auto grains = plants_ ? grains_of(settings_.flow.birth_grains, mass) : 0;
+        if (creatures_[index].grains < grains)
+            continue;
         auto &parent = creatures_[index];
         const float before = parent.energy;
         parent.energy -= settings_.birth_energy * mass;
@@ -1209,6 +1252,8 @@ void World::breed_and_die() {
         child.energy = settings_.birth_energy * mass;
         if (plants_)
             plants_->book_body(0, child.energy, 0, false);
+        parent.grains -= grains;
+        child.grains = grains;
         // How fast it changes it has from its parent, adapted first (Schwefel's order), so
         // that its brain, body and temperament change by its own rates. At factors of 1 every
         // product below is the setting itself, exactly.
@@ -1252,7 +1297,8 @@ void World::breed_and_die() {
         } else {
             record_death(creatures_[index], Cause::caught);
             if (plants_)
-                plants_->book_death(creatures_[index].energy);
+                plants_->book_death(creatures_[index].energy, creatures_[index].grains,
+                                    creatures_[index].position);
             drop_materials(creatures_[index]);
             drop_carried(creatures_[index]);
         }
@@ -1265,7 +1311,7 @@ void World::breed_and_die() {
         ++(starved ? tally_.starved : tally_.aged);
         record_death(creature, starved ? Cause::starved : Cause::aged);
         if (plants_)
-            plants_->book_death(creature.energy);
+            plants_->book_death(creature.energy, creature.grains, creature.position);
         drop_materials(creature);
         drop_carried(creature);
         return true;

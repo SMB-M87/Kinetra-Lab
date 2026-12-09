@@ -66,6 +66,12 @@ struct FlowSettings {
     /// The share of a cell's plants (and their grains) that spreads to its four neighbors once
     /// a second: `spread_numerator / spread_denominator` (kinetra::spread()).
     int spread_numerator{1}, spread_denominator{16};
+    /// Grains a body holds at most, and gives a child at its birth (which its parent must hold
+    /// to breed, and a founder brings), per unit of its mass, truncated to whole grains.
+    float body_grains{12}, birth_grains{8};
+    /// The share of a caught grazer's own energy and grains its hunter takes; the rest goes
+    /// with the grazer's body into the litter of its cell.
+    float catch_share{0.25f};
 };
 
 /// The books of energy and grains of a world of `flow` (#653), as the world keeps them: every
@@ -73,34 +79,41 @@ struct FlowSettings {
 /// tick. Energy outside the creatures is in quanta (quanta_per_unit), the creatures' in units;
 /// grains are whole.
 ///
-/// Energy: `at_start + light + imported == plants + fruit + litter + heat + eaten` exactly, and `eaten /
-/// quanta_per_unit + body_imported == bodies + body_heat` within rounding, where `eaten` is
-/// what fruit passed to bodies. Grains: `soil + plant_grains + fruit_grains + litter_grains ==
-/// grains_at_start + grains_arrived` exactly.
+/// Energy: `at_start + light + imported + returned == plants + fruit + litter + heat + eaten`
+/// exactly, and `eaten / quanta_per_unit + body_imported == bodies + body_heat + returned /
+/// quanta_per_unit` within rounding, where `eaten` is what fruit passed to bodies and
+/// `returned` what dead bodies passed to the litter. Grains: `soil + plant_grains +
+/// fruit_grains + litter_grains + body_grains == grains_at_start + grains_arrived` exactly.
 struct Ledger {
     /// Energy in quanta: the plants' at the start, taken from the light by the plants, arrived
     /// from outside the books (the hand's food), held by plants, fruit and litter, burnt into
-    /// heat, and passed in fruit to the creatures.
-    std::int64_t at_start{}, light{}, imported{}, plants{}, fruit{}, litter{}, heat{}, eaten{};
+    /// heat, passed in fruit to the creatures, and passed by dead creatures to the litter.
+    std::int64_t at_start{}, light{}, imported{}, plants{}, fruit{}, litter{}, heat{}, eaten{}, returned{};
     /// Energy in units: held by the living, burnt or lost by them into heat (what a receiver
-    /// did not take, metabolism, death), and arrived with founders, rescues and catches.
+    /// did not take, metabolism, what of a death was less than a quantum), and arrived with
+    /// founders and rescues.
     double bodies{}, body_heat{}, body_imported{};
     /// The sum of the magnitudes of every booking to the bodies, in units: the energy that
     /// flowed through them, against which their rounding is bounded.
     double body_flowed{};
-    /// Grains in the soil, the plants, the fruit and the litter, at the start and arrived since.
-    std::int64_t soil{}, plant_grains{}, fruit_grains{}, litter_grains{}, grains_at_start{}, grains_arrived{};
+    /// Grains in the soil, the plants, the fruit, the litter and the living, at the start and
+    /// arrived since (with founders, rescues and the hand's food).
+    std::int64_t soil{}, plant_grains{}, fruit_grains{}, litter_grains{}, body_grains{}, grains_at_start{},
+        grains_arrived{};
 
-    /// `at_start + light + imported - (plants + fruit + litter + heat + eaten)`: zero when
-    /// balanced.
+    /// `at_start + light + imported + returned - (plants + fruit + litter + heat + eaten)`:
+    /// zero when balanced.
     std::int64_t energy_error() const {
-        return at_start + light + imported - (plants + fruit + litter + heat + eaten);
+        return at_start + light + imported + returned - (plants + fruit + litter + heat + eaten);
     }
-    /// `eaten / quanta_per_unit + body_imported - (bodies + body_heat)`, in units.
+    /// `eaten / quanta_per_unit + body_imported - (bodies + body_heat + returned /
+    /// quanta_per_unit)`, in units.
     double body_residual() const;
-    /// `soil + plant_grains + fruit_grains + litter_grains - (grains_at_start + grains_arrived)`.
+    /// `soil + plant_grains + fruit_grains + litter_grains + body_grains - (grains_at_start +
+    /// grains_arrived)`.
     std::int64_t grain_error() const {
-        return soil + plant_grains + fruit_grains + litter_grains - (grains_at_start + grains_arrived);
+        return soil + plant_grains + fruit_grains + litter_grains + body_grains -
+               (grains_at_start + grains_arrived);
     }
 };
 
@@ -138,16 +151,25 @@ class Plants {
     /// returns the pieces of fruit born, which the world adds to its food in this order.
     const std::vector<kinetra::Vec2> &update(std::uint64_t tick, const Fits &fits);
     /// Bears a piece of fruit on a random cell of ground that can, at a point that `fits`: the
-    /// world's food at the start. Returns where, or nothing when no cell could.
+    /// world's food at the start. A cell where no drawn point fits is passed over for the next
+    /// draw of a cell. Returns where, or nothing when no cell could.
     std::optional<kinetra::Vec2> bear_anywhere(const Fits &fits);
 
     /// Adds `quanta` of plants to `cell` from outside the books, as an import; their grains
     /// come from the soil as the cell grows. Throws std::invalid_argument for a negative
     /// amount and std::out_of_range for a cell outside the layer.
     void sow(kinetra::GridCell cell, std::int64_t quanta);
-    /// Books a piece of fruit at `point` eaten by a creature: its quanta to `eaten`, its grains
-    /// dropped at once into the soil of its cell (until bodies hold grains, #653 step 2a).
-    void eat_fruit(kinetra::Vec2 point);
+    /// Books a piece of fruit at `point` eaten by a creature that keeps `kept` of its grains:
+    /// its quanta to `eaten`, the kept grains to the bodies and the rest dropped as dung into
+    /// the soil of its cell. Throws std::invalid_argument unless `kept` is between zero and
+    /// fruit_grains().
+    void eat_fruit(kinetra::Vec2 point, std::int32_t kept);
+    /// Books `grains` a living creature drops as dung at `point` into the soil of its cell.
+    /// Throws std::invalid_argument for a negative amount.
+    void drop_dung(kinetra::Vec2 point, std::int32_t grains);
+    /// Books `grains` a creature brings from outside the books (a founder, a rescue) as arrived.
+    /// Throws std::invalid_argument for a negative amount.
+    void import_grains(std::int32_t grains);
     /// Books a piece of food from outside the books (the hand, the rift's cache) at `point`
     /// as fruit: its energy and grains imported.
     void import_fruit(kinetra::Vec2 point);
@@ -155,12 +177,13 @@ class Plants {
     /// Books a change of a living creature's energy from `before` to `after`, both as the
     /// float it holds: what it took or gave, with `source` the units it came from (positive)
     /// or went to (negative) other than heat: what of `source` it did not take goes to heat.
-    /// `imported` books the source as an import, otherwise it comes from fruit already booked
-    /// as eaten.
+    /// `imported` books the source as an import; otherwise it comes from fruit already booked
+    /// as eaten, or from (or goes to) another body, whose own booking has the opposite source.
     void book_body(float before, float after, double source, bool imported);
-    /// Books a creature of `energy` that dies: its energy goes to heat (until a death goes to
-    /// the litter, #653 step 2a).
-    void book_death(float energy);
+    /// Books a creature of `energy` and `grains` that dies at `point`: its energy goes to the
+    /// litter of its cell in whole quanta, what is less than a quantum (or below zero, for a
+    /// starved body) to heat, and its grains to the litter as well.
+    void book_death(float energy, std::int32_t grains, kinetra::Vec2 point);
 
     const FlowSettings &flow() const { return flow_; }
     const Star &star() const { return star_; }
@@ -183,9 +206,11 @@ class Plants {
     std::int32_t fruit_grains() const { return fruit_grains_; }
 
     /// Writes into `ledger` every compartment re-summed from the cells, `food` (the world's
-    /// pieces, as fruit) and `energies` (the living's), keeping the flows (light, imported,
-    /// heat, eaten, start and arrived) of the books: the conservation test's check of them.
-    Ledger audited(std::size_t food, const std::vector<float> &energies) const;
+    /// pieces, as fruit), and `energies` and `grains` (the living's), keeping the flows (light,
+    /// imported, returned, heat, eaten, start and arrived) of the books: the conservation test's
+    /// check of them.
+    Ledger audited(std::size_t food, const std::vector<float> &energies,
+                   const std::vector<std::int32_t> &grains) const;
 
   private:
     /// One second of one cell: growth, respiration, dieback, grains, decay and fruit.
