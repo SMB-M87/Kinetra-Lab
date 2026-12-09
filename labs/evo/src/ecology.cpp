@@ -124,7 +124,7 @@ Plants::Plants(const FlowSettings &flow, kinetra::Aabb box, int ticks_per_second
 Plants::Plants(const FlowSettings &flow, float square_size, int ticks_per_second, float food_energy,
                float food_radius, std::uint32_t seed)
     : flow_(flow), ticks_per_second_(ticks_per_second), food_radius_(food_radius), square_size_(square_size),
-      random_(seed) {
+      budget_(flow.open_fruit_budget), random_(seed) {
     quanta_per_grain_ = quanta_per_unit / flow.grains_per_unit;
     capacity_ = whole(static_cast<double>(flow.plant_capacity) * static_cast<double>(quanta_per_unit));
     fruit_quanta_ = whole(static_cast<double>(food_energy) * static_cast<double>(quanta_per_unit));
@@ -169,6 +169,39 @@ template <class Visit> void Plants::each_in(kinetra::Vec2 center, float radius, 
                 if (kinetra::distance(cells.center({row, column}), center) <= radius)
                     visit(number, cells.index({row, column}));
     }
+}
+
+std::vector<kinetra::GridCell> Plants::rest(const std::vector<std::pair<int, int>> &near) {
+    std::vector<kinetra::GridCell> slept;
+    for (const auto &[key, number] : squares_) {
+        auto &block = blocks_[number];
+        const bool wanted = std::binary_search(near.begin(), near.end(), key);
+        if (wanted && !block.awake)
+            ++wakes_;
+        if (!wanted && block.awake) {
+            ++sleeps_;
+            slept.push_back({.row = key.second, .column = key.first});
+        }
+        block.awake = wanted;
+    }
+    return slept;
+}
+
+void Plants::return_fruit(kinetra::Vec2 point) {
+    const auto place = place_of(point);
+    auto &block = blocks_[place.block];
+    auto &count = block.fruit.values()[place.index];
+    count = std::max(count - 1, 0);
+    auto &plants = block.plants.values()[place.index];
+    const auto kept = std::clamp(capacity_ - plants, std::int64_t{0}, fruit_quanta_);
+    plants += kept;
+    block.litter.values()[place.index] += fruit_quanta_ - kept;
+    block.soil.values()[place.index] += fruit_grains_;
+    ledger_.fruit -= fruit_quanta_;
+    ledger_.plants += kept;
+    ledger_.litter += fruit_quanta_ - kept;
+    ledger_.fruit_grains -= fruit_grains_;
+    ledger_.soil += fruit_grains_;
 }
 
 void Plants::set_marks(const std::vector<PlantMark> &marks) {
@@ -386,8 +419,12 @@ void Plants::update_cell(PlantBlock &block, std::size_t index, const Fits &fits)
         ledger_.plant_grains += held;
         ledger_.litter_grains -= held;
     }
-    if (can_bear(block, index) &&
-        static_cast<double>(kinetra::uniform_unit(random_)) < bearing(flow_, plants, capacity_))
+    if (!can_bear(block, index))
+        return;
+    const double chance = bearing(flow_, plants, capacity_);
+    if (budget_ > 0)
+        chances_ += chance;
+    if (static_cast<double>(kinetra::uniform_unit(random_)) < fruit_share_ * chance)
         if (const auto point = bear_on(block, index, fits))
             born_.push_back(*point);
 }
@@ -396,12 +433,19 @@ const std::vector<kinetra::Vec2> &Plants::update(std::uint64_t tick, const Fits 
     born_.clear();
     star_ = star_at(flow_, tick, ticks_per_second_);
     const auto parts = static_cast<std::size_t>(ticks_per_second_);
+    // The open world's budget of fruit holds from the chances of the second before.
+    if (budget_ > 0 && tick % parts == 0) {
+        fruit_share_ = chances_ > budget_ ? budget_ / chances_ : 1.0;
+        chances_ = 0;
+    }
     // Every cell weathers in the second its update falls in, so the rate holds exactly over time.
     const auto second = static_cast<double>(tick / parts);
     const double rate = flow_.weathering;
     weathering_ = static_cast<std::int32_t>(whole((second + 1) * rate) - whole(second * rate));
     const kinetra::SpreadShare share{flow_.spread_numerator, flow_.spread_denominator};
     for (auto &block : blocks_) {
+        if (!block.awake)
+            continue;
         const auto slice = block.plants.slice(parts, static_cast<std::size_t>(tick % parts));
         for (std::size_t index = slice.first; index < slice.first + slice.count; ++index)
             update_cell(block, index, fits);

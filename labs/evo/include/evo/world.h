@@ -712,6 +712,10 @@ class World {
     /// Under Ecology::flow in the open world: gives every revealed square without plants its
     /// block, booked as explored (or as the start, from the constructor).
     void cover_revealed(bool at_start = false);
+    /// Under Ecology::flow in the open world, once a second: the squares within one square of
+    /// a living creature wake, every other sleeps, and the fruit lying on a square that fell
+    /// asleep goes back into its plants (Plants::rest()); the hand's food stays.
+    void rest_squares();
     /// Under Ecology::flow with settling: the marks of the plant layer this tick, from the
     /// camps' fields, engines and kilns (PlantMark).
     std::vector<PlantMark> plant_marks() const;

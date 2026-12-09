@@ -289,7 +289,72 @@ TEST_CASE("the books of a settling open world of flow balance every tick for ten
         CHECK(ledger.returned > 0);
         CHECK(world.tally().caught > 0);
         CHECK(world.plants()->blocks().size() == world.open_terrain()->size());
+        CHECK(world.plants()->sleeps() > 0);
     }
+}
+
+TEST_CASE("an open world's squares sleep with no creature near, return their fruit, and wake as they stood") {
+    auto settings = flow_meadow();
+    settings.habitat = evo::Habitat::open;
+    settings.founders = 0;
+    settings.hunters = 0;
+    settings.rescue_below = settings.hunter_rescue_below = 0;
+    evo::World world(settings, 3, wanderers(3));
+    REQUIRE(!world.food().empty());
+    CHECK(world.scatter_food({0, 0}) > 0);
+    const auto by_hand = world.food().size() - static_cast<std::size_t>(settings.food_at_start);
+    world.tick();
+    check_books(world);
+    // Every square fell asleep at once, and only the hand's food still lies.
+    const auto &plants = *world.plants();
+    CHECK(plants.sleeps() == plants.blocks().size());
+    CHECK(world.food().size() == by_hand);
+    const auto ledger = plants.ledger();
+    run(world, 30 * ticks_per_second);
+    check_books(world);
+    CHECK(plants.ledger().light == ledger.light);
+    CHECK(plants.ledger().plants == ledger.plants);
+    CHECK(plants.ledger().soil == ledger.soil);
+}
+
+TEST_CASE("a sleeping block keeps its state and wakes to grow on from it") {
+    evo::FlowSettings flow;
+    evo::Plants plants(flow, 32, ticks_per_second, 1, 0.25f, 9);
+    plants.add_square({0, 0}, [](kinetra::Vec2) { return true; }, true);
+    plants.add_square({0, 1}, [](kinetra::Vec2) { return true; }, false);
+    CHECK(plants.ledger().explored > 0);
+    CHECK(plants.ledger().grains_explored > 0);
+    CHECK(plants.ledger().energy_error() == 0);
+    CHECK(plants.ledger().grain_error() == 0);
+    CHECK(plants.rest({{0, 0}}).size() == 1);
+    CHECK(plants.blocks()[0].awake);
+    CHECK_FALSE(plants.blocks()[1].awake);
+    const auto asleep = plants.blocks()[1].plants.values()[0];
+    grow(plants, 0, 30);
+    CHECK(plants.blocks()[1].plants.values()[0] == asleep);
+    CHECK(plants.blocks()[0].plants.values()[0] != asleep);
+    CHECK(plants.rest({{0, 0}, {1, 0}}).empty());
+    CHECK(plants.wakes() == 1);
+    grow(plants, 30 * ticks_per_second, 30);
+    CHECK(plants.blocks()[1].plants.values()[0] != asleep);
+}
+
+TEST_CASE("returned fruit goes into its cell's plants up to their capacity, the rest into the litter") {
+    evo::FlowSettings flow;
+    flow.plants_at_start = flow.plant_capacity;
+    evo::Plants plants(flow, 32, ticks_per_second, 1, 0.25f, 9);
+    plants.add_square({0, 0}, [](kinetra::Vec2) { return true; }, true);
+    const kinetra::Vec2 point{1, 1};
+    plants.import_fruit(point);
+    const auto before = plants.ledger();
+    plants.return_fruit(point);
+    const auto &after = plants.ledger();
+    CHECK(after.plants == before.plants);
+    CHECK(after.litter == before.litter + plants.fruit_quanta());
+    CHECK(after.soil == before.soil + plants.fruit_grains());
+    CHECK(after.energy_error() == 0);
+    CHECK(after.grain_error() == 0);
+    CHECK_THROWS_AS(plants.return_fruit({100, 100}), std::logic_error);
 }
 
 TEST_CASE("the books of a flow maze and rift balance, and the rift's fruit waits behind its gate") {

@@ -214,7 +214,8 @@ void validate_flow(const WorldSettings &s) {
         rate(f.birth_grains) && f.birth_grains <= f.body_grains && rate(f.catch_share) &&
         f.catch_share <= 1 && rate(f.field_growth) && f.field_growth <= 100 && f.smoke_loss >= 0 &&
         f.smoke_loss <= 1'000'000 && positive(f.bare_cover) && rate(f.erosion_rate) && f.erosion_rate <= 1 &&
-        rate(f.weathering) && f.weathering <= 1'000'000;
+        rate(f.weathering) && f.weathering <= 1'000'000 && rate(f.open_fruit_budget) &&
+        f.open_fruit_budget <= 1e6f;
     if (!fits)
         throw std::invalid_argument("Invalid settings of the flow ecology");
 }
@@ -1363,7 +1364,45 @@ void World::grow_food() {
     }
 }
 
+void World::rest_squares() {
+    std::vector<std::pair<int, int>> near;
+    near.reserve(9 * creatures_.size());
+    for (const auto &creature : creatures_) {
+        const auto square = kinetra::grid_cell(creature.position, OpenTerrain::tile_size);
+        for (int column = square.column - 1; column <= square.column + 1; ++column)
+            for (int row = square.row - 1; row <= square.row + 1; ++row)
+                near.emplace_back(column, row);
+    }
+    std::sort(near.begin(), near.end());
+    near.erase(std::unique(near.begin(), near.end()), near.end());
+    auto slept = plants_->rest(near);
+    if (slept.empty())
+        return;
+    std::vector<std::pair<int, int>> asleep;
+    asleep.reserve(slept.size());
+    for (const auto square : slept)
+        asleep.emplace_back(square.column, square.row);
+    std::sort(asleep.begin(), asleep.end());
+    // The pieces keep their order, as the food's index of places expects nothing else.
+    std::size_t kept = 0;
+    for (std::size_t piece = 0; piece < food_.size(); ++piece) {
+        const auto square = kinetra::grid_cell(food_[piece], OpenTerrain::tile_size);
+        if (food_by_hand_[piece] == 0 &&
+            std::binary_search(asleep.begin(), asleep.end(), std::pair{square.column, square.row})) {
+            plants_->return_fruit(food_[piece]);
+            continue;
+        }
+        food_[kept] = food_[piece];
+        food_by_hand_[kept] = food_by_hand_[piece];
+        ++kept;
+    }
+    food_.resize(kept);
+    food_by_hand_.resize(kept);
+}
+
 void World::grow_plants() {
+    if (open_ && ticks_ % static_cast<std::uint64_t>(ticks_per_second(settings_)) == 0)
+        rest_squares();
     if (settings_.settling)
         plants_->set_marks(plant_marks());
     for (const auto point :

@@ -83,6 +83,11 @@ struct FlowSettings {
     /// Bare soil erodes: a cell whose plants are below `bare_cover` units loses
     /// `erosion_rate * soil * (1 - plants / bare_cover)` grains a second, rounded up, lost.
     float bare_cover{2}, erosion_rate{0.02f};
+    /// The open world's plants bear at most this many pieces of fruit a second in all, as the
+    /// pieces world grows its food at a rate whatever the land: each second, fruit_rate is
+    /// scaled down by the budget over the chances of every cell that could bear in the second
+    /// before, where they exceed it. An enclosed world has no budget.
+    float open_fruit_budget{17};
     /// Grains a second that every cell of ground gains from the rock beneath it, the same for
     /// every cell and exact over time: in second s, `floor((s + 1) w) - floor(s w)`.
     float weathering{0.01f};
@@ -160,6 +165,9 @@ struct PlantBlock {
     kinetra::CellGrid<std::uint8_t> ground;
     /// The marks of each cell (PlantMark's bits): the settling that changes it this tick.
     kinetra::CellGrid<std::uint8_t> marks;
+    /// Whether the block updates: an open world's square sleeps while no creature is near
+    /// (Plants::rest()), keeping its state as it stands.
+    bool awake{true};
 
     /// Empty cells of `cell_size` over `box`, none of them ground.
     PlantBlock(kinetra::Aabb box, float cell_size);
@@ -212,6 +220,19 @@ class Plants {
     /// std::logic_error for a layer of an enclosed world.
     void add_square(kinetra::GridCell square, const std::function<bool(kinetra::Vec2)> &ground,
                     bool at_start);
+    /// The open world's squares sleep while no creature is near (#653 step 2b): wakes the
+    /// block of every square in `near` (sorted by column, then row, as pairs) and puts every
+    /// other to sleep. Returns the squares that fell asleep now, in the order of the blocks:
+    /// the world returns the fruit lying on them with return_fruit(). A sleeping block is not
+    /// updated and does not catch up the time it slept.
+    std::vector<kinetra::GridCell> rest(const std::vector<std::pair<int, int>> &near);
+    /// Books a piece of fruit at `point` that goes back into its cell as the square falls
+    /// asleep: its energy into the cell's plants up to their capacity and the rest into its
+    /// litter, its grains into the soil.
+    void return_fruit(kinetra::Vec2 point);
+    /// How often a block fell asleep and woke again.
+    std::uint64_t sleeps() const { return sleeps_; }
+    std::uint64_t wakes() const { return wakes_; }
     /// Marks the cells of `marks` for this tick (PlantMark), clearing the marks of the call
     /// before; a list equal to the one before changes nothing.
     void set_marks(const std::vector<PlantMark> &marks);
@@ -321,11 +342,15 @@ class Plants {
     float square_size_{};
     std::map<std::pair<int, int>, std::size_t> squares_;
     std::vector<PlantBlock> blocks_;
+    /// The share of fruit_rate that holds this second, the open world's budget a second (zero
+    /// in an enclosed world), and the summed chances of the cells that could bear this second.
+    double fruit_share_{1}, budget_{}, chances_{};
     /// The marks of the last set_marks() and the cells they marked.
     std::vector<PlantMark> marks_;
     std::vector<Place> marked_;
     /// The grains every cell of ground weathers in this tick's second.
     std::int32_t weathering_{};
+    std::uint64_t sleeps_{}, wakes_{};
     std::mt19937 random_;
     std::vector<std::int64_t> spread_scratch_;
     std::vector<std::int32_t> grain_scratch_;
