@@ -1,5 +1,5 @@
-#include "evo/code.h"
 #include "evo/brain.h"
+#include "evo/code.h"
 #include "evo/lessons.h"
 #include "evo/school/curricula.h"
 #include "evo/school/demo_teacher.h"
@@ -15,8 +15,8 @@
 
 #include <algorithm>
 #include <bit>
-#include <cstdint>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <optional>
 #include <random>

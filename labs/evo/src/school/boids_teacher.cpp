@@ -49,7 +49,7 @@ kinetra::Vec2 unit_drawn(std::mt19937 &random) {
         const kinetra::Vec2 drawn{kinetra::uniform_signed_unit(random), kinetra::uniform_signed_unit(random)};
         const float squared = kinetra::dot(drawn, drawn);
         if (squared > 0.01f && squared <= 1)
-            return drawn / std::sqrt(squared);
+            return kinetra::normalized(drawn);
     }
 }
 
@@ -97,8 +97,8 @@ void tick(std::vector<Boid> &boids, std::vector<kinetra::FlockMate> &mates, floa
         const auto &boid = boids[index];
         // The boid itself is among the mates; flock_forces() skips a mate where it stands.
         const auto flocking = kinetra::flock_forces(boid.position, boid.velocity, mates, settings);
-        const auto inside = kinetra::contain(boid.position, boid.velocity, arena, wall_margin, top_speed,
-                                             top_acceleration);
+        const auto inside =
+            kinetra::contain(boid.position, boid.velocity, arena, wall_margin, top_speed, top_acceleration);
         accelerations[index] = kinetra::limited(flocking.acceleration + inside, top_acceleration);
     }
     for (std::size_t index = 0; index < boids.size(); ++index) {
@@ -110,8 +110,8 @@ void tick(std::vector<Boid> &boids, std::vector<kinetra::FlockMate> &mates, floa
 
 /// What boid `index` senses, and the objects near it into `objects`: the other boids are its
 /// kin, the walls its obstacles; it heads for no point.
-Senses senses_of(const std::vector<Boid> &boids, std::size_t index, std::span<const kinetra::ConvexShape> walls,
-                 SenseRange range, Objects &objects) {
+Senses senses_of(const std::vector<Boid> &boids, std::size_t index,
+                 std::span<const kinetra::ConvexShape> walls, SenseRange range, Objects &objects) {
     const auto &boid = boids[index];
     Sensor sensor;
     sensor.position = boid.position;
@@ -152,10 +152,11 @@ Lessons watch_boids(const BoidsCourse &course, SenseRange range) {
                 const float idle = top_speed * idle_share;
                 if (kinetra::length(start.velocity) < idle && kinetra::length(velocity) < idle)
                     continue;
-                const auto made = to_body((velocity - start.velocity) / window_seconds, start.facing) /
-                                  top_acceleration;
-                lessons.push_back(
-                    {start.senses, {std::clamp(made.x, -1.f, 1.f), std::clamp(made.y, -1.f, 1.f)}, start.objects});
+                const auto made =
+                    to_body((velocity - start.velocity) / window_seconds, start.facing) / top_acceleration;
+                lessons.push_back({start.senses,
+                                   {std::clamp(made.x, -1.f, 1.f), std::clamp(made.y, -1.f, 1.f)},
+                                   start.objects});
             }
             pending.clear();
             for (std::size_t index = 0; index < boids.size(); ++index) {

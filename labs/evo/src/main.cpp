@@ -526,26 +526,26 @@ void hold_school(const evo::Course &course, std::uint32_t first_seed, int classe
     for (const auto heading : headings)
         cell(heading);
     std::cout << '\n';
-    const auto record =
-        evo::school::hold_school(course, first_seed, classes, schools,
-                                 [&](std::uint32_t seed, const std::optional<evo::Graduate> &graduate) {
-                                     cell(seed);
-                                     if (!graduate) {
-                                         std::cout << "  no grazer lived to graduate\n";
-                                         return;
-                                     }
-                                     cell(line_name(graduate->tribe, schools));
-                                     cell(graduate->generation);
-                                     cell(graduate->children);
-                                     cell(graduate->won);
-                                     cell(graduate->level);
-                                     cell(graduate->lost);
-                                     cell(graduate->eaten);
-                                     cell(graduate->pupil_eaten);
-                                     // A class takes a while: show its row as it ends.
-                                     std::cout << '\n' << std::flush;
-                                 },
-                                 watching);
+    const auto record = evo::school::hold_school(
+        course, first_seed, classes, schools,
+        [&](std::uint32_t seed, const std::optional<evo::Graduate> &graduate) {
+            cell(seed);
+            if (!graduate) {
+                std::cout << "  no grazer lived to graduate\n";
+                return;
+            }
+            cell(line_name(graduate->tribe, schools));
+            cell(graduate->generation);
+            cell(graduate->children);
+            cell(graduate->won);
+            cell(graduate->level);
+            cell(graduate->lost);
+            cell(graduate->eaten);
+            cell(graduate->pupil_eaten);
+            // A class takes a while: show its row as it ends.
+            std::cout << '\n' << std::flush;
+        },
+        watching);
     const auto totals = evo::exam_totals(record);
     std::cout << "Exam: the graduates won " << totals.won << " of " << totals.duels()
               << " duels against the pupils they began as, with " << totals.level << " level and "
@@ -962,9 +962,9 @@ int main(int argc, char **argv) {
             course.habitat = habitat;
             course.class_seconds = seconds.value_or(course.class_seconds);
             course.duel_seconds = exam_seconds.value_or(course.duel_seconds);
-            hold_school(course, seed, classes.value_or(evo::school::default_classes),
-                        schools.value_or(Schools::all),
-                        {school_cells.value_or(evo::school::default_cells), false, school_boids}, *school_file);
+            hold_school(
+                course, seed, classes.value_or(evo::school::default_classes), schools.value_or(Schools::all),
+                {school_cells.value_or(evo::school::default_cells), false, school_boids}, *school_file);
             return 0;
         }
         const evo::school::Watching watching{school_cells.value_or(evo::school::default_cells),
