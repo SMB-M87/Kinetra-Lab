@@ -286,20 +286,22 @@ void draw_plants(Runtime &runtime, const World &world) {
         return;
     auto &renderer = runtime.renderer();
     const auto bounds = world.bounds();
-    const auto &cells = plants->plants();
     const float daylight = night_share + (1 - night_share) * plants->star().light;
-    const float half = cells.cell_size() / 2;
     const auto capacity = static_cast<float>(plants->capacity());
     const float soil_half = plants->flow().soil_half;
-    for (std::size_t index = 0; index < cells.size(); ++index) {
-        const auto cell = cells.cell(index);
-        const auto center = cells.center(cell);
-        if (plants->ground().at(cell) == 0 || !bounds.overlaps({center, center}))
-            continue;
-        const auto soil = static_cast<float>(plants->soil().at(cell));
-        const auto tone = mixed(poor_soil, floor_color, soil / (soil + soil_half));
-        const float cover = std::clamp(static_cast<float>(cells.at(cell)) / capacity, 0.f, 1.f);
-        renderer.box(center, Vec2{half, half}, 0, scaled(mixed(tone, plant_color, cover), daylight));
+    for (const auto &block : plants->blocks()) {
+        const auto &cells = block.plants;
+        const float half = cells.cell_size() / 2;
+        for (std::size_t index = 0; index < cells.size(); ++index) {
+            const auto cell = cells.cell(index);
+            const auto center = cells.center(cell);
+            if (block.ground.at(cell) == 0 || !bounds.overlaps({center, center}))
+                continue;
+            const auto soil = static_cast<float>(block.soil.at(cell));
+            const auto tone = mixed(poor_soil, floor_color, soil / (soil + soil_half));
+            const float cover = std::clamp(static_cast<float>(cells.at(cell)) / capacity, 0.f, 1.f);
+            renderer.box(center, Vec2{half, half}, 0, scaled(mixed(tone, plant_color, cover), daylight));
+        }
     }
 }
 

@@ -72,6 +72,18 @@ struct FlowSettings {
     /// The share of a caught grazer's own energy and grains its hunter takes; the rest goes
     /// with the grazer's body into the litter of its cell.
     float catch_share{0.25f};
+    /// How much faster than wild ground the plants of a sown field grow (a field that holds
+    /// seeds); a field whose engine runs grows twice as fast again.
+    float field_growth{2};
+    /// Grains a second that a working kiln's smoke takes from the soil of each cell in its
+    /// reach, lost to the world.
+    int smoke_loss{1};
+    /// Bare soil erodes: a cell whose plants are below `bare_cover` units loses
+    /// `erosion_rate * soil * (1 - plants / bare_cover)` grains a second, rounded up, lost.
+    float bare_cover{2}, erosion_rate{0.02f};
+    /// Grains a second that every cell of ground gains from the rock beneath it, the same for
+    /// every cell and exact over time: in second s, `floor((s + 1) w) - floor(s w)`.
+    float weathering{0.01f};
 };
 
 /// The books of energy and grains of a world of `flow` (#653), as the world keeps them: every
@@ -79,16 +91,20 @@ struct FlowSettings {
 /// tick. Energy outside the creatures is in quanta (quanta_per_unit), the creatures' in units;
 /// grains are whole.
 ///
-/// Energy: `at_start + light + imported + returned == plants + fruit + litter + heat + eaten`
-/// exactly, and `eaten / quanta_per_unit + body_imported == bodies + body_heat + returned /
-/// quanta_per_unit` within rounding, where `eaten` is what fruit passed to bodies and
-/// `returned` what dead bodies passed to the litter. Grains: `soil + plant_grains +
-/// fruit_grains + litter_grains + body_grains == grains_at_start + grains_arrived` exactly.
+/// Energy: `at_start + light + imported + explored + returned + sown == plants + fruit +
+/// litter + heat + eaten` exactly, and `eaten / quanta_per_unit + body_imported == bodies +
+/// body_heat + (returned + sown) / quanta_per_unit` within rounding, where `eaten` is what
+/// fruit passed to bodies, `returned` what dead bodies passed to the litter and `sown` what
+/// sowers passed to the plants of their fields. Grains: `soil + plant_grains + fruit_grains +
+/// litter_grains + body_grains + lost_grains == grains_at_start + grains_arrived +
+/// grains_explored + weathered` exactly.
 struct Ledger {
     /// Energy in quanta: the plants' at the start, taken from the light by the plants, arrived
-    /// from outside the books (the hand's food), held by plants, fruit and litter, burnt into
-    /// heat, passed in fruit to the creatures, and passed by dead creatures to the litter.
-    std::int64_t at_start{}, light{}, imported{}, plants{}, fruit{}, litter{}, heat{}, eaten{}, returned{};
+    /// from outside the books (the hand's food), the plants of the open world's squares
+    /// revealed after the start, held by plants, fruit and litter, burnt into heat, passed in
+    /// fruit to the creatures, passed by dead creatures to the litter, and sown by creatures.
+    std::int64_t at_start{}, light{}, imported{}, explored{}, plants{}, fruit{}, litter{}, heat{}, eaten{},
+        returned{}, sown{};
     /// Energy in units: held by the living, burnt or lost by them into heat (what a receiver
     /// did not take, metabolism, what of a death was less than a quantum), and arrived with
     /// founders and rescues.
@@ -96,24 +112,26 @@ struct Ledger {
     /// The sum of the magnitudes of every booking to the bodies, in units: the energy that
     /// flowed through them, against which their rounding is bounded.
     double body_flowed{};
-    /// Grains in the soil, the plants, the fruit, the litter and the living, at the start and
-    /// arrived since (with founders, rescues and the hand's food).
-    std::int64_t soil{}, plant_grains{}, fruit_grains{}, litter_grains{}, body_grains{}, grains_at_start{},
-        grains_arrived{};
+    /// Grains in the soil, the plants, the fruit, the litter and the living; lost to smoke
+    /// and erosion; at the start, arrived since (with founders, rescues and the hand's food),
+    /// in the open world's squares revealed after the start, and weathered from rock.
+    std::int64_t soil{}, plant_grains{}, fruit_grains{}, litter_grains{}, body_grains{}, lost_grains{},
+        grains_at_start{}, grains_arrived{}, grains_explored{}, weathered{};
 
-    /// `at_start + light + imported + returned - (plants + fruit + litter + heat + eaten)`:
-    /// zero when balanced.
+    /// `at_start + light + imported + explored + returned + sown - (plants + fruit + litter +
+    /// heat + eaten)`: zero when balanced.
     std::int64_t energy_error() const {
-        return at_start + light + imported + returned - (plants + fruit + litter + heat + eaten);
+        return at_start + light + imported + explored + returned + sown -
+               (plants + fruit + litter + heat + eaten);
     }
-    /// `eaten / quanta_per_unit + body_imported - (bodies + body_heat + returned /
+    /// `eaten / quanta_per_unit + body_imported - (bodies + body_heat + (returned + sown) /
     /// quanta_per_unit)`, in units.
     double body_residual() const;
-    /// `soil + plant_grains + fruit_grains + litter_grains + body_grains - (grains_at_start +
-    /// grains_arrived)`.
+    /// `soil + plant_grains + fruit_grains + litter_grains + body_grains + lost_grains -
+    /// (grains_at_start + grains_arrived + grains_explored + weathered)`.
     std::int64_t grain_error() const {
-        return soil + plant_grains + fruit_grains + litter_grains + body_grains -
-               (grains_at_start + grains_arrived);
+        return soil + plant_grains + fruit_grains + litter_grains + body_grains + lost_grains -
+               (grains_at_start + grains_arrived + grains_explored + weathered);
     }
 };
 
@@ -127,13 +145,30 @@ struct Star {
 /// for its light and one for its temperature, and one kinetra::exp for its rate.
 Star star_at(const FlowSettings &flow, std::uint64_t tick, int ticks_per_second);
 
-/// The plant layer of a world of `flow` (#653): a grid of cells over the world's box that
-/// hold plants, their grains, soil grains, litter and the number of pieces of fruit on them,
-/// the star of the tick, the plants' own random stream and the ledger. A value type.
+/// One block of the plant layer: a grid of cells over a box that hold plants, their grains,
+/// soil grains, litter and the number of pieces of fruit on them, and whether each is ground.
+/// An enclosed world has one block over its box; the open world one per revealed square of
+/// its terrain (OpenTerrain::tile_size), made as the square is revealed.
+struct PlantBlock {
+    /// The plants of each cell in quanta and their grains, the soil grains, the litter in
+    /// quanta and its grains, and the pieces of fruit on it.
+    kinetra::CellGrid<std::int64_t> plants, litter;
+    kinetra::CellGrid<std::int32_t> plant_grains, soil, litter_grains, fruit;
+    /// Whether each cell is ground (1) or rock and wall (0).
+    kinetra::CellGrid<std::uint8_t> ground;
+
+    /// Empty cells of `cell_size` over `box`, none of them ground.
+    PlantBlock(kinetra::Aabb box, float cell_size);
+};
+
+/// The plant layer of a world of `flow` (#653): its blocks of cells (PlantBlock), the star of
+/// the tick, the plants' own random stream and the ledger. A value type.
 ///
 /// Each cell is updated once a simulated second: tick t updates slice `t % ticks_per_second`
-/// of `ticks_per_second` slices (kinetra::CellGrid::slice()), in row-major order, over a
-/// second of growth, respiration, dieback, decay, fruit and spread.
+/// of `ticks_per_second` slices of each block (kinetra::CellGrid::slice()), the blocks in the
+/// order they were made and each slice in row-major order, over a second of growth,
+/// respiration, dieback, decay, fruit and spread. Plants spread within a block: its edge keeps
+/// the share of a missing neighbor, as the grid's own edge does.
 class Plants {
   public:
     /// A layer of `flow` over `box` for a world of `ticks_per_second` whose pieces of food
@@ -155,9 +190,9 @@ class Plants {
     /// draw of a cell. Returns where, or nothing when no cell could.
     std::optional<kinetra::Vec2> bear_anywhere(const Fits &fits);
 
-    /// Adds `quanta` of plants to `cell` from outside the books, as an import; their grains
-    /// come from the soil as the cell grows. Throws std::invalid_argument for a negative
-    /// amount and std::out_of_range for a cell outside the layer.
+    /// Adds `quanta` of plants to `cell` of the first block from outside the books, as an
+    /// import; their grains come from the soil as the cell grows. Throws
+    /// std::invalid_argument for a negative amount and std::out_of_range for a cell outside it.
     void sow(kinetra::GridCell cell, std::int64_t quanta);
     /// Books a piece of fruit at `point` eaten by a creature that keeps `kept` of its grains:
     /// its quanta to `eaten`, the kept grains to the bodies and the rest dropped as dung into
@@ -188,39 +223,43 @@ class Plants {
     const FlowSettings &flow() const { return flow_; }
     const Star &star() const { return star_; }
     const Ledger &ledger() const { return ledger_; }
-    /// The plants of each cell in quanta, their grains, the soil grains, the litter in quanta
-    /// and its grains, and the pieces of fruit on it.
-    const kinetra::CellGrid<std::int64_t> &plants() const { return plants_; }
-    const kinetra::CellGrid<std::int32_t> &plant_grains() const { return plant_grains_; }
-    const kinetra::CellGrid<std::int32_t> &soil() const { return soil_; }
-    const kinetra::CellGrid<std::int64_t> &litter() const { return litter_; }
-    const kinetra::CellGrid<std::int32_t> &litter_grains() const { return litter_grains_; }
-    const kinetra::CellGrid<std::int32_t> &fruit() const { return fruit_; }
-    /// Whether each cell is ground (1) or rock and wall (0).
-    const kinetra::CellGrid<std::uint8_t> &ground() const { return ground_; }
+    /// The blocks, in the order they were made.
+    const std::vector<PlantBlock> &blocks() const { return blocks_; }
     /// A cell's capacity, a piece of fruit and the plants a grain makes, in quanta.
     std::int64_t capacity() const { return capacity_; }
     std::int64_t fruit_quanta() const { return fruit_quanta_; }
     std::int64_t quanta_per_grain() const { return quanta_per_grain_; }
     /// The grains of a piece of fruit.
     std::int32_t fruit_grains() const { return fruit_grains_; }
+    /// Whether `point` lies in a block's box.
+    bool covers(kinetra::Vec2 point) const;
 
     /// Writes into `ledger` every compartment re-summed from the cells, `food` (the world's
     /// pieces, as fruit), and `energies` and `grains` (the living's), keeping the flows (light,
-    /// imported, returned, heat, eaten, start and arrived) of the books: the conservation test's
-    /// check of them.
+    /// imported, explored, returned, sown, heat, eaten, start, arrived, weathered and lost) of
+    /// the books: the conservation test's check of them.
     Ledger audited(std::size_t food, const std::vector<float> &energies,
                    const std::vector<std::int32_t> &grains) const;
 
   private:
+    /// A cell of the layer: its block and its index there.
+    struct Place {
+        std::size_t block{}, index{};
+    };
+    /// Fills `block`'s cells of ground, as `ground(center)` says, with the plants and soil of
+    /// the start, and returns their plants in quanta and their grains (plants' and soil's).
+    std::pair<std::int64_t, std::int64_t> seed_block(PlantBlock &block,
+                                                     const std::function<bool(kinetra::Vec2)> &ground);
     /// One second of one cell: growth, respiration, dieback, grains, decay and fruit.
-    void update_cell(std::size_t index, const Fits &fits);
-    /// Bears a piece of fruit on cell `index` at a point that fits, if one is drawn; where.
-    std::optional<kinetra::Vec2> bear_on(std::size_t index, const Fits &fits);
-    /// Whether cell `index` can bear a piece now: ground, room for one, plants and grains.
-    bool can_bear(std::size_t index) const;
-    /// The cell of `point`, or of the nearest point of the layer's box.
-    std::size_t index_of(kinetra::Vec2 point) const;
+    void update_cell(PlantBlock &block, std::size_t index, const Fits &fits);
+    /// Bears a piece of fruit on cell `index` of `block` at a point that fits, if one is
+    /// drawn; where.
+    std::optional<kinetra::Vec2> bear_on(PlantBlock &block, std::size_t index, const Fits &fits);
+    /// Whether cell `index` of `block` can bear a piece now: ground, room for one, plants and
+    /// grains.
+    bool can_bear(const PlantBlock &block, std::size_t index) const;
+    /// The cell of `point`: in an enclosed world, of the nearest point of its box.
+    Place place_of(kinetra::Vec2 point) const;
 
     FlowSettings flow_;
     int ticks_per_second_{};
@@ -228,9 +267,7 @@ class Plants {
     std::int64_t capacity_{}, fruit_quanta_{}, quanta_per_grain_{};
     std::int32_t fruit_grains_{};
     float food_radius_{};
-    kinetra::CellGrid<std::int64_t> plants_, litter_;
-    kinetra::CellGrid<std::int32_t> plant_grains_, soil_, litter_grains_, fruit_;
-    kinetra::CellGrid<std::uint8_t> ground_;
+    std::vector<PlantBlock> blocks_;
     std::mt19937 random_;
     std::vector<std::int64_t> spread_scratch_;
     std::vector<std::int32_t> grain_scratch_;

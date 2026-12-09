@@ -81,7 +81,7 @@ double Ledger::body_residual() const {
     const auto units = [](std::int64_t quanta) {
         return static_cast<double>(quanta) / static_cast<double>(quanta_per_unit);
     };
-    return units(eaten) + body_imported - (bodies + body_heat + units(returned));
+    return units(eaten) + body_imported - (bodies + body_heat + units(returned) + units(sown));
 }
 
 Star star_at(const FlowSettings &flow, std::uint64_t tick, int ticks_per_second) {
@@ -102,58 +102,77 @@ Star star_at(const FlowSettings &flow, std::uint64_t tick, int ticks_per_second)
     return star;
 }
 
+PlantBlock::PlantBlock(kinetra::Aabb box, float cell_size)
+    : plants(box, cell_size), litter(box, cell_size), plant_grains(box, cell_size), soil(box, cell_size),
+      litter_grains(box, cell_size), fruit(box, cell_size), ground(box, cell_size) {
+}
+
 Plants::Plants(const FlowSettings &flow, kinetra::Aabb box, int ticks_per_second, float food_energy,
                float food_radius, std::uint32_t seed, const std::function<bool(kinetra::Vec2)> &ground)
-    : flow_(flow), ticks_per_second_(ticks_per_second), food_radius_(food_radius),
-      plants_(box, flow.cell_size), litter_(box, flow.cell_size), plant_grains_(box, flow.cell_size),
-      soil_(box, flow.cell_size), litter_grains_(box, flow.cell_size), fruit_(box, flow.cell_size),
-      ground_(box, flow.cell_size), random_(seed) {
+    : flow_(flow), ticks_per_second_(ticks_per_second), food_radius_(food_radius), random_(seed) {
     quanta_per_grain_ = quanta_per_unit / flow.grains_per_unit;
     capacity_ = whole(static_cast<double>(flow.plant_capacity) * static_cast<double>(quanta_per_unit));
     fruit_quanta_ = whole(static_cast<double>(food_energy) * static_cast<double>(quanta_per_unit));
     fruit_grains_ = static_cast<std::int32_t>(fruit_quanta_ / quanta_per_grain_);
-    const auto start =
-        whole(static_cast<double>(flow.plants_at_start) * static_cast<double>(quanta_per_unit));
-    for (std::size_t index = 0; index < plants_.size(); ++index) {
-        const auto cell = plants_.cell(index);
-        if (!ground(plants_.center(cell)))
-            continue;
-        ground_.values()[index] = 1;
-        plants_.values()[index] = start;
-        plant_grains_.values()[index] = static_cast<std::int32_t>(start / quanta_per_grain_);
-        soil_.values()[index] = flow.soil_at_start;
-        ledger_.at_start += start;
-        ledger_.plants += start;
-        ledger_.plant_grains += start / quanta_per_grain_;
-        ledger_.soil += flow.soil_at_start;
-    }
-    ledger_.grains_at_start = ledger_.plant_grains + ledger_.soil;
+    auto &block = blocks_.emplace_back(box, flow.cell_size);
+    const auto [plants, grains] = seed_block(block, ground);
+    ledger_.at_start += plants;
+    ledger_.grains_at_start += grains;
     star_ = star_at(flow_, 0, ticks_per_second_);
 }
 
-std::size_t Plants::index_of(kinetra::Vec2 point) const {
-    const auto box = plants_.bounds();
+std::pair<std::int64_t, std::int64_t> Plants::seed_block(PlantBlock &block,
+                                                         const std::function<bool(kinetra::Vec2)> &ground) {
+    const auto start =
+        whole(static_cast<double>(flow_.plants_at_start) * static_cast<double>(quanta_per_unit));
+    std::int64_t plants = 0, grains = 0;
+    for (std::size_t index = 0; index < block.plants.size(); ++index) {
+        if (!ground(block.plants.center(block.plants.cell(index))))
+            continue;
+        block.ground.values()[index] = 1;
+        block.plants.values()[index] = start;
+        block.plant_grains.values()[index] = static_cast<std::int32_t>(start / quanta_per_grain_);
+        block.soil.values()[index] = flow_.soil_at_start;
+        plants += start;
+        grains += start / quanta_per_grain_ + flow_.soil_at_start;
+        ledger_.plants += start;
+        ledger_.plant_grains += start / quanta_per_grain_;
+        ledger_.soil += flow_.soil_at_start;
+    }
+    return {plants, grains};
+}
+
+Plants::Place Plants::place_of(kinetra::Vec2 point) const {
+    const auto &cells = blocks_.front().plants;
+    const auto box = cells.bounds();
     const kinetra::Vec2 inside{std::clamp(point.x, box.min.x, box.max.x),
                                std::clamp(point.y, box.min.y, box.max.y)};
-    return plants_.index(*plants_.cell_of(inside));
+    return {0, cells.index(*cells.cell_of(inside))};
 }
 
-bool Plants::can_bear(std::size_t index) const {
-    return ground_.values()[index] != 0 && fruit_.values()[index] < flow_.fruit_per_cell &&
-           plants_.values()[index] >= fruit_quanta_ && plant_grains_.values()[index] >= fruit_grains_;
+bool Plants::covers(kinetra::Vec2 point) const {
+    return std::any_of(blocks_.begin(), blocks_.end(), [point](const PlantBlock &block) {
+        return block.plants.bounds().overlaps({point, point});
+    });
 }
 
-std::optional<kinetra::Vec2> Plants::bear_on(std::size_t index, const Fits &fits) {
-    const auto center = plants_.center(plants_.cell(index));
+bool Plants::can_bear(const PlantBlock &block, std::size_t index) const {
+    return block.ground.values()[index] != 0 && block.fruit.values()[index] < flow_.fruit_per_cell &&
+           block.plants.values()[index] >= fruit_quanta_ &&
+           block.plant_grains.values()[index] >= fruit_grains_;
+}
+
+std::optional<kinetra::Vec2> Plants::bear_on(PlantBlock &block, std::size_t index, const Fits &fits) {
+    const auto center = block.plants.center(block.plants.cell(index));
     const float reach = flow_.cell_size / 2 - food_radius_;
     for (int attempt = 0; attempt < bearing_tries; ++attempt) {
         const kinetra::Vec2 point{kinetra::uniform_between(random_, center.x - reach, center.x + reach),
                                   kinetra::uniform_between(random_, center.y - reach, center.y + reach)};
         if (!fits(point))
             continue;
-        plants_.values()[index] -= fruit_quanta_;
-        plant_grains_.values()[index] -= fruit_grains_;
-        ++fruit_.values()[index];
+        block.plants.values()[index] -= fruit_quanta_;
+        block.plant_grains.values()[index] -= fruit_grains_;
+        ++block.fruit.values()[index];
         ledger_.plants -= fruit_quanta_;
         ledger_.fruit += fruit_quanta_;
         ledger_.plant_grains -= fruit_grains_;
@@ -164,23 +183,30 @@ std::optional<kinetra::Vec2> Plants::bear_on(std::size_t index, const Fits &fits
 }
 
 std::optional<kinetra::Vec2> Plants::bear_anywhere(const Fits &fits) {
+    std::size_t cells = 0;
+    for (const auto &block : blocks_)
+        cells += block.plants.size();
     for (int attempt = 0; attempt < cell_tries; ++attempt) {
-        const auto index =
-            static_cast<std::size_t>(kinetra::uniform_index(random_, static_cast<int>(plants_.size())));
-        if (!can_bear(index))
+        auto index = static_cast<std::size_t>(kinetra::uniform_index(random_, static_cast<int>(cells)));
+        auto block = blocks_.begin();
+        while (index >= block->plants.size()) {
+            index -= block->plants.size();
+            ++block;
+        }
+        if (!can_bear(*block, index))
             continue;
-        if (const auto point = bear_on(index, fits))
+        if (const auto point = bear_on(*block, index, fits))
             return point;
     }
     return std::nullopt;
 }
 
-void Plants::update_cell(std::size_t index, const Fits &fits) {
-    auto &plants = plants_.values()[index];
-    auto &grains = plant_grains_.values()[index];
-    auto &soil = soil_.values()[index];
-    auto &litter = litter_.values()[index];
-    auto &litter_grains = litter_grains_.values()[index];
+void Plants::update_cell(PlantBlock &block, std::size_t index, const Fits &fits) {
+    auto &plants = block.plants.values()[index];
+    auto &grains = block.plant_grains.values()[index];
+    auto &soil = block.soil.values()[index];
+    auto &litter = block.litter.values()[index];
+    auto &litter_grains = block.litter_grains.values()[index];
     // The litter decays into heat, and its grains into the soil.
     const auto decayed = whole_up(decay(flow_, star_, litter), litter);
     const auto freed = static_cast<std::int32_t>(whole_up(decay(flow_, star_, litter_grains), litter_grains));
@@ -191,7 +217,7 @@ void Plants::update_cell(std::size_t index, const Fits &fits) {
     ledger_.heat += decayed;
     ledger_.litter_grains -= freed;
     ledger_.soil += freed;
-    if (ground_.values()[index] == 0) {
+    if (block.ground.values()[index] == 0) {
         // Plants that spread onto rock or wall die there.
         litter += plants;
         litter_grains += grains;
@@ -231,9 +257,9 @@ void Plants::update_cell(std::size_t index, const Fits &fits) {
         ledger_.plant_grains += held;
         ledger_.litter_grains -= held;
     }
-    if (can_bear(index) &&
+    if (can_bear(block, index) &&
         static_cast<double>(kinetra::uniform_unit(random_)) < bearing(flow_, plants, capacity_))
-        if (const auto point = bear_on(index, fits))
+        if (const auto point = bear_on(block, index, fits))
             born_.push_back(*point);
 }
 
@@ -241,19 +267,21 @@ const std::vector<kinetra::Vec2> &Plants::update(std::uint64_t tick, const Fits 
     born_.clear();
     star_ = star_at(flow_, tick, ticks_per_second_);
     const auto parts = static_cast<std::size_t>(ticks_per_second_);
-    const auto slice = plants_.slice(parts, static_cast<std::size_t>(tick % parts));
-    for (std::size_t index = slice.first; index < slice.first + slice.count; ++index)
-        update_cell(index, fits);
     const kinetra::SpreadShare share{flow_.spread_numerator, flow_.spread_denominator};
-    kinetra::spread(plants_, share, slice, &spread_scratch_);
-    kinetra::spread(plant_grains_, share, slice, &grain_scratch_);
+    for (auto &block : blocks_) {
+        const auto slice = block.plants.slice(parts, static_cast<std::size_t>(tick % parts));
+        for (std::size_t index = slice.first; index < slice.first + slice.count; ++index)
+            update_cell(block, index, fits);
+        kinetra::spread(block.plants, share, slice, &spread_scratch_);
+        kinetra::spread(block.plant_grains, share, slice, &grain_scratch_);
+    }
     return born_;
 }
 
 void Plants::sow(kinetra::GridCell cell, std::int64_t quanta) {
     if (quanta < 0)
         throw std::invalid_argument("Plants cannot be sown in a negative amount");
-    plants_.at(cell) += quanta;
+    blocks_.front().plants.at(cell) += quanta;
     ledger_.imported += quanta;
     ledger_.plants += quanta;
 }
@@ -261,8 +289,8 @@ void Plants::sow(kinetra::GridCell cell, std::int64_t quanta) {
 void Plants::eat_fruit(kinetra::Vec2 point, std::int32_t kept) {
     if (kept < 0 || kept > fruit_grains_)
         throw std::invalid_argument("A creature keeps between none and all of a piece's grains");
-    const auto index = index_of(point);
-    auto &count = fruit_.values()[index];
+    const auto place = place_of(point);
+    auto &count = blocks_[place.block].fruit.values()[place.index];
     count = std::max(count - 1, 0);
     ledger_.fruit -= fruit_quanta_;
     ledger_.eaten += fruit_quanta_;
@@ -274,7 +302,8 @@ void Plants::eat_fruit(kinetra::Vec2 point, std::int32_t kept) {
 void Plants::drop_dung(kinetra::Vec2 point, std::int32_t grains) {
     if (grains < 0)
         throw std::invalid_argument("A creature cannot drop a negative amount of dung");
-    soil_.values()[index_of(point)] += grains;
+    const auto place = place_of(point);
+    blocks_[place.block].soil.values()[place.index] += grains;
     ledger_.body_grains -= grains;
     ledger_.soil += grains;
 }
@@ -287,7 +316,8 @@ void Plants::import_grains(std::int32_t grains) {
 }
 
 void Plants::import_fruit(kinetra::Vec2 point) {
-    ++fruit_.values()[index_of(point)];
+    const auto place = place_of(point);
+    ++blocks_[place.block].fruit.values()[place.index];
     ledger_.imported += fruit_quanta_;
     ledger_.fruit += fruit_quanta_;
     ledger_.grains_arrived += fruit_grains_;
@@ -306,9 +336,9 @@ void Plants::book_body(float before, float after, double source, bool imported) 
 void Plants::book_death(float energy, std::int32_t grains, kinetra::Vec2 point) {
     // A float times a power of two is exact in double; the litter takes the whole quanta.
     const auto quanta = whole(static_cast<double>(energy) * static_cast<double>(quanta_per_unit));
-    const auto index = index_of(point);
-    litter_.values()[index] += quanta;
-    litter_grains_.values()[index] += grains;
+    const auto place = place_of(point);
+    blocks_[place.block].litter.values()[place.index] += quanta;
+    blocks_[place.block].litter_grains.values()[place.index] += grains;
     ledger_.returned += quanta;
     ledger_.litter += quanta;
     ledger_.body_grains -= grains;
@@ -325,11 +355,14 @@ Ledger Plants::audited(std::size_t food, const std::vector<float> &energies,
             total += value;
         return total;
     };
-    sums.plants = sum(plants_);
-    sums.plant_grains = sum(plant_grains_);
-    sums.soil = sum(soil_);
-    sums.litter = sum(litter_);
-    sums.litter_grains = sum(litter_grains_);
+    sums.plants = sums.plant_grains = sums.soil = sums.litter = sums.litter_grains = 0;
+    for (const auto &block : blocks_) {
+        sums.plants += sum(block.plants);
+        sums.plant_grains += sum(block.plant_grains);
+        sums.soil += sum(block.soil);
+        sums.litter += sum(block.litter);
+        sums.litter_grains += sum(block.litter_grains);
+    }
     sums.fruit = static_cast<std::int64_t>(food) * fruit_quanta_;
     sums.fruit_grains = static_cast<std::int64_t>(food) * fruit_grains_;
     sums.bodies = 0;

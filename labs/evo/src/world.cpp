@@ -1351,7 +1351,8 @@ bool World::in_gate(kinetra::Vec2 point, float margin) const {
 }
 
 bool World::fruit_fits(kinetra::Vec2 point) const {
-    const auto box = plants_->plants().bounds().expanded({-settings_.food_radius, -settings_.food_radius});
+    const auto box =
+        plants_->blocks().front().plants.bounds().expanded({-settings_.food_radius, -settings_.food_radius});
     return box.overlaps({point, point}) && clear(point, settings_.food_radius) &&
            !in_gate(point, settings_.food_radius);
 }
