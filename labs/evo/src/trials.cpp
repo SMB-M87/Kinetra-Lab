@@ -12,7 +12,8 @@ Duel duel_between(const std::array<Decoded, 2> &duelists) {
         duel.founders.push_back({.brain = decoded.brain,
                                  .tribe = static_cast<std::uint8_t>(side),
                                  .role = decoded.role,
-                                 .body = decoded.body});
+                                 .body = decoded.body,
+                                 .temperament = decoded.temperament});
         (decoded.role == Role::hunter ? duel.settings.hunters : duel.settings.founders) +=
             decoded.role == Role::hunter ? duel_hunters : duel_grazers;
     }

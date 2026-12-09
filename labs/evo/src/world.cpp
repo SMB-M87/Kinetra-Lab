@@ -27,7 +27,7 @@ constexpr std::uint32_t discovery_stream = 0x46495245u;
 /// Steps of a child's diligence: a stream of their own, so a brain mutates the same with or
 /// without them.
 constexpr std::uint32_t trait_stream = 0x574f524bu;
-constexpr float exploration_chance = .25f, exploration_size = .30f;
+constexpr float exploration_size = .30f;
 /// Opposite gaps make a route through the whole maze, with no sealed rooms. Each rectangle
 /// is expressed as a share of the habitat's half extents.
 constexpr std::array<kinetra::Aabb, 4> maze_layout{{
@@ -224,6 +224,8 @@ void validate(const WorldSettings &s) {
         throw std::invalid_argument("Invalid settings for the kiln and the engine");
     if (s.settling && !(share(s.diligence) && s.diligence_drift >= 0 && std::isfinite(s.diligence_drift)))
         throw std::invalid_argument("Invalid diligence settings");
+    if (!(s.temperament_drift >= 0 && std::isfinite(s.temperament_drift)))
+        throw std::invalid_argument("Invalid temperament drift");
     if (!(s.body_drift >= 0 && std::isfinite(s.body_drift)))
         throw std::invalid_argument("Invalid body drift");
     if (s.food_patches == 0)
@@ -472,6 +474,7 @@ Creature World::make_founder_creature(const Founder &founder, bool mutate) {
     creature.handicap = founder.handicap;
     creature.know_how = founder.know_how;
     creature.body = founder.body;
+    creature.temperament = founder.temperament;
     creature.temperament.diligence = settings_.diligence;
     return creature;
 }
@@ -660,7 +663,7 @@ void World::decide() {
         imitate();
     if (settings_.experience_rate > 0)
         for (auto &creature : creatures_) {
-            creature.exploring = kinetra::uniform_unit(exploration_) < exploration_chance;
+            creature.exploring = kinetra::uniform_unit(exploration_) < creature.temperament.curiosity;
             if (!creature.exploring)
                 continue;
             // Around its own policy, try a nearby move. Calls have no reward here.
@@ -1036,6 +1039,10 @@ void World::breed_and_die() {
                 0.f, 1.f);
         // Its body is its parent's, its genes drifted from a stream of their own.
         child.body = drifted(parent.body, genome_, settings_.body_drift);
+        // And its temperament, drifted from the same stream after its body.
+        const float diligence = child.temperament.diligence;
+        child.temperament = drifted(parent.temperament, genome_, settings_.temperament_drift);
+        child.temperament.diligence = diligence;
         ++tally_.births;
         creatures_.push_back(child);
     }

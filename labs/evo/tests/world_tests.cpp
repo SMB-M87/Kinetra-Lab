@@ -13,6 +13,7 @@
 #include <set>
 #include <span>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -1016,7 +1017,7 @@ TEST_CASE("a body's genes drift from a stream of their own, as recorded (#650)")
     std::size_t changed = 0;
     for (const auto &creature : world.creatures()) {
         const auto &body = creature.body;
-        CHECK(evo::body_of(evo::genes_of(body)) == body);
+        CHECK(evo::genes_from(evo::genes_of(body))->body == body);
         changed += body != evo::Body{} ? 1u : 0u;
         for (const float gene : evo::genes_of(body))
             bodies.add(gene);
@@ -1035,4 +1036,125 @@ TEST_CASE("without body drift every creature has its founder's body (#650)") {
     REQUIRE(world.tally().births > 0);
     for (const auto &creature : world.creatures())
         CHECK(creature.body == striped);
+}
+
+TEST_CASE("the genes beside the brain read back in one list, and a gene out of its range is refused (#650)") {
+    const evo::Body body{.size = 1.5f, .elongation = 2, .hue = 0.125f, .pattern = 0.5f};
+    evo::Temperament temperament{
+        .diligence = 0.9f, .boldness = 0.75f, .curiosity = 0.5f, .sociability = 1.5f};
+    // Today's temperament adds no genes, so the list is the body's four as before.
+    CHECK(evo::genes_of(body).size() == evo::body_gene_count);
+    CHECK(evo::genes_of(body, {.diligence = 0.2f}).size() == evo::body_gene_count);
+    const auto genes = evo::genes_of(body, temperament);
+    REQUIRE(genes.size() == evo::line_gene_count);
+    const auto read = evo::genes_from(genes);
+    REQUIRE(read);
+    CHECK(read->body == body);
+    // Diligence is not a gene of the line.
+    temperament.diligence = 0;
+    CHECK(read->temperament == temperament);
+    // Fewer genes keep their defaults: a list of step 2 reads with today's temperament.
+    CHECK(evo::genes_from(std::span(genes).first(evo::body_gene_count))->temperament == evo::Temperament{});
+    CHECK(evo::genes_from(std::span(genes).first(5))->temperament.boldness == 0.75f);
+    CHECK(evo::genes_from(std::span(genes).first(5))->temperament.curiosity == 0.25f);
+    auto longer = genes;
+    longer.push_back(1);
+    CHECK_FALSE(evo::genes_from(longer));
+    for (const auto &[index, value] : std::vector<std::pair<std::size_t, float>>{
+             {4, 0.49f}, {4, 1.51f}, {5, -0.01f}, {5, 1.01f}, {6, 0.49f}, {6, 2.01f}}) {
+        CAPTURE(index);
+        CAPTURE(value);
+        auto wrong = genes;
+        wrong[index] = value;
+        CHECK_FALSE(evo::genes_from(wrong));
+    }
+}
+
+TEST_CASE("a temperament drifts within its ranges, and with no drift draws nothing (#650)") {
+    const evo::Temperament parent{
+        .diligence = 0.4f, .boldness = 1.4f, .curiosity = 0.9f, .sociability = 0.6f};
+    std::mt19937 random(7);
+    const auto before = random;
+    CHECK(evo::drifted(parent, random, 0) == parent);
+    CHECK(random == before);
+    bool moved = false;
+    for (int child = 0; child < 200; ++child) {
+        const auto drifted = evo::drifted(parent, random, 0.5f);
+        CHECK(drifted.diligence == parent.diligence);
+        CHECK(drifted.boldness >= evo::boldness_range[0]);
+        CHECK(drifted.boldness <= evo::boldness_range[1]);
+        CHECK(drifted.curiosity >= 0);
+        CHECK(drifted.curiosity <= 1);
+        CHECK(drifted.sociability >= evo::sociability_range[0]);
+        CHECK(drifted.sociability <= evo::sociability_range[1]);
+        moved |= drifted.boldness != parent.boldness && drifted.curiosity != parent.curiosity &&
+                 drifted.sociability != parent.sociability;
+    }
+    CHECK(moved);
+}
+
+TEST_CASE("a temperament's genes drift after the body's, as recorded (#650)") {
+    const auto founders = wanderers(2);
+    evo::WorldSettings drifting;
+    drifting.temperament_drift = 0.1f;
+    drifting.experience_rate = evo::experience_learning_rate;
+    evo::World world(drifting, 42, founders);
+    run(world, 900);
+    // Curiosity acts in experience mode, so the meadow is the one recorded with drift, on
+    // every platform.
+    CHECK(world.creatures().size() == 111);
+    CHECK(fingerprint(world) == 9216600500558168296u);
+    kinetra_lab::testing::Fingerprint temperaments;
+    std::size_t changed = 0;
+    for (const auto &creature : world.creatures()) {
+        CHECK(creature.body == evo::Body{});
+        changed += evo::usual(creature.temperament) ? 0u : 1u;
+        for (const float gene : evo::genes_of(creature.body, creature.temperament))
+            temperaments.add(gene);
+    }
+    CHECK(changed > 50);
+    CHECK(temperaments.value() == 10345076108152745641u);
+}
+
+TEST_CASE("without temperament drift every creature has its founder's temperament (#650)") {
+    auto founders = wanderers(2);
+    founders[0].temperament = {.boldness = 0.75f, .curiosity = 0.5f, .sociability = 1.5f};
+    evo::World world({}, 42, founders);
+    run(world, 900);
+    REQUIRE(world.tally().births > 0);
+    for (const auto &creature : world.creatures()) {
+        CHECK(creature.temperament.boldness == founders[0].temperament.boldness);
+        CHECK(creature.temperament.curiosity == founders[0].temperament.curiosity);
+        CHECK(creature.temperament.sociability == founders[0].temperament.sociability);
+    }
+}
+
+TEST_CASE("a curious grazer tries moves beside its brain's more often than an incurious one (#650)") {
+    // The same brain in the same meadow, in experience mode; only curiosity differs.
+    const auto explored = [](float curiosity) {
+        auto settings = evo::testing::bare(8, 0);
+        settings.experience_rate = evo::experience_learning_rate;
+        settings.population_limit = 8;
+        settings.rest_cost = settings.speed_cost = 0;
+        evo::Founder founder{evo::testing::chaser()};
+        founder.temperament.curiosity = curiosity;
+        evo::World world(settings, 3, std::span(&founder, 1));
+        std::size_t exploring = 0, decisions = 0;
+        for (int tick = 0; tick < 600; ++tick) {
+            world.tick();
+            if (world.ticks() % static_cast<std::uint64_t>(settings.decision_ticks) != 0)
+                continue;
+            for (const auto &creature : world.creatures()) {
+                exploring += creature.exploring ? 1u : 0u;
+                ++decisions;
+            }
+        }
+        REQUIRE(decisions > 500);
+        return static_cast<double>(exploring) / static_cast<double>(decisions);
+    };
+    const double incurious = explored(0.05f), usual = explored(0.25f), curious = explored(0.75f);
+    CHECK(incurious == doctest::Approx(0.05).epsilon(0.6));
+    CHECK(usual == doctest::Approx(0.25).epsilon(0.2));
+    CHECK(curious == doctest::Approx(0.75).epsilon(0.1));
+    CHECK(explored(0) == 0);
 }

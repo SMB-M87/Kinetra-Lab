@@ -153,5 +153,31 @@ TEST_CASE("a generation of other bodies is stored as version 4 and founds them a
     std::ostringstream again;
     evo::write(again, read);
     CHECK(again.str() == out.str());
-    check_refused(changed(out.str(), "3f400000", "3f800000"), "body is not the genes of a body");
+    check_refused(changed(out.str(), "3f400000", "3f800000"),
+                  "genes beside its brain are not those of a body and a temperament");
+}
+
+TEST_CASE("a generation of other temperaments is stored as version 4 and founds them again (#650)") {
+    auto taken = evo::snapshot(grown(300), 11);
+    REQUIRE(taken.creatures.size() > 2);
+    const evo::Temperament bold{.boldness = 1.5f, .curiosity = 0.5f, .sociability = 0.5f};
+    const evo::Body striped{.hue = 0.75f, .pattern = 1};
+    taken.creatures[1].temperament = bold;
+    taken.creatures[2].body = striped;
+    std::ostringstream out;
+    evo::write(out, taken);
+    CHECK(out.str().starts_with("evo-snapshot 4\n"));
+    std::istringstream in(out.str());
+    const auto read = evo::read(in);
+    REQUIRE(read.creatures.size() == taken.creatures.size());
+    CHECK(read.creatures[0].temperament == evo::Temperament{});
+    CHECK(read.creatures[1].temperament == bold);
+    CHECK(read.creatures[1].body == evo::Body{});
+    CHECK(read.creatures[2].temperament == evo::Temperament{});
+    CHECK(read.creatures[2].body == striped);
+    const auto founders = evo::founders(read);
+    CHECK(founders[1].temperament == bold);
+    std::ostringstream again;
+    evo::write(again, read);
+    CHECK(again.str() == out.str());
 }

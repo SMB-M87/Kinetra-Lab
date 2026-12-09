@@ -18,7 +18,8 @@ namespace evo {
 namespace {
 constexpr std::string_view magic = "evo-world", kind = "world";
 /// Version 3 adds the tally's fires lit by hand, version 4 marks the food the hand scattered,
-/// version 5 adds the genes of each body (evo/genes.h) and the random stream they drift from;
+/// version 5 adds the genes of each body (evo/genes.h) and the random stream they drift from,
+/// and of each temperament when they are not the defaults;
 /// a world is written in the lowest version that holds it.
 constexpr int original_version = 2, hand_fire_version = 3, hand_food_version = 4, genes_version = 5;
 /// More of anything than a world holds; a file that claims more is refused before memory is.
@@ -170,37 +171,38 @@ Brain brain_of(Line &line) {
     return Brain(genome);
 }
 
-void put_body(Row &row, const Body &body) {
-    row.reals(genes_of(body));
+void put_genes(Row &row, const Body &body, const Temperament &temperament) {
+    row.reals(genes_of(body, temperament));
 }
 
-/// A body's genes that put_body() wrote: fewer than a body has leave the rest at their
-/// defaults, so a later gene needs no new version.
-Body body_of(Line &line) {
+/// The genes beside a brain that put_genes() wrote: fewer than the list has leave the rest at
+/// their defaults, so a later gene needs no new version.
+LineGenes genes_of(Line &line) {
     const auto text = line.word();
-    if (text.size() % 8 != 0 || text.size() > body_gene_count * 8)
-        line.refuse("is not the genes of a body");
+    if (text.size() % 8 != 0 || text.size() > line_gene_count * 8)
+        line.refuse("is not the genes of a body and a temperament");
     std::vector<float> genes(text.size() / 8);
     for (std::size_t gene = 0; gene < genes.size(); ++gene)
-        genes[gene] = record::float_of(std::string_view(text).substr(gene * 8, 8), kind, "a gene of a body");
-    const auto body = evo::body_of(genes);
-    if (!body)
-        line.refuse("holds a gene of a body out of its range");
-    return *body;
+        genes[gene] =
+            record::float_of(std::string_view(text).substr(gene * 8, 8), kind, "a gene beside a brain");
+    const auto read = genes_from(genes);
+    if (!read)
+        line.refuse("holds a gene of a body or a temperament out of its range");
+    return *read;
 }
 
 // The bindings below name every member of a structure: one added later without a place in
 // the file does not compile.
 
 void put(std::ostream &out, const Founder &founder, bool with_genes) {
-    const auto &[brain, tribe, role, handicap, know_how, body] = founder;
+    const auto &[brain, tribe, role, handicap, know_how, body, temperament] = founder;
     Row row(out, "f");
     row.whole(tribe)
         .whole(static_cast<unsigned>(role))
         .whole(static_cast<unsigned>(handicap))
         .whole(know_how);
     if (with_genes)
-        put_body(row, body);
+        put_genes(row, body, temperament);
     put_brain(row, brain);
 }
 
@@ -211,8 +213,11 @@ Founder founder_of(std::istream &in, bool with_genes) {
     founder.role = line.as<Role>(1);
     founder.handicap = line.as<Handicap>(2);
     founder.know_how = line.as<std::uint8_t>(255);
-    if (with_genes)
-        founder.body = body_of(line);
+    if (with_genes) {
+        const auto genes = genes_of(line);
+        founder.body = genes.body;
+        founder.temperament = genes.temperament;
+    }
     founder.brain = brain_of(line);
     return founder;
 }
@@ -232,7 +237,7 @@ void put(std::ostream &out, const Creature &creature, bool with_genes) {
     row.point(position).point(velocity).point(facing).real(energy).real(age);
     row.real(temperament.diligence);
     if (with_genes)
-        put_body(row, body);
+        put_genes(row, body, temperament);
     row.real(action.forward).real(action.left).real(action.call);
     row.whole(static_cast<unsigned>(materials)).whole(static_cast<unsigned>(destination));
     row.real(memory.values()[0]).real(memory.values()[1]).time(ready_at);
@@ -268,8 +273,13 @@ Creature creature_of(std::istream &in, bool with_genes) {
     creature.energy = line.real();
     creature.age = line.real();
     creature.temperament.diligence = line.real();
-    if (with_genes)
-        creature.body = body_of(line);
+    if (with_genes) {
+        const auto genes = genes_of(line);
+        creature.body = genes.body;
+        const float diligence = creature.temperament.diligence;
+        creature.temperament = genes.temperament;
+        creature.temperament.diligence = diligence;
+    }
     creature.action.forward = line.real();
     creature.action.left = line.real();
     creature.action.call = line.real();
@@ -392,7 +402,7 @@ void World::store(std::ostream &out) const {
     const bool with_hand_fires = tally_.hand_fires > 0;
     // A world whose bodies are all today's, with a body stream that never drew, is written
     // as it was before bodies had genes.
-    const auto plain = [](const auto &holder) { return holder.body == Body{}; };
+    const auto plain = [](const auto &holder) { return holder.body == Body{} && usual(holder.temperament); };
     const bool with_genes = !std::ranges::all_of(founders_, plain) ||
                             !std::ranges::all_of(creatures_, plain) ||
                             genome_ != std::mt19937(seed_ + genome_stream);

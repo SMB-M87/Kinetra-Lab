@@ -282,7 +282,7 @@ TEST_CASE("a world whose bodies drift is stored as version 5, keeps them, and go
     const auto genes = line + std::string("\nf 1 0 0 0 ").size();
     auto wrong = text;
     wrong.replace(genes + 16, 8, "3fc00000");
-    check_refused(wrong, "holds a gene of a body out of its range");
+    check_refused(wrong, "holds a gene of a body or a temperament out of its range");
     auto short_body = text;
     short_body.erase(genes + 16, 16);
     const auto fewer = restored(short_body, settings);
@@ -315,4 +315,41 @@ TEST_CASE(
                               [](const evo::Creature &creature) { return creature.body != evo::Body{}; }));
     CHECK(std::ranges::all_of(again.creatures(),
                               [](const evo::Creature &creature) { return creature.body == evo::Body{}; }));
+}
+
+TEST_CASE("a world whose temperaments drift is stored as version 5, keeps them, and goes on (#650)") {
+    evo::WorldSettings settings;
+    settings.hunters = 4;
+    settings.temperament_drift = 0.2f;
+    settings.experience_rate = evo::experience_learning_rate;
+    auto given = founders(6);
+    given[1].temperament = {.boldness = 0.5f, .curiosity = 0.75f, .sociability = 2};
+    evo::World world(settings, 6, given);
+    evo::testing::run(world, 600);
+    REQUIRE(std::ranges::any_of(world.creatures(), [&](const evo::Creature &creature) {
+        return !evo::usual(creature.temperament) && creature.temperament != given[1].temperament;
+    }));
+    const auto text = stored(world);
+    CHECK(text.starts_with("evo-world 5\n"));
+    auto again = restored(text, settings);
+    CHECK(stored(again) == text);
+    CHECK(again.founders()[1].temperament == given[1].temperament);
+    for (std::size_t index = 0; index < world.creatures().size(); ++index)
+        CHECK(again.creatures()[index].temperament == world.creatures()[index].temperament);
+    evo::testing::run(world, 600);
+    evo::testing::run(again, 600);
+    CHECK_MESSAGE(stored(again) == stored(world), "the restored world parted from the one that ran on");
+    // The founder's seven genes; the body's four alone, as step 2 wrote them, read with
+    // today's temperament.
+    const auto line = text.find("\nf 1 0 0 0 ");
+    REQUIRE(line != std::string::npos);
+    const auto genes = line + std::string("\nf 1 0 0 0 ").size();
+    constexpr std::size_t word = 8;
+    REQUIRE(text.find(' ', genes) == genes + 7 * word);
+    auto bodily = text;
+    bodily.erase(genes + 4 * word, 3 * word);
+    CHECK(restored(bodily, settings).founders()[1].temperament == evo::Temperament{});
+    auto wrong = text;
+    wrong.replace(genes + 5 * word, word, "3fc00000");
+    check_refused(wrong, "holds a gene of a body or a temperament out of its range");
 }

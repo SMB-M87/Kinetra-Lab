@@ -1334,3 +1334,111 @@ TEST_CASE("invalid settling settings are refused") {
     off.pile_limit = 0;
     CHECK_NOTHROW(evo::validate(off));
 }
+
+namespace {
+/// One grazer of `temperament` that knows fire, with the camp's fire asking for a piece of
+/// wood a second, and a hunter that stands still and walks in after a minute, as in "a grazer
+/// that knows fire heads for the fire of its camp while a hunter is in sight". Calls
+/// `look(world, grazer, hunter, camp)` at each tick of the hour after the hunter came while
+/// its fire burns.
+template <typename Look>
+void beside_a_hunter(unsigned seed, const evo::Temperament &temperament, float radii, Look look) {
+    auto settings = settlers(1);
+    settings.sense.radii = radii;
+    settings.fire_wood_seconds = 1;
+    settings.hunter_rescue_below = 1;
+    settings.rescue_seconds = 60;
+    settings.mutation_chance = 0;
+    evo::Founder grazer = knowing(chaser(), 0, fire);
+    grazer.temperament = temperament;
+    const std::vector<evo::Founder> founders{grazer, {evo::Brain{}, 1, evo::Role::hunter}};
+    evo::World world(settings, seed, founders);
+    REQUIRE(run_until(world, 120, [&] { return world.creatures().size() == 2; }));
+    REQUIRE(world.camps().size() == 1);
+    // A hunter that catches the grazer ends the look.
+    for (int tick = 0; tick < 60 * 60 && world.creatures().size() == 2; ++tick) {
+        const auto &camp = world.camps()[0];
+        if (camp.fire)
+            look(world, world.creatures()[0], world.creatures()[1], camp);
+        world.tick();
+    }
+}
+} // namespace
+
+TEST_CASE("a bold grazer works on with a hunter in sight where a shy one with its brain walks to the fire "
+          "(#650)") {
+    // Sight of a threat is two body radii beyond the senses, 9 units here, scaled by
+    // (2 - boldness): 13.5 units for the shy, 4.5 for the bold.
+    constexpr float radii = 16;
+    const auto sight = [&](const evo::World &world, float boldness) {
+        return (radii + 2) * world.settings().creature_radius * (2 - boldness);
+    };
+    int shy_fled = 0, bold_worked = 0;
+    for (unsigned seed = 1; seed <= 4; ++seed) {
+        CAPTURE(seed);
+        beside_a_hunter(seed, {.boldness = 0.5f}, radii,
+                        [&](const evo::World &world, const evo::Creature &grazer, const evo::Creature &hunter,
+                            const evo::Camp &camp) {
+                            const float away = kinetra::distance(grazer.position, hunter.position);
+                            if (away < sight(world, 0.5f) && away >= sight(world, 1.5f) &&
+                                kinetra::distance(grazer.position, camp.center) <
+                                    world.settings().camp_spacing) {
+                                REQUIRE(world.attractor_of(grazer) == camp.center);
+                                ++shy_fled;
+                            }
+                        });
+        beside_a_hunter(seed, {.boldness = 1.5f}, radii,
+                        [&](const evo::World &world, const evo::Creature &grazer, const evo::Creature &hunter,
+                            const evo::Camp &camp) {
+                            const float away = kinetra::distance(grazer.position, hunter.position);
+                            const auto target = world.attractor_of(grazer);
+                            if (away < sight(world, 1.5f) && kinetra::distance(grazer.position, camp.center) <
+                                                                 world.settings().camp_spacing)
+                                REQUIRE(target == camp.center);
+                            else if (away < sight(world, 0.5f) && target && *target != camp.center)
+                                ++bold_worked;
+                        });
+    }
+    // Where the shy one walks to its fire, the bold one fetches wood.
+    CHECK(shy_fled > 0);
+    CHECK(bold_worked > 0);
+}
+
+TEST_CASE("a sociable grazer walks to its fire from farther than a solitary one with its brain (#650)") {
+    // A hunter in sight (within 9 units here) sends a grazer to its fire from within its home
+    // range: camp_spacing (16) times its sociability, 32 for the sociable and 8 for the solitary.
+    constexpr float radii = 16;
+    const auto in_sight = [&](const evo::World &world, const evo::Creature &grazer,
+                              const evo::Creature &hunter) {
+        return kinetra::distance(grazer.position, hunter.position) <
+               (radii + 2) * world.settings().creature_radius;
+    };
+    int sociable_fled = 0, solitary_worked = 0;
+    for (unsigned seed = 1; seed <= 8; ++seed) {
+        CAPTURE(seed);
+        beside_a_hunter(seed, {.sociability = 2}, radii,
+                        [&](const evo::World &world, const evo::Creature &grazer, const evo::Creature &hunter,
+                            const evo::Camp &camp) {
+                            if (!in_sight(world, grazer, hunter))
+                                return;
+                            REQUIRE(world.attractor_of(grazer) == camp.center);
+                            sociable_fled += kinetra::distance(grazer.position, camp.center) >=
+                                             world.settings().camp_spacing / 2;
+                        });
+        beside_a_hunter(seed, {.sociability = 0.5f}, radii,
+                        [&](const evo::World &world, const evo::Creature &grazer, const evo::Creature &hunter,
+                            const evo::Camp &camp) {
+                            if (!in_sight(world, grazer, hunter))
+                                return;
+                            const float away = kinetra::distance(grazer.position, camp.center);
+                            const auto target = world.attractor_of(grazer);
+                            if (away < world.settings().camp_spacing / 2)
+                                REQUIRE(target == camp.center);
+                            else if (target && *target != camp.center)
+                                ++solitary_worked;
+                        });
+    }
+    // Where the sociable one walks home, the solitary one works on.
+    CHECK(sociable_fled > 0);
+    CHECK(solitary_worked > 0);
+}

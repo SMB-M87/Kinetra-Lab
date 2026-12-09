@@ -221,6 +221,10 @@ kinetra_lab_add_argument_check(kinetra_evo_arguments:body-drift-high kinetra_evo
     "^Invalid body drift" --unschooled --body-drift 2 --seconds 5)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:body-drift-school kinetra_evo
     "^--hold-school only takes" --hold-school x.school --body-drift 0.1)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:temperament-drift-high kinetra_evo
+    "^Invalid temperament drift" --unschooled --temperament-drift 2 --seconds 5)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:temperament-drift-school kinetra_evo
+    "^--hold-school only takes" --hold-school x.school --temperament-drift 0.1)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:crafts-none kinetra_evo
     "^Invalid number of crafts" --unschooled --settle --crafts 0 --seconds 5)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:settle-tools kinetra_evo
@@ -235,6 +239,11 @@ if(BUILD_TESTING)
     # A child's hue and pattern drift, and the meadow is the same: the census of one second.
     add_test(NAME kinetra_evo_arguments:body-drift COMMAND kinetra_evo --unschooled --body-drift 0.1 --seconds 1)
     set_tests_properties(kinetra_evo_arguments:body-drift PROPERTIES LABELS unit TIMEOUT 30
+        PASS_REGULAR_EXPRESSION "\n +0 +48 ")
+    # A child's temperament drifts; in the first second no child is born yet.
+    add_test(NAME kinetra_evo_arguments:temperament-drift
+        COMMAND kinetra_evo --unschooled --temperament-drift 0.1 --seconds 1)
+    set_tests_properties(kinetra_evo_arguments:temperament-drift PROPERTIES LABELS unit TIMEOUT 30
         PASS_REGULAR_EXPRESSION "\n +0 +48 ")
     add_test(NAME kinetra_evo_arguments:no-bodies-school COMMAND kinetra_evo --hold-school x.school --no-bodies)
     set_tests_properties(kinetra_evo_arguments:no-bodies-school PROPERTIES LABELS unit TIMEOUT 30
