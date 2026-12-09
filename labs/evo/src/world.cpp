@@ -653,11 +653,15 @@ kinetra::Vec2 World::clear_maze_step(kinetra::Vec2 position, kinetra::Vec2 step)
 }
 
 void World::move(Creature &creature) {
-    const float dt = settings_.tick_seconds, radius = settings_.creature_radius;
+    const float dt = settings_.tick_seconds;
     const auto push = to_world({creature.action.forward, creature.action.left}, creature.facing);
     creature.velocity =
         kinetra::limited(creature.velocity + push * (settings_.max_acceleration * dt), settings_.max_speed);
-    const auto step = creature.velocity * dt;
+    travel(creature, creature.velocity * dt);
+}
+
+void World::travel(Creature &creature, kinetra::Vec2 step) {
+    const float radius = settings_.creature_radius;
     if (walls_.empty()) {
         creature.position += step;
     } else {

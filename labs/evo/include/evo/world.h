@@ -587,7 +587,12 @@ class World {
     void decide();
     /// Each creature's step toward its model, after every creature has decided.
     void imitate();
+    /// Accelerates `creature` as it decided and lets it travel for a tick.
     void move(Creature &creature);
+    /// Moves `creature` by `step` as far as the maze's walls let it, then puts it back at the
+    /// surface of a rock it entered and inside the bounds, keeping only the part of its velocity
+    /// along what stopped it; it counts a hit on the rift's gate and turns it to its velocity.
+    void travel(Creature &creature, kinetra::Vec2 step);
     void eat(Creature &creature);
     void hunt(Creature &hunter);
     void breed_and_die();
