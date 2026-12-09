@@ -2,6 +2,7 @@
 
 #include <kinetra/simulation/random.h>
 
+#include <algorithm>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -306,6 +307,8 @@ Brain::Thought Brain::think(const Senses &senses, const MindState &earlier, cons
         thought.drive = thought.hidden;
     } else {
         const auto step = mind_step(genome_.data(), senses, earlier, mood, objects);
+        // What reward made of the mind goes on as it was; only the units step.
+        thought.state = earlier;
         thought.state.units = step.state;
         thought.attention = step.attention.weight;
         thought.attended = step.attention.value;
@@ -370,6 +373,40 @@ float Brain::learn(const Senses &senses, Action wanted, float rate, const MindSt
         }
     }
     return error[0] * error[0] + error[1] * error[1];
+}
+
+void Brain::reinforce(const MindState &earlier, MindState &state, const Action &done, float rate) {
+    if (kind_ != BrainKind::mind)
+        return;
+    const auto before = squashed(earlier.units);
+    const auto now = squashed(state.units);
+    auto &critic = state.critic;
+    float value_before = critic[hidden_count], value_now = critic[hidden_count];
+    for (std::size_t h = 0; h < hidden_count; ++h) {
+        value_before += critic[h] * before[h];
+        value_now += critic[h] * now[h];
+    }
+    // Bounded, so that no rate and no life length runs a weight to infinity.
+    const float delta = std::clamp(state.reward + reward::discount * value_now - value_before,
+                                   -reward::surprise_limit, reward::surprise_limit);
+    const float step = rate * delta;
+    const auto bounded = [](float value) {
+        return std::clamp(value, -reward::weight_limit, reward::weight_limit);
+    };
+    for (std::size_t w = 0; w < reward::trace_count; ++w)
+        genome_[output_start + w] = bounded(genome_[output_start + w] + step * state.traces[w]);
+    for (std::size_t h = 0; h < hidden_count; ++h)
+        critic[h] = bounded(critic[h] + step * before[h]);
+    critic[hidden_count] = bounded(critic[hidden_count] + step);
+    const std::array<float, output_count> post{done.forward, done.left, done.call};
+    for (std::size_t o = 0; o < output_count; ++o) {
+        float *traces = &state.traces[o * output_stride];
+        for (std::size_t h = 0; h < hidden_count; ++h)
+            traces[h] = reward::trace_decay * traces[h] + post[o] * now[h];
+        traces[hidden_count] = reward::trace_decay * traces[hidden_count] + post[o];
+    }
+    state.reward = 0;
+    state.surprise = delta;
 }
 
 Brain Brain::mutated(std::mt19937 &random, float chance, float strength) const {

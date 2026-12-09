@@ -24,7 +24,9 @@ constexpr std::string_view magic = "evo-world", kind = "world";
 /// creature's learned brain its mind's state. A world is written in the lowest version that
 /// holds it, so a world of reflex brains as it was before minds. A world of minds written
 /// before attention (#651 step 2) has no attention slots in its layout, fewer genes per
-/// mind and only the units in a mind's state; it reads with every attention gene zero.
+/// mind and only the units in a mind's state; it reads with every attention gene zero. A mind
+/// that reward has touched (#651 step 3) appends its critic, traces, reward and surprise to its
+/// state; one that it has not is written as before, and a shorter state reads with them zero.
 constexpr int original_version = 2, hand_fire_version = 3, hand_food_version = 4, genes_version = 5,
               mind_version = 6;
 /// More of anything than a world holds; a file that claims more is refused before memory is.
@@ -190,20 +192,39 @@ Brain brain_of(Line &line, const Held &held) {
 }
 
 /// The numbers of a mind's state in a life, in their stored order: the units, then the
-/// objects it saw at its last decision, which learning in its life reads (#651 step 2).
-constexpr std::size_t mind_numbers = hidden_count + objects::slots * objects::count;
+/// objects it saw at its last decision, which learning in its life reads (#651 step 2), then
+/// what reward made of it: the critic, the traces, the reward collected and the last surprise
+/// (#651 step 3).
+constexpr std::size_t seen_end = hidden_count + objects::slots * objects::count,
+                      critic_end = seen_end + reward::critic_count,
+                      traces_end = critic_end + reward::trace_count, mind_numbers = traces_end + 2;
+
+/// Whether reward has touched `mind`: whether any number of its reward part is not zero.
+bool rewarded(const MindState &mind) {
+    const auto zero = [](float number) { return number == 0; };
+    return !std::ranges::all_of(mind.critic, zero) || !std::ranges::all_of(mind.traces, zero) ||
+           mind.reward != 0 || mind.surprise != 0;
+}
 
 /// A mind's state as a list of numbers in a fixed order, the units first, then the objects it
-/// saw; a later part of the mind appends to it (#651).
+/// saw, then the reward part only when reward has touched it, so that a world without reward
+/// writes as #651's step 2 did; a later part of the mind appends to it (#651).
 void put_mind(Row &row, const MindState &mind, const Objects &seen) {
     std::vector<float> numbers(mind.units.begin(), mind.units.end());
     for (const auto &object : seen)
         numbers.insert(numbers.end(), object.begin(), object.end());
+    if (rewarded(mind)) {
+        numbers.insert(numbers.end(), mind.critic.begin(), mind.critic.end());
+        numbers.insert(numbers.end(), mind.traces.begin(), mind.traces.end());
+        numbers.push_back(mind.reward);
+        numbers.push_back(mind.surprise);
+    }
     row.reals(numbers);
 }
 
 /// The state that put_mind() wrote into `mind` and `seen`: a list shorter than today's leaves
-/// the rest at rest, a mind of step 1 without the objects it saw.
+/// the rest at rest and zero, a mind of step 1 without the objects it saw, of step 2 without a
+/// critic and traces.
 void mind_of(Line &line, MindState &mind, Objects &seen) {
     const auto text = line.word();
     if (text.size() % 8 != 0 || text.size() > mind_numbers * 8)
@@ -213,8 +234,16 @@ void mind_of(Line &line, MindState &mind, Objects &seen) {
             record::float_of(std::string_view(text).substr(at * 8, 8), kind, "a state of a mind");
         if (at < hidden_count)
             mind.units[at] = number;
-        else
+        else if (at < seen_end)
             seen[(at - hidden_count) / objects::count][(at - hidden_count) % objects::count] = number;
+        else if (at < critic_end)
+            mind.critic[at - seen_end] = number;
+        else if (at < traces_end)
+            mind.traces[at - critic_end] = number;
+        else if (at == traces_end)
+            mind.reward = number;
+        else
+            mind.surprise = number;
     }
 }
 

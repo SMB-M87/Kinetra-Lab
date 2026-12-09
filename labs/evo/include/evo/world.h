@@ -43,6 +43,13 @@ inline constexpr int rift_hits_to_open = 12;
 /// Learning rate for the experience preset in the standalone app and launcher.
 inline constexpr float experience_learning_rate = 0.1f;
 
+/// What a mind is rewarded for when WorldSettings::reward_rate is above zero (#651 step 3): a
+/// piece of food eaten (for a hunter a grazer caught) and a child born, each once, and the
+/// warmth of a burning fire's light, per second spent in it. Bonds wait for #638.
+namespace rewards {
+inline constexpr float meal = 1, child = 1, warmth_per_second = 0.1f;
+} // namespace rewards
+
 /// How a creature feeds, which its children inherit: a grazer eats the food that grows, a
 /// hunter catches grazers. Both have the same body and the same brain layout; a hunter's
 /// attractor is the nearest grazer it smells, and every creature senses hunters apart from
@@ -141,6 +148,12 @@ struct WorldSettings {
     /// Step toward an exploratory move after finding food or catching prey. Zero disables
     /// exploration and reinforcement. Applies to the creature's learned brain only.
     float experience_rate{0};
+    /// Reward learning within a lifetime in a world of minds (#651 step 3, `--reward`): the
+    /// rate of Brain::reinforce() at each decision, from what the creature was rewarded for
+    /// since its last one (evo::rewards). It changes the output weights of the learned brain
+    /// only, so it is not inherited. Zero switches it off, and the world is then exactly the
+    /// world without it; above zero it needs a world of minds.
+    float reward_rate{0};
     /// Enables material gathering, wedge crafting and placement in the rift habitat.
     bool tools{};
 
@@ -739,6 +752,8 @@ class World {
     Brain kind_of_world(const Brain &brain) const;
     /// Grazers caught this tick, by index into creatures_; they die at its end.
     std::vector<bool> caught_;
+    /// During a decision with reward on: each creature's mind as it was before it decided.
+    std::vector<MindState> earlier_minds_;
     /// Who died in the last tick (deaths()).
     std::vector<Death> deaths_;
     /// Settling, during a decision: what the grazers of each tribe carry, by tribe and kind,
