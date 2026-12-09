@@ -23,6 +23,9 @@ float gait_radius(const Body &body, float creature_radius) {
 }
 
 float gait_advance(float phase, float distance, float radius) {
+    // A body at rest keeps its phase, and a paused frame costs no wrap.
+    if (distance == 0)
+        return phase;
     return kinetra::wrapped_angle(phase + distance / radius);
 }
 
@@ -144,21 +147,26 @@ std::optional<kinetra::Vec2> Application::trail_start(std::uint32_t id) const {
     return found->second;
 }
 
-Pose Application::drawn(const Creature &creature) const {
+namespace {
+/// `creature` drawn between `before`, its pose a tick before the last if it had one, and its
+/// pose now, at `share` (Application::drawn()).
+Pose blend(const Creature &creature, const Pose *before, float share) {
     const Pose now{creature.position, creature.facing};
-    const float share = interpolation();
-    if (share >= 1)
+    if (!before || share >= 1)
         return now;
+    const auto facing = kinetra::normalized(kinetra::lerp(before->facing, now.facing, share));
+    // A facing that turned half round in one tick blends through zero: it shows the new one.
+    return {kinetra::lerp(before->position, now.position, share),
+            facing == kinetra::Vec2{} ? now.facing : facing};
+}
+} // namespace
+
+Pose Application::drawn(const Creature &creature) const {
     // Creatures are kept oldest first, and a newer one has a higher id.
     const auto found = std::ranges::lower_bound(previous_, creature.id, {},
                                                 [](const auto &earlier) { return earlier.first; });
-    if (found == previous_.end() || found->first != creature.id)
-        return now;
-    const auto &before = found->second;
-    const auto facing = kinetra::normalized(kinetra::lerp(before.facing, now.facing, share));
-    // A facing that turned half round in one tick blends through zero: it shows the new one.
-    return {kinetra::lerp(before.position, now.position, share),
-            facing == kinetra::Vec2{} ? now.facing : facing};
+    const bool had = found != previous_.end() && found->first == creature.id;
+    return blend(creature, had ? &found->second : nullptr, interpolation());
 }
 
 std::optional<float> Application::gait_phase(std::uint32_t id) const {
@@ -176,12 +184,17 @@ void Application::remember_poses() {
 
 void Application::follow_gait() {
     gait_spare_.clear();
+    // Both lists and the living are in the order of their ids: one walk pairs them all.
     auto earlier = gait_.begin();
-    const float radius = settings_.creature_radius;
+    auto before = previous_.begin();
+    const float radius = settings_.creature_radius, share = interpolation();
     for (const auto &creature : world_.creatures()) {
         while (earlier != gait_.end() && earlier->id < creature.id)
             ++earlier;
-        const auto at = drawn(creature).position;
+        while (before != previous_.end() && before->first < creature.id)
+            ++before;
+        const bool had = before != previous_.end() && before->first == creature.id;
+        const auto at = blend(creature, had ? &before->second : nullptr, share).position;
         float phase = 0;
         if (earlier != gait_.end() && earlier->id == creature.id)
             phase = gait_advance(earlier->phase, kinetra::distance(earlier->at, at),
