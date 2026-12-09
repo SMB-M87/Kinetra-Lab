@@ -38,15 +38,15 @@ evo::Senses random_senses(std::mt19937 &random) {
     return senses;
 }
 
-/// A mind that has evolved: random weights, recurrent weights, time constants from 1 to 9 and
-/// attention weights.
+/// A mind that has evolved: random weights, recurrent weights, time constants from 1 to 11
+/// (genes from 0 to 0.4) and attention weights.
 evo::Brain grown_mind(std::uint32_t seed) {
     std::mt19937 random(seed);
     auto genes = evo::Brain::random(random, 0.6f).as(BrainKind::mind).genome();
     for (std::size_t gene = evo::mind::temperament; gene < evo::mind::times; ++gene)
         genes[gene] = kinetra::uniform_signed_unit(random) * 0.4f;
     for (std::size_t gene = evo::mind::times; gene < evo::mind::first_count; ++gene)
-        genes[gene] = 1 + 8 * kinetra::uniform_unit(random);
+        genes[gene] = 0.4f * kinetra::uniform_unit(random);
     for (std::size_t gene = evo::mind::attended; gene < evo::mind::count; ++gene)
         genes[gene] = kinetra::uniform_signed_unit(random) * 0.5f;
     return {BrainKind::mind, std::move(genes)};
@@ -192,29 +192,38 @@ TEST_CASE("teaching a converted mind is teaching its reflex brain") {
 }
 
 TEST_CASE("a mind's unit leaks toward its input by its time constant") {
-    // One unit feels the attractor ahead through a weight of 1 and drives forward: y steps
-    // as (1 - a) * y + a * input with a = 1 / 4.
+    // One unit feels the attractor ahead through a weight of 1: y steps as
+    // (1 - a) * y + a * input with a = 1 / 64, its gene 1.
     auto genes = evo::Brain{}.as(BrainKind::mind).genome();
     genes[evo::senses::attractor_forward] = 1;
-    genes[evo::mind::times] = 4;
-    genes[evo::mind::times + 1] = 0.25f;
-    genes[evo::mind::times + 2] = 200;
+    genes[evo::mind::times] = 1;
+    genes[evo::mind::times + 1] = 0.5f;
+    genes[evo::mind::times + 2] = -0.5f;
+    genes[evo::mind::times + 3] = 200;
+    genes[evo::mind::times + 4] = -1;
     const evo::Brain mind(BrainKind::mind, genes);
-    // Read within [1, 64].
-    CHECK(mind.time_constant(0) == 4);
-    CHECK(mind.time_constant(1) == 1);
-    CHECK(mind.time_constant(2) == 64);
+    // 1 + 63 * min(g * g, 1): 1 at a gene of zero, as converted; 64 from |g| = 1 on, and the
+    // same for -g as for g.
+    CHECK(mind.time_constant(0) == 64);
+    CHECK(mind.time_constant(1) == 16.75f);
+    CHECK(mind.time_constant(2) == 16.75f);
+    CHECK(mind.time_constant(3) == 64);
+    CHECK(mind.time_constant(4) == 64);
+    CHECK(mind.time_constant(5) == 1);
+    // A step of the brain's mutation strength from zero already makes a unit about twice as slow.
+    genes[evo::mind::times + 5] = 0.12f;
+    CHECK(evo::Brain(BrainKind::mind, genes).time_constant(5) > 1.9f);
     evo::Senses senses{};
     senses[evo::senses::attractor_forward] = 1;
     evo::MindState state;
     mind.decide(senses, state, {});
-    CHECK(state.units[0] == 0.25f);
+    CHECK(state.units[0] == 1.f / 64);
     mind.decide(senses, state, {});
-    CHECK(state.units[0] == 0.4375f);
-    // What is gone fades: the input is zero, the unit keeps three quarters.
+    CHECK(state.units[0] == 127.f / 4096);
+    // What is gone fades: the input is zero, the unit keeps 63 parts in 64.
     senses[evo::senses::attractor_forward] = 0;
     mind.decide(senses, state, {});
-    CHECK(state.units[0] == 0.4375f * 0.75f);
+    CHECK(state.units[0] == 127.f / 4096 * (63.f / 64));
     const auto thought = mind.think(senses, state, {});
     CHECK(thought.drive[0] == 0);
     CHECK(thought.hidden[0] > 0);
@@ -276,8 +285,8 @@ TEST_CASE("food out of sight: a mind with a slow unit keeps heading there longer
     // food passes out of sight: its senses fall to zero.
     const auto reflex = evo::testing::chaser();
     auto genes = reflex.as(BrainKind::mind).genome();
-    // The mind's unit for the left keeps what it sensed for about eight decisions.
-    genes[evo::mind::times + 1] = 8;
+    // The mind's unit for the left keeps what it sensed for about ten decisions.
+    genes[evo::mind::times + 1] = 0.375f;
     const evo::Brain mind(BrainKind::mind, genes);
     evo::Senses smelling{};
     smelling[evo::senses::attractor_left] = 1;
@@ -329,9 +338,10 @@ TEST_CASE("a seeded world of minds is the recorded one on every platform") {
     run(world, 900);
     CHECK(world.tally().births > 0);
     // The reflex world of world_tests.cpp holds 104 here: a child's mind draws more genes,
-    // and with attention (#651 step 2) more again, and decides with nine more inputs.
+    // and its units grow slower, and with attention (#651 step 2) it decides with nine more
+    // inputs.
     CHECK(world.creatures().size() == 108);
-    CHECK(mind_fingerprint(world) == 16767542089453975983u);
+    CHECK(mind_fingerprint(world) == 9400566369253318565u);
 }
 
 TEST_CASE("a mind is refused in a world of reflex brains, and a duel of kinds is one of minds") {
@@ -443,7 +453,7 @@ TEST_CASE("a mind's code is EVO3- and decodes to nearly the same mind") {
     // although the weights are smaller.
     const auto &genes = mind.genome();
     for (std::size_t gene = evo::mind::times; gene < evo::mind::first_count; ++gene)
-        CHECK(std::abs(decoded.brain.genome()[gene] - genes[gene]) <= 9.f / 127 * 0.5001f);
+        CHECK(std::abs(decoded.brain.genome()[gene] - genes[gene]) <= 0.4f / 127 * 0.5001f);
     for (std::size_t gene = evo::mind::attended; gene < evo::mind::count; ++gene)
         CHECK(std::abs(decoded.brain.genome()[gene] - genes[gene]) <= 0.5f / 127 * 0.5001f);
     for (std::size_t gene = evo::mind::recurrent; gene < evo::mind::times; ++gene)

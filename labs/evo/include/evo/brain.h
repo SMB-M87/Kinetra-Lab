@@ -112,11 +112,14 @@ std::optional<BrainKind> brain_kind_named(std::string_view name);
 /// The layout of a mind's genome, which starts with the reflex genome as it is, gene for gene,
 /// so that a reflex brain converts to a mind by appending (Brain::as()). After it, per hidden
 /// unit its four temperament weights, then per hidden unit a recurrent weight on each unit's
-/// squashed state, then per hidden unit its time constant, in decisions; a time constant is
-/// read clamped to [least_time, most_time], so that 1 gives the input at once. Attention
-/// follows (step 2 of #651): per hidden unit a weight on each number of the attended value,
-/// then per part of the query a weight on each sense and a bias, then per part of the keys a
-/// weight on each number of an object and a bias.
+/// squashed state, then per hidden unit the gene of its time constant. A gene `g` gives the
+/// time constant `least_time + (most_time - least_time) * min(g * g, 1)` decisions: 1 at
+/// `g = 0`, which a converted brain has, so that the unit takes its input at once, and 64 from
+/// `|g| = 1` on. The square is even, so a mutation away from zero either way makes a unit
+/// slower, and fine near 1: a step of the brain's mutation strength (0.12) gives about 1.9.
+/// Attention follows (step 2 of #651): per hidden unit a weight on each number of the
+/// attended value, then per part of the query a weight on each sense and a bias, then per
+/// part of the keys a weight on each number of an object and a bias.
 ///
 /// The attention weight of object j is `(1 + squash(q . k_j))^2` over the sum of all filled
 /// slots', with `q` the query and `k_j` the object's key; an empty slot weighs zero, and with
@@ -215,8 +218,8 @@ class Brain {
     };
     Thought think(const Senses &senses, const MindState &earlier = {}, const Mood &mood = {},
                   const Objects &objects = {}) const;
-    /// A unit's time constant in decisions as a mind reads it, within [mind::least_time,
-    /// mind::most_time]; 1 for a reflex brain.
+    /// A unit's time constant in decisions as a mind reads its gene (evo::mind), within
+    /// [mind::least_time, mind::most_time]; 1 for a reflex brain.
     float time_constant(std::size_t unit) const;
     /// One step of gradient descent toward answering `senses` with the acceleration of
     /// `wanted`: every weight moves by `rate` against the gradient of the squared error, summed
