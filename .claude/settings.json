@@ -23,6 +23,11 @@
             "type": "command",
             "command": "bash \"$CLAUDE_PROJECT_DIR\"/tools/cloud_setup.sh",
             "timeout": 900
+          },
+          {
+            "type": "command",
+            "command": "python3 -B \"$CLAUDE_PROJECT_DIR\"/external/Kinetra/tools/agent_map.py --root \"$CLAUDE_PROJECT_DIR\"",
+            "timeout": 60
           }
         ]
       }

@@ -214,8 +214,8 @@ class PointerTests(unittest.TestCase):
 class CommandTests(unittest.TestCase):
     def test_docs_level_runs_only_the_checks(self):
         commands = vi.commands_for(plan_for(["docs/roadmap.md"]), "origin/main", ["old word"], "dev", False)
-        self.assertEqual([c.label for c in commands], ["docs", "agent map", "copies"])
-        self.assertEqual(commands[2].argv[-2:], ["--term", "old word"])
+        self.assertEqual([c.label for c in commands], ["docs", "copies"])
+        self.assertEqual(commands[1].argv[-2:], ["--term", "old word"])
 
     def test_graphics_tests_are_optional_unless_asked(self):
         plan = plan_for(["labs/dotio/src/presentation/renderer.cpp"])

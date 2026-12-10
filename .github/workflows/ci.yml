@@ -44,7 +44,7 @@ jobs:
   # blueprints, which a test reads or the build copies, and a moved Kinetra pointer brings
   # only Markdown, docs/, .agents/, .claude/, .codex/config.toml, .github/ or tools/, apart
   # from Kinetra's README.md and docs/media/, which a test reads. Then the build and test
-  # jobs below ("linux" and "windows") are skipped, only the docs and agent map checks run here, and
+  # jobs below ("linux" and "windows") are skipped, only the docs check runs here, and
   # "checks" passes on this job's result. A pull request that only moves the pointer to a
   # commit off Kinetra main is not a pointer-only one, which merges without review: it
   # builds in full, with a warning. The decision is needs_build.sh from the base branch's
@@ -117,7 +117,7 @@ jobs:
           skip=false
           if [ "$(bash "$decide" "$mb" "$HEAD")" = false ]; then
             skip=true
-            echo "::notice title=Build and tests skipped::This pull request cannot change the build: only the docs and agent map checks run."
+            echo "::notice title=Build and tests skipped::This pull request cannot change the build: only the docs check runs."
           fi
           echo "skip_build=$skip" >> "$GITHUB_OUTPUT"
 
@@ -144,11 +144,6 @@ jobs:
         run: |
           git submodule update --init --recursive
           python3 external/Kinetra/tools/check_docs.py
-
-      # A README's first line feeds the agent map, so a docs-only change can make it stale too.
-      - name: Agent map is current (no build needed)
-        if: steps.decide.outputs.skip_build == 'true'
-        run: python3 -B external/Kinetra/tools/agent_map.py --check
 
   # Builds and checks on Ubuntu, as parallel entries of one matrix that share the package
   # installation; each has its own compiler cache, and "checks" requires every entry that runs.
@@ -288,10 +283,6 @@ jobs:
       - name: Documentation links
         if: matrix.check == 'build'
         run: python3 external/Kinetra/tools/check_docs.py
-
-      - name: Agent map is current
-        if: matrix.check == 'build'
-        run: python3 -B external/Kinetra/tools/agent_map.py --check
 
       # Kinetra's rule for tests (external/Kinetra/docs/testing.md, Rules for tests): every
       # Input comes from a kinetra::SyntheticInput.
