@@ -266,6 +266,16 @@
       "inherits": "no-graphics"
     },
     {
+      "name": "dev-fast",
+      "configurePreset": "dev",
+      "inherits": "dev",
+      "filter": {
+        "exclude": {
+          "label": "^(graphics|soak|slow|release-shot)$"
+        }
+      }
+    },
+    {
       "name": "release",
       "configurePreset": "release",
       "inherits": "no-graphics"
