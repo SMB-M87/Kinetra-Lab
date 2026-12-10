@@ -17,9 +17,8 @@ The project's README shows real application captures. `kinetra_capture` renders 
 | --- | --- |
 | [launcher.png](launcher.png), [launcher-difficulty.png](launcher-difficulty.png) | Application menu with DEMO highlighted and its preview visible ([launcher](../../launcher/README.md)), and the Dotio difficulty page with Medium ([Dotio](../../labs/dotio/README.md#launch-and-controls)) |
 | [launcher-demo-scenarios.png](launcher-demo-scenarios.png) | Demo configuration page; from the next refresh, its LEARN and PLAY sections with PLAY highlighted ([Demo](../../labs/demo/README.md#scenarios)) |
-| [launcher-demo-learn.png](launcher-demo-learn.png) | Demo's LEARN page, the first of its two pages with GRAVITY highlighted and its line beside the list: a paged list, with PAGE 1/2 under the heading and PREVIOUS and NEXT together at the right of the footer ([Demo](../../labs/demo/README.md#scenarios)) |
-| [launcher-evo.png](launcher-evo.png) | Evo's configuration page: HABITATS, SCHOOLS and OPEN WORLD, HABITATS highlighted with the line that says where it leads ([Evo](../../labs/evo/README.md#run-it)) |
-| [launcher-evo-habitats.png](launcher-evo-habitats.png) | The first page of Evo's seven habitats, MEADOW highlighted with its line beside the list; MEADOW WITH CAMPS is on the second ([Evo](../../labs/evo/README.md#run-it)) |
+| [launcher-evo.png](launcher-evo.png) | Evo's configuration page: HABITATS, SCHOOLS and OPEN WORLD, HABITATS highlighted ([Evo](../../labs/evo/README.md#run-it)) |
+| [launcher-evo-habitats.png](launcher-evo-habitats.png) | The first page of Evo's seven habitats, MEADOW highlighted; MEADOW WITH CAMPS is on the second ([Evo](../../labs/evo/README.md#run-it)) |
 | [launcher-evo-schools.png](launcher-evo-schools.png) | Evo's SCHOOLS page with Demo's school highlighted and its report beside the list; the open world's school is on the second page ([Evo](../../labs/evo/README.md#run-it)) |
 | [demo.png](demo.png), [demo-debug.png](demo-debug.png) | Demo with Debug Mode off, and on with its default layers and the debug menu open on the MOTION section: the steering values that can be tuned while the scene runs |
 | [demo-aids.png](demo-aids.png) | Demo's AIDS for the agent nearest the middle of the view, six wheel notches closer than Demo starts (30 pixels per unit instead of 17), at the first moment after a whole trail that its avoidance answers a neighbor: the line to that neighbor, both outlined where they are predicted to touch and the seconds until then, the velocity it wants, its trail and the squares in which it takes neighbors and terrain with a ring on each one taken; the inspector shows LOCKED |
@@ -68,7 +67,7 @@ Captures are refreshed only when the user asks ([Lab's rule](../../.agents/READM
 
 | A change to | Makes stale |
 | --- | --- |
-| Demo (`labs/demo/`): its scene, drawing, rows or tuning | `demo`, `demo-debug`, `demo-aids`, `demo-preview` with `launcher`, `demo-clip`, `demo-debug-clip`, and the `demo-<scenario>-clip` of each scenario it changes (Gravity to Swarm); its scenario list also `launcher-demo-scenarios` and `launcher-demo-learn` |
+| Demo (`labs/demo/`): its scene, drawing, rows or tuning | `demo`, `demo-debug`, `demo-aids`, `demo-preview` with `launcher`, `demo-clip`, `demo-debug-clip`, and the `demo-<scenario>-clip` of each scenario it changes (Gravity to Swarm); its scenario list also `launcher-demo-scenarios` |
 | Dotio (`labs/dotio/`) | `dotio`, `dotio-preview` with `launcher`, `dotio-debug`, `dotio-settings`, `dotio-aids`, `dotio-clip`, `dotio-debug-clip`; its difficulties also `launcher-difficulty` |
 | i4sim (`labs/i4sim/`, its blueprints) | `i4sim`, `i4sim-debug`, `i4sim-aids`, `i4sim-preview` with `launcher`, `i4sim-clip`, `i4sim-debug-clip`; a showcase blueprint its `i4sim-showcase-*-clip`; a change to how every mover moves, such as steering or the motion step, all six showcase clips |
 | Evo's maze | `evo-maze-clip`, `evo-brain-clip` |
@@ -76,7 +75,7 @@ Captures are refreshed only when the user asks ([Lab's rule](../../.agents/READM
 | Evo's schools, world or drawing | `evo-meadow-clip`, `evo-maze-clip`, `evo-brain-clip`, `evo-hunters-clip`, `evo-camps-clip` when they show the change; `evo-preview` with `launcher` |
 | Evo's hunters or calls | `evo-hunters-clip`, `evo-camps-clip` |
 | Evo's settling: material, camps, crafts, diligence | `evo-camps-clip` |
-| The launcher's registrations (`launcher/`) | `launcher`, `launcher-demo-scenarios`, `launcher-demo-learn`, `launcher-difficulty`, `launcher-evo`, `launcher-evo-habitats`, `launcher-evo-schools` |
+| The launcher's registrations (`launcher/`) | `launcher`, `launcher-demo-scenarios`, `launcher-difficulty`, `launcher-evo`, `launcher-evo-habitats`, `launcher-evo-schools` |
 | Evo's school records or what its schools report (`evo::school_summaries()`) | `launcher-evo-schools` |
 | The shared Lab policy (`labs/shared/`): settings rows, debug rows, inspector layout | The captures that show the changed panel: `dotio-settings` for the settings rows, the `*-debug` screenshots for the debug menu |
 | A capture script (`tools/capture/`) | The scenes whose script changed; a change to `Stage` or the GIF step all captures |

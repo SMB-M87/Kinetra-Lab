@@ -207,7 +207,6 @@ TEST_CASE("the scenes are the expected list, each once") {
     }
     CHECK(gallery_names == std::set<std::string>{"launcher",
                                                  "launcher-demo-scenarios",
-                                                 "launcher-demo-learn",
                                                  "launcher-difficulty",
                                                  "launcher-evo",
                                                  "launcher-evo-habitats",

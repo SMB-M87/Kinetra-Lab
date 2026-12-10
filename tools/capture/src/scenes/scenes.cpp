@@ -133,12 +133,6 @@ void launcher_demo_scenarios(Stage &stage) {
     launcher_menu(stage, {row(Variant::demo)});
 }
 
-/// Demo's LEARN page, a list of two pages: PREVIOUS and NEXT together at the right of the
-/// footer, and the page number under the heading.
-void launcher_demo_learn(Stage &stage) {
-    launcher_menu(stage, {row(Variant::demo), static_cast<std::size_t>(launcher::DemoPage::learn)});
-}
-
 void launcher_difficulty(Stage &stage) {
     launcher_menu(stage, {row(Variant::dotio)});
 }
@@ -739,7 +733,6 @@ const std::vector<Scene> &scenes() {
         std::vector<Scene> list{
             shot("launcher", launcher_page),
             shot("launcher-demo-scenarios", launcher_demo_scenarios),
-            shot("launcher-demo-learn", launcher_demo_learn),
             shot("launcher-difficulty", launcher_difficulty),
             shot("launcher-evo", launcher_evo),
             shot("launcher-evo-habitats", launcher_evo_habitats),
