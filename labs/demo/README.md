@@ -25,7 +25,7 @@ It is not a collision-free crowd simulation: steering and navigation use conserv
 
 ## Scenarios
 
-DEMO in the launcher opens the [scenario menu](../../docs/media/launcher-demo-scenarios.png); SCENARIOS in the settings panel returns to it. `--scenario <name>` (lowercase) starts one directly, with either executable; Terrain is the default.
+DEMO in the launcher opens its page of two sections: LEARN lists the scenes from Gravity on, each built around one mechanism, and PLAY holds Terrain ([the menu](../../docs/media/launcher-demo-scenarios.png)); SCENARIOS in the settings panel returns to the running scene's section. `--scenario <name>` (lowercase) starts one directly, with either executable; Terrain is the default.
 
 | Scenario | What to try |
 | --- | --- |

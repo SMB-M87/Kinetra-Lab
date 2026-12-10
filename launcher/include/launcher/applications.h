@@ -38,6 +38,20 @@ inline constexpr auto evo_habitat_rows = static_cast<std::size_t>(EvoHabitat::op
 /// Number of rows of Evo's SCHOOLS page: the three labs' schools and the four habitats'
 /// (evo::school_summaries()). A row shows its report and starts nothing.
 inline constexpr std::size_t evo_school_rows = 7;
+/// The rows of Demo's configuration page, in order: LEARN lists the scenes from Gravity on, each
+/// built around one mechanism; PLAY holds Terrain. BUILD stays hidden until a lab has an editor.
+enum class DemoPage { learn, play };
+/// Number of rows of Demo's configuration page.
+inline constexpr auto demo_page_rows = static_cast<std::size_t>(DemoPage::play) + 1;
+/// Where a Demo scene is listed: the row of its section on Demo's page, and its row on the
+/// section's page of `rows` rows.
+struct DemoRow {
+    DemoPage section{};
+    std::size_t row{}, rows{};
+};
+/// The row of Demo's scene `scenario`, an index into demo::scenario_labels(); throws
+/// std::out_of_range when Demo has no such scene.
+DemoRow demo_scene_row(std::size_t scenario);
 
 /// Choices that apply to every launch of one program run.
 struct Options {

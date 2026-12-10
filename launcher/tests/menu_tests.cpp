@@ -186,7 +186,16 @@ TEST_CASE("Demo's page has LEARN with the scenes and PLAY with Terrain") {
     CHECK(menu.row_name(menu.selected()) == "MAZE");
     CHECK_FALSE(press(kinetra::Key::m));
     REQUIRE(menu.depth() == 1);
-    CHECK((menu.row_count() == 2 && menu.row_name(0) == "LEARN" && menu.row_name(1) == "PLAY"));
+    CHECK((menu.row_count() == launcher::demo_page_rows && menu.row_name(0) == "LEARN" &&
+           menu.row_name(1) == "PLAY"));
+
+    // demo_scene_row() names the rows the menu shows, for the capture tool's clips and tour.
+    const auto terrain_row = launcher::demo_scene_row(0);
+    CHECK((terrain_row.section == launcher::DemoPage::play && terrain_row.row == 0 && terrain_row.rows == 1));
+    const auto rally = launcher::demo_scene_row(scenes.size());
+    CHECK((rally.section == launcher::DemoPage::learn && rally.row == scenes.size() - 1 &&
+           rally.rows == scenes.size()));
+    CHECK_THROWS_AS(launcher::demo_scene_row(scenes.size() + 1), std::out_of_range);
 }
 
 TEST_CASE("hover preselects and keyboard selection survives a resting pointer") {
@@ -246,14 +255,19 @@ TEST_CASE("picking works at resized viewports") {
             kinetra::SyntheticInput input;
             CHECK((!menu.update(click_at(input, menu.layout(viewport).row_center(demo_row)), viewport) &&
                    menu.configuring()));
-            // The scenarios fill two pages; NEXT shows the second.
+            // Terrain is PLAY's one row; the other scenes are LEARN's rows, on pages that NEXT turns.
+            const bool terrain = demo::scenario_at(scenario) == demo::Scenario::terrain;
+            CHECK_FALSE(
+                menu.update(click_at(input, menu.layout(viewport).row_center(terrain ? 1 : 0)), viewport));
+            REQUIRE(menu.depth() == 2);
+            const auto row = terrain ? 0 : scenario - 1;
             const auto page_size = kinetra::MenuLayout::page_size;
-            if (scenario >= page_size)
+            if (row >= page_size)
                 CHECK_FALSE(menu.update(click_at(input, menu.layout(viewport).footer_center(
                                                             *menu.footer_x(kinetra::FooterButton::next))),
                                         viewport));
-            const auto picked = menu.update(
-                click_at(input, menu.layout(viewport).row_center(scenario % page_size)), viewport);
+            const auto picked =
+                menu.update(click_at(input, menu.layout(viewport).row_center(row % page_size)), viewport);
             CHECK((picked && picked->application == demo_row && picked->configuration == scenario));
         }
         {

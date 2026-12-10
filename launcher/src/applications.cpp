@@ -106,8 +106,8 @@ std::vector<kinetra::LaunchEntry> evo_pages() {
         static_cast<std::size_t>(EvoHabitat::open_world);
     return pages;
 }
-/// Demo's configuration page: LEARN, the scenes that each show one thing of the engine, from
-/// Gravity on; and PLAY, Terrain's streamed sandbox. BUILD stays hidden until a lab has an editor.
+/// Demo's configuration page, in DemoPage's order: LEARN, the scenes that each show one thing of
+/// the engine, from Gravity on; and PLAY, Terrain's streamed sandbox.
 std::vector<kinetra::LaunchSection> demo_sections() {
     using kinetra::LaunchSectionKind;
     kinetra::LaunchSection learn{.kind = LaunchSectionKind::learn};
@@ -174,6 +174,17 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
              return start_evo(options.seed, habitat, *kept);
          }});
     return result;
+}
+
+DemoRow demo_scene_row(std::size_t scenario) {
+    const auto sections = demo_sections();
+    for (std::size_t section = 0; section < sections.size(); ++section) {
+        const auto &entries = sections[section].entries;
+        for (std::size_t row = 0; row < entries.size(); ++row)
+            if (entries[row].configuration == scenario)
+                return {static_cast<DemoPage>(section), row, entries.size()};
+    }
+    throw std::out_of_range("Demo has no scene " + std::to_string(scenario));
 }
 
 kinetra::LaunchSelection selection(Variant variant, const Options &options) {

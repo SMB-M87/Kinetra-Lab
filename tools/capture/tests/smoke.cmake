@@ -4,7 +4,7 @@
 # subdirectory of the catalog and whose length is measured; and the shared-UI clips of the
 # settings panel and of the launcher, which a tour plays through the launcher into Kinetra's
 # subdirectory. The launcher clip stops the tool unless SCENARIOS in Demo's settings panel
-# returns to the scenario page with Doorway selected and the page's LAUNCHER to the list.
+# returns to Demo's LEARN page with Doorway selected, and BACK and LAUNCHER to the list.
 # Renders the Dotio debug clip a second time, in another process, and requires the same frames
 # byte for byte: its player reacts to the world, so any difference between two runs shows.
 # The tour video is not played: it only has to compile.
