@@ -46,11 +46,10 @@ std::vector<kinetra::SettingsRow> with_cards(std::vector<kinetra::SettingsRow> r
     return rows;
 }
 
-/// `input` without its presses, button holds and wheel: for the world under the `?` button
-/// and the hint strip, which take the pointer there.
+/// `input` without its presses and button holds: for the world under the `?` button and the
+/// hint strip's close button, which take the press there. The wheel still zooms.
 kinetra::Input without_presses(kinetra::Input input) {
     input.clicked = input.mouse_down = input.right_clicked = input.right_mouse_down = false;
-    input.wheel = 0;
     return input;
 }
 
@@ -147,8 +146,10 @@ class DemoSession final : public Session {
     /// is drawn (and registered with `frame` by explain_screen()), in the UI kit's order.
     void guide(ui::Frame &frame, const kinetra::Camera2D &camera, double elapsed) {
         ui::help_button(frame, help_rect(), explain_, tour_, "demo.hud.help");
-        ui::hints(frame, hint_rect(camera.viewport), hints_, hint_state_, ui::InputDevice::keys_and_mouse,
-                  "demo.hud.hints");
+        // The open settings panel is modal: the hints wait, and keep from its buttons.
+        if (!settings_.visible())
+            ui::hints(frame, hint_rect(camera.viewport), hints_, hint_state_, ui::InputDevice::keys_and_mouse,
+                      "demo.hud.hints");
         ui::tour(frame, steps_, tour_, catalog_, camera);
         ui::explain_mode(frame, explain_, catalog_, camera, elapsed);
         explained_ = frame.explained();
@@ -209,11 +210,11 @@ class DemoSession final : public Session {
     DemoSession(const DemoSession &) = delete;
     DemoSession &operator=(const DemoSession &) = delete;
     void advance(double elapsed, const kinetra::Input &pointer, kinetra::Camera2D &camera) override {
-        // The `?` button, the hint strip and the tour's card take the pointer where they lie;
-        // everything else gets the input without those presses.
-        const bool guided =
-            help_rect().contains(pointer.mouse) ||
-            (ui::current_hint(hints_, hint_state_) && hint_rect(camera.viewport).contains(pointer.mouse));
+        // The `?` button, the hint strip's close button and the tour's card take the press where
+        // they lie; everything else gets the input without it. The strip itself takes nothing.
+        const bool guided = help_rect().contains(pointer.mouse) ||
+                            (!settings_.visible() && ui::current_hint(hints_, hint_state_) &&
+                             ui::hint_close_rect(hint_rect(camera.viewport)).contains(pointer.mouse));
         const kinetra::Input input = guided ? without_presses(pointer) : ui::beside_tour(tour_, pointer);
         zoomed_ = zoomed_ || input.wheel != 0;
         fps_.count();
