@@ -6,6 +6,7 @@
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/simulation/clock.h>
 #include <kinetra/view/debug_menu.h>
+#include <kinetra/view/ui/explain.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -39,6 +40,18 @@ class Session : public kinetra::Session {
     /// that click a row by its label instead of its number. The rows change with every
     /// click that opens a section or a list, so ask again after one.
     virtual std::vector<kinetra::DebugRowLabel> debug_rows() { return {}; }
+    /// What the last frame showed, for explain mode (kinetra_lab/guide.h): every element and
+    /// world object with the id of its card. A test requires that each id is among cards().
+    /// Empty for a session without the guide.
+    virtual const kinetra::ui::ExplainRegistry &explained() const {
+        static const kinetra::ui::ExplainRegistry none;
+        return none;
+    }
+    /// Every explain card of the application, from the card blocks of its README.
+    virtual const kinetra::ui::CardCatalog &cards() const {
+        static const kinetra::ui::CardCatalog none;
+        return none;
+    }
     /// From now on, every frame runs all the ticks that fell due, whatever they cost.
     ///
     /// By default a frame runs at most the ticks that fit in tick_share of its interval, at

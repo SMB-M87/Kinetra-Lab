@@ -1,0 +1,159 @@
+// Window-free tests of the shared guide (kinetra_lab/guide.h): which input the world gets under
+// the `?` button, the hint strip and the tour card, what the launcher's memory keeps across a
+// run's sessions, and the kit's frame order. Demo's explain tests cover the guide inside a lab.
+#include "kinetra_lab/guide.h"
+
+#include <kinetra/view/camera.h>
+#include <kinetra/view/input.h>
+
+#include <doctest/doctest.h>
+
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace {
+namespace ui = kinetra::ui;
+using kinetra_lab::Guide;
+using kinetra_lab::GuideMemory;
+
+/// A catalog with a card for every id the tests register.
+ui::CardCatalog test_cards() {
+    std::vector<ui::ExplainCard> cards;
+    for (const char *id : {"t.help", "t.hints", "t.world", "t.step.one", "t.step.two"})
+        cards.push_back(
+            {.id = id, .title = id, .what = "What it is.", .why = {}, .try_this = {}, .source = {}});
+    return ui::CardCatalog{std::move(cards)};
+}
+
+/// A guide over the test catalog with two hints, each done when its flag is set.
+struct Fixture {
+    std::shared_ptr<GuideMemory> memory = std::make_shared<GuideMemory>();
+    bool first_done{}, second_done{};
+    int entered_one{}, entered_two{};
+    Guide guide{test_cards(), memory, "t.help", "t.hints"};
+    kinetra::Camera2D camera{};
+
+    Fixture() {
+        guide.set_hints({{.id = "first",
+                          .keys_and_mouse = "Do the first",
+                          .touch = {},
+                          .done = [this] { return first_done; }},
+                         {.id = "second", .keys_and_mouse = "Do the second", .touch = {}, .done = [this] {
+                              return second_done;
+                          }}});
+        guide.set_steps({{.card = "t.step.one", .text = {}, .on_enter = [this] { ++entered_one; }},
+                         {.card = "t.step.two", .text = {}, .on_enter = [this] { ++entered_two; }}});
+    }
+    /// One frame over `input` whose screen registers one widget with card t.world.
+    void frame(const kinetra::Input &input, bool modal = false, double elapsed = 1.0 / 60) {
+        guide.frame(input, camera, elapsed, nullptr, modal,
+                    [](ui::Frame &frame) { frame.explain({{400, 300}, {40, 40}}, "t.world"); });
+    }
+    bool shows(std::string_view card) const {
+        for (const auto &entry : guide.explained().entries())
+            if (entry.card == card)
+                return true;
+        return false;
+    }
+};
+
+kinetra::Input click_at(kinetra::Vec2 point) {
+    kinetra::Input input;
+    input.mouse = point;
+    input.clicked = input.mouse_down = true;
+    return input;
+}
+} // namespace
+
+TEST_CASE("a press on the `?` button or on the current hint is the guide's, elsewhere the world's") {
+    Fixture fixture;
+    const auto viewport = fixture.camera.viewport;
+    CHECK_FALSE(fixture.guide.world_input(click_at(Guide::help_rect().center()), viewport, false).clicked);
+    CHECK_FALSE(
+        fixture.guide.world_input(click_at(Guide::hint_rect(viewport).center()), viewport, false).clicked);
+    // An open settings panel hides the strip, so the press there is the panel's.
+    CHECK(fixture.guide.world_input(click_at(Guide::hint_rect(viewport).center()), viewport, true).clicked);
+    CHECK(fixture.guide.world_input(click_at({600, 400}), viewport, false).clicked);
+    // The wheel passes even over the button.
+    auto wheel = click_at(Guide::help_rect().center());
+    wheel.wheel = 1;
+    CHECK(fixture.guide.world_input(wheel, viewport, false).wheel == 1);
+}
+
+TEST_CASE("once every hint went, the strip's place belongs to the world again") {
+    Fixture fixture;
+    fixture.first_done = fixture.second_done = true;
+    fixture.frame({});
+    const auto viewport = fixture.camera.viewport;
+    CHECK(fixture.guide.world_input(click_at(Guide::hint_rect(viewport).center()), viewport, false).clicked);
+    CHECK(fixture.memory->hints.gone == std::vector<std::string>{"first", "second"});
+}
+
+TEST_CASE("the `?` button turns explain mode on, and the frame registers the screen, button and strip") {
+    Fixture fixture;
+    fixture.frame({});
+    CHECK_FALSE(fixture.guide.explaining());
+    CHECK(fixture.shows("t.world"));
+    CHECK(fixture.shows("t.help"));
+    CHECK(fixture.shows("t.hints"));
+    CHECK(ui::unexplained(fixture.guide.explained(), fixture.guide.cards()).empty());
+    fixture.frame(click_at(Guide::help_rect().center()));
+    CHECK(fixture.guide.explaining());
+    // A modal frame hides the strip.
+    fixture.frame({}, true);
+    CHECK_FALSE(fixture.shows("t.hints"));
+    CHECK(fixture.shows("t.help"));
+}
+
+TEST_CASE("the tour starts by itself once per memory, wherever the application asks") {
+    Fixture fixture;
+    fixture.guide.start_tour_if_due(false);
+    CHECK_FALSE(fixture.guide.touring());
+    CHECK(fixture.memory->tour_due);
+    fixture.guide.start_tour_if_due(true);
+    CHECK(fixture.guide.touring());
+    CHECK_FALSE(fixture.memory->tour_due);
+    fixture.frame({});
+    CHECK(fixture.entered_one == 1);
+    CHECK(fixture.shows("t.step.one"));
+    // The next session of the run, with the same memory, starts without the tour.
+    Guide next{test_cards(), fixture.memory, "t.help", "t.hints"};
+    next.start_tour_if_due(true);
+    CHECK_FALSE(next.touring());
+}
+
+TEST_CASE("Skip ends the tour and the hints with it, for the whole run") {
+    Fixture fixture;
+    fixture.guide.start_tour_if_due(true);
+    fixture.frame({});
+    // The tour registers its buttons last, Skip after Next.
+    const ui::ExplainEntry *skip = nullptr;
+    for (const auto &entry : fixture.guide.explained().entries())
+        if (!entry.world && entry.card == "t.step.one")
+            skip = &entry;
+    REQUIRE(skip != nullptr);
+    const auto press = click_at(skip->rect.center());
+    // The tour card keeps its press from the world (ui::beside_tour).
+    CHECK_FALSE(fixture.guide.world_input(press, fixture.camera.viewport, false).clicked);
+    fixture.frame(press);
+    CHECK_FALSE(fixture.guide.touring());
+    CHECK(fixture.entered_two == 0);
+    CHECK(fixture.memory->hints.gone == std::vector<std::string>{"first", "second"});
+    fixture.frame({});
+    CHECK_FALSE(fixture.shows("t.hints"));
+}
+
+TEST_CASE("the shown input keeps held buttons and drops presses") {
+    Fixture fixture;
+    auto input = click_at({10, 20});
+    input.right_clicked = input.right_mouse_down = true;
+    fixture.guide.remember_shown(input);
+    const auto &shown = fixture.guide.shown_input();
+    CHECK(shown.mouse == kinetra::Vec2{10, 20});
+    CHECK_FALSE(shown.clicked);
+    CHECK_FALSE(shown.right_clicked);
+    CHECK(shown.mouse_down);
+    CHECK(shown.right_mouse_down);
+}
