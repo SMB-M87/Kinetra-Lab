@@ -5,6 +5,7 @@
 
 #include <kinetra/view/camera.h>
 #include <kinetra/view/input.h>
+#include <kinetra/view/synthetic_input.h>
 
 #include <doctest/doctest.h>
 
@@ -59,11 +60,16 @@ struct Fixture {
     }
 };
 
-kinetra::Input click_at(kinetra::Vec2 point) {
-    kinetra::Input input;
-    input.mouse = point;
-    input.clicked = input.mouse_down = true;
-    return input;
+/// A frame whose left button goes down at `point`: pressed and held. With `right`, the right
+/// button too; `notches` turns the wheel.
+kinetra::Input click_at(kinetra::Vec2 point, bool right = false, float notches = 0) {
+    kinetra::SyntheticInput input;
+    input.move_to(point).press_button(kinetra::MouseButton::left);
+    if (right)
+        input.press_button(kinetra::MouseButton::right);
+    if (notches != 0)
+        input.scroll(notches);
+    return input.next_frame();
 }
 } // namespace
 
@@ -77,8 +83,7 @@ TEST_CASE("a press on the `?` button or on the current hint is the guide's, else
     CHECK(fixture.guide.world_input(click_at(Guide::hint_rect(viewport).center()), viewport, true).clicked);
     CHECK(fixture.guide.world_input(click_at({600, 400}), viewport, false).clicked);
     // The wheel passes even over the button.
-    auto wheel = click_at(Guide::help_rect().center());
-    wheel.wheel = 1;
+    const auto wheel = click_at(Guide::help_rect().center(), false, 1);
     CHECK(fixture.guide.world_input(wheel, viewport, false).wheel == 1);
 }
 
@@ -147,8 +152,7 @@ TEST_CASE("Skip ends the tour and the hints with it, for the whole run") {
 
 TEST_CASE("the shown input keeps held buttons and drops presses") {
     Fixture fixture;
-    auto input = click_at({10, 20});
-    input.right_clicked = input.right_mouse_down = true;
+    const auto input = click_at({10, 20}, true);
     fixture.guide.remember_shown(input);
     const auto &shown = fixture.guide.shown_input();
     CHECK(shown.mouse == kinetra::Vec2{10, 20});
