@@ -75,7 +75,8 @@ enum class Gallery {
     /// capture_media.sh.
     study,
     /// No README: the style mockup of the UI kit (#701, scenes/style.h), one screen of its
-    /// widgets in the look the user picked, rendered only by name.
+    /// widgets in the look the user picked, and Demo's explain mode for the release video,
+    /// rendered only by name.
     style,
 };
 
