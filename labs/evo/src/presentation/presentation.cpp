@@ -587,7 +587,8 @@ void draw_brain(Runtime &runtime, const Application &application, const Creature
     // Each action's name centered under its square.
     for (const auto &[at, action_name] :
          {std::pair{action_at[0], "FWD"}, std::pair{action_at[1], "LEFT"}, std::pair{action_at[2], "CALL"}})
-        kinetra::draw_text(runtime, action_name, at + Vec2{-kinetra::text_width(action_name) / 2, 9}, 1,
+        kinetra::draw_text(runtime, action_name,
+                           at + Vec2{-kinetra::drawn_text_width(runtime, action_name) / 2, 9}, 1,
                            kinetra::overlay::dim_color);
     if (mind)
         draw_attention(runtime, application.world(), creature, objects, thought.attention);
@@ -789,15 +790,17 @@ void draw_flows(Runtime &runtime, const Application &application) {
         kinetra::draw_text(runtime, name, {corner.x + 6, bar.min.y + 3}, 1, color);
     }
     std::snprintf(line, sizeof line, "%s HELD", short_amount(units(ledger.litter)).c_str());
-    kinetra::draw_text(runtime, line,
-                       {panel.litter.max.x - kinetra::text_width(line) - 4, panel.litter.min.y + 3}, 1,
-                       kinetra::overlay::dim_color);
+    kinetra::draw_text(
+        runtime, line,
+        {panel.litter.max.x - kinetra::drawn_text_width(runtime, line) - 4, panel.litter.min.y + 3}, 1,
+        kinetra::overlay::dim_color);
     std::snprintf(
         line, sizeof line, "+%s THIS MINUTE",
         short_amount(flows.respired + flows.decayed + flows.heat[grazers] + flows.heat[hunters]).c_str());
-    kinetra::draw_text(runtime, line,
-                       {panel.heat.max.x - kinetra::text_width(line) - 4, panel.heat.min.y + 3}, 1,
-                       kinetra::overlay::dim_color);
+    kinetra::draw_text(
+        runtime, line,
+        {panel.heat.max.x - kinetra::drawn_text_width(runtime, line) - 4, panel.heat.min.y + 3}, 1,
+        kinetra::overlay::dim_color);
     for (std::size_t box = 0; box < panel.boxes.size(); ++box) {
         const auto &area = panel.boxes[box];
         kinetra::overlay::draw_rectangle(runtime, area.min, area.max - area.min, scaled(colors[box], 0.3f));
@@ -813,7 +816,7 @@ void draw_flows(Runtime &runtime, const Application &application) {
                 kinetra::overlay::draw_rectangle(runtime, {area.max.x, middle - tall / 2},
                                                  {next.min.x - area.max.x, tall}, colors[box]);
             const auto text = short_amount(along[box]);
-            const float x = (area.max.x + next.min.x - kinetra::text_width(text)) / 2;
+            const float x = (area.max.x + next.min.x - kinetra::drawn_text_width(runtime, text)) / 2;
             if (tall >= 9)
                 kinetra::draw_text(runtime, text, {x, middle - 3}, 1, scaled(colors[box], 0.2f));
             else
@@ -832,9 +835,10 @@ void draw_flows(Runtime &runtime, const Application &application) {
         // Their units: what died left of its band, above the litter; what burnt right of its
         // band, between the bars.
         const auto died_text = short_amount(died[box - 1]), burnt_text = short_amount(burnt[box - 1]);
-        kinetra::draw_text(runtime, died_text,
-                           {area.min.x + 8 - kinetra::text_width(died_text), panel.litter.min.y - 12}, 1,
-                           litter_flow_color);
+        kinetra::draw_text(
+            runtime, died_text,
+            {area.min.x + 8 - kinetra::drawn_text_width(runtime, died_text), panel.litter.min.y - 12}, 1,
+            litter_flow_color);
         kinetra::draw_text(runtime, burnt_text, {area.max.x - 8, panel.litter.max.y + 4}, 1, heat_flow_color);
     }
     // The litter decays into heat.
@@ -1115,10 +1119,11 @@ void draw_hand_toolbar(Runtime &runtime, const Application &application) {
         const Color text = selected  ? kinetra::overlay::panel_color
                            : offered ? kinetra::overlay::text_color
                                      : kinetra::overlay::rule_color;
-        kinetra::draw_text(runtime, label,
-                           kinetra::overlay::snapped(
-                               box.min + Vec2{(size.x - kinetra::text_width(label)) / 2, (size.y - 7) / 2}),
-                           1, text);
+        kinetra::draw_text(
+            runtime, label,
+            kinetra::overlay::snapped(
+                box.min + Vec2{(size.x - kinetra::drawn_text_width(runtime, label)) / 2, (size.y - 7) / 2}),
+            1, text);
     }
 }
 
@@ -1177,7 +1182,7 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
         draw_hand_toolbar(runtime, application);
     }
     if (const auto text = application.fire_feedback(); !text.empty()) {
-        const float left = runtime.camera.viewport.x - kinetra::text_width(text) - 12;
+        const float left = runtime.camera.viewport.x - kinetra::drawn_text_width(runtime, text) - 12;
         kinetra::draw_text(runtime, text, {left, 12}, 1, flame_core);
     }
     if (application.frame_times)

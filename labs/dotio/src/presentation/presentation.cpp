@@ -356,7 +356,7 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
                     screen.y < runtime.camera.viewport.y) {
                     // Match the projected body size while keeping text and clearance in screen pixels.
                     const float radius = enemy.body.radius / 25 * runtime.camera.pixels_per_unit;
-                    const float width = text_width(label);
+                    const float width = drawn_text_width(runtime, label);
                     const Vec2 origin = screen + Vec2{-width / 2, -radius - 6 - 7};
                     draw_text(runtime, label, origin, 1, color_of_state(enemy));
                 }
@@ -407,15 +407,17 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
             population =
                 "AGENTS " + std::to_string(counts.loaded) + " ACTIVE " + std::to_string(counts.active);
         }
-        const float widest = std::max(text_width(rates), text_width(population));
+        const float widest =
+            std::max(drawn_text_width(runtime, rates), drawn_text_width(runtime, population));
         const float statistics_scale = std::min(scale, runtime.camera.viewport.x / (widest + 17));
         // On narrow windows, place the block above the health/mana HUD instead of over its bars.
         const bool overlaps_hud = runtime.camera.viewport.x - (widest + 9) * statistics_scale < 200 * scale;
         const float baseline = runtime.camera.viewport.y - (overlaps_hud ? 80 : 18) * statistics_scale;
         const auto draw_row = [&](const std::string &text, float y) {
-            draw_text(runtime, text,
-                      {runtime.camera.viewport.x - (text_width(text) + 9) * statistics_scale, y},
-                      statistics_scale, hud::statistics_color);
+            draw_text(
+                runtime, text,
+                {runtime.camera.viewport.x - (drawn_text_width(runtime, text) + 9) * statistics_scale, y},
+                statistics_scale, hud::statistics_color);
         };
         if (!population.empty())
             draw_row(population, baseline - 12 * statistics_scale);
