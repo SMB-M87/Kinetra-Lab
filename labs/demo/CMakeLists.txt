@@ -60,6 +60,12 @@ if(KINETRA_BUILD_RUNTIME)
     target_link_libraries(kinetra_demo_presentation
         PUBLIC kinetra_demo_logic kinetra_lab Kinetra::Runtime)
 endif()
+if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
+    # The explain cards (README, "On screen"): every scene shows nothing without a card. Needs
+    # the presentation library, not a window.
+    kinetra_add_doctest(kinetra_demo_explain_tests PREFIX kinetra_demo_explain
+        SOURCES tests/explain_tests.cpp LIBRARIES kinetra_demo_presentation kinetra_demo_testing)
+endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME AND KINETRA_TEST_GRAPHICS)
     find_package(SDL2 REQUIRED)
     kinetra_add_doctest(kinetra_demo_presentation_tests PREFIX kinetra_demo_graphics

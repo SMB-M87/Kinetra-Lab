@@ -1,12 +1,18 @@
 #include "capture/scenes/style.h"
 #include "capture/stage.h"
+#include "demo/application.h"
+#include "demo/scenario.h"
+#include "launcher/applications.h"
 
 #include <kinetra/runtime/engine.h>
+#include <kinetra/runtime/settings_view.h>
 #include <kinetra/runtime/ui/frame.h>
 #include <kinetra/runtime/ui/widgets.h>
 #include <kinetra/view/synthetic_input.h>
 
 #include <cstddef>
+#include <optional>
+#include <stdexcept>
 #include <string>
 
 namespace capture {
@@ -137,7 +143,50 @@ Theme calm_theme() {
     return kinetra::ui::default_theme();
 }
 
+/// Clip frames the pointer rests on each thing explain mode shows in demo_explain: two seconds,
+/// time for the card to come up after explain_delay and to be read.
+constexpr int explain_rest_frames = 30;
+
+/// Explain mode in Doorway, for the release video: `?` turns it on and starts the tour, whose
+/// first step outlines VELOCITY in the debug menu; then the pointer rests on an agent, on the
+/// SETTINGS button, on the statistics line and on `?` itself, and each shows its card.
+void demo_explain(Stage &stage) {
+    stage.start(launcher::Variant::demo, static_cast<std::size_t>(demo::Scenario::doorway));
+    stage.wait(1.0);
+    stage.toggle_debug_menu();
+    // The `?` button of Demo's session, right of the toolbar's DEBUG cell.
+    const kinetra::Vec2 help{kinetra::SettingsOverlay::debug_button_right + 12, 12};
+    stage.click(help);
+    const auto &scene = stage.demo().simulation();
+    const auto &camera = stage.runtime().camera;
+    std::optional<kinetra::BodyHandle> nearest;
+    for (const auto &agent : scene.population().agents())
+        if (agent.active() &&
+            (!nearest || length(scene.bodies().world().body(agent.body()).position - camera.position) <
+                             length(scene.bodies().world().body(*nearest).position - camera.position)))
+            nearest = agent.body();
+    if (!nearest)
+        throw std::runtime_error("Scene demo-explain-clip found no awake agent");
+    const kinetra::BodyHandle agent = *nearest;
+    stage.record(4 * explain_rest_frames, [&](int frame) {
+        switch (frame / explain_rest_frames) {
+        case 0:
+            stage.aim(camera.world_to_screen(scene.bodies().world().body(agent).position));
+            break;
+        case 1:
+            stage.aim({36, 12});
+            break;
+        case 2:
+            stage.aim({40, stage.viewport().y - 15});
+            break;
+        default:
+            stage.aim(help);
+        }
+    });
+}
+
 std::vector<Scene> style_scenes() {
-    return {{"style-calm", SceneKind::screenshot, 1920, 1080, style_calm, Gallery::style}};
+    return {{"style-calm", SceneKind::screenshot, 1920, 1080, style_calm, Gallery::style},
+            {"demo-explain-clip", SceneKind::clip, 960, 540, demo_explain, Gallery::style}};
 }
 } // namespace capture

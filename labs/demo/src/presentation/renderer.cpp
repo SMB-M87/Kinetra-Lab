@@ -7,6 +7,8 @@
 #include <kinetra/runtime/frame_time_graph.h>
 #include <kinetra/runtime/hud_text.h>
 #include <kinetra/runtime/inspector_layout.h>
+#include <kinetra/runtime/ui/explain_mode.h>
+#include <kinetra/simulation/geometry.h>
 #include <kinetra/view/camera.h>
 #include <kinetra/view/inspector.h>
 
@@ -103,6 +105,44 @@ std::string_view action_text(ActionResult result) {
     return "";
 }
 
+/// The statistics line of `overlays` for `application`.
+std::string statistics_text(const Application &application, const FrameOverlays &overlays) {
+    const auto &simulation = application.simulation();
+    const auto active =
+        std::count_if(simulation.population().agents().begin(), simulation.population().agents().end(),
+                      [](const auto &agent) { return agent.active(); });
+    const auto layout = simulation.scenario() == Scenario::terrain
+                            ? "CHUNKS " + std::to_string(simulation.streamer().terrain().chunks().size())
+                            : std::string(scenario_label(simulation.scenario()));
+    auto text =
+        "FPS " + std::to_string(int(overlays.fps)) + " AGENTS " + std::to_string(active) + "/" +
+        std::to_string(simulation.population().agents().size()) + " " + layout +
+        (simulation.reciprocal_avoidance() ? " AVOID LIMIT " + std::to_string(simulation.avoidance_limited())
+                                           : " AVOID LEGACY");
+    // What the debug menu's SIMULATION rows did to time is not visible in the simulation itself.
+    if (application.paused())
+        text += " PAUSED";
+    else if (overlays.target_ups != real_time_ups)
+        text +=
+            " UPS " + std::to_string(std::llround(overlays.ups)) + "/" + std::to_string(overlays.target_ups);
+    return text;
+}
+
+/// The band of the statistics line `text` at the bottom left of `viewport`.
+kinetra::ui::Rect statistics_rect(Vec2 viewport, std::string_view text) {
+    const float width = std::min(viewport.x, 2 * hud::margin + kinetra::text_width(text) * hud::text_scale);
+    return {{0, viewport.y - 28}, {width, 26}};
+}
+
+/// The bodies in the order they are drawn: the movers in mover order, then the terrain in
+/// loaded order. Not the world's order, which removals shuffle, so that bodies that overlap on
+/// screen stack the same way whatever streaming did.
+std::vector<BodyHandle> drawing_order(const Simulation &simulation) {
+    std::vector<BodyHandle> drawn(simulation.bodies().movers().begin(), simulation.bodies().movers().end());
+    drawn.insert(drawn.end(), simulation.streamer().handles().begin(), simulation.streamer().handles().end());
+    return drawn;
+}
+
 } // namespace
 
 void render(Runtime &runtime, const Application &application, const Layers &layers,
@@ -110,11 +150,7 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
     const auto &simulation = application.simulation();
     const auto &world = simulation.bodies().world();
     const auto player = simulation.bodies().player();
-    // The bodies in the order they are drawn: the movers in mover order, then the terrain in
-    // loaded order. Not the world's order, which removals shuffle, so that bodies that overlap
-    // on screen stack the same way whatever streaming did.
-    std::vector<BodyHandle> drawn(simulation.bodies().movers().begin(), simulation.bodies().movers().end());
-    drawn.insert(drawn.end(), simulation.streamer().handles().begin(), simulation.streamer().handles().end());
+    const auto drawn = drawing_order(simulation);
     // A moving body as drawn: its interpolated pose; fixed terrain never moves.
     const auto presented = [&](BodyHandle handle, const Body &body) {
         if (body.motion == Motion::fixed)
@@ -130,11 +166,7 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
     // simulated one, or that body would jitter on screen. Only for this frame's drawing: the
     // session keeps its camera.
     const bool streamed = simulation.scenario() == Scenario::terrain;
-    const auto followed = application.camera_target()          ? application.camera_target()
-                          : streamed && simulation.following() ? std::optional(player)
-                                                               : std::nullopt;
-    const kinetra::ScopedCameraShift follow_drawn_body(
-        runtime.camera, followed ? position(*followed) - world.body(*followed).position : Vec2{});
+    const kinetra::ScopedCameraShift follow_drawn_body(runtime.camera, drawn_camera_shift(application));
     runtime.begin();
     // Distant Ghost terrain is sampled for presentation only; it owns no physics or agents.
     if (streamed && !simulation.following()) {
@@ -320,28 +352,10 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
                 runtime.renderer().circle(position(agent.body()), 0.18f, layer_color::active_agents);
 
     if (overlays.statistics) {
-        const auto active =
-            std::count_if(simulation.population().agents().begin(), simulation.population().agents().end(),
-                          [](const auto &agent) { return agent.active(); });
-        const auto layout = streamed
-                                ? "CHUNKS " + std::to_string(simulation.streamer().terrain().chunks().size())
-                                : std::string(scenario_label(simulation.scenario()));
-        auto text = "FPS " + std::to_string(int(overlays.fps)) + " AGENTS " + std::to_string(active) + "/" +
-                    std::to_string(simulation.population().agents().size()) + " " + layout +
-                    (simulation.reciprocal_avoidance()
-                         ? " AVOID LIMIT " + std::to_string(simulation.avoidance_limited())
-                         : " AVOID LEGACY");
-        // What the debug menu's SIMULATION rows did to time is not visible in the simulation itself.
-        if (application.paused())
-            text += " PAUSED";
-        else if (overlays.target_ups != real_time_ups)
-            text += " UPS " + std::to_string(std::llround(overlays.ups)) + "/" +
-                    std::to_string(overlays.target_ups);
-        const float width = std::min(runtime.camera.viewport.x,
-                                     2 * hud::margin + kinetra::text_width(text) * hud::text_scale);
-        runtime.renderer().box(runtime.camera.screen_to_world({width / 2, runtime.camera.viewport.y - 15}),
-                               Vec2{width / 2, 13} / runtime.camera.pixels_per_unit, 0,
-                               {0.025f, 0.035f, 0.06f});
+        const auto text = statistics_text(application, overlays);
+        const auto band = statistics_rect(runtime.camera.viewport, text);
+        runtime.renderer().box(runtime.camera.screen_to_world(band.center()),
+                               band.size / 2 / runtime.camera.pixels_per_unit, 0, {0.025f, 0.035f, 0.06f});
         hud::draw_line(runtime, text, 1, hud::statistics_color);
     }
     if (overlays.menu)
@@ -353,7 +367,88 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
         draw_frame_times(runtime, *overlays.frame_times);
     if (overlays.settings)
         overlays.settings->draw(runtime);
+    if (overlays.on_top)
+        overlays.on_top(runtime.camera);
     runtime.end();
+}
+
+Vec2 drawn_camera_shift(const Application &application) {
+    const auto &simulation = application.simulation();
+    const auto player = simulation.bodies().player();
+    const auto followed = application.camera_target() ? application.camera_target()
+                          : simulation.scenario() == Scenario::terrain && simulation.following()
+                              ? std::optional(player)
+                              : std::nullopt;
+    return followed ? application.presented_pose(*followed).position -
+                          simulation.bodies().world().body(*followed).position
+                    : Vec2{};
+}
+
+void explain_screen(kinetra::ui::Frame &frame, const Application &application, const FrameOverlays &overlays,
+                    const kinetra::Camera2D &camera) {
+    const auto &simulation = application.simulation();
+    const auto &world = simulation.bodies().world();
+    const auto player = simulation.bodies().player();
+    std::vector<bool> agent(simulation.bodies().moving_count());
+    for (const auto &each : simulation.population().agents())
+        agent[simulation.bodies().mover_index(each.body())] = true;
+    const auto drawn = drawing_order(simulation);
+    // As render() draws them: the terrain, then whatever moves, so a mover lies on top.
+    for (const bool moving : {false, true})
+        for (std::size_t id = 0; id < drawn.size(); ++id) {
+            const auto handle = drawn[id];
+            const auto &simulated = world.body(handle);
+            if ((simulated.motion != Motion::fixed) != moving ||
+                !simulation.view().overlaps(bounds(simulated)))
+                continue;
+            Body body = simulated;
+            if (moving) {
+                const auto pose = application.presented_pose(handle);
+                body.position = pose.position;
+                body.angle = pose.angle;
+            }
+            const std::string_view card = !moving            ? "demo.object.obstacle"
+                                          : handle == player ? "demo.object.player"
+                                          : agent[id]        ? "demo.object.agent"
+                                                             : "demo.object.prop";
+            kinetra::ui::explain(frame, kinetra::convex_shape(body), card);
+        }
+    const auto viewport = camera.viewport;
+    if (overlays.statistics)
+        frame.explain(statistics_rect(viewport, statistics_text(application, overlays)),
+                      "demo.hud.statistics");
+    if (overlays.menu) {
+        overlays.menu->explain(frame, viewport, overlays.entries, "demo.menu.panel");
+        // Where draw_inspector() puts the inspector and the frame-time graph.
+        const float scale = kinetra::inspector_graph_scale(*overlays.menu, viewport);
+        auto graph = kinetra::FrameTimeGraph::origin(viewport);
+        graph.x += kinetra::FrameTimeGraph::width * (1 - scale);
+        if (overlays.inspector && overlays.inspection) {
+            const auto area = kinetra::inspector_area(
+                *overlays.menu, viewport, overlays.frame_times != nullptr, kinetra_lab::statistics_space);
+            const auto box = overlays.inspector->bounds(*overlays.inspection, area);
+            if (box.min.x < box.max.x) {
+                overlays.inspector->explain(frame, *overlays.inspection, area,
+                                            {.panel = "demo.inspector.panel",
+                                             .close = "demo.inspector.close",
+                                             .lock = "demo.inspector.lock"});
+                graph.y = box.max.y + 12;
+            }
+        }
+        if (overlays.frame_times && scale > 0)
+            frame.explain(
+                {graph - Vec2{4, 4} * scale,
+                 Vec2{kinetra::FrameTimeGraph::width + 8, kinetra::FrameTimeGraph::total_height} * scale},
+                "demo.hud.frame_times");
+    }
+    if (overlays.settings)
+        overlays.settings->explain(frame, viewport,
+                                   {.panel = "demo.settings.panel",
+                                    .settings_button = "demo.settings.settings_button",
+                                    .debug_button = "demo.settings.debug_button",
+                                    .leave = "demo.settings.scenarios",
+                                    .resume = "demo.settings.resume",
+                                    .exit = "demo.settings.exit"});
 }
 
 namespace {

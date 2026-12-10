@@ -317,14 +317,15 @@ TEST_CASE("the UI study's screenshots are named study-, and each is on its page 
     CHECK(capture::select_scenes(one).size() == 1);
 }
 
-TEST_CASE("the style mockup is one screenshot of the Calm look, rendered only by name") {
+TEST_CASE("the style mockup and Demo's explain mode are rendered only by name") {
     std::vector<std::string_view> names;
     for (const auto &scene : capture::scenes())
         if (scene.gallery == capture::Gallery::style) {
-            CHECK(scene.kind == capture::SceneKind::screenshot);
+            CHECK(scene.kind ==
+                  (scene.name == "style-calm" ? capture::SceneKind::screenshot : capture::SceneKind::clip));
             names.push_back(scene.name);
         }
-    CHECK(names == std::vector<std::string_view>{"style-calm"});
+    CHECK(names == std::vector<std::string_view>{"style-calm", "demo-explain-clip"});
     CHECK_FALSE(capture::in_docs_media(capture::Gallery::style));
     // The pick is Kinetra's default_theme() since SMB-M87/Kinetra#317: slightly round corners.
     CHECK(capture::calm_theme().metrics.corner_radius > 0);

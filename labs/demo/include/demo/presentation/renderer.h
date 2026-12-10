@@ -2,9 +2,11 @@
 
 #include "demo/application.h"
 #include "demo/debug/layers.h"
+#include <functional>
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/inspector_view.h>
 #include <kinetra/runtime/settings_view.h>
+#include <kinetra/runtime/ui/frame.h>
 #include <span>
 #include <string>
 
@@ -33,6 +35,9 @@ struct FrameOverlays {
     /// Inspector and its current snapshot, or null when there is no selected agent.
     const kinetra::InspectorView *inspector{};
     const kinetra::InspectorSnapshot *inspection{};
+    /// Drawn last, over everything, before the frame ends: the explain mode, tour, hints and
+    /// `?` button of the session. Gets the camera the world was drawn with.
+    std::function<void(const kinetra::Camera2D &)> on_top{};
 };
 
 /// Present the latest simulation without changing application state: the bodies between their
@@ -42,6 +47,18 @@ struct FrameOverlays {
 /// runtime's camera is unchanged afterwards.
 void render(kinetra::Runtime &runtime, const Application &application, const Layers &layers = {},
             const FrameOverlays &overlays = {});
+/// How far render() moves the camera for this frame: by the drawn minus the simulated position
+/// of the body the camera follows (the player in Terrain, or a locked agent), so that body does
+/// not jitter; zero when the camera follows none. The UI kit's frame in a session's advance()
+/// uses the camera moved by it too, so explain mode sees the screen that is drawn.
+kinetra::Vec2 drawn_camera_shift(const Application &application);
+/// Registers with `frame`, for explain mode, what render() draws for the same `application`
+/// and `overlays` with `camera`, in its drawing order: the bodies in view (terrain, then the
+/// movers: the player, agents and props), the statistics line, the debug menu, the inspector,
+/// the frame-time graph and the settings panel or its toolbar, each with its card from
+/// labs/demo/README.md ("On screen"). Draws nothing.
+void explain_screen(kinetra::ui::Frame &frame, const Application &application, const FrameOverlays &overlays,
+                    const kinetra::Camera2D &camera);
 /// State summary for DemoSession::status(): agents, pause, chunks, camera, whether `layers`
 /// show PATHS, avoidance, the last pointer action and, while a system of the tick is off, the
 /// `systems off` line (kinetra_lab::systems_off_line).

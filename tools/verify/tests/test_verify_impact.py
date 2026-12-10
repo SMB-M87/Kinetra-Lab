@@ -129,10 +129,14 @@ class ClassifyTests(unittest.TestCase):
         self.assertIn("kinetra_i4sim_golden_tests", rows[0].targets)
         self.assertEqual(rows[0].regex, "^kinetra_(i4sim|bench)")
 
-    def test_presentation_is_full_in_graphics_only(self):
+    def test_presentation_is_full_in_graphics_and_runs_the_explain_tests(self):
         plan = plan_for(["labs/demo/src/presentation/session.cpp"])
         self.assertEqual(plan.level, "Full")
-        self.assertEqual([(r.area, r.preset) for r in plan.lab_rows()], [("demo", "graphics")])
+        # The drawing in graphics; the explain cards' test needs no window, so it runs in dev.
+        self.assertEqual(
+            [(r.area, r.preset) for r in plan.lab_rows()], [("demo", "graphics"), ("demo", "dev")]
+        )
+        self.assertEqual(plan.lab_rows()[1].targets, ("kinetra_demo_explain_tests",))
 
     def test_launcher_registrations_are_not_the_launcher_loop(self):
         plan = plan_for(["launcher/src/applications.cpp"])
