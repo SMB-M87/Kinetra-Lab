@@ -201,7 +201,7 @@ TEST_CASE("the scenes are the expected list, each once") {
             CHECK((scene.kind == capture::SceneKind::clip) == scene.name.ends_with("-clip"));
         else if (scene.gallery == capture::Gallery::kinetra)
             CHECK((scene.kind == capture::SceneKind::clip && scene.name.starts_with("ui-")));
-        if (scene.gallery != capture::Gallery::shorts)
+        if (scene.gallery != capture::Gallery::shorts && scene.gallery != capture::Gallery::study)
             gallery_names.insert(std::string(scene.name));
     }
     CHECK(gallery_names == std::set<std::string>{"launcher",
@@ -293,10 +293,34 @@ TEST_CASE("the shorts' clips come in pairs, each named for its showcase and the 
     CHECK(on.size() == 14);
 }
 
+TEST_CASE("the UI study's screenshots are named study-, and each is on its page with its file") {
+    // The study page shows every frame it names; a scene without its frame, or a frame the page
+    // does not show, means the page and the tool went apart.
+    const std::filesystem::path study = "labs/evo/docs/ui-study";
+    const auto page = source_text("labs/evo/docs/ui-study.md");
+    REQUIRE(!page.empty());
+    int scenes = 0;
+    for (const auto &scene : capture::scenes()) {
+        if (scene.gallery != capture::Gallery::study)
+            continue;
+        CAPTURE(scene.name);
+        ++scenes;
+        CHECK(scene.kind == capture::SceneKind::screenshot);
+        CHECK(scene.name.starts_with("study-"));
+        const std::string file = std::string(scene.name) + ".png";
+        CHECK(std::filesystem::exists(std::filesystem::path(KINETRA_LAB_SOURCE_DIR) / study / file));
+        CHECK(page.find("(ui-study/" + file + ")") != std::string::npos);
+    }
+    CHECK(scenes > 0);
+    const std::vector<std::string> one{"study-evo"};
+    CHECK(capture::select_scenes(one).size() == 1);
+}
+
 TEST_CASE("select_scenes picks named scenes in order, all without names, and rejects unknown names") {
     std::size_t gallery_scenes = 0;
     for (const auto &scene : capture::scenes())
-        gallery_scenes += scene.gallery != capture::Gallery::shorts;
+        gallery_scenes +=
+            scene.gallery != capture::Gallery::shorts && scene.gallery != capture::Gallery::study;
     CHECK(capture::select_scenes({}).size() == gallery_scenes);
     const std::vector<std::string> shorts{"short-demo-rally-on-clip"};
     CHECK(capture::select_scenes(shorts).size() == 1);

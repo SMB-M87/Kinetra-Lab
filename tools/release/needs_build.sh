@@ -33,7 +33,7 @@ base="$1"
 head="$2"
 # ^$ keeps the empty line of an empty diff out of the paths that are left.
 docs='(\.md$|^docs/|^\.agents/|^\.github/ISSUE_TEMPLATE/|^$)'
-read_anyway='(^README\.md$|^docs/media/|^labs/i4sim/blueprints/)'
+read_anyway='(^README\.md$|^docs/media/|^labs/i4sim/blueprints/|^labs/evo/docs/ui-study\.md$)'
 kinetra_unread='(\.md$|^docs/|^\.agents/|^\.claude/|^\.codex/config\.toml$|^\.github/|^tools/|^$)'
 kinetra_read_anyway='(^README\.md$|^docs/media/)'
 

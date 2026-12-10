@@ -21,6 +21,7 @@
 #include <filesystem>
 #include <initializer_list>
 #include <iostream>
+#include <iterator>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -598,6 +599,108 @@ void i4sim_showcase(Stage &stage, std::string_view scene) {
     stage.record(frames, no_input);
 }
 
+// The UI study (labs/evo/docs/ui-study.md): one layer group or panel of a lab at a time, in the
+// same sessions and moments as the gallery's screenshots, so a study frame differs from the
+// gallery's only in what it switches. Every row is clicked by its label; the comments name
+// the layers each lab starts with, which the clicks switch off where a frame shows another.
+
+/// Debug-menu rows, by label, clicked in this order.
+using Clicks = std::initializer_list<std::string_view>;
+
+/// Demo's Terrain as demo_debug shows it, but with the debug menu open on LAYERS after
+/// `clicks`. Demo starts with VELOCITY and PATHS on (demo::starting_layers).
+void study_demo(Stage &stage, Clicks clicks) {
+    demo_start(stage, true);
+    stage.toggle_debug_menu();
+    stage.click_debug_label("SIMULATION");
+    stage.click_debug_label("LAYERS");
+    for (const auto label : clicks)
+        stage.click_debug_label(label);
+    stage.point_at(stage.viewport() - Vec2{2, 2});
+    stage.shot();
+}
+
+/// Seconds of Bottleneck the study runs: the group squeezes through the gap.
+constexpr double study_bottleneck_seconds = 5;
+/// Wheel notches the Bottleneck frame zooms in, so the room fills most of the window.
+constexpr float study_bottleneck_zoom_in = 4;
+
+/// Demo's Bottleneck, the most crowded of its showcases, in Debug Mode as it starts, the menu
+/// closed: what the default layers show where many agents meet.
+void study_demo_bottleneck(Stage &stage) {
+    stage.start(Variant::demo, static_cast<std::size_t>(demo::Scenario::bottleneck));
+    stage.scroll(study_bottleneck_zoom_in);
+    stage.wait(study_bottleneck_seconds);
+    stage.shot();
+}
+
+/// The settings panel of a started session, opened with Ctrl, the pointer away from it.
+void study_settings(Stage &stage) {
+    stage.open_settings();
+    stage.point_at(stage.viewport() - Vec2{2, 2});
+    stage.shot();
+}
+
+void study_demo_settings(Stage &stage) {
+    demo_start(stage, false);
+    study_settings(stage);
+}
+
+/// Dotio's fight with INVULNERABLE and only the layers `clicks` turns on, the menu open on
+/// LAYERS, zoomed out as the debug clip is, so several enemies and their paths are in view.
+/// Dotio starts with no layer on (dotio::starting_layers).
+void study_dotio(Stage &stage, Clicks clicks) {
+    stage.start_dotio();
+    stage.toggle_debug_menu();
+    stage.click_debug_label("INVULNERABLE");
+    stage.click_debug_label("LAYERS");
+    for (const auto label : clicks)
+        stage.click_debug_label(label);
+    stage.point_at(at(stage, .7f, .5f));
+    stage.scroll(dotio_debug_clip_zoom_out);
+    stage.point_at(at(stage, .7f, .45f));
+    stage.play(dotio_warm_up_frames, [&](int frame) { dotio_play(stage, frame); });
+    dotio_shot(stage);
+}
+
+/// The captured i4sim floor as i4sim_debug shows it, after `clicks` in its LAYERS section.
+/// i4sim starts with GRID, PATHS, VELOCITY, FORCES, BORDERS and DETECTION on
+/// (i4sim::ViewLayers), so a frame of one group switches the others off.
+void study_i4sim(Stage &stage, Clicks clicks) {
+    i4sim_start(stage, I4simView::debug_with_layers, i4sim_shot_steps);
+    for (const auto label : clicks)
+        stage.click_debug_label(label);
+    stage.point_at(stage.viewport() - Vec2{2, 2});
+    stage.shot();
+}
+
+void study_i4sim_settings(Stage &stage) {
+    i4sim_start(stage, I4simView::normal, i4sim_shot_steps);
+    study_settings(stage);
+}
+
+/// Seconds the study's Evo world lives before its frame: the tribes of the meadow with camps
+/// have lit fires and built, so every row of its HUD has something to say.
+constexpr double study_evo_seconds = 90;
+
+/// Evo as a newcomer meets it: the meadow with camps after study_evo_seconds, as it starts,
+/// with its HUD rows and graph. The frame every pick of the study is measured against.
+void study_evo(Stage &stage) {
+    stage.start(Variant::evo, static_cast<std::size_t>(launcher::EvoHabitat::meadow_with_camps));
+    stage.wait(study_evo_seconds);
+    stage.shot();
+}
+
+/// The same world with Evo's debug menu open on LAYERS, which lists what Evo draws today.
+void study_evo_debug(Stage &stage) {
+    stage.start(Variant::evo, static_cast<std::size_t>(launcher::EvoHabitat::meadow_with_camps));
+    stage.wait(study_evo_seconds);
+    stage.toggle_debug_menu();
+    stage.click_debug_label("LAYERS");
+    stage.point_at(stage.viewport() - Vec2{2, 2});
+    stage.shot();
+}
+
 Scene shot(std::string_view name, void (*script)(Stage &)) {
     return {name, SceneKind::screenshot, shot_width, shot_height, script};
 }
@@ -611,6 +714,11 @@ Scene clip(std::string_view name, void (*script)(Stage &)) {
 Scene preview(std::string_view name, void (*script)(Stage &), int width = preview_width,
               int height = preview_height) {
     return {name, SceneKind::screenshot, width, height, script};
+}
+
+/// A screenshot of the UI study, at the gallery screenshots' size.
+Scene study(std::string_view name, void (*script)(Stage &)) {
+    return {name, SceneKind::screenshot, shot_width, shot_height, script, Gallery::study};
 }
 
 /// A clip of the shared UI for Kinetra's README, at the size of the other clips.
@@ -696,6 +804,52 @@ const std::vector<Scene> &scenes() {
         };
         const auto shorts = short_scenes();
         list.insert(list.end(), shorts.begin(), shorts.end());
+        const Scene study_list[]{
+            study("study-demo-layers-off", [](Stage &stage) { study_demo(stage, {"VELOCITY", "PATHS"}); }),
+            study("study-demo-velocity", [](Stage &stage) { study_demo(stage, {"PATHS"}); }),
+            study("study-demo-forces",
+                  [](Stage &stage) { study_demo(stage, {"VELOCITY", "PATHS", "FORCES"}); }),
+            study("study-demo-paths", [](Stage &stage) { study_demo(stage, {"VELOCITY"}); }),
+            study("study-demo-shapes",
+                  [](Stage &stage) {
+                      study_demo(stage,
+                                 {"VELOCITY", "PATHS", "COLLISION SHAPES", "ACTIVE AGENTS", "HOME RANGE"});
+                  }),
+            study("study-demo-bottleneck", study_demo_bottleneck),
+            study("study-demo-settings", study_demo_settings),
+            study("study-dotio-velocity-forces",
+                  [](Stage &stage) { study_dotio(stage, {"VELOCITY", "FORCES"}); }),
+            study("study-dotio-paths",
+                  [](Stage &stage) {
+                      study_dotio(stage, {"PATHS", "WANDER", "PURSUE", "KAMIKAZE", "RECOVERY"});
+                  }),
+            study("study-dotio-states",
+                  [](Stage &stage) {
+                      study_dotio(stage, {"COLLISION SHAPES", "ACTIVE AGENTS", "AI STATES", "HIDING HITS"});
+                  }),
+            study("study-i4sim-layers-off",
+                  [](Stage &stage) {
+                      study_i4sim(stage, {"GRID", "PATHS", "VELOCITY", "FORCES", "BORDERS", "DETECTION"});
+                  }),
+            study("study-i4sim-grid-heatmap",
+                  [](Stage &stage) {
+                      study_i4sim(stage, {"PATHS", "VELOCITY", "FORCES", "BORDERS", "DETECTION", "HEATMAP"});
+                  }),
+            study("study-i4sim-paths",
+                  [](Stage &stage) {
+                      study_i4sim(stage, {"GRID", "VELOCITY", "FORCES", "BORDERS", "DETECTION"});
+                  }),
+            study("study-i4sim-forces",
+                  [](Stage &stage) { study_i4sim(stage, {"GRID", "PATHS", "BORDERS", "DETECTION"}); }),
+            study("study-i4sim-borders",
+                  [](Stage &stage) {
+                      study_i4sim(stage, {"GRID", "PATHS", "VELOCITY", "FORCES", "CONTACT SHAPES"});
+                  }),
+            study("study-i4sim-settings", study_i4sim_settings),
+            study("study-evo", study_evo),
+            study("study-evo-debug", study_evo_debug),
+        };
+        list.insert(list.end(), std::begin(study_list), std::end(study_list));
         return list;
     }();
     return all;
@@ -705,7 +859,7 @@ std::vector<const Scene *> select_scenes(std::span<const std::string> names) {
     std::vector<const Scene *> selected;
     if (names.empty()) {
         for (const auto &scene : scenes())
-            if (scene.gallery != Gallery::shorts)
+            if (scene.gallery != Gallery::shorts && scene.gallery != Gallery::study)
                 selected.push_back(&scene);
         return selected;
     }

@@ -16,7 +16,7 @@ Evo is an artificial-life lab. Small creatures, each steered by a tiny neural ne
 
 [Parent guide](../README.md) · [Project overview](../../README.md) · [Documentation index](../../docs/README.md)
 
-Directory guides: [tests](tests/README.md). More about Evo: [findings](findings.md) (what was measured), [decisions](decisions.md) (why it works this way) and [reference](reference.md) (every option, the window's drawing and the files).
+Directory guides: [tests](tests/README.md). More about Evo: [findings](findings.md) (what was measured), [decisions](decisions.md) (why it works this way), [reference](reference.md) (every option, the window's drawing and the files) and the [UI study](docs/ui-study.md) (what Evo's window takes from the other labs).
 
 ## Purpose and scope
 
