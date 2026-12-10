@@ -11,6 +11,7 @@
 
 #include <doctest/doctest.h>
 
+#include <memory>
 #include <string>
 #include <string_view>
 
@@ -42,6 +43,21 @@ bool shows(const demo::Session &session, std::string_view card) {
 void run(demo::Session &session, SyntheticInput &input, kinetra::Camera2D &camera, int frames = 3) {
     for (int frame = 0; frame < frames; ++frame)
         session.advance(1.0 / 60, input.next_frame(), camera);
+}
+
+/// Presses the Skip button of the tour the last frame of `session` showed, on step card `card`:
+/// the last element registered with that card, since the tour registers its buttons last and
+/// Skip after Next.
+void skip_tour(demo::Session &session, SyntheticInput &input, kinetra::Camera2D &camera,
+               std::string_view card) {
+    const kinetra::ui::ExplainEntry *skip = nullptr;
+    for (const auto &entry : session.explained().entries())
+        if (!entry.world && entry.card == card)
+            skip = &entry;
+    REQUIRE(skip != nullptr);
+    input.move_to(skip->rect.center()).click();
+    run(session, input, camera, 1);
+    input.move_to({0, 0});
 }
 } // namespace
 
@@ -102,5 +118,69 @@ TEST_CASE("the tour does not start by itself in Terrain") {
     SyntheticInput input;
     run(*session, input, camera);
     for (const auto &entry : session->explained().entries())
+        CHECK(entry.card.rfind("demo.layer.", 0) != 0);
+}
+
+TEST_CASE("the tour starts by itself once per run, however often Gravity starts") {
+    const auto guide = std::make_shared<demo::GuideMemory>();
+    auto camera = demo::testing::session_camera();
+    SyntheticInput input;
+    auto first = demo::create_session(8, 42, demo::Scenario::gravity, guide);
+    run(*first, input, camera);
+    CHECK(shows(*first, "demo.layer.velocity"));
+    CHECK_FALSE(guide->tour_due);
+    // Back to the launcher and into Gravity again: a new session, the same run.
+    auto again = demo::create_session(8, 42, demo::Scenario::gravity, guide);
+    run(*again, input, camera);
+    for (const auto &entry : again->explained().entries())
+        CHECK(entry.card.rfind("demo.layer.", 0) != 0);
+}
+
+TEST_CASE("a hint that went stays gone in the run's next session") {
+    auto camera = demo::testing::session_camera();
+    SyntheticInput input;
+    auto fresh = demo::create_session(8, 42, demo::Scenario::terrain);
+    run(*fresh, input, camera);
+    CHECK(shows(*fresh, "demo.hud.hints"));
+    // The ids of the session's hints by hand; the Skip test below takes them from the session,
+    // so it notices a hint added later.
+    const auto guide = std::make_shared<demo::GuideMemory>();
+    guide->hints.gone = {"explain", "select", "debug", "zoom"};
+    auto later = demo::create_session(8, 42, demo::Scenario::terrain, guide);
+    run(*later, input, camera);
+    CHECK_FALSE(shows(*later, "demo.hud.hints"));
+}
+
+TEST_CASE("Skip in the tour ends the hints and the tour for the rest of the run") {
+    const auto guide = std::make_shared<demo::GuideMemory>();
+    auto camera = demo::testing::session_camera();
+    SyntheticInput input;
+    auto gravity = demo::create_session(8, 42, demo::Scenario::gravity, guide);
+    run(*gravity, input, camera);
+    REQUIRE(shows(*gravity, "demo.layer.velocity"));
+    skip_tour(*gravity, input, camera, "demo.layer.velocity");
+    run(*gravity, input, camera);
+    CHECK_FALSE(shows(*gravity, "demo.hud.hints"));
+    CHECK_FALSE(guide->tour_due);
+    // The run's next scene shows neither the hints nor the tour.
+    auto terrain = demo::create_session(8, 42, demo::Scenario::terrain, guide);
+    run(*terrain, input, camera);
+    CHECK_FALSE(shows(*terrain, "demo.hud.hints"));
+}
+
+TEST_CASE("a tour skipped after ? in another scene does not start by itself in Gravity") {
+    const auto guide = std::make_shared<demo::GuideMemory>();
+    auto camera = demo::testing::session_camera();
+    SyntheticInput input;
+    auto terrain = demo::create_session(8, 42, demo::Scenario::terrain, guide);
+    run(*terrain, input, camera);
+    input.move_to(help_button).click();
+    run(*terrain, input, camera);
+    REQUIRE(shows(*terrain, "demo.layer.velocity"));
+    skip_tour(*terrain, input, camera, "demo.layer.velocity");
+    CHECK_FALSE(guide->tour_due);
+    auto gravity = demo::create_session(8, 42, demo::Scenario::gravity, guide);
+    run(*gravity, input, camera);
+    for (const auto &entry : gravity->explained().entries())
         CHECK(entry.card.rfind("demo.layer.", 0) != 0);
 }

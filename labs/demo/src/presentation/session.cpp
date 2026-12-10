@@ -18,6 +18,7 @@
 #include <kinetra/view/modal_pause.h>
 #include <kinetra/view/timing.h>
 
+#include <memory>
 #include <string_view>
 #include <utility>
 #include <variant>
@@ -107,7 +108,8 @@ class DemoSession final : public Session {
     ui::FrameState ui_state_;
     ui::ExplainModeState explain_;
     ui::TourState tour_;
-    ui::HintState hint_state_;
+    // What the helper remembers across the run's sessions; its hints are the hint strip's state.
+    std::shared_ptr<GuideMemory> guide_memory_;
     std::vector<ui::TourStep> steps_;
     std::vector<ui::Hint> hints_;
     // The input of the last advance() without its presses, for render(); whether the wheel
@@ -150,9 +152,17 @@ class DemoSession final : public Session {
         ui::help_button(frame, help_rect(), explain_, tour_, "demo.hud.help");
         // The open settings panel is modal: the hints wait, and keep from its buttons.
         if (!settings_.visible())
-            ui::hints(frame, hint_rect(camera.viewport), hints_, hint_state_, ui::InputDevice::keys_and_mouse,
-                      "demo.hud.hints");
-        ui::tour(frame, steps_, tour_, catalog_, camera);
+            ui::hints(frame, hint_rect(camera.viewport), hints_, guide_memory_->hints,
+                      ui::InputDevice::keys_and_mouse, "demo.hud.hints");
+        // A tour that ended, by Skip or DONE, no longer starts by itself this run; Skip ends the
+        // whole helper, so the first-start hints go with it.
+        const auto action = ui::tour(frame, steps_, tour_, catalog_, camera);
+        if (action == ui::TourAction::skip || action == ui::TourAction::finish)
+            guide_memory_->tour_due = false;
+        if (action == ui::TourAction::skip)
+            for (const auto &hint : hints_)
+                if (!ui::hint_gone(guide_memory_->hints, hint.id))
+                    guide_memory_->hints.gone.push_back(hint.id);
         ui::explain_mode(frame, explain_, catalog_, camera, elapsed);
         explained_ = frame.explained();
     }
@@ -181,9 +191,13 @@ class DemoSession final : public Session {
     }
 
   public:
-    DemoSession(int count, std::uint32_t seed, Scenario scenario) : application_(count, seed, scenario) {
-        // The tour starts by itself in Learn's first scene; elsewhere the `?` button starts it.
-        tour_.running = scenario == Scenario::gravity;
+    DemoSession(int count, std::uint32_t seed, Scenario scenario, std::shared_ptr<GuideMemory> guide)
+        : application_(count, seed, scenario), guide_memory_(std::move(guide)) {
+        // The tour starts by itself in Learn's first scene, once per run; after that, and
+        // elsewhere, the `?` button starts it.
+        tour_.running = scenario == Scenario::gravity && guide_memory_->tour_due;
+        if (tour_.running)
+            guide_memory_->tour_due = false;
         for (const auto &[layer, card] : tour_layers)
             steps_.push_back({.card = std::string(card), .text = {}, .on_enter = [this, layer] {
                                   show_layers();
@@ -215,7 +229,7 @@ class DemoSession final : public Session {
         // everything else gets the input without it. The strip can lie over the debug menu's
         // lowest rows, which a press there must not reach unseen.
         const bool guided = help_rect().contains(pointer.mouse) ||
-                            (!settings_.visible() && ui::current_hint(hints_, hint_state_) &&
+                            (!settings_.visible() && ui::current_hint(hints_, guide_memory_->hints) &&
                              hint_rect(camera.viewport).contains(pointer.mouse));
         const kinetra::Input input = guided ? without_presses(pointer) : ui::beside_tour(tour_, pointer);
         // A wheel over the open settings panel zooms nothing.
@@ -288,7 +302,10 @@ class DemoSession final : public Session {
     const ui::CardCatalog &cards() const override { return catalog_; }
 };
 } // namespace
-std::unique_ptr<Session> create_session(int count, std::uint32_t seed, Scenario scenario) {
-    return std::make_unique<DemoSession>(count, seed, scenario);
+std::unique_ptr<Session> create_session(int count, std::uint32_t seed, Scenario scenario,
+                                        std::shared_ptr<GuideMemory> guide) {
+    if (!guide)
+        guide = std::make_shared<GuideMemory>();
+    return std::make_unique<DemoSession>(count, seed, scenario, std::move(guide));
 }
 } // namespace demo
