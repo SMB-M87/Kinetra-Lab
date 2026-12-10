@@ -44,7 +44,8 @@ if(NOT standings MATCHES "^Tournament: 3 grazers, 30 s per leg, seed 7 \\(maze, 
 endif()
 
 function(survivors first second out_first out_second)
-    run_evo(duel --duel "${first}" "${second}" ${rules})
+    # A tournament glides, as the school does (#713); a duel founds bodies unless told.
+    run_evo(duel --duel "${first}" "${second}" ${rules} --movement glide)
     if(NOT duel MATCHES "Duel after 30 s: tribe 0 ([0-9]+) of 24, tribe 1 ([0-9]+) of 24")
         message(FATAL_ERROR "Expected a verdict for two grazers:\n${duel}")
     endif()

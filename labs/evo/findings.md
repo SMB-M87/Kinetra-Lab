@@ -175,7 +175,7 @@ Reproducers: `b1-mind.json`, `b1-mind-h.json`, `b1s-reflex.json` against `b1s-mi
 
 ### Bodies
 
-**Bodies that push cost little and keep the school's worth.** Under `--movement body` a creature's push moves a mass that drags and collides, where `glide` moves it as it wants. Grazers stay within 3% (106 against 109, g −0.24), and the school still pays: a Demo pupil beat its unschooled ancestor in 22 of 24 duels under bodies, against 24 of 24 under glide; under bodies some ancestors live on (12 on average against none). Bodies eat 8% less a second on every seed but bear more children (on 6 of 8). So `body` becomes the default (with the user, 2026-12-09); the change of code and fingerprints is #651's last step.
+**Bodies that push cost little and keep the school's worth.** Under `--movement body` a creature's push moves a mass that drags and collides, where `glide` moves it as it wants. Grazers stay within 3% (106 against 109, g −0.24), and the school still pays: a Demo pupil beat its unschooled ancestor in 22 of 24 duels under bodies, against 24 of 24 under glide; under bodies some ancestors live on (12 on average against none). Bodies eat 8% less a second on every seed but bear more children (on 6 of 8). So `body` becomes the default (with the user, 2026-12-09); #713 made it the default, held the schools again and founded the release world anew.
 
 **The hunters pay for it.** With hunters, bodies cut the catches by a third (517 against 819), and the grazers gain (116, g +1.18).
 

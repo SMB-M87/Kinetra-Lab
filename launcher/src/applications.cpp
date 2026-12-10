@@ -73,6 +73,9 @@ std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t inde
     // from where the release stored it.
     if (start.release)
         return evo::create_session(evo::stored_open_world(settings));
+    // A habitat founded here moves as the program's founded worlds do (#713); the stored world
+    // above keeps the movement it was stored with.
+    settings.movement = evo::default_movement;
     if (kept.grazers.empty())
         kept.grazers = school::grazer_founders(seed, school::Schools::all);
     auto founders = kept.grazers;

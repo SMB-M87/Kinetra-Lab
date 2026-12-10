@@ -32,11 +32,11 @@ world() { # name seconds evo-args...
     shift 2
     [[ -f $dir/$name.world ]] || "$bin" "$@" --seconds "$seconds" --save-world "$dir/$name.world" > "$dir/$name.census" 2>&1
 }
-world stream 84 --seed 7 --movement body
+world stream 92 --seed 7 --movement body
 
 # Bodies (#652): a group streams past a rock in slow motion, a quarter of real time, so the
 # drawing between ticks, the gait, the lean into the turn and the swing of a tail show.
-take stream "follow=point at=-0.01,0.99 zoom=0:72,360:56 speed=0:0.25 smooth=2 frames=480" --load-world "$dir/stream.world" --seconds 20 --speed 1
+take stream "follow=point at=0.07,-14.32 zoom=0:72,360:56 speed=0:0.25 smooth=2 frames=480" --load-world "$dir/stream.world" --seconds 20 --speed 1
 
 # Energy flows (#653): the release's world under --ecology flow from the start of its ninth minute, the
 # morning of its third day, with the statistics on. A hunter is followed at four times real time through
