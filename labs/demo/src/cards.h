@@ -182,7 +182,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "Velocity",
             "An arrow from each moving body: where it goes, and how fast.",
             "The arrow's length is its share of MAX SPEED; a full arrow is the limit.",
-            "Turn on FORCES and see which push wins.",
+            "Watch a body speed up from rest: its arrow grows with it.",
             "labs/demo/README.md#layers",
         },
         kinetra::ui::ExplainCard{
