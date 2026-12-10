@@ -154,8 +154,12 @@ class DemoSession final : public Session {
         if (!settings_.visible())
             ui::hints(frame, hint_rect(camera.viewport), hints_, guide_memory_->hints,
                       ui::InputDevice::keys_and_mouse, "demo.hud.hints");
-        // Skip ends the whole helper: the first-start hints go with the tour.
-        if (ui::tour(frame, steps_, tour_, catalog_, camera) == ui::TourAction::skip)
+        // A tour that ended, by Skip or DONE, no longer starts by itself this run; Skip ends the
+        // whole helper, so the first-start hints go with it.
+        const auto action = ui::tour(frame, steps_, tour_, catalog_, camera);
+        if (action == ui::TourAction::skip || action == ui::TourAction::finish)
+            guide_memory_->tour_due = false;
+        if (action == ui::TourAction::skip)
             for (const auto &hint : hints_)
                 if (!ui::hint_gone(guide_memory_->hints, hint.id))
                     guide_memory_->hints.gone.push_back(hint.id);

@@ -31,7 +31,8 @@ class Session : public kinetra_lab::Session {
 /// run: each scene starts a new session, so the owner of the run (the launcher) keeps this and
 /// hands it to every session. Kept for the run only, until SMB-M87/Kinetra-Lab#475 can store it.
 struct GuideMemory {
-    /// Whether the tour still starts by itself, in Learn's first scene: until it has started once.
+    /// Whether the tour still starts by itself, in Learn's first scene: until it has started once,
+    /// or ended (Skip or DONE) after `?` started it in another scene.
     bool tour_due{true};
     /// The hints that went this run: done, dismissed, or skipped with the tour.
     kinetra::ui::HintState hints{};
