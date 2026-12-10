@@ -185,10 +185,12 @@ jobs:
           # A text written after the tag is read from main, so that workflow_dispatch on the
           # tag publishes it (tools/release/README.md#making-a-version).
           if [[ ! -f $page ]] &&
-              gh api "repos/$GH_REPO/contents/$page?ref=main" -H "Accept: application/vnd.github.raw" > main_text.md 2> /dev/null; then
+              gh api "repos/$GH_REPO/contents/$page?ref=main" -H "Accept: application/vnd.github.raw" > main_text.md; then
             mv main_text.md "$page"
             echo "::notice title=Release text from main::$page is not in the tagged commit; the release gets main's copy."
           fi
+          # A failed call (no page on main, or a refusal, shown above) leaves no text behind.
+          rm -f main_text.md
           # The version's own text (tools/release/README.md#versions); without one, GitHub's
           # list of pull requests.
           own_text=true
