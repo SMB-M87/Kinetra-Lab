@@ -301,7 +301,8 @@ jobs:
         run: cmake --workflow --preset ci
 
       # The tests the gate leaves out: the soak runs and those labelled slow, which take tens
-      # of seconds each even in Release.
+      # of seconds each even in Release. The release-shot checks test a choice of scene, not code,
+      # and run only in the release shoot (tools/capture/releases).
       - name: Soak and slow tests (main and manual runs only)
         if: matrix.check == 'build' && github.event_name != 'pull_request'
         run: ctest --preset ci-slow
@@ -313,7 +314,7 @@ jobs:
         run: |
           cmake --preset asan
           cmake --build --preset asan
-          ctest --preset asan -LE soak -j 4
+          ctest --preset asan -LE 'soak|release-shot' -j 4
 
       - name: Fuzz the blueprint loaders (fuzz preset, libFuzzer, 20 seconds)
         if: matrix.check == 'fuzz'
