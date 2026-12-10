@@ -74,7 +74,16 @@ enum class Gallery {
     /// debug layer group or panel of a lab alone, rendered by name and never by
     /// capture_media.sh.
     study,
+    /// No README: the style mockup of the UI kit (#701, scenes/style.h), one screen of its
+    /// widgets in the look the user picked, rendered only by name.
+    style,
 };
+
+/// Whether `gallery`'s scenes go into a README's docs/media, and so render without names: Lab's
+/// and Kinetra's, not the shorts, the UI study or the style mockup.
+constexpr bool in_docs_media(Gallery gallery) {
+    return gallery == Gallery::lab || gallery == Gallery::kinetra;
+}
 
 /// The subdirectory of the tool's output that holds `gallery`'s files: the output itself for
 /// Lab's, `kinetra` for Kinetra's, which capture_media.sh copies to external/Kinetra/docs/media.
@@ -100,8 +109,7 @@ struct Scene {
 const std::vector<Scene> &scenes();
 
 /// The scenes named in `names`, in that order, or, when `names` is empty, every scene of
-/// docs/media: all but the shorts' clips and the UI study's screenshots, which are rendered
-/// only by name.
+/// docs/media (in_docs_media()); the others are rendered only by name.
 /// Throws std::invalid_argument for a name that is not a scene.
 std::vector<const Scene *> select_scenes(std::span<const std::string> names);
 } // namespace capture
