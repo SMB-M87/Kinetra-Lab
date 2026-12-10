@@ -14,6 +14,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace {
 using kinetra::Key;
@@ -59,7 +60,55 @@ void skip_tour(demo::Session &session, SyntheticInput &input, kinetra::Camera2D 
     run(session, input, camera, 1);
     input.move_to({0, 0});
 }
+
+/// How many screen elements of the last frame of `session` carry card `card`: a debug menu row
+/// has one, a tour step on that card adds its card and buttons.
+std::size_t count_shown(const demo::Session &session, std::string_view card) {
+    std::size_t count = 0;
+    for (const auto &entry : session.explained().entries())
+        count += !entry.world && entry.card == card ? std::size_t{1} : std::size_t{0};
+    return count;
+}
+
+/// Presses Next on the tour step on `card` in the last frame of `session`: the element
+/// registered just before Skip, the last one with that card.
+void next_step(demo::Session &session, SyntheticInput &input, kinetra::Camera2D &camera,
+               std::string_view card) {
+    std::vector<const kinetra::ui::ExplainEntry *> step;
+    for (const auto &entry : session.explained().entries())
+        if (!entry.world && entry.card == card)
+            step.push_back(&entry);
+    REQUIRE(step.size() >= 2);
+    input.move_to(step[step.size() - 2]->rect.center()).click();
+    run(session, input, camera, 1);
+    input.move_to({0, 0});
+    run(session, input, camera, 1);
+}
 } // namespace
+
+TEST_CASE("a tour in a scene without agents skips the layers only agents draw") {
+    // Gravity has no agents: after VELOCITY comes COLLISION SHAPES, not FORCES (#752).
+    auto gravity = demo::create_session(8, 42, demo::Scenario::gravity);
+    auto camera = demo::testing::session_camera();
+    SyntheticInput input;
+    run(*gravity, input, camera);
+    next_step(*gravity, input, camera, "demo.layer.velocity");
+    CHECK(count_shown(*gravity, "demo.layer.collision_shapes") > 1);
+    CHECK(count_shown(*gravity, "demo.layer.forces") <= 1);
+
+    // A scene with agents keeps every step: after VELOCITY comes FORCES.
+    auto doorway =
+        demo::create_session(8, 42, demo::Scenario::doorway, std::make_shared<demo::GuideMemory>());
+    SyntheticInput doorway_input;
+    run(*doorway, doorway_input, camera);
+    doorway_input.move_to(help_button).click();
+    run(*doorway, doorway_input, camera, 1);
+    doorway_input.move_to({0, 0});
+    run(*doorway, doorway_input, camera);
+    REQUIRE(count_shown(*doorway, "demo.layer.velocity") > 1);
+    next_step(*doorway, doorway_input, camera, "demo.layer.velocity");
+    CHECK(count_shown(*doorway, "demo.layer.forces") > 1);
+}
 
 TEST_CASE("every scene shows nothing without an explain card") {
     for (std::size_t index = 0; index < demo::scenario_labels().size(); ++index) {

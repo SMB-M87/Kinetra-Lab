@@ -68,7 +68,8 @@ ui::Rect hint_rect(kinetra::Vec2 viewport) {
     return {{8, viewport.y - 34 - size.y}, size};
 }
 
-/// The tour's steps, one per layer group, in the order of the LAYERS rows.
+/// The tour's steps, one per layer group, in the order of the LAYERS rows. A scene without
+/// agents keeps only the groups that draw over any moving body (bodies_tour_layer()).
 constexpr std::pair<Layer, std::string_view> tour_layers[]{
     {Layer::velocity, "demo.layer.velocity"},
     {Layer::forces, "demo.layer.forces"},
@@ -78,6 +79,11 @@ constexpr std::pair<Layer, std::string_view> tour_layers[]{
     {Layer::active_agents, "demo.layer.active_agents"},
     {Layer::home_range, "demo.layer.home_range"},
 };
+/// Whether `layer` shows something in a scene without agents, such as Gravity: the others draw
+/// steering, paths and home ranges, which only agents have.
+constexpr bool bodies_tour_layer(Layer layer) {
+    return layer == Layer::velocity || layer == Layer::collision_shapes;
+}
 /// The graphical Demo session: it orders a frame and owns the panels. What the debug menu
 /// has chosen and decides is the DebugChoices'; its rows are debug_menu()'s; the simulation is
 /// drawn by the renderer.
@@ -198,11 +204,14 @@ class DemoSession final : public Session {
         tour_.running = scenario == Scenario::gravity && guide_memory_->tour_due;
         if (tour_.running)
             guide_memory_->tour_due = false;
+        // Steps about agents ask for what a scene without agents cannot show (#752).
+        const bool agents = !application_.simulation().population().agents().empty();
         for (const auto &[layer, card] : tour_layers)
-            steps_.push_back({.card = std::string(card), .text = {}, .on_enter = [this, layer] {
-                                  show_layers();
-                                  choices_.layers.select(layer);
-                              }});
+            if (agents || bodies_tour_layer(layer))
+                steps_.push_back({.card = std::string(card), .text = {}, .on_enter = [this, layer] {
+                                      show_layers();
+                                      choices_.layers.select(layer);
+                                  }});
         hints_ = {
             {.id = "explain",
              .keys_and_mouse = "Press ? and rest the pointer on anything",
