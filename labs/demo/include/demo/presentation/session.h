@@ -2,6 +2,7 @@
 #include "demo/scenario.h"
 #include "kinetra_lab/session.h"
 #include <cstdint>
+#include <kinetra/view/ui/explain.h>
 #include <memory>
 
 namespace demo {
@@ -18,6 +19,11 @@ class Session : public kinetra_lab::Session {
     /// The application this session advances and draws; it lives as long as the session.
     /// For reading between two advance() calls.
     virtual const Application &application() const = 0;
+    /// What the last frame showed, for explain mode: every element and world object with the
+    /// id of its card. A test requires that each id is among cards().
+    virtual const kinetra::ui::ExplainRegistry &explained() const = 0;
+    /// Every explain card of Demo, from the card blocks of labs/demo/README.md.
+    virtual const kinetra::ui::CardCatalog &cards() const = 0;
 };
 
 /// Creates a Demo session for `scenario`. The streamed terrain starts with `count` agents

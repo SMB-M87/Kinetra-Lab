@@ -1,6 +1,7 @@
 // Window-free tests for the Demo's debug menu (demo/debug/menu.h, demo/debug/choices.h):
 // which rows it lists, what they change in the application's tuning and in the choices, and
 // which commands a frame gets from them.
+#include "../src/cards.h"
 #include "demo/debug/menu.h"
 #include "kinetra_lab/inspector_trace.h"
 
@@ -724,4 +725,38 @@ TEST_CASE("RESET PARAMETERS switches every system back on") {
     CHECK(f.application.tick_pipeline().all_enabled());
     CHECK(f.application.systems_off().empty());
     CHECK(f.row("STEP WORLD").active());
+}
+
+TEST_CASE("every row of the debug menu has an explain card") {
+    const auto cards = demo::demo_cards();
+    const auto check = [&cards](const std::vector<kinetra::DebugEntry> &rows) {
+        for (const auto &row : rows) {
+            INFO(row.label);
+            CHECK(cards.contains(row.card));
+        }
+    };
+    // Every section, every list of choices, every layer, and the rows of both avoidance
+    // models and both wander modes.
+    for (const bool reciprocal : {true, false})
+        for (const auto wander : {demo::WanderMode::steering, demo::WanderMode::route}) {
+            Fixture fixture;
+            fixture.choices.reciprocal_avoidance = reciprocal;
+            fixture.application.tuning().wander.mode = wander;
+            fixture.choices.layers = demo::Layers::all();
+            for (const std::string_view section : {"SIMULATION", "LAYERS", "MOTION", "AGENTS", "SYSTEMS"}) {
+                if (!fixture.choices.folds.section_open(section))
+                    for (const auto &row : demo::debug_menu(fixture.application, fixture.choices))
+                        if (row.label == section && row.depth == 0)
+                            row.action();
+                REQUIRE(fixture.choices.folds.section_open(section));
+                const auto rows = demo::debug_menu(fixture.application, fixture.choices);
+                check(rows);
+                for (const auto &row : rows)
+                    if (row.kind == DebugEntryKind::group && row.depth > 0) {
+                        row.action();
+                        check(demo::debug_menu(fixture.application, fixture.choices));
+                        row.action();
+                    }
+            }
+        }
 }
