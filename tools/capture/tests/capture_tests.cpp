@@ -11,6 +11,7 @@
 #include "capture/scenes/busy_stretch.h"
 #include "capture/scenes/scenes.h"
 #include "capture/scenes/showcase.h"
+#include "capture/scenes/style.h"
 #include "capture/stage.h"
 #include "capture/tour/canvas.h"
 #include "capture/tour/clip_recorder.h"
@@ -201,7 +202,7 @@ TEST_CASE("the scenes are the expected list, each once") {
             CHECK((scene.kind == capture::SceneKind::clip) == scene.name.ends_with("-clip"));
         else if (scene.gallery == capture::Gallery::kinetra)
             CHECK((scene.kind == capture::SceneKind::clip && scene.name.starts_with("ui-")));
-        if (scene.gallery != capture::Gallery::shorts && scene.gallery != capture::Gallery::study)
+        if (capture::in_docs_media(scene.gallery))
             gallery_names.insert(std::string(scene.name));
     }
     CHECK(gallery_names == std::set<std::string>{"launcher",
@@ -316,11 +317,26 @@ TEST_CASE("the UI study's screenshots are named study-, and each is on its page 
     CHECK(capture::select_scenes(one).size() == 1);
 }
 
+TEST_CASE("the style mockups are one screenshot per look, named for it and rendered only by name") {
+    const auto looks = capture::style_looks();
+    std::vector<std::string_view> names;
+    for (const auto &scene : capture::scenes())
+        if (scene.gallery == capture::Gallery::style) {
+            CHECK(scene.kind == capture::SceneKind::screenshot);
+            names.push_back(scene.name);
+        }
+    REQUIRE(names.size() == looks.size());
+    for (std::size_t i = 0; i < looks.size(); ++i) {
+        CHECK(names[i] == looks[i].scene);
+        CHECK(looks[i].scene.starts_with("style-"));
+    }
+    CHECK_FALSE(capture::in_docs_media(capture::Gallery::style));
+}
+
 TEST_CASE("select_scenes picks named scenes in order, all without names, and rejects unknown names") {
     std::size_t gallery_scenes = 0;
     for (const auto &scene : capture::scenes())
-        gallery_scenes +=
-            scene.gallery != capture::Gallery::shorts && scene.gallery != capture::Gallery::study;
+        gallery_scenes += capture::in_docs_media(scene.gallery);
     CHECK(capture::select_scenes({}).size() == gallery_scenes);
     const std::vector<std::string> shorts{"short-demo-rally-on-clip"};
     CHECK(capture::select_scenes(shorts).size() == 1);

@@ -4,6 +4,7 @@
 #include "capture/scenes/busy_stretch.h"
 #include "capture/scenes/shorts.h"
 #include "capture/scenes/showcase.h"
+#include "capture/scenes/style.h"
 #include "capture/scenes/ui_clips.h"
 #include "capture/stage.h"
 
@@ -850,6 +851,8 @@ const std::vector<Scene> &scenes() {
             study("study-evo-debug", study_evo_debug),
         };
         list.insert(list.end(), std::begin(study_list), std::end(study_list));
+        const auto styles = style_scenes();
+        list.insert(list.end(), styles.begin(), styles.end());
         return list;
     }();
     return all;
@@ -859,7 +862,7 @@ std::vector<const Scene *> select_scenes(std::span<const std::string> names) {
     std::vector<const Scene *> selected;
     if (names.empty()) {
         for (const auto &scene : scenes())
-            if (scene.gallery != Gallery::shorts && scene.gallery != Gallery::study)
+            if (in_docs_media(scene.gallery))
                 selected.push_back(&scene);
         return selected;
     }
