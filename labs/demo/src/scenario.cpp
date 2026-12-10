@@ -10,20 +10,31 @@ struct Entry {
     Scenario scenario;
     std::string_view name;
     std::string_view label;
+    std::string_view summary;
 };
 
-constexpr std::array entries{Entry{Scenario::terrain, "terrain", "TERRAIN"},
-                             Entry{Scenario::gravity, "gravity", "GRAVITY"},
-                             Entry{Scenario::maze, "maze", "MAZE"},
-                             Entry{Scenario::doorway, "doorway", "DOORWAY"},
-                             Entry{Scenario::corridor, "corridor", "CORRIDOR"},
-                             Entry{Scenario::crossing, "crossing", "CROSSING"},
-                             Entry{Scenario::circle, "circle", "CIRCLE"},
-                             Entry{Scenario::bottleneck, "bottleneck", "BOTTLENECK"},
-                             Entry{Scenario::chaos, "chaos", "CHAOS"},
-                             Entry{Scenario::fleet, "fleet", "FLEET"},
-                             Entry{Scenario::swarm, "swarm", "SWARM"},
-                             Entry{Scenario::rally, "rally", "RALLY"}};
+constexpr std::array entries{
+    Entry{Scenario::terrain, "terrain", "TERRAIN",
+          "A seeded world that streams in as you explore it: click to plan routes through it."},
+    Entry{Scenario::gravity, "gravity", "GRAVITY",
+          "Shapes fall onto ramps: pause and step single ticks to examine their contacts."},
+    Entry{Scenario::maze, "maze", "MAZE",
+          "Six agents shuttle across a labyrinth: click a far cell to send the player."},
+    Entry{Scenario::doorway, "doorway", "DOORWAY",
+          "Two groups shuttle through one opening: compare reciprocal and legacy avoidance."},
+    Entry{Scenario::corridor, "corridor", "CORRIDOR",
+          "Two groups of six swap ends through a narrow corridor: try PASSING."},
+    Entry{Scenario::crossing, "crossing", "CROSSING",
+          "Two groups of six cross at right angles: try PASSING."},
+    Entry{Scenario::circle, "circle", "CIRCLE",
+          "Sixteen agents cross a circle to the far side and come back."},
+    Entry{Scenario::bottleneck, "bottleneck", "BOTTLENECK",
+          "Sixteen agents leave a room through one narrow exit and come back."},
+    Entry{Scenario::chaos, "chaos", "CHAOS", "Forty agents travel to seeded random points between pillars."},
+    Entry{Scenario::fleet, "fleet", "FLEET", "Formations follow lures around an oval and meet head-on."},
+    Entry{Scenario::swarm, "swarm", "SWARM", "A swarm flows along a figure eight."},
+    Entry{Scenario::rally, "rally", "RALLY",
+          "Forty agents cross between six pillars to a block of slots and back home."}};
 } // namespace
 
 std::vector<std::string> scenario_labels() {
@@ -36,6 +47,10 @@ std::vector<std::string> scenario_labels() {
 
 std::string_view scenario_label(Scenario scenario) {
     return entries.at(static_cast<std::size_t>(scenario)).label;
+}
+
+std::string_view scenario_summary(Scenario scenario) {
+    return entries.at(static_cast<std::size_t>(scenario)).summary;
 }
 
 Scenario scenario_at(std::size_t index) {

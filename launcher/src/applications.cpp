@@ -31,6 +31,8 @@ void reset(kinetra::Camera2D &camera, float zoom) {
 /// One of Evo's configurations: a habitat, or the world of the release.
 struct EvoStart {
     const char *label;
+    /// One line on where the row leads, for the preview card beside the HABITATS page.
+    const char *summary;
     evo::Habitat habitat;
     bool hunters;
     bool tools{};
@@ -40,14 +42,22 @@ struct EvoStart {
     bool release{};
 };
 /// Indexed by EvoHabitat.
-constexpr EvoStart evo_starts[]{{"MEADOW", evo::Habitat::meadow, false},
-                                {"MEADOW WITH HUNTERS", evo::Habitat::meadow, true},
-                                {"MAZE", evo::Habitat::maze, false},
-                                {"MAZE WITH HUNTERS", evo::Habitat::maze, true},
-                                {"RIFT", evo::Habitat::rift, false},
-                                {"RIFT WITH TOOLS", evo::Habitat::rift, false, true},
-                                {"MEADOW WITH CAMPS", evo::Habitat::meadow, true, false, true},
-                                {"OPEN WORLD", evo::Habitat::open, false, false, true, true}};
+constexpr EvoStart evo_starts[]{
+    {"MEADOW", "Grazers from the three labs' schools look for food that grows on an open meadow.",
+     evo::Habitat::meadow, false},
+    {"MEADOW WITH HUNTERS", "The meadow, with hunters that chase the grazers.", evo::Habitat::meadow, true},
+    {"MAZE", "Grazers look for food in the corridors of a maze.", evo::Habitat::maze, false},
+    {"MAZE WITH HUNTERS", "The maze, with hunters that chase the grazers through it.", evo::Habitat::maze,
+     true},
+    {"RIFT", "A walled meadow whose gate breaks open after twelve impacts, onto a food cache.",
+     evo::Habitat::rift, false},
+    {"RIFT WITH TOOLS",
+     "The rift, where grazers make stone wedges to break the gate and learn from experience.",
+     evo::Habitat::rift, false, true},
+    {"MEADOW WITH CAMPS", "A meadow with hunters, whose grazers settle in camps and find fire.",
+     evo::Habitat::meadow, true, false, true},
+    {"OPEN WORLD", "The world of the release, going on from where the release stored it.", evo::Habitat::open,
+     false, false, true, true}};
 static_assert(std::size(evo_starts) == evo_habitat_count);
 
 /// Evo's founders once they went to school: they follow from the seed alone, and the schools
@@ -93,17 +103,20 @@ std::vector<kinetra::LaunchEntry> evo_pages() {
     std::vector<kinetra::LaunchEntry> pages(evo_page_rows);
     auto &habitat_page = pages[static_cast<std::size_t>(EvoPage::habitats)];
     habitat_page.name = "HABITATS";
+    habitat_page.text = "Opens the habitats to start a new world in, on the launcher's seed.";
     for (std::size_t habitat = 0; habitat < evo_habitat_rows; ++habitat)
-        habitat_page.entries.push_back({.configuration = habitat});
+        habitat_page.entries.push_back({.configuration = habitat, .text = evo_starts[habitat].summary});
     auto &school_page = pages[static_cast<std::size_t>(EvoPage::schools)];
     school_page.name = "SCHOOLS";
+    school_page.text = "Opens where Evo's creatures learned, with a report per school; starts nothing.";
     for (auto &report : evo::school_summaries())
         school_page.entries.push_back({.name = std::move(report.name), .text = std::move(report.text)});
     if (school_page.entries.size() != evo_school_rows)
         throw std::logic_error("Evo's SCHOOLS page has " + std::to_string(school_page.entries.size()) +
                                " rows, and evo_school_rows says " + std::to_string(evo_school_rows));
-    pages[static_cast<std::size_t>(EvoPage::open_world)].configuration =
-        static_cast<std::size_t>(EvoHabitat::open_world);
+    auto &open_world = pages[static_cast<std::size_t>(EvoPage::open_world)];
+    open_world.configuration = static_cast<std::size_t>(EvoHabitat::open_world);
+    open_world.text = evo_starts[static_cast<std::size_t>(EvoHabitat::open_world)].summary;
     return pages;
 }
 /// Demo's configuration page, in DemoPage's order: LEARN, the scenes that each show one thing of
@@ -114,7 +127,8 @@ std::vector<kinetra::LaunchSection> demo_sections() {
     kinetra::LaunchSection play{.kind = LaunchSectionKind::play};
     for (std::size_t scene = 0; scene < demo::scenario_labels().size(); ++scene)
         (demo::scenario_at(scene) == demo::Scenario::terrain ? play : learn)
-            .entries.push_back({.configuration = scene});
+            .entries.push_back({.configuration = scene,
+                                .text = std::string(demo::scenario_summary(demo::scenario_at(scene)))});
     return {std::move(learn), std::move(play)};
 }
 } // namespace

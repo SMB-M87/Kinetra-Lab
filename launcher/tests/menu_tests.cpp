@@ -126,6 +126,21 @@ TEST_CASE("Evo's page opens its habitats, reports its schools and starts the ope
     }
 }
 
+TEST_CASE("every row of Demo's and Evo's pages says in a line where it leads") {
+    const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
+    const auto has_text = [](const kinetra::LaunchEntry &entry, const auto &self) -> void {
+        CAPTURE(entry.name);
+        CHECK_FALSE(entry.text.empty());
+        for (const auto &row : entry.entries)
+            self(row, self);
+    };
+    for (const auto &page : registrations[evo_row].choice.entries)
+        has_text(page, has_text);
+    for (const auto &section : registrations[demo_row].choice.sections)
+        for (const auto &row : section.entries)
+            has_text(row, has_text);
+}
+
 TEST_CASE("difficulty names parse and unknown names are rejected") {
     CHECK(dotio::difficulty_index("easy") == 0);
     CHECK(dotio::difficulty_index("medium") == dotio::default_difficulty);

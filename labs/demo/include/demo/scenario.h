@@ -27,6 +27,9 @@ enum class Scenario {
 std::vector<std::string> scenario_labels();
 /// The display label, or std::out_of_range for an invalid scenario.
 std::string_view scenario_label(Scenario scenario);
+/// One line on what the scenario shows, for the launcher's preview card; std::out_of_range for
+/// an invalid scenario.
+std::string_view scenario_summary(Scenario scenario);
 /// Resolves a menu index; throws std::out_of_range if no scenario has that index.
 Scenario scenario_at(std::size_t index);
 /// Resolves a lowercase CLI name; throws std::invalid_argument for unknown names.
