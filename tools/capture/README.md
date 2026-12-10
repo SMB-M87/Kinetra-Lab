@@ -161,7 +161,7 @@ Pitfall: no test sees a picture, so look at every refreshed capture before commi
 | `kinetra_capture_smoke` | Renders `launcher`, `i4sim-debug-clip`, `dotio-debug-clip`, a showcase clip, `ui-settings` and `ui-launcher` and checks the files; renders `dotio-debug-clip` twice and requires the same frames. It does not play the tour | Graphics |
 
 ```sh
-cmake --build --preset dev --target kinetra_capture_tests && ctest --preset dev -R '^kinetra_capture' -LE 'slow|release-shot'
+cmake --build --preset dev --target kinetra_capture_tests && ctest --preset dev-fast -R '^kinetra_capture'
 cmake --build --preset dev --target kinetra_evo && ctest --preset dev -L release-shot
 cmake --build --preset graphics --target kinetra_capture && ctest --preset graphics -R kinetra_capture_smoke
 ```
