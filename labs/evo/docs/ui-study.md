@@ -145,7 +145,7 @@ The cost in Evo is 0 when it is there already, 1 when it is a widget of the kit,
 | Controls help in the settings panel | All labs | e | 0 | Already in Evo's panel; #701's hints |
 | HUD lines of abbreviations | Demo, i4sim, Evo | none | | Replaced by #629's census panel |
 
-By the score, the preview card was fifth. The [newcomer's check](#a-newcomers-check) found that it answers nothing on the play screen, and that the numbers (d) stay the hardest question. So named bars, the only candidate that answers (d), take its place. The preview card stays a task of #636.
+By the score, the preview card was fifth. The [newcomer's check](#a-newcomers-check) found that it answers nothing on the play screen, and that the numbers (d) stay the hardest question. So named bars take its place: of the candidates that answer (d), they alone answer it on the play screen without a selection. The preview card stays a task of #636.
 
 The five, in the order a newcomer meets them:
 
