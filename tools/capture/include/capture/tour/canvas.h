@@ -30,7 +30,8 @@ struct Canvas {
 /// (six by seven font pixels, the last column being the gap to the next character).
 inline constexpr int glyph_cell_width = 6, glyph_height = 7;
 
-/// Width in pixels of `text` drawn at `scale`: its cells less the gap after the last.
+/// Width in pixels of `text` drawn at `scale` in the bitmap font (kinetra::bitmap_text_width()):
+/// its cells less the gap after the last.
 int text_width(std::string_view text, int scale);
 
 /// Blends a filled rectangle from its top-left `corner`, `size` pixels large.

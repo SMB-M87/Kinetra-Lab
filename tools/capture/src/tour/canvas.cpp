@@ -67,7 +67,9 @@ Color Canvas::pixel(int x, int y) const {
 }
 
 int text_width(std::string_view text, int scale) {
-    return text.empty() ? 0 : (static_cast<int>(text.size()) * glyph_cell_width - 1) * scale;
+    // The canvas draws the 5x7 bitmap font, so it measures with it, not with the UI font of
+    // kinetra::text_width().
+    return static_cast<int>(kinetra::bitmap_text_width(text)) * scale;
 }
 
 void fill(Canvas &canvas, Vec2 corner, Vec2 size, Color color) {

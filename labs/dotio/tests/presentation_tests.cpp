@@ -12,6 +12,7 @@
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
 #include <kinetra/runtime/engine.h>
+#include <kinetra/runtime/font.h>
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/view/debug_arrow.h>
 #include <kinetra/view/synthetic_input.h>
@@ -26,6 +27,7 @@
 #include <initializer_list>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -188,6 +190,8 @@ void ai_label_placement(Runtime &runtime, dotio::Application &application) {
     enemy.is_active = true;
     enemy.body.position = dotio::from_world(runtime.camera.position);
     application.debug = true;
+    // The changed box's width and height per state, wander and kamikaze, at the first zoom.
+    std::array<std::optional<std::pair<int, int>>, 2> label_size;
     for (const float zoom : {2.5f, 25.f, 60.f}) {
         runtime.camera.pixels_per_unit = zoom;
         CAPTURE(zoom);
@@ -222,7 +226,17 @@ void ai_label_placement(Runtime &runtime, dotio::Application &application) {
             CHECK_MESSAGE(
                 (right >= left && std::abs(float(left + right + 1) / 2.f - float(width) / 2.f) <= 1),
                 "AI label is missing or not centered above the agent");
-            CHECK_MESSAGE((bottom - top == 6 && right - left == (kamikaze ? 46 : 34)),
+            // Antialiased text inks a pixel or so beyond its box, so the size is checked
+            // against text_width() and the capital height within that, and must be the same
+            // at every zoom.
+            const auto label_width = kinetra::text_width(enemy.state_traits().label);
+            CHECK_MESSAGE((std::abs(float(right - left + 1) - label_width) <= 2 &&
+                           std::abs(float(bottom - top + 1) - kinetra::font::cap_height) <= 2),
+                          "AI label is not the size of its text");
+            auto &size = label_size[kamikaze ? 1 : 0];
+            if (!size)
+                size = std::pair{right - left, bottom - top};
+            CHECK_MESSAGE((*size == std::pair{right - left, bottom - top}),
                           "AI label size changed with camera zoom");
             const float body_top = float(height) / 2.f - enemy.body.radius / 25 * zoom;
             CHECK_MESSAGE(std::abs(body_top - float(bottom + 1) - 6) <= 1,
@@ -332,29 +346,39 @@ TEST_CASE("input culling statistics AI labels and the Ghost marker render as spe
     application.advance(0, {}, reopened.camera);
     dotio::render(reopened, application, settings_for(application), kinetra::DebugMenu{});
     CHECK_MESSAGE(statistics_pixels(reopened) == 0, "Disabled statistics rendered outside debug mode");
-    // Submitted geometry must stay independent of the offscreen resident population.
-    const auto geometry_bytes = [&]() {
+    // Submitted geometry must stay independent of the offscreen resident population. The
+    // triangles of a whole frame are counted, shapes and text alike, since text splits the
+    // shape batch into several uploads.
+    const auto geometry_triangles = [&]() {
+        GLuint query = 0;
+        glGenQueries(1, &query);
+        glBeginQuery(GL_PRIMITIVES_GENERATED, query);
         dotio::render(reopened, application, settings_for(application), kinetra::DebugMenu{});
-        GLint bytes = 0;
-        glGetBufferParameteriv(GL_ARRAY_BUFFER, GL_BUFFER_SIZE, &bytes);
-        return bytes;
+        glEndQuery(GL_PRIMITIVES_GENERATED);
+        GLuint triangles = 0;
+        glGetQueryObjectuiv(query, GL_QUERY_RESULT, &triangles);
+        glDeleteQueries(1, &query);
+        return triangles;
     };
-    const auto baseline_bytes = geometry_bytes();
+    const auto baseline_triangles = geometry_triangles();
     auto &enemy = application.simulation().get_enemies()[0];
     enemy.is_active = true;
     enemy.body.position = dotio::from_world(reopened.camera.position + Vec2{1000, 1000});
-    CHECK_MESSAGE(geometry_bytes() == baseline_bytes, "Offscreen enemy still submits circle geometry");
+    CHECK_MESSAGE(geometry_triangles() == baseline_triangles,
+                  "Offscreen enemy still submits circle geometry");
     const float half_width = reopened.camera.viewport.x / (2 * reopened.camera.pixels_per_unit);
     enemy.body.position = dotio::from_world(reopened.camera.position + Vec2{half_width + 0.2f, 0});
-    CHECK_MESSAGE(geometry_bytes() > baseline_bytes, "Culling removed an edge-crossing enemy circle");
+    CHECK_MESSAGE(geometry_triangles() > baseline_triangles, "Culling removed an edge-crossing enemy circle");
     enemy.is_active = false;
     auto &arrow = application.simulation().get_arrows()[0];
     arrow.is_active = true;
     arrow.body.velocity = {1, 0};
     arrow.body.position = dotio::from_world(reopened.camera.position + Vec2{1000, 1000});
-    CHECK_MESSAGE(geometry_bytes() == baseline_bytes, "Offscreen arrow still submits segment geometry");
+    CHECK_MESSAGE(geometry_triangles() == baseline_triangles,
+                  "Offscreen arrow still submits segment geometry");
     arrow.body.position = dotio::from_world(reopened.camera.position + Vec2{half_width + 0.2f, 0});
-    CHECK_MESSAGE(geometry_bytes() > baseline_bytes, "Culling removed an edge-crossing arrow segment");
+    CHECK_MESSAGE(geometry_triangles() > baseline_triangles,
+                  "Culling removed an edge-crossing arrow segment");
     arrow.is_active = false;
 
     ai_label_placement(reopened, application);

@@ -337,8 +337,8 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
         else if (overlays.target_ups != real_time_ups)
             text += " UPS " + std::to_string(std::llround(overlays.ups)) + "/" +
                     std::to_string(overlays.target_ups);
-        const float width =
-            std::min(runtime.camera.viewport.x, 2 * hud::margin + float(text.size()) * 6 * hud::text_scale);
+        const float width = std::min(runtime.camera.viewport.x,
+                                     2 * hud::margin + kinetra::text_width(text) * hud::text_scale);
         runtime.renderer().box(runtime.camera.screen_to_world({width / 2, runtime.camera.viewport.y - 15}),
                                Vec2{width / 2, 13} / runtime.camera.pixels_per_unit, 0,
                                {0.025f, 0.035f, 0.06f});
