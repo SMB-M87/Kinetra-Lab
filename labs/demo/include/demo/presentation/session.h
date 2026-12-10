@@ -2,6 +2,7 @@
 #include "demo/scenario.h"
 #include "kinetra_lab/session.h"
 #include <cstdint>
+#include <kinetra/runtime/ui/hints.h>
 #include <kinetra/view/ui/explain.h>
 #include <memory>
 
@@ -26,7 +27,19 @@ class Session : public kinetra_lab::Session {
     virtual const kinetra::ui::CardCatalog &cards() const = 0;
 };
 
+/// What the first-start helper (the tour and the hints) remembers across the sessions of one
+/// run: each scene starts a new session, so the owner of the run (the launcher) keeps this and
+/// hands it to every session. Kept for the run only, until SMB-M87/Kinetra-Lab#475 can store it.
+struct GuideMemory {
+    /// Whether the tour still starts by itself, in Learn's first scene: until it has started once.
+    bool tour_due{true};
+    /// The hints that went this run: done, dismissed, or skipped with the tour.
+    kinetra::ui::HintState hints{};
+};
+
 /// Creates a Demo session for `scenario`. The streamed terrain starts with `count` agents
 /// and uses `seed` for terrain and population. The caller sets the camera's initial zoom.
-std::unique_ptr<Session> create_session(int count, std::uint32_t seed, Scenario scenario = Scenario::terrain);
+/// The session reads and updates `guide`, a fresh one when none is given.
+std::unique_ptr<Session> create_session(int count, std::uint32_t seed, Scenario scenario = Scenario::terrain,
+                                        std::shared_ptr<GuideMemory> guide = {});
 } // namespace demo

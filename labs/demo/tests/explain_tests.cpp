@@ -11,6 +11,7 @@
 
 #include <doctest/doctest.h>
 
+#include <memory>
 #include <string>
 #include <string_view>
 
@@ -103,4 +104,32 @@ TEST_CASE("the tour does not start by itself in Terrain") {
     run(*session, input, camera);
     for (const auto &entry : session->explained().entries())
         CHECK(entry.card.rfind("demo.layer.", 0) != 0);
+}
+
+TEST_CASE("the tour starts by itself once per run, however often Gravity starts") {
+    const auto guide = std::make_shared<demo::GuideMemory>();
+    auto camera = demo::testing::session_camera();
+    SyntheticInput input;
+    auto first = demo::create_session(8, 42, demo::Scenario::gravity, guide);
+    run(*first, input, camera);
+    CHECK(shows(*first, "demo.layer.velocity"));
+    CHECK_FALSE(guide->tour_due);
+    // Back to the launcher and into Gravity again: a new session, the same run.
+    auto again = demo::create_session(8, 42, demo::Scenario::gravity, guide);
+    run(*again, input, camera);
+    for (const auto &entry : again->explained().entries())
+        CHECK(entry.card.rfind("demo.layer.", 0) != 0);
+}
+
+TEST_CASE("a hint that went stays gone in the run's next session") {
+    auto camera = demo::testing::session_camera();
+    SyntheticInput input;
+    auto fresh = demo::create_session(8, 42, demo::Scenario::terrain);
+    run(*fresh, input, camera);
+    CHECK(shows(*fresh, "demo.hud.hints"));
+    const auto guide = std::make_shared<demo::GuideMemory>();
+    guide->hints.gone = {"explain", "select", "debug", "zoom"};
+    auto later = demo::create_session(8, 42, demo::Scenario::terrain, guide);
+    run(*later, input, camera);
+    CHECK_FALSE(shows(*later, "demo.hud.hints"));
 }

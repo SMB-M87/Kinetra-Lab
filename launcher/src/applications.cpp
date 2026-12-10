@@ -138,9 +138,11 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
     demo.sections = demo_sections();
     result.push_back(
         {std::move(demo),
-         [options](kinetra::Camera2D &camera, std::size_t index) -> std::unique_ptr<kinetra::Session> {
+         // One helper memory for the run: a skipped tour or a gone hint stays gone in every scene.
+         [options, guide = std::make_shared<demo::GuideMemory>()](
+             kinetra::Camera2D &camera, std::size_t index) -> std::unique_ptr<kinetra::Session> {
              reset(camera, demo::initial_zoom);
-             return demo::create_session(options.agents, options.seed, demo::scenario_at(index));
+             return demo::create_session(options.agents, options.seed, demo::scenario_at(index), guide);
          }});
     result.push_back(
         {{"DOTIO", "Move, aim and shoot to survive waves of enemies that pursue you and seek cover.",
