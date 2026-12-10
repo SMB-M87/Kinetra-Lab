@@ -70,6 +70,10 @@ enum class Gallery {
     /// No README: the clips only the vertical shorts film (tools/capture/shorts), rendered by
     /// name and never by capture_media.sh.
     shorts,
+    /// No README: the screenshots of Evo's UI study (labs/evo/docs/ui-study.md), each one
+    /// debug layer group or panel of a lab alone, rendered by name and never by
+    /// capture_media.sh.
+    study,
 };
 
 /// The subdirectory of the tool's output that holds `gallery`'s files: the output itself for
@@ -92,11 +96,12 @@ struct Scene {
 
 /// Every scene, in the order the galleries show them: the launcher pages, then Demo, Dotio
 /// and i4sim with their screenshots and clips, then the shared UI for Kinetra's README, then
-/// the shorts' clips (shorts.h).
+/// the shorts' clips (shorts.h), then the UI study's screenshots.
 const std::vector<Scene> &scenes();
 
 /// The scenes named in `names`, in that order, or, when `names` is empty, every scene of
-/// docs/media: all but the shorts' clips, which are rendered only by name.
+/// docs/media: all but the shorts' clips and the UI study's screenshots, which are rendered
+/// only by name.
 /// Throws std::invalid_argument for a name that is not a scene.
 std::vector<const Scene *> select_scenes(std::span<const std::string> names);
 } // namespace capture
