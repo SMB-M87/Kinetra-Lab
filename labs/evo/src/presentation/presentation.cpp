@@ -585,9 +585,9 @@ void draw_brain(Runtime &runtime, const Application &application, const Creature
     square(action_at[1], thought.action.left);
     square(action_at[2], thought.action.call);
     // Each action's name centered under its square.
-    for (const auto &[at, label] :
+    for (const auto &[at, action_name] :
          {std::pair{action_at[0], "FWD"}, std::pair{action_at[1], "LEFT"}, std::pair{action_at[2], "CALL"}})
-        kinetra::draw_text(runtime, label, at + Vec2{-kinetra::text_width(label) / 2, 9}, 1,
+        kinetra::draw_text(runtime, action_name, at + Vec2{-kinetra::text_width(action_name) / 2, 9}, 1,
                            kinetra::overlay::dim_color);
     if (mind)
         draw_attention(runtime, application.world(), creature, objects, thought.attention);
