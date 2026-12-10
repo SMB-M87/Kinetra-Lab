@@ -6,7 +6,6 @@
 #include <kinetra/runtime/ui/widgets.h>
 #include <kinetra/view/synthetic_input.h>
 
-#include <algorithm>
 #include <cstddef>
 #include <string>
 
@@ -21,14 +20,6 @@ using kinetra::ui::Theme;
 constexpr float style_scale = 3;
 /// The world behind the panels.
 constexpr Color style_world{0.035f, 0.045f, 0.07f, 1};
-
-/// Sets the text styles from the palette: body, small, heading and title at these sizes.
-void set_text(Theme &theme, float body, float small, float heading, float title) {
-    const auto &c = theme.colors;
-    const std::array<kinetra::ui::TextStyle, kinetra::ui::text_role_count> styles{
-        {{body, c.text}, {small, c.dim}, {heading, c.bright}, {title, c.bright}}};
-    std::ranges::copy(styles, theme.text.begin());
-}
 
 /// A few agents of Demo's Doorway, drawn in the world behind the panels, with the theme's
 /// legend colors so the legend explains them.
@@ -143,36 +134,7 @@ void style_calm(Stage &stage) {
 } // namespace
 
 Theme calm_theme() {
-    Theme theme = kinetra::ui::default_theme();
-    theme.colors = {
-        .surface = {0.067f, 0.082f, 0.118f, 0.96f},
-        .title_bar = {0.094f, 0.114f, 0.161f},
-        .border = {0.165f, 0.204f, 0.275f},
-        .rule = {0.118f, 0.145f, 0.196f},
-        .band = {0.122f, 0.180f, 0.263f},
-        .section = {0.082f, 0.102f, 0.145f},
-        .text = {0.80f, 0.84f, 0.90f},
-        .bright = {0.95f, 0.97f, 1},
-        .dim = {0.50f, 0.56f, 0.64f},
-        .accent = {0.42f, 0.66f, 0.92f},
-        .value = {0.62f, 0.80f, 0.95f},
-        .on = {0.45f, 0.80f, 0.62f},
-        .button = {0.102f, 0.129f, 0.180f},
-        .warning = theme.colors.warning,
-        .danger = theme.colors.danger,
-        .categories = theme.colors.categories,
-    };
-    auto &m = theme.metrics;
-    m.corner_radius = 3;
-    m.border_width = 1;
-    m.padding = 7;
-    m.gap = 4;
-    m.row_height = 15;
-    m.shadow = {0, 0, 0, 0.45f};
-    m.shadow_offset = {0, 2};
-    m.shadow_blur = 8;
-    set_text(theme, 1, 0.85f, 1.1f, 2);
-    return theme;
+    return kinetra::ui::default_theme();
 }
 
 std::vector<Scene> style_scenes() {
