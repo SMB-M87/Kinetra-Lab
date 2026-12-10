@@ -147,15 +147,13 @@ Theme calm_theme() {
 /// time for the card to come up after explain_delay and to be read.
 constexpr int explain_rest_frames = 30;
 
-/// Explain mode in Doorway, for the release video: `?` turns it on (and starts the tour), then
-/// the pointer rests on an agent, on the LAYERS heading of the debug menu, on the statistics
-/// line and on `?` itself, and each shows its card beside the pointer.
+/// Explain mode in Doorway, for the release video: `?` turns it on and starts the tour, whose
+/// first step outlines VELOCITY in the debug menu; then the pointer rests on an agent, on the
+/// SETTINGS button, on the statistics line and on `?` itself, and each shows its card.
 void demo_explain(Stage &stage) {
     stage.start(launcher::Variant::demo, static_cast<std::size_t>(demo::Scenario::doorway));
     stage.wait(1.0);
     stage.toggle_debug_menu();
-    stage.click_debug_label("LAYERS");
-    const kinetra::Vec2 layers = stage.pointer();
     // The `?` button of Demo's session, right of the toolbar's DEBUG cell.
     const kinetra::Vec2 help{kinetra::SettingsOverlay::debug_button_right + 12, 12};
     stage.click(help);
@@ -176,7 +174,7 @@ void demo_explain(Stage &stage) {
             stage.aim(camera.world_to_screen(scene.bodies().world().body(agent).position));
             break;
         case 1:
-            stage.aim(layers);
+            stage.aim({36, 12});
             break;
         case 2:
             stage.aim({40, stage.viewport().y - 15});

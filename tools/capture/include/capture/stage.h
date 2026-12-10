@@ -111,8 +111,6 @@ class Stage {
     /// Moves the pointer to `point` for the following steps, without advancing; for a
     /// frame script that aims or clicks somewhere else.
     void aim(kinetra::Vec2 point) { pointer_ = point; }
-    /// Where the pointer is now (logical window pixels), such as on the row a click left it on.
-    kinetra::Vec2 pointer() const { return pointer_; }
     /// Opens the settings panel with Ctrl, clicks the row labelled `label`
     /// (kinetra_lab::settings_row), and closes it again. Requires that no help section is
     /// expanded: the click takes its point from a panel with the same rows, collapsed.

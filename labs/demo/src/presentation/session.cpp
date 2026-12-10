@@ -102,6 +102,8 @@ class DemoSession final : public Session {
     // Explain mode, the tour, the hints and the `?` button (labs/demo/README.md, "On screen").
     // They take their input in advance() and draw it again, without the presses, in render().
     ui::CardCatalog catalog_{demo_cards()};
+    // A Frame holds a reference to its theme, so the theme lives here.
+    ui::Theme theme_{ui::default_theme()};
     ui::FrameState ui_state_;
     ui::ExplainModeState explain_;
     ui::TourState tour_;
@@ -160,8 +162,7 @@ class DemoSession final : public Session {
                   const kinetra::FrameTimes *times, kinetra::Runtime *runtime) {
         const auto entries = menu_rows();
         const auto snapshot = settings_.visible() ? std::nullopt : inspection();
-        ui::Frame frame(input, ui::default_theme(), kinetra::DebugMenu::scale(camera.viewport), ui_state_,
-                        runtime);
+        ui::Frame frame(input, theme_, kinetra::DebugMenu::scale(camera.viewport), ui_state_, runtime);
         frame.cover(tour_.card);
         explain_screen(frame, application_, overlays(entries, snapshot ? &*snapshot : nullptr, times),
                        camera);
