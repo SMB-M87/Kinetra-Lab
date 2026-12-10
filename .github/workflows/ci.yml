@@ -145,6 +145,11 @@ jobs:
           git submodule update --init --recursive
           python3 external/Kinetra/tools/check_docs.py
 
+      # A README's first line feeds the agent map, so a docs-only change can make it stale too.
+      - name: Agent map is current (no build needed)
+        if: steps.decide.outputs.skip_build == 'true'
+        run: python3 -B external/Kinetra/tools/agent_map.py --check
+
   # Builds and checks on Ubuntu, as parallel entries of one matrix that share the package
   # installation; each has its own compiler cache, and "checks" requires every entry that runs.
   # A pull request runs build and clang-tidy; a push to main and a manual run all five.
@@ -283,6 +288,10 @@ jobs:
       - name: Documentation links
         if: matrix.check == 'build'
         run: python3 external/Kinetra/tools/check_docs.py
+
+      - name: Agent map is current
+        if: matrix.check == 'build'
+        run: python3 -B external/Kinetra/tools/agent_map.py --check
 
       # Kinetra's rule for tests (external/Kinetra/docs/testing.md, Rules for tests): every
       # Input comes from a kinetra::SyntheticInput.
