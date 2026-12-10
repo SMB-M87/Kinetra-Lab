@@ -74,13 +74,13 @@ enum class Gallery {
     /// debug layer group or panel of a lab alone, rendered by name and never by
     /// capture_media.sh.
     study,
-    /// No README: the style mockups of the UI kit (#701, scenes/style.h), one screen of its
-    /// widgets per look, rendered only by name for the user's pick of the kit's look.
+    /// No README: the style mockup of the UI kit (#701, scenes/style.h), one screen of its
+    /// widgets in the look the user picked, rendered only by name.
     style,
 };
 
 /// Whether `gallery`'s scenes go into a README's docs/media, and so render without names: Lab's
-/// and Kinetra's, not the shorts, the UI study or the style mockups.
+/// and Kinetra's, not the shorts, the UI study or the style mockup.
 constexpr bool in_docs_media(Gallery gallery) {
     return gallery == Gallery::lab || gallery == Gallery::kinetra;
 }

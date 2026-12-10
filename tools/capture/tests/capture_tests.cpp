@@ -317,20 +317,19 @@ TEST_CASE("the UI study's screenshots are named study-, and each is on its page 
     CHECK(capture::select_scenes(one).size() == 1);
 }
 
-TEST_CASE("the style mockups are one screenshot per look, named for it and rendered only by name") {
-    const auto looks = capture::style_looks();
+TEST_CASE("the style mockup is one screenshot of the Calm look, rendered only by name") {
     std::vector<std::string_view> names;
     for (const auto &scene : capture::scenes())
         if (scene.gallery == capture::Gallery::style) {
             CHECK(scene.kind == capture::SceneKind::screenshot);
             names.push_back(scene.name);
         }
-    REQUIRE(names.size() == looks.size());
-    for (std::size_t i = 0; i < looks.size(); ++i) {
-        CHECK(names[i] == looks[i].scene);
-        CHECK(looks[i].scene.starts_with("style-"));
-    }
+    CHECK(names == std::vector<std::string_view>{"style-calm"});
     CHECK_FALSE(capture::in_docs_media(capture::Gallery::style));
+    // The pick changes colors, sizes and shadow, and keeps default_theme()'s marks.
+    const auto calm = capture::calm_theme();
+    CHECK(calm.metrics.corner_radius > 0);
+    CHECK(calm.icons == kinetra::ui::default_theme().icons);
 }
 
 TEST_CASE("select_scenes picks named scenes in order, all without names, and rejects unknown names") {

@@ -17,9 +17,9 @@ using kinetra::Vec2;
 using kinetra::ui::Rect;
 using kinetra::ui::Theme;
 
-/// Screen pixels per panel pixel in the mockups: the kit at a 1080p window.
+/// Screen pixels per panel pixel in the mockup: the kit at a 1080p window.
 constexpr float style_scale = 3;
-/// The world behind the panels, the same in every look so only the kit differs.
+/// The world behind the panels.
 constexpr Color style_world{0.035f, 0.045f, 0.07f, 1};
 
 /// Sets the text styles from the palette: body, small, heading and title at these sizes.
@@ -28,108 +28,6 @@ void set_text(Theme &theme, float body, float small, float heading, float title)
     const std::array<kinetra::ui::TextStyle, kinetra::ui::text_role_count> styles{
         {{body, c.text}, {small, c.dim}, {heading, c.bright}, {title, c.bright}}};
     std::ranges::copy(styles, theme.text.begin());
-}
-
-/// Calm: the kit's slate blue, slightly rounded, a soft shadow.
-Theme calm_theme() {
-    Theme theme = kinetra::ui::default_theme();
-    theme.colors = {
-        .surface = {0.067f, 0.082f, 0.118f, 0.96f},
-        .title_bar = {0.094f, 0.114f, 0.161f},
-        .border = {0.165f, 0.204f, 0.275f},
-        .rule = {0.118f, 0.145f, 0.196f},
-        .band = {0.122f, 0.180f, 0.263f},
-        .section = {0.082f, 0.102f, 0.145f},
-        .text = {0.80f, 0.84f, 0.90f},
-        .bright = {0.95f, 0.97f, 1},
-        .dim = {0.50f, 0.56f, 0.64f},
-        .accent = {0.42f, 0.66f, 0.92f},
-        .value = {0.62f, 0.80f, 0.95f},
-        .on = {0.45f, 0.80f, 0.62f},
-        .button = {0.102f, 0.129f, 0.180f},
-        .warning = theme.colors.warning,
-        .danger = theme.colors.danger,
-        .categories = theme.colors.categories,
-    };
-    auto &m = theme.metrics;
-    m.corner_radius = 3;
-    m.border_width = 1;
-    m.padding = 7;
-    m.gap = 4;
-    m.row_height = 15;
-    m.shadow = {0, 0, 0, 0.45f};
-    m.shadow_offset = {0, 2};
-    m.shadow_blur = 8;
-    set_text(theme, 1, 0.85f, 1.1f, 2);
-    return theme;
-}
-
-/// Soft: cartoony in cream and pastels, round corners and a wide soft shadow.
-Theme soft_theme() {
-    Theme theme = kinetra::ui::default_theme();
-    theme.colors = {
-        .surface = {0.99f, 0.96f, 0.90f},
-        .title_bar = {1.00f, 0.82f, 0.66f},
-        .border = {0.86f, 0.74f, 0.60f},
-        .rule = {0.93f, 0.86f, 0.76f},
-        .band = {1.00f, 0.90f, 0.80f},
-        .section = {0.97f, 0.91f, 0.82f},
-        .text = {0.33f, 0.24f, 0.20f},
-        .bright = {0.24f, 0.16f, 0.13f},
-        .dim = {0.62f, 0.52f, 0.46f},
-        .accent = {0.95f, 0.47f, 0.40f},
-        .value = {0.40f, 0.68f, 0.86f},
-        .on = {0.45f, 0.78f, 0.52f},
-        .button = {0.96f, 0.90f, 0.82f},
-        .warning = theme.colors.warning,
-        .danger = theme.colors.danger,
-        .categories = theme.colors.categories,
-    };
-    auto &m = theme.metrics;
-    m.corner_radius = 9;
-    m.border_width = 2;
-    m.padding = 8;
-    m.gap = 5;
-    m.row_height = 17;
-    m.shadow = {0, 0, 0, 0.35f};
-    m.shadow_offset = {0, 4};
-    m.shadow_blur = 12;
-    set_text(theme, 1.1f, 0.9f, 1.3f, 2.4f);
-    return theme;
-}
-
-/// Bold: cartoony with saturated colors, thick dark outlines and a hard offset shadow.
-Theme bold_theme() {
-    Theme theme = kinetra::ui::default_theme();
-    theme.colors = {
-        .surface = {0.20f, 0.13f, 0.36f},
-        .title_bar = {0.40f, 0.20f, 0.65f},
-        .border = {0.04f, 0.02f, 0.08f},
-        .rule = {0.30f, 0.21f, 0.48f},
-        .band = {0.45f, 0.30f, 0.72f},
-        .section = {0.26f, 0.17f, 0.45f},
-        .text = {0.96f, 0.94f, 1},
-        .bright = {1, 1, 1},
-        .dim = {0.72f, 0.66f, 0.85f},
-        .accent = {1.00f, 0.80f, 0.10f},
-        .value = {0.20f, 0.90f, 0.95f},
-        .on = {0.55f, 0.95f, 0.25f},
-        .button = {0.32f, 0.21f, 0.55f},
-        .warning = theme.colors.warning,
-        .danger = theme.colors.danger,
-        .categories = theme.colors.categories,
-    };
-    auto &m = theme.metrics;
-    m.corner_radius = 6;
-    m.border_width = 3;
-    m.padding = 8;
-    m.gap = 5;
-    m.row_height = 17;
-    m.shadow = {0.02f, 0.01f, 0.05f, 1};
-    m.shadow_offset = {4, 4};
-    m.shadow_blur = 0;
-    set_text(theme, 1.15f, 0.9f, 1.35f, 2.5f);
-    return theme;
 }
 
 /// A few agents of Demo's Doorway, drawn in the world behind the panels, with the theme's
@@ -239,21 +137,45 @@ void draw_mockup(Stage &stage, const Theme &theme) {
     stage.write_frame();
 }
 
-template <std::size_t look> void style_mockup(Stage &stage) {
-    draw_mockup(stage, style_looks()[look].theme);
+void style_calm(Stage &stage) {
+    draw_mockup(stage, calm_theme());
 }
 } // namespace
 
-std::array<StyleLook, 3> style_looks() {
-    return {{{"style-calm", calm_theme()}, {"style-soft", soft_theme()}, {"style-bold", bold_theme()}}};
+Theme calm_theme() {
+    Theme theme = kinetra::ui::default_theme();
+    theme.colors = {
+        .surface = {0.067f, 0.082f, 0.118f, 0.96f},
+        .title_bar = {0.094f, 0.114f, 0.161f},
+        .border = {0.165f, 0.204f, 0.275f},
+        .rule = {0.118f, 0.145f, 0.196f},
+        .band = {0.122f, 0.180f, 0.263f},
+        .section = {0.082f, 0.102f, 0.145f},
+        .text = {0.80f, 0.84f, 0.90f},
+        .bright = {0.95f, 0.97f, 1},
+        .dim = {0.50f, 0.56f, 0.64f},
+        .accent = {0.42f, 0.66f, 0.92f},
+        .value = {0.62f, 0.80f, 0.95f},
+        .on = {0.45f, 0.80f, 0.62f},
+        .button = {0.102f, 0.129f, 0.180f},
+        .warning = theme.colors.warning,
+        .danger = theme.colors.danger,
+        .categories = theme.colors.categories,
+    };
+    auto &m = theme.metrics;
+    m.corner_radius = 3;
+    m.border_width = 1;
+    m.padding = 7;
+    m.gap = 4;
+    m.row_height = 15;
+    m.shadow = {0, 0, 0, 0.45f};
+    m.shadow_offset = {0, 2};
+    m.shadow_blur = 8;
+    set_text(theme, 1, 0.85f, 1.1f, 2);
+    return theme;
 }
 
 std::vector<Scene> style_scenes() {
-    const auto looks = style_looks();
-    return {
-        {looks[0].scene, SceneKind::screenshot, 1920, 1080, style_mockup<0>, Gallery::style},
-        {looks[1].scene, SceneKind::screenshot, 1920, 1080, style_mockup<1>, Gallery::style},
-        {looks[2].scene, SceneKind::screenshot, 1920, 1080, style_mockup<2>, Gallery::style},
-    };
+    return {{"style-calm", SceneKind::screenshot, 1920, 1080, style_calm, Gallery::style}};
 }
 } // namespace capture
