@@ -60,7 +60,7 @@ ctest --preset release -R '^kinetra_i4sim' --output-on-failure
 cmake --workflow --preset graphics   # adds kinetra_i4sim_graphics
 ```
 
-Run one case with `ctest -R 'kinetra_i4sim:a T-junction'` or `./build-release/kinetra_i4sim_tests --test-case='a T-junction*'`. The large-factory cases dominate: in a Debug build they take minutes, and the contact suite takes about 30 seconds in Release (`-LE soak` skips it). The benchmark's CTest entries run its program, so build it too. Renaming the catalog case that `relocation_tests.cmake` runs needs the same change in the script.
+Run one case with `ctest -R 'kinetra_i4sim:a T-junction'` or `./build-release/kinetra_i4sim_tests --test-case='a T-junction*'`. The large-factory cases dominate: in a Debug build they take minutes, and the contact suite takes about 30 seconds in Release (label `soak`, which the `dev-fast` test preset skips). The benchmark's CTest entries run its program, so build it too. Renaming the catalog case that `relocation_tests.cmake` runs needs the same change in the script.
 
 ## What the simulation suite covers
 
