@@ -23,6 +23,12 @@ if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_lab_tests PREFIX kinetra_lab
         SOURCES shared/tests/shared_tests.cpp LIBRARIES kinetra_lab nlohmann_json::nlohmann_json)
 endif()
+# The shared guide (kinetra_lab/guide.h) draws with Kinetra's UI kit, so its tests need the
+# runtime library, not a window.
+if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
+    kinetra_add_doctest(kinetra_lab_guide_tests PREFIX kinetra_lab_guide
+        SOURCES shared/tests/guide_tests.cpp LIBRARIES kinetra_lab Kinetra::Runtime)
+endif()
 add_subdirectory(demo)
 add_subdirectory(dotio)
 add_subdirectory(i4sim)

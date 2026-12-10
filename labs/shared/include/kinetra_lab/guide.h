@@ -1,0 +1,159 @@
+#pragma once
+
+// The shared guide of every Lab session (labs/README.md, "Shared Lab code"): the `?` button,
+// the hint strip, the tour and explain mode of Kinetra's UI kit, run in the kit's frame order.
+// The kit is Kinetra's; what is Lab's here is where the button and the strip sit, which input
+// the world gets under them, and what the launcher remembers across a run's sessions.
+
+#include <kinetra/runtime/debug_menu.h>
+#include <kinetra/runtime/settings_view.h>
+#include <kinetra/runtime/ui/explain_mode.h>
+#include <kinetra/runtime/ui/frame.h>
+#include <kinetra/runtime/ui/hints.h>
+#include <kinetra/runtime/ui/tour.h>
+#include <kinetra/view/camera.h>
+#include <kinetra/view/input.h>
+#include <kinetra/view/ui/explain.h>
+#include <kinetra/view/ui/layout.h>
+
+#include <functional>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace kinetra_lab {
+
+/// What the guide remembers across the sessions of one launcher run, kept by the launcher per
+/// application and handed to each of its sessions: a skipped tour or a gone hint stays gone in
+/// every scene of that application. Kept for the run only, until SMB-M87/Kinetra-Lab#475 can
+/// store it.
+struct GuideMemory {
+    /// Whether the tour still starts by itself where the application asks for it: until it has
+    /// started once, or ended (Skip or DONE) after `?` started it.
+    bool tour_due{true};
+    /// The hints that went this run: done, dismissed, or skipped with the tour.
+    kinetra::ui::HintState hints{};
+};
+
+/// `input` without its presses and button holds: for the world under the `?` button and the
+/// hint strip, which take the press there. The wheel still zooms.
+inline kinetra::Input without_presses(kinetra::Input input) {
+    input.clicked = input.mouse_down = input.right_clicked = input.right_mouse_down = false;
+    return input;
+}
+
+/// The UI kit's helpers for one Lab session.
+///
+/// The session keeps one and calls frame() twice per frame: from advance() without a runtime,
+/// over the window's input, where the presses act; and from render() with the runtime, over
+/// shown_input(), where it draws without acting again. Tests and the capture tool call advance()
+/// several times per render(), so a press handled only in render() would be lost or counted
+/// twice. Everything the session shows is registered with the frame that frame() hands to its
+/// `screen` callback, in drawing order, so explain mode finds the top-most element.
+class Guide {
+  public:
+    /// `catalog` holds the application's cards; `help_card` and `hints_card` are the card ids of
+    /// the `?` button and the hint strip; `memory` is the launcher's, or a fresh one when null.
+    Guide(kinetra::ui::CardCatalog catalog, std::shared_ptr<GuideMemory> memory, std::string help_card,
+          std::string hints_card)
+        : catalog_(std::move(catalog)), memory_(memory ? std::move(memory) : std::make_shared<GuideMemory>()),
+          help_card_(std::move(help_card)), hints_card_(std::move(hints_card)) {}
+    Guide(const Guide &) = delete;
+    Guide &operator=(const Guide &) = delete;
+
+    /// The `?` button: right of the toolbar's DEBUG cell, in the toolbar's own size.
+    static constexpr kinetra::ui::Rect help_rect() {
+        using Overlay = kinetra::SettingsOverlay;
+        const float side = Overlay::toolbar_height - 2 * Overlay::toolbar_inset;
+        return {{Overlay::debug_button_right + Overlay::toolbar_inset, Overlay::toolbar_inset}, {side, side}};
+    }
+    /// The hint strip: at the bottom left, just above the statistics line, scaled as the debug
+    /// menu.
+    static kinetra::ui::Rect hint_rect(kinetra::Vec2 viewport) {
+        const float scale = kinetra::DebugMenu::scale(viewport);
+        const kinetra::Vec2 size = kinetra::Vec2{300, 22} * scale;
+        return {{8, viewport.y - 34 - size.y}, size};
+    }
+
+    /// The tour's steps and the hints, in the order they show. Their callbacks may borrow the
+    /// session, which outlives its guide's use of them.
+    void set_steps(std::vector<kinetra::ui::TourStep> steps) { steps_ = std::move(steps); }
+    void set_hints(std::vector<kinetra::ui::Hint> hints) { hints_ = std::move(hints); }
+    /// Starts the tour when `here` and it is still due this run; it is then no longer due.
+    void start_tour_if_due(bool here) {
+        tour_.running = here && memory_->tour_due;
+        if (tour_.running)
+            memory_->tour_due = false;
+    }
+
+    /// `pointer` for everything under the guide. A press on `?`, or on the current hint while
+    /// not `modal` (an open settings panel hides the strip), is the guide's: the rest gets the
+    /// input without it, because the strip can lie over the debug menu's lowest rows, which a
+    /// press there must not reach unseen. Otherwise the tour's card of last frame keeps its
+    /// presses (ui::beside_tour). The wheel always passes.
+    kinetra::Input world_input(const kinetra::Input &pointer, kinetra::Vec2 viewport, bool modal) const {
+        const bool guided = help_rect().contains(pointer.mouse) ||
+                            (!modal && kinetra::ui::current_hint(hints_, memory_->hints) &&
+                             hint_rect(viewport).contains(pointer.mouse));
+        return guided ? without_presses(pointer) : kinetra::ui::beside_tour(tour_, pointer);
+    }
+
+    /// One frame of the kit over `input`: covers last frame's tour card, lets `screen` register
+    /// what the session shows, then the `?` button, the hints (not while `modal`), the tour and
+    /// explain mode, in the kit's order. Draws with `runtime`, or nothing without one. A tour
+    /// that ends, by Skip or DONE, no longer starts by itself this run; Skip ends the whole
+    /// helper, so the hints go with it.
+    void frame(const kinetra::Input &input, const kinetra::Camera2D &camera, double elapsed,
+               kinetra::Runtime *runtime, bool modal,
+               const std::function<void(kinetra::ui::Frame &)> &screen) {
+        kinetra::ui::Frame frame(input, theme_, kinetra::DebugMenu::scale(camera.viewport), state_, runtime);
+        frame.cover(tour_.card);
+        screen(frame);
+        kinetra::ui::help_button(frame, help_rect(), explain_, tour_, help_card_);
+        if (!modal)
+            kinetra::ui::hints(frame, hint_rect(camera.viewport), hints_, memory_->hints,
+                               kinetra::ui::InputDevice::keys_and_mouse, hints_card_);
+        const auto action = kinetra::ui::tour(frame, steps_, tour_, catalog_, camera);
+        if (action == kinetra::ui::TourAction::skip || action == kinetra::ui::TourAction::finish)
+            memory_->tour_due = false;
+        if (action == kinetra::ui::TourAction::skip)
+            for (const auto &hint : hints_)
+                if (!kinetra::ui::hint_gone(memory_->hints, hint.id))
+                    memory_->hints.gone.push_back(hint.id);
+        kinetra::ui::explain_mode(frame, explain_, catalog_, camera, elapsed);
+        explained_ = frame.explained();
+    }
+
+    /// Remembers `pointer` without its presses, its buttons still held, for render()'s frame().
+    void remember_shown(const kinetra::Input &pointer) {
+        shown_input_ = without_presses(pointer);
+        shown_input_.mouse_down = pointer.mouse_down;
+        shown_input_.right_mouse_down = pointer.right_mouse_down;
+    }
+    const kinetra::Input &shown_input() const { return shown_input_; }
+
+    /// What the last frame registered, and the cards it is checked against (ui::unexplained).
+    const kinetra::ui::ExplainRegistry &explained() const { return explained_; }
+    const kinetra::ui::CardCatalog &cards() const { return catalog_; }
+    /// Whether explain mode is on, for a hint's `done`.
+    bool explaining() const { return explain_.on; }
+    /// Whether the tour shows a step.
+    bool touring() const { return tour_.running; }
+
+  private:
+    kinetra::ui::CardCatalog catalog_;
+    std::shared_ptr<GuideMemory> memory_;
+    std::string help_card_, hints_card_;
+    // A Frame holds a reference to its theme, so the theme lives here.
+    kinetra::ui::Theme theme_{kinetra::ui::default_theme()};
+    kinetra::ui::FrameState state_;
+    kinetra::ui::ExplainModeState explain_;
+    kinetra::ui::TourState tour_;
+    std::vector<kinetra::ui::TourStep> steps_;
+    std::vector<kinetra::ui::Hint> hints_;
+    kinetra::Input shown_input_;
+    kinetra::ui::ExplainRegistry explained_;
+};
+
+} // namespace kinetra_lab

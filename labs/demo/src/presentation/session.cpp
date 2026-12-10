@@ -7,13 +7,11 @@
 #include "demo/presentation/renderer.h"
 #include "demo/world/inspector.h"
 #include "kinetra_lab/debug.h"
+#include "kinetra_lab/guide.h"
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
 #include <kinetra/runtime/inspector_layout.h>
-#include <kinetra/runtime/ui/explain_mode.h>
-#include <kinetra/runtime/ui/hints.h>
-#include <kinetra/runtime/ui/tour.h>
 #include <kinetra/simulation/clock.h>
 #include <kinetra/view/modal_pause.h>
 #include <kinetra/view/timing.h>
@@ -45,27 +43,6 @@ std::vector<kinetra::SettingsRow> with_cards(std::vector<kinetra::SettingsRow> r
             },
             row);
     return rows;
-}
-
-/// `input` without its presses and button holds: for the world under the `?` button and the
-/// hint strip, which take the press there. The wheel still zooms.
-kinetra::Input without_presses(kinetra::Input input) {
-    input.clicked = input.mouse_down = input.right_clicked = input.right_mouse_down = false;
-    return input;
-}
-
-/// The `?` button: right of the toolbar's DEBUG cell, in the toolbar's own size.
-constexpr ui::Rect help_rect() {
-    using Overlay = kinetra::SettingsOverlay;
-    const float side = Overlay::toolbar_height - 2 * Overlay::toolbar_inset;
-    return {{Overlay::debug_button_right + Overlay::toolbar_inset, Overlay::toolbar_inset}, {side, side}};
-}
-
-/// The hint strip: at the bottom left, just above the statistics line, scaled as the debug menu.
-ui::Rect hint_rect(kinetra::Vec2 viewport) {
-    const float scale = kinetra::DebugMenu::scale(viewport);
-    const kinetra::Vec2 size = kinetra::Vec2{300, 22} * scale;
-    return {{8, viewport.y - 34 - size.y}, size};
 }
 
 /// The tour's steps, one per layer group, in the order of the LAYERS rows. A scene without
@@ -107,22 +84,9 @@ class DemoSession final : public Session {
     kinetra::RateCounter fps_, ups_;
     kinetra::TickBudget budget_;
     // Explain mode, the tour, the hints and the `?` button (labs/demo/README.md, "On screen").
-    // They take their input in advance() and draw it again, without the presses, in render().
-    ui::CardCatalog catalog_{demo_cards()};
-    // A Frame holds a reference to its theme, so the theme lives here.
-    ui::Theme theme_{ui::default_theme()};
-    ui::FrameState ui_state_;
-    ui::ExplainModeState explain_;
-    ui::TourState tour_;
-    // What the helper remembers across the run's sessions; its hints are the hint strip's state.
-    std::shared_ptr<GuideMemory> guide_memory_;
-    std::vector<ui::TourStep> steps_;
-    std::vector<ui::Hint> hints_;
-    // The input of the last advance() without its presses, for render(); whether the wheel
-    // has turned this run; what the last frame registered.
-    kinetra::Input shown_input_;
+    kinetra_lab::Guide guide_;
+    // Whether the wheel has turned this run, for the zoom hint.
     bool zoomed_{};
-    ui::ExplainRegistry explained_;
     // advance() has no runtime, so explain_screen() is told by this stand-in that the graph shows.
     kinetra::FrameTimes frame_time_stand_in_;
     std::vector<kinetra::DebugEntry> menu_rows() {
@@ -152,37 +116,16 @@ class DemoSession final : public Session {
                 .inspector = &inspector_,
                 .inspection = inspection};
     }
-    /// One frame of the `?` button, the hints, the tour and explain mode, after everything else
-    /// is drawn (and registered with `frame` by explain_screen()), in the UI kit's order.
-    void guide(ui::Frame &frame, const kinetra::Camera2D &camera, double elapsed) {
-        ui::help_button(frame, help_rect(), explain_, tour_, "demo.hud.help");
-        // The open settings panel is modal: the hints wait, and keep from its buttons.
-        if (!settings_.visible())
-            ui::hints(frame, hint_rect(camera.viewport), hints_, guide_memory_->hints,
-                      ui::InputDevice::keys_and_mouse, "demo.hud.hints");
-        // A tour that ended, by Skip or DONE, no longer starts by itself this run; Skip ends the
-        // whole helper, so the first-start hints go with it.
-        const auto action = ui::tour(frame, steps_, tour_, catalog_, camera);
-        if (action == ui::TourAction::skip || action == ui::TourAction::finish)
-            guide_memory_->tour_due = false;
-        if (action == ui::TourAction::skip)
-            for (const auto &hint : hints_)
-                if (!ui::hint_gone(guide_memory_->hints, hint.id))
-                    guide_memory_->hints.gone.push_back(hint.id);
-        ui::explain_mode(frame, explain_, catalog_, camera, elapsed);
-        explained_ = frame.explained();
-    }
     /// The frame of the UI kit over `input`: what this frame shows, registered for explain mode,
-    /// then guide(). Draws with `runtime`, or nothing without one.
+    /// then the guide. Draws with `runtime`, or nothing without one.
     void ui_frame(const kinetra::Input &input, const kinetra::Camera2D &camera, double elapsed,
                   const kinetra::FrameTimes *times, kinetra::Runtime *runtime) {
         const auto entries = menu_rows();
         const auto snapshot = settings_.visible() ? std::nullopt : inspection();
-        ui::Frame frame(input, theme_, kinetra::DebugMenu::scale(camera.viewport), ui_state_, runtime);
-        frame.cover(tour_.card);
-        explain_screen(frame, application_, overlays(entries, snapshot ? &*snapshot : nullptr, times),
-                       camera);
-        guide(frame, camera, elapsed);
+        guide_.frame(input, camera, elapsed, runtime, settings_.visible(), [&](ui::Frame &frame) {
+            explain_screen(frame, application_, overlays(entries, snapshot ? &*snapshot : nullptr, times),
+                           camera);
+        });
     }
     /// Opens the LAYERS section of the debug menu and shows the menu, for a tour step.
     void show_layers() {
@@ -198,25 +141,26 @@ class DemoSession final : public Session {
 
   public:
     DemoSession(int count, std::uint32_t seed, Scenario scenario, std::shared_ptr<GuideMemory> guide)
-        : application_(count, seed, scenario), guide_memory_(std::move(guide)) {
+        : application_(count, seed, scenario),
+          guide_(ui::CardCatalog{demo_cards()}, std::move(guide), "demo.hud.help", "demo.hud.hints") {
         // The tour starts by itself in Learn's first scene, once per run; after that, and
         // elsewhere, the `?` button starts it.
-        tour_.running = scenario == Scenario::gravity && guide_memory_->tour_due;
-        if (tour_.running)
-            guide_memory_->tour_due = false;
+        guide_.start_tour_if_due(scenario == Scenario::gravity);
         // Steps about agents ask for what a scene without agents cannot show (#752).
         const bool agents = !application_.simulation().population().agents().empty();
+        std::vector<ui::TourStep> steps;
         for (const auto &[layer, card] : tour_layers)
             if (agents || bodies_tour_layer(layer))
-                steps_.push_back({.card = std::string(card), .text = {}, .on_enter = [this, layer] {
-                                      show_layers();
-                                      choices_.layers.select(layer);
-                                  }});
-        hints_ = {
+                steps.push_back({.card = std::string(card), .text = {}, .on_enter = [this, layer] {
+                                     show_layers();
+                                     choices_.layers.select(layer);
+                                 }});
+        guide_.set_steps(std::move(steps));
+        guide_.set_hints({
             {.id = "explain",
              .keys_and_mouse = "Press ? and rest the pointer on anything",
              .touch = "Tap ? and hold on anything",
-             .done = [this] { return explain_.on; }},
+             .done = [this] { return guide_.explaining(); }},
             {.id = "select",
              .keys_and_mouse = "Click an agent to inspect it",
              .touch = "Tap an agent to inspect it",
@@ -229,18 +173,13 @@ class DemoSession final : public Session {
              .keys_and_mouse = "Turn the wheel to zoom",
              .touch = "Pinch to zoom",
              .done = [this] { return zoomed_; }},
-        };
+        });
     }
     DemoSession(const DemoSession &) = delete;
     DemoSession &operator=(const DemoSession &) = delete;
     void advance(double elapsed, const kinetra::Input &pointer, kinetra::Camera2D &camera) override {
-        // The `?` button, the hint strip and the tour's card take the press where they lie;
-        // everything else gets the input without it. The strip can lie over the debug menu's
-        // lowest rows, which a press there must not reach unseen.
-        const bool guided = help_rect().contains(pointer.mouse) ||
-                            (!settings_.visible() && ui::current_hint(hints_, guide_memory_->hints) &&
-                             hint_rect(camera.viewport).contains(pointer.mouse));
-        const kinetra::Input input = guided ? without_presses(pointer) : ui::beside_tour(tour_, pointer);
+        // The `?` button, the hint strip and the tour's card take the press where they lie.
+        const kinetra::Input input = guide_.world_input(pointer, camera.viewport, settings_.visible());
         // A wheel over the open settings panel zooms nothing.
         zoomed_ = zoomed_ || (input.wheel != 0 && !settings_.visible());
         fps_.count();
@@ -281,9 +220,7 @@ class DemoSession final : public Session {
         kinetra::Camera2D drawn = camera;
         drawn.position = drawn.position + drawn_camera_shift(application_);
         ui_frame(pointer, drawn, elapsed, &frame_time_stand_in_, nullptr);
-        shown_input_ = without_presses(pointer);
-        shown_input_.mouse_down = pointer.mouse_down;
-        shown_input_.right_mouse_down = pointer.right_mouse_down;
+        guide_.remember_shown(pointer);
     }
     void render(kinetra::Runtime &runtime) override {
         choices_.frame_rate.apply(runtime.pacer());
@@ -291,7 +228,7 @@ class DemoSession final : public Session {
         const auto snapshot = settings_.visible() ? std::nullopt : inspection();
         auto shown = overlays(entries, snapshot ? &*snapshot : nullptr, &runtime.pacer().frame_times());
         shown.on_top = [this, &runtime](const kinetra::Camera2D &camera) {
-            ui_frame(shown_input_, camera, 0, &runtime.pacer().frame_times(), &runtime);
+            ui_frame(guide_.shown_input(), camera, 0, &runtime.pacer().frame_times(), &runtime);
         };
         demo::render(runtime, application_, choices_.drawn_layers(debug_), shown);
     }
@@ -307,14 +244,12 @@ class DemoSession final : public Session {
         return kinetra::debug_row_labels(demo::debug_menu(application_, choices_));
     }
     const Application &application() const override { return application_; }
-    const ui::ExplainRegistry &explained() const override { return explained_; }
-    const ui::CardCatalog &cards() const override { return catalog_; }
+    const ui::ExplainRegistry &explained() const override { return guide_.explained(); }
+    const ui::CardCatalog &cards() const override { return guide_.cards(); }
 };
 } // namespace
 std::unique_ptr<Session> create_session(int count, std::uint32_t seed, Scenario scenario,
                                         std::shared_ptr<GuideMemory> guide) {
-    if (!guide)
-        guide = std::make_shared<GuideMemory>();
     return std::make_unique<DemoSession>(count, seed, scenario, std::move(guide));
 }
 } // namespace demo
