@@ -51,7 +51,7 @@ using kinetra::Vec2;
 using launcher::Variant;
 
 /// Window size of a screenshot, and of a clip: clips are rendered at their final size, so
-/// the bitmap font stays sharp in the GIF.
+/// small text stays legible in the GIF.
 constexpr int shot_width = 1920, shot_height = 1080, clip_width = 960, clip_height = 540;
 /// Window size of a launcher preview: twice the 480 x 270 still that capture_media.sh scales
 /// it down to, so the still keeps sharp edges, and a view small enough that the shapes are

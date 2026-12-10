@@ -30,7 +30,7 @@ constexpr int description_gap = 2;
 std::string totals_text(const Simulation &simulation, double measured_ups) {
     const auto &motion = simulation.motion_settings();
     std::ostringstream text;
-    // Reached, then asked for, as in Demo; the bitmap font has no parentheses.
+    // Reached, then asked for, as in Demo.
     // Times show in seconds, never in ticks: the step is a numerical choice, not part of the factory.
     text << "TIME " << std::fixed << std::setprecision(2) << simulation.time() << " S UPS "
          << std::llround(measured_ups) << "/" << simulation.updates_per_second() << " CONTACTS "
@@ -114,11 +114,12 @@ void draw_start_button(Runtime &runtime, Aabb box, bool lit) {
     // RUN at scale 2 (14 pixels high) and the hint at scale 1 beside it, both centered on the
     // mark.
     draw_text(runtime, "RUN", snapped(box.min + Vec2{36, size.y / 2 - 7}), 2, mark);
-    // The hint ends 35 pixels inside the full width; a box narrowed for a small viewport
-    // shows RUN alone.
+    // The hint starts 12 pixels after RUN and ends about 30 inside the full width; a box
+    // narrowed for a small viewport shows RUN alone.
     constexpr std::string_view hint = "CLICK OR SPACE";
-    if (82 + text_width(hint) <= size.x)
-        draw_text(runtime, hint, snapped(box.min + Vec2{82, size.y / 2 - 3.5f}), 1,
+    const float hint_left = 36 + 2 * text_width("RUN") + 12;
+    if (hint_left + text_width(hint) <= size.x)
+        draw_text(runtime, hint, snapped(box.min + Vec2{hint_left, size.y / 2 - 3.5f}), 1,
                   lit ? panel_color : text_color);
 }
 } // namespace i4sim

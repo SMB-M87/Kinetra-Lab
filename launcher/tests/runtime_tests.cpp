@@ -14,6 +14,9 @@
 #include <glad/glad.h>
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/engine.h>
+#include <kinetra/runtime/font.h>
+#include <kinetra/runtime/hud_text.h>
+#include <kinetra/runtime/overlay_style.h>
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/view/synthetic_input.h>
 
@@ -21,6 +24,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -59,6 +63,38 @@ std::array<std::uint8_t, 4> pixel(const Runtime &runtime, Vec2 point) {
     const auto &frame = runtime.reader().frame();
     return frame.pixel(int(point.x * float(frame.width) / runtime.camera.viewport.x),
                        int(point.y * float(frame.height) / runtime.camera.viewport.y));
+}
+
+/// The color channels of the frame the last end() read back in `box` (logical pixels), row by
+/// row; the case must have called reader().read_back(true).
+std::vector<std::uint8_t> pixels(const Runtime &runtime, Aabb box) {
+    const auto &frame = runtime.reader().frame();
+    const float sx = float(frame.width) / runtime.camera.viewport.x,
+                sy = float(frame.height) / runtime.camera.viewport.y;
+    std::vector<std::uint8_t> channels;
+    for (int y = std::max(0, int(box.min.y * sy)); y < std::min(frame.height, int(std::ceil(box.max.y * sy)));
+         ++y)
+        for (int x = std::max(0, int(box.min.x * sx));
+             x < std::min(frame.width, int(std::ceil(box.max.x * sx))); ++x) {
+            const auto pixel = frame.pixel(x, y);
+            channels.insert(channels.end(), pixel.begin(), pixel.begin() + 3);
+        }
+    return channels;
+}
+
+/// The pixels of the frame in `box` (logical pixels) within `tolerance` of `color` on every
+/// channel. Text is antialiased, so tests look for its ink in the area a text covers
+/// instead of at one pixel (as Kinetra's runtime tests do).
+int inked(const Runtime &runtime, Aabb box, Color color, int tolerance = 48) {
+    const auto channels = pixels(runtime, box);
+    int count = 0;
+    for (std::size_t i = 0; i + 2 < channels.size(); i += 3) {
+        const auto near = [&](std::size_t channel, float value) {
+            return std::abs(int(channels[i + channel]) - int(std::lround(value * 255))) <= tolerance;
+        };
+        count += near(0, color.r) && near(1, color.g) && near(2, color.b);
+    }
+    return count;
 }
 
 /// The frame of a click at `point` from `input`: the pointer moves there and the left button
@@ -219,8 +255,10 @@ TEST_CASE("demo and i4sim start with their default debug layers on") {
                               "a debug layer did not start as the Demo's defaults say");
             }
             CHECK_MESSAGE(!checked(runtime, *session, "GHOST CAMERA"), "Demo started with the ghost camera");
-            const auto statistics = pixel(runtime, {10.5f, runtime.camera.viewport.y - 19.5f});
-            CHECK_MESSAGE((statistics[0] > 200 && statistics[1] > 200 && statistics[2] < 100),
+            // The statistics line's start, on HUD line 1.
+            const Vec2 statistics{hud::margin, hud::line_top(runtime.camera.viewport, 1)};
+            CHECK_MESSAGE(inked(runtime, {statistics, statistics + Vec2{60, 7} * hud::text_scale},
+                                hud::statistics_color) > 20,
                           "Demo statistics did not start enabled");
         } else {
             // The nine layers (depth 1) with their parts (depth 2): PATHS has three, FORCES five,
@@ -579,15 +617,10 @@ TEST_CASE("SCENARIOS in demo, DIFFICULTY in dotio and HABITATS in evo ask for th
         std::string_view label;
         /// Help lines of the application's SIM CONTROLS section.
         std::size_t sim_lines;
-        /// A pixel column of the label's first letter that is lit in its second row, where
-        /// LAUNCHER would leave the button dark.
-        float lit_column;
     };
-    // SCENARIOS and DIFFICULTY are longer than LAUNCHER, so their first letter starts left of
-    // its L. HABITATS is as long: the right column of its H is lit where an L is not.
-    for (const auto &[variant, label, sim_lines, lit_column] :
-         {Button{Variant::demo, "SCENARIOS", 4, 0}, Button{Variant::dotio, "DIFFICULTY", 3, 0},
-          Button{Variant::evo, "HABITATS", 3, 4}}) {
+    for (const auto &[variant, label, sim_lines] :
+         {Button{Variant::demo, "SCENARIOS", 4}, Button{Variant::dotio, "DIFFICULTY", 3},
+          Button{Variant::evo, "HABITATS", 3}}) {
         CAPTURE(label);
         auto session = start(variant, runtime.camera);
         SyntheticInput input;
@@ -602,12 +635,26 @@ TEST_CASE("SCENARIOS in demo, DIFFICULTY in dotio and HABITATS in evo ask for th
         if (variant == Variant::demo)
             session->advance(0, layout.click_row(input, "DEBUG MODE"), runtime.camera);
         session->render(runtime);
-        // The label is drawn on the button.
-        const float label_left = SettingsOverlay::leave_x - (static_cast<float>(label.size()) * 6 - 1) / 2;
-        const auto lit = pixel(runtime, layout.overlay.screen_point(runtime.camera.viewport,
-                                                                    {label_left + lit_column + 0.5f,
-                                                                     layout.overlay.actions_y() + 1.5f}));
-        CHECK_MESSAGE(lit[0] > 150, "the button does not show its label");
+        // The label is drawn on the button: ink where its text goes, and not the default
+        // LAUNCHER, which the layout's own panel draws for comparison. Antialiased text is
+        // compared by area, not by one pixel.
+        const auto text_area = [&](float width) {
+            const Vec2 top_left{SettingsOverlay::leave_x - width / 2, layout.overlay.actions_y()};
+            return Aabb{layout.overlay.screen_point(runtime.camera.viewport, top_left),
+                        layout.overlay.screen_point(runtime.camera.viewport, top_left + Vec2{width, 7})};
+        };
+        CHECK_MESSAGE(inked(runtime, text_area(text_width(label)), overlay::text_color) > 20,
+                      "the button does not show its label");
+        const auto button = text_area(std::max(text_width(label), text_width("LAUNCHER")));
+        const auto with_label = pixels(runtime, button);
+        runtime.begin({0, 0, 0});
+        layout.overlay.draw(runtime);
+        runtime.end();
+        const auto with_launcher = pixels(runtime, button);
+        std::size_t different = 0;
+        for (std::size_t i = 0; i < with_label.size(); ++i)
+            different += std::abs(int(with_label[i]) - int(with_launcher[i])) > 60;
+        CHECK_MESSAGE(different > 20, "the button shows LAUNCHER, not its label");
         CHECK(session->request() == SessionRequest::none);
         session->advance(0, layout.click_action(input, SettingsOverlay::leave_x), runtime.camera);
         CHECK_MESSAGE(session->request() == SessionRequest::configurations,

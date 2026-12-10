@@ -130,7 +130,7 @@ flowchart LR
 - **Input only.** A script changes a session through `kinetra::Input` alone; the scripted player and the tour only read.
 - **One Runtime at a time.** Each scene creates and destroys its own `Runtime`, and a session is released before the next starts, because Dotio's world is a singleton.
 - **Names are file names.** A scene's name is its file name in its gallery; Lab's clip names end in `-clip`, Kinetra's are `ui-*`, the shorts' `short-*-clip`, in pairs `-on-clip` and `-off-clip` that click as many debug-menu rows. Each README and media guide refers to these names, which a test checks.
-- **Captions**, terms and chapter titles use only characters of the engine's bitmap font; a chapter title with another one stops the tour (`drawable`). Spoken lines and summaries are printable ASCII.
+- **Captions**, terms and chapter titles are drawn on the CPU in the engine's 5x7 bitmap font (`glyph()`, measured with `bitmap_text_width()`), not the UI font the applications draw, and use only its characters; a chapter title with another one stops the tour (`drawable`). Spoken lines and summaries are printable ASCII.
 - **The voice follows the picture.** A line starts at the frame the tour gave it and ends before the next one starts, or the voice tool fails; nothing shifts a line to make it fit.
 
 ## Changing this module
