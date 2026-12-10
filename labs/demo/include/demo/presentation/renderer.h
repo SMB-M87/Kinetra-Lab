@@ -47,6 +47,11 @@ struct FrameOverlays {
 /// runtime's camera is unchanged afterwards.
 void render(kinetra::Runtime &runtime, const Application &application, const Layers &layers = {},
             const FrameOverlays &overlays = {});
+/// How far render() moves the camera for this frame: by the drawn minus the simulated position
+/// of the body the camera follows (the player in Terrain, or a locked agent), so that body does
+/// not jitter; zero when the camera follows none. The UI kit's frame in a session's advance()
+/// uses the camera moved by it too, so explain mode sees the screen that is drawn.
+kinetra::Vec2 drawn_camera_shift(const Application &application);
 /// Registers with `frame`, for explain mode, what render() draws for the same `application`
 /// and `overlays` with `camera`, in its drawing order: the bodies in view (terrain, then the
 /// movers: the player, agents and props), the statistics line, the debug menu, the inspector,

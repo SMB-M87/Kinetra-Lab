@@ -12,6 +12,7 @@
 #include <doctest/doctest.h>
 
 #include <string>
+#include <string_view>
 
 namespace {
 using kinetra::Key;
@@ -27,6 +28,14 @@ std::size_t unexplained(const demo::Session &session) {
         MESSAGE("no card for '" << entry.card << "' at " << entry.rect.corner.x << ","
                                 << entry.rect.corner.y);
     return missing.size();
+}
+
+/// Whether the last frame of `session` showed an element with card `card`.
+bool shows(const demo::Session &session, std::string_view card) {
+    for (const auto &entry : session.explained().entries())
+        if (entry.card == card)
+            return true;
+    return false;
 }
 
 /// Advances `session` `frames` frames with `input`'s next frame each.
@@ -47,22 +56,29 @@ TEST_CASE("every scene shows nothing without an explain card") {
         run(*session, input, camera);
         CHECK(session->explained().entries().size() > 1);
         CHECK(unexplained(*session) == 0);
-        // Explain mode on, the debug menu shown, an agent selected for the inspector.
-        input.move_to(help_button).click();
-        run(*session, input, camera, 1);
-        input.tap(Key::shift).tap(Key::control);
-        run(*session, input, camera, 1);
+        // An agent selected for the inspector, the debug menu shown and explain mode on. The
+        // agent first: `?` starts the tour, whose card could lie over the agent.
+        bool agents = false;
         for (const auto &agent : session->application().simulation().population().agents())
             if (agent.active()) {
                 const auto &world = session->application().simulation().bodies().world();
                 input.move_to(camera.world_to_screen(world.body(agent.body()).position)).click();
+                agents = true;
                 break;
             }
+        run(*session, input, camera, 1);
+        input.tap(Key::shift).tap(Key::control);
+        run(*session, input, camera, 1);
+        input.move_to(help_button).click();
         run(*session, input, camera);
+        if (agents)
+            REQUIRE(shows(*session, "demo.inspector.panel"));
+        REQUIRE(shows(*session, "demo.menu.panel"));
         CHECK(unexplained(*session) == 0);
         // The settings panel.
         input.tap(Key::control);
         run(*session, input, camera);
+        REQUIRE(shows(*session, "demo.settings.panel"));
         CHECK(unexplained(*session) == 0);
     }
 }

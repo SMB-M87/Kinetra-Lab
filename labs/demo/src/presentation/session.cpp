@@ -47,7 +47,7 @@ std::vector<kinetra::SettingsRow> with_cards(std::vector<kinetra::SettingsRow> r
 }
 
 /// `input` without its presses and button holds: for the world under the `?` button and the
-/// hint strip's close button, which take the press there. The wheel still zooms.
+/// hint strip, which take the press there. The wheel still zooms.
 kinetra::Input without_presses(kinetra::Input input) {
     input.clicked = input.mouse_down = input.right_clicked = input.right_mouse_down = false;
     return input;
@@ -211,13 +211,15 @@ class DemoSession final : public Session {
     DemoSession(const DemoSession &) = delete;
     DemoSession &operator=(const DemoSession &) = delete;
     void advance(double elapsed, const kinetra::Input &pointer, kinetra::Camera2D &camera) override {
-        // The `?` button, the hint strip's close button and the tour's card take the press where
-        // they lie; everything else gets the input without it. The strip itself takes nothing.
+        // The `?` button, the hint strip and the tour's card take the press where they lie;
+        // everything else gets the input without it. The strip can lie over the debug menu's
+        // lowest rows, which a press there must not reach unseen.
         const bool guided = help_rect().contains(pointer.mouse) ||
                             (!settings_.visible() && ui::current_hint(hints_, hint_state_) &&
-                             ui::hint_close_rect(hint_rect(camera.viewport)).contains(pointer.mouse));
+                             hint_rect(camera.viewport).contains(pointer.mouse));
         const kinetra::Input input = guided ? without_presses(pointer) : ui::beside_tour(tour_, pointer);
-        zoomed_ = zoomed_ || input.wheel != 0;
+        // A wheel over the open settings panel zooms nothing.
+        zoomed_ = zoomed_ || (input.wheel != 0 && !settings_.visible());
         fps_.count();
         fps_.advance(elapsed);
         ups_.advance(elapsed);
@@ -252,7 +254,10 @@ class DemoSession final : public Session {
         if (before != after)
             inspector_.reset();
         choices_.zoom.observe(camera);
-        ui_frame(pointer, camera, elapsed, &frame_time_stand_in_, nullptr);
+        // The camera render() draws with, so a card rests on what the pointer is over there.
+        kinetra::Camera2D drawn = camera;
+        drawn.position = drawn.position + drawn_camera_shift(application_);
+        ui_frame(pointer, drawn, elapsed, &frame_time_stand_in_, nullptr);
         shown_input_ = without_presses(pointer);
         shown_input_.mouse_down = pointer.mouse_down;
         shown_input_.right_mouse_down = pointer.right_mouse_down;

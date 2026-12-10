@@ -166,11 +166,7 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
     // simulated one, or that body would jitter on screen. Only for this frame's drawing: the
     // session keeps its camera.
     const bool streamed = simulation.scenario() == Scenario::terrain;
-    const auto followed = application.camera_target()          ? application.camera_target()
-                          : streamed && simulation.following() ? std::optional(player)
-                                                               : std::nullopt;
-    const kinetra::ScopedCameraShift follow_drawn_body(
-        runtime.camera, followed ? position(*followed) - world.body(*followed).position : Vec2{});
+    const kinetra::ScopedCameraShift follow_drawn_body(runtime.camera, drawn_camera_shift(application));
     runtime.begin();
     // Distant Ghost terrain is sampled for presentation only; it owns no physics or agents.
     if (streamed && !simulation.following()) {
@@ -374,6 +370,18 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
     if (overlays.on_top)
         overlays.on_top(runtime.camera);
     runtime.end();
+}
+
+Vec2 drawn_camera_shift(const Application &application) {
+    const auto &simulation = application.simulation();
+    const auto player = simulation.bodies().player();
+    const auto followed = application.camera_target() ? application.camera_target()
+                          : simulation.scenario() == Scenario::terrain && simulation.following()
+                              ? std::optional(player)
+                              : std::nullopt;
+    return followed ? application.presented_pose(*followed).position -
+                          simulation.bodies().world().body(*followed).position
+                    : Vec2{};
 }
 
 void explain_screen(kinetra::ui::Frame &frame, const Application &application, const FrameOverlays &overlays,
