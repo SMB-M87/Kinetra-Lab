@@ -139,6 +139,16 @@ jobs:
             python3 tools/math_check/check_math.py
           fi
 
+      # The explain cards compiled into Demo come from the card blocks of its README
+      # (external/Kinetra/tools/make_cards.py): a README change that leaves the generated
+      # header stale fails here, whether or not the build runs.
+      - name: Explain cards are current
+        if: ${{ !cancelled() }}
+        run: |
+          git submodule update --init external/Kinetra
+          python3 external/Kinetra/tools/make_cards.py --root . --out labs/demo/src/cards.h \
+            --namespace demo --function demo_cards labs/demo/README.md --check
+
       - name: Documentation links (no build needed)
         if: steps.decide.outputs.skip_build == 'true'
         run: |
