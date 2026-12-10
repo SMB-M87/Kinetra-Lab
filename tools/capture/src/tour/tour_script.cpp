@@ -143,7 +143,8 @@ void click_listed_row(Tour &tour, std::size_t row, std::size_t rows) {
     tour.click_menu_page_row(row % screen, rows);
 }
 
-/// Opens the settings panel of a Demo session and leaves through SCENARIOS, to the scenario page.
+/// Opens the settings panel of a Demo session and leaves through SCENARIOS, to the page of the
+/// scene's section.
 void demo_to_scenarios(Tour &tour) {
     tour.open_settings(demo_sim_lines, demo_debug_lines);
     tour.pause(0.4, 0.6);
@@ -188,9 +189,12 @@ void demo_part(Tour &tour) {
     tour.caption("DEMO: TERRAIN, NAVIGATION, STEERING AND PHYSICS");
     tour.say("We start with Demo, and the first of its scenarios, Terrain.");
     tour.click_menu_page_row(demo_row, launcher_rows);
-    tour.caption("CHOOSE A DEMO SCENARIO");
+    tour.caption("LEARN FROM ITS SCENES, OR PLAY IN TERRAIN");
     tour.listen();
-    tour.click_menu_page_row(0, demo::scenario_labels().size());
+    const auto terrain = launcher::demo_scene_row(demo::Scenario::terrain);
+    tour.click_menu_page_row(static_cast<std::size_t>(terrain.section), launcher::demo_page_rows);
+    tour.pause(0.4, 0.6);
+    tour.click_menu_page_row(terrain.row, terrain.rows);
 
     tour.chapter("Demo: a world that walks",
                  "Terrain, Demo's first scenario: an endless world made from a seed, a player that "
@@ -417,11 +421,14 @@ void demo_part(Tour &tour) {
     tour.click_setting("DEBUG CONTROLS");
     tour.wait(1.8);
     tour.click_setting("DEBUG CONTROLS");
-    tour.caption("SCENARIOS RETURNS TO THE SCENARIO PAGE, LAUNCHER TO THE MENU");
+    tour.caption("SCENARIOS RETURNS TO THE SCENE'S PAGE, BACK AND LAUNCHER TO THE MENU");
     tour.pause(0.5, 0.8);
     tour.click_settings_action(SettingsOverlay::leave_x);
     tour.wait(0.9);
-    tour.click_menu_footer(kinetra::FooterButton::launcher, demo::scenario_labels().size());
+    tour.click_menu_footer(kinetra::FooterButton::launcher,
+                           launcher::demo_scene_row(demo::Scenario::terrain).rows);
+    tour.pause(0.4, 0.6);
+    tour.click_menu_footer(kinetra::FooterButton::launcher, launcher::demo_page_rows);
     tour.wait(0.9);
     tour.listen();
 }
@@ -430,7 +437,7 @@ void demo_part(Tour &tour) {
 
 /// One of Demo's scenarios after Terrain, as the tour shows it.
 struct ScenarioStop {
-    /// The scenario's label on the scenario page.
+    /// The scenario's label on Demo's LEARN page.
     std::string_view label;
     /// The caption while it plays, what the voice says about it, and the seconds it plays at least.
     std::string_view caption, line;
@@ -462,14 +469,14 @@ constexpr ScenarioStop scenario_stops[]{
     {"RALLY", "RALLY: FORTY AGENTS CROSS TO A BLOCK OF PLACES AND BACK",
      "Rally. Forty agents cross between the pillars to a block of places, and go back home.", 7.5}};
 
-/// Row of the scenario `label` on Demo's scenario page. Throws std::runtime_error when Demo has
-/// no such scenario.
-std::size_t scenario_row(std::string_view label) {
+/// Where Demo's scenario `label` is listed. Throws std::runtime_error when Demo has no such
+/// scenario.
+launcher::DemoRow scenario_row(std::string_view label) {
     const auto labels = demo::scenario_labels();
     const auto found = std::ranges::find(labels, label);
     if (found == labels.end())
         throw std::runtime_error("Demo has no scenario " + std::string(label));
-    return static_cast<std::size_t>(found - labels.begin());
+    return launcher::demo_scene_row(static_cast<std::size_t>(found - labels.begin()));
 }
 
 /// Wheel notches that bring a scenario's arena from the size a session starts at to most of the
@@ -477,9 +484,11 @@ std::size_t scenario_row(std::string_view label) {
 constexpr int scenario_zoom = 4;
 
 void scenarios_part(Tour &tour) {
-    const std::size_t scenarios = demo::scenario_labels().size();
+    const auto learn = launcher::demo_scene_row(demo::Scenario::gravity);
     tour.caption("DEMO HAS TWELVE SCENARIOS");
     tour.click_menu_page_row(demo_row, launcher_rows);
+    tour.pause(0.4, 0.6);
+    tour.click_menu_page_row(static_cast<std::size_t>(learn.section), launcher::demo_page_rows);
     tour.chapter("Demo: eleven more scenarios",
                  "Gravity, Maze, Doorway, Corridor, Crossing, Circle, Bottleneck, Chaos, Fleet, "
                  "Swarm and Rally: each shows one mechanism from its start and repeats on its own.");
@@ -487,7 +496,7 @@ void scenarios_part(Tour &tour) {
              "on their own.");
     tour.listen();
     for (const auto &stop : scenario_stops) {
-        click_listed_row(tour, scenario_row(stop.label), scenarios);
+        click_listed_row(tour, scenario_row(stop.label).row, learn.rows);
         tour.caption(std::string(stop.caption));
         tour.say(std::string(stop.line));
         tour.scroll(scenario_zoom);
@@ -495,7 +504,9 @@ void scenarios_part(Tour &tour) {
         tour.listen();
         demo_to_scenarios(tour);
     }
-    tour.click_menu_footer(kinetra::FooterButton::launcher, scenarios);
+    tour.click_menu_footer(kinetra::FooterButton::launcher, learn.rows);
+    tour.pause(0.4, 0.6);
+    tour.click_menu_footer(kinetra::FooterButton::launcher, launcher::demo_page_rows);
     tour.wait(0.9);
 }
 

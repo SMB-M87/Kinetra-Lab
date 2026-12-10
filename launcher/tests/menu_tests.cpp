@@ -1,7 +1,7 @@
 // Window-free tests of the bundled launcher's registrations (launcher/include/applications.h)
-// through kinetra::LaunchMenu: names and order, Dotio's difficulties and default, Evo's
-// pages of habitats and schools, hover and keyboard selection, and picking at resized viewports. Only Demo's
-// sessions are created; Evo's, whose founders go to school first, start in runtime_tests.cpp.
+// through kinetra::LaunchMenu: names and order, Demo's LEARN and PLAY, Dotio's difficulties and default,
+// Evo's pages of habitats and schools, hover and keyboard selection, and picking at resized viewports. Only
+// Demo's sessions are created; Evo's, whose founders go to school first, start in runtime_tests.cpp.
 #include "demo/presentation/session.h"
 #include "dotio/presentation/session.h"
 #include "launcher/applications.h"
@@ -156,6 +156,48 @@ TEST_CASE("Demo offers its twelve scenarios and starts the selected scene") {
     CHECK_THROWS_AS(demo::parse_scenario("impossible"), std::invalid_argument);
 }
 
+TEST_CASE("Demo's page has LEARN with the scenes and PLAY with Terrain") {
+    const auto registrations = launcher::applications({0, 42, 0, 0});
+    const auto &choice = registrations[demo_row].choice;
+    REQUIRE(choice.sections.size() == 2);
+    CHECK(choice.sections[0].kind == kinetra::LaunchSectionKind::learn);
+    CHECK(choice.sections[1].kind == kinetra::LaunchSectionKind::play);
+
+    const kinetra::Vec2 viewport{1280, 800};
+    auto menu = lab_menu();
+    kinetra::SyntheticInput keys;
+    const auto press = [&](kinetra::Key key) { return menu.update(keys.tap(key).next_frame(), viewport); };
+    menu.show_configurations({demo_row, 0});
+    REQUIRE(menu.depth() == 2);
+    CHECK(menu.page_title() == "PLAY");
+    REQUIRE(menu.row_count() == 1);
+    CHECK(menu.row_name(0) == "TERRAIN");
+    const auto terrain = press(kinetra::Key::enter);
+    REQUIRE(terrain);
+    CHECK((terrain->application == demo_row && terrain->configuration == 0));
+
+    menu.show_configurations({demo_row, 2});
+    REQUIRE(menu.page_title() == "LEARN");
+    std::vector<std::string> scenes;
+    for (std::size_t row = 0; row < menu.row_count(); ++row)
+        scenes.emplace_back(menu.row_name(row));
+    CHECK(scenes == std::vector<std::string>{"GRAVITY", "MAZE", "DOORWAY", "CORRIDOR", "CROSSING", "CIRCLE",
+                                             "BOTTLENECK", "CHAOS", "FLEET", "SWARM", "RALLY"});
+    CHECK(menu.row_name(menu.selected()) == "MAZE");
+    CHECK_FALSE(press(kinetra::Key::m));
+    REQUIRE(menu.depth() == 1);
+    CHECK((menu.row_count() == launcher::demo_page_rows && menu.row_name(0) == "LEARN" &&
+           menu.row_name(1) == "PLAY"));
+
+    // demo_scene_row() names the rows the menu shows, for the capture tool's clips and tour.
+    const auto terrain_row = launcher::demo_scene_row(0);
+    CHECK((terrain_row.section == launcher::DemoPage::play && terrain_row.row == 0 && terrain_row.rows == 1));
+    const auto rally = launcher::demo_scene_row(scenes.size());
+    CHECK((rally.section == launcher::DemoPage::learn && rally.row == scenes.size() - 1 &&
+           rally.rows == scenes.size()));
+    CHECK_THROWS_AS(launcher::demo_scene_row(scenes.size() + 1), std::out_of_range);
+}
+
 TEST_CASE("hover preselects and keyboard selection survives a resting pointer") {
     auto menu = lab_menu();
     const kinetra::Vec2 viewport{1280, 800};
@@ -213,14 +255,19 @@ TEST_CASE("picking works at resized viewports") {
             kinetra::SyntheticInput input;
             CHECK((!menu.update(click_at(input, menu.layout(viewport).row_center(demo_row)), viewport) &&
                    menu.configuring()));
-            // The scenarios fill two pages; NEXT shows the second.
+            // Terrain is PLAY's one row; the other scenes are LEARN's rows, on pages that NEXT turns.
+            const bool terrain = demo::scenario_at(scenario) == demo::Scenario::terrain;
+            CHECK_FALSE(
+                menu.update(click_at(input, menu.layout(viewport).row_center(terrain ? 1 : 0)), viewport));
+            REQUIRE(menu.depth() == 2);
+            const auto row = terrain ? 0 : scenario - 1;
             const auto page_size = kinetra::MenuLayout::page_size;
-            if (scenario >= page_size)
+            if (row >= page_size)
                 CHECK_FALSE(menu.update(click_at(input, menu.layout(viewport).footer_center(
                                                             *menu.footer_x(kinetra::FooterButton::next))),
                                         viewport));
-            const auto picked = menu.update(
-                click_at(input, menu.layout(viewport).row_center(scenario % page_size)), viewport);
+            const auto picked =
+                menu.update(click_at(input, menu.layout(viewport).row_center(row % page_size)), viewport);
             CHECK((picked && picked->application == demo_row && picked->configuration == scenario));
         }
         {

@@ -9,6 +9,7 @@
 #include "demo/scenario.h"
 #include "demo/world/inspector.h"
 #include "kinetra_lab/session.h"
+#include "launcher/applications.h"
 
 #include <kinetra/runtime/inspector_layout.h>
 #include <kinetra/runtime/inspector_view.h>
@@ -61,12 +62,14 @@ void record_ui_clip(Stage &stage, const std::function<void(Tour &, ClipRecorder 
                                  " recorded fewer than two frames");
 }
 
-/// Goes through the launcher to Demo's `scenario`, as a person would: DEMO, then the
-/// scenario on the configuration page. Throws std::runtime_error when a menu page, another
-/// application or another scenario runs instead.
+/// Goes through the launcher to Demo's `scenario`, as a person would: DEMO, the scene's section,
+/// then the scene on its page. Throws std::runtime_error when a menu page, another application
+/// or another scenario runs instead.
 void start_demo(Tour &tour, demo::Scenario scenario) {
+    const auto scene = launcher::demo_scene_row(scenario);
     tour.click_menu_page_row(0, launcher_rows);
-    tour.click_menu_page_row(static_cast<std::size_t>(scenario), demo::scenario_labels().size());
+    tour.click_menu_page_row(static_cast<std::size_t>(scene.section), launcher::demo_page_rows);
+    tour.click_menu_page_row(scene.row, scene.rows);
     tour.wait(0.2);
     const auto *running = tour.in_menu() ? nullptr : dynamic_cast<demo::Session *>(&tour.session());
     if (!running || running->application().simulation().scenario() != scenario)
@@ -119,16 +122,18 @@ void ui_launcher(Stage &stage) {
         }
         tour.click();
         tour.wait(0.5);
-        const auto scenarios = tour.menu_layout(demo::scenario_labels().size());
+        const auto doorway = launcher::demo_scene_row(demo::Scenario::doorway);
+        tour.click_menu_page_row(static_cast<std::size_t>(doorway.section), launcher::demo_page_rows);
+        tour.wait(0.5);
+        const auto scenes = tour.menu_layout(doorway.rows);
         for (const auto scenario : {demo::Scenario::gravity, demo::Scenario::maze}) {
-            tour.move_to(scenarios.row_center(static_cast<std::size_t>(scenario)) + Vec2{40, 3});
+            tour.move_to(scenes.row_center(launcher::demo_scene_row(scenario).row) + Vec2{40, 3});
             tour.pause(0.3, 0.45);
         }
-        tour.click_menu_page_row(static_cast<std::size_t>(demo::Scenario::doorway),
-                                 demo::scenario_labels().size());
+        tour.click_menu_page_row(doorway.row, doorway.rows);
         tour.wait(1.6);
-        // SCENARIOS in the settings panel returns to the configuration page, DOORWAY
-        // selected, and the page's LAUNCHER returns to the list.
+        // SCENARIOS in the settings panel returns to LEARN, DOORWAY selected; the page's BACK
+        // returns to Demo's page, and its LAUNCHER to the list.
         tour.open_settings(demo_sim_lines, demo_debug_lines);
         tour.pause(0.4, 0.6);
         tour.click_settings_action(SettingsOverlay::leave_x);
@@ -137,7 +142,9 @@ void ui_launcher(Stage &stage) {
             page.row_name(page.selected()) != demo::scenario_label(demo::Scenario::doorway))
             throw std::runtime_error("SCENARIOS did not return to Demo's page with DOORWAY selected");
         tour.wait(1.0);
-        tour.click_menu_footer(kinetra::FooterButton::launcher, demo::scenario_labels().size());
+        tour.click_menu_footer(kinetra::FooterButton::launcher, doorway.rows);
+        tour.pause(0.4, 0.6);
+        tour.click_menu_footer(kinetra::FooterButton::launcher, launcher::demo_page_rows);
         if (!tour.in_menu() || page.configuring())
             throw std::runtime_error("LAUNCHER did not return to the launcher's list");
         tour.wait(1.0);

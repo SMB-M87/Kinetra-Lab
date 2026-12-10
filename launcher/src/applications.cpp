@@ -106,6 +106,17 @@ std::vector<kinetra::LaunchEntry> evo_pages() {
         static_cast<std::size_t>(EvoHabitat::open_world);
     return pages;
 }
+/// Demo's configuration page, in DemoPage's order: LEARN, the scenes that each show one thing of
+/// the engine, from Gravity on; and PLAY, Terrain's streamed sandbox.
+std::vector<kinetra::LaunchSection> demo_sections() {
+    using kinetra::LaunchSectionKind;
+    kinetra::LaunchSection learn{.kind = LaunchSectionKind::learn};
+    kinetra::LaunchSection play{.kind = LaunchSectionKind::play};
+    for (std::size_t scene = 0; scene < demo::scenario_labels().size(); ++scene)
+        (demo::scenario_at(scene) == demo::Scenario::terrain ? play : learn)
+            .entries.push_back({.configuration = scene});
+    return {std::move(learn), std::move(play)};
+}
 } // namespace
 
 std::vector<kinetra::ApplicationRegistration> applications(const Options &options) {
@@ -121,9 +132,12 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
     static const auto evo_preview =
         std::make_shared<const RgbaImage>(preview_width, preview_height, detail::evo_preview);
     std::vector<kinetra::ApplicationRegistration> result;
+    kinetra::LaunchChoice demo{
+        "DEMO", "Explore physics, navigation and crowd steering in twelve scenarios and showcases.",
+        demo::scenario_labels(), options.demo_scenario, demo_preview};
+    demo.sections = demo_sections();
     result.push_back(
-        {{"DEMO", "Explore physics, navigation and crowd steering in twelve scenarios and showcases.",
-          demo::scenario_labels(), options.demo_scenario, demo_preview},
+        {std::move(demo),
          [options](kinetra::Camera2D &camera, std::size_t index) -> std::unique_ptr<kinetra::Session> {
              reset(camera, demo::initial_zoom);
              return demo::create_session(options.agents, options.seed, demo::scenario_at(index));
@@ -160,6 +174,21 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
              return start_evo(options.seed, habitat, *kept);
          }});
     return result;
+}
+
+DemoRow demo_scene_row(std::size_t scenario) {
+    const auto sections = demo_sections();
+    for (std::size_t section = 0; section < sections.size(); ++section) {
+        const auto &entries = sections[section].entries;
+        for (std::size_t row = 0; row < entries.size(); ++row)
+            if (entries[row].configuration == scenario)
+                return {static_cast<DemoPage>(section), row, entries.size()};
+    }
+    throw std::out_of_range("Demo has no scene " + std::to_string(scenario));
+}
+
+DemoRow demo_scene_row(demo::Scenario scenario) {
+    return demo_scene_row(static_cast<std::size_t>(scenario));
 }
 
 kinetra::LaunchSelection selection(Variant variant, const Options &options) {

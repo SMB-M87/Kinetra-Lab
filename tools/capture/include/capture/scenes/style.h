@@ -10,8 +10,8 @@
 
 namespace capture {
 
-/// The Calm look: the kit's slate blue, slightly round corners and a soft shadow, with
-/// default_theme()'s warning, danger, category colors and icons.
+/// The Calm look: the kit's slate blue, slightly round corners and a soft shadow. Kinetra's
+/// default_theme() since SMB-M87/Kinetra#317, so this returns it.
 kinetra::ui::Theme calm_theme();
 
 /// The mockup's scene, `style-calm`, a screenshot of Gallery::style rendered only by name.
