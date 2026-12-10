@@ -7,20 +7,21 @@ if(BUILD_TESTING AND Python3_Interpreter_FOUND AND NOT WIN32)
         COMMAND ${Python3_EXECUTABLE} -B -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/tests)
     set_tests_properties(kinetra_capture_tour_tools PROPERTIES LABELS unit TIMEOUT 120)
     # The v0.3.0 stream grown with Evo, as it will be filmed: it follows the founders' schools,
-    # so it runs only on request (label slow), when the scene is picked again (releases/v0_3_0).
+    # so it tests the choice of scene, not code. Label release-shot: no CI run has it; the release
+    # shoot runs it first (releases/v0_3_0/shoot.sh), when the scenes are filmed or picked again.
     if(TARGET kinetra_evo)
         add_test(NAME kinetra_capture_release_stream
             COMMAND ${Python3_EXECUTABLE} -B -m unittest
                 test_release_shots.ReleaseShots.test_the_stream_starts_with_a_group_passing_its_rock
             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests)
-        set_tests_properties(kinetra_capture_release_stream PROPERTIES LABELS "unit;slow" TIMEOUT 300
+        set_tests_properties(kinetra_capture_release_stream PROPERTIES LABELS "unit;release-shot" TIMEOUT 300
             ENVIRONMENT "KINETRA_EVO=$<TARGET_FILE:kinetra_evo>")
         # The v0.3.0 energy shot's world grown to the minute that turns over in it (#653).
         add_test(NAME kinetra_capture_release_energy
             COMMAND ${Python3_EXECUTABLE} -B -m unittest
                 test_release_shots.ReleaseShots.test_the_energy_shot_turns_over_a_minute_with_light_and_catches
             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests)
-        set_tests_properties(kinetra_capture_release_energy PROPERTIES LABELS "unit;slow" TIMEOUT 600
+        set_tests_properties(kinetra_capture_release_energy PROPERTIES LABELS "unit;release-shot" TIMEOUT 600
             ENVIRONMENT "KINETRA_EVO=$<TARGET_FILE:kinetra_evo>")
     endif()
 endif()

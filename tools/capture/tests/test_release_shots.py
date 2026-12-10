@@ -8,8 +8,9 @@ renamed option or mode stops here and not in a render. With KINETRA_EVO set to t
 the slow-motion stream of v0.3.0 is also run headless to its first frame, which has to show
 a group passing its rock, and the energy shot's world is grown to the minute that turns over in
 it, which has to have taken light and caught grazers. Those worlds grow from the founders'
-schools, so CTest runs them only on request (kinetra_capture_release_stream and
-kinetra_capture_release_energy, labelled slow), when the scenes are picked again.
+schools and test a choice of scene, not code, so CTest runs them only on request
+(kinetra_capture_release_stream and kinetra_capture_release_energy, label release-shot): the
+release shoot runs them first (releases/v0_3_0/footage.sh), and so does a scene picked again.
 """
 
 from __future__ import annotations

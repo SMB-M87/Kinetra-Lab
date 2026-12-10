@@ -229,7 +229,7 @@
       "hidden": true,
       "filter": {
         "exclude": {
-          "label": "^(soak|slow)$"
+          "label": "^(soak|slow|release-shot)$"
         }
       },
       "execution": {
@@ -299,7 +299,7 @@
       "inherits": "base",
       "filter": {
         "exclude": {
-          "label": "soak"
+          "label": "^(soak|release-shot)$"
         }
       }
     },

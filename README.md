@@ -242,12 +242,12 @@ The `headless` preset builds with `KINETRA_LAB_BUILD_RUNTIME=OFF`, which omits t
 The `asan` preset builds the headless code at `-O1` with AddressSanitizer and UndefinedBehaviorSanitizer, and the `coverage` preset with GCC's coverage counters for the [coverage report](tools/coverage/README.md); the `tidy` preset only writes the compile commands for [clang-tidy on changed files](tools/tidy/README.md). CI runs the sanitizers and coverage on `main` and by hand, without the soak runs, and clang-tidy on every pull request:
 
 ```sh
-cmake --preset asan && cmake --build --preset asan && ctest --preset asan -LE soak -j 4
+cmake --preset asan && cmake --build --preset asan && ctest --preset asan -LE 'soak|release-shot' -j 4
 cmake --workflow --preset coverage && python3 tools/coverage/coverage_report.py --gcovr <gcovr>
 cmake --preset tidy && python3 tools/tidy/tidy_changed.py --base origin/main
 ```
 
-CTest names [doctest](external/Kinetra/docs/testing.md#writing-a-doctest-suite) cases `<suite>:<case>`. Use `-R` to select a suite or a single case and `-LE soak` to skip the Demo crowd, long Dotio behavior and i4sim contact runs; the label `slow` marks the other tests that take tens of seconds even in Release (the capture smoke run), which the gate's presets leave out with the soak runs.
+CTest names [doctest](external/Kinetra/docs/testing.md#writing-a-doctest-suite) cases `<suite>:<case>`. Use `-R` to select a suite or a single case and `-LE soak` to skip the Demo crowd, long Dotio behavior and i4sim contact runs; the label `slow` marks the other tests that take tens of seconds even in Release (the capture smoke run), which the gate's presets leave out with the soak runs. The label `release-shot` marks the checks that a release's chosen scenes still show what their shots need; no CI run has them, the release shoot runs them ([v0.3.0](tools/capture/releases/v0_3_0/README.md#change-it)).
 
 ```sh
 ctest --preset release -R '^kinetra_dotio:'
