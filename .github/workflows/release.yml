@@ -181,17 +181,25 @@ jobs:
       - name: Publish the version's release
         run: |
           tag="${GITHUB_REF_NAME}"
+          page="docs/releases/$tag.md"
+          # A text written after the tag is read from main, so that workflow_dispatch on the
+          # tag publishes it (tools/release/README.md#making-a-version).
+          if [[ ! -f $page ]] &&
+              gh api "repos/$GH_REPO/contents/$page?ref=main" -H "Accept: application/vnd.github.raw" > main_text.md 2> /dev/null; then
+            mv main_text.md "$page"
+            echo "::notice title=Release text from main::$page is not in the tagged commit; the release gets main's copy."
+          fi
           # The version's own text (tools/release/README.md#versions); without one, GitHub's
           # list of pull requests.
-          if tools/release/release_text.sh --pull-requests "$tag" > notes.md; then
-            notes=(--notes-file notes.md)
-          else
-            echo "::warning title=No release text::docs/releases/$tag.md is not in the tagged commit; the release gets GitHub's list of pull requests."
-            notes=(--generate-notes)
+          own_text=true
+          if ! tools/release/release_text.sh --pull-requests "$tag" > notes.md; then
+            own_text=false
+            gh api -X POST "repos/$GH_REPO/releases/generate-notes" -f tag_name="$tag" --jq .body > notes.md
           fi
           # A release that exists was made by an earlier run of this tag, by tour.yml before
-          # v0.3.0, or by hand with the tag on GitHub's page, where it has no text yet: it gets
-          # the version's zip, text and title.
+          # v0.3.0, or by hand with the tag on GitHub's page: it gets the version's zip and
+          # title, and the version's text. GitHub's list replaces only an empty text, so a text
+          # written on the release's page by hand stays.
           # A patch number other than 0 is a preview: a pre-release, never the latest
           # official version (tools/release/README.md#previews).
           kind=()
@@ -199,14 +207,17 @@ jobs:
             kind=(--prerelease)
           fi
           if gh release view "$tag" > /dev/null 2>&1 ||
-              ! gh release create "$tag" "${PACKAGE}.zip" --title "Kinetra-Lab $tag" "${kind[@]}" "${notes[@]}"; then
+              ! gh release create "$tag" "${PACKAGE}.zip" --title "Kinetra-Lab $tag" "${kind[@]}" --notes-file notes.md; then
             gh release upload "$tag" "${PACKAGE}.zip" --clobber
-            if [[ ${#kind[@]} -gt 0 ]]; then
-              gh release edit "$tag" "${kind[@]}"
+            gh release edit "$tag" --title "Kinetra-Lab $tag" "${kind[@]}"
+            if $own_text || [[ -z $(gh release view "$tag" --json body --jq .body) ]]; then
+              gh release edit "$tag" --notes-file notes.md
+            else
+              echo "::notice title=Release text kept::docs/releases/$tag.md is in neither the tagged commit nor main, and the release has a text; it keeps that text."
             fi
-            if [[ ${notes[0]} == --notes-file ]]; then
-              gh release edit "$tag" --title "Kinetra-Lab $tag" "${notes[@]}"
-            fi
+          fi
+          if ! $own_text; then
+            echo "::warning title=No release text::docs/releases/$tag.md is in neither the tagged commit nor main; the release gets GitHub's list of pull requests unless it has a text already."
           fi
 
       # The version's discussion (tools/release/README.md#versions). The tool is Kinetra's, at
