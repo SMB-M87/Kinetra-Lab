@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Builds and tests Kinetra and Lab, and cross-builds the Windows executables when MinGW-w64, Ninja and ccache are present.
 set -euo pipefail
 
 # Work from the repository root, one level above this script, so any directory works.

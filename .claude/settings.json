@@ -21,8 +21,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR\"/tools/cloud_setup.sh",
-            "timeout": 900
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/tools/cloud_setup.sh; bash \"$CLAUDE_PROJECT_DIR\"/tools/agent_maps.sh",
+            "timeout": 960
           }
         ]
       }
