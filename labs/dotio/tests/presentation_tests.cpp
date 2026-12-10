@@ -227,9 +227,9 @@ void ai_label_placement(Runtime &runtime, dotio::Application &application) {
                 (right >= left && std::abs(float(left + right + 1) / 2.f - float(width) / 2.f) <= 1),
                 "AI label is missing or not centered above the agent");
             // Antialiased text inks a pixel or so beyond its box, so the size is checked
-            // against text_width() and the capital height within that, and must be the same
-            // at every zoom.
-            const auto label_width = kinetra::text_width(enemy.state_traits().label);
+            // against its drawn width, in the bitmap font under the fallback, and the capital
+            // height within that, and must be the same at every zoom.
+            const auto label_width = kinetra::drawn_text_width(runtime, enemy.state_traits().label);
             CHECK_MESSAGE((std::abs(float(right - left + 1) - label_width) <= 2 &&
                            std::abs(float(bottom - top + 1) - kinetra::font::cap_height) <= 2),
                           "AI label is not the size of its text");
@@ -409,6 +409,29 @@ TEST_CASE("input culling statistics AI labels and the Ghost marker render as spe
     reopened.camera.position = dotio::to_world(application.simulation().get_ghost().body.position);
     dotio::render(reopened, application, settings_for(application), kinetra::DebugMenu{});
     CHECK_MESSAGE(ghost_marker_pixels(reopened) == 0, "Ghost camera still draws a purple player marker");
+}
+
+TEST_CASE(
+    "under the bitmap text fallback the statistics end at their edge and AI labels stay centered (#756)") {
+    Runtime runtime("Dotio text fallback", 320, 240);
+    runtime.reader().read_back(true);
+    runtime.renderer().force_text_fallback(true);
+    REQUIRE_FALSE(runtime.renderer().text_available());
+    dotio::Application application(42);
+    application.advance(0, {}, runtime.camera);
+    ai_label_placement(runtime, application);
+    application.statistics = true;
+    dotio::render(runtime, application, settings_for(application), kinetra::DebugMenu{});
+    // At 320 x 240 both scales are 1, so the right-aligned rows end 9 pixels before the edge.
+    const auto &frame = runtime.reader().frame();
+    REQUIRE(frame.width == 320);
+    int rightmost = -1;
+    for (int y = 0; y < frame.height; ++y)
+        for (int x = frame.width - frame.width / 4; x < frame.width; ++x)
+            if (const auto pixel = frame.pixel(x, y); pixel[0] > 200 && pixel[1] > 200 && pixel[2] < 80)
+                rightmost = std::max(rightmost, x);
+    CHECK_MESSAGE((rightmost >= 320 - 9 - 3 && rightmost < 320 - 9),
+                  "right-aligned statistics do not end at their edge: ", rightmost);
 }
 
 TEST_CASE("an enemy's path passes under the player it crosses") {

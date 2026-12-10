@@ -1001,6 +1001,40 @@ TEST_CASE("a right click in the window scatters food under the pointer, and the 
     CHECK(session->status().find(" scattered ") != std::string::npos);
 }
 
+TEST_CASE("under the bitmap text fallback the hand's feedback ends at its right edge (#756)") {
+    kinetra::Runtime runtime("Evo text fallback", 1280, 800);
+    runtime.reader().read_back(true);
+    runtime.renderer().force_text_fallback(true);
+    REQUIRE_FALSE(runtime.renderer().text_available());
+    auto session = evo::create_session(evo::stored_open_world());
+    auto &application = session->application();
+    application.paused = true;
+    const auto &world = application.world();
+    const auto cold =
+        std::ranges::find_if(world.camps(), [](const evo::Camp &camp) { return camp.hearth && !camp.fire; });
+    REQUIRE(cold != world.camps().end());
+    kinetra::SyntheticInput input;
+    REQUIRE(runtime.poll(false));
+    session->advance(0, input.next_frame(), runtime.camera);
+    runtime.camera.position = cold->center;
+    session->advance(0, input.tap(kinetra::Key::two).next_frame(), runtime.camera);
+    input.move_to(runtime.camera.world_to_screen(cold->center)).click(kinetra::MouseButton::right);
+    session->advance(0, input.next_frame(), runtime.camera);
+    REQUIRE(application.fire_feedback() == "FIRE LIT");
+    session->render(runtime);
+    // The feedback is right-aligned 12 pixels before the window's edge, in the flame's core.
+    const auto &frame = runtime.reader().frame();
+    const float scale = static_cast<float>(frame.width) / runtime.camera.viewport.x;
+    int rightmost = -1;
+    for (int y = static_cast<int>(12 * scale); y < static_cast<int>(19 * scale); ++y)
+        for (int x = frame.width / 2; x < frame.width; ++x)
+            if (is_color(frame.pixel(x, y), {1.00f, 0.90f, 0.45f}))
+                rightmost = std::max(rightmost, x);
+    const float edge = (runtime.camera.viewport.x - 12) * scale;
+    CHECK_MESSAGE((static_cast<float>(rightmost) >= edge - 3 * scale && static_cast<float>(rightmost) < edge),
+                  "the fire feedback does not end at its edge: ", rightmost);
+}
+
 TEST_CASE("the hand's toolbar picks FIRE and FOOD in the window, by key and by click (#628)") {
     kinetra::Runtime runtime("Evo hand", 1280, 800);
     auto session = evo::create_session(evo::stored_open_world());

@@ -27,7 +27,7 @@ page=$repository/docs/releases/$version.md
 slug=${GH_REPO:-SMB-M87/Kinetra-Lab}
 
 if [[ ! -f $page ]]; then
-    echo "release_text: docs/releases/$version.md not found; a version's text is written before its tag" >&2
+    echo "release_text: docs/releases/$version.md not found; a version's text is normally written before its tag" >&2
     exit 1
 fi
 

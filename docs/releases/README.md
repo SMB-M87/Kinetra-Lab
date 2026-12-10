@@ -14,6 +14,7 @@ Every version of Kinetra-Lab is a release with a text that says what changed and
 
 | Version | Released | What it adds | Text | Video |
 | --- | --- | --- | --- | --- |
+| [v0.2.1](https://github.com/SMB-M87/Kinetra-Lab/releases/tag/v0.2.1) | 2026-12-10, preview, unofficial | Demo explains itself: explain mode, a tour and hints in Kinetra's new UI kit, Learn and Play in the launcher, one calm look with a sharp proportional font. In Evo, a toolbar for the hand and movement with a body | [v0.2.1](v0.2.1.md) | [Discussion](https://github.com/SMB-M87/Kinetra-Lab/discussions/749) |
 | [v0.2.0](https://github.com/SMB-M87/Kinetra-Lab/releases/tag/v0.2.0) | 2026-12-07 | Evo's world builds: wood and stone, camps and fire, then huts, fields and carts; know-how that is taught and can be lost, and diligence, a trait that evolves. The rift with tools, and food in patches | [v0.2.0](v0.2.0.md) | [Built to last?](https://youtu.be/CdoDxhUaR70), seven minutes on what is new, told by Kinetra as one story ([how it is made](../../tools/capture/releases/v0_2_0/README.md)) |
 | [v0.1.0](https://github.com/SMB-M87/Kinetra-Lab/releases/tag/v0.1.0) | 2026-12-05 | The first version: Demo, Dotio, i4sim and Evo on the Kinetra engine, and the tools that look inside them | [v0.1.0](v0.1.0.md) | [The full tour](https://youtu.be/ou5pp4i-V_s), about fifteen minutes |
 
