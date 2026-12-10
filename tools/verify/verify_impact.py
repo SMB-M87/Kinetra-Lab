@@ -310,7 +310,10 @@ def build_and_test(rows: list[Row], cwd: str, dev_preset: str, graphics: bool, f
 def commands_for(
     plan: Plan, base: str, terms: list[str], dev_preset: str, graphics: bool, fuzz: bool = False
 ) -> list[Command]:
-    commands = [Command(["python3", f"{KINETRA}/tools/check_docs.py"], label="docs")]
+    commands = [
+        Command(["python3", f"{KINETRA}/tools/check_docs.py"], label="docs"),
+        Command(["python3", "-B", f"{KINETRA}/tools/agent_map.py", "--check"], label="agent map"),
+    ]
     copies = ["python3", f"{KINETRA}/tools/check_copies.py", "--base", base]
     for term in terms:
         copies += ["--term", term]

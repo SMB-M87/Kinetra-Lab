@@ -156,7 +156,7 @@ One line per document, module, header, tool and skill: where to look before open
 - `labs/evo/src/random_state.h` — The words of the standard's text: the last 624 words of `engine`, oldest first. Names: Words, words_of, text_of, engine_of.
 - `labs/evo/src/record_lines.h` — The next word of `line` as a whole number of at most `most`. Names: number, put_float, float_of, keyed_line.
 - `labs/evo/src/school/encounter.h` — The slot of `objects`, as sense() filled them for `sensor` within `range`, that holds the neighbor centered at… Names: encounter_slot.
-- `labs/evo/src/stored_school_texts.h` — The text of the release's stored schools, one per habitat in the order of evo::habitats. labs/evo/CMakeLists.txt…
+- `labs/evo/src/stored_school_texts.h` — The text of the release's stored schools, one per habitat in the order of evo::habitats.
 - `labs/evo/tests/test_worlds.h` — Brains and small worlds that the tests of the world and of settling share. Names: chaser, steady, bare, stored, pulse, restore_and_compare.
 - `labs/i4sim/include/i4sim/blueprint/blueprint.h` — A validated factory layout. Names: Model, Interaction, MoverSpec, mover_spec, supports, model_name, +7.
 - `labs/i4sim/include/i4sim/blueprint/detail/json_fields.h` — `s` in ASCII lower case; blueprint property names compare case-insensitively. Names: lower, normalize, number, vector.

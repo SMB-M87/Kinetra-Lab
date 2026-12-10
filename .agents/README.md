@@ -53,7 +53,7 @@ Each application follows the [layer rule](../external/Kinetra/docs/conventions.m
 
 | Level | In Lab |
 | --- | --- |
-| Docs | `python3 external/Kinetra/tools/check_docs.py` |
+| Docs | `python3 external/Kinetra/tools/check_docs.py` and `python3 -B external/Kinetra/tools/agent_map.py --check` |
 | Targeted | `cmake --build --preset dev --target <targets>` and `ctest --preset dev -R '<regex>'` (configure once with `cmake --preset dev`) |
 | Full | The targeted builds and tests of every changed area, then the pull request's CI gate on Ubuntu and on Windows with GCC and Clang. Run `ci`, `headless`, `graphics`, `asan`, `fuzz`, `coverage` or `windows` locally only to reproduce a CI failure |
 
@@ -66,7 +66,7 @@ Each application follows the [layer rule](../external/Kinetra/docs/conventions.m
 - Kinetra's [rules for tests](../external/Kinetra/docs/testing.md#rules-for-tests) hold in Lab: every `Input` comes from a `kinetra::SyntheticInput`, and a click on a panel row takes its point from the panel (`row_point`, `screen_point`). CI's `linux` job runs `python3 external/Kinetra/tools/check_test_input.py launcher/tests labs/demo/tests labs/dotio/tests labs/i4sim/tests labs/shared/tests tools/capture`, which a change to those paths also runs locally.
 - `tools/release/` and `release.yml` are Docs, plus the local cross build and `package_windows.sh` ([release tool](../tools/release/README.md#build-the-zip-locally)). `tour.yml` runs only by hand or on a tag: after a change to it, run it on the branch and read the run.
 - Suites register cases as `<suite>:<case>`: select one with `-R '^<suite>:'`, skip the long ones with `ctest --preset dev-fast` (the `dev` preset without the `graphics`, `soak`, `slow` and `release-shot` labels). Do not add `-LE` to a preset with its own exclude, such as `dev` or `release`: the preset's exclude wins and the labelled tests run anyway. For a quick targeted run of i4sim's large factories, use the `release` preset.
-- **Docs-only pull requests** in Lab also cover a pointer whose Kinetra range holds only Markdown, `docs/`, `.agents/`, `.claude/`, `.codex/config.toml`, `.github/` or `tools/`. So do issue forms in `.github/ISSUE_TEMPLATE/`; the rest of `.github/` is Lab's CI and builds. CI's `changes` job (`tools/release/needs_build.sh`) then runs only the docs check, except when the change touches `README.md`, `docs/media/`, `labs/i4sim/blueprints/` or `labs/evo/docs/ui-study.md`, or the range changes Kinetra's `README.md` or `docs/media/`: tests read those, so they build in full.
+- **Docs-only pull requests** in Lab also cover a pointer whose Kinetra range holds only Markdown, `docs/`, `.agents/`, `.claude/`, `.codex/config.toml`, `.github/` or `tools/`. So do issue forms in `.github/ISSUE_TEMPLATE/`; the rest of `.github/` is Lab's CI and builds. CI's `changes` job (`tools/release/needs_build.sh`) then runs only the docs check and the agent map check, except when the change touches `README.md`, `docs/media/`, `labs/i4sim/blueprints/` or `labs/evo/docs/ui-study.md`, or the range changes Kinetra's `README.md` or `docs/media/`: tests read those, so they build in full.
 - **Warnings.** `KINETRA_LAB_WARNINGS` (on in `dev`, `headless` and `ci`) compiles every Lab target (`labs/`, `launcher/`, `tools/capture/`, `tools/bench/`) with the shared set, and all of them are warning-free, so a warning is an error there, as an engine warning is in CI. Fix the cause; `-DKINETRA_LAB_WARNING_FREE_AS_ERRORS=OFF` only reports them, for a local look. A new directory with targets gets its `kinetra_directory_warnings(<directory> ${lab_warning_mode})` line in the root `CMakeLists.txt`.
 
 ## Git with the engine submodule
@@ -75,7 +75,7 @@ Kinetra's [rules across Kinetra and Lab](../external/Kinetra/.agents/README.md#g
 
 - Before work on a local branch, pull it (`git pull --ff-only`) in Lab and in `external/Kinetra`: a local branch can lag behind its remote.
 - Lab `main` records a commit on Kinetra `main`. A Lab pull request that records a Kinetra *branch* commit is not pointer-only: CI warns *Pointer not on Kinetra main* and runs in full, and it merges after its Kinetra pull request.
-- For a pointer-only pull request, CI runs only the docs check when Kinetra's range between the two pointers holds only the docs-only paths above; any other Kinetra change runs the full CI.
+- For a pointer-only pull request, CI runs only the docs check and the agent map check when Kinetra's range between the two pointers holds only the docs-only paths above; any other Kinetra change runs the full CI.
 
 ## Documentation in Lab
 
