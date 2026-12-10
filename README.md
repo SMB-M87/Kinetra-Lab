@@ -247,12 +247,12 @@ cmake --workflow --preset coverage && python3 tools/coverage/coverage_report.py 
 cmake --preset tidy && python3 tools/tidy/tidy_changed.py --base origin/main
 ```
 
-CTest names [doctest](external/Kinetra/docs/testing.md#writing-a-doctest-suite) cases `<suite>:<case>`. Use `-R` to select a suite or a single case, and the `dev-fast` test preset to skip the Demo crowd, long Dotio behavior and i4sim contact runs (label `soak`) with the graphics tests. A `-LE` on the command line replaces a preset's own exclude instead of adding to it, so with `dev` or `release` it names `graphics` too; the label `slow` marks the other tests that take tens of seconds even in Release (the capture smoke run), which the gate's presets leave out with the soak runs. The label `release-shot` marks the checks that a release's chosen scenes still show what their shots need; no CI run has them, the release shoot runs them ([v0.3.0](tools/capture/releases/v0_3_0/README.md#change-it)).
+CTest names [doctest](external/Kinetra/docs/testing.md#writing-a-doctest-suite) cases `<suite>:<case>`. Use `-R` to select a suite or a single case, and the `dev-fast` test preset to skip the Demo crowd, long Dotio behavior and i4sim contact runs (label `soak`) with the graphics tests. Do not add `-LE` to a preset with its own exclude, such as `dev` or `release`: the preset's exclude wins and the labelled tests run anyway, so without a preset name `graphics` in the `-LE` too; the label `slow` marks the other tests that take tens of seconds even in Release (the capture smoke run), which the gate's presets leave out with the soak runs. The label `release-shot` marks the checks that a release's chosen scenes still show what their shots need; no CI run has them, the release shoot runs them ([v0.3.0](tools/capture/releases/v0_3_0/README.md#change-it)).
 
 ```sh
 ctest --preset release -R '^kinetra_dotio:'
 ctest --preset dev-fast -R '^kinetra_dotio:'
-ctest --preset release -LE '^(graphics|soak)$'
+ctest --test-dir build-release -LE '^(graphics|soak)$'
 ```
 
 The test sections of [Demo](labs/demo/README.md#tests) and [Dotio](labs/dotio/README.md#tests) and the [i4sim test guide](labs/i4sim/tests/README.md) list each suite; the launcher's are in its [module guide](launcher/README.md#tests).
