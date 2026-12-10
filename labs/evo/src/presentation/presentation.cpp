@@ -584,9 +584,11 @@ void draw_brain(Runtime &runtime, const Application &application, const Creature
     square(action_at[0], thought.action.forward);
     square(action_at[1], thought.action.left);
     square(action_at[2], thought.action.call);
-    kinetra::draw_text(runtime, "FWD", action_at[0] + Vec2{-8, 9}, 1, kinetra::overlay::dim_color);
-    kinetra::draw_text(runtime, "LEFT", action_at[1] + Vec2{-11, 9}, 1, kinetra::overlay::dim_color);
-    kinetra::draw_text(runtime, "CALL", action_at[2] + Vec2{-11, 9}, 1, kinetra::overlay::dim_color);
+    // Each action's name centered under its square.
+    for (const auto &[at, label] :
+         {std::pair{action_at[0], "FWD"}, std::pair{action_at[1], "LEFT"}, std::pair{action_at[2], "CALL"}})
+        kinetra::draw_text(runtime, label, at + Vec2{-kinetra::text_width(label) / 2, 9}, 1,
+                           kinetra::overlay::dim_color);
     if (mind)
         draw_attention(runtime, application.world(), creature, objects, thought.attention);
     const float surprise = creature.mind.surprise;

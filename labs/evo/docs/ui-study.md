@@ -2,7 +2,7 @@
 
 This study looks at what Demo, Dotio, i4sim and the launcher show on screen, and how, with each debug layer group on and off. Every frame was captured offscreen with the [capture tool](../../../tools/capture/README.md). The study chooses five things for Evo to adopt and lists what the UI kit should own. It feeds the UI kit ([#701](https://github.com/SMB-M87/Kinetra-Lab/issues/701)) and Evo's overlays ([#629](https://github.com/SMB-M87/Kinetra-Lab/issues/629)), clusters ([#631](https://github.com/SMB-M87/Kinetra-Lab/issues/631)) and zoom ([#630](https://github.com/SMB-M87/Kinetra-Lab/issues/630)). Issue: [#646](https://github.com/SMB-M87/Kinetra-Lab/issues/646).
 
-It judges layout and information, not glyphs: the frames show today's 5 × 7 bitmap font, which Nunito replaces ([Text and the font](#text-and-the-font)).
+It judges layout and information, not glyphs: the frames predate the UI font and show the 5 × 7 bitmap font, which Nunito has since replaced (#741) ([Text and the font](#text-and-the-font)).
 
 ## Table of contents
 
@@ -119,7 +119,7 @@ The frame every pick is measured against: the meadow with camps after 90 seconds
 
 ## Text and the font
 
-All text today is the uppercase 5 × 7 bitmap font in three sizes: small for HUD lines and tags, medium for menus and panels, large for the launcher's title. Nunito replaces it in every overlay (decided with the user on 2026-12-10). That changes the glyphs and makes widths proportional, but not what is shown or where. Three places depend on the fixed width today, and the kit has to lay them out instead of spacing them: the inspector's value column, the key and action columns of SIM CONTROLS, and HUD lines joined with double spaces. Lowercase makes the state words and tags quieter than today's capitals. The study keeps its frames from before the font; only frames whose point is text width are rendered again by name once Nunito is on `main`, as part of #701's style screenshots.
+When the study was made, all text was the uppercase 5 × 7 bitmap font in three sizes: small for HUD lines and tags, medium for menus and panels, large for the launcher's title. Nunito replaces it in every overlay (decided with the user on 2026-12-10). That changes the glyphs and makes widths proportional, but not what is shown or where. Three places depend on the fixed width today, and the kit has to lay them out instead of spacing them: the inspector's value column, the key and action columns of SIM CONTROLS, and HUD lines joined with double spaces. Lowercase makes the state words and tags quieter than today's capitals. The study keeps its frames from before the font; only frames whose point is text width are rendered again by name once Nunito is on `main`, as part of #701's style screenshots.
 
 ## Five to adopt
 
