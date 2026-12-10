@@ -327,12 +327,22 @@ TEST_CASE("the mover inspector and debug pause work together") {
     const auto click = [&](Vec2 point, bool shift = false) {
         session->advance(0, shift ? shift_click_at(input, point) : click_at(input, point), runtime.camera);
     };
+    // The inspector's title bar: pixels of its color left of the close button. Its text and
+    // the LOCKED check cover some of them, by how wide the font draws them, so the test
+    // counts the bar's pixels in an area instead of probing one.
     const auto title_visible = [&] {
         session->render(runtime);
-        const auto rgb = runtime.reader().frame().pixel(1238, 20);
+        const auto &frame = runtime.reader().frame();
         const auto title = overlay::title_color;
-        return std::abs(float(rgb[0]) - title.r * 255) < 2 && std::abs(float(rgb[1]) - title.g * 255) < 2 &&
-               std::abs(float(rgb[2]) - title.b * 255) < 2;
+        int bar = 0;
+        for (int y = 8; y < 30; ++y)
+            for (int x = 1200; x < 1250; ++x) {
+                const auto rgb = frame.pixel(x, y);
+                bar += std::abs(float(rgb[0]) - title.r * 255) < 2 &&
+                       std::abs(float(rgb[1]) - title.g * 255) < 2 &&
+                       std::abs(float(rgb[2]) - title.b * 255) < 2;
+            }
+        return bar > 100;
     };
     click(runtime.camera.world_to_screen({300, -700}));
     CHECK(title_visible());
