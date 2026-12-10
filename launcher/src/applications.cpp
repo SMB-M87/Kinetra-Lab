@@ -187,6 +187,10 @@ DemoRow demo_scene_row(std::size_t scenario) {
     throw std::out_of_range("Demo has no scene " + std::to_string(scenario));
 }
 
+DemoRow demo_scene_row(demo::Scenario scenario) {
+    return demo_scene_row(static_cast<std::size_t>(scenario));
+}
+
 kinetra::LaunchSelection selection(Variant variant, const Options &options) {
     const auto application = static_cast<std::size_t>(variant);
     switch (variant) {

@@ -42,7 +42,7 @@ The window title is "Launcher" in the menu and the application's name in a sessi
 
 | Action | In the launcher | In a direct executable (`kinetra_demo`, `kinetra_dotio`, `kinetra_i4sim`) |
 | --- | --- | --- |
-| Settings SCENARIOS (Demo) or DIFFICULTY (Dotio) (`SessionRequest::configurations`), in place of Kinetra's default LAUNCHER | Back to the application's configuration page, with the running configuration selected; its LAUNCHER button, or M, returns to the application list | Ends the program (`run_session` has no menu) |
+| Settings SCENARIOS (Demo) or DIFFICULTY (Dotio) (`SessionRequest::configurations`), in place of Kinetra's default LAUNCHER | Back to the page that lists the running configuration, with it selected: Dotio's configuration page, or Demo's LEARN or PLAY. On a configuration page LAUNCHER or M returns to the application list; on Demo's LEARN or PLAY, BACK or M returns to Demo's page first | Ends the program (`run_session` has no menu) |
 | Settings BLUEPRINTS (i4sim, `SessionRequest::configurations` that the session serves itself) | Back to i4sim's blueprint screen | The same |
 | Settings EXIT (`SessionRequest::exit`) | Ends the program | Ends the program |
 | i4sim blueprint screen: LAUNCHER on either page, or Escape or M (`menu`) | Back to the menu | Ends the program |

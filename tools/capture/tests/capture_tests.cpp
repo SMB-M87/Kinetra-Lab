@@ -326,10 +326,8 @@ TEST_CASE("the style mockup is one screenshot of the Calm look, rendered only by
         }
     CHECK(names == std::vector<std::string_view>{"style-calm"});
     CHECK_FALSE(capture::in_docs_media(capture::Gallery::style));
-    // The pick changes colors, sizes and shadow, and keeps default_theme()'s marks.
-    const auto calm = capture::calm_theme();
-    CHECK(calm.metrics.corner_radius > 0);
-    CHECK(calm.icons == kinetra::ui::default_theme().icons);
+    // The pick is Kinetra's default_theme() since SMB-M87/Kinetra#317: slightly round corners.
+    CHECK(capture::calm_theme().metrics.corner_radius > 0);
 }
 
 TEST_CASE("select_scenes picks named scenes in order, all without names, and rejects unknown names") {

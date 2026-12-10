@@ -1,6 +1,8 @@
 #pragma once
+#include "demo/scenario.h"
 #include <cstddef>
 #include <cstdint>
+
 #include <kinetra/runtime/launcher.h>
 #include <optional>
 #include <vector>
@@ -52,6 +54,8 @@ struct DemoRow {
 /// The row of Demo's scene `scenario`, an index into demo::scenario_labels(); throws
 /// std::out_of_range when Demo has no such scene.
 DemoRow demo_scene_row(std::size_t scenario);
+/// The row of Demo's scene `scenario`.
+DemoRow demo_scene_row(demo::Scenario scenario);
 
 /// Choices that apply to every launch of one program run.
 struct Options {
@@ -67,7 +71,8 @@ struct Options {
 
 /// Lab's launcher keys: no menu key and no Escape shutdown. Sessions leave through their
 /// settings panel (SCENARIOS, DIFFICULTY or BLUEPRINTS, and EXIT), the LAUNCHER button of
-/// the page that leads to, and the window's close button.
+/// the page that leads to (after BACK from a page below it, such as Demo's LEARN), and the
+/// window's close button.
 inline const kinetra::LauncherBindings bindings{std::nullopt, false};
 
 /// Registrations of the bundled applications, indexed by Variant. Each factory resets the

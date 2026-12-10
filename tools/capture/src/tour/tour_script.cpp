@@ -143,11 +143,6 @@ void click_listed_row(Tour &tour, std::size_t row, std::size_t rows) {
     tour.click_menu_page_row(row % screen, rows);
 }
 
-/// Where Demo's `scenario` is listed: LEARN or PLAY, and its row there.
-launcher::DemoRow scene_row(demo::Scenario scenario) {
-    return launcher::demo_scene_row(static_cast<std::size_t>(scenario));
-}
-
 /// Opens the settings panel of a Demo session and leaves through SCENARIOS, to the page of the
 /// scene's section.
 void demo_to_scenarios(Tour &tour) {
@@ -196,7 +191,7 @@ void demo_part(Tour &tour) {
     tour.click_menu_page_row(demo_row, launcher_rows);
     tour.caption("LEARN FROM ITS SCENES, OR PLAY IN TERRAIN");
     tour.listen();
-    const auto terrain = scene_row(demo::Scenario::terrain);
+    const auto terrain = launcher::demo_scene_row(demo::Scenario::terrain);
     tour.click_menu_page_row(static_cast<std::size_t>(terrain.section), launcher::demo_page_rows);
     tour.pause(0.4, 0.6);
     tour.click_menu_page_row(terrain.row, terrain.rows);
@@ -430,7 +425,8 @@ void demo_part(Tour &tour) {
     tour.pause(0.5, 0.8);
     tour.click_settings_action(SettingsOverlay::leave_x);
     tour.wait(0.9);
-    tour.click_menu_footer(kinetra::FooterButton::launcher, scene_row(demo::Scenario::terrain).rows);
+    tour.click_menu_footer(kinetra::FooterButton::launcher,
+                           launcher::demo_scene_row(demo::Scenario::terrain).rows);
     tour.pause(0.4, 0.6);
     tour.click_menu_footer(kinetra::FooterButton::launcher, launcher::demo_page_rows);
     tour.wait(0.9);
@@ -488,7 +484,7 @@ launcher::DemoRow scenario_row(std::string_view label) {
 constexpr int scenario_zoom = 4;
 
 void scenarios_part(Tour &tour) {
-    const auto learn = scene_row(demo::Scenario::gravity);
+    const auto learn = launcher::demo_scene_row(demo::Scenario::gravity);
     tour.caption("DEMO HAS TWELVE SCENARIOS");
     tour.click_menu_page_row(demo_row, launcher_rows);
     tour.pause(0.4, 0.6);

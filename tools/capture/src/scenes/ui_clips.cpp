@@ -9,11 +9,10 @@
 #include "demo/scenario.h"
 #include "demo/world/inspector.h"
 #include "kinetra_lab/session.h"
-
 #include "launcher/applications.h"
+
 #include <kinetra/runtime/inspector_layout.h>
 #include <kinetra/runtime/inspector_view.h>
-
 #include <kinetra/runtime/launcher.h>
 #include <kinetra/runtime/settings_view.h>
 
@@ -63,16 +62,11 @@ void record_ui_clip(Stage &stage, const std::function<void(Tour &, ClipRecorder 
                                  " recorded fewer than two frames");
 }
 
-/// Where Demo's `scenario` is listed: LEARN or PLAY, and its row there.
-launcher::DemoRow scene_row(demo::Scenario scenario) {
-    return launcher::demo_scene_row(static_cast<std::size_t>(scenario));
-}
-
 /// Goes through the launcher to Demo's `scenario`, as a person would: DEMO, the scene's section,
 /// then the scene on its page. Throws std::runtime_error when a menu page, another application
 /// or another scenario runs instead.
 void start_demo(Tour &tour, demo::Scenario scenario) {
-    const auto scene = scene_row(scenario);
+    const auto scene = launcher::demo_scene_row(scenario);
     tour.click_menu_page_row(0, launcher_rows);
     tour.click_menu_page_row(static_cast<std::size_t>(scene.section), launcher::demo_page_rows);
     tour.click_menu_page_row(scene.row, scene.rows);
@@ -128,12 +122,12 @@ void ui_launcher(Stage &stage) {
         }
         tour.click();
         tour.wait(0.5);
-        const auto doorway = scene_row(demo::Scenario::doorway);
+        const auto doorway = launcher::demo_scene_row(demo::Scenario::doorway);
         tour.click_menu_page_row(static_cast<std::size_t>(doorway.section), launcher::demo_page_rows);
         tour.wait(0.5);
         const auto scenes = tour.menu_layout(doorway.rows);
         for (const auto scenario : {demo::Scenario::gravity, demo::Scenario::maze}) {
-            tour.move_to(scenes.row_center(scene_row(scenario).row) + Vec2{40, 3});
+            tour.move_to(scenes.row_center(launcher::demo_scene_row(scenario).row) + Vec2{40, 3});
             tour.pause(0.3, 0.45);
         }
         tour.click_menu_page_row(doorway.row, doorway.rows);
