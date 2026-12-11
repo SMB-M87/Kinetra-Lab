@@ -28,6 +28,7 @@
 #include <initializer_list>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -156,6 +157,134 @@ TEST_CASE("Dotio inspector allows world fire and Ghost teleport and consumes clo
     click(close);
     CHECK_FALSE(application.selected_enemy());
     CHECK(player.body.position + world.world_offset() == after_teleport);
+}
+
+TEST_CASE("Dotio plays by touch: the move stick moves the player and the FIRE stick fires along itself") {
+    Runtime runtime("Dotio touch", 1280, 800);
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &camera = runtime.camera;
+    SyntheticInput input;
+    session->advance(0, input.next_frame(), camera);
+    CHECK(session->device() == kinetra::Device::none);
+    // A first touch anywhere makes touch the device: the controls show from the next frame.
+    session->advance(0, input.touch_tap(1, {640, 200}).next_frame(), camera);
+    CHECK_MESSAGE(session->device() == kinetra::Device::touch, "a finger must make the guide's device touch");
+
+    // Where the controls sit in this window.
+    auto layout = dotio::touch_controls();
+    layout.read(SyntheticInput{}.next_frame(), dotio::bindings(), {}, camera.viewport);
+    REQUIRE(layout.states().size() == 2);
+    const auto move = layout.states()[0], fire = layout.states()[1];
+    CHECK(move.center.x < camera.viewport.x / 2);
+    CHECK(fire.center.x > camera.viewport.x / 2);
+
+    auto &application = session->application();
+    auto &world = application.simulation();
+    auto &player = world.get_player();
+    for (auto &enemy : world.get_enemies())
+        enemy.is_active = false;
+    const auto start = player.body.position + world.world_offset();
+    session->advance(0, input.touch_down(2, move.center).next_frame(), camera);
+    input.touch_move(2, move.center + Vec2{move.radius, 0});
+    for (int frame = 0; frame < 20; ++frame)
+        session->advance(dotio::Application::tick_seconds, input.next_frame(), camera);
+    const auto walked = player.body.position + world.world_offset() - start;
+    CHECK_MESSAGE(walked.x > 1, "the move stick pushed right must move the player right");
+    CHECK(std::abs(walked.y) < walked.x / 4);
+    session->advance(0, input.touch_up(2).next_frame(), camera);
+
+    for (auto &bolt : world.get_bolts())
+        bolt.is_active = false;
+    player.cooldown = 0;
+    player.mana = player.max_mana;
+    session->advance(0, input.touch_down(3, fire.center).next_frame(), camera);
+    CHECK_MESSAGE(player.cooldown == 0, "a finger on the FIRE stick's middle does not fire yet");
+    // Up on the screen: up in the world, which is -y in Dotio's legacy pixels.
+    session->advance(dotio::Application::tick_seconds,
+                     input.touch_move(3, fire.center - Vec2{0, fire.radius}).next_frame(), camera);
+    CHECK_MESSAGE(player.cooldown > 0, "a pointing FIRE stick must fire");
+    int bolts = 0;
+    for (const auto &bolt : world.get_bolts())
+        if (bolt.is_active) {
+            ++bolts;
+            CHECK(bolt.body.velocity.y < 0);
+            CHECK(std::abs(bolt.body.velocity.x) < std::abs(bolt.body.velocity.y) / 20);
+        }
+    CHECK(bolts == 1);
+    session->advance(0, input.touch_up(3).next_frame(), camera);
+
+    // Walking right at full speed while the FIRE stick points up just past its dead zone, over
+    // a frame of three ticks: the bolt still flies up, not back toward where the player was.
+    input.touch_down(2, move.center);
+    session->advance(0, input.next_frame(), camera);
+    input.touch_move(2, move.center + Vec2{move.radius, 0});
+    for (int frame = 0; frame < 30; ++frame)
+        session->advance(dotio::Application::tick_seconds, input.next_frame(), camera);
+    for (auto &bolt : world.get_bolts())
+        bolt.is_active = false;
+    player.cooldown = 0;
+    player.mana = player.max_mana;
+    session->advance(0, input.touch_down(3, fire.center).next_frame(), camera);
+    session->advance(3 * dotio::Application::tick_seconds,
+                     input.touch_move(3, fire.center - Vec2{0, 0.2f * fire.radius}).next_frame(), camera);
+    bolts = 0;
+    for (const auto &bolt : world.get_bolts())
+        if (bolt.is_active) {
+            ++bolts;
+            CHECK(bolt.body.velocity.y < 0);
+            CHECK(std::abs(bolt.body.velocity.x) < std::abs(bolt.body.velocity.y) / 20);
+        }
+    CHECK(bolts == 1);
+    session->advance(0, input.touch_up(3).touch_up(2).next_frame(), camera);
+}
+
+TEST_CASE("Dotio's HUD bars sit between the touch sticks while they show, bottom left otherwise") {
+    dotio::Application application(42);
+    const auto width = [](std::string_view text) { return kinetra::text_width(text); };
+    for (const Vec2 viewport : {Vec2{1280, 800}, Vec2{800, 400}, Vec2{360, 640}}) {
+        CAPTURE(viewport.x);
+        auto controls = dotio::touch_controls();
+        controls.read(SyntheticInput{}.next_frame(), dotio::bindings(), {}, viewport);
+        REQUIRE_FALSE(controls.shown());
+        const auto keys = dotio::hud_layout(application, viewport, width, &controls);
+        CHECK(keys.bars[0].corner.x == 8 * keys.scale);
+        dotio::Actions touched;
+        touched.device = kinetra::Device::touch;
+        controls.read(SyntheticInput{}.next_frame(), dotio::bindings(), touched, viewport);
+        REQUIRE(controls.shown());
+        const auto touch = dotio::hud_layout(application, viewport, width, &controls);
+        const auto move = controls.states()[0], fire = controls.states()[1];
+        for (const auto &bar : touch.bars) {
+            CHECK(bar.corner.x >= move.center.x + move.radius);
+            CHECK(bar.corner.x + bar.size.x <= fire.center.x - fire.radius);
+            CHECK(std::abs(bar.center().x - viewport.x / 2) < 0.5f);
+        }
+        CHECK(touch.bars[2].corner.y + touch.bars[2].size.y < viewport.y);
+        CHECK_MESSAGE(touch.top <= move.center.y - move.radius, "the hint strip must clear the move stick");
+    }
+}
+
+TEST_CASE("Dotio draws its touch controls only while touch is the device") {
+    Runtime runtime("Dotio touch drawing", 640, 400);
+    runtime.reader().read_back(true);
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    SyntheticInput input;
+    auto layout = dotio::touch_controls();
+    layout.read(SyntheticInput{}.next_frame(), dotio::bindings(), {}, runtime.camera.viewport);
+    const auto fire = layout.states()[1];
+    const auto frame_at = [&](const kinetra::Input &frame_input) {
+        session->advance(0, frame_input, runtime.camera);
+        session->render(runtime);
+        const auto pixel =
+            runtime.reader().frame().pixel(int(fire.center.x + fire.radius - 2), int(fire.center.y));
+        return std::array{pixel[0], pixel[1], pixel[2]};
+    };
+    const auto without = frame_at(input.next_frame());
+    frame_at(input.touch_tap(1, {320, 100}).next_frame());
+    const auto with = frame_at(input.next_frame());
+    CHECK_MESSAGE(with != without, "the FIRE stick's ring must show while touch is the device");
+    frame_at(input.tap(Key::w).next_frame());
+    CHECK_MESSAGE(frame_at(input.next_frame()) == without, "a key must hide the controls");
 }
 
 namespace {

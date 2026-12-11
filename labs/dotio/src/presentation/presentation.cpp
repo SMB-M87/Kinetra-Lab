@@ -28,19 +28,44 @@ Color wall_color(int absolute_row, int absolute_column) {
             float(0.42 + 0.15 * std::sin((double(absolute_row) + absolute_column) * 0.035 + 4.189))};
 }
 
-Commands read_commands(const Input &input, const Camera2D &camera) {
+const Bindings<Action> &bindings() {
+    static const Bindings<Action> dotio = [] {
+        Bindings<Action> result;
+        result.move = kinetra_lab::bindings().move;
+        result[Action::fire] = {{}, {MouseButton::left}};
+        return result;
+    }();
+    return dotio;
+}
+
+ui::TouchControls<Action> touch_controls() {
+    return ui::TouchControls<Action>{
+        {ui::move_stick<Action>(), ui::action_stick(Action::fire, ui::TouchCorner::bottom_right, "FIRE")}};
+}
+
+Commands read_commands(const Actions &actions, const Input &input, const Camera2D &camera, Vec2 player) {
     Commands commands;
-    commands.direction = kinetra_lab::direction(input);
+    commands.direction = actions.move;
     commands.camera_pan = commands.direction;
-    commands.aim = camera.screen_to_world(input.mouse);
-    commands.shoot = input.mouse_down || input.clicked;
+    const Vec2 mouse = camera.screen_to_world(input.mouse);
+    const Vec2 stick = actions.stick[static_cast<std::size_t>(Action::fire)];
+    // Only the direction from the player counts (Player::shoot), taken where the player stands
+    // after it moved in the frame's ticks: a point far along the stick keeps that direction.
+    constexpr float stick_aim_distance = 1000;
+    commands.aim =
+        stick.x != 0 || stick.y != 0 ? player + kinetra::normalized(stick) * stick_aim_distance : mouse;
+    commands.shoot = actions[Action::fire].held || actions[Action::fire].started;
 
     commands.teleport = input.clicked;
-    commands.teleport_target = commands.aim;
+    commands.teleport_target = mouse;
 
     commands.zoom_steps = input.wheel;
 
     return commands;
+}
+
+Commands read_commands(const Input &input, const Camera2D &camera) {
+    return read_commands(read_actions(input, bindings()), input, camera, {});
 }
 
 namespace {
@@ -254,7 +279,7 @@ Vec2 drawn_camera_shift(Application &application) {
 
 void render(Runtime &runtime, Application &application, const SettingsOverlay &settings,
             const DebugMenu &menu, const InspectorView *inspector,
-            const std::function<void(const Camera2D &)> &on_top) {
+            const std::function<void(const Camera2D &)> &on_top, const ui::TouchControls<Action> *controls) {
     auto &world = application.simulation();
     // The camera follows the drawn player, or the drawn enemy it is locked on, not the
     // simulated one; Ghost moves per frame and needs no correction. Restored after the frame.
@@ -455,9 +480,9 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
                 }
             }
         }
-    const auto hud = hud_layout(application, runtime.camera.viewport, [&runtime](std::string_view text) {
-        return drawn_text_width(runtime, text);
-    });
+    const auto hud = hud_layout(
+        application, runtime.camera.viewport,
+        [&runtime](std::string_view text) { return drawn_text_width(runtime, text); }, controls);
     const std::array values{player.health / player.max_health, player.mana / player.max_mana,
                             static_cast<float>(player.kills - 1) / player.max_bullet_kills};
     for (std::size_t i = 0; i < values.size(); ++i) {
@@ -474,6 +499,8 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
                   hud::statistics_color);
     if (!hud.rates.empty())
         draw_text(runtime, hud.rates, hud.rates_origin, hud.statistics_scale, hud::statistics_color);
+    if (controls)
+        controls->draw(runtime, runtime.theme());
     if (menu.visible)
         menu.draw(runtime, application.debug_entries());
     kinetra::draw_inspector(runtime, menu, inspector, snapshot ? &*snapshot : nullptr,
@@ -486,14 +513,31 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
 }
 
 HudLayout hud_layout(Application &application, Vec2 viewport,
-                     const std::function<float(std::string_view)> &width) {
+                     const std::function<float(std::string_view)> &width,
+                     const ui::TouchControls<Action> *controls) {
     HudLayout hud;
-    hud.scale = std::min({2.f, viewport.x / 270, viewport.y / 240});
+    const float window_scale = std::min({2.f, viewport.x / 270, viewport.y / 240});
+    hud.scale = window_scale;
+    // Beside the touch controls, the bars go between the sticks: from the inner edge of the
+    // left corner's controls to that of the right corner's, and the hint strip above them all.
+    const bool touch = controls && controls->shown();
+    float left = 0, right = viewport.x, controls_top = viewport.y;
+    if (touch) {
+        for (const auto &state : controls->states()) {
+            if (state.center.x < viewport.x / 2)
+                left = std::max(left, state.center.x + state.radius);
+            else
+                right = std::min(right, state.center.x - state.radius);
+            controls_top = std::min(controls_top, state.center.y - state.radius);
+        }
+        hud.scale = std::min(hud.scale, std::max(0.f, right - left) / 200);
+    }
     for (std::size_t i = 0; i < hud.bars.size(); ++i) {
         const float y = viewport.y - (62.f - static_cast<float>(i) * 18) * hud.scale;
-        hud.bars[i] = {{8 * hud.scale, y - 7 * hud.scale}, Vec2{184, 14} * hud.scale};
+        const float x = touch ? (left + right) / 2 - 92 * hud.scale : 8 * hud.scale;
+        hud.bars[i] = {{x, y - 7 * hud.scale}, Vec2{184, 14} * hud.scale};
     }
-    hud.top = hud.bars[0].corner.y;
+    hud.top = std::min(hud.bars[0].corner.y, controls_top);
     if (!application.statistics)
         return hud;
     hud.rates = "FPS " + std::to_string(int(application.frame_rate.rate())) + " UPS " +
@@ -505,10 +549,13 @@ HudLayout hud_layout(Application &application, Vec2 viewport,
             "AGENTS " + std::to_string(counts.loaded) + " ACTIVE " + std::to_string(counts.active);
     }
     const float widest = std::max(width(hud.rates), width(hud.population));
-    hud.statistics_scale = std::min(hud.scale, viewport.x / (widest + 17));
-    // On narrow windows, place the block above the health/mana HUD instead of over its bars.
+    // The window's scale: the bars' may have shrunk to fit between the touch sticks.
+    hud.statistics_scale = std::min(window_scale, viewport.x / (widest + 17));
+    // On narrow windows, place the block above the health/mana HUD instead of over its bars;
+    // beside the touch controls, above the FIRE stick.
     const bool overlaps_hud = viewport.x - (widest + 9) * hud.statistics_scale < 200 * hud.scale;
-    const float baseline = viewport.y - (overlaps_hud ? 80 : 18) * hud.statistics_scale;
+    const float baseline = touch ? controls_top - 11 * hud.statistics_scale
+                                 : viewport.y - (overlaps_hud ? 80 : 18) * hud.statistics_scale;
     const auto row = [&](const std::string &text, float y, Vec2 &origin, ui::Rect &rect) {
         const float scale = hud.statistics_scale;
         origin = {viewport.x - (width(text) + 9) * scale, y};
@@ -534,7 +581,8 @@ std::string_view state_card(const Enemy &enemy) {
 }
 
 void explain_screen(ui::Frame &frame, Application &application, const SettingsOverlay &settings,
-                    const DebugMenu &menu, const InspectorView *inspector, const Camera2D &camera) {
+                    const DebugMenu &menu, const InspectorView *inspector, const Camera2D &camera,
+                    const ui::TouchControls<Action> *controls) {
     auto &world = application.simulation();
     const auto circle = [&frame](Vec2 center, float radius, std::string_view card) {
         const std::array core{to_world(center)};
@@ -570,13 +618,23 @@ void explain_screen(ui::Frame &frame, Application &application, const SettingsOv
     }
     const auto viewport = camera.viewport;
     const auto hud =
-        hud_layout(application, viewport, [](std::string_view text) { return text_width(text); });
+        hud_layout(application, viewport, [](std::string_view text) { return text_width(text); }, controls);
     for (std::size_t i = 0; i < hud.bars.size(); ++i)
         frame.explain(hud.bars[i], bar_cards[i]);
     if (!hud.population.empty())
         frame.explain(hud.population_rect, "dotio.hud.population");
     if (!hud.rates.empty())
         frame.explain(hud.rates_rect, "dotio.hud.rates");
+    // The touch controls, over the HUD and under the menu, as render() draws them: the move
+    // stick, then the FIRE stick (touch_controls()).
+    if (controls && controls->shown()) {
+        constexpr std::array control_cards{"dotio.hud.move_stick", "dotio.hud.fire_stick"};
+        const auto states = controls->states();
+        for (std::size_t i = 0; i < states.size() && i < control_cards.size(); ++i)
+            frame.explain({states[i].center - Vec2{states[i].radius, states[i].radius},
+                           Vec2{2 * states[i].radius, 2 * states[i].radius}},
+                          control_cards[i]);
+    }
     if (menu.visible)
         menu.explain(frame, viewport, application.debug_entries(), "dotio.menu.panel");
     // Where draw_inspector() puts the inspector and the frame-time graph.
