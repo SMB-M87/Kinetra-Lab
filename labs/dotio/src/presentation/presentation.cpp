@@ -4,13 +4,23 @@
 #include "kinetra_lab/route.h"
 #include "kinetra_lab/session.h"
 #include <kinetra/runtime/debug_shapes.h>
+#include <kinetra/runtime/frame_time_graph.h>
 #include <kinetra/runtime/help_view.h>
 #include <kinetra/runtime/hud_text.h>
 #include <kinetra/runtime/inspector_layout.h>
+#include <kinetra/runtime/inspector_view.h>
+#include <kinetra/runtime/ui/explain_mode.h>
 #include <kinetra/view/camera.h>
+
+#include <algorithm>
+#include <array>
+#include <functional>
+#include <string>
+#include <string_view>
 
 namespace dotio {
 using namespace kinetra;
+namespace ui = kinetra::ui;
 Color wall_color(int absolute_row, int absolute_column) {
     // Echo the original row/column gradient without dark corners or hard color resets.
     return {0.32f + 0.12f * std::sin(static_cast<float>(absolute_row) * 0.055f),
@@ -133,6 +143,29 @@ void panel(Runtime &runtime, Vec2 center, Vec2 half, Color color) {
     runtime.renderer().box(runtime.camera.screen_to_world(center), half / runtime.camera.pixels_per_unit, 0,
                            color);
 }
+/// Half the size of a wall cell, in world units.
+constexpr Vec2 wall_half{2, 2};
+/// Calls `wall(center, row, column)` for every wall cell that `camera` may show, with its center
+/// in world units and its row and column in the resident window, culled against the view.
+void for_each_wall(dotio::Simulation &world, const Camera2D &camera,
+                   const std::function<void(Vec2, int, int)> &wall) {
+    const auto top_left = from_world(camera.screen_to_world({0, 0}));
+    const auto bottom_right = from_world(camera.screen_to_world(camera.viewport));
+    const int first_row = int(std::floor(top_left.y / 100)) - 1;
+    const int last_row = int(std::floor(bottom_right.y / 100)) + 1;
+    const int first_col = int(std::floor(top_left.x / 100)) - 1;
+    const int last_col = int(std::floor(bottom_right.x / 100)) + 1;
+    for (int row = first_row; row <= last_row; ++row)
+        for (int column = first_col; column <= last_col; ++column)
+            if (world.terrain_cell(row, column))
+                wall(to_world({static_cast<float>(column) * 100.f + 50, static_cast<float>(row) * 100.f + 50}),
+                     row, column);
+}
+/// The HUD's bar colors and labels, in the order of HudLayout::bars.
+constexpr std::array bar_colors{Color{0.8f, 0, 0}, Color{0, 0.3f, 1}, Color{0.3f, 0.9f, 0}};
+constexpr std::array<std::string_view, 3> bar_labels{"HEALTH", "MANA", "BULLET SPEED"};
+constexpr std::array<std::string_view, 3> bar_cards{"dotio.hud.health", "dotio.hud.mana",
+                                                    "dotio.hud.bullet_speed"};
 } // namespace
 
 PresentedPositions::PresentedPositions(Application &application) {
@@ -171,7 +204,8 @@ Vec2 drawn_camera_shift(Application &application) {
 }
 
 void render(Runtime &runtime, Application &application, const SettingsOverlay &settings,
-            const DebugMenu &menu, const InspectorView *inspector) {
+            const DebugMenu &menu, const InspectorView *inspector,
+            const std::function<void(const Camera2D &)> &on_top) {
     auto &world = application.simulation();
     // The camera follows the drawn player, or the drawn enemy it is locked on, not the
     // simulated one; Ghost moves per frame and needs no correction. Restored after the frame.
@@ -181,26 +215,14 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
     const kinetra::ScopedCameraShift follow_drawn_body(runtime.camera, shift);
     runtime.begin({0, 0, 0});
     RuntimeRenderer renderer(runtime);
-    // Cull generated arena geometry against the active camera.
-    const auto top_left = from_world(runtime.camera.screen_to_world({0, 0}));
-    const auto bottom_right = from_world(runtime.camera.screen_to_world(runtime.camera.viewport));
-    const int first_row = int(std::floor(top_left.y / 100)) - 1;
-    const int last_row = int(std::floor(bottom_right.y / 100)) + 1;
-    const int first_col = int(std::floor(top_left.x / 100)) - 1;
-    const int last_col = int(std::floor(bottom_right.x / 100)) + 1;
     const auto offset = world.world_offset();
     const int row_offset = int(std::lround(offset.y / dotio::Grid::cell_size));
     const int column_offset = int(std::lround(offset.x / dotio::Grid::cell_size));
-    for (int row = first_row; row <= last_row; ++row)
-        for (int column = first_col; column <= last_col; ++column) {
-            const auto center =
-                to_world({static_cast<float>(column) * 100.f + 50, static_cast<float>(row) * 100.f + 50});
-            if (!world.terrain_cell(row, column))
-                continue;
-            runtime.renderer().box(center, {2, 2}, 0, wall_color(row + row_offset, column + column_offset));
-            if (application.debug && application.layers.selected(Layer::collision_shapes))
-                draw_debug_box(runtime, center, {2, 2}, 0, {0.6f, 0.8f, 1});
-        }
+    for_each_wall(world, runtime.camera, [&](Vec2 center, int row, int column) {
+        runtime.renderer().box(center, wall_half, 0, wall_color(row + row_offset, column + column_offset));
+        if (application.debug && application.layers.selected(Layer::collision_shapes))
+            draw_debug_box(runtime, center, wall_half, 0, {0.6f, 0.8f, 1});
+    });
     // The velocity vectors and the steering forces go over the bodies, after them: they are
     // short, and one that ends under a neighbor would not say how it ends. Routes go under.
     // Every velocity is drawn as its share of the body's top speed: for an enemy the speed
@@ -384,52 +406,151 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
                 }
             }
         }
-    const float scale = std::min({2.f, runtime.camera.viewport.x / 270, runtime.camera.viewport.y / 240});
+    const auto hud = hud_layout(application, runtime.camera.viewport,
+                                [&runtime](std::string_view text) { return drawn_text_width(runtime, text); });
     const std::array values{player.health / player.max_health, player.mana / player.max_mana,
                             static_cast<float>(player.kills - 1) / player.max_bullet_kills};
-    const std::array colors{Color{0.8f, 0, 0}, Color{0, 0.3f, 1}, Color{0.3f, 0.9f, 0}};
-    const std::array<std::string_view, 3> labels{"HEALTH", "MANA", "BULLET SPEED"};
     for (std::size_t i = 0; i < values.size(); ++i) {
-        const float y = runtime.camera.viewport.y - (62.f - static_cast<float>(i) * 18) * scale;
-        panel(runtime, {100 * scale, y}, {92 * scale, 7 * scale}, {0.1f, 0.1f, 0.1f});
-        const float width = 184 * scale * std::clamp(values[i], 0.f, 1.f);
+        const auto &bar = hud.bars[i];
+        panel(runtime, bar.center(), bar.size / 2, {0.1f, 0.1f, 0.1f});
+        const float width = bar.size.x * std::clamp(values[i], 0.f, 1.f);
         if (width > 0)
-            panel(runtime, {8 * scale + width / 2, y}, {width / 2, 7 * scale}, colors[i]);
-        draw_text(runtime, labels[i], {12 * scale, y - 3 * scale}, scale, {1, 1, 1});
+            panel(runtime, {bar.corner.x + width / 2, bar.center().y}, {width / 2, bar.size.y / 2}, bar_colors[i]);
+        draw_text(runtime, bar_labels[i], bar.corner + Vec2{4, 4} * hud.scale, hud.scale, {1, 1, 1});
     }
-    if (application.statistics) {
-        const auto rates = "FPS " + std::to_string(int(application.frame_rate.rate())) + " UPS " +
-                           std::to_string(int(application.update_rate.rate())) + " TPS " +
-                           std::to_string(int(application.decision_rate.rate()));
-        std::string population;
-        if (application.debug) {
-            const auto counts = application.agent_counts();
-            population =
-                "AGENTS " + std::to_string(counts.loaded) + " ACTIVE " + std::to_string(counts.active);
-        }
-        const float widest =
-            std::max(drawn_text_width(runtime, rates), drawn_text_width(runtime, population));
-        const float statistics_scale = std::min(scale, runtime.camera.viewport.x / (widest + 17));
-        // On narrow windows, place the block above the health/mana HUD instead of over its bars.
-        const bool overlaps_hud = runtime.camera.viewport.x - (widest + 9) * statistics_scale < 200 * scale;
-        const float baseline = runtime.camera.viewport.y - (overlaps_hud ? 80 : 18) * statistics_scale;
-        const auto draw_row = [&](const std::string &text, float y) {
-            draw_text(
-                runtime, text,
-                {runtime.camera.viewport.x - (drawn_text_width(runtime, text) + 9) * statistics_scale, y},
-                statistics_scale, hud::statistics_color);
-        };
-        if (!population.empty())
-            draw_row(population, baseline - 12 * statistics_scale);
-        draw_row(rates, baseline);
-    }
+    if (!hud.population.empty())
+        draw_text(runtime, hud.population, hud.population_origin, hud.statistics_scale, hud::statistics_color);
+    if (!hud.rates.empty())
+        draw_text(runtime, hud.rates, hud.rates_origin, hud.statistics_scale, hud::statistics_color);
     if (menu.visible)
         menu.draw(runtime, application.debug_entries());
     kinetra::draw_inspector(runtime, menu, inspector, snapshot ? &*snapshot : nullptr,
                             application.frame_times ? &runtime.pacer().frame_times() : nullptr,
                             kinetra_lab::statistics_space);
     settings.draw(runtime);
+    if (on_top)
+        on_top(runtime.camera);
     runtime.end();
+}
+
+HudLayout hud_layout(Application &application, Vec2 viewport, const std::function<float(std::string_view)> &width) {
+    HudLayout hud;
+    hud.scale = std::min({2.f, viewport.x / 270, viewport.y / 240});
+    for (std::size_t i = 0; i < hud.bars.size(); ++i) {
+        const float y = viewport.y - (62.f - static_cast<float>(i) * 18) * hud.scale;
+        hud.bars[i] = {{8 * hud.scale, y - 7 * hud.scale}, Vec2{184, 14} * hud.scale};
+    }
+    hud.top = hud.bars[0].corner.y;
+    if (!application.statistics)
+        return hud;
+    hud.rates = "FPS " + std::to_string(int(application.frame_rate.rate())) + " UPS " +
+                std::to_string(int(application.update_rate.rate())) + " TPS " +
+                std::to_string(int(application.decision_rate.rate()));
+    if (application.debug) {
+        const auto counts = application.agent_counts();
+        hud.population = "AGENTS " + std::to_string(counts.loaded) + " ACTIVE " + std::to_string(counts.active);
+    }
+    const float widest = std::max(width(hud.rates), width(hud.population));
+    hud.statistics_scale = std::min(hud.scale, viewport.x / (widest + 17));
+    // On narrow windows, place the block above the health/mana HUD instead of over its bars.
+    const bool overlaps_hud = viewport.x - (widest + 9) * hud.statistics_scale < 200 * hud.scale;
+    const float baseline = viewport.y - (overlaps_hud ? 80 : 18) * hud.statistics_scale;
+    const auto row = [&](const std::string &text, float y, Vec2 &origin, ui::Rect &rect) {
+        const float scale = hud.statistics_scale;
+        origin = {viewport.x - (width(text) + 9) * scale, y};
+        rect = {origin - Vec2{2, 2} * scale, Vec2{width(text) + 4, 11} * scale};
+        hud.top = std::min(hud.top, rect.corner.y);
+    };
+    if (!hud.population.empty())
+        row(hud.population, baseline - 12 * hud.statistics_scale, hud.population_origin, hud.population_rect);
+    row(hud.rates, baseline, hud.rates_origin, hud.rates_rect);
+    return hud;
+}
+
+std::string_view state_card(const Enemy &enemy) {
+    if (enemy.is<Wander>())
+        return "dotio.state.wander";
+    if (enemy.is<Attack>())
+        return "dotio.state.attack";
+    if (enemy.is<Pursue>())
+        return "dotio.state.pursue";
+    if (enemy.is<Recover>())
+        return "dotio.state.recover";
+    return "dotio.state.kamikaze";
+}
+
+void explain_screen(ui::Frame &frame, Application &application, const SettingsOverlay &settings,
+                    const DebugMenu &menu, const InspectorView *inspector, const Camera2D &camera) {
+    auto &world = application.simulation();
+    const auto circle = [&frame](Vec2 center, float radius, std::string_view card) {
+        const std::array core{to_world(center)};
+        frame.explain_world(core, radius / 25, card);
+    };
+    {
+        // As render() draws them: the walls, the crates, the enemies, the arrows, the bolts and
+        // the player last, each where it is drawn between its last two ticks.
+        const PresentedPositions presented(application);
+        for_each_wall(world, camera, [&frame](Vec2 center, int, int) {
+            const std::array core{center + Vec2{-wall_half.x, -wall_half.y}, center + Vec2{wall_half.x, -wall_half.y},
+                                  center + wall_half, center + Vec2{-wall_half.x, wall_half.y}};
+            frame.explain_world(core, 0, "dotio.object.wall");
+        });
+        for (const auto &prop : world.get_objects())
+            circle(prop.body.position, prop.body.radius, "dotio.object.crate");
+        for (auto &enemy : world.get_enemies())
+            if (enemy.is_active)
+                circle(enemy.body.position, enemy.body.radius, state_card(enemy));
+        for (auto &arrow : world.get_arrows())
+            if (arrow.is_active) {
+                const std::array core{to_world(arrow.body.position),
+                                      to_world(arrow.body.position -
+                                               kinetra::normalized(arrow.body.velocity) * 30.0f)};
+                frame.explain_world(core, 0.1f, "dotio.object.arrow");
+            }
+        for (auto &bolt : world.get_bolts())
+            if (bolt.is_active)
+                circle(bolt.body.position, dotio::Bolt::radius, "dotio.object.bolt");
+        const auto &player = world.get_player();
+        circle(player.body.position, player.body.radius, "dotio.object.player");
+    }
+    const auto viewport = camera.viewport;
+    const auto hud = hud_layout(application, viewport, [](std::string_view text) { return text_width(text); });
+    for (std::size_t i = 0; i < hud.bars.size(); ++i)
+        frame.explain(hud.bars[i], bar_cards[i]);
+    if (!hud.population.empty())
+        frame.explain(hud.population_rect, "dotio.hud.population");
+    if (!hud.rates.empty())
+        frame.explain(hud.rates_rect, "dotio.hud.rates");
+    if (menu.visible)
+        menu.explain(frame, viewport, application.debug_entries(), "dotio.menu.panel");
+    // Where draw_inspector() puts the inspector and the frame-time graph.
+    const float scale = kinetra::inspector_graph_scale(menu, viewport);
+    auto graph = kinetra::FrameTimeGraph::origin(viewport);
+    graph.x += kinetra::FrameTimeGraph::width * (1 - scale);
+    const auto snapshot = inspector && !settings.visible() ? application.inspect_enemy() : std::nullopt;
+    if (snapshot) {
+        const auto area =
+            kinetra::inspector_area(menu, viewport, application.frame_times, kinetra_lab::statistics_space);
+        const auto box = inspector->bounds(*snapshot, area);
+        if (box.min.x < box.max.x) {
+            inspector->explain(frame, *snapshot, area,
+                               {.panel = "dotio.inspector.panel",
+                                .close = "dotio.inspector.close",
+                                .lock = "dotio.inspector.lock"});
+            graph.y = box.max.y + 12;
+        }
+    }
+    if (application.frame_times && scale > 0)
+        frame.explain({graph - Vec2{4, 4} * scale,
+                       Vec2{kinetra::FrameTimeGraph::width + 8, kinetra::FrameTimeGraph::total_height} * scale},
+                      "dotio.hud.frame_times");
+    settings.explain(frame, viewport,
+                     {.panel = "dotio.settings.panel",
+                      .settings_button = "dotio.settings.settings_button",
+                      .debug_button = "dotio.settings.debug_button",
+                      .leave = "dotio.settings.difficulty",
+                      .resume = "dotio.settings.resume",
+                      .exit = "dotio.settings.exit"});
 }
 
 namespace {

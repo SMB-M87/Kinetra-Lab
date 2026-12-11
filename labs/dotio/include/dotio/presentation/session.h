@@ -1,4 +1,5 @@
 #pragma once
+#include "kinetra_lab/guide.h"
 #include "kinetra_lab/session.h"
 #include <cstddef>
 #include <cstdint>
@@ -33,6 +34,9 @@ class Session : public kinetra_lab::Session {
 
 /// Creates a Dotio session at the difficulty with index `difficulty`; throws
 /// std::invalid_argument for an index outside difficulty_names(). The caller sets the
-/// camera to dotio::initial_zoom for a fresh start. Each session owns its own world.
-std::unique_ptr<Session> create_session(std::uint32_t seed, std::size_t difficulty);
+/// camera to dotio::initial_zoom for a fresh start. Each session owns its own world. `guide` is
+/// what the guide remembers across the run's Dotio sessions (the launcher's), or a fresh one
+/// when null.
+std::unique_ptr<Session> create_session(std::uint32_t seed, std::size_t difficulty,
+                                        std::shared_ptr<kinetra_lab::GuideMemory> guide = {});
 } // namespace dotio
