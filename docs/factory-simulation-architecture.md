@@ -1,12 +1,21 @@
 # Factory simulation architecture
 
-The factory application lives in Lab and consumes reusable simulation capabilities from the editable Kinetra submodule. This page holds the contracts: who owns what against the C# reference and the engine, how the simulation is composed, and the exact rules and limits of every traffic policy. The [application guide](../labs/i4sim/README.md) explains how the module is built, how a frame and a tick run, and how the algorithms work.
+The factory application lives in Lab and consumes reusable simulation capabilities from the editable Kinetra submodule. This page holds the contracts: who owns what against the C# reference and the engine, how the simulation is composed, and the exact rules and limits of parking, junction and corridor traffic and of predictive passing. Make way, the departure check and right of way are explained in the application guide's [traffic policies](../labs/i4sim/README.md#traffic-policies). The [application guide](../labs/i4sim/README.md) explains how the module is built, how a frame and a tick run, and how the algorithms work.
 
 ## Table of contents
 
 - [Ownership](#ownership)
 - [Simulation structure](#simulation-structure)
 - [Execution](#execution)
+  - [The tick](#the-tick)
+  - [Occupancy and steering](#occupancy-and-steering)
+  - [Parking traffic](#parking-traffic)
+  - [Junction traffic](#junction-traffic)
+  - [Corridor traffic](#corridor-traffic)
+  - [Corridor recovery](#corridor-recovery)
+  - [Routing and departures](#routing-and-departures)
+  - [Route recovery](#route-recovery)
+  - [The loader](#the-loader)
 - [Compatibility and fidelity](#compatibility-and-fidelity)
 - [Predictive passing](#predictive-passing)
 - [Verification](#verification)
@@ -123,11 +132,17 @@ The goal kind says who chose the goal: `automatic` (production, parking), `manua
 
 ## Execution
 
+### The tick
+
 A fixed tick generates bounded local workload, refreshes occupancy, moves agents using a consistent neighbor snapshot, and advances products through waiting, transport, queue and processing states. Recipes retain their mover until completion. A producer reserves a bounded queue slot before transport starts. Queue heads own the processing position; other reservations wait outside it. Consecutive supported interactions retain the same station reservation. Other completed interactions release the processor and clear its approach area. Blocked producer/mover controls retain products for resumption or retry; no network services participate.
+
+### Occupancy and steering
 
 Grid occupancy uses the original four-corner contributions of 4/8/16 per mover according to its size relative to a cell. The occupancy includes the querying mover itself, so high local weight alone does not trigger replanning. After 0.5 s without progress, weighted A* reconsiders the route; progress is measured along the remaining polyline rather than straight-line distance to the destination. With `MotionSettings::path_planning` off, the grid route only decides whether a goal is reachable; the route a mover follows is the destination alone, and local steering with the wall constraints carries it there. Optional route recovery uses the existing finer geometric planner around actual bodies; it is disabled by default. Steering profiles never switch automatically. Improved prediction, original priority steering, experimental tangent/spring steering and experimental Reciprocal avoidance are selected explicitly. The local priority is overlap safety, predictive avoidance, then seek/arrival, followed by wall-normal velocity constraints; acceleration and speed are capped at `MotionSettings::speed` and `acceleration_limit`, given in mm/s and mm/s² and converted to the step (2 mm and 0.6 mm per tick at the default 200 steps per second). Lab's default lookahead is 0.16 s, 32 steps. Improved steering opts into exact rectangular clearance for axis-aligned mover pairs; the engine's conservative circular envelope remains the default for existing consumers. Parked/processing movers have zero prediction velocity and are fixed during mover-pair contact correction, so passing traffic cannot displace their reservations.
 
 Reciprocal adapts the shared [avoidance controller](../external/Kinetra/include/kinetra/simulation/avoidance.h) in millimeters per step with `dt = 1`, and gives an overlapping pair 0.005 seconds to come apart at every step (`overlap_horizon`). It reads an immutable snapshot; parked and blocked neighbors are noncooperative. Pairs use exact fixed axis-aligned rectangular envelopes with 2 mm clearance per axis; mixed shapes in the shared controller retain enclosing circles. Improved remains the default while factory throughput and contact behavior are evaluated. The last movement tick's `AVOID LIMIT` counter includes infeasible constraints and subsequent contact/border overrides. Existing wall constraints and rectangular contact correction still apply; reciprocal feasibility alone does not certify the final command or guarantee progress.
+
+### Parking traffic
 
 Optional `MotionSettings::parking_traffic` is application-owned parking coordination,
 independent of the steering profile and disabled by default. Before movement, an
@@ -143,6 +158,20 @@ counts are exposed as `PARK WAIT`. Already parked, blocked and manually commande
 movers are not relocated. If no staging cell is available, the existing goal and
 local avoidance remain active. This is a parking interlock, not intersection
 reservation, corridor scheduling or a guarantee against starvation/deadlock.
+
+### Junction traffic
+
+```mermaid
+stateDiagram-v2
+    [*] --> Approaching
+    Approaching --> Requesting: next zone within the route lookahead
+    Requesting --> Waiting: exit pocket not clear, or an older request
+    Waiting --> Requesting: next tick
+    Requesting --> Admitted: oldest eligible request, exit pocket reserved
+    Admitted --> [*]: left the zone and stopped requesting
+```
+
+*Takeaway:* a waiting mover stops at a stop line outside the zone; an admitted one keeps its exit reserved until it has left.
 
 Optional `MotionSettings::junction_traffic` detects isolated T/+ cells whose open
 cardinal neighbors are degree-two corridor cells. It uses the shared
@@ -182,6 +211,8 @@ intrusions, infeasible braking after late activation, opposing single-lane traff
 adjacent intersection complexes and permanently occupied zones still require
 additional policy; this is not a general liveness or collision-free guarantee.
 
+### Corridor traffic
+
 Optional `MotionSettings::corridor_traffic` applies the same gate/exit machinery to
 whole straight single-cell corridors. The detector collects maximal horizontal or
 vertical runs bounded on both sides by blocked cells, up to 256 cells long. Both
@@ -203,6 +234,20 @@ The option is disabled by default and lives under DEBUG → TRAFFIC → CORRIDOR
 with the other traffic policies. Blue outlines identify controlled corridors, lime outlines their reserved
 exits, and `LANE WAIT` reports waiting movers/detected corridor count. Admission and
 reservation state are cleared only for disabled policy types.
+
+### Corridor recovery
+
+```mermaid
+stateDiagram-v2
+    [*] --> Stalled: two opposing occupants, 0.6 s without progress
+    Stalled --> Checking: at most four retreat candidates
+    Checking --> Stalled: none valid, retry after 0.6 s
+    Checking --> Retreating: shortest valid path to a refuge
+    Retreating --> Waiting: settled in the refuge
+    Waiting --> [*]: the passing mover cleared the corridor
+```
+
+*Takeaway:* only the yielding mover moves; both keep their destinations, and a new goal cancels the recovery.
 
 With exactly two active, unblocked opposing occupants, recovery may start after
 both have at least 0.6 s without route progress and speed at most 10 mm/s.
@@ -232,6 +277,8 @@ is checked when the manoeuvre is selected; later intrusions can still delay it v
 local avoidance. Without a clear path/refuge, logical admission stays protected
 and no forced escape or teleportation is attempted.
 
+### Routing and departures
+
 Weighted routes validate the mover's rectangular footprint on every swept link,
 including exact start and destination coordinates. Contiguous wall segments are
 merged so raster seams do not create artificial corners. Wall constraints bound
@@ -259,9 +306,13 @@ waiting at its holding place for at most 6 s, then departs as before
 ([departure check](../labs/i4sim/README.md#traffic-policies)). A mover whose parking
 place is enclosed by its parked neighbors is allocated after the outer ones and, while
 its product waits, holds elsewhere ([waiting for a producer](../labs/i4sim/README.md#waiting-for-a-producer)). Other moving
-traffic still uses local avoidance. Optional geometric recovery is a separate policy.
+Other moving traffic still uses local avoidance. Optional geometric recovery is a separate policy.
+
+### Route recovery
 
 Route recovery plans in millimeters, with `kinetra::Navigation` at a resolution of a quarter of the smaller factory cell dimension and the mover's clearance as its radius. Navigation measures its departure, tolerances and obstacle index in grid steps ([navigation](../external/Kinetra/docs/engine/navigation.md#contracts)), so a factory in millimeters needs no conversion to stay within the index's limits.
+
+### The loader
 
 The loader accepts case-insensitive property names and string/numeric IDs, expands original groups, checks model names, nonnegative integer fields, finite dimensions, queue bounds and duplicate model-qualified IDs. Inputs are limited to 8 MiB, 10000 movers/producers and one million grid cells. Error messages include the source path. JSON may nest to any depth: property names are lowered without recursion. A libFuzzer target checks that no input crashes the loaders ([blueprint fuzzing](../labs/i4sim/tests/README.md#blueprint-fuzzing)). H/Madrid stations intentionally extend beyond the navigable world; their processing rectangles remain inside it.
 

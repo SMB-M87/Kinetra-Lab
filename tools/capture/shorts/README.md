@@ -142,7 +142,7 @@ flowchart LR
 | Add a showcase short | An explainer or a comparison from `showcases.py` (`explainer`, `comparison`); a comparison needs a pair of clips in `tools/capture/src/scenes/shorts.cpp` that click as many rows, and a look at both before the script is written |
 | Film another lab | A `CAPTURES` entry: a `kinetra_capture` scene and its crop (ffmpeg's `w:h:x:y` on its 960 × 540 frames) |
 | Change a text to post or the schedule | The version's `catalog.py`; `python3 v0_2_0/catalog.py` checks it |
-| Make the shorts of a new version | In the pull request that prepares it ([versions](../../release/README.md#versions), step 1): a folder `v0_3_0/` with its `catalog.py` (texts, schedule, the release's link) and ten or more `shortNN.py` about what the version shows, fewer when it shows less; a short of an earlier version may be copied when its claims still hold |
+| Make the shorts of a new version | In the pull request that prepares it ([making a version](../../../docs/releases/README.md#making-a-version), step 1): a folder `v0_3_0/` with its `catalog.py` (texts, schedule, the release's link) and ten or more `shortNN.py` about what the version shows, fewer when it shows less; a short of an earlier version may be copied when its claims still hold |
 | Change the look | The drawing functions in `cut.py`; the shared helpers are the v0.2.0 `edit.py`'s |
 | Update the patch | Apply both patches, change `labs/evo`, and write `shorts.patch` again as the difference to the state after `director.patch` |
 
