@@ -226,7 +226,7 @@ The [presets](include/dotio/difficulty.h) vary hits to kill, spawn admission, ra
 
 ## Tests
 
-All suites but the graphics one run without a window. The [test guide](tests/README.md) lists each suite and what it covers, Dotio's metamorphic relations, and its experiments with their latest results; the dated measurements are in the [measurement history](../../docs/wiki/Dotio-measurement-history.md). Build and run the suites:
+All suites but the graphics one run without a window. The [test guide](tests/README.md) lists each suite and what it covers, Dotio's metamorphic relations, and its experiments with their latest results; the dated measurements are in the [measurement history](https://github.com/SMB-M87/Kinetra-Lab/wiki/Dotio-measurement-history). Build and run the suites:
 
 ```sh
 cmake --preset headless && cmake --build --preset headless --target kinetra_dotio_tests kinetra_dotio_metamorphic_tests
