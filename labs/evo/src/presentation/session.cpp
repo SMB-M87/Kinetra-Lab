@@ -152,12 +152,12 @@ class EvoSession final : public Session {
 
   public:
     EvoSession(std::uint32_t seed, std::vector<Founder> founders, const WorldSettings &settings,
-               std::shared_ptr<kinetra_lab::GuideMemory> guide)
+               const std::shared_ptr<kinetra_lab::GuideMemory> &guide)
         : application_(seed, std::move(founders), settings),
           guide_(ui::CardCatalog{evo_cards()}, guide, "evo.hud.help", "evo.hud.hints") {
         start_guide(guide != nullptr);
     }
-    EvoSession(World world, std::shared_ptr<kinetra_lab::GuideMemory> guide)
+    EvoSession(World world, const std::shared_ptr<kinetra_lab::GuideMemory> &guide)
         : application_(std::move(world)),
           guide_(ui::CardCatalog{evo_cards()}, guide, "evo.hud.help", "evo.hud.hints") {
         start_guide(guide != nullptr);
@@ -217,12 +217,12 @@ class EvoSession final : public Session {
 
 std::unique_ptr<Session> create_session(std::uint32_t seed, std::vector<Founder> founders,
                                         const WorldSettings &settings,
-                                        std::shared_ptr<kinetra_lab::GuideMemory> guide) {
-    return std::make_unique<EvoSession>(seed, std::move(founders), settings, std::move(guide));
+                                        const std::shared_ptr<kinetra_lab::GuideMemory> &guide) {
+    return std::make_unique<EvoSession>(seed, std::move(founders), settings, guide);
 }
 
-std::unique_ptr<Session> create_session(World world, std::shared_ptr<kinetra_lab::GuideMemory> guide) {
-    return std::make_unique<EvoSession>(std::move(world), std::move(guide));
+std::unique_ptr<Session> create_session(World world, const std::shared_ptr<kinetra_lab::GuideMemory> &guide) {
+    return std::make_unique<EvoSession>(std::move(world), guide);
 }
 
 } // namespace evo

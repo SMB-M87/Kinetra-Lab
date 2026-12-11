@@ -30,10 +30,10 @@ class Session : public kinetra_lab::Session {
 /// way the hint strip shows its hints until they are done or closed.
 std::unique_ptr<Session> create_session(std::uint32_t seed, std::vector<Founder> founders,
                                         const WorldSettings &settings = {},
-                                        std::shared_ptr<kinetra_lab::GuideMemory> guide = nullptr);
+                                        const std::shared_ptr<kinetra_lab::GuideMemory> &guide = nullptr);
 /// Creates the same session for `world` as it stands, such as World::restored() gave: it goes
 /// on from the world's tick.
 std::unique_ptr<Session> create_session(World world,
-                                        std::shared_ptr<kinetra_lab::GuideMemory> guide = nullptr);
+                                        const std::shared_ptr<kinetra_lab::GuideMemory> &guide = nullptr);
 
 } // namespace evo
