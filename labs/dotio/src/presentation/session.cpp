@@ -81,6 +81,8 @@ class DotioSession final : public Session {
     kinetra::InspectorView inspector_;
     // Explain mode, the tour, the hints and the `?` button (labs/dotio/README.md, "On screen").
     kinetra_lab::Guide guide_;
+    // Whether the player moved and shot this run, for the play hint.
+    bool moved_{}, shot_{};
 
     /// Whether the hint strip hides: behind the settings panel, and while the debug menu shows,
     /// whose lowest rows the strip would cover where it stands above the bars.
@@ -141,6 +143,10 @@ class DotioSession final : public Session {
                              .on_enter = [this, &stop] { show(stop); }});
         guide_.set_steps(std::move(steps));
         guide_.set_hints({
+            {.id = "play",
+             .keys_and_mouse = "Move with WASD and hold the left button to shoot",
+             .touch = "Hold the screen to aim and shoot",
+             .done = [this] { return moved_ && shot_; }},
             {.id = "explain",
              .keys_and_mouse = "Press ? and rest the pointer on anything",
              .touch = "Tap ? and hold on anything",
@@ -208,6 +214,9 @@ class DotioSession final : public Session {
             commands.shoot = false;
             commands.teleport = false;
         }
+        // The player moved and shot this run, for the play hint.
+        moved_ = moved_ || commands.direction.x != 0 || commands.direction.y != 0;
+        shot_ = shot_ || commands.shoot;
         application_.tick_limit = frame_tick_limit(budget_, application_.frame_rate_setting.interval());
         kinetra::timed_ticks(budget_, [&] {
             application_.advance(elapsed, commands, camera);

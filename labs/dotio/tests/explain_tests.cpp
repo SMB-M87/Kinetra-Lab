@@ -24,6 +24,7 @@
 #include <vector>
 
 namespace {
+using kinetra::Key;
 using kinetra::SyntheticInput;
 using kinetra::Vec2;
 
@@ -42,7 +43,7 @@ kinetra::Camera2D window() {
 /// A guide memory whose hints already went, so none covers what a test clicks.
 std::shared_ptr<kinetra_lab::GuideMemory> quiet_guide() {
     auto guide = std::make_shared<kinetra_lab::GuideMemory>();
-    guide->hints.gone = {"explain", "inspect", "states", "difficulty"};
+    guide->hints.gone = {"play", "explain", "inspect", "states", "difficulty"};
     return guide;
 }
 
@@ -359,4 +360,24 @@ TEST_CASE("every row of the debug menu has an explain card") {
                 row.action();
             }
     }
+}
+
+TEST_CASE("the play hint goes once the player has moved and shot") {
+    const auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+    auto session = dotio::create_session(42, dotio::default_difficulty, guide);
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    run(*session, input, camera);
+    input.press(Key::d);
+    run(*session, input, camera);
+    input.release(Key::d);
+    run(*session, input, camera);
+    // Moving alone is half of it.
+    CHECK_FALSE(kinetra::ui::hint_gone(guide->hints, "play"));
+    input.press_button(kinetra::MouseButton::left);
+    run(*session, input, camera);
+    input.release_button(kinetra::MouseButton::left);
+    run(*session, input, camera);
+    CHECK(kinetra::ui::hint_gone(guide->hints, "play"));
 }
