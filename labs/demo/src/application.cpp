@@ -33,8 +33,6 @@ void Application::apply_gravity(bool debug_mode) {
 }
 
 void Application::apply_actions(const FrameCommands &commands) {
-    if (commands.toggle_pause)
-        paused_ = !paused_;
     simulation_.record_forces(commands.forces);
     simulation_.record_aids(commands.aids);
     if (commands.toggle_lock)
@@ -108,7 +106,8 @@ void Application::update_trails(const FrameCommands &commands) {
     // Simulated seconds of the drawn poses: between the last two ticks by the share of the
     // next, or the last tick itself while paused, when presented_pose() is exact.
     const double time =
-        (paused_ ? double(ticks_total_) : double(ticks_total_) - 1 + run_.interpolation()) * tick_seconds;
+        (time_.paused() ? double(ticks_total_) : double(ticks_total_) - 1 + run_.interpolation()) *
+        tick_seconds;
     trails_.update(commands.trails ? commands.aids : kinetra::AidedBodies::none, simulation_, time,
                    [this](kinetra::BodyHandle body) { return presented_pose(body).position; });
 }
@@ -150,15 +149,14 @@ void Application::advance(double elapsed, const FrameCommands &commands, kinetra
         place_camera(camera);
         stream(camera);
     }
-    // Only the simulation runs at the UPS; the camera above keeps real time. No time passes
-    // while paused, so resuming cannot replay paused time, and a new rate starts from the
-    // last tick.
-    const bool rate_changed = run_.rate() != double(commands.ups);
-    run_.follow_rate(double(commands.ups));
-    const auto mode = !paused_               ? kinetra::RunMode::running
-                      : commands.single_step ? kinetra::RunMode::single_tick
-                                             : kinetra::RunMode::paused;
-    const auto steps = run_.advance(elapsed, commands.tick_limit, mode);
+    // Only the simulation runs at the UPS, slowed by the speed; the camera above keeps real
+    // time. No time passes while paused, so resuming cannot replay paused time, and a new rate
+    // starts from the last tick. The tick's length stays, so slow motion shows the same ticks
+    // in more frames.
+    const double rate = time_.rate(double(commands.ups));
+    const bool rate_changed = run_.rate() != rate;
+    run_.follow_rate(rate);
+    const auto steps = run_.advance(elapsed, commands.tick_limit, time_.mode());
     // Snapshots from before a pause would draw the first running frames behind the state
     // shown while paused, and those from before a change of rate, which starts the blend from
     // zero, a tick behind; start from the current state instead.
@@ -177,7 +175,7 @@ void Application::advance(double elapsed, const FrameCommands &commands, kinetra
 Pose Application::presented_pose(kinetra::BodyHandle body) const {
     const auto &world = simulation_.bodies().world();
     // A paused simulation shows the exact state of every body.
-    if (paused_) {
+    if (time_.paused()) {
         const auto &simulated = world.body(body);
         return {simulated.position, simulated.angle};
     }

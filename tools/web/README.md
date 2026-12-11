@@ -15,6 +15,8 @@ Serves a folder and opens the launcher's page in headless Chromium, with WebGL 2
 
 On the web the launcher's loop never returns to `main()` (Kinetra's `detail::run_frames`), so `kinetra` prints no frames line there. The script counts the frames itself: before the page's scripts run, it wraps `requestAnimationFrame`, which the loop asks for once per frame, and a loop that asked for none in 1.5 s after its 120th frame has ended. The same wrapper times each frame; the longest is reported, which for Evo is its school on the page's one thread.
 
+Then a key check (SMB-M87/Kinetra-Lab#728): Demo's Crossing runs on, the script presses Space, T, V and Space again, and passes when the middle of the view changes between frames before the first Space, stays the same after it, changes again after the second, the page has not scrolled and no error was logged. So the shared time keys reach the application in the browser, and Space does not scroll the page.
+
 With `--site` the folder is a packaged site, served from `index.html`, and three more checks follow: the manifest the page links loads with a name and icons, a service worker becomes active, and a reload with the network off draws its frames from the worker's cache.
 
 ```sh

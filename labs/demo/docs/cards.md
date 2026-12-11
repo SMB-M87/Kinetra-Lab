@@ -448,6 +448,27 @@ why: The menu belongs to debug mode, which also draws the layers.
 try: Hide the menu and see that the layers stay on.
 ```
 
+```card id=demo.settings.pause_button
+title: Pause and play
+what: Pauses the scene, or plays it on; Space does the same.
+why: A pause stops the ticks, not the drawing: pan, zoom and the inspector keep working.
+try: Pause, select an agent and read its inspector at rest.
+```
+
+```card id=demo.settings.step_button
+title: One tick
+what: Runs exactly one tick and leaves the scene paused; T does the same.
+why: One tick shows what a single step of the steering and the physics changes.
+try: Pause with the AIDS layer on and step a few ticks.
+```
+
+```card id=demo.settings.speed_button
+title: Slow motion
+what: The scene's speed: 1, 1/2, 1/4 and 1/8 of the UPS, and from 1/8 back to 1; V does the same.
+why: Each tick stays as long, so a slowed run reaches exactly the states of a run at full speed.
+try: Slow to 1/4x and watch two agents pass each other.
+```
+
 ```card id=demo.settings.statistics
 title: Statistics
 what: Shows or hides the statistics line at the bottom.
@@ -517,7 +538,7 @@ The statistics line, the touch controls, the frame-time graph, the inspector, th
 
 ```card id=demo.hud.statistics
 title: Statistics line
-what: Frames per second, awake agents, chunks or scene, and the avoidance model.
+what: Frames per second, awake agents, chunks or scene, avoidance model, pause and slow motion.
 why: It counts what costs time, so a slow frame can be traced to its cause.
 try: Walk through Terrain and watch AGENTS and CHUNKS change.
 ```

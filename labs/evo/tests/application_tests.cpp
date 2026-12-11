@@ -377,12 +377,12 @@ TEST_CASE("the hand scatters food where it is asked, also while paused, and the 
           std::string::npos);
 }
 
-TEST_CASE("the hand's toolbar sits on the settings row right of DEBUG and the ? button, its HAND label "
-          "first and a cell per tool, side by side (#628, #643)") {
+TEST_CASE("the hand's toolbar sits on the settings row right of the time controls and the ? button, its "
+          "HAND label first and a cell per tool, side by side (#628, #643, #728)") {
     const auto bounds = evo::HandToolbar::bounds();
-    // Right of where the settings overlay's DEBUG button ends (Kinetra's debug_button_right),
+    // Right of where the settings overlay's time controls end (Kinetra's time_controls_right),
     // past the square cell of the explain guide's `?` button.
-    CHECK(bounds.min == kinetra::Vec2{112 + 24, 0});
+    CHECK(bounds.min == kinetra::Vec2{200 + 24, 0});
     CHECK(bounds.max.y == 24);
     CHECK(evo::HandToolbar::label().min == bounds.min);
     CHECK(evo::HandToolbar::button(0).min.x == evo::HandToolbar::label().max.x);

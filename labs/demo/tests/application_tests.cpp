@@ -20,6 +20,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <iostream>
 #include <limits>
 #include <optional>
@@ -314,12 +316,11 @@ TEST_CASE("a single step while paused runs exactly one fixed tick") {
         return a.size() == b.size() &&
                std::equal(a.begin(), a.end(), b.begin(), [](Vec2 p, Vec2 q) { return length(p - q) == 0; });
     };
-    commands.toggle_pause = true;
+    stepped.time().toggle_pause();
     stepped.advance(0.1, commands, camera);
     const auto paused = positions(stepped);
     REQUIRE_MESSAGE((stepped.paused() && !same(paused, positions(reference))), "Pausing ran a tick");
-    commands.toggle_pause = false;
-    commands.single_step = true;
+    stepped.time().request_step();
     // A tenth of a second is worth twelve ticks, but a step is one.
     stepped.advance(0.1, commands, camera);
     CHECK_MESSAGE(stepped.paused(), "A single step ended the pause");
@@ -328,19 +329,50 @@ TEST_CASE("a single step while paused runs exactly one fixed tick") {
     const auto player = stepped.simulation().bodies().player();
     CHECK_MESSAGE(length(stepped.presented_pose(player).position - player_position(stepped)) == 0,
                   "A stepped scene is not drawn at its exact state");
-    commands.single_step = false;
     stepped.advance(0.1, commands, camera);
     CHECK_MESSAGE(same(positions(stepped), positions(reference)), "The scene ran on after a single step");
-    // While the scene runs, a single step adds nothing to the frame's own ticks.
-    commands.toggle_pause = true;
+    // A single step asked of a running scene pauses it and runs one tick, however long the frame.
+    stepped.time().toggle_pause();
     stepped.advance(0, commands, camera);
-    commands.toggle_pause = false;
-    commands.single_step = true;
-    stepped.advance(1.0 / 120, commands, camera);
-    commands.single_step = false;
+    stepped.time().request_step();
+    stepped.advance(0.1, commands, camera);
     reference.advance(1.0 / 120, commands, reference_camera);
+    CHECK(stepped.paused());
     CHECK_MESSAGE(same(positions(stepped), positions(reference)),
-                  "A single step changed the ticks of a running scene");
+                  "A single step of a running scene ran other than one tick");
+}
+
+TEST_CASE("slow motion shows the same ticks in more frames: a quarter speed for four times the frames") {
+    // A fixed scene: Terrain streams its chunks once per frame, so its state depends on how the
+    // ticks fall into frames at any speed, slow motion or not.
+    Application slowed(8, 42, Scenario::crossing), reference(8, 42, Scenario::crossing);
+    Camera2D slowed_camera = session_camera(), reference_camera = session_camera();
+    FrameCommands commands;
+    commands.player.direction = {1, 0};
+    slowed.time().cycle_speed();
+    slowed.time().cycle_speed();
+    REQUIRE(slowed.time().speed() == 0.25);
+    // An eighth of a second is exact in binary: 15 ticks a frame at full speed, 3.75 at a quarter.
+    constexpr double frame = 0.125;
+    std::uint64_t slowed_ticks = 0, reference_ticks = 0;
+    for (int i = 0; i < 10; ++i) {
+        reference.advance(frame, commands, reference_camera);
+        reference_ticks += reference.ticks_run();
+    }
+    for (int i = 0; i < 40; ++i) {
+        slowed.advance(frame, commands, slowed_camera);
+        slowed_ticks += slowed.ticks_run();
+    }
+    CHECK(reference_ticks == 150);
+    CHECK(slowed_ticks == reference_ticks);
+    const auto &slowed_bodies = slowed.simulation().bodies().world().bodies();
+    const auto &reference_bodies = reference.simulation().bodies().world().bodies();
+    REQUIRE(slowed_bodies.size() == reference_bodies.size());
+    for (std::size_t i = 0; i < slowed_bodies.size(); ++i)
+        CHECK_MESSAGE(length(slowed_bodies[i].position - reference_bodies[i].position) == 0,
+                      "a slowed run reached another state");
+    // The tick's length stays: a slowed tick moves the player as far as a tick at full speed.
+    CHECK(player_position(slowed).x == player_position(reference).x);
 }
 
 TEST_CASE("a UPS of zero is rejected before the frame changes anything") {
@@ -350,10 +382,11 @@ TEST_CASE("a UPS of zero is rejected before the frame changes anything") {
     const Vec2 before = player_position(application);
     FrameCommands commands;
     commands.ups = 0;
-    commands.toggle_pause = commands.toggle_lock = true;
+    commands.toggle_lock = true;
     commands.player.direction = {1, 0};
+    application.time().request_step();
     CHECK_THROWS_AS(application.advance(1.0 / 120, commands, camera), std::invalid_argument);
-    CHECK_MESSAGE((!application.paused() && !application.camera_locked() &&
+    CHECK_MESSAGE((application.time().step_pending() && !application.camera_locked() &&
                    length(player_position(application) - before) == 0),
                   "A rejected frame changed the application");
 }
@@ -382,19 +415,17 @@ TEST_CASE("pause stops fixed updates without replaying paused time") {
     Application application(0, 42);
     Camera2D camera;
     FrameCommands commands;
-    commands.toggle_pause = true;
+    application.time().toggle_pause();
     commands.player.direction = {1, 0};
     const Vec2 start = player_position(application);
     application.advance(0.1, commands, camera);
     CHECK_MESSAGE((application.paused() && length(player_position(application) - start) == 0),
                   "Pausing must precede fixed updates");
-    commands.toggle_pause = false;
     application.advance(0.1, commands, camera);
-    commands.toggle_pause = true;
+    application.time().toggle_pause();
     application.advance(0, commands, camera);
     CHECK_MESSAGE((!application.paused() && length(player_position(application) - start) == 0),
                   "Resuming replayed paused time");
-    commands.toggle_pause = false;
     application.advance(1.0 / 120, commands, camera);
     CHECK_MESSAGE(player_position(application).x > start.x, "Player movement did not resume");
 }
@@ -431,7 +462,7 @@ TEST_CASE("pointer commands report walking teleport route and agent results") {
     Camera2D camera;
     application.advance(0, {}, camera);
     FrameCommands commands;
-    commands.toggle_pause = true;
+    application.time().toggle_pause();
     commands.pointer = PointerCommand{PointerAction::walk, camera.world_to_screen({12, 0})};
     application.advance(0, commands, camera);
     CHECK_MESSAGE(
@@ -580,8 +611,7 @@ TEST_CASE("the command adapter keeps held controls and maps clicks to walking") 
     CHECK_MESSAGE((commands.player.direction.y == 1 && commands.player.turn_left &&
                    commands.player.turn_right && commands.camera_pan.x == 1 && commands.zoom_steps == -2),
                   "Held controls lost in command adapter");
-    CHECK_MESSAGE((!commands.toggle_pause && !commands.pointer),
-                  "Held keys became toggles or an unclicked pointer became a command");
+    CHECK_MESSAGE(!commands.pointer, "An unclicked pointer became a command");
     commands = demo::read_commands(input.press(Key::shift).next_frame());
     CHECK_MESSAGE((commands.player.turn_right && commands.player.direction.x == 0),
                   "Shift+arrow rotation also translated the player");
@@ -649,7 +679,7 @@ TEST_CASE("drawn poses lie between the last two ticks and snap after a teleport 
     commands = {};
     commands.player.direction = {1, 0};
     application.advance(10.5 / 120, commands, camera);
-    commands.toggle_pause = true;
+    application.time().toggle_pause();
     application.advance(0, commands, camera);
     CHECK_MESSAGE(length(application.presented_pose(player).position - player_position(application)) == 0,
                   "A paused scene must show its exact state");
@@ -882,20 +912,18 @@ TEST_CASE("while paused, AIDS and FORCES show the last tick for the agent and th
         commands.aids = AidedBodies::selected;
         application.advance(0, commands, camera);
         application.advance(frame_seconds, commands, camera);
-        commands.toggle_pause = true;
+        application.time().toggle_pause();
         application.advance(frame_seconds, commands, camera);
-        commands.toggle_pause = false;
         REQUIRE(application.paused());
         // The same tick, once with nothing selected and once recording every aid and force.
+        application.time().request_step();
         Application reference = application;
-        commands.single_step = true;
         application.advance(frame_seconds, commands, camera);
         auto recording = commands;
         recording.aids = AidedBodies::all;
         recording.forces = true;
         Camera2D reference_camera = camera;
         reference.advance(frame_seconds, recording, reference_camera);
-        commands.single_step = false;
 
         const auto &scene = application.simulation();
         const auto &recorded = reference.simulation().record();
@@ -984,18 +1012,16 @@ TEST_CASE("the trail of an aided body holds where it was drawn in the last secon
     CHECK(application.trail(scene.bodies().player()) == nullptr);
     // A pause neither restarts the trail nor grows it: its time stands still.
     const auto size = trail->points().size();
-    commands.toggle_pause = true;
+    application.time().toggle_pause();
     application.advance(frame_seconds, commands, camera);
-    commands.toggle_pause = false;
     for (int frame = 0; frame < 10; ++frame)
         application.advance(frame_seconds, commands, camera);
     REQUIRE(application.paused());
     CHECK(application.trail(id)->points().size() >= size - 1);
     CHECK(application.trail(id)->points().size() <= size + 1);
     CHECK(application.trail(id)->points().back() == scene.bodies().world().body(id).position);
-    commands.toggle_pause = true;
+    application.time().toggle_pause();
     application.advance(frame_seconds, commands, camera);
-    commands.toggle_pause = false;
     // With every body aided the player keeps one too; without trails none is kept.
     commands.aids = AidedBodies::all;
     application.advance(frame_seconds, commands, camera);

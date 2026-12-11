@@ -437,7 +437,7 @@ TEST_CASE("running pauses and resumes the scene and a single tick runs exactly o
     Fixture f;
     CHECK(f.row("RUNNING").active());
     f.row("RUNNING").action();
-    CHECK_MESSAGE(!f.application.paused(), "a row acts with the frame's commands, not at once");
+    CHECK_MESSAGE(f.application.paused(), "a row acts on the application's time at once");
     f.advance();
     CHECK(f.application.paused());
     CHECK_FALSE(f.row("RUNNING").active());
@@ -616,16 +616,12 @@ TEST_CASE("the choices decide a frame's commands without a menu or an applicatio
     CHECK_FALSE(commands.passing);
     CHECK(commands.ups == demo::real_time_ups);
     CHECK(commands.zoom_steps == 0);
-    CHECK_FALSE(commands.toggle_pause);
-    CHECK_FALSE(commands.single_step);
 
     choices.layers = {demo::Layer::forces, demo::Layer::aids, demo::Layer::trail};
     choices.ghost = true;
     choices.reciprocal_avoidance = false;
     choices.passing = true;
     choices.ups = 30;
-    choices.pause_requested = true;
-    choices.step_requested = true;
     commands = applied(choices);
     CHECK(commands.ghost);
     CHECK(commands.forces);
@@ -634,12 +630,6 @@ TEST_CASE("the choices decide a frame's commands without a menu or an applicatio
     CHECK_FALSE(commands.reciprocal_avoidance);
     CHECK(commands.passing);
     CHECK(commands.ups == 30);
-    CHECK(commands.toggle_pause);
-    CHECK(commands.single_step);
-    CHECK_MESSAGE((!choices.pause_requested && !choices.step_requested), "a request is used once");
-    commands = applied(choices);
-    CHECK_FALSE(commands.toggle_pause);
-    CHECK_FALSE(commands.single_step);
 
     commands = applied(choices, false);
     CHECK_FALSE(commands.ghost);

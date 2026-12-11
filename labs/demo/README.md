@@ -69,6 +69,7 @@ From Maze on every scenario is a **showcase**, whose script repeats the motion w
 | Click | Select an agent, command the selected agent, otherwise walk the player; in Ghost, teleport the player |
 | Shift+click | Walk the player, never select |
 | SETTINGS / Ctrl | Open the settings panel and pause |
+| Space, T, V, and the toolbar's time buttons | Pause and play, run one tick, and slow motion (1, 1/2, 1/4, 1/8 of the UPS): the [time controls](../../docs/launcher-overlays.md#time-controls) every lab shares, held in `Application::time()` |
 | DEBUG / Shift+Ctrl | Open the debug menu, which switches Debug Mode on |
 | Wheel, pinch, ZOOM row | Zoom in Debug Mode: 5–100 px/unit, 17–100 outside it |
 | Touch: left stick | Move the player |
@@ -165,7 +166,7 @@ classDiagram
 
 ### A frame
 
-The `?` button, the hint strip and the tour's card of last frame keep their presses from the rest (`ui::beside_tour`); the hint strip waits while the settings panel is open. The UI kit's frame uses the camera `render` draws with (`drawn_camera_shift`), so explain mode sees the drawn screen. The settings panel and debug menu take the input first (an open panel pauses through `kinetra::ModalPause`); `DebugChoices::apply` completes the frame's commands with what the menu decided; `Application::advance` then applies toggles and zoom, streams, resolves a click against this frame's camera, streams again, and runs the ticks the clock owes at the UPS rate. Everything that changes the simulation happens before its ticks, in a fixed order. The clock consumes time even while paused, so resuming never replays it.
+The `?` button, the hint strip and the tour's card of last frame keep their presses from the rest (`ui::beside_tour`); the hint strip waits while the settings panel is open. The UI kit's frame uses the camera `render` draws with (`drawn_camera_shift`), so explain mode sees the drawn screen. The settings panel and debug menu take the input first (an open panel pauses through `kinetra::ModalPause`); `DebugChoices::apply` completes the frame's commands with what the menu decided. The time keys and the toolbar's time buttons act on the application's `kinetra::TimeControl` (`Application::time()`), as the RUNNING and SINGLE TICK rows do. `Application::advance` then applies toggles and zoom, streams, resolves a click against this frame's camera, streams again, and runs the ticks the clock owes at the UPS rate times the slow-motion speed. Everything that changes the simulation happens before its ticks, in a fixed order. The clock consumes time even while paused, so resuming never replays it.
 
 Drawing blends each body's pose before and after the last tick (`TickSnapshots`, `Application::presented_pose`); a teleported or moved body shows its exact state, and after a pause or a change of UPS the blend starts from the current poses. Last come the UI kit's parts, in its order: `explain_screen` registers every body in view and every overlay with its card, then the `?` button, the hints, the tour and explain mode. They act on the frame's presses at the end of `advance`, and `render` draws them again over everything without the presses. The renderer draws movers in mover order and terrain in loaded order, never in the world's order, which removals shuffle ([drawing between ticks](../../docs/architecture.md#drawing-between-ticks)).
 

@@ -3,6 +3,7 @@
 #include "kinetra_lab/debug.h"
 #include "kinetra_lab/route.h"
 #include "kinetra_lab/session.h"
+#include "kinetra_lab/settings.h"
 #include <kinetra/runtime/body_view.h>
 #include <kinetra/runtime/debug_shapes.h>
 #include <kinetra/runtime/frame_time_graph.h>
@@ -157,10 +158,12 @@ std::string statistics_text(const Application &application, const FrameOverlays 
         std::to_string(simulation.population().agents().size()) + " " + layout +
         (simulation.reciprocal_avoidance() ? " AVOID LIMIT " + std::to_string(simulation.avoidance_limited())
                                            : " AVOID LEGACY");
-    // What the debug menu's SIMULATION rows did to time is not visible in the simulation itself.
+    // What the time controls and the UPS row did to time is not visible in the simulation itself.
     if (application.paused())
         text += " PAUSED";
-    else if (overlays.target_ups != real_time_ups)
+    if (application.time().speed() != 1)
+        text += " SLOW " + std::string(application.time().speed_label());
+    if (!application.paused() && overlays.target_ups != real_time_ups)
         text +=
             " UPS " + std::to_string(std::llround(overlays.ups)) + "/" + std::to_string(overlays.target_ups);
     return text;
@@ -520,16 +523,24 @@ void explain_screen(kinetra::ui::Frame &frame, const Application &application, c
                 "demo.hud.frame_times");
     }
     if (overlays.settings)
-        overlays.settings->explain(frame, viewport,
-                                   {.panel = "demo.settings.panel",
-                                    .settings_button = "demo.settings.settings_button",
-                                    .debug_button = "demo.settings.debug_button",
-                                    .leave = "demo.settings.scenarios",
-                                    .resume = "demo.settings.resume",
-                                    .exit = "demo.settings.exit"});
+        overlays.settings->explain(
+            frame, viewport,
+            kinetra_lab::with_time_cards({.panel = "demo.settings.panel",
+                                          .settings_button = "demo.settings.settings_button",
+                                          .debug_button = "demo.settings.debug_button",
+                                          .leave = "demo.settings.scenarios",
+                                          .resume = "demo.settings.resume",
+                                          .exit = "demo.settings.exit"},
+                                         "demo"));
 }
 
 namespace {
+/// The speed part of the summary, with its separator: empty at the base rate, else the
+/// factor, such as ` 1/4x`.
+std::string speed_text(const Application &application) {
+    const auto &time = application.time();
+    return time.speed() == 1 ? std::string() : " " + std::string(time.speed_label());
+}
 /// The `systems off` part of the summary, with its separator; empty while every system runs.
 std::string systems_off_text(const Application &application) {
     const auto off = application.systems_off();
@@ -545,8 +556,8 @@ std::string status_text(const Application &application, const Layers &layers) {
     const auto camera =
         simulation.following() ? (streamed ? "camera FOLLOW" : "camera FIXED") : "camera FREE";
     return std::to_string(simulation.population().agents().size()) + " agents | " +
-           (application.paused() ? "PAUSED" : "running") + " | " + layout + " | " + camera + " | paths " +
-           (layers.shows(Layer::paths) ? "ON" : "OFF") +
+           (application.paused() ? "PAUSED" : "running") + speed_text(application) + " | " + layout + " | " +
+           camera + " | paths " + (layers.shows(Layer::paths) ? "ON" : "OFF") +
            (simulation.reciprocal_avoidance() ? " | avoidance RECIPROCAL | " : " | avoidance LEGACY | ") +
            std::string(action_text(application.last_action())) + systems_off_text(application);
 }

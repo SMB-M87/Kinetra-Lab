@@ -98,15 +98,7 @@ static_assert(std::size(layer_rows) == layer_count, "every layer has a row");
 void add_simulation_entries(Application &application, DebugChoices &choices,
                             std::vector<DebugEntry> &entries) {
     const auto first = entries.size();
-    kinetra_lab::add_run_rows(entries, {.running = [&application] { return !application.paused(); },
-                                        .toggle = [&choices] { choices.pause_requested = true; },
-                                        .single_tick =
-                                            [&application, &choices] {
-                                                // A tick is only single in a simulation that stands still.
-                                                if (!application.paused())
-                                                    choices.pause_requested = true;
-                                                choices.step_requested = true;
-                                            }});
+    kinetra_lab::add_run_rows(entries, application.time());
     entries.push_back(kinetra_lab::ups_entry(choices.ups));
     entries.push_back(choices.frame_rate.entry());
     entries.push_back({.label = "GRAVITY",

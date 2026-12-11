@@ -1,7 +1,5 @@
 #include "demo/debug/choices.h"
 
-#include <utility>
-
 namespace demo {
 void DebugChoices::apply(FrameCommands &commands, bool debug_mode, bool pointer_captured, float wheel) {
     // The ghost camera is a debug view; leaving debug mode returns the camera to the player.
@@ -21,9 +19,6 @@ void DebugChoices::apply(FrameCommands &commands, bool debug_mode, bool pointer_
     // The ZOOM row's steps are taken even outside debug mode, so none is left over for the
     // frame that switches it on.
     commands.zoom_steps = (debug_mode && !pointer_captured ? wheel : 0) + zoom.take_steps();
-    if (std::exchange(pause_requested, false))
-        commands.toggle_pause = !commands.toggle_pause;
-    commands.single_step = std::exchange(step_requested, false);
     if (pointer_captured)
         commands.pointer.reset();
     else if (commands.pointer && debug_mode && click_sets_goal &&

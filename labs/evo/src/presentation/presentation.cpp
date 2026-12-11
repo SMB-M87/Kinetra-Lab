@@ -1535,7 +1535,7 @@ namespace {
 // The logic layer may not include the runtime's settings_view.h, so HandToolbar keeps its own
 // numbers; here, where both are visible, they are held to the settings overlay's row (#714).
 static_assert(HandToolbar::left ==
-                  kinetra::SettingsOverlay::debug_button_right + kinetra::SettingsOverlay::toolbar_height,
+                  kinetra::SettingsOverlay::time_controls_right + kinetra::SettingsOverlay::toolbar_height,
               "the hand's toolbar starts right of the square cell of the guide's ? button");
 static_assert(kinetra_lab::Guide::help_rect().corner.x + kinetra_lab::Guide::help_rect().size.x <=
                   HandToolbar::left,

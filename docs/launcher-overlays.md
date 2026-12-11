@@ -7,6 +7,7 @@ How Lab composes Kinetra's launcher, session requests and settings overlay into 
 - [Composition](#composition)
 - [Navigation](#navigation)
 - [Settings policy](#settings-policy)
+- [Time controls](#time-controls)
 - [Debug menu](#debug-menu)
 - [Tests](#tests)
 
@@ -63,7 +64,7 @@ Each session owns a `kinetra::SettingsOverlay` built by `kinetra_lab::settings_r
 
 | Application | Zoom limits (pixels per unit) | Sim controls lines |
 | --- | --- | --- |
-| Demo | 17–100, 5–100 in Debug Mode | 4 |
+| Demo | 17–100, 5–100 in Debug Mode | 8 |
 | Dotio | 25–50, 2.5–50 in Debug Mode | 3 |
 | i4sim | 0.005–10 (pixels per millimeter) | 4 |
 | Evo | From half the zoom that fits the habitat to 120 | 6 |
@@ -83,6 +84,21 @@ Every application's debug menu has a UPS and an FPS row in its SIMULATION sectio
 - **FPS** is VSYNC, a limit of 1 to 1000 frames per second, or UNCAPPED (Kinetra's `FrameRateSetting`; a click on the label moves to the next). The FPS choice belongs to the window: the first frame of a session adopts what the runtime's pacer does, so it carries over to the next application started from the launcher, and the capture tool's uncapped frames stay uncapped.
 - **Typing a value.** On both rows `[-]` and `[+]` halve and double the value, and a number typed with the pointer on the row replaces it on Enter; Escape or moving the pointer off the row discards it, and while it is typed the application gets no keys (`kinetra::without_keys`).
 - **The tick budget.** Each frame runs at most the ticks that fit in `kinetra_lab::tick_share` (three quarters) of the frame's interval, by a `kinetra::TickBudget` that the session feeds with the measured time of its ticks; a backlog beyond that is dropped, so a UPS the processor cannot reach slows the simulation down while the window stays responsive. The session takes that limit from `kinetra_lab::Session::frame_tick_limit`; after `run_every_due_tick()` it lifts it, and every tick that falls due runs, so the ticks of a frame no longer depend on how busy the machine is: the capture tool does this for every session it starts ([capture tool](../tools/capture/README.md#how-it-works)).
+
+## Time controls
+
+A lab's simulation time is paused, stepped and slowed by one headless state, Kinetra's `kinetra::TimeControl` ([its guide](../external/Kinetra/docs/engine/runtime.md#sessions-and-timing)), which the lab owns next to its `RunClock`. Each frame passes `time.mode()` and `time.rate(base)` to the clock, where `base` is the lab's UPS: the speed is a factor on that rate, so a tick keeps its length and a run at ¼ shows in four times the frames exactly the ticks of a run at 1. A rule given in seconds keeps `ticks_in(seconds, base)` on the base rate, never on `time.rate(base)`. A pause stops the ticks, not the drawing: the camera, pan, zoom, hints and the inspector keep working.
+
+Four writers share that one state, so they never disagree:
+
+| Writer | What it does |
+| --- | --- |
+| Keys | **Space** pauses and plays, **T** runs one tick and leaves the run paused, **V** cycles the speed 1 → ½ → ¼ → ⅛ → 1. They are `kinetra_lab::LabAction`s (`pause`, `step`, `slow_motion`) in `kinetra_lab::bindings()` ([input.h](../labs/shared/include/kinetra_lab/input.h)), the same in every lab and in the web build, where no key the browser keeps (Escape, Tab, the F-keys) is used and the page cannot scroll. A session reads them with `kinetra_lab::read_time_keys()` from the input its own keys see: none behind the open settings panel or while the debug menu takes typed keys. `kinetra_lab::time_controls_help` holds their help lines for SIM CONTROLS |
+| Toolbar buttons | Pause and play, one tick, and slow motion showing its factor (`1/4x`), on the toolbar after SETTINGS and DEBUG, whether DEBUG shows or not: the session passes its `TimeControl` as the fourth argument of `kinetra::SettingsOverlay`. They are the touch path, since a tap presses them as a click does. Their explain cards are `<lab>.settings.pause_button`, `step_button` and `speed_button` (`kinetra_lab::with_time_cards()`). The toolbar row ends at `SettingsOverlay::time_controls_right`: the guide's `?` button and Evo's hand row start right of it |
+| RUNNING and SINGLE TICK | The debug menu's rows over the `TimeControl` (`kinetra_lab::add_run_rows(entries, time)`), acting at once; UPS stays the base rate |
+| The settings panel | `kinetra::ModalPause` pauses while the panel is open and restores the state from before, through `TimeControl::set_paused()` |
+
+Demo holds its time this way (`demo::Application::time()`); its statistics line shows PAUSED and a slowed speed, as `SLOW 1/4x`. Dotio, i4sim and Evo follow in the next steps of SMB-M87/Kinetra-Lab#728, and keep their own pause until then.
 
 ## Debug menu
 
@@ -122,7 +138,8 @@ RESET PARAMETERS switches every system of the list on again (`kinetra_lab::enabl
 | `run_launcher` requests, the configuration page, menu action and Escape policy | Kinetra `kinetra_engine_graphics` |
 | The settings panel's SCENARIOS and DIFFICULTY ask for the configuration page, with Debug Mode off | `kinetra_graphics` |
 | The settings panel's BLUEPRINTS returns to the blueprint screen; LAUNCHER on its two pages leaves | `kinetra_i4sim_graphics` |
-| Movement mapping, the settings rows, Lab's ZOOM and UPS rows and run rows, numbers from the command line | `kinetra_lab` |
+| Movement mapping, the time keys, the settings rows, Lab's ZOOM and UPS rows and run rows, numbers from the command line | `kinetra_lab` |
+| Demo's time controls by key, click and tap in a session; slow motion reaching the states of full speed | `kinetra_demo_explain`, `kinetra_demo` |
 | Input without keys, modal pause, the zoom control, a menu's sections and layer rows, a frame's entries and timed ticks, the inspector's area | Kinetra's `kinetra_presentation` |
 | Each application's menu rows and what they change | `kinetra_demo_logic`, `kinetra_dotio`, `kinetra_i4sim_controller` |
 | The registrations: names, order, Dotio difficulties and default | `kinetra_menu` |

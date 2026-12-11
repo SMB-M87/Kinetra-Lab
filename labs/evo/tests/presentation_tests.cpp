@@ -1111,8 +1111,8 @@ TEST_CASE("the hand's toolbar picks FIRE and FOOD in the window, by key and by c
           "TOUCHED BY HAND: FOOD " + std::to_string(world.tally().scattered) + "  FIRE 1");
 }
 
-TEST_CASE(
-    "the hand's toolbar is drawn on the settings row right of DEBUG and ?, and none covers another (#628)") {
+TEST_CASE("the hand's toolbar is drawn on the settings row right of the time controls and ?, none covering "
+          "another (#628)") {
     kinetra::Runtime runtime("Evo toolbar", 1280, 800);
     runtime.reader().read_back(true);
     auto session = evo::create_session(evo::stored_open_world());

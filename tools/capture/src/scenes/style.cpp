@@ -290,8 +290,8 @@ void demo_explain(Stage &stage) {
     stage.start(launcher::Variant::demo, static_cast<std::size_t>(demo::Scenario::doorway));
     stage.wait(1.0);
     stage.toggle_debug_menu();
-    // The `?` button of Demo's session, right of the toolbar's DEBUG cell.
-    const kinetra::Vec2 help{kinetra::SettingsOverlay::debug_button_right + 12, 12};
+    // The `?` button of Demo's session, right of the toolbar's time controls.
+    const kinetra::Vec2 help{kinetra::SettingsOverlay::time_controls_right + 12, 12};
     stage.click(help);
     const auto &scene = stage.demo().simulation();
     const auto &camera = stage.runtime().camera;
@@ -358,7 +358,7 @@ void i4sim_explain(Stage &stage) {
     stage.start_i4sim("3840x2400.json");
     stage.press(kinetra::Key::space);
     stage.wait(2.0);
-    const kinetra::Vec2 help{kinetra::SettingsOverlay::debug_button_right + 12, 12};
+    const kinetra::Vec2 help{kinetra::SettingsOverlay::time_controls_right + 12, 12};
     stage.click(help);
     stage.record(3 * explain_rest_frames, [&](int frame) {
         switch (frame / explain_rest_frames) {
@@ -397,7 +397,7 @@ void dotio_explain(Stage &stage) {
     };
     for (int second = 0; second < 120 && !enemy_in_view(); ++second)
         stage.wait(1.0);
-    const kinetra::Vec2 help{kinetra::SettingsOverlay::debug_button_right + 12, 12};
+    const kinetra::Vec2 help{kinetra::SettingsOverlay::time_controls_right + 12, 12};
     stage.click(help);
     // A frame of the paused world, so the step's open menu is registered.
     stage.wait(0.1);
@@ -423,7 +423,7 @@ void dotio_explain(Stage &stage) {
 void evo_explain_brain(Stage &stage) {
     stage.start(launcher::Variant::evo, static_cast<std::size_t>(launcher::EvoHabitat::meadow_with_hunters));
     stage.wait(5.0);
-    const kinetra::Vec2 help{kinetra::SettingsOverlay::debug_button_right + 12, 12};
+    const kinetra::Vec2 help{kinetra::SettingsOverlay::time_controls_right + 12, 12};
     stage.click(help);
     stage.wait(0.2);
     // The tour's last button on its first step, the habitat's card, is Skip.
@@ -468,7 +468,7 @@ std::vector<kinetra::Vec2> tour_buttons(Stage &stage, std::string_view card) {
 void evo_explain_camp(Stage &stage) {
     stage.start(launcher::Variant::evo, static_cast<std::size_t>(launcher::EvoHabitat::open_world));
     stage.wait(2.0);
-    const kinetra::Vec2 help{kinetra::SettingsOverlay::debug_button_right + 12, 12};
+    const kinetra::Vec2 help{kinetra::SettingsOverlay::time_controls_right + 12, 12};
     stage.click(help);
     stage.wait(0.2);
     for (const std::string_view card : {"evo.habitat.open_world", "evo.hud.census", "evo.hand.food"}) {
