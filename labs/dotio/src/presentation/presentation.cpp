@@ -1,5 +1,6 @@
 #include "dotio/presentation/presentation.h"
 #include "dotio/ai/wander.h"
+#include "dotio/presentation/theme.h"
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/route.h"
 #include "kinetra_lab/session.h"
@@ -452,9 +453,10 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
                     screen.y < runtime.camera.viewport.y) {
                     // Match the projected body size while keeping text and clearance in screen pixels.
                     const float radius = enemy.body.radius / 25 * runtime.camera.pixels_per_unit;
-                    const float width = drawn_text_width(runtime, label);
+                    const auto &look = runtime.theme();
+                    const float width = ui::drawn_text_width(runtime, look, ui::TextRole::body, label);
                     const Vec2 origin = screen + Vec2{-width / 2, -radius - 6 - 7};
-                    draw_text(runtime, label, origin, 1, color_of_state(enemy));
+                    ui::draw_text(runtime, look, ui::TextRole::body, label, origin, 1, color_of_state(enemy));
                 }
             }
         }
@@ -482,23 +484,28 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
         }
     const auto hud = hud_layout(
         application, runtime.camera.viewport,
-        [&runtime](std::string_view text) { return drawn_text_width(runtime, text); }, controls);
+        [&runtime](std::string_view text) {
+            return ui::drawn_text_width(runtime, runtime.theme(), ui::TextRole::body, text);
+        },
+        controls);
     const std::array values{player.health / player.max_health, player.mana / player.max_mana,
                             static_cast<float>(player.kills - 1) / player.max_bullet_kills};
     for (std::size_t i = 0; i < values.size(); ++i) {
         const auto &bar = hud.bars[i];
-        panel(runtime, bar.center(), bar.size / 2, {0.1f, 0.1f, 0.1f});
+        panel(runtime, bar.center(), bar.size / 2, runtime.theme().colors.surface);
         const float width = bar.size.x * std::clamp(values[i], 0.f, 1.f);
         if (width > 0)
             panel(runtime, {bar.corner.x + width / 2, bar.center().y}, {width / 2, bar.size.y / 2},
                   hud_bar_colors[i]);
-        draw_text(runtime, bar_labels[i], bar.corner + Vec2{4, 4} * hud.scale, hud.scale, {1, 1, 1});
+        ui::draw_text(runtime, runtime.theme(), ui::TextRole::body, bar_labels[i],
+                      bar.corner + Vec2{4, 4} * hud.scale, hud.scale, runtime.theme().colors.bright);
     }
     if (!hud.population.empty())
-        draw_text(runtime, hud.population, hud.population_origin, hud.statistics_scale,
-                  hud::statistics_color);
+        ui::draw_text(runtime, runtime.theme(), ui::TextRole::body, hud.population, hud.population_origin,
+                      hud.statistics_scale, hud::statistics_color);
     if (!hud.rates.empty())
-        draw_text(runtime, hud.rates, hud.rates_origin, hud.statistics_scale, hud::statistics_color);
+        ui::draw_text(runtime, runtime.theme(), ui::TextRole::body, hud.rates, hud.rates_origin,
+                      hud.statistics_scale, hud::statistics_color);
     if (controls)
         controls->draw(runtime, runtime.theme());
     if (menu.visible)
@@ -510,6 +517,10 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
     if (on_top)
         on_top(runtime.camera);
     runtime.end();
+}
+
+float hud_text_width(std::string_view text) {
+    return ui::text_width(dotio::theme(), ui::TextRole::body, text);
 }
 
 HudLayout hud_layout(Application &application, Vec2 viewport,
@@ -617,8 +628,8 @@ void explain_screen(ui::Frame &frame, Application &application, const SettingsOv
         circle(player.body.position, player.body.radius, "dotio.object.player");
     }
     const auto viewport = camera.viewport;
-    const auto hud =
-        hud_layout(application, viewport, [](std::string_view text) { return text_width(text); }, controls);
+    const auto hud = hud_layout(
+        application, viewport, [](std::string_view text) { return hud_text_width(text); }, controls);
     for (std::size_t i = 0; i < hud.bars.size(); ++i)
         frame.explain(hud.bars[i], bar_cards[i]);
     if (!hud.population.empty())

@@ -105,7 +105,7 @@ class DotioSession final : public Session {
                   kinetra::Runtime *runtime) {
         const auto top = hud_layout(
                              application_, camera.viewport,
-                             [](std::string_view text) { return kinetra::text_width(text); }, &controls_)
+                             [](std::string_view text) { return hud_text_width(text); }, &controls_)
                              .top;
         guide_.set_hint_lift(std::max(kinetra_lab::Guide::default_hint_lift, camera.viewport.y - top + 4));
         guide_.frame(input, camera, elapsed, runtime, hints_hidden(), [&](ui::Frame &frame) {

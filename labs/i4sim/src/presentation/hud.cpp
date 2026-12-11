@@ -18,8 +18,6 @@ namespace i4sim {
 namespace {
 using namespace kinetra;
 
-/// The scene description stands out from the statistics without reading as an error.
-constexpr Color description_color{0.75f, 0.85f, 1};
 /// HUD lines the statistics keep, shown or not, so the message does not jump when they toggle.
 constexpr int statistics_lines = 2;
 /// An i4sim message is a sentence, or a path with its parse error, which four lines hold at
@@ -138,7 +136,8 @@ void draw_hud(Runtime &runtime, const Simulation &simulation, const HudContent &
         hud::draw_line(runtime, producer_text(simulation, *content.selected_producer), lines.inspection,
                        hud::statistics_color);
     if (!content.description.empty())
-        hud::draw_line(runtime, content.description, lines.description, description_color);
+        // In the theme's value color: it stands out from the statistics without reading as an error.
+        hud::draw_line(runtime, content.description, lines.description, runtime.theme().colors.value);
 }
 
 namespace {
@@ -190,11 +189,16 @@ void explain_start_button(kinetra::ui::Frame &frame, Aabb box) {
 }
 
 void draw_start_button(Runtime &runtime, Aabb box, bool lit) {
-    using namespace kinetra::overlay;
+    using kinetra::overlay::draw_outline;
+    using kinetra::overlay::draw_rectangle;
+    using kinetra::overlay::snapped;
+    // In the lab's look (i4sim::theme(), which the session gives the Runtime): its accent, surface
+    // and text.
+    const auto &colors = runtime.theme().colors;
     const Vec2 size = box.max - box.min;
-    draw_rectangle(runtime, box.min, size, lit ? accent_color : panel_color);
-    draw_outline(runtime, box.min, size, 2, lit ? bright_color : accent_color);
-    const Color mark = lit ? panel_color : bright_color;
+    draw_rectangle(runtime, box.min, size, lit ? colors.accent : colors.surface);
+    draw_outline(runtime, box.min, size, 2, lit ? colors.bright : colors.accent);
+    const Color mark = lit ? colors.surface : colors.bright;
     // The play mark: a triangle 16 pixels high, pointing right.
     const Vec2 tip = box.min + Vec2{28, size.y / 2};
     const std::array corners{runtime.camera.screen_to_world(tip + Vec2{-14, -8}),
@@ -210,6 +214,6 @@ void draw_start_button(Runtime &runtime, Aabb box, bool lit) {
     const float hint_left = 36 + 2 * text_width("RUN") + 12;
     if (hint_left + text_width(hint) <= size.x)
         draw_text(runtime, hint, snapped(box.min + Vec2{hint_left, size.y / 2 - 3.5f}), 1,
-                  lit ? panel_color : text_color);
+                  lit ? colors.surface : colors.text);
 }
 } // namespace i4sim

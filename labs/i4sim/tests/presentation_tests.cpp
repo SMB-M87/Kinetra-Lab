@@ -9,6 +9,7 @@
 #include "i4sim/presentation/detail/hud.h"
 #include "i4sim/presentation/detail/world_view.h"
 #include "i4sim/presentation/session.h"
+#include "i4sim/presentation/theme.h"
 #include "i4sim/testing/showcase.h"
 #include "kinetra_lab/route.h"
 
@@ -458,14 +459,14 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     session->render(runtime);
     CHECK_MESSAGE(session->status().find("PAUSED") != std::string::npos,
                   "Loadscreen did not load paused blueprint");
-    // The RUN button: its outline in the accent color on the left edge of its box, until a
+    // The RUN button: its outline in i4sim's accent (its theme) on the left edge of its box, until a
     // click on it starts the blueprint.
     const auto button = i4sim::start_button(runtime.camera.viewport);
     const auto button_outline = [&] {
         session->render(runtime);
         const auto pixel =
             runtime.reader().frame().pixel(int(button.min.x), int((button.min.y + button.max.y) / 2));
-        const auto accent = overlay::accent_color;
+        const auto accent = i4sim::theme().colors.accent;
         return std::abs(pixel[0] - accent.r * 255) < 2 && std::abs(pixel[1] - accent.g * 255) < 2 &&
                std::abs(pixel[2] - accent.b * 255) < 2;
     };
