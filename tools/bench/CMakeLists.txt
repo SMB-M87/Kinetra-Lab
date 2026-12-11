@@ -85,3 +85,18 @@ foreach(slice IN ITEMS "demo|--seed;1" "dotio|--seed;1" "i4sim|--seed;1;--scenar
     set_tests_properties(kinetra_bench_standard:${lab} PROPERTIES LABELS unit TIMEOUT 600
         PASS_REGULAR_EXPRESSION "Every run equals the recording")
 endforeach()
+
+# The experiment history of /bench/ (tools/bench/history, #531): the unit tests of its three
+# scripts, and their run on each lab's smoke.json, which also checks that every column
+# charts.json charts is in its lab's runs.csv. They need Python 3 and git and run on Linux, where
+# CI records the history; the Windows builds skip them.
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND AND NOT WIN32)
+    add_test(NAME kinetra_bench_history
+        COMMAND ${Python3_EXECUTABLE} -B -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/history/tests)
+    set_tests_properties(kinetra_bench_history PROPERTIES LABELS unit TIMEOUT 60)
+    add_test(NAME kinetra_bench_history_smoke
+        COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/history/tests/smoke_history.py
+            --bench $<TARGET_FILE:kinetra_bench> --work ${CMAKE_CURRENT_BINARY_DIR}/history-smoke)
+    set_tests_properties(kinetra_bench_history_smoke PROPERTIES LABELS unit TIMEOUT 300)
+endif()
