@@ -1,0 +1,6 @@
+{
+  "name": "settling-mines",
+  "world": ["--settle"],
+  "seeds": "1-16",
+  "seconds": 1800
+}

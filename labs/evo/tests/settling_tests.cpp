@@ -1117,7 +1117,8 @@ TEST_CASE("a camp opens a finite mine and its grazers carry stone from it") {
         const auto &camp = world.camps()[0];
         REQUIRE(camp.mine);
         REQUIRE(camp.engine);
-        CHECK(camp.metal > 0);
+        // The mine took two pieces of the kiln's metal and kept none back for the engine (#806).
+        CHECK(world.tally().smelted >= 2);
         CHECK(std::ranges::any_of(world.creatures(),
                                   [](const auto &creature) { return (creature.know_how & mining) != 0; }));
         CHECK(chronicled(world, evo::EventKind::built, evo::Craft::mining) == 1);

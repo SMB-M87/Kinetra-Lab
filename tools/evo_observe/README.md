@@ -67,7 +67,7 @@ It takes `--program`, `--jobs`, `--limit` and `--output` as `observe_seeds.py` d
  "seeds": "1-8", "seconds": 7200, "control": "release.json"}
 ```
 
-A **sweep** is its own control: the `world` is the base, and each value of each setting is a variant that differs from the base in that one option. A text value sets `OPTION VALUE` (replacing the base's value), `true` adds the bare option and `false` removes it with its value. The variants are ranked by how far they move `measure` (default `grazers`): by the absolute Hedges' g, where a difference without any spread in either group counts as the farthest; ties keep the file's order. [examples/](examples/) holds the release's world, a control pair and a small sweep.
+A **sweep** is its own control: the `world` is the base, and each value of each setting is a variant that differs from the base in that one option. A text value sets `OPTION VALUE` (replacing the base's value), `true` adds the bare option and `false` removes it with its value. The variants are ranked by how far they move `measure` (default `grazers`): by the absolute Hedges' g, where a difference without any spread in either group counts as the farthest; ties keep the file's order. [examples/](examples/) holds the release's world, a control pair, a small sweep and the settling run's mines (`settling-mines.json`, [issue 806](https://github.com/SMB-M87/Kinetra-Lab/issues/806)).
 
 ### What it measures
 
