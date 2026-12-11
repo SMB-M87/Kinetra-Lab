@@ -208,7 +208,7 @@ TEST_CASE("each difficulty shows nothing without an explain card") {
     }
 }
 
-TEST_CASE("the hint strip stays clear of the bars and the statistics") {
+TEST_CASE("the hint strip stays clear of the bars and the statistics, and of the open debug menu") {
     // In Debug Mode with the statistics on, in a large, a small and a narrow window: on a narrow
     // one the statistics move above the bars.
     for (const Vec2 viewport : {Vec2{1280, 800}, Vec2{640, 400}, Vec2{320, 480}}) {
@@ -230,6 +230,10 @@ TEST_CASE("the hint strip stays clear of the bars and the statistics") {
             REQUIRE(shown.has_value());
             CHECK_FALSE(overlap(*hints, *shown));
         }
+        // The open debug menu hides the strip, which would cover its lowest rows.
+        click_card(*session, input, camera, "dotio.settings.debug_button");
+        CHECK(shows(*session, "dotio.menu.panel"));
+        CHECK_FALSE(shows(*session, "dotio.hud.hints"));
     }
 }
 

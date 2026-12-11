@@ -80,6 +80,9 @@ class DotioSession final : public Session {
     // Explain mode, the tour, the hints and the `?` button (labs/dotio/README.md, "On screen").
     kinetra_lab::Guide guide_;
 
+    /// Whether the hint strip hides: behind the settings panel, and while the debug menu shows,
+    /// whose lowest rows the strip would cover where it stands above the bars.
+    bool hints_hidden() const { return settings_.visible() || menu_.visible; }
     /// The frame of the UI kit over `input`, with `camera` as render() draws: what this frame
     /// shows, registered for explain mode, then the guide. Draws with `runtime`, or nothing
     /// without one. The hint strip stays above the HUD.
@@ -89,7 +92,7 @@ class DotioSession final : public Session {
                              return kinetra::text_width(text);
                          }).top;
         guide_.set_hint_lift(std::max(kinetra_lab::Guide::default_hint_lift, camera.viewport.y - top + 4));
-        guide_.frame(input, camera, elapsed, runtime, settings_.visible(), [&](ui::Frame &frame) {
+        guide_.frame(input, camera, elapsed, runtime, hints_hidden(), [&](ui::Frame &frame) {
             explain_screen(frame, application_, settings_, menu_, &inspector_, camera);
         });
     }
@@ -158,7 +161,7 @@ class DotioSession final : public Session {
     DotioSession &operator=(const DotioSession &) = delete;
     void advance(double elapsed, const kinetra::Input &pointer, kinetra::Camera2D &camera) override {
         // The `?` button, the hint strip and the tour's card take the press where they lie.
-        const kinetra::Input input = guide_.world_input(pointer, camera.viewport, settings_.visible());
+        const kinetra::Input input = guide_.world_input(pointer, camera.viewport, hints_hidden());
         const bool was_ghost = application_.ghost;
         // The panels come first: an open settings panel takes the whole frame, and the debug
         // menu takes the pointer while it is over the menu.
