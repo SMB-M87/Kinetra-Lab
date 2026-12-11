@@ -1386,3 +1386,28 @@ TEST_CASE("the move stick pans, the pause button pauses, and a held tool button 
         CHECK(application.hand_tool == evo::HandTool::food);
     }
 }
+
+TEST_CASE("a tap on the `?` button or the hint is the guide's and leaves the followed creature") {
+    auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+    guide->tour_due = false;
+    auto session = session_of(evo::Configuration::meadow, guide);
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    run(*session, input, camera);
+    auto &application = session->application();
+    const auto followed = application.world().creatures().front().id;
+    application.follow(followed);
+    run(*session, input, camera, 1);
+    REQUIRE(application.selected());
+    const auto hint = rect_of(*session, "evo.hud.hints");
+    REQUIRE(hint.has_value());
+    for (const Vec2 at : {help_button, hint->center()}) {
+        INFO(at.x);
+        input.touch_tap(1, at);
+        run(*session, input, camera, 1);
+        REQUIRE(application.selected());
+        CHECK(application.selected()->id == followed);
+    }
+    CHECK(session->device() == kinetra::Device::touch);
+}

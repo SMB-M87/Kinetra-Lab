@@ -90,6 +90,22 @@ TEST_CASE("a press on the `?` button or on the current hint is the guide's, else
     CHECK(fixture.guide.world_input(wheel, viewport, false).wheel == 1);
 }
 
+TEST_CASE("a tap on the `?` button or on the current hint is the guide's, elsewhere the world's") {
+    Fixture fixture;
+    const auto viewport = fixture.camera.viewport;
+    const auto tapped = [&](kinetra::Vec2 at, bool modal = false) {
+        kinetra::SyntheticInput input;
+        input.move_to({600, 400}).next_frame();
+        const auto actions = kinetra_lab::actions(
+            fixture.guide.world_input(input.touch_tap(1, at).next_frame(), viewport, modal));
+        return actions.point.started;
+    };
+    CHECK_FALSE(tapped(Guide::help_rect().center()));
+    CHECK_FALSE(tapped(Guide::hint_rect(viewport).center()));
+    CHECK(tapped(Guide::hint_rect(viewport).center(), true));
+    CHECK(tapped({600, 400}));
+}
+
 TEST_CASE("once every hint went, the strip's place belongs to the world again") {
     Fixture fixture;
     fixture.first_done = fixture.second_done = true;

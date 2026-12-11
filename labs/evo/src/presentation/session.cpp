@@ -215,6 +215,12 @@ class EvoSession final : public Session {
         }
     }
 
+    /// Whether the screen point `at` lies on the overlays' legend while it shows.
+    bool on_legend(kinetra::Vec2 at, const kinetra::Camera2D &camera) const {
+        const auto rows = overlay_legend_rows(application_, theme_, camera_view(camera));
+        return !rows.empty() && overlay_legend_rect(application_, theme_, camera.viewport, rows).contains(at);
+    }
+
     /// The commands of this frame's `actions` (read through bindings(), with the touch
     /// controls); `input` is the frame's own, for the overlays' legend, which stays mouse.
     Commands play_input(const PlayActions &actions, const kinetra::Input &input,
@@ -225,9 +231,10 @@ class EvoSession final : public Session {
         if (captured || press_overlay_legend(application_, input, camera, theme_))
             return commands;
 
-        // The pointer: the mouse, or a finger's tap.
+        // The pointer: the mouse, or a finger's tap. A tap on the overlays' legend, which takes
+        // only the mouse, reaches nothing.
         const auto at = actions.point.position;
-        const bool pressed = actions.point.started;
+        const bool pressed = actions.point.started && !on_legend(at, camera);
         const auto panel = brain_panel(camera.viewport);
         const kinetra::Aabb pointer{at, at};
         const bool over_brain = application_.selected() && panel.bounds.overlaps(pointer);
@@ -246,7 +253,7 @@ class EvoSession final : public Session {
         std::optional<HandTool> held;
         std::optional<kinetra::Vec2> landing;
         for (const auto &finger : input.fingers)
-            if (finger.started && !controls_.holds(finger.id))
+            if (finger.started && !controls_.holds(finger.id) && !on_legend(finger.position, camera))
                 landing = finger.position;
         if (landing && !over_toolbar(*landing) &&
             !(application_.selected() && panel.bounds.overlaps(kinetra::Aabb{*landing, *landing}))) {
