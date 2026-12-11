@@ -39,6 +39,7 @@ constexpr RowCard layer_cards[]{
     {"COLLISION SHAPES", "demo.layer.collision_shapes"},
     {"ACTIVE AGENTS", "demo.layer.active_agents"},
     {"HOME RANGE", "demo.layer.home_range"},
+    {"SHOWCASE", "demo.layer.showcase"},
 };
 
 constexpr RowCard motion_cards[]{
@@ -90,6 +91,7 @@ constexpr kinetra::LayerRow<Layer> layer_rows[]{
     {"COLLISION SHAPES", Layer::collision_shapes, layer_color::collisions},
     {"ACTIVE AGENTS", Layer::active_agents, layer_color::active_agents},
     {"HOME RANGE", Layer::home_range, layer_color::home_range},
+    {"SHOWCASE", Layer::showcase, layer_color::showcase},
 };
 static_assert(std::size(layer_rows) == layer_count, "every layer has a row");
 

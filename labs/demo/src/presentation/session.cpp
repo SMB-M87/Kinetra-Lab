@@ -24,8 +24,9 @@ namespace demo {
 namespace {
 namespace ui = kinetra::ui;
 
-/// The tour's steps, one per layer group, in the order of the LAYERS rows. A scene without
-/// agents keeps only the groups that draw over any moving body (bodies_tour_layer()).
+/// The tour's steps, one per layer group but SHOWCASE (only the showcase scenes draw it), in
+/// the order of the LAYERS rows. A scene without agents keeps only the groups that draw over any moving body
+/// (bodies_tour_layer()).
 constexpr std::pair<Layer, std::string_view> tour_layers[]{
     {Layer::velocity, "demo.layer.velocity"},
     {Layer::forces, "demo.layer.forces"},

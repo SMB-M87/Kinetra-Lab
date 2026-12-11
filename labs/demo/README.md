@@ -60,7 +60,7 @@ The debug menu ([`debug_menu`](include/demo/debug/menu.h), over [`DebugChoices`]
 | Section | Rows |
 | --- | --- |
 | SIMULATION | RUNNING, SINGLE TICK, UPS (120 is real time), FPS, GRAVITY |
-| LAYERS | VELOCITY, FORCES (SEEK, AVOIDANCE, SEPARATION, RESULT), AIDS (ENCOUNTER, WANTED, TRAIL, SENSING, ALL BODIES), PATHS, COLLISION SHAPES, ACTIVE AGENTS, HOME RANGE |
+| LAYERS | VELOCITY, FORCES (SEEK, AVOIDANCE, SEPARATION, RESULT), AIDS (ENCOUNTER, WANTED, TRAIL, SENSING, ALL BODIES), PATHS, COLLISION SHAPES, ACTIVE AGENTS, HOME RANGE, SHOWCASE |
 | MOTION | AVOIDANCE (RECIPROCAL or LEGACY), MAX SPEED, ACCELERATION, RESPONSE, CLEARANCE, then HORIZON and PASSING BIAS, or LOOKAHEAD, SEPARATION and SEP WEIGHT |
 | AGENTS | WANDER (STEERING or ROUTE), HOME RANGE, WANDER REACH, WANDER JITTER, CLICK SETS GOAL, PASSING |
 | SYSTEMS | SHOWCASE RUNNER, STEER AGENTS, STEER PLAYER, STEP WORLD; all start on |
@@ -79,7 +79,7 @@ python3 external/Kinetra/tools/make_cards.py --root . --out labs/demo/src/cards.
     --namespace demo --function demo_cards labs/demo/README.md
 ```
 
-A press on `?` also starts the tour again: one step per layer group, each opening the LAYERS section of the debug menu and switching that layer on. A scene without agents, such as Gravity, tours only VELOCITY and COLLISION SHAPES, the layers it has something to show in. The tour starts by itself in Learn's first scene, Gravity, once per run. Its card stands beside the row it outlines, so the rows a step names stay in view. The hint strip at the bottom left shows one thing to try at a time, moving the player first, and goes once it is done or closed; Skip in the tour ends the hints too. Each scene starts a new session, so what the tour and the hints remember lives in a `GuideMemory` ([shared Lab code](../README.md#shared-lab-code)) that the launcher keeps for the run and hands to every Demo session: a skipped tour or a gone hint stays gone in every scene. It is not kept across restarts yet, until saved user data lands (#475). A test runs every scene a few frames and requires that nothing on screen lacks a card (`kinetra_demo_explain_tests`).
+A press on `?` also starts the tour again: one step per layer group but SHOWCASE, which only the showcase scenes draw, each opening the LAYERS section of the debug menu and switching that layer on. A scene without agents, such as Gravity, tours only VELOCITY and COLLISION SHAPES, the layers it has something to show in. The tour starts by itself in Learn's first scene, Gravity, once per run. Its card stands beside the row it outlines, so the rows a step names stay in view. The hint strip at the bottom left shows one thing to try at a time, moving the player first, and goes once it is done or closed; Skip in the tour ends the hints too. Each scene starts a new session, so what the tour and the hints remember lives in a `GuideMemory` ([shared Lab code](../README.md#shared-lab-code)) that the launcher keeps for the run and hands to every Demo session: a skipped tour or a gone hint stays gone in every scene. It is not kept across restarts yet, until saved user data lands (#475). A test runs every scene a few frames and requires that nothing on screen lacks a card (`kinetra_demo_explain_tests`).
 
 ### The objects
 
@@ -227,6 +227,13 @@ title: Home range
 what: A line from each awake agent to its home, and the selected agent's range.
 why: An agent that wanders beyond its range turns back, so a crowd stays spread out.
 try: Raise HOME RANGE in AGENTS and watch the agents roam further.
+```
+
+```card id=demo.layer.showcase
+title: Showcase
+what: Where the showcase script sends its agents: stops, lures and formation slots.
+why: A showcase repeats without input; these points are what its agents steer for.
+try: Turn it on in Fleet and watch the agents trail their slots behind the lures.
 ```
 
 ### The debug menu

@@ -249,9 +249,9 @@ TEST_CASE("demo and i4sim start with their default debug layers on") {
         const auto layers = section_rows(*session, "LAYERS");
         if (variant == Variant::demo) {
             // VELOCITY, FORCES and AIDS (their parts show only while they are on), PATHS,
-            // COLLISION SHAPES, ACTIVE AGENTS and HOME RANGE, of which only VELOCITY and PATHS
-            // start on.
-            REQUIRE(layers.size() == 7);
+            // COLLISION SHAPES, ACTIVE AGENTS, HOME RANGE and SHOWCASE, of which only VELOCITY
+            // and PATHS start on.
+            REQUIRE(layers.size() == 8);
             for (const auto &[index, row] : layers) {
                 CAPTURE(row.label);
                 CHECK_MESSAGE(checked(runtime, index, row.depth) ==
