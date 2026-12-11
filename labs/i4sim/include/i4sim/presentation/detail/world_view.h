@@ -32,13 +32,13 @@ inline constexpr kinetra::Color seek = categories[2], collision = categories[5],
 inline constexpr std::array all{seek, collision, border, predictive, result, velocity};
 } // namespace force_color
 
-/// The parts of AIDS: the encounter light green, the wanted velocity blue, the trail light
-/// gray and what steering took lavender. They are drawn from the same mover as the arrows of
-/// force_color, so the two sets are told apart together; Demo's encounter pink, teal and pale
-/// amber clashed with them.
+/// The parts of AIDS: the encounter green, the wanted velocity lavender, the trail light gray
+/// and what steering took cream. They are drawn from the same mover as the arrows of
+/// force_color and target_color, so the three sets are told apart together; Demo's encounter
+/// pink, teal and pale amber clashed with them.
 namespace aid_color {
-inline constexpr kinetra::Color encounter{0.5f, 1, 0.4f}, wanted{0, 0.3f, 1}, trail{0.8f, 0.8f, 0.8f},
-    sensing{0.6f, 0.5f, 1};
+inline constexpr kinetra::Color encounter{0.4f, 0.9f, 0.4f}, wanted{0.6f, 0.5f, 1}, trail{0.8f, 0.8f, 0.8f},
+    sensing{1, 0.9f, 0.7f};
 /// Every AIDS color: encounter, wanted, trail, then sensing.
 inline constexpr std::array all{encounter, wanted, trail, sensing};
 } // namespace aid_color
@@ -66,9 +66,10 @@ inline constexpr kinetra::Color junction{0, 0.8f, 1}, corridor{0.2f, 0.5f, 1}, e
 inline constexpr std::array all{junction, corridor, exit_reservation};
 } // namespace traffic_color
 
-/// Where a mover goes: its route, the target it retreats to and the one it passes by.
+/// Where a mover goes: its route violet, the target it retreats to khaki and the one it passes
+/// by lime. Drawn from the same mover as force_color and aid_color, and told apart with them.
 namespace target_color {
-inline constexpr kinetra::Color route{0.7f, 0.4f, 1}, retreat{1, 0.3f, 0.7f}, passing{0.3f, 1, 0.7f};
+inline constexpr kinetra::Color route{0.6f, 0.1f, 1}, retreat{0.7f, 0.7f, 0.5f}, passing{0.6f, 1, 0.2f};
 /// Every target color: route, retreat, then passing.
 inline constexpr std::array all{route, retreat, passing};
 } // namespace target_color

@@ -45,9 +45,11 @@ TEST_CASE("Demo's motion colors are told apart under every color vision") {
     check_palette(demo::motion_color::all);
 }
 
-TEST_CASE("i4sim's arrows and AIDS on a mover are told apart under every color vision") {
+TEST_CASE("i4sim's arrows, AIDS, route and targets of a mover are told apart under every color vision") {
+    // Every layer drawn from or around one mover, as they can be on together.
     std::vector<kinetra::Color> drawn(i4sim::force_color::all.begin(), i4sim::force_color::all.end());
     drawn.insert(drawn.end(), i4sim::aid_color::all.begin(), i4sim::aid_color::all.end());
+    drawn.insert(drawn.end(), i4sim::target_color::all.begin(), i4sim::target_color::all.end());
     check_palette(drawn);
 }
 
@@ -61,10 +63,6 @@ TEST_CASE("i4sim's producers and a blocked producer are told apart under every c
 
 TEST_CASE("i4sim's traffic zones are told apart under every color vision") {
     check_palette(i4sim::traffic_color::all);
-}
-
-TEST_CASE("i4sim's route and targets are told apart under every color vision") {
-    check_palette(i4sim::target_color::all);
 }
 
 TEST_CASE("i4sim's heatmap grows lighter with the weight under every color vision") {

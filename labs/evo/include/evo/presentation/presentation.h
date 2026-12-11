@@ -73,6 +73,8 @@ kinetra::Aabb attention_panel(kinetra::Vec2 viewport);
 /// The color of a mind's attention in the habitat and the panel: white, apart from the blue
 /// of a negative weight, which the old magenta matched for protans, and from the gold line to
 /// the selected creature's attractor, which starts at the same creature (SMB-M87/Kinetra-Lab#501).
+/// It is the white of the selection ring on purpose: the line starts inside that ring and
+/// belongs to the selected creature, and a ring and a line do not read as one another.
 inline constexpr kinetra::Color attention_color{1, 1, 1};
 /// The color of the line from a selected creature to its attractor, and of the panel's
 /// locked button and name field.
