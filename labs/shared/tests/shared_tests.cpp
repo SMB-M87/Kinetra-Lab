@@ -66,9 +66,8 @@ TEST_CASE("opposite keys cancel and diagonals stay unnormalized") {
 
 // direction() reads the same binding, so this shows that both read one binding; the direction
 // cases above pin its keys.
-TEST_CASE("the shared actions move as direction() does, and add no keys of their own yet") {
+TEST_CASE("the shared actions move as direction() does") {
     using kinetra::Key;
-    static_assert(kinetra::action_count<kinetra_lab::LabAction> == 0);
     const std::vector<std::vector<Key>> frames{{},
                                                {Key::d},
                                                {Key::left},
@@ -85,6 +84,70 @@ TEST_CASE("the shared actions move as direction() does, and add no keys of their
         CHECK(actions.move.x == kinetra_lab::direction(input).x);
         CHECK(actions.move.y == kinetra_lab::direction(input).y);
     }
+}
+
+TEST_CASE("space, T and V are the time actions, and none of them moves") {
+    using kinetra::Key;
+    using kinetra_lab::LabAction;
+    static_assert(kinetra::action_count<LabAction> == 3);
+    const std::array<std::pair<Key, LabAction>, 3> keys{
+        {{Key::space, LabAction::pause}, {Key::t, LabAction::step}, {Key::v, LabAction::slow_motion}}};
+    for (const auto &[key, action] : keys) {
+        const kinetra_lab::Actions actions = kinetra_lab::actions(holding({key}));
+        for (std::size_t i = 0; i < kinetra::action_count<LabAction>; ++i)
+            CHECK_MESSAGE(actions[LabAction(i)].started == (LabAction(i) == action),
+                          "a time key starts its own action alone");
+        CHECK(actions.move.x == 0);
+        CHECK(actions.move.y == 0);
+    }
+    // The keys the browser keeps are no time key.
+    for (const Key key : {Key::escape, Key::tab})
+        for (std::size_t i = 0; i < kinetra::action_count<LabAction>; ++i)
+            CHECK_FALSE(kinetra_lab::actions(holding({key}))[LabAction(i)].started);
+}
+
+TEST_CASE("the time keys pause, step one tick and cycle the speed of a TimeControl") {
+    using kinetra::Key;
+    using kinetra::RunMode;
+    kinetra::TimeControl time;
+    kinetra::SyntheticInput synthetic;
+    synthetic.press(Key::space);
+    kinetra_lab::read_time_keys(synthetic.next_frame(), time);
+    CHECK(time.paused());
+    // A held key acts once, in the frame it goes down.
+    kinetra_lab::read_time_keys(synthetic.next_frame(), time);
+    CHECK_MESSAGE(time.paused(), "a held Space toggled again");
+    synthetic.release(Key::space);
+    kinetra_lab::read_time_keys(synthetic.next_frame(), time);
+    CHECK(time.mode() == RunMode::paused);
+
+    synthetic.press(Key::t);
+    kinetra_lab::read_time_keys(synthetic.next_frame(), time);
+    CHECK(time.mode() == RunMode::single_tick);
+    CHECK(time.mode() == RunMode::paused);
+    synthetic.release(Key::t);
+
+    synthetic.press(Key::space);
+    kinetra_lab::read_time_keys(synthetic.next_frame(), time);
+    CHECK(time.mode() == RunMode::running);
+    synthetic.release(Key::space);
+
+    // V halves the speed down to 1/8 and then goes back to the base rate.
+    for (const double speed : {0.5, 0.25, 0.125, 1.0}) {
+        synthetic.press(Key::v);
+        kinetra_lab::read_time_keys(synthetic.next_frame(), time);
+        synthetic.release(Key::v);
+        kinetra_lab::read_time_keys(synthetic.next_frame(), time);
+        CHECK(time.speed() == speed);
+    }
+    CHECK(time.rate(120) == 120);
+
+    // Space and T in one frame: the step still runs one tick, from a paused run.
+    synthetic.press(Key::space);
+    synthetic.press(Key::t);
+    kinetra_lab::read_time_keys(synthetic.next_frame(), time);
+    CHECK(time.mode() == RunMode::single_tick);
+    CHECK(time.paused());
 }
 
 TEST_CASE("the shared actions keep Kinetra's pointer, pan and zoom") {
@@ -247,6 +310,33 @@ TEST_CASE("the run rows are RUNNING and SINGLE TICK over the application's own c
     CHECK_MESSAGE(!entries[1].active, "a command has no state");
     entries[1].action();
     CHECK_MESSAGE((ticks == 1 && toggles == 1), "SINGLE TICK runs only its own control");
+}
+
+TEST_CASE("the run rows over a TimeControl write the state that the keys and buttons write") {
+    kinetra::TimeControl time;
+    std::vector<kinetra::DebugEntry> entries;
+    kinetra_lab::add_run_rows(entries, time);
+    REQUIRE(entries.size() == 2);
+    CHECK(entries[0].label == "RUNNING");
+    CHECK(entries[0].kind == kinetra::DebugEntryKind::check);
+    CHECK(entries[1].label == "SINGLE TICK");
+    CHECK(entries[0].active());
+    entries[0].action();
+    CHECK_MESSAGE((time.paused() && !entries[0].active()), "RUNNING pauses the TimeControl at once");
+    time.toggle_pause();
+    CHECK_MESSAGE(entries[0].active(), "RUNNING shows a pause the keys took back");
+    entries[1].action();
+    CHECK_MESSAGE((time.paused() && time.step_pending()), "SINGLE TICK queues one tick and pauses");
+    CHECK(time.mode() == kinetra::RunMode::single_tick);
+    CHECK(time.mode() == kinetra::RunMode::paused);
+}
+
+TEST_CASE("the time controls' cards are named alike in every lab, and keep the others") {
+    const auto cards = kinetra_lab::with_time_cards({.panel = "lab.settings.panel"}, "lab");
+    CHECK(cards.panel == "lab.settings.panel");
+    CHECK(cards.pause_button == "lab.settings.pause_button");
+    CHECK(cards.step_button == "lab.settings.step_button");
+    CHECK(cards.speed_button == "lab.settings.speed_button");
 }
 
 namespace {

@@ -46,8 +46,6 @@ struct FrameCommands {
     kinetra::Vec2 camera_pan{};
     /// Mouse-wheel notches, positive to zoom in.
     float zoom_steps{};
-    /// Pauses a running simulation or resumes a paused one, once in this frame.
-    bool toggle_pause{};
     /// Debug Mode is on, which also lets gravity act outside Gravity (Application::gravity);
     /// the ghost camera is on (only in Debug Mode); steering forces show, so the simulation records
     /// them.
@@ -63,14 +61,12 @@ struct FrameCommands {
     /// Agents on commanded travel pass each other head-on in agreed side lanes.
     bool passing{};
     /// Ticks per elapsed second, at least one: real_time_ups is real time, half of it half
-    /// speed. The camera is not slowed down.
+    /// speed. The base rate that slow motion (Application::time()) is a factor on. The camera
+    /// is not slowed down.
     std::uint64_t ups{real_time_ups};
     /// The most ticks this frame may run; a longer backlog is dropped, so a UPS the processor
     /// cannot reach slows the simulation down instead of the window.
     std::uint64_t tick_limit{default_tick_limit};
-    /// While the simulation is paused, run exactly one fixed tick in this frame. Ignored while
-    /// the simulation runs.
-    bool single_step{};
     /// The frame's click, if any.
     std::optional<PointerCommand> pointer;
 };

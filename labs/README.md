@@ -69,7 +69,7 @@ An application's own test helpers sit in its `tests/include/<name>/testing/`, as
 
 ### Explain cards
 
-Everything a lab draws has an explain card: the `?` button right of DEBUG turns explain mode on, and resting the pointer on anything for a moment shows what it is, why it behaves so, and what to try. The cards are `card id=<lab>.<kind>.<name>` blocks in the lab's Markdown, compiled into the lab by Kinetra's [make_cards.py](../external/Kinetra/tools/README.md#make_cardspy) into its `src/cards.h`; CI's "Explain cards are current" step fails when the header is stale. After an edit to a card, regenerate the header from the repository root, with the page that holds the lab's card blocks:
+Everything a lab draws has an explain card: the `?` button right of the toolbar's time controls turns explain mode on, and resting the pointer on anything for a moment shows what it is, why it behaves so, and what to try. The cards are `card id=<lab>.<kind>.<name>` blocks in the lab's Markdown, compiled into the lab by Kinetra's [make_cards.py](../external/Kinetra/tools/README.md#make_cardspy) into its `src/cards.h`; CI's "Explain cards are current" step fails when the header is stale. After an edit to a card, regenerate the header from the repository root, with the page that holds the lab's card blocks:
 
 ```sh
 python3 external/Kinetra/tools/make_cards.py --root . --out labs/<lab>/src/cards.h \

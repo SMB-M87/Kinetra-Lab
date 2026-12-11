@@ -19,8 +19,10 @@
 
 #include <algorithm>
 #include <memory>
+#include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace demo {
 namespace {
@@ -43,6 +45,13 @@ constexpr std::pair<Layer, std::string_view> tour_layers[]{
 constexpr bool bodies_tour_layer(Layer layer) {
     return layer == Layer::velocity || layer == Layer::collision_shapes;
 }
+/// The SIM CONTROLS lines of Demo's settings panel: its own keys, then the shared time keys.
+std::vector<std::string> sim_controls() {
+    std::vector<std::string> lines{"WASD / ARROWS  MOVE", "CLICK  WALK / SELECT / GOAL", "SHIFT + CLICK  WALK",
+                                   "Q / E  ROTATE PLAYER", "SHIFT + LEFT / RIGHT  ROTATE"};
+    lines.insert(lines.end(), kinetra_lab::time_controls_help.begin(), kinetra_lab::time_controls_help.end());
+    return lines;
+}
 /// The graphical Demo session: it orders a frame and owns the panels. What the debug menu
 /// has chosen and decides is the DebugChoices'; its rows are debug_menu()'s; the simulation is
 /// drawn by the renderer.
@@ -55,17 +64,15 @@ class DemoSession final : public Session {
     bool debug_{true}, statistics_{true}, frame_times_{};
     /// The run's accessibility settings, which the CALM MODE row borrows.
     std::shared_ptr<kinetra::Accessibility> accessibility_;
-    // Declared after the flags it borrows.
+    // Declared after the flags and the application it borrows; its toolbar shows the time
+    // controls of the application's time.
     kinetra::SettingsOverlay settings_{
-        kinetra_lab::with_cards(
-            kinetra_lab::settings_rows(statistics_, debug_, frame_times_, *accessibility_,
-                                       {"WASD / ARROWS  MOVE", "CLICK  WALK / SELECT / GOAL",
-                                        "SHIFT + CLICK  WALK", "Q / E  ROTATE PLAYER",
-                                        "SHIFT + LEFT / RIGHT  ROTATE"},
-                                       {"GHOST CLICK  TELEPORT"}),
-            "demo"),
+        kinetra_lab::with_cards(kinetra_lab::settings_rows(statistics_, debug_, frame_times_, *accessibility_,
+                                                           sim_controls(), {"GHOST CLICK  TELEPORT"}),
+                                "demo"),
         &debug_,
-        {"SCENARIOS", kinetra::SessionRequest::configurations}};
+        {"SCENARIOS", kinetra::SessionRequest::configurations},
+        &application_.time()};
     kinetra::ModalPause pause_;
     kinetra::RateCounter fps_, ups_;
     kinetra::TickBudget budget_;
@@ -210,10 +217,14 @@ class DemoSession final : public Session {
                                                               : input;
         actions_ = controls_.read(played, demo::bindings(), actions_, camera.viewport);
         auto commands = demo::read_commands(actions_);
+        // Space, T and V hold the run's time, as the toolbar's buttons do; then the panel's
+        // pause, which keeps the scene still while the panel is open.
+        auto &time = application_.time();
+        kinetra_lab::read_time_keys(played, time);
+        if (const bool paused = pause_.update(settings_.visible(), time.paused()); paused != time.paused())
+            time.set_paused(paused);
         // The wheel's notches and a pinch's steps; none behind the settings panel.
         zoomed_ = zoomed_ || (actions_.zoom != 0 && !settings_.visible());
-        commands.toggle_pause =
-            pause_.update(settings_.visible(), application_.paused()) != application_.paused();
         choices_.apply(commands, debug_, captured || examination.captured, actions_.zoom);
         // Keys that move the player or a click that still walks it after the
         // menu and the inspector took theirs, for the move hint.

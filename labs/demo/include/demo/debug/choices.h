@@ -38,17 +38,13 @@ struct DebugChoices {
     /// The ZOOM row: the camera's zoom it shows (observe() after the application advanced) and
     /// the steps its buttons asked for, which apply() takes.
     kinetra::ZoomControl zoom;
-    /// Set by the RUNNING and SINGLE TICK rows; the next apply() turns them into commands and
-    /// clears them.
-    bool pause_requested{}, step_requested{};
-
     /// The layers to draw: the selected ones in `debug_mode`, none outside it.
     Layers drawn_layers(bool debug_mode) const { return debug_mode ? layers : Layers{}; }
 
-    /// Completes `commands`, which hold the frame's keyboard and pointer intent and its
-    /// pause request, with what the choices decide: debug mode, what the simulation records
-    /// for the layers, ghost camera, avoidance model, PASSING, time scale, a pause or single
-    /// tick asked for by a row, and the zoom steps of `wheel` and of the ZOOM row.
+    /// Completes `commands`, which hold the frame's keyboard and pointer intent, with what the
+    /// choices decide: debug mode, what the simulation records for the layers, ghost camera,
+    /// avoidance model, PASSING, the UPS, and the zoom steps of `wheel` and of the ZOOM row. The
+    /// RUNNING and SINGLE TICK rows act on the application's time at once (Application::time()).
     ///
     /// Outside `debug_mode` no layer shows, the ghost camera is switched off and the wheel
     /// does not zoom; the application then turns gravity off outside Gravity

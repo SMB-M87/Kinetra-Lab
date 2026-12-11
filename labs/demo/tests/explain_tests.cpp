@@ -21,8 +21,8 @@ namespace {
 using kinetra::Key;
 using kinetra::SyntheticInput;
 
-/// The center of the `?` button, right of the toolbar's DEBUG cell.
-constexpr kinetra::Vec2 help_button{kinetra::SettingsOverlay::debug_button_right + 12, 12};
+/// The center of the `?` button, right of the toolbar's time controls.
+constexpr kinetra::Vec2 help_button{kinetra::SettingsOverlay::time_controls_right + 12, 12};
 
 /// Every element the last frame of `session` showed without a card of Demo's.
 std::size_t unexplained(const demo::Session &session) {
@@ -160,6 +160,48 @@ TEST_CASE("the tour starts by itself in Gravity and shows the layers") {
         velocity = velocity || (!entry.world && entry.card == "demo.layer.velocity");
     CHECK(velocity);
     CHECK(unexplained(*session) == 0);
+}
+
+TEST_CASE("Space, T and V and the toolbar's buttons by click and tap hold Demo's time, and are explained") {
+    using Overlay = kinetra::SettingsOverlay;
+    auto session = demo::create_session(8, 42, demo::Scenario::terrain);
+    auto camera = demo::testing::session_camera();
+    SyntheticInput input;
+    run(*session, input, camera);
+    const auto paused = [&session] { return session->status().find("| PAUSED") != std::string::npos; };
+    REQUIRE_FALSE(paused());
+    for (const std::string_view card :
+         {"demo.settings.pause_button", "demo.settings.step_button", "demo.settings.speed_button"})
+        CHECK_MESSAGE(shows(*session, card), card);
+    CHECK(unexplained(*session) == 0);
+
+    input.tap(Key::space);
+    run(*session, input, camera, 1);
+    CHECK(paused());
+    input.tap(Key::space);
+    run(*session, input, camera, 1);
+    CHECK_FALSE(paused());
+    input.tap(Key::t);
+    run(*session, input, camera, 1);
+    CHECK_MESSAGE(paused(), "one tick leaves the scene paused");
+    input.tap(Key::v);
+    run(*session, input, camera, 1);
+    CHECK(session->status().find("PAUSED 1/2x |") != std::string::npos);
+
+    constexpr float y = Overlay::toolbar_height / 2;
+    const kinetra::Vec2 pause{(Overlay::debug_button_right + Overlay::pause_button_right) / 2, y},
+        speed{(Overlay::step_button_right + Overlay::time_controls_right) / 2, y};
+    input.move_to(pause).click();
+    run(*session, input, camera, 1);
+    CHECK_MESSAGE(!paused(), "a click on the toolbar's pause button plays");
+    input.touch_tap(1, speed);
+    run(*session, input, camera, 1);
+    CHECK_MESSAGE(session->status().find("running 1/4x |") != std::string::npos, "a tap slows down");
+    input.touch_tap(1, pause);
+    run(*session, input, camera, 1);
+    CHECK_MESSAGE(paused(), "a tap on the pause button pauses");
+    CHECK_MESSAGE(session->status().find(" walking") == std::string::npos,
+                  "a press on a time control reached the world");
 }
 
 TEST_CASE("the tour does not start by itself in Terrain") {

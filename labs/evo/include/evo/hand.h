@@ -31,17 +31,18 @@ inline constexpr std::array<HandTool, 2> hand_tools{HandTool::food, HandTool::fi
 std::string_view hand_tool_label(HandTool tool);
 
 /// The toolbar's place and size in screen pixels (Y down): on the row of the settings
-/// overlay's SETTINGS and DEBUG buttons, right of the explain guide's `?` button, which sits in
-/// a square cell right of where DEBUG ends (kinetra_lab::Guide::help_rect), also while DEBUG is
-/// not shown, so the tools never move (#643). The row starts with a HAND label, which names
+/// overlay's SETTINGS and DEBUG buttons and its time controls, right of the explain guide's `?`
+/// button, which sits in a square cell right of where the time controls end
+/// (kinetra_lab::Guide::help_rect), also while DEBUG or the time controls are not shown, so the
+/// tools never move (#643, #728). The row starts with a HAND label, which names
 /// what the buttons are, then a cell per tool, clickable as a whole; a button is drawn `inset`
 /// inside its cell, as SETTINGS and DEBUG are. `height` and `inset` equal
 /// kinetra::SettingsOverlay's public `toolbar_height` and `toolbar_inset`, and `left` is its
-/// `debug_button_right` plus a square cell; logic may not include that runtime header, so the
+/// `time_controls_right` plus a square cell; logic may not include that runtime header, so the
 /// presentation holds the equalities with static_asserts (src/presentation/presentation.cpp),
 /// and a graphics test reads a drawn frame to hold that the rows do not overlap.
 struct HandToolbar {
-    static constexpr float left = 136, height = 24, inset = 3, label_width = 44, cell_width = 64;
+    static constexpr float left = 224, height = 24, inset = 3, label_width = 44, cell_width = 60;
 
     /// Screen rectangle of the HAND label, the row's first cell; a click there picks nothing.
     static kinetra::Aabb label();

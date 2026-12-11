@@ -6,7 +6,7 @@
 
 namespace demo {
 
-/// The 77 explain cards of these docs, sorted by id.
+/// The 80 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog demo_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -44,7 +44,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
         kinetra::ui::ExplainCard{
             "demo.hud.statistics",
             "Statistics line",
-            "Frames per second, awake agents, chunks or scene, and the avoidance model.",
+            "Frames per second, awake agents, chunks or scene, the avoidance model, and a pause or slow motion.",
             "It counts what costs time, so a slow frame can be traced to its cause.",
             "Walk through Terrain and watch AGENTS and CHUNKS change.",
             "labs/demo/docs/cards.md#the-rest-of-the-screen",
@@ -586,6 +586,14 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "labs/demo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
+            "demo.settings.pause_button",
+            "Pause and play",
+            "Pauses the scene, or plays it on; Space does the same.",
+            "A pause stops the ticks, not the drawing: pan, zoom and the inspector keep working.",
+            "Pause, select an agent and read its inspector at rest.",
+            "labs/demo/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
             "demo.settings.resume",
             "Resume",
             "Closes the panel and runs on.",
@@ -618,11 +626,27 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "labs/demo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
+            "demo.settings.speed_button",
+            "Slow motion",
+            "The scene's speed: 1, 1/2, 1/4 and 1/8 of the UPS, and from 1/8 back to 1; V does the same.",
+            "Each tick stays as long, so a slowed run reaches exactly the states of a run at full speed.",
+            "Slow to 1/4x and watch two agents pass each other.",
+            "labs/demo/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
             "demo.settings.statistics",
             "Statistics",
             "Shows or hides the statistics line at the bottom.",
             "The line costs nothing to keep; hide it for a clean picture.",
             "Turn it off for a screenshot.",
+            "labs/demo/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
+            "demo.settings.step_button",
+            "One tick",
+            "Runs exactly one tick and leaves the scene paused; T does the same.",
+            "One tick shows what a single step of the steering and the physics changes.",
+            "Pause with the AIDS layer on and step a few ticks.",
             "labs/demo/docs/cards.md#the-settings-panel",
         },
     });

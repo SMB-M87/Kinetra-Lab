@@ -44,7 +44,7 @@ using kinetra::SyntheticInput;
 using kinetra::Vec2;
 
 /// The center of the `?` button, right of the toolbar's DEBUG cell.
-constexpr Vec2 help_button{kinetra::SettingsOverlay::debug_button_right + 12, 12};
+constexpr Vec2 help_button{kinetra::SettingsOverlay::time_controls_right + 12, 12};
 /// Where the pointer rests between clicks: over the world, away from the panels.
 constexpr Vec2 rest{640, 400};
 

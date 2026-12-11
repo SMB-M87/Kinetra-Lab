@@ -18,6 +18,10 @@ namespace kinetra_lab {
 /// Help lines that every Lab application shows under DEBUG CONTROLS before its own.
 inline const std::string debug_menu_help = "SHIFT + CTRL  DEBUG MENU";
 inline const std::string wheel_zoom_help = "WHEEL  ZOOM";
+/// Help lines of the time keys (LabAction in kinetra_lab/input.h), which a lab that reads them
+/// adds to its SIM CONTROLS.
+inline const std::vector<std::string> time_controls_help = {"SPACE  PAUSE / PLAY", "T  ONE TICK",
+                                                            "V  SLOW MOTION"};
 
 /// The settings rows every Lab application shows, in Lab's order: STATISTICS, DEBUG MODE,
 /// FRAME TIMES, CALM MODE, SIM CONTROLS and DEBUG CONTROLS. The frame rate is the FPS row of
@@ -61,6 +65,17 @@ inline std::vector<kinetra::SettingsRow> with_cards(std::vector<kinetra::Setting
             },
             row);
     return rows;
+}
+
+/// `cards` with the explain cards of the toolbar's time controls (kinetra::SettingsOverlay given
+/// the lab's kinetra::TimeControl) named alike in every lab: `<lab>.settings.pause_button`,
+/// `<lab>.settings.step_button` and `<lab>.settings.speed_button`.
+inline kinetra::SettingsCards with_time_cards(kinetra::SettingsCards cards, std::string_view lab) {
+    const std::string prefix = std::string(lab) + ".settings.";
+    cards.pause_button = prefix + "pause_button";
+    cards.step_button = prefix + "step_button";
+    cards.speed_button = prefix + "speed_button";
+    return cards;
 }
 
 /// Index of the row labelled `label` among the rows of settings_rows(), for a test or a tool
