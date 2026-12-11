@@ -60,7 +60,7 @@ The program first prints what the school did. Five simulated minutes without a w
 | WASD or arrows | Release camera lock and pan while keeping the selected creature’s brain open |
 | Wheel | Zoom, from half the meadow's fit to 120 pixels per unit |
 | Ctrl or SETTINGS | Lab's settings panel: statistics, Debug Mode, frame times, controls, HABITATS and Exit. HABITATS returns to the launcher's page of habitats; in `kinetra_evo`, which has no such page, it closes the window |
-| Shift+Ctrl | The debug menu: RUNNING, SINGLE TICK, UPS (up to a million ticks per second, to let generations fly by), FPS, RESTART (the next seed, or for a stored world that world as it was stored) and ZOOM. Open LAYERS to switch on velocity arrows, sight ranges, goal lines or terrain outlines independently |
+| Shift+Ctrl | The debug menu: RUNNING, SINGLE TICK, UPS (up to a million ticks per second, to let generations fly by), FPS, RESTART (the next seed, or for a stored world that world as it was stored) and ZOOM. Open LAYERS to switch on velocity arrows, sight ranges, goal lines or terrain outlines independently, and OVERLAYS for colors over the ground (territory, food, fire light, kiln smoke, hearing, energy) with their legend at the left edge, where a click on a row hides its color |
 
 ### What you see
 
@@ -805,6 +805,62 @@ why: Bodies collide with these shapes, not with their drawing.
 try: Switch it on in the maze.
 ```
 
+```card id=evo.menu.overlays
+title: Overlays
+what: Colors over the ground: territory, food, fire light, kiln smoke, hearing and energy.
+why: They show at a glance where things happen, which single bodies do not.
+try: Switch on TERRITORY and FOOD together.
+```
+
+```card id=evo.overlay.legend
+title: Overlays legend
+what: A row per color the overlays draw; a row says when its overlay has nothing to draw here.
+why: The colors come from the theme, so the legend is the key to them.
+try: Click a row to hide its color, the title to fold the legend.
+```
+
+```card id=evo.overlay.territory
+title: Territory
+what: Where each tribe's grazers stood in the last minute, in the tribe's color, fading with time.
+why: Tribes that share a meadow still keep to their own ground.
+try: Watch where two tribes' colors meet.
+```
+
+```card id=evo.overlay.food
+title: Food overlay
+what: How much food lies in each square, brighter where more lies.
+why: Food decides where creatures go and where tribes grow.
+try: Drop food with the hand and watch the square light up, then empty.
+```
+
+```card id=evo.overlay.light
+title: Fire light
+what: The ground a burning fire lights.
+why: In the light no hunter smells or catches a grazer.
+try: Light a cold hearth with FIRE and see the light appear.
+```
+
+```card id=evo.overlay.smoke
+title: Kiln smoke
+what: The ground in the smoke of a working kiln.
+why: No food grows in the smoke, except on a field.
+try: Find a camp that smelts, and look for bare ground around it.
+```
+
+```card id=evo.overlay.hearing
+title: Hearing
+what: A line from each creature to the caller it heard at its last decision.
+why: A call carries news, such as where food lies.
+try: Follow a line to its caller and see whether the listener turns.
+```
+
+```card id=evo.overlay.energy
+title: Energy
+what: A dot on each creature, from the theme's danger color when empty to its on color when full.
+why: Energy decides who breeds and who starves.
+try: Watch a tribe's dots turn as food runs out.
+```
+
 ### The settings panel
 
 ```card id=evo.settings.panel
@@ -960,6 +1016,7 @@ flowchart TD
 | [school_summaries.h](include/evo/school_summaries.h) | `school_summaries()`: the launcher's SCHOOLS page, a report per school, the labs' with the measurements of the [findings](findings.md#school) and the habitats' counted from the stored schools |
 | [crafting.h](include/evo/crafting.h) | A grazer's inventory, wedge destination and memory of its results at the two work sites |
 | [observatory.h](include/evo/observatory.h) | `Observatory`: what happens in a run, written to a directory as lines of JSON (`--observe`) |
+| [overlays.h](include/evo/overlays.h) | The debug menu's overlays as data ([issue 629](https://github.com/SMB-M87/Kinetra-Lab/issues/629)): grids of food, fire light and kiln smoke over a view (`kinetra::CellGrid`), the `Territory` of the last minute, heard calls and energy shares; the window only colors them from the theme |
 | [crowd.h](include/evo/crowd.h) | `crowd_settings()` and `crowd_populations`: a world grown to a population at the lab's density, for the speed table |
 | [settling.h](include/evo/settling.h) | `Material`, `Loose`, `Craft`, `ladder`, `Field`, `Camp` and `Event`: what a settling world is made of. Its rules are `World`'s, in [settling.cpp](src/settling.cpp) |
 | [archive.h](include/evo/archive.h) | `Snapshot`, `write()` and `read()`: a generation kept as a text file, and its brains as founders |
@@ -1308,6 +1365,7 @@ A *stored generation* (`--save`, `--load`) keeps who the creatures were: their b
 | --- | --- | --- |
 | Brain, senses, meadow, hunters, schools, codes | `kinetra_evo_tests` (`kinetra_evo:`) | Behavior and recorded fingerprints of the rules |
 | Crowds and the index of places | `crowd_tests.cpp`, `world_tests.cpp` | A crowd's settings, the same senses with the index as without, and two crowds' fingerprints from before the index (without bodies); the square under a point is the one its area reveals, and a copied terrain looks up its own. Kinetra's `kinetra_point_index` suite holds the index to `SpatialGrid` |
+| Overlays | `overlays_tests.cpp`, `explain_tests.cpp`, `kinetra_evo_graphics:` | Each grid on a small world, the territory forgotten after a minute and at a restart, the same overlays for the same world, every overlay explained, and a legend row that hides its color when pressed |
 | Observing a run | `observatory_tests.cpp`, `kinetra_evo_arguments:observe` | Every birth, death and event of the open world written once, an observation a minute, the same files twice, the world unchanged, a directory that cannot be written refused |
 | The hand and speed | `open_world_tests.cpp`, `world_state_tests.cpp`, `application_tests.cpp`, `kinetra_evo_graphics:` | Food from the hand stays far from every creature and in a stored world; a frame keeps where each creature stood for its trail, which the window draws; the window draws each creature between its last two ticks, paired by id, with a gait that follows the distance it went, leaning into its turn and swinging its tail |
 | Movement | `movement_tests.cpp`, `world_tests.cpp`, `kinetra_evo_arguments:world` | A body's limits from size and elongation; full thrust reaches the top speed; left realized as centripetal acceleration within the turn rate and the rate beyond; the turn radius grows with elongation; a body at rest reverses its heading in bounded time; a world of bodies stored mid-turn goes on tick for tick, as version 7, minds too; a world of gliders read as bodies; a recorded meadow of bodies; a stored world of bodies stays one and refuses `--movement glide` |

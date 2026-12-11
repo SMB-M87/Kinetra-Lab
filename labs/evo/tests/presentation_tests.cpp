@@ -1634,3 +1634,136 @@ TEST_CASE("the census panel draws a swatch in each tribe's color of the theme (#
     // The panel's body, in the theme's surface, where the old lines of text were.
     CHECK(lit_pixels(runtime, layout.bounds.corner, layout.bounds.corner + layout.bounds.size) > 0);
 }
+
+TEST_CASE("an overlay draws over the ground, and a press on its legend row hides it (#629)") {
+    kinetra::Runtime runtime("Evo overlays", 1280, 800);
+    runtime.reader().read_back(true);
+    auto session = evo::create_session(3, wanderers(1));
+    auto &application = session->application();
+    application.paused = true;
+    application.statistics = false;
+    kinetra::SyntheticInput input;
+    const auto frame = [&] {
+        REQUIRE(runtime.poll(false));
+        session->advance(0, input.next_frame(), runtime.camera);
+        session->render(runtime);
+    };
+    frame();
+    const auto &world = application.world();
+    CHECK(evo::overlay_legend_rows(application, runtime.theme(), evo::camera_view(runtime.camera)).empty());
+    // Food dropped near a corner, and the middle of the square that holds the most of it, as the
+    // window draws it without overlays.
+    application.advance(0, {.hand = world.bounds().max - Vec2{4, 4}}, runtime.camera);
+    frame();
+    const auto food = evo::food_grid(world, world.bounds(), evo::overlay_cell);
+    const auto most = std::ranges::max_element(food.values()) - food.values().begin();
+    const auto spot = food.center(food.cell(static_cast<std::size_t>(most)));
+    const auto ground = pixel_at(runtime, spot);
+
+    // FOOD on: the square takes the food's color, and the legend shows its row.
+    application.debug = true;
+    application.overlays.food = true;
+    frame();
+    CHECK(pixel_at(runtime, spot) != ground);
+    const auto rows =
+        evo::overlay_legend_rows(application, runtime.theme(), evo::camera_view(runtime.camera));
+    REQUIRE(rows.size() == 1);
+    CHECK(rows[0].label == "Food");
+    CHECK(rows[0].swatch.g == runtime.theme().colors.categories[2].g);
+    CHECK(rows[0].on);
+    CHECK(rows[0].nothing.empty());
+    const auto legend = evo::overlay_legend_rect(application, runtime.theme(), runtime.camera.viewport, rows);
+    CHECK(legend.size.y > 0);
+    CHECK(legend.corner.y >= evo::flows_panel_clear_top);
+
+    // A press on the row hides the food's color; another shows it again.
+    const kinetra::ui::LegendState open{};
+    kinetra::ui::FrameState state;
+    const kinetra::Input none{};
+    const kinetra::ui::Frame layout(none, runtime.theme(), kinetra::DebugMenu::scale(runtime.camera.viewport),
+                                    state);
+    const auto row = kinetra::ui::legend_row(layout, legend, open, 0);
+    REQUIRE(row.size.y > 0);
+    input.move_to(row.center()).click();
+    frame();
+    CHECK(application.legend_hidden.contains("Food"));
+    CHECK(application.selected() == nullptr);
+    CHECK(pixel_at(runtime, spot) == ground);
+    input.move_to(row.center()).click();
+    frame();
+    CHECK(application.legend_hidden.empty());
+    CHECK(pixel_at(runtime, spot) != ground);
+
+    // A right click on the row changes nothing and drops no food under the legend.
+    const auto scattered = world.tally().scattered;
+    input.move_to(row.center()).click(kinetra::MouseButton::right);
+    frame();
+    CHECK(world.tally().scattered == scattered);
+    CHECK(application.legend_hidden.empty());
+
+    // With a creature drawn under the row, a press on the row selects none; without the legend
+    // the same press selects it.
+    const auto &creature = world.creatures().front();
+    runtime.camera.position = runtime.camera.position + application.drawn(creature).position -
+                              runtime.camera.screen_to_world(row.center());
+    input.move_to(row.center()).click();
+    frame();
+    CHECK(application.legend_hidden.contains("Food"));
+    CHECK(application.selected() == nullptr);
+    application.debug = false;
+    input.move_to(row.center()).click();
+    frame();
+    REQUIRE(application.selected() != nullptr);
+    CHECK(application.selected()->id == creature.id);
+    application.clear_selection();
+    application.debug = true;
+    application.legend_hidden.clear();
+
+    // A press on the title folds the legend.
+    input.move_to({legend.corner.x + legend.size.x / 2, legend.corner.y + 2}).click();
+    frame();
+    CHECK_FALSE(application.legend_open);
+}
+
+TEST_CASE("the overlays' legend is wide enough for every row's note (#629)") {
+    kinetra::Runtime runtime("Evo legend", 1280, 800);
+    runtime.reader().read_back(true);
+    auto session = evo::create_session(3, wanderers(1));
+    auto &application = session->application();
+    application.paused = true;
+    application.statistics = false;
+    kinetra::SyntheticInput input;
+    REQUIRE(runtime.poll(false));
+    session->advance(0, input.next_frame(), runtime.camera);
+    // Every overlay on in a meadow without camps, food or calls yet: most rows have a note.
+    application.debug = true;
+    application.overlays = {true, true, true, true, true, true};
+    session->render(runtime);
+    const auto &theme = runtime.theme();
+    const auto rows = evo::overlay_legend_rows(application, theme, evo::camera_view(runtime.camera));
+    REQUIRE(rows.size() >= 6);
+    CHECK(std::ranges::count_if(rows,
+                                [](const kinetra::ui::LegendRow &row) { return !row.nothing.empty(); }) >= 3);
+    const auto legend = evo::overlay_legend_rect(application, theme, runtime.camera.viewport, rows);
+    CHECK(legend.size.x > 200 * kinetra::DebugMenu::scale(runtime.camera.viewport));
+    // The notes are drawn in the theme's warning color: some inside the legend, none to its right.
+    const auto warning = [&](int x, int y) {
+        const auto &frame = runtime.reader().frame();
+        const float scale = static_cast<float>(frame.width) / runtime.camera.viewport.x;
+        const auto pixel = frame.pixel(static_cast<int>(static_cast<float>(x) * scale),
+                                       static_cast<int>(static_cast<float>(y) * scale));
+        return is_color(pixel, theme.colors.warning);
+    };
+    int inside = 0, outside = 0;
+    const auto top = static_cast<int>(legend.corner.y),
+               bottom = static_cast<int>(legend.corner.y + legend.size.y);
+    const auto right = static_cast<int>(legend.corner.x + legend.size.x);
+    for (int y = top; y < bottom; ++y) {
+        for (int x = static_cast<int>(legend.corner.x); x < right; ++x)
+            inside += warning(x, y);
+        for (int x = right + 1; x < right + 300; ++x)
+            outside += warning(x, y);
+    }
+    CHECK(inside > 0);
+    CHECK(outside == 0);
+}

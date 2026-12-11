@@ -6,7 +6,7 @@
 
 namespace evo {
 
-/// The 110 explain cards of these docs, sorted by id.
+/// The 118 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog evo_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -570,6 +570,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "labs/evo/README.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
+            "evo.menu.overlays",
+            "Overlays",
+            "Colors over the ground: territory, food, fire light, kiln smoke, hearing and energy.",
+            "They show at a glance where things happen, which single bodies do not.",
+            "Switch on TERRITORY and FOOD together.",
+            "labs/evo/README.md#the-debug-menu",
+        },
+        kinetra::ui::ExplainCard{
             "evo.menu.panel",
             "Debug menu",
             "The panel of debug rows: time, speed, restart, zoom and layers.",
@@ -800,6 +808,62 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Only the gate breaks; a grazer that tried the wall learns to prefer the gate.",
             "Watch the HELPED count in the STONES line rise.",
             "labs/evo/README.md#the-objects",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.overlay.energy",
+            "Energy",
+            "A dot on each creature, from the theme's danger color when empty to its on color when full.",
+            "Energy decides who breeds and who starves.",
+            "Watch a tribe's dots turn as food runs out.",
+            "labs/evo/README.md#the-debug-menu",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.overlay.food",
+            "Food overlay",
+            "How much food lies in each square, brighter where more lies.",
+            "Food decides where creatures go and where tribes grow.",
+            "Drop food with the hand and watch the square light up, then empty.",
+            "labs/evo/README.md#the-debug-menu",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.overlay.hearing",
+            "Hearing",
+            "A line from each creature to the caller it heard at its last decision.",
+            "A call carries news, such as where food lies.",
+            "Follow a line to its caller and see whether the listener turns.",
+            "labs/evo/README.md#the-debug-menu",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.overlay.legend",
+            "Overlays legend",
+            "A row per color the overlays draw; a row says when its overlay has nothing to draw here.",
+            "The colors come from the theme, so the legend is the key to them.",
+            "Click a row to hide its color, the title to fold the legend.",
+            "labs/evo/README.md#the-debug-menu",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.overlay.light",
+            "Fire light",
+            "The ground a burning fire lights.",
+            "In the light no hunter smells or catches a grazer.",
+            "Light a cold hearth with FIRE and see the light appear.",
+            "labs/evo/README.md#the-debug-menu",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.overlay.smoke",
+            "Kiln smoke",
+            "The ground in the smoke of a working kiln.",
+            "No food grows in the smoke, except on a field.",
+            "Find a camp that smelts, and look for bare ground around it.",
+            "labs/evo/README.md#the-debug-menu",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.overlay.territory",
+            "Territory",
+            "Where each tribe's grazers stood in the last minute, in the tribe's color, fading with time.",
+            "Tribes that share a meadow still keep to their own ground.",
+            "Watch where two tribes' colors meet.",
+            "labs/evo/README.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "evo.settings.debug_button",

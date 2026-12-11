@@ -167,6 +167,7 @@ void Application::restart() {
         world_ = World(settings_, seed_, founders_);
     }
     clear_selection();
+    territory_.clear();
     return_to_overview_ = false;
     names_.clear();
     trail_starts_.clear();
@@ -365,6 +366,7 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         if (tick + 1 == ticks)
             remember_poses();
         world_.tick();
+        territory_.observe(world_);
         if (world_.ticks() >= next_sample_tick_)
             sample();
         turn_minute();
@@ -411,6 +413,11 @@ constexpr kinetra_lab::RowCard layer_cards[]{{"VELOCITY", "evo.layer.velocity"},
                                              {"SENSES", "evo.layer.senses"},
                                              {"GOALS", "evo.layer.goals"},
                                              {"TERRAIN", "evo.layer.terrain"}};
+constexpr kinetra_lab::RowCard overlay_cards[]{
+    {"OVERLAYS", "evo.menu.overlays"},   {"TERRITORY", "evo.overlay.territory"},
+    {"FOOD", "evo.overlay.food"},        {"FIRE LIGHT", "evo.overlay.light"},
+    {"KILN SMOKE", "evo.overlay.smoke"}, {"HEARING", "evo.overlay.hearing"},
+    {"ENERGY", "evo.overlay.energy"}};
 } // namespace
 
 std::vector<kinetra::DebugEntry> Application::debug_entries() {
@@ -432,6 +439,17 @@ std::vector<kinetra::DebugEntry> Application::debug_entries() {
         entries.push_back(kinetra::debug_check("TERRAIN", layers.terrain));
     }
     kinetra_lab::name_cards(entries, layers_first, layer_cards);
+    const auto overlays_first = entries.size();
+    entries.push_back(folds_.section("OVERLAYS"));
+    if (folds_.section_open("OVERLAYS")) {
+        entries.push_back(kinetra::debug_check("TERRITORY", overlays.territory));
+        entries.push_back(kinetra::debug_check("FOOD", overlays.food));
+        entries.push_back(kinetra::debug_check("FIRE LIGHT", overlays.light));
+        entries.push_back(kinetra::debug_check("KILN SMOKE", overlays.smoke));
+        entries.push_back(kinetra::debug_check("HEARING", overlays.hearing));
+        entries.push_back(kinetra::debug_check("ENERGY", overlays.energy));
+    }
+    kinetra_lab::name_cards(entries, overlays_first, overlay_cards);
     return entries;
 }
 

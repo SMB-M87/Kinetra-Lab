@@ -37,6 +37,9 @@ class EvoSession final : public Session {
     bool look_at_camp_{};
     // Explain mode, the tour, the hints and the `?` button (labs/evo/README.md, "On screen").
     kinetra_lab::Guide guide_;
+    /// The runtime's theme as of the last render(), which lays out the overlays' legend for a
+    /// press between two frames.
+    ui::Theme theme_{ui::default_theme()};
 
     /// Whether the hint strip hides: behind the settings panel, while the debug menu shows,
     /// whose lowest rows it could cover, and while a name is typed.
@@ -186,7 +189,7 @@ class EvoSession final : public Session {
         const auto keys = menu_.keys_captured() ? kinetra::without_keys(input) : input;
         commands.pan = kinetra_lab::direction(keys);
         commands.toggle_pause = keys.hit(kinetra::Key::space);
-        if (captured)
+        if (captured || press_overlay_legend(application_, input, camera, theme_))
             return commands;
 
         const auto panel = brain_panel(camera.viewport);
@@ -268,6 +271,7 @@ class EvoSession final : public Session {
     }
     void render(kinetra::Runtime &runtime) override {
         application_.frame_rate_setting.apply(runtime.pacer());
+        theme_ = runtime.theme();
         const auto name_draft = name_draft_ ? std::optional<std::string_view>{*name_draft_} : std::nullopt;
         evo::render(runtime, application_, settings_, menu_, name_draft, guide_.explaining(),
                     [this, &runtime](const kinetra::Camera2D &camera) {

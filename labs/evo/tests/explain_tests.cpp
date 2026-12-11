@@ -457,6 +457,15 @@ TEST_CASE("every world shows nothing without an explain card, and names its conf
         CHECK(shows(*session, "evo.hud.frame_times"));
         CHECK(unexplained(*session) == 0);
 
+        // OVERLAYS open, every overlay on, with their legend.
+        application.overlays = {true, true, true, true, true, true};
+        click_card(*session, input, camera, "evo.menu.overlays");
+        run(*session, input, camera);
+        CHECK(shows(*session, "evo.overlay.energy"));
+        CHECK(shows(*session, "evo.overlay.legend"));
+        CHECK(shows(*session, "evo.overlay.territory", true));
+        CHECK(unexplained(*session) == 0);
+
         // The settings panel, which hides the hand's toolbar.
         click_card(*session, input, camera, "evo.settings.settings_button");
         CHECK(shows(*session, "evo.settings.panel"));

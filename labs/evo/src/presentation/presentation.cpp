@@ -18,9 +18,11 @@
 #include <cstdint>
 #include <cstdio>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -1203,6 +1205,130 @@ float draw_census(Runtime &runtime, const Application &application) {
                                scale, theme.colors.value);
     return layout.bounds.top();
 }
+
+/// What the overlays show over a view: each computed only while its overlay is on.
+struct OverlayView {
+    float cell{overlay_cell};
+    std::optional<TerritoryGrid> territory;
+    std::optional<Grid> food, light, smoke;
+    std::vector<HeardCall> calls;
+};
+
+OverlayView overlay_view(const Application &application, kinetra::Aabb view) {
+    const auto &world = application.world();
+    const auto &on = application.overlays;
+    OverlayView shown;
+    shown.cell = overlay_cell_for(view);
+    if (on.territory)
+        shown.territory = application.territory().grid(world, view, shown.cell);
+    if (on.food)
+        shown.food = food_grid(world, view, shown.cell);
+    if (on.light)
+        shown.light = light_grid(world, view, shown.cell);
+    if (on.smoke)
+        shown.smoke = smoke_grid(world, view, shown.cell);
+    if (on.hearing)
+        shown.calls = heard_calls(world);
+    return shown;
+}
+
+/// The overlays' colors in `theme`: food, light, smoke and heard calls each a category of their
+/// own, and energy from `danger` (none) to `on` (full). Territory takes its tribes' census colors.
+struct OverlayColors {
+    Color food, light, smoke, hearing, low, full;
+};
+OverlayColors overlay_colors(const kinetra::ui::Theme &theme) {
+    const auto &category = theme.colors.categories;
+    return {category[2], category[3], category[7], category[1], theme.colors.danger, theme.colors.on};
+}
+
+/// The labels of the legend's rows, which Application::legend_hidden holds for a row pressed off.
+constexpr std::string_view food_row = "Food", light_row = "Fire light", smoke_row = "Kiln smoke",
+                           hearing_row = "Heard calls", low_row = "Energy low", full_row = "Energy full",
+                           territory_row = "Territory";
+
+bool hidden(const Application &application, std::string_view label) {
+    return application.legend_hidden.contains(std::string(label));
+}
+
+/// `color` with the alpha `alpha`.
+Color see_through(Color color, float alpha) {
+    return {color.r, color.g, color.b, alpha};
+}
+
+/// Draws each cell of `grid` with a value above zero in the color `color_of(index, value)`
+/// gives; a color without alpha is left out.
+template <typename ColorOf> void fill_cells(Runtime &runtime, const Grid &grid, ColorOf color_of) {
+    auto &renderer = runtime.renderer();
+    const float half = grid.cell_size() / 2;
+    for (std::size_t index = 0; index < grid.size(); ++index) {
+        const float value = grid.values()[index];
+        if (value <= 0)
+            continue;
+        const Color color = color_of(index, value);
+        if (color.a > 0)
+            renderer.box(grid.center(grid.cell(index)), {half, half}, 0, color);
+    }
+}
+
+/// Draws the overlays switched on over the view, in the runtime's theme: the territory in its
+/// tribes' colors, fading over the minute; food denser where more lies; the light of fires and
+/// the smoke of kilns; a line from each listener to the caller it heard; and a dot on each
+/// creature from `danger` to `on` by its energy. A row pressed off in the legend draws nothing.
+void draw_overlays(Runtime &runtime, const Application &application, const OverlayView &shown) {
+    const auto &world = application.world();
+    const auto &theme = kinetra::ui::overlay_theme(runtime);
+    const auto view = camera_view(runtime.camera);
+    const auto colors = overlay_colors(theme);
+    if (shown.territory) {
+        std::array<bool, 256> off{};
+        for (const auto tribe : shown.territory->shown)
+            off[tribe] = hidden(application, tribe_origin(world, tribe));
+        const auto &tribes = shown.territory->tribes;
+        fill_cells(runtime, shown.territory->freshness, [&](std::size_t index, float fresh) {
+            const auto tribe = tribes.values()[index];
+            return see_through(census_color(theme, tribe), off[tribe] ? 0.f : 0.1f + 0.3f * fresh);
+        });
+    }
+    if (shown.food && !hidden(application, food_row)) {
+        const float most = largest(*shown.food);
+        fill_cells(runtime, *shown.food, [&](std::size_t, float pieces) {
+            return see_through(colors.food, 0.15f + 0.45f * pieces / most);
+        });
+    }
+    if (shown.light && !hidden(application, light_row))
+        fill_cells(runtime, *shown.light,
+                   [&](std::size_t, float) { return see_through(colors.light, 0.3f); });
+    if (shown.smoke && !hidden(application, smoke_row))
+        fill_cells(runtime, *shown.smoke,
+                   [&](std::size_t, float) { return see_through(colors.smoke, 0.3f); });
+    if (!shown.calls.empty() && !hidden(application, hearing_row)) {
+        // Between the creatures where the window draws them, not where the last tick left them.
+        std::unordered_map<std::uint32_t, Vec2> drawn;
+        for (const auto &creature : world.creatures())
+            drawn.emplace(creature.id, application.drawn(creature).position);
+        for (const auto &call : shown.calls)
+            runtime.renderer().line(drawn.at(call.listener_id), drawn.at(call.caller_id),
+                                    1.5f / runtime.camera.pixels_per_unit, see_through(colors.hearing, 0.8f));
+    }
+    if (!application.overlays.energy)
+        return;
+    const bool low_off = hidden(application, low_row), full_off = hidden(application, full_row);
+    const float radius = world.settings().creature_radius;
+    const auto visible = view.expanded({radius * size_range[1], radius * size_range[1]});
+    for (const auto &creature : world.creatures()) {
+        if (!visible.overlaps({creature.position, creature.position}))
+            continue;
+        const float share = energy_share(creature, world.settings());
+        if (share < 0.5f ? low_off : full_off)
+            continue;
+        runtime.renderer().circle(application.drawn(creature).position, 0.4f * radius * creature.body.size,
+                                  mixed(colors.low, colors.full, share));
+    }
+}
+
+/// The least width of the overlays' legend in panel pixels, before the scale.
+constexpr float legend_least_width = 160;
 } // namespace
 
 Color tribe_color(std::uint8_t tribe) {
@@ -1521,6 +1647,137 @@ kinetra::Aabb history_box(Vec2 viewport) {
 
 } // namespace
 
+namespace {
+/// overlay_legend_rows() for the overlays `shown`.
+std::vector<kinetra::ui::LegendRow> legend_rows(const Application &application,
+                                                const kinetra::ui::Theme &theme, const OverlayView &shown) {
+    std::vector<kinetra::ui::LegendRow> rows;
+    if (!application.debug || !application.overlays.any())
+        return rows;
+    const auto &world = application.world();
+    const auto colors = overlay_colors(theme);
+    const auto row = [&](Color swatch, std::string label, std::string_view card, std::string nothing) {
+        const bool on = !hidden(application, label);
+        rows.push_back({swatch, std::move(label), std::string(card), on, std::move(nothing)});
+    };
+    const bool settling = world.settings().settling;
+    if (shown.territory) {
+        if (shown.territory->shown.empty())
+            row(census_color(theme, 0), std::string(territory_row), "evo.overlay.territory",
+                "no grazer stood here in the last minute");
+        for (const auto tribe : shown.territory->shown)
+            row(census_color(theme, tribe), tribe_origin(world, tribe), "evo.overlay.territory", {});
+    }
+    if (shown.food)
+        row(colors.food, std::string(food_row), "evo.overlay.food",
+            largest(*shown.food) > 0 ? "" : "no food lies here");
+    if (shown.light)
+        row(colors.light, std::string(light_row), "evo.overlay.light",
+            !settling                   ? "this world has no camps"
+            : largest(*shown.light) > 0 ? ""
+                                        : "no fire burns here");
+    if (shown.smoke)
+        row(colors.smoke, std::string(smoke_row), "evo.overlay.smoke",
+            !settling                   ? "this world has no camps"
+            : largest(*shown.smoke) > 0 ? ""
+                                        : "no kiln smokes here");
+    if (application.overlays.hearing)
+        row(colors.hearing, std::string(hearing_row), "evo.overlay.hearing",
+            shown.calls.empty() ? "no creature heard a call" : "");
+    if (application.overlays.energy) {
+        const std::string nothing = world.creatures().empty() ? "no creature lives" : "";
+        row(colors.low, std::string(low_row), "evo.overlay.energy", nothing);
+        row(colors.full, std::string(full_row), "evo.overlay.energy", nothing);
+    }
+    return rows;
+}
+} // namespace
+
+std::vector<kinetra::ui::LegendRow> overlay_legend_rows(const Application &application,
+                                                        const kinetra::ui::Theme &theme, kinetra::Aabb view) {
+    if (!application.debug || !application.overlays.any())
+        return {};
+    return legend_rows(application, theme, overlay_view(application, view));
+}
+
+float overlay_legend_width(const kinetra::ui::Theme &theme, std::span<const kinetra::ui::LegendRow> rows) {
+    using kinetra::ui::TextRole;
+    const auto &metrics = theme.metrics;
+    // As legend() lays a row out: padding, swatch, gap, label, gap, note, then the check's icon
+    // (five pixels wide) and padding; the title row has the fold icon before its title.
+    float widest = metrics.padding + 5 + metrics.gap +
+                   kinetra::ui::text_width(theme, TextRole::heading, "Overlays") + metrics.padding;
+    for (const auto &row : rows) {
+        float width = metrics.padding + kinetra::ui::text_height(theme, TextRole::body) + metrics.gap +
+                      kinetra::ui::text_width(theme, TextRole::body, row.label) + metrics.gap + 5 +
+                      metrics.padding;
+        if (const auto note = kinetra::ui::legend_note(row); !note.empty())
+            width += kinetra::ui::text_width(theme, TextRole::small, note) + metrics.gap;
+        widest = std::max(widest, width);
+    }
+    return std::max(legend_least_width, widest);
+}
+
+kinetra::ui::Rect overlay_legend_rect(const Application &application, const kinetra::ui::Theme &theme,
+                                      Vec2 viewport, std::span<const kinetra::ui::LegendRow> rows) {
+    const float scale = kinetra::DebugMenu::scale(viewport);
+    const kinetra::Input none{};
+    kinetra::ui::FrameState state;
+    const kinetra::ui::Frame frame(none, theme, scale, state);
+    const kinetra::ui::LegendState legend{application.legend_open};
+    const float lift = std::max(kinetra_lab::Guide::default_hint_lift,
+                                viewport.y - statistics_top(application, viewport) + 4);
+    const float top = flows_panel_clear_top;
+    const float bottom = kinetra_lab::Guide::hint_rect(viewport, lift).corner.y - 6;
+    const float height = std::min(kinetra::ui::legend_height(frame, rows.size(), legend), bottom - top);
+    return {{kinetra::hud::margin, top}, {overlay_legend_width(theme, rows) * scale, std::max(0.f, height)}};
+}
+
+bool press_overlay_legend(Application &application, const kinetra::Input &input,
+                          const kinetra::Camera2D &camera, const kinetra::ui::Theme &theme) {
+    if (!input.clicked && !input.right_clicked)
+        return false;
+    auto rows = overlay_legend_rows(application, theme, camera_view(camera));
+    if (rows.empty())
+        return false;
+    const auto rect = overlay_legend_rect(application, theme, camera.viewport, rows);
+    if (!rect.contains(input.mouse))
+        return false;
+    // A right click on the legend drops no food under it, and changes nothing.
+    if (!input.clicked)
+        return true;
+    kinetra::ui::FrameState state;
+    kinetra::ui::Frame frame(input, theme, kinetra::DebugMenu::scale(camera.viewport), state);
+    kinetra::ui::LegendState legend{application.legend_open};
+    if (kinetra::ui::legend(frame, rect, "Overlays", rows, legend, "evo.overlay.legend"))
+        for (const auto &row : rows) {
+            if (row.on)
+                application.legend_hidden.erase(row.label);
+            else
+                application.legend_hidden.insert(row.label);
+        }
+    application.legend_open = legend.open;
+    return true;
+}
+
+namespace {
+/// Draws the overlays' legend (overlay_legend_rows() for the overlays `shown`,
+/// overlay_legend_rect()) with the kit, in the runtime's theme; nothing while no overlay shows.
+void draw_overlay_legend(Runtime &runtime, const Application &application, const OverlayView &shown) {
+    const auto &theme = kinetra::ui::overlay_theme(runtime);
+    auto rows = legend_rows(application, theme, shown);
+    if (rows.empty())
+        return;
+    const auto viewport = runtime.camera.viewport;
+    const auto rect = overlay_legend_rect(application, theme, viewport, rows);
+    const kinetra::Input none{};
+    kinetra::ui::FrameState state;
+    kinetra::ui::Frame frame(none, theme, kinetra::DebugMenu::scale(viewport), state, &runtime);
+    kinetra::ui::LegendState legend{application.legend_open};
+    kinetra::ui::legend(frame, rect, "Overlays", rows, legend, "evo.overlay.legend");
+}
+} // namespace
+
 kinetra::SettingsOverlay make_settings(Application &application) {
     auto rows = kinetra_lab::with_cards(
         kinetra_lab::settings_rows(application.statistics, application.debug, application.frame_times,
@@ -1539,8 +1796,14 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
     runtime.begin(background);
     const auto &world = application.world();
     draw_meadow(runtime, application);
+    // The overlays over the view, computed once for their drawing and their legend.
+    std::optional<OverlayView> shown;
+    if (application.debug && application.overlays.any())
+        shown = overlay_view(application, camera_view(runtime.camera));
     if (application.debug)
         draw_debug_layers(runtime, world, application.layers);
+    if (shown)
+        draw_overlays(runtime, application, *shown);
     const auto *chosen = application.selected();
     std::size_t listeners = 0;
     if (chosen) {
@@ -1565,6 +1828,8 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
         draw_hand_toolbar(runtime, application);
     }
     draw_habitat_title(runtime, application);
+    if (shown)
+        draw_overlay_legend(runtime, application, *shown);
     if (const auto text = application.fire_feedback(); !text.empty()) {
         const float left = runtime.camera.viewport.x - kinetra::drawn_text_width(runtime, text) - 12;
         kinetra::draw_text(runtime, text, {left, 12}, 1, flame_core);
@@ -1920,6 +2185,35 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
         box(*beyond, "evo.object.rift_beyond");
     for (const auto &patch : world.patches())
         circle(patch.center, rules.patch_radius, "evo.object.patch");
+    // The overlays' cells and lines lie over the ground, beneath what stands on it.
+    if (application.debug && application.overlays.any()) {
+        const auto shown = overlay_view(application, camera_view(camera));
+        const auto cells = [&box](const Grid &grid, std::string_view card) {
+            const Vec2 half{grid.cell_size() / 2, grid.cell_size() / 2};
+            for (std::size_t index = 0; index < grid.size(); ++index)
+                if (grid.values()[index] > 0) {
+                    const auto center = grid.center(grid.cell(index));
+                    box({center - half, center + half}, card);
+                }
+        };
+        if (shown.territory)
+            cells(shown.territory->freshness, "evo.overlay.territory");
+        if (shown.food)
+            cells(*shown.food, "evo.overlay.food");
+        if (shown.light)
+            cells(*shown.light, "evo.overlay.light");
+        if (shown.smoke)
+            cells(*shown.smoke, "evo.overlay.smoke");
+        if (!shown.calls.empty()) {
+            std::unordered_map<std::uint32_t, Vec2> drawn;
+            for (const auto &creature : world.creatures())
+                drawn.emplace(creature.id, application.drawn(creature).position);
+            for (const auto &call : shown.calls) {
+                const std::array core{drawn.at(call.listener_id), drawn.at(call.caller_id)};
+                frame.explain_world(core, line_reach / camera.pixels_per_unit, "evo.overlay.hearing");
+            }
+        }
+    }
     // The circles of the layers and the selection lie over the ground's areas and beneath what
     // lies on them, their lines over it (explain_discs(), explain_lines()).
     const auto *chosen = application.selected();
@@ -2011,6 +2305,14 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
         if (world.plants())
             if (const auto panel = flows_panel(census.bounds.top()))
                 frame.explain(rect_of(panel->bounds), "evo.hud.flows");
+    }
+    if (auto rows = overlay_legend_rows(application, frame.theme(), camera_view(camera)); !rows.empty()) {
+        const auto legend = overlay_legend_rect(application, frame.theme(), viewport, rows);
+        frame.explain(legend, "evo.overlay.legend");
+        const kinetra::ui::LegendState state{application.legend_open};
+        for (std::size_t row = 0; row < rows.size(); ++row)
+            if (const auto at = kinetra::ui::legend_row(frame, legend, state, row); at.size.y > 0)
+                frame.explain(at, rows[row].card);
     }
     if (chosen)
         explain_brain(frame, application, *chosen, viewport, naming);
