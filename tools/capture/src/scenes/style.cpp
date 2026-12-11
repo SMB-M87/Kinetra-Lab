@@ -245,9 +245,27 @@ void i4sim_explain(Stage &stage) {
 /// its card.
 void dotio_explain(Stage &stage) {
     stage.start_dotio();
-    stage.wait(12.0);
+    // The camera finds the player first; then until an enemy has come into view right of where
+    // the tour opens the debug menu: spawns stay out of view, then wander in.
+    stage.wait(2.0);
+    const auto enemy_in_view = [&stage] {
+        const auto viewport = stage.viewport();
+        for (const auto &entry : stage.explained().entries())
+            if (entry.world && entry.card.starts_with("dotio.state.")) {
+                const auto core = stage.explained().core(entry);
+                const auto point = stage.runtime().camera.world_to_screen(core.front());
+                if (point.x > viewport.x * 0.4f && point.y > 40 && point.x < viewport.x - 40 &&
+                    point.y < viewport.y - 120)
+                    return true;
+            }
+        return false;
+    };
+    for (int second = 0; second < 120 && !enemy_in_view(); ++second)
+        stage.wait(1.0);
     const kinetra::Vec2 help{kinetra::SettingsOverlay::debug_button_right + 12, 12};
     stage.click(help);
+    // A frame of the paused world, so the step's open menu is registered.
+    stage.wait(0.1);
     const auto enemy = explained_at(stage, "dotio.state.");
     const auto health = explained_at(stage, "dotio.hud.health");
     stage.record(3 * explain_rest_frames, [&](int frame) {
