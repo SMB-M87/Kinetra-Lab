@@ -17,9 +17,9 @@ The project's README shows real application captures. `kinetra_capture` renders 
 | --- | --- |
 | [launcher.png](launcher.png), [launcher-difficulty.png](launcher-difficulty.png) | Application menu with DEMO highlighted and its preview visible ([launcher](../../launcher/README.md)), and the Dotio difficulty page with Medium and its line on the preview card ([Dotio](../../labs/dotio/README.md#launch-and-controls)) |
 | [launcher-demo-scenarios.png](launcher-demo-scenarios.png) | Demo configuration page: its LEARN and PLAY sections with PLAY highlighted and its line on the preview card ([Demo](../../labs/demo/README.md#scenarios)) |
-| [launcher-evo.png](launcher-evo.png) | Evo's configuration page: HABITATS, SCHOOLS and OPEN WORLD, HABITATS highlighted ([Evo](../../labs/evo/README.md#run-it)) |
-| [launcher-evo-habitats.png](launcher-evo-habitats.png) | The first page of Evo's seven habitats, MEADOW highlighted; MEADOW WITH CAMPS is on the second ([Evo](../../labs/evo/README.md#run-it)) |
-| [launcher-evo-schools.png](launcher-evo-schools.png) | Evo's SCHOOLS page with Demo's school highlighted and its report beside the list; the open world's school is on the second page ([Evo](../../labs/evo/README.md#run-it)) |
+| [launcher-evo.png](launcher-evo.png) | Evo's configuration page: LEARN and PLAY, PLAY highlighted ([Evo](../../labs/evo/README.md#run-it)) |
+| [launcher-evo-play.png](launcher-evo-play.png) | Evo's PLAY page with OPEN WORLD highlighted and its card beside the list; SETTLERS and MEADOW WITH CAMPS follow it ([Evo](../../labs/evo/README.md#run-it)) |
+| [launcher-evo-learn.png](launcher-evo-learn.png) | Evo's LEARN page with Demo's school highlighted and its report beside the list; the open world's school is on the second page ([Evo](../../labs/evo/README.md#run-it)) |
 | [demo.png](demo.png), [demo-debug.png](demo-debug.png) | Demo with Debug Mode off, and on with its default layers and the debug menu open on the MOTION section: the steering values that can be tuned while the scene runs |
 | [demo-aids.png](demo-aids.png) | Demo's AIDS for the agent nearest the middle of the view, six wheel notches closer than Demo starts (30 pixels per unit instead of 17), at the first moment after a whole trail that its avoidance answers a neighbor: the line to that neighbor, both outlined where they are predicted to touch and the seconds until then, the velocity it wants, its trail and the squares in which it takes neighbors and terrain with a ring on each one taken; the inspector shows LOCKED |
 | [demo-preview.png](demo-preview.png) | The launcher's Demo still before it is scaled down: Doorway 2.3 s after its start, as its two groups squeeze past each other in the opening, seven wheel notches closer than Demo starts (33 pixels per unit instead of 17), in Debug Mode with its default layers, routes and velocity arrows, without the statistics line |
@@ -75,8 +75,8 @@ Captures are refreshed only when the user asks ([Lab's rule](../../.agents/READM
 | Evo's schools, world or drawing | `evo-meadow-clip`, `evo-maze-clip`, `evo-brain-clip`, `evo-hunters-clip`, `evo-camps-clip` when they show the change; `evo-preview` with `launcher` |
 | Evo's hunters or calls | `evo-hunters-clip`, `evo-camps-clip` |
 | Evo's settling: material, camps, crafts, diligence | `evo-camps-clip` |
-| The launcher's registrations (`launcher/`) | `launcher`, `launcher-demo-scenarios`, `launcher-difficulty`, `launcher-evo`, `launcher-evo-habitats`, `launcher-evo-schools` |
-| Evo's school records or what its schools report (`evo::school_summaries()`) | `launcher-evo-schools` |
+| The launcher's registrations (`launcher/`) | `launcher`, `launcher-demo-scenarios`, `launcher-difficulty`, `launcher-evo`, `launcher-evo-play`, `launcher-evo-learn` |
+| Evo's school records or what its schools report (`evo::school_summaries()`) | `launcher-evo-learn` |
 | The shared Lab policy (`labs/shared/`): settings rows, debug rows, inspector layout | The captures that show the changed panel: `dotio-settings` for the settings rows, the `*-debug` screenshots for the debug menu |
 | A capture script (`tools/capture/`) | The scenes whose script changed; a change to `Stage` or the GIF step all captures |
 | Kinetra's overlays or drawing (`external/Kinetra`) | The captures that show the changed part, as in Kinetra's table, here and there |

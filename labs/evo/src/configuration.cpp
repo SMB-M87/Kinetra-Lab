@@ -1,6 +1,10 @@
 #include "evo/configuration.h"
 
+#include "cards.h"
+
 #include <cstddef>
+#include <stdexcept>
+#include <string>
 
 namespace evo {
 namespace {
@@ -17,6 +21,7 @@ constexpr std::array<Named, configurations.size()> named{{
     {"RIFT WITH TOOLS", "evo.habitat.rift_with_tools"},
     {"MEADOW WITH CAMPS", "evo.habitat.meadow_with_camps"},
     {"OPEN WORLD", "evo.habitat.open_world"},
+    {"SETTLERS", "evo.habitat.settlers"},
 }};
 } // namespace
 
@@ -32,7 +37,7 @@ Configuration configuration_of(const WorldSettings &settings) {
         break;
     }
     if (settings.settling)
-        return Configuration::meadow_with_camps;
+        return settings.hunters > 0 ? Configuration::meadow_with_camps : Configuration::settlers;
     return settings.hunters > 0 ? Configuration::meadow_with_hunters : Configuration::meadow;
 }
 
@@ -42,6 +47,15 @@ std::string_view configuration_label(Configuration configuration) {
 
 std::string_view configuration_card(Configuration configuration) {
     return named.at(static_cast<std::size_t>(configuration)).card;
+}
+
+kinetra::ui::ExplainCard configuration_explain_card(Configuration configuration) {
+    const auto id = configuration_card(configuration);
+    const auto cards = evo_cards();
+    const auto *card = cards.find(id);
+    if (!card)
+        throw std::logic_error("Evo's docs have no card " + std::string(id));
+    return *card;
 }
 
 } // namespace evo

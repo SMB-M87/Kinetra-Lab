@@ -27,7 +27,7 @@ Evo deliberately has no fitness function: selection is who eats and breeds, whic
 
 ## Run it
 
-The quickest way in is the launcher: open [`kinetra`](../../launcher/README.md) and choose EVO, which offers three rows ([page](../../docs/media/launcher-evo.png)). HABITATS opens the habitats to start on the launcher's seed. SCHOOLS opens where Evo's creatures learned, and starts nothing: a row per school, the three labs' and the four habitats', with a report beside the list of what was learned there, its measurement and the tribe that came from it (`evo::school_summaries()`, [page](../../docs/media/launcher-evo-schools.png)). OPEN WORLD starts the world of the release, which goes on from where the release stored it. Among the habitats, MEADOW and MAZE are available with or without hunters, RIFT has a gate that breaks open, RIFT WITH TOOLS adds crafting and experience, and MEADOW WITH CAMPS is a meadow with hunters whose grazers settle. Every row except OPEN WORLD uses the launcher's seed and pupils of all three labs' schools; in a Release build the first start takes about two seconds while they go to school. `kinetra --variant evo` starts the meadow directly. HABITATS in the settings panel returns to the page of habitats, or from the open world to Evo's three rows, and BACK goes up one page.
+The quickest way in is the launcher: open [`kinetra`](../../launcher/README.md) and choose EVO, which offers LEARN and PLAY ([page](../../docs/media/launcher-evo.png)). LEARN opens where Evo's creatures learned, and starts nothing: a row per school, the three labs' and the four habitats', with a report beside the list of what was learned there, its measurement and the tribe that came from it (`evo::school_summaries()`, [page](../../docs/media/launcher-evo-learn.png)). PLAY opens the worlds, each with its card beside the list ([page](../../docs/media/launcher-evo-play.png)): OPEN WORLD starts the world of the release, which goes on from where the release stored it; SETTLERS is a meadow without hunters whose grazers settle, on seed 1 whatever the launcher's, the run of the release film (`kinetra_evo --seed 1 --settle`); MEADOW WITH CAMPS is a meadow with hunters whose grazers settle; MEADOW and MAZE are available with or without hunters, RIFT has a gate that breaks open, and RIFT WITH TOOLS adds crafting and experience. Every row except OPEN WORLD and SETTLERS uses the launcher's seed, and every row but OPEN WORLD pupils of all three labs' schools; in a Release build the first start on a seed takes about two seconds while they go to school. `kinetra --variant evo` starts the meadow directly. HABITATS in the settings panel returns to PLAY with the running world selected, and BACK goes up one page.
 
 `kinetra_evo` is the lab's own program, for everything the launcher does not offer. A few starting points:
 
@@ -140,6 +140,13 @@ title: Meadow with camps
 what: A meadow with hunters, where grazers gather wood and stone into camps and find fire.
 why: A tribe climbs a ladder of crafts, from fire to huts, fields, carts, kilns and mines.
 try: Pick FIRE with 2 and right-click a cold hearth to give a camp its first fire.
+```
+
+```card id=evo.habitat.settlers
+title: Settlers
+what: A meadow without hunters, where grazers gather wood and stone into camps and find fire.
+why: With nothing to flee, a tribe can climb the whole ladder of crafts, from fire to a mine.
+try: Watch the chronicle above the graph: each craft a tribe finds is listed with its second.
 ```
 
 ```card id=evo.habitat.open_world

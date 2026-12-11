@@ -4,6 +4,7 @@
 // Demo's sessions are created; Evo's, whose founders go to school first, start in runtime_tests.cpp.
 #include "demo/presentation/session.h"
 #include "dotio/presentation/session.h"
+#include "evo/configuration.h"
 #include "launcher/applications.h"
 
 #include <kinetra/view/synthetic_input.h>
@@ -76,7 +77,7 @@ TEST_CASE("Evo offers its habitats in order and starts with the meadow") {
     const auto &choice = registrations[evo_row].choice;
     REQUIRE(choice.configurations == std::vector<std::string>{"MEADOW", "MEADOW WITH HUNTERS", "MAZE",
                                                               "MAZE WITH HUNTERS", "RIFT", "RIFT WITH TOOLS",
-                                                              "MEADOW WITH CAMPS", "OPEN WORLD"});
+                                                              "MEADOW WITH CAMPS", "OPEN WORLD", "SETTLERS"});
     CHECK(choice.configurations[std::size_t(EvoHabitat::meadow)] == "MEADOW");
     CHECK(choice.configurations[std::size_t(EvoHabitat::meadow_with_hunters)] == "MEADOW WITH HUNTERS");
     CHECK(choice.configurations[std::size_t(EvoHabitat::maze)] == "MAZE");
@@ -85,36 +86,44 @@ TEST_CASE("Evo offers its habitats in order and starts with the meadow") {
     CHECK(choice.configurations[std::size_t(EvoHabitat::rift_with_tools)] == "RIFT WITH TOOLS");
     CHECK(choice.configurations[std::size_t(EvoHabitat::meadow_with_camps)] == "MEADOW WITH CAMPS");
     CHECK(choice.configurations[std::size_t(EvoHabitat::open_world)] == "OPEN WORLD");
+    CHECK(choice.configurations[std::size_t(EvoHabitat::settlers)] == "SETTLERS");
     CHECK(choice.default_configuration == std::size_t(EvoHabitat::meadow));
     const auto selection = launcher::selection(Variant::evo, options);
     CHECK(selection.application == evo_row);
     CHECK(selection.configuration == std::size_t(EvoHabitat::meadow));
 }
 
-TEST_CASE("Evo's page opens its habitats, reports its schools and starts the open world") {
+TEST_CASE("Evo's page opens LEARN with its schools and PLAY with its worlds") {
     const kinetra::Vec2 viewport{1280, 800};
     auto menu = lab_menu();
     menu.show_configurations({evo_row, std::size_t(launcher::EvoHabitat::open_world)});
-    REQUIRE(menu.depth() == 1);
-    REQUIRE(menu.row_count() == launcher::evo_page_rows);
-    CHECK(menu.row_name(std::size_t(EvoPage::habitats)) == "HABITATS");
-    CHECK(menu.row_name(std::size_t(EvoPage::schools)) == "SCHOOLS");
-    CHECK(menu.row_name(std::size_t(EvoPage::open_world)) == "OPEN WORLD");
+    REQUIRE(menu.depth() == 2);
+    CHECK(menu.page_title() == "PLAY");
+    REQUIRE(menu.row_count() == launcher::evo_habitat_count);
     CHECK(menu.row_name(menu.selected()) == "OPEN WORLD");
 
-    INFO("the habitats' page lists every habitat in order and is where a habitat's session returns to");
+    INFO("PLAY has the open world and the camps first, MEADOW WITH CAMPS on the first page");
+    for (std::size_t row = 0; row < launcher::evo_play_rows.size(); ++row)
+        CHECK(launcher::evo_play_row(launcher::evo_play_rows[row]) == row);
+    CHECK(menu.row_name(0) == "OPEN WORLD");
+    CHECK(menu.row_name(1) == "SETTLERS");
+    CHECK(menu.row_name(2) == "MEADOW WITH CAMPS");
+    CHECK(launcher::evo_play_row(launcher::EvoHabitat::meadow_with_camps) < kinetra::MenuLayout::page_size);
     menu.show_configurations({evo_row, std::size_t(launcher::EvoHabitat::maze_with_hunters)});
-    CHECK((menu.depth() == 2 && menu.page_title() == "HABITATS"));
-    CHECK(menu.row_count() == launcher::evo_habitat_rows);
     CHECK(menu.row_name(menu.selected()) == "MAZE WITH HUNTERS");
-    CHECK(menu.row_name(std::size_t(launcher::EvoHabitat::meadow_with_camps)) == "MEADOW WITH CAMPS");
 
-    INFO("SCHOOLS shows a report beside its rows and starts nothing");
+    INFO("the configuration page has LEARN and PLAY");
     kinetra::SyntheticInput keys;
     menu.update(keys.tap(kinetra::Key::m).next_frame(), viewport);
-    menu.update(keys.tap(kinetra::Key::down).next_frame(), viewport);
+    REQUIRE(menu.depth() == 1);
+    REQUIRE(menu.row_count() == launcher::evo_page_rows);
+    CHECK(menu.row_name(std::size_t(EvoPage::learn)) == "LEARN");
+    CHECK(menu.row_name(std::size_t(EvoPage::play)) == "PLAY");
+
+    INFO("LEARN shows a report beside its rows and starts nothing");
+    menu.update(keys.tap(kinetra::Key::up).next_frame(), viewport);
     CHECK_FALSE(menu.update(keys.tap(kinetra::Key::enter).next_frame(), viewport));
-    REQUIRE(menu.page_title() == "SCHOOLS");
+    REQUIRE(menu.page_title() == "LEARN");
     CHECK(menu.row_count() == launcher::evo_school_rows);
     CHECK(menu.layout(viewport).preview_origin);
     for (std::size_t school = 0; school < launcher::evo_school_rows; ++school) {
@@ -126,6 +135,25 @@ TEST_CASE("Evo's page opens its habitats, reports its schools and starts the ope
     }
 }
 
+TEST_CASE("each of Evo's worlds shows its explain card on its row, and the settlers the film's run") {
+    const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
+    const auto &sections = registrations[evo_row].choice.sections;
+    REQUIRE(sections.size() == launcher::evo_page_rows);
+    const auto &play = sections[std::size_t(EvoPage::play)].entries;
+    REQUIRE(play.size() == launcher::evo_habitat_count);
+    for (std::size_t row = 0; row < play.size(); ++row) {
+        const auto habitat = launcher::evo_play_rows[row];
+        CAPTURE(row);
+        REQUIRE(play[row].configuration == std::size_t(habitat));
+        const auto card = evo::configuration_explain_card(static_cast<evo::Configuration>(habitat));
+        CHECK(play[row].text.find(card.what) != std::string::npos);
+        CHECK(play[row].text.find(card.try_this) != std::string::npos);
+    }
+    const auto &settlers = play[launcher::evo_play_row(launcher::EvoHabitat::settlers)].text;
+    CHECK(settlers.find("Seed 1") != std::string::npos);
+    CHECK(settlers.find("first fire") != std::string::npos);
+}
+
 TEST_CASE("every row of Demo's, Dotio's and Evo's pages says in a line where it leads") {
     const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
     const auto has_text = [](const kinetra::LaunchEntry &entry, const auto &self) -> void {
@@ -134,14 +162,13 @@ TEST_CASE("every row of Demo's, Dotio's and Evo's pages says in a line where it 
         for (const auto &row : entry.entries)
             self(row, self);
     };
-    for (const auto &page : registrations[evo_row].choice.entries)
-        has_text(page, has_text);
-    for (const auto &section : registrations[demo_row].choice.sections) {
-        CAPTURE(kinetra::section_name(section.kind));
-        CHECK_FALSE(section.text.empty());
-        for (const auto &row : section.entries)
-            has_text(row, has_text);
-    }
+    for (const auto app : {demo_row, evo_row})
+        for (const auto &section : registrations[app].choice.sections) {
+            CAPTURE(kinetra::section_name(section.kind));
+            CHECK_FALSE(section.text.empty());
+            for (const auto &row : section.entries)
+                has_text(row, has_text);
+        }
     const auto &dotio_rows = registrations[dotio_row].choice.entries;
     REQUIRE(dotio_rows.size() == registrations[dotio_row].choice.configurations.size());
     for (std::size_t difficulty = 0; difficulty < dotio_rows.size(); ++difficulty) {
@@ -310,29 +337,21 @@ TEST_CASE("picking works at resized viewports") {
                 (!menu.update(click_at(input, menu.layout(viewport).row_center(evo_row)), viewport) &&
                  menu.configuring()),
                 "a click on Evo skipped its configuration page");
-            // OPEN WORLD is a row of the configuration page; the habitats are on HABITATS.
-            const auto row = habitat == launcher::evo_habitat_rows ? std::size_t(EvoPage::open_world)
-                                                                   : std::size_t(EvoPage::habitats);
-            if (row == std::size_t(EvoPage::habitats))
-                CHECK_MESSAGE(
-                    (!menu.update(click_at(input, menu.layout(viewport).row_center(row)), viewport) &&
-                     menu.depth() == 2),
-                    "HABITATS did not open its page");
-            else {
-                const auto picked =
-                    menu.update(click_at(input, menu.layout(viewport).row_center(row)), viewport);
-                CHECK_MESSAGE((picked && picked->application == evo_row && picked->configuration == habitat),
-                              "OPEN WORLD did not start the open world");
-                continue;
-            }
+            // Every world is a row of PLAY, in evo_play_rows' order.
+            CHECK_MESSAGE(
+                (!menu.update(click_at(input, menu.layout(viewport).row_center(std::size_t(EvoPage::play))),
+                              viewport) &&
+                 menu.depth() == 2),
+                "PLAY did not open its page");
+            const auto row = launcher::evo_play_row(static_cast<launcher::EvoHabitat>(habitat));
             // NEXT goes to the remaining habitats.
             const auto page_size = kinetra::MenuLayout::page_size;
-            if (habitat >= page_size)
+            if (row >= page_size)
                 CHECK_FALSE(menu.update(click_at(input, menu.layout(viewport).footer_center(
                                                             *menu.footer_x(kinetra::FooterButton::next))),
                                         viewport));
             const auto picked =
-                menu.update(click_at(input, menu.layout(viewport).row_center(habitat % page_size)), viewport);
+                menu.update(click_at(input, menu.layout(viewport).row_center(row % page_size)), viewport);
             CHECK_MESSAGE((picked && picked->application == evo_row && picked->configuration == habitat),
                           "resized habitat picking missed");
         }
