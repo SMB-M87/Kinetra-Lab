@@ -89,6 +89,8 @@ struct HistorySample {
     float mean_generation{};
     /// Hunters among them.
     std::uint16_t hunters{};
+    /// Births and deaths (by starving, age and hunters) since the world began (Tally).
+    std::uint64_t births{}, deaths{};
 };
 
 /// What the flows panel draws under Ecology::flow (#653 step 3): the flows of one whole

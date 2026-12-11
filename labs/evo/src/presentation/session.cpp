@@ -65,7 +65,7 @@ class EvoSession final : public Session {
                          .text = "This world is the " + std::string(configuration_label(configuration)) +
                                  ". Each of Evo's worlds tests one thing; its card at the top says which.",
                          .on_enter = {}});
-        steps.push_back({.card = "evo.hud.creatures",
+        steps.push_back({.card = "evo.hud.census",
                          .text =
                              "The living, tribe by tribe. A tribe is the line of one founder, which went to "
                              "school in one of the other labs before this world began.",

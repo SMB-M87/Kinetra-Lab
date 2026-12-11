@@ -12,12 +12,14 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <string>
 #include <string_view>
+#include <vector>
 
 namespace evo {
 
-/// The body color of a creature of `tribe` at full energy; one hue per tribe, repeating
-/// after eight.
+/// The body color of a creature of `tribe` at full energy; one hue per tribe, the default
+/// theme's categories, repeating after eight.
 kinetra::Color tribe_color(std::uint8_t tribe);
 /// The color of a creature of `tribe` with `body` at full energy: its tribe's color turned
 /// around the color wheel by its hue (evo::Body::hue), with the same saturation and value;
@@ -93,13 +95,13 @@ struct FlowsPanel {
     kinetra::Aabb litter, heat;
 };
 /// The highest line of the statistics (kinetra::hud::draw_line, counted up from the bottom) that
-/// `world` can draw on: 2, 3 with a rift, 4 with tools, 7 when it settles; the panel keeps above
-/// it, whether or not the line is drawn yet, so it does not jump.
+/// `world` can draw on: 2, 3 with a rift, 4 with tools, 6 when it settles; the census panel keeps
+/// above it, whether or not the line is drawn yet, so it does not jump.
 int statistics_lines(const World &world);
-/// The panel's rectangles in `viewport`, its bottom a few pixels above the top of the
-/// statistics' line `lines`; nothing when it would reach above flows_panel_clear_top, the top
-/// bar that the window's tools keep.
-std::optional<FlowsPanel> flows_panel(kinetra::Vec2 viewport, int lines);
+/// The panel's rectangles, its bottom a few pixels above `bottom`, the top of the
+/// census panel below it; nothing when it would reach above flows_panel_clear_top, the top bar
+/// that the window's tools keep.
+std::optional<FlowsPanel> flows_panel(float bottom);
 inline constexpr float flows_panel_clear_top = 48;
 /// The height in pixels of a band for `flow` when the largest of its minute is `largest`: by
 /// the square root of their ratio, so the hunters' catches show beside the light, from one
@@ -111,16 +113,66 @@ inline constexpr kinetra::Color light_flow_color{0.95f, 0.85f, 0.35f}, plants_fl
     grazers_flow_color{0.40f, 0.75f, 0.95f}, hunters_flow_color{0.90f, 0.12f, 0.16f},
     litter_flow_color{0.55f, 0.36f, 0.18f}, heat_flow_color{1.00f, 0.50f, 0.12f};
 
-/// The top, in screen pixels, of what the statistics take at the bottom of `viewport`: their
-/// highest line (statistics_lines()), the population graph and the flows panel; the bottom of
-/// the viewport while Application::statistics is off. The hint strip keeps above it.
+/// The name of origin of `tribe` in `world`: in a world of graduates (a grazer founder of a tribe
+/// past the three labs', as the open world's) the habitat whose school its founders went to,
+/// Meadow, Maze, Rift or Open; otherwise the lab whose school they went to, Demo, Dotio or i4sim;
+/// `Tribe <number>` past those.
+std::string tribe_origin(const World &world, std::uint8_t tribe);
+
+/// One living tribe in the census panel: its number, its name of origin (tribe_origin()), its
+/// living grazers, and the crafts any of them knows, a bit per Craft.
+struct CensusTribe {
+    std::uint8_t tribe{};
+    std::string name;
+    std::size_t grazers{};
+    std::uint8_t know_how{};
+};
+/// What the census panel shows: a row per living tribe in the order of their numbers, the
+/// hunters (a row only while any live), and the food lying in the world with the births and
+/// deaths of the last simulated minute; `crafts` is how many rungs of the ladder each tribe's
+/// row shows as icons, zero outside a settling world.
+struct CensusPanel {
+    std::vector<CensusTribe> tribes;
+    std::size_t population{}, hunters{}, food{};
+    std::size_t crafts{};
+    /// Per simulated minute, over the history's last minute (less while it is younger; zero
+    /// before its second sample).
+    float births_per_minute{}, deaths_per_minute{};
+};
+CensusPanel census_panel(const Application &application);
+/// The text of the census panel's last three rows, as kinetra::ui::named_bar_text() writes
+/// them: `Food 120 pieces`, `Births 4.5 per minute`, `Deaths 3 per minute`.
+std::array<std::string, 3> census_rates_text(const CensusPanel &panel);
+inline constexpr std::array<std::string_view, 3> census_rate_cards{"evo.hud.food", "evo.hud.births",
+                                                                   "evo.hud.deaths"};
+
+/// Where the census panel draws at `scale` (kinetra::DebugMenu::scale()) with `theme`'s metrics:
+/// at the left margin, its bottom at `bottom`; a title bar, then one row each for the tribes,
+/// the hunters while they live and the three rates. A tribe's row has its swatch, its named bar
+/// and, in a settling world, an icon per rung of the ladder.
+struct CensusLayout {
+    kinetra::ui::Rect bounds;
+    std::vector<kinetra::ui::Rect> swatches, bars;
+    /// Per tribe, the icon of each rung shown, in the order of the ladder.
+    std::vector<std::vector<kinetra::ui::Rect>> crafts;
+    std::optional<kinetra::ui::Rect> hunters_swatch, hunters;
+    std::array<kinetra::ui::Rect, 3> rates;
+};
+CensusLayout census_layout(const CensusPanel &panel, const kinetra::ui::Theme &theme, float scale,
+                           float bottom);
+/// The census panel's width in panel pixels, before the scale.
+inline constexpr float census_width = 236;
+
+/// The top, in screen pixels, of what the statistics take at the bottom of `viewport`: the census
+/// panel above their highest line (statistics_lines()), the population graph and the flows panel; the bottom
+/// of the viewport while Application::statistics is off. The hint strip keeps above it.
 float statistics_top(const Application &application, kinetra::Vec2 viewport);
 
 /// Builds the Evo settings panel, borrowing flags from `application` for its lifetime.
 kinetra::SettingsOverlay make_settings(Application &application);
 
 /// Draws one frame of `application`: the meadow and everything in it, the selected
-/// creature's senses and brain, the statistics lines and the population graph while
+/// creature's senses and brain, the statistics lines, the census panel and the population graph while
 /// Application::statistics is on, the hand's toolbar and the habitat's title at the top, the
 /// frame times, the debug menu and the settings panel. `name_draft`, when present, is the text
 /// being entered in the selected creature's name field. While `explaining` (explain mode is

@@ -6,7 +6,7 @@
 
 namespace evo {
 
-/// The 104 explain cards of these docs, sorted by id.
+/// The 110 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog evo_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -370,19 +370,43 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "labs/evo/README.md#the-hand",
         },
         kinetra::ui::ExplainCard{
+            "evo.hud.births",
+            "Births per minute",
+            "Children born over the last simulated minute.",
+            "A tribe breeds when its grazers gather enough energy; births track how well they eat.",
+            "Compare it with DEATHS: the living grow while births lead.",
+            "labs/evo/README.md#the-statistics",
+        },
+        kinetra::ui::ExplainCard{
             "evo.hud.camps",
             "Camps",
-            "The camps, fires, huts, fields, carts, kilns and engines, metal and goods delivered.",
+            "The camps, fires, huts, fields, carts, kilns and engines, metal, goods delivered, diligence.",
             "Every built thing comes from wood and stone the grazers carried home.",
             "Watch FIRES: a camp without fire cannot climb further.",
             "labs/evo/README.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
-            "evo.hud.creatures",
-            "Creatures",
-            "The living by tribe (T0, T1, ...), hunters and catches, callers, food, generation, energy.",
+            "evo.hud.census",
+            "Census",
+            "The living tribe by tribe, the hunters, the food, and births and deaths per minute.",
             "A tribe is the line of one founder; which tribe grows tells which school's lesson works.",
-            "Watch one tribe take over over a few minutes.",
+            "Watch one tribe's bar take over over a few minutes.",
+            "labs/evo/README.md#the-statistics",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.hud.crafts",
+            "Crafts",
+            "The ladder of crafts, fire to mining; an icon fills once one of the tribe's grazers knows it.",
+            "A creature learns the next craft only after the last one, so the icons fill in order.",
+            "Watch which tribe lights its first fire.",
+            "labs/evo/README.md#the-statistics",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.hud.deaths",
+            "Deaths per minute",
+            "Creatures that starved, died of age or were caught, over the last simulated minute.",
+            "Deaths that outrun births shrink the world until food piles up again.",
+            "Watch it climb after a boom.",
             "labs/evo/README.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
@@ -402,11 +426,27 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "labs/evo/README.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
+            "evo.hud.food",
+            "Food",
+            "The pieces of food lying in the world now.",
+            "Food that piles up means too few grazers; food that runs out comes before a crash.",
+            "Drop food with the hand and watch the count jump.",
+            "labs/evo/README.md#the-statistics",
+        },
+        kinetra::ui::ExplainCard{
             "evo.hud.frame_times",
             "Frame times",
             "How long each recent frame took, against the frame budget.",
             "A world of many creatures at high UPS can take longer than a frame.",
             "Raise UPS and watch the bars grow.",
+            "labs/evo/README.md#the-statistics",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.hud.generation",
+            "Generations",
+            "The mean and highest generation of the living, their mean energy, callers and catches.",
+            "Generations show how far the lines have come from their founders.",
+            "Raise UPS and watch the highest generation climb.",
             "labs/evo/README.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
@@ -434,17 +474,17 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "labs/evo/README.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
-            "evo.hud.know_how",
-            "Know-how",
-            "How many creatures know each craft, and the tribes' mean diligence.",
-            "A creature learns the next craft only after the last one, so know-how climbs in order.",
-            "Watch KNOW FIRE spread before BUILDING starts.",
+            "evo.hud.hunters",
+            "Hunters",
+            "The hunters alive, of all tribes together; the bar is their share of the living.",
+            "Hunters eat grazers: too many and they starve once the grazers thin out.",
+            "Watch the bar rise after the grazers boom.",
             "labs/evo/README.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
             "evo.hud.mines",
             "Mines",
-            "Mines, stone mined, and how many creatures know mining.",
+            "Mines and stone mined; a tribe's pick icon in the census shows it knows mining.",
             "Mining is the last rung of the ladder of crafts.",
             "Watch the first mine open in the open world.",
             "labs/evo/README.md#the-statistics",
@@ -471,6 +511,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Stones gathered, wedges made, wedges placed, and placements that helped the gate.",
             "Tool work is a bet of energy on the gate; HELPED is what paid off.",
             "Compare MADE with HELPED over a few minutes.",
+            "labs/evo/README.md#the-statistics",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.hud.tribe",
+            "Tribe",
+            "A living tribe: its color, the school its founders came from, and its grazers alive.",
+            "The bar is its share of all the living; a tribe whose bar grows out-breeds the rest.",
+            "Drop food near a small tribe and watch whether its bar grows.",
             "labs/evo/README.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
@@ -702,7 +750,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Spark",
             "The spark on a creature's back: it knows fire.",
             "Fire is the first rung of the ladder of crafts; a creature learns the next only after it.",
-            "Watch KNOW FIRE in the statistics as sparks spread.",
+            "Watch the flame icons fill in the census as sparks spread.",
             "labs/evo/README.md#camps-and-crafts",
         },
         kinetra::ui::ExplainCard{
