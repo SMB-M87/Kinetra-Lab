@@ -462,7 +462,7 @@ Not covered: what the crafts, industry and diligence are worth, which is [measur
 - **The top row**: the `?` button, the hand's toolbar and the habitat's title apart on the top row in the launcher's smallest window and a large one.
 - **The hint strip**: above the statistics and the population graph, and hidden while the debug menu shows.
 - **The hand's hint**: going once food is dropped.
-- **The tour**: it starts by itself only with the launcher's memory, pauses the world through its steps and runs it on at DONE and Skip, does not start again in the run's next world, and leaves a grazer followed with SENSES on.
+- **The tour**: it starts by itself only with the launcher's memory, pauses the world through its steps, where Space, T, V and the toolbar's one-tick button run no tick, and runs it on at DONE and Skip, does not start again in the run's next world, and leaves a grazer followed with SENSES on.
 - **Followed creatures**: a followed grazer and hunter with their brain panel, ring, reach and goal.
 - **Debug layers**: each on its own and all together, under which a creature keeps its own card.
 - **Inside outlines**: food inside a followed creature's SENSES circle and reach, and a rock inside TERRAIN's outline, keeping theirs.

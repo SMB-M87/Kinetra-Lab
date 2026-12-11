@@ -102,7 +102,9 @@ TEST_CASE("slow motion runs the same ticks in more frames, and a queued tick run
         CHECK(slow.world().creatures()[i].position == full.world().creatures()[i].position);
         CHECK(slow.world().creatures()[i].energy == full.world().creatures()[i].energy);
     }
-    CHECK_MESSAGE(slow.debug_entries()[2].value() == "64", "the UPS row stays the base rate");
+    const auto entries = slow.debug_entries();
+    CHECK_MESSAGE(entries[kinetra_lab::debug_row(kinetra::debug_row_labels(entries), "UPS")].value() == "64",
+                  "the UPS row stays the base rate");
 
     // A step pauses the meadow and runs exactly one tick, whatever time has passed.
     slow.time().request_step();

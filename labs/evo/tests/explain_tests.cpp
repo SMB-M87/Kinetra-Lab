@@ -615,6 +615,22 @@ TEST_CASE(
     input.move_to(rest);
     run(*session, input, camera);
     CHECK_FALSE(guide->tour_due);
+    REQUIRE(count_shown(*session, "evo.habitat.maze") >= 2);
+    // The time keys and the toolbar's one-tick button run nothing behind the tour (#728).
+    for (const auto key : {kinetra::Key::t, kinetra::Key::v, kinetra::Key::space}) {
+        CAPTURE(static_cast<int>(key));
+        input.tap(key);
+        run(*session, input, camera, 1);
+        CHECK(application.ticks_run() == 0);
+        CHECK(application.time().paused());
+    }
+    CHECK(application.time().speed() == 1);
+    input.move_to({kinetra::SettingsOverlay::step_button_right - 12, 12}).click();
+    run(*session, input, camera, 1);
+    input.move_to(rest);
+    CHECK(application.ticks_run() == 0);
+    CHECK(application.time().paused());
+    CHECK_FALSE(application.time().step_pending());
     const std::string_view tour[]{"evo.habitat.maze", "evo.hud.census",   "evo.hand.food",
                                   "evo.brain.panel",  "evo.layer.senses", "evo.settings.settings_button"};
     for (const auto card : tour) {
