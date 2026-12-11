@@ -1,9 +1,9 @@
 // Window-free tests for the policy shared by the Lab applications
-// (labs/shared/include/kinetra_lab/): the key binding (input.h), the labels and limits of the
-// debug-menu rows every application shows (debug.h), including the SYSTEMS rows over a tick
-// pipeline, the settings rows (settings.h), numbers from the command line (arguments.h) and
-// the inspector trace's records (inspector_trace.h). The mechanisms these rows and bindings use
-// are Kinetra's and are tested there.
+// (labs/shared/include/kinetra_lab/): the shared actions and their key binding (input.h), the
+// labels and limits of the debug-menu rows every application shows (debug.h), including the SYSTEMS
+// rows over a tick pipeline, the settings rows (settings.h), numbers from the command line
+// (arguments.h) and the inspector trace's records (inspector_trace.h). The mechanisms these rows
+// and bindings use are Kinetra's and are tested there.
 #include "kinetra_lab/arguments.h"
 #include "kinetra_lab/debug.h"
 #include "kinetra_lab/input.h"
@@ -62,6 +62,42 @@ TEST_CASE("opposite keys cancel and diagonals stay unnormalized") {
     CHECK(diagonal.y == 1);
     CHECK_MESSAGE(kinetra_lab::direction(holding({Key::d, Key::right})).x == 1,
                   "a key and its arrow do not add up");
+}
+
+TEST_CASE("the shared actions move as direction() does, and add no keys of their own yet") {
+    using kinetra::Key;
+    static_assert(kinetra::action_count<kinetra_lab::LabAction> == 0);
+    const std::vector<std::vector<Key>> frames{{},
+                                               {Key::d},
+                                               {Key::left},
+                                               {Key::w, Key::down},
+                                               {Key::d, Key::up},
+                                               {Key::a, Key::d, Key::s},
+                                               {Key::d, Key::right}};
+    for (const auto &keys : frames) {
+        kinetra::SyntheticInput synthetic;
+        for (auto key : keys)
+            synthetic.press(key);
+        const kinetra::Input input = synthetic.next_frame();
+        const kinetra_lab::Actions actions = kinetra_lab::actions(input);
+        CHECK(actions.move.x == kinetra_lab::direction(input).x);
+        CHECK(actions.move.y == kinetra_lab::direction(input).y);
+    }
+}
+
+TEST_CASE("the shared actions keep Kinetra's pointer, pan and zoom") {
+    kinetra::SyntheticInput synthetic;
+    synthetic.move_to({10, 20});
+    synthetic.press_button(kinetra::MouseButton::right);
+    const kinetra_lab::Actions first = kinetra_lab::actions(synthetic.next_frame());
+    synthetic.move_to({14, 17});
+    synthetic.scroll(2);
+    const kinetra_lab::Actions second = kinetra_lab::actions(synthetic.next_frame(), first);
+    CHECK(second.panning);
+    CHECK(second.pan.x == 4);
+    CHECK(second.pan.y == -3);
+    CHECK(second.zoom == 2);
+    CHECK(second.device == kinetra::Device::mouse);
 }
 
 TEST_CASE("the settings rows come in Lab's order without a zoom row") {
