@@ -16,6 +16,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace capture {
 namespace {
@@ -315,11 +316,49 @@ void evo_explain_brain(Stage &stage) {
     stage.shot();
 }
 
+/// The centers of the screen elements the tour's step on `card` registered: Next is the one
+/// before last, Skip the last.
+std::vector<kinetra::Vec2> tour_buttons(Stage &stage, std::string_view card) {
+    std::vector<kinetra::Vec2> step;
+    for (const auto &entry : stage.explained().entries())
+        if (!entry.world && entry.card == card)
+            step.push_back(entry.rect.center());
+    if (step.size() < 2)
+        throw std::runtime_error("Scene evo-explain-camp found no tour step on " + std::string(card));
+    return step;
+}
+
+/// Explain mode on a camp of Evo's open world (#643): `?` starts the tour, whose Next buttons
+/// lead to the step that brings the oldest camp into view, which Skip ends; the view zooms in
+/// on the camp, and the pointer rests on its middle, whose card shows beside it.
+void evo_explain_camp(Stage &stage) {
+    stage.start(launcher::Variant::evo, static_cast<std::size_t>(launcher::EvoHabitat::open_world));
+    stage.wait(2.0);
+    const kinetra::Vec2 help{kinetra::SettingsOverlay::debug_button_right + 12, 12};
+    stage.click(help);
+    stage.wait(0.2);
+    for (const std::string_view card : {"evo.habitat.open_world", "evo.hud.creatures", "evo.hand.food"}) {
+        const auto step = tour_buttons(stage, card);
+        stage.click(step[step.size() - 2]);
+        stage.wait(0.2);
+    }
+    stage.click(tour_buttons(stage, "evo.camp.ground").back());
+    stage.wait(0.2);
+    stage.point_at(stage.viewport() * 0.5f);
+    for (int notch = 0; notch < 6; ++notch)
+        stage.scroll(1);
+    stage.wait(0.2);
+    stage.aim(explained_at(stage, "evo.camp.ground"));
+    stage.wait(kinetra::ui::explain_delay + 0.6);
+    stage.shot();
+}
+
 std::vector<Scene> style_scenes() {
     return {{"style-calm", SceneKind::screenshot, 1920, 1080, style_calm, Gallery::style},
             {"demo-explain-clip", SceneKind::clip, 960, 540, demo_explain, Gallery::style},
             {"i4sim-explain-clip", SceneKind::clip, 960, 540, i4sim_explain, Gallery::style},
             {"dotio-explain-clip", SceneKind::clip, 960, 540, dotio_explain, Gallery::style},
-            {"evo-explain-brain", SceneKind::screenshot, 1280, 800, evo_explain_brain, Gallery::style}};
+            {"evo-explain-brain", SceneKind::screenshot, 1280, 800, evo_explain_brain, Gallery::style},
+            {"evo-explain-camp", SceneKind::screenshot, 1280, 800, evo_explain_camp, Gallery::style}};
 }
 } // namespace capture

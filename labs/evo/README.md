@@ -86,7 +86,7 @@ python3 external/Kinetra/tools/make_cards.py --root . --out labs/evo/src/cards.h
     --namespace evo --function evo_cards labs/evo/README.md
 ```
 
-The panel at the top names the world, and its card says what that world tests; the open ground has the same card, at every zoom. Started from the launcher, Evo shows its tour the first time it starts in a run, and `?` brings it back: the world and what it tests, the tribes in the statistics, the hand with FOOD, a grazer followed with its brain panel, the SENSES layer, and SETTINGS with HABITATS. The world waits while a step shows; Skip or DONE runs it on as it was, with the statistics on, FOOD selected, the grazer followed and SENSES on as the tour left them. The hint strip at the bottom left, above the statistics, shows one thing to try at a time and goes once it is done or closed; it hides while the debug menu or the settings panel shows. What the tour and the hints remember lives in the launcher's `GuideMemory` for Evo, so another habitat keeps it. A test runs every world with every layer and the debug menu open, and a followed grazer, mind, hunter and caller with each layer, and requires that nothing on screen lacks a card (`kinetra_evo_explain_tests`).
+The panel at the top names the world, and its card says what that world tests; the open ground has the same card, at every zoom. Started from the launcher, Evo shows its tour the first time it starts in a run, and `?` brings it back: the world and what it tests, the tribes in the statistics, the hand with FOOD, in a settling world its oldest camp, brought into view, a grazer followed with its brain panel, the SENSES layer, and SETTINGS with HABITATS. The world waits while a step shows; Skip or DONE runs it on as it was, with the statistics on, FOOD selected, the grazer followed and SENSES on as the tour left them. The hint strip at the bottom left, above the statistics, shows one thing to try at a time and goes once it is done or closed (in a settling world, FIRE on a cold hearth among them); it hides while the debug menu or the settings panel shows. What the tour and the hints remember lives in the launcher's `GuideMemory` for Evo, so another habitat keeps it. A test runs every world with every layer and the debug menu open, a followed grazer, mind, hunter and caller with each layer, and a camp with every craft, and requires that nothing on screen lacks a card (`kinetra_evo_explain_tests`).
 
 ### The worlds
 
@@ -232,6 +232,143 @@ title: Beyond the rift
 what: The purple biome behind the broken gate, with its food cache.
 why: Opening the gate doubled the world; creatures cross either way.
 try: Follow a creature through the passage.
+```
+
+```card id=evo.object.square
+title: Square of land
+what: A square of the open world, revealed when a creature or the view first reached it.
+why: About half the squares are shaded at random, so you can see the land pass as you pan.
+try: Pan with WASD to the edge of the shaded squares and watch new ones appear.
+```
+
+```card id=evo.object.carried
+title: Stones and a wedge
+what: The stones a grazer gathered, or the wedge it crafted from two of them.
+why: It carries the wedge to a work site to break the gate.
+try: Follow a grazer with a wedge and see where it takes it.
+```
+
+### Camps and crafts
+
+In a settling world, the meadow with camps and the open world, grazers carry wood and stone to camps and climb the ladder of crafts. Each piece a craft makes has its card, which names the craft; the statistics count them.
+
+```card id=evo.object.wood
+title: Wood
+what: A loose piece of wood: grazers of a settling world carry it home to their camp.
+why: Wood feeds the fire and builds every craft; it appears at random, two for each stone.
+try: Watch a grazer with full hands found a camp where it stands.
+```
+
+```card id=evo.object.cobble
+title: Loose stone
+what: A loose stone for building: square and gray, unlike the rift's round tool stones.
+why: Stone lays a hearth and builds huts and kilns; it is rarer than wood.
+try: Watch how far grazers walk for stone once the near ones are gone.
+```
+
+```card id=evo.object.load
+title: Load
+what: The wood and stone a creature carries home, one mark for each piece.
+why: A full load founds a camp where none of its tribe is near, or goes on its camp's pile.
+try: Follow a loaded grazer to its camp.
+```
+
+```card id=evo.object.spark
+title: Spark
+what: The spark on a creature's back: it knows fire.
+why: Fire is the first rung of the ladder of crafts; a creature learns the next only after it.
+try: Watch KNOW FIRE in the statistics as sparks spread.
+```
+
+```card id=evo.camp.ground
+title: Camp
+what: A camp: trodden ground with a ring in its tribe's color, where its grazers bring material.
+why: Everything a tribe builds starts here, from the pile its grazers carry in.
+try: Wait for FOUNDED A CAMP in the latest event, then find the ring.
+```
+
+```card id=evo.camp.pile
+title: Pile
+what: What the camp holds: wood above stone, and metal on top once a kiln makes it.
+why: The fire takes wood; the crafts take only what lies beyond half a full pile.
+try: Watch the pile shrink as a fire burns without carriers.
+```
+
+```card id=evo.camp.hearth
+title: Hearth
+what: A ring of stones for a fire; cold while no fire burns in it.
+why: A camp without fire cannot climb the ladder of crafts.
+try: Pick FIRE (2) and right-click a cold hearth to light it.
+```
+
+```card id=evo.camp.fire
+title: Fire
+what: A fire: it burns a piece of wood from the pile every twelve seconds.
+why: It goes out when the pile runs dry; while it burns, the camp can build.
+try: Watch FIRES in the statistics: a camp that loses its wood loses its fire.
+```
+
+```card id=evo.camp.glow
+title: Firelight
+what: The warmer ground lit by a camp's fire.
+why: No hunter smells or catches a grazer here, and resting costs half.
+try: Watch grazers gather in the light when hunters are near.
+```
+
+```card id=evo.camp.hut
+title: Hut
+what: A hut: built by a creature that knows BUILDING, from wood and stone.
+why: Its shelter keeps hunters off, fire or not.
+try: Watch HUTS in the statistics after the first BUILDING.
+```
+
+```card id=evo.camp.shelter
+title: Shelter
+what: The trodden ground around a hut.
+why: No hunter smells or catches a grazer here, whether a fire burns or not.
+try: Watch a hunted grazer run for a hut.
+```
+
+```card id=evo.camp.field
+title: Field
+what: A field, laid out with FARMING: tilled soil with a sprout for each seed.
+why: A fed grazer sows there, and each seed ripens into food on the field.
+try: Watch the sprouts turn into food.
+```
+
+```card id=evo.camp.cart
+title: Cart
+what: A cart of THE WHEEL: it waits at its camp, or rolls behind the grazer that pulls it.
+why: With a cart a grazer fetches pieces as far as it smells, six at a time.
+try: Follow a grazer that takes a cart out.
+```
+
+```card id=evo.camp.kiln
+title: Kiln
+what: A kiln of SMELTING: while the fire burns it makes metal from stone and wood.
+why: Metal builds the engine and opens a mine.
+try: Watch METAL in the statistics climb.
+```
+
+```card id=evo.camp.smoke
+title: Smoke
+what: The reach of a working kiln's smoke.
+why: No food grows in it, except on a field, so a busy camp eats into its own meadow.
+try: Watch the food thin around a kiln.
+```
+
+```card id=evo.camp.engine
+title: Engine
+what: THE ENGINE, by the field: it sows the field itself while the fire burns and metal lasts.
+why: Its seeds ripen faster than a grazer's; its work wears out the metal.
+try: Watch the field fill with sprouts without a grazer.
+```
+
+```card id=evo.camp.mine
+title: Mine
+what: A mine of MINING: a vein of 24 stones; its beam dims when it runs out.
+why: A worker digs a stone every three seconds when the tribe needs stone.
+try: Watch MINES and STONE MINED in the statistics.
 ```
 
 ### The statistics

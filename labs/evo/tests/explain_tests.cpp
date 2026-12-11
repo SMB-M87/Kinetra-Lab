@@ -5,12 +5,16 @@
 // only with the launcher's memory, pauses the world while it shows and runs it on at its end and
 // at Skip; the hand's hint goes once the hand is used; a followed grazer, mind, hunter and caller,
 // their brain panel, the naming line and each debug layer on them show nothing without a card, and
-// the creature's hint goes at the first selection; every row of the debug menu has a card.
+// the creature's hint goes at the first selection; a camp with every craft, a grazer that carries
+// and the open world's shaded squares keep their cards over what lies beneath them; a settling
+// world's tour brings its oldest camp into view, and its FIRE hint goes once the hand lights a
+// fire; every row of the debug menu has a card.
 #include "../src/cards.h"
 #include "evo/application.h"
 #include "evo/brain.h"
 #include "evo/configuration.h"
 #include "evo/open_world.h"
+#include "evo/presentation/presentation.h"
 #include "evo/presentation/session.h"
 
 #include <kinetra/runtime/settings_view.h>
@@ -21,10 +25,15 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <cstddef>
+#include <cstdint>
+#include <cstdio>
 #include <memory>
 #include <optional>
 #include <random>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -48,7 +57,7 @@ kinetra::Camera2D window(Vec2 viewport = {1280, 800}) {
 std::shared_ptr<kinetra_lab::GuideMemory> quiet_guide() {
     auto guide = std::make_shared<kinetra_lab::GuideMemory>();
     guide->tour_due = false;
-    guide->hints.gone = {"explain", "hand", "habitats", "creature"};
+    guide->hints.gone = {"explain", "hand", "fire", "habitats", "creature"};
     return guide;
 }
 
@@ -202,6 +211,180 @@ void press_tour(kinetra_lab::Session &session, SyntheticInput &input, kinetra::C
     run(session, input, camera, 1);
     input.move_to(rest);
     run(session, input, camera, 1);
+}
+
+/// A float as World::store() writes it: its bits in eight hexadecimal digits.
+std::string stored_float(float value) {
+    char text[9];
+    std::snprintf(text, sizeof text, "%08x", static_cast<unsigned>(std::bit_cast<std::uint32_t>(value)));
+    return text;
+}
+float float_stored(const std::string &text) {
+    return std::bit_cast<float>(static_cast<std::uint32_t>(std::stoul(text, nullptr, 16)));
+}
+std::string stored_point(Vec2 point) {
+    return stored_float(point.x) + " " + stored_float(point.y);
+}
+
+/// The words of a line of a stored world.
+std::vector<std::string> words_of(const std::string &line) {
+    std::istringstream in(line);
+    std::vector<std::string> words;
+    for (std::string word; in >> word;)
+        words.push_back(word);
+    return words;
+}
+std::string line_of(const std::vector<std::string> &words) {
+    std::string line;
+    for (const auto &word : words)
+        line += (line.empty() ? "" : " ") + word;
+    return line;
+}
+
+/// Where the crafted camp of crafted_world() has its pieces, and the grazer that carries.
+struct CraftedCamp {
+    Vec2 center{};
+    std::array<Vec2, 3> huts{};
+    Vec2 field{}, kiln{}, mine{};
+    /// Where the grazer stands, and its id.
+    Vec2 grazer{};
+    std::uint32_t id{};
+};
+
+/// The pieces of a camp at `center` with every craft: three huts, a field, a kiln and a mine
+/// on its six sites, `site` from the center; a grazer of its tribe stands to the north-east.
+CraftedCamp crafted_at(Vec2 center, float site) {
+    CraftedCamp camp;
+    camp.center = center;
+    const auto on_site = [&](float degrees) {
+        const float angle = degrees * 3.14159265f / 180;
+        return center + Vec2{std::cos(angle), std::sin(angle)} * site;
+    };
+    camp.huts = {on_site(0), on_site(60), on_site(120)};
+    camp.field = on_site(180);
+    camp.kiln = on_site(240);
+    camp.mine = on_site(300);
+    camp.grazer = center + Vec2{5.5f, 5.5f};
+    return camp;
+}
+
+/// Whether `point` of the stored world `world` lies clear of its creatures, food, loose
+/// material and, with `rocks`, its rocks, so what lies there shows its own card.
+bool clear_of(const evo::World &world, Vec2 point, bool rocks = true) {
+    const auto &rules = world.settings();
+    for (const auto &creature : world.creatures())
+        if (kinetra::distance(point, creature.position) < 4 * rules.creature_radius * evo::size_range[1])
+            return false;
+    for (const auto piece : world.food())
+        if (kinetra::distance(point, piece) < 1)
+            return false;
+    for (const auto &piece : world.materials())
+        if (kinetra::distance(point, piece.position) < 1.5f)
+            return false;
+    if (!rocks)
+        return true;
+    bool rocky = false;
+    world.open_terrain()->each({point - Vec2{4, 4}, point + Vec2{4, 4}}, [&](const evo::OpenTile &tile) {
+        rocky = rocky || (tile.rock.radius > 0 &&
+                          kinetra::distance(point, tile.rock.position) < tile.rock.radius + 1.5f);
+    });
+    return !rocky;
+}
+
+/// The stored open world, with one of its camps given every craft: a pile of wood, stone and
+/// metal, a burning fire, three huts, a field with seeds, a working kiln, an engine, a mine and
+/// two carts. A grazer of its tribe that knows every craft stands beside it with a cart and a
+/// load. The camp is the first whose pieces lie clear of creatures, food, material and rocks.
+/// A stored world with every craft, rather than a long run.
+std::pair<evo::World, CraftedCamp> crafted_world(const evo::WorldSettings &settings) {
+    const auto plain = evo::stored_open_world(settings);
+    std::optional<CraftedCamp> chosen;
+    std::uint8_t tribe = 0;
+    for (const auto &camp : plain.camps()) {
+        const auto candidate = crafted_at(camp.center, settings.site_distance);
+        const auto unit = settings.creature_radius;
+        const std::array points{candidate.center,
+                                candidate.center + Vec2{.6f, -3},
+                                candidate.huts[0],
+                                candidate.huts[1],
+                                candidate.huts[2],
+                                candidate.field,
+                                candidate.kiln,
+                                candidate.mine,
+                                candidate.field + Vec2{0, .75f * settings.field_radius},
+                                candidate.center + Vec2{-5, -6},
+                                candidate.grazer,
+                                candidate.grazer + Vec2{0, 3 * unit}};
+        bool clear = true;
+        for (const auto point : points)
+            clear = clear && clear_of(plain, point);
+        // Away from the other camps' light.
+        for (const auto &other : plain.camps())
+            clear = clear && (&other == &camp || kinetra::distance(other.center, camp.center) > 20);
+        if (clear) {
+            chosen = candidate;
+            tribe = camp.tribe;
+            break;
+        }
+    }
+    REQUIRE(chosen.has_value());
+    const auto grazer = std::ranges::find_if(plain.creatures(), [&](const evo::Creature &creature) {
+        return creature.role == evo::Role::grazer && creature.tribe == tribe;
+    });
+    REQUIRE(grazer != plain.creatures().end());
+    chosen->id = grazer->id;
+
+    std::string text;
+    {
+        std::ostringstream out;
+        plain.store(out);
+        text = out.str();
+    }
+    std::istringstream in(text);
+    std::string edited, line;
+    bool camps = false;
+    std::vector<std::string> crafted_camp;
+    const std::string one = stored_float(1);
+    while (std::getline(in, line)) {
+        auto words = words_of(line);
+        if (!words.empty() && words[0] == "camps")
+            camps = true;
+        if (!words.empty() && words[0] == "c" && words[1] == std::to_string(chosen->id)) {
+            words[7] = "127"; // know-how: every craft
+            words[10] = "2";  // wood carried
+            words[11] = "1";  // stone carried
+            words[12] = "1";  // a cart
+            words[15] = stored_float(chosen->grazer.x);
+            words[16] = stored_float(chosen->grazer.y);
+            // Standing still, facing east: its cart lies west of it, its load above it.
+            words[17] = words[18] = words[20] = stored_float(0);
+            words[19] = one;
+            line = line_of(words);
+        }
+        if (camps && !words.empty() && words[0] == "k" &&
+            Vec2{float_stored(words[1]), float_stored(words[2])} == chosen->center) {
+            // Center, tribe, stock of wood and stone, hearth, fire, burn left, shows, huts.
+            line = "k " + stored_point(chosen->center) + " " + std::to_string(tribe) + " 8 6 1 1 " + one +
+                   " 0 3 " + stored_point(chosen->huts[0]) + " " + stored_point(chosen->huts[1]) + " " +
+                   stored_point(chosen->huts[2]) +
+                   // Carts, metal, an engine, its due and sowings; the field, the kiln and the mine.
+                   " 2 3 1 " + one + " 0 1 " + stored_point(chosen->field) + " 2 " + one + " 1 " +
+                   stored_point(chosen->kiln) + " " + one + " 1 1 " + stored_point(chosen->mine) +
+                   " 20 0000000000000000";
+            camps = false;
+        }
+        edited += line + "\n";
+    }
+    std::istringstream stored(edited);
+    auto world = evo::World::restored(stored, settings);
+    REQUIRE_FALSE(world.camps().empty());
+    return {std::move(world), *chosen};
+}
+
+/// The card on top at the world point `at` in the last frame of `session`, or empty.
+std::string_view top_at(const kinetra_lab::Session &session, const kinetra::Camera2D &camera, Vec2 at) {
+    const auto *top = kinetra::ui::explained_at(session.explained(), camera.world_to_screen(at), camera);
+    return top ? std::string_view{top->card} : std::string_view{};
 }
 } // namespace
 
@@ -655,6 +838,166 @@ TEST_CASE("a followed creature's reach keeps its card over a patch of food") {
     REQUIRE(top != nullptr);
     CHECK(top->card == "evo.object.reach");
     CHECK(unexplained(*session) == 0);
+}
+
+TEST_CASE("a camp with every craft, a grazer that carries and the open world's squares keep their cards") {
+    const auto settings = settings_of(evo::Configuration::open_world);
+    auto [crafted, camp] = crafted_world(settings);
+    auto session = evo::create_session(std::move(crafted), quiet_guide());
+    auto &application = session->application();
+    const auto &world = application.world();
+    const auto &rules = world.settings();
+    const float unit = rules.creature_radius;
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    // Paused, so the camp stays as stored: its kiln works and its fire burns.
+    application.paused = true;
+    run(*session, input, camera, 1);
+    camera.position = camp.center + Vec2{0, 1};
+    camera.pixels_per_unit = 36;
+    run(*session, input, camera);
+    REQUIRE(evo::camera_view(camera).overlaps({camp.grazer, camp.grazer}));
+    CHECK(unexplained(*session) == 0);
+    for (const auto card : {"evo.camp.ground", "evo.camp.pile", "evo.camp.hearth", "evo.camp.fire",
+                            "evo.camp.glow", "evo.camp.hut", "evo.camp.shelter", "evo.camp.field",
+                            "evo.camp.cart", "evo.camp.kiln", "evo.camp.smoke", "evo.camp.engine",
+                            "evo.camp.mine", "evo.object.spark", "evo.object.load", "evo.object.square"}) {
+        INFO(card);
+        CHECK(shows(*session, card, true));
+    }
+    CHECK(shows(*session, "evo.hud.camps"));
+    CHECK(shows(*session, "evo.hud.know_how"));
+
+    SUBCASE("each piece keeps its card over the ground beneath it") {
+        // The ground: the smoke beyond the light, the light beyond the camp, the camp's ring
+        // beside its pile, the shelter beside a hut and the field beside the engine.
+        CHECK(top_at(*session, camera, camp.kiln + Vec2{-.5f * rules.smoke_reach, -3}) == "evo.camp.smoke");
+        CHECK(top_at(*session, camera, camp.center + Vec2{-5, -6} * .5f) == "evo.camp.glow");
+        CHECK(top_at(*session, camera, camp.center + Vec2{.6f, -.75f * rules.camp_radius}) ==
+              "evo.camp.ground");
+        CHECK(top_at(*session, camera, camp.huts[0] + Vec2{0, -.9f * rules.hut_shelter}) ==
+              "evo.camp.shelter");
+        CHECK(top_at(*session, camera, camp.field + Vec2{0, -.3f * rules.field_radius}) == "evo.camp.field");
+        // What stands on it: the fire inside its hearth, inside the camp's ring.
+        CHECK(top_at(*session, camera, camp.center) == "evo.camp.fire");
+        CHECK(top_at(*session, camera, camp.center + Vec2{1.1f * unit, 0}) == "evo.camp.hearth");
+        const auto &stored = world.camps();
+        const auto at =
+            std::ranges::find_if(stored, [&](const evo::Camp &one) { return one.center == camp.center; });
+        REQUIRE(at != stored.end());
+        CHECK(top_at(*session, camera,
+                     camp.center + Vec2{-.8f * rules.camp_radius, -.55f * rules.camp_radius} +
+                         Vec2{.2f * unit, -.15f * unit}) == "evo.camp.pile");
+        CHECK(
+            top_at(*session, camera, camp.center + Vec2{.6f * rules.camp_radius, .55f * rules.camp_radius}) ==
+            "evo.camp.cart");
+        for (const auto hut : camp.huts)
+            CHECK(top_at(*session, camera, hut) == "evo.camp.hut");
+        CHECK(top_at(*session, camera, camp.kiln) == "evo.camp.kiln");
+        CHECK(top_at(*session, camera, camp.mine) == "evo.camp.mine");
+        CHECK(top_at(*session, camera, camp.field + Vec2{0, .75f * rules.field_radius}) == "evo.camp.engine");
+    }
+
+    SUBCASE("the grazer's spark, cart and load keep their cards over and beside its body") {
+        const auto grazer = std::ranges::find_if(world.creatures(),
+                                                 [&](const evo::Creature &one) { return one.id == camp.id; });
+        REQUIRE(grazer != world.creatures().end());
+        CHECK(grazer->cart);
+        const auto pose = application.drawn(*grazer);
+        const auto scale = evo::scale_of(grazer->body);
+        const float radius = unit * grazer->body.size * scale.width;
+        const float core = unit * grazer->body.size * scale.length - radius;
+        const auto spine =
+            evo::body_spine(pose, core, radius, application.gait_phase(grazer->id).value_or(0));
+        const auto tail = kinetra::normalized(spine.back() - spine[spine.size() - 2]);
+        const auto behind = core > 0 && tail != Vec2{} ? tail : -pose.facing;
+        CHECK(top_at(*session, camera, spine.back() + behind * (.45f * radius)) == "evo.object.spark");
+        CHECK(top_at(*session, camera, spine.back() + behind * (1.7f * radius)) == "evo.camp.cart");
+        CHECK(top_at(*session, camera, pose.position + Vec2{.3f * radius, 1.4f * radius}) ==
+              "evo.object.load");
+        CHECK(top_at(*session, camera, spine.front()) == "evo.object.grazer");
+    }
+
+    SUBCASE("a shaded square keeps its card over the open ground, and a rock on it its own") {
+        // Zoomed out, where squares lie clear of the camps' light.
+        camera.pixels_per_unit = 8;
+        run(*session, input, camera, 1);
+        CHECK(unexplained(*session) == 0);
+        bool square = false, rock = false;
+        world.open_terrain()->each(evo::camera_view(camera), [&](const evo::OpenTile &tile) {
+            const auto middle = tile.area.center();
+            bool lit = false;
+            for (const auto &one : world.camps())
+                lit = lit || kinetra::distance(one.center, middle) < rules.smoke_reach + 3;
+            if (!tile.shaded || lit || !clear_of(world, middle + Vec2{3, 3}))
+                return;
+            if (!square) {
+                square = true;
+                CHECK(top_at(*session, camera, middle + Vec2{3, 3}) == "evo.object.square");
+            }
+            if (!rock && tile.rock.radius > 0 && clear_of(world, tile.rock.position, false)) {
+                rock = true;
+                CHECK(top_at(*session, camera, tile.rock.position) == "evo.object.rock");
+            }
+        });
+        CHECK(square);
+        CHECK(rock);
+    }
+}
+
+TEST_CASE("a settling world's tour shows its oldest camp, and its hint goes once the hand lights a fire") {
+    const auto settings = settings_of(evo::Configuration::open_world);
+    SUBCASE("the tour's camp step brings the oldest camp into view") {
+        const auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+        auto session = evo::create_session(evo::stored_open_world(settings), guide);
+        const auto &world = session->application().world();
+        REQUIRE_FALSE(world.camps().empty());
+        auto camera = window();
+        SyntheticInput input;
+        input.move_to(rest);
+        run(*session, input, camera);
+        // Away from every camp, so the step has to bring the oldest into view.
+        camera.position = world.camps().front().center + Vec2{200, 0};
+        run(*session, input, camera, 1);
+        const std::string_view tour[]{"evo.habitat.open_world", "evo.hud.creatures", "evo.hand.food"};
+        for (const auto card : tour)
+            press_tour(*session, input, camera, card, 2);
+        run(*session, input, camera, 1);
+        CHECK(count_shown(*session, "evo.camp.ground") >= 2);
+        const auto oldest = world.camps().front().center;
+        CHECK(evo::camera_view(camera).overlaps({oldest, oldest}));
+        CHECK(shows(*session, "evo.camp.ground", true));
+        CHECK(unexplained(*session) == 0);
+        press_tour(*session, input, camera, "evo.camp.ground", 2);
+        CHECK(count_shown(*session, "evo.brain.panel") >= 2);
+    }
+    SUBCASE("the FIRE hint goes once the hand lights a cold hearth") {
+        auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+        guide->tour_due = false;
+        guide->hints.gone = {"explain", "hand"};
+        auto session = evo::create_session(evo::stored_open_world(settings), guide);
+        auto &application = session->application();
+        const auto &camps = application.world().camps();
+        const auto cold =
+            std::ranges::find_if(camps, [](const evo::Camp &camp) { return camp.hearth && !camp.fire; });
+        REQUIRE(cold != camps.end());
+        const auto hearth = cold->center;
+        auto camera = window();
+        SyntheticInput input;
+        input.move_to(rest);
+        run(*session, input, camera);
+        CHECK(shows(*session, "evo.hud.hints"));
+        CHECK_FALSE(kinetra::ui::hint_gone(guide->hints, "fire"));
+        application.paused = true;
+        camera.position = hearth;
+        application.hand_tool = evo::HandTool::fire;
+        run(*session, input, camera, 1);
+        input.move_to(camera.world_to_screen(hearth)).click(kinetra::MouseButton::right);
+        run(*session, input, camera);
+        CHECK(application.world().tally().hand_fires > 0);
+        CHECK(kinetra::ui::hint_gone(guide->hints, "fire"));
+    }
 }
 
 TEST_CASE("a mind's brain panel shows its attention, and its surprise while rewarded") {

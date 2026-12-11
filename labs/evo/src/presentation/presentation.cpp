@@ -114,11 +114,32 @@ void screen_line(Runtime &runtime, Vec2 from, Vec2 to, float width, Color color)
                             width / camera.pixels_per_unit, color);
 }
 
+/// How draw_camps() lays out a camp's pieces, in a creature's radius: as explain_screen()
+/// registers them.
+namespace parts {
+/// The rows of the pile show at most this many pieces each.
+constexpr int shown = 12;
+/// The hearth's stones lie on a ring this far from the camp's center, each this wide.
+constexpr float hearth_ring = 1.1f, hearth_stone = .26f;
+/// A fire's outer flame.
+constexpr float flame = .80f;
+/// A hut's walls and its roof, as half sizes, and how far the roof stands above the walls.
+constexpr Vec2 hut_walls{1.5f, 1.2f}, hut_roof{1.7f, .7f};
+constexpr float roof_rise = .5f;
+/// A kiln's brick stack, a mine's entrance and an engine's body with its flywheel, as half sizes.
+constexpr Vec2 kiln{.9f, 1.1f}, mine{1.7f, 1.25f}, engine{.9f, .7f};
+/// A cart's bed, its wheels and how far they stand to either side of it: it reaches
+/// `wheels + wheel` from its center.
+constexpr float cart_bed = .40f, wheel = .20f, wheels = .42f;
+/// On a creature: the spark and the cart, behind its back, and what it carries, above it.
+constexpr float spark_behind = .45f, spark = .22f, cart_behind = 1.7f, carried_above = 1.4f;
+} // namespace parts
+
 void draw_carried(Runtime &runtime, const Creature &creature, Vec2 drawn_at, float radius) {
     const auto materials = creature.crafting.materials;
     if (materials == Materials::empty)
         return;
-    const auto at = drawn_at + Vec2{0, 1.4f * radius};
+    const auto at = drawn_at + Vec2{0, parts::carried_above * radius};
     auto &renderer = runtime.renderer();
     if (materials == Materials::wedge) {
         renderer.box(at, Vec2{.65f, .22f} * radius, 0, wedge_color);
@@ -132,7 +153,7 @@ void draw_carried(Runtime &runtime, const Creature &creature, Vec2 drawn_at, flo
 /// The wood and stone a settling creature carries, above its body.
 void draw_load(Runtime &runtime, const Creature &creature, Vec2 drawn_at, float radius) {
     auto &renderer = runtime.renderer();
-    auto at = drawn_at + Vec2{-.3f * radius, 1.4f * radius};
+    auto at = drawn_at + Vec2{-.3f * radius, parts::carried_above * radius};
     for (const auto kind : {Material::wood, Material::stone})
         for (int piece = 0; piece < creature.carried[static_cast<std::size_t>(kind)]; ++piece) {
             if (kind == Material::wood)
@@ -179,20 +200,84 @@ void draw_camp_grounds(Runtime &runtime, const World &world) {
     }
 }
 
+/// The corner the rows of a camp's pile start from.
+Vec2 pile_corner(const Camp &camp, const WorldSettings &settings) {
+    return camp.center + Vec2{-settings.camp_radius * .8f, -settings.camp_radius * .55f};
+}
+
+/// The pieces a row of the pile shows, by its offset from pile_corner() in a creature's radius:
+/// wood above stone, metal on top.
+struct PileRow {
+    float rise, step;
+    Vec2 half;
+    Color color;
+};
+constexpr std::array<PileRow, 3> pile_rows{{{.32f, .28f, {.10f, .26f}, wood_color},
+                                            {-.30f, .44f, {.18f, .18f}, cobble_color},
+                                            {.95f, .44f, {.20f, .12f}, metal_color}}};
+
+/// How many pieces each row of the pile shows: wood, stone and metal.
+std::array<int, 3> pile_counts(const Camp &camp) {
+    return {std::min(parts::shown, camp.stock[0]), std::min(parts::shown, camp.stock[1]),
+            std::min(parts::shown, camp.metal)};
+}
+
+/// The box the pile covers; none while it is empty.
+std::optional<kinetra::Aabb> pile_box(const Camp &camp, const WorldSettings &settings) {
+    const float unit = settings.creature_radius;
+    const auto corner = pile_corner(camp, settings);
+    const auto counts = pile_counts(camp);
+    std::optional<kinetra::Aabb> box;
+    for (std::size_t row = 0; row < pile_rows.size(); ++row) {
+        if (counts[row] == 0)
+            continue;
+        const auto &shape = pile_rows[row];
+        const Vec2 first = corner + Vec2{0, shape.rise * unit};
+        const Vec2 last = first + Vec2{static_cast<float>(counts[row] - 1) * shape.step * unit, 0};
+        const kinetra::Aabb covered{first - shape.half * unit, last + shape.half * unit};
+        box = box ? kinetra::Aabb{{std::min(box->min.x, covered.min.x), std::min(box->min.y, covered.min.y)},
+                                  {std::max(box->max.x, covered.max.x), std::max(box->max.y, covered.max.y)}}
+                  : covered;
+    }
+    return box;
+}
+
+/// Where a camp's engine stands, by its field; none without both.
+std::optional<Vec2> engine_center(const Camp &camp, const WorldSettings &settings) {
+    if (!camp.engine || !camp.field)
+        return std::nullopt;
+    return camp.field->center + Vec2{0, .75f * settings.field_radius};
+}
+
+/// Where the `cart`th waiting cart of a camp stands.
+Vec2 cart_center(const Camp &camp, const WorldSettings &settings, int cart) {
+    return camp.center +
+           Vec2{settings.camp_radius * .6f, settings.camp_radius * (.55f - .5f * static_cast<float>(cart))};
+}
+
+/// The back of a creature's spine and the way out behind it, where its spark and cart are.
+struct Back {
+    Vec2 at, behind;
+};
+Back back_of(const std::array<Vec2, spine_beads> &spine, float core, Vec2 facing) {
+    const auto tail = kinetra::normalized(spine.back() - spine[spine.size() - 2]);
+    return {spine.back(), core > 0 && tail != Vec2{} ? tail : -facing};
+}
+
 /// A cart: its bed with a wheel on either side of `along`, the way it rolls.
 void draw_cart(Runtime &runtime, Vec2 center, Vec2 along, float unit) {
     auto &renderer = runtime.renderer();
-    const auto side = kinetra::perpendicular(along) * (.42f * unit);
-    renderer.circle(center, .40f * unit, wood_color);
-    renderer.circle(center + side, .20f * unit, wheel_color);
-    renderer.circle(center - side, .20f * unit, wheel_color);
+    const auto side = kinetra::perpendicular(along) * (parts::wheels * unit);
+    renderer.circle(center, parts::cart_bed * unit, wood_color);
+    renderer.circle(center + side, parts::wheel * unit, wheel_color);
+    renderer.circle(center - side, parts::wheel * unit, wheel_color);
 }
 
 /// A kiln at `center`: a brick stack with a mouth that glows while it works, under puffs of
 /// smoke that rise in turn with the world's ticks.
 void draw_kiln(Runtime &runtime, Vec2 center, bool working, std::uint64_t ticks, float unit) {
     auto &renderer = runtime.renderer();
-    renderer.box(center, Vec2{.9f, 1.1f} * unit, 0, brick_color);
+    renderer.box(center, parts::kiln * unit, 0, brick_color);
     renderer.circle(center + Vec2{0, -.5f * unit}, .45f * unit, working ? flame_color : wheel_color);
     if (!working)
         return;
@@ -219,7 +304,7 @@ void draw_engine(Runtime &runtime, Vec2 center, bool running, std::uint64_t tick
 /// A timber entrance with a dark shaft. The crossbeam dims when the vein runs out.
 void draw_mine(Runtime &runtime, const Mine &mine, float unit) {
     auto &renderer = runtime.renderer();
-    renderer.box(mine.center, Vec2{1.7f, 1.25f} * unit, 0, rock_color);
+    renderer.box(mine.center, parts::mine * unit, 0, rock_color);
     renderer.box(mine.center, Vec2{1.2f, .85f} * unit, 0, background);
     renderer.box(mine.center + Vec2{0, .85f} * unit, Vec2{1.45f, .25f} * unit, 0,
                  mine.remaining > 0 ? wood_color : wheel_color);
@@ -234,51 +319,47 @@ void draw_camps(Runtime &runtime, const World &world) {
     auto &renderer = runtime.renderer();
     const auto &settings = world.settings();
     const float unit = settings.creature_radius;
-    constexpr int shown = 12, hearth_ring = 8;
-    constexpr std::array<Vec2, hearth_ring> around{{{1, 0},
-                                                    {.707f, .707f},
-                                                    {0, 1},
-                                                    {-.707f, .707f},
-                                                    {-1, 0},
-                                                    {-.707f, -.707f},
-                                                    {0, -1},
-                                                    {.707f, -.707f}}};
+    constexpr int hearth_stones = 8;
+    constexpr std::array<Vec2, hearth_stones> around{{{1, 0},
+                                                      {.707f, .707f},
+                                                      {0, 1},
+                                                      {-.707f, .707f},
+                                                      {-1, 0},
+                                                      {-.707f, -.707f},
+                                                      {0, -1},
+                                                      {.707f, -.707f}}};
     for (const auto &camp : world.camps()) {
-        const auto pile = camp.center + Vec2{-settings.camp_radius * .8f, -settings.camp_radius * .55f};
-        for (int piece = 0; piece < std::min(shown, camp.stock[0]); ++piece)
-            renderer.box(pile + Vec2{static_cast<float>(piece) * .28f * unit, .32f * unit},
-                         Vec2{.10f, .26f} * unit, 0, wood_color);
-        for (int piece = 0; piece < std::min(shown, camp.stock[1]); ++piece)
-            renderer.box(pile + Vec2{static_cast<float>(piece) * .44f * unit, -.30f * unit},
-                         Vec2{.18f, .18f} * unit, 0, cobble_color);
-        for (int piece = 0; piece < std::min(shown, camp.metal); ++piece)
-            renderer.box(pile + Vec2{static_cast<float>(piece) * .44f * unit, .95f * unit},
-                         Vec2{.20f, .12f} * unit, 0, metal_color);
+        const auto corner = pile_corner(camp, settings);
+        const auto counts = pile_counts(camp);
+        for (std::size_t row = 0; row < pile_rows.size(); ++row) {
+            const auto &shape = pile_rows[row];
+            for (int at = 0; at < counts[row]; ++at)
+                renderer.box(corner + Vec2{static_cast<float>(at) * shape.step, shape.rise} * unit,
+                             shape.half * unit, 0, shape.color);
+        }
         if (camp.hearth)
             for (const auto direction : around)
-                renderer.circle(camp.center + direction * (1.1f * unit), .26f * unit, cobble_color);
+                renderer.circle(camp.center + direction * (parts::hearth_ring * unit),
+                                parts::hearth_stone * unit, cobble_color);
         if (camp.fire) {
             // Two sizes in turn, a tenth of a second each.
             const float flicker = (world.ticks() / 6) % 2 == 0 ? 1.f : .82f;
-            renderer.circle(camp.center, .80f * unit * flicker, flame_color);
+            renderer.circle(camp.center, parts::flame * unit * flicker, flame_color);
             renderer.circle(camp.center, .40f * unit * flicker, flame_core);
         }
         for (std::size_t hut = 0; hut < camp.hut_count; ++hut) {
-            renderer.box(camp.huts[hut], Vec2{1.5f, 1.2f} * unit, 0, hut_wall);
-            renderer.box(camp.huts[hut] + Vec2{0, .5f * unit}, Vec2{1.7f, .7f} * unit, 0, hut_roof);
+            renderer.box(camp.huts[hut], parts::hut_walls * unit, 0, hut_wall);
+            renderer.box(camp.huts[hut] + Vec2{0, parts::roof_rise * unit}, parts::hut_roof * unit, 0,
+                         hut_roof);
         }
         if (camp.kiln)
             draw_kiln(runtime, camp.kiln->center, camp.kiln->working, world.ticks(), unit);
         if (camp.mine)
             draw_mine(runtime, *camp.mine, unit);
-        if (camp.engine && camp.field)
-            draw_engine(runtime, camp.field->center + Vec2{0, .75f * settings.field_radius},
-                        camp.fire && camp.metal > 0, world.ticks(), unit);
+        if (const auto engine = engine_center(camp, settings))
+            draw_engine(runtime, *engine, camp.fire && camp.metal > 0, world.ticks(), unit);
         for (int cart = 0; cart < camp.carts; ++cart)
-            draw_cart(runtime,
-                      camp.center + Vec2{settings.camp_radius * .6f,
-                                         settings.camp_radius * (.55f - .5f * static_cast<float>(cart))},
-                      Vec2{1, 0}, unit);
+            draw_cart(runtime, cart_center(camp, settings, cart), Vec2{1, 0}, unit);
     }
 }
 
@@ -426,9 +507,8 @@ void draw_meadow(Runtime &runtime, const Application &application) {
         if (creature.body.pattern > 0)
             renderer.circle(middle, radius * mark_radius * creature.body.pattern,
                             scaled(body, mark_brightness));
-        const auto front = spine.front(), back = spine.back();
-        const auto tail = kinetra::normalized(back - spine[spine.size() - 2]);
-        const auto behind = core > 0 && tail != Vec2{} ? tail : -facing;
+        const auto front = spine.front();
+        const auto [back, behind] = back_of(spine, core, facing);
         renderer.circle(front + facing * (radius * 0.55f), radius * 0.28f, eye_color);
         if (creature.action.call > 0)
             kinetra::draw_debug_circle(runtime, pose.position,
@@ -436,9 +516,10 @@ void draw_meadow(Runtime &runtime, const Application &application) {
                                        scaled(call_color, 0.5f + 0.5f * creature.action.call));
         // A creature that knows fire carries a spark on its back.
         if ((creature.know_how & static_cast<std::uint8_t>(Craft::fire)) != 0)
-            renderer.circle(back + behind * (radius * 0.45f), radius * 0.22f, flame_color);
+            renderer.circle(back + behind * (radius * parts::spark_behind), radius * parts::spark,
+                            flame_color);
         if (creature.cart)
-            draw_cart(runtime, back + behind * (1.7f * radius), -behind, radius);
+            draw_cart(runtime, back + behind * (parts::cart_behind * radius), -behind, radius);
         draw_carried(runtime, creature, pose.position, radius);
         draw_load(runtime, creature, pose.position, radius);
     }
@@ -1473,6 +1554,98 @@ void explain_lines(kinetra::ui::Frame &frame, const Application &application, co
     }
 }
 
+/// Registers the box `area` of the world with `card`.
+void explain_box(kinetra::ui::Frame &frame, kinetra::Aabb area, std::string_view card) {
+    const std::array core{area.min, Vec2{area.max.x, area.min.y}, area.max, Vec2{area.min.x, area.max.y}};
+    frame.explain_world(core, 0, card);
+}
+
+/// Registers the disc of `radius` around `center` with `card`.
+void explain_disc(kinetra::ui::Frame &frame, Vec2 center, float radius, std::string_view card) {
+    const std::array core{center};
+    frame.explain_world(core, radius, card);
+}
+
+/// Registers the ground of the camps as draw_camp_grounds() draws it: a working kiln's smoke,
+/// a fire's light, then each camp's trodden ground, the shelter of its huts and its field.
+void explain_camp_grounds(kinetra::ui::Frame &frame, const World &world) {
+    const auto &settings = world.settings();
+    for (const auto &camp : world.camps())
+        if (camp.kiln && camp.kiln->working)
+            explain_disc(frame, camp.kiln->center, settings.smoke_reach, "evo.camp.smoke");
+    for (const auto &camp : world.camps())
+        if (camp.fire)
+            explain_disc(frame, camp.center, settings.fire_glow, "evo.camp.glow");
+    for (const auto &camp : world.camps()) {
+        explain_disc(frame, camp.center, settings.camp_radius, "evo.camp.ground");
+        for (std::size_t hut = 0; hut < camp.hut_count; ++hut)
+            explain_disc(frame, camp.huts[hut], settings.hut_shelter, "evo.camp.shelter");
+        if (camp.field)
+            explain_disc(frame, camp.field->center, settings.field_radius, "evo.camp.field");
+    }
+}
+
+/// Registers what stands in the camps as draw_camps() draws it: the pile, the hearth, the
+/// fire, the huts, the kiln, the mine, the engine and the waiting carts.
+void explain_camps(kinetra::ui::Frame &frame, const World &world) {
+    const auto &settings = world.settings();
+    const float unit = settings.creature_radius;
+    const auto centered = [](Vec2 center, Vec2 half) { return kinetra::Aabb{center - half, center + half}; };
+    for (const auto &camp : world.camps()) {
+        if (const auto pile = pile_box(camp, settings))
+            explain_box(frame, *pile, "evo.camp.pile");
+        if (camp.hearth)
+            explain_disc(frame, camp.center, (parts::hearth_ring + parts::hearth_stone) * unit,
+                         "evo.camp.hearth");
+        if (camp.fire)
+            explain_disc(frame, camp.center, parts::flame * unit, "evo.camp.fire");
+        for (std::size_t hut = 0; hut < camp.hut_count; ++hut) {
+            const auto at = camp.huts[hut];
+            const float top = parts::roof_rise + parts::hut_roof.y;
+            explain_box(frame,
+                        {at - Vec2{parts::hut_roof.x, parts::hut_walls.y} * unit,
+                         at + Vec2{parts::hut_roof.x, top} * unit},
+                        "evo.camp.hut");
+        }
+        if (camp.kiln)
+            explain_box(frame, centered(camp.kiln->center, parts::kiln * unit), "evo.camp.kiln");
+        if (camp.mine)
+            explain_box(frame, centered(camp.mine->center, parts::mine * unit), "evo.camp.mine");
+        if (const auto engine = engine_center(camp, settings))
+            explain_box(frame, centered(*engine, parts::engine * unit), "evo.camp.engine");
+        for (int cart = 0; cart < camp.carts; ++cart)
+            explain_disc(frame, cart_center(camp, settings, cart), (parts::wheels + parts::wheel) * unit,
+                         "evo.camp.cart");
+    }
+}
+
+/// Registers what `creature` carries as draw_meadow() draws it after its body, `radius` wide
+/// with `core` along its spine: the spark of fire, its cart, its stones or wedge, and its load.
+void explain_carried(kinetra::ui::Frame &frame, const Application &application, const Creature &creature,
+                     float radius, float core) {
+    const auto pose = application.drawn(creature);
+    if ((creature.know_how & static_cast<std::uint8_t>(Craft::fire)) != 0 || creature.cart) {
+        const auto spine = body_spine(pose, core, radius, application.gait_phase(creature.id).value_or(0));
+        const auto [back, behind] = back_of(spine, core, pose.facing);
+        if ((creature.know_how & static_cast<std::uint8_t>(Craft::fire)) != 0)
+            explain_disc(frame, back + behind * (radius * parts::spark_behind), radius * parts::spark,
+                         "evo.object.spark");
+        if (creature.cart)
+            explain_disc(frame, back + behind * (parts::cart_behind * radius),
+                         (parts::wheels + parts::wheel) * radius, "evo.camp.cart");
+    }
+    const auto above = pose.position + Vec2{0, parts::carried_above * radius};
+    if (creature.crafting.materials != Materials::empty)
+        explain_box(frame, {above - Vec2{.65f, .24f} * radius, above + Vec2{.65f, .24f} * radius},
+                    "evo.object.carried");
+    const int load = creature.carried[0] + creature.carried[1];
+    if (load > 0) {
+        const auto first = above - Vec2{.3f * radius, 0};
+        const std::array line{first, first + Vec2{.6f * radius * static_cast<float>(load - 1), 0}};
+        frame.explain_world(line, .34f * radius, "evo.object.load");
+    }
+}
+
 /// The sense groups of the brain panel, in its rows, each with its card: the rows of a group
 /// mean the same thing for another sector or axis.
 struct SenseGroup {
@@ -1576,6 +1749,11 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     // As draw_meadow() draws them: the ground, which the habitat's card explains, and what lies
     // on it, then the creatures.
     box(world.open_terrain() ? camera_view(camera) : world.bounds(), configuration_card(configuration));
+    if (const auto *terrain = world.open_terrain())
+        terrain->each(camera_view(camera), [&](const OpenTile &tile) {
+            if (tile.shaded)
+                box(tile.area, "evo.object.square");
+        });
     if (const auto beyond = world.beyond_rift())
         box(*beyond, "evo.object.rift_beyond");
     for (const auto &patch : world.patches())
@@ -1587,6 +1765,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     explain_discs(frame, application, camera, overlays, chosen);
     if (const auto gate = world.rift_gate())
         box(*gate, "evo.object.rift_gate");
+    explain_camp_grounds(frame, world);
     for (const auto &rock : world.rocks())
         circle(rock.position, rock.radius, "evo.object.rock");
     if (const auto *terrain = world.open_terrain())
@@ -1603,6 +1782,16 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     if (const auto sites = world.work_sites())
         for (const auto site : *sites)
             circle(site, 1.2f * rules.creature_radius, "evo.object.work_site");
+    for (const auto &piece : world.materials())
+        if (piece.kind == Material::wood)
+            box({piece.position - Vec2{.50f, .16f} * rules.creature_radius,
+                 piece.position + Vec2{.50f, .16f} * rules.creature_radius},
+                "evo.object.wood");
+        else
+            box({piece.position - Vec2{.28f, .28f} * rules.creature_radius,
+                 piece.position + Vec2{.28f, .28f} * rules.creature_radius},
+                "evo.object.cobble");
+    explain_camps(frame, world);
     for (const auto &creature : world.creatures()) {
         const auto start = application.trail_start(creature.id);
         const auto end = application.drawn(creature).position;
@@ -1626,6 +1815,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
                                pose.position - pose.facing * std::max(0.f, core)};
         frame.explain_world(spine, radius * outer,
                             creature.role == Role::hunter ? "evo.object.hunter" : "evo.object.grazer");
+        explain_carried(frame, application, creature, radius, core);
     }
     if (chosen)
         if (const auto name = application.selected_name(); !name.empty())
