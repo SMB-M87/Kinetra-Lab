@@ -24,7 +24,7 @@ The look was decided with the user on 2026-12-11: one column, system fonts, ligh
 
 A pull request that `gh api` cannot read keeps its card with only its number and link, and the run writes a warning. What is in progress (open pull requests, the `now` and `next` issues), the version's milestone and the videos are later steps of #503.
 
-The game links to the page too: `tools/release/web/head.html` puts *What is new* in the launcher's top-right corner until the first key, click or touch elsewhere, so it never covers a lab. Like the rest of the game's page, it arrives with the next version's web build.
+The game links to the page too: `tools/release/web/head.html` puts *What is new* in the launcher's top-right corner until the first key, click or touch elsewhere, so it never covers a lab; a link that opens a lab directly (`?arg=...`) shows no badge. It points at the page's full address, so it also works from a downloaded `Kinetra-Lab-web.zip`. Like the rest of the game's page, it arrives with the next version's web build.
 
 ## How it is published
 
@@ -34,20 +34,21 @@ GitHub Pages holds one site per repository, and every deploy replaces all of it.
 flowchart LR
     Push["push to main"] --> Site["site.yml"]
     Version["tag v* or Release's input tag:<br/>release.yml web, web-asset"] -->|"Kinetra-Lab-web.zip on the release,<br/>then calls"| Site
-    Site --> Game["the newest version's<br/>Kinetra-Lab-web.zip → /"]
-    Site --> Page["build_page.py from main → /progress/"]
-    Game --> Switch{"Pages on, source<br/>GitHub Actions?"}
-    Page --> Switch
-    Switch -->|"yes, and a release has the zip"| Deploy["deploy-pages"]
-    Switch -->|no| Notice["notice; the site stays an artifact"]
+    Site --> Switch{"switch: Pages on, source<br/>GitHub Actions?"}
+    Switch -->|no| Notice["notice, nothing built"]
+    Switch -->|yes| Unit["site job, concurrency pages"]
+    Unit --> Game["the newest version's<br/>Kinetra-Lab-web.zip → /"]
+    Unit --> Page["build_page.py from main → /progress/"]
+    Game -->|"a release has the zip"| Deploy["deploy-pages"]
+    Page --> Deploy
 ```
 
 *Takeaway:* a merge refreshes the page within minutes without rebuilding the game; a version brings the new game, and the page comes along.
 
 - **The game** is the `Kinetra-Lab-web.zip` of the newest non-draft release that has it, by version number, previews included. `release.yml` attaches it to every version (job `web-asset`), so anyone can also download it and serve it offline.
 - **The page** is built from `main`, also when a version's run calls the workflow, so it always lists what merged since the newest version.
-- **Deploys** take turns in the concurrency group `pages`; a newer one waiting replaces an older one waiting.
-- **Before the user's switch** (Pages on with the source GitHub Actions), and while no release has the zip, the run builds the site, keeps it as the artifact `github-pages` and deploys nothing, so the published game never goes offline.
+- **One unit.** The `site` job picks the game, builds the page and deploys, in the concurrency group `pages`: one run at a time, and a newer waiting run replaces an older waiting one. So a run that picked the previous version's game, just before a new version attached its zip, can never deploy after the version's own run.
+- **Before the user's switch** (Pages on with the source GitHub Actions) the `switch` job writes a notice and nothing is built, so no run makes the `github-pages` environment. While no release has the zip, the `site` job builds the site, keeps it as the artifact `github-pages` and deploys nothing, so the published game never goes offline.
 - **By hand:** *Actions* → *Site* → *Run workflow* publishes the site again.
 
 ## The first deploy
