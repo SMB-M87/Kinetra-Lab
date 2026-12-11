@@ -341,6 +341,21 @@ TEST_CASE("the tour starts only from ?, pauses the world and runs it on at its e
     run(*session, input, camera);
     REQUIRE(count_shown(*session, tour[0]) >= 2);
     CHECK(application.paused());
+    // The time keys and the toolbar's one-tick button run nothing behind the tour (#728).
+    for (const auto key : {Key::t, Key::v, Key::space}) {
+        CAPTURE(static_cast<int>(key));
+        input.tap(key);
+        run(*session, input, camera, 1);
+        CHECK(application.ticks_run() == 0);
+        CHECK(application.paused());
+    }
+    CHECK(application.time().speed() == 1);
+    input.move_to({kinetra::SettingsOverlay::step_button_right - 12, 12}).click();
+    run(*session, input, camera, 1);
+    input.move_to(rest);
+    CHECK(application.ticks_run() == 0);
+    CHECK(application.paused());
+    CHECK(count_shown(*session, tour[0]) >= 2);
     for (const auto card : tour) {
         INFO(card);
         CHECK(count_shown(*session, card) >= 2);

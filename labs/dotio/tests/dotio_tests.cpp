@@ -935,7 +935,9 @@ TEST_CASE("a game tick runs all its systems and the enemies decide in every thir
 // practice (the rare double-rounding exception is described there).
 TEST_CASE("a seeded game reproduces its recorded fingerprint") {
     CHECK(scripted_run(42, 30) == 0x554d8d0ba828357aull);
-    // Slow motion cycled through every speed and back to 1 leaves the run as it was.
+    // Slow motion cycled through every speed and back to 1 before the first update leaves no
+    // state behind. A slowed stretch within a run is the case "slow motion plays the fight of
+    // real time in more frames".
     const auto cycled = [](dotio::Application &application) {
         for (std::size_t speed = 0; speed < kinetra::TimeControl::speeds.size(); ++speed)
             application.time().cycle_speed();

@@ -235,12 +235,20 @@ class DotioSession final : public Session {
         commands.zoom_steps =
             application_.debug && !modal && !captured && !examination.captured ? input.wheel : 0;
         // Space, T and V hold the run's time, as the toolbar's buttons do; then the world waits
-        // behind the settings panel and while the tour shows.
+        // behind the settings panel and while the tour shows. The tour takes no time keys, and
+        // drops a tick the toolbar queued behind it: resuming drops a queued tick, and the
+        // pause comes straight back, so the world shows no tick it did not run.
         auto &time = application_.time();
-        kinetra_lab::read_time_keys(played, time);
-        if (const bool paused = pause_.update(settings_.visible() || guide_.touring(), time.paused());
+        const bool touring = guide_.touring();
+        if (!touring)
+            kinetra_lab::read_time_keys(played, time);
+        if (const bool paused = pause_.update(settings_.visible() || touring, time.paused());
             paused != time.paused())
             time.set_paused(paused);
+        if (touring && time.step_pending()) {
+            time.set_paused(false);
+            time.set_paused(true);
+        }
         if (captured || examination.captured) {
             commands.shoot = false;
             commands.teleport = false;
