@@ -57,6 +57,8 @@ struct HeardCall {
     kinetra::Vec2 listener, caller;
     /// The caller's tribe.
     std::uint8_t tribe{};
+    /// The ids of the listener and the caller, to find where the window draws them.
+    std::uint32_t listener_id{}, caller_id{};
 };
 /// Every living creature whose last decision heard a living caller (Creature::heard_from), in
 /// the order of World::creatures().

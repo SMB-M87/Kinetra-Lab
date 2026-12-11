@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -177,13 +178,18 @@ float statistics_top(const Application &application, kinetra::Vec2 viewport);
 /// Application::debug is off or no overlay is on.
 std::vector<kinetra::ui::LegendRow> overlay_legend_rows(const Application &application,
                                                         const kinetra::ui::Theme &theme, kinetra::Aabb view);
-/// Where the overlays' legend of `rows` rows lies in `viewport`, in screen pixels: at the left
-/// edge below the top row, its bottom above the hint strip, which keeps above the statistics
-/// (statistics_top()); rows that do not fit are left out.
+/// The width in panel pixels, before the scale, of a legend of `rows` in `theme`: room for its
+/// title and for each row's swatch, label, note (kinetra::ui::legend_note()) and check, as
+/// kinetra::ui::legend() lays them out, and never less than 160.
+float overlay_legend_width(const kinetra::ui::Theme &theme, std::span<const kinetra::ui::LegendRow> rows);
+/// Where the overlays' legend of `rows` lies in `viewport`, in screen pixels: at the left edge
+/// below the top row, as wide as overlay_legend_width() says, its bottom above the hint strip,
+/// which keeps above the statistics (statistics_top()); rows that do not fit are left out.
 kinetra::ui::Rect overlay_legend_rect(const Application &application, const kinetra::ui::Theme &theme,
-                                      kinetra::Vec2 viewport, std::size_t rows);
+                                      kinetra::Vec2 viewport, std::span<const kinetra::ui::LegendRow> rows);
 /// Gives a press of `input` on the overlays' legend to it: folds or opens the legend, or hides or
-/// shows a row's colors (Application::legend_hidden). Returns whether the press was the legend's.
+/// shows a row's colors (Application::legend_hidden). A right click on it is taken and changes
+/// nothing, so it drops no food. Returns whether the press was the legend's.
 bool press_overlay_legend(Application &application, const kinetra::Input &input,
                           const kinetra::Camera2D &camera, const kinetra::ui::Theme &theme);
 

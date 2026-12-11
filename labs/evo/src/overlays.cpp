@@ -86,7 +86,8 @@ std::vector<HeardCall> heard_calls(const World &world) {
         if (!listener.heard_from)
             continue;
         if (const auto caller = by_id.find(*listener.heard_from); caller != by_id.end())
-            calls.push_back({listener.position, caller->second->position, caller->second->tribe});
+            calls.push_back({listener.position, caller->second->position, caller->second->tribe, listener.id,
+                             caller->second->id});
     }
     return calls;
 }

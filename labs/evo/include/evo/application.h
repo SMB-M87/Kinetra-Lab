@@ -150,7 +150,9 @@ class Application {
     kinetra::ZoomControl zoom;
     DebugLayers layers;
     /// The overlays the OVERLAYS rows switch on (overlays.h), and what their legend keeps: whether
-    /// it is open, and the keys of the rows pressed off (legend_key()), whose colors it hides.
+    /// it is open, and the labels of the rows pressed off, whose colors it hides. Both outlast
+    /// restart() and a world started again, as the switches of the overlays do; a tribe's row is
+    /// known by its name, so a tribe pressed off stays hidden in another world with that name.
     OverlayChoice overlays;
     bool legend_open{true};
     std::set<std::string> legend_hidden;
