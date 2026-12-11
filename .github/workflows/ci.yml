@@ -67,15 +67,28 @@ jobs:
           fetch-depth: 0
           filter: blob:none
 
+      # The commit under test, taken from the checkout instead of from the event: on a pull
+      # request the checkout is GitHub's merge commit, whose second parent is the pull
+      # request's head; on a push or a manual run it is the commit itself. Nothing outside the
+      # checkout is fetched by a name the pull request controls, so no step runs code that a
+      # run with the default branch's cache scope did not check out itself (CodeQL
+      # actions/cache-poisoning/poisonable-step, #812).
+      - name: Name the commit under test
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            head=$(git rev-parse HEAD^2)
+          else
+            head=$(git rev-parse HEAD)
+          fi
+          echo "HEAD=$head" >> "$GITHUB_ENV"
+
       - name: Decide whether build and tests are needed
         id: decide
         env:
-          # On a push to main: the commit before the push and the pushed one.
+          # On a push to main: the commit before the push. HEAD comes from the step above.
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           # An early exit leaves skip_build empty, which the jobs below read as a full run.
-          git cat-file -e "$HEAD" 2>/dev/null || git fetch -q origin "$HEAD" || true
           if ! mb=$(git merge-base "$BASE" "$HEAD" 2>/dev/null); then
             echo "::warning title=No merge base::Could not find the merge base of $BASE and $HEAD; the full CI runs."
             exit 0
@@ -130,7 +143,6 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           if mb=$(git merge-base "$BASE" "$HEAD" 2>/dev/null); then
             python3 tools/math_check/check_math.py --base "$mb"
