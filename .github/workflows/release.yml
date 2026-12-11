@@ -300,6 +300,8 @@ jobs:
     if: ${{ !cancelled() && needs.web-asset.result == 'success' }}
     permissions:
       contents: read
+      # site.yml reads main's coverage report from CI's artifacts.
+      actions: read
       pages: write
       id-token: write
     uses: ./.github/workflows/site.yml

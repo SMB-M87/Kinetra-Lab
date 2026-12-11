@@ -1,8 +1,10 @@
 # Publishes the whole GitHub Pages site: the newest version's web page of the launcher at the
-# root, and the progress page at /progress/ (SMB-M87/Kinetra-Lab#503). Pages holds one site and
-# every deploy replaces all of it, so this is the only workflow that deploys: on every push to
-# main, which refreshes the progress page within minutes of a merge, and from release.yml after
-# a version attached its web page, which brings the new game. See tools/progress/README.md.
+# root, the progress page at /progress/ (SMB-M87/Kinetra-Lab#503) and main's coverage report at
+# /coverage/ (SMB-M87/Kinetra-Lab#530). Pages holds one site and every deploy replaces all of it,
+# so this is the only workflow that deploys: on every push to main, which refreshes the progress
+# page within minutes of a merge; when CI's run of that push completes, which brings its coverage
+# report about 20 minutes later; and from release.yml after a version attached its web page,
+# which brings the new game. See tools/progress/README.md.
 #
 # - The game comes from Kinetra-Lab-web.zip of the newest non-draft release that has it (release.yml
 #   attaches it to each version), so a push never rebuilds it. Without such a release, the run
@@ -11,6 +13,10 @@
 #   group pages, so a run that picked an older game can never deploy after a newer one; a
 #   waiting run is replaced by a newer one, which picks the game again.
 # - The page is built from main, also when a version's run calls this workflow.
+# - The coverage report is the coverage-report artifact of the newest CI run of a push to main
+#   in this repository that has one (kept 90 days), never a pull request's or a fork's; it is
+#   unzipped into /coverage/ as data, and nothing in it runs. Without one, the site is published
+#   without /coverage/, with a notice, and the progress page does not link it.
 # - Nothing deploys until the user switched Pages on with the source "GitHub Actions"
 #   (tools/release/README.md#the-web-page); before that, a notice, nothing is built, and the
 #   run stays green. Asked in a job of its own, so that no run before the switch makes the
@@ -23,6 +29,12 @@ on:
     branches: [main]
   workflow_dispatch:
   workflow_call:
+  # CI's run of a push to main made main's coverage report; the switch job's if lets only such a
+  # run through.
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
 
 permissions:
   contents: read
@@ -32,6 +44,12 @@ env:
 
 jobs:
   switch:
+    # From CI, only a run of a push to main in this repository: a pull request's or a fork's
+    # run never starts a deploy.
+    if: >-
+      ${{ github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'push'
+      && github.event.workflow_run.head_branch == 'main'
+      && github.event.workflow_run.head_repository.full_name == github.repository) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -60,6 +78,8 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+      # Main's coverage report, from CI's artifacts.
+      actions: read
       pages: write
       id-token: write
     # Picking the game and deploying it are one unit: one run at a time, and a newer waiting run
@@ -107,8 +127,33 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "Game: the web page of $tag" >> "$GITHUB_STEP_SUMMARY"
 
+      # Only CI's runs of a push to main in this repository, newest first; the first with an
+      # unexpired report. The artifact is data: unzipped into site/coverage/, nothing in it runs.
+      - name: Unpack main's coverage report
+        id: coverage
+        run: |
+          runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=completed&per_page=30" \
+            --jq ".workflow_runs[] | select(.head_repository.full_name == \"$GITHUB_REPOSITORY\") | .id")"
+          for run in $runs; do
+            found="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?name=coverage-report" \
+              --jq '[.artifacts[] | select(.expired | not)] | length')"
+            (( found > 0 )) || continue
+            # A failed download publishes the site without the report rather than not at all.
+            if gh run download "$run" --repo "$GITHUB_REPOSITORY" --name coverage-report --dir "$RUNNER_TEMP/coverage" \
+              && test -f "$RUNNER_TEMP/coverage/index.html"; then
+              mkdir -p site/coverage
+              cp -R "$RUNNER_TEMP/coverage/." site/coverage/
+              echo "found=true" >> "$GITHUB_OUTPUT"
+              echo "Coverage: the report of CI run $run on main" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "::warning title=Coverage report not read::The coverage-report of CI run $run could not be downloaded."
+            break
+          done
+          echo "::notice title=No coverage report::No CI run of a push to main has an unexpired coverage-report, so the site is published without /coverage/. The next CI run on main brings it. See tools/coverage/README.md."
+
       - name: Build the progress page
-        run: python3 -B tools/progress/build_page.py --out site/progress
+        run: python3 -B tools/progress/build_page.py --out site/progress ${{ steps.coverage.outputs.found == 'true' && '--coverage' || '' }}
 
       # The artifact deploy-pages publishes; without a game, the site to look at.
       - uses: actions/upload-pages-artifact@v4
