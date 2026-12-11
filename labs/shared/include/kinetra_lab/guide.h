@@ -19,8 +19,10 @@
 #include <kinetra/view/ui/explain.h>
 #include <kinetra/view/ui/layout.h>
 
+#include <cstddef>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -56,6 +58,11 @@ inline kinetra::Input without_presses(kinetra::Input input) {
 /// `screen` callback, in drawing order, so explain mode finds the top-most element.
 class Guide {
   public:
+    /// The card of a registry's entry, given its index and the entry, with live values, or
+    /// nothing (frame()).
+    using LiveCard = std::function<std::optional<kinetra::ui::ExplainCard>(
+        std::size_t index, const kinetra::ui::ExplainEntry &entry)>;
+
     /// `catalog` holds the application's cards; `help_card` and `hints_card` are the card ids of
     /// the `?` button and the hint strip; `memory` is the launcher's, or a fresh one when null.
     Guide(kinetra::ui::CardCatalog catalog, std::shared_ptr<GuideMemory> memory, std::string help_card,
@@ -113,9 +120,14 @@ class Guide {
     /// explain mode, in the kit's order. Draws with `runtime`, or nothing without one. A tour
     /// that ends, by Skip or DONE, no longer starts by itself this run; Skip ends the whole
     /// helper, so the hints go with it.
+    ///
+    /// `live`, when given, gives the card of a world object with what it holds now, such as a
+    /// creature's energy: called with the top-most entry under the pointer and its index, while
+    /// explain mode is on, it returns that card or nothing. Its id is a card of the catalog,
+    /// which it replaces for this frame only.
     void frame(const kinetra::Input &input, const kinetra::Camera2D &camera, double elapsed,
-               kinetra::Runtime *runtime, bool modal,
-               const std::function<void(kinetra::ui::Frame &)> &screen) {
+               kinetra::Runtime *runtime, bool modal, const std::function<void(kinetra::ui::Frame &)> &screen,
+               const LiveCard &live = {}) {
         if (runtime)
             theme_ = runtime->theme();
         actions_ = actions(input, actions_);
@@ -133,7 +145,22 @@ class Guide {
             for (const auto &hint : hints_)
                 if (!kinetra::ui::hint_gone(memory_->hints, hint.id))
                     memory_->hints.gone.push_back(hint.id);
-        kinetra::ui::explain_mode(frame, explain_, catalog_, camera, elapsed);
+        const kinetra::ui::CardCatalog *catalog = &catalog_;
+        kinetra::ui::CardCatalog with_live;
+        if (explain_.on && live) {
+            const auto &entries = frame.explained().entries();
+            // The kit's own point, a finger's where one touches (ui::explain_mode does the same).
+            const auto pointer = kinetra::ui_actions(input).point.position;
+            if (const auto *hit = kinetra::ui::explained_at(frame.explained(), pointer, camera))
+                if (auto card = live(static_cast<std::size_t>(hit - entries.data()), *hit)) {
+                    std::vector<kinetra::ui::ExplainCard> cards{std::move(*card)};
+                    cards.insert(cards.end(), catalog_.cards().begin(), catalog_.cards().end());
+                    with_live = kinetra::ui::CardCatalog{std::move(cards)};
+                    catalog = &with_live;
+                }
+        }
+        const auto shown = kinetra::ui::explain_mode(frame, explain_, *catalog, camera, elapsed);
+        shown_ = shown.card ? std::optional{*shown.card} : std::nullopt;
         explained_ = frame.explained();
     }
 
@@ -148,6 +175,9 @@ class Guide {
     /// What the last frame registered, and the cards it is checked against (ui::unexplained).
     const kinetra::ui::ExplainRegistry &explained() const { return explained_; }
     const kinetra::ui::CardCatalog &cards() const { return catalog_; }
+    /// The card explain mode showed in the last frame, with its live values; nothing when it
+    /// showed none.
+    const std::optional<kinetra::ui::ExplainCard> &shown() const { return shown_; }
     /// Whether explain mode is on, for a hint's `done`.
     bool explaining() const { return explain_.on; }
     /// The device the user acted with last, as of the latest frame(): a key, typed text, a
@@ -158,6 +188,7 @@ class Guide {
 
   private:
     kinetra::ui::CardCatalog catalog_;
+    std::optional<kinetra::ui::ExplainCard> shown_;
     std::shared_ptr<GuideMemory> memory_;
     std::string help_card_, hints_card_;
     float hint_lift_{default_hint_lift};

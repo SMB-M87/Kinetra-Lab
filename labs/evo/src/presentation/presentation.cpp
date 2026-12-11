@@ -1050,10 +1050,11 @@ std::vector<StatisticsLine> statistics_text(const Application &application) {
     std::string hunted;
     if (count.hunters > 0 || tally.caught > 0)
         hunted = "  CAUGHT " + std::to_string(tally.caught);
-    std::snprintf(line, sizeof line, "GENERATION %.1f / %u  ENERGY %.2f  CALLING %u%s",
+    // Each number with its unit or its scale: energy out of the most a creature stores.
+    std::snprintf(line, sizeof line, "GENERATION %.1f MEAN, %u HIGHEST  MEAN ENERGY %.2f OF %g  CALLING %u%s",
                   static_cast<double>(count.mean_generation), count.max_generation,
-                  static_cast<double>(count.mean_energy), static_cast<unsigned>(count.calling),
-                  hunted.c_str());
+                  static_cast<double>(count.mean_energy), static_cast<double>(world.settings().energy_limit),
+                  static_cast<unsigned>(count.calling), hunted.c_str());
     lines.push_back({line, 2, kinetra::hud::statistics_color, "evo.hud.generation"});
     auto touched = application.touched();
     if (!touched.empty())
@@ -1081,12 +1082,13 @@ std::vector<StatisticsLine> statistics_text(const Application &application) {
     if (world.settings().settling) {
         std::snprintf(line, sizeof line,
                       "CAMPS %u  FIRES %u  HUTS %u  FIELDS %u  CARTS %u  KILNS %u  ENGINES %u  METAL %u  "
-                      "DELIVERED %llu  DILIGENCE %.2f",
+                      "DELIVERED %llu  DILIGENCE %.0f%% MEAN",
                       static_cast<unsigned>(count.camps), static_cast<unsigned>(count.fires),
                       static_cast<unsigned>(count.huts), static_cast<unsigned>(count.fields),
                       static_cast<unsigned>(count.carts), static_cast<unsigned>(count.kilns),
                       static_cast<unsigned>(count.engines), static_cast<unsigned>(count.metal),
-                      static_cast<unsigned long long>(tally.delivered), static_cast<double>(count.diligence));
+                      static_cast<unsigned long long>(tally.delivered),
+                      100 * static_cast<double>(count.diligence));
         lines.push_back({line, 4, flame_color, "evo.hud.camps"});
         if (tally.mines > 0) {
             std::snprintf(line, sizeof line, "MINES %u  STONE MINED %llu", static_cast<unsigned>(count.mines),
@@ -1986,32 +1988,54 @@ void explain_disc(kinetra::ui::Frame &frame, Vec2 center, float radius, std::str
     frame.explain_world(core, radius, card);
 }
 
+/// Lists in `live`, when given, the entries `frame` registered from `first` on as pieces of the
+/// camp at `camp` in World::camps().
+void note_camp(const kinetra::ui::Frame &frame, std::vector<LiveObject> *live, std::size_t first,
+               std::size_t camp) {
+    if (live)
+        for (auto entry = first; entry < frame.explained().entries().size(); ++entry)
+            live->push_back({entry, true, static_cast<std::uint32_t>(camp)});
+}
+
 /// Registers the ground of the camps as draw_camp_grounds() draws it: a working kiln's smoke,
-/// a fire's light, then each camp's trodden ground, the shelter of its huts and its field.
-void explain_camp_grounds(kinetra::ui::Frame &frame, const World &world) {
+/// a fire's light, then each camp's trodden ground, the shelter of its huts and its field,
+/// each listed in `live` as its camp's.
+void explain_camp_grounds(kinetra::ui::Frame &frame, const World &world, std::vector<LiveObject> *live) {
     const auto &settings = world.settings();
-    for (const auto &camp : world.camps())
-        if (camp.kiln && camp.kiln->working)
+    for (std::size_t index = 0; index < world.camps().size(); ++index)
+        if (const auto &camp = world.camps()[index]; camp.kiln && camp.kiln->working) {
+            const auto first = frame.explained().entries().size();
             explain_disc(frame, camp.kiln->center, settings.smoke_reach, "evo.camp.smoke");
-    for (const auto &camp : world.camps())
-        if (camp.fire)
+            note_camp(frame, live, first, index);
+        }
+    for (std::size_t index = 0; index < world.camps().size(); ++index)
+        if (const auto &camp = world.camps()[index]; camp.fire) {
+            const auto first = frame.explained().entries().size();
             explain_disc(frame, camp.center, settings.fire_glow, "evo.camp.glow");
-    for (const auto &camp : world.camps()) {
+            note_camp(frame, live, first, index);
+        }
+    for (std::size_t index = 0; index < world.camps().size(); ++index) {
+        const auto &camp = world.camps()[index];
+        const auto first = frame.explained().entries().size();
         explain_disc(frame, camp.center, settings.camp_radius, "evo.camp.ground");
         for (std::size_t hut = 0; hut < camp.hut_count; ++hut)
             explain_disc(frame, camp.huts[hut], settings.hut_shelter, "evo.camp.shelter");
         if (camp.field)
             explain_disc(frame, camp.field->center, settings.field_radius, "evo.camp.field");
+        note_camp(frame, live, first, index);
     }
 }
 
 /// Registers what stands in the camps as draw_camps() draws it: the pile, the hearth, the
-/// fire, the huts, the kiln, the mine, the engine and the waiting carts.
-void explain_camps(kinetra::ui::Frame &frame, const World &world) {
+/// fire, the huts, the kiln, the mine, the engine and the waiting carts, each listed in `live`
+/// as its camp's.
+void explain_camps(kinetra::ui::Frame &frame, const World &world, std::vector<LiveObject> *live) {
     const auto &settings = world.settings();
     const float unit = settings.creature_radius;
     const auto centered = [](Vec2 center, Vec2 half) { return kinetra::Aabb{center - half, center + half}; };
-    for (const auto &camp : world.camps()) {
+    for (std::size_t index = 0; index < world.camps().size(); ++index) {
+        const auto &camp = world.camps()[index];
+        const auto first = frame.explained().entries().size();
         if (const auto pile = pile_box(camp, settings))
             explain_box(frame, *pile, "evo.camp.pile");
         if (camp.hearth)
@@ -2036,6 +2060,7 @@ void explain_camps(kinetra::ui::Frame &frame, const World &world) {
         for (int cart = 0; cart < camp.carts; ++cart)
             explain_disc(frame, cart_center(camp, settings, cart), (parts::wheels + parts::wheel) * unit,
                          "evo.camp.cart");
+        note_camp(frame, live, first, index);
     }
 }
 
@@ -2181,10 +2206,25 @@ std::string_view event_card(EventKind kind) {
     return "evo.hud.chronicle";
 }
 
+namespace {
+/// The crafts in words, in the ladder's order.
+constexpr std::array<std::string_view, craft_count> craft_words{
+    "fire", "building", "farming", "the wheel", "smelting", "the engine", "mining"};
+
+/// The crafts of the bits of `known` (a bit per Craft) in words, in the ladder's order,
+/// separated by commas; `none` when it holds none.
+std::string crafts_in_words(std::uint8_t known, std::string_view none) {
+    std::string words;
+    for (std::size_t rung = 0; rung < craft_count; ++rung)
+        if ((known & static_cast<std::uint8_t>(ladder[rung])) != 0)
+            words += (words.empty() ? "" : ", ") + std::string(craft_words[rung]);
+    return words.empty() ? std::string(none) : words;
+}
+} // namespace
+
 std::vector<FeedEntry> chronicle_feed(std::span<const Event> chronicle, float now, float tick_seconds,
                                       const kinetra::ui::Motion &motion) {
-    constexpr std::array<std::string_view, craft_count> crafts{
-        "fire", "building", "farming", "the wheel", "smelting", "the engine", "mining"};
+    const auto &crafts = craft_words;
     std::vector<FeedEntry> feed;
     const std::size_t shown = std::min(feed_length, chronicle.size());
     for (std::size_t index = chronicle.size(); index-- > chronicle.size() - shown;) {
@@ -2258,9 +2298,55 @@ std::optional<FeedLayout> feed_layout(std::size_t entries, const kinetra::ui::Th
     return layout;
 }
 
+std::string live_values(const Application &application, const LiveObject &object) {
+    const auto &world = application.world();
+    const auto &rules = world.settings();
+    char line[160];
+    if (object.camp) {
+        if (object.object >= world.camps().size())
+            return {};
+        const auto &camp = world.camps()[object.object];
+        const char *fire = camp.fire ? "fire burns" : camp.hearth ? "hearth cold" : "no hearth yet";
+        std::snprintf(line, sizeof line, "Camp of %s: %s. Store: %d wood, %d stone",
+                      tribe_origin(world, camp.tribe).c_str(), fire,
+                      camp.stock[static_cast<std::size_t>(Material::wood)],
+                      camp.stock[static_cast<std::size_t>(Material::stone)]);
+        std::string text = line;
+        if (camp.kiln || camp.metal > 0)
+            text += ", " + std::to_string(camp.metal) + " metal";
+        return text + " pieces. Crafts made here: " + crafts_in_words(camp.shows, "none yet") + ".";
+    }
+    const auto creature = std::ranges::find_if(
+        world.creatures(), [&object](const Creature &one) { return one.id == object.object; });
+    if (creature == world.creatures().end())
+        return {};
+    std::string text;
+    if (const auto name = application.name_of(creature->id); !name.empty())
+        text = std::string(name) + ", ";
+    std::snprintf(line, sizeof line, "%s of %s, generation %u. Age %.0f of %.0f s, energy %.1f of %.1f",
+                  creature->role == Role::hunter ? "Hunter" : "Grazer",
+                  tribe_origin(world, creature->tribe).c_str(), creature->generation,
+                  static_cast<double>(creature->age), static_cast<double>(rules.lifespan),
+                  static_cast<double>(creature->energy), static_cast<double>(rules.energy_limit));
+    text += line;
+    const int wood = creature->carried[static_cast<std::size_t>(Material::wood)],
+              stone = creature->carried[static_cast<std::size_t>(Material::stone)];
+    std::string carries;
+    if (wood > 0)
+        carries = std::to_string(wood) + " wood";
+    if (stone > 0)
+        carries += (carries.empty() ? "" : ", ") + std::to_string(stone) + " stone";
+    if (creature->cart)
+        carries += (carries.empty() ? "" : ", ") + std::string("a cart");
+    text += ". Carries " + (carries.empty() ? std::string("nothing") : carries);
+    if (rules.settling)
+        text += ". Knows " + crafts_in_words(creature->know_how, "no craft");
+    return text + ".";
+}
+
 void explain_screen(kinetra::ui::Frame &frame, Application &application,
                     const kinetra::SettingsOverlay &settings, const kinetra::DebugMenu &menu,
-                    const kinetra::Camera2D &camera, bool naming) {
+                    const kinetra::Camera2D &camera, bool naming, std::vector<LiveObject> *live) {
     const auto &world = application.world();
     const auto &rules = world.settings();
     const auto viewport = camera.viewport;
@@ -2321,7 +2407,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     explain_discs(frame, application, camera, overlays, chosen);
     if (const auto gate = world.rift_gate())
         box(*gate, "evo.object.rift_gate");
-    explain_camp_grounds(frame, world);
+    explain_camp_grounds(frame, world, live);
     for (const auto &rock : world.rocks())
         circle(rock.position, rock.radius, "evo.object.rock");
     if (const auto *terrain = world.open_terrain())
@@ -2347,7 +2433,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
             box({piece.position - parts::loose_stone * rules.creature_radius,
                  piece.position + parts::loose_stone * rules.creature_radius},
                 "evo.object.cobble");
-    explain_camps(frame, world);
+    explain_camps(frame, world, live);
     for (const auto &creature : world.creatures()) {
         const auto start = application.trail_start(creature.id);
         const auto end = application.drawn(creature).position;
@@ -2369,6 +2455,8 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
                    "evo.object.call");
         const std::array spine{pose.position + pose.facing * std::max(0.f, core),
                                pose.position - pose.facing * std::max(0.f, core)};
+        if (live)
+            live->push_back({frame.explained().entries().size(), false, creature.id});
         frame.explain_world(spine, radius * outer,
                             creature.role == Role::hunter ? "evo.object.hunter" : "evo.object.grazer");
         explain_carried(frame, application, creature, radius, core);

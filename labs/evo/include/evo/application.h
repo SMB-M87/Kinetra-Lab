@@ -196,6 +196,9 @@ class Application {
     std::uint32_t seed() const { return seed_; }
     /// The selected creature while it lives; a selection ends with its creature.
     const Creature *selected() const;
+    /// The name of the creature with `id`, given this run, or an empty view. Valid until the
+    /// name changes or the run restarts.
+    std::string_view name_of(std::uint32_t id) const;
     /// The selected creature's name, or an empty view. Valid until the name changes, the
     /// creature dies or the run restarts.
     std::string_view selected_name() const;

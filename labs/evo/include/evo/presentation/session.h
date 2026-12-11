@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace evo {
@@ -17,6 +18,9 @@ class Session : public kinetra_lab::Session {
   public:
     /// The application this session advances and draws; it lives as long as the session.
     virtual Application &application() = 0;
+    /// The card explain mode showed in the last frame, with the live values of a creature or a
+    /// camp under the pointer (#629); nothing when it showed none.
+    virtual const std::optional<kinetra::ui::ExplainCard> &shown_card() const = 0;
 };
 
 /// Creates a session that runs a meadow of `settings` for `seed` from `founders` and draws it: creatures
