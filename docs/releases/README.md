@@ -122,7 +122,7 @@ The scripts and workflows of each step, and how to repair a release afterwards: 
 
 ## The text of a version
 
-`docs/releases/<version>.md` is written before the version is tagged and becomes the text of its release on GitHub ([release_text.sh](../../tools/release/release_text.sh)), with the list of the version's pull requests folded below it.
+`docs/releases/<version>.md` is written before the version is tagged and becomes the text of its release on GitHub ([release_text.sh](../../tools/release/release_text.sh)), with the list of the version's pull requests folded below it, grouped by label ([release notes](../../tools/release/README.md#release-notes)).
 
 - **For a reader who was not there.** What is new, in plain language first: what it is, what you see, how to try it. Then a part for programmers: the mechanism, the choice that was made and why, what was measured, with links to the pages that explain it.
 - **Only what changed** since the version before, from the second version on; the first describes everything.
