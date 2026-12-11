@@ -7,8 +7,9 @@
 // their brain panel, the naming line and each debug layer on them show nothing without a card, and
 // the creature's hint goes at the first selection; a camp with every craft, a grazer that carries
 // and the open world's shaded squares keep their cards over what lies beneath them; a settling
-// world's tour brings its oldest camp into view, and its FIRE hint goes once the hand lights a
-// fire; every row of the debug menu has a card.
+// world's tour brings its oldest camp into view, and its FIRE hint, which shows only there, goes
+// once the hand lights a fire; a rift grazer's stones and wedge keep their card; every row of the
+// debug menu has a card.
 #include "../src/cards.h"
 #include "evo/application.h"
 #include "evo/brain.h"
@@ -943,6 +944,102 @@ TEST_CASE("a camp with every craft, a grazer that carries and the open world's s
         });
         CHECK(square);
         CHECK(rock);
+    }
+}
+
+TEST_CASE("the FIRE hint shows only in a settling world, after the hand's and before HABITATS") {
+    for (const auto configuration : {evo::Configuration::meadow, evo::Configuration::open_world}) {
+        const bool settling = configuration == evo::Configuration::open_world;
+        INFO(evo::configuration_label(configuration));
+        auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+        guide->tour_due = false;
+        guide->hints.gone = {"explain", "hand"};
+        auto session = session_of(configuration, guide);
+        auto camera = window();
+        SyntheticInput input;
+        input.move_to(rest);
+        run(*session, input, camera);
+        // Closing the hint that shows marks it gone: FIRE in a settling world, HABITATS elsewhere.
+        const auto strip = rect_of(*session, "evo.hud.hints");
+        REQUIRE(strip.has_value());
+        input.move_to(kinetra::ui::hint_close_rect(*strip).center()).click();
+        run(*session, input, camera, 1);
+        input.move_to(rest);
+        run(*session, input, camera, 1);
+        CHECK(kinetra::ui::hint_gone(guide->hints, "fire") == settling);
+        CHECK(kinetra::ui::hint_gone(guide->hints, "habitats") == !settling);
+    }
+}
+
+TEST_CASE("a rift grazer's stones and wedge keep their card above its body") {
+    const auto settings = settings_of(evo::Configuration::rift_with_tools);
+    const auto plain = session_of(evo::Configuration::rift_with_tools, quiet_guide());
+    const auto &before = plain->application().world();
+    const float unit = settings.creature_radius;
+    // A grazer clear of the others, of food and of rocks.
+    const auto clear = [&](const evo::Creature &grazer) {
+        const auto above = grazer.position + Vec2{0, 1.4f * unit * grazer.body.size};
+        for (const auto &other : before.creatures())
+            if (&other != &grazer && kinetra::distance(other.position, grazer.position) < 6 * unit)
+                return false;
+        for (const auto &rock : before.rocks())
+            if (kinetra::distance(rock.position, above) < rock.radius + 3 * unit)
+                return false;
+        for (const auto piece : before.food())
+            if (kinetra::distance(piece, above) < 2 * unit ||
+                kinetra::distance(piece, grazer.position) < 2 * unit)
+                return false;
+        return grazer.role == evo::Role::grazer;
+    };
+    const auto grazer = std::ranges::find_if(before.creatures(), clear);
+    REQUIRE(grazer != before.creatures().end());
+    const auto id = grazer->id;
+    for (const auto materials : {evo::Materials::two_stones, evo::Materials::wedge}) {
+        CAPTURE(static_cast<int>(materials));
+        // The grazer's line, as World::store() writes it, with what it carries: the first word
+        // after its facing that is not a run of eight-digit floats.
+        std::ostringstream out;
+        before.store(out);
+        std::istringstream in(out.str());
+        std::string edited, line;
+        bool found = false;
+        while (std::getline(in, line)) {
+            auto words = words_of(line);
+            if (words.size() > 21 && words[0] == "c" && words[1] == std::to_string(id)) {
+                for (std::size_t word = 21; word < words.size(); ++word)
+                    if (words[word].size() % 8 != 0) {
+                        words[word] = std::to_string(static_cast<unsigned>(materials));
+                        found = true;
+                        break;
+                    }
+                line = line_of(words);
+            }
+            edited += line + "\n";
+        }
+        REQUIRE(found);
+        std::istringstream stored(edited);
+        auto session = evo::create_session(evo::World::restored(stored, settings), quiet_guide());
+        auto &application = session->application();
+        const auto &world = application.world();
+        const auto carrier =
+            std::ranges::find_if(world.creatures(), [&](const evo::Creature &one) { return one.id == id; });
+        REQUIRE(carrier != world.creatures().end());
+        CHECK(carrier->crafting.materials == materials);
+        auto camera = window();
+        SyntheticInput input;
+        input.move_to(rest);
+        application.paused = true;
+        run(*session, input, camera, 1);
+        camera.position = carrier->position;
+        camera.pixels_per_unit = 60;
+        run(*session, input, camera);
+        CHECK(shows(*session, "evo.object.carried", true));
+        CHECK(unexplained(*session) == 0);
+        const auto pose = application.drawn(*carrier);
+        const float radius = unit * carrier->body.size * evo::scale_of(carrier->body).width;
+        CHECK(top_at(*session, camera, pose.position + Vec2{.3f * radius, 1.4f * radius}) ==
+              "evo.object.carried");
+        CHECK(top_at(*session, camera, pose.position) == "evo.object.grazer");
     }
 }
 

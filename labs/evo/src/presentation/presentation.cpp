@@ -133,6 +133,17 @@ constexpr Vec2 kiln{.9f, 1.1f}, mine{1.7f, 1.25f}, engine{.9f, .7f};
 constexpr float cart_bed = .40f, wheel = .20f, wheels = .42f;
 /// On a creature: the spark and the cart, behind its back, and what it carries, above it.
 constexpr float spark_behind = .45f, spark = .22f, cart_behind = 1.7f, carried_above = 1.4f;
+/// A wedge, as a half size, and the carried stones: their radius and how far each lies to the
+/// side. The box of `carried` covers either.
+constexpr Vec2 wedge{.65f, .22f}, carried{.65f, .24f};
+constexpr float stone = .24f, stone_side = .3f;
+/// A load: its first piece lies `load_start` left of the middle, each next one `load_step`
+/// farther right; a piece of wood and of stone as half sizes. A capsule of `load_reach` around
+/// the row covers a piece's corners.
+constexpr float load_start = .3f, load_step = .6f, load_reach = .37f;
+constexpr Vec2 load_wood{.34f, .14f}, load_stone{.22f, .22f};
+/// Loose material on the ground, as half sizes.
+constexpr Vec2 loose_wood{.50f, .16f}, loose_stone{.28f, .28f};
 } // namespace parts
 
 void draw_carried(Runtime &runtime, const Creature &creature, Vec2 drawn_at, float radius) {
@@ -142,25 +153,25 @@ void draw_carried(Runtime &runtime, const Creature &creature, Vec2 drawn_at, flo
     const auto at = drawn_at + Vec2{0, parts::carried_above * radius};
     auto &renderer = runtime.renderer();
     if (materials == Materials::wedge) {
-        renderer.box(at, Vec2{.65f, .22f} * radius, 0, wedge_color);
+        renderer.box(at, parts::wedge * radius, 0, wedge_color);
         return;
     }
-    renderer.circle(at - Vec2{.3f * radius, 0}, .24f * radius, stone_color);
+    renderer.circle(at - Vec2{parts::stone_side * radius, 0}, parts::stone * radius, stone_color);
     if (materials == Materials::two_stones)
-        renderer.circle(at + Vec2{.3f * radius, 0}, .24f * radius, stone_color);
+        renderer.circle(at + Vec2{parts::stone_side * radius, 0}, parts::stone * radius, stone_color);
 }
 
 /// The wood and stone a settling creature carries, above its body.
 void draw_load(Runtime &runtime, const Creature &creature, Vec2 drawn_at, float radius) {
     auto &renderer = runtime.renderer();
-    auto at = drawn_at + Vec2{-.3f * radius, parts::carried_above * radius};
+    auto at = drawn_at + Vec2{-parts::load_start * radius, parts::carried_above * radius};
     for (const auto kind : {Material::wood, Material::stone})
         for (int piece = 0; piece < creature.carried[static_cast<std::size_t>(kind)]; ++piece) {
             if (kind == Material::wood)
-                renderer.box(at, Vec2{.34f, .14f} * radius, 0, wood_color);
+                renderer.box(at, parts::load_wood * radius, 0, wood_color);
             else
-                renderer.box(at, Vec2{.22f, .22f} * radius, 0, cobble_color);
-            at.x += .6f * radius;
+                renderer.box(at, parts::load_stone * radius, 0, cobble_color);
+            at.x += parts::load_step * radius;
         }
 }
 
@@ -456,9 +467,9 @@ void draw_meadow(Runtime &runtime, const Application &application) {
             kinetra::draw_debug_circle(runtime, site, 1.2f * settings.creature_radius, stone_color);
     for (const auto &piece : world.materials()) {
         if (piece.kind == Material::wood)
-            renderer.box(piece.position, Vec2{.50f, .16f} * settings.creature_radius, 0, wood_color);
+            renderer.box(piece.position, parts::loose_wood * settings.creature_radius, 0, wood_color);
         else
-            renderer.box(piece.position, Vec2{.28f, .28f} * settings.creature_radius, 0, cobble_color);
+            renderer.box(piece.position, parts::loose_stone * settings.creature_radius, 0, cobble_color);
     }
     draw_camps(runtime, world);
     draw_trails(runtime, application);
@@ -1636,13 +1647,14 @@ void explain_carried(kinetra::ui::Frame &frame, const Application &application, 
     }
     const auto above = pose.position + Vec2{0, parts::carried_above * radius};
     if (creature.crafting.materials != Materials::empty)
-        explain_box(frame, {above - Vec2{.65f, .24f} * radius, above + Vec2{.65f, .24f} * radius},
+        explain_box(frame, {above - parts::carried * radius, above + parts::carried * radius},
                     "evo.object.carried");
     const int load = creature.carried[0] + creature.carried[1];
     if (load > 0) {
-        const auto first = above - Vec2{.3f * radius, 0};
-        const std::array line{first, first + Vec2{.6f * radius * static_cast<float>(load - 1), 0}};
-        frame.explain_world(line, .34f * radius, "evo.object.load");
+        const auto first = above - Vec2{parts::load_start * radius, 0};
+        const std::array line{first,
+                              first + Vec2{parts::load_step * radius * static_cast<float>(load - 1), 0}};
+        frame.explain_world(line, parts::load_reach * radius, "evo.object.load");
     }
 }
 
@@ -1784,12 +1796,12 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
             circle(site, 1.2f * rules.creature_radius, "evo.object.work_site");
     for (const auto &piece : world.materials())
         if (piece.kind == Material::wood)
-            box({piece.position - Vec2{.50f, .16f} * rules.creature_radius,
-                 piece.position + Vec2{.50f, .16f} * rules.creature_radius},
+            box({piece.position - parts::loose_wood * rules.creature_radius,
+                 piece.position + parts::loose_wood * rules.creature_radius},
                 "evo.object.wood");
         else
-            box({piece.position - Vec2{.28f, .28f} * rules.creature_radius,
-                 piece.position + Vec2{.28f, .28f} * rules.creature_radius},
+            box({piece.position - parts::loose_stone * rules.creature_radius,
+                 piece.position + parts::loose_stone * rules.creature_radius},
                 "evo.object.cobble");
     explain_camps(frame, world);
     for (const auto &creature : world.creatures()) {
