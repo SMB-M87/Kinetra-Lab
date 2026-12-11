@@ -70,8 +70,22 @@ inline constexpr kinetra::Color slow_unit_color{0.35f, 0.95f, 0.75f};
 /// attention_color. In the habitat a line of attention_color runs from a selected mind to the
 /// object it attends to most, as wide as one pixel plus six times its weight.
 kinetra::Aabb attention_panel(kinetra::Vec2 viewport);
-/// The color of a mind's attention in the habitat and the panel.
-inline constexpr kinetra::Color attention_color{0.95f, 0.45f, 0.95f};
+/// The color of a mind's attention in the habitat and the panel: gold, apart from the blue
+/// of a negative weight, which the old magenta matched for protans (SMB-M87/Kinetra-Lab#501).
+inline constexpr kinetra::Color attention_color{0.95f, 0.90f, 0.30f};
+
+/// The brain panel's colors, told apart under normal, protan, deutan and tritan vision
+/// (kinetra::find_clash, labs/shared/tests/palette_tests.cpp): a positive value orange, a
+/// negative one blue, a slow unit's frame and the attention.
+namespace brain_color {
+inline constexpr kinetra::Color positive{1.00f, 0.60f, 0.15f}, negative{0.25f, 0.55f, 1.00f};
+/// Every color of the panel: positive, negative, slow unit, then attention.
+inline constexpr std::array all{positive, negative, slow_unit_color, attention_color};
+} // namespace brain_color
+
+/// The brain panel's color of `value`: brain_color::positive for a positive value,
+/// brain_color::negative for a negative one, brighter the nearer its size is to one.
+kinetra::Color signed_color(float value);
 
 /// In a world with reward (#651 step 3), the brain panel of a selected mind flashes the error
 /// of its last expectation (MindState::surprise): a frame three pixels wide around the panel,

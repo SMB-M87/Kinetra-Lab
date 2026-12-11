@@ -69,6 +69,8 @@ Ctrl or SETTINGS opens the modal settings panel, with BLUEPRINTS back to the blu
 
 Every time the HUD and the inspector show is in simulated seconds, never in ticks: i4sim has a real scale, and its step is a numerical choice that must not show in what it measures (the HUD's TIME and contact DURATION, the inspector's waits, contact time and when a stall was detected). Labs without a scale, Demo and Dotio, may count in ticks. A setting or goal the simulation rejects shows its reason as a red message and changes nothing. The inspector shows the selected mover's state, route, forces, passing plan and stall diagnosis; LOCKED keeps the camera on it. The AIDS layer shows what its steering took into account in the last tick ([`MoverAids`](include/i4sim/simulation/motion_aids.h), [screenshot](../../docs/media/i4sim-aids.png)).
 
+Every set of colors that carries meaning stays apart for every color vision, which `palette_tests` checks ([#501](https://github.com/SMB-M87/Kinetra-Lab/issues/501)): the arrows on a mover (seek bluish green, collision vermilion, border orange, predictive reddish purple, result white, velocity sky blue, Okabe-Ito hues from the theme), the parts of AIDS, a mover's states, the producers with a blocked one in violet, the traffic zones, and the route and targets. The HEATMAP runs from the floor's color to orange in OKLab, so a busier cell is lighter under every vision.
+
 ## On screen
 
 Everything i4sim draws over a loaded blueprint has an explain card: the `?` button at the right of the toolbar turns explain mode on, and resting the pointer on anything for a moment shows what it is, why it behaves so, and what to try. The cards are the blocks in this section, compiled into i4sim by Kinetra's [make_cards.py](../../external/Kinetra/tools/README.md#make_cardspy) into [cards.h](src/cards.h); CI fails when the header is stale. After an edit here, regenerate it:
@@ -116,7 +118,7 @@ try: Inspect the stalled mover and read STALL NEIGHBOR.
 title: Producer
 what: A station that processes products: a robot or a manual workplace, in its model's color.
 why: A product needs a fixed sequence of producers; a queue holds the products waiting here.
-try: Right-click it: the HUD shows QUEUE and REMAINING, and it is blocked until you click again.
+try: Right-click it: the HUD shows QUEUE and REMAINING, and it is blocked, in violet, until you click again.
 ```
 
 ```card id=i4sim.object.processing

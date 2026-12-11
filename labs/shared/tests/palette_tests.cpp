@@ -4,10 +4,13 @@
 #include "demo/presentation/renderer.h"
 #include "dotio/ai/state.h"
 #include "dotio/presentation/presentation.h"
+#include "evo/presentation/presentation.h"
+#include "i4sim/presentation/detail/world_view.h"
 
 #include <doctest/doctest.h>
 #include <kinetra/view/color_vision.h>
 
+#include <cstdint>
 #include <span>
 #include <string>
 #include <vector>
@@ -40,4 +43,63 @@ TEST_CASE("Dotio's HUD bars are told apart under every color vision") {
 
 TEST_CASE("Demo's motion colors are told apart under every color vision") {
     check_palette(demo::motion_color::all);
+}
+
+TEST_CASE("i4sim's arrows on a mover are told apart under every color vision") {
+    check_palette(i4sim::force_color::all);
+}
+
+TEST_CASE("i4sim's AIDS are told apart under every color vision") {
+    check_palette(i4sim::aid_color::all);
+}
+
+TEST_CASE("i4sim's mover states are told apart under every color vision") {
+    check_palette(i4sim::mover_color::all);
+}
+
+TEST_CASE("i4sim's producers and a blocked producer are told apart under every color vision") {
+    check_palette(i4sim::producer_color::all);
+}
+
+TEST_CASE("i4sim's traffic zones are told apart under every color vision") {
+    check_palette(i4sim::traffic_color::all);
+}
+
+TEST_CASE("i4sim's route and targets are told apart under every color vision") {
+    check_palette(i4sim::target_color::all);
+}
+
+TEST_CASE("i4sim's heatmap grows lighter with the weight under every color vision") {
+    constexpr int steps = 16;
+    for (const auto vision : kinetra::color_visions) {
+        INFO(std::string(kinetra::vision_name(vision)));
+        float previous = -1;
+        for (int step = 0; step <= steps; ++step) {
+            const auto color =
+                kinetra::simulate(i4sim::heatmap_color(static_cast<float>(step) / steps), vision);
+            const float lightness = kinetra::to_oklab(color).l;
+            CHECK(lightness > previous);
+            previous = lightness;
+        }
+    }
+}
+
+TEST_CASE("Evo's tribes are told apart under every color vision") {
+    std::vector<kinetra::Color> tribes;
+    for (std::uint8_t tribe = 0; tribe < kinetra::ui::default_theme().colors.categories.size(); ++tribe)
+        tribes.push_back(evo::tribe_color(tribe));
+    check_palette(tribes);
+}
+
+TEST_CASE("Evo's brain panel colors are told apart under every color vision") {
+    check_palette(evo::brain_color::all);
+}
+
+TEST_CASE("Evo's positive and negative values stay apart at every size under every color vision") {
+    // At a size of 0 both are a dark 15% of their color; from a tenth up they pass.
+    for (const float size : {0.1f, 0.25f, 0.5f, 0.75f, 1.f}) {
+        INFO("size " << size);
+        const std::array pair{evo::signed_color(size), evo::signed_color(-size)};
+        check_palette(pair);
+    }
 }
