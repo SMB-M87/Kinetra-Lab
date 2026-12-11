@@ -27,6 +27,9 @@ if(KINETRA_LAB_BUILD_RUNTIME)
     target_link_libraries(kinetra PRIVATE kinetra_sessions)
     kinetra_i4sim_bundle_blueprints(kinetra)
     kinetra_executable_icon(kinetra)
+    # On the web, kinetra.html with kinetra.js and kinetra.wasm (Kinetra's cmake/KinetraWeb.cmake);
+    # elsewhere nothing.
+    kinetra_web_executable(kinetra)
     kinetra_lab_add_smoke(launcher kinetra)
     # A fixed seed, as for kinetra_dotio and kinetra_i4sim, so a failure replays.
     kinetra_lab_add_smoke(launcher-demo kinetra --variant demo --agents 12 --seed 42)
