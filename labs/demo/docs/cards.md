@@ -538,7 +538,7 @@ The statistics line, the touch controls, the frame-time graph, the inspector, th
 
 ```card id=demo.hud.statistics
 title: Statistics line
-what: Frames per second, awake agents, chunks or scene, the avoidance model, and a pause or slow motion.
+what: Frames per second, awake agents, chunks or scene, avoidance model, pause and slow motion.
 why: It counts what costs time, so a slow frame can be traced to its cause.
 try: Walk through Terrain and watch AGENTS and CHUNKS change.
 ```
