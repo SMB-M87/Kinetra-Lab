@@ -11,6 +11,7 @@
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/hud_text.h>
 #include <kinetra/runtime/overlay_style.h>
+#include <kinetra/runtime/ui/draw.h>
 #include <kinetra/view/synthetic_input.h>
 
 #include <doctest/doctest.h>
@@ -1170,8 +1171,8 @@ TEST_CASE("a hue turns a tribe's color around the wheel and keeps it at zero (#6
     CHECK(evo::creature_color(0, {}).b == red.b);
     // Half a turn is the opposite hue: the largest and smallest channel trade places.
     const auto opposite = evo::creature_color(0, {.hue = 0.5f});
-    CHECK(opposite.r == doctest::Approx(0.30f));
-    CHECK(opposite.b == doctest::Approx(0.95f));
+    CHECK(opposite.r == doctest::Approx(std::min({red.r, red.g, red.b})));
+    CHECK(opposite.b == doctest::Approx(std::max({red.r, red.g, red.b})));
     // A full turn in three thirds comes back.
     const auto third = evo::creature_color(0, {.hue = 1.f / 3});
     CHECK(third.g == doctest::Approx(red.r));
@@ -1404,19 +1405,27 @@ TEST_CASE("a frame draws a turning body leaning and a long one with its tail swu
 TEST_CASE("under flow the statistics show the flows panel of the last whole minute (#653)") {
     kinetra::Runtime runtime("Evo flows", 1280, 800);
     runtime.reader().read_back(true);
-    // The panel keeps above the statistics' lines, and hides in a window too low for it.
-    CHECK_FALSE(evo::flows_panel({1280, 300}, 7));
-    const auto placed = evo::flows_panel(runtime.camera.viewport, 2);
+    // The panel keeps above what lies below it (the census panel), and hides in a window too
+    // low for it.
+    CHECK_FALSE(evo::flows_panel(100));
+    const float below = kinetra::hud::line_top(runtime.camera.viewport, 2) - 200;
+    const auto placed = evo::flows_panel(below);
     REQUIRE(placed);
-    const auto panel = *placed;
-    CHECK(panel.bounds.max.y <= kinetra::hud::line_top(runtime.camera.viewport, 2));
-    CHECK(panel.bounds.min.y >= evo::flows_panel_clear_top);
-    for (const int lines : {2, 3, 4, 7}) {
-        const auto above = evo::flows_panel({1280, 800}, lines);
-        REQUIRE(above);
-        CHECK(above->bounds.max.y <= kinetra::hud::line_top({1280, 800}, lines));
-    }
-    const auto band_rows = [&](std::size_t box, kinetra::Color color) {
+    CHECK(placed->bounds.max.y <= below);
+    CHECK(placed->bounds.min.y >= evo::flows_panel_clear_top);
+    // Where render() draws the panel of `application`: above its census panel.
+    const auto drawn = [&](const evo::Application &application) {
+        const auto viewport = runtime.camera.viewport;
+        const auto census = evo::census_layout(
+            evo::census_panel(application), kinetra::ui::overlay_theme(runtime),
+            kinetra::DebugMenu::scale(viewport),
+            kinetra::hud::line_top(viewport, evo::statistics_lines(application.world())) - 6);
+        const auto panel = evo::flows_panel(census.bounds.top());
+        REQUIRE(panel);
+        CHECK(panel->bounds.max.y <= census.bounds.top());
+        return *panel;
+    };
+    const auto band_rows = [&](const evo::FlowsPanel &panel, std::size_t box, kinetra::Color color) {
         // The rows between box and the next with a pixel of `color`: the band, whose units are
         // written on it.
         const auto &frame = runtime.reader().frame();
@@ -1453,12 +1462,12 @@ TEST_CASE("under flow the statistics show the flows panel of the last whole minu
         frame(0);
         CHECK_FALSE(application.minute_flows());
         // Before its first whole minute the panel is its title only.
-        CHECK(band_rows(0, evo::light_flow_color) == 0);
+        CHECK(band_rows(drawn(application), 0, evo::light_flow_color) == 0);
         while (application.world().seconds() < 61)
             frame(0.1);
         if (ecology == evo::Ecology::pieces) {
             CHECK_FALSE(application.minute_flows());
-            CHECK(band_rows(0, evo::light_flow_color) == 0);
+            CHECK(band_rows(drawn(application), 0, evo::light_flow_color) == 0);
             continue;
         }
         const auto &minute = application.minute_flows();
@@ -1466,7 +1475,9 @@ TEST_CASE("under flow the statistics show the flows panel of the last whole minu
         CHECK(minute->minute == 1);
         CHECK(minute->flows.light > 0);
         // Each band as tall as its energy says, on the scale of the minute's largest.
-        const auto light = band_rows(0, evo::light_flow_color), eaten = band_rows(1, evo::plants_flow_color);
+        const auto panel = drawn(application);
+        const auto light = band_rows(panel, 0, evo::light_flow_color),
+                   eaten = band_rows(panel, 1, evo::plants_flow_color);
         CHECK(light >= static_cast<int>(evo::flows_band_most) - 2);
         CHECK(eaten > 0);
         CHECK(eaten < light);
@@ -1484,4 +1495,142 @@ TEST_CASE("under flow the statistics show the flows panel of the last whole minu
     CHECK(evo::flows_band(10, 10) == evo::flows_band_most);
     CHECK(evo::flows_band(1e-9, 10) == evo::flows_band_least);
     CHECK(evo::flows_band(2.5, 10) == doctest::Approx(evo::flows_band_most / 2));
+}
+
+TEST_CASE(
+    "the census panel shows each living tribe by its school, the hunters, the food and the rates (#629)") {
+    evo::WorldSettings settings;
+    settings.hunters = 2;
+    std::mt19937 random(5);
+    const auto fire = static_cast<std::uint8_t>(evo::Craft::fire);
+    const std::vector<evo::Founder> founders{
+        {evo::Brain::random(random, 0.6f), 0, evo::Role::grazer, evo::Handicap::none, fire},
+        {evo::Brain::random(random, 0.6f), 2, evo::Role::grazer},
+        {evo::Brain::random(random, 0.6f), 1, evo::Role::hunter}};
+    evo::Application application(3, founders, settings);
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    for (int frame = 0; frame < 30 * 60; ++frame)
+        application.advance(1.0 / 60, {}, camera);
+
+    const auto &world = application.world();
+    const auto count = evo::census(world);
+    const auto panel = evo::census_panel(application);
+    // A row per living tribe, in the order of their numbers, named by the lab whose school its
+    // founders went to; the hunters apart.
+    std::size_t grazers = 0;
+    for (std::size_t row = 0; row < panel.tribes.size(); ++row) {
+        const auto &tribe = panel.tribes[row];
+        CHECK(tribe.grazers > 0);
+        CHECK(tribe.grazers == count.tribes[tribe.tribe]);
+        CHECK(tribe.name == evo::tribe_origin(world, tribe.tribe));
+        if (row > 0)
+            CHECK(panel.tribes[row - 1].tribe < tribe.tribe);
+        grazers += tribe.grazers;
+    }
+    REQUIRE_FALSE(panel.tribes.empty());
+    CHECK(grazers + panel.hunters == count.population);
+    CHECK(panel.population == count.population);
+    CHECK(panel.hunters == count.hunters);
+    CHECK(panel.food == count.food);
+    CHECK(panel.crafts == 0);
+    if (panel.tribes.front().tribe == 0) {
+        CHECK(panel.tribes.front().name == "Demo");
+        CHECK((panel.tribes.front().know_how & fire) != 0);
+    }
+    CHECK(evo::tribe_origin(world, 1) == "Dotio");
+    CHECK(evo::tribe_origin(world, 2) == "i4sim");
+    CHECK(evo::tribe_origin(world, 9) == "Tribe 9");
+
+    // The rates of the history's last minute, as the tally counts them.
+    const auto &history = application.history();
+    REQUIRE(history.size() > 2);
+    const auto span = std::min<std::size_t>(history.size() - 1, 60);
+    const auto &first = history[history.size() - 1 - span];
+    CHECK(history.back().births == world.tally().births);
+    CHECK(history.back().deaths == world.tally().starved + world.tally().aged + world.tally().caught);
+    CHECK(panel.births_per_minute ==
+          doctest::Approx(static_cast<double>(history.back().births - first.births) * 60.0 /
+                          static_cast<double>(span)));
+    CHECK(panel.deaths_per_minute ==
+          doctest::Approx(static_cast<double>(history.back().deaths - first.deaths) * 60.0 /
+                          static_cast<double>(span)));
+    const auto rates = evo::census_rates_text(panel);
+    CHECK(rates[0] == "Food " + std::to_string(count.food) + " pieces");
+    CHECK(rates[1].starts_with("Births "));
+    CHECK(rates[1].ends_with(" per minute"));
+    CHECK(rates[2].starts_with("Deaths "));
+
+    // In the open world the tribes are the habitats' schools, and their rows show the ladder.
+    evo::Application open(evo::stored_open_world());
+    CHECK(evo::tribe_origin(open.world(), 0) == "Meadow");
+    CHECK(evo::tribe_origin(open.world(), 1) == "Maze");
+    CHECK(evo::tribe_origin(open.world(), 2) == "Rift");
+    CHECK(evo::tribe_origin(open.world(), 3) == "Open");
+    const auto settled = evo::census_panel(open);
+    CHECK(settled.crafts == evo::craft_count);
+    REQUIRE_FALSE(settled.tribes.empty());
+
+    // The layout: inside its bounds, its bottom where asked, its rows apart, the icons right of
+    // the bars, and clear of the hand's toolbar and the brain panel.
+    const auto &theme = kinetra::ui::default_theme();
+    const float scale = kinetra::DebugMenu::scale(camera.viewport);
+    const auto layout = evo::census_layout(settled, theme, scale, 700);
+    const auto inside = [&](const kinetra::ui::Rect &rect) {
+        return rect.left() >= layout.bounds.left() && rect.right() <= layout.bounds.right() &&
+               rect.top() >= layout.bounds.top() && rect.bottom() <= layout.bounds.bottom();
+    };
+    CHECK(layout.bounds.bottom() == doctest::Approx(700));
+    REQUIRE(layout.bars.size() == settled.tribes.size());
+    for (std::size_t row = 0; row < layout.bars.size(); ++row) {
+        CHECK(inside(layout.swatches[row]));
+        CHECK(inside(layout.bars[row]));
+        REQUIRE(layout.crafts[row].size() == evo::craft_count);
+        CHECK(layout.crafts[row].front().left() > layout.bars[row].right());
+        CHECK(inside(layout.crafts[row].back()));
+        if (row > 0)
+            CHECK(layout.bars[row].top() >= layout.bars[row - 1].bottom());
+    }
+    for (const auto &rate : layout.rates)
+        CHECK(inside(rate));
+    CHECK(layout.rates.front().top() >= layout.bars.back().bottom());
+    const auto placed =
+        evo::census_layout(settled, theme, scale,
+                           kinetra::hud::line_top(camera.viewport, evo::statistics_lines(open.world())) - 6);
+    CHECK(placed.bounds.top() > evo::HandToolbar::bounds().max.y);
+    CHECK(placed.bounds.right() < evo::brain_panel(camera.viewport).bounds.min.x);
+}
+
+TEST_CASE("the census panel draws a swatch in each tribe's color of the theme (#629)") {
+    kinetra::Runtime runtime("Evo census", 1280, 800);
+    runtime.reader().read_back(true);
+    auto session = evo::create_session(evo::stored_open_world());
+    auto &application = session->application();
+    application.paused = true;
+    application.statistics = true;
+    kinetra::SyntheticInput input;
+    REQUIRE(runtime.poll(false));
+    session->advance(0, input.next_frame(), runtime.camera);
+    session->render(runtime);
+
+    const auto viewport = runtime.camera.viewport;
+    const auto &theme = kinetra::ui::overlay_theme(runtime);
+    const auto panel = evo::census_panel(application);
+    const auto layout =
+        evo::census_layout(panel, theme, kinetra::DebugMenu::scale(viewport),
+                           kinetra::hud::line_top(viewport, evo::statistics_lines(application.world())) - 6);
+    const auto &frame = runtime.reader().frame();
+    const float scale = static_cast<float>(frame.width) / viewport.x;
+    const auto pixel = [&](Vec2 at) {
+        return frame.pixel(static_cast<int>(at.x * scale), static_cast<int>(at.y * scale));
+    };
+    REQUIRE_FALSE(panel.tribes.empty());
+    for (std::size_t row = 0; row < panel.tribes.size(); ++row) {
+        INFO(panel.tribes[row].name);
+        const auto tribe = panel.tribes[row].tribe;
+        CHECK(is_color(pixel(layout.swatches[row].center()),
+                       theme.colors.categories[tribe % theme.colors.categories.size()]));
+    }
+    // The panel's body, in the theme's surface, where the old lines of text were.
+    CHECK(lit_pixels(runtime, layout.bounds.corner, layout.bounds.corner + layout.bounds.size) > 0);
 }

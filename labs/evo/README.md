@@ -68,7 +68,7 @@ The program first prints what the school did. Five simulated minutes without a w
 - **At speed** a creature that went farther than its body's width in one frame leaves a dim trail in its tribe's color from where the frame found it, so it does not seem to vanish ([issue 627](https://github.com/SMB-M87/Kinetra-Lab/issues/627)).
 - **Between two ticks** the window draws each creature between where it was a tick before the last and where the last tick left it, at the share of the next tick the clock has accumulated, so slow motion and a UPS near the frame rate glide instead of step; a round body walks on four legs and a long one rows with two fins and swings its tail, by a gait whose phase is the distance it travelled over its stride, so it stands still at rest and steps faster at speed ([issue 652](https://github.com/SMB-M87/Kinetra-Lab/issues/652)). A turning body leans into its turn by its centripetal acceleration, its body shifted over its legs, and a long one's tail swings out of the turn by its angular velocity. A locked camera follows a creature where it is drawn.
 - **Food** is green, rocks and walls are gray. In a settling world, wood and stone lie loose, and a **camp** is a ring in its tribe's color with a pile, a hearth and, once found, a fire; huts, a field, carts, a kiln and an engine appear around it as the tribe climbs the ladder of crafts. A spark on a creature's back means it knows fire.
-- **Bottom left**, the statistics: the living per tribe (`T0`, `T1`, …), hunters, catches and callers, and in a settling world the camps, crafts and the latest event. **Bottom right**, the population over the last ten simulated minutes.
+- **Bottom left**, the census panel: a row per living tribe with its color, the school its founders came from (Meadow, Maze, Rift and Open in the open world, Demo, Dotio and i4sim elsewhere), its grazers and a bar of its share, and in a settling world an icon per craft of the ladder that fills once the tribe knows it; then the hunters, the food, and births and deaths per minute. Below it, lines of the time, generations, callers and catches, and in a settling world the camps, mines and the latest event. **Bottom right**, the population over the last ten simulated minutes.
 - **A selected creature** shows the reach of its senses and its brain at work: every sense, hidden unit and output (FWD, LEFT and CALL) is a square, orange for positive and blue for negative. A selected caller is linked to the creatures that heard it, counted under HEARD BY.
 
 The [reference](reference.md#what-the-window-draws) describes every shape the window draws.
@@ -277,7 +277,7 @@ try: Follow a loaded grazer to its camp.
 title: Spark
 what: The spark on a creature's back: it knows fire.
 why: Fire is the first rung of the ladder of crafts; a creature learns the next only after it.
-try: Watch KNOW FIRE in the statistics as sparks spread.
+try: Watch the flame icons fill in the census as sparks spread.
 ```
 
 ```card id=evo.camp.ground
@@ -375,11 +375,60 @@ try: Watch MINES and STONE MINED in the statistics.
 
 The statistics are at the bottom left while STATISTICS is on in SETTINGS; the population graph is at the bottom right.
 
-```card id=evo.hud.creatures
-title: Creatures
-what: The living by tribe (T0, T1, ...), hunters and catches, callers, food, generation, energy.
+```card id=evo.hud.census
+title: Census
+what: The living tribe by tribe, the hunters, the food, and births and deaths per minute.
 why: A tribe is the line of one founder; which tribe grows tells which school's lesson works.
-try: Watch one tribe take over over a few minutes.
+try: Watch one tribe's bar take over over a few minutes.
+```
+
+```card id=evo.hud.tribe
+title: Tribe
+what: A living tribe: its color, the school its founders came from, and its grazers alive.
+why: The bar is its share of all the living; a tribe whose bar grows out-breeds the rest.
+try: Drop food near a small tribe and watch whether its bar grows.
+```
+
+```card id=evo.hud.crafts
+title: Crafts
+what: The ladder of crafts, fire to mining; an icon fills once one of the tribe's grazers knows it.
+why: A creature learns the next craft only after the last one, so the icons fill in order.
+try: Watch which tribe lights its first fire.
+```
+
+```card id=evo.hud.hunters
+title: Hunters
+what: The hunters alive, of all tribes together; the bar is their share of the living.
+why: Hunters eat grazers: too many and they starve once the grazers thin out.
+try: Watch the bar rise after the grazers boom.
+```
+
+```card id=evo.hud.food
+title: Food
+what: The pieces of food lying in the world now.
+why: Food that piles up means too few grazers; food that runs out comes before a crash.
+try: Drop food with the hand and watch the count jump.
+```
+
+```card id=evo.hud.births
+title: Births per minute
+what: Children born over the last simulated minute.
+why: A tribe breeds when its grazers gather enough energy; births track how well they eat.
+try: Compare it with DEATHS: the living grow while births lead.
+```
+
+```card id=evo.hud.deaths
+title: Deaths per minute
+what: Creatures that starved, died of age or were caught, over the last simulated minute.
+why: Deaths that outrun births shrink the world until food piles up again.
+try: Watch it climb after a boom.
+```
+
+```card id=evo.hud.generation
+title: Generations
+what: The mean and highest generation of the living, their mean energy, callers and catches.
+why: Generations show how far the lines have come from their founders.
+try: Raise UPS and watch the highest generation climb.
 ```
 
 ```card id=evo.hud.time
@@ -405,16 +454,9 @@ try: Compare MADE with HELPED over a few minutes.
 
 ```card id=evo.hud.camps
 title: Camps
-what: The camps, fires, huts, fields, carts, kilns and engines, metal and goods delivered.
+what: The camps, fires, huts, fields, carts, kilns and engines, metal, goods delivered, diligence.
 why: Every built thing comes from wood and stone the grazers carried home.
 try: Watch FIRES: a camp without fire cannot climb further.
-```
-
-```card id=evo.hud.know_how
-title: Know-how
-what: How many creatures know each craft, and the tribes' mean diligence.
-why: A creature learns the next craft only after the last one, so know-how climbs in order.
-try: Watch KNOW FIRE spread before BUILDING starts.
 ```
 
 ```card id=evo.hud.event
@@ -426,7 +468,7 @@ try: Wait for the first LIT A FIRE.
 
 ```card id=evo.hud.mines
 title: Mines
-what: Mines, stone mined, and how many creatures know mining.
+what: Mines and stone mined; a tribe's pick icon in the census shows it knows mining.
 why: Mining is the last rung of the ladder of crafts.
 try: Watch the first mine open in the open world.
 ```
@@ -1057,7 +1099,7 @@ A name without a class or a free function's file is a member of `World`; the fil
 
 **The school at i4sim.** `watch_i4sim()` runs a bundled blueprint as its session does: a showcase with its scenario (shuttling movers; corridor recovery, which cannot drive back, is built again once its movers stand, by i4sim's `RestartTimer`), a factory floor with its workload. The next waypoint is the attractor. The school mirrors i4sim's Y-down axes and expresses the observed velocity change as a share of the mover's acceleration limit. The factory's border boxes become obstacles, and nearby movers become neighbors. A mover waiting with an active goal can teach a zero action. A test teaches the three passing showcases alone and checks imitation on the H-shaped hall, which they do not show.
 
-**Tribes.** Each school gives one founder whose descendants form a tribe. Demo is tribe 0 (red), Dotio is tribe 1 (blue), and i4sim is tribe 2 (gold). By default a run starts with 16 creatures per school. Select a single school to watch its tribe on its own.
+**Tribes.** Each school gives one founder whose descendants form a tribe. Demo is tribe 0 (orange), Dotio is tribe 1 (sky blue), and i4sim is tribe 2 (bluish green). By default a run starts with 16 creatures per school. Select a single school to watch its tribe on its own.
 
 *Measured:* a pupil forages far better than the random brain it started as, and the schools differ in what they teach ([findings](findings.md#school)).
 
@@ -1179,7 +1221,7 @@ A fire takes a hearth of three stones, once, and three pieces of wood to light. 
 
 ### Codes, duels and tournaments
 
-**Codes and duels.** `--code` ends a run without a window by printing the code of the living creature with the most children. The code has about 600 characters, starts with `EVO1-` (or `EVO2-` for a body or a temperament that is not today's, which adds their genes exactly, or `EVO3-` for a mind, about 1,260 characters with a scale per group of genes: weights, recurrent weights, time constants and attention) and uses only letters, digits, `-` and `_`, so it fits in a chat message or a file. It holds the brain's layout, the role, the genes at one byte each, and a checksum, so a mistyped character is refused rather than read as another brain. One byte per gene keeps a gene to within half a step of 1/127 of the largest gene. A decoded brain therefore decides almost, but not exactly, as the original did, and it gives the same code again. `--duel A B` founds a meadow with 24 exact copies of each grazer code, or 8 of a hunter code, as tribe 0 (red) and tribe 1 (blue). It uses no school and no rescue, so a line that dies out has lost. After `--seconds`, the side with more living for each creature it started with wins. Each code can be given as itself or as the path of a file that holds it. A duel opens in the window too, without `--seconds`.
+**Codes and duels.** `--code` ends a run without a window by printing the code of the living creature with the most children. The code has about 600 characters, starts with `EVO1-` (or `EVO2-` for a body or a temperament that is not today's, which adds their genes exactly, or `EVO3-` for a mind, about 1,260 characters with a scale per group of genes: weights, recurrent weights, time constants and attention) and uses only letters, digits, `-` and `_`, so it fits in a chat message or a file. It holds the brain's layout, the role, the genes at one byte each, and a checksum, so a mistyped character is refused rather than read as another brain. One byte per gene keeps a gene to within half a step of 1/127 of the largest gene. A decoded brain therefore decides almost, but not exactly, as the original did, and it gives the same code again. `--duel A B` founds a meadow with 24 exact copies of each grazer code, or 8 of a hunter code, as tribe 0 (orange) and tribe 1 (sky blue). It uses no school and no rescue, so a line that dies out has lost. After `--seconds`, the side with more living for each creature it started with wins. Each code can be given as itself or as the path of a file that holds it. A duel opens in the window too, without `--seconds`.
 
 **Tournaments.** `--tournament` takes three or more grazer codes or code files and a duration in simulated seconds. Every pair duels twice at the same seed and habitat, swapping which entry starts as tribe 0. Both legs keep the ordinary duel rules, including exact copies of the founders and no rescue. A win earns three points, and a draw earns one for each entry. Equal scores share a place. The pair results show survivor counts in entry order for both legs. Entry numbers follow the command-line order. Hunters are eligible for `--duel` against a grazer.
 
@@ -1254,7 +1296,7 @@ A *stored generation* (`--save`, `--load`) keeps who the creatures were: their b
 - **A new craft** is a bit in `Craft` and a place in `ladder` in `settling.h`, with `craft_count` raised; what it takes and gives as fields of `WorldSettings`, with their checks in `World`'s constructor; when a camp wants one in `World::wants()`, its cost in `cost_of()` and what it makes in `raise()`, all in `settling.cpp`; a count in `Tally` and `Census`; and its name in `main.cpp` and in the window's lines. If it takes a material in a new way, say so in `takes()` and `demand_of()`, or nobody brings it. Give it an effect that a census can show, and measure it across seeds against the ladder that ends before it (`--crafts`).
 - **A new law**, a habitat's rule: what one world tests, as the hunters do in the meadow with hunters and the tools in the rift. The rule is a field of `WorldSettings`, off by default, checked in `World`'s constructor and read where it acts ([where each rule lives](#where-each-rule-lives)); if it draws, it draws from a stream of its own, so that without it the world takes no draw for it and every recorded fingerprint stands, and an invariant here says so. Give it an option in `main.cpp` and a row in the [reference](reference.md). If it holds state, that state needs a place in `world_state.cpp`. If the launcher offers it as a world: a value of `Configuration` and a place in `configurations` ([configuration.h](include/evo/configuration.h)), its case in `configuration_of()`, `configuration_label()` and `configuration_card()`, and a row of `launcher::EvoHabitat` ([applications.h](../../launcher/include/launcher/applications.h)), which `launcher/src/applications.cpp` turns into settings. Write its card, the law in a player's words, as a `card id=evo.habitat.<name>` block under [The worlds](#the-worlds), give anything new it draws a card under [The objects](#the-objects), and regenerate `cards.h` with `make_cards.py` (above): `kinetra_evo_explain_tests` fails while something on screen has no card. Record a fingerprint with it in `world_tests.cpp`, and measure it across seeds in the [findings](findings.md). A law that needs terrain of its own is a new habitat (below).
 - **A new species**, a role like the hunter. It is a value of `Role` in [world.h](include/evo/world.h), after `hunter`, so that every code and file keeps its meaning; Several places are written for exactly two roles and must learn the third: `decode()` in `code.cpp` refuses a role byte beyond `Role::hunter`; `level_of()` in `world.h` (the ledger's food web) and `role_name()` in `observatory.cpp` choose between the two; `rescue()` loops over grazer and hunter, with one clock each in `rescue_due_`, an array of two. Search for `Role::hunter` to find the rest. Then, in the order of its life: its founders, from a count in `WorldSettings` like `hunters` and a founder like `hunter_founder()` in `school/founders.cpp` that draws from a stream of its own, so that no grazer founder changes, made in `World`'s constructor and kept alive by `rescue()` with a floor like `hunter_rescue_below`; what it is drawn to, in `attractor_near()`; what it does on contact, beside `eat()` and `hunt()` in `tick()`, and what it gains, as `take_share()` does; how others sense it, which for a hunter is a flag on its `Neighbor` in `senses_near()` and sectors of its own: a new set of sectors is a new sense (above). Settling is for grazers only (`can_settle()`, `settle()`): decide whether the new role works. Count it in `Census` and `Tally`, name it in `main.cpp`, let `trials.cpp` say whether it may duel, and draw it in `presentation.cpp`, where the card of a creature is chosen by its role (`evo.object.hunter`): it needs a card of its own. Measure whether both populations live, as the [hunters](findings.md#hunters) were measured.
-- **A new custom**, a behavior that settling learns: know-how that changes what a grazer does rather than what a camp makes, as knowing fire sends a grazer to the fire when a hunter shows and knowing the wheel lets it take a cart. Know-how is `Creature::know_how`, a bit per `Craft` ([settling.h](include/evo/settling.h)), and it travels three ways, which a custom follows: taught to a child in `breed_and_die()`, found by trying in `tend_fire()` or `use_camp()` with a chance from a stream of its own, and seen in a fire's light in `settle()`, from the crafts that made something at that camp (`Camp::shows`). If it is found at a camp by trying, it is a craft: follow *A new craft* above, and let its effect be a choice in `settle_target()` or `settle()` guarded by `knows()`. If it is found another way, it still needs a bit: seven are taken and one is free, and a wider `know_how` changes the stored world's format (`world_state.cpp`). Add it to the chronicle (`EventKind`), to `Census::knowing` and the statistics' KNOW line (`presentation.cpp`, card `evo.hud.know_how`), and to the cards that name it. It is in no gene and no code, so a creature code never carries it; say so in [Concepts](#concepts).
+- **A new custom**, a behavior that settling learns: know-how that changes what a grazer does rather than what a camp makes, as knowing fire sends a grazer to the fire when a hunter shows and knowing the wheel lets it take a cart. Know-how is `Creature::know_how`, a bit per `Craft` ([settling.h](include/evo/settling.h)), and it travels three ways, which a custom follows: taught to a child in `breed_and_die()`, found by trying in `tend_fire()` or `use_camp()` with a chance from a stream of its own, and seen in a fire's light in `settle()`, from the crafts that made something at that camp (`Camp::shows`). If it is found at a camp by trying, it is a craft: follow *A new craft* above, and let its effect be a choice in `settle_target()` or `settle()` guarded by `knows()`. If it is found another way, it still needs a bit: seven are taken and one is free, and a wider `know_how` changes the stored world's format (`world_state.cpp`). Add it to the chronicle (`EventKind`), to `Census::knowing`, to the census panel's icons of the ladder (`craft_icons` in `presentation.cpp`, card `evo.hud.crafts`), and to the cards that name it. It is in no gene and no code, so a creature code never carries it; say so in [Concepts](#concepts).
 - **A change that cannot read the stored open world** (a new format version, a brain of another layout) fails `kinetra_evo:the stored open world is…`, on purpose: a release cannot lose its world unnoticed. Either let the reader take the version before as well, or found the world anew with `kinetra_evo_found_open_world` and say so in the release.
 - **A change of the meadow's rules or of a lab's school** leaves the stored schools as they are: their graduates were trained and examined under the rules before, and no test says so. `cmake --build --preset release --target kinetra_evo_hold_schools` holds them again; replace the tables in the [findings](findings.md#habitat-schools) with what `--stored-schools` then prints.
 - **A new habitat** brings a school with it: add it to `evo::habitats` in `world.h` and to the two lists of habitats in `CMakeLists.txt`, and hold its school (`--habitat NAME --hold-school labs/evo/schools/NAME.school`). The case over the stored schools fails until it has one. Nothing in `hold_school()` knows the habitats by name.

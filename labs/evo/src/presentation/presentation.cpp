@@ -8,9 +8,12 @@
 #include <kinetra/runtime/frame_time_graph.h>
 #include <kinetra/runtime/hud_text.h>
 #include <kinetra/runtime/overlay_style.h>
+#include <kinetra/runtime/ui/draw.h>
+#include <kinetra/runtime/ui/widgets.h>
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -75,14 +78,9 @@ constexpr float history_width = 300, history_height = 48, history_pad = 10;
 /// A trail's width in body radii, and its brightness against the tribe's color.
 constexpr float trail_width = 0.5f, trail_brightness = 0.45f;
 
-constexpr std::array<Color, 8> tribe_colors{{{0.95f, 0.45f, 0.30f},
-                                             {0.35f, 0.70f, 0.95f},
-                                             {0.95f, 0.80f, 0.30f},
-                                             {0.75f, 0.50f, 0.95f},
-                                             {0.40f, 0.90f, 0.70f},
-                                             {0.95f, 0.50f, 0.75f},
-                                             {0.65f, 0.85f, 0.35f},
-                                             {0.85f, 0.85f, 0.90f}}};
+/// The tribes' colors: the default theme's categories (#629), so a creature's rim, its camp and
+/// its row in the census panel share one color, and Evo keeps no palette of its own.
+constexpr auto tribe_colors = kinetra::ui::default_theme().colors.categories;
 
 Color scaled(Color color, float share) {
     return {color.r * share, color.g * share, color.b * share, color.a};
@@ -904,12 +902,12 @@ std::string one_in(std::optional<double> share) {
 }
 
 /// The flows of the last whole minute of a world of flow (FlowsPanel).
-void draw_flows(Runtime &runtime, const Application &application) {
+void draw_flows(Runtime &runtime, const Application &application, float census_top) {
     const auto &world = application.world();
     const auto *plants = world.plants();
     if (!plants)
         return;
-    const auto placed = flows_panel(runtime.camera.viewport, statistics_lines(world));
+    const auto placed = flows_panel(census_top);
     if (!placed)
         return;
     const auto &panel = *placed;
@@ -1046,19 +1044,16 @@ std::vector<StatisticsLine> statistics_text(const Application &application) {
     const auto count = census(world);
     const auto &tally = world.tally();
     char line[224];
-    // The tribes that live, each as T<number> and its count, in the order of their numbers.
-    std::string tribes;
-    for (std::size_t tribe = 0; tribe < count.tribes.size(); ++tribe)
-        if (count.tribes[tribe] > 0)
-            tribes += " T" + std::to_string(tribe) + " " + std::to_string(count.tribes[tribe]);
+    // The tribes, their counts, the food and the births and deaths per minute are the census
+    // panel's (draw_census()); the line keeps what has no row there.
+    std::string hunted;
     if (count.hunters > 0 || tally.caught > 0)
-        tribes += " HUNTERS " + std::to_string(count.hunters) + " CAUGHT " + std::to_string(tally.caught);
-    tribes += "  CALLING " + std::to_string(count.calling);
-    std::snprintf(line, sizeof line, "CREATURES %u %s  FOOD %u  GENERATION %.1f / %u  ENERGY %.2f",
-                  static_cast<unsigned>(count.population), tribes.c_str(), static_cast<unsigned>(count.food),
+        hunted = "  CAUGHT " + std::to_string(tally.caught);
+    std::snprintf(line, sizeof line, "GENERATION %.1f / %u  ENERGY %.2f  CALLING %u%s",
                   static_cast<double>(count.mean_generation), count.max_generation,
-                  static_cast<double>(count.mean_energy));
-    lines.push_back({line, 2, kinetra::hud::statistics_color, "evo.hud.creatures"});
+                  static_cast<double>(count.mean_energy), static_cast<unsigned>(count.calling),
+                  hunted.c_str());
+    lines.push_back({line, 2, kinetra::hud::statistics_color, "evo.hud.generation"});
     auto touched = application.touched();
     if (!touched.empty())
         touched.insert(0, "  ");
@@ -1085,28 +1080,19 @@ std::vector<StatisticsLine> statistics_text(const Application &application) {
     if (world.settings().settling) {
         std::snprintf(line, sizeof line,
                       "CAMPS %u  FIRES %u  HUTS %u  FIELDS %u  CARTS %u  KILNS %u  ENGINES %u  METAL %u  "
-                      "DELIVERED %llu",
+                      "DELIVERED %llu  DILIGENCE %.2f",
                       static_cast<unsigned>(count.camps), static_cast<unsigned>(count.fires),
                       static_cast<unsigned>(count.huts), static_cast<unsigned>(count.fields),
                       static_cast<unsigned>(count.carts), static_cast<unsigned>(count.kilns),
                       static_cast<unsigned>(count.engines), static_cast<unsigned>(count.metal),
-                      static_cast<unsigned long long>(tally.delivered));
+                      static_cast<unsigned long long>(tally.delivered), static_cast<double>(count.diligence));
         lines.push_back({line, 4, flame_color, "evo.hud.camps"});
         constexpr std::array<std::string_view, craft_count> crafts{
             "FIRE", "BUILDING", "FARMING", "THE WHEEL", "SMELTING", "THE ENGINE", "MINING"};
-        std::snprintf(line, sizeof line,
-                      "KNOW FIRE %u  BUILDING %u  FARMING %u  THE WHEEL %u  SMELTING %u  THE ENGINE %u  "
-                      "DILIGENCE %.2f",
-                      static_cast<unsigned>(count.knowing[0]), static_cast<unsigned>(count.knowing[1]),
-                      static_cast<unsigned>(count.knowing[2]), static_cast<unsigned>(count.knowing[3]),
-                      static_cast<unsigned>(count.knowing[4]), static_cast<unsigned>(count.knowing[5]),
-                      static_cast<double>(count.diligence));
-        lines.push_back({line, 5, flame_color, "evo.hud.know_how"});
         if (tally.mines > 0) {
-            std::snprintf(line, sizeof line, "MINES %u  STONE MINED %llu  KNOW MINING %u",
-                          static_cast<unsigned>(count.mines), static_cast<unsigned long long>(tally.mined),
-                          static_cast<unsigned>(count.knowing.back()));
-            lines.push_back({line, 7, cobble_color, "evo.hud.mines"});
+            std::snprintf(line, sizeof line, "MINES %u  STONE MINED %llu", static_cast<unsigned>(count.mines),
+                          static_cast<unsigned long long>(tally.mined));
+            lines.push_back({line, 5, cobble_color, "evo.hud.mines"});
         }
         if (!world.chronicle().empty()) {
             const auto &event = world.chronicle().back();
@@ -1138,7 +1124,10 @@ std::vector<StatisticsLine> statistics_text(const Application &application) {
                 words = "LEFT A CAMP";
                 break;
             }
-            std::snprintf(line, sizeof line, "T%u %s AT %.0f S", unsigned{event.tribe}, words.c_str(),
+            std::string tribe = tribe_origin(world, event.tribe);
+            std::ranges::transform(tribe, tribe.begin(),
+                                   [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+            std::snprintf(line, sizeof line, "%s %s AT %.0f S", tribe.c_str(), words.c_str(),
                           static_cast<double>(event.tick) *
                               static_cast<double>(world.settings().tick_seconds));
             lines.push_back({line, 6, flame_core, "evo.hud.event"});
@@ -1150,6 +1139,69 @@ std::vector<StatisticsLine> statistics_text(const Application &application) {
 void draw_statistics(Runtime &runtime, const Application &application) {
     for (const auto &line : statistics_text(application))
         kinetra::hud::draw_line(runtime, line.text, line.line, line.color);
+}
+
+/// The icon of each rung of the ladder in the census panel, 5 × 7 pixels as a Glyph: a flame,
+/// a hut, a sown field, a wheel, a kiln with its chimney, a gear and a pick.
+constexpr std::array<kinetra::Glyph, craft_count> craft_icons{{{4, 12, 14, 27, 17, 27, 14},
+                                                               {4, 14, 31, 17, 17, 21, 31},
+                                                               {21, 21, 31, 0, 21, 21, 31},
+                                                               {0, 14, 21, 31, 21, 14, 0},
+                                                               {2, 2, 15, 31, 17, 17, 31},
+                                                               {10, 31, 17, 27, 17, 31, 10},
+                                                               {14, 17, 4, 4, 4, 4, 4}}};
+
+/// The color of `tribe`'s swatch, bar and learned crafts: its category of the theme.
+Color census_color(const kinetra::ui::Theme &theme, std::uint8_t tribe) {
+    return theme.colors.categories[tribe % theme.colors.categories.size()];
+}
+
+/// Where the census panel's bottom lies in `viewport`: a few pixels above the statistics'
+/// highest line.
+float census_bottom(const World &world, Vec2 viewport) {
+    return kinetra::hud::line_top(viewport, statistics_lines(world)) - 6;
+}
+
+/// Draws the census panel of `application` (census_panel(), census_layout()) with the kit, in
+/// the runtime's theme, and returns its top; a row's swatch and bar in its tribe's category, a rung its tribe
+/// knows in that color and one it does not in the theme's border.
+float draw_census(Runtime &runtime, const Application &application) {
+    const auto viewport = runtime.camera.viewport;
+    const auto &theme = kinetra::ui::overlay_theme(runtime);
+    const float scale = kinetra::DebugMenu::scale(viewport);
+    const auto panel = census_panel(application);
+    const auto layout = census_layout(panel, theme, scale, census_bottom(application.world(), viewport));
+    const kinetra::Input none{};
+    kinetra::ui::FrameState state;
+    kinetra::ui::Frame frame(none, theme, scale, state, &runtime);
+    kinetra::ui::panel(frame, layout.bounds, "Census", "evo.hud.census");
+    const auto population = static_cast<float>(panel.population);
+    for (std::size_t row = 0; row < panel.tribes.size(); ++row) {
+        const auto &tribe = panel.tribes[row];
+        const auto color = census_color(theme, tribe.tribe);
+        kinetra::ui::draw_frame(runtime, layout.swatches[row], {.fill = color, .radius = 1}, scale);
+        kinetra::ui::named_bar(frame, layout.bars[row], tribe.name, static_cast<float>(tribe.grazers),
+                               population, "grazers", scaled(color, 0.55f), "evo.hud.tribe");
+        for (std::size_t rung = 0; rung < layout.crafts[row].size(); ++rung) {
+            const bool known = (tribe.know_how & static_cast<std::uint8_t>(ladder[rung])) != 0;
+            kinetra::draw_glyph(runtime, craft_icons[rung], layout.crafts[row][rung].corner, scale,
+                                known ? color : theme.colors.border);
+        }
+    }
+    if (layout.hunters) {
+        kinetra::ui::draw_frame(runtime, *layout.hunters_swatch, {.fill = theme.colors.danger, .radius = 1},
+                                scale);
+        kinetra::ui::named_bar(frame, *layout.hunters, "Hunters", static_cast<float>(panel.hunters),
+                               population, "hunters", scaled(theme.colors.danger, 0.55f), "evo.hud.hunters");
+    }
+    const auto rates = census_rates_text(panel);
+    for (std::size_t row = 0; row < rates.size(); ++row)
+        kinetra::ui::draw_text(runtime, theme, kinetra::ui::TextRole::body, rates[row],
+                               {layout.rates[row].left() + theme.metrics.padding * scale,
+                                layout.rates[row].center().y -
+                                    kinetra::ui::text_height(theme, kinetra::ui::TextRole::body) * scale / 2},
+                               scale, theme.colors.value);
+    return layout.bounds.top();
 }
 } // namespace
 
@@ -1196,15 +1248,15 @@ Vec2 brain_unit(Vec2 viewport, std::size_t unit) {
 
 int statistics_lines(const World &world) {
     if (world.settings().settling)
-        return 7;
+        return 6;
     if (world.settings().tools)
         return 4;
     return world.rift_gate() || world.beyond_rift() ? 3 : 2;
 }
 
-std::optional<FlowsPanel> flows_panel(Vec2 viewport, int lines) {
+std::optional<FlowsPanel> flows_panel(float bottom) {
     constexpr float left = 12, width = 380, height = 190, box_width = 56, box_height = 30, gap = 32;
-    const float top = kinetra::hud::line_top(viewport, lines) - 6 - height;
+    const float top = bottom - 6 - height;
     if (top < flows_panel_clear_top)
         return std::nullopt;
     FlowsPanel panel;
@@ -1223,6 +1275,101 @@ float flows_band(double flow, double largest) {
         return 0;
     return std::max(flows_band_least,
                     flows_band_most * static_cast<float>(std::sqrt(std::min(1.0, flow / largest))));
+}
+
+std::string tribe_origin(const World &world, std::uint8_t tribe) {
+    constexpr std::array<std::string_view, 3> labs{"Demo", "Dotio", "i4sim"};
+    constexpr std::array<std::string_view, habitats.size()> schools{"Meadow", "Maze", "Rift", "Open"};
+    const bool graduates = std::ranges::any_of(world.founders(), [&](const Founder &founder) {
+        return founder.role == Role::grazer && founder.tribe >= labs.size();
+    });
+    if (graduates && tribe < schools.size())
+        return std::string(schools[tribe]);
+    if (!graduates && tribe < labs.size())
+        return std::string(labs[tribe]);
+    return "Tribe " + std::to_string(tribe);
+}
+
+CensusPanel census_panel(const Application &application) {
+    const auto &world = application.world();
+    const auto count = census(world);
+    CensusPanel panel;
+    panel.population = count.population;
+    panel.hunters = count.hunters;
+    panel.food = count.food;
+    if (world.settings().settling)
+        panel.crafts =
+            static_cast<std::size_t>(std::clamp(world.settings().crafts, 0, static_cast<int>(craft_count)));
+    std::vector<std::uint8_t> know_how(count.tribes.size());
+    for (const auto &creature : world.creatures())
+        if (creature.role == Role::grazer && creature.tribe < know_how.size())
+            know_how[creature.tribe] |= creature.know_how;
+    for (std::size_t tribe = 0; tribe < count.tribes.size(); ++tribe)
+        if (count.tribes[tribe] > 0) {
+            const auto number = static_cast<std::uint8_t>(tribe);
+            panel.tribes.push_back(
+                {number, tribe_origin(world, number), count.tribes[tribe], know_how[tribe]});
+        }
+    // The history holds a sample per simulated second: the last minute is its last 61.
+    const auto &history = application.history();
+    if (history.size() >= 2) {
+        const auto span = std::min<std::size_t>(history.size() - 1, 60);
+        const auto &first = history[history.size() - 1 - span];
+        const auto &last = history.back();
+        const float per_minute = 60.f / static_cast<float>(span);
+        panel.births_per_minute = static_cast<float>(last.births - first.births) * per_minute;
+        panel.deaths_per_minute = static_cast<float>(last.deaths - first.deaths) * per_minute;
+    }
+    return panel;
+}
+
+std::array<std::string, 3> census_rates_text(const CensusPanel &panel) {
+    return {kinetra::ui::named_bar_text("Food", static_cast<float>(panel.food), "pieces"),
+            kinetra::ui::named_bar_text("Births", panel.births_per_minute, "per minute"),
+            kinetra::ui::named_bar_text("Deaths", panel.deaths_per_minute, "per minute")};
+}
+
+CensusLayout census_layout(const CensusPanel &panel, const kinetra::ui::Theme &theme, float scale,
+                           float bottom) {
+    const auto &metrics = theme.metrics;
+    const float row = metrics.row_height * scale, gap = metrics.gap * scale, pad = metrics.padding * scale;
+    const std::size_t rows = panel.tribes.size() + (panel.hunters > 0 ? 1 : 0) + 3;
+    const float height = row + 2 * pad + static_cast<float>(rows) * row + static_cast<float>(rows - 1) * gap;
+    const float left = kinetra::hud::margin, width = census_width * scale;
+    CensusLayout layout;
+    layout.bounds = {{left, bottom - height}, {width, height}};
+    // The rows, as kinetra::ui::panel() leaves them: below the title bar, inside the padding.
+    const float inner_left = left + pad, inner_width = width - 2 * pad;
+    float top = bottom - height + row + pad;
+    const float swatch = row - 6 * scale;
+    // The icons of the ladder, right-aligned: 5 pixels wide with 3 between, 7 high.
+    const float icon_step = 8 * scale;
+    const float icons = panel.crafts > 0 ? static_cast<float>(panel.crafts) * icon_step + gap : 0;
+    const float bar_left = inner_left + swatch + gap;
+    const float bar_width = inner_width - swatch - gap - icons;
+    const auto next = [&] {
+        const float at = top;
+        top += row + gap;
+        return at;
+    };
+    for (std::size_t index = 0; index < panel.tribes.size(); ++index) {
+        const float at = next();
+        layout.swatches.push_back({{inner_left, at + 3 * scale}, {swatch, swatch}});
+        layout.bars.push_back({{bar_left, at}, {bar_width, row}});
+        auto &rungs = layout.crafts.emplace_back();
+        for (std::size_t rung = 0; rung < panel.crafts; ++rung)
+            rungs.push_back({{bar_left + bar_width + gap + static_cast<float>(rung) * icon_step,
+                              at + (row - 7 * scale) / 2},
+                             {5 * scale, 7 * scale}});
+    }
+    if (panel.hunters > 0) {
+        const float at = next();
+        layout.hunters_swatch = kinetra::ui::Rect{{inner_left, at + 3 * scale}, {swatch, swatch}};
+        layout.hunters = kinetra::ui::Rect{{bar_left, at}, {bar_width, row}};
+    }
+    for (auto &rate : layout.rates)
+        rate = {{inner_left, next()}, {inner_width, row}};
+    return layout;
 }
 
 kinetra::Aabb attention_panel(Vec2 viewport) {
@@ -1405,10 +1552,10 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
     }
     if (application.statistics) {
         draw_statistics(runtime, application);
+        const float census_top = draw_census(runtime, application);
         draw_history(runtime, application);
+        draw_flows(runtime, application, census_top);
     }
-    if (application.statistics)
-        draw_flows(runtime, application);
     if (chosen)
         draw_brain(runtime, application, *chosen, listeners, name_draft);
     if (!settings.visible() && !name_draft) {
@@ -1735,10 +1882,13 @@ float statistics_top(const Application &application, Vec2 viewport) {
     if (!application.statistics)
         return viewport.y;
     const auto &world = application.world();
-    float top =
-        std::min(kinetra::hud::line_top(viewport, statistics_lines(world)), history_box(viewport).min.y);
+    // The census panel as the default theme lays it out (the runtime's theme by default).
+    const float census = census_layout(census_panel(application), kinetra::ui::default_theme(),
+                                       kinetra::DebugMenu::scale(viewport), census_bottom(world, viewport))
+                             .bounds.top();
+    float top = std::min(census, history_box(viewport).min.y);
     if (world.plants())
-        if (const auto panel = flows_panel(viewport, statistics_lines(world)))
+        if (const auto panel = flows_panel(census))
             top = std::min(top, panel->bounds.min.y);
     return top;
 }
@@ -1841,9 +1991,25 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
                 {{kinetra::hud::margin, kinetra::hud::line_top(viewport, line.line)},
                  {kinetra::text_width(line.text) * kinetra::hud::text_scale, kinetra::hud::line_height}},
                 line.card);
+        const auto counted = census_panel(application);
+        const auto census = census_layout(counted, frame.theme(), kinetra::DebugMenu::scale(viewport),
+                                          census_bottom(world, viewport));
+        frame.explain(census.bounds, "evo.hud.census");
+        for (std::size_t row = 0; row < counted.tribes.size(); ++row) {
+            frame.explain(census.swatches[row], "evo.hud.tribe");
+            frame.explain(census.bars[row], "evo.hud.tribe");
+            for (const auto &rung : census.crafts[row])
+                frame.explain(rung, "evo.hud.crafts");
+        }
+        if (census.hunters) {
+            frame.explain(*census.hunters_swatch, "evo.hud.hunters");
+            frame.explain(*census.hunters, "evo.hud.hunters");
+        }
+        for (std::size_t row = 0; row < census.rates.size(); ++row)
+            frame.explain(census.rates[row], census_rate_cards[row]);
         frame.explain(rect_of(history_box(viewport)), "evo.hud.history");
         if (world.plants())
-            if (const auto panel = flows_panel(viewport, statistics_lines(world)))
+            if (const auto panel = flows_panel(census.bounds.top()))
                 frame.explain(rect_of(panel->bounds), "evo.hud.flows");
     }
     if (chosen)

@@ -1038,10 +1038,10 @@ void evo_part(Tour &tour) {
     tour.term("NEURAL NETWORK: NUMBERS GO IN, A DECISION COMES OUT, AND THE WEIGHTS BETWEEN CAN CHANGE");
     tour.listen();
 
-    tour.caption("THREE TRIBES: PUPILS OF DEMO IN RED, OF DOTIO IN BLUE, OF I4SIM IN GOLD");
+    tour.caption("THREE TRIBES: PUPILS OF DEMO IN ORANGE, OF DOTIO IN SKY BLUE, OF I4SIM IN GREEN");
     tour.say("First they went to school. One watched the agents of Demo, one the enemies of Dotio "
              "and one the movers of i four sim, and learned to do as its teacher did. Their copies "
-             "are three tribes: red, blue and gold.");
+             "are three tribes: orange, sky blue and green.");
     for (const std::uint8_t tribe :
          {evo::school::demo_tribe, evo::school::dotio_tribe, evo::school::i4sim_tribe}) {
         tour.move_to(evo_tribe_point(tour, tribe, at(tour, .5f, .45f)));
@@ -1060,11 +1060,11 @@ void evo_part(Tour &tour) {
     tour.toggle_debug_menu();
     tour.pause(0.5, 0.8);
     tour.step_row("UPS", true, evo_fast);
-    tour.say("Sped up, generations fly by. The numbers at the lower left count the living of each "
+    tour.say("Sped up, generations fly by. The census at the lower left counts the living of each "
              "tribe, and the graph at the lower right counts them all. In this run the pupils of "
-             "Demo, in red, take over the meadow.");
+             "Demo, in orange, take over the meadow.");
     tour.wait(7);
-    tour.caption("LOWER LEFT: THE LIVING PER TRIBE, T0 DEMO, T1 DOTIO, T2 I4SIM");
+    tour.caption("LOWER LEFT: THE CENSUS, A ROW PER TRIBE: DEMO, DOTIO, I4SIM");
     tour.wait(17);
     tour.listen();
     // The voice said who wins; a tour whose meadow went otherwise stops here.

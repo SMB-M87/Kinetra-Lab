@@ -420,7 +420,12 @@ TEST_CASE("every world shows nothing without an explain card, and names its conf
         CHECK(shows(*session, card));
         CHECK(shows(*session, card, true));
         CHECK(shows(*session, "evo.object.grazer", true));
-        CHECK(shows(*session, "evo.hud.creatures"));
+        CHECK(shows(*session, "evo.hud.census"));
+        for (const auto row : {"evo.hud.tribe", "evo.hud.food", "evo.hud.births", "evo.hud.deaths"}) {
+            INFO(row);
+            CHECK(shows(*session, row));
+        }
+        CHECK(shows(*session, "evo.hud.generation"));
         CHECK(shows(*session, "evo.hud.history"));
         CHECK(shows(*session, "evo.hand.toolbar"));
         CHECK(shows(*session, "evo.hand.food"));
@@ -431,10 +436,14 @@ TEST_CASE("every world shows nothing without an explain card, and names its conf
             CHECK(shows(*session, "evo.object.rift_gate", true));
         if (configuration == evo::Configuration::rift_with_tools)
             CHECK(shows(*session, "evo.hud.tools"));
-        if (configuration == evo::Configuration::meadow_with_hunters)
+        if (configuration == evo::Configuration::meadow_with_hunters) {
             CHECK(shows(*session, "evo.object.hunter", true));
-        if (configuration == evo::Configuration::meadow_with_camps)
+            CHECK(shows(*session, "evo.hud.hunters"));
+        }
+        if (configuration == evo::Configuration::meadow_with_camps) {
             CHECK(shows(*session, "evo.hud.camps"));
+            CHECK(shows(*session, "evo.hud.crafts"));
+        }
 
         // The debug menu, with LAYERS open, every layer on and the frame times shown.
         application.debug = application.frame_times = true;
@@ -455,6 +464,21 @@ TEST_CASE("every world shows nothing without an explain card, and names its conf
         CHECK_FALSE(shows(*session, "evo.hand.toolbar"));
         CHECK(unexplained(*session) == 0);
     }
+}
+
+TEST_CASE("every card of the census panel is a card of the docs") {
+    const auto cards = evo::evo_cards();
+    for (const auto card :
+         {"evo.hud.census", "evo.hud.tribe", "evo.hud.crafts", "evo.hud.hunters", "evo.hud.generation"}) {
+        INFO(card);
+        CHECK(cards.contains(card));
+    }
+    for (const auto card : evo::census_rate_cards) {
+        INFO(card);
+        CHECK(cards.contains(card));
+    }
+    CHECK_FALSE(cards.contains("evo.hud.creatures"));
+    CHECK_FALSE(cards.contains("evo.hud.know_how"));
 }
 
 TEST_CASE("the ? button, the hand's toolbar and the habitat's title keep apart on the top row") {
@@ -548,8 +572,8 @@ TEST_CASE(
     input.move_to(rest);
     run(*session, input, camera);
     CHECK_FALSE(guide->tour_due);
-    const std::string_view tour[]{"evo.habitat.maze", "evo.hud.creatures", "evo.hand.food",
-                                  "evo.brain.panel",  "evo.layer.senses",  "evo.settings.settings_button"};
+    const std::string_view tour[]{"evo.habitat.maze", "evo.hud.census",   "evo.hand.food",
+                                  "evo.brain.panel",  "evo.layer.senses", "evo.settings.settings_button"};
     for (const auto card : tour) {
         INFO(card);
         CHECK(count_shown(*session, card) >= 2);
@@ -868,7 +892,7 @@ TEST_CASE("a camp with every craft, a grazer that carries and the open world's s
         CHECK(shows(*session, card, true));
     }
     CHECK(shows(*session, "evo.hud.camps"));
-    CHECK(shows(*session, "evo.hud.know_how"));
+    CHECK(shows(*session, "evo.hud.crafts"));
 
     SUBCASE("each piece keeps its card over the ground beneath it") {
         // The ground: the smoke beyond the light, the light beyond the camp, the camp's ring
@@ -1057,7 +1081,7 @@ TEST_CASE("a settling world's tour shows its oldest camp, and its hint goes once
         // Away from every camp, so the step has to bring the oldest into view.
         camera.position = world.camps().front().center + Vec2{200, 0};
         run(*session, input, camera, 1);
-        const std::string_view tour[]{"evo.habitat.open_world", "evo.hud.creatures", "evo.hand.food"};
+        const std::string_view tour[]{"evo.habitat.open_world", "evo.hud.census", "evo.hand.food"};
         for (const auto card : tour)
             press_tour(*session, input, camera, card, 2);
         run(*session, input, camera, 1);

@@ -399,7 +399,7 @@ Start read_duel(const std::array<std::string, 2> &given) {
         }
     }
     auto duel = evo::duel_between(duelists);
-    std::cout << "Duel: tribe 0 (red) against tribe 1 (blue)\n";
+    std::cout << "Duel: tribe 0 (orange) against tribe 1 (sky blue)\n";
     return {std::move(duel.founders), duel.settings};
 }
 
