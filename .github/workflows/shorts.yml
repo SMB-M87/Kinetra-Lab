@@ -7,7 +7,9 @@
 #   them ("01", "01 02 05", or "all"). Each renders in a job of its own, side by side. Run by
 #   hand while a version is prepared, to watch the shorts before the tag.
 # - A tag v* renders all of that version's shorts from the tagged commit, so the draft holds the
-#   shorts of what was released; a version without a folder of shorts gets none.
+#   shorts of what was released; a version without a folder of shorts gets none. A preview tag,
+#   whose patch number is not 0 (v0.2.1), gets none either: the run says so
+#   (tools/release/README.md#previews).
 # - The release stays a draft and is never published: a draft is seen only by people with push
 #   access, and its tag is not created until it is published. A run replaces the files of the
 #   shorts it rendered and the shorts' section of the text (the posting schedule); the tour's
@@ -54,6 +56,13 @@ jobs:
           if [[ ! $VERSION =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error title=Not a version::\"$VERSION\" is not of the form v1.2.3."
             exit 1
+          fi
+          # A preview gets no video (tools/release/README.md#previews), as release.yml tells
+          # previews apart: a patch number other than 0.
+          if [[ $GITHUB_REF_TYPE == tag && ! $VERSION =~ ^v[0-9]+\.[0-9]+\.0$ ]]; then
+            echo "::notice title=Preview, no video::$VERSION is a preview (its patch number is not 0); a preview gets no shorts, so nothing is rendered."
+            echo "shorts=[]" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
           folder="tools/capture/shorts/${VERSION//./_}"
           have=$(cd "$folder" 2> /dev/null && ls short[0-9][0-9].py 2> /dev/null | sed 's/short\(..\)\.py/\1/' | tr '\n' ' ' || true)

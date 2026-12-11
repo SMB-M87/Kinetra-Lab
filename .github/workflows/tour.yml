@@ -8,6 +8,8 @@
 #   preview to watch and approve before the version is tagged ("Video preview" without one). For
 #   a version whose published release already holds the tour, such as v0.2.0, it copies that
 #   video into the draft instead: a released version keeps the video that was approved.
+# - A preview tag, whose patch number is not 0 (v0.2.1), gets no video: the run says so and
+#   renders nothing (tools/release/README.md#previews).
 # - A tag v* keeps the draft's tour when it was rendered from the tagged commit, so the version
 #   gets the video that was approved; otherwise it renders the tagged commit into the draft.
 # - The draft is never published: a draft is seen only by people with push access, and its tag
@@ -51,6 +53,7 @@ jobs:
       contents: write
     outputs:
       kept: ${{ steps.source.outputs.kept }}
+      preview: ${{ steps.source.outputs.preview }}
       copied: ${{ steps.source.outputs.copied }}
     env:
       GH_TOKEN: ${{ github.token }}
@@ -68,13 +71,18 @@ jobs:
         with:
           sparse-checkout: tools/release
 
+      # A preview tag gets no video (tools/release/README.md#previews), as release.yml tells
+      # previews apart: a patch number other than 0.
       # On a tag, the draft's tour counts as this version's video when it was rendered from this
       # commit: the draft is the version's own, so its texts name this version. Any doubt renders.
       # By hand, a version that is already released keeps its published video.
       - name: Keep the approved tour, or copy the released one
         id: source
         run: |
-          if [[ $GITHUB_REF_TYPE == tag ]]; then
+          if [[ $GITHUB_REF_TYPE == tag && ! $VERSION =~ ^v[0-9]+\.[0-9]+\.0$ ]]; then
+            echo "::notice title=Preview, no video::$VERSION is a preview (its patch number is not 0); a preview gets no tour, so nothing is rendered."
+            echo "preview=true" >> "$GITHUB_OUTPUT"
+          elif [[ $GITHUB_REF_TYPE == tag ]]; then
             if [[ $(tools/release/video_draft.sh commit "$VERSION" tour) == "$GITHUB_SHA" ]]; then
               echo "::notice title=Preview kept::The draft's tour was rendered from ${GITHUB_SHA::7}; it is $VERSION's video."
               echo "kept=true" >> "$GITHUB_OUTPUT"
@@ -97,7 +105,9 @@ jobs:
 
   render:
     needs: source
-    if: needs.source.outputs.kept != 'true' && needs.source.outputs.copied != 'true'
+    if: >-
+      needs.source.outputs.kept != 'true' && needs.source.outputs.copied != 'true' &&
+      needs.source.outputs.preview != 'true'
     runs-on: ubuntu-24.04
     # A run takes some forty minutes; the limit leaves room for a slow runner.
     timeout-minutes: 120
@@ -148,6 +158,7 @@ jobs:
     # After a render, or without one when the released tour was copied.
     if: >-
       !cancelled() && needs.source.result == 'success' && needs.source.outputs.kept != 'true' &&
+      needs.source.outputs.preview != 'true' &&
       (needs.render.result == 'success' || needs.source.outputs.copied == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
