@@ -69,7 +69,7 @@ static_assert(static_cast<std::size_t>(evo::Configuration::settlers) ==
 // kiln at 974 s, an engine at 1126 s and, since a mine keeps no metal back (#806), a mine at 1344 s.
 constexpr const char *settlers_film =
     "Seed 1, the run of the release film, whatever the launcher's seed. Watch for a tribe's first "
-    "fire at about minute 4, a kiln by minute 16, an engine by minute 19 and a mine by minute 23; "
+    "fire at about minute 4, a kiln at about minute 16, an engine by minute 19 and a mine by minute 23; "
     "raise UPS in the debug menu (Shift+Ctrl) to get there sooner.";
 
 /// The text of the preview card of Evo's world `habitat`: the world's explain card, what it is,
