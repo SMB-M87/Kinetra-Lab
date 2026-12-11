@@ -9,6 +9,7 @@
 #include <kinetra/simulation/collision_grid.h>
 
 #include <algorithm>
+#include <ranges>
 
 namespace evo {
 
@@ -95,14 +96,13 @@ MapContent map_content(const Application &application, const kinetra::ui::Theme 
     const auto &clusters = application.clusters();
     const float largest = clusters.empty() ? 1.f : static_cast<float>(clusters.front().count);
     // Largest first in clusters(): drawn backwards, so the largest dot lies on top.
-    for (auto cluster = clusters.rbegin(); cluster != clusters.rend(); ++cluster) {
-        const float share = static_cast<float>(cluster->count) / largest;
+    for (const auto &cluster : std::views::reverse(clusters)) {
+        const float share = static_cast<float>(cluster.count) / largest;
         // The census panel's colors: a tribe's category, the danger color for hunters.
         const auto &categories = theme.colors.categories;
         const auto color =
-            cluster->tribes.empty() ? theme.colors.danger : categories[cluster->tribe % categories.size()];
-        content.marks.push_back(
-            {cluster->center, smallest_dot + dot_growth * share, color});
+            cluster.tribes.empty() ? theme.colors.danger : categories[cluster.tribe % categories.size()];
+        content.marks.push_back({cluster.center, smallest_dot + dot_growth * share, color});
     }
     content.world = world;
     content.camera = view;
