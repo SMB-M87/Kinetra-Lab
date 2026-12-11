@@ -2,6 +2,7 @@
 #include "../cards.h"
 #include "dotio/difficulty.h"
 #include "dotio/presentation/presentation.h"
+#include "dotio/presentation/theme.h"
 #include "kinetra_lab/debug.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/input.h"
@@ -104,7 +105,7 @@ class DotioSession final : public Session {
                   kinetra::Runtime *runtime) {
         const auto top = hud_layout(
                              application_, camera.viewport,
-                             [](std::string_view text) { return kinetra::text_width(text); }, &controls_)
+                             [](std::string_view text) { return hud_text_width(text); }, &controls_)
                              .top;
         guide_.set_hint_lift(std::max(kinetra_lab::Guide::default_hint_lift, camera.viewport.y - top + 4));
         guide_.frame(input, camera, elapsed, runtime, hints_hidden(), [&](ui::Frame &frame) {
@@ -249,7 +250,7 @@ class DotioSession final : public Session {
         guide_.remember_shown(pointer);
     }
     void render(kinetra::Runtime &runtime) override {
-        kinetra_lab::apply_accessibility(runtime, *accessibility_);
+        kinetra_lab::apply_accessibility(runtime, *accessibility_, dotio::theme());
         application_.frame_rate_setting.apply(runtime.pacer());
         dotio::render(
             runtime, application_, settings_, menu_, &inspector_,

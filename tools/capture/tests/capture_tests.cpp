@@ -342,13 +342,14 @@ TEST_CASE("the style mockups and the labs' explain mode are rendered only by nam
     for (const auto &scene : capture::scenes())
         if (scene.gallery == capture::Gallery::style) {
             const bool still = scene.name == "style-calm" || scene.name == "dotio-enemy-states" ||
-                               scene.name.starts_with("evo-explain-");
+                               scene.name.starts_with("evo-explain-") || scene.name.starts_with("lab-");
             CHECK(scene.kind == (still ? capture::SceneKind::screenshot : capture::SceneKind::clip));
             names.push_back(scene.name);
         }
     CHECK(names == std::vector<std::string_view>{"style-calm", "demo-explain-clip", "i4sim-explain-clip",
                                                  "dotio-explain-clip", "evo-explain-brain",
-                                                 "evo-explain-camp", "dotio-enemy-states"});
+                                                 "evo-explain-camp", "dotio-enemy-states", "lab-accents-a",
+                                                 "lab-accents-b", "lab-accents-c", "lab-extras"});
     CHECK_FALSE(capture::in_docs_media(capture::Gallery::style));
     // The pick is Kinetra's default_theme() since SMB-M87/Kinetra#317: slightly round corners.
     CHECK(capture::calm_theme().metrics.corner_radius > 0);

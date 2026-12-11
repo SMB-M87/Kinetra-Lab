@@ -5,6 +5,7 @@
 #include "demo/debug/menu.h"
 #include "demo/input/mapping.h"
 #include "demo/presentation/renderer.h"
+#include "demo/presentation/theme.h"
 #include "demo/world/inspector.h"
 #include "kinetra_lab/debug.h"
 #include "kinetra_lab/guide.h"
@@ -238,7 +239,7 @@ class DemoSession final : public Session {
         guide_.remember_shown(pointer);
     }
     void render(kinetra::Runtime &runtime) override {
-        kinetra_lab::apply_accessibility(runtime, *accessibility_);
+        kinetra_lab::apply_accessibility(runtime, *accessibility_, demo::theme());
         choices_.frame_rate.apply(runtime.pacer());
         const auto entries = menu_rows();
         const auto snapshot = settings_.visible() ? std::nullopt : inspection();

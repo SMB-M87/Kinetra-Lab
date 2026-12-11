@@ -641,9 +641,9 @@ void draw_attention(Runtime &runtime, const World &world, const Creature &creatu
                     runtime.camera.world_to_screen(line->to), 1 + 6 * line->weight, attention_color);
     const auto box = attention_panel(runtime.camera.viewport);
     const auto corner = box.min, size = box.max - box.min;
-    kinetra::overlay::draw_rectangle(runtime, corner, size, scaled(kinetra::overlay::panel_color, 0.9f));
-    kinetra::overlay::draw_outline(runtime, corner, size, 1, kinetra::overlay::border_color);
-    kinetra::draw_text(runtime, "ATTENTION", corner + Vec2{brain_pad, 8}, 1, kinetra::overlay::text_color);
+    kinetra::overlay::draw_rectangle(runtime, corner, size, scaled(runtime.theme().colors.surface, 0.9f));
+    kinetra::overlay::draw_outline(runtime, corner, size, 1, runtime.theme().colors.border);
+    kinetra::draw_text(runtime, "ATTENTION", corner + Vec2{brain_pad, 8}, 1, runtime.theme().colors.text);
     for (std::size_t slot = 0; slot < objects::slots; ++slot) {
         const float y = corner.y + 24 + brain_row * static_cast<float>(slot);
         const auto &object = objects[slot];
@@ -651,7 +651,7 @@ void draw_attention(Runtime &runtime, const World &world, const Creature &creatu
         for (std::size_t flag = objects::food; flag < objects::count; ++flag)
             if (object[flag] > 0)
                 kind = kinds[flag - objects::food];
-        const auto color = most == slot ? attention_color : kinetra::overlay::dim_color;
+        const auto color = most == slot ? attention_color : runtime.theme().colors.dim;
         char text[32];
         std::snprintf(text, sizeof text, "%zu %-8s %.2f", slot + 1, std::string(kind).c_str(),
                       static_cast<double>(attention[slot]));
@@ -676,17 +676,16 @@ void draw_brain(Runtime &runtime, const Application &application, const Creature
         "HUNT 3", "HUNT 4", "HUNT 5", "HUNT 6", "HUNT 7", "HEAR F", "HEAR L", "HEAR N"};
     const auto panel = brain_panel(runtime.camera.viewport);
     const auto corner = panel.bounds.min, size = panel.bounds.max - corner;
-    kinetra::overlay::draw_rectangle(runtime, corner, size, scaled(kinetra::overlay::panel_color, 0.9f));
-    kinetra::overlay::draw_outline(runtime, corner, size, 1, kinetra::overlay::border_color);
-    kinetra::draw_text(runtime, brain_title(creature), corner + Vec2{pad, 8}, 1,
-                       kinetra::overlay::text_color);
+    kinetra::overlay::draw_rectangle(runtime, corner, size, scaled(runtime.theme().colors.surface, 0.9f));
+    kinetra::overlay::draw_outline(runtime, corner, size, 1, runtime.theme().colors.border);
+    kinetra::draw_text(runtime, brain_title(creature), corner + Vec2{pad, 8}, 1, runtime.theme().colors.text);
     const auto button = panel.camera_button;
     const auto button_size = button.max - button.min;
     const bool locked = application.camera_locked();
-    const auto button_color = locked ? attractor_color : kinetra::overlay::border_color;
+    const auto button_color = locked ? attractor_color : runtime.theme().colors.border;
     kinetra::overlay::draw_outline(runtime, button.min, button_size, 1, button_color);
     kinetra::draw_text(runtime, locked ? "UNLOCK CAMERA" : "LOCK CAMERA", button.min + Vec2{8, 6}, 1,
-                       locked ? attractor_color : kinetra::overlay::text_color);
+                       locked ? attractor_color : runtime.theme().colors.text);
     if (const auto heard = heard_by(creature, listeners); !heard.empty())
         kinetra::draw_text(runtime, heard, {button.max.x + 12, button.min.y + 6}, 1, call_color);
 
@@ -694,11 +693,11 @@ void draw_brain(Runtime &runtime, const Application &application, const Creature
     const auto name = name_draft.value_or(application.selected_name());
     const auto label = !name_draft && name.empty() ? std::string("NAME CREATURE")
                                                    : "NAME  " + std::string(name) + (name_draft ? "_" : "");
-    const auto field_color = name_draft ? attractor_color : kinetra::overlay::border_color;
+    const auto field_color = name_draft ? attractor_color : runtime.theme().colors.border;
     kinetra::overlay::draw_outline(runtime, field.min, field.max - field.min, 1, field_color);
-    kinetra::draw_text(runtime, label, field.min + Vec2{8, 6}, 1, kinetra::overlay::text_color);
+    kinetra::draw_text(runtime, label, field.min + Vec2{8, 6}, 1, runtime.theme().colors.text);
     if (name_draft)
-        kinetra::draw_text(runtime, naming_keys, field.min + Vec2{0, 22}, 1, kinetra::overlay::dim_color);
+        kinetra::draw_text(runtime, naming_keys, field.min + Vec2{0, 22}, 1, runtime.theme().colors.dim);
 
     const auto state = brain_state(application, creature);
     const bool mind = state.mind;
@@ -731,7 +730,7 @@ void draw_brain(Runtime &runtime, const Application &application, const Creature
     };
     for (std::size_t s = 0; s < senses::count; ++s) {
         kinetra::draw_text(runtime, labels[s], {corner.x + pad, sense_at(s).y - 3}, 1,
-                           kinetra::overlay::dim_color);
+                           runtime.theme().colors.dim);
         square(sense_at(s), felt[s]);
     }
     for (std::size_t h = 0; h < hidden_count; ++h) {
@@ -758,7 +757,7 @@ void draw_brain(Runtime &runtime, const Application &application, const Creature
     for (std::size_t o = 0; o < output_count; ++o)
         kinetra::draw_text(runtime, action_names[o],
                            action_at[o] + Vec2{-kinetra::drawn_text_width(runtime, action_names[o]) / 2, 9},
-                           1, kinetra::overlay::dim_color);
+                           1, runtime.theme().colors.dim);
     if (mind)
         draw_attention(runtime, application.world(), creature, objects, thought.attention);
     if (const auto text = surprise_text(application.world(), creature); !text.empty()) {
@@ -852,7 +851,7 @@ void draw_history(Runtime &runtime, const Application &application) {
     const auto viewport = runtime.camera.viewport;
     const Vec2 corner{viewport.x - width - history_pad, viewport.y - height - history_pad};
     kinetra::overlay::draw_rectangle(runtime, corner, {width, height},
-                                     scaled(kinetra::overlay::panel_color, 0.9f));
+                                     scaled(runtime.theme().colors.surface, 0.9f));
     const float most = static_cast<float>(std::max(1, application.world().settings().population_limit));
     const float bar = width / static_cast<float>(Application::history_limit);
     for (std::size_t index = 0; index < history.size(); ++index) {
@@ -866,8 +865,7 @@ void draw_history(Runtime &runtime, const Application &application) {
             kinetra::overlay::draw_rectangle(runtime, {x, corner.y + height - hunters},
                                              {std::max(1.f, bar), hunters}, hunter_color);
     }
-    kinetra::draw_text(runtime, "CREATURES, LAST 10 MIN", corner + Vec2{4, 4}, 1,
-                       kinetra::overlay::dim_color);
+    kinetra::draw_text(runtime, "CREATURES, LAST 10 MIN", corner + Vec2{4, 4}, 1, runtime.theme().colors.dim);
 }
 
 /// A flow of a minute in a few characters: 0.4, 37, 1300 as 1.3K, two million as 2.0M.
@@ -912,13 +910,13 @@ void draw_flows(Runtime &runtime, const Application &application, float census_t
         // A title only, at the panel's foot, just above the statistics.
         const Vec2 foot{corner.x, panel.bounds.max.y - 20};
         kinetra::overlay::draw_rectangle(runtime, foot, {panel.bounds.max.x - corner.x, 20},
-                                         scaled(kinetra::overlay::panel_color, 0.9f));
+                                         scaled(runtime.theme().colors.surface, 0.9f));
         kinetra::draw_text(runtime, "ENERGY: AFTER THE FIRST WHOLE MINUTE", foot + Vec2{6, 6}, 1,
-                           kinetra::overlay::dim_color);
+                           runtime.theme().colors.dim);
         return;
     }
     kinetra::overlay::draw_rectangle(runtime, corner, panel.bounds.max - corner,
-                                     scaled(kinetra::overlay::panel_color, 0.9f));
+                                     scaled(runtime.theme().colors.surface, 0.9f));
     const auto &flows = minute->flows;
     constexpr auto grazers = static_cast<std::size_t>(Level::grazers),
                    hunters = static_cast<std::size_t>(Level::hunters);
@@ -926,7 +924,7 @@ void draw_flows(Runtime &runtime, const Application &application, float census_t
     std::snprintf(line, sizeof line, "ENERGY, MINUTE %llu   DAY %llu   %.0f K",
                   static_cast<unsigned long long>(minute->minute), static_cast<unsigned long long>(day),
                   static_cast<double>(plants->star().temperature));
-    kinetra::draw_text(runtime, line, corner + Vec2{6, 6}, 1, kinetra::overlay::dim_color);
+    kinetra::draw_text(runtime, line, corner + Vec2{6, 6}, 1, runtime.theme().colors.dim);
 
     // Every band of the minute on one scale.
     const std::array<double, 3> along{flows.light, flows.intake[grazers], flows.intake[hunters]};
@@ -959,20 +957,20 @@ void draw_flows(Runtime &runtime, const Application &application, float census_t
     kinetra::draw_text(
         runtime, line,
         {panel.litter.max.x - kinetra::drawn_text_width(runtime, line) - 4, panel.litter.min.y + 3}, 1,
-        kinetra::overlay::dim_color);
+        runtime.theme().colors.dim);
     std::snprintf(
         line, sizeof line, "+%s THIS MINUTE",
         short_amount(flows.respired + flows.decayed + flows.heat[grazers] + flows.heat[hunters]).c_str());
     kinetra::draw_text(
         runtime, line,
         {panel.heat.max.x - kinetra::drawn_text_width(runtime, line) - 4, panel.heat.min.y + 3}, 1,
-        kinetra::overlay::dim_color);
+        runtime.theme().colors.dim);
     for (std::size_t box = 0; box < panel.boxes.size(); ++box) {
         const auto &area = panel.boxes[box];
         kinetra::overlay::draw_rectangle(runtime, area.min, area.max - area.min, scaled(colors[box], 0.3f));
         kinetra::overlay::draw_rectangle(runtime, area.min, {area.max.x - area.min.x, 2}, colors[box]);
         kinetra::draw_text(runtime, names[box], area.min + Vec2{4, 6}, 1, colors[box]);
-        kinetra::draw_text(runtime, stocks[box], area.min + Vec2{4, 18}, 1, kinetra::overlay::dim_color);
+        kinetra::draw_text(runtime, stocks[box], area.min + Vec2{4, 18}, 1, runtime.theme().colors.dim);
         if (box + 1 < panel.boxes.size()) {
             // A band to the next level, in the color of what it carries, its units of the minute
             // on it, or below it where it is too thin for them.
@@ -1014,10 +1012,10 @@ void draw_flows(Runtime &runtime, const Application &application, float census_t
     std::snprintf(line, sizeof line, "SOIL %lld GRAINS   +%lld WEATHERED   -%lld LOST",
                   static_cast<long long>(ledger.soil), static_cast<long long>(flows.weathered),
                   static_cast<long long>(flows.lost));
-    kinetra::draw_text(runtime, line, {corner.x + 6, panel.heat.max.y + 6}, 1, kinetra::overlay::dim_color);
+    kinetra::draw_text(runtime, line, {corner.x + 6, panel.heat.max.y + 6}, 1, runtime.theme().colors.dim);
     std::snprintf(line, sizeof line, "GRAZERS TOOK %s OF THE LIGHT, HUNTERS %s OF THAT",
                   one_in(flows.grazer_efficiency()).c_str(), one_in(flows.hunter_efficiency()).c_str());
-    kinetra::draw_text(runtime, line, {corner.x + 6, panel.heat.max.y + 18}, 1, kinetra::overlay::dim_color);
+    kinetra::draw_text(runtime, line, {corner.x + 6, panel.heat.max.y + 18}, 1, runtime.theme().colors.dim);
 }
 
 /// One line of the statistics: its text, the HUD line it is drawn on (kinetra::hud::draw_line)
@@ -1546,7 +1544,7 @@ void draw_hand_toolbar(Runtime &runtime, const Application &application) {
         runtime, "HAND",
         kinetra::overlay::snapped(hand_cell.min + Vec2{(hand_cell.max.x - hand_cell.min.x - hand_width) / 2,
                                                        (HandToolbar::height - 7) / 2}),
-        1, kinetra::overlay::dim_color);
+        1, runtime.theme().colors.dim);
     for (std::size_t index = 0; index < hand_tools.size(); ++index) {
         const auto tool = hand_tools[index];
         const auto cell = HandToolbar::button(index);
@@ -1556,13 +1554,13 @@ void draw_hand_toolbar(Runtime &runtime, const Application &application) {
         const bool selected = tool == application.hand_tool;
         const bool offered = tool != HandTool::fire || application.fire_available();
         kinetra::overlay::draw_rectangle(runtime, box.min, size,
-                                         selected ? hand_tool_color(tool) : kinetra::overlay::button_color);
+                                         selected ? hand_tool_color(tool) : runtime.theme().colors.button);
         kinetra::overlay::draw_outline(runtime, box.min, size, 1,
-                                       selected ? hand_tool_color(tool) : kinetra::overlay::border_color);
+                                       selected ? hand_tool_color(tool) : runtime.theme().colors.border);
         const auto label = std::to_string(index + 1) + " " + std::string(hand_tool_label(tool));
-        const Color text = selected  ? kinetra::overlay::panel_color
-                           : offered ? kinetra::overlay::text_color
-                                     : kinetra::overlay::rule_color;
+        const Color text = selected  ? runtime.theme().colors.surface
+                           : offered ? runtime.theme().colors.text
+                                     : runtime.theme().colors.rule;
         kinetra::draw_text(
             runtime, label,
             kinetra::overlay::snapped(
@@ -1579,7 +1577,7 @@ void draw_hand_preview(Runtime &runtime, const Application &application, bool br
     if (over_toolbar(mouse) || (brain_shown && brain_panel(runtime.camera.viewport).bounds.overlaps(pointer)))
         return;
     const auto preview = application.hand_preview(runtime.camera.screen_to_world(mouse));
-    const auto color = preview.ready ? hand_tool_color(application.hand_tool) : kinetra::overlay::dim_color;
+    const auto color = preview.ready ? hand_tool_color(application.hand_tool) : runtime.theme().colors.dim;
     kinetra::draw_debug_circle(runtime, preview.center, preview.radius, color);
     if (!preview.hint.empty())
         kinetra::draw_text(runtime, preview.hint, kinetra::overlay::snapped(mouse + Vec2{16, 8}), 1, color);
@@ -1599,10 +1597,10 @@ void draw_habitat_title(Runtime &runtime, const Application &application) {
     const auto label = configuration_label(configuration_of(application.world().settings()));
     const auto box = habitat_title(runtime.camera.viewport, label);
     const auto size = box.max - box.min;
-    kinetra::overlay::draw_rectangle(runtime, box.min, size, kinetra::overlay::panel_color);
-    kinetra::overlay::draw_outline(runtime, box.min, size, 1, kinetra::overlay::border_color);
+    kinetra::overlay::draw_rectangle(runtime, box.min, size, runtime.theme().colors.surface);
+    kinetra::overlay::draw_outline(runtime, box.min, size, 1, runtime.theme().colors.border);
     kinetra::draw_text(runtime, label, kinetra::overlay::snapped(box.min + Vec2{8, (size.y - 7) / 2}), 1,
-                       kinetra::overlay::text_color);
+                       runtime.theme().colors.text);
 }
 
 /// Where draw_history() puts the population graph.

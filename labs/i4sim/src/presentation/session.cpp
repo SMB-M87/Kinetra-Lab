@@ -5,6 +5,7 @@
 #include "i4sim/presentation/detail/blueprint_screen.h"
 #include "i4sim/presentation/detail/hud.h"
 #include "i4sim/presentation/detail/world_view.h"
+#include "i4sim/presentation/theme.h"
 #include "i4sim/simulation/inspector.h"
 
 #include "kinetra_lab/debug.h"
@@ -163,7 +164,7 @@ class FactorySession final : public kinetra_lab::Session {
     }
 
     void render(Runtime &runtime) override {
-        kinetra_lab::apply_accessibility(runtime, *accessibility_);
+        kinetra_lab::apply_accessibility(runtime, *accessibility_, i4sim::theme());
         controller_.frame_rate().apply(runtime.pacer());
         if (!controller_.loaded()) {
             screen_.draw(runtime, controller_.message());
@@ -430,7 +431,7 @@ class FactorySession final : public kinetra_lab::Session {
     // Whether the tour was offered to the first blueprint that runs.
     bool tour_checked_{};
     // The blueprint screen's registry, and the frame state and theme its frame borrows.
-    ui::Theme theme_{ui::default_theme()};
+    ui::Theme theme_{i4sim::theme()};
     ui::FrameState screen_state_;
     ui::ExplainRegistry screen_explained_;
     // Whether the guide's registry is the newer one, so explained() is the last frame's screen
