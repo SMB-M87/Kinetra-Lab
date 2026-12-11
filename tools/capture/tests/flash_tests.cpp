@@ -89,7 +89,7 @@ std::vector<float> calm_frames(launcher::Variant variant, double seconds) {
 
 TEST_CASE("the busiest second counts a rise and a fall of more than a tenth as one flash") {
     constexpr int rate = 60;
-    CHECK(busiest_second(std::vector<float>(2 * rate, .3f), rate) == 0);
+    CHECK(busiest_second(std::vector<float>(std::size_t{2} * rate, .3f), rate) == 0);
     // Ten flashes a second: the mean jumps between two levels every three frames.
     std::vector<float> flicker;
     for (int frame = 0; frame < 2 * rate; ++frame)
