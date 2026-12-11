@@ -109,7 +109,7 @@ RESET PARAMETERS switches every system of the list on again (`kinetra_lab::enabl
 | --- | --- |
 | Overlay layout, rows, capture and actions, Ctrl and Shift+Ctrl | Kinetra `kinetra_settings_view` |
 | Debug-menu clicks and buttons | Kinetra `kinetra_launcher` |
-| `run_launcher` requests, the configuration page, menu key and Escape policy | Kinetra `kinetra_engine_graphics` |
+| `run_launcher` requests, the configuration page, menu action and Escape policy | Kinetra `kinetra_engine_graphics` |
 | The settings panel's SCENARIOS and DIFFICULTY ask for the configuration page, with Debug Mode off | `kinetra_graphics` |
 | The settings panel's BLUEPRINTS returns to the blueprint screen; LAUNCHER on its two pages leaves | `kinetra_i4sim_graphics` |
 | Movement mapping, the settings rows, Lab's ZOOM and UPS rows and run rows, numbers from the command line | `kinetra_lab` |
