@@ -613,9 +613,9 @@ TEST_CASE("a tap walks where a click does, and the turn actions turn as their ke
     CHECK(tapped.pointer->screen_position == clicked.pointer->screen_position);
 
     // The actions a touch button holds give what the keys give.
-    demo::Actions held;
-    held.app[static_cast<std::size_t>(demo::Action::turn_left)].held = true;
-    held.move = {0, 1};
+    // turn_left is Demo's first action.
+    static_assert(demo::Action::turn_left == demo::Action{});
+    const demo::Actions held{.app = {kinetra::ButtonState{.held = true}}, .move = {0, 1}};
     const auto touched = demo::read_commands(held);
     SyntheticInput keys;
     keys.press(Key::q).press(Key::w).next_frame();
