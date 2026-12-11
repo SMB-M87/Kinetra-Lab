@@ -182,7 +182,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "Paths",
             "The routes the enemies follow, in the color of their state.",
             "Routes are planned on the maze's grid, eight neighbors and no corners cut.",
-            "Break sight with a pursuer and watch its orange route reach for you.",
+            "Break sight with a pursuer and watch its yellow route reach for you.",
             "labs/dotio/README.md#layers",
         },
         kinetra::ui::ExplainCard{
@@ -732,7 +732,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.state.attack",
             "Attacking enemy",
-            "An enemy that sees you and shoots: red.",
+            "An enemy that sees you and shoots: vermilion.",
             "It keeps its distance by its fear and the arrows it used, and leads its aim.",
             "Break its sight behind a wall: it starts to pursue.",
             "labs/dotio/README.md#ai-states",
@@ -740,7 +740,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.state.kamikaze",
             "Kamikaze enemy",
-            "An enemy at one hit left that charges you and explodes on contact: light red.",
+            "An enemy at one hit left that charges you and explodes on contact: violet.",
             "A fuzzy rule turns a nearly dead enemy into a kamikaze when nothing else is left to it.",
             "Wound an enemy down to one hit and keep your distance.",
             "labs/dotio/README.md#ai-states",
@@ -748,7 +748,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.state.pursue",
             "Pursuing enemy",
-            "An enemy that lost sight of you and follows a route to you: orange.",
+            "An enemy that lost sight of you and follows a route to you: yellow.",
             "Each cooldown without sight uses a pursuit cycle; with none left it wanders off.",
             "Raise STRENGTH in ENEMIES and watch pursuers cut you off together.",
             "labs/dotio/README.md#ai-states",
@@ -756,7 +756,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.state.recover",
             "Recovering enemy",
-            "An enemy out of arrows that runs to a shelter to reload: green.",
+            "An enemy out of arrows that runs to a shelter to reload: bluish green.",
             "A shelter is a cell you cannot see; a more fearful enemy runs further.",
             "Switch HIDING HITS on and see where its cover lies.",
             "labs/dotio/README.md#ai-states",
@@ -764,9 +764,9 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.state.wander",
             "Wandering enemy",
-            "An enemy that has not seen you yet: blue in Debug Mode.",
+            "An enemy that has not seen you yet: sky blue in Debug Mode.",
             "It roams by steering or along short routes (WANDER) until it sees you.",
-            "Step into its line of sight and see it turn red.",
+            "Step into its line of sight and see it turn vermilion.",
             "labs/dotio/README.md#ai-states",
         },
     });
