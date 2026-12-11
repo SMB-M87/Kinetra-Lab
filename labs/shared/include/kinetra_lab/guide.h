@@ -83,11 +83,13 @@ class Guide {
     Guide(const Guide &) = delete;
     Guide &operator=(const Guide &) = delete;
 
-    /// The `?` button: right of the toolbar's DEBUG cell, in the toolbar's own size.
+    /// The `?` button: right of the toolbar's time controls (whether they show or not), in the
+    /// toolbar's own size.
     static constexpr kinetra::ui::Rect help_rect() {
         using Overlay = kinetra::SettingsOverlay;
         const float side = Overlay::toolbar_height - 2 * Overlay::toolbar_inset;
-        return {{Overlay::debug_button_right + Overlay::toolbar_inset, Overlay::toolbar_inset}, {side, side}};
+        return {{Overlay::time_controls_right + Overlay::toolbar_inset, Overlay::toolbar_inset},
+                {side, side}};
     }
     /// How far the hint strip's bottom stays above the window's bottom by default, in logical
     /// pixels: clear of one statistics line.

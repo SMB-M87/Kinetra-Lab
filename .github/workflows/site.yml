@@ -1,0 +1,122 @@
+# Publishes the whole GitHub Pages site: the newest version's web page of the launcher at the
+# root, and the progress page at /progress/ (SMB-M87/Kinetra-Lab#503). Pages holds one site and
+# every deploy replaces all of it, so this is the only workflow that deploys: on every push to
+# main, which refreshes the progress page within minutes of a merge, and from release.yml after
+# a version attached its web page, which brings the new game. See tools/progress/README.md.
+#
+# - The game comes from Kinetra-Lab-web.zip of the newest non-draft release that has it (release.yml
+#   attaches it to each version), so a push never rebuilds it. Without such a release, the run
+#   builds the site but deploys nothing, so the published game never goes offline.
+# - The job that picks the game, builds the page and deploys is one unit in the concurrency
+#   group pages, so a run that picked an older game can never deploy after a newer one; a
+#   waiting run is replaced by a newer one, which picks the game again.
+# - The page is built from main, also when a version's run calls this workflow.
+# - Nothing deploys until the user switched Pages on with the source "GitHub Actions"
+#   (tools/release/README.md#the-web-page); before that, a notice, nothing is built, and the
+#   run stays green. Asked in a job of its own, so that no run before the switch makes the
+#   github-pages environment.
+# - workflow_dispatch publishes the site again by hand.
+name: Site
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  WEB_ZIP: Kinetra-Lab-web.zip
+
+jobs:
+  switch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pages: read
+    outputs:
+      on: ${{ steps.ask.outputs.on }}
+    steps:
+      - name: Ask whether Pages publishes from Actions
+        id: ask
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A 404 means Pages is off.
+          source="$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type 2> /dev/null)" || source=off
+          if [[ $source == workflow ]]; then
+            echo "on=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "on=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Site not published::GitHub Pages is not on with the source \"GitHub Actions\" (now: $source), so nothing is published. See tools/release/README.md#the-web-page."
+          fi
+
+  site:
+    needs: switch
+    if: ${{ needs.switch.outputs.on == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    # Picking the game and deploying it are one unit: one run at a time, and a newer waiting run
+    # replaces an older waiting one.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}progress/
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      # The page lists the merges since the last version tag and the clips by their last
+      # change: the whole history and the tags, of Lab and of the Kinetra submodule, but
+      # only the blobs of main's tree.
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          filter: blob:none
+          submodules: true
+
+      - name: Kinetra's history over the pointer's range
+        run: |
+          if [[ $(git -C external/Kinetra rev-parse --is-shallow-repository) == true ]]; then
+            git -C external/Kinetra fetch --quiet --unshallow --filter=blob:none origin
+          fi
+
+      # The newest version by its number, previews included, as release.yml's pages job did.
+      - name: Unpack the newest version's web page
+        id: game
+        run: |
+          tag="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq "
+            [.[] | select(.draft | not) | select(any(.assets[]; .name == \"$WEB_ZIP\"))]
+            | sort_by(.tag_name | ltrimstr(\"v\") | split(\".\") | map(tonumber? // 0)) | last | .tag_name // empty")"
+          mkdir -p site
+          if [[ -z $tag ]]; then
+            echo "::notice title=No game to publish::No release has $WEB_ZIP yet, so this run deploys nothing and the published site stays. Publish a version's web page again (Release, Run workflow, input tag) to attach it. See tools/progress/README.md."
+            exit 0
+          fi
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$WEB_ZIP" --dir "$RUNNER_TEMP"
+          unzip -q "$RUNNER_TEMP/$WEB_ZIP" -d site
+          test -f site/index.html
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Game: the web page of $tag" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build the progress page
+        run: python3 -B tools/progress/build_page.py --out site/progress
+
+      # The artifact deploy-pages publishes; without a game, the site to look at.
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+          retention-days: 14
+
+      - name: Publish the site
+        id: deploy
+        if: ${{ steps.game.outputs.tag != '' }}
+        uses: actions/deploy-pages@v4

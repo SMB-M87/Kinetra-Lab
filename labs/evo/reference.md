@@ -160,7 +160,7 @@ In explain mode the card of any piece of a camp starts with its tribe, whether i
 
 ### The hand
 
-**The toolbar.** On the top row, right of SETTINGS, DEBUG and the square cell after DEBUG that holds the explain guide's `?` button, whether or not DEBUG is shown, the toolbar holds the hand's tools ([issue 628](https://github.com/SMB-M87/Kinetra-Lab/issues/628)): the dim label HAND in a cell of 44 by 24 pixels, then two buttons in cells of 64 by 24 pixels, `1 FOOD` and `2 FIRE`, in the style of SETTINGS and DEBUG. A tool is picked with 1 and 2 or a click on its button; the selected one is filled in its tool's color, green or orange, and FIRE is dimmed where the world has no hearths. A right click uses the selected tool, also while paused.
+**The toolbar.** On the top row, right of SETTINGS, DEBUG, the time controls and the square cell after them that holds the explain guide's `?` button, whether or not DEBUG and the time controls are shown, the toolbar holds the hand's tools ([issue 628](https://github.com/SMB-M87/Kinetra-Lab/issues/628)): the dim label HAND in a cell of 44 by 24 pixels, then two buttons in cells of 60 by 24 pixels, `1 FOOD` and `2 FIRE`, in the style of SETTINGS and DEBUG. A tool is picked with 1 and 2 or a click on its button; the selected one is filled in its tool's color, green or orange, and FIRE is dimmed where the world has no hearths. A right click uses the selected tool, also while paused.
 
 **The tools.** FOOD, the tool a session starts with, scatters twelve pieces of food within 2.5 units of the pointer, in every habitat. FIRE, offered only in a settling world, lights a cold hearth: the hand gives the first charge of fuel, after which the camp burns its own wood.
 

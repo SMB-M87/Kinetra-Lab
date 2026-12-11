@@ -306,8 +306,12 @@ TEST_CASE("settings pause toggle and navigate in demo and dotio") {
         auto session = start(variant, runtime.camera);
         const float initial_zoom = runtime.camera.pixels_per_unit;
         SyntheticInput input;
+        // Space is the shared pause key (#728): Demo holds its time with it, Dotio not yet.
         session->advance(0, input.tap(Key::space).next_frame(), runtime.camera);
-        CHECK_MESSAGE(!paused(*session), "Space pauses gameplay");
+        CHECK_MESSAGE(paused(*session) == (variant == Variant::demo), "Space paused another lab than Demo");
+        if (variant == Variant::demo)
+            session->advance(0, input.tap(Key::space).next_frame(), runtime.camera);
+        CHECK_MESSAGE(!paused(*session), "Space did not play Demo again");
         session->advance(0, input.scroll(2).next_frame(), runtime.camera);
         CHECK_MESSAGE((variant == Variant::demo ? runtime.camera.pixels_per_unit > initial_zoom
                                                 : runtime.camera.pixels_per_unit == initial_zoom),
@@ -315,7 +319,7 @@ TEST_CASE("settings pause toggle and navigate in demo and dotio") {
         session->advance(0, settings_key(input), runtime.camera);
         CHECK_MESSAGE(paused(*session), "settings did not pause");
         session->render(runtime);
-        PanelLayout layout(variant == Variant::dotio ? 3 : 4, runtime.camera.viewport);
+        PanelLayout layout(variant == Variant::dotio ? 3 : 8, runtime.camera.viewport);
         const float zoom_in_panel = runtime.camera.pixels_per_unit;
         session->advance(0, input.scroll(2).next_frame(), runtime.camera);
         CHECK_MESSAGE(runtime.camera.pixels_per_unit == zoom_in_panel, "the wheel zoomed behind the panel");
@@ -338,7 +342,7 @@ TEST_CASE("settings pause toggle and navigate in demo and dotio") {
         session->advance(0, input.tap(Key::m).next_frame(), runtime.camera);
         CHECK_MESSAGE(session->request() == SessionRequest::none, "M returns to the menu");
         session->advance(0, settings_key(input), runtime.camera);
-        PanelLayout reopened(variant == Variant::dotio ? 3 : 4, runtime.camera.viewport);
+        PanelLayout reopened(variant == Variant::dotio ? 3 : 8, runtime.camera.viewport);
         session->advance(0, reopened.click_action(input, SettingsOverlay::exit_x), runtime.camera);
         CHECK_MESSAGE(session->request() == SessionRequest::exit, "settings EXIT did not ask for exit");
         session->advance(0, reopened.click_action(input, SettingsOverlay::leave_x), runtime.camera);
@@ -726,7 +730,7 @@ TEST_CASE("SCENARIOS in demo, DIFFICULTY in dotio and HABITATS in evo ask for th
         std::size_t sim_lines;
     };
     for (const auto &[variant, label, sim_lines] :
-         {Button{Variant::demo, "SCENARIOS", 4}, Button{Variant::dotio, "DIFFICULTY", 3},
+         {Button{Variant::demo, "SCENARIOS", 8}, Button{Variant::dotio, "DIFFICULTY", 3},
           Button{Variant::evo, "HABITATS", 3}}) {
         CAPTURE(label);
         auto session = start(variant, runtime.camera);

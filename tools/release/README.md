@@ -5,6 +5,7 @@
 ## Table of contents
 
 - [Download](#download)
+- [Check a download](#check-a-download)
 - [What the zip contains](#what-the-zip-contains)
 - [How it is published](#how-it-is-published)
 - [The web page](#the-web-page)
@@ -21,6 +22,16 @@
 - `main` between two versions is not published. [Build the zip locally](#build-the-zip-locally), or take the artifact `Kinetra-Lab-windows-x64` of the newest [*Release* run on `main`](https://github.com/SMB-M87/Kinetra-Lab/actions/workflows/release.yml?query=branch%3Amain), which needs a GitHub login and is kept for a limited time (90 days by GitHub's default).
 
 Unzip, then start `kinetra.exe`. Windows 10 or later with an OpenGL 3.3 driver is enough. The executables are not signed, so SmartScreen may ask for confirmation (*More info*, *Run anyway*).
+
+## Check a download
+
+Every zip the [release workflow](../../.github/workflows/release.yml) builds, a version's and a run's artifact alike, gets a build provenance attestation ([actions/attest-build-provenance](https://github.com/actions/attest-build-provenance)): a statement, signed through GitHub's OIDC token and kept in the public Sigstore log, of the zip's SHA-256 digest, the commit it was built from and the workflow run that built it. With the [GitHub CLI](https://cli.github.com/), check a downloaded zip:
+
+```sh
+gh attestation verify Kinetra-Lab-windows-x64.zip --repo SMB-M87/Kinetra-Lab
+```
+
+It prints the workflow and the commit, and fails when the zip differs by one byte from any zip this repository's workflows attested. The repository's [attestations page](https://github.com/SMB-M87/Kinetra-Lab/attestations) lists them all. A zip built before [issue 529](https://github.com/SMB-M87/Kinetra-Lab/issues/529) has no attestation; the executables inside stay unsigned, so this replaces no code signing for SmartScreen.
 
 ## What the zip contains
 
@@ -48,13 +59,14 @@ flowchart LR
     Changes -->|"anything else, or doubt"| Build
     Tag["tag v* or workflow_dispatch"] --> Build["package job: Ubuntu 24.04, MinGW-w64, Windows application targets"]
     Build --> Check["DLL import check"] --> Zip["package_windows.sh"]
-    Zip --> Artifact["workflow artifact"]
+    Zip --> Attest["build provenance attestation"] --> Artifact["workflow artifact"]
     Artifact -->|"tag v*"| Publish["publish job"] --> Release["release v*"]
     Artifact -->|"a branch"| Stop["nothing published"]
 ```
 
 *Takeaway:* only a version's tag publishes a zip, built from exactly the tagged commit. A push to `main` builds it as a check, so that a break of the cross build shows at the merge that caused it and not at the tag, after a video was approved. Tests are not repeated, because the pull request's CI already ran them, natively on Windows included.
 
+- Every zip is attested right after it is packaged, before it becomes the artifact, so the zip in a version's release is the attested one ([check a download](#check-a-download)). The attestation needs the `package` job's permissions `id-token: write` and `attestations: write`, and is free for a public repository.
 - The build runs in Ubuntu 24.04 and uses the distribution's POSIX MinGW-w64 cross compiler. The package step uses the Azure mirror with a bounded fallback to Ubuntu's original sources. The DLL import check applies to each executable.
 - Only the five application targets are built. The doctest discovery of the test executables would need to run `.exe` files on Linux.
 - A push to `main` builds only when it can have changed the zip. The `changes` job runs `needs_build.sh` from `main` as it was before the push to the pushed commit: it skips the build only when every changed Lab path is Markdown, `docs/`, `.agents/` or an issue form in `.github/ISSUE_TEMPLATE/`, apart from `README.md`, `docs/media/`, `labs/i4sim/blueprints/` and `labs/evo/docs/ui-study.md`, and every path in the Kinetra range of a moved pointer is Markdown, `docs/`, `.agents/`, `.claude/`, `.codex/config.toml`, `.github/` or `tools/`, apart from Kinetra's `README.md` and `docs/media/`. [ci.yml](../../.github/workflows/ci.yml)'s `changes` job runs the base branch's copy of the same script on every pull request, so a pull request whose build is skipped there leaves the zip unchanged here. The four Lab paths build because a test reads `README.md`, `docs/media/` and the study page and the zip holds the blueprints, and the two Kinetra paths because the same test reads them; the zip cannot differ when only a `README.md` or `docs/media/` changed, so such a push builds it for nothing, the cost of one decision for both workflows. A rename counts with its old path, so a source moved into `docs/` builds. Any doubt builds: no tag, a commit that is not an ancestor, a failed diff, `grep` or Kinetra clone, or a failed `changes` job. The run then shows the notice *Release not rebuilt*.
@@ -77,21 +89,20 @@ The same launcher runs in a browser tab, with nothing to install: [smb-m87.githu
 ```mermaid
 flowchart LR
     Trigger["push to main, tag v* or workflow_dispatch (input tag)"] --> Web["web job: web preset, package_web.sh, web_smoke.mjs --site"]
-    Web --> Artifact["artifact github-pages"]
-    Artifact -->|"tag v* or input tag"| Switch{"pages-switch: Pages on, source GitHub Actions?"}
-    Switch -->|yes| Pages["pages job: deploy-pages"] --> Site["smb-m87.github.io/Kinetra-Lab"]
-    Switch -->|no| Notice["notice, nothing published"]
+    Web --> Artifact["artifact Kinetra-Lab-web (the zipped site)"]
+    Artifact -->|"tag v* or input tag"| Asset["web-asset: Kinetra-Lab-web.zip on the version's release"]
+    Asset --> SiteYml["site job: calls site.yml"] --> Site["smb-m87.github.io/Kinetra-Lab,<br/>with the progress page at /progress/"]
     Artifact -->|"a branch"| Stop["nothing published"]
 ```
 
-*Takeaway:* every version's tag publishes its page, previews too, because Pages holds one site and friends open the newest version (the user's decision of 2026-12-11). A push to `main` builds and tests the page as a check, as it does the zip.
+*Takeaway:* every version's tag publishes its page, previews too, because Pages holds one site and friends open the newest version (the user's decision of 2026-12-11). A push to `main` builds and tests the page as a check, as it does the zip. Since SMB-M87/Kinetra-Lab#503, only [site.yml](../progress/README.md#how-it-is-published) deploys: it publishes the newest release's `Kinetra-Lab-web.zip` at the root and the [progress page](../progress/README.md) at `/progress/`, on every push to `main` and when a version calls it.
 
-- **The user's switch** (SMB-M87/Kinetra#226). Nothing publishes until, in the repository's settings, *Pages* → *Build and deployment* → *Source* is **GitHub Actions**. That makes the `github-pages` environment; when its *Deployment branches and tags* allows only selected branches, it also needs a rule for the tags `v*` (*Settings* → *Environments* → `github-pages` → *Add deployment branch or tag rule* → *Tag*, `v*`), or a tag's deploy is refused. Before the switch, `pages-switch` writes the notice *Web page not published* and the run stays green. After it, the next tag publishes, or `workflow_dispatch` of *Release* on an existing tag publishes that version again.
-- **Publishing an existing version's page.** *Actions* → *Release* → *Run workflow* from `main`, with the input **tag** (such as `v0.2.2`): the `web` job checks out that tag, builds, packages and tests its page, and `pages` publishes it; the zip jobs ignore the input. This is for a tag whose own workflow had no web job yet. The tag must contain the web build (SMB-M87/Kinetra-Lab#483): an older one stops at *Tag before the web page*, since its code has no web preset, its Evo school needs a thread, and its Kinetra has no web runtime.
+- **The user's switch** (SMB-M87/Kinetra#226). Nothing publishes until, in the repository's settings, *Pages* → *Build and deployment* → *Source* is **GitHub Actions**. That makes the `github-pages` environment; when its *Deployment branches and tags* allows only selected branches, it also needs a rule for the tags `v*` (*Settings* → *Environments* → `github-pages` → *Add deployment branch or tag rule* → *Tag*, `v*`), or a tag's deploy is refused. Before the switch, `site.yml` writes the notice *Site not published* and the run stays green. After it, the next tag publishes, or `workflow_dispatch` of *Release* on an existing tag publishes that version again.
+- **Publishing an existing version's page.** *Actions* → *Release* → *Run workflow* from `main`, with the input **tag** (such as `v0.2.2`): the `web` job checks out that tag, builds, packages and tests its page, `web-asset` attaches it to that version's release as `Kinetra-Lab-web.zip`, and `site` publishes the site; the zip jobs ignore the input. This is for a tag whose own workflow had no web job yet. The tag must contain the web build (SMB-M87/Kinetra-Lab#483): an older one stops at *Tag before the web page*, since its code has no web preset, its Evo school needs a thread, and its Kinetra has no web runtime.
 - **Links to one world.** The page passes each `arg` of its query to the launcher, as Kinetra's shell does: [`?arg=--variant&arg=dotio&arg=--seed&arg=2026`](https://smb-m87.github.io/Kinetra-Lab/?arg=--variant&arg=dotio&arg=--seed&arg=2026) opens Dotio with seed 2026. Shorter links such as `?lab=dotio&seed=2026` are a follow-up for Kinetra's shell.
 - **Evo** has no thread on the page (WebAssembly without pthreads, since GitHub Pages cannot send the cross-origin isolation headers that threads need). Its school runs on the page's one thread: the page shows *PREPARING EVO* and holds still until the founders graduated, 8.9 s on a CI runner (the user kept it on 2026-12-11; a school in steps is SMB-M87/Kinetra-Lab#841). CI's smoke test reports how long, as Evo's longest frame.
 - **Keyboard, mouse and touch.** Since v0.2.2 every lab plays by touch as well (SMB-M87/Kinetra-Lab#802): touching the window shows sticks and buttons in the bottom corners, and the first key hides them. So a phone or a tablet can play the page, add it to its home screen and run it offline. The tests below run in desktop Chromium only, so no phone's browser is checked.
-- **The tests.** CI's `web` job and the Release workflow's `web` job build the page, package it, and run [web_smoke.mjs](../web/README.md) on the packaged site in headless Chromium: the launcher and each lab for 120 frames without a console error, then the manifest, the service worker and a reload with the network off. `download_size.sh` writes the size of each file, as stored and gzipped, to the job summary. CI keeps the site as the artifact `kinetra-lab-web`, the Release workflow as `github-pages`; to try one, serve its folder (`python3 -m http.server -d <folder>`) and open `http://localhost:8000/`.
+- **The tests.** CI's `web` job and the Release workflow's `web` job build the page, package it, and run [web_smoke.mjs](../web/README.md) on the packaged site in headless Chromium: the launcher and each lab for 120 frames without a console error, then the manifest, the service worker and a reload with the network off. `download_size.sh` writes the size of each file, as stored and gzipped, to the job summary. CI keeps the site as the artifact `kinetra-lab-web`, the Release workflow as the zip `Kinetra-Lab-web`; to try one, serve its folder (`python3 -m http.server -d <folder>`) and open `http://localhost:8000/`.
 
 ## Versions
 
@@ -99,7 +110,7 @@ A version is a tag whose release holds the zip, a text on what it adds, and a di
 
 | Part of the release | Published by | What it is |
 | --- | --- | --- |
-| The text | [release_text.sh](release_text.sh), from `docs/releases/<version>.md` | What is new and why, in plain language first, then for programmers; the version's pull requests are folded below it |
+| The text | [release_text.sh](release_text.sh), from `docs/releases/<version>.md` | What is new and why, in plain language first, then for programmers; the version's pull requests are folded below it, grouped ([release notes](#release-notes)) |
 | `Kinetra-Lab-windows-x64.zip` | [release.yml](../../.github/workflows/release.yml) | The launcher and the applications for Windows, built from the tagged commit |
 | The discussion | release.yml, with Kinetra's [discussion.py](https://github.com/SMB-M87/Kinetra/blob/main/tools/README.md#discussionpy) | A discussion in *Announcements* that the release's page links, where anyone can react to the version, and where an agent posts its review of it. It holds the release's text; a text too long for a discussion gets one with the text without its list of pull requests, and a link to the release ([issue 585](https://github.com/SMB-M87/Kinetra-Lab/issues/585)) |
 
@@ -116,6 +127,23 @@ The draft is found by its title and is never published, so it has no tag and not
 A missing category or a refusal leaves the release without a discussion and with a warning in the run, and never stops it; the user then names the category on the release's page.
 
 The engine has no version number of its own: the tagged commit records Kinetra's commit as its submodule pointer, which `git ls-tree <tag> external/Kinetra` prints.
+
+### Release notes
+
+GitHub writes the list of a version's pull requests (`releases/generate-notes`): the folded part of the release's text, or the whole text when the version has no page. [.github/release.yml](../../.github/release.yml) groups it by label, and a pull request goes to the first group that takes it:
+
+| Group | Labels | Not when labelled |
+| --- | --- | --- |
+| New in the labs | `area:evo`, `area:dotio`, `area:demo`, `area:i4sim`, `area:shared`, `area:launcher`, `area:new-application` | `bug`, `documentation` |
+| Engine | `with-kinetra` (a moved Kinetra pointer), Kinetra's areas such as `area:runtime` | `bug`, `documentation` |
+| Fixes | `bug` | |
+| CI and tools | `area:ci`, `area:tools`, `area:build`, `area:tests`, `area:release`, `area:capture`, `area:repository-layout` | `documentation` |
+| Documentation | `documentation`, `area:docs`, `area:media` | |
+| Other changes | any other, or none | |
+
+The [Labeler workflow](../../.github/workflows/labeler.yml) labels every pull request when it opens and at every push, by the rules in [.github/labeler.yml](../../.github/labeler.yml): an `area:` label for each part it changes, `with-kinetra` for the pointer, and `bug`, `enhancement` or `documentation` from a branch `fix/`, `feat/` or `docs/`. It only adds labels, so one set by hand stays, and a wrong one is taken off by hand. Pull requests merged before the labeler have no labels and land in *Other changes*.
+
+Only versions (`v*`, previews too) get notes: since 2026-12-05 there is no pre-release `main-build` to give them to.
 
 ### Previews
 

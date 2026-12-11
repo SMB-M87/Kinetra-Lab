@@ -187,7 +187,9 @@ jobs:
   # - coverage: the coverage preset's logic suites, and gcovr's line and branch coverage of
   #   Lab's own code in the run's summary and as an artifact. It reports; it sets no minimum.
   # - clang-tidy: .clang-tidy's checks on the C++ files the pull request changes
-  #   (tools/tidy); any finding fails.
+  #   (tools/tidy); any finding fails. The findings also go to the Security and quality tab
+  #   as SARIF, category clang-tidy, next to CodeQL's, so they keep a history and can be
+  #   dismissed with a reason; the upload needs security-events: write.
   linux:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.skip_build != 'true') }}
@@ -195,6 +197,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     container: ubuntu:24.04
+    permissions:
+      contents: read
+      # The clang-tidy entry uploads its findings to code scanning.
+      security-events: write
     strategy:
       # One entry's failure must not cancel the others, which may show another fault.
       fail-fast: false
@@ -388,7 +394,21 @@ jobs:
           clang-tidy --version
           cmake --preset tidy
           git cat-file -e "$BASE" 2>/dev/null || git fetch -q origin "$BASE"
-          python3 tools/tidy/tidy_changed.py --base "$BASE" --jobs 4
+          python3 tools/tidy/tidy_changed.py --base "$BASE" --jobs 4 --sarif tidy.sarif
+
+      # Also after a finding failed the step above: those are the findings to show. Every
+      # upload of the category replaces the previous one of its branch, so on a pull request a
+      # finding fixed in the next push is closed; on main each upload holds only the push's
+      # changed files, which the gate keeps clean. A fork's pull request gets a read-only token
+      # and skips it.
+      - name: Upload the clang-tidy findings to code scanning
+        if: >-
+          !cancelled() && matrix.check == 'clang-tidy' && hashFiles('tidy.sarif') != '' &&
+          (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: tidy.sarif
+          category: clang-tidy
 
       - name: Compiler cache statistics
         if: ${{ !cancelled() }}

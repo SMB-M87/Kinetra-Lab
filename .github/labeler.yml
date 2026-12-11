@@ -1,0 +1,72 @@
+# The labels the Labeler workflow (workflows/labeler.yml) gives a pull request: `area:` labels
+# from the paths it changes, `with-kinetra` when it moves the Kinetra pointer, and a kind
+# from its branch's type (docs/workflow.md in Kinetra: `<type>/<topic>`). GitHub's release
+# notes group the pull requests of a version by these labels (release.yml next to this file),
+# and the board groups them by area. See tools/release/README.md#release-notes.
+#
+# Labels are only added: one set by hand, or by an earlier push, stays.
+
+# The kind, from the branch's type.
+bug:
+  - head-branch: ['^fix/']
+enhancement:
+  - head-branch: ['^feat/']
+documentation:
+  - head-branch: ['^docs/']
+
+# The labs and the launcher.
+area:demo:
+  - changed-files:
+      - any-glob-to-any-file: labs/demo/**
+area:dotio:
+  - changed-files:
+      - any-glob-to-any-file: labs/dotio/**
+area:evo:
+  - changed-files:
+      - any-glob-to-any-file: labs/evo/**
+area:i4sim:
+  - changed-files:
+      - any-glob-to-any-file: labs/i4sim/**
+area:shared:
+  - changed-files:
+      - any-glob-to-any-file: labs/shared/**
+area:launcher:
+  - changed-files:
+      - any-glob-to-any-file: launcher/**
+
+# The engine: a pull request that records another Kinetra commit.
+with-kinetra:
+  - changed-files:
+      - any-glob-to-any-file: external/Kinetra
+
+# Documentation, media and the versions' pages.
+area:docs:
+  - changed-files:
+      - any-glob-to-any-file: ['docs/**', '*.md', '.agents/**']
+area:media:
+  - changed-files:
+      - any-glob-to-any-file: docs/media/**
+area:release:
+  - changed-files:
+      - any-glob-to-any-file:
+          - tools/release/**
+          - docs/releases/**
+          - .github/release.yml
+          - .github/workflows/release.yml
+
+# Build, CI and tools.
+area:build:
+  - changed-files:
+      - any-glob-to-any-file: ['CMakeLists.txt', 'CMakePresets.json', 'cmake/**', 'tools/build.sh']
+area:ci:
+  - changed-files:
+      - any-glob-to-any-file: .github/**
+area:capture:
+  - changed-files:
+      - any-glob-to-any-file:
+          - tools/capture/**
+          - .github/workflows/tour.yml
+          - .github/workflows/shorts.yml
+area:tools:
+  - changed-files:
+      - any-glob-to-any-file: tools/**

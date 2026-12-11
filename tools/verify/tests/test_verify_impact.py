@@ -132,9 +132,11 @@ class ClassifyTests(unittest.TestCase):
     def test_presentation_is_full_in_graphics_and_runs_the_explain_tests(self):
         plan = plan_for(["labs/demo/src/presentation/session.cpp"])
         self.assertEqual(plan.level, "Full")
-        # The drawing in graphics; the explain cards' test needs no window, so it runs in dev.
+        # The drawing in graphics; the explain cards' test needs no window, so it runs in dev; the
+        # launcher's cases that drive Demo's session and settings panel run with a window.
         self.assertEqual(
-            [(r.area, r.preset) for r in plan.lab_rows()], [("demo", "graphics"), ("demo", "dev")]
+            [(r.area, r.preset) for r in plan.lab_rows()],
+            [("demo", "graphics"), ("demo", "dev"), ("launcher", "graphics")],
         )
         self.assertEqual(plan.lab_rows()[1].targets, ("kinetra_demo_explain_tests",))
 

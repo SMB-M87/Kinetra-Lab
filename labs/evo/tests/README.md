@@ -276,7 +276,7 @@ Where each area is tested, before the cases one by one.
 - **Without a window**: the session's `Application`: the camera's fit, ticks by UPS, pause and single tick, selection, the history, restart and the debug rows.
 - **A restored world**: an application and a session of a restored world go on from its tick, and a restart is that world again.
 - **The hand**: the application scatters while paused and its status names the count.
-- **Toolbar** ([issue 628](https://github.com/SMB-M87/Kinetra-Lab/issues/628)): the HAND label comes first and the tools' cells side by side after it, on the settings row from where the square cell of the explain guide's `?` right of DEBUG ends ([issue 643](https://github.com/SMB-M87/Kinetra-Lab/issues/643)), clear of the brain panel.
+- **Toolbar** ([issue 628](https://github.com/SMB-M87/Kinetra-Lab/issues/628)): the HAND label comes first and the tools' cells side by side after it, on the settings row from where the square cell of the explain guide's `?` right of the toolbar's time controls ends ([issue 643](https://github.com/SMB-M87/Kinetra-Lab/issues/643)), clear of the brain panel.
 - **The label and `?`**: a click on the label picks nothing and reaches no creature, and one on `?` is not the toolbar's.
 - **Picking**: 1 and 2 and a left click in a cell, its inset edge included, pick a tool, FIRE only where it is offered, while a right click on a button and a click beside the toolbar pick none.
 - **Outside a settling world**: FOOD scatters and FIRE is refused.

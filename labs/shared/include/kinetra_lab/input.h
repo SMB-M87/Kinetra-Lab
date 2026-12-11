@@ -2,6 +2,7 @@
 
 #include <kinetra/view/actions.h>
 #include <kinetra/view/input.h>
+#include <kinetra/view/time_control.h>
 
 /// The actions shared by the Lab applications, over Kinetra's action layer (view/actions.h).
 /// Headless: it uses only Kinetra's input types, so the rule is testable without a window. The
@@ -9,10 +10,19 @@
 /// (view/modal_pause.h).
 namespace kinetra_lab {
 
-/// The actions every lab shares. None yet beyond those Kinetra defines (move, point, pan, zoom
-/// and its overlay actions): an action every lab needs goes here, before `count`, with its keys
-/// in bindings(). SMB-M87/Kinetra-Lab#728 adds pause, step and slow motion.
-enum class LabAction { count };
+/// The actions every lab shares, beyond those Kinetra defines (move, point, pan, zoom and its
+/// overlay actions): an action every lab needs goes here, before `count`, with its keys in
+/// bindings(). The time actions act on the lab's kinetra::TimeControl (apply_time_actions()); a
+/// touch screen has the toolbar's buttons for them instead (kinetra::SettingsOverlay).
+enum class LabAction {
+    /// Space: pauses a running simulation and resumes a paused one.
+    pause,
+    /// T: runs one tick and leaves the simulation paused.
+    step,
+    /// V: slow motion, the next speed of 1, 1/2, 1/4 and 1/8 and from 1/8 back to 1.
+    slow_motion,
+    count
+};
 
 /// The bindings and the frame's actions of a Lab application.
 using Bindings = kinetra::Bindings<LabAction>;
@@ -28,7 +38,11 @@ inline const Bindings &bindings() {
                        .down = {{{Key::s}, {Key::down}}, {}},
                        .left = {{{Key::a}, {Key::left}}, {}},
                        .right = {{{Key::d}, {Key::right}}, {}}};
-        // The shared actions bind their keys here: result[LabAction::...] = {{{Key::...}}, {}};
+        // Keys the browser keeps (Escape, Tab, the F-keys) stay unbound: the web build has the
+        // same keys as the desktop.
+        result[LabAction::pause] = {{{Key::space}}, {}};
+        result[LabAction::step] = {{{Key::t}}, {}};
+        result[LabAction::slow_motion] = {{{Key::v}}, {}};
         return result;
     }();
     return lab;
@@ -38,6 +52,23 @@ inline const Bindings &bindings() {
 /// the pan and the last device (kinetra::read_actions()).
 inline Actions actions(const kinetra::Input &input, const Actions &previous = {}) {
     return kinetra::read_actions(input, bindings(), previous);
+}
+
+/// Applies the time actions that start in `actions` to `time`, in the order pause, step and
+/// slow motion, so a step in the same frame as a pause still runs one tick.
+inline void apply_time_actions(const Actions &actions, kinetra::TimeControl &time) {
+    if (actions[LabAction::pause].started)
+        time.toggle_pause();
+    if (actions[LabAction::step].started)
+        time.request_step();
+    if (actions[LabAction::slow_motion].started)
+        time.cycle_speed();
+}
+
+/// Applies the time keys of the frame `input` (bindings()) to `time`. Pass the input the lab's
+/// own keys see: none behind the open settings panel, none while the debug menu takes typed keys.
+inline void read_time_keys(const kinetra::Input &input, kinetra::TimeControl &time) {
+    apply_time_actions(actions(input), time);
 }
 
 /// Movement direction, the `move` action of bindings(): x is right minus left, y is up minus

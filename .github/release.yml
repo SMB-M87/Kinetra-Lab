@@ -1,0 +1,28 @@
+# How GitHub groups the pull requests in a version's generated release notes: the list that
+# workflows/release.yml folds below the version's text (tools/release/release_text.sh
+# --pull-requests), or gives as the whole text when the version has none. The labels come from
+# the Labeler workflow (labeler.yml next to this file) and by hand. A pull request goes to the
+# first category that takes it, so the order decides: a fix in Evo is a fix, a documentation
+# branch about Evo is documentation. See tools/release/README.md#release-notes.
+changelog:
+  exclude:
+    labels: [duplicate, invalid, wontfix]
+  categories:
+    - title: New in the labs
+      labels: [area:evo, area:dotio, area:demo, area:i4sim, area:shared, area:launcher, area:new-application]
+      exclude:
+        labels: [bug, documentation]
+    - title: Engine
+      labels: [with-kinetra, area:runtime, area:simulation, area:view, area:navigation, area:network]
+      exclude:
+        labels: [bug, documentation]
+    - title: Fixes
+      labels: [bug]
+    - title: CI and tools
+      labels: [area:ci, area:tools, area:build, area:tests, area:release, area:capture, area:repository-layout]
+      exclude:
+        labels: [documentation]
+    - title: Documentation
+      labels: [documentation, area:docs, area:media]
+    - title: Other changes
+      labels: ["*"]

@@ -119,6 +119,61 @@ for (const run of runs) {
   await result.page.close();
 }
 
+// The time keys (SMB-M87/Kinetra-Lab#728) on a page that keeps running: Demo's Crossing, whose
+// camera stands still while its agents walk through the middle of the view. Space must pause
+// the drawn scene and play it again, so the keys reach the application. The page cannot scroll
+// because the shell's html and body hide their overflow (resources/web/shell.html); the scroll
+// check guards that style, not a handler of the key.
+async function key_check() {
+  const page = await context.newPage();
+  const errors = [];
+  page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
+  page.on('pageerror', (error) => errors.push(error.message));
+  const args = ['--variant', 'demo', '--scenario', 'crossing', '--seed', '42', '--frames', '100000'];
+  await page.goto(`${base}?${args.map((arg) => `arg=${encodeURIComponent(arg)}`).join('&')}`);
+  const drawn = () => page.evaluate(() => window.__smoke.frames);
+  const after_frames = async (count) => {
+    const target = (await drawn()) + count;
+    const deadline = Date.now() + 60000;
+    while ((await drawn()) < target && errors.length === 0 && Date.now() < deadline) await page.waitForTimeout(100);
+  };
+  // The middle of the view, clear of the toolbar, the statistics, the hints and the touch controls.
+  const view = page.viewportSize();
+  const clip = { x: view.width / 4, y: view.height / 4, width: view.width / 2, height: view.height / 2 };
+  const pair = async () => {
+    const first = await page.screenshot({ clip });
+    await after_frames(5);
+    return !first.equals(await page.screenshot({ clip }));
+  };
+  const scrolled = () => page.evaluate(() => window.scrollX !== 0 || window.scrollY !== 0);
+  const checks = {};
+  await after_frames(30);
+  await page.focus('#canvas');
+  const moving = await pair();
+  await page.keyboard.press('Space');
+  await after_frames(3);
+  const still = !(await pair());
+  await page.keyboard.press('t');
+  await page.keyboard.press('v');
+  await after_frames(3);
+  await page.keyboard.press('Space');
+  await after_frames(3);
+  const playing = await pair();
+  checks['keys: the scene moves'] = moving ? 'ok' : 'two frames 5 apart were the same before Space';
+  checks['keys: Space pauses'] = still ? 'ok' : 'the scene moved after Space';
+  checks['keys: Space plays again'] = playing ? 'ok' : 'the scene stood still after the second Space';
+  checks['keys: no scroll'] = (await scrolled()) ? 'the page scrolled' : 'ok';
+  checks['keys: no error'] = errors.length === 0 ? 'ok' : errors.join('; ');
+  await page.close();
+  return checks;
+}
+
+for (const [name, state] of Object.entries(await key_check())) {
+  console.log(`${state === 'ok' ? 'PASS' : 'FAIL'} ${name}${state === 'ok' ? '' : `: ${state}`}`);
+  rows.push(`| ${name} | ${state === 'ok' ? 'pass' : 'FAIL'} | | | |`);
+  failed ||= state !== 'ok';
+}
+
 if (site) {
   // Installable: the manifest the page links, and a service worker that controls a reload.
   const result = await run_page(`${base}?${query(runs[2].args)}`);

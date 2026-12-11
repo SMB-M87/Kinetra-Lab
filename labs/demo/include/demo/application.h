@@ -7,6 +7,7 @@
 #include "demo/world/tuning.h"
 #include "demo/zoom.h"
 #include <kinetra/simulation/clock.h>
+#include <kinetra/view/time_control.h>
 #include <kinetra/view/trail.h>
 
 #include <string_view>
@@ -28,9 +29,9 @@ class Application {
     /// agents cannot all be placed clear of each other and of terrain.
     Application(int agent_count, std::uint32_t seed, Scenario scenario = Scenario::terrain);
     /// Applies one frame of intent, then runs the fixed ticks that `elapsed` seconds are
-    /// worth at `commands.ups`, at most `commands.tick_limit`; none while paused, except one
-    /// for `commands.single_step`. Throws std::invalid_argument, before anything changes, for
-    /// a UPS of zero.
+    /// worth at `commands.ups` times time()'s speed, at most `commands.tick_limit`; none while
+    /// time() is paused, except one for its queued step. Throws std::invalid_argument, before
+    /// anything changes, for a UPS of zero.
     void advance(double elapsed, const FrameCommands &commands, kinetra::Camera2D &camera);
     /// The simulation, for drawing and inspection.
     const Simulation &simulation() const { return simulation_; }
@@ -54,8 +55,13 @@ class Application {
     bool gravity() const { return gravity_; }
     /// Chooses gravity on or off; the next advance() gives it to the world.
     void set_gravity(bool chosen) { gravity_ = chosen; }
+    /// The run's time: the pause, a queued single tick and the slow-motion speed, which the
+    /// time keys, the toolbar's buttons, the debug menu's RUNNING and SINGLE TICK rows and the
+    /// settings panel's pause all write. The next advance() reads it.
+    kinetra::TimeControl &time() { return time_; }
+    const kinetra::TimeControl &time() const { return time_; }
     /// Whether the simulation is paused; a paused simulation still streams and follows the camera.
-    bool paused() const { return paused_; }
+    bool paused() const { return time_.paused(); }
     /// Outcome of the most recent pointer action.
     ActionResult last_action() const { return last_action_; }
     /// How long a trail of the AIDS layer is, in simulated seconds.
@@ -81,9 +87,10 @@ class Application {
 
   private:
     Simulation simulation_;
-    /// The ticks of each frame: the UPS, the pause and a single step.
+    /// The ticks of each frame: the UPS times time_'s speed, the pause and a single step.
     kinetra::RunClock run_{double(real_time_ups)};
-    bool paused_{}, gravity_{};
+    kinetra::TimeControl time_;
+    bool gravity_{};
     ActionResult last_action_{};
     /// Every world body's pose before and after the last tick; presentation only.
     TickSnapshots snapshots_;
@@ -109,7 +116,7 @@ class Application {
     /// before.
     void stream(kinetra::Camera2D &camera);
 
-    /// Takes the frame's toggles (pause, lock), what the simulation records, and gravity.
+    /// Takes the frame's lock toggle, what the simulation records, and gravity.
     void apply_actions(const FrameCommands &commands);
     /// Gives the world the gravity that gravity_ and `debug_mode` decide (gravity()).
     void apply_gravity(bool debug_mode);

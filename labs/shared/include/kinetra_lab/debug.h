@@ -1,6 +1,7 @@
 #pragma once
 
 #include <kinetra/view/debug_menu.h>
+#include <kinetra/view/time_control.h>
 #include <kinetra/view/zoom_control.h>
 
 #include <concepts>
@@ -62,9 +63,10 @@ inline kinetra::DebugEntry ups_entry(std::uint64_t &ups, int depth = 1) {
         depth);
 }
 
-/// What the RUNNING and SINGLE TICK rows do in one application. Pausing differs per
-/// application (a request for the next frame, a flag, a call on the simulation), so the rows
-/// only fix what the user sees. The functions are borrowed like a kinetra::DebugEntry's.
+/// What the RUNNING and SINGLE TICK rows do in an application that does not yet hold its time
+/// in a kinetra::TimeControl: the rows only fix what the user sees. The functions are borrowed
+/// like a kinetra::DebugEntry's. A lab with a TimeControl uses the overload of add_run_rows()
+/// over it, so its rows, keys and toolbar buttons share one state (SMB-M87/Kinetra-Lab#728).
 struct RunControls {
     /// Whether the simulation advances on its own.
     std::function<bool()> running{};
@@ -83,6 +85,16 @@ inline void add_run_rows(std::vector<kinetra::DebugEntry> &entries, RunControls 
                        .active = std::move(controls.running),
                        .depth = 1});
     entries.push_back({.label = "SINGLE TICK", .action = std::move(controls.single_tick), .depth = 1});
+}
+
+/// The rows of add_run_rows() over the lab's `time`, which the rows borrow: RUNNING is on while
+/// `time` is not paused and toggles its pause; SINGLE TICK queues one tick
+/// (kinetra::TimeControl::request_step()), which pauses. A click acts on `time` at once; the
+/// lab's next frame runs it. The UPS row stays the base rate that `time`'s speed is a factor on.
+inline void add_run_rows(std::vector<kinetra::DebugEntry> &entries, kinetra::TimeControl &time) {
+    add_run_rows(entries, {.running = [&time] { return !time.paused(); },
+                           .toggle = [&time] { time.toggle_pause(); },
+                           .single_tick = [&time] { time.request_step(); }});
 }
 
 /// The heading of the debug-menu section whose rows switch the systems of an application's
