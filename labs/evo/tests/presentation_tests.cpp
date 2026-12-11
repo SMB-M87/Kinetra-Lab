@@ -1861,3 +1861,47 @@ TEST_CASE("the chronicle feed sits right above the population graph, clear of th
     CHECK(below->bounds.top() >= evo::attention_panel(tall).max.y);
     CHECK_FALSE(evo::feed_layout(5, theme, scale, {1280, 200}, false));
 }
+
+TEST_CASE("Evo draws its touch controls only while touch is the device, with the statistics between them") {
+    kinetra::Runtime runtime("Evo touch drawing", 844, 390);
+    runtime.reader().read_back(true);
+    auto session = evo::create_session(3, wanderers(1));
+    session->application().paused = true;
+    kinetra::SyntheticInput input;
+    input.move_to({422, 195});
+    auto layout = evo::touch_controls();
+    layout.read(kinetra::SyntheticInput{}.next_frame(), evo::bindings(), {}, runtime.camera.viewport);
+    const auto pause = layout.states()[1];
+    const auto frame_at = [&](const kinetra::Input &frame_input) {
+        REQUIRE(runtime.poll(false));
+        session->advance(0, frame_input, runtime.camera);
+        session->render(runtime);
+        const auto pixel =
+            runtime.reader().frame().pixel(int(pause.center.x + pause.radius - 2), int(pause.center.y));
+        return std::array{pixel[0], pixel[1], pixel[2]};
+    };
+    const auto without = frame_at(input.next_frame());
+    frame_at(input.touch_tap(1, {422, 100}).next_frame());
+    const auto with = frame_at(input.next_frame());
+    CHECK_MESSAGE(with != without, "the || button must show while touch is the device");
+
+    // The statistics' lines sit between the stick and the buttons, inside the window.
+    auto shown = evo::touch_controls();
+    kinetra::Actions<evo::PlayAction> touched;
+    touched.device = kinetra::Device::touch;
+    touched.read = true;
+    shown.read(kinetra::SyntheticInput{}.next_frame(), evo::bindings(), touched, runtime.camera.viewport);
+    REQUIRE(shown.shown());
+    const auto place = evo::statistics_place(session->application(), runtime.camera.viewport, &shown);
+    const auto stick = shown.states()[0];
+    CHECK(place.left >= stick.center.x + stick.radius);
+    CHECK(place.scale > 0);
+    CHECK(place.scale <= kinetra::hud::text_scale);
+    const auto keys = evo::statistics_place(session->application(), runtime.camera.viewport, &layout);
+    CHECK(keys.left == kinetra::hud::margin);
+    CHECK(keys.line_top(runtime.camera.viewport, 2) == kinetra::hud::line_top(runtime.camera.viewport, 2));
+
+    // A mouse move hides them, and pans nothing under the button.
+    frame_at(input.move_to({430, 195}).next_frame());
+    CHECK_MESSAGE(frame_at(input.next_frame()) == without, "the mouse must hide the controls");
+}

@@ -6,8 +6,10 @@
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/runtime/ui/frame.h>
+#include <kinetra/runtime/ui/touch_controls.h>
 #include <kinetra/runtime/ui/widgets.h>
 #include <kinetra/view/accessibility.h>
+#include <kinetra/view/actions.h>
 
 #include <array>
 #include <cstddef>
@@ -20,6 +22,25 @@
 #include <vector>
 
 namespace evo {
+
+/// Evo's own actions, beyond the Lab's move, which pans the free camera.
+enum class PlayAction {
+    /// Space, or the `||` button on a touch screen: pause and resume.
+    pause,
+    /// 1 and 2, or the tool buttons on a touch screen: pick FOOD or FIRE. A tap on the meadow
+    /// while a finger holds a tool button drops that tool there, as a right click does.
+    food,
+    fire,
+    count
+};
+using PlayActions = kinetra::Actions<PlayAction>;
+/// Evo's bindings: the Lab's move (WASD or the arrow keys, kinetra_lab::bindings()) and the
+/// keys of PlayAction, written out so they do not follow Kinetra's defaults.
+const kinetra::Bindings<PlayAction> &bindings();
+/// Evo's on-screen controls for touch: the move stick bottom left, which pans; bottom right
+/// the pause button `||` in the corner, then FOOD `1` and FIRE `2` above it. explain_screen()
+/// gives the controls their cards in this order: keep the two the same.
+kinetra::ui::TouchControls<PlayAction> touch_controls();
 
 /// The body color of a creature of `tribe` at full energy; one hue per tribe, the default
 /// theme's categories, repeating after eight.
@@ -199,8 +220,23 @@ inline constexpr float census_width = 236;
 
 /// The top, in screen pixels, of what the statistics take at the bottom of `viewport`: the census
 /// panel above their highest line (statistics_lines()), the population graph and the flows panel; the bottom
-/// of the viewport while Application::statistics is off. The hint strip keeps above it.
-float statistics_top(const Application &application, kinetra::Vec2 viewport);
+/// of the viewport while Application::statistics is off. While `controls` show, only the
+/// statistics' lines, between them (statistics_place()). The hint strip keeps above it.
+float statistics_top(const Application &application, kinetra::Vec2 viewport,
+                     const kinetra::ui::TouchControls<PlayAction> *controls = nullptr);
+
+/// Where the statistics' lines are drawn: the left edge of their text and its scale. At the
+/// left margin at kinetra::hud::text_scale; while `controls` show, centered between the left
+/// and the right corner's controls, scaled down where the widest line would not fit there.
+struct StatisticsPlace {
+    float left{};
+    float scale{};
+    /// The top of HUD line `line` (1 is the lowest) at this scale in `viewport`: exactly
+    /// kinetra::hud::line_top() at text_scale.
+    float line_top(kinetra::Vec2 viewport, int line) const;
+};
+StatisticsPlace statistics_place(const Application &application, kinetra::Vec2 viewport,
+                                 const kinetra::ui::TouchControls<PlayAction> *controls = nullptr);
 
 /// The chronicle feed (#629): how many of the newest events it shows, and how its entries fade
 /// with age: whole for feed_hold_seconds of simulated time, then over feed_fade_seconds (times
@@ -278,9 +314,14 @@ kinetra::SettingsOverlay make_settings(Application &application, kinetra::Access
 /// being entered in the selected creature's name field. While `explaining` (explain mode is
 /// on) the hand's tool shows no ring under the pointer. `on_top`, when given, draws last, over
 /// everything, with the camera the frame drew with: the guide's `?`, hints, tour and cards.
+/// `controls`, when given, draw over the world and the statistics, under the menu and the
+/// settings panel, while touch shows them (kinetra::ui::TouchControls::shown()); the
+/// statistics' lines then sit in the bottom middle between them (statistics_place()), and the
+/// panels of the bottom corners (census, flows, population graph and chronicle) rest.
 void render(kinetra::Runtime &runtime, Application &application, const kinetra::SettingsOverlay &settings,
             const kinetra::DebugMenu &menu, std::optional<std::string_view> name_draft = std::nullopt,
-            bool explaining = false, const std::function<void(const kinetra::Camera2D &)> &on_top = {});
+            bool explaining = false, const std::function<void(const kinetra::Camera2D &)> &on_top = {},
+            const kinetra::ui::TouchControls<PlayAction> *controls = nullptr);
 
 /// A world object whose explain card shows what it holds now (#629): the index of its entry in
 /// the frame's registry, and the creature's id, or the camp's index in World::camps().
@@ -298,12 +339,14 @@ std::string live_values(const Application &application, const LiveObject &object
 
 /// Registers with `frame` what render() draws for `application` through `camera`, in the same
 /// order, each with its explain card (labs/evo/README.md, "On screen"): the ground with the
-/// card of the world's configuration, what lies on it, the creatures, the statistics, the
-/// hand's toolbar unless `settings` shows or a name is typed (`naming`), the habitat's title,
-/// the frame times, the debug `menu` while it shows and the settings overlay. With `live`, it
-/// also lists there, in registry order, the creatures' bodies and the camps' pieces.
+/// card of the world's configuration, what lies on it, the creatures, the statistics as
+/// `controls` place them, the hand's toolbar unless `settings` shows or a name is typed
+/// (`naming`), the habitat's title, the frame times, the touch controls while they show, the
+/// debug `menu` while it shows and the settings overlay. With `live`, it also lists there, in
+/// registry order, the creatures' bodies and the camps' pieces.
 void explain_screen(kinetra::ui::Frame &frame, Application &application,
                     const kinetra::SettingsOverlay &settings, const kinetra::DebugMenu &menu,
-                    const kinetra::Camera2D &camera, bool naming, std::vector<LiveObject> *live = nullptr);
+                    const kinetra::Camera2D &camera, bool naming, std::vector<LiveObject> *live = nullptr,
+                    const kinetra::ui::TouchControls<PlayAction> *controls = nullptr);
 
 } // namespace evo
