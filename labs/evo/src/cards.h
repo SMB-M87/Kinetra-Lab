@@ -6,7 +6,7 @@
 
 namespace evo {
 
-/// The 125 explain cards of these docs, sorted by id.
+/// The 126 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog evo_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -922,6 +922,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "labs/evo/README.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
+            "evo.settings.calm_mode",
+            "Calm mode",
+            "The campfires burn steady and the brain panel's surprise frame holds still.",
+            "Flicker and flashes can cause discomfort or seizures; the creatures still move as before.",
+            "Turn it on and watch a camp's fire.",
+            "labs/evo/README.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
             "evo.settings.debug_button",
             "Debug button",
             "Opens the debug menu, in Debug Mode; Shift+Ctrl does too.",
@@ -972,7 +980,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.settings.panel",
             "Settings",
-            "The lab's settings: statistics, Debug Mode, frame times, the controls and HABITATS.",
+            "The lab's settings: statistics, Debug Mode, frame times, calm mode, the controls and HABITATS.",
             "The world waits while this panel is open.",
             "Turn STATISTICS off and on.",
             "labs/evo/README.md#the-settings-panel",

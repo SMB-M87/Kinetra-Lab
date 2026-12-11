@@ -73,5 +73,9 @@ if(BUILD_TESTING)
                 -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/capture-smoke -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/smoke.cmake)
         # Slow: about 20 seconds on Linux and 40 on Windows, so pull requests leave it to main.
         set_tests_properties(kinetra_capture_smoke PROPERTIES LABELS "graphics;unit;slow")
+        # The flash check of calm mode: each lab's first seconds with CALM MODE on, through the
+        # stage (#501).
+        kinetra_add_doctest(kinetra_capture_flash_tests PREFIX kinetra_capture_flash
+            SOURCES tests/flash_tests.cpp LIBRARIES kinetra_capture_core LABELS graphics)
     endif()
 endif()

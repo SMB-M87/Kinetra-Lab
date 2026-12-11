@@ -6,7 +6,7 @@
 
 namespace dotio {
 
-/// The 95 explain cards of these docs, sorted by id.
+/// The 96 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog dotio_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -640,6 +640,14 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "Walls block bodies, bolts, arrows and sight; enemies plan their routes around them.",
             "Switch PATHS on in LAYERS and see the routes bend around the walls.",
             "labs/dotio/README.md#the-objects",
+        },
+        kinetra::ui::ExplainCard{
+            "dotio.settings.calm_mode",
+            "Calm mode",
+            "Plays without flashes, screen shake or quick fades.",
+            "Flashes and fast motion can cause discomfort or seizures; the enemies still move as before.",
+            "Turn it on, then open another lab: it stays on for the run.",
+            "labs/dotio/README.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "dotio.settings.debug_button",

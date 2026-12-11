@@ -315,7 +315,8 @@ void draw_mine(Runtime &runtime, const Mine &mine, float unit) {
 }
 
 /// What stands in a camp: its pile, a row of wood above a row of stone and below one of
-/// metal, its hearth as a ring of stones, its fire, which flickers with the world's ticks, its
+/// metal, its hearth as a ring of stones, its fire, which flickers with the world's ticks
+/// (flame_flicker(), steady under calm mode), its
 /// huts, its kiln, the engine by its field and its waiting carts.
 void draw_camps(Runtime &runtime, const World &world) {
     auto &renderer = runtime.renderer();
@@ -344,8 +345,7 @@ void draw_camps(Runtime &runtime, const World &world) {
                 renderer.circle(camp.center + direction * (parts::hearth_ring * unit),
                                 parts::hearth_stone * unit, cobble_color);
         if (camp.fire) {
-            // Two sizes in turn, a tenth of a second each.
-            const float flicker = (world.ticks() / 6) % 2 == 0 ? 1.f : .82f;
+            const float flicker = flame_flicker(world.ticks(), runtime.theme().motion.flashes);
             renderer.circle(camp.center, parts::flame * unit * flicker, flame_color);
             renderer.circle(camp.center, .40f * unit * flicker, flame_core);
         }
@@ -762,10 +762,9 @@ void draw_brain(Runtime &runtime, const Application &application, const Creature
     if (mind)
         draw_attention(runtime, application.world(), creature, objects, thought.attention);
     if (const auto text = surprise_text(application.world(), creature); !text.empty()) {
-        // Better than expected in green, worse in red, as bright as the error up to one.
-        const float surprise = creature.mind.surprise;
-        const auto flash = scaled(surprise > 0 ? surprise_better_color : surprise_worse_color,
-                                  std::min(1.f, surprise < 0 ? -surprise : surprise));
+        // Better than expected in green, worse in red, as bright as the error up to one; a
+        // steady frame under calm mode.
+        const auto flash = surprise_color(creature.mind.surprise, runtime.theme().motion.flashes);
         kinetra::overlay::draw_outline(runtime, corner, size, 3, flash);
         kinetra::draw_text(runtime, text, action_at[2] + Vec2{-24, 24}, 1, flash);
     }
@@ -1284,6 +1283,15 @@ void draw_overlays(Runtime &runtime, const Application &application, const Overl
 constexpr float legend_least_width = 160;
 } // namespace
 
+kinetra::Color surprise_color(float surprise, bool flashes) {
+    const auto color = surprise > 0 ? surprise_better_color : surprise_worse_color;
+    return flashes ? scaled(color, std::min(1.f, surprise < 0 ? -surprise : surprise)) : color;
+}
+
+float flame_flicker(std::uint64_t ticks, bool flashes) {
+    return !flashes || (ticks / 6) % 2 == 0 ? 1.f : .82f;
+}
+
 Color signed_color(float value) {
     const float size = std::min(1.f, value < 0 ? -value : value);
     return scaled(value < 0 ? brain_color::negative : brain_color::positive, 0.15f + 0.85f * size);
@@ -1773,13 +1781,13 @@ void draw_chronicle(Runtime &runtime, const Application &application, bool brain
 }
 } // namespace
 
-kinetra::SettingsOverlay make_settings(Application &application) {
+kinetra::SettingsOverlay make_settings(Application &application, kinetra::Accessibility &accessibility) {
     auto rows = kinetra_lab::with_cards(
-        kinetra_lab::settings_rows(application.statistics, application.debug, application.frame_times,
-                                   {"CLICK  FOLLOW A CREATURE", "1 / 2  PICK HAND TOOL",
-                                    "RIGHT CLICK  USE HAND TOOL", "SPACE  PAUSE",
-                                    "WASD / ARROWS  FREE CAMERA"},
-                                   {}),
+        kinetra_lab::settings_rows(
+            application.statistics, application.debug, application.frame_times, accessibility,
+            {"CLICK  FOLLOW A CREATURE", "1 / 2  PICK HAND TOOL", "RIGHT CLICK  USE HAND TOOL",
+             "SPACE  PAUSE", "WASD / ARROWS  FREE CAMERA"},
+            {}),
         "evo");
     return kinetra::SettingsOverlay(std::move(rows), &application.debug,
                                     {"HABITATS", kinetra::SessionRequest::configurations});

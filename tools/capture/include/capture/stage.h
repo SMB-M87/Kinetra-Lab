@@ -151,6 +151,9 @@ class Stage {
     kinetra::Vec2 viewport() const { return runtime_.camera.viewport; }
     /// The Runtime, for scenes that draw without a session.
     kinetra::Runtime &runtime() { return runtime_; }
+    /// Draws the session's frame without writing a picture, for a check that reads the
+    /// Runtime's pixels (the flash check of calm mode).
+    void render();
 
   private:
     kinetra::Session &session();

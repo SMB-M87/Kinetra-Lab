@@ -276,6 +276,24 @@ TEST_CASE("the brain panel flashes a mind's surprise with reward on: green when 
     CHECK(worse == 0);
 }
 
+TEST_CASE("under calm mode a camp's fire burns steady and the surprise frame holds its full color") {
+    // With flashes, the flame takes two sizes in turn, a tenth of a second (six ticks) each.
+    CHECK(evo::flame_flicker(0, true) == 1.f);
+    CHECK(evo::flame_flicker(6, true) < 1.f);
+    CHECK(evo::flame_flicker(12, true) == 1.f);
+    for (std::uint64_t ticks = 0; ticks < 24; ++ticks)
+        CHECK(evo::flame_flicker(ticks, false) == 1.f);
+    // With flashes, the frame is as bright as the error up to one; calm, it is the sign's color.
+    const auto same = [](kinetra::Color a, kinetra::Color b) {
+        return a.r == b.r && a.g == b.g && a.b == b.b;
+    };
+    const auto dim = evo::surprise_color(0.25f, true);
+    CHECK(dim.g == doctest::Approx(evo::surprise_better_color.g * 0.25f));
+    CHECK(same(evo::surprise_color(0.25f, false), evo::surprise_better_color));
+    CHECK(same(evo::surprise_color(-0.1f, false), evo::surprise_worse_color));
+    CHECK(same(evo::surprise_color(-3.f, true), evo::surprise_worse_color));
+}
+
 TEST_CASE("at speed a creature leaves a trail from where the frame found it (#627)") {
     kinetra::Runtime runtime("Evo trails", 1280, 800);
     runtime.reader().read_back(true);
@@ -1110,8 +1128,10 @@ TEST_CASE(
     };
     // Inside each button, left of its text and below its outline.
     const auto inside = [](float left) { return Vec2{left + 3 + 2, 12}; };
-    // Kinetra draws SETTINGS and DEBUG in its button color up to where DEBUG ends.
-    CHECK(is_color(screen_pixel(inside(0)), kinetra::overlay::button_color));
+    // Kinetra draws SETTINGS and DEBUG in its button color up to where DEBUG ends. SETTINGS
+    // carries a gear left of its label (SMB-M87/Kinetra#346), so its probe sits above both,
+    // below the outline.
+    CHECK(is_color(screen_pixel(Vec2{3 + 2, 3 + 2}), kinetra::overlay::button_color));
     CHECK(is_color(screen_pixel(Vec2{kinetra::SettingsOverlay::debug_button_right - 3 - 2, 12}),
                    kinetra::overlay::button_color));
     // The selected FIRE is filled orange and FOOD has the button color; drawn after the hand's

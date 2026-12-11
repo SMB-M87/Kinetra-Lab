@@ -59,7 +59,7 @@ The program first prints what the school did. Five simulated minutes without a w
 | Space | Pause and resume |
 | WASD or arrows | Release camera lock and pan while keeping the selected creature’s brain open |
 | Wheel | Zoom, from half the meadow's fit to 120 pixels per unit |
-| Ctrl or SETTINGS | Lab's settings panel: statistics, Debug Mode, frame times, controls, HABITATS and Exit. HABITATS returns to the launcher's PLAY page with the running world selected; `kinetra_evo` runs Evo alone in the launcher's loop, so there it opens Evo's own page |
+| Ctrl or SETTINGS | Lab's settings panel: statistics, Debug Mode, frame times, calm mode, controls, HABITATS and Exit. HABITATS returns to the launcher's PLAY page with the running world selected; `kinetra_evo` runs Evo alone in the launcher's loop, so there it opens Evo's own page |
 | Shift+Ctrl | The debug menu: RUNNING, SINGLE TICK, UPS (up to a million ticks per second, to let generations fly by), FPS, RESTART (the next seed, or for a stored world that world as it was stored) and ZOOM. Open LAYERS to switch on velocity arrows, sight ranges, goal lines or terrain outlines independently, and OVERLAYS for colors over the ground (territory, food, fire light, kiln smoke, hearing, energy) with their legend at the left edge, where a click on a row hides its color |
 
 ### What you see
@@ -915,7 +915,7 @@ try: Watch a tribe's dots turn as food runs out.
 
 ```card id=evo.settings.panel
 title: Settings
-what: The lab's settings: statistics, Debug Mode, frame times, the controls and HABITATS.
+what: The lab's settings: statistics, Debug Mode, frame times, calm mode, the controls and HABITATS.
 why: The world waits while this panel is open.
 try: Turn STATISTICS off and on.
 ```
@@ -953,6 +953,13 @@ title: Frame times
 what: Shows the graph of recent frame times at the top right.
 why: It tells whether the window keeps up with the world.
 try: Turn it on and raise UPS.
+```
+
+```card id=evo.settings.calm_mode
+title: Calm mode
+what: The campfires burn steady and the brain panel's surprise frame holds still.
+why: Flicker and flashes can cause discomfort or seizures; the creatures still move as before.
+try: Turn it on and watch a camp's fire.
 ```
 
 ```card id=evo.settings.sim_controls

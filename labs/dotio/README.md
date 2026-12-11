@@ -650,6 +650,13 @@ why: A spike is a frame that took longer, such as a search that found no shelter
 try: Turn it on and raise STRENGTH.
 ```
 
+```card id=dotio.settings.calm_mode
+title: Calm mode
+what: Plays without flashes, screen shake or quick fades.
+why: Flashes and fast motion can cause discomfort or seizures; the enemies still move as before.
+try: Turn it on, then open another lab: it stays on for the run.
+```
+
 ```card id=dotio.settings.sim_controls
 title: Sim controls
 what: The keys and clicks that move you and shoot.
