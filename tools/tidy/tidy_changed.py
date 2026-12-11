@@ -219,6 +219,7 @@ def sarif(found: Sequence[dict[str, str | int]]) -> dict:
 
 
 def write_sarif(path: pathlib.Path, found: Sequence[dict[str, str | int]]) -> None:
+    """Writes the SARIF log of `found` to `path`, creating its directory."""
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(sarif(found), indent=2) + "\n")
 

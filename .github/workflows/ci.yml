@@ -397,8 +397,10 @@ jobs:
           python3 tools/tidy/tidy_changed.py --base "$BASE" --jobs 4 --sarif tidy.sarif
 
       # Also after a finding failed the step above: those are the findings to show. Every
-      # upload of the category replaces the previous one of its branch, so a finding fixed in
-      # the next push is closed. A fork's pull request gets a read-only token and skips it.
+      # upload of the category replaces the previous one of its branch, so on a pull request a
+      # finding fixed in the next push is closed; on main each upload holds only the push's
+      # changed files, which the gate keeps clean. A fork's pull request gets a read-only token
+      # and skips it.
       - name: Upload the clang-tidy findings to code scanning
         if: >-
           !cancelled() && matrix.check == 'clang-tidy' && hashFiles('tidy.sarif') != '' &&
