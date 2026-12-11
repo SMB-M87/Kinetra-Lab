@@ -27,7 +27,16 @@ using kinetra::Color;
 using kinetra::Runtime;
 using kinetra::Vec2;
 
-constexpr float brain_width = 250, brain_row = 13, brain_top = 150, brain_pad = 12, brain_header = 76;
+constexpr float brain_width = 250, brain_row = 13, brain_top = 150, brain_pad = 12, brain_header = 76,
+                brain_node = 9;
+/// The names of the outputs under their squares, and the line under the name field while a
+/// name is typed.
+constexpr std::array<std::string_view, output_count> action_names{"FWD", "LEFT", "CALL"};
+constexpr std::string_view naming_keys = "ENTER SAVE   ESC CANCEL";
+/// Where a selected creature's name is drawn, in screen pixels from its center.
+constexpr Vec2 name_offset{8, -20};
+/// The ring around each listener of a selected caller and its arrow, in body radii.
+constexpr float listener_ring = 1.65f, listener_arrow = 2.5f;
 
 constexpr Color background{0.02f, 0.03f, 0.04f}, border{0.25f, 0.30f, 0.22f},
     floor_color{0.07f, 0.11f, 0.08f}, rock_color{0.30f, 0.31f, 0.34f}, food_color{0.45f, 0.85f, 0.30f},
@@ -444,6 +453,99 @@ std::optional<std::size_t> most_attended(const std::array<float, objects::slots>
     return most;
 }
 
+/// What the brain panel shows of a creature this frame: what it senses, the objects a mind
+/// attends to, and what its brain makes of them.
+struct BrainState {
+    bool mind{};
+    Objects objects{};
+    Senses felt{};
+    Brain::Thought thought{};
+};
+
+BrainState brain_state(const Application &application, const Creature &creature) {
+    BrainState state;
+    state.mind = creature.learned.kind() == BrainKind::mind;
+    state.felt = application.world().senses_of(creature, nullptr, state.mind ? &state.objects : nullptr);
+    state.thought = creature.learned.think(
+        state.felt, creature.mind, mood_of(creature.temperament, application.world().settings().diligence),
+        state.objects);
+    return state;
+}
+
+/// The line in the habitat from `creature` to the object it attends to most, in world units,
+/// and its weight; none while it attends to nothing.
+struct AttentionLine {
+    Vec2 from, to;
+    float weight{};
+};
+
+std::optional<AttentionLine> attention_line(const World &world, const Creature &creature,
+                                            const Objects &objects,
+                                            const std::array<float, objects::slots> &attention) {
+    const auto most = most_attended(attention);
+    if (!most)
+        return std::nullopt;
+    // Back from its direction and nearness to where it lies: a body's near side, or the
+    // point of food or fire itself (evo::sense()).
+    const auto &object = objects[*most];
+    const float radius = world.settings().creature_radius * creature.body.size;
+    const float gap = (1 - object[objects::near]) * world.settings().sense.radii * radius;
+    const bool body = object[objects::food] == 0 && object[objects::fire] == 0;
+    const auto direction = to_world({object[objects::forward], object[objects::left]}, creature.facing);
+    return AttentionLine{creature.position, creature.position + direction * (gap + (body ? radius : 0)),
+                         attention[*most]};
+}
+
+/// Where the brain panel puts its senses and actions, for drawing and for explain mode.
+struct BrainRows {
+    float first{}, sense_x{}, action_x{};
+    std::array<Vec2, output_count> actions{};
+    Vec2 sense_at(std::size_t sense) const {
+        return {sense_x, first + brain_row * static_cast<float>(sense)};
+    }
+};
+
+BrainRows brain_rows(Vec2 viewport) {
+    const auto corner = brain_panel(viewport).bounds.min;
+    BrainRows rows;
+    rows.first = corner.y + brain_header + 12;
+    rows.sense_x = corner.x + 64;
+    rows.action_x = corner.x + 215;
+    // The three actions sit above, at and below the middle of the senses.
+    const float middle = rows.first + brain_row * static_cast<float>(senses::count - 1) / 2;
+    rows.actions = {Vec2{rows.action_x, middle - brain_row * 6}, Vec2{rows.action_x, middle},
+                    Vec2{rows.action_x, middle + brain_row * 6}};
+    return rows;
+}
+
+/// The panel's title: BRAIN or HUNTER, the creature's id, generation and energy.
+std::string brain_title(const Creature &creature) {
+    char title[64];
+    std::snprintf(title, sizeof title, "%s %u  GEN %u  E %.1f",
+                  creature.role == Role::hunter ? "HUNTER" : "BRAIN", creature.id, creature.generation,
+                  static_cast<double>(creature.energy));
+    return title;
+}
+
+/// HEARD BY and the count of the creatures that heard `creature`, shown while it calls or was
+/// heard; empty otherwise.
+std::string heard_by(const Creature &creature, std::size_t listeners) {
+    if (listeners == 0 && creature.action.call <= 0)
+        return {};
+    return "HEARD BY " + std::to_string(listeners);
+}
+
+/// The temporal-difference error a mind learns from, shown while rewards are on and it is not
+/// zero; empty otherwise.
+std::string surprise_text(const World &world, const Creature &creature) {
+    const float surprise = creature.mind.surprise;
+    if (creature.learned.kind() != BrainKind::mind || world.settings().reward_rate <= 0 || surprise == 0)
+        return {};
+    char text[24];
+    std::snprintf(text, sizeof text, "TD %+.2f", static_cast<double>(surprise));
+    return text;
+}
+
 /// A mind's attention: a line in the habitat from `creature` to the object it attends to most,
 /// its width the weight, and the list of its slots below the brain panel (attention_panel()).
 void draw_attention(Runtime &runtime, const World &world, const Creature &creature, const Objects &objects,
@@ -451,19 +553,9 @@ void draw_attention(Runtime &runtime, const World &world, const Creature &creatu
     constexpr std::array<std::string_view, objects::count - objects::food> kinds{"FOOD", "KIN", "STRANGER",
                                                                                  "HUNTER", "FIRE"};
     const auto most = most_attended(attention);
-    if (most) {
-        // Back from its direction and nearness to where it lies: a body's near side, or the
-        // point of food or fire itself (evo::sense()).
-        const auto &object = objects[*most];
-        const float radius = world.settings().creature_radius * creature.body.size;
-        const float gap = (1 - object[objects::near]) * world.settings().sense.radii * radius;
-        const bool body = object[objects::food] == 0 && object[objects::fire] == 0;
-        const auto direction = to_world({object[objects::forward], object[objects::left]}, creature.facing);
-        const auto end = creature.position + direction * (gap + (body ? radius : 0));
-        const auto start = runtime.camera.world_to_screen(creature.position);
-        screen_line(runtime, start, runtime.camera.world_to_screen(end), 1 + 6 * attention[*most],
-                    attention_color);
-    }
+    if (const auto line = attention_line(world, creature, objects, attention))
+        screen_line(runtime, runtime.camera.world_to_screen(line->from),
+                    runtime.camera.world_to_screen(line->to), 1 + 6 * line->weight, attention_color);
     const auto box = attention_panel(runtime.camera.viewport);
     const auto corner = box.min, size = box.max - box.min;
     kinetra::overlay::draw_rectangle(runtime, corner, size, scaled(kinetra::overlay::panel_color, 0.9f));
@@ -492,7 +584,7 @@ void draw_attention(Runtime &runtime, const World &world, const Creature &creatu
 /// (draw_attention()).
 void draw_brain(Runtime &runtime, const Application &application, const Creature &creature,
                 std::size_t listeners, std::optional<std::string_view> name_draft) {
-    constexpr float row = brain_row, node = 9, pad = brain_pad;
+    constexpr float node = brain_node, pad = brain_pad;
     constexpr float heavy = 0.35f;
     constexpr std::array<std::string_view, senses::count> labels{
         "GOAL F", "GOAL L", "GOAL N", "SPEED",  "HUNGER", "NB 0",   "NB 1",   "NB 2",
@@ -503,11 +595,8 @@ void draw_brain(Runtime &runtime, const Application &application, const Creature
     const auto corner = panel.bounds.min, size = panel.bounds.max - corner;
     kinetra::overlay::draw_rectangle(runtime, corner, size, scaled(kinetra::overlay::panel_color, 0.9f));
     kinetra::overlay::draw_outline(runtime, corner, size, 1, kinetra::overlay::border_color);
-    char title[64];
-    std::snprintf(title, sizeof title, "%s %u  GEN %u  E %.1f",
-                  creature.role == Role::hunter ? "HUNTER" : "BRAIN", creature.id, creature.generation,
-                  static_cast<double>(creature.energy));
-    kinetra::draw_text(runtime, title, corner + Vec2{pad, 8}, 1, kinetra::overlay::text_color);
+    kinetra::draw_text(runtime, brain_title(creature), corner + Vec2{pad, 8}, 1,
+                       kinetra::overlay::text_color);
     const auto button = panel.camera_button;
     const auto button_size = button.max - button.min;
     const bool locked = application.camera_locked();
@@ -515,9 +604,8 @@ void draw_brain(Runtime &runtime, const Application &application, const Creature
     kinetra::overlay::draw_outline(runtime, button.min, button_size, 1, button_color);
     kinetra::draw_text(runtime, locked ? "UNLOCK CAMERA" : "LOCK CAMERA", button.min + Vec2{8, 6}, 1,
                        locked ? attractor_color : kinetra::overlay::text_color);
-    if (listeners > 0 || creature.action.call > 0)
-        kinetra::draw_text(runtime, "HEARD BY " + std::to_string(listeners),
-                           {button.max.x + 12, button.min.y + 6}, 1, call_color);
+    if (const auto heard = heard_by(creature, listeners); !heard.empty())
+        kinetra::draw_text(runtime, heard, {button.max.x + 12, button.min.y + 6}, 1, call_color);
 
     const auto field = panel.name_button;
     const auto name = name_draft.value_or(application.selected_name());
@@ -527,26 +615,20 @@ void draw_brain(Runtime &runtime, const Application &application, const Creature
     kinetra::overlay::draw_outline(runtime, field.min, field.max - field.min, 1, field_color);
     kinetra::draw_text(runtime, label, field.min + Vec2{8, 6}, 1, kinetra::overlay::text_color);
     if (name_draft)
-        kinetra::draw_text(runtime, "ENTER SAVE   ESC CANCEL", field.min + Vec2{0, 22}, 1,
-                           kinetra::overlay::dim_color);
+        kinetra::draw_text(runtime, naming_keys, field.min + Vec2{0, 22}, 1, kinetra::overlay::dim_color);
 
-    const bool mind = creature.learned.kind() == BrainKind::mind;
-    Objects objects{};
-    const auto felt = application.world().senses_of(creature, nullptr, mind ? &objects : nullptr);
+    const auto state = brain_state(application, creature);
+    const bool mind = state.mind;
+    const auto &objects = state.objects;
+    const auto &felt = state.felt;
+    const auto &thought = state.thought;
     // A mind's units show the state they hold, and beside it what they leak toward now.
-    const auto thought = creature.learned.think(
-        felt, creature.mind, mood_of(creature.temperament, application.world().settings().diligence),
-        objects);
     const auto held = mind ? hidden_values(creature.mind) : thought.hidden;
     const auto &genome = creature.learned.genome();
-    const float first = corner.y + brain_header + 12;
-    const float sense_x = corner.x + 64, action_x = corner.x + 215;
-    const auto sense_at = [&](std::size_t s) { return Vec2{sense_x, first + row * static_cast<float>(s)}; };
+    const auto rows = brain_rows(runtime.camera.viewport);
+    const auto sense_at = [&rows](std::size_t s) { return rows.sense_at(s); };
     const auto hidden_at = [&](std::size_t h) { return brain_unit(runtime.camera.viewport, h); };
-    // The two actions sit above and below the middle of the senses.
-    const float middle = first + row * static_cast<float>(senses::count - 1) / 2;
-    const std::array<Vec2, output_count> action_at{Vec2{action_x, middle - row * 6}, Vec2{action_x, middle},
-                                                   Vec2{action_x, middle + row * 6}};
+    const auto &action_at = rows.actions;
     // The weights that carry most of a decision: sense to hidden, then hidden to action.
     for (std::size_t h = 0; h < hidden_count; ++h) {
         for (std::size_t s = 0; s < senses::count; ++s) {
@@ -590,21 +672,18 @@ void draw_brain(Runtime &runtime, const Application &application, const Creature
     square(action_at[1], thought.action.left);
     square(action_at[2], thought.action.call);
     // Each action's name centered under its square.
-    for (const auto &[at, action_name] :
-         {std::pair{action_at[0], "FWD"}, std::pair{action_at[1], "LEFT"}, std::pair{action_at[2], "CALL"}})
-        kinetra::draw_text(runtime, action_name,
-                           at + Vec2{-kinetra::drawn_text_width(runtime, action_name) / 2, 9}, 1,
-                           kinetra::overlay::dim_color);
+    for (std::size_t o = 0; o < output_count; ++o)
+        kinetra::draw_text(runtime, action_names[o],
+                           action_at[o] + Vec2{-kinetra::drawn_text_width(runtime, action_names[o]) / 2, 9},
+                           1, kinetra::overlay::dim_color);
     if (mind)
         draw_attention(runtime, application.world(), creature, objects, thought.attention);
-    const float surprise = creature.mind.surprise;
-    if (mind && application.world().settings().reward_rate > 0 && surprise != 0) {
+    if (const auto text = surprise_text(application.world(), creature); !text.empty()) {
         // Better than expected in green, worse in red, as bright as the error up to one.
+        const float surprise = creature.mind.surprise;
         const auto flash = scaled(surprise > 0 ? surprise_better_color : surprise_worse_color,
                                   std::min(1.f, surprise < 0 ? -surprise : surprise));
         kinetra::overlay::draw_outline(runtime, corner, size, 3, flash);
-        char text[24];
-        std::snprintf(text, sizeof text, "TD %+.2f", static_cast<double>(surprise));
         kinetra::draw_text(runtime, text, action_at[2] + Vec2{-24, 24}, 1, flash);
     }
 }
@@ -614,7 +693,7 @@ void draw_brain(Runtime &runtime, const Application &application, const Creature
 std::size_t draw_call_listeners(Runtime &runtime, const World &world, const Creature &caller) {
     const float radius = world.settings().creature_radius;
     const float width = runtime.camera.world_length(2);
-    const float ring = 1.65f * radius, arrow_length = 2.5f * radius;
+    const float ring = listener_ring * radius, arrow_length = listener_arrow * radius;
     // Keep the link and the arrow shaft equally readable when the habitat is zoomed out.
     auto arrow_style = kinetra::velocity_arrow;
     arrow_style.width = width / arrow_length;
@@ -1230,7 +1309,7 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
         draw_selection(runtime, world, *chosen, application.drawn(*chosen).position);
         const auto name = application.selected_name();
         if (!name.empty())
-            kinetra::draw_debug_label(runtime, chosen->position, name, selection_color, {8, -20});
+            kinetra::draw_debug_label(runtime, chosen->position, name, selection_color, name_offset);
     }
     if (application.statistics) {
         draw_statistics(runtime, application);
@@ -1264,6 +1343,206 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
 namespace {
 kinetra::ui::Rect rect_of(kinetra::Aabb box) {
     return {box.min, box.max - box.min};
+}
+
+/// The pointer's reach around a line drawn a pixel wide, in screen pixels to either side.
+constexpr float line_reach = 3;
+
+/// What the debug layers and the selection draw this frame, as explain mode registers it.
+struct Overlays {
+    /// The creatures draw_debug_layers() draws a velocity, senses or goal for, the selected one
+    /// first, so the tour outlines its circle.
+    std::vector<const Creature *> drawn;
+    /// The creatures draw_call_listeners() links to the selected caller.
+    std::vector<const Creature *> listeners;
+    /// Where the selected creature is drawn; none without a selection.
+    std::optional<Vec2> at;
+    /// A body radius of one's sense reach in world units.
+    float reach{};
+};
+
+Overlays overlays_of(const Application &application, const kinetra::Camera2D &camera,
+                     const Creature *chosen) {
+    const auto &world = application.world();
+    const auto &settings = world.settings();
+    const auto &layers = application.layers;
+    Overlays overlays;
+    overlays.reach = (1 + settings.sense.radii) * settings.creature_radius;
+    const auto visible =
+        camera_view(camera).expanded({overlays.reach * size_range[1], overlays.reach * size_range[1]});
+    if (application.debug && (layers.velocity || layers.senses || layers.goals)) {
+        if (chosen && visible.overlaps({chosen->position, chosen->position}))
+            overlays.drawn.push_back(chosen);
+        for (const auto &creature : world.creatures())
+            if (&creature != chosen && visible.overlaps({creature.position, creature.position}))
+                overlays.drawn.push_back(&creature);
+    }
+    if (chosen) {
+        overlays.at = application.drawn(*chosen).position;
+        for (const auto &creature : world.creatures())
+            if (creature.heard_from == chosen->id)
+                overlays.listeners.push_back(&creature);
+    }
+    return overlays;
+}
+
+/// Registers the circles of the debug layers and the selection: the SENSES circles, the
+/// listeners' rings, the selected creature's reach and ring, and TERRAIN's outlines of the rocks. A circle
+/// registers filled, so they go beneath everything that lies on the ground, which keeps its own card inside
+/// one.
+void explain_discs(kinetra::ui::Frame &frame, const Application &application, const kinetra::Camera2D &camera,
+                   const Overlays &overlays, const Creature *chosen) {
+    const auto &world = application.world();
+    const auto &settings = world.settings();
+    const auto disc = [&frame](Vec2 center, float radius, std::string_view card) {
+        const std::array core{center};
+        frame.explain_world(core, radius, card);
+    };
+    if (application.layers.senses)
+        for (const auto *creature : overlays.drawn)
+            disc(creature->position, overlays.reach * creature->body.size, "evo.layer.senses");
+    for (const auto *listener : overlays.listeners)
+        disc(listener->position, listener_ring * settings.creature_radius, "evo.object.listener");
+    if (chosen) {
+        const float own = settings.creature_radius * chosen->body.size;
+        disc(*overlays.at, own * (1 + settings.sense.radii), "evo.object.reach");
+        disc(*overlays.at, own * 1.5f, "evo.object.selection");
+    }
+    // TERRAIN's outline of a rock: a disc a line's reach wider than the rock, so its rim
+    // outside the rock answers TERRAIN, also inside another circle, and the rock keeps its own card.
+    if (application.debug && application.layers.terrain && !world.open_terrain())
+        for (const auto &rock : world.rocks())
+            disc(rock.position, rock.radius + camera.world_length(line_reach), "evo.layer.terrain");
+}
+
+/// Registers the lines of the debug layers and the selection, over the ground and beneath the
+/// creatures' bodies, so a body keeps its card under its own lines: TERRAIN's outlines of walls
+/// and of the open world's squares as their edges, so what they outline keeps its card, then
+/// velocities, goals, the call's links and the selected creature's goal and attention.
+void explain_lines(kinetra::ui::Frame &frame, const Application &application, const kinetra::Camera2D &camera,
+                   const Overlays &overlays, const Creature *chosen) {
+    const auto &world = application.world();
+    const auto &settings = world.settings();
+    const auto &layers = application.layers;
+    const float width = camera.world_length(line_reach);
+    const auto segment = [&frame, width](Vec2 from, Vec2 to, std::string_view card) {
+        const std::array core{from, to};
+        frame.explain_world(core, width, card);
+    };
+    if (application.debug && layers.terrain) {
+        const auto outline = [&segment](kinetra::Aabb area) {
+            const std::array corners{area.min, Vec2{area.max.x, area.min.y}, area.max,
+                                     Vec2{area.min.x, area.max.y}};
+            for (std::size_t corner = 0; corner < corners.size(); ++corner)
+                segment(corners[corner], corners[(corner + 1) % corners.size()], "evo.layer.terrain");
+        };
+        if (const auto *terrain = world.open_terrain()) {
+            terrain->each(camera_view(camera), [&](const OpenTile &tile) { outline(tile.area); });
+        } else {
+            for (const auto wall : world.walls())
+                outline(wall);
+        }
+    }
+    for (const auto *creature : overlays.drawn) {
+        if (layers.goals)
+            if (const auto goal = world.attractor_of(*creature))
+                segment(creature->position, *goal, "evo.layer.goals");
+        if (layers.velocity) {
+            const float own = overlays.reach * creature->body.size;
+            const auto arrow = kinetra::arrow_vector(
+                creature->velocity, settings.max_speed * scale_of(creature->body).speed, own);
+            segment(creature->position, creature->position + arrow, "evo.layer.velocity");
+        }
+    }
+    const float ring = listener_ring * settings.creature_radius,
+                arrow_length = listener_arrow * settings.creature_radius;
+    for (const auto *listener : overlays.listeners) {
+        segment(chosen->position, listener->position, "evo.object.listener");
+        const auto direction = kinetra::normalized(listener->velocity);
+        segment(listener->position + direction * ring, listener->position + direction * (ring + arrow_length),
+                "evo.object.listener");
+    }
+    if (chosen) {
+        if (const auto attractor = world.attractor_of(*chosen))
+            segment(*overlays.at, *attractor, "evo.object.goal");
+        // Computed again for the attention, as draw_brain() does: one creature a frame.
+        const auto state = brain_state(application, *chosen);
+        if (state.mind)
+            if (const auto line = attention_line(world, *chosen, state.objects, state.thought.attention))
+                segment(line->from, line->to, "evo.brain.attention");
+    }
+}
+
+/// The sense groups of the brain panel, in its rows, each with its card: the rows of a group
+/// mean the same thing for another sector or axis.
+struct SenseGroup {
+    std::size_t first, count;
+    std::string_view card;
+};
+constexpr std::array<SenseGroup, 7> sense_groups{{
+    {senses::attractor_forward, 3, "evo.brain.goal"},
+    {senses::speed, 1, "evo.brain.speed"},
+    {senses::hunger, 1, "evo.brain.hunger"},
+    {senses::neighbors, senses::sectors, "evo.brain.neighbors"},
+    {senses::obstacles, senses::sectors, "evo.brain.rocks"},
+    {senses::hunters, senses::sectors, "evo.brain.hunters"},
+    {senses::heard_forward, 3, "evo.brain.hear"},
+}};
+static_assert(sense_groups.back().first + sense_groups.back().count == senses::count,
+              "the sense groups cover every sense");
+
+/// Registers the brain panel of `creature` as draw_brain() draws it: the panel, its title, its
+/// buttons, the sense groups, the weights, the hidden units and the actions; a mind's attention,
+/// and the TD error while it shows.
+void explain_brain(kinetra::ui::Frame &frame, const Application &application, const Creature &creature,
+                   Vec2 viewport, bool naming) {
+    const auto &world = application.world();
+    const auto panel = brain_panel(viewport);
+    const auto corner = panel.bounds.min;
+    const auto text = [&frame](Vec2 at, std::string_view line, std::string_view card) {
+        frame.explain({at, {kinetra::text_width(line), 8}}, card);
+    };
+    frame.explain(rect_of(panel.bounds), "evo.brain.panel");
+    text(corner + Vec2{brain_pad, 8}, brain_title(creature), "evo.brain.title");
+    frame.explain(rect_of(panel.camera_button), "evo.brain.camera");
+    std::size_t listeners = 0;
+    for (const auto &other : world.creatures())
+        listeners += other.heard_from == creature.id ? std::size_t{1} : std::size_t{0};
+    if (const auto heard = heard_by(creature, listeners); !heard.empty())
+        text({panel.camera_button.max.x + 12, panel.camera_button.min.y + 6}, heard, "evo.brain.heard_by");
+    frame.explain(rect_of(panel.name_button), "evo.brain.name");
+    if (naming)
+        text(panel.name_button.min + Vec2{0, 22}, naming_keys, "evo.brain.naming");
+
+    const auto rows = brain_rows(viewport);
+    constexpr float half_row = brain_row / 2, half_node = brain_node / 2;
+    const float last_row = rows.sense_at(senses::count - 1).y + half_row;
+    frame.explain(
+        {{rows.sense_x + half_node + 2, rows.first - half_row},
+         {rows.action_x - half_node - rows.sense_x - half_node - 4, last_row - rows.first + half_row}},
+        "evo.brain.weights");
+    for (const auto &group : sense_groups)
+        frame.explain({{corner.x + brain_pad - 2, rows.sense_at(group.first).y - half_row},
+                       {rows.sense_x + half_node + 2 - corner.x - brain_pad,
+                        brain_row * static_cast<float>(group.count)}},
+                      group.card);
+    // The units with a mind's frame, time constant and drive square beside each.
+    const auto top = brain_unit(viewport, 0), bottom = brain_unit(viewport, hidden_count - 1);
+    frame.explain(
+        {{top.x - 32, top.y - half_node - 2}, {32 + brain_node + 4, bottom.y - top.y + brain_node + 4}},
+        "evo.brain.hidden");
+    constexpr std::array<std::string_view, output_count> action_cards{"evo.brain.forward", "evo.brain.left",
+                                                                      "evo.brain.call"};
+    for (std::size_t o = 0; o < output_count; ++o) {
+        const float width = std::max(brain_node, kinetra::text_width(action_names[o]));
+        const auto at = rows.actions[o];
+        // Its square, and its name under it.
+        frame.explain({{at.x - width / 2, at.y - half_node}, {width, half_node + 17}}, action_cards[o]);
+    }
+    if (creature.learned.kind() == BrainKind::mind)
+        frame.explain(rect_of(attention_panel(viewport)), "evo.brain.attention");
+    if (const auto surprise = surprise_text(world, creature); !surprise.empty())
+        text(rows.actions[2] + Vec2{-24, 24}, surprise, "evo.brain.surprise");
 }
 } // namespace
 
@@ -1299,10 +1578,15 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     box(world.open_terrain() ? camera_view(camera) : world.bounds(), configuration_card(configuration));
     if (const auto beyond = world.beyond_rift())
         box(*beyond, "evo.object.rift_beyond");
-    if (const auto gate = world.rift_gate())
-        box(*gate, "evo.object.rift_gate");
     for (const auto &patch : world.patches())
         circle(patch.center, rules.patch_radius, "evo.object.patch");
+    // The circles of the layers and the selection lie over the ground's areas and beneath what
+    // lies on them, their lines over it (explain_discs(), explain_lines()).
+    const auto *chosen = application.selected();
+    const auto overlays = overlays_of(application, camera, chosen);
+    explain_discs(frame, application, camera, overlays, chosen);
+    if (const auto gate = world.rift_gate())
+        box(*gate, "evo.object.rift_gate");
     for (const auto &rock : world.rocks())
         circle(rock.position, rock.radius, "evo.object.rock");
     if (const auto *terrain = world.open_terrain())
@@ -1328,6 +1612,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
             frame.explain_world(core, trail_width * radius / 2, "evo.object.trail");
         }
     }
+    explain_lines(frame, application, camera, overlays, chosen);
     for (const auto &creature : world.creatures()) {
         const auto pose = application.drawn(creature);
         const auto scale = scale_of(creature.body);
@@ -1342,6 +1627,11 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
         frame.explain_world(spine, radius * outer,
                             creature.role == Role::hunter ? "evo.object.hunter" : "evo.object.grazer");
     }
+    if (chosen)
+        if (const auto name = application.selected_name(); !name.empty())
+            frame.explain({kinetra::overlay::snapped(camera.world_to_screen(chosen->position) + name_offset),
+                           {kinetra::text_width(name), 8}},
+                          "evo.object.name");
     // The screen, as render() draws it.
     if (application.statistics) {
         for (const auto &line : statistics_text(application))
@@ -1354,6 +1644,8 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
             if (const auto panel = flows_panel(viewport, statistics_lines(world)))
                 frame.explain(rect_of(panel->bounds), "evo.hud.flows");
     }
+    if (chosen)
+        explain_brain(frame, application, *chosen, viewport, naming);
     if (!settings.visible() && !naming) {
         frame.explain(rect_of(HandToolbar::label()), "evo.hand.toolbar");
         for (std::size_t index = 0; index < hand_tools.size(); ++index)

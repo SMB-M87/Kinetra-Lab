@@ -31,6 +31,8 @@ class EvoSession final : public Session {
     kinetra::ModalPause pause_;
     kinetra::DebugMenu menu_;
     std::optional<std::string> name_draft_;
+    /// The world point at the middle of the view at the last advance().
+    kinetra::Vec2 view_center_{};
     // Explain mode, the tour, the hints and the `?` button (labs/evo/README.md, "On screen").
     kinetra_lab::Guide guide_;
 
@@ -51,7 +53,8 @@ class EvoSession final : public Session {
         });
     }
     /// The tour's steps: the world's configuration and what it tests, the creatures counted in
-    /// the statistics, the hand and its FOOD, and SETTINGS, where HABITATS starts another world.
+    /// the statistics, the hand and its FOOD, a grazer followed with its brain, the reach of the
+    /// senses, and SETTINGS, where HABITATS starts another world.
     void set_tour() {
         const auto configuration = configuration_of(application_.world().settings());
         std::vector<ui::TourStep> steps;
@@ -69,6 +72,18 @@ class EvoSession final : public Session {
                              "Your hand. Pick FOOD, then right-click the ground: twelve pieces fall there, "
                              "and the creatures that smell them come.",
                          .on_enter = [this] { application_.hand_tool = HandTool::food; }});
+        steps.push_back({.card = "evo.brain.panel",
+                         .text =
+                             "A creature up close: the grazer nearest the middle, followed. Its brain works "
+                             "here, its senses at the left and its moves at the right.",
+                         .on_enter = [this] { follow_central_grazer(); }});
+        steps.push_back({.card = "evo.layer.senses",
+                         .text = "SENSES, a debug layer: how far each creature senses. Nothing outside its "
+                                 "circle reaches its brain.",
+                         .on_enter = [this] {
+                             application_.debug = true;
+                             application_.layers.senses = true;
+                         }});
         steps.push_back({.card = "evo.settings.settings_button",
                          .text = "SETTINGS holds the statistics and DEBUG MODE; its HABITATS button starts "
                                  "another world.",
@@ -93,7 +108,28 @@ class EvoSession final : public Session {
              .keys_and_mouse = "Open SETTINGS, then HABITATS, for another world",
              .touch = "Open SETTINGS, then HABITATS, for another world",
              .done = [this] { return settings_.visible(); }},
+            {.id = "creature",
+             .keys_and_mouse = "Click a creature to see its brain",
+             .touch = "Tap a creature to see its brain",
+             .done = [this] { return application_.selected() != nullptr; }},
         });
+    }
+
+    /// Follows the grazer nearest the middle of the view, for the tour; none without grazers.
+    void follow_central_grazer() {
+        const Creature *nearest = nullptr;
+        float least = 0;
+        for (const auto &creature : application_.world().creatures()) {
+            if (creature.role != Role::grazer)
+                continue;
+            const float away = kinetra::distance(creature.position, view_center_);
+            if (!nearest || away < least) {
+                nearest = &creature;
+                least = away;
+            }
+        }
+        if (nearest)
+            application_.follow(nearest->id);
     }
 
     void edit_name(const kinetra::Input &input) {
@@ -191,6 +227,7 @@ class EvoSession final : public Session {
             application_.advance(elapsed, commands, camera);
             return application_.ticks_run();
         });
+        view_center_ = camera.screen_to_world(camera.viewport * 0.5f);
         ui_frame(pointer, camera, elapsed, nullptr);
         guide_.remember_shown(pointer);
     }

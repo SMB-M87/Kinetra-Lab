@@ -194,6 +194,9 @@ class Application {
         selected_.reset();
         camera_locked_ = false;
     }
+    /// Selects the living creature with `id` and locks the camera on it, as a click on it does;
+    /// clears the selection when none lives with that id. For the tour, which follows one.
+    void follow(std::uint32_t id);
     /// The history, oldest first, at most history_limit samples.
     const std::vector<HistorySample> &history() const { return history_; }
     /// Under Ecology::flow, the flows of the last whole simulated minute that ran in this

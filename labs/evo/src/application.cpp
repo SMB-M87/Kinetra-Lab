@@ -127,6 +127,14 @@ void Application::rename_selected(std::string_view text) {
         names_.insert_or_assign(creature->id, name.substr(start, name.find_last_not_of(' ') - start + 1));
 }
 
+void Application::follow(std::uint32_t id) {
+    selected_.reset();
+    for (const auto &creature : world_.creatures())
+        if (creature.id == id)
+            selected_ = id;
+    camera_locked_ = selected_.has_value();
+}
+
 void Application::select(kinetra::Vec2 point) {
     selected_.reset();
     float nearest = settings_.creature_radius * select_radii;
