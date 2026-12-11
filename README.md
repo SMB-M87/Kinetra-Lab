@@ -182,7 +182,7 @@ ctest --test-dir build --output-on-failure
 
 `cmake --workflow --preset dev` is a local Debug build and test run, and `tools/build.sh` builds and tests Kinetra and Lab together. The other presets, CI's gate on Ubuntu and on Windows with GCC and Clang, and the smoke runs are in [Verification in Lab](.agents/README.md#verification-in-lab) · [CI](.github/workflows/ci.yml) · [Windows CI](docs/windows.md#continuous-integration) · [Presets](external/Kinetra/docs/development.md#presets).
 
-In every lab, Ctrl or the SETTINGS button opens the shared settings panel and pauses the run ([its rows](docs/launcher-overlays.md#settings-policy)). The full controls are in the [Demo](labs/demo/README.md#controls), [Dotio](labs/dotio/README.md#launch-and-controls), [i4sim](labs/i4sim/README.md#controls) and [Evo](labs/evo/README.md#controls) guides.
+In every lab, Ctrl or the SETTINGS button opens the shared settings panel and pauses the run ([its rows](docs/launcher-overlays.md#settings-policy)). The full controls are in the [Demo](labs/demo/README.md#controls), [Dotio](labs/dotio/README.md#controls), [i4sim](labs/i4sim/README.md#controls) and [Evo](labs/evo/README.md#controls) guides.
 
 ## Applications
 
@@ -234,7 +234,7 @@ Lab records one exact Kinetra commit in the `external/Kinetra` submodule. An eng
 
 ## Tests and resources
 
-`BUILD_TESTING` is on by default, and `cmake --workflow --preset graphics` adds the tests that need a window, with software OpenGL and no display. Which preset runs what, the smoke run of every program, the sanitizers, fuzzing, coverage and clang-tidy, and how to select one suite are in [Verification in Lab](.agents/README.md#verification-in-lab). Each lab's suites are listed in its guide: [Dotio](labs/dotio/README.md#tests), [Evo](labs/evo/README.md#tests), the [Demo](labs/demo/tests/README.md) and [i4sim](labs/i4sim/tests/README.md) test guides and the [launcher](launcher/README.md#tests).
+`BUILD_TESTING` is on by default, and `cmake --workflow --preset graphics` adds the tests that need a window, with software OpenGL and no display. Which preset runs what, the smoke run of every program, the sanitizers, fuzzing, coverage and clang-tidy, and how to select one suite are in [Verification in Lab](.agents/README.md#verification-in-lab). Each lab's suites are listed in its guide: [Dotio](labs/dotio/tests/README.md#suites), [Evo](labs/evo/README.md#tests), the [Demo](labs/demo/tests/README.md) and [i4sim](labs/i4sim/tests/README.md) test guides and the [launcher](launcher/README.md#tests).
 
 i4sim blueprints are copied next to each executable that opens them; see [i4sim usage](labs/i4sim/README.md#build-and-run). Shaders, bitmap text, terrain and drawing data are embedded or generated in code.
 
