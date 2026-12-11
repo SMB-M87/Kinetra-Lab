@@ -28,11 +28,10 @@ bool BlueprintSession::load(const std::filesystem::path &path) {
         simulation_ = std::move(next);
         scenario_ = std::move(scenario);
         restart_timer_ = {};
-        // A scene's goals are set to be watched, so it plays at once; a floor waits for RUN.
-        if (start_running_ || scenario_)
-            simulation_->run();
-        awaiting_start_ = !simulation_->running();
         simulation_->updates_per_second(updates_per_second_);
+        // A scene's goals are set to be watched, so it plays at once; a floor waits for RUN.
+        awaiting_start_ = !(start_running_ || scenario_);
+        hold(awaiting_start_);
         clear_message();
         // A close_later() request was for the blueprint this load replaced.
         close_requested_ = false;
@@ -82,21 +81,29 @@ bool BlueprintSession::begin_frame(double elapsed) {
     return loaded();
 }
 
-void BlueprintSession::suspend(bool open) {
-    if (modal_pause_.update(open, !simulation_->running()))
-        simulation_->pause();
-    else
-        simulation_->run();
+void BlueprintSession::hold(bool paused) {
+    // Only a change: resuming would drop a tick queued for this frame.
+    if (time_.paused() != paused)
+        time_.set_paused(paused);
+    follow_time();
 }
 
-void BlueprintSession::toggle_pause() {
+void BlueprintSession::follow_time() {
     // A finished simulation ignores both and stays finished.
-    if (simulation_->running())
+    if (time_.paused())
         simulation_->pause();
     else
         simulation_->run();
     if (simulation_->running())
         awaiting_start_ = false;
+}
+
+void BlueprintSession::suspend(bool open) {
+    hold(modal_pause_.update(open, time_.paused()));
+}
+
+void BlueprintSession::toggle_pause() {
+    hold(!time_.paused());
 }
 
 kinetra::DebugSetter<MotionSettings> BlueprintSession::motion_setter() {
@@ -166,11 +173,10 @@ void BlueprintSession::rebuild(bool running) {
         }
     } else
         simulation_->configure_motion(motion);
-    if (running)
-        simulation_->run();
     // Only restart() makes a paused rebuild wait for RUN; a scheduled replay of a paused
     // scene keeps the pause the operator chose.
     awaiting_start_ = false;
+    hold(!running);
 }
 
 void BlueprintSession::restart() {
@@ -189,7 +195,8 @@ bool BlueprintSession::restart_when_due() {
 }
 
 bool BlueprintSession::advance(double elapsed) {
-    simulation_->advance(elapsed, tick_limit_);
+    follow_time();
+    simulation_->advance(elapsed, time_.mode(), time_.speed(), tick_limit_);
     return restart_when_due();
 }
 } // namespace i4sim

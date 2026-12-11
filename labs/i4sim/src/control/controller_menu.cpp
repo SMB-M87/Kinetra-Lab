@@ -146,9 +146,9 @@ ControllerMenu::ControllerMenu(BlueprintSession &blueprint, ViewControl &view)
 
 void ControllerMenu::add_simulation_entries(std::vector<kinetra::DebugEntry> &entries) {
     const auto first = entries.size();
-    kinetra_lab::add_run_rows(entries, {.running = [this] { return blueprint_.simulation().running(); },
-                                        .toggle = [this] { blueprint_.toggle_pause(); },
-                                        .single_tick = [this] { blueprint_.simulation().single_step(); }});
+    // The rows act on the run's time, as the time keys and the toolbar's buttons do; the
+    // simulation follows it at the frame's ticks.
+    kinetra_lab::add_run_rows(entries, blueprint_.time());
     entries.push_back(kinetra::debug_rate(
         "UPS", [this] { return std::uint64_t(blueprint_.simulation().updates_per_second()); },
         [this](std::uint64_t rate) { blueprint_.simulation().updates_per_second(unsigned(rate)); },

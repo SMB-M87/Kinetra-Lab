@@ -15,6 +15,7 @@
 #include <kinetra/view/camera.h>
 #include <kinetra/view/frame_rate.h>
 #include <kinetra/view/inspector.h>
+#include <kinetra/view/time_control.h>
 #include <kinetra/view/timing.h>
 #include <kinetra/view/trail.h>
 #include <memory>
@@ -73,15 +74,14 @@ struct Commands {
 /// now sequentially on the main thread rather than racing the update/render loop.
 class Application {
     std::unique_ptr<dotio::Simulation> simulation_ = std::make_unique<dotio::Simulation>();
-    /// The ticks of each frame: the UPS, the pause and a single tick.
+    /// The ticks of each frame: the UPS times time_'s speed, the pause and a single tick.
     kinetra::RunClock run_{double(real_time_ups)};
+    kinetra::TimeControl time_;
     /// The systems of one game tick, in their order; it counts the ticks to the enemies' next
     /// decision.
     GameTick tick_;
     /// moving_positions() before and after the last tick; presentation only.
     std::vector<std::optional<kinetra::Vec2>> before_tick_, after_tick_;
-    /// Set by the SINGLE TICK row; the next advance() runs one tick of the paused world.
-    bool step_requested_{};
     /// The selected pool slot and lifetime. A respawn in the same slot expires it.
     struct EnemySelection {
         std::size_t slot;
@@ -103,7 +103,7 @@ class Application {
     void mark_aided();
 
   public:
-    bool paused{}, debug{}, ghost{};
+    bool debug{}, ghost{};
     /// INVULNERABLE: in Debug Mode, nothing costs the player health or mana.
     bool invulnerable{};
     /// The debug layers and their parts, which the debug menu's LAYERS rows change.
@@ -117,6 +117,7 @@ class Application {
     /// How long a trail of the AIDS layer is, in simulated seconds.
     static constexpr double trail_seconds = 3;
     /// Ticks per elapsed second, set by the debug menu's UPS row; real_time_ups is real time.
+    /// The base rate that slow motion (time()) is a factor on.
     std::uint64_t ups{real_time_ups};
     /// The most ticks the next advance() may run; a longer backlog is dropped. The session
     /// sets it from its kinetra::TickBudget.
@@ -157,8 +158,13 @@ class Application {
     /// The wall time of the slowest decision of the enemies while timed, in seconds; zero before
     /// one.
     double slowest_decision() const { return slowest_decision_; }
-    /// What the SINGLE TICK row does: pauses, and the next advance() runs one tick.
-    void request_single_tick();
+    /// The run's time: the pause, a queued single tick and the slow-motion speed, which the
+    /// time keys, the toolbar's buttons, the debug menu's RUNNING and SINGLE TICK rows, the
+    /// settings panel's pause and the tour all write. The next advance() reads it.
+    kinetra::TimeControl &time() { return time_; }
+    const kinetra::TimeControl &time() const { return time_; }
+    /// Whether the world is paused; a paused world still streams and follows the camera.
+    bool paused() const { return time_.paused(); }
     /// The player and every enemy, arrow and bolt slot, in a fixed order: the objects that
     /// move each tick and that drawing interpolates. Pointers stay valid as long as the world.
     std::vector<dotio::StaticObject *> moving_objects();
@@ -170,7 +176,7 @@ class Application {
     const std::vector<std::optional<kinetra::Vec2>> &after_tick() const { return after_tick_; }
     /// Fraction of the next tick already accumulated, in [0, 1); one while paused, so a
     /// paused frame shows the exact state.
-    double interpolation() const { return paused ? 1.0 : run_.interpolation(); }
+    double interpolation() const { return paused() ? 1.0 : run_.interpolation(); }
     /// A world for `seed` at `difficulty`; the same seed and the same commands give the same run.
     explicit Application(std::uint32_t seed, dotio::Difficulty difficulty = dotio::Difficulty::medium) {
         simulation_->initialize(seed, difficulty);
@@ -215,6 +221,10 @@ class Application {
     /// `radius` are in legacy pixels of the resident window, not world units.
     bool teleport_clear(kinetra::Vec2 point, float radius);
 
+    /// Applies one frame of intent, then runs the ticks that `elapsed` seconds are worth at `ups`
+    /// times time()'s speed, at most `tick_limit`; none while time() is paused, except one for
+    /// its queued step. Each tick applies `commands`, so a held key acts on every tick a frame
+    /// runs, a stepped one included, and in slow motion the player slows with everything else.
     /// Throws std::invalid_argument, before anything changes, for a UPS of zero.
     void advance(double elapsed, const Commands &commands, kinetra::Camera2D &camera);
 };

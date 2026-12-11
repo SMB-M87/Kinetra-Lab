@@ -72,7 +72,7 @@ TEST_CASE("a session draws the meadow, and a click on a creature opens its brain
     runtime.reader().read_back(true);
     auto session = evo::create_session(3, wanderers(1));
     auto &application = session->application();
-    application.paused = true;
+    application.time().set_paused(true);
     application.statistics = false;
     kinetra::SyntheticInput input;
     const auto frame = [&] {
@@ -149,7 +149,7 @@ TEST_CASE("the brain panel marks a mind's slow unit with its time constant") {
     auto session = evo::create_session(4, founders, settings);
     auto &application = session->application();
     application.statistics = false;
-    application.paused = true;
+    application.time().set_paused(true);
     kinetra::SyntheticInput input;
     const auto frame = [&] {
         REQUIRE(runtime.poll(false));
@@ -188,7 +188,7 @@ TEST_CASE("the brain panel draws a line to the object a mind attends to most, an
     auto session = evo::create_session(4, founders, settings);
     auto &application = session->application();
     application.statistics = false;
-    application.paused = true;
+    application.time().set_paused(true);
     kinetra::SyntheticInput input;
     const auto frame = [&] {
         REQUIRE(runtime.poll(false));
@@ -246,7 +246,7 @@ TEST_CASE("the brain panel flashes a mind's surprise with reward on: green when 
     auto session = evo::create_session(evo::World::restored(file, settings));
     auto &application = session->application();
     application.statistics = false;
-    application.paused = true;
+    application.time().set_paused(true);
     kinetra::SyntheticInput input;
     const auto frame = [&] {
         REQUIRE(runtime.poll(false));
@@ -342,7 +342,7 @@ TEST_CASE("selecting a caller shows its listener and where it moves") {
     evo::testing::run(world, 12);
     auto session = evo::create_session(std::move(world));
     auto &application = session->application();
-    application.paused = true;
+    application.time().set_paused(true);
     application.statistics = false;
     const auto creatures = application.world().creatures();
     REQUIRE(creatures.size() == 3);
@@ -404,7 +404,7 @@ TEST_CASE("the brain panel names a followed creature and Escape cancels the draf
     input.move_to(name_button).click();
     frame();
     CHECK_FALSE(session->close_on_escape());
-    CHECK(application.paused);
+    CHECK(application.time().paused());
     input.tap(kinetra::Key::w).type("Nova-8X");
     frame(0.5);
     input.tap(kinetra::Key::backspace);
@@ -413,7 +413,7 @@ TEST_CASE("the brain panel names a followed creature and Escape cancels the draf
     CHECK(runtime.camera.position == target);
     input.tap(kinetra::Key::enter);
     frame();
-    CHECK_FALSE(application.paused);
+    CHECK_FALSE(application.time().paused());
     CHECK(application.selected_name() == "Nova-8");
     CHECK(lit_pixels(runtime, low, high) > before);
 
@@ -422,7 +422,7 @@ TEST_CASE("the brain panel names a followed creature and Escape cancels the draf
     input.type(" later").tap(kinetra::Key::escape);
     frame();
     CHECK(session->close_on_escape());
-    CHECK_FALSE(application.paused);
+    CHECK_FALSE(application.time().paused());
     CHECK(application.selected_name() == "Nova-8");
 }
 
@@ -436,7 +436,7 @@ TEST_CASE("a session of a restored world draws that world where it stands") {
     world.store(file);
     auto session = evo::create_session(evo::World::restored(file, {}));
     auto &application = session->application();
-    application.paused = true;
+    application.time().set_paused(true);
     application.statistics = false;
     kinetra::SyntheticInput input;
     REQUIRE(runtime.poll(false));
@@ -460,7 +460,7 @@ TEST_CASE("the open world paints new ground and its optional terrain debug layer
     settings.habitat = evo::Habitat::open;
     auto session = evo::create_session(3, {}, settings);
     auto &application = session->application();
-    application.paused = true;
+    application.time().set_paused(true);
     application.statistics = false;
     kinetra::SyntheticInput input;
     const auto frame = [&](double elapsed) {
@@ -527,7 +527,7 @@ TEST_CASE("tool mode draws loose stones and marks both work sites") {
     settings.founders = settings.food_at_start = settings.rescue_below = settings.rocks = 0;
     auto session = evo::create_session(7, {}, settings);
     auto &application = session->application();
-    application.paused = true;
+    application.time().set_paused(true);
     application.statistics = false;
     kinetra::SyntheticInput input;
     REQUIRE(runtime.poll(false));
@@ -555,7 +555,7 @@ TEST_CASE("the maze draws an interior wall and leaves its passage open") {
     settings.founders = settings.food_at_start = settings.rescue_below = 0;
     auto session = evo::create_session(3, {}, settings);
     auto &application = session->application();
-    application.paused = true;
+    application.time().set_paused(true);
     application.statistics = false;
     kinetra::SyntheticInput input;
     REQUIRE(runtime.poll(false));
@@ -577,7 +577,7 @@ TEST_CASE("a patch shows as richer ground under its food") {
     settings.food_patches = 2;
     auto session = evo::create_session(3, {}, settings);
     auto &application = session->application();
-    application.paused = true;
+    application.time().set_paused(true);
     application.statistics = false;
     kinetra::SyntheticInput input;
     REQUIRE(runtime.poll(false));
@@ -615,7 +615,7 @@ TEST_CASE("under flow the plants show as a green layer that the night darkens (#
         for (int tick = 0; tick < ticks; ++tick)
             world.tick();
         auto session = evo::create_session(std::move(world));
-        session->application().paused = true;
+        session->application().time().set_paused(true);
         session->application().statistics = false;
         kinetra::SyntheticInput input;
         REQUIRE(runtime.poll(false));
@@ -704,7 +704,7 @@ TEST_CASE("under flow the open world draws its plants, and a working kiln's smok
     REQUIRE(smoked);
     REQUIRE(clear);
     auto session = evo::create_session(std::move(world));
-    session->application().paused = true;
+    session->application().time().set_paused(true);
     session->application().statistics = false;
     kinetra::SyntheticInput input;
     REQUIRE(runtime.poll(false));
@@ -948,7 +948,7 @@ TEST_CASE("a hunter shows as a ring in the census's hunter color around a dark c
     founders.front().role = evo::Role::hunter;
     auto session = evo::create_session(3, founders, settings);
     auto &application = session->application();
-    application.paused = true;
+    application.time().set_paused(true);
     application.statistics = false;
     kinetra::SyntheticInput input;
     REQUIRE(runtime.poll(false));
@@ -1007,7 +1007,7 @@ TEST_CASE("a right click in the window scatters food under the pointer, and the 
     kinetra::Runtime runtime("Evo hand", 1280, 800);
     auto session = evo::create_session(1, wanderers(1), {});
     auto &application = session->application();
-    application.paused = true;
+    application.time().set_paused(true);
     kinetra::SyntheticInput input;
     REQUIRE(runtime.poll(false));
     session->advance(0, input.next_frame(), runtime.camera);
@@ -1033,7 +1033,7 @@ TEST_CASE("under the bitmap text fallback the hand's feedback ends at its right 
     REQUIRE_FALSE(runtime.renderer().text_available());
     auto session = evo::create_session(evo::stored_open_world());
     auto &application = session->application();
-    application.paused = true;
+    application.time().set_paused(true);
     const auto &world = application.world();
     const auto cold =
         std::ranges::find_if(world.camps(), [](const evo::Camp &camp) { return camp.hearth && !camp.fire; });
@@ -1064,7 +1064,7 @@ TEST_CASE("the hand's toolbar picks FIRE and FOOD in the window, by key and by c
     kinetra::Runtime runtime("Evo hand", 1280, 800);
     auto session = evo::create_session(evo::stored_open_world());
     auto &application = session->application();
-    application.paused = true;
+    application.time().set_paused(true);
     application.statistics = true;
     const auto &world = application.world();
     const auto cold =
@@ -1117,7 +1117,7 @@ TEST_CASE("the hand's toolbar is drawn on the settings row right of the time con
     runtime.reader().read_back(true);
     auto session = evo::create_session(evo::stored_open_world());
     auto &application = session->application();
-    application.paused = true;
+    application.time().set_paused(true);
     application.debug = true;
     kinetra::SyntheticInput input;
     REQUIRE(runtime.poll(false));
@@ -1162,7 +1162,7 @@ TEST_CASE("a creature is drawn in its hue with its pattern, its tribe as a rim (
         evo::Founder{.brain = evo::Brain{}, .tribe = 2, .role = evo::Role::hunter, .body = turned}};
     auto session = evo::create_session(evo::World(evo::testing::bare(1, 1), 4, founders));
     auto &application = session->application();
-    application.paused = true;
+    application.time().set_paused(true);
     application.statistics = false;
     kinetra::SyntheticInput input;
     REQUIRE(runtime.poll(false));
@@ -1226,7 +1226,7 @@ TEST_CASE("a body is drawn at its size and shape: large, small and elongated (#6
         ++seed;
     auto session = evo::create_session(evo::World(evo::testing::bare(3, 0), seed, founders));
     auto &application = session->application();
-    application.paused = true;
+    application.time().set_paused(true);
     application.statistics = false;
     kinetra::SyntheticInput input;
     REQUIRE(runtime.poll(false));
@@ -1296,7 +1296,7 @@ TEST_CASE("legs swing by the gait, and a long body bends by it (#652)") {
             break;
     }
     REQUIRE(std::abs(kinetra::sin(phase)) > 0.7f);
-    application.paused = true;
+    application.time().set_paused(true);
     REQUIRE(runtime.poll(false));
     session->advance(0, input.next_frame(), runtime.camera);
     runtime.camera.position = walker->position;
@@ -1381,7 +1381,7 @@ TEST_CASE("a frame draws a turning body leaning and a long one with its tail swu
         REQUIRE(runtime.poll(false));
         session->advance(1.0 / 60, input.next_frame(), runtime.camera);
     }
-    application.paused = true;
+    application.time().set_paused(true);
     REQUIRE(runtime.poll(false));
     session->advance(0, input.next_frame(), runtime.camera);
     const auto &creatures = application.world().creatures();
@@ -1632,7 +1632,7 @@ TEST_CASE("the census panel draws a swatch in each tribe's color of the theme (#
     runtime.reader().read_back(true);
     auto session = evo::create_session(evo::stored_open_world());
     auto &application = session->application();
-    application.paused = true;
+    application.time().set_paused(true);
     application.statistics = true;
     kinetra::SyntheticInput input;
     REQUIRE(runtime.poll(false));
@@ -1666,7 +1666,7 @@ TEST_CASE("an overlay draws over the ground, and a press on its legend row hides
     runtime.reader().read_back(true);
     auto session = evo::create_session(3, wanderers(1));
     auto &application = session->application();
-    application.paused = true;
+    application.time().set_paused(true);
     application.statistics = false;
     kinetra::SyntheticInput input;
     const auto frame = [&] {
@@ -1756,7 +1756,7 @@ TEST_CASE("the overlays' legend is wide enough for every row's note (#629)") {
     runtime.reader().read_back(true);
     auto session = evo::create_session(3, wanderers(1));
     auto &application = session->application();
-    application.paused = true;
+    application.time().set_paused(true);
     application.statistics = false;
     kinetra::SyntheticInput input;
     REQUIRE(runtime.poll(false));
@@ -1872,7 +1872,7 @@ TEST_CASE("Evo draws its touch controls only while touch is the device, with the
     kinetra::Runtime runtime("Evo touch drawing", 844, 390);
     runtime.reader().read_back(true);
     auto session = evo::create_session(3, wanderers(1));
-    session->application().paused = true;
+    session->application().time().set_paused(true);
     kinetra::SyntheticInput input;
     input.move_to({422, 195});
     auto layout = evo::touch_controls();

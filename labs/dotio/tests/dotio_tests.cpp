@@ -935,6 +935,15 @@ TEST_CASE("a game tick runs all its systems and the enemies decide in every thir
 // practice (the rare double-rounding exception is described there).
 TEST_CASE("a seeded game reproduces its recorded fingerprint") {
     CHECK(scripted_run(42, 30) == 0x554d8d0ba828357aull);
+    // Slow motion cycled through every speed and back to 1 before the first update leaves no
+    // state behind. A slowed stretch within a run is the case "slow motion plays the fight of
+    // real time in more frames".
+    const auto cycled = [](dotio::Application &application) {
+        for (std::size_t speed = 0; speed < kinetra::TimeControl::speeds.size(); ++speed)
+            application.time().cycle_speed();
+        REQUIRE(application.time().speed() == 1);
+    };
+    CHECK(scripted_run(42, 30, nullptr, dotio::Difficulty::medium, cycled) == 0x554d8d0ba828357aull);
 }
 
 // The characterization pins what the fingerprint leaves out, so the class split
@@ -1158,7 +1167,7 @@ TEST_CASE("debug teleport accepts only free targets in range and keeps absolute 
     application.debug = true;
     application.ghost = true;
     application.simulation().get_ghost().body.position = player.body.position;
-    application.paused = true;
+    application.time().set_paused(true);
     player.body.velocity = {4, 5};
     application.advance(0, commands, camera);
     CHECK_MESSAGE(
@@ -1469,14 +1478,14 @@ TEST_CASE("the UPS, the tick limit and a single tick decide how many updates a f
     open_map(application.simulation().grid());
     player.body.position = origin;
     application.ups = dotio::Application::real_time_ups;
-    application.paused = true;
+    application.time().set_paused(true);
     player.body.velocity = {};
     const auto standing = player.body.position;
     application.advance(1.0, right, camera);
     CHECK_MESSAGE(player.body.position == standing, "a paused world moved");
-    application.paused = false;
+    application.time().set_paused(false);
     menu_row(application, "SINGLE TICK").action();
-    CHECK_MESSAGE(application.paused, "a single tick pauses a running world");
+    CHECK_MESSAGE(application.paused(), "a single tick pauses a running world");
     application.advance(1.0, right, camera);
     const auto after_tick = player.body.position;
     CHECK_MESSAGE(after_tick != standing, "the single tick did not run");
@@ -1484,8 +1493,102 @@ TEST_CASE("the UPS, the tick limit and a single tick decide how many updates a f
     CHECK_MESSAGE(player.body.position == after_tick, "more than one tick ran");
     CHECK_FALSE(menu_row(application, "RUNNING").active());
     menu_row(application, "RUNNING").action();
-    CHECK_FALSE(application.paused);
+    CHECK_FALSE(application.paused());
     open_map(application.simulation().grid());
+}
+
+/// A fight of seed 42 at the time's current speed, with the commands of each tick decided by
+/// the number of ticks run before it, so a slowed run gets the same commands per tick: the
+/// player circles and shoots at a turning aim. It runs at 64 UPS with frames of 1/64 second,
+/// whose sums are exact, until `ticks` ticks ran, and returns the hash of the player and every
+/// active enemy after each tick and the number of frames that took. `prepare` sets the time.
+std::pair<std::uint64_t, int> timed_fight(int ticks,
+                                          const std::function<void(kinetra::TimeControl &)> &prepare) {
+    dotio::Application application(42);
+    application.ups = 64;
+    prepare(application.time());
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 720};
+    camera.pixels_per_unit = dotio::initial_zoom;
+    std::uint64_t hash = 1469598103934665603ull;
+    const auto mix = [&hash](double value) {
+        hash = (hash ^ std::uint64_t(std::int64_t(std::llround(value * 64)))) * 1099511628211ull;
+    };
+    int ran = 0, frames = 0;
+    while (ran < ticks) {
+        const float angle = float(ran) * 0.01f;
+        dotio::Commands commands;
+        commands.direction = {std::cos(angle), std::sin(angle)};
+        commands.shoot = ran % 30 < 15;
+        commands.aim = camera.position + kinetra::Vec2{std::cos(angle * 3), std::sin(angle * 3)} * 10.f;
+        application.advance(1.0 / 64, commands, camera);
+        ++frames;
+        REQUIRE(application.ticks_run() <= 1);
+        if (application.ticks_run() == 0)
+            continue;
+        ++ran;
+        const auto &player = application.simulation().get_player();
+        mix(player.body.position.x);
+        mix(player.body.position.y);
+        mix(player.health);
+        mix(player.kills);
+        for (const auto &enemy : application.simulation().get_enemies())
+            if (enemy.is_active) {
+                mix(enemy.body.position.x);
+                mix(enemy.body.position.y);
+                mix(fingerprint_code(state_of(enemy)));
+            }
+    }
+    return {hash, frames};
+}
+
+// Slow motion is a factor on the rate, not on the tick (SMB-M87/Kinetra-Lab#728): at 1/4 the
+// same fight takes four times the frames and reaches exactly the same states, the player's
+// included, because input is read every frame and applied on each tick.
+TEST_CASE("slow motion plays the fight of real time in more frames") {
+    constexpr int ticks = 20 * 60;
+    const auto real_time = timed_fight(ticks, [](kinetra::TimeControl &) {});
+    REQUIRE(real_time.second == ticks);
+    for (std::size_t slower = 1; slower < kinetra::TimeControl::speeds.size(); ++slower) {
+        CAPTURE(slower);
+        const auto slowed = timed_fight(ticks, [slower](kinetra::TimeControl &time) {
+            for (std::size_t step = 0; step < slower; ++step)
+                time.slower();
+        });
+        CHECK(slowed.first == real_time.first);
+        CHECK(slowed.second == ticks << slower);
+    }
+}
+
+// The input rule of #728: a held key acts on the stepped tick, as on a running one, and
+// on nothing while the game stands still.
+TEST_CASE("a held key moves the player on a stepped tick as on a running one") {
+    const auto start = [] {
+        auto application = std::make_unique<dotio::Application>(42);
+        for (auto &enemy : application->simulation().get_enemies())
+            enemy.is_active = false;
+        open_map(application->simulation().grid());
+        application->ups = 64;
+        return application;
+    };
+    kinetra::Camera2D camera;
+    dotio::Commands right;
+    right.direction = {1, 0};
+    auto running = start();
+    running->advance(1.0 / 64, right, camera);
+    REQUIRE(running->ticks_run() == 1);
+    auto stepped = start();
+    const auto origin = stepped->simulation().get_player().body.position;
+    stepped->time().set_paused(true);
+    stepped->advance(1.0, right, camera);
+    CHECK_MESSAGE(stepped->simulation().get_player().body.position == origin,
+                  "a held key moved a paused player");
+    stepped->time().request_step();
+    stepped->advance(1.0, right, camera);
+    CHECK(stepped->ticks_run() == 1);
+    CHECK(stepped->simulation().get_player().body.position ==
+          running->simulation().get_player().body.position);
+    CHECK(stepped->paused());
 }
 
 TEST_CASE("the zoom row zooms within the limits of the current mode") {
@@ -1518,7 +1621,7 @@ TEST_CASE("the debug camera detaches from the player while WASD keeps moving the
     application.debug = true;
     application.ghost = true;
     application.simulation().get_ghost().body.position = player.body.position;
-    application.paused = true;
+    application.time().set_paused(true);
     application.advance(1.0 / 60, commands, camera);
     CHECK_MESSAGE(
         (application.ghost && camera.position.x > dotio::to_world(start).x && player.body.position == start),
@@ -1526,7 +1629,7 @@ TEST_CASE("the debug camera detaches from the player while WASD keeps moving the
     const auto detached = camera.position;
     commands = {};
     commands.direction = {1, 0};
-    application.paused = false;
+    application.time().set_paused(false);
     application.advance(1.0 / 60, commands, camera);
     CHECK_MESSAGE((player.body.position == start && camera.position.x > detached.x),
                   "WASD stopped controlling player with detached camera");
@@ -1543,7 +1646,7 @@ TEST_CASE("pause and Ghost work and long play keeps finite state") {
     const auto start = player.body.position;
     dotio::Commands commands;
     // The session pauses through the RUNNING row or an open settings panel: both set paused.
-    application.paused = true;
+    application.time().set_paused(true);
     commands.direction = {1, 0};
     application.advance(1, commands, camera);
     CHECK_MESSAGE(player.body.position == start, "Pause advanced game");
@@ -1556,7 +1659,8 @@ TEST_CASE("pause and Ghost work and long play keeps finite state") {
     CHECK_MESSAGE((application.ghost && player.body.position == start &&
                    application.simulation().get_ghost().body.position != start),
                   "Ghost must move while player is paused");
-    application.paused = application.ghost = false;
+    application.time().set_paused(false);
+    application.ghost = false;
     for (int frame = 0; frame < 180; ++frame) {
         commands = {};
         commands.direction = {frame % 60 < 30 ? 1.f : -1.f, 0};
@@ -2489,7 +2593,7 @@ TEST_CASE("a seeded game runs with each system off alone, and a system switched 
 TEST_CASE("while paused, AIDS shows the last update of the enemy and the bodies chosen now") {
     kinetra::Camera2D camera;
     auto application = started(camera);
-    application->paused = true;
+    application->time().set_paused(true);
     application->advance(dotio::Application::tick_seconds, {}, camera);
     auto &enemies = application->simulation().get_enemies();
     std::vector<std::size_t> awake;

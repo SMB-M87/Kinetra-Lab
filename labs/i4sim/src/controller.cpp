@@ -24,7 +24,6 @@ const kinetra::Bindings<FactoryAction> &bindings() {
     static const kinetra::Bindings<FactoryAction> factory = [] {
         kinetra::Bindings<FactoryAction> result;
         result.move = kinetra_lab::bindings().move;
-        result[FactoryAction::pause] = {{{Key::space}, {Key::p}}, {}};
         result[FactoryAction::restart] = {{{Key::r}}, {}};
         result[FactoryAction::workload] = {{{Key::g}}, {}};
         result[FactoryAction::fit] = {{{Key::f}}, {}};
@@ -103,8 +102,6 @@ void FactoryController::update_camera(Camera2D &camera) {
 
 void FactoryController::handle_keys(const FactoryActions &actions, Camera2D &camera) {
     const auto hit = [&actions](FactoryAction action) { return actions[action].started; };
-    if (hit(FactoryAction::pause))
-        blueprint_.toggle_pause();
     if (hit(FactoryAction::restart)) {
         blueprint_.restart();
         view_.forget_selection();
@@ -178,6 +175,10 @@ void FactoryController::handle_pointer(const FactoryActions &actions, const Came
 
 void FactoryController::handle_input(double elapsed, const Input &input, Camera2D &camera,
                                      PanelState panels) {
+    // The overload below rejects the same values, but only after the time keys were applied.
+    if (!std::isfinite(elapsed) || elapsed < 0)
+        throw std::invalid_argument("Frame time must be finite and not negative");
+    kinetra_lab::read_time_keys(input, time());
     handle_input(elapsed, kinetra::read_actions(input, bindings()), camera, panels);
 }
 

@@ -24,10 +24,9 @@
 
 namespace evo {
 
-/// Evo's own actions, beyond the Lab's move, which pans the free camera.
+/// Evo's own actions, beyond the Lab's move, which pans the free camera, and the Lab's time
+/// keys, which the session reads itself (kinetra_lab::read_time_keys()).
 enum class PlayAction {
-    /// Space, or the `||` button on a touch screen: pause and resume.
-    pause,
     /// 1 and 2, or the tool buttons on a touch screen: pick FOOD or FIRE. A tap on the meadow
     /// while a finger holds a tool button drops that tool there, as a right click does.
     food,
@@ -42,9 +41,9 @@ using PlayActions = kinetra::Actions<PlayAction>;
 /// keys of PlayAction, written out so they do not follow Kinetra's defaults.
 const kinetra::Bindings<PlayAction> &bindings();
 /// Evo's on-screen controls for touch: the move stick bottom left, which pans; bottom right
-/// the pause button `||` in the corner, then FOOD `1` and FIRE `2` above it; NEXT GROUP `G`
-/// above the stick. explain_screen() gives the controls their cards in this order: keep the
-/// two the same.
+/// FOOD `1` in the corner and FIRE `2` above it; NEXT GROUP `G` above the stick. The pause is
+/// the toolbar's (kinetra::SettingsOverlay). explain_screen() gives the controls their cards
+/// in this order: keep the two the same.
 kinetra::ui::TouchControls<PlayAction> touch_controls();
 
 /// The body color of a creature of `tribe` at full energy; one hue per tribe, the default
@@ -361,8 +360,9 @@ MapPress press_map(const Application &application, const kinetra::Input &input,
                    const kinetra::Camera2D &camera, const kinetra::ui::Theme &theme,
                    kinetra::ui::FrameState &state);
 
-/// Builds the Evo settings panel, borrowing flags from `application` and the run's
-/// `accessibility` (its CALM MODE row) for its lifetime.
+/// Builds the Evo settings panel, borrowing flags and the run's time (Application::time(), for
+/// the toolbar's time controls) from `application` and the run's `accessibility` (its CALM MODE
+/// row) for its lifetime.
 kinetra::SettingsOverlay make_settings(Application &application, kinetra::Accessibility &accessibility);
 
 /// Draws one frame of `application`: the meadow and everything in it, the selected

@@ -1,13 +1,15 @@
 #pragma once
 // The loaded blueprint of an i4sim session and the run of its simulation: loading, closing,
-// restarting and replaying a scene, the wait for RUN, pausing for a panel, the tick rate and
-// step, and the operator's message. Headless, so these rules are tested without a window.
+// restarting and replaying a scene, the wait for RUN, the run's time (pause, one tick, slow
+// motion) and pausing for a panel, the tick rate and step, and the operator's message.
+// Headless, so these rules are tested without a window.
 #include "i4sim/blueprint/scenario.h"
 #include "i4sim/simulation/simulation.h"
 
 #include "kinetra_lab/debug.h"
 #include <kinetra/view/debug_menu.h>
 #include <kinetra/view/modal_pause.h>
+#include <kinetra/view/time_control.h>
 
 #include <cstdint>
 #include <filesystem>
@@ -27,7 +29,11 @@ struct SessionAccess;
 /// loaded(); without a blueprint such a call is a precondition violation. load(), restart()
 /// and a replay in advance() replace the simulation, and a close removes it, so whatever
 /// indexes its movers or producers (the view's selection) is forgotten by the caller then.
-/// Not thread-safe. Not copyable or movable, because menu entries refer to it.
+///
+/// The run's time() outlives every simulation: it is the one pause, queued tick and slow-motion
+/// speed that the time keys, the toolbar's buttons, the debug menu's rows, the RUN button and
+/// a modal panel write, and the simulation's run state follows it (a finished simulation stays
+/// finished). Not thread-safe. Not copyable or movable, because menu entries refer to it.
 class BlueprintSession {
   public:
     /// Bounds of the update rate, in ticks per wall-clock second: Lab's limits of a UPS row.
@@ -56,15 +62,23 @@ class BlueprintSession {
     /// begin_frame(), restart() or advance().
     const Simulation &simulation() const { return *simulation_; }
     /// The same simulation, for commands that leave its run state alone (the workload, a
-    /// goal, a hold, the diagnosis, the tick rate, a single tick). Running and pausing go
-    /// through toggle_pause() and suspend(), which keep awaiting_start().
+    /// goal, a hold, the diagnosis, the tick rate). Running, pausing and a single tick go
+    /// through time(), toggle_pause() or suspend(): the run state follows time().
     Simulation &simulation() { return *simulation_; }
+    /// The run's time, which every simulation this session loads follows: whether it is
+    /// paused, a queued single tick and the slow-motion speed, a factor on the tick rate. The
+    /// next advance() reads it; toggle_pause() and suspend() apply it at once. A load or a
+    /// restart sets its pause and keeps its speed. Lives as long as the session.
+    kinetra::TimeControl &time() { return time_; }
+    const kinetra::TimeControl &time() const { return time_; }
     /// The scenario's description line; empty without a scenario or a description.
     std::string_view description() const;
     /// Whether the blueprint waits for its first run: a load() or a restart() left it paused
-    /// and it has not run since. toggle_pause() ends the wait. A finished simulation, which
-    /// nothing starts again, does not wait.
-    bool awaiting_start() const { return awaiting_start_ && simulation_->state() == RunState::paused; }
+    /// and it has not run since. Running it, through time() or toggle_pause(), ends the wait. A
+    /// finished simulation, which nothing starts again, does not wait.
+    bool awaiting_start() const {
+        return awaiting_start_ && time_.paused() && simulation_->state() == RunState::paused;
+    }
 
     /// The message for the operator; empty for none. A message shown for_a_while() expires
     /// after four seconds of begin_frame() time.
@@ -83,11 +97,11 @@ class BlueprintSession {
     /// Closes the blueprint at the next begin_frame(), so the frame that asked still finishes
     /// with its simulation. Without a blueprint, or when a load() comes first, nothing closes.
     void close_later() { close_requested_ = true; }
-    /// Pauses the simulation while a modal panel is `open` and restores the run state it had
-    /// when the panel closes (kinetra::ModalPause). Call once per frame.
+    /// Pauses time() while a modal panel is `open` and restores the pause it had when the
+    /// panel closes (kinetra::ModalPause). Call once per frame.
     void suspend(bool open);
-    /// Pauses a running simulation and runs a paused one; running ends the wait for a start.
-    /// A finished simulation ignores it and stays finished.
+    /// Pauses time() when it runs and runs it when paused; running ends the wait for a start.
+    /// A finished simulation stays finished.
     void toggle_pause();
     /// The R key: builds the blueprint anew with the current tick rate, motion settings and
     /// motion systems switched off (Simulation::switch_system); a scene's replay keeps them
@@ -95,10 +109,11 @@ class BlueprintSession {
     /// A scene replays its goals and runs; any other blueprint waits paused for its start. A
     /// scene that cannot be replayed closes the blueprint and reports the cause.
     void restart();
-    /// Advances the simulation by `elapsed` seconds, at most the ticks limit_ticks() allowed,
-    /// and replays a scene with `ScenarioRepeat::restart` once its movers have stood still for
-    /// the pause (RestartTimer), keeping its run state; a replay that fails closes the
-    /// blueprint and reports the cause. Returns whether it replayed (or tried to).
+    /// Advances the simulation by `elapsed` seconds as time() holds it (Simulation::advance with
+    /// its mode and speed), at most the ticks limit_ticks() allowed, and replays a scene with
+    /// `ScenarioRepeat::restart` once its movers have stood still for the pause (RestartTimer),
+    /// keeping its run state; a replay that fails closes the blueprint and reports the cause.
+    /// Returns whether it replayed (or tried to).
     bool advance(double elapsed);
     /// The most ticks the next advance() may run; a longer backlog is dropped.
     /// default_tick_limit until set.
@@ -124,6 +139,11 @@ class BlueprintSession {
     /// Builds the blueprint anew and runs it when `running`. Leaves awaiting_start() false;
     /// restart() sets it for a blueprint it restarted paused.
     void rebuild(bool running);
+    /// Sets time()'s pause to `paused`, keeping a queued tick, and lets the simulation follow.
+    void hold(bool paused);
+    /// Gives the simulation time()'s pause: runs it or pauses it, and ends the wait for a start
+    /// once it runs.
+    void follow_time();
     /// Replays a restarting scene when its RestartTimer says so; see advance().
     bool restart_when_due();
 
@@ -143,6 +163,8 @@ class BlueprintSession {
     double message_remaining_{};
     /// Set by close_later(); the next begin_frame() closes the blueprint.
     bool close_requested_{};
+    /// The run's time; see time().
+    kinetra::TimeControl time_;
     kinetra::ModalPause modal_pause_;
 };
 } // namespace i4sim

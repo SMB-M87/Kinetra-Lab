@@ -3442,6 +3442,29 @@ TEST_CASE("drawing interpolates between a mover's last two ticks") {
     CHECK(simulation.interpolation() == 1);
 }
 
+TEST_CASE("advance follows a run mode only where the run state allows it, at a speed of at most 1") {
+    Simulation simulation(load_blueprint(i4sim::test::showcase_blueprint("predictive-passing")));
+    REQUIRE(simulation.move_to(0, {1900, 800}));
+    using kinetra::RunMode;
+    simulation.advance(1, RunMode::running, 1);
+    CHECK_MESSAGE(simulation.ticks() == 0, "running mode does not run a paused simulation");
+    simulation.advance(1, RunMode::single_tick, 1);
+    CHECK_MESSAGE(simulation.ticks() == 1, "one tick, whatever the frame time");
+    CHECK(simulation.state() == i4sim::RunState::paused);
+    CHECK(simulation.interpolation() == 1);
+    simulation.run();
+    simulation.updates_per_second(4); // binary fractions keep the clock exact
+    simulation.advance(1, RunMode::single_tick, 1);
+    CHECK_MESSAGE(simulation.ticks() == 1, "a single tick does not step a running simulation");
+    simulation.advance(1, RunMode::running, 0.5);
+    CHECK_MESSAGE(simulation.ticks() == 3, "one second at half of 4 UPS");
+    CHECK_THROWS_AS(simulation.advance(1, RunMode::running, 0), std::invalid_argument);
+    CHECK_THROWS_AS(simulation.advance(1, RunMode::running, 2), std::invalid_argument);
+    CHECK_THROWS_AS(simulation.advance(-1, RunMode::running, 1), std::invalid_argument);
+    CHECK_MESSAGE(simulation.ticks() == 3, "a rejected call changes nothing");
+    CHECK(simulation.updates_per_second() == 4);
+}
+
 TEST_CASE("the bundled catalog holds five blueprints that all load") {
     const auto files = discover_blueprints(default_blueprint_directory());
     REQUIRE_MESSAGE(files.size() == 5, "Original blueprint bundle is incomplete");

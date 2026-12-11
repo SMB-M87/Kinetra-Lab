@@ -7,12 +7,10 @@
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 /// The labels and limits of the debug-menu rows every Lab application shows. Headless: it
@@ -63,38 +61,20 @@ inline kinetra::DebugEntry ups_entry(std::uint64_t &ups, int depth = 1) {
         depth);
 }
 
-/// What the RUNNING and SINGLE TICK rows do in an application that does not yet hold its time
-/// in a kinetra::TimeControl: the rows only fix what the user sees. The functions are borrowed
-/// like a kinetra::DebugEntry's. A lab with a TimeControl uses the overload of add_run_rows()
-/// over it, so its rows, keys and toolbar buttons share one state (SMB-M87/Kinetra-Lab#728).
-struct RunControls {
-    /// Whether the simulation advances on its own.
-    std::function<bool()> running{};
-    /// A click on RUNNING: pauses a running simulation and resumes a paused one.
-    std::function<void()> toggle{};
-    /// A click on SINGLE TICK: advances one tick and leaves the simulation paused.
-    std::function<void()> single_tick{};
-};
-
-/// Appends the first two rows of every Lab application's SIMULATION section: RUNNING, a check
-/// that is on while `controls.running()`, and SINGLE TICK, a command; both at depth 1.
-inline void add_run_rows(std::vector<kinetra::DebugEntry> &entries, RunControls controls) {
-    entries.push_back({.label = "RUNNING",
-                       .action = std::move(controls.toggle),
-                       .kind = kinetra::DebugEntryKind::check,
-                       .active = std::move(controls.running),
-                       .depth = 1});
-    entries.push_back({.label = "SINGLE TICK", .action = std::move(controls.single_tick), .depth = 1});
-}
-
-/// The rows of add_run_rows() over the lab's `time`, which the rows borrow: RUNNING is on while
-/// `time` is not paused and toggles its pause; SINGLE TICK queues one tick
-/// (kinetra::TimeControl::request_step()), which pauses. A click acts on `time` at once; the
-/// lab's next frame runs it. The UPS row stays the base rate that `time`'s speed is a factor on.
+/// Appends the first two rows of every Lab application's SIMULATION section over the lab's
+/// `time`, which the rows borrow, so its rows, keys and toolbar buttons share one state
+/// (SMB-M87/Kinetra-Lab#728): RUNNING, a check that is on while `time` is not paused and
+/// toggles its pause, and SINGLE TICK, a command that queues one tick
+/// (kinetra::TimeControl::request_step()), which pauses; both at depth 1. A click acts on `time`
+/// at once; the lab's next frame runs it. The UPS row stays the base rate that `time`'s speed is
+/// a factor on.
 inline void add_run_rows(std::vector<kinetra::DebugEntry> &entries, kinetra::TimeControl &time) {
-    add_run_rows(entries, {.running = [&time] { return !time.paused(); },
-                           .toggle = [&time] { time.toggle_pause(); },
-                           .single_tick = [&time] { time.request_step(); }});
+    entries.push_back({.label = "RUNNING",
+                       .action = [&time] { time.toggle_pause(); },
+                       .kind = kinetra::DebugEntryKind::check,
+                       .active = [&time] { return !time.paused(); },
+                       .depth = 1});
+    entries.push_back({.label = "SINGLE TICK", .action = [&time] { time.request_step(); }, .depth = 1});
 }
 
 /// The heading of the debug-menu section whose rows switch the systems of an application's

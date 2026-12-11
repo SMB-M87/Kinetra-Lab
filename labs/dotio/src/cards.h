@@ -6,7 +6,7 @@
 
 namespace dotio {
 
-/// The 98 explain cards of these docs, sorted by id.
+/// The 101 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog dotio_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -84,7 +84,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.hud.rates",
             "Rates",
-            "Frames, updates and enemy decisions per second.",
+            "Frames, updates and enemy decisions per second, and slow motion's factor.",
             "Decisions run every third update, so TPS is a third of UPS at real time.",
             "Lower UPS in SIMULATION and watch TPS follow.",
             "labs/dotio/docs/cards.md#the-rest-of-the-screen",
@@ -722,6 +722,14 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "labs/dotio/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
+            "dotio.settings.pause_button",
+            "Pause and play",
+            "Pauses the game, or plays it on; Space does the same.",
+            "A pause stops the ticks, not the drawing: pan, zoom and the inspector keep working.",
+            "Pause in a fight and read an enemy's inspector at rest.",
+            "labs/dotio/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
             "dotio.settings.resume",
             "Resume",
             "Closes the panel and plays on.",
@@ -746,11 +754,27 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "labs/dotio/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
+            "dotio.settings.speed_button",
+            "Slow motion",
+            "The game's speed: 1, 1/2, 1/4 and 1/8 of the UPS, and from 1/8 back to 1; V does the same.",
+            "Everything slows, you too: each update stays as long, so a slowed fight is the same fight.",
+            "Slow to 1/4x and dodge an arrow you could not dodge at full speed.",
+            "labs/dotio/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
             "dotio.settings.statistics",
             "Statistics",
             "Shows or hides the rates at the bottom right.",
             "The rates count what costs time, so a slow frame can be traced.",
             "Turn it on in a large fight.",
+            "labs/dotio/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
+            "dotio.settings.step_button",
+            "One tick",
+            "Runs exactly one update and leaves the game paused; T does the same.",
+            "A held key acts on the stepped update, so one tick shows what a single move does.",
+            "Hold D, press T a few times and watch the arrows close in.",
             "labs/dotio/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{

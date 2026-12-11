@@ -5,7 +5,6 @@
 #include <cmath>
 #include <optional>
 #include <stdexcept>
-#include <utility>
 #include <vector>
 
 namespace dotio {
@@ -18,12 +17,6 @@ void Application::mark_aided() {
 
 std::vector<kinetra::DebugEntry> Application::debug_entries() {
     return debug_menu(*this);
-}
-
-void Application::request_single_tick() {
-    // A tick is only single in a world that stands still.
-    paused = true;
-    step_requested_ = true;
 }
 
 std::vector<dotio::StaticObject *> Application::moving_objects() {
@@ -101,15 +94,14 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
     }
     const auto initial_shift = simulation_->stream_around_player();
     const auto center = simulation_->get_player().body.position;
-    // A single tick runs in a paused world: exactly one, whatever time has passed.
-    const bool single_tick = paused && std::exchange(step_requested_, false);
-    const auto mode = !paused       ? kinetra::RunMode::running
-                      : single_tick ? kinetra::RunMode::single_tick
-                                    : kinetra::RunMode::paused;
-    // A new rate starts from the last tick, and no time passes while paused.
-    const bool rate_changed = run_.rate() != double(ups);
-    run_.follow_rate(double(ups));
-    const int steps = static_cast<int>(run_.advance(elapsed, tick_limit, mode));
+    // Only the world runs at the UPS, slowed by the speed; the camera keeps real time. A new
+    // rate starts from the last tick, and no time passes while paused. A single tick runs in a
+    // paused world: exactly one, whatever time has passed. The tick's length stays, so slow
+    // motion shows the same ticks in more frames.
+    const double rate = time_.rate(double(ups));
+    const bool rate_changed = run_.rate() != rate;
+    run_.follow_rate(rate);
+    const int steps = static_cast<int>(run_.advance(elapsed, tick_limit, time_.mode()));
     // Lifecycle bounds do not shrink when the player zooms in, avoiding spawn churn.
     // Legacy coordinates use 25 pixels per world unit: 0.9 * 25 / (2 * 2.5) = 4.5.
     simulation_->stream_enemies(center, {camera.viewport.x * 0.5f, camera.viewport.y * 0.5f},

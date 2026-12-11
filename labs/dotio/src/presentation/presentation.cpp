@@ -4,6 +4,7 @@
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/route.h"
 #include "kinetra_lab/session.h"
+#include "kinetra_lab/settings.h"
 #include <kinetra/runtime/debug_shapes.h>
 #include <kinetra/runtime/frame_time_graph.h>
 #include <kinetra/runtime/help_view.h>
@@ -554,6 +555,9 @@ HudLayout hud_layout(Application &application, Vec2 viewport,
     hud.rates = "FPS " + std::to_string(int(application.frame_rate.rate())) + " UPS " +
                 std::to_string(int(application.update_rate.rate())) + " TPS " +
                 std::to_string(int(application.decision_rate.rate()));
+    // Slow motion lowers the UPS shown; the line says why.
+    if (application.time().speed() != 1)
+        hud.rates += " SLOW " + std::string(application.time().speed_label());
     if (application.debug) {
         const auto counts = application.agent_counts();
         hud.population =
@@ -671,12 +675,13 @@ void explain_screen(ui::Frame &frame, Application &application, const SettingsOv
              Vec2{kinetra::FrameTimeGraph::width + 8, kinetra::FrameTimeGraph::total_height} * scale},
             "dotio.hud.frame_times");
     settings.explain(frame, viewport,
-                     {.panel = "dotio.settings.panel",
-                      .settings_button = "dotio.settings.settings_button",
-                      .debug_button = "dotio.settings.debug_button",
-                      .leave = "dotio.settings.difficulty",
-                      .resume = "dotio.settings.resume",
-                      .exit = "dotio.settings.exit"});
+                     kinetra_lab::with_time_cards({.panel = "dotio.settings.panel",
+                                                   .settings_button = "dotio.settings.settings_button",
+                                                   .debug_button = "dotio.settings.debug_button",
+                                                   .leave = "dotio.settings.difficulty",
+                                                   .resume = "dotio.settings.resume",
+                                                   .exit = "dotio.settings.exit"},
+                                                  "dotio"));
 }
 
 namespace {
@@ -685,12 +690,19 @@ std::string systems_off_text(const Application &application) {
     const auto off = application.systems_off();
     return off.empty() ? std::string() : " | " + kinetra_lab::systems_off_line(off);
 }
+
+/// The speed part of the status, with its separator: empty at the base rate, else the factor,
+/// such as ` 1/4x`.
+std::string speed_text(const Application &application) {
+    const auto &time = application.time();
+    return time.speed() == 1 ? std::string() : " " + std::string(time.speed_label());
+}
 } // namespace
 
 std::string status_text(Application &application) {
     auto &player = application.simulation().get_player();
     return std::string(application.simulation().difficulty_settings().name) + " | " +
-           std::string(application.paused ? "PAUSED" : "playing") + " | health " +
+           std::string(application.paused() ? "PAUSED" : "playing") + speed_text(application) + " | health " +
            std::to_string(int(player.health)) + " | mana " + std::to_string(int(player.mana)) + " | kills " +
            std::to_string(player.kills - 1) + (application.debug ? " | DEBUG" : "") +
            (application.ghost ? " | GHOST" : "") + systems_off_text(application);

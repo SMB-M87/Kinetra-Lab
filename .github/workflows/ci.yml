@@ -185,7 +185,8 @@ jobs:
   # - fuzz: the fuzz preset, Clang's libFuzzer on i4sim's blueprint loaders for 20 seconds
   #   from the catalog, so a loader that crashes on a blueprint fails here.
   # - coverage: the coverage preset's logic suites, and gcovr's line and branch coverage of
-  #   Lab's own code in the run's summary and as an artifact. It reports; it sets no minimum.
+  #   Lab's own code in the run's summary and as an artifact, which site.yml publishes at
+  #   /coverage/ for main. It reports; it sets no minimum.
   # - clang-tidy: .clang-tidy's checks on the C++ files the pull request changes
   #   (tools/tidy); any finding fails. The findings also go to the Security and quality tab
   #   as SARIF, category clang-tidy, next to CodeQL's, so they keep a history and can be
@@ -367,23 +368,30 @@ jobs:
           cmake --build --preset coverage
           ctest --preset coverage -j 4
 
-      # gcovr is pinned like clang-format, so the report reads the same from run to run.
+      # gcovr is pinned like clang-format, so the report reads the same from run to run. Its title
+      # names the branch and commit, since site.yml publishes main's report at /coverage/.
       - name: Coverage report (gcovr)
         if: matrix.check == 'coverage'
         timeout-minutes: 10
         run: |
           python3 -m venv "$RUNNER_TEMP/gcovr"
           "$RUNNER_TEMP/gcovr/bin/python" -m pip install --only-binary=:all: "gcovr==$GCOVR_VERSION"
-          python3 tools/coverage/coverage_report.py --gcovr "$RUNNER_TEMP/gcovr/bin/gcovr" --build build-coverage --output coverage-report
+          python3 tools/coverage/coverage_report.py --gcovr "$RUNNER_TEMP/gcovr/bin/gcovr" --build build-coverage --output coverage-report \
+            --title "Kinetra-Lab logic coverage, $GITHUB_REF_NAME at ${GITHUB_SHA::7}"
           cat coverage-report/summary.md >> "$GITHUB_STEP_SUMMARY"
+          if [[ $GITHUB_REF == refs/heads/main ]]; then
+            echo "Every file's lines: the artifact coverage-report, and once site.yml has published it, https://smb-m87.github.io/Kinetra-Lab/coverage/" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
+      # site.yml takes main's newest report for every deploy of the Pages site, so main's is kept
+      # 90 days: a quiet month must not leave the site without one.
       - name: Upload the coverage report
         if: matrix.check == 'coverage'
         uses: actions/upload-artifact@v7
         with:
           name: coverage-report
           path: coverage-report/
-          retention-days: 14
+          retention-days: ${{ github.ref == 'refs/heads/main' && 90 || 14 }}
 
       - name: clang-tidy on the changed C++ files (tools/tidy)
         if: matrix.check == 'clang-tidy'

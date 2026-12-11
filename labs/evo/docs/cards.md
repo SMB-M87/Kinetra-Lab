@@ -491,13 +491,6 @@ why: It shows on a touch screen from your first touch, and hides when you use a 
 try: Follow a creature, then push the stick to let it go.
 ```
 
-```card id=evo.hud.pause
-title: Pause button
-what: Pauses the world and resumes it, as Space does.
-why: A paused world still takes the hand, so food and fire can be placed with care.
-try: Pause, hold 1 and tap the ground, then resume and watch who comes.
-```
-
 ```card id=evo.hud.help
 title: Help
 what: The ? button: explain mode and the tour.
@@ -748,21 +741,21 @@ try: Open LAYERS and switch one layer on at a time.
 
 ```card id=evo.menu.running
 title: Running
-what: Whether the world runs; off pauses it.
+what: Whether the world runs; off pauses it, as Space and the toolbar's pause button do.
 why: A pause stops the ticks, not the drawing: you can still zoom, select and use the hand.
 try: Pause, then press SINGLE TICK a few times.
 ```
 
 ```card id=evo.menu.single_tick
 title: Single tick
-what: Runs one tick while paused.
+what: Runs exactly one tick and leaves the world paused, as T does.
 why: A tick is one step of every rule: sense, decide, move, eat, breed.
 try: Follow a creature and step it tick by tick.
 ```
 
 ```card id=evo.menu.ups
 title: UPS
-what: Ticks per second, up to a million.
+what: Ticks per second, up to a million; slow motion is a share of it.
 why: At high UPS generations fly by; the world stays the same world.
 try: Double it a few times and watch the population graph.
 ```
@@ -902,6 +895,27 @@ why: The debug menu runs time and shows the layers.
 try: Open it and press SINGLE TICK while paused.
 ```
 
+```card id=evo.settings.pause_button
+title: Pause and play
+what: Pauses the world, or runs it on; Space does the same.
+why: A paused world still takes the hand, so food and fire can be placed with care.
+try: Pause, hold 1 and tap the ground, then resume and watch who comes.
+```
+
+```card id=evo.settings.step_button
+title: One tick
+what: Runs exactly one tick and leaves the world paused; T does the same.
+why: A tick is one step of every rule: sense, decide, move, eat, breed.
+try: Follow a creature, pause, and step it until it turns toward food.
+```
+
+```card id=evo.settings.speed_button
+title: Slow motion
+what: The world's speed: 1, 1/2, 1/4 and 1/8 of the UPS, and from 1/8 back to 1; V does the same.
+why: Each tick stays as long, so a slowed run reaches exactly the states of a run at full speed.
+try: Slow to 1/4x and watch a hunter close in on a grazer.
+```
+
 ```card id=evo.settings.statistics
 title: Statistics
 what: Shows the statistics at the bottom left and the population graph at the bottom right.
@@ -932,7 +946,7 @@ try: Turn it on and watch a camp's fire.
 
 ```card id=evo.settings.sim_controls
 title: Controls
-what: The keys and clicks of Evo: follow, pick and use the hand, pause, pan.
+what: The keys and clicks of Evo: follow, pick and use the hand, pan, and the time keys of every lab.
 why: The hand and the camera are all a watcher needs.
 try: Click a creature, then pan away with WASD.
 ```
