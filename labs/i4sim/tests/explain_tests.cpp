@@ -406,8 +406,7 @@ TEST_CASE("the touch controls have cards and keep clear of the HUD's text and th
         CHECK(unexplained(*session) == 0);
         const std::string_view text[]{"i4sim.hud.time", "i4sim.hud.running", "i4sim.hud.description",
                                       "i4sim.hud.hints"};
-        for (const std::string_view control :
-             {"i4sim.hud.move_stick", "i4sim.hud.pause_button", "i4sim.hud.restart_button"}) {
+        for (const std::string_view control : {"i4sim.hud.move_stick", "i4sim.hud.restart_button"}) {
             INFO(control);
             const auto shown = rect_of(*session, control);
             REQUIRE(shown.has_value());
@@ -434,7 +433,8 @@ TEST_CASE("the touch controls have cards and keep clear of the HUD's text and th
     }
 }
 
-TEST_CASE("the move stick pans, and the pause and restart buttons pause and restart") {
+TEST_CASE(
+    "the move stick pans, the toolbar's pause button pauses on a tap, and the restart button restarts") {
     auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", true, 200, quiet_guide());
     auto camera = window();
     SyntheticInput input;
@@ -442,7 +442,8 @@ TEST_CASE("the move stick pans, and the pause and restart buttons pause and rest
     input.touch_tap(1, {640, 30});
     run(*session, input, camera);
     const auto stick = rect_of(*session, "i4sim.hud.move_stick");
-    const auto pause = rect_of(*session, "i4sim.hud.pause_button");
+    // The touch path to pausing is the toolbar's time controls, as in every lab.
+    const auto pause = rect_of(*session, "i4sim.settings.pause_button");
     const auto restart = rect_of(*session, "i4sim.hud.restart_button");
     REQUIRE(stick.has_value());
     REQUIRE(pause.has_value());
@@ -466,7 +467,7 @@ TEST_CASE("the move stick pans, and the pause and restart buttons pause and rest
         CHECK_MESSAGE(camera.position.x > start.x, "the stick pushed right must pan right");
         CHECK(session->device() == kinetra::Device::touch);
     }
-    SUBCASE("the pause button pauses and resumes") {
+    SUBCASE("the toolbar's pause button pauses and resumes on a tap") {
         press(pause->center());
         CHECK(session->status().ends_with("| PAUSED"));
         press(pause->center());

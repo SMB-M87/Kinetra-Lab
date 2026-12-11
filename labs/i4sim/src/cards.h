@@ -6,7 +6,7 @@
 
 namespace i4sim {
 
-/// The 109 explain cards of these docs, sorted by id.
+/// The 111 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog i4sim_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -136,14 +136,6 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "PREDICTIVE PASS pairs two head-on movers early on checked side lanes.",
             "Turn on PASSING TARGETS under PATHS to see the side lanes.",
             "labs/i4sim/docs/cards.md#the-hud",
-        },
-        kinetra::ui::ExplainCard{
-            "i4sim.hud.pause_button",
-            "Pause button",
-            "Pauses the factory and runs it again, as Space does.",
-            "A pause stops the ticks, not the drawing: you can still tap movers to inspect them.",
-            "Pause, tap a mover, and read its state.",
-            "labs/i4sim/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
             "i4sim.hud.producer",
@@ -850,6 +842,14 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "labs/i4sim/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
+            "i4sim.settings.pause_button",
+            "Pause and play",
+            "Pauses the factory, or runs it on; Space does the same.",
+            "A pause stops the ticks, not the drawing: you can still tap movers to inspect them.",
+            "Pause, tap a mover, and read its state.",
+            "labs/i4sim/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
             "i4sim.settings.resume",
             "Resume",
             "Closes the panel and lets the run go on.",
@@ -874,11 +874,27 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "labs/i4sim/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
+            "i4sim.settings.speed_button",
+            "Slow motion",
+            "The factory's speed: 1, 1/2, 1/4 and 1/8 of the UPS, and from 1/8 back to 1; V does the same.",
+            "Each tick stays as long, so a slowed run reaches exactly the states of a run at full speed.",
+            "Slow to 1/4x and watch a mover give way at a junction.",
+            "labs/i4sim/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
             "i4sim.settings.statistics",
             "Statistics",
             "Shows or hides the two HUD lines at the bottom.",
             "Hidden, they still keep their place, so the message does not jump.",
             "Switch it off for a clean screenshot.",
+            "labs/i4sim/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
+            "i4sim.settings.step_button",
+            "One tick",
+            "Runs exactly one tick and leaves the factory paused; T does the same.",
+            "One tick shows what a single step of the traffic rules and the motion changes.",
+            "Pause where two movers meet and step until one gives way.",
             "labs/i4sim/docs/cards.md#the-settings-panel",
         },
     });

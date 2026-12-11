@@ -220,16 +220,20 @@ TEST_CASE("a showcase scene arrives with its description, settings and goals") {
     CHECK_FALSE(controller.awaiting_start());
 }
 
-TEST_CASE("space and p pause and resume") {
+TEST_CASE("space pauses and resumes through the run's time; p no longer pauses") {
     FactoryController controller(42, false, 200);
     REQUIRE(controller.load(factory));
     auto camera = camera_for(controller);
     SyntheticInput input;
     frame(controller, camera, input.tap(Key::space));
     CHECK(controller.simulation().state() == RunState::running);
+    CHECK_FALSE(controller.time().paused());
     CHECK_FALSE(controller.awaiting_start());
     frame(controller, camera, input.tap(Key::p));
+    CHECK_MESSAGE(controller.simulation().state() == RunState::running, "P is the shared Space now");
+    frame(controller, camera, input.tap(Key::space));
     CHECK(controller.simulation().state() == RunState::paused);
+    CHECK(controller.time().paused());
     CHECK_MESSAGE(!controller.awaiting_start(), "a later pause does not bring the RUN button back");
     frame(controller, camera, input);
     CHECK_MESSAGE(controller.simulation().state() == RunState::paused,
@@ -288,7 +292,7 @@ TEST_CASE("a click on the run button starts a paused blueprint and reaches nothi
     CHECK_FALSE(controller.awaiting_start());
     CHECK_MESSAGE(!controller.selected_mover(), "the button's click selects nothing");
 
-    frame(controller, camera, tap(input, FactoryAction::pause));
+    frame(controller, camera, input.tap(Key::space));
     REQUIRE_FALSE(controller.simulation().running());
     frame(controller, camera, click(input, camera, mover_position(controller, 0)));
     CHECK_MESSAGE(controller.selected_mover() == 0, "after the start, a click there is the floor's again");
@@ -302,9 +306,110 @@ TEST_CASE("a running blueprint advances by the frame time and a paused one stand
     SyntheticInput input;
     frame(controller, camera, input, 0.1);
     CHECK(controller.simulation().ticks() == 0);
-    frame(controller, camera, tap(input, FactoryAction::pause));
+    frame(controller, camera, input.tap(Key::space));
     frame(controller, camera, input, 0.1);
     CHECK_MESSAGE(controller.simulation().ticks() == 20, "0.1 s at 200 updates per second");
+}
+
+/// Whether two simulations stand at the same tick with every mover at the same position and
+/// velocity, bit for bit.
+bool same_state(const i4sim::Simulation &a, const i4sim::Simulation &b) {
+    if (a.ticks() != b.ticks() || a.fleet().movers.size() != b.fleet().movers.size())
+        return false;
+    for (std::size_t i = 0; i < a.fleet().movers.size(); ++i) {
+        const auto &left = a.fleet().movers[i].body, &right = b.fleet().movers[i].body;
+        if (left.position.x != right.position.x || left.position.y != right.position.y ||
+            left.velocity.x != right.velocity.x || left.velocity.y != right.velocity.y)
+            return false;
+    }
+    return true;
+}
+
+TEST_CASE("T runs exactly one tick and leaves the blueprint paused") {
+    FactoryController controller(42, false, 200);
+    REQUIRE(controller.load(factory));
+    auto camera = camera_for(controller);
+    SyntheticInput input;
+    frame(controller, camera, input.tap(Key::t), 1);
+    CHECK_MESSAGE(controller.simulation().ticks() == 1, "one tick, whatever the frame time");
+    CHECK(controller.simulation().state() == RunState::paused);
+    CHECK(controller.time().paused());
+    frame(controller, camera, input, 1);
+    CHECK_MESSAGE(controller.simulation().ticks() == 1, "the step is not repeated");
+    // While running, T pauses and runs one tick in the same frame.
+    frame(controller, camera, input.tap(Key::space));
+    frame(controller, camera, input, 0.1);
+    REQUIRE(controller.simulation().ticks() == 21);
+    frame(controller, camera, input.tap(Key::t), 1);
+    CHECK(controller.simulation().ticks() == 22);
+    CHECK(controller.simulation().state() == RunState::paused);
+}
+
+TEST_CASE("a pause and a resume keep the blueprint's state: the run goes on as if never paused") {
+    FactoryController paused(42, true, 200), straight(42, true, 200);
+    REQUIRE(paused.load(factory));
+    REQUIRE(straight.load(factory));
+    auto paused_camera = camera_for(paused), straight_camera = camera_for(straight);
+    SyntheticInput paused_input, straight_input;
+    // 1/16 s is 12.5 ticks: the fraction of a tick carries over the pause too.
+    constexpr double step = 0.0625;
+    for (int i = 0; i < 3; ++i) {
+        frame(paused, paused_camera, paused_input, step);
+        frame(straight, straight_camera, straight_input, step);
+    }
+    frame(paused, paused_camera, paused_input.tap(Key::space));
+    const auto ticks = paused.simulation().ticks();
+    for (int i = 0; i < 10; ++i)
+        frame(paused, paused_camera, paused_input, step);
+    CHECK_MESSAGE(paused.simulation().ticks() == ticks, "no tick while paused");
+    frame(paused, paused_camera, paused_input.tap(Key::space));
+    for (int i = 0; i < 5; ++i) {
+        frame(paused, paused_camera, paused_input, step);
+        frame(straight, straight_camera, straight_input, step);
+    }
+    CHECK(paused.simulation().state() == RunState::running);
+    CHECK(same_state(paused.simulation(), straight.simulation()));
+}
+
+TEST_CASE("slow motion at 1/4 reaches in four times the frames exactly the states of real time") {
+    FactoryController slowed(42, true, 200), real_time(42, true, 200);
+    REQUIRE(slowed.load(factory));
+    REQUIRE(real_time.load(factory));
+    auto slowed_camera = camera_for(slowed), real_camera = camera_for(real_time);
+    SyntheticInput slowed_input, real_input;
+    frame(slowed, slowed_camera, slowed_input.tap(Key::v));
+    frame(slowed, slowed_camera, slowed_input.tap(Key::v));
+    REQUIRE(slowed.time().speed() == 0.25);
+    // 1/16 s is 12.5 ticks at 200 UPS and 3.125 at 1/4 of it, both exact.
+    constexpr double step = 0.0625;
+    for (int i = 0; i < 8; ++i) {
+        frame(real_time, real_camera, real_input, step);
+        for (int j = 0; j < 4; ++j)
+            frame(slowed, slowed_camera, slowed_input, step);
+        CHECK(same_state(slowed.simulation(), real_time.simulation()));
+    }
+    CHECK(real_time.simulation().ticks() == 100);
+    CHECK_MESSAGE(slowed.simulation().updates_per_second() == 200, "slow motion leaves the UPS alone");
+    // V from 1/8 comes back to real time.
+    frame(slowed, slowed_camera, slowed_input.tap(Key::v));
+    frame(slowed, slowed_camera, slowed_input.tap(Key::v));
+    CHECK(slowed.time().speed() == 1);
+}
+
+TEST_CASE("the run's time outlives a blueprint: a reload sets its pause and keeps its speed") {
+    FactoryController controller(42, false, 200);
+    REQUIRE(controller.load(factory));
+    auto camera = camera_for(controller);
+    SyntheticInput input;
+    frame(controller, camera, input.tap(Key::v));
+    frame(controller, camera, input.tap(Key::space));
+    REQUIRE_FALSE(controller.time().paused());
+    auto *const time = &controller.time();
+    REQUIRE(controller.load(factory));
+    CHECK(&controller.time() == time);
+    CHECK_MESSAGE(controller.time().paused(), "a floor waits for RUN again");
+    CHECK(controller.awaiting_start());
+    CHECK(controller.time().speed() == 0.5);
 }
 
 TEST_CASE("an invalid frame time is rejected before any input is applied") {
@@ -313,7 +418,7 @@ TEST_CASE("an invalid frame time is rejected before any input is applied") {
     auto camera = camera_for(controller);
     SyntheticInput input;
     const auto click_and_space =
-        tap(click(input, camera, mover_position(controller, 0)), FactoryAction::pause).next_frame();
+        click(input, camera, mover_position(controller, 0)).tap(Key::space).next_frame();
     CHECK_THROWS_AS(controller.handle_input(-1, click_and_space, camera, {}), std::invalid_argument);
     CHECK_THROWS_AS(controller.handle_input(std::nan(""), click_and_space, camera, {}),
                     std::invalid_argument);
@@ -470,7 +575,7 @@ TEST_CASE("r replays a scene's goals with the motion settings in use and keeps i
     CHECK(simulation.running());
     CHECK_FALSE(controller.awaiting_start());
 
-    frame(controller, camera, tap(input, FactoryAction::pause));
+    frame(controller, camera, input.tap(Key::space));
     frame(controller, camera, tap(input, FactoryAction::restart));
     CHECK_MESSAGE(controller.simulation().running(), "R plays a scene also when it was paused");
 }
@@ -525,7 +630,7 @@ TEST_CASE("a paused restarting scene stepped past its pause restarts paused with
     for (int f = 0; f < 10000 && !settled(); ++f)
         frame(controller, camera, input, 0.05);
     REQUIRE_MESSAGE(settled(), "The corridor-recovery scene did not settle");
-    frame(controller, camera, tap(input, FactoryAction::pause));
+    frame(controller, camera, input.tap(Key::space));
     REQUIRE_FALSE(controller.simulation().running());
     REQUIRE_FALSE(controller.awaiting_start());
 
@@ -588,7 +693,15 @@ TEST_CASE("i4sim's bindings keep today's keys") {
     const auto &bindings = i4sim::bindings();
     const auto keys = [&bindings](FactoryAction action) { return bindings[action].chords; };
     using Chords = std::vector<std::vector<Key>>;
-    CHECK(keys(FactoryAction::pause) == Chords{{Key::space}, {Key::p}});
+    // Space, T and V are every lab's time keys (kinetra_lab::bindings()); none of i4sim's own
+    // actions takes them, and P no longer pauses.
+    for (const auto action :
+         {FactoryAction::restart, FactoryAction::workload, FactoryAction::fit, FactoryAction::slower,
+          FactoryAction::faster, FactoryAction::shift, FactoryAction::grid, FactoryAction::heatmap,
+          FactoryAction::paths, FactoryAction::forces, FactoryAction::borders, FactoryAction::detection})
+        for (const auto &chord : keys(action))
+            for (const Key key : {Key::space, Key::t, Key::v, Key::p})
+                CHECK(std::find(chord.begin(), chord.end(), key) == chord.end());
     CHECK(keys(FactoryAction::restart) == Chords{{Key::r}});
     CHECK(keys(FactoryAction::workload) == Chords{{Key::g}});
     CHECK(keys(FactoryAction::fit) == Chords{{Key::f}});
@@ -670,7 +783,7 @@ TEST_CASE("while paused, the aids follow the layers and the selected mover at on
     REQUIRE(controller.load(factory));
     auto camera = camera_for(controller);
     SyntheticInput input;
-    frame(controller, camera, tap(input, FactoryAction::pause));
+    frame(controller, camera, input.tap(Key::space));
     // On until several movers steer.
     const auto moving = [&] {
         return std::ranges::count_if(controller.simulation().fleet().movers,
@@ -679,7 +792,7 @@ TEST_CASE("while paused, the aids follow the layers and the selected mover at on
     for (int f = 0; f < 2000 && moving() < 3; ++f)
         frame(controller, camera, input, 0.1);
     REQUIRE(moving() >= 3);
-    frame(controller, camera, tap(input, FactoryAction::pause));
+    frame(controller, camera, input.tap(Key::space));
     REQUIRE(controller.simulation().state() == RunState::paused);
     const auto ticks = controller.simulation().ticks();
     const auto &motion = controller.simulation().motion();
@@ -824,7 +937,7 @@ TEST_CASE("a captured pointer selects nothing and does not zoom") {
     frame(controller, camera, click(input, camera, mover_position(controller, 0)).scroll(2), 0, {true, true});
     CHECK_FALSE(controller.selected_mover());
     CHECK(camera.pixels_per_unit == zoom);
-    frame(controller, camera, tap(input, FactoryAction::pause), 0, {true, true});
+    frame(controller, camera, input.tap(Key::space), 0, {true, true});
     CHECK_MESSAGE(controller.simulation().running(), "keys still work while the pointer is on a panel");
 }
 
@@ -1095,19 +1208,26 @@ TEST_CASE("the layer entries are check boxes on the layers") {
                   "a command is a button, not a check box");
 }
 
-TEST_CASE("the run entries pause, resume and step a single tick") {
+TEST_CASE("the run entries pause, resume and step a single tick through the run's time") {
     FactoryController controller(42, false, 200);
     REQUIRE(controller.load(factory));
+    auto camera = camera_for(controller);
+    SyntheticInput input;
+    // A row acts on the run's time at once; the simulation follows at the frame's ticks.
     choose(controller, "SINGLE TICK");
+    CHECK(controller.time().step_pending());
+    frame(controller, camera, input, 1);
     CHECK(controller.simulation().ticks() == 1);
     CHECK(controller.simulation().state() == RunState::paused);
     CHECK_MESSAGE(controller.awaiting_start(), "a single tick is not a start");
     CHECK_FALSE(entry(controller, "RUNNING").active());
     choose(controller, "RUNNING");
+    frame(controller, camera, input);
     CHECK(controller.simulation().state() == RunState::running);
     CHECK_FALSE(controller.awaiting_start());
     CHECK(entry(controller, "RUNNING").active());
     choose(controller, "RUNNING");
+    frame(controller, camera, input);
     CHECK(controller.simulation().state() == RunState::paused);
 }
 
@@ -1434,10 +1554,10 @@ TEST_CASE("run_frame is the session's frame without panels, and applies nothing 
     // A panel paused the simulation on the frame before: suspend(false) must resume it.
     helper.suspend(true);
     by_hand.suspend(true);
-    REQUIRE(helper.run_frame(0.05, tap(helper_input, FactoryAction::pause).next_frame(), helper_camera));
+    REQUIRE(helper.run_frame(0.05, helper_input.tap(Key::space).next_frame(), helper_camera));
     REQUIRE(by_hand.begin_frame(0.05));
     by_hand.suspend(false);
-    by_hand.handle_input(0.05, tap(by_hand_input, FactoryAction::pause).next_frame(), by_hand_camera, {});
+    by_hand.handle_input(0.05, by_hand_input.tap(Key::space).next_frame(), by_hand_camera, {});
     for (int f = 0; f < 40; ++f) {
         REQUIRE(helper.run_frame(0.05, helper_input.next_frame(), helper_camera));
         REQUIRE(by_hand.begin_frame(0.05));
@@ -1454,7 +1574,7 @@ TEST_CASE("run_frame is the session's frame without panels, and applies nothing 
         CHECK(movers[i].body.position == expected[i].body.position);
 
     helper.close_later();
-    CHECK_FALSE(helper.run_frame(0.05, tap(helper_input, FactoryAction::pause).next_frame(), helper_camera));
+    CHECK_FALSE(helper.run_frame(0.05, helper_input.tap(Key::space).next_frame(), helper_camera));
     CHECK_FALSE(helper.loaded());
 }
 
@@ -1465,7 +1585,7 @@ TEST_CASE("AIDS records the selected mover's aids in debug mode, or every mover'
     SyntheticInput input;
     const auto &simulation = controller.simulation();
     // Run until a mover is on its way, and select it.
-    frame(controller, camera, tap(input, FactoryAction::pause));
+    frame(controller, camera, input.tap(Key::space));
     std::optional<std::size_t> moving;
     for (int i = 0; i < 2000 && !moving; ++i) {
         frame(controller, camera, input, 1.0 / 60);
@@ -1530,7 +1650,7 @@ TEST_CASE("LOCKED keeps the camera on the selected mover until panning, F or FRA
     SyntheticInput input;
     frame(controller, camera, click(input, camera, mover_position(controller, 1)));
     REQUIRE(controller.selected_mover() == 1);
-    frame(controller, camera, tap(input, FactoryAction::pause));
+    frame(controller, camera, input.tap(Key::space));
     controller.toggle_camera_lock();
     CHECK(controller.camera_locked());
     const auto drawn = [&] {
@@ -1687,6 +1807,9 @@ TEST_CASE("a ControllerMenu's rows change the session and the view it was built 
         return DebugEntry{};
     };
     row("RUNNING").action();
+    CHECK_FALSE(session.time().paused());
+    // The simulation follows the run's time at the frame's ticks.
+    session.advance(0);
     CHECK(session.simulation().running());
     CHECK_FALSE(session.awaiting_start());
     row("UPS").increase();
