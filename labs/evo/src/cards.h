@@ -6,7 +6,7 @@
 
 namespace evo {
 
-/// The 125 explain cards of these docs, sorted by id.
+/// The 126 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog evo_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -920,6 +920,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Tribes that share a meadow still keep to their own ground.",
             "Watch where two tribes' colors meet.",
             "labs/evo/README.md#the-debug-menu",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.settings.calm_mode",
+            "Calm mode",
+            "The campfires burn steady and the brain panel's surprise frame holds still.",
+            "Flicker and flashes can cause discomfort or seizures; the creatures still move as before.",
+            "Turn it on and watch a camp's fire.",
+            "labs/evo/README.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "evo.settings.debug_button",
