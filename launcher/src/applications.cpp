@@ -93,7 +93,7 @@ struct EvoFounders {
 /// the founders that `kept` holds for that seed or that go to school now, and the launcher's
 /// explain guide memory for Evo.
 std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t index,
-                                            std::map<std::uint32_t, EvoFounders> &kept,
+                                            const std::shared_ptr<std::map<std::uint32_t, EvoFounders>> &kept,
                                             const std::shared_ptr<kinetra_lab::GuideMemory> &guide) {
     namespace school = evo::school;
     if (index >= std::size(evo_starts))
@@ -113,7 +113,7 @@ std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t inde
     settings.movement = evo::default_movement;
     if (start.film)
         seed = evo_settlers_seed;
-    auto &founded = kept[seed];
+    auto &founded = (*kept)[seed];
     const bool grazers = founded.grazers.empty();
     const bool hunter = start.hunters && !founded.hunter;
     if (start.hunters)
@@ -139,10 +139,10 @@ std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t inde
             founders.push_back(school::hunter_founder(seed, school::HunterSchool::demo, graduated));
         return founders;
     };
-    // `kept` is the registration's, which outlives every session it starts.
     return std::make_unique<SchoolWait>(
         std::move(job), pupils, "Demo, Dotio and i4sim teach them.",
-        [grazers, hunter, &founded, found](std::vector<evo::Founder> founders) {
+        // The map stays while the wait does, whatever the registration's life.
+        [grazers, hunter, kept, &founded, found](std::vector<evo::Founder> founders) {
             if (hunter) {
                 founded.hunter = std::move(founders.back());
                 founders.pop_back();
@@ -269,7 +269,7 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
              kinetra::Camera2D &camera, std::size_t habitat) -> std::unique_ptr<kinetra::Session> {
              // Evo fits its camera to the meadow on its first frame.
              camera.position = {};
-             return start_evo(options.seed, habitat, *kept, guide);
+             return start_evo(options.seed, habitat, kept, guide);
          }});
     return result;
 }

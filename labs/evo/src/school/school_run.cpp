@@ -22,6 +22,8 @@ SchoolRun::SchoolRun(Job job, std::size_t pupils) : pupils_(pupils) {
         try {
             founders_ = job(count);
         } catch (const Stopped &) {
+            // Left before its end: nobody takes founders from it.
+            founders_.clear();
         } catch (...) {
             error_ = std::current_exception();
         }

@@ -53,7 +53,17 @@ std::unique_ptr<Session> start(Variant variant, Camera2D &camera,
     const launcher::Options options{0, 42, difficulty};
     auto registrations = launcher::applications(options);
     const auto selection = launcher::selection(variant, options);
-    return registrations.at(selection.application).create(camera, selection.configuration);
+    const auto &registration = registrations.at(selection.application);
+    auto session = registration.create(camera, selection.configuration);
+    // Evo's first start sends the founders to school; once they left it, a start takes them
+    // from the registration, as a later start in the launcher does.
+    if (auto *wait = dynamic_cast<launcher::SchoolWait *>(session.get())) {
+        SyntheticInput input;
+        while (!wait->world())
+            wait->advance(0, input.next_frame(), camera);
+        session = registration.create(camera, selection.configuration);
+    }
+    return session;
 }
 
 /// The state summary of a Lab session; every launcher registration creates one.
@@ -576,7 +586,7 @@ TEST_CASE("the founders' school wait draws while they learn, and Escape goes bac
             return std::vector<evo::Founder>{};
         },
         1, "Demo teaches them.",
-        [&](std::vector<evo::Founder>) {
+        [&](const std::vector<evo::Founder> &) {
             founded = true;
             return std::unique_ptr<Session>{};
         });
