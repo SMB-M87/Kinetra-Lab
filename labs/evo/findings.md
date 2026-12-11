@@ -4,14 +4,15 @@ What the Evo lab measured, with the commands to measure it again. The [Evo guide
 
 ## Table of contents
 
+- [In short](#in-short)
 - [School](#school)
+- [Habitat schools](#habitat-schools)
+- [Evolution against its start](#evolution-against-its-start)
+- [Imitation within a lifetime](#imitation-within-a-lifetime)
 - [Hunters](#hunters)
 - [Calls](#calls)
 - [Food in patches](#food-in-patches)
 - [Deaf and mute lines](#deaf-and-mute-lines)
-- [Imitation within a lifetime](#imitation-within-a-lifetime)
-- [Evolution against its start](#evolution-against-its-start)
-- [Habitat schools](#habitat-schools)
 - [The world of the release](#the-world-of-the-release)
 - [The v0.3.0 batch](#the-v030-batch)
 - [The crafts](#the-crafts)
@@ -21,6 +22,16 @@ What the Evo lab measured, with the commands to measure it again. The [Evo guide
 - [Speed](#speed)
 
 [Evo](README.md) · [Project overview](../../README.md) · [Documentation index](../../docs/README.md)
+
+## In short
+
+**Read the numbers as of their date.** Every measurement on this page except [the v0.3.0 batch](#the-v030-batch), the mines of [Industry](#industry) and the [Speed](#speed) table was made before creatures had bodies, when they glided where they wanted; [#713](https://github.com/SMB-M87/Kinetra-Lab/issues/713) made bodies the default on 2026-12-09. Their relations are what to take from them: [the batch](#bodies) found that bodies keep the grazers within 3% and the school's worth, but cut the hunters' catches by a third and bring the first engine some four minutes later, so today's absolute numbers differ.
+
+- **[School](#school) pays.** A pupil of Demo's agents, which never saw food, eats about 390 of the 420 pieces a minute offers thirty creatures, where random brains eat 10 to 240; Demo's pupils also make the best hunters.
+- **[Evolution beats its start](#evolution-against-its-start).** The most fertile creature after 15 minutes won all nine duels against the creature its run began with, and the graduates of every [habitat school](#habitat-schools) won 48 of 48 duels against the pupils they began as.
+- **[Calling is a habit, not a profit](#deaf-and-mute-lines).** A brain that evolved among callers often loses to its own deaf or mute twin, but a line that never heard does as well as one that did, in the meadow and among patches.
+- **[Fire is what pays against hunters](#the-crafts).** Fire is found in every run, and with it a meadow with hunters held almost half more grazers, with a quarter fewer caught; fields feed a tenth more without hunters.
+- **[Work pays the tribe, not the worker](#diligence).** Diligent grazers keep a meadow with hunters fuller (110 against 78), yet when diligence evolves it falls from every start: inside a tribe the one that works less has more children.
 
 ## School
 
@@ -40,6 +51,44 @@ What the Evo lab measured, with the commands to measure it again. The [Evo guide
 The table was measured with the 21 senses of the time, before the hunter senses changed every random brain. On the unseen H-shaped hall, the i4sim pupil's error over both action outputs is about that of always predicting zero acceleration (0.00927): with seeds 1 to 8, four pupils came out below it and four above, between 0.0085 and 0.0134. On the floors it was taught, every one of them beat zero by 10 to 20 % (measured on 2026-12-05 with 29 senses). In a separate three-school maze with normal evolution and seed 1, Demo, Dotio and i4sim had 90, 41 and 45 creatures alive at 60 seconds. The controlled trial isolates foraging. The mixed run includes mutation and competition.
 
 In earlier two-school meadow runs with seeds 1, 2 and 3, Demo's tribe took the whole meadow within 200 simulated seconds. Dotio's enemies spend much of their time wandering between walls, while Demo's agents spend more time moving toward an attractor.
+
+## Habitat schools
+
+The four stored schools, as `--stored-schools` prints them. Measured on 2026-12-06, pupils of all three labs' schools, about two minutes a school in a Release build:
+
+| School | Graduates | Duels won against their pupils | Food eaten in the trials | Their pupils ate | Generation of the graduates |
+| --- | --- | --- | --- | --- | --- |
+| Meadow | 8 | 48 of 48 | 9,494 | 3,979 | 23 to 28 |
+| Maze | 8 | 48 of 48 | 8,613 | 3,338 | 18 to 28 |
+| Rift | 8 | 48 of 48 | 9,068 | 3,979 | 18 to 30 |
+| Open world | 8 | 48 of 48 | 8,426 | 3,655 | 17 to 27 |
+
+The pupils of the meadow and of the rift ate the same: a rift is a meadow until its gate breaks, and no pupil breaks it in a minute. `cmake --build --preset release --target kinetra_evo_hold_schools` holds the four schools again and replaces the records, in about eight minutes.
+
+The maze's school, class by class:
+
+| Class | Line | Generation | Children | Duels won of 6 | Food eaten in the trials | Its pupil ate |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | Demo | 22 | 5 | 6 | 1,155 | 222 |
+| 2 | Demo | 18 | 6 | 6 | 1,166 | 216 |
+| 3 | Demo | 22 | 4 | 6 | 1,184 | 261 |
+| 4 | Demo | 28 | 4 | 6 | 1,176 | 1,043 |
+| 5 | Demo | 28 | 4 | 6 | 1,060 | 319 |
+| 6 | Demo | 25 | 4 | 6 | 1,067 | 54 |
+| 7 | Demo | 22 | 5 | 6 | 1,107 | 1,144 |
+| 8 | Demo | 19 | 3 | 6 | 698 | 79 |
+
+The graduates won all 48 duels against the pupils they began as, and ate 8,613 pieces of food where those pupils ate 3,338; the three trials of one creature offer 1,260 pieces. In every class the line of Demo's pupil took the maze, so the eight graduates are eight lines of one school. The two pupils that already foraged well, of the seeds 4 and 7, ate as much as their graduates and still lost every duel: what a class adds for them does not show in a minute alone.
+
+Whether a graduate of the maze is better *in the maze* than a graduate of the meadow was measured too, with the graduates of the same seed duelling in both habitats on the exam's seeds: the maze's graduates won 23 duels and the meadow's 25, in the maze and in the meadow alike, and the same graduate of a pair won in both habitats (six duels to none in seven pairs, five to one in the eighth). So a class makes a line that outlives its pupil anywhere, and this measurement shows nothing that the maze teaches and the meadow does not. An exam that does is [issue 592](https://github.com/SMB-M87/Kinetra-Lab/issues/592).
+
+## Evolution against its start
+
+What evolution is worth, measured with duels on 2026-12-05: with seeds 1 to 3, the most fertile creature after 15 simulated minutes duelled the creature with which the same run began. With duel seeds 11 to 13, the evolved creature won all nine duels in 300 seconds, and the starting line died out every time. A creature against a copy of itself won two of three, so a duel's seed matters when two lines are close.
+
+## Imitation within a lifetime
+
+Measured on 2026-12-05: 30 random brains that neither breed, die nor pay to live ate 443 to 729 pieces in two minutes without imitation (seeds 1 to 6). With imitation at rates from 0.01 to 0.3, they ate 687 to 874, more on every seed. A rate of 0.03 ate the most, and the test keeps the relation. In an ordinary run where evolution has already shaped the lines, imitation brought no gain on seeds 1 to 3 over 600 seconds. The grazers' numbers stayed the same, and slightly more food was left standing: 43, 37 and 44 pieces against 33, 27 and 31. The most energetic neighbor is often just the luckiest, so copying it helps a beginner but not an expert.
 
 ## Hunters
 
@@ -103,44 +152,6 @@ Read together: a brain that evolves among callers comes to lean on what it hears
 ./build-release/kinetra_evo --patches --duel hearing.evo hearing.evo --handicap mute --seed 101 --seconds 600  # its mute twin
 ./build-release/kinetra_evo --patches --duel hearing.evo deaf.evo --handicap deaf --seed 700 --seconds 600     # evolved apart
 ```
-
-## Imitation within a lifetime
-
-Measured on 2026-12-05: 30 random brains that neither breed, die nor pay to live ate 443 to 729 pieces in two minutes without imitation (seeds 1 to 6). With imitation at rates from 0.01 to 0.3, they ate 687 to 874, more on every seed. A rate of 0.03 ate the most, and the test keeps the relation. In an ordinary run where evolution has already shaped the lines, imitation brought no gain on seeds 1 to 3 over 600 seconds. The grazers' numbers stayed the same, and slightly more food was left standing: 43, 37 and 44 pieces against 33, 27 and 31. The most energetic neighbor is often just the luckiest, so copying it helps a beginner but not an expert.
-
-## Evolution against its start
-
-What evolution is worth, measured with duels on 2026-12-05: with seeds 1 to 3, the most fertile creature after 15 simulated minutes duelled the creature with which the same run began. With duel seeds 11 to 13, the evolved creature won all nine duels in 300 seconds, and the starting line died out every time. A creature against a copy of itself won two of three, so a duel's seed matters when two lines are close.
-
-## Habitat schools
-
-The four stored schools, as `--stored-schools` prints them. Measured on 2026-12-06, pupils of all three labs' schools, about two minutes a school in a Release build:
-
-| School | Graduates | Duels won against their pupils | Food eaten in the trials | Their pupils ate | Generation of the graduates |
-| --- | --- | --- | --- | --- | --- |
-| Meadow | 8 | 48 of 48 | 9,494 | 3,979 | 23 to 28 |
-| Maze | 8 | 48 of 48 | 8,613 | 3,338 | 18 to 28 |
-| Rift | 8 | 48 of 48 | 9,068 | 3,979 | 18 to 30 |
-| Open world | 8 | 48 of 48 | 8,426 | 3,655 | 17 to 27 |
-
-The pupils of the meadow and of the rift ate the same: a rift is a meadow until its gate breaks, and no pupil breaks it in a minute. `cmake --build --preset release --target kinetra_evo_hold_schools` holds the four schools again and replaces the records, in about eight minutes.
-
-The maze's school, class by class:
-
-| Class | Line | Generation | Children | Duels won of 6 | Food eaten in the trials | Its pupil ate |
-| --- | --- | --- | --- | --- | --- | --- |
-| 1 | Demo | 22 | 5 | 6 | 1,155 | 222 |
-| 2 | Demo | 18 | 6 | 6 | 1,166 | 216 |
-| 3 | Demo | 22 | 4 | 6 | 1,184 | 261 |
-| 4 | Demo | 28 | 4 | 6 | 1,176 | 1,043 |
-| 5 | Demo | 28 | 4 | 6 | 1,060 | 319 |
-| 6 | Demo | 25 | 4 | 6 | 1,067 | 54 |
-| 7 | Demo | 22 | 5 | 6 | 1,107 | 1,144 |
-| 8 | Demo | 19 | 3 | 6 | 698 | 79 |
-
-The graduates won all 48 duels against the pupils they began as, and ate 8,613 pieces of food where those pupils ate 3,338; the three trials of one creature offer 1,260 pieces. In every class the line of Demo's pupil took the maze, so the eight graduates are eight lines of one school. The two pupils that already foraged well, of the seeds 4 and 7, ate as much as their graduates and still lost every duel: what a class adds for them does not show in a minute alone.
-
-Whether a graduate of the maze is better *in the maze* than a graduate of the meadow was measured too, with the graduates of the same seed duelling in both habitats on the exam's seeds: the maze's graduates won 23 duels and the meadow's 25, in the maze and in the meadow alike, and the same graduate of a pair won in both habitats (six duels to none in seven pairs, five to one in the eighth). So a class makes a line that outlives its pupil anywhere, and this measurement shows nothing that the maze teaches and the meadow does not. An exam that does is [issue 592](https://github.com/SMB-M87/Kinetra-Lab/issues/592).
 
 ## The world of the release
 
@@ -303,37 +314,7 @@ In the controlled site-choice test, feedback increased useful choices on all fou
 
 ## Speed
 
-How fast a tick runs against the population, measured on 2026-12-09 with `kinetra_evo --speed-table` (seed 1, 20 simulated seconds per row, one thread of a cloud machine, Release build), before and after the index of places ([#649](https://github.com/SMB-M87/Kinetra-Lab/issues/649)). *x real time* is simulated seconds per second of wall time; the before column ran 10 simulated seconds per row.
-
-| World | Creatures | Before: x real time | After: ticks/s | After: ms/tick | After: x real time |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| meadow | 100 | 534 | 31,079 | 0.032 | 518 |
-| meadow | 300 | 105 | 7,726 | 0.129 | 129 |
-| meadow | 1,000 | 12.0 | 1,933 | 0.517 | 32.2 |
-| meadow | 3,000 | 1.3 | 571 | 1.751 | 9.5 |
-| open, settling | 100 | 507 | 28,884 | 0.035 | 481 |
-| open, settling | 300 | 97 | 7,033 | 0.142 | 117 |
-| open, settling | 1,000 | 12.0 | 1,726 | 0.579 | 28.8 |
-| open, settling | 3,000 | 0.8 | 466 | 2.145 | 7.8 |
-
-From 1,000 to 3,000 creatures a tick now costs 3.4 to 3.7 times as much, where it cost 9 to 14 times as much: it grows with the population, no longer with its square. Below 300 creatures nothing changed, since a meadow of 100 creatures is small enough that every creature is near most others. Ten simulated minutes of the world of the release (107 to 117 creatures) took 2.8 s before and 2.6 s after. The goal of the issue, 50 times real time at 1,000 creatures on one core, is not reached yet: what is left is the lookups themselves, the senses and the brains, in about equal parts.
-
-**With bodies.** Since creatures have bodies ([#626](https://github.com/SMB-M87/Kinetra-Lab/issues/626)), a tick also parts the creatures that overlap. Measured on 2026-12-09 the same way, with bodies:
-
-| World | Creatures | ticks/s | ms/tick | x real time |
-| --- | ---: | ---: | ---: | ---: |
-| meadow | 100 | 21,267 | 0.047 | 355 |
-| meadow | 300 | 4,992 | 0.200 | 83 |
-| meadow | 1,000 | 1,385 | 0.722 | 23.1 |
-| meadow | 3,000 | 373 | 2.680 | 6.2 |
-| open, settling | 100 | 21,286 | 0.047 | 355 |
-| open, settling | 300 | 5,153 | 0.194 | 86 |
-| open, settling | 1,000 | 1,272 | 0.786 | 21.2 |
-| open, settling | 3,000 | 327 | 3.062 | 5.4 |
-
-Parting is about a third of a crowded tick: a crowd stands closer than one that walks through itself, so each creature also senses more neighbors. Ten simulated minutes of the world of the release took 2.9 s, where they took 2.6 s without bodies. `--no-bodies` gives the table before.
-
-**Faster lookups, bit for bit.** Measured on 2026-12-09 the same way, with bodies, the build of `main` before ([#649](https://github.com/SMB-M87/Kinetra-Lab/issues/649)'s speed step) against the build after, one after the other on the same machine:
+How fast a tick runs against the population, measured on 2026-12-09 with `kinetra_evo --speed-table` (seed 1, 20 simulated seconds per row, one thread of a cloud machine, Release build), with bodies: the build of `main` before [#649](https://github.com/SMB-M87/Kinetra-Lab/issues/649)'s speed step against the build after, one after the other on the same machine. *x real time* is simulated seconds per second of wall time. This is the latest measurement; the older ones, before the index of places and before bodies, are in the [speed history](../../docs/wiki/Evo-speed-history.md).
 
 | World | Creatures | Before: x real time | After: ticks/s | After: ms/tick | After: x real time |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -348,5 +329,4 @@ Parting is about a third of a crowded tick: a crowd stands closer than one that 
 
 Ten simulated minutes of the world of the release took 2.3 s before and 1.04 s after, with the same census. Eight seeds by two settings (the release's world and the same without drift) over two simulated hours took 235 s on four cores through `tools/evo_observe/experiments.py`, under the five minutes the issue asked for; a run took 14 to 89 s, by how many creatures its seed fed. The 50 times real time at 1,000 creatures is not reached: 36 times. What a tick spends is now spread out: at a decision, sensing about a third of all (the senses themselves, the attractor's lookup of food and work, the brains), and parting the bodies about a fifth; no single cost is larger than a tenth. The savings that are left change what a creature senses or how bodies part, and with that every recorded result ([decisions](decisions.md)).
 
-Every other measurement on this page was made before creatures had bodies.
-
+As [In short](#in-short) says, most other measurements on this page were made before creatures had bodies.

@@ -15,7 +15,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "How long each recent frame took, newest at the right.",
             "A steady line is smooth motion; a spike is a frame that came late.",
             "Zoom far out in Terrain and look for spikes.",
-            "labs/demo/README.md#the-rest-of-the-screen",
+            "labs/demo/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
             "demo.hud.help",
@@ -23,7 +23,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "Turns explain mode on or off, and starts the tour again.",
             "Explain mode only reads the pointer, so the scene keeps running while it is on.",
             "Rest the pointer on an agent for a moment.",
-            "labs/demo/README.md#the-rest-of-the-screen",
+            "labs/demo/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
             "demo.hud.hints",
@@ -31,7 +31,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "One thing to try at a time; it goes once you did it.",
             "A hint reads what you did, so it never repeats what you already know.",
             "Do what it says and see the next one.",
-            "labs/demo/README.md#the-rest-of-the-screen",
+            "labs/demo/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
             "demo.hud.move_stick",
@@ -39,7 +39,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "Moves the player the way you push it, at the speed the keys give.",
             "It shows on a touch screen from your first touch, and hides when you use a key or the mouse.",
             "Push it while you hold `<` and walk a curve.",
-            "labs/demo/README.md#the-rest-of-the-screen",
+            "labs/demo/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
             "demo.hud.statistics",
@@ -47,7 +47,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "Frames per second, awake agents, chunks or scene, and the avoidance model.",
             "It counts what costs time, so a slow frame can be traced to its cause.",
             "Walk through Terrain and watch AGENTS and CHUNKS change.",
-            "labs/demo/README.md#the-rest-of-the-screen",
+            "labs/demo/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
             "demo.hud.turn_left",
@@ -55,7 +55,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "Turns the player left while you hold it, as Q does.",
             "Turning cancels a walk, as moving does, so the player stops where it stands.",
             "Hold it and the move stick together to walk in a circle.",
-            "labs/demo/README.md#the-rest-of-the-screen",
+            "labs/demo/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
             "demo.hud.turn_right",
@@ -63,7 +63,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "Turns the player right while you hold it, as E does.",
             "Held together with `<`, the two cancel and the player stands still.",
             "Hold both buttons and see the player stop turning.",
-            "labs/demo/README.md#the-rest-of-the-screen",
+            "labs/demo/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
             "demo.inspector.close",
@@ -71,7 +71,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "Clears the selection and closes the inspector.",
             "Only a selected agent is inspected, so closing it ends the selection.",
             "Close it and select another agent.",
-            "labs/demo/README.md#the-rest-of-the-screen",
+            "labs/demo/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
             "demo.inspector.lock",
@@ -79,7 +79,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "Keeps the camera on the selected agent.",
             "The camera follows the drawn agent, so it moves smoothly with it.",
             "Lock on an agent in Fleet and ride along.",
-            "labs/demo/README.md#the-rest-of-the-screen",
+            "labs/demo/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
             "demo.inspector.panel",
@@ -87,7 +87,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "The selected agent's state, settings, goal, route and steering.",
             "These are the values steering read in the last tick, so they explain its choice.",
             "Pause and step one tick while watching the numbers.",
-            "labs/demo/README.md#the-rest-of-the-screen",
+            "labs/demo/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
             "demo.layer.active_agents",
@@ -95,7 +95,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "A yellow dot on every agent that is awake.",
             "Far from the player agents sleep as fixed obstacles, which keeps a big world cheap.",
             "Walk away from a crowd in Terrain and watch the dots go out behind you.",
-            "labs/demo/README.md#layers",
+            "labs/demo/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "demo.layer.aids",
@@ -103,7 +103,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "What steering read in the last tick, for the selected agent.",
             "Steering decides from these alone, so they show why it chose what it did.",
             "Select an agent and pause: the aids stay, as the last tick saw them.",
-            "labs/demo/README.md#layers",
+            "labs/demo/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "demo.layer.all_bodies",
@@ -111,7 +111,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "Shows the aids of every steered body instead of only the selected one.",
             "One agent's aids are clear; all of them at once show where a crowd jams.",
             "Turn it on in Bottleneck and look at the exit.",
-            "labs/demo/README.md#layers",
+            "labs/demo/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "demo.layer.avoidance",
@@ -119,7 +119,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "The red arrow: the push away from neighbors and obstacles.",
             "Steering predicts whom it would touch soon and turns before it happens.",
             "Compare AVOIDANCE RECIPROCAL and LEGACY in MOTION in the Doorway scene.",
-            "labs/demo/README.md#layers",
+            "labs/demo/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "demo.layer.collision_shapes",
@@ -127,7 +127,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "The outlines physics uses for contacts.",
             "Physics sees only these shapes, not the drawing, so a contact starts at the outline.",
             "Pause in Gravity and look where two shapes touch.",
-            "labs/demo/README.md#layers",
+            "labs/demo/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "demo.layer.encounter",
@@ -135,7 +135,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "The pink outlines and time: where the agent and a neighbor would touch.",
             "Avoidance answers the first predicted contact; the time says how soon it comes.",
             "Watch the time count down as two agents close in, then jump when they turn.",
-            "labs/demo/README.md#layers",
+            "labs/demo/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "demo.layer.forces",
@@ -143,7 +143,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "The steering forces of every steered body, in the parts that are on.",
             "Steering adds its parts into one acceleration; the parts show why it turns.",
             "Watch two agents meet: the red avoidance arrow grows just before they pass.",
-            "labs/demo/README.md#layers",
+            "labs/demo/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "demo.layer.home_range",
@@ -151,7 +151,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "A line from each awake agent to its home, and the selected agent's range.",
             "An agent that wanders beyond its range turns back, so a crowd stays spread out.",
             "Raise HOME RANGE in AGENTS and watch the agents roam further.",
-            "labs/demo/README.md#layers",
+            "labs/demo/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "demo.layer.paths",
@@ -159,7 +159,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "The planned routes: blue for agents, its own color for the player.",
             "A route goes around the obstacles; steering then only follows it.",
             "Click across the Maze and follow the player's route through the cells.",
-            "labs/demo/README.md#layers",
+            "labs/demo/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "demo.layer.result",
@@ -167,7 +167,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "The white arrow: the acceleration that is applied in the end.",
             "It is the sum of the parts, cut to ACCELERATION; a part alone shows in its color.",
             "Lower ACCELERATION in MOTION and see the result stop at its new limit.",
-            "labs/demo/README.md#layers",
+            "labs/demo/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "demo.layer.seek",
@@ -175,7 +175,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "The green arrow: the pull toward the body's target.",
             "Seek asks for the velocity that reaches the target, less the velocity it has.",
             "Send an agent far away and see seek shrink as it reaches top speed.",
-            "labs/demo/README.md#layers",
+            "labs/demo/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "demo.layer.sensing",
@@ -183,7 +183,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "The pale square and circles: the range steering looks at, and who it took.",
             "Steering reads only neighbors in range, so the cost stays the same in a big crowd.",
             "Lower CLEARANCE and see the circles shrink to the bodies.",
-            "labs/demo/README.md#layers",
+            "labs/demo/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "demo.layer.separation",
@@ -191,7 +191,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "The violet arrow: the push away from neighbors that are too close.",
             "Legacy steering keeps a distance with it; reciprocal avoidance needs none.",
             "Raise SEP WEIGHT in MOTION and watch the crowd spread out.",
-            "labs/demo/README.md#layers",
+            "labs/demo/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "demo.layer.showcase",
@@ -199,7 +199,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "Where the showcase script sends its agents: stops, lures and formation slots.",
             "A showcase repeats without input; these points are what its agents steer for.",
             "Turn it on in Fleet and watch the agents trail their slots behind the lures.",
-            "labs/demo/README.md#layers",
+            "labs/demo/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "demo.layer.trail",
@@ -207,7 +207,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "The gray line behind the agent: where it has been.",
             "The trail is kept by the application, so a wobble in the path stays visible.",
             "Let an agent pass through a crowd and look for a zigzag in its trail.",
-            "labs/demo/README.md#layers",
+            "labs/demo/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "demo.layer.velocity",
@@ -215,7 +215,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "An arrow from each moving body: where it goes, and how fast.",
             "The arrow's length is its share of MAX SPEED; a full arrow is the limit.",
             "Watch a body speed up from rest: its arrow grows with it.",
-            "labs/demo/README.md#layers",
+            "labs/demo/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "demo.layer.wanted",
@@ -223,7 +223,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "The teal arrow: the velocity steering wants this tick.",
             "The body cannot turn at once; velocity follows wanted within RESPONSE.",
             "Raise RESPONSE in MOTION and see velocity lag behind wanted.",
-            "labs/demo/README.md#layers",
+            "labs/demo/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "demo.menu.acceleration",
@@ -231,7 +231,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "The largest change in velocity per second.",
             "Steering cannot turn faster than this, so a low value makes wide turns.",
             "Lower it and watch the agents swing wide at corners.",
-            "labs/demo/README.md#the-debug-menu",
+            "labs/demo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "demo.menu.agents",
@@ -239,7 +239,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "The rows that change how agents choose where to go.",
             "These are Demo's own decisions; the motion itself comes from MOTION.",
             "Switch WANDER to ROUTE and see the agents plan instead of drift.",
-            "labs/demo/README.md#the-debug-menu",
+            "labs/demo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "demo.menu.avoidance",
@@ -247,7 +247,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "RECIPROCAL avoids by velocity obstacles; LEGACY by probes and separation.",
             "Reciprocal shares the turn between both agents, so neither has to do it all.",
             "Switch the model in Doorway and count how often agents touch.",
-            "labs/demo/README.md#the-debug-menu",
+            "labs/demo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "demo.menu.clearance",
@@ -255,7 +255,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "The space an agent keeps around itself beyond its body.",
             "Avoidance grows every neighbor by this much, so agents pass further apart.",
             "Raise it in Corridor and see the groups need more room.",
-            "labs/demo/README.md#the-debug-menu",
+            "labs/demo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "demo.menu.click_sets_goal",
@@ -263,7 +263,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "A click sends the selected agent there, instead of walking the player.",
             "A goal takes the agent from its script until it holds at that point.",
             "Select an agent in Circle and click across the circle.",
-            "labs/demo/README.md#the-debug-menu",
+            "labs/demo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "demo.menu.fps",
@@ -271,7 +271,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "How many frames per second the window draws.",
             "Drawing is apart from ticks: between two ticks a body is drawn where it would be.",
             "Set a low FPS and see that the motion keeps its speed.",
-            "labs/demo/README.md#the-debug-menu",
+            "labs/demo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "demo.menu.ghost_camera",
@@ -279,7 +279,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "A camera free of the player, for looking around.",
             "The ghost only draws a preview; physics and agents stay near the player.",
             "Fly far away and click: the player teleports there.",
-            "labs/demo/README.md#the-debug-menu",
+            "labs/demo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "demo.menu.gravity",
@@ -287,7 +287,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "Pulls the moving bodies down the screen, as in the Gravity scene.",
             "Each tick adds the same pull to every velocity; contacts with the ramps stop and roll them.",
             "Switch it off and on while the shapes fall.",
-            "labs/demo/README.md#the-debug-menu",
+            "labs/demo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "demo.menu.home_range",
@@ -295,7 +295,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "How far, in units, an agent may wander from its home.",
             "Beyond it the agent turns back, which keeps each one near where it started.",
             "Turn on the HOME RANGE layer and change this value.",
-            "labs/demo/README.md#the-debug-menu",
+            "labs/demo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "demo.menu.horizon",
@@ -303,7 +303,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "How far ahead, in seconds, reciprocal avoidance looks.",
             "A contact further away than this is ignored, so a long horizon turns earlier.",
             "Set it low and see the agents turn only at the last moment.",
-            "labs/demo/README.md#the-debug-menu",
+            "labs/demo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "demo.menu.layers",
@@ -311,7 +311,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "The rows that switch what is drawn over the bodies.",
             "Layers only draw; FORCES and AIDS are recorded only while they show.",
             "Switch on FORCES, then switch off its parts one by one.",
-            "labs/demo/README.md#the-debug-menu",
+            "labs/demo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "demo.menu.lookahead",
@@ -319,7 +319,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "How far ahead legacy steering probes for obstacles.",
             "The probe finds a wall before the body does, so it can turn in time.",
             "Shorten it and watch agents brush against the pillars.",
-            "labs/demo/README.md#the-debug-menu",
+            "labs/demo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "demo.menu.max_speed",
@@ -327,7 +327,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "The fastest an agent may move, in units per second.",
             "Steering cuts every wanted velocity to this length; VELOCITY arrows are its share.",
             "Double it and see who reaches the goal first.",
-            "labs/demo/README.md#the-debug-menu",
+            "labs/demo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "demo.menu.motion",
@@ -335,7 +335,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "The tuning of steering: the avoidance model and its limits.",
             "Every agent reads these values each tick, so a change shows at once.",
             "Lower MAX SPEED and watch the crowd slow down.",
-            "labs/demo/README.md#the-debug-menu",
+            "labs/demo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "demo.menu.panel",
@@ -343,7 +343,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "The panel of debug rows: time, layers, tuning and systems.",
             "Everything here changes the view or the tuning, never the scene's seed.",
             "Open LAYERS and switch one layer on at a time.",
-            "labs/demo/README.md#the-debug-menu",
+            "labs/demo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "demo.menu.passing",
@@ -351,7 +351,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "Lets agents that meet in a narrow place agree who goes first.",
             "One agent waits while the other passes, so they do not block each other.",
             "Switch it off in Corridor and watch the groups get stuck.",
-            "labs/demo/README.md#the-debug-menu",
+            "labs/demo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "demo.menu.passing_bias",
@@ -359,7 +359,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "How strongly two agents agree to pass on the same side.",
             "Without a bias both may dodge the same way and meet again.",
             "Set it to zero in Crossing and look for agents that hesitate.",
-            "labs/demo/README.md#the-debug-menu",
+            "labs/demo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "demo.menu.reset_parameters",
@@ -367,7 +367,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "Puts every tuning value and system back to its start.",
             "Tuning lives in one place, so one press undoes every experiment.",
             "Change a few values, then reset and compare.",
-            "labs/demo/README.md#the-debug-menu",
+            "labs/demo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "demo.menu.response",
@@ -375,7 +375,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "How long, in seconds, velocity takes to follow what steering wants.",
             "A short response turns sharply; a long one smooths the motion and turns late.",
             "Raise it and compare WANTED with VELOCITY.",
-            "labs/demo/README.md#the-debug-menu",
+            "labs/demo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "demo.menu.running",
@@ -383,7 +383,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "Whether the simulation runs; off pauses it.",
             "A pause stops the ticks, not the drawing: you can still zoom, select and inspect.",
             "Pause while two agents meet and look at their FORCES.",
-            "labs/demo/README.md#the-debug-menu",
+            "labs/demo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "demo.menu.sep_weight",
@@ -391,7 +391,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "How strongly separation counts against seek and avoidance.",
             "The forces are added, so a heavy weight wins over the pull to the goal.",
             "Set it high and watch agents stall in a dense crowd.",
-            "labs/demo/README.md#the-debug-menu",
+            "labs/demo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "demo.menu.separation",
@@ -399,7 +399,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "The distance within which legacy steering pushes neighbors apart.",
             "Inside it the SEPARATION force grows the closer a neighbor comes.",
             "Raise it and see the crowd keep wider gaps.",
-            "labs/demo/README.md#the-debug-menu",
+            "labs/demo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "demo.menu.showcase_runner",
@@ -407,7 +407,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "The step that moves a showcase's script on.",
             "Without it the script pauses: agents finish their trip and hold.",
             "Switch it off in Circle and see the agents stop after one crossing.",
-            "labs/demo/README.md#the-debug-menu",
+            "labs/demo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "demo.menu.simulation",
@@ -415,7 +415,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "The rows that run time: RUNNING, SINGLE TICK, UPS, FPS and GRAVITY.",
             "The simulation steps in fixed ticks, so slowing it down shows the same motion.",
             "Pause, then press SINGLE TICK a few times.",
-            "labs/demo/README.md#the-debug-menu",
+            "labs/demo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "demo.menu.single_tick",
@@ -423,7 +423,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "Runs exactly one tick and stays paused.",
             "A tick is 1/120 s, so one step shows how much a body moves at a time.",
             "Turn on VELOCITY and step a falling prop in Gravity.",
-            "labs/demo/README.md#the-debug-menu",
+            "labs/demo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "demo.menu.steer_agents",
@@ -431,7 +431,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "The step that steers every awake agent.",
             "Without it agents keep their last acceleration and coast.",
             "Switch it off while agents turn and watch them drift on.",
-            "labs/demo/README.md#the-debug-menu",
+            "labs/demo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "demo.menu.steer_player",
@@ -439,7 +439,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "The step that steers the player from keys or a route.",
             "Without it the player coasts and the keys do nothing.",
             "Switch it off while walking and press the keys.",
-            "labs/demo/README.md#the-debug-menu",
+            "labs/demo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "demo.menu.step_world",
@@ -447,7 +447,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "The physics step: it moves every body and resolves contacts.",
             "Every other step only decides; this one moves, so without it nothing moves.",
             "Switch it off and see the whole scene stand still.",
-            "labs/demo/README.md#the-debug-menu",
+            "labs/demo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "demo.menu.systems",
@@ -455,7 +455,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "The steps of each tick, which can be switched off for debugging.",
             "Each step uses what the earlier ones made; switching one off shows its part.",
             "Switch off STEER AGENTS and watch the agents coast.",
-            "labs/demo/README.md#the-debug-menu",
+            "labs/demo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "demo.menu.ups",
@@ -463,7 +463,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "Ticks per second; 120 is real time.",
             "Each tick is the same fixed step, so fewer per second is slow motion, not new physics.",
             "Set UPS to 10 and watch a crossing in slow motion.",
-            "labs/demo/README.md#the-debug-menu",
+            "labs/demo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "demo.menu.wander",
@@ -471,7 +471,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "STEERING drifts toward a moving point; ROUTE plans trips to random places.",
             "Steering wander is cheap and smooth; routes go around walls but cost planning.",
             "Compare both in Terrain, near the rocks.",
-            "labs/demo/README.md#the-debug-menu",
+            "labs/demo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "demo.menu.wander_jitter",
@@ -479,7 +479,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "How much the wander point moves each second.",
             "More jitter moves the point faster, so the agent turns more often.",
             "Raise it and watch the agents wobble.",
-            "labs/demo/README.md#the-debug-menu",
+            "labs/demo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "demo.menu.wander_reach",
@@ -487,7 +487,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "How far ahead of the agent the wander point sits.",
             "A far point changes direction slowly, so the agent walks straighter.",
             "Raise it and see longer, straighter walks.",
-            "labs/demo/README.md#the-debug-menu",
+            "labs/demo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "demo.menu.zoom",
@@ -495,7 +495,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "How many screen pixels one world unit takes.",
             "The wheel changes the same value; debug mode allows a wider view.",
             "Zoom out in Terrain and watch the chunks stream in.",
-            "labs/demo/README.md#the-debug-menu",
+            "labs/demo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "demo.object.agent",
@@ -503,7 +503,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "A body that steers by itself: it wanders, travels to goals and holds.",
             "Each tick it seeks its target and avoids the neighbors it predicts to meet.",
             "Click an agent to select it, then click elsewhere to send it there.",
-            "labs/demo/README.md#the-objects",
+            "labs/demo/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
             "demo.object.obstacle",
@@ -511,7 +511,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "Fixed terrain: walls, pillars, ramps and the streamed rocks.",
             "A fixed body has no mass to move; contacts push only the body that hits it.",
             "Walk the player into a wall at an angle and watch it slide along.",
-            "labs/demo/README.md#the-objects",
+            "labs/demo/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
             "demo.object.player",
@@ -519,7 +519,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "The body you drive, the wider box with a heading mark.",
             "Keys set its steering directly; a click plans a route that it follows around obstacles.",
             "Click far away behind a wall and watch the route bend around it.",
-            "labs/demo/README.md#the-objects",
+            "labs/demo/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
             "demo.object.prop",
@@ -527,7 +527,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "A moving body that nobody steers, such as the shapes in Gravity.",
             "Only gravity and contacts move it, so it shows the physics without any steering.",
             "Switch GRAVITY off in SIMULATION and see the props drift on as they were.",
-            "labs/demo/README.md#the-objects",
+            "labs/demo/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
             "demo.settings.calm_mode",
@@ -535,7 +535,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "Shows every scene without flashes, screen shake or quick fades.",
             "Flashes and fast motion can cause discomfort or seizures; the agents still move as before.",
             "Turn it on, then open another lab: it stays on for the run.",
-            "labs/demo/README.md#the-settings-panel",
+            "labs/demo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "demo.settings.debug_button",
@@ -543,7 +543,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "Shows or hides the debug menu; Shift+Ctrl does the same.",
             "The menu belongs to debug mode, which also draws the layers.",
             "Hide the menu and see that the layers stay on.",
-            "labs/demo/README.md#the-settings-panel",
+            "labs/demo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "demo.settings.debug_controls",
@@ -551,7 +551,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "The keys and clicks of debug mode, such as the wheel zoom.",
             "Debug mode adds tools; it changes nothing in the simulation itself.",
             "Open it and try the ghost camera.",
-            "labs/demo/README.md#the-settings-panel",
+            "labs/demo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "demo.settings.debug_mode",
@@ -559,7 +559,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "Switches the debug menu and every layer on or off.",
             "Outside debug mode no layer is drawn, so the scene shows as a player sees it.",
             "Turn it off, then on again: your layers are kept.",
-            "labs/demo/README.md#the-settings-panel",
+            "labs/demo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "demo.settings.exit",
@@ -567,7 +567,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "Closes the program.",
             "Nothing is saved; the next start begins from the scene's seed again.",
             "Start the same scene with the same seed and see it repeat.",
-            "labs/demo/README.md#the-settings-panel",
+            "labs/demo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "demo.settings.frame_times",
@@ -575,7 +575,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "Shows the graph of how long each frame took.",
             "A spike in the graph is a frame that took longer, such as a chunk loading.",
             "Turn it on in Terrain and walk to load new chunks.",
-            "labs/demo/README.md#the-settings-panel",
+            "labs/demo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "demo.settings.panel",
@@ -583,7 +583,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "The panel of view settings, help and the way out.",
             "The simulation pauses while it is open, so nothing happens behind it.",
             "Open the help rows to read the controls.",
-            "labs/demo/README.md#the-settings-panel",
+            "labs/demo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "demo.settings.resume",
@@ -591,7 +591,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "Closes the panel and runs on.",
             "The pause was only for the panel, so the simulation goes on where it was.",
             "Close the panel with Ctrl instead.",
-            "labs/demo/README.md#the-settings-panel",
+            "labs/demo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "demo.settings.scenarios",
@@ -599,7 +599,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "Back to the launcher's page of scenes, in this scene's section.",
             "Each scene is built around one mechanism; the list says which.",
             "Pick the next scene in LEARN.",
-            "labs/demo/README.md#the-settings-panel",
+            "labs/demo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "demo.settings.settings_button",
@@ -607,7 +607,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "Opens the settings panel; Ctrl does the same.",
             "The panel takes the whole screen, so the scene pauses behind it.",
             "Open it, turn STATISTICS off and close it again.",
-            "labs/demo/README.md#the-settings-panel",
+            "labs/demo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "demo.settings.sim_controls",
@@ -615,7 +615,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "The keys and clicks that move the player and command agents.",
             "The controls are the same in every scene; only what is there changes.",
             "Open it and try each line in Maze.",
-            "labs/demo/README.md#the-settings-panel",
+            "labs/demo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "demo.settings.statistics",
@@ -623,7 +623,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "Shows or hides the statistics line at the bottom.",
             "The line costs nothing to keep; hide it for a clean picture.",
             "Turn it off for a screenshot.",
-            "labs/demo/README.md#the-settings-panel",
+            "labs/demo/docs/cards.md#the-settings-panel",
         },
     });
 }

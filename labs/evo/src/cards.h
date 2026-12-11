@@ -15,7 +15,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A mind's weight on each of the objects nearest it; the line in the world goes to the most.",
             "A mind weighs what it senses, so a crowd does not drown the one thing that matters.",
             "Watch the line jump from food to a hunter.",
-            "labs/evo/README.md#a-creature-up-close",
+            "labs/evo/docs/cards.md#a-creature-up-close",
         },
         kinetra::ui::ExplainCard{
             "evo.brain.call",
@@ -23,7 +23,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "How loud it calls: above zero it calls, and creatures within reach hear it.",
             "Nobody taught a meaning: a call is worth what its listeners make of it.",
             "Find a caller and see HEARD BY count its listeners.",
-            "labs/evo/README.md#a-creature-up-close",
+            "labs/evo/docs/cards.md#a-creature-up-close",
         },
         kinetra::ui::ExplainCard{
             "evo.brain.camera",
@@ -31,7 +31,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "LOCK CAMERA keeps the view on this creature; UNLOCK CAMERA lets you pan again.",
             "At a high UPS a followed creature leaves the screen fast.",
             "Lock it, then raise UPS in the debug menu.",
-            "labs/evo/README.md#a-creature-up-close",
+            "labs/evo/docs/cards.md#a-creature-up-close",
         },
         kinetra::ui::ExplainCard{
             "evo.brain.forward",
@@ -39,7 +39,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Orange pushes the creature forward; blue brakes it and backs it up.",
             "With LEFT it is all of its movement: an acceleration in its own frame.",
             "Watch FWD turn orange when food lies straight ahead.",
-            "labs/evo/README.md#a-creature-up-close",
+            "labs/evo/docs/cards.md#a-creature-up-close",
         },
         kinetra::ui::ExplainCard{
             "evo.brain.goal",
@@ -47,7 +47,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The goal's direction, forward (F) and left (L), and its nearness (N).",
             "The goal is food for a grazer and prey for a hunter; all zero with none in reach.",
             "Drop food ahead of it and watch GOAL F turn orange.",
-            "labs/evo/README.md#a-creature-up-close",
+            "labs/evo/docs/cards.md#a-creature-up-close",
         },
         kinetra::ui::ExplainCard{
             "evo.brain.hear",
@@ -55,7 +55,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The loudest call heard: its direction, forward (F) and left (L), and its loudness (N).",
             "A tribe's brains give a call its meaning, or none.",
             "Select a listener of a caller and watch its HEAR rows.",
-            "labs/evo/README.md#a-creature-up-close",
+            "labs/evo/docs/cards.md#a-creature-up-close",
         },
         kinetra::ui::ExplainCard{
             "evo.brain.heard_by",
@@ -63,7 +63,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "How many creatures heard this one's call at their last decision.",
             "Only the loudest call within reach is heard, so a call can go unheard.",
             "Select a caller in a crowd, then one alone.",
-            "labs/evo/README.md#a-creature-up-close",
+            "labs/evo/docs/cards.md#a-creature-up-close",
         },
         kinetra::ui::ExplainCard{
             "evo.brain.hidden",
@@ -71,7 +71,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Twelve units between the senses and the actions, each a weighted mix of the senses.",
             "In a mind a unit also remembers; a framed one fades slowly, over the decisions beside it.",
             "Watch which units light when food comes into reach.",
-            "labs/evo/README.md#a-creature-up-close",
+            "labs/evo/docs/cards.md#a-creature-up-close",
         },
         kinetra::ui::ExplainCard{
             "evo.brain.hunger",
@@ -79,7 +79,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "0 with a full store of energy, 1 with an empty one.",
             "A hungry brain may take risks that a fed one avoids.",
             "Compare a creature that just ate with one that did not.",
-            "labs/evo/README.md#a-creature-up-close",
+            "labs/evo/docs/cards.md#a-creature-up-close",
         },
         kinetra::ui::ExplainCard{
             "evo.brain.hunters",
@@ -87,7 +87,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The nearest hunter in each of the eight sectors; all zero in a world without hunters.",
             "A grazer that reads these rows can flee before it is caught.",
             "In a world with hunters, select a grazer near one.",
-            "labs/evo/README.md#a-creature-up-close",
+            "labs/evo/docs/cards.md#a-creature-up-close",
         },
         kinetra::ui::ExplainCard{
             "evo.brain.left",
@@ -95,7 +95,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Orange turns the creature to its left, blue to its right.",
             "With FWD it is all of its movement: an acceleration in its own frame.",
             "Drop food at its left and watch LEFT.",
-            "labs/evo/README.md#a-creature-up-close",
+            "labs/evo/docs/cards.md#a-creature-up-close",
         },
         kinetra::ui::ExplainCard{
             "evo.brain.name",
@@ -103,7 +103,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "NAME CREATURE gives the selected creature a name for this run.",
             "The world waits while you type, so the creature does not walk off.",
             "Click it, type a name and press Enter.",
-            "labs/evo/README.md#a-creature-up-close",
+            "labs/evo/docs/cards.md#a-creature-up-close",
         },
         kinetra::ui::ExplainCard{
             "evo.brain.naming",
@@ -111,7 +111,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The name being typed: Enter saves it, Escape cancels, and an empty name clears it.",
             "Up to 24 letters, digits, spaces or hyphens.",
             "Clear a name by saving it empty.",
-            "labs/evo/README.md#a-creature-up-close",
+            "labs/evo/docs/cards.md#a-creature-up-close",
         },
         kinetra::ui::ExplainCard{
             "evo.brain.neighbors",
@@ -119,7 +119,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The nearest moving body in each of eight sectors, 0 ahead-left round to 7 ahead-right.",
             "1 is touching and 0 nobody near, so a creature can keep company or keep away.",
             "Select one in a crowd and watch the NB rows light.",
-            "labs/evo/README.md#a-creature-up-close",
+            "labs/evo/docs/cards.md#a-creature-up-close",
         },
         kinetra::ui::ExplainCard{
             "evo.brain.panel",
@@ -127,7 +127,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The selected creature's brain at work: senses at the left, actions at the right.",
             "Each decision runs this small network once: senses in, a move and a call out.",
             "Pause and press SINGLE TICK to watch one decision at a time.",
-            "labs/evo/README.md#a-creature-up-close",
+            "labs/evo/docs/cards.md#a-creature-up-close",
         },
         kinetra::ui::ExplainCard{
             "evo.brain.rocks",
@@ -135,7 +135,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The nearest fixed surface, a rock or a wall, in each of the eight sectors.",
             "Without these rows a creature would walk into every wall.",
             "Select one in the maze and watch ROCK light at a corner.",
-            "labs/evo/README.md#a-creature-up-close",
+            "labs/evo/docs/cards.md#a-creature-up-close",
         },
         kinetra::ui::ExplainCard{
             "evo.brain.speed",
@@ -143,7 +143,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Its own speed as a share of its top speed.",
             "With it, a brain can tell running from standing still.",
             "Watch SPEED as the creature turns.",
-            "labs/evo/README.md#a-creature-up-close",
+            "labs/evo/docs/cards.md#a-creature-up-close",
         },
         kinetra::ui::ExplainCard{
             "evo.brain.surprise",
@@ -151,7 +151,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "TD: how much better (green) or worse (red) things went than the mind expected.",
             "A mind learns within its life from this error, as in reward learning.",
             "Watch the panel flash when the creature eats.",
-            "labs/evo/README.md#a-creature-up-close",
+            "labs/evo/docs/cards.md#a-creature-up-close",
         },
         kinetra::ui::ExplainCard{
             "evo.brain.title",
@@ -159,7 +159,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "BRAIN or HUNTER, the creature's id, its generation (GEN) and its energy (E).",
             "Its generation counts the births back to its founder; energy is what it lives on.",
             "Follow a creature for a while and watch E rise as it eats.",
-            "labs/evo/README.md#a-creature-up-close",
+            "labs/evo/docs/cards.md#a-creature-up-close",
         },
         kinetra::ui::ExplainCard{
             "evo.brain.weights",
@@ -167,7 +167,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Lines are the heaviest weights. Orange is positive and blue negative, as on every square.",
             "The lines show which senses drive which units, and which units drive the actions.",
             "Follow a line from a lit sense to the action it pushes.",
-            "labs/evo/README.md#a-creature-up-close",
+            "labs/evo/docs/cards.md#a-creature-up-close",
         },
         kinetra::ui::ExplainCard{
             "evo.camp.cart",
@@ -175,7 +175,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A cart of THE WHEEL: it waits at its camp, or rolls behind the grazer that pulls it.",
             "With a cart a grazer fetches pieces as far as it smells, six at a time.",
             "Follow a grazer that takes a cart out.",
-            "labs/evo/README.md#camps-and-crafts",
+            "labs/evo/docs/cards.md#camps-and-crafts",
         },
         kinetra::ui::ExplainCard{
             "evo.camp.engine",
@@ -183,7 +183,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "THE ENGINE, by the field: it sows the field itself while the fire burns and metal lasts.",
             "Its seeds ripen faster than a grazer's; its work wears out the metal.",
             "Watch the field fill with sprouts without a grazer.",
-            "labs/evo/README.md#camps-and-crafts",
+            "labs/evo/docs/cards.md#camps-and-crafts",
         },
         kinetra::ui::ExplainCard{
             "evo.camp.field",
@@ -191,7 +191,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A field, laid out with FARMING: tilled soil with a sprout for each seed.",
             "A fed grazer sows there, and each seed ripens into food on the field.",
             "Watch the sprouts turn into food.",
-            "labs/evo/README.md#camps-and-crafts",
+            "labs/evo/docs/cards.md#camps-and-crafts",
         },
         kinetra::ui::ExplainCard{
             "evo.camp.fire",
@@ -199,7 +199,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A fire: it burns a piece of wood from the pile every twelve seconds.",
             "It goes out when the pile runs dry; while it burns, the camp can build.",
             "Watch FIRES in the statistics: a camp that loses its wood loses its fire.",
-            "labs/evo/README.md#camps-and-crafts",
+            "labs/evo/docs/cards.md#camps-and-crafts",
         },
         kinetra::ui::ExplainCard{
             "evo.camp.glow",
@@ -207,7 +207,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The warmer ground lit by a camp's fire.",
             "No hunter smells or catches a grazer here, and resting costs half.",
             "Watch grazers gather in the light when hunters are near.",
-            "labs/evo/README.md#camps-and-crafts",
+            "labs/evo/docs/cards.md#camps-and-crafts",
         },
         kinetra::ui::ExplainCard{
             "evo.camp.ground",
@@ -215,7 +215,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A camp: trodden ground with a ring in its tribe's color, where its grazers bring material.",
             "Everything a tribe builds starts here, from the pile its grazers carry in.",
             "Wait for a tribe to have founded a camp in the chronicle, then find the ring.",
-            "labs/evo/README.md#camps-and-crafts",
+            "labs/evo/docs/cards.md#camps-and-crafts",
         },
         kinetra::ui::ExplainCard{
             "evo.camp.hearth",
@@ -223,7 +223,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A ring of stones for a fire; cold while no fire burns in it.",
             "A camp without fire cannot climb the ladder of crafts.",
             "Pick FIRE (2) and right-click a cold hearth to light it.",
-            "labs/evo/README.md#camps-and-crafts",
+            "labs/evo/docs/cards.md#camps-and-crafts",
         },
         kinetra::ui::ExplainCard{
             "evo.camp.hut",
@@ -231,7 +231,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A hut: built by a creature that knows BUILDING, from wood and stone.",
             "Its shelter keeps hunters off, fire or not.",
             "Watch HUTS in the statistics after the first BUILDING.",
-            "labs/evo/README.md#camps-and-crafts",
+            "labs/evo/docs/cards.md#camps-and-crafts",
         },
         kinetra::ui::ExplainCard{
             "evo.camp.kiln",
@@ -239,7 +239,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A kiln of SMELTING: while the fire burns it makes metal from stone and wood.",
             "Metal builds the engine and opens a mine.",
             "Watch METAL in the statistics climb.",
-            "labs/evo/README.md#camps-and-crafts",
+            "labs/evo/docs/cards.md#camps-and-crafts",
         },
         kinetra::ui::ExplainCard{
             "evo.camp.mine",
@@ -247,7 +247,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A mine of MINING: a vein of 24 stones; its beam dims when it runs out.",
             "A worker digs a stone every three seconds when the tribe needs stone.",
             "Watch MINES and STONE MINED in the statistics.",
-            "labs/evo/README.md#camps-and-crafts",
+            "labs/evo/docs/cards.md#camps-and-crafts",
         },
         kinetra::ui::ExplainCard{
             "evo.camp.pile",
@@ -255,7 +255,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "What the camp holds: wood above stone, and metal on top once a kiln makes it.",
             "The fire takes wood; the crafts take only what lies beyond half a full pile.",
             "Watch the pile shrink as a fire burns without carriers.",
-            "labs/evo/README.md#camps-and-crafts",
+            "labs/evo/docs/cards.md#camps-and-crafts",
         },
         kinetra::ui::ExplainCard{
             "evo.camp.shelter",
@@ -263,7 +263,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The trodden ground around a hut.",
             "No hunter smells or catches a grazer here, whether a fire burns or not.",
             "Watch a hunted grazer run for a hut.",
-            "labs/evo/README.md#camps-and-crafts",
+            "labs/evo/docs/cards.md#camps-and-crafts",
         },
         kinetra::ui::ExplainCard{
             "evo.camp.smoke",
@@ -271,7 +271,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The reach of a working kiln's smoke.",
             "No food grows in it, except on a field, so a busy camp eats into its own meadow.",
             "Watch the food thin around a kiln.",
-            "labs/evo/README.md#camps-and-crafts",
+            "labs/evo/docs/cards.md#camps-and-crafts",
         },
         kinetra::ui::ExplainCard{
             "evo.chronicle.built",
@@ -279,7 +279,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A camp raised a hut, laid out a field, built a kiln, made an engine or opened a mine.",
             "Each building is a craft put to use, paid in wood and stone.",
             "Watch the camp grow around its fire.",
-            "labs/evo/README.md#the-statistics",
+            "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
             "evo.chronicle.camp_founded",
@@ -287,7 +287,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A grazer with wood to carry settled a new camp for its tribe.",
             "A camp is where wood and stone pile up, and where every later craft starts.",
             "Watch the new camp's ground ring appear.",
-            "labs/evo/README.md#the-statistics",
+            "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
             "evo.chronicle.camp_left",
@@ -295,7 +295,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A camp stood empty and was gone: no grazer of its tribe lives any more.",
             "Camps live only as long as their tribe does.",
             "Compare with the tribe's row in the census.",
-            "labs/evo/README.md#the-statistics",
+            "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
             "evo.chronicle.craft_found",
@@ -303,7 +303,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A tribe learned a new rung of the ladder, from fire up to the engine and mining.",
             "Know-how passes on to the young, so one discovery lifts the whole tribe.",
             "Look for the new icon in the tribe's row of the census.",
-            "labs/evo/README.md#the-statistics",
+            "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
             "evo.chronicle.fire_lit",
@@ -311,7 +311,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A camp lit its fire from wood its grazers brought.",
             "Without a burning fire a camp cannot climb the ladder.",
             "Find the camp's flame on the meadow.",
-            "labs/evo/README.md#the-statistics",
+            "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
             "evo.chronicle.fire_out",
@@ -319,7 +319,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A camp's fire burned its last wood and went out.",
             "Fires need feeding; a lost fire stalls the camp until it burns again.",
             "Watch the camp's wood pile before its fire goes out.",
-            "labs/evo/README.md#the-statistics",
+            "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
             "evo.habitat.maze",
@@ -327,7 +327,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Grazers look for food in the corridors of a maze; they sense the walls and slide along.",
             "Food out of sight behind a wall asks for more than walking straight at it.",
             "Turn on GOALS in LAYERS and see which goals a wall stands in front of.",
-            "labs/evo/README.md#the-worlds",
+            "labs/evo/docs/cards.md#the-worlds",
         },
         kinetra::ui::ExplainCard{
             "evo.habitat.maze_with_hunters",
@@ -335,7 +335,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The maze, with eight hunters that chase the grazers through its corridors.",
             "A corridor is a trap and a hiding place at once; which one wins is for evolution.",
             "Follow a hunter by clicking it, and watch where its catches happen.",
-            "labs/evo/README.md#the-worlds",
+            "labs/evo/docs/cards.md#the-worlds",
         },
         kinetra::ui::ExplainCard{
             "evo.habitat.meadow",
@@ -343,7 +343,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "An open, walled meadow where food grows; grazers from the labs' schools look for it.",
             "The plainest world: what the schools taught, before anything hunts or blocks the way.",
             "Drop food with the hand and watch which tribes find it first.",
-            "labs/evo/README.md#the-worlds",
+            "labs/evo/docs/cards.md#the-worlds",
         },
         kinetra::ui::ExplainCard{
             "evo.habitat.meadow_with_camps",
@@ -351,7 +351,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A meadow with hunters, where grazers gather wood and stone into camps and find fire.",
             "A tribe climbs a ladder of crafts, from fire to huts, fields, carts, kilns and mines.",
             "Pick FIRE with 2 and right-click a cold hearth to give a camp its first fire.",
-            "labs/evo/README.md#the-worlds",
+            "labs/evo/docs/cards.md#the-worlds",
         },
         kinetra::ui::ExplainCard{
             "evo.habitat.meadow_with_hunters",
@@ -359,7 +359,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The meadow, with eight hunters that catch grazers and live on what they catch.",
             "No teacher showed a hunter, so fleeing can only come from evolution.",
             "Watch HUNTERS and CAUGHT in the statistics over a few minutes.",
-            "labs/evo/README.md#the-worlds",
+            "labs/evo/docs/cards.md#the-worlds",
         },
         kinetra::ui::ExplainCard{
             "evo.habitat.open_world",
@@ -367,7 +367,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The world of the release: four tribes, one per habitat's school, going on from a save.",
             "Each tribe's founders graduated in their own habitat; here they meet and settle.",
             "Pan with WASD: the land goes on, and creatures reveal it as they travel.",
-            "labs/evo/README.md#the-worlds",
+            "labs/evo/docs/cards.md#the-worlds",
         },
         kinetra::ui::ExplainCard{
             "evo.habitat.rift",
@@ -375,7 +375,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A walled meadow with a purple gate in the east wall and a food cache behind it.",
             "Twelve separate impacts break the gate: only creatures that keep pushing open it.",
             "Watch RIFT GATE in the statistics count the damage up to twelve.",
-            "labs/evo/README.md#the-worlds",
+            "labs/evo/docs/cards.md#the-worlds",
         },
         kinetra::ui::ExplainCard{
             "evo.habitat.rift_with_tools",
@@ -383,7 +383,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The rift, where grazers make stone wedges and carry them to the gate or the wall.",
             "A wedge does three impacts at once; grazers learn which work site pays off.",
             "Watch the STONES line: stones gathered, wedges made, placed and helped.",
-            "labs/evo/README.md#the-worlds",
+            "labs/evo/docs/cards.md#the-worlds",
         },
         kinetra::ui::ExplainCard{
             "evo.habitat.settlers",
@@ -391,7 +391,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A meadow without hunters, where grazers gather wood and stone into camps and find fire.",
             "With nothing to flee, a tribe climbs the ladder of crafts, from fire to kilns and an engine.",
             "Watch the chronicle above the graph: each craft a tribe finds is listed with its second.",
-            "labs/evo/README.md#the-worlds",
+            "labs/evo/docs/cards.md#the-worlds",
         },
         kinetra::ui::ExplainCard{
             "evo.hand.feedback",
@@ -399,7 +399,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Whether the last FIRE click lit a hearth, or found none under the pointer.",
             "Only a cold hearth of a camp can be lit.",
             "Point at a camp's ring before you right-click.",
-            "labs/evo/README.md#the-hand",
+            "labs/evo/docs/cards.md#the-hand",
         },
         kinetra::ui::ExplainCard{
             "evo.hand.fire",
@@ -407,7 +407,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A right click lights a cold hearth; dimmed in a world without camps.",
             "The hand gives the first fuel; after that the camp burns its own wood.",
             "In MEADOW WITH CAMPS, pick 2 and right-click a camp's hearth.",
-            "labs/evo/README.md#the-hand",
+            "labs/evo/docs/cards.md#the-hand",
         },
         kinetra::ui::ExplainCard{
             "evo.hand.fire_button",
@@ -415,7 +415,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Picks FIRE, as 2 does; hold it and tap a cold hearth to light it.",
             "FIRE works only in a settling world; elsewhere the button does nothing.",
             "In MEADOW WITH CAMPS, hold it and tap a camp's hearth.",
-            "labs/evo/README.md#the-hand",
+            "labs/evo/docs/cards.md#the-hand",
         },
         kinetra::ui::ExplainCard{
             "evo.hand.food",
@@ -423,7 +423,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A right click scatters twelve pieces of food within 2.5 units of the pointer.",
             "Food where the creatures are not shows who finds it, and how fast.",
             "Drop food far from everyone and watch who comes.",
-            "labs/evo/README.md#the-hand",
+            "labs/evo/docs/cards.md#the-hand",
         },
         kinetra::ui::ExplainCard{
             "evo.hand.food_button",
@@ -431,7 +431,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Picks FOOD, as 1 does; hold it and tap the ground to scatter food there.",
             "A tap alone follows a creature; the held button makes the touch the hand's.",
             "Hold it and tap far from everyone, then watch who finds the food.",
-            "labs/evo/README.md#the-hand",
+            "labs/evo/docs/cards.md#the-hand",
         },
         kinetra::ui::ExplainCard{
             "evo.hand.toolbar",
@@ -439,7 +439,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The hand's tools: pick one with 1 or 2 or a click, use it with a right click.",
             "The hand changes the world while you watch it, also when it is paused.",
             "Pick FOOD and right-click the ground.",
-            "labs/evo/README.md#the-hand",
+            "labs/evo/docs/cards.md#the-hand",
         },
         kinetra::ui::ExplainCard{
             "evo.hud.births",
@@ -447,7 +447,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Children born over the last simulated minute.",
             "A tribe breeds when its grazers gather enough energy; births track how well they eat.",
             "Compare it with DEATHS: the living grow while births lead.",
-            "labs/evo/README.md#the-statistics",
+            "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
             "evo.hud.camps",
@@ -455,7 +455,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Camps, fires, huts, fields, carts, kilns, engines, metal, deliveries, mean diligence in %.",
             "Every built thing comes from wood and stone the grazers carried home.",
             "Watch FIRES: a camp without fire cannot climb further.",
-            "labs/evo/README.md#the-statistics",
+            "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
             "evo.hud.census",
@@ -463,7 +463,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The living tribe by tribe, the hunters, the food, and births and deaths per minute.",
             "A tribe is the line of one founder; which tribe grows tells which school's lesson works.",
             "Watch one tribe's bar take over over a few minutes.",
-            "labs/evo/README.md#the-statistics",
+            "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
             "evo.hud.chronicle",
@@ -471,7 +471,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The last five things the tribes did, newest on top, each with its simulated second.",
             "The world's history as it happens; older entries fade, so the new one is easy to find.",
             "Wait for a tribe to find a craft: discoveries stand out in the accent color.",
-            "labs/evo/README.md#the-statistics",
+            "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
             "evo.hud.crafts",
@@ -479,7 +479,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The ladder of crafts, fire to mining; an icon fills once one of the tribe's grazers knows it.",
             "A creature learns the next craft only after the last one, so the icons fill in order.",
             "Watch which tribe lights its first fire.",
-            "labs/evo/README.md#the-statistics",
+            "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
             "evo.hud.deaths",
@@ -487,7 +487,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Creatures that starved, died of age or were caught, over the last simulated minute.",
             "Deaths that outrun births shrink the world until food piles up again.",
             "Watch it climb after a boom.",
-            "labs/evo/README.md#the-statistics",
+            "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
             "evo.hud.flows",
@@ -495,7 +495,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Energy through the world in the last minute: light, plants, grazers, hunters, litter, heat.",
             "Each level passes on only a share of what it took in.",
             "Compare the bands of grazers and hunters.",
-            "labs/evo/README.md#the-statistics",
+            "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
             "evo.hud.food",
@@ -503,7 +503,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The pieces of food lying in the world now.",
             "Food that piles up means too few grazers; food that runs out comes before a crash.",
             "Drop food with the hand and watch the count jump.",
-            "labs/evo/README.md#the-statistics",
+            "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
             "evo.hud.frame_times",
@@ -511,7 +511,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "How long each recent frame took, against the frame budget.",
             "A world of many creatures at high UPS can take longer than a frame.",
             "Raise UPS and watch the bars grow.",
-            "labs/evo/README.md#the-statistics",
+            "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
             "evo.hud.generation",
@@ -519,7 +519,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Mean and highest generation, mean energy of the most stored, callers, catches.",
             "Generations show how far the lines have come from their founders.",
             "Raise UPS and watch the highest generation climb.",
-            "labs/evo/README.md#the-statistics",
+            "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
             "evo.hud.help",
@@ -527,7 +527,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The ? button: explain mode and the tour.",
             "Everything on screen has a card like this one.",
             "Rest the pointer on a creature, a line of statistics or a button.",
-            "labs/evo/README.md#the-statistics",
+            "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
             "evo.hud.hints",
@@ -535,7 +535,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "One thing to try at a time, until it is done or closed.",
             "A first look at Evo takes a few steps; the hints name them.",
             "Close a hint with its x.",
-            "labs/evo/README.md#the-statistics",
+            "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
             "evo.hud.history",
@@ -543,7 +543,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The creatures over the last ten simulated minutes; hunters red at the foot of a bar.",
             "Booms and crashes show here long before the numbers make them plain.",
             "Raise UPS to see generations pass in the graph.",
-            "labs/evo/README.md#the-statistics",
+            "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
             "evo.hud.hunters",
@@ -551,7 +551,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The hunters alive, of all tribes together; the bar is their share of the living.",
             "Hunters eat grazers: too many and they starve once the grazers thin out.",
             "Watch the bar rise after the grazers boom.",
-            "labs/evo/README.md#the-statistics",
+            "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
             "evo.hud.map",
@@ -559,7 +559,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The explored world, a dot per group in its largest tribe's color, and the view in mint.",
             "The world has no edge and creatures wander off; the map shows where each group lives.",
             "Click a dot to look there, or drag across the map.",
-            "labs/evo/README.md#the-statistics",
+            "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
             "evo.hud.mines",
@@ -567,7 +567,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Mines and stone mined; a tribe's pick icon in the census shows it knows mining.",
             "Mining is the last rung of the ladder of crafts.",
             "Watch the first mine open in the open world.",
-            "labs/evo/README.md#the-statistics",
+            "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
             "evo.hud.move_stick",
@@ -575,7 +575,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Pans the free camera the way you push it, as WASD does.",
             "It shows on a touch screen from your first touch, and hides when you use a key or the mouse.",
             "Follow a creature, then push the stick to let it go.",
-            "labs/evo/README.md#the-statistics",
+            "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
             "evo.hud.next_group",
@@ -583,7 +583,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Moves the camera to the next group of creatures, largest first, as G does.",
             "Creatures within two sense reaches of each other form a group; jumps find every one.",
             "Press G a few times and watch the groups shrink.",
-            "labs/evo/README.md#the-statistics",
+            "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
             "evo.hud.pause",
@@ -591,7 +591,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Pauses the world and resumes it, as Space does.",
             "A paused world still takes the hand, so food and fire can be placed with care.",
             "Pause, hold 1 and tap the ground, then resume and watch who comes.",
-            "labs/evo/README.md#the-statistics",
+            "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
             "evo.hud.rift",
@@ -599,7 +599,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The gate's damage out of twelve impacts, or RIFT OPEN once it broke.",
             "It counts only separate pushes: one long push is one impact.",
             "Watch when the count stalls and when it climbs.",
-            "labs/evo/README.md#the-statistics",
+            "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
             "evo.hud.time",
@@ -607,7 +607,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Simulated seconds, births, deaths by starving, age and hunters, and the seed.",
             "The same seed and settings run the same world again, step for step.",
             "Compare BIRTHS with STARVED: a world that grows breeds faster than it starves.",
-            "labs/evo/README.md#the-statistics",
+            "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
             "evo.hud.tools",
@@ -615,7 +615,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Stones gathered, wedges made, wedges placed, and placements that helped the gate.",
             "Tool work is a bet of energy on the gate; HELPED is what paid off.",
             "Compare MADE with HELPED over a few minutes.",
-            "labs/evo/README.md#the-statistics",
+            "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
             "evo.hud.tribe",
@@ -623,7 +623,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A living tribe: its color, the school its founders came from, and its grazers alive.",
             "The bar is its share of all the living; a tribe whose bar grows out-breeds the rest.",
             "Drop food near a small tribe and watch whether its bar grows.",
-            "labs/evo/README.md#the-statistics",
+            "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
             "evo.layer.goals",
@@ -631,7 +631,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A line from each creature to its goal: food for a grazer, prey for a hunter.",
             "The brain steers toward the goal; the line shows what it is drawn to.",
             "Drop food and watch the lines swing to it.",
-            "labs/evo/README.md#the-debug-menu",
+            "labs/evo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "evo.layer.senses",
@@ -639,7 +639,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A circle per creature: how far it senses, in its own body radii.",
             "A creature knows only what lies within this circle.",
             "Find food just outside a creature's circle and watch it miss it.",
-            "labs/evo/README.md#the-debug-menu",
+            "labs/evo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "evo.layer.terrain",
@@ -647,7 +647,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The outlines of walls and rocks, or of the open world's squares.",
             "Bodies collide with these shapes, not with their drawing.",
             "Switch it on in the maze.",
-            "labs/evo/README.md#the-debug-menu",
+            "labs/evo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "evo.layer.velocity",
@@ -655,7 +655,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "An arrow per creature along its velocity, full at its top speed.",
             "How fast and which way each body goes.",
             "Watch the arrows turn when food drops nearby.",
-            "labs/evo/README.md#the-debug-menu",
+            "labs/evo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "evo.menu.fps",
@@ -663,7 +663,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The window's frame-rate limit: a number, VSYNC or UNCAPPED.",
             "Frames only draw; the world's ticks keep their own rate.",
             "Lower it and see the world run on at the same speed.",
-            "labs/evo/README.md#the-debug-menu",
+            "labs/evo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "evo.menu.layers",
@@ -671,7 +671,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The debug drawings: velocity, senses, goals and terrain.",
             "They show what the rules see, which the creatures' bodies do not.",
             "Switch on SENSES and GOALS together.",
-            "labs/evo/README.md#the-debug-menu",
+            "labs/evo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "evo.menu.overlays",
@@ -679,7 +679,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Colors over the ground: territory, food, fire light, kiln smoke, hearing and energy.",
             "They show at a glance where things happen, which single bodies do not.",
             "Switch on TERRITORY and FOOD together.",
-            "labs/evo/README.md#the-debug-menu",
+            "labs/evo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "evo.menu.panel",
@@ -687,7 +687,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The panel of debug rows: time, speed, restart, zoom and layers.",
             "These rows change how the world runs and what is drawn, never its seed.",
             "Open LAYERS and switch one layer on at a time.",
-            "labs/evo/README.md#the-debug-menu",
+            "labs/evo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "evo.menu.restart",
@@ -695,7 +695,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Starts the world again on the next seed, or a stored world as it was stored.",
             "Another seed shows whether what you saw was luck.",
             "Restart and compare which tribe wins.",
-            "labs/evo/README.md#the-debug-menu",
+            "labs/evo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "evo.menu.running",
@@ -703,7 +703,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Whether the world runs; off pauses it.",
             "A pause stops the ticks, not the drawing: you can still zoom, select and use the hand.",
             "Pause, then press SINGLE TICK a few times.",
-            "labs/evo/README.md#the-debug-menu",
+            "labs/evo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "evo.menu.single_tick",
@@ -711,7 +711,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Runs one tick while paused.",
             "A tick is one step of every rule: sense, decide, move, eat, breed.",
             "Follow a creature and step it tick by tick.",
-            "labs/evo/README.md#the-debug-menu",
+            "labs/evo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "evo.menu.ups",
@@ -719,7 +719,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Ticks per second, up to a million.",
             "At high UPS generations fly by; the world stays the same world.",
             "Double it a few times and watch the population graph.",
-            "labs/evo/README.md#the-debug-menu",
+            "labs/evo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "evo.menu.zoom",
@@ -727,7 +727,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The camera's zoom; the wheel zooms too.",
             "Up close the bodies walk and swim; far out the tribes show as colors.",
             "Zoom in on a creature until you see its legs.",
-            "labs/evo/README.md#the-debug-menu",
+            "labs/evo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "evo.object.call",
@@ -735,7 +735,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A creature that calls: the pale circle grows with the call's loudness.",
             "Others within reach hear the loudest call as a direction; nobody taught what it means.",
             "Click a caller to see who heard it, under HEARD BY.",
-            "labs/evo/README.md#the-objects",
+            "labs/evo/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
             "evo.object.carried",
@@ -743,7 +743,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The stones a grazer gathered, or the wedge it crafted from two of them.",
             "It carries the wedge to a work site to break the gate.",
             "Follow a grazer with a wedge and see where it takes it.",
-            "labs/evo/README.md#the-objects",
+            "labs/evo/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
             "evo.object.cobble",
@@ -751,7 +751,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A loose stone for building: square and gray, unlike the rift's round tool stones.",
             "Stone lays a hearth and builds huts and kilns; it is rarer than wood.",
             "Watch how far grazers walk for stone once the near ones are gone.",
-            "labs/evo/README.md#camps-and-crafts",
+            "labs/evo/docs/cards.md#camps-and-crafts",
         },
         kinetra::ui::ExplainCard{
             "evo.object.food",
@@ -759,7 +759,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A piece of food: a grazer that touches it eats it and gains energy.",
             "Energy pays for living, moving and calling, and enough of it breeds a child.",
             "Right-click the ground to drop twelve pieces with the hand.",
-            "labs/evo/README.md#the-objects",
+            "labs/evo/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
             "evo.object.goal",
@@ -767,7 +767,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A line from the selected creature to its goal: food for a grazer, prey for a hunter.",
             "The GOAL rows of its brain are this line, seen from the creature itself.",
             "Drop food beside it and watch the line jump.",
-            "labs/evo/README.md#a-creature-up-close",
+            "labs/evo/docs/cards.md#a-creature-up-close",
         },
         kinetra::ui::ExplainCard{
             "evo.object.grazer",
@@ -775,15 +775,15 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A creature that eats food: its own color, a rim in its tribe's color, brighter when fed.",
             "Its brain is a small neural network; its founder learned it in another lab's school.",
             "Click it to follow it and see its brain at work at the right.",
-            "labs/evo/README.md#the-objects",
+            "labs/evo/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
             "evo.object.hunter",
             "Hunter",
-            "A creature that catches grazers: a ring around a dark core, eating no food.",
+            "A creature that catches grazers: a red ring, the census's hunter color, around a dark core.",
             "A catch is worth less than a child costs, so hunters live only on many catches.",
             "Click a hunter and watch it pick its prey.",
-            "labs/evo/README.md#the-objects",
+            "labs/evo/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
             "evo.object.listener",
@@ -791,7 +791,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A creature that heard the selected caller: a ring, a link to the caller, an arrow.",
             "Nobody taught what a call means; what listeners do is what it means to them.",
             "Watch whether the arrows turn toward the caller or away.",
-            "labs/evo/README.md#a-creature-up-close",
+            "labs/evo/docs/cards.md#a-creature-up-close",
         },
         kinetra::ui::ExplainCard{
             "evo.object.load",
@@ -799,7 +799,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The wood and stone a creature carries home, one mark for each piece.",
             "A full load founds a camp where none of its tribe is near, or goes on its camp's pile.",
             "Follow a loaded grazer to its camp.",
-            "labs/evo/README.md#camps-and-crafts",
+            "labs/evo/docs/cards.md#camps-and-crafts",
         },
         kinetra::ui::ExplainCard{
             "evo.object.name",
@@ -807,7 +807,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The name you gave the selected creature, drawn beside it while you follow it.",
             "A name makes one creature easy to find again; it lasts for this run.",
             "Name a creature, let it go, and find it again.",
-            "labs/evo/README.md#a-creature-up-close",
+            "labs/evo/docs/cards.md#a-creature-up-close",
         },
         kinetra::ui::ExplainCard{
             "evo.object.patch",
@@ -815,7 +815,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Richer ground where food grows now; after 160 pieces it wilts and sprouts elsewhere.",
             "Food that moves rewards a creature that hears where the others found it.",
             "Watch a patch wilt and the creatures drift to the next one.",
-            "labs/evo/README.md#the-objects",
+            "labs/evo/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
             "evo.object.reach",
@@ -823,7 +823,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A circle around the selected creature: how far its senses reach, in its own body radii.",
             "Nothing beyond it counts: food, kin and hunters outside are not sensed.",
             "Switch on SENSES in LAYERS to see this circle on every creature.",
-            "labs/evo/README.md#a-creature-up-close",
+            "labs/evo/docs/cards.md#a-creature-up-close",
         },
         kinetra::ui::ExplainCard{
             "evo.object.rift_beyond",
@@ -831,7 +831,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The purple biome behind the broken gate, with its food cache.",
             "Opening the gate doubled the world; creatures cross either way.",
             "Follow a creature through the passage.",
-            "labs/evo/README.md#the-objects",
+            "labs/evo/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
             "evo.object.rift_gate",
@@ -839,7 +839,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The purple gate in the east wall; it brightens with each impact.",
             "Twelve separate impacts open it onto a food cache.",
             "Watch RIFT GATE in the statistics as creatures push it.",
-            "labs/evo/README.md#the-objects",
+            "labs/evo/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
             "evo.object.rock",
@@ -847,7 +847,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A rock: bodies keep off it, and creatures sense it apart from other things.",
             "Rocks break the open ground into ways around, which a brain has to steer.",
             "Turn on TERRAIN in LAYERS to see every rock's outline.",
-            "labs/evo/README.md#the-objects",
+            "labs/evo/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
             "evo.object.selection",
@@ -855,7 +855,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The ring around the creature you clicked: you follow it, and its brain shows at the right.",
             "One creature at a time shows how a brain turns what it senses into a move.",
             "Click empty ground to let it go, or another creature to switch.",
-            "labs/evo/README.md#a-creature-up-close",
+            "labs/evo/docs/cards.md#a-creature-up-close",
         },
         kinetra::ui::ExplainCard{
             "evo.object.spark",
@@ -863,7 +863,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The spark on a creature's back: it knows fire.",
             "Fire is the first rung of the ladder of crafts; a creature learns the next only after it.",
             "Watch the flame icons fill in the census as sparks spread.",
-            "labs/evo/README.md#camps-and-crafts",
+            "labs/evo/docs/cards.md#camps-and-crafts",
         },
         kinetra::ui::ExplainCard{
             "evo.object.square",
@@ -871,7 +871,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A square of the open world, revealed when a creature or the view first reached it.",
             "About half the squares are shaded at random, so you can see the land pass as you pan.",
             "Pan with WASD to the edge of the shaded squares and watch new ones appear.",
-            "labs/evo/README.md#the-objects",
+            "labs/evo/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
             "evo.object.stone",
@@ -879,7 +879,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A loose stone: two of them make a wedge.",
             "A grazer with enough energy gathers stones and crafts a wedge to break the gate.",
             "Watch a grazer pick one up and carry it off.",
-            "labs/evo/README.md#the-objects",
+            "labs/evo/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
             "evo.object.trail",
@@ -887,7 +887,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Where a creature was at the start of this frame, when it moved farther than its width.",
             "At high speed a creature jumps between frames; the trail keeps it from seeming to vanish.",
             "Raise UPS in the debug menu and watch the trails grow.",
-            "labs/evo/README.md#the-objects",
+            "labs/evo/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
             "evo.object.wall",
@@ -895,7 +895,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A wall of the maze or the habitat: bodies slide along it.",
             "A wall hides food from sight and splits the world into corridors.",
             "Turn on TERRAIN in LAYERS to see every wall's outline.",
-            "labs/evo/README.md#the-objects",
+            "labs/evo/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
             "evo.object.wood",
@@ -903,7 +903,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A loose piece of wood: grazers of a settling world carry it home to their camp.",
             "Wood feeds the fire and builds every craft; it appears at random, two for each stone.",
             "Watch a grazer with full hands found a camp where it stands.",
-            "labs/evo/README.md#camps-and-crafts",
+            "labs/evo/docs/cards.md#camps-and-crafts",
         },
         kinetra::ui::ExplainCard{
             "evo.object.work_site",
@@ -911,7 +911,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "One of two amber rings where grazers place their wedges: at the gate or at the wall.",
             "Only the gate breaks; a grazer that tried the wall learns to prefer the gate.",
             "Watch the HELPED count in the STONES line rise.",
-            "labs/evo/README.md#the-objects",
+            "labs/evo/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
             "evo.overlay.energy",
@@ -919,7 +919,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A dot on each creature, from the theme's danger color when empty to its on color when full.",
             "Energy decides who breeds and who starves.",
             "Watch a tribe's dots turn as food runs out.",
-            "labs/evo/README.md#the-debug-menu",
+            "labs/evo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "evo.overlay.food",
@@ -927,7 +927,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "How much food lies in each square, brighter where more lies.",
             "Food decides where creatures go and where tribes grow.",
             "Drop food with the hand and watch the square light up, then empty.",
-            "labs/evo/README.md#the-debug-menu",
+            "labs/evo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "evo.overlay.hearing",
@@ -935,7 +935,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A line from each creature to the caller it heard at its last decision.",
             "A call carries news, such as where food lies.",
             "Follow a line to its caller and see whether the listener turns.",
-            "labs/evo/README.md#the-debug-menu",
+            "labs/evo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "evo.overlay.legend",
@@ -943,7 +943,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A row per color the overlays draw; a row says when its overlay has nothing to draw here.",
             "The colors come from the theme, so the legend is the key to them.",
             "Click a row to hide its color, the title to fold the legend.",
-            "labs/evo/README.md#the-debug-menu",
+            "labs/evo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "evo.overlay.light",
@@ -951,7 +951,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The ground a burning fire lights.",
             "In the light no hunter smells or catches a grazer.",
             "Light a cold hearth with FIRE and see the light appear.",
-            "labs/evo/README.md#the-debug-menu",
+            "labs/evo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "evo.overlay.smoke",
@@ -959,7 +959,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The ground in the smoke of a working kiln.",
             "No food grows in the smoke, except on a field.",
             "Find a camp that smelts, and look for bare ground around it.",
-            "labs/evo/README.md#the-debug-menu",
+            "labs/evo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "evo.overlay.territory",
@@ -967,7 +967,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Where each tribe's grazers stood in the last minute, in the tribe's color, fading with time.",
             "Tribes that share a meadow still keep to their own ground.",
             "Watch where two tribes' colors meet.",
-            "labs/evo/README.md#the-debug-menu",
+            "labs/evo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "evo.settings.calm_mode",
@@ -975,7 +975,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The campfires burn steady and the brain panel's surprise frame holds still.",
             "Flicker and flashes can cause discomfort or seizures; the creatures still move as before.",
             "Turn it on and watch a camp's fire.",
-            "labs/evo/README.md#the-settings-panel",
+            "labs/evo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "evo.settings.debug_button",
@@ -983,7 +983,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Opens the debug menu, in Debug Mode; Shift+Ctrl does too.",
             "The debug menu runs time and shows the layers.",
             "Open it and press SINGLE TICK while paused.",
-            "labs/evo/README.md#the-settings-panel",
+            "labs/evo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "evo.settings.debug_controls",
@@ -991,7 +991,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The keys of the debug menu and the wheel's zoom.",
             "Debug rows also take typed numbers.",
             "Type a number into UPS.",
-            "labs/evo/README.md#the-settings-panel",
+            "labs/evo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "evo.settings.debug_mode",
@@ -999,7 +999,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Shows DEBUG on the toolbar and draws the layers that are on.",
             "The layers show the rules' view of the world.",
             "Turn it on, then open DEBUG and LAYERS.",
-            "labs/evo/README.md#the-settings-panel",
+            "labs/evo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "evo.settings.exit",
@@ -1007,7 +1007,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Leaves Evo for the launcher's list of labs.",
             "The launcher remembers the tour and the hints for this run.",
             "Come back and the hints you finished stay gone.",
-            "labs/evo/README.md#the-settings-panel",
+            "labs/evo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "evo.settings.frame_times",
@@ -1015,7 +1015,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Shows the graph of recent frame times at the top right.",
             "It tells whether the window keeps up with the world.",
             "Turn it on and raise UPS.",
-            "labs/evo/README.md#the-settings-panel",
+            "labs/evo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "evo.settings.habitats",
@@ -1023,7 +1023,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Back to the launcher's page of Evo's worlds, to start another.",
             "Each world tests one thing; comparing them is the point of the habitats.",
             "Start the maze after the meadow and compare who wins.",
-            "labs/evo/README.md#the-settings-panel",
+            "labs/evo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "evo.settings.panel",
@@ -1031,7 +1031,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The lab's settings: statistics, Debug Mode, frame times, calm mode, the controls and HABITATS.",
             "The world waits while this panel is open.",
             "Turn STATISTICS off and on.",
-            "labs/evo/README.md#the-settings-panel",
+            "labs/evo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "evo.settings.resume",
@@ -1039,7 +1039,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Closes the panel; the world runs on.",
             "The world waited while the panel was open.",
             "Press it, or Escape.",
-            "labs/evo/README.md#the-settings-panel",
+            "labs/evo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "evo.settings.settings_button",
@@ -1047,7 +1047,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Opens the settings panel; Ctrl does too.",
             "Every lab has the same panel, with its own rows.",
             "Open it and read the controls.",
-            "labs/evo/README.md#the-settings-panel",
+            "labs/evo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "evo.settings.sim_controls",
@@ -1055,7 +1055,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The keys and clicks of Evo: follow, pick and use the hand, pause, pan.",
             "The hand and the camera are all a watcher needs.",
             "Click a creature, then pan away with WASD.",
-            "labs/evo/README.md#the-settings-panel",
+            "labs/evo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "evo.settings.statistics",
@@ -1063,7 +1063,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Shows the statistics at the bottom left and the population graph at the bottom right.",
             "The numbers tell what the eye misses: births, deaths, tribes.",
             "Turn it on and watch the tribes' counts.",
-            "labs/evo/README.md#the-settings-panel",
+            "labs/evo/docs/cards.md#the-settings-panel",
         },
     });
 }

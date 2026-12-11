@@ -1,11 +1,12 @@
 # Performance
 
-Where Lab's applications spend their time, measured on 2026-11-23, and how to measure a change against it. Each optimization is its own pull request, with this page's workload before and after and the golden lines unchanged; it updates the numbers here.
+Where Lab's applications spend their time, and how to measure a change. Each optimization is its own pull request, with this page's workload before and after and the golden lines unchanged; it updates the numbers here.
 
 ## Table of contents
 
-- [Summary](#summary)
+- [Current state](#current-state)
 - [How to measure](#how-to-measure)
+- [The baseline of 2026-11-23](#the-baseline-of-2026-11-23)
 - [i4sim](#i4sim)
 - [Demo](#demo)
 - [Dotio](#dotio)
@@ -15,23 +16,15 @@ Where Lab's applications spend their time, measured on 2026-11-23, and how to me
 
 [Documentation index](README.md) · [Project overview](../README.md) · [Issues](https://github.com/SMB-M87/Kinetra-Lab/issues)
 
-## Summary
+## Current state
 
-The baseline is Lab `bae378f` with Kinetra `bc17b4f`, built in the `release` preset (GCC 13.3, `-O3`) and run headless on a cloud machine with four cores of an Intel Xeon at 2.3 GHz. Absolute times depend on the machine, so compare only runs on one machine. The i4sim times the roadmap quoted before came from a faster machine (9–10.5 s against 13–14.5 s on the large layout); the ratio between the two policies is about the same.
+The latest number per application, from the last hotspot that measured it and scaled to the [baseline](#the-baseline-of-2026-11-23)'s machine, which also has the history:
 
-The times in this page's tables are the baseline's. The shares, in *Where the time goes* and in each application's profile, are profiled again after each optimization; the optimization's own before and after are in its design document, and up to 2026-11-30 in the [performance log](https://github.com/SMB-M87/Kinetra-Lab/wiki/Performance-log#measured-changes).
+- **Demo:** about 0.17 ms per tick at the default 48 agents and 1.4 ms at 240, so 480 ticks per second take 0.08 s and 0.68 s of every second (hotspot 3).
+- **i4sim:** about 1.5% of a core on the large layout at its default 200 ticks per second, 2.5% with predictive passing (hotspot 4); a run of a million ticks reaches about 9,800 ticks per second (hotspot 7).
+- **Dotio:** 0.3% of a 60 Hz frame on an average tick; a failed shelter search costs about 8 ms, once each time a cornered enemy or the player changes cell (hotspot 6).
 
-| Application | Workload | Time | Per tick | Where the time goes |
-| --- | --- | --- | --- | --- |
-| i4sim | Motion benchmark: three layouts, two seeds, 50,000 ticks each | 28.0–28.6 s; 40.1–40.3 s with predictive passing | 0.25 ms on `8640x4800` (106 movers); 0.36 ms with passing | `priority_steer` (26%, 16% with passing); with passing, the spatial queries that form plans (25%). Contact resolution over every pair of movers was 46% until hotspot 2, the queries 32% with passing until hotspot 3, `priority_steer` 48% until hotspot 4 |
-| Demo | Crowd soak: 60 simulated seconds, 7,200 ticks | 20.8–23.2 s at 240 agents; 9.4–10.0 s at 48 | 3.1 ms at 240 agents; 1.3–1.4 ms at 48, the default | Steering (69% at 240 agents) and `World::step` (54% at 48); `SpatialGrid::query` 40% and 32% of the run across both. `World::step` rebuilding its grid 14 times per tick from every body was 35% and 64% until hotspot 1 |
-| Dotio | Behavior benchmark: 12 seeds, three difficulties, `--seconds 180`; now Dotio's standard experiment | 20.7–21.5 s | 0.055 ms, scripted player included | Prop contacts (41%); a shelter search over the whole window that finds nothing costs 7.5 ms |
-
-What this means for a running application:
-
-- **Demo** ran short of time. At the default 48 agents the simulation needed 1.3 ms per tick, so at 480 ticks per second (four times real time) it took 0.64 s of every second before anything was drawn, at any frame rate; 240 agents would have needed 1.5 s per second. The fixed clock's cap of 16 ticks per frame, replaced on 2026-11-27 by a budget of three quarters of a frame ([Demo open points](../labs/demo/README.md#open-points)), is where this showed, not its cause. Hotspot 1 cut a tick to 0.22 of its time at 48 agents and 0.65 at 240, measured on another machine; scaled, that is about 0.3 ms and 2.0 ms per tick, 0.14 s and 0.97 s of every second at 480 UPS, so 240 agents were still at the limit. Hotspot 3 cut a tick again to 0.56 of its time at 48 agents and 0.70 at 240: about 0.17 ms and 1.4 ms per tick, 0.08 s and 0.68 s of every second at 480 UPS.
-- **i4sim** at its default 200 ticks per second spent 5% of a core on the large layout, 7% with passing, which put its ceiling there at about 4,000 ticks per second, 2,700 with passing. Hotspot 2 cut a tick on that layout to 0.51 of its time, 0.64 with passing, measured on another machine; scaled, that is about 2.6% and 4.5% of a core, and a ceiling of about 7,800 and 4,200 ticks per second, so the highest UPS settings still fell behind. Hotspot 3 cut a tick on that layout again to 0.80 of its time, 0.67 with passing: in all about 2.0% and 3.0% of a core, a ceiling of about 9,800 and 6,300 ticks per second. Hotspot 4 cut it again to 0.72, 0.83 with passing: in all about 1.5% and 2.5% of a core, a ceiling of about 13,600 and 7,600 ticks per second. A run of a million ticks reaches fewer, because the factory fills up: 6,700–7,200 ticks per second before hotspot 7 and about 9,800 after it, measured headless on 2026-11-27.
-- **Dotio** spends 0.3% of a 60 Hz frame on an average tick. Its risk is a spike: a shelter search over the whole window that finds nothing costs 7.5 ms, about half a frame, and a cornered recovering enemy repeated its search at every decision, 20 times a second, until hotspot 6; since then it searches again only when its cell, the player's, the fear or the walls change.
+Evo is not in this baseline or its hotspots: it measures itself, `kinetra_evo --speed-table` prints how fast a tick runs at 100 to 3,000 creatures ([reference](../labs/evo/reference.md)).
 
 ## How to measure
 
@@ -49,7 +42,7 @@ cmake --build --preset release --target kinetra_i4sim_motion_benchmark kinetra_b
 | i4sim | `./build-release/kinetra_bench run labs/i4sim/experiments/standard.json` runs 400 runs of 50,000 ticks on every hardware thread; `--compare DIR` checks a change against an earlier output | The wall time against the experiment's budget, 150 s; 90 s on the cloud machine's four threads ([experiments](../labs/i4sim/tests/README.md#experiments)) |
 | Demo | `./build-release/kinetra_demo_crowd_tests --test-case='agents stay around a standing player*' --duration=true` | Doctest's elapsed time for each 100,000-tick case. Divide ticks by seconds for measured UPS |
 | Demo | `./build-release/kinetra_demo_crowd_characterization_tests --duration=true` | the same for the golden scenarios, 1.6–2.2 s each; 90% of it is the simulation, with the same profile as the soak cases |
-| Dotio | `./build-release/kinetra_bench run labs/dotio/experiments/standard.json --jobs 1` plays the behavior benchmark's 36 games of 10,800 ticks one after another | The time per tick and the slowest tick per difficulty, `elapsed_ms` and `ticks_per_second` per run in `runs.csv` (the simulation updates without the scripted player), and the wall time ([experiments](../labs/dotio/README.md#experiments)) |
+| Dotio | `./build-release/kinetra_bench run labs/dotio/experiments/standard.json --jobs 1` plays the behavior benchmark's 36 games of 10,800 ticks one after another | The time per tick and the slowest tick per difficulty, `elapsed_ms` and `ticks_per_second` per run in `runs.csv` (the simulation updates without the scripted player), and the wall time ([experiments](../labs/dotio/tests/README.md#experiments)) |
 | Dotio | `./build-release/kinetra_dotio_cornered_benchmark` | The time per update of a cornered enemy whose every shelter search fails |
 
 For a profile, build a second tree with frame pointers and symbols. It gave the same benchmark results as the release build, within 3% of its time:
@@ -66,6 +59,32 @@ perf report -i i4sim.perf --children --sort symbol      # including what it call
 - Frame pointers lose the caller of some small functions. `--call-graph dwarf` on a shorter run (`--ticks 20000`) finds it.
 - `valgrind --tool=callgrind` counts calls exactly; it runs about 50 times slower, so give it a short run.
 - A comparison builds both versions on one machine, runs each three times and reports the median. The workload's results must not change: i4sim's CSV columns other than `elapsed_ms` and `ticks_per_second`, Dotio's fingerprints, and Demo's golden lines. Over three runs here, i4sim's total varied by 2% and Demo's cases by 5%.
+
+## The baseline of 2026-11-23
+
+History: the state before the hotspots below, kept as the reference each optimization was measured against. The current state is [above](#current-state).
+
+The baseline is Lab `bae378f` with Kinetra `bc17b4f`, built in the `release` preset (GCC 13.3, `-O3`) and run headless on a cloud machine with four cores of an Intel Xeon at 2.3 GHz. Absolute times depend on the machine, so compare only runs on one machine. The i4sim times the roadmap quoted before came from a faster machine (9–10.5 s against 13–14.5 s on the large layout); the ratio between the two policies is about the same.
+
+The times in this page's tables are the baseline's. The shares, in *Where the time goes* and in each application's profile, are profiled again after each optimization; the optimization's own before and after are in its design document, and up to 2026-11-30 in the [performance log](https://github.com/SMB-M87/Kinetra-Lab/wiki/Performance-log#measured-changes).
+
+| Application | Workload | Time | Per tick | Where the time goes |
+| --- | --- | --- | --- | --- |
+| i4sim | Motion benchmark: three layouts, two seeds, 50,000 ticks each | 28.0–28.6 s; 40.1–40.3 s with predictive passing | 0.25 ms on `8640x4800` (106 movers); 0.36 ms with passing | `priority_steer` (26%, 16% with passing); with passing, the spatial queries that form plans (25%). Contact resolution over every pair of movers was 46% until hotspot 2, the queries 32% with passing until hotspot 3, `priority_steer` 48% until hotspot 4 |
+| Demo | Crowd soak: 60 simulated seconds, 7,200 ticks | 20.8–23.2 s at 240 agents; 9.4–10.0 s at 48 | 3.1 ms at 240 agents; 1.3–1.4 ms at 48, the default | Steering (69% at 240 agents) and `World::step` (54% at 48); `SpatialGrid::query` 40% and 32% of the run across both. `World::step` rebuilding its grid 14 times per tick from every body was 35% and 64% until hotspot 1 |
+| Dotio | Behavior benchmark: 12 seeds, three difficulties, `--seconds 180`; now Dotio's standard experiment | 20.7–21.5 s | 0.055 ms, scripted player included | Prop contacts (41%); a shelter search over the whole window that finds nothing costs 7.5 ms |
+
+What this means for a running application:
+
+- **Demo** ran short of time. At the default 48 agents the simulation needed 1.3 ms per tick, so at 480 ticks per second (four times real time) it took 0.64 s of every second before anything was drawn, at any frame rate; 240 agents would have needed 1.5 s per second. The fixed clock's cap of 16 ticks per frame, replaced on 2026-11-27 by a budget of three quarters of a frame ([Demo open points](../labs/demo/README.md#open-points)), is where this showed, not its cause.
+  - Hotspot 1 cut a tick to 0.22 of its time at 48 agents and 0.65 at 240, measured on another machine; scaled, that is about 0.3 ms and 2.0 ms per tick, 0.14 s and 0.97 s of every second at 480 UPS, so 240 agents were still at the limit.
+  - Hotspot 3 cut a tick again to 0.56 of its time at 48 agents and 0.70 at 240: about 0.17 ms and 1.4 ms per tick, 0.08 s and 0.68 s of every second at 480 UPS.
+- **i4sim** at its default 200 ticks per second spent 5% of a core on the large layout, 7% with passing, which put its ceiling there at about 4,000 ticks per second, 2,700 with passing.
+  - Hotspot 2 cut a tick on that layout to 0.51 of its time, 0.64 with passing, measured on another machine; scaled, that is about 2.6% and 4.5% of a core, and a ceiling of about 7,800 and 4,200 ticks per second, so the highest UPS settings still fell behind.
+  - Hotspot 3 cut a tick on that layout again to 0.80 of its time, 0.67 with passing: in all about 2.0% and 3.0% of a core, a ceiling of about 9,800 and 6,300 ticks per second.
+  - Hotspot 4 cut it again to 0.72, 0.83 with passing: in all about 1.5% and 2.5% of a core, a ceiling of about 13,600 and 7,600 ticks per second.
+  - A run of a million ticks reaches fewer, because the factory fills up: 6,700–7,200 ticks per second before hotspot 7 and about 9,800 after it, measured headless on 2026-11-27.
+- **Dotio** spends 0.3% of a 60 Hz frame on an average tick. Its risk is a spike: a shelter search over the whole window that finds nothing costs 7.5 ms, about half a frame, and a cornered recovering enemy repeated its search at every decision, 20 times a second, until hotspot 6; since then it searches again only when its cell, the player's, the fear or the walls change.
 
 ## i4sim
 
@@ -129,7 +148,19 @@ The benchmark's enemies recover for at most 0.1% of the time, so the shelter sea
 
 Hotspots 1 to 18 are done; their table, with each share and what was done, is in the [performance log](https://github.com/SMB-M87/Kinetra-Lab/wiki/Performance-log#hotspots). A new profile lists its hotspots here, ordered by what an optimization would save; the direction is a proposal, and its pull request decides. The candidates after hotspot 18 are under [Open points](#open-points).
 
-Not worth an optimization now: Dotio's prop contacts (41% of 0.3% of a frame). i4sim's production scheduling and `validate` were 4% each in the baseline and were 13% and 10% after hotspot 4; hotspot 9 listed the supporting producers once, hotspot 10 validates each steering input once, hotspot 12 tests a body's fields together, hotspot 13 copies Lab's bodies only where they are needed, hotspot 14 validates each steering body once a tick and computes the diagnostic forces only for a view, hotspot 15 plans fewer departures and keeps the queues in vectors, hotspot 16 gives the stall detector valid bodies, hotspot 17 leaves out the scheduling of a product that still waits and validates the snapshot's bodies by their motion alone, hotspot 18 gives the stall detector the movers' bodies only when an episode starts, and the shares that lead now are under *Open points*.
+Not worth an optimization now: Dotio's prop contacts (41% of 0.3% of a frame). i4sim's production scheduling and `validate` were 4% each in the baseline and were 13% and 10% after hotspot 4. Since then:
+
+- Hotspot 9 listed the supporting producers once;
+- Hotspot 10 validates each steering input once;
+- Hotspot 12 tests a body's fields together;
+- Hotspot 13 copies Lab's bodies only where they are needed;
+- Hotspot 14 validates each steering body once a tick and computes the diagnostic forces only for a view;
+- Hotspot 15 plans fewer departures and keeps the queues in vectors;
+- Hotspot 16 gives the stall detector valid bodies;
+- Hotspot 17 leaves out the scheduling of a product that still waits and validates the snapshot's bodies by their motion alone;
+- Hotspot 18 gives the stall detector the movers' bodies only when an episode starts.
+
+The shares that lead now are under [Open points](#open-points).
 
 ## Measured changes
 

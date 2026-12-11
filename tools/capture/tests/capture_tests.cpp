@@ -933,12 +933,14 @@ TEST_CASE("speech_seconds leaves room for a voice of fifteen characters a second
     CHECK(capture::speech_seconds(line + line) > 2 * 150 / 15.0);
 }
 
-TEST_CASE("drawable tells the text the bitmap font draws from text with a character it lacks") {
+TEST_CASE("drawable takes printable ASCII and refuses a character outside it") {
     CHECK(capture::drawable("Demo: a world that walks"));
     CHECK(capture::drawable("i4sim: profiles, planners and traffic"));
     CHECK(capture::drawable(""));
-    CHECK_FALSE(capture::drawable("What is next?"));
-    CHECK_FALSE(capture::drawable("100% deterministic"));
+    CHECK(capture::drawable("What is next?"));
+    CHECK(capture::drawable("100% deterministic"));
+    CHECK_FALSE(capture::drawable("caf\xC3\xA9"));
+    CHECK_FALSE(capture::drawable("two\tcolumns"));
 }
 
 TEST_CASE("a narration keeps a line's frames free for the voice and knows when it is free again") {
@@ -967,9 +969,8 @@ TEST_CASE("a narration rejects text a voice or the font cannot handle, and chapt
     CHECK_THROWS_AS(narration.speak(0, "caf\xC3\xA9"), std::invalid_argument);
     CHECK_THROWS_AS(narration.speak(0, "two\nlines"), std::invalid_argument);
     CHECK_THROWS_AS(narration.begin_chapter(0, "", "No title.", Audience::everyone), std::invalid_argument);
-    // The chapter card draws the title with the bitmap font, which has no question mark.
-    CHECK_THROWS_AS(narration.begin_chapter(0, "What is next?", "", Audience::everyone),
-                    std::invalid_argument);
+    // The chapter card draws the title with the bitmap font, which has printable ASCII only.
+    CHECK_THROWS_AS(narration.begin_chapter(0, "Caf\xC3\xA9", "", Audience::everyone), std::invalid_argument);
     CHECK_THROWS_AS(narration.begin_chapter(0, "Opening", "caf\xC3\xA9", Audience::everyone),
                     std::invalid_argument);
     CHECK_MESSAGE(narration.partial(1).chapters.empty(), "A rejected chapter is not kept");

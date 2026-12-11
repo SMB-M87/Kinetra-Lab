@@ -152,21 +152,21 @@ jobs:
             python3 tools/math_check/check_math.py
           fi
 
-      # The explain cards compiled into Demo, i4sim, Dotio and Evo come from the card blocks of their READMEs
-      # (external/Kinetra/tools/make_cards.py): a README change that leaves the generated
+      # The explain cards compiled into Demo, i4sim, Dotio and Evo come from the card blocks of their cards pages (labs/<lab>/docs/cards.md)
+      # (external/Kinetra/tools/make_cards.py): a card change that leaves the generated
       # header stale fails here, whether or not the build runs.
       - name: Explain cards are current
         if: ${{ !cancelled() }}
         run: |
           git submodule update --init external/Kinetra
           python3 external/Kinetra/tools/make_cards.py --root . --out labs/demo/src/cards.h \
-            --namespace demo --function demo_cards labs/demo/README.md --check
+            --namespace demo --function demo_cards labs/demo/docs/cards.md --check
           python3 external/Kinetra/tools/make_cards.py --root . --out labs/i4sim/src/cards.h \
-            --namespace i4sim --function i4sim_cards labs/i4sim/README.md --check
+            --namespace i4sim --function i4sim_cards labs/i4sim/docs/cards.md --check
           python3 external/Kinetra/tools/make_cards.py --root . --out labs/dotio/src/cards.h \
-            --namespace dotio --function dotio_cards labs/dotio/README.md --check
+            --namespace dotio --function dotio_cards labs/dotio/docs/cards.md --check
           python3 external/Kinetra/tools/make_cards.py --root . --out labs/evo/src/cards.h \
-            --namespace evo --function evo_cards labs/evo/README.md --check
+            --namespace evo --function evo_cards labs/evo/docs/cards.md --check
 
       - name: Documentation links (no build needed)
         if: steps.decide.outputs.skip_build == 'true'

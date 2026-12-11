@@ -1,6 +1,15 @@
 # UI study: what works in the other labs
 
-This study looks at what Demo, Dotio, i4sim and the launcher show on screen, and how, with each debug layer group on and off. Every frame was captured offscreen with the [capture tool](../../../tools/capture/README.md). The study chooses five things for Evo to adopt and lists what the UI kit should own. It feeds the UI kit ([#701](https://github.com/SMB-M87/Kinetra-Lab/issues/701)) and Evo's overlays ([#629](https://github.com/SMB-M87/Kinetra-Lab/issues/629)), clusters ([#631](https://github.com/SMB-M87/Kinetra-Lab/issues/631)) and zoom ([#630](https://github.com/SMB-M87/Kinetra-Lab/issues/630)). Issue: [#646](https://github.com/SMB-M87/Kinetra-Lab/issues/646).
+*Snapshot of v0.2.1, made for [#646](https://github.com/SMB-M87/Kinetra-Lab/issues/646) on 2026-12-10.* What "Evo today" and the tables below describe is Evo as it was then. Since then:
+
+- **The census panel** ([#629](https://github.com/SMB-M87/Kinetra-Lab/issues/629)) replaced the rows of yellow text at the bottom left: a row per tribe with its color, school, grazers and a bar of its share (pick 1).
+- **The legend** (#629) names each overlay's colors while the overlay is on (pick 2).
+- **The map** ([#631](https://github.com/SMB-M87/Kinetra-Lab/issues/631)) shows the open world's explored squares and its groups of creatures, with NEXT GROUP to jump between them.
+- **Still open:** the state word, the explanation for the selected creature and the inspector (picks 3 to 5) wait for the zoom of [#630](https://github.com/SMB-M87/Kinetra-Lab/issues/630) and the kit of [#701](https://github.com/SMB-M87/Kinetra-Lab/issues/701).
+
+What the window draws now is in [Evo's reference](../reference.md#what-the-window-draws).
+
+This study looked at what Demo, Dotio, i4sim and the launcher show on screen, and how, with each debug layer group on and off. Every frame was captured offscreen with the [capture tool](../../../tools/capture/README.md). The study chooses five things for Evo to adopt and lists what the UI kit should own. It feeds the UI kit ([#701](https://github.com/SMB-M87/Kinetra-Lab/issues/701)) and Evo's overlays ([#629](https://github.com/SMB-M87/Kinetra-Lab/issues/629)), clusters ([#631](https://github.com/SMB-M87/Kinetra-Lab/issues/631)) and zoom ([#630](https://github.com/SMB-M87/Kinetra-Lab/issues/630)). Issue: [#646](https://github.com/SMB-M87/Kinetra-Lab/issues/646).
 
 It judges layout and information, not glyphs: the frames predate the UI font and show the 5 × 7 bitmap font, which Nunito has since replaced (#741) ([Text and the font](#text-and-the-font)).
 
@@ -33,17 +42,17 @@ The scripts are in [scenes.cpp](../../../tools/capture/src/scenes/scenes.cpp), s
 
 ## Evo today
 
-The frame every pick is measured against: the meadow with camps after 90 seconds.
+The frame every pick was measured against: the meadow with camps after 90 seconds, in v0.2.1.
 
 ![Evo's meadow with camps after 90 s](ui-study/study-evo.png)
 
 | Element | What it shows | How | Works for a newcomer? |
 | --- | --- | --- | --- |
-| HUD rows (bottom left) | Census, crafts, camps, chronicle line | Five rows of yellow and orange text: `CREATURES 144  T0 133  HUNTERS 11 …`, `KNOW FIRE 45  BUILDING 0 …` | No: abbreviations (`T0`), no units, and a row of zeros for crafts not yet found. It is the problem #629 names |
+| HUD rows (bottom left), since replaced by the census panel (#629) | Census, crafts, camps, chronicle line | Five rows of yellow and orange text: `CREATURES 144  T0 133  HUNTERS 11 …`, `KNOW FIRE 45  BUILDING 0 …` | No: abbreviations (`T0`), no units, and a row of zeros for crafts not yet found. It is the problem #629 names |
 | Population graph (bottom right) | Creatures over the last ten minutes | Small line graph with a title | Yes: titled, with a time span |
 | Hand toolbar (top) | `1 FOOD`, `2 FIRE` | Buttons with their key | Yes: the key is on the button |
 | World | Tribes by color, sight rings, camps with fire glow and smoke reach, food | Flat shapes and rings | Partly: the colors and rings carry meaning that nothing names |
-| Debug menu | RUNNING, SINGLE TICK, UPS, FPS, RESTART, ZOOM, and LAYERS: VELOCITY, SENSES, GOALS, TERRAIN | The shared debug menu; no swatches | The layers have no swatch, so nothing ties a layer to its color ([frame](ui-study/study-evo-debug.png)) |
+| Debug menu | RUNNING, SINGLE TICK, UPS, FPS, RESTART, ZOOM, and LAYERS: VELOCITY, SENSES, GOALS, TERRAIN | The shared debug menu; no swatches | Then, the layers had no swatch (#629's legend has since named their colors), so nothing ties a layer to its color ([frame](ui-study/study-evo-debug.png)) |
 | Brain panel | The selected creature's brain, live | Panel on click, with LOCK CAMERA ([clip](../../../docs/media/evo-brain-clip.gif)) | Yes, for a curious viewer; it has no plain-language line |
 
 ## Demo
@@ -109,12 +118,12 @@ The frame every pick is measured against: the meadow with camps after 90 seconds
 | Inspectors | Demo and Dotio share one panel: sections, two columns, units, LOCKED, close X | Raw values with eight decimals; no line that says what the object is |
 | Path previews | i4sim's PATHS over the whole floor; Demo's in its showcases | In Terrain and in Dotio the layer is often empty, with no hint |
 | Avoidance shapes | AIDS for one selected body: the encounter line with its time to contact | FORCES for every body at once becomes a tangle of arrows |
-| Labels on objects | Dotio's state word over each enemy; i4sim's name tags | Demo and Evo draw no label at all |
-| Legends | The swatch at the end of each layer row | Group rows lack it in all three labs, Evo's layers have none, and the same layer (VELOCITY) is yellow-green in Demo and Dotio but cyan in i4sim |
+| Labels on objects | Dotio's state word over each enemy; i4sim's name tags | Demo and Evo drew no label at all (Evo's state word waits for #630) |
+| Legends | The swatch at the end of each layer row | Group rows lack it in all three labs, Evo's layers had none then (#629's legend since), and the same layer (VELOCITY) is yellow-green in Demo and Dotio but cyan in i4sim |
 | Menus | The shared debug menu: sections, swatches, `−`/`+` values, its key in the header | Value rows carry no explanation |
-| HUD lines | Dotio's named bars | Yellow lines of abbreviations in Demo, i4sim and most of all Evo |
+| HUD lines | Dotio's named bars | Yellow lines of abbreviations in Demo, i4sim and most of all Evo (replaced there by #629's census panel) |
 | Controls help | The settings panel's folded SIM CONTROLS | It is hidden until the panel is opened |
-| Minimap | None yet: Dotio's is planned in [#489](https://github.com/SMB-M87/Kinetra-Lab/issues/489) | Nothing to learn from; the kit builds it new for #489 and #631 |
+| Minimap | None then: Dotio's is planned in [#489](https://github.com/SMB-M87/Kinetra-Lab/issues/489) | Nothing to learn from then; Evo's map has since landed with #631, Dotio's waits for #489 |
 | End report | None yet: i4sim's is planned in [#494](https://github.com/SMB-M87/Kinetra-Lab/issues/494) | Nearest today: Evo's population graph and i4sim's statistics lines |
 
 ## Text and the font

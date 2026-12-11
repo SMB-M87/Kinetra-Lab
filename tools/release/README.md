@@ -90,12 +90,12 @@ flowchart LR
 - **Publishing an existing version's page.** *Actions* → *Release* → *Run workflow* from `main`, with the input **tag** (such as `v0.2.2`): the `web` job checks out that tag, builds, packages and tests its page, and `pages` publishes it; the zip jobs ignore the input. This is for a tag whose own workflow had no web job yet. The tag must contain the web build (SMB-M87/Kinetra-Lab#483): an older one stops at *Tag before the web page*, since its code has no web preset, its Evo school needs a thread, and its Kinetra has no web runtime.
 - **Links to one world.** The page passes each `arg` of its query to the launcher, as Kinetra's shell does: [`?arg=--variant&arg=dotio&arg=--seed&arg=2026`](https://smb-m87.github.io/Kinetra-Lab/?arg=--variant&arg=dotio&arg=--seed&arg=2026) opens Dotio with seed 2026. Shorter links such as `?lab=dotio&seed=2026` are a follow-up for Kinetra's shell.
 - **Evo** has no thread on the page (WebAssembly without pthreads, since GitHub Pages cannot send the cross-origin isolation headers that threads need). Its school runs on the page's one thread: the page shows *PREPARING EVO* and holds still until the founders graduated, 8.9 s on a CI runner (the user kept it on 2026-12-11; a school in steps is SMB-M87/Kinetra-Lab#841). CI's smoke test reports how long, as Evo's longest frame.
-- **Desktop browsers now, phones later.** The page is played with keyboard and mouse. Phones follow once the labs have touch controls (SMB-M87/Kinetra-Lab#802): a phone opens the page today, but no lab can be played on it yet.
+- **Keyboard, mouse and touch.** Since v0.2.2 every lab plays by touch as well (SMB-M87/Kinetra-Lab#802): touching the window shows sticks and buttons in the bottom corners, and the first key hides them. So a phone or a tablet can play the page, add it to its home screen and run it offline. The tests below run in desktop Chromium only, so no phone's browser is checked.
 - **The tests.** CI's `web` job and the Release workflow's `web` job build the page, package it, and run [web_smoke.mjs](../web/README.md) on the packaged site in headless Chromium: the launcher and each lab for 120 frames without a console error, then the manifest, the service worker and a reload with the network off. `download_size.sh` writes the size of each file, as stored and gzipped, to the job summary. CI keeps the site as the artifact `kinetra-lab-web`, the Release workflow as `github-pages`; to try one, serve its folder (`python3 -m http.server -d <folder>`) and open `http://localhost:8000/`.
 
 ## Versions
 
-A version is a tag `v<major>.<minor>.<patch>` on a commit of `main`, such as `v0.1.0`. It exists so that someone who was not there can see what changed and learn from it: its [release](https://github.com/SMB-M87/Kinetra-Lab/releases) holds a text that explains that state and a build to try, and nothing has to be built to follow along. Its videos, a tour that shows the state and the version's shorts, wait in a draft release *Video vX.Y.Z* that only people with push access see, until the user posts them on YouTube and X at their own pace; the public sees them there, and the [overview](../../docs/releases/README.md) links them (the user's decision of 2026-12-08). [Every version and video](../../docs/releases/README.md)
+A version is a tag whose release holds the zip, a text on what it adds, and a discussion; its videos wait in a draft *Video vX.Y.Z*. When a version is made, its previews and the steps to make one are in [the version process](../../docs/releases/README.md#the-version-process); [every version and video](../../docs/releases/README.md). This section names what the scripts and workflows publish.
 
 | Part of the release | Published by | What it is |
 | --- | --- | --- |
@@ -117,80 +117,16 @@ A missing category or a refusal leaves the release without a discussion and with
 
 The engine has no version number of its own: the tagged commit records Kinetra's commit as its submodule pointer, which `git ls-tree <tag> external/Kinetra` prints.
 
-### When a version is made
-
-Not every merge is a release.
-
-| What happens | How often | What it gives |
-| --- | --- | --- |
-| A merge to `main` | Every time | Nothing on the releases page. The zip is built as a check when the merge can change it, and stays an artifact of that run |
-| A version | When its milestone is finished: `main` holds something new to see or to use since the version before. About a week apart, and at most once a day | A numbered release with its text and its zip, the draft *Video vX.Y.Z* with its tour and its shorts, and a README that shows that state. A version is always all of them: no zip without a video, and no video without a zip |
-
-- **Something new to see or to use**: a lab, a scenario or a behavior, a visible change in an application, or a new way to look inside one. Documentation, tests, tools and a restructuring make no version on their own; they ride along with the next one.
-- **About a week is the aim, not a rule.** A version goes out when what its milestone holds is finished, on whatever day that is, and may take two weeks. The aim exists so that the work gets a review from the user and from other users, in the version's discussion ([issue 573](https://github.com/SMB-M87/Kinetra-Lab/issues/573)).
-- **At most one a day.** What a day merged goes into one version, so a text and a video have something to explain.
-- **Two milestones at most**, without a date: the version in the making (the sprint) and the one after it, such as `v0.3.0`, with the same name in Lab and in Kinetra for Kinetra's part. A description names the version's sentence, its tracks and, for the version in the making, the order. Everything further ahead is backlog without a milestone, and a closed milestone is a released version; the [Kinetra roadmap](https://github.com/users/SMB-M87/projects/8) board shows the sprint, the backlog and the release log ([planning by version](../../external/Kinetra/docs/github.md#planning-by-version)).
-- **The user decides** that a state becomes a version, and approves its videos and its text before the tag. An agent proposes a version when the rule above is met and prepares it by the steps below. It never tags on its own ([Git rules](../../external/Kinetra/.agents/README.md#git)): the user sets the tag, or tells an agent to in so many words after watching the draft's tour.
-- **Numbering** (the user's scheme of 2026-12-09). A sprint's [previews](#previews) count up from `.1`, one per milestone of work, and the sprint ends in the next `.0`; after `vX.Y.0` the next sprint's first preview is `vX.Y.1`. There is no separate repair release: a fix to `vX.Y.0` ships in that first preview. After `v0.9.x` comes `v1.0.0`; there is no `v0.10.0`. Every tag is new, never a moved one.
-
-  ```text
-  v0.2.0 → v0.2.1 → v0.2.2 → … → v0.2.7 → v0.3.0 → v0.3.1 → … → v0.9.x → v1.0.0
-  official  previews of the v0.3.0 sprint   official  previews …        official
-  ```
-- **The first version**, `v0.1.0`, describes and shows everything: its video is the full tour. From the second on, text and video show only what differs from the video before, so that someone who watched that one can follow each change without seeing the rest again. How such a video is made from the scenes of the changes is designed in [issue 487](https://github.com/SMB-M87/Kinetra-Lab/issues/487) and not built: the *Tour* workflow renders the full tour.
-
 ### Previews
 
-Between two versions, each finished milestone of work ends in a public **preview**: `v0.2.1`, `v0.2.2`, … on the way to `v0.3.0`, each the newest state as a whole, not a patch on the one before (the user's decision of 2026-12-09, [#699](https://github.com/SMB-M87/Kinetra-Lab/issues/699)). Only `vX.Y.0` is official. A preview exists to be tried and roasted before the version's tour is made, so the course can change while it is still cheap.
+What a preview is and why: [previews](../../docs/releases/README.md#previews). The workflows tell a preview apart by its patch number:
 
-```mermaid
-flowchart LR
-    M["a milestone of work is done"] --> Yes{"the user's yes, each time"}
-    Yes --> Tag["tag v0.2.x"] --> Pre["release.yml: a pre-release, with zip, text and discussion"]
-    Pre --> Review["/release-review and the user's roast, in its discussion"]
-    Review --> Next["issues; the next milestone"]
-```
-
-- **The tag** needs the user's yes each time, since a tag is public and cannot be taken back. Before the user sets it, the tagged commit holds `docs/releases/<tag>.md`: a clear title and what changed since the previous version, the release's text (the user's decision of 2026-12-11, [#772](https://github.com/SMB-M87/Kinetra-Lab/issues/772)). The [overview](../../docs/releases/README.md#versions) gets its row, marked unofficial.
 - **`release.yml` marks it a pre-release** when the patch number is not 0: GitHub then labels it *Pre-release* and keeps `releases/latest`, the download in the README, on the newest official version.
 - **No videos.** A preview has no tour or shorts; the version's tour shows everything since the version before. The [Tour](../../.github/workflows/tour.yml) and [Shorts](../../.github/workflows/shorts.yml) workflows skip a tag whose patch number is not 0, as `release.yml` tells previews apart, with a notice *Preview, no video* in the run.
-- **Its discussion** is where its review and the user's roast go; the board's *Release log* lists what each preview delivered ([the board](../../external/Kinetra/docs/github.md#the-board)).
 
 ### Making a version
 
-```mermaid
-flowchart LR
-    Text["Text in docs/releases, shorts in tools/capture/shorts, README clips refreshed"] --> Run["Run the Tour and Shorts workflows on main, with the version"]
-    Run --> Preview["draft Video vX.Y.Z: tour, shorts, their texts"]
-    Preview --> Watch{"the user watches and reads"}
-    Watch -->|"a fault"| Fix["pull request, then run again"] --> Run
-    Watch -->|"approved"| Newcomer["newcomer test: release-review draft answers the fixed questions"]
-    Newcomer -->|"a gap"| Gap["closed by a pull request, or filed and named in the text"] --> Run
-    Newcomer -->|"no open gap"| Tag["tag on the preview's commit"]
-    Tag --> Zip["release.yml: the Windows zip"]
-    Tag --> Video["tour.yml and shorts.yml: the approved tour, the shorts of the tag"]
-    Zip --> Release["release v*, with the text"]
-    Video --> Preview
-    Preview --> Upload["post on YouTube and X, at the user's pace"] --> Link["README and overview link the video"]
-    Release --> Discussion["its discussion: reactions and an agent's review"]
-    Link --> Close["the version's issue and milestone close, the next version is the sprint"]
-    Discussion --> Close
-```
-
-*Takeaway:* nothing is tagged before the user has watched the video and read the text of exactly that commit, and before every gap of the newcomer test is closed or named in the text, and the version's draft keeps that video, not a new render. The public release holds no video.
-
-The last issue of a version's milestone is the version's own issue, with these steps as its checklist ([#578](https://github.com/SMB-M87/Kinetra-Lab/issues/578) is the first). Its turn comes when every other issue of the milestone is closed.
-
-1. **Text and shorts.** Write [`docs/releases/<version>.md`](../../docs/releases/README.md#the-text-of-a-version) and add the version's row to the overview, in a pull request. The same pull request writes the version's [shorts](../capture/shorts/README.md#change-it) in `tools/capture/shorts/<v0_3_0>/`: ten or more, one idea each, about what the version shows; fewer when it has less to show, and the hand-over says so. The *Release video* blocks of the version's pull requests with a visible change (the others leave the section out; [template](../../external/Kinetra/docs/workflow.md#the-pull-request-description)) give its parts: a title card and a plain and a programmer's line per visible change.
-2. **Clips.** Refresh the README's screenshots and clips that the changes since the version before made stale, by the [media guide's table](../../docs/media/README.md#which-captures-a-change-makes-stale), look at each and commit them, so the README shows the state the version describes.
-3. **Preview.** Run the *Tour* and the *Shorts* workflows on `main` (*Actions*, *Run workflow*, in the GitHub app too) and give them the version. After some forty minutes the draft *Video vX.Y.Z* on the [releases page](https://github.com/SMB-M87/Kinetra-Lab/releases), seen only by people with push access, holds the tour and the shorts; its text names the commit each was rendered from, the title and the description to copy, the version's text, and the posting schedule of the shorts.
-4. **Approve.** The user watches the videos and reads the text. A fault becomes a pull request, and the workflow runs again on the new `main`.
-   - **The newcomer test.** A fresh session runs `/release-review draft`, which answers the [fixed questions about Evo](../../docs/releases/newcomer-test.md) from the version's text, the explain cards and the READMEs alone. Every gap it names is closed by a pull request, or filed as an issue and named in the version's text, before the tag ([issue 790](https://github.com/SMB-M87/Kinetra-Lab/issues/790)).
-5. **Tag.** The tag goes on the preview's commit: `git tag v0.1.0 <commit>` and `git push origin v0.1.0`, or on GitHub *Releases*, *Draft a new release*, with the new tag and that commit as its target. `release.yml` publishes the release with the zip and the text and gives it its discussion in *Announcements*, so the release's page links the place to react. `tour.yml` keeps the draft's tour when it was rendered from the tagged commit, and renders the tagged commit into the draft otherwise, which takes as long again; `shorts.yml` renders the version's shorts of the tagged commit into the draft. A release made on GitHub's page gets its text and title from the workflow as well, so its description can stay empty there.
-6. **Upload.** The tour goes to YouTube with the title and the description from the draft, and the shorts to YouTube and X by the draft's posting schedule, and the description's last line links the release's discussion, the place to react. The user does that by hand, from the download, on a phone too; an upload by the workflow is designed in [issue 487](https://github.com/SMB-M87/Kinetra-Lab/issues/487) and not built.
-7. **Link.** A pull request gives the [README](../../README.md#the-labs) the new video's link with a thumbnail of it (`tour_thumbnail.sh`), and the [overview](../../docs/releases/README.md#videos) the video's row.
-8. **Review.** The user asks a new session for `/release-review <version>`: an agent that did not build the version tries the release as a newcomer would, files its bugs as issues and posts its review in the release's discussion ([skill](https://github.com/SMB-M87/Kinetra/blob/main/.agents/skills/release-review/README.md), [issue 594](https://github.com/SMB-M87/Kinetra-Lab/issues/594)). `/release-review draft` does the same for the draft's tour before the tag, in the chat, with the newcomer test (step 4). The next version is shaped with the review and the reactions under it.
-9. **Close.** Once the steps above are done, the user's YouTube edits included, the version's issue closes, and its milestone in both repositories. The next version is then the sprint by itself; an agent opens the milestone after it and proposes from the backlog what it would hold (`roadmap` skill). Closing earlier, with the link's pull request, left #578 open on steps that came after it.
+The steps are in [making a version](../../docs/releases/README.md#making-a-version). What the workflows do around them:
 
 - **The draft *Video vX.Y.Z*** holds what waits for the user's approval and, after the tag, what waits to be posted. Each run by hand replaces the files it renders and its own section of the text, so the draft's link stays the same. A run without a version writes *Video preview*. A dispatch for a version that is already released with a tour copies that tour instead of rendering `main`, which no longer shows that version. Deleting the draft by hand only means the next tag renders its tour. Until v0.2.0 the preview was the public pre-release `tour-preview`; the first run by hand removes it and its tag.
 - **A release without a text** still gets its files: the workflows warn and let GitHub list the pull requests instead. A text written after the tag goes to `main` in a pull request, after which *Run workflow* on the tag (*Use workflow from*, the tag) publishes the zip again and gives the release main's text and its title: `release.yml` reads `docs/releases/<tag>.md` from `main` when the tagged commit has none. A release that already exists, made by hand on GitHub's page or by an earlier run, gets its title and the version's text the same way; GitHub's list replaces only an empty text, so a text written on the release's page by hand stays. A dispatch runs `release.yml` as the tagged commit holds it, so this route works for tags set after [#763](https://github.com/SMB-M87/Kinetra-Lab/pull/763) merged; an older tag, such as `v0.2.1`, gets its title and text by hand from a checkout of `main`: `tools/release/release_text.sh --pull-requests <tag> > notes.md` and `gh release edit <tag> --title "Kinetra-Lab <tag>" --notes-file notes.md`. GitHub copies a release's title and text into its discussion once, when it opens it, so `release.yml` then gives the discussion the release's title and text as well ([issue 764](https://github.com/SMB-M87/Kinetra-Lab/issues/764)). It runs Kinetra's `discussion.py` at the commit the tag records, so that holds for tags set after the fix reached the Lab; an older tag's discussion, such as `v0.2.1`'s, gets its title and text by hand on its page ([v0.2.1](https://github.com/SMB-M87/Kinetra-Lab/issues/750)).

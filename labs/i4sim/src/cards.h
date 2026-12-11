@@ -15,7 +15,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Under Reciprocal: how often avoidance found no velocity that kept every neighbor clear.",
             "The avoidance then takes the least bad one, which SAFETY STOP may still cut.",
             "Crowd a junction and watch this count.",
-            "labs/i4sim/README.md#the-hud",
+            "labs/i4sim/docs/cards.md#the-hud",
         },
         kinetra::ui::ExplainCard{
             "i4sim.hud.contacts",
@@ -23,7 +23,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "How many times two movers, or a mover and a wall, started touching.",
             "A contact counts once when it starts; SAFETY STOP cuts moves so that none should start.",
             "Switch SAFETY STOP off on a busy floor and watch this count.",
-            "labs/i4sim/README.md#the-hud",
+            "labs/i4sim/docs/cards.md#the-hud",
         },
         kinetra::ui::ExplainCard{
             "i4sim.hud.cross_wait",
@@ -31,7 +31,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Movers waiting before a junction, of the junctions on the floor.",
             "JUNCTION TRAFFIC admits one mover at a time, and only with a free exit.",
             "Turn on TRAFFIC ZONES under BORDERS to see the junctions.",
-            "labs/i4sim/README.md#the-hud",
+            "labs/i4sim/docs/cards.md#the-hud",
         },
         kinetra::ui::ExplainCard{
             "i4sim.hud.description",
@@ -39,7 +39,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "What the showcase scene shows.",
             "A showcase scene is a small blueprint with its own setup that plays and repeats.",
             "Open BLUEPRINTS and pick another scene under SHOWCASE.",
-            "labs/i4sim/README.md#the-hud",
+            "labs/i4sim/docs/cards.md#the-hud",
         },
         kinetra::ui::ExplainCard{
             "i4sim.hud.duration",
@@ -47,7 +47,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "How long movers were in contact, summed over every contact, in seconds.",
             "A long contact is a jam; a short one a graze.",
             "Compare it with CONTACTS after switching SAFETY STOP off.",
-            "labs/i4sim/README.md#the-hud",
+            "labs/i4sim/docs/cards.md#the-hud",
         },
         kinetra::ui::ExplainCard{
             "i4sim.hud.exit",
@@ -55,7 +55,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Movers waiting because the exit space behind a junction or corridor is not free.",
             "An admission reserves the exit pocket, so a mover never stops inside a zone.",
             "Turn on TRAFFIC ZONES and look for the reserved pockets.",
-            "labs/i4sim/README.md#the-hud",
+            "labs/i4sim/docs/cards.md#the-hud",
         },
         kinetra::ui::ExplainCard{
             "i4sim.hud.force",
@@ -63,7 +63,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "The largest acceleration steering may take, in mm/s/s.",
             "FORCES arrows are drawn as a share of this limit; a low force makes wide turns.",
             "Lower FORCE and watch movers overshoot their turns.",
-            "labs/i4sim/README.md#the-hud",
+            "labs/i4sim/docs/cards.md#the-hud",
         },
         kinetra::ui::ExplainCard{
             "i4sim.hud.frame_times",
@@ -71,7 +71,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "How long each recent frame took, newest at the right.",
             "A steady line is smooth motion; a spike is a frame that came late.",
             "Raise UPS and look for spikes.",
-            "labs/i4sim/README.md#the-rest-of-the-screen",
+            "labs/i4sim/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
             "i4sim.hud.help",
@@ -79,7 +79,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Turns explain mode on or off, and starts the tour again.",
             "Explain mode only reads the pointer, so the factory keeps running while it is on.",
             "Rest the pointer on a mover for a moment.",
-            "labs/i4sim/README.md#the-rest-of-the-screen",
+            "labs/i4sim/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
             "i4sim.hud.hints",
@@ -87,7 +87,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "One thing to try at a time; it goes once you did it.",
             "A hint reads what you did, so it never repeats what you already know.",
             "Do what it says and see the next one.",
-            "labs/i4sim/README.md#the-rest-of-the-screen",
+            "labs/i4sim/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
             "i4sim.hud.horizon",
@@ -95,7 +95,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "How far ahead, in seconds, a mover predicts conflicts.",
             "A longer horizon starts avoiding earlier; DETECTION draws the reach it gives.",
             "Turn on DETECTION and change HORIZON.",
-            "labs/i4sim/README.md#the-hud",
+            "labs/i4sim/docs/cards.md#the-hud",
         },
         kinetra::ui::ExplainCard{
             "i4sim.hud.lane_wait",
@@ -103,7 +103,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Movers waiting before a corridor, of the corridors on the floor.",
             "CORRIDOR TRAFFIC admits one mover at a time into a one-cell corridor.",
             "Load corridor-passing with CORRIDOR TRAFFIC on.",
-            "labs/i4sim/README.md#the-hud",
+            "labs/i4sim/docs/cards.md#the-hud",
         },
         kinetra::ui::ExplainCard{
             "i4sim.hud.message",
@@ -111,7 +111,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Why a setting or goal was rejected, in red.",
             "A rejected change changes nothing; the message says what would have broken.",
             "Select a mover and Shift + click a forbidden cell.",
-            "labs/i4sim/README.md#the-hud",
+            "labs/i4sim/docs/cards.md#the-hud",
         },
         kinetra::ui::ExplainCard{
             "i4sim.hud.move_stick",
@@ -119,7 +119,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Pans the camera the way you push it, at the speed the keys give.",
             "It shows on a touch screen from your first touch, and hides when you use a key or the mouse.",
             "Push it toward a producer, then tap the producer.",
-            "labs/i4sim/README.md#the-rest-of-the-screen",
+            "labs/i4sim/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
             "i4sim.hud.park_wait",
@@ -127,7 +127,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Movers waiting at a staging place for their parking place.",
             "PARKING TRAFFIC keeps a return off a place that lies on another mover's route.",
             "Switch PARKING TRAFFIC off and on and compare.",
-            "labs/i4sim/README.md#the-hud",
+            "labs/i4sim/docs/cards.md#the-hud",
         },
         kinetra::ui::ExplainCard{
             "i4sim.hud.pass",
@@ -135,7 +135,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "How many pairs agreed a predictive pass.",
             "PREDICTIVE PASS pairs two head-on movers early on checked side lanes.",
             "Turn on PASSING TARGETS under PATHS to see the side lanes.",
-            "labs/i4sim/README.md#the-hud",
+            "labs/i4sim/docs/cards.md#the-hud",
         },
         kinetra::ui::ExplainCard{
             "i4sim.hud.pause_button",
@@ -143,7 +143,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Pauses the factory and runs it again, as Space does.",
             "A pause stops the ticks, not the drawing: you can still tap movers to inspect them.",
             "Pause, tap a mover, and read its state.",
-            "labs/i4sim/README.md#the-rest-of-the-screen",
+            "labs/i4sim/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
             "i4sim.hud.producer",
@@ -151,7 +151,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "The selected producer: its queue, products remaining, tasks done, and BLOCKED.",
             "A long queue is a bottleneck; a blocked producer takes no work.",
             "Right-click a busy producer to block it and watch the movers reroute.",
-            "labs/i4sim/README.md#the-hud",
+            "labs/i4sim/docs/cards.md#the-hud",
         },
         kinetra::ui::ExplainCard{
             "i4sim.hud.restart_button",
@@ -159,7 +159,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Restarts the blueprint with the same seed and settings, as R does.",
             "The same seed gives the same run, so a change of settings shows its own effect.",
             "Restart after switching a traffic policy on, and compare the waits.",
-            "labs/i4sim/README.md#the-rest-of-the-screen",
+            "labs/i4sim/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
             "i4sim.hud.retreat",
@@ -167,7 +167,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "How often a mover backed out of a corridor to let a facing one through.",
             "CORRIDOR TRAFFIC backs out one of two movers that already face each other inside.",
             "Load corridor-passing and turn on RETREAT TARGETS.",
-            "labs/i4sim/README.md#the-hud",
+            "labs/i4sim/docs/cards.md#the-hud",
         },
         kinetra::ui::ExplainCard{
             "i4sim.hud.run",
@@ -175,7 +175,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Starts the loaded blueprint, which waits paused until then.",
             "A paused start lets you set layers and policies before the first tick.",
             "Turn on PATHS first, then press RUN.",
-            "labs/i4sim/README.md#the-hud",
+            "labs/i4sim/docs/cards.md#the-hud",
         },
         kinetra::ui::ExplainCard{
             "i4sim.hud.running",
@@ -183,7 +183,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Whether the simulation runs or is paused.",
             "A pause stops the ticks, not the drawing: you can still inspect and change layers.",
             "Press Space, then SINGLE TICK in the debug menu.",
-            "labs/i4sim/README.md#the-hud",
+            "labs/i4sim/docs/cards.md#the-hud",
         },
         kinetra::ui::ExplainCard{
             "i4sim.hud.speed",
@@ -191,7 +191,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "The movers' top speed, in millimeters per second.",
             "VELOCITY arrows are drawn as a share of this limit.",
             "Change SPEED in MOTION and watch the arrows.",
-            "labs/i4sim/README.md#the-hud",
+            "labs/i4sim/docs/cards.md#the-hud",
         },
         kinetra::ui::ExplainCard{
             "i4sim.hud.step",
@@ -199,7 +199,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Simulation steps per simulated second.",
             "Rules are in seconds, so a finer step simulates the same factory more finely.",
             "Double STEP and see TIME keep its pace.",
-            "labs/i4sim/README.md#the-hud",
+            "labs/i4sim/docs/cards.md#the-hud",
         },
         kinetra::ui::ExplainCard{
             "i4sim.hud.time",
@@ -207,7 +207,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Simulated seconds since the blueprint started.",
             "Time is in seconds, never ticks: the step is a numerical choice, not part of the factory.",
             "Halve the ticks per second with Q and watch time slow down.",
-            "labs/i4sim/README.md#the-hud",
+            "labs/i4sim/docs/cards.md#the-hud",
         },
         kinetra::ui::ExplainCard{
             "i4sim.hud.ups",
@@ -215,7 +215,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "The ticks per second the clock reached, then the ones asked for.",
             "The first number drops when the processor cannot keep up or the run is paused.",
             "Press E a few times and see where the first number stops following.",
-            "labs/i4sim/README.md#the-hud",
+            "labs/i4sim/docs/cards.md#the-hud",
         },
         kinetra::ui::ExplainCard{
             "i4sim.inspector.close",
@@ -223,7 +223,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Clears the selection and closes the inspector.",
             "Only a selected mover is inspected, so closing it ends the selection.",
             "Close it and select another mover.",
-            "labs/i4sim/README.md#the-inspector",
+            "labs/i4sim/docs/cards.md#the-inspector",
         },
         kinetra::ui::ExplainCard{
             "i4sim.inspector.lock",
@@ -231,7 +231,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Keeps the camera on the selected mover.",
             "The camera follows the drawn mover, so it moves smoothly with it.",
             "Lock on a mover and ride along through a junction.",
-            "labs/i4sim/README.md#the-inspector",
+            "labs/i4sim/docs/cards.md#the-inspector",
         },
         kinetra::ui::ExplainCard{
             "i4sim.inspector.panel",
@@ -239,7 +239,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "The selected mover's route, passing plan, state, stall diagnosis and motion settings.",
             "These are the values the simulation decided with in the last tick.",
             "Pause and step one tick while watching STATE.",
-            "labs/i4sim/README.md#the-inspector",
+            "labs/i4sim/docs/cards.md#the-inspector",
         },
         kinetra::ui::ExplainCard{
             "i4sim.layer.aids",
@@ -247,7 +247,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "What steering took into account in the last tick, in its parts.",
             "It shows the neighbors and walls a mover read, so a strange turn has a visible cause.",
             "Pause when two movers meet and look at ENCOUNTER.",
-            "labs/i4sim/README.md#layers",
+            "labs/i4sim/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "i4sim.layer.all_bodies",
@@ -255,7 +255,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Draws the aids of every mover instead of the selected one alone.",
             "One mover's aids are readable; all of them show where the floor is crowded.",
             "Switch it off and click a mover.",
-            "labs/i4sim/README.md#layers",
+            "labs/i4sim/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "i4sim.layer.border",
@@ -263,7 +263,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "The force away from walls nearby.",
             "It keeps a mover off a wall it would otherwise graze.",
             "Watch a mover take a tight corner.",
-            "labs/i4sim/README.md#layers",
+            "labs/i4sim/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "i4sim.layer.borders",
@@ -271,7 +271,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Walls and traffic zones, in its parts.",
             "Walls bound steering; zones are where TRAFFIC admits one mover at a time.",
             "Turn on JUNCTION TRAFFIC and watch the zones.",
-            "labs/i4sim/README.md#layers",
+            "labs/i4sim/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "i4sim.layer.collision",
@@ -279,7 +279,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "The force away from movers the mover predicts to meet.",
             "The steering profile decides how it avoids: PROFILE in MOTION.",
             "Switch PROFILE and compare this arrow.",
-            "labs/i4sim/README.md#layers",
+            "labs/i4sim/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "i4sim.layer.contact_shapes",
@@ -287,7 +287,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "The outline of each mover's collision box.",
             "Contacts are counted where these boxes touch.",
             "Switch SAFETY STOP off and look for outlines that overlap.",
-            "labs/i4sim/README.md#layers",
+            "labs/i4sim/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "i4sim.layer.detection",
@@ -295,7 +295,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "The radius within which a mover predicts conflicts.",
             "It grows with SPEED and HORIZON: how far a mover gets before it can react.",
             "Change HORIZON and watch the circles.",
-            "labs/i4sim/README.md#layers",
+            "labs/i4sim/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "i4sim.layer.encounter",
@@ -303,7 +303,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Both movers of an encounter where they are predicted to touch, and the seconds until then.",
             "Steering answers the soonest encounter first.",
             "Pause before two movers meet and step one tick at a time.",
-            "labs/i4sim/README.md#layers",
+            "labs/i4sim/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "i4sim.layer.forces",
@@ -311,7 +311,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "The steering forces of every mover, in the parts that are on, as shares of FORCE.",
             "Steering adds its parts into one acceleration; the parts show why a mover turns.",
             "Turn on only COLLISION and watch two movers pass.",
-            "labs/i4sim/README.md#layers",
+            "labs/i4sim/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "i4sim.layer.grid",
@@ -319,7 +319,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "The cells of the route grid.",
             "Routes are planned on this grid with A*, cell by cell.",
             "Zoom in on a narrow aisle and count its cells.",
-            "labs/i4sim/README.md#layers",
+            "labs/i4sim/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "i4sim.layer.heatmap",
@@ -327,7 +327,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Free cells tinted by how busy they are.",
             "Under HEAT A* a busy cell costs more, so routes spread over the floor.",
             "Switch PLANNER between HEAT A* and A* and watch the routes.",
-            "labs/i4sim/README.md#layers",
+            "labs/i4sim/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "i4sim.layer.passing_targets",
@@ -335,7 +335,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "The arrow to a mover's side lane in a predictive pass.",
             "Two head-on movers agree which side each takes before they meet.",
             "Turn PREDICTIVE PASS on and watch two movers meet.",
-            "labs/i4sim/README.md#layers",
+            "labs/i4sim/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "i4sim.layer.paths",
@@ -343,7 +343,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Each mover's remaining route and its targets, in its parts.",
             "A route is the waypoints A* found; the mover passes them one by one.",
             "Block a producer and watch the routes change.",
-            "labs/i4sim/README.md#layers",
+            "labs/i4sim/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "i4sim.layer.predictive",
@@ -351,7 +351,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "The force toward a predictive passing lane.",
             "It shows only while a mover is in a pass that PREDICTIVE PASS agreed.",
             "Turn PREDICTIVE PASS on and watch a head-on pair.",
-            "labs/i4sim/README.md#layers",
+            "labs/i4sim/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "i4sim.layer.result",
@@ -359,7 +359,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "The sum of the forces, the acceleration the mover takes.",
             "The parts can cancel; this arrow is what moves the mover.",
             "Compare it with SEEK when a neighbor comes close.",
-            "labs/i4sim/README.md#layers",
+            "labs/i4sim/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "i4sim.layer.retreat_targets",
@@ -367,7 +367,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "The arrow to where a mover backs out of a corridor.",
             "CORRIDOR TRAFFIC sends one of two facing movers back to its entrance room.",
             "Load corridor-passing with CORRIDOR TRAFFIC on.",
-            "labs/i4sim/README.md#layers",
+            "labs/i4sim/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "i4sim.layer.routes",
@@ -375,7 +375,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "The line along each mover's remaining route.",
             "A mover without progress for 0.5 s replans, and its line jumps.",
             "Hold a mover with a right click and watch the others replan.",
-            "labs/i4sim/README.md#layers",
+            "labs/i4sim/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "i4sim.layer.seek",
@@ -383,7 +383,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "The force toward the next point of the route.",
             "Without neighbors it is the only force, so the mover heads straight on.",
             "Watch a lone mover on an open floor.",
-            "labs/i4sim/README.md#layers",
+            "labs/i4sim/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "i4sim.layer.sensing",
@@ -391,7 +391,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "The range in which a mover looks for neighbors and walls, with what it found.",
             "A neighbor outside this range is not avoided at all.",
             "Lengthen HORIZON and watch the range grow.",
-            "labs/i4sim/README.md#layers",
+            "labs/i4sim/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "i4sim.layer.traffic_zones",
@@ -399,7 +399,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Junctions and corridors under traffic control, each with the exit space it reserved.",
             "A mover enters a zone only with its exit free, so none stops inside.",
             "Turn on JUNCTION TRAFFIC and CORRIDOR TRAFFIC.",
-            "labs/i4sim/README.md#layers",
+            "labs/i4sim/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "i4sim.layer.trail",
@@ -407,7 +407,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Where the mover was in the last seconds.",
             "A trail that doubles back shows a mover that gave way or replanned.",
             "Watch a trail at a busy junction.",
-            "labs/i4sim/README.md#layers",
+            "labs/i4sim/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "i4sim.layer.velocity",
@@ -415,7 +415,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "An arrow from each mover: where it goes, as its share of SPEED.",
             "A full arrow is the top speed; a short one a mover that brakes or waits.",
             "Watch a mover slow down before a junction.",
-            "labs/i4sim/README.md#layers",
+            "labs/i4sim/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "i4sim.layer.walls",
@@ -423,7 +423,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "The border segments movers keep away from.",
             "They come from the blocked cells and the floor's edge.",
             "Turn on BORDER under FORCES and watch a mover near a wall.",
-            "labs/i4sim/README.md#layers",
+            "labs/i4sim/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "i4sim.layer.wanted",
@@ -431,7 +431,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "The velocity the mover's steering wants, before the limits.",
             "The difference to VELOCITY is what FORCE and the stops cut away.",
             "Lower FORCE and compare the two arrows.",
-            "labs/i4sim/README.md#layers",
+            "labs/i4sim/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "i4sim.menu.corridor_traffic",
@@ -439,7 +439,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Admits one mover at a time into a one-cell corridor, and backs one of two facing movers out.",
             "Two movers entering a corridor together block each other.",
             "Load corridor-passing and turn on RETREAT TARGETS.",
-            "labs/i4sim/README.md#the-debug-menu",
+            "labs/i4sim/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "i4sim.menu.departure_check",
@@ -447,7 +447,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "A departing mover waits at its holding place while its route runs through a parked one.",
             "It waits at most 6 s, so a sealed-in mover still moves and MAKE WAY sees its stall.",
             "Compare TOTAL WAIT in the inspector with it on and off.",
-            "labs/i4sim/README.md#the-debug-menu",
+            "labs/i4sim/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "i4sim.menu.force",
@@ -455,7 +455,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "The largest acceleration steering may take.",
             "A low force makes wide turns and long stops.",
             "Halve FORCE and watch a mover overshoot a corner.",
-            "labs/i4sim/README.md#the-debug-menu",
+            "labs/i4sim/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "i4sim.menu.fps",
@@ -463,7 +463,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "The frames drawn per second.",
             "Drawing and ticks are separate: a low FPS still runs every tick.",
             "Lower FPS and see the movers jump but keep their pace.",
-            "labs/i4sim/README.md#the-debug-menu",
+            "labs/i4sim/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "i4sim.menu.frame_scene",
@@ -471,7 +471,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Fits the whole floor in the window, as F does.",
             "The camera keeps its place otherwise, also when a mover leaves the view.",
             "Zoom in far, then press it.",
-            "labs/i4sim/README.md#the-debug-menu",
+            "labs/i4sim/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "i4sim.menu.horizon",
@@ -479,7 +479,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "How far ahead, in seconds, a mover predicts conflicts.",
             "Too short reacts late; too long avoids movers that would never meet.",
             "Turn on DETECTION and change HORIZON.",
-            "labs/i4sim/README.md#the-debug-menu",
+            "labs/i4sim/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "i4sim.menu.junction_traffic",
@@ -487,7 +487,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Admits one mover at a time into a one-cell crossing, only with a free exit.",
             "First come, first served: no mover stops inside, so the crossing never locks.",
             "Turn on TRAFFIC ZONES and watch CROSS WAIT.",
-            "labs/i4sim/README.md#the-debug-menu",
+            "labs/i4sim/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "i4sim.menu.layers",
@@ -495,7 +495,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "What i4sim draws over the floor, one row per layer and its parts.",
             "Each layer shows one input of the movers' decisions.",
             "Switch the layers on one at a time.",
-            "labs/i4sim/README.md#the-debug-menu",
+            "labs/i4sim/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "i4sim.menu.make_way",
@@ -503,7 +503,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "When a parked mover blocks a stall, it leaves for a refuge and comes back.",
             "A stalled mover would otherwise wait for good; STALL REASON names the blocker.",
             "Inspect a stalled mover and read its stall rows.",
-            "labs/i4sim/README.md#the-debug-menu",
+            "labs/i4sim/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "i4sim.menu.motion",
@@ -511,7 +511,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "How movers plan and steer: profile, planner, limits and step.",
             "A change replans every route, so it takes effect at once.",
             "Switch PROFILE on a busy floor and compare CONTACTS.",
-            "labs/i4sim/README.md#the-debug-menu",
+            "labs/i4sim/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "i4sim.menu.panel",
@@ -519,7 +519,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "The panel of debug rows: time, layers, motion, traffic and systems.",
             "Everything here changes the view or the settings, never the blueprint or the seed.",
             "Open TRAFFIC and switch one policy on at a time.",
-            "labs/i4sim/README.md#the-debug-menu",
+            "labs/i4sim/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "i4sim.menu.parking_traffic",
@@ -527,7 +527,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "A return whose parking place lies on another mover's route waits at a staging cell.",
             "Parking there would seal in a neighbor about to leave.",
             "Switch it on and watch PARK WAIT.",
-            "labs/i4sim/README.md#the-debug-menu",
+            "labs/i4sim/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "i4sim.menu.planner",
@@ -535,7 +535,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "How routes are planned: HEAT A*, A*, or OFF.",
             "HEAT A* makes busy cells dearer; OFF steers straight at the goal and gets stuck in pockets.",
             "Choose OFF on a floor with walls.",
-            "labs/i4sim/README.md#the-debug-menu",
+            "labs/i4sim/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "i4sim.menu.predictive_pass",
@@ -543,7 +543,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Pairs two head-on movers early on checked side lanes; LEGACY under profiles without it.",
             "Head-on movers on an open floor otherwise brake in front of each other.",
             "Inspect a mover in a pass: PASSING shows PARTNER and PHASE.",
-            "labs/i4sim/README.md#the-debug-menu",
+            "labs/i4sim/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "i4sim.menu.prepare_routes",
@@ -551,7 +551,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Follows every route before traffic coordination reads them.",
             "Off, each mover follows its route in its own step, after coordination read the old ones.",
             "Switch it off with JUNCTION TRAFFIC on.",
-            "labs/i4sim/README.md#the-debug-menu",
+            "labs/i4sim/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "i4sim.menu.profile",
@@ -559,7 +559,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "How a mover avoids others: Improved, Original, RVO experiment or Reciprocal.",
             "Each is another steering rule; none alone prevents contacts.",
             "Switch to Reciprocal and turn on AIDS.",
-            "labs/i4sim/README.md#the-debug-menu",
+            "labs/i4sim/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "i4sim.menu.recovery",
@@ -567,7 +567,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Plans a route around blocked cells for a mover without progress.",
             "A mover pressed against a corner finds a way out instead of waiting.",
             "Switch it off and look for movers stuck at corners.",
-            "labs/i4sim/README.md#the-debug-menu",
+            "labs/i4sim/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "i4sim.menu.reset_parameters",
@@ -575,7 +575,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Sets SPEED, FORCE, HORIZON and STEP back, and switches every system on.",
             "The defaults are the measured ones.",
             "Change a few values, then reset.",
-            "labs/i4sim/README.md#the-debug-menu",
+            "labs/i4sim/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "i4sim.menu.resolve_contacts",
@@ -583,7 +583,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Counts contacts that started and pushes touching movers apart.",
             "Off, touching movers are neither counted nor pushed apart.",
             "Switch SAFETY STOP and this off, then look at CONTACT SHAPES.",
-            "labs/i4sim/README.md#the-debug-menu",
+            "labs/i4sim/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "i4sim.menu.right_of_way",
@@ -591,7 +591,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Under Reciprocal, a pushed-back mover gets a window in which the others give way.",
             "Two movers nose to nose otherwise lock; COORDINATION in the inspector shows it.",
             "Switch PROFILE to Reciprocal and watch a head-on pair.",
-            "labs/i4sim/README.md#the-debug-menu",
+            "labs/i4sim/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "i4sim.menu.running",
@@ -599,7 +599,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Whether the simulation runs; off pauses it.",
             "A pause stops the ticks, not the drawing: you can still zoom, select and inspect.",
             "Pause while two movers meet and look at their FORCES.",
-            "labs/i4sim/README.md#the-debug-menu",
+            "labs/i4sim/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "i4sim.menu.safety_stop",
@@ -607,7 +607,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Cuts every move where it would touch a neighbor or cross a wall.",
             "Movers then never touch unless they start touching; each stop is counted.",
             "Switch it off and watch CONTACTS rise.",
-            "labs/i4sim/README.md#the-debug-menu",
+            "labs/i4sim/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "i4sim.menu.simulation",
@@ -615,7 +615,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "The rows that run time: RUNNING, SINGLE TICK, UPS, FPS and WORKLOAD.",
             "The simulation steps in fixed ticks, so slowing it down shows the same run.",
             "Pause, then press SINGLE TICK a few times.",
-            "labs/i4sim/README.md#the-debug-menu",
+            "labs/i4sim/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "i4sim.menu.single_tick",
@@ -623,7 +623,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Runs exactly one tick and stays paused.",
             "A tick is one STEP, so one press shows how far a mover moves at a time.",
             "Turn on VELOCITY and step a mover through a turn.",
-            "labs/i4sim/README.md#the-debug-menu",
+            "labs/i4sim/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "i4sim.menu.speed",
@@ -631,7 +631,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "The movers' top speed, in millimeters per second.",
             "A faster mover needs more room to brake, so DETECTION grows with it.",
             "Raise SPEED and watch the detection circles.",
-            "labs/i4sim/README.md#the-debug-menu",
+            "labs/i4sim/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "i4sim.menu.step",
@@ -639,7 +639,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Simulation steps per simulated second; UPS follows it.",
             "A finer step simulates the same factory more finely and costs more ticks.",
             "Double STEP and compare CONTACTS.",
-            "labs/i4sim/README.md#the-debug-menu",
+            "labs/i4sim/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "i4sim.menu.systems",
@@ -647,7 +647,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "The motion systems that may be switched off, a debug function.",
             "Switching one off shows what it does; the summary then names it.",
             "Switch RESOLVE CONTACTS off and watch CONTACTS stay at zero.",
-            "labs/i4sim/README.md#the-debug-menu",
+            "labs/i4sim/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "i4sim.menu.traffic",
@@ -655,7 +655,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "The traffic policies, each off by default.",
             "A policy sets a stop line or a temporary target; steering still drives.",
             "Switch on JUNCTION TRAFFIC and watch CROSS WAIT.",
-            "labs/i4sim/README.md#the-debug-menu",
+            "labs/i4sim/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "i4sim.menu.ups",
@@ -663,7 +663,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "The ticks asked for per wall-clock second.",
             "It sets the pace only; the run is the same at any UPS.",
             "Raise it until the HUD's first number stops following.",
-            "labs/i4sim/README.md#the-debug-menu",
+            "labs/i4sim/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "i4sim.menu.workload",
@@ -671,7 +671,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Whether the factory opens new products.",
             "Without a workload the movers finish their products and park.",
             "Switch it off and watch the floor empty.",
-            "labs/i4sim/README.md#the-debug-menu",
+            "labs/i4sim/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "i4sim.menu.zoom",
@@ -679,7 +679,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "How far the camera is zoomed in.",
             "The world is in millimeters; zoom only changes how many pixels a millimeter takes.",
             "Zoom in on a junction with the wheel.",
-            "labs/i4sim/README.md#the-debug-menu",
+            "labs/i4sim/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "i4sim.object.blocked_cell",
@@ -687,7 +687,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "A grid cell no route may use: a wall, a producer or a forbidden zone of the blueprint.",
             "A* searches the free cells only, so routes bend around these.",
             "Turn on GRID and PATHS and follow a route around a block.",
-            "labs/i4sim/README.md#the-objects",
+            "labs/i4sim/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
             "i4sim.object.floor",
@@ -695,7 +695,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "The factory floor of the blueprint, in millimeters.",
             "Every rule is in millimeters and seconds, so a finer STEP simulates the same factory.",
             "Press F to fit the floor, then zoom in on a junction.",
-            "labs/i4sim/README.md#the-objects",
+            "labs/i4sim/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
             "i4sim.object.mover",
@@ -703,7 +703,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "A vehicle that carries one product at a time between producers, then parks.",
             "The factory gives it its goals; A* plans the route and steering drives it there.",
             "Click a mover and read ROUTE and STATE in the inspector.",
-            "labs/i4sim/README.md#the-objects",
+            "labs/i4sim/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
             "i4sim.object.mover_making_way",
@@ -711,7 +711,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "A parked mover that drives to a refuge to let a stalled one pass, then returns.",
             "MAKE WAY: a stall named it as the blocker; STALL REASON of the stalled mover says why.",
             "Inspect the stalled mover and read STALL NEIGHBOR.",
-            "labs/i4sim/README.md#the-objects",
+            "labs/i4sim/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
             "i4sim.object.mover_manual",
@@ -719,7 +719,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "A mover the operator sent somewhere with Shift + click.",
             "The factory leaves it alone until it arrives; GOAL TYPE in the inspector reads MANUAL.",
             "Select a mover and Shift + click an empty cell far away.",
-            "labs/i4sim/README.md#the-objects",
+            "labs/i4sim/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
             "i4sim.object.mover_staging",
@@ -727,7 +727,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "A mover that waits beside its parking place instead of parking.",
             "PARKING TRAFFIC: its place lies on another mover's route, so parking would seal that one in.",
             "Switch PARKING TRAFFIC off and watch the parking rows fill.",
-            "labs/i4sim/README.md#the-objects",
+            "labs/i4sim/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
             "i4sim.object.processing",
@@ -735,7 +735,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "The darker square where a mover stands while its producer works on the product.",
             "One mover at a time: the others wait in the queue, which is why routes bunch up here.",
             "Turn on HEATMAP and see the cells around it warm up.",
-            "labs/i4sim/README.md#the-objects",
+            "labs/i4sim/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
             "i4sim.object.producer",
@@ -743,7 +743,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "A station that processes products: a robot or a manual workplace, in its model's color.",
             "A product needs a fixed sequence of producers; a queue holds the products waiting here.",
             "Right-click it: the HUD shows QUEUE and REMAINING, and it is blocked until you click again.",
-            "labs/i4sim/README.md#the-objects",
+            "labs/i4sim/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
             "i4sim.screen.blueprint",
@@ -751,7 +751,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "A factory layout: floor, grid, movers, producers and forbidden zones.",
             "It loads paused behind RUN, so you can set layers and policies first.",
             "Load 3840x2400 and press RUN.",
-            "labs/i4sim/README.md#the-rest-of-the-screen",
+            "labs/i4sim/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
             "i4sim.screen.exit",
@@ -759,7 +759,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Ends the program.",
             "Nothing is saved between runs.",
             "Start i4sim again with the same seed.",
-            "labs/i4sim/README.md#the-rest-of-the-screen",
+            "labs/i4sim/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
             "i4sim.screen.launcher",
@@ -767,7 +767,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Leaves i4sim for the launcher.",
             "Each lab is its own session; the launcher starts another.",
             "Go back and start Demo.",
-            "labs/i4sim/README.md#the-rest-of-the-screen",
+            "labs/i4sim/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
             "i4sim.screen.scene",
@@ -775,7 +775,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "A small blueprint whose scenario plays and repeats as soon as it loads.",
             "Its description on the HUD says what to watch.",
             "Load it and read the line above the statistics.",
-            "labs/i4sim/README.md#the-rest-of-the-screen",
+            "labs/i4sim/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
             "i4sim.screen.showcase",
@@ -783,7 +783,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "The page of showcase scenes: small blueprints with their own setup.",
             "A scene sets its policies and goals itself and repeats, to show one mechanism.",
             "Open it and pick corridor-passing.",
-            "labs/i4sim/README.md#the-rest-of-the-screen",
+            "labs/i4sim/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
             "i4sim.settings.blueprints",
@@ -791,7 +791,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Back to the blueprint screen, to load another blueprint or scene.",
             "A blueprint is the whole factory, so another one starts a new simulation.",
             "Pick a scene under SHOWCASE.",
-            "labs/i4sim/README.md#the-settings-panel",
+            "labs/i4sim/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "i4sim.settings.calm_mode",
@@ -799,7 +799,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Shows the floor without flashes, screen shake or quick fades.",
             "Flashes and fast motion can cause discomfort or seizures; the movers still move as before.",
             "Turn it on, then open another lab: it stays on for the run.",
-            "labs/i4sim/README.md#the-settings-panel",
+            "labs/i4sim/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "i4sim.settings.debug_button",
@@ -807,7 +807,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Shows or hides the debug menu, as Shift + Ctrl does.",
             "The menu changes the view and the settings, never the blueprint.",
             "Open it and switch a layer on.",
-            "labs/i4sim/README.md#the-settings-panel",
+            "labs/i4sim/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "i4sim.settings.debug_controls",
@@ -815,7 +815,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "The keys of the debug menu: layers, UPS and the workload.",
             "1 to 6 switch the first six layers without opening the menu.",
             "Press 3 to switch PATHS.",
-            "labs/i4sim/README.md#the-settings-panel",
+            "labs/i4sim/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "i4sim.settings.debug_mode",
@@ -823,7 +823,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Draws the selected layers, or none.",
             "The layers keep their selection while hidden.",
             "Switch it off and on: the same layers come back.",
-            "labs/i4sim/README.md#the-settings-panel",
+            "labs/i4sim/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "i4sim.settings.exit",
@@ -831,7 +831,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Ends the program.",
             "Nothing is saved: a blueprint and a seed give the same run again.",
             "Restart with the same seed and see the same run.",
-            "labs/i4sim/README.md#the-settings-panel",
+            "labs/i4sim/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "i4sim.settings.frame_times",
@@ -839,7 +839,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Shows a graph of how long each recent frame took.",
             "A spike is a frame that came late; ticks still run on time.",
             "Switch it on and raise UPS.",
-            "labs/i4sim/README.md#the-settings-panel",
+            "labs/i4sim/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "i4sim.settings.panel",
@@ -847,7 +847,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "The settings panel: what shows, the controls, and where to go.",
             "While it is open the simulation waits, so nothing happens unseen.",
             "Read SIM CONTROLS for the keys.",
-            "labs/i4sim/README.md#the-settings-panel",
+            "labs/i4sim/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "i4sim.settings.resume",
@@ -855,7 +855,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Closes the panel and lets the run go on.",
             "The run waited while the panel was open.",
             "Close the panel with Ctrl too.",
-            "labs/i4sim/README.md#the-settings-panel",
+            "labs/i4sim/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "i4sim.settings.settings_button",
@@ -863,7 +863,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Opens the settings panel, as Ctrl does.",
             "The panel pauses the run while it is open.",
             "Open it while two movers meet; the scene waits.",
-            "labs/i4sim/README.md#the-settings-panel",
+            "labs/i4sim/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "i4sim.settings.sim_controls",
@@ -871,7 +871,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "The keys and clicks that drive the simulation.",
             "Every control is also a row or a button, so the keys are shortcuts.",
             "Press Space to pause and R to restart.",
-            "labs/i4sim/README.md#the-settings-panel",
+            "labs/i4sim/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "i4sim.settings.statistics",
@@ -879,7 +879,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Shows or hides the two HUD lines at the bottom.",
             "Hidden, they still keep their place, so the message does not jump.",
             "Switch it off for a clean screenshot.",
-            "labs/i4sim/README.md#the-settings-panel",
+            "labs/i4sim/docs/cards.md#the-settings-panel",
         },
     });
 }
