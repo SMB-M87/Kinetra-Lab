@@ -640,6 +640,25 @@ TEST_CASE("a showcase answers for its script only: stops of a shuttle, lures and
     CHECK(follow.slot_target(0) == Vec2{2, 1});
 }
 
+TEST_CASE("a showcase lists what its showcase layer draws: a shuttle's stops, a follow's lure loops") {
+    const auto shuttle = Showcase::shuttle({{{-5, 4}, {5, 4}, {0, -2}}, {{1, 1}, {2, 2}}}, Turn::alone, 1);
+    REQUIRE(shuttle.stops(0).size() == 3);
+    CHECK(shuttle.stops(0)[2] == Vec2{0, -2});
+    CHECK(shuttle.stops(1).size() == 2);
+    CHECK_THROWS_AS(shuttle.stops(2), std::out_of_range);
+    CHECK(shuttle.lure_count() == 0);
+    CHECK_THROWS_AS(shuttle.lure_loop(0), std::out_of_range);
+    const auto roam = Showcase::roam(1, {{-1, -1}, {1, 1}}, 1, 0);
+    CHECK(roam.stops(0).empty());
+    CHECK(roam.lure_count() == 0);
+    const auto follow = Showcase::follow({{{{0, 0}, {10, 0}, {10, 5}}, 2, 1}}, {{0, {0, 1}}}, false);
+    CHECK(follow.stops(0).empty());
+    REQUIRE(follow.lure_count() == 1);
+    REQUIRE(follow.lure_loop(0).size() == 3);
+    CHECK(follow.lure_loop(0)[1] == Vec2{10, 0});
+    CHECK_THROWS_AS(follow.lure_loop(1), std::out_of_range);
+}
+
 TEST_CASE("every showcase scenario repeats without contact") {
     struct Expectation {
         Scenario scenario;

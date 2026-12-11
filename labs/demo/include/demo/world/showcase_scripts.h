@@ -78,6 +78,9 @@ class ShuttleScript {
     /// The stop that agent `index` heads for or holds at. Throws std::out_of_range for an
     /// index beyond agent_count().
     kinetra::Vec2 stop(std::size_t index) const { return stops_.at(index)[next_.at(index)]; }
+    /// All stops of agent `index`, in the order it visits them (#255). Throws
+    /// std::out_of_range for an index beyond agent_count().
+    std::span<const kinetra::Vec2> stops(std::size_t index) const { return stops_.at(index); }
 
     /// Sends on, after `dt` more seconds, the agents whose pause is over: together, the
     /// group of agents `legs` does not release once every one of them holds, with an awake
@@ -140,6 +143,10 @@ class FollowScript {
     std::size_t agent_count() const { return slots_.size(); }
     /// Current position of lure `index`. Throws std::out_of_range for another index.
     kinetra::Vec2 lure_position(std::size_t index) const;
+    /// Number of lures.
+    std::size_t lure_count() const { return lures_.size(); }
+    /// The corners of lure `index`'s loop (#255). Throws std::out_of_range for another index.
+    std::span<const kinetra::Vec2> lure_loop(std::size_t index) const { return lures_.at(index).loop; }
     /// The slot agent `index` holds: slot `index` until an update with SlotKeeping::assign
     /// assigns another of its lure's slots (#247, step 12). Throws std::out_of_range for an
     /// index beyond the slots.

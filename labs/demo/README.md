@@ -60,7 +60,7 @@ The debug menu ([`debug_menu`](include/demo/debug/menu.h), over [`DebugChoices`]
 | Section | Rows |
 | --- | --- |
 | SIMULATION | RUNNING, SINGLE TICK, UPS (120 is real time), FPS, GRAVITY |
-| LAYERS | VELOCITY, FORCES (SEEK, AVOIDANCE, SEPARATION, RESULT), AIDS (ENCOUNTER, WANTED, TRAIL, SENSING, ALL BODIES), PATHS, COLLISION SHAPES, ACTIVE AGENTS, HOME RANGE |
+| LAYERS | VELOCITY, FORCES (SEEK, AVOIDANCE, SEPARATION, RESULT), AIDS (ENCOUNTER, WANTED, TRAIL, SENSING, ALL BODIES), PATHS, COLLISION SHAPES, ACTIVE AGENTS, HOME RANGE, SHOWCASE |
 | MOTION | AVOIDANCE (RECIPROCAL or LEGACY), MAX SPEED, ACCELERATION, RESPONSE, CLEARANCE, then HORIZON and PASSING BIAS, or LOOKAHEAD, SEPARATION and SEP WEIGHT |
 | AGENTS | WANDER (STEERING or ROUTE), HOME RANGE, WANDER REACH, WANDER JITTER, CLICK SETS GOAL, PASSING |
 | SYSTEMS | SHOWCASE RUNNER, STEER AGENTS, STEER PLAYER, STEP WORLD; all start on |
@@ -227,6 +227,13 @@ title: Home range
 what: A line from each awake agent to its home, and the selected agent's range.
 why: An agent that wanders beyond its range turns back, so a crowd stays spread out.
 try: Raise HOME RANGE in AGENTS and watch the agents roam further.
+```
+
+```card id=demo.layer.showcase
+title: Showcase
+what: Where the showcase script sends its agents: stops, lures and formation slots.
+why: A showcase repeats without input; these points are what its agents steer for.
+try: Turn it on in Fleet and watch the agents trail their slots behind the lures.
 ```
 
 ### The debug menu

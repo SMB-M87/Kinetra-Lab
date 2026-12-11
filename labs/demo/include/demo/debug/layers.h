@@ -5,6 +5,7 @@
 
 #include <kinetra/view/input.h>
 #include <kinetra/view/layer_set.h>
+#include <kinetra/view/ui/theme.h>
 
 #include <cstddef>
 
@@ -22,6 +23,8 @@ inline constexpr kinetra::Color seek_force{0, 1, 0}, avoidance_force{1, 0.15f, 0
 /// light gray and the sensing range pale amber, apart from every other layer's color.
 inline constexpr kinetra::Color encounter{1, 0.25f, 0.6f}, wanted{0.2f, 0.95f, 0.8f}, trail{0.8f, 0.8f, 0.8f},
     sensing{1, 0.85f, 0.5f};
+/// SHOWCASE: the theme's first category color, so a palette of the theme recolors it (#255).
+inline constexpr kinetra::Color showcase = kinetra::ui::default_theme().colors.categories[0];
 } // namespace layer_color
 
 /// The Demo's debug layers and their parts, in the order of the LAYERS rows.
@@ -58,9 +61,12 @@ enum class Layer {
     /// HOME RANGE: a line from every awake agent to its home, and the home range of the
     /// selected agent.
     home_range,
+    /// SHOWCASE: what the scenario's showcase script steers by: a shuttle's stops, a follow
+    /// script's lures with their loops, and its formation slots.
+    showcase,
 };
 /// The number of values of Layer.
-inline constexpr std::size_t layer_count = 16;
+inline constexpr std::size_t layer_count = 17;
 
 /// The layer `layer` is a part of: FORCES for its four parts, AIDS for its five, and the
 /// layer itself for every other.

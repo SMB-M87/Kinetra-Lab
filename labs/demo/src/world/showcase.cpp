@@ -34,6 +34,25 @@ Vec2 Showcase::lure_position(std::size_t index) const {
     return follow->lure_position(index);
 }
 
+std::size_t Showcase::lure_count() const {
+    const auto *follow = std::get_if<FollowScript>(&script_);
+    return follow ? follow->lure_count() : 0;
+}
+
+std::span<const Vec2> Showcase::lure_loop(std::size_t index) const {
+    const auto *follow = std::get_if<FollowScript>(&script_);
+    if (!follow)
+        throw std::out_of_range("Only a follow script has lures");
+    return follow->lure_loop(index);
+}
+
+std::span<const Vec2> Showcase::stops(std::size_t index) const {
+    if (index >= agent_count())
+        throw std::out_of_range("Showcase agent index out of range");
+    const auto *shuttle = std::get_if<ShuttleScript>(&script_);
+    return shuttle ? shuttle->stops(index) : std::span<const Vec2>{};
+}
+
 std::optional<Vec2> Showcase::stop(std::size_t index) const {
     if (index >= agent_count())
         throw std::out_of_range("Showcase agent index out of range");

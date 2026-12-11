@@ -6,7 +6,7 @@
 
 namespace demo {
 
-/// The 72 explain cards of these docs, sorted by id.
+/// The 73 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog demo_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -167,6 +167,14 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "The violet arrow: the push away from neighbors that are too close.",
             "Legacy steering keeps a distance with it; reciprocal avoidance needs none.",
             "Raise SEP WEIGHT in MOTION and watch the crowd spread out.",
+            "labs/demo/README.md#layers",
+        },
+        kinetra::ui::ExplainCard{
+            "demo.layer.showcase",
+            "Showcase",
+            "Where the showcase script sends its agents: stops, lures and formation slots.",
+            "A showcase repeats without input; these points are what its agents steer for.",
+            "Turn it on in Fleet and watch the agents trail their slots behind the lures.",
             "labs/demo/README.md#layers",
         },
         kinetra::ui::ExplainCard{

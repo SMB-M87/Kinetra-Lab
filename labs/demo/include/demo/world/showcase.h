@@ -49,9 +49,16 @@ class Showcase {
     /// Current position of lure `index` of a follow script. Throws std::out_of_range for
     /// another index, and in a shuttle or roam script, which has no lures.
     kinetra::Vec2 lure_position(std::size_t index) const;
+    /// Number of lures: those of a follow script, none in a shuttle or roam script (#255).
+    std::size_t lure_count() const;
+    /// The corners of lure `index`'s loop in a follow script (#255). Throws as lure_position().
+    std::span<const kinetra::Vec2> lure_loop(std::size_t index) const;
     /// The stop that agent `index` of a shuttle heads for or holds at; none in a roam or
     /// follow script. Throws std::out_of_range for an index beyond agent_count().
     std::optional<kinetra::Vec2> stop(std::size_t index) const;
+    /// All stops of agent `index` of a shuttle, in the order it visits them; none in a roam
+    /// or follow script (#255). Throws std::out_of_range for an index beyond agent_count().
+    std::span<const kinetra::Vec2> stops(std::size_t index) const;
     /// Where agent `index` of a follow script heads now: its slot, half a second ahead of
     /// its lure. Throws std::out_of_range for an index beyond the slots, and in a shuttle or
     /// roam script, which has no slots.
