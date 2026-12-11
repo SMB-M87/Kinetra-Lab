@@ -606,7 +606,7 @@ try: In MEADOW WITH CAMPS, pick 2 and right-click a camp's hearth.
 ```card id=evo.hand.food_button
 title: Food button
 what: Picks FOOD, as 1 does; hold it and tap the ground to scatter food there.
-why: On a touch screen a tap alone follows a creature, so the held button says the tap is the hand's.
+why: A tap alone follows a creature; the held button makes the touch the hand's.
 try: Hold it and tap far from everyone, then watch who finds the food.
 ```
 

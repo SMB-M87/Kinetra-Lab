@@ -429,7 +429,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "evo.hand.food_button",
             "Food button",
             "Picks FOOD, as 1 does; hold it and tap the ground to scatter food there.",
-            "On a touch screen a tap alone follows a creature, so the held button says the tap is the hand's.",
+            "A tap alone follows a creature; the held button makes the touch the hand's.",
             "Hold it and tap far from everyone, then watch who finds the food.",
             "labs/evo/README.md#the-hand",
         },
