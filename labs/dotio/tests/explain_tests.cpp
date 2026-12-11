@@ -333,19 +333,34 @@ TEST_CASE("the tour starts only from ?, pauses the world and runs it on at its e
     // A game never starts with the tour; its first hint shows.
     CHECK(count_shown(*session, tour[0]) == 0);
     CHECK(shows(*session, "dotio.hud.hints"));
-    CHECK_FALSE(application.paused);
+    CHECK_FALSE(application.paused());
 
     input.move_to(help_button).click();
     run(*session, input, camera, 1);
     input.move_to(rest);
     run(*session, input, camera);
     REQUIRE(count_shown(*session, tour[0]) >= 2);
-    CHECK(application.paused);
+    CHECK(application.paused());
+    // The time keys and the toolbar's one-tick button run nothing behind the tour (#728).
+    for (const auto key : {Key::t, Key::v, Key::space}) {
+        CAPTURE(static_cast<int>(key));
+        input.tap(key);
+        run(*session, input, camera, 1);
+        CHECK(application.ticks_run() == 0);
+        CHECK(application.paused());
+    }
+    CHECK(application.time().speed() == 1);
+    input.move_to({kinetra::SettingsOverlay::step_button_right - 12, 12}).click();
+    run(*session, input, camera, 1);
+    input.move_to(rest);
+    CHECK(application.ticks_run() == 0);
+    CHECK(application.paused());
+    CHECK(count_shown(*session, tour[0]) >= 2);
     for (const auto card : tour) {
         INFO(card);
         CHECK(count_shown(*session, card) >= 2);
         CHECK(unexplained(*session) == 0);
-        CHECK(application.paused);
+        CHECK(application.paused());
         CHECK(application.ticks_run() == 0);
         if (card == "dotio.layer.paths")
             CHECK(application.layers.shows(dotio::Layer::pursue_paths));
@@ -357,7 +372,7 @@ TEST_CASE("the tour starts only from ?, pauses the world and runs it on at its e
     }
     // DONE ended the tour and the world runs on.
     CHECK(count_shown(*session, tour[0]) <= 1);
-    CHECK_FALSE(application.paused);
+    CHECK_FALSE(application.paused());
     run(*session, input, camera);
     CHECK(application.ticks_run() > 0);
 }
@@ -375,16 +390,16 @@ TEST_CASE("Skip ends the tour and the hints and runs a paused-by-tour world on")
     input.move_to(rest);
     run(*session, input, camera);
     REQUIRE(count_shown(*session, tour[0]) >= 2);
-    CHECK(application.paused);
+    CHECK(application.paused());
     press_tour(*session, input, camera, tour[0], 1);
     run(*session, input, camera);
     CHECK(count_shown(*session, tour[0]) <= 1);
     CHECK_FALSE(shows(*session, "dotio.hud.hints"));
-    CHECK_FALSE(application.paused);
+    CHECK_FALSE(application.paused());
 
     // A world the player paused stays paused after the tour.
     auto paused = dotio::create_session(42, dotio::default_difficulty, quiet_guide());
-    paused->application().paused = true;
+    paused->application().time().set_paused(true);
     run(*paused, input, camera);
     input.move_to(help_button).click();
     run(*paused, input, camera, 1);
@@ -393,7 +408,7 @@ TEST_CASE("Skip ends the tour and the hints and runs a paused-by-tour world on")
     REQUIRE(count_shown(*paused, tour[0]) >= 2);
     press_tour(*paused, input, camera, tour[0], 1);
     run(*paused, input, camera);
-    CHECK(paused->application().paused);
+    CHECK(paused->application().paused());
 }
 
 TEST_CASE("every row of the debug menu has an explain card") {

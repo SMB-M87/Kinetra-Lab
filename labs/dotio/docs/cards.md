@@ -578,6 +578,27 @@ why: The menu belongs to Debug Mode, which also draws the layers and the state c
 try: Open it and see the enemies take their state's color.
 ```
 
+```card id=dotio.settings.pause_button
+title: Pause and play
+what: Pauses the game, or plays it on; Space does the same.
+why: A pause stops the ticks, not the drawing: pan, zoom and the inspector keep working.
+try: Pause in a fight and read an enemy's inspector at rest.
+```
+
+```card id=dotio.settings.step_button
+title: One tick
+what: Runs exactly one update and leaves the game paused; T does the same.
+why: A held key acts on the stepped update, so one tick shows what a single move does.
+try: Hold D, press T a few times and watch the arrows close in.
+```
+
+```card id=dotio.settings.speed_button
+title: Slow motion
+what: The game's speed: 1, 1/2, 1/4 and 1/8 of the UPS, and from 1/8 back to 1; V does the same.
+why: Everything slows, you too: each update stays as long, so a slowed fight is the same fight.
+try: Slow to 1/4x and dodge an arrow you could not dodge at full speed.
+```
+
 ```card id=dotio.settings.statistics
 title: Statistics
 what: Shows or hides the rates at the bottom right.
@@ -668,7 +689,7 @@ try: Watch it fill as you clear a crowd.
 
 ```card id=dotio.hud.rates
 title: Rates
-what: Frames, updates and enemy decisions per second.
+what: Frames, updates and enemy decisions per second, and slow motion's factor.
 why: Decisions run every third update, so TPS is a third of UPS at real time.
 try: Lower UPS in SIMULATION and watch TPS follow.
 ```

@@ -75,10 +75,7 @@ constexpr RowCard bottom_cards[]{{"ZOOM", "dotio.menu.zoom"},
 
 void add_simulation_entries(Application &application, std::vector<kinetra::DebugEntry> &entries) {
     const auto first = entries.size();
-    kinetra_lab::add_run_rows(entries,
-                              {.running = [&application] { return !application.paused; },
-                               .toggle = [&application] { application.paused = !application.paused; },
-                               .single_tick = [&application] { application.request_single_tick(); }});
+    kinetra_lab::add_run_rows(entries, application.time());
     entries.push_back(kinetra_lab::ups_entry(application.ups));
     entries.push_back(application.frame_rate_setting.entry());
     entries.push_back(kinetra::debug_check("INVULNERABLE", application.invulnerable));

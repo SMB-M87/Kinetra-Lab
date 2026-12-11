@@ -96,7 +96,7 @@ TEST_CASE("Shift and right-click select a Dotio enemy while the debug menu stays
             .click()
             .next_frame(),
         runtime.camera);
-    CHECK(application.paused);
+    CHECK(application.paused());
     CHECK(application.selected_enemy() == &enemy);
     session->advance(0, input.move_to({1260, 20}).click().next_frame(), runtime.camera);
     CHECK_FALSE(application.selected_enemy());
