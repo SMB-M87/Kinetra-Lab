@@ -162,7 +162,7 @@ jobs:
           python3 external/Kinetra/tools/make_cards.py --root . --out labs/demo/src/cards.h \
             --namespace demo --function demo_cards labs/demo/docs/cards.md --check
           python3 external/Kinetra/tools/make_cards.py --root . --out labs/i4sim/src/cards.h \
-            --namespace i4sim --function i4sim_cards labs/i4sim/README.md --check
+            --namespace i4sim --function i4sim_cards labs/i4sim/docs/cards.md --check
           python3 external/Kinetra/tools/make_cards.py --root . --out labs/dotio/src/cards.h \
             --namespace dotio --function dotio_cards labs/dotio/docs/cards.md --check
           python3 external/Kinetra/tools/make_cards.py --root . --out labs/evo/src/cards.h \
