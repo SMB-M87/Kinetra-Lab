@@ -1,12 +1,13 @@
-# Windows release
+# Windows release and web page
 
-`package_windows.sh` turns a Windows cross build into `Kinetra-Lab-windows-x64.zip`, which runs without installing anything; `needs_build.sh` tells the workflow when a merge cannot change that zip, and tells [CI](../../.github/workflows/ci.yml) when a pull request cannot change the build. The [release workflow](../../.github/workflows/release.yml) publishes the zip with every version as a GitHub Release asset, so someone who wants to try Kinetra-Lab needs no compiler, dependencies or Git. A [version](#versions) is a tag whose release holds that zip, the video of the same commit and a text on what it adds, and nothing else is released; `release_text.sh` makes that text from the version's page in `docs/releases`.
+`package_windows.sh` turns a Windows cross build into `Kinetra-Lab-windows-x64.zip`, which runs without installing anything; `needs_build.sh` tells the workflow when a merge cannot change that zip, and tells [CI](../../.github/workflows/ci.yml) when a pull request cannot change the build. The [release workflow](../../.github/workflows/release.yml) publishes the zip with every version as a GitHub Release asset, so someone who wants to try Kinetra-Lab needs no compiler, dependencies or Git. A [version](#versions) is a tag whose release holds that zip, the video of the same commit and a text on what it adds, and nothing else is released; `release_text.sh` makes that text from the version's page in `docs/releases`. `package_web.sh` turns a web build into the site that GitHub Pages serves with every version: [the web page](#the-web-page).
 
 ## Table of contents
 
 - [Download](#download)
 - [What the zip contains](#what-the-zip-contains)
 - [How it is published](#how-it-is-published)
+- [The web page](#the-web-page)
 - [Versions](#versions)
 - [Build the zip locally](#build-the-zip-locally)
 - [Changing this tool](#changing-this-tool)
@@ -60,6 +61,36 @@ flowchart LR
 - A build for a branch publishes nothing. Its zip is an artifact of the run, to try the state of `main` or of a branch before a version. Until 2026-12-05 every such push to `main` also refreshed a pre-release `main-build`; the user ended that, so that the releases page lists versions only and each of them shows what changed since the one before.
 - Each run for a branch stands alone, by its commit. Runs that share a group wait for each other, and one that waits is dropped when a third arrives; its push would then never be built, because the next push is compared with it. The runs of one tag do share a group, because they write the same release.
 - A tag `v*` and `workflow_dispatch` always build. `workflow_dispatch` on a tag publishes that version's zip again, with its title and text ([a text written after the tag](#making-a-version)).
+
+## The web page
+
+The same launcher runs in a browser tab, with nothing to install: [smb-m87.github.io/Kinetra-Lab](https://smb-m87.github.io/Kinetra-Lab/) (SMB-M87/Kinetra-Lab#483). The `web` CMake preset builds `kinetra` with Emscripten into `kinetra.html`, `kinetra.js` and `kinetra.wasm`, through Kinetra's `kinetra_web_executable()` ([runtime](https://github.com/SMB-M87/Kinetra/blob/main/src/runtime/README.md)); the i4sim blueprints are embedded in the page at `/i4sim-blueprints`. `package_web.sh` makes the site of a build:
+
+| File | What it is |
+| --- | --- |
+| `index.html` | The built page, with the tags of `web/head.html` at the end of its head: the manifest, the icons, the Apple tags for "Add to Home Screen", and the service worker's registration |
+| `kinetra.js`, `kinetra.wasm` | The launcher with its four labs |
+| `manifest.webmanifest`, `icon-192.png`, `icon-512.png` | What makes the page installable, full screen, from `web/`; the icons are Kinetra's `resources/kinetra-icon.png` scaled |
+| `sw.js` | The service worker from `web/sw.js`: it caches the files under the version's name, so the page runs offline, and a new version replaces them at the next load |
+| `licenses/` | Kinetra-Lab, Kinetra, nlohmann_json, and SDL2 from Emscripten's port |
+
+```mermaid
+flowchart LR
+    Trigger["push to main, tag v* or workflow_dispatch"] --> Web["web job: web preset, package_web.sh, web_smoke.mjs --site"]
+    Web --> Artifact["artifact github-pages"]
+    Artifact -->|"tag v*"| Switch{"pages-switch: Pages on, source GitHub Actions?"}
+    Switch -->|yes| Pages["pages job: deploy-pages"] --> Site["smb-m87.github.io/Kinetra-Lab"]
+    Switch -->|no| Notice["notice, nothing published"]
+    Artifact -->|"a branch"| Stop["nothing published"]
+```
+
+*Takeaway:* every version's tag publishes its page, previews too, because Pages holds one site and friends open the newest version (the user's decision of 2026-12-11). A push to `main` builds and tests the page as a check, as it does the zip.
+
+- **The user's switch** (SMB-M87/Kinetra#226). Nothing publishes until, in the repository's settings, *Pages* → *Build and deployment* → *Source* is **GitHub Actions**. That makes the `github-pages` environment; when its *Deployment branches and tags* allows only selected branches, it also needs a rule for the tags `v*` (*Settings* → *Environments* → `github-pages` → *Add deployment branch or tag rule* → *Tag*, `v*`), or a tag's deploy is refused. Before the switch, `pages-switch` writes the notice *Web page not published* and the run stays green. After it, the next tag publishes, or `workflow_dispatch` of *Release* on an existing tag publishes that version again.
+- **Links to one world.** The page passes each `arg` of its query to the launcher, as Kinetra's shell does: [`?arg=--variant&arg=dotio&arg=--seed&arg=2026`](https://smb-m87.github.io/Kinetra-Lab/?arg=--variant&arg=dotio&arg=--seed&arg=2026) opens Dotio with seed 2026. Shorter links such as `?lab=dotio&seed=2026` are a follow-up for Kinetra's shell.
+- **Evo** has no thread on the page (WebAssembly without pthreads, since GitHub Pages cannot send the cross-origin isolation headers that threads need). Its school runs on the page's one thread: the page shows *PREPARING EVO* and holds still until the founders graduated. CI's smoke test reports how long, as Evo's longest frame.
+- **Phones** run the page, with touch controls where a lab has them (SMB-M87/Kinetra-Lab#802); a desktop browser uses keyboard and mouse.
+- **The tests.** CI's `web` job and the Release workflow's `web` job build the page, package it, and run [web_smoke.mjs](../web/README.md) on the packaged site in headless Chromium: the launcher and each lab for 120 frames without a console error, then the manifest, the service worker and a reload with the network off. `download_size.sh` writes the size of each file, as stored and gzipped, to the job summary. CI keeps the site as the artifact `kinetra-lab-web`, the Release workflow as `github-pages`; to try one, serve its folder (`python3 -m http.server -d <folder>`) and open `http://localhost:8000/`.
 
 ## Versions
 
@@ -182,9 +213,21 @@ cmake --build --preset windows --target kinetra kinetra_demo kinetra_dotio kinet
 tools/release/package_windows.sh build-windows dist/Kinetra-Lab-windows-x64.zip
 ```
 
+### Build the web page locally
+
+With the Emscripten SDK of CI's pinned version (`EMSDK_VERSION` in [ci.yml](../../.github/workflows/ci.yml)), activated with `source <emsdk>/emsdk_env.sh`:
+
+```sh
+cmake --preset web
+cmake --build --preset web
+tools/release/package_web.sh build-web dist/web
+python3 -m http.server -d dist/web    # then http://localhost:8000/
+```
+
 ## Changing this tool
 
-- A new application executable goes into `executables` in `package_windows.sh`, into the workflow's build targets, and into the tree above.
+- A new application executable goes into `executables` in `package_windows.sh`, into the workflow's build targets, and into the tree above. On the web only the launcher is built; a new lab reaches the page through it, and into the runs of `web_smoke.mjs`.
+- A new file of the site goes into `package_web.sh`, into the `files` that `web/sw.js` caches, and into `download_size.sh`.
 - A new runtime file that the applications read must be copied next to the executables, like `i4sim-blueprints/`.
 - `README-windows.txt` becomes `README.txt` in the zip, with `@COMMIT@` replaced and Windows line endings.
 - `video_draft.sh` writes a version's draft for `tour.yml` and `shorts.yml`, and `video_draft.py` its text: `python3 tools/release/video_draft.py splice v0.3.0 tour 0abc notes.md < /dev/null` prints a body with one section. Its sections are `tour` and `shorts`; a new kind of video gets a section of its own, so the workflows never overwrite each other.
