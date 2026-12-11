@@ -463,7 +463,7 @@ TEST_CASE("Evo starts each launcher configuration with its schooled tribes and i
         // and it goes on from where the release stored it.
         // The settlers are the release film's run, on its seed.
         const bool release = row == EvoHabitat::open_world;
-        CHECK(application.seed() == (release                          ? evo::open_world_seed
+        CHECK(application.seed() == (release                       ? evo::open_world_seed
                                      : row == EvoHabitat::settlers ? launcher::evo_settlers_seed
                                                                    : seed));
         CHECK(evo::configuration_of(application.world().settings()) == static_cast<evo::Configuration>(row));
@@ -527,12 +527,13 @@ TEST_CASE("Evo starts each launcher configuration with its schooled tribes and i
     film.settling = true;
     film.movement = evo::default_movement;
     const auto film_seed = launcher::evo_settlers_seed;
-    CHECK(evo_status_after(registration.create(runtime.camera, static_cast<std::size_t>(EvoHabitat::settlers)),
-                           5, runtime.camera) ==
-          evo_status_after(evo::create_session(film_seed,
-                                               evo::school::grazer_founders(film_seed, evo::school::Schools::all),
-                                               film),
-                           5, runtime.camera));
+    CHECK(
+        evo_status_after(registration.create(runtime.camera, static_cast<std::size_t>(EvoHabitat::settlers)),
+                         5, runtime.camera) ==
+        evo_status_after(
+            evo::create_session(film_seed, evo::school::grazer_founders(film_seed, evo::school::Schools::all),
+                                film),
+            5, runtime.camera));
 }
 
 TEST_CASE("the i4sim blueprint screen asks for the menu on escape") {

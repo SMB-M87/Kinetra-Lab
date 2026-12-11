@@ -49,9 +49,9 @@ inline constexpr std::size_t evo_school_rows = 7;
 /// Evo's PLAY page, in order: the open world and the two worlds of camps first, where the
 /// release's story is, then the meadow, maze and rift with their variants.
 inline constexpr std::array<EvoHabitat, evo_habitat_count> evo_play_rows{
-    EvoHabitat::open_world, EvoHabitat::settlers,         EvoHabitat::meadow_with_camps,
-    EvoHabitat::meadow,     EvoHabitat::meadow_with_hunters, EvoHabitat::maze,
-    EvoHabitat::maze_with_hunters, EvoHabitat::rift,      EvoHabitat::rift_with_tools};
+    EvoHabitat::open_world,          EvoHabitat::settlers, EvoHabitat::meadow_with_camps, EvoHabitat::meadow,
+    EvoHabitat::meadow_with_hunters, EvoHabitat::maze,     EvoHabitat::maze_with_hunters, EvoHabitat::rift,
+    EvoHabitat::rift_with_tools};
 /// The row of `habitat` on Evo's PLAY page.
 constexpr std::size_t evo_play_row(EvoHabitat habitat) {
     std::size_t row = 0;

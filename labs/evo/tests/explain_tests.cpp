@@ -96,6 +96,9 @@ evo::WorldSettings settings_of(evo::Configuration configuration) {
         settings.habitat = evo::Habitat::open;
         settings.settling = true;
         break;
+    case Configuration::settlers:
+        settings.settling = true;
+        break;
     }
     return settings;
 }

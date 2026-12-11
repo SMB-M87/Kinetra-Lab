@@ -44,16 +44,15 @@ struct EvoStart {
     bool film{};
 };
 /// Indexed by EvoHabitat.
-constexpr EvoStart evo_starts[]{
-    {"MEADOW", evo::Habitat::meadow, false},
-    {"MEADOW WITH HUNTERS", evo::Habitat::meadow, true},
-    {"MAZE", evo::Habitat::maze, false},
-    {"MAZE WITH HUNTERS", evo::Habitat::maze, true},
-    {"RIFT", evo::Habitat::rift, false},
-    {"RIFT WITH TOOLS", evo::Habitat::rift, false, true},
-    {"MEADOW WITH CAMPS", evo::Habitat::meadow, true, false, true},
-    {"OPEN WORLD", evo::Habitat::open, false, false, true, true},
-    {"SETTLERS", evo::Habitat::meadow, false, false, true, false, true}};
+constexpr EvoStart evo_starts[]{{"MEADOW", evo::Habitat::meadow, false},
+                                {"MEADOW WITH HUNTERS", evo::Habitat::meadow, true},
+                                {"MAZE", evo::Habitat::maze, false},
+                                {"MAZE WITH HUNTERS", evo::Habitat::maze, true},
+                                {"RIFT", evo::Habitat::rift, false},
+                                {"RIFT WITH TOOLS", evo::Habitat::rift, false, true},
+                                {"MEADOW WITH CAMPS", evo::Habitat::meadow, true, false, true},
+                                {"OPEN WORLD", evo::Habitat::open, false, false, true, true},
+                                {"SETTLERS", evo::Habitat::meadow, false, false, true, false, true}};
 static_assert(std::size(evo_starts) == evo_habitat_count);
 // The launcher's rows are Evo's configurations, which name the window and its card.
 static_assert(evo::configurations.size() == evo_habitat_count);
