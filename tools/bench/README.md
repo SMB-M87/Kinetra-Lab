@@ -94,7 +94,7 @@ tools/bench/compare_with_main.sh labs/i4sim/experiments/smoke.json --base HEAD -
 - **Across two builds.** `compare BASELINE_DIR CANDIDATE_DIR [--output DIR]` pairs two outputs of `run`, each variant with the same variant of the other output, by scenario and seed. Both must hold the same runs of the same experiment, by the fingerprint of its text in `run.json`; the experiment's own `baseline` plays no part.
 - **Against `main`.** `compare_with_main.sh EXPERIMENT [--base REF] [--output DIR] [-- RUN OPTIONS]` does it all: it checks out the base (`origin/main`, fetched) as a worktree in `build-compare/base`, builds `kinetra_bench` there and in this checkout with the `release` preset, runs this checkout's experiment file with both, and compares. The outputs go to `build-compare/<experiment>/`; `--base HEAD` compares a commit with itself.
 
-The known worse variant is Reciprocal against Original ([original-reciprocal.json](../../labs/i4sim/experiments/original-reciprocal.json)), decided on tier 1; Original at half its speed ([comparison-smoke.json](../../labs/i4sim/experiments/comparison-smoke.json)) is decided by throughput alone, in the end-to-end test. An A/A comparison is *equivalent* within and across builds. The measurements behind the rules below are in the [comparison history](../../docs/wiki/Bench-comparison-history.md).
+The known worse variant is Reciprocal against Original ([original-reciprocal.json](../../labs/i4sim/experiments/original-reciprocal.json)), decided on tier 1; Original at half its speed ([comparison-smoke.json](../../labs/i4sim/experiments/comparison-smoke.json)) is decided by throughput alone, in the end-to-end test. An A/A comparison is *equivalent* within and across builds. The measurements behind the rules below are in the [comparison history](https://github.com/SMB-M87/Kinetra-Lab/wiki/Bench-comparison-history).
 
 ### The verdict rule
 
@@ -148,7 +148,7 @@ An experiment's `gates` name the tiers that decide, each by its metric, with a r
 
 ### Decisions
 
-Each rule above was settled with the user; the reruns that showed its effect are in the [comparison history](../../docs/wiki/Bench-comparison-history.md).
+Each rule above was settled with the user; the reruns that showed its effect are in the [comparison history](https://github.com/SMB-M87/Kinetra-Lab/wiki/Bench-comparison-history).
 
 | Date | Decision | Effect |
 | --- | --- | --- |
