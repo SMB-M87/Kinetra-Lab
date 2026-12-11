@@ -358,3 +358,23 @@ TEST_CASE("the move stick moves the player and the turn buttons turn it") {
     run(*session, input, camera, 1);
     CHECK_MESSAGE(player_body(*session).angle > angle + 0.01f, "the < button held must turn the player left");
 }
+
+TEST_CASE("a pinch zooms in Debug Mode as the wheel does and ends the zoom hint") {
+    auto camera = demo::testing::session_camera();
+    SyntheticInput input;
+    input.move_to(camera.viewport / 2);
+    const auto guide = std::make_shared<demo::GuideMemory>();
+    auto session = demo::create_session(8, 42, demo::Scenario::terrain, guide);
+    run(*session, input, camera);
+    const float zoom = camera.pixels_per_unit;
+    // Two fingers in the window's middle that spread apart.
+    const kinetra::Vec2 middle = camera.viewport / 2;
+    input.touch_down(1, middle - kinetra::Vec2{40, 0}).touch_down(2, middle + kinetra::Vec2{40, 0});
+    run(*session, input, camera, 1);
+    input.touch_move(1, middle - kinetra::Vec2{160, 0}).touch_move(2, middle + kinetra::Vec2{160, 0});
+    run(*session, input, camera, 1);
+    input.touch_up(1).touch_up(2);
+    run(*session, input, camera, 30);
+    CHECK_MESSAGE(camera.pixels_per_unit > zoom, "spreading two fingers must zoom in");
+    CHECK(kinetra::ui::hint_gone(guide->hints, "zoom"));
+}

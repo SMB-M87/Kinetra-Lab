@@ -184,7 +184,6 @@ class DemoSession final : public Session {
         // The `?` button, the hint strip and the tour's card take the press where they lie.
         const kinetra::Input input = guide_.world_input(pointer, camera.viewport, settings_.visible());
         // A wheel over the open settings panel zooms nothing.
-        zoomed_ = zoomed_ || (input.wheel != 0 && !settings_.visible());
         fps_.count();
         fps_.advance(elapsed);
         ups_.advance(elapsed);
@@ -210,9 +209,11 @@ class DemoSession final : public Session {
                                                               : input;
         actions_ = controls_.read(played, demo::bindings(), actions_, camera.viewport);
         auto commands = demo::read_commands(actions_);
+        // The wheel's notches and a pinch's steps; none behind the settings panel.
+        zoomed_ = zoomed_ || (actions_.zoom != 0 && !settings_.visible());
         commands.toggle_pause =
             pause_.update(settings_.visible(), application_.paused()) != application_.paused();
-        choices_.apply(commands, debug_, captured || examination.captured, modal ? 0 : input.wheel);
+        choices_.apply(commands, debug_, captured || examination.captured, actions_.zoom);
         // Keys that move the player or a click that still walks it after the
         // menu and the inspector took theirs, for the move hint.
         moved_ = moved_ || commands.player.direction.x != 0 || commands.player.direction.y != 0 ||

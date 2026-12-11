@@ -57,7 +57,8 @@ struct FrameOverlays {
 };
 
 /// Demo's on-screen controls for touch: the move stick bottom left, and the turn buttons bottom
-/// right, `>` (turn right) in the corner and `<` (turn left) above it.
+/// right, `>` (turn right) in the corner and `<` (turn left) above it. explain_screen() gives
+/// the controls their cards in this order: keep the two the same.
 kinetra::ui::TouchControls<Action> touch_controls();
 /// Where render() draws the statistics line `text` in a window of `viewport` logical pixels:
 /// its band, the top left of its text and the text's scale. At the bottom left, or, while

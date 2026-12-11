@@ -36,9 +36,9 @@ inline kinetra::ui::CardCatalog demo_cards() {
         kinetra::ui::ExplainCard{
             "demo.hud.move_stick",
             "Move stick",
-            "Moves the player the way you push it, faster the further you push.",
+            "Moves the player the way you push it, at the speed the keys give.",
             "It shows on a touch screen from your first touch, and hides when you use a key or the mouse.",
-            "Push it a little, then all the way, and compare the speed.",
+            "Push it while you hold `<` and walk a curve.",
             "labs/demo/README.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{

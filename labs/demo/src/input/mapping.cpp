@@ -29,6 +29,7 @@ FrameCommands read_commands(const Actions &actions) {
         commands.player.direction.x =
             float(actions[Action::strafe_right].held) - float(actions[Action::strafe_left].held);
     commands.camera_pan = commands.player.direction;
+    // A default: the session's DebugChoices::apply() replaces it with what Debug Mode allows.
     commands.zoom_steps = actions.zoom;
 
     if (actions.point.started)

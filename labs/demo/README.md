@@ -51,7 +51,7 @@ From Maze on every scenario is a **showcase**: a [`Showcase`](include/demo/world
 | Shift+click | Walk the player, never select |
 | SETTINGS / Ctrl | Open the settings panel and pause |
 | DEBUG / Shift+Ctrl | Open the debug menu, which switches Debug Mode on |
-| Wheel, ZOOM row | Zoom in Debug Mode: 5–100 px/unit, 17–100 outside it |
+| Wheel, pinch, ZOOM row | Zoom in Debug Mode: 5–100 px/unit, 17–100 outside it |
 | Touch: left stick | Move the player |
 | Touch: `<` and `>` | Turn the player left and right while held |
 | Touch: tap | As a click: select, command or walk |
@@ -584,9 +584,9 @@ try: Walk through Terrain and watch AGENTS and CHUNKS change.
 
 ```card id=demo.hud.move_stick
 title: Move stick
-what: Moves the player the way you push it, faster the further you push.
+what: Moves the player the way you push it, at the speed the keys give.
 why: It shows on a touch screen from your first touch, and hides when you use a key or the mouse.
-try: Push it a little, then all the way, and compare the speed.
+try: Push it while you hold `<` and walk a curve.
 ```
 
 ```card id=demo.hud.turn_left
