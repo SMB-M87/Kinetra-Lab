@@ -18,7 +18,9 @@
 #   tools/, apart from its README.md and docs/media/).
 # - workflow_dispatch builds the zip of the chosen branch. Like a push to main it keeps the
 #   zip as an artifact of the run and publishes nothing; run on a tag v*, it publishes that
-#   version's zip again.
+#   version's zip again. Its input `tag` builds and publishes the web page of that version
+#   tag with this workflow, for a tag whose own workflow had no web job yet; the zip jobs
+#   ignore it. The tag must contain the web build (SMB-M87/Kinetra-Lab#483).
 #
 # Ubuntu 24.04 cross-builds the zip with MinGW-w64 (the "windows" preset). The build links
 # the GCC runtime statically and checks that the executables need only SDL2.dll and
@@ -31,6 +33,11 @@ on:
     branches: [main]
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "A version tag (v*) whose web page to build and publish again, with this run's workflow; empty: the chosen branch or tag"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -166,9 +173,25 @@ jobs:
       run:
         shell: bash
     steps:
+      # The tag of workflow_dispatch's input `tag`, otherwise the commit of the run.
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || '' }}
           submodules: true
+
+      - name: Check the tag of the input
+        if: ${{ inputs.tag != '' }}
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          if [[ ! $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error title=Not a version tag::The input tag '$TAG' is not a version tag vX.Y.Z."
+            exit 1
+          fi
+          if ! grep -q '"name": "web"' CMakePresets.json || [[ ! -x tools/release/package_web.sh ]]; then
+            echo "::error title=Tag before the web page::$TAG has no web preset or package_web.sh: it predates SMB-M87/Kinetra-Lab#483, so its code has no web build. Publish a version tagged after it."
+            exit 1
+          fi
 
       - name: Restore the Emscripten SDK
         id: emsdk-cache
@@ -196,10 +219,13 @@ jobs:
 
       # The site, with the version (a tag's name, else the commit) naming its cache.
       - name: Package the site
+        env:
+          TAG: ${{ inputs.tag }}
         run: |
           source ./emsdk/emsdk_env.sh > /dev/null
           version="${GITHUB_SHA::7}"
           if [[ $GITHUB_REF == refs/tags/* ]]; then version="$GITHUB_REF_NAME"; fi
+          if [[ -n $TAG ]]; then version="$TAG"; fi
           tools/release/package_web.sh build-web dist/web "$version"
 
       - name: Browser smoke test (headless Chromium, WebGL 2 on SwiftShader)
@@ -226,7 +252,7 @@ jobs:
   # that a tag before the switch neither fails nor makes the github-pages environment.
   pages-switch:
     needs: web
-    if: ${{ !cancelled() && needs.web.result == 'success' && startsWith(github.ref, 'refs/tags/v') }}
+    if: ${{ !cancelled() && needs.web.result == 'success' && (startsWith(github.ref, 'refs/tags/v') || inputs.tag != '') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -245,7 +271,7 @@ jobs:
             echo "on=true" >> "$GITHUB_OUTPUT"
           else
             echo "on=false" >> "$GITHUB_OUTPUT"
-            echo "::notice title=Web page not published::GitHub Pages is not on with the source \"GitHub Actions\" (now: $source), so the web page of $GITHUB_REF_NAME stays an artifact of this run. See tools/release/README.md#the-web-page."
+            echo "::notice title=Web page not published::GitHub Pages is not on with the source \"GitHub Actions\" (now: $source), so the web page stays an artifact of this run. See tools/release/README.md#the-web-page."
           fi
 
   # Every version publishes its web page (the user's decision of 2026-12-11), previews too:

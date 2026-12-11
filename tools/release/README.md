@@ -76,9 +76,9 @@ The same launcher runs in a browser tab, with nothing to install: [smb-m87.githu
 
 ```mermaid
 flowchart LR
-    Trigger["push to main, tag v* or workflow_dispatch"] --> Web["web job: web preset, package_web.sh, web_smoke.mjs --site"]
+    Trigger["push to main, tag v* or workflow_dispatch (input tag)"] --> Web["web job: web preset, package_web.sh, web_smoke.mjs --site"]
     Web --> Artifact["artifact github-pages"]
-    Artifact -->|"tag v*"| Switch{"pages-switch: Pages on, source GitHub Actions?"}
+    Artifact -->|"tag v* or input tag"| Switch{"pages-switch: Pages on, source GitHub Actions?"}
     Switch -->|yes| Pages["pages job: deploy-pages"] --> Site["smb-m87.github.io/Kinetra-Lab"]
     Switch -->|no| Notice["notice, nothing published"]
     Artifact -->|"a branch"| Stop["nothing published"]
@@ -87,6 +87,7 @@ flowchart LR
 *Takeaway:* every version's tag publishes its page, previews too, because Pages holds one site and friends open the newest version (the user's decision of 2026-12-11). A push to `main` builds and tests the page as a check, as it does the zip.
 
 - **The user's switch** (SMB-M87/Kinetra#226). Nothing publishes until, in the repository's settings, *Pages* → *Build and deployment* → *Source* is **GitHub Actions**. That makes the `github-pages` environment; when its *Deployment branches and tags* allows only selected branches, it also needs a rule for the tags `v*` (*Settings* → *Environments* → `github-pages` → *Add deployment branch or tag rule* → *Tag*, `v*`), or a tag's deploy is refused. Before the switch, `pages-switch` writes the notice *Web page not published* and the run stays green. After it, the next tag publishes, or `workflow_dispatch` of *Release* on an existing tag publishes that version again.
+- **Publishing an existing version's page.** *Actions* → *Release* → *Run workflow* from `main`, with the input **tag** (such as `v0.2.2`): the `web` job checks out that tag, builds, packages and tests its page, and `pages` publishes it; the zip jobs ignore the input. This is for a tag whose own workflow had no web job yet. The tag must contain the web build (SMB-M87/Kinetra-Lab#483): an older one stops at *Tag before the web page*, since its code has no web preset, its Evo school needs a thread, and its Kinetra has no web runtime.
 - **Links to one world.** The page passes each `arg` of its query to the launcher, as Kinetra's shell does: [`?arg=--variant&arg=dotio&arg=--seed&arg=2026`](https://smb-m87.github.io/Kinetra-Lab/?arg=--variant&arg=dotio&arg=--seed&arg=2026) opens Dotio with seed 2026. Shorter links such as `?lab=dotio&seed=2026` are a follow-up for Kinetra's shell.
 - **Evo** has no thread on the page (WebAssembly without pthreads, since GitHub Pages cannot send the cross-origin isolation headers that threads need). Its school runs on the page's one thread: the page shows *PREPARING EVO* and holds still until the founders graduated. CI's smoke test reports how long, as Evo's longest frame.
 - **Phones** run the page, with touch controls where a lab has them (SMB-M87/Kinetra-Lab#802); a desktop browser uses keyboard and mouse.
