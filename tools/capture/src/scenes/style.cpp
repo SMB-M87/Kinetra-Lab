@@ -329,8 +329,9 @@ std::vector<kinetra::Vec2> tour_buttons(Stage &stage, std::string_view card) {
 }
 
 /// Explain mode on a camp of Evo's open world (#643): `?` starts the tour, whose Next buttons
-/// lead to the step that brings the oldest camp into view, which Skip ends; the view zooms in
-/// on the camp, and the pointer rests on its middle, whose card shows beside it.
+/// lead to the step that brings the oldest camp into view, which Skip ends; the view zooms in,
+/// the world pauses, and the pointer rests on the middle of the camp nearest the window's,
+/// whose card shows beside it.
 void evo_explain_camp(Stage &stage) {
     stage.start(launcher::Variant::evo, static_cast<std::size_t>(launcher::EvoHabitat::open_world));
     stage.wait(2.0);
@@ -348,7 +349,20 @@ void evo_explain_camp(Stage &stage) {
     for (int notch = 0; notch < 6; ++notch)
         stage.scroll(1);
     stage.wait(0.2);
-    stage.aim(explained_at(stage, "evo.camp.ground"));
+    // Paused, so no creature walks under the pointer while the card waits to show.
+    stage.press(kinetra::Key::space);
+    // The camp nearest the middle of the window: the one the tour brought into view.
+    const auto middle = stage.viewport() * 0.5f;
+    std::optional<kinetra::Vec2> camp;
+    for (const auto &entry : stage.explained().entries())
+        if (entry.world && entry.card == "evo.camp.ground") {
+            const auto at = stage.runtime().camera.world_to_screen(stage.explained().core(entry).front());
+            if (!camp || kinetra::distance(at, middle) < kinetra::distance(*camp, middle))
+                camp = at;
+        }
+    if (!camp)
+        throw std::runtime_error("Scene evo-explain-camp shows no camp");
+    stage.aim(*camp);
     stage.wait(kinetra::ui::explain_delay + 0.6);
     stage.shot();
 }
