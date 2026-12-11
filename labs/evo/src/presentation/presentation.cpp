@@ -46,14 +46,14 @@ constexpr float listener_ring = 1.65f, listener_arrow = 2.5f;
 constexpr Color background{0.02f, 0.03f, 0.04f}, border{0.25f, 0.30f, 0.22f},
     floor_color{0.07f, 0.11f, 0.08f}, rock_color{0.30f, 0.31f, 0.34f}, food_color{0.45f, 0.85f, 0.30f},
     eye_color{0.96f, 0.97f, 0.92f}, selection_color{1, 1, 1}, range_color{0.45f, 0.55f, 0.70f},
-    graph_color{0.40f, 0.75f, 0.95f}, hunter_color{0.90f, 0.12f, 0.16f}, hunter_core{0.06f, 0.02f, 0.03f},
-    call_color{0.80f, 0.95f, 1.00f}, rift_color{0.78f, 0.54f, 0.99f}, rift_floor{0.19f, 0.10f, 0.25f},
-    stone_color{0.94f, 0.71f, 0.36f}, wedge_color{1.f, 0.92f, 0.57f}, patch_color{0.11f, 0.20f, 0.11f},
-    wood_color{0.66f, 0.44f, 0.24f}, cobble_color{0.72f, 0.74f, 0.78f}, camp_floor{0.13f, 0.12f, 0.09f},
-    glow_floor{0.20f, 0.13f, 0.06f}, flame_color{1.00f, 0.55f, 0.10f}, flame_core{1.00f, 0.90f, 0.45f},
-    soil_color{0.21f, 0.15f, 0.08f}, sprout_color{0.55f, 0.78f, 0.30f}, hut_wall{0.56f, 0.38f, 0.20f},
-    hut_roof{0.36f, 0.22f, 0.11f}, wheel_color{0.20f, 0.15f, 0.10f}, smoke_floor{0.11f, 0.11f, 0.12f},
-    smoke_color{0.52f, 0.52f, 0.56f}, brick_color{0.62f, 0.26f, 0.17f}, metal_color{0.66f, 0.72f, 0.80f};
+    graph_color{0.40f, 0.75f, 0.95f}, hunter_core{0.06f, 0.02f, 0.03f}, call_color{0.80f, 0.95f, 1.00f},
+    rift_color{0.78f, 0.54f, 0.99f}, rift_floor{0.19f, 0.10f, 0.25f}, stone_color{0.94f, 0.71f, 0.36f},
+    wedge_color{1.f, 0.92f, 0.57f}, patch_color{0.11f, 0.20f, 0.11f}, wood_color{0.66f, 0.44f, 0.24f},
+    cobble_color{0.72f, 0.74f, 0.78f}, camp_floor{0.13f, 0.12f, 0.09f}, glow_floor{0.20f, 0.13f, 0.06f},
+    flame_color{1.00f, 0.55f, 0.10f}, flame_core{1.00f, 0.90f, 0.45f}, soil_color{0.21f, 0.15f, 0.08f},
+    sprout_color{0.55f, 0.78f, 0.30f}, hut_wall{0.56f, 0.38f, 0.20f}, hut_roof{0.36f, 0.22f, 0.11f},
+    wheel_color{0.20f, 0.15f, 0.10f}, smoke_floor{0.11f, 0.11f, 0.12f}, smoke_color{0.52f, 0.52f, 0.56f},
+    brick_color{0.62f, 0.26f, 0.17f}, metal_color{0.66f, 0.72f, 0.80f};
 /// A calling creature's circle, in body radii: this far out when barely calling, and this
 /// much farther at full loudness.
 constexpr float call_circle = 1.6f, call_spread = 1.6f;
@@ -378,7 +378,7 @@ void draw_trails(Runtime &runtime, const Application &application) {
         if (!start || kinetra::distance(*start, end) <= 2 * radius)
             continue;
         runtime.renderer().line(*start, end, trail_width * radius,
-                                scaled(tribe_color(creature.tribe), trail_brightness));
+                                scaled(rim_color(runtime.theme(), creature), trail_brightness));
     }
 }
 
@@ -469,9 +469,10 @@ void draw_meadow(Runtime &runtime, const Application &application) {
         // Brighter with more energy, full at the energy that breeds, which grows with its mass.
         const auto scale = scale_of(creature.body);
         const float share = std::clamp(creature.energy / (settings.breed_energy * scale.mass), 0.f, 1.f);
-        // Its tribe's color as a rim around its own (evo::Body::hue), and its pattern as a mark.
+        // Its tribe's color (a hunter's: the census's) as a rim around its own (evo::Body::hue),
+        // and its pattern as a mark.
         const float brightness = 0.4f + 0.6f * share;
-        const auto rim = scaled(tribe_color(creature.tribe), brightness);
+        const auto rim = scaled(rim_color(runtime.theme(), creature), brightness);
         const auto body = scaled(creature_color(creature.tribe, creature.body), brightness);
         const float outer = creature.role == Role::hunter ? hunter_ring : 1.f;
         // Drawn between its last two ticks, and moving its legs or its body by its gait (#652).
@@ -864,7 +865,7 @@ void draw_history(Runtime &runtime, const Application &application) {
         const float hunters = height * std::min(1.f, static_cast<float>(history[index].hunters) / most);
         if (hunters > 0)
             kinetra::overlay::draw_rectangle(runtime, {x, corner.y + height - hunters},
-                                             {std::max(1.f, bar), hunters}, hunter_color);
+                                             {std::max(1.f, bar), hunters}, runtime.theme().colors.danger);
     }
     kinetra::draw_text(runtime, "CREATURES, LAST 10 MIN", corner + Vec2{4, 4}, 1, runtime.theme().colors.dim);
 }
@@ -1308,6 +1309,10 @@ Color signed_color(float value) {
 
 Color tribe_color(std::uint8_t tribe) {
     return tribe_colors[tribe % tribe_colors.size()];
+}
+
+Color rim_color(const kinetra::ui::Theme &theme, const Creature &creature) {
+    return creature.role == Role::hunter ? theme.colors.danger : tribe_color(creature.tribe);
 }
 
 Color creature_color(std::uint8_t tribe, const Body &body) {

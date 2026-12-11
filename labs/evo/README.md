@@ -73,7 +73,7 @@ Evo reads its actions through its own bindings (`evo::bindings()`: the Lab's mov
 
 ### What you see
 
-- **Grazers** are discs in their own color with a rim in their tribe's color, brighter with more energy; a marked body has a dark spot in its middle. **Hunters** are rings around a dark core. A larger body is drawn larger, and an elongated one as a capsule along the way it faces. With `--body-drift X` a line's hue, marking, size and elongation drift, so a tribe of one color turns into families of hues and sizes ([issue 650](https://github.com/SMB-M87/Kinetra-Lab/issues/650)); no rule reads hue or marking, while size and elongation have their costs. A creature that **calls** has a pale circle around it.
+- **Grazers** are discs in their own color with a rim in their tribe's color, brighter with more energy; a marked body has a dark spot in its middle. **Hunters** are red rings around a dark core, the red the census and the graph count them in. A larger body is drawn larger, and an elongated one as a capsule along the way it faces. With `--body-drift X` a line's hue, marking, size and elongation drift, so a tribe of one color turns into families of hues and sizes ([issue 650](https://github.com/SMB-M87/Kinetra-Lab/issues/650)); no rule reads hue or marking, while size and elongation have their costs. A creature that **calls** has a pale circle around it.
 - **At speed** a creature that went farther than its body's width in one frame leaves a dim trail in its tribe's color from where the frame found it, so it does not seem to vanish ([issue 627](https://github.com/SMB-M87/Kinetra-Lab/issues/627)).
 - **Between two ticks** the window draws each creature between where it was a tick before the last and where the last tick left it, at the share of the next tick the clock has accumulated, so slow motion and a UPS near the frame rate glide instead of step; a round body walks on four legs and a long one rows with two fins and swings its tail, by a gait whose phase is the distance it travelled over its stride, so it stands still at rest and steps faster at speed ([issue 652](https://github.com/SMB-M87/Kinetra-Lab/issues/652)). A turning body leans into its turn by its centripetal acceleration, its body shifted over its legs, and a long one's tail swings out of the turn by its angular velocity. A locked camera follows a creature where it is drawn.
 - **Food** is green, rocks and walls are gray. In a settling world, wood and stone lie loose, and a **camp** is a ring in its tribe's color with a pile, a hearth and, once found, a fire; huts, a field, carts, a kiln and an engine appear around it as the tribe climbs the ladder of crafts. A spark on a creature's back means it knows fire.
@@ -176,7 +176,7 @@ try: Click it to follow it and see its brain at work at the right.
 
 ```card id=evo.object.hunter
 title: Hunter
-what: A creature that catches grazers: a ring around a dark core, eating no food.
+what: A creature that catches grazers: a red ring, the census's hunter color, around a dark core.
 why: A catch is worth less than a child costs, so hunters live only on many catches.
 try: Click a hunter and watch it pick its prey.
 ```

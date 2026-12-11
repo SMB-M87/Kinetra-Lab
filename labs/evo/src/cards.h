@@ -780,7 +780,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.object.hunter",
             "Hunter",
-            "A creature that catches grazers: a ring around a dark core, eating no food.",
+            "A creature that catches grazers: a red ring, the census's hunter color, around a dark core.",
             "A catch is worth less than a child costs, so hunters live only on many catches.",
             "Click a hunter and watch it pick its prey.",
             "labs/evo/README.md#the-objects",

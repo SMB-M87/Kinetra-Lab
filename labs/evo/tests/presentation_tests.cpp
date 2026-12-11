@@ -937,7 +937,7 @@ TEST_CASE("a camp with industry shows its kiln, smoke, engine and mine") {
     CHECK(is_color(pixel_at(runtime, entrance), {.02f, .03f, .04f}));
 }
 
-TEST_CASE("a hunter shows as a ring in its tribe's color around a dark core") {
+TEST_CASE("a hunter shows as a ring in the census's hunter color around a dark core (#846)") {
     kinetra::Runtime runtime("Evo hunter", 1280, 800);
     runtime.reader().read_back(true);
     evo::WorldSettings settings;
@@ -958,8 +958,14 @@ TEST_CASE("a hunter shows as a ring in its tribe's color around a dark core") {
     REQUIRE(hunter.role == evo::Role::hunter);
     const float radius = settings.creature_radius;
     const auto side = kinetra::perpendicular(hunter.facing);
-    // A founder holds half the energy that breeds: its tribe's color at 0.7.
-    CHECK(is_color(pixel_at(runtime, hunter.position + side * (radius * 1.2f)), evo::tribe_color(1), 0.7f));
+    // A founder holds half the energy that breeds: the census's hunter color at 0.7, not its
+    // tribe's (#846).
+    const auto danger = runtime.theme().colors.danger;
+    const auto rim = evo::rim_color(runtime.theme(), hunter);
+    CHECK((rim.r == danger.r && rim.g == danger.g && rim.b == danger.b));
+    CHECK(is_color(pixel_at(runtime, hunter.position + side * (radius * 1.2f)), danger, 0.7f));
+    CHECK_FALSE(
+        is_color(pixel_at(runtime, hunter.position + side * (radius * 1.2f)), evo::tribe_color(1), 0.7f));
     CHECK(is_color(pixel_at(runtime, hunter.position - hunter.facing * (radius * 0.6f)),
                    {0.06f, 0.02f, 0.03f}));
 }
@@ -1177,11 +1183,11 @@ TEST_CASE("a creature is drawn in its hue with its pattern, its tribe as a rim (
                    0.7f));
     // Its pattern is a dark mark in the middle.
     CHECK(is_color(pixel_at(runtime, grazer.position), grazer_color, 0.7f * 0.35f));
-    // A hunter's ring is its own color inside its tribe's.
+    // A hunter's ring is its own color inside the census's hunter color (#846).
     CHECK(is_color(pixel_at(runtime, hunter.position - hunter.facing * (1.0f * radius)),
                    evo::creature_color(2, turned), 0.7f));
-    CHECK(is_color(pixel_at(runtime, hunter.position - hunter.facing * (1.3f * radius)), evo::tribe_color(2),
-                   0.7f));
+    CHECK(is_color(pixel_at(runtime, hunter.position - hunter.facing * (1.3f * radius)),
+                   runtime.theme().colors.danger, 0.7f));
 }
 
 TEST_CASE("a hue turns a tribe's color around the wheel and keeps it at zero (#650)") {
