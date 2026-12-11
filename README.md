@@ -234,7 +234,7 @@ Lab records one exact Kinetra commit in the `external/Kinetra` submodule. An eng
 
 ## Tests and resources
 
-`BUILD_TESTING` is on by default, and `cmake --workflow --preset graphics` adds the tests that need a window, with software OpenGL and no display. Which preset runs what, the smoke run of every program, the sanitizers, fuzzing, coverage and clang-tidy, and how to select one suite are in [Verification in Lab](.agents/README.md#verification-in-lab). Each lab's suites are listed in its guide: [Demo](labs/demo/README.md#tests), [Dotio](labs/dotio/README.md#tests), [Evo](labs/evo/README.md#tests), the [i4sim test guide](labs/i4sim/tests/README.md) and the [launcher](launcher/README.md#tests).
+`BUILD_TESTING` is on by default, and `cmake --workflow --preset graphics` adds the tests that need a window, with software OpenGL and no display. Which preset runs what, the smoke run of every program, the sanitizers, fuzzing, coverage and clang-tidy, and how to select one suite are in [Verification in Lab](.agents/README.md#verification-in-lab). Each lab's suites are listed in its guide: [Dotio](labs/dotio/README.md#tests), [Evo](labs/evo/README.md#tests), the [Demo](labs/demo/tests/README.md) and [i4sim](labs/i4sim/tests/README.md) test guides and the [launcher](launcher/README.md#tests).
 
 i4sim blueprints are copied next to each executable that opens them; see [i4sim usage](labs/i4sim/README.md#build-and-run). Shaders, bitmap text, terrain and drawing data are embedded or generated in code.
 
