@@ -33,6 +33,8 @@ class EvoSession final : public Session {
     std::optional<std::string> name_draft_;
     /// The world point at the middle of the view at the last advance().
     kinetra::Vec2 view_center_{};
+    /// Whether the next advance() brings the oldest camp into view, for the tour.
+    bool look_at_camp_{};
     // Explain mode, the tour, the hints and the `?` button (labs/evo/README.md, "On screen").
     kinetra_lab::Guide guide_;
 
@@ -53,8 +55,9 @@ class EvoSession final : public Session {
         });
     }
     /// The tour's steps: the world's configuration and what it tests, the creatures counted in
-    /// the statistics, the hand and its FOOD, a grazer followed with its brain, the reach of the
-    /// senses, and SETTINGS, where HABITATS starts another world.
+    /// the statistics, the hand and its FOOD, in a settling world its oldest camp, a grazer
+    /// followed with its brain, the reach of the senses, and SETTINGS, where HABITATS starts
+    /// another world.
     void set_tour() {
         const auto configuration = configuration_of(application_.world().settings());
         std::vector<ui::TourStep> steps;
@@ -72,6 +75,13 @@ class EvoSession final : public Session {
                              "Your hand. Pick FOOD, then right-click the ground: twelve pieces fall there, "
                              "and the creatures that smell them come.",
                          .on_enter = [this] { application_.hand_tool = HandTool::food; }});
+        if (application_.world().settings().settling)
+            steps.push_back({.card = "evo.camp.ground",
+                             .text =
+                                 "A camp, the oldest: its tribe carries wood and stone here, lights a fire "
+                                 "and climbs the crafts, from huts to mines. Rest on each piece in "
+                                 "explain mode.",
+                             .on_enter = [this] { look_at_camp_ = true; }});
         steps.push_back({.card = "evo.brain.panel",
                          .text =
                              "A creature up close: the grazer nearest the middle, followed. Its brain works "
@@ -90,8 +100,10 @@ class EvoSession final : public Session {
                          .on_enter = {}});
         guide_.set_steps(std::move(steps));
     }
+    /// The hints, one at a time: explain mode, the hand, in a settling world its FIRE, then
+    /// HABITATS and a creature's brain.
     void set_hints() {
-        guide_.set_hints({
+        std::vector<ui::Hint> hints{
             {.id = "explain",
              .keys_and_mouse = "Press ? and rest the pointer on anything",
              .touch = "Tap ? and hold on anything",
@@ -104,6 +116,10 @@ class EvoSession final : public Session {
                      const auto &tally = application_.world().tally();
                      return tally.scattered > 0 || tally.hand_fires > 0;
                  }},
+            {.id = "fire",
+             .keys_and_mouse = "Pick FIRE (2) and right-click a cold hearth",
+             .touch = "Pick FIRE, then hold a cold hearth",
+             .done = [this] { return application_.world().tally().hand_fires > 0; }},
             {.id = "habitats",
              .keys_and_mouse = "Open SETTINGS, then HABITATS, for another world",
              .touch = "Open SETTINGS, then HABITATS, for another world",
@@ -112,7 +128,10 @@ class EvoSession final : public Session {
              .keys_and_mouse = "Click a creature to see its brain",
              .touch = "Tap a creature to see its brain",
              .done = [this] { return application_.selected() != nullptr; }},
-        });
+        };
+        if (!application_.world().settings().settling)
+            std::erase_if(hints, [](const ui::Hint &hint) { return hint.id == "fire"; });
+        guide_.set_hints(std::move(hints));
     }
 
     /// Follows the grazer nearest the middle of the view, for the tour; none without grazers.
@@ -130,6 +149,20 @@ class EvoSession final : public Session {
         }
         if (nearest)
             application_.follow(nearest->id);
+    }
+
+    /// Brings the oldest camp into view, for the tour, unless it is in view already: the
+    /// camera leaves a followed creature and centers on the camp. None without a camp.
+    void look_at_oldest_camp(kinetra::Camera2D &camera) {
+        const auto &camps = application_.world().camps();
+        if (camps.empty())
+            return;
+        const auto center = camps.front().center;
+        const float room = application_.world().settings().camp_radius;
+        if (camera_view(camera).expanded({-room, -room}).overlaps({center, center}))
+            return;
+        application_.clear_selection();
+        camera.position = center;
     }
 
     void edit_name(const kinetra::Input &input) {
@@ -227,6 +260,8 @@ class EvoSession final : public Session {
             application_.advance(elapsed, commands, camera);
             return application_.ticks_run();
         });
+        if (std::exchange(look_at_camp_, false))
+            look_at_oldest_camp(camera);
         view_center_ = camera.screen_to_world(camera.viewport * 0.5f);
         ui_frame(pointer, camera, elapsed, nullptr);
         guide_.remember_shown(pointer);
