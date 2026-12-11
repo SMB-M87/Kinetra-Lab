@@ -44,8 +44,8 @@ TEST_CASE("founders at school on threads are the founders of the seed, however t
 }
 
 TEST_CASE("a school run gives what its job threw, and its founders once") {
-    evo::school::SchoolRun failing([](const auto &) -> std::vector<evo::Founder> { throw std::runtime_error("x"); },
-                                   1);
+    evo::school::SchoolRun failing(
+        [](const auto &) -> std::vector<evo::Founder> { throw std::runtime_error("x"); }, 1);
     CHECK_THROWS_AS(wait_for(failing), std::runtime_error);
     evo::school::SchoolRun empty([](const auto &) { return std::vector<evo::Founder>{}; }, 1);
     CHECK(wait_for(empty).empty());
@@ -58,7 +58,9 @@ TEST_CASE("a school run gives what its job threw, and its founders once") {
 TEST_CASE("a school run that is left stops at its next graduation") {
     // Schools::all takes seconds; leaving it at once waits only for the pupil at its lessons.
     evo::school::SchoolRun run(
-        [](const auto &graduated) { return evo::school::grazer_founders(9, evo::school::Schools::all, graduated); },
+        [](const auto &graduated) {
+            return evo::school::grazer_founders(9, evo::school::Schools::all, graduated);
+        },
         3);
     CHECK(run.graduated() < run.pupils());
 }

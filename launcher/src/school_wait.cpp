@@ -67,7 +67,8 @@ void SchoolWait::render(kinetra::Runtime &runtime) {
     const auto pupils = run_->pupils();
     runtime.begin();
     ui::draw_titled_panel(runtime, theme, panel, row, "AT SCHOOL",
-                          "at most " + std::to_string(seconds_left(seconds_, graduated, pupils)) + " s", scale);
+                          "at most " + std::to_string(seconds_left(seconds_, graduated, pupils)) + " s",
+                          scale);
     const float left = panel.left() + padding;
     float y = panel.top() + row + padding;
     ui::draw_text(runtime, theme, ui::TextRole::body, "The founders are at school.", {left, y}, scale);
@@ -83,8 +84,8 @@ void SchoolWait::render(kinetra::Runtime &runtime) {
         colors.accent);
     y += row * 0.6f;
     ui::draw_text(runtime, theme, ui::TextRole::small,
-                  std::to_string(graduated) + " of " + std::to_string(pupils) + " pupils graduated", {left, y},
-                  scale, colors.dim);
+                  std::to_string(graduated) + " of " + std::to_string(pupils) + " pupils graduated",
+                  {left, y}, scale, colors.dim);
     runtime.end();
 }
 
