@@ -166,6 +166,21 @@
       "name": "windows-native",
       "displayName": "Windows, native MSYS2 (UCRT64 or CLANG64): the ci preset's settings",
       "inherits": "ci"
+    },
+    {
+      "name": "web",
+      "displayName": "Web: the launcher as a WebAssembly page with Emscripten (EMSDK set by emsdk_env), Release, Lab warnings as errors",
+      "inherits": "base",
+      "toolchainFile": "$env{EMSDK}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_CXX_FLAGS": "-fexceptions",
+        "CMAKE_EXE_LINKER_FLAGS": "-fexceptions -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=5MB",
+        "BUILD_TESTING": "OFF",
+        "KINETRA_LAB_BUILD_RUNTIME": "ON",
+        "KINETRA_LAB_WARNINGS": "ON",
+        "KINETRA_WARNINGS": "ON"
+      }
     }
   ],
   "buildPresets": [
@@ -211,6 +226,13 @@
     {
       "name": "windows-native",
       "configurePreset": "windows-native"
+    },
+    {
+      "name": "web",
+      "configurePreset": "web",
+      "targets": [
+        "kinetra"
+      ]
     }
   ],
   "testPresets": [

@@ -6,6 +6,7 @@
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/runtime/ui/frame.h>
+#include <kinetra/runtime/ui/minimap.h>
 #include <kinetra/runtime/ui/touch_controls.h>
 #include <kinetra/runtime/ui/widgets.h>
 #include <kinetra/view/accessibility.h>
@@ -31,6 +32,9 @@ enum class PlayAction {
     /// while a finger holds a tool button drops that tool there, as a right click does.
     food,
     fire,
+    /// G, or the `G` button above the move stick on a touch screen: center the camera on the
+    /// next group of creatures, largest first (Commands::next_cluster, #631).
+    next_cluster,
     count
 };
 using PlayActions = kinetra::Actions<PlayAction>;
@@ -38,8 +42,9 @@ using PlayActions = kinetra::Actions<PlayAction>;
 /// keys of PlayAction, written out so they do not follow Kinetra's defaults.
 const kinetra::Bindings<PlayAction> &bindings();
 /// Evo's on-screen controls for touch: the move stick bottom left, which pans; bottom right
-/// the pause button `||` in the corner, then FOOD `1` and FIRE `2` above it. explain_screen()
-/// gives the controls their cards in this order: keep the two the same.
+/// the pause button `||` in the corner, then FOOD `1` and FIRE `2` above it; NEXT GROUP `G`
+/// above the stick. explain_screen() gives the controls their cards in this order: keep the
+/// two the same.
 kinetra::ui::TouchControls<PlayAction> touch_controls();
 
 /// The body color of a creature of `tribe` at full energy; one hue per tribe, the default
@@ -154,10 +159,10 @@ struct FlowsPanel {
 /// above it, whether or not the line is drawn yet, so it does not jump.
 int statistics_lines(const World &world);
 /// The panel's rectangles, its bottom a few pixels above `bottom`, the top of the
-/// census panel below it; nothing when it would reach above flows_panel_clear_top, the top bar
-/// that the window's tools keep.
-std::optional<FlowsPanel> flows_panel(float bottom);
+/// census panel below it; nothing when it would reach above `clear_top`: flows_panel_clear_top,
+/// the top bar that the window's tools keep, or under the open world's map (map_clear_top()).
 inline constexpr float flows_panel_clear_top = 48;
+std::optional<FlowsPanel> flows_panel(float bottom, float clear_top = flows_panel_clear_top);
 /// The height in pixels of a band for `flow` when the largest of its minute is `largest`: by
 /// the square root of their ratio, so the hunters' catches show beside the light, from one
 /// flows_band_least up to flows_band_most pixels; none for no flow.
@@ -301,6 +306,57 @@ kinetra::ui::Rect overlay_legend_rect(const Application &application, const kine
 /// nothing, so it drops no food. Returns whether the press was the legend's.
 bool press_overlay_legend(Application &application, const kinetra::Input &input,
                           const kinetra::Camera2D &camera, const kinetra::ui::Theme &theme);
+
+/// The open world's map (#631): a panel at the left margin right below the top bar
+/// (flows_panel_clear_top), with the map of map_width by map_height panel pixels and the NEXT
+/// GROUP button under it, at kinetra::DebugMenu::scale(); in a low window the map is less
+/// high (down to 60 panel pixels), so that the panel keeps to the window's upper half. It keeps
+/// clear of the touch controls, which take the bottom corners, and of the brain panel at the
+/// top right; the
+/// overlays' legend and the flows panel start below it (map_clear_top()). None while
+/// Application::statistics is off or the world has walls, whose habitat fits the window.
+struct MapLayout {
+    kinetra::ui::Rect bounds, map, button;
+};
+inline constexpr float map_width = 200, map_height = 140;
+std::optional<MapLayout> map_layout(const Application &application, const kinetra::ui::Theme &theme,
+                                    kinetra::Vec2 viewport);
+/// The top, in screen pixels, below which the panels of the left column start: a few pixels
+/// under the map while it shows (map_layout()), flows_panel_clear_top otherwise.
+float map_clear_top(const Application &application, const kinetra::ui::Theme &theme, kinetra::Vec2 viewport);
+
+/// What the map shows of `application` with the camera seeing `view` (camera_view()): the
+/// explored squares in `theme`'s band color, merged into runs along each column; each group of
+/// Application::clusters() as a dot in its largest tribe's census color (the theme's danger
+/// for a group of hunters alone), from 2 to 7 panel pixels by its count against the largest
+/// group's, the largest drawn last; and the view. Its world holds the explored squares and the
+/// view. Empty spans outside the open world.
+struct MapContent {
+    kinetra::Aabb world{}, camera{};
+    std::vector<kinetra::ui::MinimapArea> areas;
+    std::vector<kinetra::ui::MinimapMark> marks;
+    /// The view kinetra::ui::minimap() takes, over this content's areas and marks: valid while
+    /// the content lives unchanged.
+    kinetra::ui::MinimapView view() const { return {world, areas, marks, camera}; }
+};
+MapContent map_content(const Application &application, const kinetra::ui::Theme &theme, kinetra::Aabb view);
+/// Draws the map's panel (map_layout(), map_content()) in the runtime's theme; nothing while
+/// map_layout() gives none.
+void draw_map(kinetra::Runtime &runtime, const Application &application);
+
+/// What a press of `input` did on the map's panel (map_layout()): a press on the map, and the
+/// drag that follows while the button stays down, give the world point to look at; a press on
+/// NEXT GROUP asks for the next group. `taken` for any press on the panel and through a drag
+/// of the map, so that no creature behind it is selected. `state` is the caller's, kept from
+/// frame to frame for the drag.
+struct MapPress {
+    bool taken{};
+    std::optional<kinetra::Vec2> look_at;
+    bool next_cluster{};
+};
+MapPress press_map(const Application &application, const kinetra::Input &input,
+                   const kinetra::Camera2D &camera, const kinetra::ui::Theme &theme,
+                   kinetra::ui::FrameState &state);
 
 /// Builds the Evo settings panel, borrowing flags from `application` and the run's
 /// `accessibility` (its CALM MODE row) for its lifetime.

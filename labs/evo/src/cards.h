@@ -6,7 +6,7 @@
 
 namespace evo {
 
-/// The 130 explain cards of these docs, sorted by id.
+/// The 132 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog evo_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -554,6 +554,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "labs/evo/README.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
+            "evo.hud.map",
+            "Map",
+            "The explored world, a dot per group in its largest tribe's color, and the view in mint.",
+            "The world has no edge and creatures wander off; the map shows where each group lives.",
+            "Click a dot to look there, or drag across the map.",
+            "labs/evo/README.md#the-statistics",
+        },
+        kinetra::ui::ExplainCard{
             "evo.hud.mines",
             "Mines",
             "Mines and stone mined; a tribe's pick icon in the census shows it knows mining.",
@@ -567,6 +575,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Pans the free camera the way you push it, as WASD does.",
             "It shows on a touch screen from your first touch, and hides when you use a key or the mouse.",
             "Follow a creature, then push the stick to let it go.",
+            "labs/evo/README.md#the-statistics",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.hud.next_group",
+            "Next group",
+            "Moves the camera to the next group of creatures, largest first, as G does.",
+            "Creatures within two sense reaches of each other form a group; jumps find every one.",
+            "Press G a few times and watch the groups shrink.",
             "labs/evo/README.md#the-statistics",
         },
         kinetra::ui::ExplainCard{

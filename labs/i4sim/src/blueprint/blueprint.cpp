@@ -245,6 +245,7 @@ Blueprint load_blueprint(const std::filesystem::path &path) {
         throw std::runtime_error(path.string() + ": " + e.what());
     }
 }
+#ifndef __EMSCRIPTEN__
 namespace {
 /// Path of the running executable, independent of the working directory and of
 /// argv[0]/PATH. Throws std::runtime_error (Windows) or std::filesystem::filesystem_error
@@ -269,6 +270,7 @@ std::filesystem::path executable_path() {
 #endif
 }
 } // namespace
+#endif
 std::vector<std::filesystem::path> discover_blueprints(const std::filesystem::path &directory) {
     std::vector<std::filesystem::path> result;
     for (const auto &entry : std::filesystem::directory_iterator(directory))
@@ -278,6 +280,12 @@ std::vector<std::filesystem::path> discover_blueprints(const std::filesystem::pa
     return result;
 }
 std::filesystem::path default_blueprint_directory() {
+#ifdef __EMSCRIPTEN__
+    // A web page has no executable on disk: the build embeds the catalog at this path of
+    // Emscripten's in-memory file system (kinetra_i4sim_bundle_blueprints).
+    return "/i4sim-blueprints";
+#else
     return executable_path().parent_path() / "i4sim-blueprints";
+#endif
 }
 } // namespace i4sim

@@ -186,8 +186,24 @@ void Application::restart() {
     minute_start_.reset();
     minute_flows_.reset();
     fitted_ = false;
+    clusters_.clear();
+    next_cluster_tick_ = 0;
+    next_cluster_ = 0;
     sample();
     turn_minute();
+}
+
+std::optional<kinetra::Vec2> Application::jump_target(const Commands &commands) {
+    // The map's point wins over a jump in the same frame: it is where the user pointed.
+    if (commands.look_at)
+        return commands.look_at;
+    if (!commands.next_cluster || clusters_.empty())
+        return std::nullopt;
+    // The place walks on through recomputations, so repeated jumps visit the groups in turn
+    // instead of returning to the largest whenever the groups are found again.
+    const auto &cluster = clusters_[next_cluster_ % clusters_.size()];
+    next_cluster_ = next_cluster_ % clusters_.size() + 1;
+    return cluster.center;
 }
 
 void Application::turn_minute() {
@@ -332,6 +348,11 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         kinetra::normalized(commands.pan) * kinetra::pan_step(camera, elapsed, pan_pixels_per_second);
     if (commands.toggle_pause)
         paused = !paused;
+    if (const auto target = jump_target(commands)) {
+        camera_locked_ = false;
+        return_to_overview_ = false;
+        camera.position = *target;
+    }
     if (commands.select)
         select(*commands.select);
     if (commands.pick && (*commands.pick != HandTool::fire || fire_available()))
@@ -375,6 +396,12 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         if (world_.ticks() >= next_sample_tick_)
             sample();
         turn_minute();
+    }
+    if (world_.ticks() >= next_cluster_tick_) {
+        clusters_ = creature_clusters(world_);
+        next_cluster_tick_ =
+            world_.ticks() +
+            std::max<std::uint64_t>(1, static_cast<std::uint64_t>(ticks_per_second(world_.settings())));
     }
     if (ticks > 0) {
         std::erase_if(names_, [&](const auto &entry) {

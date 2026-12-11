@@ -50,6 +50,8 @@ class EvoSession final : public Session {
     // The on-screen controls, and the actions of the frame before, which they and the pan
     // read the next frame from.
     kinetra::ui::TouchControls<PlayAction> controls_{touch_controls()};
+    /// The map's widget state from frame to frame: which widget holds a drag (press_map()).
+    kinetra::ui::FrameState map_state_;
     PlayActions actions_{};
 
     /// Whether the hint strip hides: behind the settings panel, while the debug menu shows,
@@ -228,8 +230,14 @@ class EvoSession final : public Session {
         Commands commands;
         commands.pan = actions.move;
         commands.toggle_pause = actions[PlayAction::pause].started;
+        commands.next_cluster = actions[PlayAction::next_cluster].started;
         if (captured || press_overlay_legend(application_, input, camera, theme_))
             return commands;
+        if (const auto map = press_map(application_, input, camera, theme_, map_state_); map.taken) {
+            commands.look_at = map.look_at;
+            commands.next_cluster = commands.next_cluster || map.next_cluster;
+            return commands;
+        }
 
         // The pointer: the mouse, or a finger's tap. A tap on the overlays' legend, which takes
         // only the mouse, reaches nothing.

@@ -1,0 +1,164 @@
+// The browser smoke test of Lab's web page (tools/web/README.md): serves a directory with the
+// launcher's page, opens it in headless Chromium once for the launcher and once for each lab,
+// each with a frame limit, and fails unless each draws its frames and ends its loop without a
+// console error. On the web the launcher's loop never returns to main() (Kinetra's
+// detail::run_frames), so main() prints no frames line: the script counts the frames the
+// page asks the browser for (requestAnimationFrame), and a loop that ended asks for no more.
+// It also reports the longest frame, which for Evo is its school on the page's one thread.
+// With --site it also checks what makes the published page installable: the manifest, the
+// service worker, and a second load that draws with the network off.
+//
+//   node tools/web/web_smoke.mjs build-web            # the build: kinetra.html
+//   node tools/web/web_smoke.mjs dist/web --site      # the packaged site: index.html
+//
+// Needs the `playwright` package and its Chromium; WebGL 2 runs on SwiftShader. Writes a
+// Markdown table of the runs to the file in $GITHUB_STEP_SUMMARY when that is set.
+import { createServer } from 'node:http';
+import { appendFile, readFile } from 'node:fs/promises';
+import { extname, join, resolve, sep } from 'node:path';
+import { chromium } from 'playwright';
+
+const root = resolve(process.argv[2] ?? 'build-web');
+const site = process.argv.includes('--site');
+const page_name = site ? 'index.html' : 'kinetra.html';
+const types = {
+  '.html': 'text/html',
+  '.js': 'text/javascript',
+  '.wasm': 'application/wasm',
+  '.webmanifest': 'application/manifest+json',
+  '.png': 'image/png',
+};
+const server = createServer(async (request, response) => {
+  let pathname = decodeURIComponent(new URL(request.url, 'http://x').pathname);
+  if (pathname.endsWith('/')) pathname += 'index.html';
+  const path = join(root, pathname);
+  // Only files inside the served directory.
+  if (path !== root && !path.startsWith(root + sep)) {
+    response.writeHead(404).end();
+    return;
+  }
+  try {
+    const body = await readFile(path);
+    response.writeHead(200, { 'Content-Type': types[extname(path)] ?? 'application/octet-stream' });
+    response.end(body);
+  } catch {
+    response.writeHead(404).end();
+  }
+});
+await new Promise((done) => server.listen(0, '127.0.0.1', done));
+const base = `http://127.0.0.1:${server.address().port}/${site ? '' : page_name}`;
+
+const frames = 120;
+// The launcher alone, then each lab as the launcher starts it, with the seeds of the native
+// smoke tests (launcher/CMakeLists.txt).
+const runs = [
+  { name: 'launcher', args: [] },
+  { name: 'demo', args: ['--variant', 'demo', '--agents', '12', '--seed', '42'] },
+  { name: 'dotio', args: ['--variant', 'dotio', '--difficulty', 'medium', '--seed', '42'] },
+  { name: 'i4sim', args: ['--variant', 'i4sim', '--seed', '42'] },
+  { name: 'evo', args: ['--variant', 'evo', '--seed', '42'] },
+];
+const query = (args) =>
+  [...args, '--frames', String(frames)].map((arg) => `arg=${encodeURIComponent(arg)}`).join('&');
+// How long a loop asks for no frame before it counts as ended, in milliseconds.
+const quiet = 1500;
+
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const context = await browser.newContext();
+// Counts the page's frames and times the longest, before the page's own scripts run.
+await context.addInitScript(() => {
+  const request = window.requestAnimationFrame.bind(window);
+  window.__smoke = { frames: 0, last: 0, longest: 0 };
+  window.requestAnimationFrame = (callback) =>
+    request((time) => {
+      const smoke = window.__smoke;
+      const start = performance.now();
+      smoke.frames += 1;
+      try {
+        callback(time);
+      } finally {
+        smoke.last = performance.now();
+        smoke.longest = Math.max(smoke.longest, smoke.last - start);
+      }
+    });
+});
+let failed = false;
+const rows = [];
+
+// Opens `url` and waits until its loop drew its frames and ended, an error, or the deadline.
+async function run_page(url, timeout = 180000) {
+  const page = await context.newPage();
+  const lines = [];
+  const errors = [];
+  page.on('console', (message) => (message.type() === 'error' ? errors : lines).push(message.text()));
+  page.on('pageerror', (error) => errors.push(error.message));
+  const start = Date.now();
+  await page.goto(url);
+  const deadline = start + timeout;
+  let state = { frames: 0, last: 0, longest: 0, now: 0 };
+  const ended = () => state.frames >= frames && state.now - state.last > quiet;
+  while (!ended() && errors.length === 0 && Date.now() < deadline) {
+    await page.waitForTimeout(250);
+    state = await page.evaluate(() => ({ ...window.__smoke, now: performance.now() }));
+  }
+  const seconds = (Date.now() - start) / 1000;
+  const ok = errors.length === 0 && ended();
+  return { page, lines, errors, seconds, frames: state.frames, longest: state.longest / 1000, ok };
+}
+
+for (const run of runs) {
+  const result = await run_page(`${base}?${query(run.args)}`);
+  const summary = `${result.frames} frames in ${result.seconds.toFixed(1)} s, longest ${result.longest.toFixed(2)} s`;
+  console.log(`${result.ok ? 'PASS' : 'FAIL'} ${run.name} (${summary})`);
+  for (const line of result.lines.filter((line) => !line.includes('GL Driver Message'))) console.log(`  ${line}`);
+  for (const line of result.errors) console.log(`  error: ${line}`);
+  rows.push(
+    `| ${run.name} | ${result.ok ? 'pass' : 'FAIL'} | ${result.frames} | ${result.seconds.toFixed(1)} | ${result.longest.toFixed(2)} |`,
+  );
+  failed ||= !result.ok;
+  await result.page.close();
+}
+
+if (site) {
+  // Installable: the manifest the page links, and a service worker that controls a reload.
+  const result = await run_page(`${base}?${query(runs[2].args)}`);
+  const manifest = await result.page.evaluate(async () => {
+    const link = document.querySelector('link[rel="manifest"]');
+    if (!link) return 'no manifest link';
+    const response = await fetch(link.href);
+    const json = response.ok ? await response.json() : null;
+    return json && json.name && json.icons?.length ? 'ok' : `manifest ${response.status}`;
+  });
+  const worker = await result.page.evaluate(async () => {
+    if (!('serviceWorker' in navigator)) return 'no service worker support';
+    const registration = await navigator.serviceWorker.ready;
+    return registration.active ? 'ok' : 'no active worker';
+  });
+  await result.page.close();
+  // Offline: everything the page needs comes from the worker's cache.
+  await context.setOffline(true);
+  const offline = await run_page(`${base}?${query(runs[2].args)}`);
+  await context.setOffline(false);
+  await offline.page.close();
+  const checks = {
+    manifest,
+    'service worker': worker,
+    offline: offline.ok ? 'ok' : offline.errors.join('; ') || `${offline.frames} frames`,
+  };
+  for (const [name, state] of Object.entries(checks)) {
+    console.log(`${state === 'ok' ? 'PASS' : 'FAIL'} ${name}${state === 'ok' ? '' : `: ${state}`}`);
+    rows.push(`| ${name} | ${state === 'ok' ? 'pass' : 'FAIL'} | | | |`);
+    failed ||= state !== 'ok';
+  }
+}
+
+await browser.close();
+server.close();
+if (process.env.GITHUB_STEP_SUMMARY) {
+  const title = site ? 'The packaged site' : 'The web build';
+  await appendFile(
+    process.env.GITHUB_STEP_SUMMARY,
+    `### ${title} in headless Chromium\n| Run | Result | Frames | Seconds | Longest frame (s) |\n| --- | --- | ---: | ---: | ---: |\n${rows.join('\n')}\n\n`,
+  );
+}
+process.exit(failed ? 1 : 0);

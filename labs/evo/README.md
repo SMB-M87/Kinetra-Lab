@@ -27,7 +27,7 @@ Evo deliberately has no fitness function: selection is who eats and breeds, whic
 
 ## Run it
 
-The quickest way in is the launcher: open [`kinetra`](../../launcher/README.md) and choose EVO, which offers LEARN and PLAY ([page](../../docs/media/launcher-evo.png)). LEARN opens where Evo's creatures learned, and starts nothing: a row per school, the three labs' and the four habitats', with a report beside the list of what was learned there, its measurement and the tribe that came from it (`evo::school_summaries()`, [page](../../docs/media/launcher-evo-learn.png)). PLAY opens the worlds, each with its card beside the list ([page](../../docs/media/launcher-evo-play.png)): OPEN WORLD starts the world of the release, which goes on from where the release stored it; SETTLERS is a meadow without hunters whose grazers settle, on seed 1 whatever the launcher's, the run of the release film (`kinetra_evo --seed 1 --settle`); MEADOW WITH CAMPS is a meadow with hunters whose grazers settle; MEADOW and MAZE are available with or without hunters, RIFT has a gate that breaks open, and RIFT WITH TOOLS adds crafting and experience. Every row except OPEN WORLD and SETTLERS uses the launcher's seed, and every row but OPEN WORLD pupils of all three labs' schools; the first start on a seed sends them to school, about two seconds in a Release build and up to a minute in a Debug build, while the window shows AT SCHOOL: the schools run on a thread of their own, a bar fills as each pupil leaves, and Escape goes back to PLAY (`launcher::SchoolWait`, `evo::school::SchoolRun`; the founders follow from the seed alone, whatever the thread's pace). `kinetra --variant evo` starts the meadow directly. HABITATS in the settings panel returns to PLAY with the running world selected, and BACK goes up one page.
+The quickest way in is the launcher: open [`kinetra`](../../launcher/README.md) and choose EVO, which offers LEARN and PLAY ([page](../../docs/media/launcher-evo.png)). LEARN opens where Evo's creatures learned, and starts nothing: a row per school, the three labs' and the four habitats', with a report beside the list of what was learned there, its measurement and the tribe that came from it (`evo::school_summaries()`, [page](../../docs/media/launcher-evo-learn.png)). PLAY opens the worlds, each with its card beside the list ([page](../../docs/media/launcher-evo-play.png)): OPEN WORLD starts the world of the release, which goes on from where the release stored it; SETTLERS is a meadow without hunters whose grazers settle, on seed 1 whatever the launcher's, the run of the release film (`kinetra_evo --seed 1 --settle`); MEADOW WITH CAMPS is a meadow with hunters whose grazers settle; MEADOW and MAZE are available with or without hunters, RIFT has a gate that breaks open, and RIFT WITH TOOLS adds crafting and experience. Every row except OPEN WORLD and SETTLERS uses the launcher's seed, and every row but OPEN WORLD pupils of all three labs' schools; the first start on a seed sends them to school, about two seconds in a Release build and up to a minute in a Debug build, while the window shows AT SCHOOL: the schools run on a thread of their own, a bar fills as each pupil leaves, and Escape goes back to PLAY (`launcher::SchoolWait`, `evo::school::SchoolRun`; the founders follow from the seed alone, whatever the thread's pace). The [web page](../../tools/release/README.md#the-web-page) has no threads: there the schools run on the page's one thread (`evo::school::Start::on_wait`), and the page shows PREPARING EVO and holds still until the founders graduated, about nine seconds on a CI runner (a school in steps is #841). `kinetra --variant evo` starts the meadow directly. HABITATS in the settings panel returns to PLAY with the running world selected, and BACK goes up one page.
 
 `kinetra_evo` is the lab's own program, for everything the launcher does not offer. A few starting points:
 
@@ -57,6 +57,8 @@ The program first prints what the school did. Five simulated minutes without a w
 | LOCK CAMERA / UNLOCK CAMERA | Toggle following in the selected creature’s brain panel |
 | NAME CREATURE | Name the selected creature for this run |
 | Space | Pause and resume |
+| G, or NEXT GROUP under the map | The open world: move the camera to the next group of creatures, largest first and around again; it ends a follow, as a pan does |
+| Click or drag on the map | The open world: look at that place |
 | WASD or arrows | Release camera lock and pan while keeping the selected creature’s brain open |
 | Wheel, pinch | Zoom, from half the meadow's fit to 120 pixels per unit |
 | Ctrl or SETTINGS | Lab's settings panel: statistics, Debug Mode, frame times, calm mode, controls, HABITATS and Exit. HABITATS returns to the launcher's PLAY page with the running world selected; `kinetra_evo` runs Evo alone in the launcher's loop, so there it opens Evo's own page |
@@ -64,9 +66,10 @@ The program first prints what the school did. Five simulated minutes without a w
 | Touch: left stick | Pan the free camera, as WASD |
 | Touch: `\|\|` | Pause and resume, as Space |
 | Touch: `1` and `2` | Pick FOOD or FIRE, as the keys; hold one and tap the meadow to use that tool there, as a right click |
+| Touch: `G` above the stick | The next group, as G |
 | Touch: tap | As a click: follow a creature, press a button of its brain panel or the toolbar |
 
-Evo reads its actions through its own bindings (`evo::bindings()`: the Lab's move, Space to pause, 1 and 2 for the tools) and Kinetra's on-screen controls (`kinetra::ui::TouchControls`, `evo::touch_controls()`). The controls show from the first touch until a key or the mouse is used again. While they show, the statistics' lines move from the bottom left to the bottom middle, between them, scaled down where they would not fit; the census panel, the flows panel, the population graph and the chronicle rest, and come back with a key or the mouse; the hint strip stays above the controls. Debug Mode, the debug menu, the overlays' legend and naming a creature stay mouse and keyboard.
+Evo reads its actions through its own bindings (`evo::bindings()`: the Lab's move, Space to pause, 1 and 2 for the tools, G for the next group) and Kinetra's on-screen controls (`kinetra::ui::TouchControls`, `evo::touch_controls()`). The controls show from the first touch until a key or the mouse is used again. While they show, the statistics' lines move from the bottom left to the bottom middle, between them, scaled down where they would not fit; the census panel, the flows panel, the population graph and the chronicle rest, and come back with a key or the mouse; the hint strip stays above the controls, and the open world's map stays at the top left, its panel in the window's upper half. Debug Mode, the debug menu, the overlays' legend and naming a creature stay mouse and keyboard.
 
 ### What you see
 
@@ -534,6 +537,20 @@ title: Population
 what: The creatures over the last ten simulated minutes; hunters red at the foot of a bar.
 why: Booms and crashes show here long before the numbers make them plain.
 try: Raise UPS to see generations pass in the graph.
+```
+
+```card id=evo.hud.map
+title: Map
+what: The explored world, a dot per group in its largest tribe's color, and the view in mint.
+why: The world has no edge and creatures wander off; the map shows where each group lives.
+try: Click a dot to look there, or drag across the map.
+```
+
+```card id=evo.hud.next_group
+title: Next group
+what: Moves the camera to the next group of creatures, largest first, as G does.
+why: Creatures within two sense reaches of each other form a group; jumps find every one.
+try: Press G a few times and watch the groups shrink.
 ```
 
 ```card id=evo.hud.flows
@@ -1108,6 +1125,7 @@ flowchart TD
 | [crafting.h](include/evo/crafting.h) | A grazer's inventory, wedge destination and memory of its results at the two work sites |
 | [observatory.h](include/evo/observatory.h) | `Observatory`: what happens in a run, written to a directory as lines of JSON (`--observe`) |
 | [overlays.h](include/evo/overlays.h) | The debug menu's overlays as data ([issue 629](https://github.com/SMB-M87/Kinetra-Lab/issues/629)): grids of food, fire light and kiln smoke over a view (`kinetra::CellGrid`), the `Territory` of the last minute, heard calls and energy shares; the window only colors them from the theme |
+| [clusters.h](include/evo/clusters.h) | `creature_clusters()` and `cluster_reach()`: the groups of the living, every creature within two sense reaches of another of a group, on Kinetra's `proximity_clusters()` ([issue 631](https://github.com/SMB-M87/Kinetra-Lab/issues/631)) |
 | [crowd.h](include/evo/crowd.h) | `crowd_settings()` and `crowd_populations`: a world grown to a population at the lab's density, for the speed table |
 | [settling.h](include/evo/settling.h) | `Material`, `Loose`, `Craft`, `ladder`, `Field`, `Camp` and `Event`: what a settling world is made of. Its rules are `World`'s, in [settling.cpp](src/settling.cpp) |
 | [archive.h](include/evo/archive.h) | `Snapshot`, `write()` and `read()`: a generation kept as a text file, and its brains as founders |
@@ -1117,11 +1135,11 @@ flowchart TD
 | [school/demo_teacher.h](include/evo/school/demo_teacher.h) | `watch_demo()`: lessons from the steering agents of a Demo scenario, and `demo_scenarios()`, the eleven with agents |
 | [school/curricula.h](include/evo/school/curricula.h) | `demo_curriculum()`, `dotio_curriculum()` and `i4sim_curriculum()`: a subject per scenario, difficulty, showcase and floor of each lab, each of weight one, watched as the lab's own scene or in cells of its matrix of variations (`demo_cells()`, `dotio_cells()`, `i4sim_cells()`, `--school-cells`) |
 | [school/founders.h](include/evo/school/founders.h) | `grazer_founders()`, `hunter_founder()` and `founders()`: the founders of a run from its seed and its schools, for `kinetra_evo` and for the launcher's row |
-| [school/school_run.h](include/evo/school/school_run.h) | `SchoolRun`: the founders' schools on a thread of their own, with the pupils graduated so far, so the launcher draws the wait; the founders are the job's, whatever the thread's pace (tests: `school_run_tests.cpp`) |
+| [school/school_run.h](include/evo/school/school_run.h) | `SchoolRun`: the founders' schools on a thread of their own, with the pupils graduated so far, so the launcher draws the wait; the founders are the job's, whatever the thread's pace. `Start::on_wait`, the default on WebAssembly without threads, runs the job inside the first `wait()` instead (tests: `school_run_tests.cpp`) |
 | [school/habitat_school.h](include/evo/school/habitat_school.h) | `hold_school()`: the classes of a habitat's school, each founded by its seed's pupils of the labs' schools |
 | [application.h](include/evo/application.h) | `Application`: a meadow in a session, founded or restored, headless: its clock and speed, the camera's fit, pan and zoom, the selected creature, the history and the debug menu's rows |
 | [presentation/session.h](include/evo/presentation/session.h) | `create_session()`: the session with Lab's settings panel and debug menu |
-| [presentation/presentation.h](include/evo/presentation/presentation.h) | `render()`: the meadow, the statistics, the population graph and a selected creature's brain |
+| [presentation/presentation.h](include/evo/presentation/presentation.h) | `render()`: the meadow, the statistics, the population graph, the open world's map (`map_layout()`, `map_content()`, `press_map()` in `src/presentation/map.cpp`) and a selected creature's brain |
 | [presentation/recording.h](include/evo/presentation/recording.h) | `record()`: films a session, frame by frame as the window draws it |
 | [film/gif.h](include/evo/film/gif.h) | `GifWriter` and `shrunk()`: an animated GIF from frames of pixels; it depends on nothing, not even Kinetra |
 | [school/dotio_teacher.h](include/evo/school/dotio_teacher.h) | `watch_dotio()`: lessons from the enemies of a Dotio game, and the tribes' numbers |
