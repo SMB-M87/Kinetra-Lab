@@ -61,9 +61,12 @@ class EvoSession final : public Session {
     void ui_frame(const kinetra::Input &input, const kinetra::Camera2D &camera, double elapsed,
                   kinetra::Runtime *runtime) {
         float top = statistics_top(application_, camera.viewport, &controls_);
+        // The controls under the strip's width: the move stick, not the buttons at the right.
+        const float strip_right = kinetra_lab::Guide::hint_rect(camera.viewport).right();
         if (controls_.shown())
             for (const auto &state : controls_.states())
-                top = std::min(top, state.center.y - state.radius);
+                if (state.center.x - state.radius < strip_right)
+                    top = std::min(top, state.center.y - state.radius);
         guide_.set_hint_lift(std::max(kinetra_lab::Guide::default_hint_lift, camera.viewport.y - top + 4));
         live_.clear();
         guide_.frame(
