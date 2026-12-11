@@ -50,6 +50,9 @@ kinetra::ui::TouchControls<PlayAction> touch_controls();
 /// The body color of a creature of `tribe` at full energy; one hue per tribe, the default
 /// theme's categories, repeating after eight.
 kinetra::Color tribe_color(std::uint8_t tribe);
+/// The rim of `creature` in `theme`: a hunter's is the theme's danger color, the census's and the
+/// population graph's color for hunters, whatever tribe schooled it; a grazer's is tribe_color().
+kinetra::Color rim_color(const kinetra::ui::Theme &theme, const Creature &creature);
 /// The color of a creature of `tribe` with `body` at full energy: its tribe's color turned
 /// around the color wheel by its hue (evo::Body::hue), with the same saturation and value;
 /// exactly its tribe's color at a hue of 0.
