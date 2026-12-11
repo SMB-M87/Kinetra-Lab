@@ -1,4 +1,5 @@
 #include "demo/presentation/renderer.h"
+#include "demo/world/showcase.h"
 #include "kinetra_lab/debug.h"
 #include "kinetra_lab/route.h"
 #include "kinetra_lab/session.h"
@@ -47,6 +48,34 @@ void draw_loop(Runtime &runtime, std::span<const Vec2> points, float width, Colo
         runtime.renderer().line(points[i], points[i + 1], width, color);
     if (points.size() > 2)
         runtime.renderer().line(points.back(), points.front(), width, color);
+}
+
+/// The SHOWCASE layer: what the script steers by. A shuttle: each agent's stops in the order
+/// it visits them, with a dot at each and a ring at the one it heads for or holds at. A follow
+/// script: each lure's loop with the lure on it, and each agent's slot where it is now, tied
+/// to the agent as drawn, so the formation shows and how loosely it is held.
+void draw_showcase(Runtime &runtime, const Application &application, const Showcase &showcase) {
+    const float width = runtime.camera.world_length(1);
+    const auto agents = application.simulation().population().agents();
+    for (std::size_t index = 0; index < showcase.agent_count(); ++index) {
+        const auto stops = showcase.stops(index);
+        draw_loop(runtime, stops, width, layer_color::showcase);
+        for (const auto stop : stops)
+            runtime.renderer().circle(stop, 3 * width, layer_color::showcase);
+        if (const auto stop = showcase.stop(index))
+            draw_debug_circle(runtime, *stop, 0.4f, layer_color::showcase);
+    }
+    for (std::size_t lure = 0; lure < showcase.lure_count(); ++lure) {
+        draw_loop(runtime, showcase.lure_loop(lure), width, layer_color::showcase);
+        runtime.renderer().circle(showcase.lure_position(lure), 0.3f, layer_color::showcase);
+    }
+    for (std::size_t index = 0; showcase.lure_count() > 0 && index < showcase.agent_count(); ++index) {
+        const auto slot = showcase.slot_position(index);
+        draw_debug_circle(runtime, slot, 0.25f, layer_color::showcase);
+        if (index < agents.size() && agents[index].active())
+            runtime.renderer().line(application.presented_pose(agents[index].body()).position, slot, width,
+                                    layer_color::showcase);
+    }
 }
 
 void draw_route(Runtime &runtime, Vec2 start, std::span<const Vec2> route, Color color) {
@@ -345,32 +374,8 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
                                   layer_color::home_range);
         }
     }
-    if (const auto &showcase = simulation.showcase().showcase(); showcase && layers.shows(Layer::showcase)) {
-        // What the script steers by. A shuttle: each agent's stops in the order it visits
-        // them, with a dot at each and a ring at the one it heads for or holds at. A follow
-        // script: each lure's loop with the lure on it, and each agent's slot where it is now,
-        // tied to the agent, so the formation shows and how loosely it is held.
-        const float width = runtime.camera.world_length(1);
-        const auto agents = simulation.population().agents();
-        for (std::size_t index = 0; index < showcase->agent_count(); ++index) {
-            const auto stops = showcase->stops(index);
-            draw_loop(runtime, stops, width, layer_color::showcase);
-            for (const auto stop : stops)
-                runtime.renderer().circle(stop, 3 * width, layer_color::showcase);
-            if (const auto stop = showcase->stop(index))
-                draw_debug_circle(runtime, *stop, 0.4f, layer_color::showcase);
-        }
-        for (std::size_t lure = 0; lure < showcase->lure_count(); ++lure) {
-            draw_loop(runtime, showcase->lure_loop(lure), width, layer_color::showcase);
-            runtime.renderer().circle(showcase->lure_position(lure), 0.3f, layer_color::showcase);
-        }
-        for (std::size_t index = 0; showcase->lure_count() > 0 && index < showcase->agent_count(); ++index) {
-            const auto slot = showcase->slot_position(index);
-            draw_debug_circle(runtime, slot, 0.25f, layer_color::showcase);
-            if (index < agents.size() && agents[index].active())
-                runtime.renderer().line(position(agents[index].body()), slot, width, layer_color::showcase);
-        }
-    }
+    if (const auto &showcase = simulation.showcase().showcase(); showcase && layers.shows(Layer::showcase))
+        draw_showcase(runtime, application, *showcase);
     if (simulation.selection().home())
         for (const auto &agent : simulation.population().agents())
             if (length(agent.home() - *simulation.selection().home()) < 0.001f) {

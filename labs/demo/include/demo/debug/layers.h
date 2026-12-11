@@ -23,7 +23,8 @@ inline constexpr kinetra::Color seek_force{0, 1, 0}, avoidance_force{1, 0.15f, 0
 /// light gray and the sensing range pale amber, apart from every other layer's color.
 inline constexpr kinetra::Color encounter{1, 0.25f, 0.6f}, wanted{0.2f, 0.95f, 0.8f}, trail{0.8f, 0.8f, 0.8f},
     sensing{1, 0.85f, 0.5f};
-/// SHOWCASE: the theme's first category color, so a palette of the theme recolors it (#255).
+/// SHOWCASE: the default theme's first category color, so it follows a new pick of the
+/// default theme (#255).
 inline constexpr kinetra::Color showcase = kinetra::ui::default_theme().colors.categories[0];
 } // namespace layer_color
 
