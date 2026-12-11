@@ -12,7 +12,9 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <filesystem>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <string>
@@ -380,4 +382,157 @@ TEST_CASE("every row of the debug menu has an explain card") {
                 row.action();
             }
     }
+}
+
+TEST_CASE("the touch controls have cards and keep clear of the HUD's text and the hint strip") {
+    // A large, a phone-landscape and a portrait window, with a scene's description.
+    for (const Vec2 viewport : {Vec2{1280, 800}, Vec2{844, 390}, Vec2{390, 844}}) {
+        INFO(viewport.x);
+        auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+        guide->tour_due = false;
+        auto session = i4sim::create_session(42, catalog, catalog / "showcase" / "corridor-passing.json",
+                                             true, 200, guide);
+        kinetra::Camera2D camera;
+        camera.viewport = viewport;
+        SyntheticInput input;
+        // The mouse rests away from the origin, where an empty frame would put the pointer.
+        input.move_to({viewport.x / 2, 30});
+        run(*session, input, camera);
+        CHECK_FALSE(shows(*session, "i4sim.hud.move_stick"));
+        // A first touch shows the controls from the next frame.
+        input.touch_tap(1, {viewport.x / 2, 30});
+        run(*session, input, camera);
+        CHECK(session->device() == kinetra::Device::touch);
+        CHECK(unexplained(*session) == 0);
+        const std::string_view text[]{"i4sim.hud.time", "i4sim.hud.running", "i4sim.hud.description",
+                                      "i4sim.hud.hints"};
+        for (const std::string_view control :
+             {"i4sim.hud.move_stick", "i4sim.hud.pause_button", "i4sim.hud.restart_button"}) {
+            INFO(control);
+            const auto shown = rect_of(*session, control);
+            REQUIRE(shown.has_value());
+            for (const auto &entry : session->explained().entries())
+                if (!entry.world && std::ranges::find(text, entry.card) != std::end(text)) {
+                    INFO(entry.card);
+                    CHECK_FALSE(overlap(*shown, entry.rect));
+                    // The HUD's own text stays on screen; the hint strip is the guide's.
+                    if (entry.card != "i4sim.hud.hints") {
+                        CHECK(entry.rect.corner.x >= 0);
+                        CHECK(entry.rect.corner.x + entry.rect.size.x <= viewport.x);
+                    }
+                }
+        }
+        const auto hints = rect_of(*session, "i4sim.hud.hints");
+        const auto description = rect_of(*session, "i4sim.hud.description");
+        REQUIRE(hints.has_value());
+        REQUIRE(description.has_value());
+        CHECK_FALSE(overlap(*hints, *description));
+        // A key hides them again.
+        input.tap(Key::w);
+        run(*session, input, camera);
+        CHECK_FALSE(shows(*session, "i4sim.hud.move_stick"));
+    }
+}
+
+TEST_CASE("the move stick pans, and the pause and restart buttons pause and restart") {
+    auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", true, 200, quiet_guide());
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to({640, 30});
+    input.touch_tap(1, {640, 30});
+    run(*session, input, camera);
+    const auto stick = rect_of(*session, "i4sim.hud.move_stick");
+    const auto pause = rect_of(*session, "i4sim.hud.pause_button");
+    const auto restart = rect_of(*session, "i4sim.hud.restart_button");
+    REQUIRE(stick.has_value());
+    REQUIRE(pause.has_value());
+    REQUIRE(restart.has_value());
+    const auto press = [&](Vec2 at) {
+        input.touch_down(2, at);
+        run(*session, input, camera, 1);
+        input.touch_up(2);
+        run(*session, input, camera, 1);
+    };
+    REQUIRE(session->status().ends_with("| RUNNING"));
+
+    SUBCASE("the move stick pans the camera") {
+        const auto start = camera.position;
+        input.touch_down(2, stick->center());
+        run(*session, input, camera, 1);
+        input.touch_move(2, stick->center() + Vec2{stick->size.x / 2, 0});
+        run(*session, input, camera, 30);
+        input.touch_up(2);
+        run(*session, input, camera, 1);
+        CHECK_MESSAGE(camera.position.x > start.x, "the stick pushed right must pan right");
+        CHECK(session->device() == kinetra::Device::touch);
+    }
+    SUBCASE("the pause button pauses and resumes") {
+        press(pause->center());
+        CHECK(session->status().ends_with("| PAUSED"));
+        press(pause->center());
+        CHECK(session->status().ends_with("| RUNNING"));
+    }
+    SUBCASE("the restart button restarts the blueprint, which awaits its start") {
+        run(*session, input, camera, 30);
+        press(restart->center());
+        CHECK(session->status().ends_with("| PAUSED"));
+        CHECK(shows(*session, "i4sim.hud.run"));
+    }
+}
+
+TEST_CASE("a tap on the debug menu or the inspector reaches nothing, and a tap beside them selects") {
+    auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", false, 200, quiet_guide());
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to({640, 790});
+    run(*session, input, camera);
+    // The world position of a producer, which a tap selects: the HUD then shows its line.
+    std::optional<Vec2> producer;
+    for (const auto &entry : session->explained().entries())
+        if (entry.world && entry.card == "i4sim.object.producer") {
+            Vec2 sum{};
+            const auto points = session->explained().core(entry);
+            for (const auto point : points)
+                sum = sum + point;
+            producer = sum / float(points.size());
+            break;
+        }
+    REQUIRE(producer.has_value());
+    // Moves the camera so that the producer lies at screen point `at`, then taps there.
+    const auto tap_producer_at = [&](Vec2 at) {
+        const Vec2 off = camera.world_to_screen(*producer) - at;
+        camera.position.x += off.x / camera.pixels_per_unit;
+        camera.position.y -= off.y / camera.pixels_per_unit;
+        input.touch_tap(1, at);
+        run(*session, input, camera, 2);
+    };
+
+    // The debug menu, through its keys.
+    input.tap(Key::shift).tap(Key::control);
+    run(*session, input, camera, 2);
+    const auto menu = rect_of(*session, "i4sim.menu.panel");
+    REQUIRE(menu.has_value());
+    tap_producer_at(menu->center());
+    CHECK_FALSE_MESSAGE(shows(*session, "i4sim.hud.producer"), "a tap on the debug menu must not select");
+    tap_producer_at({menu->corner.x / 2, camera.viewport.y / 2});
+    CHECK_MESSAGE(shows(*session, "i4sim.hud.producer"), "a tap beside the debug menu still selects");
+
+    // The inspector, of a mover selected by a click; with the menu closed it sits top right.
+    input.tap(Key::shift).tap(Key::control);
+    run(*session, input, camera, 2);
+    REQUIRE_FALSE(shows(*session, "i4sim.menu.panel"));
+    input.move_to({640, 790}).click(MouseButton::left);
+    run(*session, input, camera, 1);
+    REQUIRE_FALSE(shows(*session, "i4sim.hud.producer"));
+    const auto mover = world_point(*session, camera, "i4sim.object.mover");
+    REQUIRE(mover.has_value());
+    input.move_to(*mover).click();
+    run(*session, input, camera, 1);
+    input.move_to({640, 790});
+    run(*session, input, camera, 1);
+    const auto inspector = rect_of(*session, "i4sim.inspector.panel");
+    REQUIRE(inspector.has_value());
+    tap_producer_at(inspector->center());
+    CHECK_FALSE_MESSAGE(shows(*session, "i4sim.hud.producer"), "a tap on the inspector must not select");
+    CHECK(shows(*session, "i4sim.inspector.panel"));
 }
