@@ -314,7 +314,7 @@ In the controlled site-choice test, feedback increased useful choices on all fou
 
 ## Speed
 
-How fast a tick runs against the population, measured on 2026-12-09 with `kinetra_evo --speed-table` (seed 1, 20 simulated seconds per row, one thread of a cloud machine, Release build), with bodies: the build of `main` before [#649](https://github.com/SMB-M87/Kinetra-Lab/issues/649)'s speed step against the build after, one after the other on the same machine. *x real time* is simulated seconds per second of wall time. This is the latest measurement; the older ones, before the index of places and before bodies, are in the [speed history](../../docs/wiki/Evo-speed-history.md).
+How fast a tick runs against the population, measured on 2026-12-09 with `kinetra_evo --speed-table` (seed 1, 20 simulated seconds per row, one thread of a cloud machine, Release build), with bodies: the build of `main` before [#649](https://github.com/SMB-M87/Kinetra-Lab/issues/649)'s speed step against the build after, one after the other on the same machine. *x real time* is simulated seconds per second of wall time. This is the latest measurement; the older ones, before the index of places and before bodies, are in the [speed history](https://github.com/SMB-M87/Kinetra-Lab/wiki/Evo-speed-history).
 
 | World | Creatures | Before: x real time | After: ticks/s | After: ms/tick | After: x real time |
 | --- | ---: | ---: | ---: | ---: | ---: |
