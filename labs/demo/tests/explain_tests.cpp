@@ -194,10 +194,24 @@ TEST_CASE("a hint that went stays gone in the run's next session") {
     // The ids of the session's hints by hand; the Skip test below takes them from the session,
     // so it notices a hint added later.
     const auto guide = std::make_shared<demo::GuideMemory>();
-    guide->hints.gone = {"explain", "select", "debug", "zoom"};
+    guide->hints.gone = {"move", "explain", "select", "debug", "zoom"};
     auto later = demo::create_session(8, 42, demo::Scenario::terrain, guide);
     run(*later, input, camera);
     CHECK_FALSE(shows(*later, "demo.hud.hints"));
+}
+
+TEST_CASE("the move hint goes once the keys move the player") {
+    auto camera = demo::testing::session_camera();
+    SyntheticInput input;
+    const auto guide = std::make_shared<demo::GuideMemory>();
+    auto session = demo::create_session(8, 42, demo::Scenario::terrain, guide);
+    run(*session, input, camera);
+    CHECK_FALSE(kinetra::ui::hint_gone(guide->hints, "move"));
+    input.press(Key::w);
+    run(*session, input, camera);
+    input.release(Key::w);
+    run(*session, input, camera);
+    CHECK(kinetra::ui::hint_gone(guide->hints, "move"));
 }
 
 TEST_CASE("Skip in the tour ends the hints and the tour for the rest of the run") {

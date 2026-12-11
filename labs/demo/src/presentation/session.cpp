@@ -68,6 +68,8 @@ class DemoSession final : public Session {
     kinetra_lab::Guide guide_;
     // Whether the wheel has turned this run, for the zoom hint.
     bool zoomed_{};
+    // Whether the player was moved or sent walking this run, for the move hint.
+    bool moved_{};
     // advance() has no runtime, so explain_screen() is told by this stand-in that the graph shows.
     kinetra::FrameTimes frame_time_stand_in_;
     std::vector<kinetra::DebugEntry> menu_rows() {
@@ -138,6 +140,10 @@ class DemoSession final : public Session {
                                  }});
         guide_.set_steps(std::move(steps));
         guide_.set_hints({
+            {.id = "move",
+             .keys_and_mouse = "Move with WASD, or click the ground to walk there",
+             .touch = "Tap the ground to walk there",
+             .done = [this] { return moved_; }},
             {.id = "explain",
              .keys_and_mouse = "Press ? and rest the pointer on anything",
              .touch = "Tap ? and hold on anything",
@@ -182,6 +188,10 @@ class DemoSession final : public Session {
         auto commands = demo::read_commands(modal                   ? kinetra::Input{}
                                             : menu_.keys_captured() ? kinetra::without_keys(input)
                                                                     : input);
+        // Keys that move the player or a click that walks it, for the move hint.
+        moved_ = moved_ || commands.player.direction.x != 0 || commands.player.direction.y != 0 ||
+                 (commands.pointer && (commands.pointer->action == PointerAction::walk ||
+                                       commands.pointer->action == PointerAction::walk_player));
         commands.toggle_pause =
             pause_.update(settings_.visible(), application_.paused()) != application_.paused();
         choices_.apply(commands, debug_, captured || examination.captured, modal ? 0 : input.wheel);
