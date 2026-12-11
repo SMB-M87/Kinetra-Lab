@@ -203,7 +203,8 @@ void glyph(kinetra::Runtime &runtime, std::size_t state, Vec2 center) {
 void ring(kinetra::Runtime &runtime, Vec2 center, float at, int pieces, float share) {
     constexpr int steps = 64;
     for (int i = 0; i < steps; ++i) {
-        const float piece = static_cast<float>(i % (steps / pieces)) / static_cast<float>(steps / pieces);
+        const int per_piece = steps / pieces;
+        const float piece = static_cast<float>(i % per_piece) / static_cast<float>(per_piece);
         if (piece >= share)
             continue;
         const float a = 2 * pi * static_cast<float>(i) / steps,

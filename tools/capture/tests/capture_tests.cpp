@@ -152,7 +152,7 @@ TEST_CASE("simulate_vision maps every pixel to what the vision sees, and leaves 
         CHECK(int(seen[1]) == doctest::Approx(expected.g * 255).epsilon(0.01));
         CHECK(int(seen[2]) == doctest::Approx(expected.b * 255).epsilon(0.01));
         CHECK(std::equal(seen.begin(), seen.begin() + 3, seen.begin() + 6));
-        for (int channel = 3; channel < 6; ++channel)
+        for (std::size_t channel = 3; channel < 6; ++channel)
             CHECK(std::abs(int(seen[channel]) - 128) <= 1);
     }
 }
@@ -337,17 +337,18 @@ TEST_CASE("the UI study's screenshots are named study-, and each is on its page 
     CHECK(capture::select_scenes(one).size() == 1);
 }
 
-TEST_CASE("the style mockup and the labs' explain mode are rendered only by name") {
+TEST_CASE("the style mockups and the labs' explain mode are rendered only by name") {
     std::vector<std::string_view> names;
     for (const auto &scene : capture::scenes())
         if (scene.gallery == capture::Gallery::style) {
-            const bool still = scene.name == "style-calm" || scene.name.starts_with("evo-explain-");
+            const bool still = scene.name == "style-calm" || scene.name == "dotio-enemy-states" ||
+                               scene.name.starts_with("evo-explain-");
             CHECK(scene.kind == (still ? capture::SceneKind::screenshot : capture::SceneKind::clip));
             names.push_back(scene.name);
         }
     CHECK(names == std::vector<std::string_view>{"style-calm", "demo-explain-clip", "i4sim-explain-clip",
                                                  "dotio-explain-clip", "evo-explain-brain",
-                                                 "evo-explain-camp"});
+                                                 "evo-explain-camp", "dotio-enemy-states"});
     CHECK_FALSE(capture::in_docs_media(capture::Gallery::style));
     // The pick is Kinetra's default_theme() since SMB-M87/Kinetra#317: slightly round corners.
     CHECK(capture::calm_theme().metrics.corner_radius > 0);
