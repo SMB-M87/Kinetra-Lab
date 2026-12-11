@@ -11,6 +11,7 @@
 #include <kinetra/runtime/ui/explain_mode.h>
 #include <kinetra/runtime/ui/frame.h>
 #include <kinetra/runtime/ui/widgets.h>
+#include <kinetra/view/color_vision.h>
 #include <kinetra/view/synthetic_input.h>
 
 #include <array>
@@ -499,6 +500,180 @@ void evo_explain_camp(Stage &stage) {
     stage.shot();
 }
 
+/// The mockups of a look per lab (SMB-M87/Kinetra-Lab#482): Calm with each lab's accent. Three
+/// accent sets, each on one screen with the launcher's tiles and the four labs' panels, and one
+/// screen of the extras a lab could take beyond its accent.
+namespace {
+namespace lab_looks {
+/// The labs in the launcher's order.
+constexpr std::array<std::string_view, 4> labs{"DEMO", "DOTIO", "I4SIM", "EVO"};
+/// A candidate accent per lab, in the order of `labs`.
+struct AccentSet {
+    std::string_view name;
+    std::array<Color, 4> accents;
+};
+constexpr AccentSet sets[]{
+    {"SET A: LEGEND HUES (OKABE-ITO)",
+     {{{0.42f, 0.66f, 0.92f}, {0.80f, 0.47f, 0.65f}, {0.90f, 0.62f, 0.00f}, {0.00f, 0.62f, 0.45f}}}},
+    {"SET B: SOFT",
+     {{{0.42f, 0.66f, 0.92f}, {0.78f, 0.60f, 0.96f}, {0.95f, 0.72f, 0.42f}, {0.52f, 0.80f, 0.50f}}}},
+    {"SET C: BOLD",
+     {{{0.42f, 0.66f, 0.92f}, {1.00f, 0.40f, 0.70f}, {0.98f, 0.82f, 0.18f}, {0.20f, 0.85f, 0.72f}}}},
+};
+
+/// `from` moved `share` of the way to `to`, alpha kept: a mockup's tint, not a lab's code.
+Color tint(Color from, Color to, float share) {
+    return {from.r + ((to.r - from.r) * share), from.g + ((to.g - from.g) * share),
+            from.b + ((to.b - from.b) * share), from.a};
+}
+
+/// Calm with `accent`: the accent on lit controls, and the band under the pointer tinted toward
+/// it so a lit row is the lab's color instead of Calm's blue.
+Theme with_accent(Color accent) {
+    Theme theme = kinetra::ui::default_theme();
+    theme.colors.accent = accent;
+    theme.colors.band = tint(theme.colors.surface, accent, 0.22f);
+    theme.colors.band.a = 1;
+    return theme;
+}
+
+/// i4sim's tight extra: square corners, no shadow, shorter rows and less padding.
+Theme tight(Theme theme) {
+    theme.metrics.corner_radius = 0;
+    theme.metrics.shadow = {0, 0, 0, 0};
+    theme.metrics.row_height = 13;
+    theme.metrics.padding = 5;
+    theme.metrics.gap = 3;
+    return theme;
+}
+
+/// Dotio's playful extra: the 5x7 pixel font for all its text.
+Theme pixel(Theme theme) {
+    theme.font = kinetra::ui::FontStyle::pixel;
+    return theme;
+}
+
+constexpr float scale = 2.5f;
+
+/// One lab's panel in `theme` at `corner`: a list with its third row chosen, a slider, a lit
+/// RUN button under the pointer and a named bar. Its own frame, so each panel has its pointer.
+void lab_panel(kinetra::Runtime &runtime, const Theme &theme, std::string_view name, Vec2 corner,
+               float width) {
+    namespace ui = kinetra::ui;
+    const float row = theme.metrics.row_height * scale;
+    const float gap = theme.metrics.gap * scale;
+    ui::FrameState probe_state;
+    kinetra::SyntheticInput idle;
+    const auto idle_input = idle.next_frame();
+    ui::Frame probe(idle_input, theme, scale, probe_state);
+    const Rect probe_rect{{0, 0}, {width, 1000}};
+    const float chrome = probe_rect.size.y - ui::panel(probe, probe_rect, name, "mock.panel").size.y;
+    const Rect panel{corner, {width, chrome + (7 * row) + (4 * gap)}};
+    // The pointer rests on RUN, the fourth control: its lit look in the lab's accent.
+    const float run_y = panel.top() + (chrome - theme.metrics.padding * scale) + (5 * row) + (2 * gap);
+    kinetra::SyntheticInput device;
+    device.move_to({corner.x + (width / 2), run_y + (row / 2) + gap});
+    const auto input = device.next_frame();
+    ui::FrameState state;
+    ui::Frame frame(input, theme, scale, state, &runtime);
+    const Rect content = ui::panel(frame, panel, name, "mock.panel");
+    float y = content.top();
+    const auto next = [&](float height) {
+        const Rect rect{{content.left(), y}, {content.size.x, height}};
+        y += height + gap;
+        return rect;
+    };
+    const std::string items[]{"FIRST", "SECOND", "CHOSEN", "FOURTH"};
+    ui::ListState list;
+    list.selected = 2;
+    ui::list(frame, next(row * 4), items, list, "mock.list");
+    float speed = 2.5f;
+    ui::slider(frame, next(row), "SPEED", speed, {0.25f, 4, 0.25f}, "mock.speed");
+    ui::button(frame, next(row + gap), "RUN", "mock.run");
+    ui::named_bar(frame, next(row), "SCORE", 70, 100, "", theme.colors.accent, "mock.score");
+}
+
+/// The launcher's main list as tiles, each in Calm with its lab's accent: a stripe and the name
+/// in the accent; the highlighted tile (DOTIO) also lit as the launcher's band.
+void launcher_tiles(kinetra::Runtime &runtime, const std::array<Theme, 4> &themes, Vec2 corner, float width) {
+    namespace ui = kinetra::ui;
+    const Theme calm = kinetra::ui::default_theme();
+    const float tile = 30 * scale;
+    const float gap = 4 * scale;
+    ui::draw_frame(runtime, {corner - Vec2{gap, gap}, {width + (2 * gap), (4 * (tile + gap)) + gap}},
+                   ui::panel_frame(calm), scale);
+    for (std::size_t i = 0; i < labs.size(); ++i) {
+        const Rect rect{{corner.x, corner.y + (static_cast<float>(i) * (tile + gap))}, {width, tile}};
+        const bool lit = i == 1;
+        ui::draw_frame(runtime, rect, ui::control_frame(themes[i], lit), scale);
+        ui::draw_frame(runtime, {rect.corner, {3 * scale, tile}}, {.fill = themes[i].colors.accent}, scale);
+        ui::draw_text(runtime, calm, ui::TextRole::heading, labs[i],
+                      {rect.left() + (12 * scale), rect.top() + (tile / 2) - (4 * scale)}, scale,
+                      themes[i].colors.accent);
+    }
+}
+
+/// The title line of a mockup, in Calm's title style, and a note under it.
+void heading(kinetra::Runtime &runtime, std::string_view title, std::string_view note) {
+    namespace ui = kinetra::ui;
+    const Theme calm = kinetra::ui::default_theme();
+    ui::draw_text(runtime, calm, ui::TextRole::heading, title, {48, 28}, 4);
+    ui::draw_text(runtime, calm, ui::TextRole::small, note, {48, 84}, 2.5f);
+}
+
+void accents(Stage &stage, const AccentSet &set) {
+    auto &runtime = stage.runtime();
+    std::array<Theme, 4> themes;
+    for (std::size_t i = 0; i < themes.size(); ++i)
+        themes[i] = with_accent(set.accents[i]);
+    const auto clash = kinetra::find_clash(set.accents, 1);
+    std::string note = "Calm with each lab's accent. Closest pair for any color vision: ";
+    if (clash) {
+        note += std::string(labs[clash->first]) + " and " + std::string(labs[clash->second]) + ", " +
+                std::string(kinetra::vision_name(clash->vision)) + ", " +
+                std::to_string(static_cast<int>(std::round(clash->distance * 100))) + "/100";
+    }
+    note += " (safe from 7/100)";
+    runtime.begin(style_world);
+    heading(runtime, set.name, note);
+    launcher_tiles(runtime, themes, {60, 160}, 400);
+    const float width = 330;
+    for (std::size_t i = 0; i < labs.size(); ++i)
+        lab_panel(runtime, themes[i], labs[i], {520 + (static_cast<float>(i) * (width + 20)), 150}, width);
+    runtime.end();
+    stage.write_frame();
+}
+
+void accents_a(Stage &stage) {
+    accents(stage, sets[0]);
+}
+void accents_b(Stage &stage) {
+    accents(stage, sets[1]);
+}
+void accents_c(Stage &stage) {
+    accents(stage, sets[2]);
+}
+
+/// The extras beyond the accent, each beside its lab in Calm: Dotio in the pixel font, i4sim
+/// with square corners and tight rows. Accents from set A.
+void extras(Stage &stage) {
+    auto &runtime = stage.runtime();
+    const Theme dotio = with_accent(sets[0].accents[1]);
+    const Theme i4sim = with_accent(sets[0].accents[2]);
+    runtime.begin(style_world);
+    heading(runtime, "EXTRAS BEYOND THE ACCENT",
+            "Left of each pair: Calm with the accent alone. Right: with the extra.");
+    const float width = 400;
+    lab_panel(runtime, dotio, "DOTIO", {60, 160}, width);
+    lab_panel(runtime, pixel(dotio), "DOTIO: PIXEL FONT", {60 + width + 20, 160}, width);
+    lab_panel(runtime, i4sim, "I4SIM", {1000, 160}, width);
+    lab_panel(runtime, tight(i4sim), "I4SIM: TIGHT", {1000 + width + 20, 160}, width);
+    runtime.end();
+    stage.write_frame();
+}
+} // namespace lab_looks
+} // namespace
+
 std::vector<Scene> style_scenes() {
     return {{"style-calm", SceneKind::screenshot, 1920, 1080, style_calm, Gallery::style},
             {"demo-explain-clip", SceneKind::clip, 960, 540, demo_explain, Gallery::style},
@@ -506,6 +681,10 @@ std::vector<Scene> style_scenes() {
             {"dotio-explain-clip", SceneKind::clip, 960, 540, dotio_explain, Gallery::style},
             {"evo-explain-brain", SceneKind::screenshot, 1280, 800, evo_explain_brain, Gallery::style},
             {"evo-explain-camp", SceneKind::screenshot, 1280, 800, evo_explain_camp, Gallery::style},
-            {"dotio-enemy-states", SceneKind::screenshot, 1920, 1080, dotio_enemy_states, Gallery::style}};
+            {"dotio-enemy-states", SceneKind::screenshot, 1920, 1080, dotio_enemy_states, Gallery::style},
+            {"lab-accents-a", SceneKind::screenshot, 1920, 1080, lab_looks::accents_a, Gallery::style},
+            {"lab-accents-b", SceneKind::screenshot, 1920, 1080, lab_looks::accents_b, Gallery::style},
+            {"lab-accents-c", SceneKind::screenshot, 1920, 1080, lab_looks::accents_c, Gallery::style},
+            {"lab-extras", SceneKind::screenshot, 1920, 1080, lab_looks::extras, Gallery::style}};
 }
 } // namespace capture
