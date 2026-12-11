@@ -936,11 +936,12 @@ TEST_CASE("a game tick runs all its systems and the enemies decide in every thir
 TEST_CASE("a seeded game reproduces its recorded fingerprint") {
     CHECK(scripted_run(42, 30) == 0x554d8d0ba828357aull);
     // Slow motion cycled through every speed and back to 1 leaves the run as it was.
-    CHECK(scripted_run(42, 30, nullptr, dotio::Difficulty::medium, [](dotio::Application &application) {
-              for (std::size_t speed = 0; speed < kinetra::TimeControl::speeds.size(); ++speed)
-                  application.time().cycle_speed();
-              REQUIRE(application.time().speed() == 1);
-          }) == 0x554d8d0ba828357aull);
+    const auto cycled = [](dotio::Application &application) {
+        for (std::size_t speed = 0; speed < kinetra::TimeControl::speeds.size(); ++speed)
+            application.time().cycle_speed();
+        REQUIRE(application.time().speed() == 1);
+    };
+    CHECK(scripted_run(42, 30, nullptr, dotio::Difficulty::medium, cycled) == 0x554d8d0ba828357aull);
 }
 
 // The characterization pins what the fingerprint leaves out, so the class split
