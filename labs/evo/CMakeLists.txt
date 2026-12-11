@@ -77,7 +77,7 @@ add_custom_target(kinetra_evo_advance_open_world
     USES_TERMINAL VERBATIM)
 kinetra_executable_icon(kinetra_evo)
 if(KINETRA_BUILD_RUNTIME)
-    add_library(kinetra_evo_presentation src/presentation/presentation.cpp src/presentation/recording.cpp
+    add_library(kinetra_evo_presentation src/presentation/map.cpp src/presentation/presentation.cpp src/presentation/recording.cpp
         src/presentation/session.cpp)
     target_link_libraries(kinetra_evo_presentation
         PUBLIC kinetra_evo_logic kinetra_lab Kinetra::Runtime PRIVATE kinetra_evo_film)
