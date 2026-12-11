@@ -13,7 +13,7 @@ Fixed questions about Evo that a fresh session, without any context, answers bef
 
 ## How the test runs
 
-The `release-review` skill runs it, in its review of the draft before the tag and of every version ([the newcomer test](https://github.com/SMB-M87/Kinetra/blob/main/.agents/skills/release-review/SKILL.md#the-newcomer-test), linked by its GitHub address until the submodule pointer reaches it). It answers each question in a line or two, with the place where the answer stood, and names each gap as **G1**, **G2** and on under *Newcomer test* in its review. The orchestrator's release step holds the tag until every gap is closed, or filed and named in the version's text ([orchestrate, step 8](../../external/Kinetra/.agents/skills/orchestrate/SKILL.md#8-previews-and-the-release)).
+The `release-review` skill runs it, in its review of the draft before the tag and of every version ([the newcomer test](../../external/Kinetra/.agents/skills/release-review/SKILL.md#the-newcomer-test)). It answers each question in a line or two, with the place where the answer stood, and names each gap as **G1**, **G2** and on under *Newcomer test* in its review. The orchestrator's release step holds the tag until every gap is closed, or filed and named in the version's text ([orchestrate, step 8](../../external/Kinetra/.agents/skills/orchestrate/SKILL.md#8-previews-and-the-release)).
 
 The questions are the same for every version, so a gap shows however much else changed. They ask what Evo is, not what one version added.
 
