@@ -98,7 +98,7 @@ Four writers share that one state, so they never disagree:
 | RUNNING and SINGLE TICK | The debug menu's rows over the `TimeControl` (`kinetra_lab::add_run_rows(entries, time)`), acting at once; UPS stays the base rate |
 | The settings panel | `kinetra::ModalPause` pauses while the panel is open and restores the state from before, through `TimeControl::set_paused()` |
 
-Demo holds its time this way (`demo::Application::time()`); its statistics line shows PAUSED and a slowed speed, as `SLOW 1/4x`. Dotio does too (`dotio::Application::time()`), with `SLOW 1/4x` after its rates; everything slows there, the player too, because a frame's commands apply to each tick it runs, a stepped one included. i4sim holds it in `FactoryController::time()`, kept in its `BlueprintSession` because the simulation is rebuilt on every load, restart and replay; the simulation's `RunState` follows it each frame. Evo follows in the next step of SMB-M87/Kinetra-Lab#728, and keeps its own pause until then.
+Demo holds its time this way (`demo::Application::time()`); its statistics line shows PAUSED and a slowed speed, as `SLOW 1/4x`. Dotio does too (`dotio::Application::time()`), with `SLOW 1/4x` after its rates; everything slows there, the player too, because a frame's commands apply to each tick it runs, a stepped one included. i4sim holds it in `FactoryController::time()`, kept in its `BlueprintSession` because the simulation is rebuilt on every load, restart and replay; the simulation's `RunState` follows it each frame. Evo holds it in `evo::Application::time()`; its statistics line shows PAUSED, and the hand still works while paused. Every lab now holds its time in a `TimeControl`, so `add_run_rows()` takes only that.
 
 ## Debug menu
 
