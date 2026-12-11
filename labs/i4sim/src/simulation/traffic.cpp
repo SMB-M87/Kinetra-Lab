@@ -345,7 +345,7 @@ Traffic::Requests Traffic::find_requests(const FloorPlan &floor, const Fleet &fl
     result.occupied.resize(fleet.movers.size());
     for (const auto &present : result.occupants)
         for (auto id : present)
-            result.occupied[id] = true;
+            result.occupied[static_cast<std::size_t>(id)] = true;
     return result;
 }
 
@@ -361,7 +361,7 @@ void Traffic::admit_zone(const FloorPlan &floor, std::size_t j, const Requests &
         const auto id = waiting[n];
         if (zone.exit && zone.exit->agent == id)
             continue;
-        exits[n] = exit_space(floor, fleet.movers[id], shape, motion);
+        exits[n] = exit_space(floor, fleet.movers[static_cast<std::size_t>(id)], shape, motion);
         if (!exits[n] || !exit_free(j, std::size_t(id), *exits[n], fleet, motion, index, bodies))
             blocked.push_back(id);
     }
@@ -370,11 +370,13 @@ void Traffic::admit_zone(const FloorPlan &floor, std::size_t j, const Requests &
         zone.exit.reset();
     for (std::size_t n = 0; n < waiting.size(); ++n) {
         const auto id = waiting[n];
+        // Ids are indices: 64-bit, while std::size_t has 32 bits on WebAssembly.
+        const auto slot = static_cast<std::size_t>(id);
         if (admission.agent == id && !zone.exit && exits[n] &&
             std::find(blocked.begin(), blocked.end(), id) == blocked.end())
             zone.exit = ExitReservation{id, *exits[n]};
-        if (admission.agent == id || requests.occupied[id] ||
-            (fleet.controls[id] && fleet.controls[id]->zone == j))
+        if (admission.agent == id || requests.occupied[slot] ||
+            (fleet.controls[slot] && fleet.controls[slot]->zone == j))
             continue;
         auto half = shape.half_extents + floor.clearance();
         if (shape.corridor) {
@@ -387,8 +389,8 @@ void Traffic::admit_zone(const FloorPlan &floor, std::size_t j, const Requests &
             else
                 half.y += 2 * fleet.max_half.y + braking;
         }
-        auto &mover = fleet.movers[id];
-        fleet.stops[id].push_back(stop_before(mover.body, {shape.center - half, shape.center + half}));
+        auto &mover = fleet.movers[slot];
+        fleet.stops[slot].push_back(stop_before(mover.body, {shape.center - half, shape.center + half}));
         if (shape.corridor)
             mover.coordination.corridor_waiting = true;
         else

@@ -838,7 +838,10 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
                     layout.whole() == output_count;
         if (fits && version >= mind_version) {
             // A mind of step 1 has no attention slots and reads with its attention zero.
-            const auto genes = mind_genes(layout.whole());
+            // A count beyond std::size_t (32 bits on WebAssembly) fits no mind.
+            const auto slots = layout.whole();
+            const auto genes = std::in_range<std::size_t>(slots) ? mind_genes(static_cast<std::size_t>(slots))
+                                                                 : std::nullopt;
             fits = genes.has_value();
             held.genes = held.kind == BrainKind::mind && genes ? *genes : gene_count;
         }
