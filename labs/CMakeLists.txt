@@ -38,4 +38,10 @@ endif()
 add_subdirectory(demo)
 add_subdirectory(dotio)
 add_subdirectory(i4sim)
+# Every set of colors that carries meaning in a lab passes Kinetra's color-vision check
+# (SMB-M87/Kinetra-Lab#501); one case per lab and set.
+if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
+    kinetra_add_doctest(kinetra_lab_palette_tests PREFIX kinetra_lab_palette
+        SOURCES shared/tests/palette_tests.cpp LIBRARIES kinetra_demo_presentation kinetra_dotio_presentation)
+endif()
 add_subdirectory(evo)

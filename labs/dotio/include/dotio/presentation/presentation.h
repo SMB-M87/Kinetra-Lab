@@ -18,6 +18,14 @@ class InspectorView;
 }
 
 namespace dotio {
+/// The player's color: it moves among the enemies, so it stays kinetra::distinct_distance
+/// from every state color (state_color) under every color vision (palette_tests).
+inline constexpr kinetra::Color player_color{0.4f, 0, 1};
+/// The HUD's bar colors, in the order of HudLayout::bars: health, mana, bullet speed. Each bar
+/// carries its label, so the colors only have to stay apart (palette_tests).
+inline constexpr std::array hud_bar_colors{kinetra::Color{0.8f, 0, 0}, kinetra::Color{0, 0.3f, 1},
+                                           kinetra::Color{0.3f, 0.9f, 0}};
+
 /// Simulation length of a debug arrow at its limit, three times the radius of an enemy or the
 /// player (20 legacy pixels, 0.8 world units): a velocity at the body's top speed and a
 /// force at the enemy's steering limit are this long, and half of either is half as long

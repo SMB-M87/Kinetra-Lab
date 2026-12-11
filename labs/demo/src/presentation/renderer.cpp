@@ -114,11 +114,11 @@ void draw_outline(Runtime &runtime, const Body &body, Color color) {
 /// Draws `body` in the color of its motion, the player's own, with its heading over a body
 /// that moves.
 void draw_scene_body(Runtime &runtime, const Body &body, bool is_player) {
-    Color color = body.motion == Motion::fixed        ? Color{0.3f, 0.36f, 0.45f}
-                  : body.motion == Motion::controlled ? Color{0.18f, 0.75f, 0.82f}
-                                                      : Color{0.95f, 0.53f, 0.2f};
+    Color color = body.motion == Motion::fixed        ? motion_color::fixed
+                  : body.motion == Motion::controlled ? motion_color::controlled
+                                                      : motion_color::dynamic;
     if (is_player)
-        color = {0.55f, 1.f, 0.35f};
+        color = motion_color::player;
     draw_body(runtime, body, color);
     if (body.motion != Motion::fixed)
         draw_heading(runtime, body, 0.05f, {0.03f, 0.08f, 0.1f});

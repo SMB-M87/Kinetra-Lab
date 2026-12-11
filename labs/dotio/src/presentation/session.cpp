@@ -37,8 +37,11 @@ const std::vector<TourStop> &tour_stops() {
         {"dotio.layer.ai_states",
          "LAYERS",
          {Layer::ai_states},
-         "The game waits while the tour shows. Each enemy's color is its AI state: wander blue, attack red, "
-         "pursue orange, recover green, kamikaze light red."},
+         "The game waits while the tour shows. Each enemy's color and glyph are its AI state: wander sky "
+         "blue "
+         "with a wave, attack vermilion with a cross, pursue yellow with a chevron, recover bluish green "
+         "with a "
+         "plus, kamikaze violet with an exclamation mark."},
         {"dotio.layer.paths",
          "LAYERS",
          {Layer::paths, Layer::wander_paths, Layer::pursue_paths, Layer::kamikaze_paths,

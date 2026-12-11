@@ -1,5 +1,7 @@
 #pragma once
 
+#include <kinetra/view/color_vision.h>
+
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -15,4 +17,9 @@ namespace capture {
 /// std::runtime_error when the file cannot be written or zlib fails.
 void write_png(const std::filesystem::path &path, std::uint32_t width, std::uint32_t height,
                std::span<const std::uint8_t> rgb);
+
+/// Replaces every pixel of the eight-bit RGB image `rgb` by what `vision` sees of it
+/// (kinetra::simulate), for `kinetra_capture --color-vision`. Normal vision leaves the image
+/// as it is; a channel rounds to the nearest byte.
+void simulate_vision(std::span<std::uint8_t> rgb, kinetra::ColorVision vision);
 } // namespace capture

@@ -5,6 +5,7 @@
 #include "capture/tour/tour.h"
 
 #include <kinetra/runtime/engine.h>
+#include <kinetra/view/color_vision.h>
 
 #include <cstddef>
 #include <cstdio>
@@ -16,6 +17,7 @@
 #include <stdexcept>
 #include <stdlib.h>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -110,12 +112,22 @@ long write_tour(const TourRequest &request) {
         std::fclose(out);
     return frames;
 }
+/// The deficiency `name` names for --color-vision. Throws std::invalid_argument for
+/// another name, normal vision included, which needs no option.
+kinetra::ColorVision parse_color_vision(std::string_view name) {
+    for (const auto vision : kinetra::color_visions)
+        if (vision != kinetra::ColorVision::normal && kinetra::vision_name(vision) == name)
+            return vision;
+    throw std::invalid_argument("--color-vision takes protan, deutan or tritan, not '" + std::string(name) +
+                                "'");
+}
 } // namespace
 
 int main(int argc, char **argv) {
     if (argc < 2 || std::string(argv[1]) == "--help") {
         std::cerr
-            << "Usage: kinetra_capture <output-directory> [scene...]\n"
+            << "Usage: kinetra_capture [--color-vision <protan | deutan | tritan>] <output-directory> "
+               "[scene...]\n"
                "       kinetra_capture --tour <file | -> [--transcript <file>] [--frames <n>] [part...]\n"
                "       kinetra_capture --tour-format\nScenes:";
         for (const auto &scene : capture::scenes())
@@ -147,11 +159,21 @@ int main(int argc, char **argv) {
                       << frames / capture::tour_frames_per_second << " s\n";
             return EXIT_SUCCESS;
         }
+        // --color-vision writes every picture as that deficiency sees it.
+        int first = 1;
+        auto vision = kinetra::ColorVision::normal;
+        if (mode == "--color-vision") {
+            vision = parse_color_vision(argc > 2 ? argv[2] : "");
+            first = 3;
+            if (argc < 4)
+                throw std::invalid_argument("--color-vision needs an output directory after the vision");
+        }
+        const std::string directory_argument = argv[first];
         // An option this tool does not know, such as the removed --tour-check, is no directory.
-        if (mode.starts_with("--"))
-            throw std::invalid_argument("Unknown option " + mode + "; see --help");
-        const std::filesystem::path output = argv[1];
-        const std::vector<std::string> names(argv + 2, argv + argc);
+        if (directory_argument.starts_with("--"))
+            throw std::invalid_argument("Unknown option " + directory_argument + "; see --help");
+        const std::filesystem::path output = directory_argument;
+        const std::vector<std::string> names(argv + first + 1, argv + argc);
         const auto selected = capture::select_scenes(names);
         std::filesystem::create_directories(output);
         for (const auto *scene : selected) {
@@ -166,6 +188,7 @@ int main(int argc, char **argv) {
             const auto directory = output / capture::output_subdirectory(scene->gallery);
             std::filesystem::create_directories(directory);
             capture::Stage stage(runtime, directory, std::string(scene->name));
+            stage.set_color_vision(vision);
             scene->script(stage);
             std::cout << (capture::output_subdirectory(scene->gallery) / scene->name).string()
                       << (scene->kind == capture::SceneKind::clip ? "/" : ".png") << '\n';

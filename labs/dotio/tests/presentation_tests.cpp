@@ -8,6 +8,7 @@
 #include "dotio/presentation/presentation.h"
 #include "dotio/presentation/session.h"
 #include "dotio/testing/worlds.h"
+#include "dotio/zoom.h"
 
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
@@ -1050,14 +1051,14 @@ TEST_CASE("the aids of the selected enemy draw what it wants, its trail and the 
     CHECK(counts()[2] <= without[2]);
 }
 
-TEST_CASE("in Debug Mode an enemy's body shows its state's color, without INVULNERABLE") {
+TEST_CASE("in Debug Mode an enemy's body shows its state's color and glyph, without INVULNERABLE") {
     Runtime runtime("Dotio state colors", 640, 480);
     runtime.reader().read_back(true);
     dotio::Application application(42);
     REQUIRE_FALSE(application.invulnerable);
     runtime.camera.pixels_per_unit = 100;
     auto &world = application.simulation();
-    // An enemy in a state whose color is not ATTACK's red, and no kamikaze, which shows its
+    // An enemy in a state whose color is not ATTACK's vermilion, and no kamikaze, which shows its
     // color in every mode; clear of every other body as drawn this frame. The camera then looks
     // at it: whether one passes the standing player depends on the maze of the seed.
     dotio::Enemy *found = nullptr;
@@ -1087,19 +1088,45 @@ TEST_CASE("in Debug Mode an enemy's body shows its state's color, without INVULN
     runtime.camera.position = dotio::to_world(found->body.position);
     const std::string state = found->state_traits().label;
     CAPTURE(state);
-    const auto body = [&] {
-        dotio::render(runtime, application, settings_for(application), kinetra::DebugMenu{});
-        auto camera = runtime.camera;
-        camera.position += shift;
-        const auto at = camera.world_to_screen(dotio::to_world(found->body.position));
-        return runtime.reader().frame().pixel(int(std::lround(at.x)), int(std::lround(at.y)));
-    };
     const auto is = [](std::array<std::uint8_t, 4> pixel, Color color) {
         return std::abs(pixel[0] - int(color.r * 255)) < 30 && std::abs(pixel[1] - int(color.g * 255)) < 30 &&
                std::abs(pixel[2] - int(color.b * 255)) < 30;
     };
-    // Outside Debug Mode every enemy but a kamikaze is red.
-    CHECK_MESSAGE(is(body(), dotio::state_color::attack), "Outside Debug Mode an enemy is not red");
+    // The body's color three quarters of its radius above its center, clear of the glyph, and
+    // how many pixels within half its radius have the glyph's ink, the floor's color.
+    struct Drawn {
+        std::array<std::uint8_t, 4> body;
+        int ink;
+    };
+    const auto drawn = [&] {
+        dotio::render(runtime, application, settings_for(application), kinetra::DebugMenu{});
+        auto camera = runtime.camera;
+        camera.position += shift;
+        const auto at = camera.world_to_screen(dotio::to_world(found->body.position));
+        const float radius = found->body.radius / 25 * camera.pixels_per_unit;
+        const auto &frame = runtime.reader().frame();
+        Drawn result{frame.pixel(int(std::lround(at.x)), int(std::lround(at.y - 0.75f * radius))), 0};
+        const int reach = int(radius / 2);
+        for (int dy = -reach; dy <= reach; ++dy)
+            for (int dx = -reach; dx <= reach; ++dx)
+                if (dx * dx + dy * dy <= reach * reach &&
+                    is(frame.pixel(int(std::lround(at.x)) + dx, int(std::lround(at.y)) + dy),
+                       dotio::state_color::floor))
+                    ++result.ink;
+        return result;
+    };
+    // Outside Debug Mode every enemy but a kamikaze shows ATTACK's color and cross.
+    const auto plain = drawn();
+    CHECK_MESSAGE(is(plain.body, dotio::state_color::attack), "Outside Debug Mode an enemy is not vermilion");
+    CHECK_MESSAGE(plain.ink > 0, "Outside Debug Mode an enemy shows no glyph");
     application.debug = true;
-    CHECK_MESSAGE(is(body(), found->state_traits().color), "In Debug Mode an enemy hides its state's color");
+    const auto debug = drawn();
+    CHECK_MESSAGE(is(debug.body, found->state_traits().color),
+                  "In Debug Mode an enemy hides its state's color");
+    CHECK_MESSAGE(debug.ink > 0, "In Debug Mode an enemy shows no glyph");
+    // Its state's own glyph, not the cross: the two cover different pixels.
+    CHECK(debug.ink != plain.ink);
+    // Dotio's farthest zoom in play still shows it.
+    runtime.camera.pixels_per_unit = dotio::zoom_limits.minimum;
+    CHECK_MESSAGE(drawn().ink > 0, "At the play zoom an enemy shows no glyph");
 }

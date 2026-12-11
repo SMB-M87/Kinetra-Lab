@@ -137,6 +137,26 @@ TEST_CASE("write_png writes a valid RGB file that decodes to its pixels") {
     CHECK(decode(parts, width, height) == pixels);
 }
 
+TEST_CASE("simulate_vision maps every pixel to what the vision sees, and leaves normal vision alone") {
+    // Pure red twice and a grey: the reds map alike, the grey stays grey under every vision.
+    const std::vector<std::uint8_t> drawn{255, 0, 0, 128, 128, 128, 255, 0, 0};
+    auto normal = drawn;
+    capture::simulate_vision(normal, kinetra::ColorVision::normal);
+    CHECK(normal == drawn);
+    for (const auto vision :
+         {kinetra::ColorVision::protan, kinetra::ColorVision::deutan, kinetra::ColorVision::tritan}) {
+        auto seen = drawn;
+        capture::simulate_vision(seen, vision);
+        const auto expected = kinetra::simulate({1, 0, 0}, vision);
+        CHECK(int(seen[0]) == doctest::Approx(expected.r * 255).epsilon(0.01));
+        CHECK(int(seen[1]) == doctest::Approx(expected.g * 255).epsilon(0.01));
+        CHECK(int(seen[2]) == doctest::Approx(expected.b * 255).epsilon(0.01));
+        CHECK(std::equal(seen.begin(), seen.begin() + 3, seen.begin() + 6));
+        for (std::size_t channel = 3; channel < 6; ++channel)
+            CHECK(std::abs(int(seen[channel]) - 128) <= 1);
+    }
+}
+
 TEST_CASE("write_png rejects empty images, wrong sizes and unwritable paths") {
     const std::vector<std::uint8_t> pixel{1, 2, 3};
     const auto path = temporary_file("kinetra-capture-invalid");
@@ -317,17 +337,18 @@ TEST_CASE("the UI study's screenshots are named study-, and each is on its page 
     CHECK(capture::select_scenes(one).size() == 1);
 }
 
-TEST_CASE("the style mockup and the labs' explain mode are rendered only by name") {
+TEST_CASE("the style mockups and the labs' explain mode are rendered only by name") {
     std::vector<std::string_view> names;
     for (const auto &scene : capture::scenes())
         if (scene.gallery == capture::Gallery::style) {
-            const bool still = scene.name == "style-calm" || scene.name.starts_with("evo-explain-");
+            const bool still = scene.name == "style-calm" || scene.name == "dotio-enemy-states" ||
+                               scene.name.starts_with("evo-explain-");
             CHECK(scene.kind == (still ? capture::SceneKind::screenshot : capture::SceneKind::clip));
             names.push_back(scene.name);
         }
     CHECK(names == std::vector<std::string_view>{"style-calm", "demo-explain-clip", "i4sim-explain-clip",
                                                  "dotio-explain-clip", "evo-explain-brain",
-                                                 "evo-explain-camp"});
+                                                 "evo-explain-camp", "dotio-enemy-states"});
     CHECK_FALSE(capture::in_docs_media(capture::Gallery::style));
     // The pick is Kinetra's default_theme() since SMB-M87/Kinetra#317: slightly round corners.
     CHECK(capture::calm_theme().metrics.corner_radius > 0);
