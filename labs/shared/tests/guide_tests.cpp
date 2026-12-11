@@ -1,6 +1,7 @@
 // Window-free tests of the shared guide (kinetra_lab/guide.h): which input the world gets under
 // the `?` button, the hint strip and the tour card, what the launcher's memory keeps across a
-// run's sessions, and the kit's frame order. Demo's explain tests cover the guide inside a lab.
+// run's sessions, the kit's frame order, and which device's words a hint shows. Demo's explain
+// tests cover the guide inside a lab.
 #include "kinetra_lab/guide.h"
 
 #include <kinetra/view/camera.h>
@@ -160,4 +161,26 @@ TEST_CASE("the shown input keeps held buttons and drops presses") {
     CHECK_FALSE(shown.right_clicked);
     CHECK(shown.mouse_down);
     CHECK(shown.right_mouse_down);
+}
+
+TEST_CASE("a hint shows the words for keys and mouse, whichever device acted last") {
+    for (const kinetra::Device device :
+         {kinetra::Device::none, kinetra::Device::keyboard, kinetra::Device::mouse})
+        CHECK(kinetra_lab::hint_device(device) == ui::InputDevice::keys_and_mouse);
+}
+
+TEST_CASE("the guide's device is the latest event's, a pointer move included") {
+    Fixture fixture;
+    CHECK(fixture.guide.device() == kinetra::Device::none);
+    kinetra::SyntheticInput input;
+    input.move_to({100, 100});
+    fixture.frame(input.next_frame());
+    input.tap(kinetra::Key::d);
+    fixture.frame(input.next_frame());
+    CHECK(fixture.guide.device() == kinetra::Device::keyboard);
+    fixture.frame(input.next_frame());
+    CHECK_MESSAGE(fixture.guide.device() == kinetra::Device::keyboard, "a still frame keeps the device");
+    input.move_to({120, 100});
+    fixture.frame(input.next_frame());
+    CHECK(fixture.guide.device() == kinetra::Device::mouse);
 }
