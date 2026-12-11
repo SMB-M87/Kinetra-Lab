@@ -80,6 +80,6 @@ Planning, reviews, releases and how agents and the user share the work. A newcom
 - [Verification by impact](../tools/verify/README.md): shows or runs the checks a branch's changed paths call for, and [its table](../tools/verify/impact.md).
 - [Mathematics check](../tools/math_check/README.md): fails a pull request on new mathematics in an application, and its allowlist.
 - [clang-tidy on changed files](../tools/tidy/README.md): runs `.clang-tidy`'s checks on the C++ files a pull request changes.
-- [Progress page](../tools/progress/README.md): the static page GitHub Pages refreshes after every merge to `main`, with what merged since the last version and the newest clips (planned).
+- [Progress page](../tools/progress/README.md): the static page GitHub Pages refreshes after every merge to `main`, with what merged since the last version and the newest clips.
 - [Coverage report](../tools/coverage/README.md): the logic suites' line and branch coverage per module, in the summary of every CI run on `main`.
 - [Core architecture](../external/Kinetra/docs/architecture.md) for reusable engine contracts.
