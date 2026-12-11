@@ -176,7 +176,7 @@ try: Switch PASSING on in ENEMIES and watch the cyan part replace the pink one.
 ```card id=dotio.layer.state
 title: State
 what: The pink part of FORCES: the push of the enemy's AI state.
-why: Each state has its own force (the FORCE rows of ENEMIES), so a state shows in how hard it pushes.
+why: Each state has its own force (the FORCE rows of ENEMIES), so it shows in how hard it pushes.
 try: Raise PURSUE FORCE and watch pursuers' pink arrows grow.
 ```
 
@@ -748,7 +748,7 @@ try: Do what it says and see the next one.
 ```card id=dotio.inspector.panel
 title: Inspector
 what: The inspected enemy's state, activity, motion, route and pursuit search.
-why: The values its last update read: STATE and HITS LEFT say why it acts, SEARCH if it hunts in a group.
+why: What its last update read: STATE and HITS LEFT say why it acts, SEARCH if it hunts in a group.
 try: Pause and step one tick while watching STATE.
 ```
 
