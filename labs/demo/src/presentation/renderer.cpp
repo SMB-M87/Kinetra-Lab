@@ -14,6 +14,7 @@
 #include <kinetra/view/inspector.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <string>
@@ -163,12 +164,6 @@ std::string statistics_text(const Application &application, const FrameOverlays 
         text +=
             " UPS " + std::to_string(std::llround(overlays.ups)) + "/" + std::to_string(overlays.target_ups);
     return text;
-}
-
-/// The band of the statistics line `text` at the bottom left of `viewport`.
-kinetra::ui::Rect statistics_rect(Vec2 viewport, std::string_view text) {
-    const float width = std::min(viewport.x, 2 * hud::margin + kinetra::text_width(text) * hud::text_scale);
-    return {{0, viewport.y - 28}, {width, 26}};
 }
 
 /// The bodies in the order they are drawn: the movers in mover order, then the terrain in
@@ -392,11 +387,14 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
 
     if (overlays.statistics) {
         const auto text = statistics_text(application, overlays);
-        const auto band = statistics_rect(runtime.camera.viewport, text);
-        runtime.renderer().box(runtime.camera.screen_to_world(band.center()),
-                               band.size / 2 / runtime.camera.pixels_per_unit, 0, {0.025f, 0.035f, 0.06f});
-        hud::draw_line(runtime, text, 1, hud::statistics_color);
+        const auto place = statistics_place(runtime.camera.viewport, text, overlays.controls);
+        runtime.renderer().box(runtime.camera.screen_to_world(place.band.center()),
+                               place.band.size / 2 / runtime.camera.pixels_per_unit, 0,
+                               {0.025f, 0.035f, 0.06f});
+        draw_text(runtime, text, place.origin, place.scale, hud::statistics_color);
     }
+    if (overlays.controls)
+        overlays.controls->draw(runtime, runtime.theme());
     if (overlays.menu)
         overlays.menu->draw(runtime, overlays.entries);
     if (overlays.menu)
@@ -409,6 +407,35 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
     if (overlays.on_top)
         overlays.on_top(runtime.camera);
     runtime.end();
+}
+
+ui::TouchControls<Action> touch_controls() {
+    return ui::TouchControls<Action>{
+        {ui::move_stick<Action>(), ui::action_button(Action::turn_right, ">", ui::TouchCorner::bottom_right),
+         ui::action_button(Action::turn_left, "<", ui::TouchCorner::bottom_right)}};
+}
+
+StatisticsPlace statistics_place(Vec2 viewport, std::string_view text,
+                                 const ui::TouchControls<Action> *controls) {
+    const float width = kinetra::text_width(text);
+    if (!controls || !controls->shown())
+        return {{{0, viewport.y - 28}, {std::min(viewport.x, 2 * hud::margin + width * hud::text_scale), 26}},
+                {hud::margin, hud::line_top(viewport, 1)},
+                hud::text_scale};
+    // Between the inner edges of the left corner's controls and the right corner's.
+    float left = 0, right = viewport.x;
+    for (const auto &state : controls->states())
+        if (state.center.x < viewport.x / 2)
+            left = std::max(left, state.center.x + state.radius);
+        else
+            right = std::min(right, state.center.x - state.radius);
+    const float room = std::max(0.f, right - left);
+    const float scale =
+        width > 0 ? std::clamp((room - 2 * hud::margin) / width, 0.f, hud::text_scale) : hud::text_scale;
+    const float band_width = std::min(room, 2 * hud::margin + width * scale);
+    const ui::Rect band{{(left + right - band_width) / 2, viewport.y - 28}, {band_width, 26}};
+    // The glyphs are 7 pixels high at scale 1, centered in the band.
+    return {band, {band.corner.x + hud::margin, band.center().y - 3.5f * scale}, scale};
 }
 
 Vec2 drawn_camera_shift(const Application &application) {
@@ -454,8 +481,20 @@ void explain_screen(kinetra::ui::Frame &frame, const Application &application, c
         }
     const auto viewport = camera.viewport;
     if (overlays.statistics)
-        frame.explain(statistics_rect(viewport, statistics_text(application, overlays)),
-                      "demo.hud.statistics");
+        frame.explain(
+            statistics_place(viewport, statistics_text(application, overlays), overlays.controls).band,
+            "demo.hud.statistics");
+    // The touch controls, over the statistics and under the menu, as render() draws them: the
+    // move stick, then the turn buttons (touch_controls()).
+    if (overlays.controls && overlays.controls->shown()) {
+        constexpr std::array control_cards{"demo.hud.move_stick", "demo.hud.turn_right",
+                                           "demo.hud.turn_left"};
+        const auto states = overlays.controls->states();
+        for (std::size_t i = 0; i < states.size() && i < control_cards.size(); ++i)
+            frame.explain({states[i].center - Vec2{states[i].radius, states[i].radius},
+                           Vec2{2 * states[i].radius, 2 * states[i].radius}},
+                          control_cards[i]);
+    }
     if (overlays.menu) {
         overlays.menu->explain(frame, viewport, overlays.entries, "demo.menu.panel");
         // Where draw_inspector() puts the inspector and the frame-time graph.

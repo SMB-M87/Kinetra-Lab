@@ -52,6 +52,11 @@ From Maze on every scenario is a **showcase**: a [`Showcase`](include/demo/world
 | SETTINGS / Ctrl | Open the settings panel and pause |
 | DEBUG / Shift+Ctrl | Open the debug menu, which switches Debug Mode on |
 | Wheel, ZOOM row | Zoom in Debug Mode: 5–100 px/unit, 17–100 outside it |
+| Touch: left stick | Move the player |
+| Touch: `<` and `>` | Turn the player left and right while held |
+| Touch: tap | As a click: select, command or walk |
+
+Demo reads its actions through its own bindings (`demo::bindings()`: the Lab's move, Q and E or Shift with Left and Right to turn, Shift for the click that walks the player) and Kinetra's on-screen controls (`kinetra::ui::TouchControls`, `demo::touch_controls()`). The controls show from the first touch until a key or the mouse is used again; while they show, the statistics line moves from the bottom left to the bottom middle, between them, and the hint strip stays above them. Debug Mode, the debug menu and the inspector stay mouse and keyboard.
 
 The inspector shows the selected agent's state, motion settings, goal, route and steering; LOCKED keeps the camera on it (Ghost wins). `kinetra_demo --scenario doorway --seed N --ticks N --inspect X,Y`, with the coordinates of the inspector's CLI SELECTOR row, writes one JSON record per tick without a window, at the default settings.
 
@@ -568,13 +573,34 @@ try: Start the same scene with the same seed and see it repeat.
 
 ### The rest of the screen
 
-The statistics line, the frame-time graph, the inspector, the `?` button and the hint strip.
+The statistics line, the touch controls, the frame-time graph, the inspector, the `?` button and the hint strip.
 
 ```card id=demo.hud.statistics
 title: Statistics line
 what: Frames per second, awake agents, chunks or scene, and the avoidance model.
 why: It counts what costs time, so a slow frame can be traced to its cause.
 try: Walk through Terrain and watch AGENTS and CHUNKS change.
+```
+
+```card id=demo.hud.move_stick
+title: Move stick
+what: Moves the player the way you push it, faster the further you push.
+why: It shows on a touch screen from your first touch, and hides when you use a key or the mouse.
+try: Push it a little, then all the way, and compare the speed.
+```
+
+```card id=demo.hud.turn_left
+title: Turn left
+what: Turns the player left while you hold it, as Q does.
+why: Turning cancels a walk, as moving does, so the player stops where it stands.
+try: Hold it and the move stick together to walk in a circle.
+```
+
+```card id=demo.hud.turn_right
+title: Turn right
+what: Turns the player right while you hold it, as E does.
+why: Held together with `<`, the two cancel and the player stands still.
+try: Hold both buttons and see the player stop turning.
 ```
 
 ```card id=demo.hud.frame_times
@@ -783,8 +809,8 @@ All suites but the graphics one run without a window and share [demo/testing/sce
 | [application_tests.cpp](tests/application_tests.cpp), [debug_menu_tests.cpp](tests/debug_menu_tests.cpp), [scenario_tests.cpp](tests/scenario_tests.cpp), [showcase_tests.cpp](tests/showcase_tests.cpp), [world_classes_tests.cpp](tests/world_classes_tests.cpp) | `kinetra_demo` | The frame, pause, UPS and input; tuning; forces and aids, also refilled while paused; snapshots and trails; the menu's rows and that every one of them has a card; the scenarios; each showcase script and every showcase for 40 s; each part of the simulation on its own, and the rules in seconds at 60 to 480 ticks per second (passing's sample and progress, the overlap horizon, the wander drift, a follow script's commands) |
 | [passing_tests.cpp](tests/passing_tests.cpp) | `kinetra_demo_passing` | Plans ending on a new goal, PASSING off and `place_agents`; four pressure situations under both models, asserting outcomes |
 | [metamorphic_tests.cpp](tests/metamorphic_tests.cpp) | `kinetra_demo_metamorphic` | Metamorphic relations (#243, steps 10 and 11): a scene scaled by a power of two runs bit for bit scaled; arranged scenes (head-on, a column, a crossing, a doorway) turned about the arena's center, moved by whole chunks and with their agents added in reverse order give each agent's arrival within 6 ticks, the same passing plans, no deep overlap and the closest approach within 0.02 units, under both models; with the local origin (#244, step 9) a move by whole chunks, 1,024 and −3,000 included, bit for bit, and a Terrain run 1,024 chunks out that rebased on its way as one that did not; the relations that fail are `finding:` cases marked `should_fail` ([relations](#metamorphic-relations)) |
-| [explain_tests.cpp](tests/explain_tests.cpp) | `kinetra_demo_explain` | Every scene, with explain mode on, the debug menu shown, an agent inspected and the settings panel open, shows nothing without a card ([On screen](#on-screen)); the tour starts by itself only in Gravity, once per run, and a gone hint stays gone in the run's next session, and the move hint goes once the keys move the player, not on a click the debug menu takes; Skip ends the hints and the tour for the rest of the run, also after `?` in another scene; in a scene without agents the tour skips the layers only agents draw |
-| [presentation_tests.cpp](tests/presentation_tests.cpp) | `kinetra_demo_graphics` (label `graphics`) | The inspector, the length and layering of arrows and routes, the aids |
+| [explain_tests.cpp](tests/explain_tests.cpp) | `kinetra_demo_explain` | Every scene, with explain mode on, the debug menu shown, an agent inspected and the settings panel open, shows nothing without a card ([On screen](#on-screen)); the tour starts by itself only in Gravity, once per run, and a gone hint stays gone in the run's next session, and the move hint goes once the keys move the player, not on a click the debug menu takes; Skip ends the hints and the tour for the rest of the run, also after `?` in another scene; in a scene without agents the tour skips the layers only agents draw; the touch controls have cards and a finger makes the device touch |
+| [presentation_tests.cpp](tests/presentation_tests.cpp) | `kinetra_demo_graphics` (label `graphics`) | The inspector, the length and layering of arrows and routes, the aids, play by touch (the controls, the statistics line between them) |
 | [bench_adapter_tests.cpp](tests/bench_adapter_tests.cpp) | `kinetra_demo_bench_adapter` | The experiments' adapter: scenarios, variants and their faults, the geometry switches off by default and each on alone, the guarantee experiment's gates, the tick rate and its ticks and seconds, the rules in seconds at 120 ticks per second equal to the rules per tick bit for bit, a run without offsets equal to the `Application`'s, the start offsets, runs equal on one thread and on four, legs and formation, the event log, `runs.csv` and the statistics, the comparison's metrics read from a line of `runs.csv` with the objective's tiers and margins; a variant against itself equivalent on every tier, and legacy steering against reciprocal avoidance decided, through Kinetra's paired statistics ([experiments](#experiments)) |
 | [bench_smoke.cmake](tests/bench_smoke.cmake) | `kinetra_demo_bench_smoke` | The smoke experiment through `kinetra_bench` on two threads and on one, equal by runs and event logs; the comparison smoke experiment, the copy *equivalent* and legacy steering *worse* on tier 2, and two outputs of it *equivalent* by `compare`; the convergence smoke experiment, an A/A at 240 ticks per second, *equivalent* on every gate |
 | [CMakeLists.txt](CMakeLists.txt) | `kinetra_demo_arguments`, `kinetra_smoke:demo` | Invalid `--frames`; a 120-frame start and exit |

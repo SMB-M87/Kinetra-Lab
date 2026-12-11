@@ -12,6 +12,7 @@
 #include <doctest/doctest.h>
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -263,4 +264,97 @@ TEST_CASE("a tour skipped after ? in another scene does not start by itself in G
     run(*gravity, input, camera);
     for (const auto &entry : gravity->explained().entries())
         CHECK(entry.card.rfind("demo.layer.", 0) != 0);
+}
+
+namespace {
+/// The screen rectangle of the last element of `session`'s last frame with card `card`.
+std::optional<kinetra::ui::Rect> rect_of(const demo::Session &session, std::string_view card) {
+    std::optional<kinetra::ui::Rect> found;
+    for (const auto &entry : session.explained().entries())
+        if (!entry.world && entry.card == card)
+            found = entry.rect;
+    return found;
+}
+
+bool overlap(const kinetra::ui::Rect &a, const kinetra::ui::Rect &b) {
+    return a.corner.x < b.corner.x + b.size.x && b.corner.x < a.corner.x + a.size.x &&
+           a.corner.y < b.corner.y + b.size.y && b.corner.y < a.corner.y + a.size.y;
+}
+
+/// The player's body in `session`'s simulation.
+const kinetra::Body &player_body(const demo::Session &session) {
+    const auto &simulation = session.application().simulation();
+    return simulation.bodies().world().body(simulation.bodies().player());
+}
+} // namespace
+
+TEST_CASE("the touch controls have cards and clear the statistics and the hint strip") {
+    // A large, a phone-landscape and a portrait window.
+    for (const kinetra::Vec2 viewport :
+         {kinetra::Vec2{1280, 800}, kinetra::Vec2{800, 400}, kinetra::Vec2{360, 640}}) {
+        INFO(viewport.x);
+        auto camera = demo::testing::session_camera();
+        camera.viewport = viewport;
+        SyntheticInput input;
+        // The mouse rests away from the origin, where an empty frame would put the pointer.
+        input.move_to(viewport / 2);
+        auto session =
+            demo::create_session(8, 42, demo::Scenario::terrain, std::make_shared<demo::GuideMemory>());
+        run(*session, input, camera);
+        CHECK_FALSE(shows(*session, "demo.hud.move_stick"));
+        // A first touch shows the controls from the next frame.
+        input.touch_tap(1, {viewport.x / 2, viewport.y / 3});
+        run(*session, input, camera);
+        CHECK(session->device() == kinetra::Device::touch);
+        CHECK(unexplained(*session) == 0);
+        for (const std::string_view control :
+             {"demo.hud.move_stick", "demo.hud.turn_left", "demo.hud.turn_right"}) {
+            INFO(control);
+            const auto shown = rect_of(*session, control);
+            REQUIRE(shown.has_value());
+            for (const std::string_view line : {"demo.hud.statistics", "demo.hud.hints"}) {
+                INFO(line);
+                const auto other = rect_of(*session, line);
+                REQUIRE(other.has_value());
+                CHECK_FALSE(overlap(*shown, *other));
+            }
+        }
+        // A key hides them again.
+        input.tap(Key::w);
+        run(*session, input, camera);
+        CHECK_FALSE(shows(*session, "demo.hud.move_stick"));
+    }
+}
+
+TEST_CASE("the move stick moves the player and the turn buttons turn it") {
+    auto camera = demo::testing::session_camera();
+    SyntheticInput input;
+    input.move_to(camera.viewport / 2);
+    const auto guide = std::make_shared<demo::GuideMemory>();
+    auto session = demo::create_session(8, 42, demo::Scenario::terrain, guide);
+    input.touch_tap(1, {camera.viewport.x / 2, camera.viewport.y / 3});
+    run(*session, input, camera);
+    const auto stick = rect_of(*session, "demo.hud.move_stick");
+    const auto left = rect_of(*session, "demo.hud.turn_left");
+    REQUIRE(stick.has_value());
+    REQUIRE(left.has_value());
+
+    const auto start = player_body(*session).position;
+    input.touch_down(2, stick->center());
+    run(*session, input, camera, 1);
+    input.touch_move(2, stick->center() + kinetra::Vec2{stick->size.x / 2, 0});
+    run(*session, input, camera, 30);
+    input.touch_up(2);
+    run(*session, input, camera, 1);
+    CHECK_MESSAGE(player_body(*session).position.x > start.x + 0.1f,
+                  "the move stick pushed right must move the player right");
+    CHECK(kinetra::ui::hint_gone(guide->hints, "move"));
+    CHECK(session->device() == kinetra::Device::touch);
+
+    const float angle = player_body(*session).angle;
+    input.touch_down(3, left->center());
+    run(*session, input, camera, 30);
+    input.touch_up(3);
+    run(*session, input, camera, 1);
+    CHECK_MESSAGE(player_body(*session).angle > angle + 0.01f, "the < button held must turn the player left");
 }

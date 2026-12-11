@@ -16,6 +16,7 @@
 #include <kinetra/view/modal_pause.h>
 #include <kinetra/view/timing.h>
 
+#include <algorithm>
 #include <memory>
 #include <string_view>
 #include <utility>
@@ -75,6 +76,10 @@ class DemoSession final : public Session {
     bool moved_{};
     // advance() has no runtime, so explain_screen() is told by this stand-in that the graph shows.
     kinetra::FrameTimes frame_time_stand_in_;
+    // The on-screen controls, and the actions of the frame before, which they and the pan
+    // read the next frame from.
+    kinetra::ui::TouchControls<demo::Action> controls_{demo::touch_controls()};
+    demo::Actions actions_{};
     std::vector<kinetra::DebugEntry> menu_rows() {
         return kinetra::entries_while_visible(menu_,
                                               [this] { return demo::debug_menu(application_, choices_); });
@@ -100,12 +105,20 @@ class DemoSession final : public Session {
                 .settings = &settings_,
                 .frame_times = frame_times_ ? times : nullptr,
                 .inspector = &inspector_,
-                .inspection = inspection};
+                .inspection = inspection,
+                .controls = &controls_};
     }
     /// The frame of the UI kit over `input`: what this frame shows, registered for explain mode,
-    /// then the guide. Draws with `runtime`, or nothing without one.
+    /// then the guide. Draws with `runtime`, or nothing without one. The hint strip stays above
+    /// the touch controls while they show.
     void ui_frame(const kinetra::Input &input, const kinetra::Camera2D &camera, double elapsed,
                   const kinetra::FrameTimes *times, kinetra::Runtime *runtime) {
+        float controls_top = camera.viewport.y;
+        if (controls_.shown())
+            for (const auto &state : controls_.states())
+                controls_top = std::min(controls_top, state.center.y - state.radius);
+        guide_.set_hint_lift(
+            std::max(kinetra_lab::Guide::default_hint_lift, camera.viewport.y - controls_top + 4));
         const auto entries = menu_rows();
         const auto snapshot = settings_.visible() ? std::nullopt : inspection();
         guide_.frame(input, camera, elapsed, runtime, settings_.visible(), [&](ui::Frame &frame) {
@@ -145,7 +158,7 @@ class DemoSession final : public Session {
         guide_.set_hints({
             {.id = "move",
              .keys_and_mouse = "Move with WASD, or click the ground to walk there",
-             .touch = "Tap the ground to walk there",
+             .touch = "Move with the left stick, or tap the ground to walk there",
              .done = [this] { return moved_; }},
             {.id = "explain",
              .keys_and_mouse = "Press ? and rest the pointer on anything",
@@ -187,10 +200,16 @@ class DemoSession final : public Session {
                 examination = inspector_.update(input, *snapshot,
                                                 kinetra::inspector_area(menu_, camera.viewport, frame_times_,
                                                                         kinetra_lab::statistics_space));
-        // While a number is typed into the menu, the keys are the menu's.
-        auto commands = demo::read_commands(modal                   ? kinetra::Input{}
-                                            : menu_.keys_captured() ? kinetra::without_keys(input)
-                                                                    : input);
+        // While a number is typed into the menu, the keys are the menu's. Behind the settings
+        // panel the world gets nothing but the pointer where it is: an empty frame's pointer at
+        // the origin would read as a mouse move and hide the touch controls after the panel.
+        kinetra::Input idle;
+        idle.mouse = input.mouse;
+        const kinetra::Input played = modal                   ? idle
+                                      : menu_.keys_captured() ? kinetra::without_keys(input)
+                                                              : input;
+        actions_ = controls_.read(played, demo::bindings(), actions_, camera.viewport);
+        auto commands = demo::read_commands(actions_);
         commands.toggle_pause =
             pause_.update(settings_.visible(), application_.paused()) != application_.paused();
         choices_.apply(commands, debug_, captured || examination.captured, modal ? 0 : input.wheel);
@@ -242,6 +261,7 @@ class DemoSession final : public Session {
     const Application &application() const override { return application_; }
     const ui::ExplainRegistry &explained() const override { return guide_.explained(); }
     const ui::CardCatalog &cards() const override { return guide_.cards(); }
+    kinetra::Device device() const override { return guide_.device(); }
 };
 } // namespace
 std::unique_ptr<Session> create_session(int count, std::uint32_t seed, Scenario scenario,

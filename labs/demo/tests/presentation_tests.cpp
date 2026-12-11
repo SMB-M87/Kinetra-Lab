@@ -8,6 +8,7 @@
 
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/engine.h>
+#include <kinetra/runtime/hud_text.h>
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/view/debug_arrow.h>
 #include <kinetra/view/synthetic_input.h>
@@ -554,4 +555,56 @@ TEST_CASE("the status says whether the paths show, which the PATHS row switches"
     CHECK(session->status().find("paths OFF") != std::string::npos);
     click_row("PATHS");
     CHECK(session->status().find("paths ON") != std::string::npos);
+}
+
+TEST_CASE("Demo's statistics line sits between the touch controls while they show, bottom left otherwise") {
+    const std::string text = "FPS 60 AGENTS 8/8 CHUNKS 12 AVOID LIMIT 0";
+    for (const Vec2 viewport : {Vec2{1280, 800}, Vec2{800, 400}, Vec2{360, 640}}) {
+        CAPTURE(viewport.x);
+        auto controls = demo::touch_controls();
+        controls.read(SyntheticInput{}.next_frame(), demo::bindings(), {}, viewport);
+        REQUIRE_FALSE(controls.shown());
+        const auto keys = demo::statistics_place(viewport, text, &controls);
+        CHECK(keys.band.corner.x == 0);
+        CHECK(keys.scale == hud::text_scale);
+        CHECK(keys.origin == Vec2{hud::margin, hud::line_top(viewport, 1)});
+
+        demo::Actions touched;
+        touched.device = Device::touch;
+        touched.read = true;
+        controls.read(SyntheticInput{}.next_frame(), demo::bindings(), touched, viewport);
+        REQUIRE(controls.shown());
+        const auto touch = demo::statistics_place(viewport, text, &controls);
+        const auto move = controls.states()[0], turn = controls.states()[1];
+        CHECK(touch.band.corner.x >= move.center.x + move.radius);
+        CHECK(touch.band.corner.x + touch.band.size.x <= turn.center.x - turn.radius + 0.01f);
+        CHECK(touch.origin.x + text_width(text) * touch.scale <=
+              touch.band.corner.x + touch.band.size.x + 0.01f);
+        CHECK(touch.band.corner.y + touch.band.size.y < viewport.y);
+        CHECK(touch.scale > 0);
+    }
+}
+
+TEST_CASE("Demo draws its touch controls only while touch is the device") {
+    Runtime runtime("Demo touch drawing", 640, 400);
+    runtime.reader().read_back(true);
+    auto session = demo::create_session(8, 42);
+    SyntheticInput input;
+    input.move_to({320, 200});
+    auto layout = demo::touch_controls();
+    layout.read(SyntheticInput{}.next_frame(), demo::bindings(), {}, runtime.camera.viewport);
+    const auto turn = layout.states()[1];
+    const auto frame_at = [&](const kinetra::Input &frame_input) {
+        session->advance(0, frame_input, runtime.camera);
+        session->render(runtime);
+        const auto pixel =
+            runtime.reader().frame().pixel(int(turn.center.x + turn.radius - 2), int(turn.center.y));
+        return std::array{pixel[0], pixel[1], pixel[2]};
+    };
+    const auto without = frame_at(input.next_frame());
+    frame_at(input.touch_tap(1, {320, 100}).next_frame());
+    const auto with = frame_at(input.next_frame());
+    CHECK_MESSAGE(with != without, "the > button must show while touch is the device");
+    frame_at(input.tap(Key::w).next_frame());
+    CHECK_MESSAGE(frame_at(input.next_frame()) == without, "a key must hide the controls");
 }

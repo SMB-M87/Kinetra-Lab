@@ -2,14 +2,17 @@
 
 #include "demo/application.h"
 #include "demo/debug/layers.h"
+#include "demo/input/mapping.h"
 #include <array>
 #include <functional>
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/inspector_view.h>
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/runtime/ui/frame.h>
+#include <kinetra/runtime/ui/touch_controls.h>
 #include <span>
 #include <string>
+#include <string_view>
 
 namespace demo {
 /// The colors of a body by its motion, and the player's own: they tell the bodies apart, so
@@ -44,10 +47,29 @@ struct FrameOverlays {
     /// Inspector and its current snapshot, or null when there is no selected agent.
     const kinetra::InspectorView *inspector{};
     const kinetra::InspectorSnapshot *inspection{};
+    /// The on-screen controls, drawn over the world and the statistics, under the menu and the
+    /// overlays, while touch shows them (kinetra::ui::TouchControls::shown()); the statistics
+    /// line then sits in the bottom middle, between them.
+    const kinetra::ui::TouchControls<Action> *controls{};
     /// Drawn last, over everything, before the frame ends: the explain mode, tour, hints and
     /// `?` button of the session. Gets the camera the world was drawn with.
     std::function<void(const kinetra::Camera2D &)> on_top{};
 };
+
+/// Demo's on-screen controls for touch: the move stick bottom left, and the turn buttons bottom
+/// right, `>` (turn right) in the corner and `<` (turn left) above it.
+kinetra::ui::TouchControls<Action> touch_controls();
+/// Where render() draws the statistics line `text` in a window of `viewport` logical pixels:
+/// its band, the top left of its text and the text's scale. At the bottom left, or, while
+/// `controls` show, in the bottom middle between the left and the right corner's controls,
+/// scaled down where it would not fit between them.
+struct StatisticsPlace {
+    kinetra::ui::Rect band;
+    kinetra::Vec2 origin{};
+    float scale{};
+};
+StatisticsPlace statistics_place(kinetra::Vec2 viewport, std::string_view text,
+                                 const kinetra::ui::TouchControls<Action> *controls = nullptr);
 
 /// Present the latest simulation without changing application state: the bodies between their
 /// last two ticks, the debug `layers` that show (DebugChoices::drawn_layers), and the `overlays`.
@@ -63,9 +85,9 @@ void render(kinetra::Runtime &runtime, const Application &application, const Lay
 kinetra::Vec2 drawn_camera_shift(const Application &application);
 /// Registers with `frame`, for explain mode, what render() draws for the same `application`
 /// and `overlays` with `camera`, in its drawing order: the bodies in view (terrain, then the
-/// movers: the player, agents and props), the statistics line, the debug menu, the inspector,
-/// the frame-time graph and the settings panel or its toolbar, each with its card from
-/// labs/demo/README.md ("On screen"). Draws nothing.
+/// movers: the player, agents and props), the statistics line, the touch controls while they
+/// show, the debug menu, the inspector, the frame-time graph and the settings panel or its
+/// toolbar, each with its card from labs/demo/README.md ("On screen"). Draws nothing.
 void explain_screen(kinetra::ui::Frame &frame, const Application &application, const FrameOverlays &overlays,
                     const kinetra::Camera2D &camera);
 /// State summary for DemoSession::status(): agents, pause, chunks, camera, whether `layers`

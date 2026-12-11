@@ -6,7 +6,7 @@
 
 namespace demo {
 
-/// The 74 explain cards of these docs, sorted by id.
+/// The 77 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog demo_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -34,11 +34,35 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "labs/demo/README.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
+            "demo.hud.move_stick",
+            "Move stick",
+            "Moves the player the way you push it, faster the further you push.",
+            "It shows on a touch screen from your first touch, and hides when you use a key or the mouse.",
+            "Push it a little, then all the way, and compare the speed.",
+            "labs/demo/README.md#the-rest-of-the-screen",
+        },
+        kinetra::ui::ExplainCard{
             "demo.hud.statistics",
             "Statistics line",
             "Frames per second, awake agents, chunks or scene, and the avoidance model.",
             "It counts what costs time, so a slow frame can be traced to its cause.",
             "Walk through Terrain and watch AGENTS and CHUNKS change.",
+            "labs/demo/README.md#the-rest-of-the-screen",
+        },
+        kinetra::ui::ExplainCard{
+            "demo.hud.turn_left",
+            "Turn left",
+            "Turns the player left while you hold it, as Q does.",
+            "Turning cancels a walk, as moving does, so the player stops where it stands.",
+            "Hold it and the move stick together to walk in a circle.",
+            "labs/demo/README.md#the-rest-of-the-screen",
+        },
+        kinetra::ui::ExplainCard{
+            "demo.hud.turn_right",
+            "Turn right",
+            "Turns the player right while you hold it, as E does.",
+            "Held together with `<`, the two cancel and the player stands still.",
+            "Hold both buttons and see the player stop turning.",
             "labs/demo/README.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{

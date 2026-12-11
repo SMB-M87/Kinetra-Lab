@@ -602,6 +602,30 @@ TEST_CASE("the command adapter keeps held controls and maps clicks to walking") 
                   "T must not change click behavior");
 }
 
+TEST_CASE("a tap walks where a click does, and the turn actions turn as their keys") {
+    const Vec2 pointer{120, 340};
+    SyntheticInput mouse, finger;
+    const auto clicked = demo::read_commands(mouse.move_to(pointer).click().next_frame());
+    const auto tapped = demo::read_commands(finger.touch_tap(1, pointer).next_frame());
+    REQUIRE(clicked.pointer);
+    REQUIRE(tapped.pointer);
+    CHECK(tapped.pointer->action == clicked.pointer->action);
+    CHECK(tapped.pointer->screen_position == clicked.pointer->screen_position);
+
+    // The actions a touch button holds give what the keys give.
+    demo::Actions held;
+    held.app[static_cast<std::size_t>(demo::Action::turn_left)].held = true;
+    held.move = {0, 1};
+    const auto touched = demo::read_commands(held);
+    SyntheticInput keys;
+    keys.press(Key::q).press(Key::w).next_frame();
+    const auto pressed = demo::read_commands(keys.next_frame());
+    CHECK(touched.player.turn_left == pressed.player.turn_left);
+    CHECK(touched.player.turn_right == pressed.player.turn_right);
+    CHECK(touched.player.direction == pressed.player.direction);
+    CHECK_FALSE(touched.pointer);
+}
+
 TEST_CASE("drawn poses lie between the last two ticks and snap after a teleport or pause") {
     Application application(0, 42);
     Camera2D camera;
