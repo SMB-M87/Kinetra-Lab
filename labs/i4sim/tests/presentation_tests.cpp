@@ -83,8 +83,9 @@ Vec2 row_point(kinetra_lab::Session &session, Vec2 viewport, std::string_view la
 /// follow the shared layout.
 const SettingsOverlay &settings_mirror() {
     static bool statistics{}, debug{}, frame_times{};
+    static kinetra::Accessibility accessibility;
     static const SettingsOverlay mirror(
-        kinetra_lab::settings_rows(statistics, debug, frame_times, {"LINE"}, {"LINE"}));
+        kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, {"LINE"}, {"LINE"}));
     return mirror;
 }
 

@@ -748,6 +748,13 @@ why: A spike is a frame that came late; ticks still run on time.
 try: Switch it on and raise UPS.
 ```
 
+```card id=i4sim.settings.calm_mode
+title: Calm mode
+what: Shows the floor without flashes, screen shake or quick fades.
+why: Flashes and fast motion can cause discomfort or seizures; the movers still move as before.
+try: Turn it on, then open another lab: it stays on for the run.
+```
+
 ```card id=i4sim.settings.sim_controls
 title: Sim controls
 what: The keys and clicks that drive the simulation.

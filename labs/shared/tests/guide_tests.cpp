@@ -235,3 +235,13 @@ TEST_CASE("a live card is looked up where a finger touches, as the kit's explain
     REQUIRE(fixture.guide.shown());
     CHECK(fixture.guide.shown()->what == "Touched.");
 }
+
+TEST_CASE("a guide memory holds the run's accessibility, and a session without one gets its own") {
+    const auto memory = std::make_shared<GuideMemory>();
+    REQUIRE(memory->accessibility);
+    CHECK_FALSE(memory->accessibility->calm);
+    CHECK(kinetra_lab::accessibility_of(memory) == memory->accessibility);
+    const auto alone = kinetra_lab::accessibility_of(nullptr);
+    REQUIRE(alone);
+    CHECK(alone != memory->accessibility);
+}

@@ -1,6 +1,9 @@
 #pragma once
 
+#include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/settings_view.h>
+#include <kinetra/view/accessibility.h>
+#include <kinetra/view/ui/theme.h>
 
 #include <cstddef>
 #include <stdexcept>
@@ -17,20 +20,26 @@ inline const std::string debug_menu_help = "SHIFT + CTRL  DEBUG MENU";
 inline const std::string wheel_zoom_help = "WHEEL  ZOOM";
 
 /// The settings rows every Lab application shows, in Lab's order: STATISTICS, DEBUG MODE,
-/// FRAME TIMES, SIM CONTROLS and DEBUG CONTROLS. The frame rate is the FPS row of the debug
-/// menu (kinetra::FrameRateSetting).
+/// FRAME TIMES, CALM MODE, SIM CONTROLS and DEBUG CONTROLS. The frame rate is the FPS row of
+/// the debug menu (kinetra::FrameRateSetting). CALM MODE is Kinetra's row
+/// (kinetra::calm_mode_row()) over the run's `accessibility`, which the launcher shares with
+/// every lab (GuideMemory::accessibility in kinetra_lab/guide.h).
 ///
-/// The three flags are borrowed by the rows and must outlive the overlay built from them.
+/// The three flags and `accessibility` are borrowed by the rows and must outlive the overlay
+/// built from them.
 /// While `frame_times` is set, the session draws kinetra::draw_frame_times over its frame. The help lines are
 /// the application's own controls; DEBUG CONTROLS starts with debug_menu_help and
 /// wheel_zoom_help. Zoom is not a setting: every application's debug menu has a ZOOM row
 /// (kinetra_lab/debug.h).
 inline std::vector<kinetra::SettingsRow> settings_rows(bool &statistics, bool &debug, bool &frame_times,
+                                                       kinetra::Accessibility &accessibility,
                                                        std::vector<std::string> sim_controls,
                                                        std::vector<std::string> debug_controls) {
     debug_controls.insert(debug_controls.begin(), {debug_menu_help, wheel_zoom_help});
-    return {kinetra::ToggleRow{"STATISTICS", &statistics}, kinetra::ToggleRow{"DEBUG MODE", &debug},
+    return {kinetra::ToggleRow{"STATISTICS", &statistics},
+            kinetra::ToggleRow{"DEBUG MODE", &debug},
             kinetra::ToggleRow{"FRAME TIMES", &frame_times},
+            kinetra::calm_mode_row(accessibility),
             kinetra::HelpSection{"SIM CONTROLS", std::move(sim_controls)},
             kinetra::HelpSection{"DEBUG CONTROLS", std::move(debug_controls)}};
 }
@@ -56,11 +65,12 @@ inline std::vector<kinetra::SettingsRow> with_cards(std::vector<kinetra::Setting
 
 /// Index of the row labelled `label` among the rows of settings_rows(), for a test or a tool
 /// that clicks a settings row by its label ("STATISTICS", "DEBUG MODE", "FRAME TIMES",
-/// "SIM CONTROLS", "DEBUG CONTROLS") instead of by a number kept up to date by hand. Throws
+/// "CALM MODE", "SIM CONTROLS", "DEBUG CONTROLS") instead of by a number kept up to date by hand. Throws
 /// std::runtime_error that names the label when no row has it.
 inline std::size_t settings_row(std::string_view label) {
     bool statistics{}, debug{}, frame_times{};
-    const auto rows = settings_rows(statistics, debug, frame_times, {}, {});
+    kinetra::Accessibility accessibility;
+    const auto rows = settings_rows(statistics, debug, frame_times, accessibility, {}, {});
     for (std::size_t index = 0; index < rows.size(); ++index) {
         const bool found = std::visit(
             [label](const auto &row) {
@@ -74,6 +84,16 @@ inline std::size_t settings_row(std::string_view label) {
             return index;
     }
     throw std::runtime_error("The settings panel has no row '" + std::string(label) + "'");
+}
+
+/// Sets the Runtime's theme to its look under `accessibility` (kinetra::ui::theme_for()): the
+/// theme it holds, with calm motion under calm mode and the default motion otherwise. A session
+/// calls it at the start of every render(), so a toggle of CALM MODE shows in the next frame
+/// and every drawing reads Runtime::theme().motion.
+inline void apply_accessibility(kinetra::Runtime &runtime, const kinetra::Accessibility &accessibility) {
+    auto theme = runtime.theme();
+    theme.motion = kinetra::ui::default_theme().motion;
+    runtime.set_theme(kinetra::ui::theme_for(accessibility, theme));
 }
 
 } // namespace kinetra_lab

@@ -217,9 +217,15 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
     static const auto evo_preview =
         std::make_shared<const RgbaImage>(preview_width, preview_height, detail::evo_preview);
     std::vector<kinetra::ApplicationRegistration> result;
-    // A lab's helper memory for the run: the one in the options, or a fresh one of its own.
-    const auto memory = [&options] {
-        return options.guide ? options.guide : std::make_shared<kinetra_lab::GuideMemory>();
+    // A lab's helper memory for the run: the one in the options, or a fresh one of its own that
+    // shares the run's one accessibility value, so CALM MODE holds in every lab.
+    const auto accessibility = std::make_shared<kinetra::Accessibility>();
+    const auto memory = [&options, &accessibility] {
+        if (options.guide)
+            return options.guide;
+        auto fresh = std::make_shared<kinetra_lab::GuideMemory>();
+        fresh->accessibility = accessibility;
+        return fresh;
     };
     kinetra::LaunchChoice demo{
         "DEMO", "Explore physics, navigation and crowd steering in twelve scenarios and showcases.",

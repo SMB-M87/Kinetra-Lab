@@ -955,6 +955,13 @@ why: It tells whether the window keeps up with the world.
 try: Turn it on and raise UPS.
 ```
 
+```card id=evo.settings.calm_mode
+title: Calm mode
+what: The campfires burn steady and the brain panel's surprise frame holds still.
+why: Flicker and flashes can cause discomfort or seizures; the creatures still move as before.
+try: Turn it on and watch a camp's fire.
+```
+
 ```card id=evo.settings.sim_controls
 title: Controls
 what: The keys and clicks of Evo: follow, pick and use the hand, pause, pan.

@@ -7,6 +7,7 @@
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/runtime/ui/frame.h>
 #include <kinetra/runtime/ui/widgets.h>
+#include <kinetra/view/accessibility.h>
 
 #include <array>
 #include <cstddef>
@@ -98,9 +99,19 @@ kinetra::Color signed_color(float value);
 /// of its last expectation (MindState::surprise): a frame three pixels wide around the panel,
 /// in surprise_better_color when the decision went better than its critic expected and in
 /// surprise_worse_color when worse, as bright as the error's size up to one, and the error as a
-/// number below the actions.
+/// number below the actions. Under calm mode (kinetra::ui::Motion::flashes off) the frame holds
+/// steady: the full color of the error's sign, whatever its size (surprise_color()).
 inline constexpr kinetra::Color surprise_better_color{0.30f, 0.95f, 0.35f};
 inline constexpr kinetra::Color surprise_worse_color{0.95f, 0.25f, 0.20f};
+
+/// The color of the brain panel's surprise frame and number for the error `surprise`: as bright
+/// as its size up to one while `flashes` holds, the full color of its sign otherwise.
+kinetra::Color surprise_color(float surprise, bool flashes);
+
+/// The size of a camp's flame at the world's tick `ticks`, as a share of its full size: two
+/// sizes in turn, a tenth of a second each, while `flashes` holds; the full size, burning
+/// steady, under calm mode.
+float flame_flicker(std::uint64_t ticks, bool flashes);
 
 /// The flows panel of a world of flow (#653 step 3), drawn with the statistics at the bottom
 /// left, above the lines of the statistics, once a whole simulated minute has run
@@ -255,8 +266,9 @@ kinetra::ui::Rect overlay_legend_rect(const Application &application, const kine
 bool press_overlay_legend(Application &application, const kinetra::Input &input,
                           const kinetra::Camera2D &camera, const kinetra::ui::Theme &theme);
 
-/// Builds the Evo settings panel, borrowing flags from `application` for its lifetime.
-kinetra::SettingsOverlay make_settings(Application &application);
+/// Builds the Evo settings panel, borrowing flags from `application` and the run's
+/// `accessibility` (its CALM MODE row) for its lifetime.
+kinetra::SettingsOverlay make_settings(Application &application, kinetra::Accessibility &accessibility);
 
 /// Draws one frame of `application`: the meadow and everything in it, the selected
 /// creature's senses and brain, the overlays and their legend while Application::debug is on,

@@ -524,6 +524,13 @@ why: A spike in the graph is a frame that took longer, such as a chunk loading.
 try: Turn it on in Terrain and walk to load new chunks.
 ```
 
+```card id=demo.settings.calm_mode
+title: Calm mode
+what: Shows every scene without flashes, screen shake or quick fades.
+why: Flashes and fast motion can cause discomfort or seizures; the agents still move as before.
+try: Turn it on, then open another lab: it stays on for the run.
+```
+
 ```card id=demo.settings.sim_controls
 title: Sim controls
 what: The keys and clicks that move the player and command agents.
