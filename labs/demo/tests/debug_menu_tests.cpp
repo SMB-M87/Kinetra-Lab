@@ -86,8 +86,8 @@ TEST_CASE("a section heading opens its rows and closes the open section") {
     f.row("LAYERS").action();
     CHECK(f.labels() == std::vector<std::string>{"SIMULATION", "LAYERS", "VELOCITY", "FORCES", "AIDS",
                                                  "PATHS", "COLLISION SHAPES", "ACTIVE AGENTS", "HOME RANGE",
-                                                 "MOTION", "AGENTS", "SYSTEMS", "ZOOM", "GHOST CAMERA",
-                                                 "RESET PARAMETERS"});
+                                                 "SHOWCASE", "MOTION", "AGENTS", "SYSTEMS", "ZOOM",
+                                                 "GHOST CAMERA", "RESET PARAMETERS"});
     f.row("LAYERS").action();
     CHECK(f.labels() == std::vector<std::string>{"SIMULATION", "LAYERS", "MOTION", "AGENTS", "SYSTEMS",
                                                  "ZOOM", "GHOST CAMERA", "RESET PARAMETERS"});
@@ -134,12 +134,12 @@ TEST_CASE("the layers section lists every layer and part in its order and depth 
         bool swatch;
     };
     const Expected expected[]{
-        {"VELOCITY", 1, true},  {"FORCES", 1, false},          {"SEEK", 2, true},
-        {"AVOIDANCE", 2, true}, {"SEPARATION", 2, true},       {"RESULT", 2, true},
-        {"AIDS", 1, false},     {"ENCOUNTER", 2, true},        {"WANTED", 2, true},
-        {"TRAIL", 2, true},     {"SENSING", 2, true},          {"ALL BODIES", 2, false},
-        {"PATHS", 1, true},     {"COLLISION SHAPES", 1, true}, {"ACTIVE AGENTS", 1, true},
-        {"HOME RANGE", 1, true}};
+        {"VELOCITY", 1, true},   {"FORCES", 1, false},          {"SEEK", 2, true},
+        {"AVOIDANCE", 2, true},  {"SEPARATION", 2, true},       {"RESULT", 2, true},
+        {"AIDS", 1, false},      {"ENCOUNTER", 2, true},        {"WANTED", 2, true},
+        {"TRAIL", 2, true},      {"SENSING", 2, true},          {"ALL BODIES", 2, false},
+        {"PATHS", 1, true},      {"COLLISION SHAPES", 1, true}, {"ACTIVE AGENTS", 1, true},
+        {"HOME RANGE", 1, true}, {"SHOWCASE", 1, true}};
     const auto layer_rows = [&f] {
         std::vector<kinetra::DebugEntry> rows;
         bool in_layers = false;
@@ -253,10 +253,10 @@ TEST_CASE("FORCES lists its parts while it is on and makes the scene record the 
     CHECK_FALSE(f.application.simulation().record().records_forces());
     f.row("FORCES").action();
     // Reciprocal avoidance, the default, has no separation to show.
-    CHECK(f.labels() == std::vector<std::string>{"SIMULATION", "LAYERS", "VELOCITY", "FORCES", "SEEK",
-                                                 "AVOIDANCE", "RESULT", "AIDS", "PATHS", "COLLISION SHAPES",
-                                                 "ACTIVE AGENTS", "HOME RANGE", "MOTION", "AGENTS", "SYSTEMS",
-                                                 "ZOOM", "GHOST CAMERA", "RESET PARAMETERS"});
+    CHECK(f.labels() == std::vector<std::string>{
+                            "SIMULATION", "LAYERS", "VELOCITY", "FORCES", "SEEK", "AVOIDANCE", "RESULT",
+                            "AIDS", "PATHS", "COLLISION SHAPES", "ACTIVE AGENTS", "HOME RANGE", "SHOWCASE",
+                            "MOTION", "AGENTS", "SYSTEMS", "ZOOM", "GHOST CAMERA", "RESET PARAMETERS"});
     // RESULT, the acceleration that is applied, is a part like the others and starts on.
     for (const auto &[label, color] : {std::pair{"SEEK", demo::layer_color::seek_force},
                                        std::pair{"AVOIDANCE", demo::layer_color::avoidance_force},
@@ -570,11 +570,11 @@ TEST_CASE("AIDS lists its parts while it is on and asks the scene to aid the sel
     CHECK(applied(f.choices).aids == kinetra::AidedBodies::none);
     f.row("AIDS").action();
     CHECK(f.labels() ==
-          std::vector<std::string>{"SIMULATION",    "LAYERS",     "VELOCITY",     "FORCES",
-                                   "AIDS",          "ENCOUNTER",  "WANTED",       "TRAIL",
-                                   "SENSING",       "ALL BODIES", "PATHS",        "COLLISION SHAPES",
-                                   "ACTIVE AGENTS", "HOME RANGE", "MOTION",       "AGENTS",
-                                   "SYSTEMS",       "ZOOM",       "GHOST CAMERA", "RESET PARAMETERS"});
+          std::vector<std::string>{
+              "SIMULATION",    "LAYERS",       "VELOCITY",        "FORCES",     "AIDS",   "ENCOUNTER",
+              "WANTED",        "TRAIL",        "SENSING",         "ALL BODIES", "PATHS",  "COLLISION SHAPES",
+              "ACTIVE AGENTS", "HOME RANGE",   "SHOWCASE",        "MOTION",     "AGENTS", "SYSTEMS",
+              "ZOOM",          "GHOST CAMERA", "RESET PARAMETERS"});
     // The four aids start on with their colors; ALL BODIES starts off and has none.
     for (const auto &[label, color] :
          {std::pair{"ENCOUNTER", demo::layer_color::encounter},
