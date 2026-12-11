@@ -389,7 +389,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "evo.habitat.settlers",
             "Settlers",
             "A meadow without hunters, where grazers gather wood and stone into camps and find fire.",
-            "With nothing to flee, a tribe can climb the whole ladder of crafts, from fire to a mine.",
+            "With nothing to flee, a tribe climbs the ladder of crafts, from fire to kilns and an engine.",
             "Watch the chronicle above the graph: each craft a tribe finds is listed with its second.",
             "labs/evo/README.md#the-worlds",
         },

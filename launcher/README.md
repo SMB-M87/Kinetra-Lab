@@ -40,7 +40,7 @@ stateDiagram-v2
     Menu --> Running: I4SIM
     Configuration --> Running: confirm
     Running --> Menu: LAUNCHER, Escape or M on the i4sim blueprint screen
-    Running --> Configuration: DIFFICULTY in Dotio's settings panel, HABITATS in the open world's
+    Running --> Configuration: DIFFICULTY in Dotio's settings panel
     Configuration --> Page: Demo's or Evo's LEARN or PLAY
     Page --> Configuration: BACK or M
     Page --> Running: a scene or a habitat
@@ -90,8 +90,8 @@ To refresh a preview, pass the lab's preview scene (`demo-preview`, `dotio-previ
 
 | CTest | Covers | Needs |
 | --- | --- | --- |
-| `kinetra_menu` | Registration order and previews, Demo scenarios, Dotio difficulties, Evo's pages of habitats and schools, defaults, and configuration picking at resized viewports | Runtime build, no window |
-| `kinetra_graphics` | Every application through the real launcher sessions: settings toggles, pause and resume, debug gating, the Shift+Ctrl shortcut and debug-menu rows (RUNNING, layers, ZOOM, GHOST CAMERA), the FPS row, the settings panel's SCENARIOS, DIFFICULTY, HABITATS and EXIT requests; each lab started alone (`run_alone`), whose first button or i4sim's Escape opens its own menu without ending the run, and `alone()`'s single registration; Evo's eight configurations, including the Rift's gate, tools and experience settings, the world of the release with a tribe per habitat's school on the open world's seed, and repeat starts from cached founders | `KINETRA_TEST_GRAPHICS`, an OpenGL context |
+| `kinetra_menu` | Registration order and previews, Demo scenarios, Dotio difficulties, Evo's LEARN and PLAY pages and each world's card, defaults, and configuration picking at resized viewports | Runtime build, no window |
+| `kinetra_graphics` | Every application through the real launcher sessions: settings toggles, pause and resume, debug gating, the Shift+Ctrl shortcut and debug-menu rows (RUNNING, layers, ZOOM, GHOST CAMERA), the FPS row, the settings panel's SCENARIOS, DIFFICULTY, HABITATS and EXIT requests; each lab started alone (`run_alone`), whose first button or i4sim's Escape opens its own menu without ending the run, and `alone()`'s single registration; Evo's nine configurations, including the Rift's gate, tools and experience settings, the world of the release with a tribe per habitat's school on the open world's seed, the settlers as `kinetra_evo --seed 1 --settle` whatever the launcher's seed, and repeat starts from cached founders | `KINETRA_TEST_GRAPHICS`, an OpenGL context |
 | `kinetra_launcher:seed-*` | A negative, too large, textual or trailing-character `--seed`, or one with a plus sign, stops `kinetra` with `Invalid seed` before a window opens | Runtime build, no window |
 | `kinetra_launcher:frames-text`, `kinetra_launcher:agents-too-many` | A `--frames` that is text and an `--agents` above 300 stop `kinetra` with `Argument outside supported range` before a window opens | Runtime build, no window |
 | `kinetra_smoke:launcher*` | `kinetra` starts in the menu and with each `--variant` at seed 42, draws 120 frames and exits with 0; `launcher-seed` checks that `--seed 4294967295` is the printed world seed | `KINETRA_TEST_GRAPHICS`, an OpenGL context |

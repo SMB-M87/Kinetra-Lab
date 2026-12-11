@@ -21,7 +21,7 @@ enum class Variant { demo, dotio, i4sim, evo };
 /// meadow and maze have hunter variants, the rift has a tools variant, and grazers settle in
 /// the meadow with camps, among hunters, and as the settlers, without; the open world is the
 /// world of the release. The settlers start on seed 1 whatever the launcher's seed: the
-/// settling run of the release film, in which a tribe climbs from fire to a mine.
+/// settling run of the release film, in which a tribe climbs from fire to an engine.
 enum class EvoHabitat {
     meadow,
     meadow_with_hunters,

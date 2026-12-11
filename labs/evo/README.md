@@ -59,7 +59,7 @@ The program first prints what the school did. Five simulated minutes without a w
 | Space | Pause and resume |
 | WASD or arrows | Release camera lock and pan while keeping the selected creature’s brain open |
 | Wheel | Zoom, from half the meadow's fit to 120 pixels per unit |
-| Ctrl or SETTINGS | Lab's settings panel: statistics, Debug Mode, frame times, controls, HABITATS and Exit. HABITATS returns to the launcher's page of habitats; in `kinetra_evo`, which has no such page, it closes the window |
+| Ctrl or SETTINGS | Lab's settings panel: statistics, Debug Mode, frame times, controls, HABITATS and Exit. HABITATS returns to the launcher's PLAY page with the running world selected; in `kinetra_evo`, which has no such page, it closes the window |
 | Shift+Ctrl | The debug menu: RUNNING, SINGLE TICK, UPS (up to a million ticks per second, to let generations fly by), FPS, RESTART (the next seed, or for a stored world that world as it was stored) and ZOOM. Open LAYERS to switch on velocity arrows, sight ranges, goal lines or terrain outlines independently, and OVERLAYS for colors over the ground (territory, food, fire light, kiln smoke, hearing, energy) with their legend at the left edge, where a click on a row hides its color |
 
 ### What you see
@@ -145,7 +145,7 @@ try: Pick FIRE with 2 and right-click a cold hearth to give a camp its first fir
 ```card id=evo.habitat.settlers
 title: Settlers
 what: A meadow without hunters, where grazers gather wood and stone into camps and find fire.
-why: With nothing to flee, a tribe can climb the whole ladder of crafts, from fire to a mine.
+why: With nothing to flee, a tribe climbs the ladder of crafts, from fire to kilns and an engine.
 try: Watch the chronicle above the graph: each craft a tribe finds is listed with its second.
 ```
 
@@ -1063,7 +1063,7 @@ flowchart TD
 | [code.h](include/evo/code.h) | `encode()` and `decode()`: a creature as a code to share |
 | [trials.h](include/evo/trials.h) | `duel_between()`, `fight()` and `forage()`: a duel of two codes and a foraging trial of one brain, the two measurements of the lab |
 | [graduates.h](include/evo/graduates.h) | `Course`, `Graduate`, `graduate_of()`, `examine()`, `hold_class()` and a `SchoolRecord` with `write()` and `read_school()`: a class of a habitat's school, its graduate, the exam and the record. `stored_schools()` and `exam_totals()`: the schools of the release and what their exams came to. `graduate_founders()` and `open_world_seed`: what the world of the release starts from |
-| [school_summaries.h](include/evo/school_summaries.h) | `school_summaries()`: the launcher's SCHOOLS page, a report per school, the labs' with the measurements of the [findings](findings.md#school) and the habitats' counted from the stored schools |
+| [school_summaries.h](include/evo/school_summaries.h) | `school_summaries()`: the launcher's LEARN page, a report per school, the labs' with the measurements of the [findings](findings.md#school) and the habitats' counted from the stored schools |
 | [crafting.h](include/evo/crafting.h) | A grazer's inventory, wedge destination and memory of its results at the two work sites |
 | [observatory.h](include/evo/observatory.h) | `Observatory`: what happens in a run, written to a directory as lines of JSON (`--observe`) |
 | [overlays.h](include/evo/overlays.h) | The debug menu's overlays as data ([issue 629](https://github.com/SMB-M87/Kinetra-Lab/issues/629)): grids of food, fire light and kiln smoke over a view (`kinetra::CellGrid`), the `Territory` of the last minute, heard calls and energy shares; the window only colors them from the theme |

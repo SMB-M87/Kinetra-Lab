@@ -105,7 +105,7 @@ Vec2 at(const Stage &stage, float x, float y) {
 // Launcher pages.
 
 /// The launcher's menu after `rows`: each the number of Down presses from the top of a page
-/// and then Enter, from the application list down, so {3, 1} is Evo's SCHOOLS page.
+/// and then Enter, from the application list down, so {3, 1} is Evo's PLAY page.
 void launcher_menu(Stage &stage, std::initializer_list<std::size_t> rows = {}) {
     kinetra::LaunchMenu menu(launcher_choices());
     kinetra::SyntheticInput input;
