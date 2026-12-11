@@ -732,7 +732,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.state.attack",
             "Attacking enemy",
-            "An enemy that sees you and shoots: vermilion.",
+            "An enemy that sees you and shoots: vermilion with a cross.",
             "It keeps its distance by its fear and the arrows it used, and leads its aim.",
             "Break its sight behind a wall: it starts to pursue.",
             "labs/dotio/README.md#ai-states",
@@ -740,7 +740,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.state.kamikaze",
             "Kamikaze enemy",
-            "An enemy at one hit left that charges you and explodes on contact: violet.",
+            "An enemy at one hit left that charges and explodes on contact: violet with an exclamation mark.",
             "A fuzzy rule turns a nearly dead enemy into a kamikaze when nothing else is left to it.",
             "Wound an enemy down to one hit and keep your distance.",
             "labs/dotio/README.md#ai-states",
@@ -748,7 +748,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.state.pursue",
             "Pursuing enemy",
-            "An enemy that lost sight of you and follows a route to you: yellow.",
+            "An enemy that lost sight of you and follows a route to you: yellow with a chevron.",
             "Each cooldown without sight uses a pursuit cycle; with none left it wanders off.",
             "Raise STRENGTH in ENEMIES and watch pursuers cut you off together.",
             "labs/dotio/README.md#ai-states",
@@ -756,7 +756,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.state.recover",
             "Recovering enemy",
-            "An enemy out of arrows that runs to a shelter to reload: bluish green.",
+            "An enemy out of arrows that runs to a shelter to reload: bluish green with a plus.",
             "A shelter is a cell you cannot see; a more fearful enemy runs further.",
             "Switch HIDING HITS on and see where its cover lies.",
             "labs/dotio/README.md#ai-states",
@@ -764,7 +764,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.state.wander",
             "Wandering enemy",
-            "An enemy that has not seen you yet: sky blue in Debug Mode.",
+            "An enemy that has not seen you yet: sky blue with a wave in Debug Mode.",
             "It roams by steering or along short routes (WANDER) until it sees you.",
             "Step into its line of sight and see it turn vermilion.",
             "labs/dotio/README.md#ai-states",

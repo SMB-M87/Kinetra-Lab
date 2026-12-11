@@ -3,12 +3,14 @@
 // tritan vision (SMB-M87/Kinetra-Lab#501).
 #include "demo/presentation/renderer.h"
 #include "dotio/ai/state.h"
+#include "dotio/presentation/presentation.h"
 
 #include <doctest/doctest.h>
 #include <kinetra/view/color_vision.h>
 
 #include <span>
 #include <string>
+#include <vector>
 
 namespace {
 /// Fails naming the pair and the vision when two of `colors` clash.
@@ -24,6 +26,16 @@ void check_palette(std::span<const kinetra::Color> colors) {
 
 TEST_CASE("Dotio's enemy states are told apart under every color vision") {
     check_palette(dotio::state_color::all);
+}
+
+TEST_CASE("Dotio's player stands apart from every enemy state under every color vision") {
+    std::vector<kinetra::Color> bodies(dotio::state_color::all.begin(), dotio::state_color::all.end());
+    bodies.push_back(dotio::player_color);
+    check_palette(bodies);
+}
+
+TEST_CASE("Dotio's HUD bars are told apart under every color vision") {
+    check_palette(dotio::hud_bar_colors);
 }
 
 TEST_CASE("Demo's motion colors are told apart under every color vision") {

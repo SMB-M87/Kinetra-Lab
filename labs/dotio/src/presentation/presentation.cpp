@@ -46,6 +46,8 @@ Commands read_commands(const Input &input, const Camera2D &camera) {
 namespace {
 /// Draws circles and segments given in legacy pixels, culled against the view.
 class RuntimeRenderer {
+    /// Screen radius in pixels under which a body shows no glyph.
+    static constexpr float min_glyph_radius = 6;
     Runtime &runtime_;
     Vec2 half_view_;
 
@@ -65,6 +67,49 @@ class RuntimeRenderer {
         if (visible(position, {world_radius, world_radius}))
             runtime_.renderer().circle(position, world_radius, color);
     }
+    /// Draws `glyph` inside a body at `center` of `radius`, both in legacy pixels, in the floor's
+    /// color: strokes a fifth of the radius wide, at least one and a half screen pixels. Left
+    /// out where the body is under min_glyph_radius on screen, at Debug Mode's far zoom, where
+    /// no glyph could be read.
+    void draw_glyph(dotio::StateGlyph glyph, kinetra::Vec2 center, float radius) {
+        const auto at = to_world(center);
+        const float world_radius = radius / 25;
+        if (world_radius * runtime_.camera.pixels_per_unit < min_glyph_radius ||
+            !visible(at, {world_radius, world_radius}))
+            return;
+        // The glyph's strokes on a unit square, scaled to under half the body's radius.
+        const float size = world_radius * 0.45f;
+        const float width = std::max(world_radius * 0.2f, 1.5f / runtime_.camera.pixels_per_unit);
+        const auto ink = dotio::state_color::floor;
+        const auto stroke = [&](Vec2 from, Vec2 to) {
+            runtime_.renderer().line(at + from * size, at + to * size, width, ink);
+        };
+        switch (glyph) {
+        case dotio::StateGlyph::wave:
+            stroke({-1, 0}, {-0.5f, 0.45f});
+            stroke({-0.5f, 0.45f}, {0, 0});
+            stroke({0, 0}, {0.5f, -0.45f});
+            stroke({0.5f, -0.45f}, {1, 0});
+            break;
+        case dotio::StateGlyph::chevron:
+            stroke({-0.5f, 0.8f}, {0.4f, 0});
+            stroke({0.4f, 0}, {-0.5f, -0.8f});
+            break;
+        case dotio::StateGlyph::cross:
+            stroke({-0.7f, -0.7f}, {0.7f, 0.7f});
+            stroke({-0.7f, 0.7f}, {0.7f, -0.7f});
+            break;
+        case dotio::StateGlyph::plus:
+            stroke({-0.85f, 0}, {0.85f, 0});
+            stroke({0, -0.85f}, {0, 0.85f});
+            break;
+        case dotio::StateGlyph::exclamation:
+            stroke({0, 0.9f}, {0, -0.2f});
+            runtime_.renderer().circle(at + Vec2{0, -0.72f} * size, std::max(width * 0.75f, size * 0.16f),
+                                       ink);
+            break;
+        }
+    }
     void draw_segment(kinetra::Segment segment, kinetra::Color color) {
         const auto start = to_world(segment.start), end = to_world(segment.end);
         const Vec2 half{std::abs(end.x - start.x) / 2 + 0.03f, std::abs(end.y - start.y) / 2 + 0.03f};
@@ -75,16 +120,20 @@ class RuntimeRenderer {
 
 /// The bodies, in the order they overlap: every active enemy, each followed by `after_enemy`
 /// before the next is drawn, then the arrows, the bolts and the player. In Debug Mode every
-/// enemy shows its state's color, as the AI labels and the PATHS swatches do; outside it an
-/// enemy is red, but a kamikaze, which shows its own.
+/// enemy shows its state's color and glyph, as the AI labels and the PATHS swatches show the
+/// color; outside it an enemy shows ATTACK's, but a kamikaze, which shows its own.
 void draw_bodies(RuntimeRenderer &renderer, dotio::Simulation &simulation, bool debug,
                  const std::function<void(dotio::Enemy &)> &after_enemy) {
     for (auto &enemy : simulation.get_enemies()) {
         if (!enemy.is_active)
             continue;
+        // The glyph follows the color: the state's own where its color shows, the cross of
+        // ATTACK on every other enemy.
+        const bool own = debug || enemy.is<dotio::Kamikaze>();
         renderer.draw_circle(enemy.body.position, enemy.body.radius,
-                             debug || enemy.is<dotio::Kamikaze>() ? enemy.state_traits().color
-                                                                  : dotio::state_color::attack);
+                             own ? enemy.state_traits().color : dotio::state_color::attack);
+        renderer.draw_glyph(own ? enemy.state_traits().glyph : dotio::Attack::traits.glyph,
+                            enemy.body.position, enemy.body.radius);
         after_enemy(enemy);
     }
     for (auto &arrow : simulation.get_arrows())
@@ -96,7 +145,7 @@ void draw_bodies(RuntimeRenderer &renderer, dotio::Simulation &simulation, bool 
         if (bolt.is_active)
             renderer.draw_circle(bolt.body.position, dotio::Bolt::radius, {1.0f, 0.3f, 0.0f, 1.0f});
     const auto &player = simulation.get_player();
-    renderer.draw_circle(player.body.position, player.body.radius, {0.4f, 0.0f, 1.0f, 1.0f});
+    renderer.draw_circle(player.body.position, player.body.radius, player_color);
 }
 Color color_of_state(dotio::Enemy &enemy) {
     return enemy.state_traits().color;
@@ -162,8 +211,7 @@ void for_each_wall(dotio::Simulation &world, const Camera2D &camera,
                     to_world({static_cast<float>(column) * 100.f + 50, static_cast<float>(row) * 100.f + 50}),
                     row, column);
 }
-/// The HUD's bar colors and labels, in the order of HudLayout::bars.
-constexpr std::array bar_colors{Color{0.8f, 0, 0}, Color{0, 0.3f, 1}, Color{0.3f, 0.9f, 0}};
+/// The HUD's bar labels, in the order of HudLayout::bars.
 constexpr std::array<std::string_view, 3> bar_labels{"HEALTH", "MANA", "BULLET SPEED"};
 constexpr std::array<std::string_view, 3> bar_cards{"dotio.hud.health", "dotio.hud.mana",
                                                     "dotio.hud.bullet_speed"};
@@ -214,7 +262,7 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
     const auto snapshot = inspector && !settings.visible() ? application.inspect_enemy() : std::nullopt;
     const PresentedPositions presented(application);
     const kinetra::ScopedCameraShift follow_drawn_body(runtime.camera, shift);
-    runtime.begin({0, 0, 0});
+    runtime.begin(dotio::state_color::floor);
     RuntimeRenderer renderer(runtime);
     const auto offset = world.world_offset();
     const int row_offset = int(std::lround(offset.y / dotio::Grid::cell_size));
@@ -418,7 +466,7 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
         const float width = bar.size.x * std::clamp(values[i], 0.f, 1.f);
         if (width > 0)
             panel(runtime, {bar.corner.x + width / 2, bar.center().y}, {width / 2, bar.size.y / 2},
-                  bar_colors[i]);
+                  hud_bar_colors[i]);
         draw_text(runtime, bar_labels[i], bar.corner + Vec2{4, 4} * hud.scale, hud.scale, {1, 1, 1});
     }
     if (!hud.population.empty())

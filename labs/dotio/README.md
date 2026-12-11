@@ -118,39 +118,39 @@ try: Change direction when an attacker shoots.
 
 ### AI states
 
-Each enemy holds one of five states. In Debug Mode it shows its state's color; outside it every enemy is vermilion, the attack color, but a kamikaze. The five colors are Okabe-Ito's sky blue, yellow, vermilion and bluish green and a deep violet: they stay apart for every color vision, which `palette_tests` checks (#501). The AI STATES layer writes the state above each enemy.
+Each enemy holds one of five states. In Debug Mode it shows its state's color; outside it every enemy is vermilion, the attack color, but a kamikaze. The five colors are Okabe-Ito's sky blue, yellow, vermilion and bluish green and a deep violet: they stay apart for every color vision, which `palette_tests` checks (#501). Each state also draws a glyph inside the body, in the floor's black, so the state reads without its color: a wave (wander), a chevron (pursue), a cross (attack), a plus (recover) and an exclamation mark (kamikaze). The glyph follows the color: outside Debug Mode every enemy but a kamikaze shows ATTACK's cross. At Debug Mode's far zoom, where a body is under six pixels across its radius, the glyph is left out. The AI STATES layer writes the state above each enemy.
 
 ```card id=dotio.state.wander
 title: Wandering enemy
-what: An enemy that has not seen you yet: sky blue in Debug Mode.
+what: An enemy that has not seen you yet: sky blue with a wave in Debug Mode.
 why: It roams by steering or along short routes (WANDER) until it sees you.
 try: Step into its line of sight and see it turn vermilion.
 ```
 
 ```card id=dotio.state.attack
 title: Attacking enemy
-what: An enemy that sees you and shoots: vermilion.
+what: An enemy that sees you and shoots: vermilion with a cross.
 why: It keeps its distance by its fear and the arrows it used, and leads its aim.
 try: Break its sight behind a wall: it starts to pursue.
 ```
 
 ```card id=dotio.state.pursue
 title: Pursuing enemy
-what: An enemy that lost sight of you and follows a route to you: yellow.
+what: An enemy that lost sight of you and follows a route to you: yellow with a chevron.
 why: Each cooldown without sight uses a pursuit cycle; with none left it wanders off.
 try: Raise STRENGTH in ENEMIES and watch pursuers cut you off together.
 ```
 
 ```card id=dotio.state.recover
 title: Recovering enemy
-what: An enemy out of arrows that runs to a shelter to reload: bluish green.
+what: An enemy out of arrows that runs to a shelter to reload: bluish green with a plus.
 why: A shelter is a cell you cannot see; a more fearful enemy runs further.
 try: Switch HIDING HITS on and see where its cover lies.
 ```
 
 ```card id=dotio.state.kamikaze
 title: Kamikaze enemy
-what: An enemy at one hit left that charges you and explodes on contact: violet.
+what: An enemy at one hit left that charges and explodes on contact: violet with an exclamation mark.
 why: A fuzzy rule turns a nearly dead enemy into a kamikaze when nothing else is left to it.
 try: Wound an enemy down to one hit and keep your distance.
 ```
