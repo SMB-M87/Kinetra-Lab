@@ -14,6 +14,7 @@
 #include <kinetra/view/debug_menu.h>
 #include <kinetra/view/frame_rate.h>
 #include <kinetra/view/input.h>
+#include <kinetra/view/time_control.h>
 #include <kinetra/view/trail.h>
 
 #include <cstddef>
@@ -28,8 +29,6 @@ namespace i4sim {
 /// i4sim's own actions, beyond the Lab's move, which pans the camera. Their keys are in
 /// bindings(); the controller reads them through FactoryActions.
 enum class FactoryAction {
-    /// Space or P, or the `||` button on a touch screen: pause and resume.
-    pause,
     /// R, or the `R` button on a touch screen: restart the blueprint.
     restart,
     /// G: switch the workload on or off.
@@ -121,7 +120,8 @@ class FactoryController {
     std::string_view description() const { return blueprint_.description(); }
     /// Whether the blueprint waits for its first run: a load() or an R restart left it paused
     /// and it has not run since. The session shows start_button() while it does; a left
-    /// click on the button, Space, P and the RUNNING entry end the wait.
+    /// click on the button, and running time() by Space, the toolbar's play button or the
+    /// RUNNING entry, end the wait.
     /// A finished simulation, which nothing starts again, does not wait.
     bool awaiting_start() const { return blueprint_.awaiting_start(); }
 
@@ -165,9 +165,15 @@ class FactoryController {
     /// finishes with its simulation. The settings panel's BLUEPRINTS asks for it. Without a
     /// blueprint, or when a load() comes first, nothing closes.
     void close_later() { blueprint_.close_later(); }
-    /// Pauses the simulation while a modal panel is `open` and restores the run state it
-    /// had when the panel closes (kinetra::ModalPause). Call once per frame.
+    /// Pauses time() while a modal panel is `open` and restores the pause it had when the
+    /// panel closes (kinetra::ModalPause). Call once per frame.
     void suspend(bool open) { blueprint_.suspend(open); }
+    /// The run's time: the pause, a queued single tick and the slow-motion speed (a factor on
+    /// the UPS), which the shared time keys, the toolbar's time buttons, the debug menu's
+    /// RUNNING and SINGLE TICK rows, the RUN button and suspend() write. Every loaded
+    /// simulation follows it at the next handle_input(). It outlives every loaded blueprint.
+    kinetra::TimeControl &time() { return blueprint_.time(); }
+    const kinetra::TimeControl &time() const { return blueprint_.time(); }
     /// The rows of the debug menu, in display order: the headings SIMULATION, LAYERS, MOTION
     /// and TRAFFIC, each followed by its rows while it is open, then, below a rule, ZOOM
     /// and FRAME SCENE. At most one section is open; SIMULATION is open at the
@@ -184,20 +190,19 @@ class FactoryController {
     kinetra::FrameRateSetting &frame_rate() { return menu_.frame_rate(); }
     /// Applies a frame of input and then advances the simulation by `elapsed` seconds.
     ///
-    /// Space or P pause and resume. R restarts the blueprint with the current tick rate,
-    /// motion settings and motion systems switched off: a blueprint with a scenario replays
-    /// its goals and runs, any other waits paused for its start. G toggles the workload, F
-    /// fits the camera, and 1 to 6 toggle grid, heatmap, paths, forces, borders and detection.
-    /// Q and E halve and double the update rate within 1..1,000,000. The simulation runs at
-    /// most the ticks that limit_ticks() allowed. The camera pans with WASD or the arrows, and
-    /// zooms with the wheel as `panels` allows and by the steps the menu's ZOOM
-    /// row collected. While the blueprint awaits its start, a click on start_button() is the
-    /// button's: a left click runs the blueprint and neither click reaches the floor.
-    /// Otherwise a click selects the mover or producer under it. On empty ground,
-    /// a left click clears only the producer selection. Right-click also holds or blocks
-    /// the target; with Shift held it selects as a left click does, holding and blocking
-    /// nothing. Shift+left-click sends the selected mover there. Pointer commands are skipped while
-    /// `panels.pointer_captured`.
+    /// Pausing, a single tick and slow motion are time()'s, which the frame's ticks follow
+    /// (the shared time keys are read by the Input overload). R restarts the blueprint with the current tick
+    /// rate, motion settings and motion systems switched off: a blueprint with a scenario replays its goals
+    /// and runs, any other waits paused for its start. G toggles the workload, F fits the camera, and 1 to 6
+    /// toggle grid, heatmap, paths, forces, borders and detection. Q and E halve and double the update rate
+    /// within 1..1,000,000. The simulation runs at most the ticks that limit_ticks() allowed, at the update
+    /// rate times time()'s speed. The camera pans with WASD or the arrows, and zooms with the wheel as
+    /// `panels` allows and by the steps the menu's ZOOM row collected. While the blueprint awaits its start,
+    /// a click on start_button() is the button's: a left click runs the blueprint and neither click reaches
+    /// the floor. Otherwise a click selects the mover or producer under it. On empty ground, a left click
+    /// clears only the producer selection. Right-click also holds or blocks the target; with Shift held it
+    /// selects as a left click does, holding and blocking nothing. Shift+left-click sends the selected mover
+    /// there. Pointer commands are skipped while `panels.pointer_captured`.
     ///
     /// A scene with `ScenarioRepeat::restart` replays once its movers have stood still for the
     /// pause (RestartTimer) and keeps its run state. If either restart fails to replay a
@@ -211,7 +216,9 @@ class FactoryController {
     /// FactoryActions::zoom, the wheel or a pinch.
     void handle_input(double elapsed, const FactoryActions &actions, kinetra::Camera2D &camera,
                       PanelState panels);
-    /// handle_input() over the actions of `input` alone, read through bindings().
+    /// handle_input() over the actions of `input` alone, read through bindings(), after the
+    /// shared time keys of `input` (Space, T and V: kinetra_lab::read_time_keys()) acted on
+    /// time().
     void handle_input(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera,
                       PanelState panels);
     /// Fits the camera to the floor when a fit is pending: after a load and after the

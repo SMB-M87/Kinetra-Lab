@@ -212,6 +212,17 @@ class Simulation {
     /// recorded under the choice, and moves nothing.
     /// Throws std::invalid_argument for a negative or non-finite `elapsed`.
     void advance(double elapsed, std::uint64_t tick_limit = default_tick_limit);
+    /// advance() as a kinetra::TimeControl holds the run: `mode` running runs the ticks due at
+    /// the update rate times `speed` while `running`; `paused` runs none; `single_tick` runs
+    /// exactly one while `paused`, as single_step() does, whatever `elapsed` and `tick_limit`
+    /// are. A mode the run state does not allow (running while paused, a single tick while
+    /// running, anything once finished) runs no tick. The speed slows the rate and keeps each
+    /// tick's length, so a run at ¼ reaches in four times the time exactly the ticks of a run
+    /// at 1; a new speed starts blending from the current positions. Throws
+    /// std::invalid_argument, before anything changes, for a negative or non-finite `elapsed`
+    /// or a `speed` outside (0, 1].
+    void advance(double elapsed, kinetra::RunMode mode, double speed,
+                 std::uint64_t tick_limit = default_tick_limit);
     /// Runs one tick while `running`, and does nothing otherwise. The tick whose step reaches
     /// the blueprint's time cap moves the simulation to `finished`.
     void tick();
