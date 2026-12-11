@@ -21,6 +21,9 @@ constexpr int school_bound = 60;
 #endif
 /// The wait panel's width, in panel pixels.
 constexpr float panel_width = 230;
+/// Frames a school without a thread (evo::school::Start::on_wait) draws before it runs and
+/// the page holds: the browser shows a drawn frame only once the frame's callback returned.
+constexpr int frames_before_hold = 2;
 } // namespace
 
 SchoolWait::SchoolWait(evo::school::SchoolRun::Job job, std::size_t pupils, std::string schools, Found found)
@@ -40,6 +43,9 @@ void SchoolWait::advance(double elapsed, const kinetra::Input &input, kinetra::C
         leaving_ = true;
         return;
     }
+    // Without a thread the schools run here, once the wait was on screen.
+    if (run_->start() == evo::school::Start::on_wait && frames_ >= frames_before_hold)
+        run_->wait();
     if (run_->done())
         found(input, camera);
 }
@@ -75,10 +81,15 @@ void SchoolWait::render(kinetra::Runtime &runtime) {
     const ui::Rect panel{(viewport - size) / 2, size};
     const auto graduated = run_->graduated();
     const auto pupils = run_->pupils();
+    // Without a thread the page holds on this frame while the schools run, so it says so
+    // instead of counting.
+    const bool holds = run_->start() == evo::school::Start::on_wait;
+    ++frames_;
     runtime.begin();
-    ui::draw_titled_panel(runtime, theme, panel, row, "AT SCHOOL",
-                          "at most " + std::to_string(seconds_left(seconds_, graduated, pupils)) + " s",
-                          scale);
+    ui::draw_titled_panel(
+        runtime, theme, panel, row, holds ? "PREPARING EVO" : "AT SCHOOL",
+        holds ? std::string{} : "at most " + std::to_string(seconds_left(seconds_, graduated, pupils)) + " s",
+        scale);
     const float left = panel.left() + padding;
     float y = panel.top() + row + padding;
     ui::draw_text(runtime, theme, ui::TextRole::body, "The founders are at school.", {left, y}, scale);
@@ -94,7 +105,8 @@ void SchoolWait::render(kinetra::Runtime &runtime) {
         colors.accent);
     y += row * 0.6f;
     ui::draw_text(runtime, theme, ui::TextRole::small,
-                  std::to_string(graduated) + " of " + std::to_string(pupils) + " pupils graduated",
+                  holds ? "The page holds for a few seconds."
+                        : std::to_string(graduated) + " of " + std::to_string(pupils) + " pupils graduated",
                   {left, y}, scale, colors.dim);
     runtime.end();
 }

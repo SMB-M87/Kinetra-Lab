@@ -64,3 +64,26 @@ TEST_CASE("a school run that is left stops at its next graduation") {
         3);
     CHECK(run.graduated() < run.pupils());
 }
+
+TEST_CASE("a school run without a thread does its job inside wait(), with the same founders") {
+    const std::uint32_t seed = 4;
+    const auto direct = i4sim_founders(seed, {});
+    evo::school::SchoolRun run([&](const auto &graduated) { return i4sim_founders(seed, graduated); }, 2,
+                               evo::school::Start::on_wait);
+    CHECK(run.start() == evo::school::Start::on_wait);
+    // Nothing runs before wait(): the web page draws its wait first.
+    CHECK_FALSE(run.done());
+    CHECK(run.graduated() == 0);
+    run.wait();
+    CHECK(run.done());
+    CHECK(run.graduated() == run.pupils());
+    const auto founders = run.take();
+    REQUIRE(founders.size() == direct.size());
+    for (std::size_t pupil = 0; pupil < direct.size(); ++pupil)
+        CHECK(founders[pupil].brain.genome() == direct[pupil].brain.genome());
+    // A run left before its wait() never does its job.
+    const evo::school::SchoolRun left(
+        [](const auto &) -> std::vector<evo::Founder> { throw std::runtime_error("x"); }, 1,
+        evo::school::Start::on_wait);
+    CHECK_FALSE(left.done());
+}
