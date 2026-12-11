@@ -34,7 +34,7 @@ Every video that was published, newest first. A row is added by the pull request
 | --- | --- | --- | --- |
 | 2026-12 | [Kinetra-Lab v0.2.0: can artificial life build something that outlives it?](https://youtu.be/CdoDxhUaR70) | v0.2.0 | Seven minutes, told by Kinetra as one story: one tribe of Evo from its first fire to a mine, where the brains come from, three ways to outlive a creature, simulated time, the habitats' schools and one shared world, the open questions that become the next experiments, and what a viewer can do. Every part starts in plain language, with a line for programmers |
 | 2026-12 | [Kinetra-Lab v0.1.0: the full tour](https://youtu.be/ou5pp4i-V_s) | v0.1.0 | The launcher and all four labs with a voice and chapters, fifteen minutes: Demo's scenarios, Dotio, i4sim's floors and Evo's creatures, the tools that look inside them, and how the project is made. Every part starts in plain language; the chapters for programmers can be skipped |
-| 2026-11 | [Kinetra-Lab tour](https://youtu.be/jkPwx831MOU) | Before v0.1.0 | The launcher, Demo's Terrain, Dotio and one i4sim floor, five minutes without a voice or chapters. The README linked it until the tour of v0.1.0 |
+| 2026-11 | [Kinetra-Lab tour](https://youtu.be/jkPwx831MOU) | Before v0.1.0 | The launcher, Demo's Terrain, Dotio and one i4sim floor, five minutes without a voice or chapters. The README shows it first in its row of videos |
 
 ## The text of a version
 
