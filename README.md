@@ -27,11 +27,14 @@ Directory guides: [docs](docs/README.md), [external](external/README.md), [labs]
 
 ## The labs
 
-[![Kinetra-Lab v0.2.0 on YouTube: can artificial life build something that outlives it?](docs/media/kinetra-lab-v0.2.0-thumbnail.png)](https://youtu.be/CdoDxhUaR70)
+The videos on YouTube, oldest first. Each newer one shows what its version added, so start with v0.1.0 for all four labs:
 
-The video is the newest version's, which shows what it added; the [full tour of v0.1.0](https://youtu.be/ou5pp4i-V_s) shows all four labs, and [releases and videos](docs/releases/README.md) lists every version with the text that explains it and every video. The video can be older than the code; the clips below are refreshed with each version and when the user asks ([media guide](docs/media/README.md)). The launcher's menu and the overlays every lab shares, the settings panel, the debug menu and the agent inspector, are shown in [Kinetra's README](https://github.com/SMB-M87/Kinetra#shared-ui).
+| 2026-11, before v0.1.0 | v0.1.0 | v0.2.0 |
+| --- | --- | --- |
+| [![Kinetra-Lab tour on YouTube](docs/media/kinetra-lab-tour-2026-11-thumbnail.png)](https://youtu.be/jkPwx831MOU) | [![Kinetra-Lab v0.1.0 on YouTube: the full tour](docs/media/kinetra-lab-v0.1.0-thumbnail.png)](https://youtu.be/ou5pp4i-V_s) | [![Kinetra-Lab v0.2.0 on YouTube: can artificial life build something that outlives it?](docs/media/kinetra-lab-v0.2.0-thumbnail.png)](https://youtu.be/CdoDxhUaR70) |
+| [The first tour](https://youtu.be/jkPwx831MOU): the launcher, Demo, Dotio and one i4sim floor, five minutes without a voice | [The full tour](https://youtu.be/ou5pp4i-V_s): the launcher and all four labs with a voice and chapters, fifteen minutes | [Can artificial life build something that outlives it?](https://youtu.be/CdoDxhUaR70) One tribe of Evo from its first fire to a mine, seven minutes |
 
-Demo and i4sim start in Debug Mode with their default layers on: VELOCITY and PATHS in Demo, every layer but HEATMAP and CONTACT SHAPES in i4sim; Dotio keeps debug opt-in. Shift+Ctrl opens the debug menu in every lab and switches Debug Mode on: layers, zoom, pause, single tick and speed, and the values each simulation runs with change while it runs. The settings panel returns to the lab's own choice, in Debug Mode or not: SCENARIOS in Demo and DIFFICULTY in Dotio go back to the launcher's page for them (Demo's LEARN or PLAY, whose BACK leads to Demo's page), BLUEPRINTS in i4sim to its loadscreen, and each of those pages leads back to the launcher.
+[Releases and videos](docs/releases/README.md) lists every version with the text that explains it. A video can be older than the code; the clips below are refreshed with each version and when the user asks ([media guide](docs/media/README.md)). The launcher's menu and the overlays every lab shares, the settings panel, the debug menu and the agent inspector, are shown in [Kinetra's README](https://github.com/SMB-M87/Kinetra#shared-ui); which lab starts in Debug Mode and where each settings panel leads back to are in [Lab's launcher and overlays](docs/launcher-overlays.md).
 
 ### Demo
 
@@ -66,7 +69,7 @@ A survival game and AI experiment: the player walks a seeded, endless maze and s
 
 ### i4sim
 
-A local factory simulation: movers carry products between the stations of a floor read from a JSON blueprint, under motion profiles, path planners and traffic policies that can be switched while the factory runs. Its loadscreen lists the floors and a SHOWCASE page of small scenes that each show one policy at work. [i4sim guide](labs/i4sim/README.md), [architecture](docs/factory-simulation-architecture.md)
+A local factory simulation: movers carry products between the stations of a floor read from a JSON blueprint, under motion profiles, path planners and traffic policies that can be switched while the factory runs. Its blueprint screen lists the floors and a SHOWCASE page of small scenes that each show one policy at work. [i4sim guide](labs/i4sim/README.md), [architecture](docs/factory-simulation-architecture.md)
 
 The `4320x2400` floor, 29 movers and 18 producers, under the Reciprocal profile:
 
@@ -87,21 +90,23 @@ The [showcase scenes](labs/i4sim/blueprints/README.md#showcase-scenes), each one
 
 ### Evo
 
-Creatures imitate Demo's agents, Dotio's enemies or i4sim's movers before competing for food and passing on their brains with mutations. The meadow and maze clips use the same seed and follow the red Demo, blue Dotio and gold i4sim tribes for 96 simulated seconds. EVO in the launcher offers LEARN and PLAY ([page](docs/media/launcher-evo.png)): under LEARN where the creatures learned, with each school's report ([learn](docs/media/launcher-evo-learn.png)); under PLAY the world of the release, the settlers of the release film, a meadow with camps, a meadow or a maze, each with or without hunters, and a rift with or without tools, each with its card ([play](docs/media/launcher-evo-play.png)); a duel, a creature's code and a film come from `kinetra_evo`. [Evo guide](labs/evo/README.md)
+Creatures imitate Demo's agents, Dotio's enemies or i4sim's movers before competing for food and passing on their brains with mutations. Each tribe wears its school's color: orange for Demo, sky blue for Dotio and green for i4sim. EVO in the launcher offers LEARN, where the creatures learned, and PLAY, the worlds to start ([how to run it](labs/evo/README.md#run-it)). [Evo guide](labs/evo/README.md)
+
+The meadow and maze clips use the same seed and follow the three tribes for 96 simulated seconds; the census panel at the left counts each tribe.
 
 | Scene | Clip |
 | --- | --- |
-| **Meadow**. The three tribes fan out around the rocks. The graph shows the population climbing and then falling. | ![Evo meadow with red, blue and gold creatures foraging between rocks](docs/media/evo-meadow-clip.gif) |
+| **Meadow**. The three tribes fan out around the rocks; by the end, Dotio's sky-blue tribe has died out. | ![Evo meadow with orange, sky-blue and green creatures foraging between rocks](docs/media/evo-meadow-clip.gif) |
 | **Maze**. The same three tribes find food along the walls and through gaps at alternating ends. | ![Evo maze with all three tribes moving through gaps between the corridors](docs/media/evo-maze-clip.gif) |
-| **Hunters and calls**. Red rings are hunters schooled at Demo, chasing the grazers they smell. Pale circles mark creatures that call: a signal whose meaning is left to evolution. The graph shows the hunters in red at the foot of each bar. | ![Evo meadow with ringed hunters chasing grazers and pale circles around calling creatures](docs/media/evo-hunters-clip.gif) |
-| **Camps, fire and a village**. Grazers carry wood and stone to camps of their tribe and find fire, shown as the lit ground where no hunter catches them. By the fire they find huts, fields and carts, in that order: eight simulated minutes in twelve seconds. | ![Evo meadow in which camps with fires, huts and fields appear among grazers and hunters](docs/media/evo-camps-clip.gif) |
-| **Brain inspector**. A circle marks a gold creature's sensing range. The orange and blue squares in the panel show how its neural activations change as it steers. | ![Evo brain inspector with a selected gold creature on the left and its neural network on the right](docs/media/evo-brain-clip.gif) |
+| **Hunters and calls**. Orange rings are hunters schooled at Demo, chasing the grazers they smell; the census counts them in red. Pale circles mark creatures that call: a signal whose meaning is left to evolution. | ![Evo meadow with orange-ringed hunters chasing grazers and pale circles around calling creatures](docs/media/evo-hunters-clip.gif) |
+| **Camps, fire and a village**. Grazers carry wood and stone to camps of their tribe and find fire, shown as the lit ground where no hunter catches them. By the fire come huts, a field and the wheel, each step written in the chronicle at the right: eight simulated minutes in twelve seconds. | ![Evo meadow in which camps with fires and huts appear among orange grazers and hunters](docs/media/evo-camps-clip.gif) |
+| **Brain inspector**. A circle marks a green creature's sensing range. The amber and blue squares in the panel show how its neural activations change as it steers. | ![Evo brain inspector with a selected green creature on the left and its neural network on the right](docs/media/evo-brain-clip.gif) |
 
 The capture tool renders the Demo, Dotio and i4sim clips, the tour and the shared UI GIFs. Evo records its own clips. [Media guide](docs/media/README.md)
 
 ## Quick start
 
-**Play it in your browser:** [smb-m87.github.io/Kinetra-Lab](https://smb-m87.github.io/Kinetra-Lab/) runs the launcher with Demo, Dotio, i4sim and Evo in a desktop browser tab, with keyboard and mouse and nothing to install. Phones follow once the labs have touch controls (#802); the page can then be added to the home screen and runs offline. A link can open one world, such as [Dotio with seed 2026](https://smb-m87.github.io/Kinetra-Lab/?arg=--variant&arg=dotio&arg=--seed&arg=2026). The page is published with every version ([the web page](tools/release/README.md#the-web-page)).
+**Play it in your browser:** [smb-m87.github.io/Kinetra-Lab](https://smb-m87.github.io/Kinetra-Lab/) runs the launcher with Demo, Dotio, i4sim and Evo in a browser tab, with nothing to install. Since v0.2.2 every lab also plays by touch: touch the window, and sticks and buttons appear in the bottom corners. So a phone or a tablet can play the page as well, and add it to its home screen, after which it runs offline. CI tests the page in a desktop browser only, so a phone's browser is not checked. A link can open one world, such as [Dotio with seed 2026](https://smb-m87.github.io/Kinetra-Lab/?arg=--variant&arg=dotio&arg=--seed&arg=2026). The page is published with every version ([the web page](tools/release/README.md#the-web-page)).
 
 **Try it on Windows without building:** download [Kinetra-Lab-windows-x64.zip](https://github.com/SMB-M87/Kinetra-Lab/releases/latest/download/Kinetra-Lab-windows-x64.zip) of the newest version, unzip it and start `kinetra.exe`. It needs Windows 10 or later with an OpenGL 3.3 driver and nothing else; the i4sim blueprints are included. Every version is on the [releases page](https://github.com/SMB-M87/Kinetra-Lab/releases) with its zip, a video of what changed since the version before and a text that explains it; `main` between two versions is not published. How the zip is made is in the [release tool](tools/release/README.md).
 
@@ -127,10 +132,16 @@ Kinetra-Lab/
 │   ├── evo/
 │   ├── i4sim/
 │   └── shared/          # shared Lab policy and test helpers (kinetra_lab/)
-├── tools/bench/         # kinetra_bench: experiments over seeds, the optimization harness
-├── tools/capture/       # media capture tool
-├── tools/verify/        # verification by impact: the table and its script
-├── tools/math_check/    # CI's check that keeps mathematics out of the applications
+├── tools/
+│   ├── bench/           # kinetra_bench: experiments over seeds, the optimization harness
+│   ├── capture/         # media capture tool, the tour and the versions' videos
+│   ├── coverage/        # the coverage report of the logic
+│   ├── evo_observe/     # Evo observed on many seeds at once
+│   ├── math_check/      # CI's check that keeps mathematics out of the applications
+│   ├── release/         # the Windows zip, the web page and the steps of a version
+│   ├── tidy/            # clang-tidy on the changed files
+│   ├── verify/          # verification by impact: the table and its script
+│   └── web/             # the checks of the web page
 └── external/
     └── Kinetra/         # engine submodule
 ```
@@ -151,9 +162,7 @@ ls external/Kinetra/CMakeLists.txt   # must exist
 
 While the directory is empty, `git -C external/Kinetra ...` acts on the Lab repository itself, not the engine; initialize the submodule first. The submodule URL is HTTPS, so no SSH key is needed. A clone made while `.gitmodules` still had an SSH URL picks up the HTTPS URL with `git submodule sync --recursive`.
 
-If an earlier configure failed, remove `build/` before rebuilding. No separate Kinetra installation or build is needed.
-
-A Claude Code cloud session does this setup itself: when it starts, [.claude/settings.json](.claude/settings.json) runs [tools/cloud_setup.sh](tools/cloud_setup.sh), which loads the submodule when it is empty and installs the Debian and Ubuntu packages above and CI's clang-format version ([Kinetra's tools](external/Kinetra/tools/README.md#cloud_setupsh)). Then [tools/agent_maps.sh](tools/agent_maps.sh) writes the agent maps of Lab and Kinetra, which are not committed. Its permission rules let a session attach Kinetra with push access and post an agent review without a prompt, so a review of a change across both repositories reaches both ([review access](external/Kinetra/docs/workflow.md#review)).
+If an earlier configure failed, remove `build/` before rebuilding. No separate Kinetra installation or build is needed. A Claude Code cloud session does this setup itself ([cloud setup](.agents/README.md#verification-in-lab)).
 
 Run from Kinetra-Lab:
 
@@ -171,11 +180,9 @@ ctest --test-dir build --output-on-failure
 ./build/kinetra_evo --seed 1
 ```
 
-Run `cmake --workflow --preset dev` for a local Debug build and test run. For pull requests, CI is a fast gate: the `linux` job uses Ubuntu 24.04 LTS to check formatting and docs and run the `headless` and `ci` presets, and in a parallel entry clang-tidy on the changed files; a `windows` job builds and runs the same tests on Windows in MSYS2, once with GCC and once with Clang. The gate's test presets run four tests at a time and leave out the tests labelled `soak` or `slow`; a cheap slice of each lab's standard experiment against its recording keeps the recordings in the gate (`kinetra_bench_standard:<lab>`). A push to `main` and a manual run (*Run workflow*) also run the `asan`, `fuzz` and `coverage` presets and the soak and slow tests (`ci-slow`, `windows-native-slow`); a failure there is fixed in the next pull request. The `ci` preset includes graphics and smoke tests with software OpenGL and treats engine and Lab warnings as errors. The required `checks` status follows the gate's jobs, or the lighter documentation check when `changes` can prove that build inputs are unaffected. [CI](.github/workflows/ci.yml) · [Verification in Lab](.agents/README.md#verification-in-lab) · [Windows CI](docs/windows.md#continuous-integration) · [Presets](external/Kinetra/docs/development.md#presets)
+`cmake --workflow --preset dev` is a local Debug build and test run, and `tools/build.sh` builds and tests Kinetra and Lab together. The other presets, CI's gate on Ubuntu and on Windows with GCC and Clang, and the smoke runs are in [Verification in Lab](.agents/README.md#verification-in-lab) · [CI](.github/workflows/ci.yml) · [Windows CI](docs/windows.md#continuous-integration) · [Presets](external/Kinetra/docs/development.md#presets).
 
-`tools/build.sh` builds and tests both Kinetra and Lab. When the MinGW-w64 cross compiler, Ninja and ccache are installed, it also builds the Windows executables in `build-windows/` without running their tests ([Windows](docs/windows.md#quick-start-from-wsl)); otherwise it says it skipped them. It can be invoked from any working directory and refreshes generated CMake configuration when the checkout has moved. Build outputs are local artifacts; do not copy them between machines.
-
-In every application, Ctrl or the SETTINGS button opens the shared settings panel (statistics, Debug Mode, frame times and limit, calm mode, controls, the lab's Scenarios, Difficulty or Blueprints, and Exit) and pauses the run. The full controls are in the [Demo](labs/demo/README.md#controls), [Dotio](labs/dotio/README.md#launch-and-controls) and [i4sim](labs/i4sim/README.md#controls) guides.
+In every lab, Ctrl or the SETTINGS button opens the shared settings panel and pauses the run ([its rows](docs/launcher-overlays.md#settings-policy)). The full controls are in the [Demo](labs/demo/README.md#controls), [Dotio](labs/dotio/README.md#launch-and-controls), [i4sim](labs/i4sim/README.md#controls) and [Evo](labs/evo/README.md#controls) guides.
 
 ## Applications
 
@@ -227,37 +234,7 @@ Lab records one exact Kinetra commit in the `external/Kinetra` submodule. An eng
 
 ## Tests and resources
 
-`BUILD_TESTING` defaults to ON. `KINETRA_TEST_GRAPHICS=ON` adds presentation and launcher integration tests requiring a real OpenGL context, and a smoke run of every graphical executable: `kinetra_smoke:<name>` starts it with `--frames 120` and passes when it exits with 0 (`launcher`, `launcher-demo`, `launcher-dotio`, `launcher-i4sim`, `launcher-evo`, `launcher-seed`, `demo`, `dotio`, `i4sim`, `i4sim-run`, `evo`, `evo-record`). CTest labels them `graphics`. The `graphics` and `ci` presets turn it on and run CTest with SDL offscreen and software Mesa, so CI runs them on every pull request:
-
-```sh
-cmake --workflow --preset graphics      # build-graphics/: everything, including graphics tests and smoke runs
-cmake --workflow --preset headless      # build-headless/: logic and its tests, no SDL2/OpenGL
-ctest --preset graphics -R '^kinetra_smoke:'   # only the smoke runs
-```
-
-Offscreen support depends on SDL/Mesa; alternatively use a desktop or Xvfb. Software rendering does not establish desktop feel or performance.
-
-The `headless` preset builds with `KINETRA_LAB_BUILD_RUNTIME=OFF`, which omits the launcher and graphical executables, and with the Lab warnings on, so code that only the headless build compiles is checked as well. The `dev` and `release` test presets skip the `graphics` label.
-
-`KINETRA_LAB_FUZZ=ON`, which the `fuzz` preset sets with Clang, adds libFuzzer targets and their fixed-time smoke runs, CTest label `fuzz`: so far i4sim's blueprint loaders ([blueprint fuzzing](labs/i4sim/tests/README.md#blueprint-fuzzing)). Other compilers skip them with a warning; CI's `fuzz` entry runs the preset on `main` and by hand.
-
-The `asan` preset builds the headless code at `-O1` with AddressSanitizer and UndefinedBehaviorSanitizer, and the `coverage` preset with GCC's coverage counters for the [coverage report](tools/coverage/README.md); the `tidy` preset only writes the compile commands for [clang-tidy on changed files](tools/tidy/README.md). CI runs the sanitizers and coverage on `main` and by hand, without the soak runs, and clang-tidy on every pull request:
-
-```sh
-cmake --preset asan && cmake --build --preset asan && ctest --preset asan -LE 'soak|release-shot' -j 4
-cmake --workflow --preset coverage && python3 tools/coverage/coverage_report.py --gcovr <gcovr>
-cmake --preset tidy && python3 tools/tidy/tidy_changed.py --base origin/main
-```
-
-CTest names [doctest](external/Kinetra/docs/testing.md#writing-a-doctest-suite) cases `<suite>:<case>`. Use `-R` to select a suite or a single case, and the `dev-fast` test preset to skip the Demo crowd, long Dotio behavior and i4sim contact runs (label `soak`) with the graphics tests. Do not add `-LE` to a preset with its own exclude, such as `dev` or `release`: the preset's exclude wins and the labelled tests run anyway, so without a preset name `graphics` in the `-LE` too; the label `slow` marks the other tests that take tens of seconds even in Release (the capture smoke run), which the gate's presets leave out with the soak runs. The label `release-shot` marks the checks that a release's chosen scenes still show what their shots need; no CI run has them, the release shoot runs them ([v0.3.0](tools/capture/releases/v0_3_0/README.md#change-it)).
-
-```sh
-ctest --preset release -R '^kinetra_dotio:'
-ctest --preset dev-fast -R '^kinetra_dotio:'
-ctest --test-dir build-release -LE '^(graphics|soak)$'
-```
-
-The test sections of [Demo](labs/demo/README.md#tests) and [Dotio](labs/dotio/README.md#tests) and the [i4sim test guide](labs/i4sim/tests/README.md) list each suite; the launcher's are in its [module guide](launcher/README.md#tests).
+`BUILD_TESTING` is on by default, and `cmake --workflow --preset graphics` adds the tests that need a window, with software OpenGL and no display. Which preset runs what, the smoke run of every program, the sanitizers, fuzzing, coverage and clang-tidy, and how to select one suite are in [Verification in Lab](.agents/README.md#verification-in-lab). Each lab's suites are listed in its guide: [Demo](labs/demo/README.md#tests), [Dotio](labs/dotio/README.md#tests), [Evo](labs/evo/README.md#tests), the [i4sim test guide](labs/i4sim/tests/README.md) and the [launcher](launcher/README.md#tests).
 
 i4sim blueprints are copied next to each executable that opens them; see [i4sim usage](labs/i4sim/README.md#build-and-run). Shaders, bitmap text, terrain and drawing data are embedded or generated in code.
 
