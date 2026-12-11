@@ -62,10 +62,15 @@ Ctrl or SETTINGS opens the modal settings panel, with BLUEPRINTS back to the blu
 | Space / P, R, G | Pause or run; restart with the same seed and settings; toggle the workload |
 | Q / E | Halve / double the ticks per second |
 | 1–6 | Toggle the Grid, Heatmap, Paths, Forces, Borders and Detection layers (Debug Mode) |
-| WASD / arrows, wheel, F | Pan, zoom (Debug Mode), fit the floor |
+| WASD / arrows, wheel or pinch, F | Pan, zoom (Debug Mode), fit the floor |
 | Left / right click | Inspect a mover or producer / also hold the mover or block the producer; Shift + right click only inspects |
 | Shift + left click | Send the selected mover there as a manual goal |
 | Escape / M | On the blueprint screen, leave i4sim |
+| Touch: left stick | Pan |
+| Touch: pause and `R` buttons | Pause or run; restart |
+| Touch: tap | As a left click: inspect, or press RUN |
+
+i4sim reads its actions through its own bindings (`i4sim::bindings()`: the Lab's move, and the keys above, written out) and Kinetra's on-screen controls (`kinetra::ui::TouchControls`, `i4sim::touch_controls()`). The controls show from the first touch until a key or the mouse is used again; while they show, all the HUD's text moves from the bottom left to the bottom middle, between them, scaled down where it would not fit (in a narrow portrait window the statistics get small: there is no lower bound, as the lines would otherwise run under the controls), and the hint strip stays above them; a long message starts at the left of that room and wraps at its right. Debug Mode, the debug menu, the layers and the inspector stay mouse and keyboard; a finger that lands on the debug menu or the inspector reaches neither the floor nor a touch control below the panel, and a tap beside them plays as anywhere else. The blueprint screen reads Kinetra's overlay actions: back (Escape) or menu (M) leaves, and on its error page confirm (Enter or Space) retries.
 
 Every time the HUD and the inspector show is in simulated seconds, never in ticks: i4sim has a real scale, and its step is a numerical choice that must not show in what it measures (the HUD's TIME and contact DURATION, the inspector's waits, contact time and when a stall was detected). Labs without a scale, Demo and Dotio, may count in ticks. A setting or goal the simulation rejects shows its reason as a red message and changes nothing. The inspector shows the selected mover's state, route, forces, passing plan and stall diagnosis; LOCKED keeps the camera on it. The AIDS layer shows what its steering took into account in the last tick ([`MoverAids`](include/i4sim/simulation/motion_aids.h), [screenshot](../../docs/media/i4sim-aids.png)).
 
@@ -792,6 +797,27 @@ try: Restart with the same seed and see the same run.
 
 ### The rest of the screen
 
+```card id=i4sim.hud.move_stick
+title: Move stick
+what: Pans the camera the way you push it, at the speed the keys give.
+why: It shows on a touch screen from your first touch, and hides when you use a key or the mouse.
+try: Push it toward a producer, then tap the producer.
+```
+
+```card id=i4sim.hud.pause_button
+title: Pause button
+what: Pauses the factory and runs it again, as Space does.
+why: A pause stops the ticks, not the drawing: you can still tap movers to inspect them.
+try: Pause, tap a mover, and read its state.
+```
+
+```card id=i4sim.hud.restart_button
+title: Restart button
+what: Restarts the blueprint with the same seed and settings, as R does.
+why: The same seed gives the same run, so a change of settings shows its own effect.
+try: Restart after switching a traffic policy on, and compare the waits.
+```
+
 ```card id=i4sim.hud.help
 title: Help
 what: Turns explain mode on or off, and starts the tour again.
@@ -998,7 +1024,7 @@ Each is off by default, in DEBUG → TRAFFIC; the exact rules are in the [archit
 
 | To | Change | Test with |
 | --- | --- | --- |
-| Add a key or menu row | `FactoryController::handle_keys`, or the section's function in `controller_menu.cpp` (a layer also needs `Layer`, `layer_rows` and drawing in `world_view.cpp`) | `controller_tests.cpp`; the graphics suite clicks rows by label |
+| Add a key or menu row | A `FactoryAction` with its keys in `bindings()` and its use in `FactoryController::handle_keys`, or the section's function in `controller_menu.cpp` (a layer also needs `Layer`, `layer_rows` and drawing in `world_view.cpp`) | `controller_tests.cpp`; the graphics suite clicks rows by label |
 | Change simulation behavior | The component that owns it | Golden and pressure lines change: print with `KINETRA_PRINT_GOLDEN=1` and explain why in the commit |
 | Restructure | Anything | Golden and pressure lines stay identical, and the standard experiment equals its recording ([experiments](tests/README.md#experiments)) |
 | Add a motion-tick step | A type with `run(MotionTick &)` or `run(MoverStep &)` in its type list; hand-offs in the context, state as members | As above, plus a `MotionBench` case |

@@ -6,7 +6,7 @@
 
 namespace i4sim {
 
-/// The 106 explain cards of these docs, sorted by id.
+/// The 109 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog i4sim_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -114,6 +114,14 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "labs/i4sim/README.md#the-hud",
         },
         kinetra::ui::ExplainCard{
+            "i4sim.hud.move_stick",
+            "Move stick",
+            "Pans the camera the way you push it, at the speed the keys give.",
+            "It shows on a touch screen from your first touch, and hides when you use a key or the mouse.",
+            "Push it toward a producer, then tap the producer.",
+            "labs/i4sim/README.md#the-rest-of-the-screen",
+        },
+        kinetra::ui::ExplainCard{
             "i4sim.hud.park_wait",
             "Park wait",
             "Movers waiting at a staging place for their parking place.",
@@ -130,12 +138,28 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "labs/i4sim/README.md#the-hud",
         },
         kinetra::ui::ExplainCard{
+            "i4sim.hud.pause_button",
+            "Pause button",
+            "Pauses the factory and runs it again, as Space does.",
+            "A pause stops the ticks, not the drawing: you can still tap movers to inspect them.",
+            "Pause, tap a mover, and read its state.",
+            "labs/i4sim/README.md#the-rest-of-the-screen",
+        },
+        kinetra::ui::ExplainCard{
             "i4sim.hud.producer",
             "Producer inspection",
             "The selected producer: its queue, products remaining, tasks done, and BLOCKED.",
             "A long queue is a bottleneck; a blocked producer takes no work.",
             "Right-click a busy producer to block it and watch the movers reroute.",
             "labs/i4sim/README.md#the-hud",
+        },
+        kinetra::ui::ExplainCard{
+            "i4sim.hud.restart_button",
+            "Restart button",
+            "Restarts the blueprint with the same seed and settings, as R does.",
+            "The same seed gives the same run, so a change of settings shows its own effect.",
+            "Restart after switching a traffic policy on, and compare the waits.",
+            "labs/i4sim/README.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
             "i4sim.hud.retreat",

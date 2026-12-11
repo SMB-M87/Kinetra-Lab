@@ -3,6 +3,7 @@
 #include "i4sim/blueprint/blueprint.h"
 
 #include <kinetra/runtime/hud_text.h>
+#include <kinetra/view/actions.h>
 
 #include <algorithm>
 #include <stdexcept>
@@ -50,12 +51,15 @@ std::vector<LaunchChoice> BlueprintScreen::choices() const {
 }
 
 ScreenEvent BlueprintScreen::update(const Input &input, Vec2 viewport, std::string_view message) {
-    const bool leave = input.hit(Key::escape) || input.hit(Key::m);
+    const auto actions = kinetra::ui_actions(input);
+    const bool leave = actions[UiAction::back].started || actions[UiAction::menu].started;
     if (leave && menu_ && menu_->configuring()) {
-        // On the SHOWCASE page, Escape and M go back to the blueprint list, which
-        // LaunchMenu does on M; the launcher itself only sees M from a session.
+        // On the SHOWCASE page, Escape and M go back to the blueprint list, which LaunchMenu
+        // does on its UiAction::menu; the launcher itself only sees that action from a session.
         Input back;
-        back.pressed[std::size_t(Key::m)] = true;
+        const auto ui = kinetra::default_ui_bindings();
+        for (const Key key : ui[std::size_t(UiAction::menu)].chords.front())
+            back.pressed[std::size_t(key)] = true;
         back.mouse = input.mouse;
         menu_->update(back, viewport);
         return {};
@@ -63,7 +67,7 @@ ScreenEvent BlueprintScreen::update(const Input &input, Vec2 viewport, std::stri
     if (leave)
         return {ScreenAction::leave, {}};
     if (!menu_)
-        return {input.hit(Key::enter) ? ScreenAction::rediscover : ScreenAction::none, {}};
+        return {actions[UiAction::confirm].started ? ScreenAction::rediscover : ScreenAction::none, {}};
     const auto choice = menu_->update(input, viewport, message);
     if (menu_->error_closed())
         return {ScreenAction::dismiss, {}};
