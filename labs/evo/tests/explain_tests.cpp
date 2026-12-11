@@ -20,6 +20,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <memory>
 #include <optional>
@@ -484,6 +485,79 @@ TEST_CASE("a followed creature, its brain and each layer on it show nothing with
             registry, camera.world_to_screen(application.selected()->position), camera);
         REQUIRE(top != nullptr);
         CHECK((top->card == "evo.object.grazer" || top->card == "evo.object.hunter"));
+    }
+
+    SUBCASE("food and rocks inside a creature's circles keep their own cards") {
+        // As the tour leaves it: a creature followed with SENSES on, and TERRAIN too.
+        application.paused = true;
+        application.debug = true;
+        application.layers = {false, true, false, true};
+        const float radius = world.settings().creature_radius;
+        const auto reach_of = [&](const evo::Creature &creature) {
+            return radius * creature.body.size * (1 + world.settings().sense.radii);
+        };
+        // Away from every body, and from the followed creature's goal line.
+        const auto clear = [&](Vec2 piece, const evo::Creature &chosen) {
+            for (const auto &creature : world.creatures())
+                if (kinetra::distance(piece, creature.position) < 3 * radius * creature.body.size)
+                    return false;
+            if (const auto goal = world.attractor_of(chosen)) {
+                const auto along = *goal - chosen.position;
+                const float length = kinetra::length(along);
+                const float share =
+                    length > 0 ? std::clamp(kinetra::dot(piece - chosen.position, along) / (length * length),
+                                            0.f, 1.f)
+                               : 0.f;
+                if (kinetra::distance(piece, chosen.position + along * share) < radius)
+                    return false;
+            }
+            return true;
+        };
+        std::optional<Vec2> food;
+        for (const auto &creature : world.creatures()) {
+            for (const auto piece : world.food())
+                if (kinetra::distance(piece, creature.position) < reach_of(creature) &&
+                    clear(piece, creature)) {
+                    application.follow(creature.id);
+                    food = piece;
+                    break;
+                }
+            if (food)
+                break;
+        }
+        REQUIRE(food.has_value());
+        run(*session, input, camera, 1);
+        CHECK(shows(*session, "evo.layer.senses", true));
+        CHECK(shows(*session, "evo.object.reach", true));
+        const auto *top =
+            kinetra::ui::explained_at(session->explained(), camera.world_to_screen(*food), camera);
+        REQUIRE(top != nullptr);
+        CHECK(top->card == "evo.object.food");
+        // TERRAIN outlines a rock, which keeps its card inside the outline.
+        for (const auto &rock : world.rocks()) {
+            const auto at = camera.world_to_screen(rock.position);
+            bool crowded = at.x < 0 || at.y < 0 || at.x >= camera.viewport.x || at.y >= camera.viewport.y;
+            for (const auto &creature : world.creatures())
+                crowded =
+                    crowded || kinetra::distance(rock.position, creature.position) < rock.radius + 3 * radius;
+            if (crowded)
+                continue;
+            const auto *over = kinetra::ui::explained_at(session->explained(), at, camera);
+            REQUIRE(over != nullptr);
+            CHECK(over->card == "evo.object.rock");
+            // Just outside it, the outline answers.
+            const auto rim = rock.position + Vec2{rock.radius + camera.world_length(1.5f), 0};
+            bool food_there = false;
+            for (const auto piece : world.food())
+                food_there = food_there || kinetra::distance(piece, rim) < 2 * world.settings().food_radius;
+            if (food_there)
+                continue;
+            const auto *outline =
+                kinetra::ui::explained_at(session->explained(), camera.world_to_screen(rim), camera);
+            REQUIRE(outline != nullptr);
+            CHECK(outline->card == "evo.layer.terrain");
+        }
+        CHECK(unexplained(*session) == 0);
     }
 
     SUBCASE("a caller and its listeners") {

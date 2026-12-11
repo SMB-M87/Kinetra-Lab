@@ -35,6 +35,8 @@ constexpr std::array<std::string_view, output_count> action_names{"FWD", "LEFT",
 constexpr std::string_view naming_keys = "ENTER SAVE   ESC CANCEL";
 /// Where a selected creature's name is drawn, in screen pixels from its center.
 constexpr Vec2 name_offset{8, -20};
+/// The ring around each listener of a selected caller and its arrow, in body radii.
+constexpr float listener_ring = 1.65f, listener_arrow = 2.5f;
 
 constexpr Color background{0.02f, 0.03f, 0.04f}, border{0.25f, 0.30f, 0.22f},
     floor_color{0.07f, 0.11f, 0.08f}, rock_color{0.30f, 0.31f, 0.34f}, food_color{0.45f, 0.85f, 0.30f},
@@ -691,7 +693,7 @@ void draw_brain(Runtime &runtime, const Application &application, const Creature
 std::size_t draw_call_listeners(Runtime &runtime, const World &world, const Creature &caller) {
     const float radius = world.settings().creature_radius;
     const float width = runtime.camera.world_length(2);
-    const float ring = 1.65f * radius, arrow_length = 2.5f * radius;
+    const float ring = listener_ring * radius, arrow_length = listener_arrow * radius;
     // Keep the link and the arrow shaft equally readable when the habitat is zoomed out.
     auto arrow_style = kinetra::velocity_arrow;
     arrow_style.width = width / arrow_length;
@@ -1346,87 +1348,115 @@ kinetra::ui::Rect rect_of(kinetra::Aabb box) {
 /// The pointer's reach around a line drawn a pixel wide, in screen pixels to either side.
 constexpr float line_reach = 3;
 
-/// Registers the debug layers and the selection, which render() draws over the creatures,
-/// beneath the creatures' bodies, so a body keeps its card under its own lines; and their
-/// circles beneath their lines, so a line across a circle keeps its card too. The selected
-/// creature comes first, so the tour outlines its circles.
-void explain_lines(kinetra::ui::Frame &frame, const Application &application, const kinetra::Camera2D &camera,
-                   const Creature *chosen) {
+/// What the debug layers and the selection draw this frame, as explain mode registers it.
+struct Overlays {
+    /// The creatures draw_debug_layers() draws a velocity, senses or goal for, the selected one
+    /// first, so the tour outlines its circle.
+    std::vector<const Creature *> drawn;
+    /// The creatures draw_call_listeners() links to the selected caller.
+    std::vector<const Creature *> listeners;
+    /// Where the selected creature is drawn; none without a selection.
+    std::optional<Vec2> at;
+    /// A body radius of one's sense reach in world units.
+    float reach{};
+};
+
+Overlays overlays_of(const Application &application, const kinetra::Camera2D &camera,
+                     const Creature *chosen) {
     const auto &world = application.world();
     const auto &settings = world.settings();
     const auto &layers = application.layers;
-    const bool shown = application.debug;
-    const float width = camera.world_length(line_reach);
+    Overlays overlays;
+    overlays.reach = (1 + settings.sense.radii) * settings.creature_radius;
+    const auto visible =
+        camera_view(camera).expanded({overlays.reach * size_range[1], overlays.reach * size_range[1]});
+    if (application.debug && (layers.velocity || layers.senses || layers.goals)) {
+        if (chosen && visible.overlaps({chosen->position, chosen->position}))
+            overlays.drawn.push_back(chosen);
+        for (const auto &creature : world.creatures())
+            if (&creature != chosen && visible.overlaps({creature.position, creature.position}))
+                overlays.drawn.push_back(&creature);
+    }
+    if (chosen) {
+        overlays.at = application.drawn(*chosen).position;
+        for (const auto &creature : world.creatures())
+            if (creature.heard_from == chosen->id)
+                overlays.listeners.push_back(&creature);
+    }
+    return overlays;
+}
+
+/// Registers the circles of the debug layers and the selection: the SENSES circles, the
+/// listeners' rings, the selected creature's reach and ring, and TERRAIN's outlines of the rocks. A circle
+/// registers filled, so they go beneath everything that lies on the ground, which keeps its own card inside
+/// one.
+void explain_discs(kinetra::ui::Frame &frame, const Application &application, const kinetra::Camera2D &camera,
+                   const Overlays &overlays, const Creature *chosen) {
+    const auto &world = application.world();
+    const auto &settings = world.settings();
     const auto disc = [&frame](Vec2 center, float radius, std::string_view card) {
         const std::array core{center};
         frame.explain_world(core, radius, card);
     };
+    if (application.layers.senses)
+        for (const auto *creature : overlays.drawn)
+            disc(creature->position, overlays.reach * creature->body.size, "evo.layer.senses");
+    for (const auto *listener : overlays.listeners)
+        disc(listener->position, listener_ring * settings.creature_radius, "evo.object.listener");
+    if (chosen) {
+        const float own = settings.creature_radius * chosen->body.size;
+        disc(*overlays.at, own * (1 + settings.sense.radii), "evo.object.reach");
+        disc(*overlays.at, own * 1.5f, "evo.object.selection");
+    }
+    // TERRAIN's outline of a rock: a disc a line's reach wider than the rock, so its rim
+    // outside the rock answers TERRAIN, also inside another circle, and the rock keeps its own card.
+    if (application.debug && application.layers.terrain && !world.open_terrain())
+        for (const auto &rock : world.rocks())
+            disc(rock.position, rock.radius + camera.world_length(line_reach), "evo.layer.terrain");
+}
+
+/// Registers the lines of the debug layers and the selection, over the ground and beneath the
+/// creatures' bodies, so a body keeps its card under its own lines: TERRAIN's outlines of walls
+/// and of the open world's squares as their edges, so what they outline keeps its card, then
+/// velocities, goals, the call's links and the selected creature's goal and attention.
+void explain_lines(kinetra::ui::Frame &frame, const Application &application, const kinetra::Camera2D &camera,
+                   const Overlays &overlays, const Creature *chosen) {
+    const auto &world = application.world();
+    const auto &settings = world.settings();
+    const auto &layers = application.layers;
+    const float width = camera.world_length(line_reach);
     const auto segment = [&frame, width](Vec2 from, Vec2 to, std::string_view card) {
         const std::array core{from, to};
         frame.explain_world(core, width, card);
     };
-    const auto view = camera_view(camera);
-    if (shown && layers.terrain) {
-        const auto outline = [&frame](kinetra::Aabb area) {
-            const std::array core{area.min, Vec2{area.max.x, area.min.y}, area.max,
-                                  Vec2{area.min.x, area.max.y}};
-            frame.explain_world(core, 0, "evo.layer.terrain");
+    if (application.debug && layers.terrain) {
+        const auto outline = [&segment](kinetra::Aabb area) {
+            const std::array corners{area.min, Vec2{area.max.x, area.min.y}, area.max,
+                                     Vec2{area.min.x, area.max.y}};
+            for (std::size_t corner = 0; corner < corners.size(); ++corner)
+                segment(corners[corner], corners[(corner + 1) % corners.size()], "evo.layer.terrain");
         };
         if (const auto *terrain = world.open_terrain()) {
-            terrain->each(view, [&](const OpenTile &tile) { outline(tile.area); });
+            terrain->each(camera_view(camera), [&](const OpenTile &tile) { outline(tile.area); });
         } else {
             for (const auto wall : world.walls())
                 outline(wall);
-            for (const auto &rock : world.rocks())
-                disc(rock.position, rock.radius, "evo.layer.terrain");
         }
     }
-    // The creatures that draw_debug_layers() draws, the selected one first.
-    const float reach = (1 + settings.sense.radii) * settings.creature_radius;
-    const auto visible = view.expanded({reach * size_range[1], reach * size_range[1]});
-    std::vector<const Creature *> drawn;
-    if (shown && (layers.velocity || layers.senses || layers.goals)) {
-        if (chosen && visible.overlaps({chosen->position, chosen->position}))
-            drawn.push_back(chosen);
-        for (const auto &creature : world.creatures())
-            if (&creature != chosen && visible.overlaps({creature.position, creature.position}))
-                drawn.push_back(&creature);
-    }
-    // As draw_call_listeners() and draw_selection() draw them.
-    const float radius = settings.creature_radius;
-    const float ring = 1.65f * radius, arrow_length = 2.5f * radius;
-    std::vector<const Creature *> listeners;
-    if (chosen)
-        for (const auto &creature : world.creatures())
-            if (creature.heard_from == chosen->id)
-                listeners.push_back(&creature);
-
-    // The circles.
-    if (layers.senses)
-        for (const auto *creature : drawn)
-            disc(creature->position, reach * creature->body.size, "evo.layer.senses");
-    for (const auto *listener : listeners)
-        disc(listener->position, ring, "evo.object.listener");
-    std::optional<Vec2> at;
-    if (chosen) {
-        at = application.drawn(*chosen).position;
-        const float own = radius * chosen->body.size;
-        disc(*at, own * (1 + settings.sense.radii), "evo.object.reach");
-        disc(*at, own * 1.5f, "evo.object.selection");
-    }
-    // The lines.
-    for (const auto *creature : drawn) {
+    for (const auto *creature : overlays.drawn) {
         if (layers.goals)
             if (const auto goal = world.attractor_of(*creature))
                 segment(creature->position, *goal, "evo.layer.goals");
         if (layers.velocity) {
-            const float own = reach * creature->body.size;
+            const float own = overlays.reach * creature->body.size;
             const auto arrow = kinetra::arrow_vector(
                 creature->velocity, settings.max_speed * scale_of(creature->body).speed, own);
             segment(creature->position, creature->position + arrow, "evo.layer.velocity");
         }
     }
-    for (const auto *listener : listeners) {
+    const float ring = listener_ring * settings.creature_radius,
+                arrow_length = listener_arrow * settings.creature_radius;
+    for (const auto *listener : overlays.listeners) {
         segment(chosen->position, listener->position, "evo.object.listener");
         const auto direction = kinetra::normalized(listener->velocity);
         segment(listener->position + direction * ring, listener->position + direction * (ring + arrow_length),
@@ -1434,7 +1464,8 @@ void explain_lines(kinetra::ui::Frame &frame, const Application &application, co
     }
     if (chosen) {
         if (const auto attractor = world.attractor_of(*chosen))
-            segment(*at, *attractor, "evo.object.goal");
+            segment(*overlays.at, *attractor, "evo.object.goal");
+        // Computed again for the attention, as draw_brain() does: one creature a frame.
         const auto state = brain_state(application, *chosen);
         if (state.mind)
             if (const auto line = attention_line(world, *chosen, state.objects, state.thought.attention))
@@ -1545,6 +1576,11 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     // As draw_meadow() draws them: the ground, which the habitat's card explains, and what lies
     // on it, then the creatures.
     box(world.open_terrain() ? camera_view(camera) : world.bounds(), configuration_card(configuration));
+    // The circles of the layers and the selection lie beneath what lies on the ground, their
+    // lines over it (explain_discs(), explain_lines()).
+    const auto *chosen = application.selected();
+    const auto overlays = overlays_of(application, camera, chosen);
+    explain_discs(frame, application, camera, overlays, chosen);
     if (const auto beyond = world.beyond_rift())
         box(*beyond, "evo.object.rift_beyond");
     if (const auto gate = world.rift_gate())
@@ -1576,8 +1612,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
             frame.explain_world(core, trail_width * radius / 2, "evo.object.trail");
         }
     }
-    const auto *chosen = application.selected();
-    explain_lines(frame, application, camera, chosen);
+    explain_lines(frame, application, camera, overlays, chosen);
     for (const auto &creature : world.creatures()) {
         const auto pose = application.drawn(creature);
         const auto scale = scale_of(creature.body);
