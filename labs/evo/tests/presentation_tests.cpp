@@ -1657,7 +1657,8 @@ TEST_CASE("an overlay draws over the ground, and a press on its legend row hides
     frame();
     const auto food = evo::food_grid(world, world.bounds(), evo::overlay_cell);
     const auto most = std::ranges::max_element(food.values) - food.values.begin();
-    const auto spot = food.box(static_cast<int>(most % food.columns), static_cast<int>(most / food.columns)).center();
+    const auto spot =
+        food.box(static_cast<int>(most % food.columns), static_cast<int>(most / food.columns)).center();
     const auto ground = pixel_at(runtime, spot);
 
     // FOOD on: the square takes the food's color, and the legend shows its row.
@@ -1665,7 +1666,8 @@ TEST_CASE("an overlay draws over the ground, and a press on its legend row hides
     application.overlays.food = true;
     frame();
     CHECK(pixel_at(runtime, spot) != ground);
-    const auto rows = evo::overlay_legend_rows(application, runtime.theme(), evo::camera_view(runtime.camera));
+    const auto rows =
+        evo::overlay_legend_rows(application, runtime.theme(), evo::camera_view(runtime.camera));
     REQUIRE(rows.size() == 1);
     CHECK(rows[0].label == "Food");
     CHECK(rows[0].swatch.g == runtime.theme().colors.categories[2].g);

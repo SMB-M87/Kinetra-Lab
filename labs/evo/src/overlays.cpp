@@ -18,11 +18,13 @@ std::uint64_t cell_key(kinetra::Vec2 point) {
 kinetra::Vec2 cell_center(std::uint64_t key) {
     const auto column = static_cast<std::int32_t>(static_cast<std::uint32_t>(key >> 32));
     const auto row = static_cast<std::int32_t>(static_cast<std::uint32_t>(key & 0xffffffffu));
-    return {(static_cast<float>(column) + 0.5f) * overlay_cell, (static_cast<float>(row) + 0.5f) * overlay_cell};
+    return {(static_cast<float>(column) + 0.5f) * overlay_cell,
+            (static_cast<float>(row) + 0.5f) * overlay_cell};
 }
 
 /// A grid over `area` with 1 in each cell whose center `inside` holds.
-template <typename Inside> Grid marked_grid(const World &world, kinetra::Aabb area, float cell, Inside inside) {
+template <typename Inside>
+Grid marked_grid(const World &world, kinetra::Aabb area, float cell, Inside inside) {
     auto grid = grid_over(area, world.bounds(), cell);
     for (int row = 0; row < grid.rows; ++row)
         for (int column = 0; column < grid.columns; ++column)
@@ -33,7 +35,8 @@ template <typename Inside> Grid marked_grid(const World &world, kinetra::Aabb ar
 } // namespace
 
 kinetra::Aabb Grid::box(int column, int row) const {
-    const kinetra::Vec2 low{corner.x + static_cast<float>(column) * cell, corner.y + static_cast<float>(row) * cell};
+    const kinetra::Vec2 low{corner.x + static_cast<float>(column) * cell,
+                            corner.y + static_cast<float>(row) * cell};
     return {low, low + kinetra::Vec2{cell, cell}};
 }
 
@@ -120,7 +123,8 @@ void Territory::observe(const World &world) {
             marks_[cell_key(creature.position)] = {now, creature.tribe};
     // Forgetting walks every mark, so it runs once a simulated second.
     if (now - pruned_at_ >= 1 || now < pruned_at_) {
-        std::erase_if(marks_, [now](const auto &entry) { return now - entry.second.seconds > memory_seconds; });
+        std::erase_if(marks_,
+                      [now](const auto &entry) { return now - entry.second.seconds > memory_seconds; });
         pruned_at_ = now;
     }
 }

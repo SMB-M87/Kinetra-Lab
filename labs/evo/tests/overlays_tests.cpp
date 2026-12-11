@@ -81,9 +81,8 @@ TEST_CASE("the food grid counts every piece of food once, in the cell it lies in
     // A grid over half the meadow counts only the pieces in that half.
     const kinetra::Aabb left{world.bounds().min, {0, world.bounds().max.y}};
     const auto half = evo::food_grid(world, left, evo::overlay_cell);
-    CHECK(total(half) == static_cast<float>(std::ranges::count_if(world.food(), [](kinetra::Vec2 piece) {
-              return piece.x < 0;
-          })));
+    CHECK(total(half) == static_cast<float>(std::ranges::count_if(
+                             world.food(), [](kinetra::Vec2 piece) { return piece.x < 0; })));
 }
 
 TEST_CASE("the light grid marks the cells a burning fire lights, and is dark without one") {
@@ -221,5 +220,6 @@ TEST_CASE("an application observes the territory every tick and forgets it at a 
         if (entry.card.starts_with("evo.overlay."))
             cards.push_back(entry.card);
     CHECK(cards == std::vector<std::string>{"evo.overlay.territory", "evo.overlay.food", "evo.overlay.light",
-                                            "evo.overlay.smoke", "evo.overlay.hearing", "evo.overlay.energy"});
+                                            "evo.overlay.smoke", "evo.overlay.hearing",
+                                            "evo.overlay.energy"});
 }

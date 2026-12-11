@@ -414,9 +414,9 @@ constexpr kinetra_lab::RowCard layer_cards[]{{"VELOCITY", "evo.layer.velocity"},
                                              {"GOALS", "evo.layer.goals"},
                                              {"TERRAIN", "evo.layer.terrain"}};
 constexpr kinetra_lab::RowCard overlay_cards[]{
-    {"OVERLAYS", "evo.menu.overlays"},          {"TERRITORY", "evo.overlay.territory"},
-    {"FOOD", "evo.overlay.food"},               {"FIRE LIGHT", "evo.overlay.light"},
-    {"KILN SMOKE", "evo.overlay.smoke"},        {"HEARING", "evo.overlay.hearing"},
+    {"OVERLAYS", "evo.menu.overlays"},   {"TERRITORY", "evo.overlay.territory"},
+    {"FOOD", "evo.overlay.food"},        {"FIRE LIGHT", "evo.overlay.light"},
+    {"KILN SMOKE", "evo.overlay.smoke"}, {"HEARING", "evo.overlay.hearing"},
     {"ENERGY", "evo.overlay.energy"}};
 } // namespace
 

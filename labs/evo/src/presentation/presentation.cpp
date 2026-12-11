@@ -1295,13 +1295,16 @@ void draw_overlays(Runtime &runtime, const Application &application) {
     }
     if (shown.food && !hidden(application, food_row)) {
         const float most = shown.food->largest();
-        fill_cells(runtime, *shown.food,
-                   [&](std::size_t, float pieces) { return see_through(colors.food, 0.15f + 0.45f * pieces / most); });
+        fill_cells(runtime, *shown.food, [&](std::size_t, float pieces) {
+            return see_through(colors.food, 0.15f + 0.45f * pieces / most);
+        });
     }
     if (shown.light && !hidden(application, light_row))
-        fill_cells(runtime, *shown.light, [&](std::size_t, float) { return see_through(colors.light, 0.3f); });
+        fill_cells(runtime, *shown.light,
+                   [&](std::size_t, float) { return see_through(colors.light, 0.3f); });
     if (shown.smoke && !hidden(application, smoke_row))
-        fill_cells(runtime, *shown.smoke, [&](std::size_t, float) { return see_through(colors.smoke, 0.3f); });
+        fill_cells(runtime, *shown.smoke,
+                   [&](std::size_t, float) { return see_through(colors.smoke, 0.3f); });
     if (!hidden(application, hearing_row))
         for (const auto &call : shown.calls)
             runtime.renderer().line(call.listener, call.caller, 1.5f / runtime.camera.pixels_per_unit,
@@ -1701,8 +1704,8 @@ kinetra::ui::Rect overlay_legend_rect(const Application &application, const kine
     return {{kinetra::hud::margin, top}, {legend_width * scale, std::max(0.f, height)}};
 }
 
-bool press_overlay_legend(Application &application, const kinetra::Input &input, const kinetra::Camera2D &camera,
-                          const kinetra::ui::Theme &theme) {
+bool press_overlay_legend(Application &application, const kinetra::Input &input,
+                          const kinetra::Camera2D &camera, const kinetra::ui::Theme &theme) {
     if (!input.clicked)
         return false;
     auto rows = overlay_legend_rows(application, theme, camera_view(camera));

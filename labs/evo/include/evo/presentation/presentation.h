@@ -184,8 +184,8 @@ kinetra::ui::Rect overlay_legend_rect(const Application &application, const kine
                                       kinetra::Vec2 viewport, std::size_t rows);
 /// Gives a press of `input` on the overlays' legend to it: folds or opens the legend, or hides or
 /// shows a row's colors (Application::legend_hidden). Returns whether the press was the legend's.
-bool press_overlay_legend(Application &application, const kinetra::Input &input, const kinetra::Camera2D &camera,
-                          const kinetra::ui::Theme &theme);
+bool press_overlay_legend(Application &application, const kinetra::Input &input,
+                          const kinetra::Camera2D &camera, const kinetra::ui::Theme &theme);
 
 /// Builds the Evo settings panel, borrowing flags from `application` for its lifetime.
 kinetra::SettingsOverlay make_settings(Application &application);
