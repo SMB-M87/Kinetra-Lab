@@ -1411,3 +1411,89 @@ TEST_CASE("a tap on the `?` button or the hint is the guide's and leaves the fol
     }
     CHECK(session->device() == kinetra::Device::touch);
 }
+
+TEST_CASE(
+    "the open world's map sits under the top bar, clear of the touch controls and the brain, and moves the "
+    "camera (#631)") {
+    for (const Vec2 viewport : {Vec2{1280, 800}, Vec2{844, 390}}) {
+        INFO(viewport.x);
+        auto session = session_of(evo::Configuration::open_world, quiet_guide());
+        auto camera = window(viewport);
+        SyntheticInput input;
+        input.move_to(viewport / 2);
+        run(*session, input, camera);
+        CHECK(unexplained(*session) == 0);
+        const auto map = rect_of(*session, "evo.hud.map");
+        const auto button = rect_of(*session, "evo.hud.next_group");
+        REQUIRE(map.has_value());
+        REQUIRE(button.has_value());
+        CHECK(map->corner.y >= evo::flows_panel_clear_top);
+        CHECK(overlap(*map, *button));
+        const auto layout = evo::map_layout(session->application(), kinetra::ui::default_theme(), viewport);
+        REQUIRE(layout.has_value());
+        // The brain panel's place at the top right, while a creature is followed.
+        const auto brain = evo::brain_panel(viewport).bounds;
+        CHECK_FALSE(overlap(layout->bounds, {brain.min, brain.max - brain.min}));
+
+        // Touch: the controls keep to the bottom corners, the map stays where it was.
+        input.touch_tap(1, viewport / 2);
+        run(*session, input, camera);
+        REQUIRE(session->device() == kinetra::Device::touch);
+        CHECK(unexplained(*session) == 0);
+        CHECK(rect_of(*session, "evo.hud.map") == map);
+        for (const std::string_view control :
+             {"evo.hud.move_stick", "evo.hud.pause", "evo.hand.food_button", "evo.hand.fire_button"}) {
+            INFO(control);
+            const auto shown = rect_of(*session, control);
+            REQUIRE(shown.has_value());
+            CHECK_FALSE(overlap(*shown, layout->bounds));
+        }
+        // The G button above the stick: the second rectangle with NEXT GROUP's card.
+        std::size_t next_buttons = 0;
+        for (const auto &entry : session->explained().entries())
+            if (!entry.world && entry.card == "evo.hud.next_group" && entry.rect != *button) {
+                ++next_buttons;
+                CHECK_FALSE(overlap(entry.rect, layout->bounds));
+            }
+        CHECK(next_buttons == 1);
+        input.tap(kinetra::Key::w);
+        run(*session, input, camera);
+
+        // A press on the map looks there; NEXT GROUP and G go to the largest group first.
+        const auto &application = session->application();
+        const auto content =
+            evo::map_content(application, kinetra::ui::default_theme(), evo::camera_view(camera));
+        REQUIRE_FALSE(application.clusters().empty());
+        kinetra::ui::FrameState state;
+        const kinetra::Input none{};
+        const kinetra::ui::Frame frame(none, kinetra::ui::default_theme(),
+                                       kinetra::DebugMenu::scale(viewport), state);
+        const auto fit = kinetra::ui::minimap_fit(frame, layout->map, content.world);
+        const auto target = application.clusters().back().center;
+        input.move_to(fit.to_screen(target)).click();
+        run(*session, input, camera, 1);
+        // Within a few of the map's pixels: the explored ground, and so the map's scale, can grow
+        // while the frames run.
+        CHECK(kinetra::distance(camera.position, target) < 3 / fit.pixels_per_unit);
+        const auto largest = application.clusters().front().center;
+        input.move_to(layout->button.center()).click();
+        run(*session, input, camera, 1);
+        CHECK(camera.position == largest);
+        input.move_to(viewport / 2).tap(kinetra::Key::g);
+        run(*session, input, camera, 1);
+        if (application.clusters().size() > 1)
+            CHECK(camera.position != largest);
+    }
+}
+
+TEST_CASE("a walled world has no map, and its overlays' legend keeps its place") {
+    auto session = session_of(evo::Configuration::meadow, quiet_guide());
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(Vec2{640, 400});
+    run(*session, input, camera);
+    CHECK_FALSE(shows(*session, "evo.hud.map"));
+    CHECK_FALSE(evo::map_layout(session->application(), kinetra::ui::default_theme(), camera.viewport));
+    CHECK(evo::map_clear_top(session->application(), kinetra::ui::default_theme(), camera.viewport) ==
+          evo::flows_panel_clear_top);
+}

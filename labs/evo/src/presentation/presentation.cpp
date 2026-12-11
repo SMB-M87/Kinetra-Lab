@@ -898,7 +898,8 @@ void draw_flows(Runtime &runtime, const Application &application, float census_t
     const auto *plants = world.plants();
     if (!plants)
         return;
-    const auto placed = flows_panel(census_top);
+    const auto placed = flows_panel(
+        census_top, map_clear_top(application, kinetra::ui::overlay_theme(runtime), runtime.camera.viewport));
     if (!placed)
         return;
     const auto &panel = *placed;
@@ -1354,10 +1355,10 @@ int statistics_lines(const World &world) {
     return world.rift_gate() || world.beyond_rift() ? 3 : 2;
 }
 
-std::optional<FlowsPanel> flows_panel(float bottom) {
+std::optional<FlowsPanel> flows_panel(float bottom, float clear_top) {
     constexpr float left = 12, width = 380, height = 190, box_width = 56, box_height = 30, gap = 32;
     const float top = bottom - 6 - height;
-    if (top < flows_panel_clear_top)
+    if (top < clear_top)
         return std::nullopt;
     FlowsPanel panel;
     panel.bounds = {{left, top}, {left + width, top + 190}};
@@ -1701,7 +1702,7 @@ kinetra::ui::Rect overlay_legend_rect(const Application &application, const kine
     const kinetra::ui::LegendState legend{application.legend_open};
     const float lift = std::max(kinetra_lab::Guide::default_hint_lift,
                                 viewport.y - statistics_top(application, viewport) + 4);
-    const float top = flows_panel_clear_top;
+    const float top = map_clear_top(application, theme, viewport);
     const float bottom = kinetra_lab::Guide::hint_rect(viewport, lift).corner.y - 6;
     const float height = std::min(kinetra::ui::legend_height(frame, rows.size(), legend), bottom - top);
     return {{kinetra::hud::margin, top}, {overlay_legend_width(theme, rows) * scale, std::max(0.f, height)}};
@@ -1794,7 +1795,7 @@ kinetra::SettingsOverlay make_settings(Application &application, kinetra::Access
         kinetra_lab::settings_rows(
             application.statistics, application.debug, application.frame_times, accessibility,
             {"CLICK  FOLLOW A CREATURE", "1 / 2  PICK HAND TOOL", "RIGHT CLICK  USE HAND TOOL",
-             "SPACE  PAUSE", "WASD / ARROWS  FREE CAMERA"},
+             "SPACE  PAUSE", "WASD / ARROWS  FREE CAMERA", "G  NEXT GROUP"},
             {}),
         "evo");
     return kinetra::SettingsOverlay(std::move(rows), &application.debug,
@@ -1844,6 +1845,7 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
         draw_hand_toolbar(runtime, application);
     }
     draw_habitat_title(runtime, application);
+    draw_map(runtime, application);
     if (shown)
         draw_overlay_legend(runtime, application, *shown);
     if (const auto text = application.fire_feedback(); !text.empty()) {
@@ -2192,6 +2194,7 @@ const kinetra::Bindings<PlayAction> &bindings() {
         result[PlayAction::pause] = {{{Key::space}}, {}};
         result[PlayAction::food] = {{{Key::one}}, {}};
         result[PlayAction::fire] = {{{Key::two}}, {}};
+        result[PlayAction::next_cluster] = {{{Key::g}}, {}};
         return result;
     }();
     return evo;
@@ -2203,7 +2206,8 @@ kinetra::ui::TouchControls<PlayAction> touch_controls() {
         {ui::move_stick<PlayAction>(),
          ui::action_button(PlayAction::pause, "||", ui::TouchCorner::bottom_right),
          ui::action_button(PlayAction::food, "1", ui::TouchCorner::bottom_right),
-         ui::action_button(PlayAction::fire, "2", ui::TouchCorner::bottom_right)}};
+         ui::action_button(PlayAction::fire, "2", ui::TouchCorner::bottom_right),
+         ui::action_button(PlayAction::next_cluster, "G", ui::TouchCorner::bottom_left)}};
 }
 
 float StatisticsPlace::line_top(Vec2 viewport, int line) const {
@@ -2251,7 +2255,8 @@ float statistics_top(const Application &application, Vec2 viewport,
                              .bounds.top();
     float top = std::min(census, history_box(viewport).min.y);
     if (world.plants())
-        if (const auto panel = flows_panel(census))
+        if (const auto panel =
+                flows_panel(census, map_clear_top(application, kinetra::ui::default_theme(), viewport)))
             top = std::min(top, panel->bounds.min.y);
     return top;
 }
@@ -2571,7 +2576,8 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
             frame.explain(census.rates[row], census_rate_cards[row]);
         frame.explain(rect_of(history_box(viewport)), "evo.hud.history");
         if (world.plants())
-            if (const auto panel = flows_panel(census.bounds.top()))
+            if (const auto panel =
+                    flows_panel(census.bounds.top(), map_clear_top(application, frame.theme(), viewport)))
                 frame.explain(rect_of(panel->bounds), "evo.hud.flows");
         if (world.settings().settling && !world.chronicle().empty()) {
             const auto feed = chronicle_feed(world.chronicle(), static_cast<float>(world.seconds()),
@@ -2584,6 +2590,11 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
                     frame.explain(layout->rows[index], feed[index].card);
             }
         }
+    }
+    if (const auto map = map_layout(application, frame.theme(), viewport)) {
+        frame.explain(map->bounds, "evo.hud.map");
+        frame.explain(map->map, "evo.hud.map");
+        frame.explain(map->button, "evo.hud.next_group");
     }
     if (auto rows = overlay_legend_rows(application, frame.theme(), camera_view(camera)); !rows.empty()) {
         const auto legend = overlay_legend_rect(application, frame.theme(), viewport, rows);
@@ -2615,7 +2626,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     // move stick, then the pause button and the tool buttons (touch_controls()).
     if (touch_shown(controls)) {
         constexpr std::array control_cards{"evo.hud.move_stick", "evo.hud.pause", "evo.hand.food_button",
-                                           "evo.hand.fire_button"};
+                                           "evo.hand.fire_button", "evo.hud.next_group"};
         const auto states = controls->states();
         for (std::size_t i = 0; i < states.size() && i < control_cards.size(); ++i)
             frame.explain({states[i].center - Vec2{states[i].radius, states[i].radius},
