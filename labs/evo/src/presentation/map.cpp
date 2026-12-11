@@ -27,11 +27,6 @@ constexpr float smallest_map_height = 60;
 /// Room between the map's panel and the panels below it, in screen pixels.
 constexpr float below_map = 6;
 
-kinetra::Aabb merged(kinetra::Aabb a, kinetra::Aabb b) {
-    return {{std::min(a.min.x, b.min.x), std::min(a.min.y, b.min.y)},
-            {std::max(a.max.x, b.max.x), std::max(a.max.y, b.max.y)}};
-}
-
 /// The explored squares of `terrain` as boxes, the squares of one column that touch merged into
 /// one box: a map of a long trail draws a few boxes instead of every square.
 std::vector<kinetra::Aabb> explored_runs(const OpenTerrain &terrain) {
@@ -91,7 +86,7 @@ MapContent map_content(const Application &application, const kinetra::ui::Theme 
     kinetra::Aabb world = view;
     for (const auto &run : explored_runs(*terrain)) {
         content.areas.push_back({run, theme.colors.band});
-        world = merged(world, run);
+        world = world.merged(run);
     }
     const auto &clusters = application.clusters();
     const float largest = clusters.empty() ? 1.f : static_cast<float>(clusters.front().count);
