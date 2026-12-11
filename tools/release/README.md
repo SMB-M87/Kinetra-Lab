@@ -132,7 +132,9 @@ flowchart LR
     Run --> Preview["draft Video vX.Y.Z: tour, shorts, their texts"]
     Preview --> Watch{"the user watches and reads"}
     Watch -->|"a fault"| Fix["pull request, then run again"] --> Run
-    Watch -->|"approved"| Tag["tag on the preview's commit"]
+    Watch -->|"approved"| Newcomer["newcomer test: release-review draft answers the fixed questions"]
+    Newcomer -->|"a gap"| Gap["closed by a pull request, or filed and named in the text"] --> Run
+    Newcomer -->|"no open gap"| Tag["tag on the preview's commit"]
     Tag --> Zip["release.yml: the Windows zip"]
     Tag --> Video["tour.yml and shorts.yml: the approved tour, the shorts of the tag"]
     Zip --> Release["release v*, with the text"]
@@ -143,7 +145,7 @@ flowchart LR
     Discussion --> Close
 ```
 
-*Takeaway:* nothing is tagged before the user has watched the video and read the text of exactly that commit, and the version's draft keeps that video, not a new render. The public release holds no video.
+*Takeaway:* nothing is tagged before the user has watched the video and read the text of exactly that commit, and before every gap of the newcomer test is closed or named in the text, and the version's draft keeps that video, not a new render. The public release holds no video.
 
 The last issue of a version's milestone is the version's own issue, with these steps as its checklist ([#578](https://github.com/SMB-M87/Kinetra-Lab/issues/578) is the first). Its turn comes when every other issue of the milestone is closed.
 
@@ -151,10 +153,11 @@ The last issue of a version's milestone is the version's own issue, with these s
 2. **Clips.** Refresh the README's screenshots and clips that the changes since the version before made stale, by the [media guide's table](../../docs/media/README.md#which-captures-a-change-makes-stale), look at each and commit them, so the README shows the state the version describes.
 3. **Preview.** Run the *Tour* and the *Shorts* workflows on `main` (*Actions*, *Run workflow*, in the GitHub app too) and give them the version. After some forty minutes the draft *Video vX.Y.Z* on the [releases page](https://github.com/SMB-M87/Kinetra-Lab/releases), seen only by people with push access, holds the tour and the shorts; its text names the commit each was rendered from, the title and the description to copy, the version's text, and the posting schedule of the shorts.
 4. **Approve.** The user watches the videos and reads the text. A fault becomes a pull request, and the workflow runs again on the new `main`.
+   - **The newcomer test.** A fresh session runs `/release-review draft`, which answers the [fixed questions about Evo](../../docs/releases/newcomer-test.md) from the version's text, the explain cards and the READMEs alone. Every gap it names is closed by a pull request, or filed as an issue and named in the version's text, before the tag ([issue 790](https://github.com/SMB-M87/Kinetra-Lab/issues/790)).
 5. **Tag.** The tag goes on the preview's commit: `git tag v0.1.0 <commit>` and `git push origin v0.1.0`, or on GitHub *Releases*, *Draft a new release*, with the new tag and that commit as its target. `release.yml` publishes the release with the zip and the text and gives it its discussion in *Announcements*, so the release's page links the place to react. `tour.yml` keeps the draft's tour when it was rendered from the tagged commit, and renders the tagged commit into the draft otherwise, which takes as long again; `shorts.yml` renders the version's shorts of the tagged commit into the draft. A release made on GitHub's page gets its text and title from the workflow as well, so its description can stay empty there.
 6. **Upload.** The tour goes to YouTube with the title and the description from the draft, and the shorts to YouTube and X by the draft's posting schedule, and the description's last line links the release's discussion, the place to react. The user does that by hand, from the download, on a phone too; an upload by the workflow is designed in [issue 487](https://github.com/SMB-M87/Kinetra-Lab/issues/487) and not built.
 7. **Link.** A pull request gives the [README](../../README.md#the-labs) the new video's link with a thumbnail of it (`tour_thumbnail.sh`), and the [overview](../../docs/releases/README.md#videos) the video's row.
-8. **Review.** The user asks a new session for `/release-review <version>`: an agent that did not build the version tries the release as a newcomer would, files its bugs as issues and posts its review in the release's discussion ([skill](https://github.com/SMB-M87/Kinetra/blob/main/.agents/skills/release-review/README.md), [issue 594](https://github.com/SMB-M87/Kinetra-Lab/issues/594)). `/release-review preview` does the same for the draft's tour before the tag, in the chat. The next version is shaped with the review and the reactions under it.
+8. **Review.** The user asks a new session for `/release-review <version>`: an agent that did not build the version tries the release as a newcomer would, files its bugs as issues and posts its review in the release's discussion ([skill](https://github.com/SMB-M87/Kinetra/blob/main/.agents/skills/release-review/README.md), [issue 594](https://github.com/SMB-M87/Kinetra-Lab/issues/594)). `/release-review draft` does the same for the draft's tour before the tag, in the chat, with the newcomer test (step 4). The next version is shaped with the review and the reactions under it.
 9. **Close.** Once the steps above are done, the user's YouTube edits included, the version's issue closes, and its milestone in both repositories. The next version is then the sprint by itself; an agent opens the milestone after it and proposes from the backlog what it would hold (`roadmap` skill). Closing earlier, with the link's pull request, left #578 open on steps that came after it.
 
 - **The draft *Video vX.Y.Z*** holds what waits for the user's approval and, after the tag, what waits to be posted. Each run by hand replaces the files it renders and its own section of the text, so the draft's link stays the same. A run without a version writes *Video preview*. A dispatch for a version that is already released with a tour copies that tour instead of rendering `main`, which no longer shows that version. Deleting the draft by hand only means the next tag renders its tour. Until v0.2.0 the preview was the public pre-release `tour-preview`; the first run by hand removes it and its tag.
