@@ -2,12 +2,15 @@
 #include "evo/clusters.h"
 #include "evo/open_world.h"
 
+#include "test_worlds.h"
+
 #include <kinetra/simulation/math.h>
 
 #include <doctest/doctest.h>
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <numeric>
 #include <vector>
 
@@ -157,4 +160,29 @@ TEST_CASE("a jump ends a follow and centers on each group in turn, largest first
     // The jump after it goes on where the walk stood.
     application.advance(0, jump, camera);
     CHECK(camera.position == clusters[(clusters.size() + 1) % clusters.size()].center);
+}
+
+TEST_CASE("finding the groups once a second changes nothing in the world") {
+    // The application against a twin world that runs the same ticks and is explored by the same
+    // view in the same order, without an application and so without groups.
+    evo::Application application(evo::stored_open_world());
+    auto twin = evo::stored_open_world();
+    auto camera = release_camera();
+    application.advance(0, {}, camera);
+    twin.explore(evo::camera_view(camera));
+    std::size_t found = 0;
+    for (int frame = 0; frame < 200; ++frame) {
+        const auto before =
+            application.clusters().empty() ? kinetra::Vec2{} : application.clusters().front().center;
+        application.advance(1.0 / 60, {}, camera);
+        for (std::uint64_t tick = 0; tick < application.ticks_run(); ++tick)
+            twin.tick();
+        twin.explore(evo::camera_view(camera));
+        if (!application.clusters().empty() && application.clusters().front().center != before)
+            ++found;
+        REQUIRE(evo::testing::pulse(application.world()) == evo::testing::pulse(twin));
+    }
+    // Over three simulated seconds the groups were found again at least twice.
+    CHECK(found >= 2);
+    CHECK(evo::testing::stored(application.world()) == evo::testing::stored(twin));
 }
