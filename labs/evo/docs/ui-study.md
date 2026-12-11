@@ -100,7 +100,7 @@ The frame every pick is measured against: the meadow with camps after 90 seconds
 | --- | --- | --- | --- | --- |
 | Application list | DEMO, DOTIO, I4SIM, EVO, EXIT | Wide rows; the selected one lighter | Yes | [launcher](../../../docs/media/launcher.png) |
 | Preview card | A still of the selected lab and one sentence about it | Picture over text in a card at the right | Yes: what it is and what it looks like before choosing | [launcher](../../../docs/media/launcher.png) |
-| Configuration pages | Demo's scenarios, Dotio's difficulty, Evo's HABITATS, SCHOOLS, OPEN WORLD | A list with a subtitle (`SELECT CONFIGURATION`) | Evo's page has no preview and no sentence, so HABITATS, SCHOOLS and OPEN WORLD say nothing to a newcomer | [Evo](../../../docs/media/launcher-evo.png), [habitats](../../../docs/media/launcher-evo-habitats.png), [Demo](../../../docs/media/launcher-demo-scenarios.png) |
+| Configuration pages | Demo's scenarios, Dotio's difficulty, Evo's HABITATS, SCHOOLS, OPEN WORLD | A list with a subtitle (`SELECT CONFIGURATION`) | Evo's page has no preview and no sentence, so HABITATS, SCHOOLS and OPEN WORLD say nothing to a newcomer (v0.2.1; #636 has since made it LEARN and PLAY with a card per world, which the links show) | [Evo](../../../docs/media/launcher-evo.png), [play](../../../docs/media/launcher-evo-play.png), [Demo](../../../docs/media/launcher-demo-scenarios.png) |
 
 ## Across the labs
 

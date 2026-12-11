@@ -5,7 +5,7 @@
 
 namespace evo {
 
-/// What one of Evo's schools taught and what came of it, as the launcher's SCHOOLS page shows
+/// What one of Evo's schools taught and what came of it, as the launcher's LEARN page shows
 /// it beside its list.
 struct SchoolSummary {
     /// The row's label, such as "LAB: DEMO" or "HABITAT: MAZE".

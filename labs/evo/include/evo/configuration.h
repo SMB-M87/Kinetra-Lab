@@ -5,14 +5,16 @@
 
 #include "evo/world.h"
 
+#include <kinetra/view/ui/explain.h>
+
 #include <array>
 #include <string_view>
 
 namespace evo {
 
-/// The worlds the launcher starts, in its order (launcher::EvoHabitat): the four habitats,
-/// the meadow and the maze with hunters, the rift with tools, the meadow with camps and the
-/// open world of the release.
+/// The worlds the launcher starts, by its index (launcher::EvoHabitat): the four habitats,
+/// the meadow and the maze with hunters, the rift with tools, the meadow with camps, the open
+/// world of the release and the settlers, a meadow with camps and no hunters.
 enum class Configuration {
     meadow,
     meadow_with_hunters,
@@ -21,22 +23,25 @@ enum class Configuration {
     rift,
     rift_with_tools,
     meadow_with_camps,
-    open_world
+    open_world,
+    settlers
 };
 /// Every configuration, in the order of the enumeration.
-inline constexpr std::array<Configuration, 8> configurations{Configuration::meadow,
+inline constexpr std::array<Configuration, 9> configurations{Configuration::meadow,
                                                              Configuration::meadow_with_hunters,
                                                              Configuration::maze,
                                                              Configuration::maze_with_hunters,
                                                              Configuration::rift,
                                                              Configuration::rift_with_tools,
                                                              Configuration::meadow_with_camps,
-                                                             Configuration::open_world};
+                                                             Configuration::open_world,
+                                                             Configuration::settlers};
 
 /// The configuration that `settings` runs, or the nearest one for a mix the launcher does not
 /// offer (the program's options combine freely): the open habitat is the open world; the rift
-/// is the rift with tools when it has tools; a settling meadow is the meadow with camps; a
-/// meadow or maze with hunters is its hunters' configuration; else the bare habitat.
+/// is the rift with tools when it has tools; a settling meadow is the meadow with camps with
+/// hunters and the settlers without; a meadow or maze with hunters is its hunters'
+/// configuration; else the bare habitat.
 Configuration configuration_of(const WorldSettings &settings);
 /// The name the window shows for `configuration`, in capitals, as the launcher's row spells
 /// it: `MEADOW WITH HUNTERS`, `OPEN WORLD`.
@@ -45,5 +50,8 @@ std::string_view configuration_label(Configuration configuration);
 /// `evo.habitat.maze_with_hunters`: what the world is, what it tests and what to watch for
 /// (labs/evo/README.md, "On screen").
 std::string_view configuration_card(Configuration configuration);
+/// The explain card of `configuration` (configuration_card()), as the launcher shows it on the
+/// row that starts the world. Throws std::logic_error when the docs lack it.
+kinetra::ui::ExplainCard configuration_explain_card(Configuration configuration);
 
 } // namespace evo

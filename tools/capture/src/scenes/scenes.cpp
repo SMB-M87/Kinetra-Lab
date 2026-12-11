@@ -105,7 +105,7 @@ Vec2 at(const Stage &stage, float x, float y) {
 // Launcher pages.
 
 /// The launcher's menu after `rows`: each the number of Down presses from the top of a page
-/// and then Enter, from the application list down, so {3, 1} is Evo's SCHOOLS page.
+/// and then Enter, from the application list down, so {3, 1} is Evo's PLAY page.
 void launcher_menu(Stage &stage, std::initializer_list<std::size_t> rows = {}) {
     kinetra::LaunchMenu menu(launcher_choices());
     kinetra::SyntheticInput input;
@@ -141,12 +141,12 @@ void launcher_evo(Stage &stage) {
     launcher_menu(stage, {row(Variant::evo)});
 }
 
-void launcher_evo_habitats(Stage &stage) {
-    launcher_menu(stage, {row(Variant::evo), static_cast<std::size_t>(launcher::EvoPage::habitats)});
+void launcher_evo_play(Stage &stage) {
+    launcher_menu(stage, {row(Variant::evo), static_cast<std::size_t>(launcher::EvoPage::play)});
 }
 
-void launcher_evo_schools(Stage &stage) {
-    launcher_menu(stage, {row(Variant::evo), static_cast<std::size_t>(launcher::EvoPage::schools)});
+void launcher_evo_learn(Stage &stage) {
+    launcher_menu(stage, {row(Variant::evo), static_cast<std::size_t>(launcher::EvoPage::learn)});
 }
 
 // Demo: starts in Debug Mode with its default layers on; the normal view turns it off.
@@ -735,8 +735,8 @@ const std::vector<Scene> &scenes() {
             shot("launcher-demo-scenarios", launcher_demo_scenarios),
             shot("launcher-difficulty", launcher_difficulty),
             shot("launcher-evo", launcher_evo),
-            shot("launcher-evo-habitats", launcher_evo_habitats),
-            shot("launcher-evo-schools", launcher_evo_schools),
+            shot("launcher-evo-play", launcher_evo_play),
+            shot("launcher-evo-learn", launcher_evo_learn),
             shot("demo", demo),
             shot("demo-debug", demo_debug),
             shot("demo-aids", demo_aids),

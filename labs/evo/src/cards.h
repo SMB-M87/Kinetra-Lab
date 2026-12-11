@@ -6,7 +6,7 @@
 
 namespace evo {
 
-/// The 124 explain cards of these docs, sorted by id.
+/// The 125 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog evo_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -383,6 +383,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The rift, where grazers make stone wedges and carry them to the gate or the wall.",
             "A wedge does three impacts at once; grazers learn which work site pays off.",
             "Watch the STONES line: stones gathered, wedges made, placed and helped.",
+            "labs/evo/README.md#the-worlds",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.habitat.settlers",
+            "Settlers",
+            "A meadow without hunters, where grazers gather wood and stone into camps and find fire.",
+            "With nothing to flee, a tribe climbs the ladder of crafts, from fire to kilns and an engine.",
+            "Watch the chronicle above the graph: each craft a tribe finds is listed with its second.",
             "labs/evo/README.md#the-worlds",
         },
         kinetra::ui::ExplainCard{

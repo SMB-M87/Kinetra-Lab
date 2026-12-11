@@ -4,6 +4,7 @@
 #include "demo/presentation/session.h"
 #include "dotio/presentation/session.h"
 #include "evo/application.h"
+#include "evo/configuration.h"
 #include "evo/graduates.h"
 #include "evo/open_world.h"
 #include "evo/presentation/session.h"
@@ -449,7 +450,8 @@ TEST_CASE("Evo starts each launcher configuration with its schooled tribes and i
           Row{EvoHabitat::rift, evo::Habitat::rift, false},
           Row{EvoHabitat::rift_with_tools, evo::Habitat::rift, false, true},
           Row{EvoHabitat::meadow_with_camps, evo::Habitat::meadow, true, false, true},
-          Row{EvoHabitat::open_world, evo::Habitat::open, false, false, true}}) {
+          Row{EvoHabitat::open_world, evo::Habitat::open, false, false, true},
+          Row{EvoHabitat::settlers, evo::Habitat::meadow, false, false, true}}) {
         CAPTURE(static_cast<int>(row));
         runtime.camera.position = {40, -7};
         auto session = registration.create(runtime.camera, static_cast<std::size_t>(row));
@@ -459,8 +461,12 @@ TEST_CASE("Evo starts each launcher configuration with its schooled tribes and i
         const auto &application = dynamic_cast<evo::Session &>(*session).application();
         // The open world is the world of the release: its own seed, whatever the launcher's,
         // and it goes on from where the release stored it.
+        // The settlers are the release film's run, on its seed.
         const bool release = row == EvoHabitat::open_world;
-        CHECK(application.seed() == (release ? evo::open_world_seed : seed));
+        CHECK(application.seed() == (release                       ? evo::open_world_seed
+                                     : row == EvoHabitat::settlers ? launcher::evo_settlers_seed
+                                                                   : seed));
+        CHECK(evo::configuration_of(application.world().settings()) == static_cast<evo::Configuration>(row));
         CHECK((application.world().ticks() > 0) == release);
         CHECK(application.world().settings().habitat == habitat);
         CHECK(application.world().settings().tools == tools);
@@ -514,6 +520,20 @@ TEST_CASE("Evo starts each launcher configuration with its schooled tribes and i
     for (int start = 0; start < 2; ++start)
         CHECK(evo_status_after(registration.create(runtime.camera, hunted_maze), 5, runtime.camera) ==
               by_hand);
+
+    // The settlers are `kinetra_evo --seed 1 --settle`: seed 1's founders of every school, no
+    // hunters, settling, whatever the launcher's seed.
+    evo::WorldSettings film;
+    film.settling = true;
+    film.movement = evo::default_movement;
+    const auto film_seed = launcher::evo_settlers_seed;
+    CHECK(
+        evo_status_after(registration.create(runtime.camera, static_cast<std::size_t>(EvoHabitat::settlers)),
+                         5, runtime.camera) ==
+        evo_status_after(
+            evo::create_session(film_seed, evo::school::grazer_founders(film_seed, evo::school::Schools::all),
+                                film),
+            5, runtime.camera));
 }
 
 TEST_CASE("the i4sim blueprint screen asks for the menu on escape") {

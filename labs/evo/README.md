@@ -27,7 +27,7 @@ Evo deliberately has no fitness function: selection is who eats and breeds, whic
 
 ## Run it
 
-The quickest way in is the launcher: open [`kinetra`](../../launcher/README.md) and choose EVO, which offers three rows ([page](../../docs/media/launcher-evo.png)). HABITATS opens the habitats to start on the launcher's seed. SCHOOLS opens where Evo's creatures learned, and starts nothing: a row per school, the three labs' and the four habitats', with a report beside the list of what was learned there, its measurement and the tribe that came from it (`evo::school_summaries()`, [page](../../docs/media/launcher-evo-schools.png)). OPEN WORLD starts the world of the release, which goes on from where the release stored it. Among the habitats, MEADOW and MAZE are available with or without hunters, RIFT has a gate that breaks open, RIFT WITH TOOLS adds crafting and experience, and MEADOW WITH CAMPS is a meadow with hunters whose grazers settle. Every row except OPEN WORLD uses the launcher's seed and pupils of all three labs' schools; in a Release build the first start takes about two seconds while they go to school. `kinetra --variant evo` starts the meadow directly. HABITATS in the settings panel returns to the page of habitats, or from the open world to Evo's three rows, and BACK goes up one page.
+The quickest way in is the launcher: open [`kinetra`](../../launcher/README.md) and choose EVO, which offers LEARN and PLAY ([page](../../docs/media/launcher-evo.png)). LEARN opens where Evo's creatures learned, and starts nothing: a row per school, the three labs' and the four habitats', with a report beside the list of what was learned there, its measurement and the tribe that came from it (`evo::school_summaries()`, [page](../../docs/media/launcher-evo-learn.png)). PLAY opens the worlds, each with its card beside the list ([page](../../docs/media/launcher-evo-play.png)): OPEN WORLD starts the world of the release, which goes on from where the release stored it; SETTLERS is a meadow without hunters whose grazers settle, on seed 1 whatever the launcher's, the run of the release film (`kinetra_evo --seed 1 --settle`); MEADOW WITH CAMPS is a meadow with hunters whose grazers settle; MEADOW and MAZE are available with or without hunters, RIFT has a gate that breaks open, and RIFT WITH TOOLS adds crafting and experience. Every row except OPEN WORLD and SETTLERS uses the launcher's seed, and every row but OPEN WORLD pupils of all three labs' schools; in a Release build the first start on a seed takes about two seconds while they go to school. `kinetra --variant evo` starts the meadow directly. HABITATS in the settings panel returns to PLAY with the running world selected, and BACK goes up one page.
 
 `kinetra_evo` is the lab's own program, for everything the launcher does not offer. A few starting points:
 
@@ -59,7 +59,7 @@ The program first prints what the school did. Five simulated minutes without a w
 | Space | Pause and resume |
 | WASD or arrows | Release camera lock and pan while keeping the selected creature’s brain open |
 | Wheel | Zoom, from half the meadow's fit to 120 pixels per unit |
-| Ctrl or SETTINGS | Lab's settings panel: statistics, Debug Mode, frame times, controls, HABITATS and Exit. HABITATS returns to the launcher's page of habitats; in `kinetra_evo`, which has no such page, it closes the window |
+| Ctrl or SETTINGS | Lab's settings panel: statistics, Debug Mode, frame times, controls, HABITATS and Exit. HABITATS returns to the launcher's PLAY page with the running world selected; in `kinetra_evo`, which has no such page, it closes the window |
 | Shift+Ctrl | The debug menu: RUNNING, SINGLE TICK, UPS (up to a million ticks per second, to let generations fly by), FPS, RESTART (the next seed, or for a stored world that world as it was stored) and ZOOM. Open LAYERS to switch on velocity arrows, sight ranges, goal lines or terrain outlines independently, and OVERLAYS for colors over the ground (territory, food, fire light, kiln smoke, hearing, energy) with their legend at the left edge, where a click on a row hides its color |
 
 ### What you see
@@ -140,6 +140,13 @@ title: Meadow with camps
 what: A meadow with hunters, where grazers gather wood and stone into camps and find fire.
 why: A tribe climbs a ladder of crafts, from fire to huts, fields, carts, kilns and mines.
 try: Pick FIRE with 2 and right-click a cold hearth to give a camp its first fire.
+```
+
+```card id=evo.habitat.settlers
+title: Settlers
+what: A meadow without hunters, where grazers gather wood and stone into camps and find fire.
+why: With nothing to flee, a tribe climbs the ladder of crafts, from fire to kilns and an engine.
+try: Watch the chronicle above the graph: each craft a tribe finds is listed with its second.
 ```
 
 ```card id=evo.habitat.open_world
@@ -1056,7 +1063,7 @@ flowchart TD
 | [code.h](include/evo/code.h) | `encode()` and `decode()`: a creature as a code to share |
 | [trials.h](include/evo/trials.h) | `duel_between()`, `fight()` and `forage()`: a duel of two codes and a foraging trial of one brain, the two measurements of the lab |
 | [graduates.h](include/evo/graduates.h) | `Course`, `Graduate`, `graduate_of()`, `examine()`, `hold_class()` and a `SchoolRecord` with `write()` and `read_school()`: a class of a habitat's school, its graduate, the exam and the record. `stored_schools()` and `exam_totals()`: the schools of the release and what their exams came to. `graduate_founders()` and `open_world_seed`: what the world of the release starts from |
-| [school_summaries.h](include/evo/school_summaries.h) | `school_summaries()`: the launcher's SCHOOLS page, a report per school, the labs' with the measurements of the [findings](findings.md#school) and the habitats' counted from the stored schools |
+| [school_summaries.h](include/evo/school_summaries.h) | `school_summaries()`: the launcher's LEARN page, a report per school, the labs' with the measurements of the [findings](findings.md#school) and the habitats' counted from the stored schools |
 | [crafting.h](include/evo/crafting.h) | A grazer's inventory, wedge destination and memory of its results at the two work sites |
 | [observatory.h](include/evo/observatory.h) | `Observatory`: what happens in a run, written to a directory as lines of JSON (`--observe`) |
 | [overlays.h](include/evo/overlays.h) | The debug menu's overlays as data ([issue 629](https://github.com/SMB-M87/Kinetra-Lab/issues/629)): grids of food, fire light and kiln smoke over a view (`kinetra::CellGrid`), the `Territory` of the last minute, heard calls and energy shares; the window only colors them from the theme |

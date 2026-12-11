@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
+#include <map>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -32,8 +33,6 @@ void reset(kinetra::Camera2D &camera, float zoom) {
 /// One of Evo's configurations: a habitat, or the world of the release.
 struct EvoStart {
     const char *label;
-    /// One line on where the row leads, for the preview card beside the HABITATS page.
-    const char *summary;
     evo::Habitat habitat;
     bool hunters;
     bool tools{};
@@ -41,31 +40,46 @@ struct EvoStart {
     /// The world of the release: the stored open world, which the graduates of the stored
     /// schools founded on the open world's own seed, whatever the launcher's.
     bool release{};
+    /// The release film's settling run, on evo_settlers_seed whatever the launcher's seed.
+    bool film{};
 };
 /// Indexed by EvoHabitat.
-constexpr EvoStart evo_starts[]{
-    {"MEADOW", "Grazers from the three labs' schools look for food that grows on an open meadow.",
-     evo::Habitat::meadow, false},
-    {"MEADOW WITH HUNTERS", "The meadow, with hunters that chase the grazers.", evo::Habitat::meadow, true},
-    {"MAZE", "Grazers look for food in the corridors of a maze.", evo::Habitat::maze, false},
-    {"MAZE WITH HUNTERS", "The maze, with hunters that chase the grazers through it.", evo::Habitat::maze,
-     true},
-    {"RIFT", "A walled meadow whose gate breaks open after twelve impacts, onto a food cache.",
-     evo::Habitat::rift, false},
-    {"RIFT WITH TOOLS",
-     "The rift, where grazers make stone wedges to break the gate and learn from experience.",
-     evo::Habitat::rift, false, true},
-    {"MEADOW WITH CAMPS", "A meadow with hunters, whose grazers settle in camps and find fire.",
-     evo::Habitat::meadow, true, false, true},
-    {"OPEN WORLD", "The world of the release, going on from where the release stored it.", evo::Habitat::open,
-     false, false, true, true}};
+constexpr EvoStart evo_starts[]{{"MEADOW", evo::Habitat::meadow, false},
+                                {"MEADOW WITH HUNTERS", evo::Habitat::meadow, true},
+                                {"MAZE", evo::Habitat::maze, false},
+                                {"MAZE WITH HUNTERS", evo::Habitat::maze, true},
+                                {"RIFT", evo::Habitat::rift, false},
+                                {"RIFT WITH TOOLS", evo::Habitat::rift, false, true},
+                                {"MEADOW WITH CAMPS", evo::Habitat::meadow, true, false, true},
+                                {"OPEN WORLD", evo::Habitat::open, false, false, true, true},
+                                {"SETTLERS", evo::Habitat::meadow, false, false, true, false, true}};
 static_assert(std::size(evo_starts) == evo_habitat_count);
-// The window names a world by evo::Configuration, whose order is the rows'.
+// The launcher's rows are Evo's configurations, which name the window and its card.
 static_assert(evo::configurations.size() == evo_habitat_count);
 static_assert(static_cast<std::size_t>(evo::Configuration::open_world) ==
               static_cast<std::size_t>(EvoHabitat::open_world));
 static_assert(static_cast<std::size_t>(evo::Configuration::meadow_with_camps) ==
               static_cast<std::size_t>(EvoHabitat::meadow_with_camps));
+static_assert(static_cast<std::size_t>(evo::Configuration::settlers) ==
+              static_cast<std::size_t>(EvoHabitat::settlers));
+
+/// What the settlers' row adds to their card: that it is the film's run, and what to watch for.
+// Measured with `kinetra_evo --seed 1 --settle --seconds 3600` on 2026-12-11: the film's mine
+// (v0.2.0) no longer comes within the hour since creatures move as bodies (#713).
+constexpr const char *settlers_film =
+    "Seed 1, the run of the release film, whatever the launcher's seed. Watch for a tribe's first "
+    "fire at about minute 4, a kiln by minute 16 and an engine by minute 19; raise UPS in the debug "
+    "menu (Shift+Ctrl) to get there sooner.";
+
+/// The text of the preview card of Evo's world `habitat`: the world's explain card, what it is,
+/// why, and what to try, as its card says it in the world (evo::configuration_explain_card()).
+std::string evo_world_text(std::size_t habitat) {
+    const auto card = evo::configuration_explain_card(static_cast<evo::Configuration>(habitat));
+    auto text = card.what + "\n" + card.why + "\nTry: " + card.try_this;
+    if (evo_starts[habitat].film)
+        text += std::string("\n") + settlers_film;
+    return text;
+}
 
 /// Evo's founders once they went to school: they follow from the seed alone, and the schools
 /// take seconds, so the registration keeps them for its later starts.
@@ -74,9 +88,11 @@ struct EvoFounders {
     std::optional<evo::Founder> hunter;
 };
 
-/// An Evo session in the habitat of row `index` for `seed`, with the founders that `kept`
-/// holds or that go to school now, and the launcher's explain guide memory for Evo.
-std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t index, EvoFounders &kept,
+/// An Evo session in the world of row `index` for `seed` (the settlers take their own), with
+/// the founders that `kept` holds for that seed or that go to school now, and the launcher's
+/// explain guide memory for Evo.
+std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t index,
+                                            std::map<std::uint32_t, EvoFounders> &kept,
                                             const std::shared_ptr<kinetra_lab::GuideMemory> &guide) {
     namespace school = evo::school;
     if (index >= std::size(evo_starts))
@@ -94,38 +110,43 @@ std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t inde
     // A habitat founded here moves as the program's founded worlds do (#713); the stored world
     // above keeps the movement it was stored with.
     settings.movement = evo::default_movement;
-    if (kept.grazers.empty())
-        kept.grazers = school::grazer_founders(seed, school::Schools::all);
-    auto founders = kept.grazers;
+    if (start.film)
+        seed = evo_settlers_seed;
+    auto &founded = kept[seed];
+    if (founded.grazers.empty())
+        founded.grazers = school::grazer_founders(seed, school::Schools::all);
+    auto founders = founded.grazers;
     if (start.hunters) {
-        if (!kept.hunter)
-            kept.hunter = school::hunter_founder(seed, school::HunterSchool::demo);
-        founders.push_back(*kept.hunter);
+        if (!founded.hunter)
+            founded.hunter = school::hunter_founder(seed, school::HunterSchool::demo);
+        founders.push_back(*founded.hunter);
         settings.hunters = school::default_hunters;
     }
     return evo::create_session(seed, std::move(founders), settings, guide);
 }
-/// Evo's configuration page: HABITATS, the habitats on the seed; SCHOOLS, where its creatures
-/// learned, which starts nothing; and OPEN WORLD, the world of the release.
-std::vector<kinetra::LaunchEntry> evo_pages() {
-    std::vector<kinetra::LaunchEntry> pages(evo_page_rows);
-    auto &habitat_page = pages[static_cast<std::size_t>(EvoPage::habitats)];
-    habitat_page.name = "HABITATS";
-    habitat_page.text = "Opens the habitats to start a new world in, on the launcher's seed.";
-    for (std::size_t habitat = 0; habitat < evo_habitat_rows; ++habitat)
-        habitat_page.entries.push_back({.configuration = habitat, .text = evo_starts[habitat].summary});
-    auto &school_page = pages[static_cast<std::size_t>(EvoPage::schools)];
-    school_page.name = "SCHOOLS";
-    school_page.text = "Opens where Evo's creatures learned, with a report per school; starts nothing.";
+/// Evo's configuration page, in EvoPage's order: LEARN, where its creatures learned, a report
+/// per school; and PLAY, its worlds in evo_play_rows' order.
+std::vector<kinetra::LaunchSection> evo_sections() {
+    using kinetra::LaunchSectionKind;
+    kinetra::LaunchSection learn{
+        .kind = LaunchSectionKind::learn,
+        .text = "Opens how Evo's creatures learn: each founder went to school with the AI of Demo, Dotio "
+                "or i4sim, or in a habitat of its own, before it was born. A report per school; starts "
+                "nothing."};
     for (auto &report : evo::school_summaries())
-        school_page.entries.push_back({.name = std::move(report.name), .text = std::move(report.text)});
-    if (school_page.entries.size() != evo_school_rows)
-        throw std::logic_error("Evo's SCHOOLS page has " + std::to_string(school_page.entries.size()) +
+        learn.entries.push_back({.name = std::move(report.name), .text = std::move(report.text)});
+    if (learn.entries.size() != evo_school_rows)
+        throw std::logic_error("Evo's LEARN page has " + std::to_string(learn.entries.size()) +
                                " rows, and evo_school_rows says " + std::to_string(evo_school_rows));
-    auto &open_world = pages[static_cast<std::size_t>(EvoPage::open_world)];
-    open_world.configuration = static_cast<std::size_t>(EvoHabitat::open_world);
-    open_world.text = evo_starts[static_cast<std::size_t>(EvoHabitat::open_world)].summary;
-    return pages;
+    kinetra::LaunchSection play{
+        .kind = LaunchSectionKind::play,
+        .text = "Opens Evo's worlds: the open world of the release, the settlers of the film, and habitats "
+                "that each test one thing, such as hunters, a maze or a gate to break."};
+    for (const auto habitat : evo_play_rows) {
+        const auto index = static_cast<std::size_t>(habitat);
+        play.entries.push_back({.configuration = index, .text = evo_world_text(index)});
+    }
+    return {std::move(learn), std::move(play)};
 }
 /// Demo's configuration page, in DemoPage's order: LEARN, the scenes that each show one thing of
 /// the engine, from Gravity on; and PLAY, Terrain's streamed sandbox.
@@ -213,10 +234,10 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
     kinetra::LaunchChoice evo{
         "EVO", "Watch creatures with a neural network learn from the other labs and then evolve.",
         std::move(habitats), 0, evo_preview};
-    evo.entries = evo_pages();
+    evo.sections = evo_sections();
     result.push_back(
         {std::move(evo),
-         [options, kept = std::make_shared<EvoFounders>(), guide = memory()](
+         [options, kept = std::make_shared<std::map<std::uint32_t, EvoFounders>>(), guide = memory()](
              kinetra::Camera2D &camera, std::size_t habitat) -> std::unique_ptr<kinetra::Session> {
              // Evo fits its camera to the meadow on its first frame.
              camera.position = {};

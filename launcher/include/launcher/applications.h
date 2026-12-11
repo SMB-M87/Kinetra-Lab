@@ -1,6 +1,7 @@
 #pragma once
 #include "demo/scenario.h"
 #include "kinetra_lab/guide.h"
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -16,10 +17,11 @@ namespace launcher {
 /// The bundled applications in menu order; the value is the registration index.
 enum class Variant { demo, dotio, i4sim, evo };
 
-/// What Evo's row starts; the value is the configuration index. The habitats are the rows of
-/// its HABITATS page in this order, and the open world is a row of its configuration page. The
-/// meadow and maze have hunter variants, the rift has a tools variant, and grazers can settle in
-/// the meadow with camps or in the open world.
+/// What Evo's row starts; the value is the configuration index (evo::Configuration). The
+/// meadow and maze have hunter variants, the rift has a tools variant, and grazers settle in
+/// the meadow with camps, among hunters, and as the settlers, without; the open world is the
+/// world of the release. The settlers start on seed 1 whatever the launcher's seed: the
+/// settling run of the release film, in which a tribe climbs from fire to an engine.
 enum class EvoHabitat {
     meadow,
     meadow_with_hunters,
@@ -28,20 +30,35 @@ enum class EvoHabitat {
     rift,
     rift_with_tools,
     meadow_with_camps,
-    open_world
+    open_world,
+    settlers
 };
-/// Number of Evo's configurations: the habitats and the open world.
-inline constexpr auto evo_habitat_count = static_cast<std::size_t>(EvoHabitat::open_world) + 1;
-/// The rows of Evo's configuration page, in order: HABITATS and SCHOOLS open a page of their own,
-/// OPEN WORLD starts the world of the release (SMB-M87/Kinetra-Lab#577).
-enum class EvoPage { habitats, schools, open_world };
+/// Number of Evo's configurations.
+inline constexpr auto evo_habitat_count = static_cast<std::size_t>(EvoHabitat::settlers) + 1;
+/// The seed the settlers start on: the release film's (SMB-M87/Kinetra-Lab#636).
+inline constexpr std::uint32_t evo_settlers_seed = 1;
+/// The rows of Evo's configuration page, as Demo's: LEARN reports where its creatures learned,
+/// a row per school, and starts nothing; PLAY starts its worlds. BUILD stays hidden until a lab
+/// has an editor.
+enum class EvoPage { learn, play };
 /// Number of rows of Evo's configuration page.
-inline constexpr auto evo_page_rows = static_cast<std::size_t>(EvoPage::open_world) + 1;
-/// Number of rows of Evo's HABITATS page: every configuration but the open world.
-inline constexpr auto evo_habitat_rows = static_cast<std::size_t>(EvoHabitat::open_world);
-/// Number of rows of Evo's SCHOOLS page: the three labs' schools and the four habitats'
+inline constexpr auto evo_page_rows = static_cast<std::size_t>(EvoPage::play) + 1;
+/// Number of rows of Evo's LEARN page: the three labs' schools and the four habitats'
 /// (evo::school_summaries()). A row shows its report and starts nothing.
 inline constexpr std::size_t evo_school_rows = 7;
+/// Evo's PLAY page, in order: the open world and the two worlds of camps first, where the
+/// release's story is, then the meadow, maze and rift with their variants.
+inline constexpr std::array<EvoHabitat, evo_habitat_count> evo_play_rows{
+    EvoHabitat::open_world,          EvoHabitat::settlers, EvoHabitat::meadow_with_camps, EvoHabitat::meadow,
+    EvoHabitat::meadow_with_hunters, EvoHabitat::maze,     EvoHabitat::maze_with_hunters, EvoHabitat::rift,
+    EvoHabitat::rift_with_tools};
+/// The row of `habitat` on Evo's PLAY page.
+constexpr std::size_t evo_play_row(EvoHabitat habitat) {
+    std::size_t row = 0;
+    while (evo_play_rows.at(row) != habitat)
+        ++row;
+    return row;
+}
 /// The rows of Demo's configuration page, in order: LEARN lists the scenes from Gravity on, each
 /// built around one mechanism; PLAY holds Terrain. BUILD stays hidden until a lab has an editor.
 enum class DemoPage { learn, play };
@@ -88,12 +105,13 @@ inline const kinetra::LauncherBindings bindings{std::nullopt, false};
 /// and of i4sim's AI (evo::school::grazer_founders with every school), and for a habitat with
 /// hunters a pupil of Demo as their founder. That takes about two seconds in a Release build,
 /// in which the window stands still. The registrations keep the founders, which follow from
-/// the seed alone, so a later start of Evo from the same registrations is immediate.
+/// the seed alone, so a later start of Evo on the same seed from the same registrations is
+/// immediate; the settlers, on a seed of their own, go to school once more.
 std::vector<kinetra::ApplicationRegistration> applications(const Options &options);
 
 /// The selection that starts `variant` directly with its configured scenario or difficulty;
-/// Evo with its first habitat, the meadow without hunters, whose HABITATS page its settings
-/// panel returns to.
+/// Evo with its first habitat, the meadow without hunters, whose PLAY page its settings panel
+/// returns to.
 kinetra::LaunchSelection selection(Variant variant, const Options &options);
 
 } // namespace launcher

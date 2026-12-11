@@ -47,9 +47,9 @@ using kinetra::Vec2;
 /// with the two lines every application shares), which place the rows of an open panel.
 constexpr std::size_t demo_sim_lines = 4, demo_debug_lines = 3, dotio_sim_lines = 3, dotio_debug_lines = 3,
                       i4sim_sim_lines = 5, i4sim_debug_lines = 5, evo_sim_lines = 5, evo_debug_lines = 2;
-/// Rows of the launcher's menu, of Dotio's difficulty page and of Evo's habitat page.
+/// Rows of the launcher's menu, of Dotio's difficulty page and of Evo's pages.
 constexpr std::size_t launcher_rows = 4, difficulty_rows = 3, evo_page_rows = launcher::evo_page_rows,
-                      habitat_rows = launcher::evo_habitat_rows, school_rows = launcher::evo_school_rows;
+                      play_rows = launcher::evo_habitat_count, school_rows = launcher::evo_school_rows;
 /// The launcher's rows, from the top.
 constexpr std::size_t demo_row = 0, dotio_row = 1, i4sim_row = 2, evo_row = 3;
 /// The two showcase scenes and the floor the tour loads, as file names in the catalog.
@@ -875,13 +875,14 @@ void i4sim_part(Tour &tour) {
 
 // Evo.
 
-/// The habitats of Evo that the tour starts, as rows of its page in the launcher.
-constexpr auto evo_meadow = static_cast<std::size_t>(launcher::EvoHabitat::meadow),
-               evo_hunted_maze = static_cast<std::size_t>(launcher::EvoHabitat::maze_with_hunters),
-               evo_camps = static_cast<std::size_t>(launcher::EvoHabitat::meadow_with_camps);
-constexpr auto evo_habitats_row = static_cast<std::size_t>(launcher::EvoPage::habitats),
-               evo_schools_row = static_cast<std::size_t>(launcher::EvoPage::schools);
-/// Rows of Evo's SCHOOLS page the pointer rests on: Demo's school, and the meadow's
+/// The worlds of Evo that the tour starts or points at, as rows of its PLAY page.
+constexpr auto evo_meadow = launcher::evo_play_row(launcher::EvoHabitat::meadow),
+               evo_hunted_maze = launcher::evo_play_row(launcher::EvoHabitat::maze_with_hunters),
+               evo_camps = launcher::evo_play_row(launcher::EvoHabitat::meadow_with_camps),
+               evo_settlers = launcher::evo_play_row(launcher::EvoHabitat::settlers);
+constexpr auto evo_play_section = static_cast<std::size_t>(launcher::EvoPage::play),
+               evo_learn_section = static_cast<std::size_t>(launcher::EvoPage::learn);
+/// Rows of Evo's LEARN page the pointer rests on: Demo's school, and the meadow's
 /// (evo::school_summaries()).
 constexpr std::size_t evo_lab_school_row = 0, evo_habitat_school_row = 3;
 /// Clicks on UPS's [+] that make a meadow run eight times as fast, each doubling it.
@@ -1018,15 +1019,15 @@ void evo_part(Tour &tour) {
     tour.say("The fourth world is Evo.");
     tour.click_menu_page_row(evo_row, launcher_rows);
     tour.pause(0.6, 0.9);
-    // Evo's page: HABITATS, SCHOOLS and OPEN WORLD; the habitats are a page of their own.
-    tour.click_menu_page_row(evo_habitats_row, evo_page_rows);
+    // Evo's page: LEARN and PLAY; PLAY has its worlds, the film's settlers among the first.
+    tour.click_menu_page_row(evo_play_section, evo_page_rows);
     tour.pause(0.5, 0.8);
-    const auto habitats = tour.menu_layout(habitat_rows);
-    tour.move_to(habitats.row_center(evo_hunted_maze) + Vec2{50, 2});
+    const auto worlds = tour.menu_layout(play_rows);
+    tour.move_to(worlds.row_center(evo_settlers) + Vec2{50, 2});
     tour.pause(0.3, 0.5);
     // The graph of the meadow that starts takes the corner the chapter's name is in.
     tour.keep_corner_free(evo_graph_room);
-    tour.click_menu_page_row(evo_meadow, habitat_rows);
+    click_listed_row(tour, evo_meadow, play_rows);
 
     tour.chapter("Evo: creatures that learn, then evolve",
                  "Creatures with a small neural network as their brain go to school with the AI of Demo, "
@@ -1109,7 +1110,7 @@ void evo_part(Tour &tour) {
     require_evo_brain(tour, subject, "after the line about school");
     tour.caption("HABITATS IN THE SETTINGS LEADS TO EVO'S OTHER HABITATS");
     evo_to_habitats(tour);
-    tour.click_menu_page_row(evo_hunted_maze, habitat_rows);
+    click_listed_row(tour, evo_hunted_maze, play_rows);
 
     tour.chapter(
         "Evo: hunters, calls and duels",
@@ -1141,9 +1142,9 @@ void evo_part(Tour &tour) {
              "children outlive the other's. And with imitation on, a creature also learns from "
              "its best fed neighbor while it lives.");
     tour.listen();
-    tour.caption("HABITATS, THEN THE NEXT PAGE: A MEADOW WITH CAMPS");
+    tour.caption("HABITATS, THEN THE FIRST PAGE: A MEADOW WITH CAMPS");
     evo_to_habitats(tour);
-    click_listed_row(tour, evo_camps, habitat_rows);
+    click_listed_row(tour, evo_camps, play_rows);
 
     tour.chapter("Evo: camps, fire and a village",
                  "Grazers carry wood and stone to camps and find fire, then huts, fields and carts. "
@@ -1198,14 +1199,14 @@ void evo_part(Tour &tour) {
              "children. Nobody wrote that rule. Evolution found it.");
     tour.term("DILIGENCE: A CHILD GETS ITS PARENT'S WITH A SMALL RANDOM CHANGE");
     tour.listen();
-    tour.caption("HABITATS, BACK, AND SCHOOLS: WHERE EVO'S CREATURES LEARNED");
+    tour.caption("HABITATS, BACK, AND LEARN: WHERE EVO'S CREATURES LEARNED");
     evo_to_habitats(tour);
-    tour.click_menu_footer(kinetra::FooterButton::launcher, habitat_rows);
+    tour.click_menu_footer(kinetra::FooterButton::launcher, play_rows);
     tour.pause(0.5, 0.8);
-    tour.click_menu_page_row(evo_schools_row, evo_page_rows);
-    if (!tour.in_menu() || tour.menu().page_title() != "SCHOOLS")
-        throw std::runtime_error("BACK and SCHOOLS did not open Evo's page of schools");
-    tour.say("Under schools, Evo shows where its creatures learned: from the other three labs, and "
+    tour.click_menu_page_row(evo_learn_section, evo_page_rows);
+    if (!tour.in_menu() || tour.menu().page_title() != "LEARN")
+        throw std::runtime_error("BACK and LEARN did not open Evo's page of schools");
+    tour.say("Under learn, Evo shows where its creatures learned: from the other three labs, and "
              "in each habitat, whose best creatures found the open world.");
     const auto schools = tour.menu_layout(school_rows);
     for (const auto school : {evo_lab_school_row, evo_habitat_school_row}) {
