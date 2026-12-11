@@ -113,6 +113,8 @@ class Guide {
     void frame(const kinetra::Input &input, const kinetra::Camera2D &camera, double elapsed,
                kinetra::Runtime *runtime, bool modal,
                const std::function<void(kinetra::ui::Frame &)> &screen) {
+        if (runtime)
+            theme_ = runtime->theme();
         kinetra::ui::Frame frame(input, theme_, kinetra::DebugMenu::scale(camera.viewport), state_, runtime);
         frame.cover(tour_.card);
         screen(frame);
@@ -152,7 +154,9 @@ class Guide {
     std::shared_ptr<GuideMemory> memory_;
     std::string help_card_, hints_card_;
     float hint_lift_{default_hint_lift};
-    // A Frame holds a reference to its theme, so the theme lives here.
+    // A Frame holds a reference to its theme, so the theme lives here: the runtime's theme
+    // (Runtime::theme()) as of the last frame with a runtime, so a frame without one lays out
+    // as the drawn ones did.
     kinetra::ui::Theme theme_{kinetra::ui::default_theme()};
     kinetra::ui::FrameState state_;
     kinetra::ui::ExplainModeState explain_;
