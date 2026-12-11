@@ -28,6 +28,12 @@ endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     kinetra_add_doctest(kinetra_lab_guide_tests PREFIX kinetra_lab_guide
         SOURCES shared/tests/guide_tests.cpp LIBRARIES kinetra_lab Kinetra::Runtime)
+    # With a window: the guide follows the Runtime's theme.
+    if(KINETRA_TEST_GRAPHICS)
+        kinetra_add_doctest(kinetra_lab_guide_graphics_tests PREFIX kinetra_lab_guide_graphics
+            SOURCES shared/tests/guide_graphics_tests.cpp LIBRARIES kinetra_lab Kinetra::Runtime
+            LABELS graphics)
+    endif()
 endif()
 add_subdirectory(demo)
 add_subdirectory(dotio)

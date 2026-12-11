@@ -161,7 +161,6 @@ class FactorySession final : public kinetra_lab::Session {
     }
 
     void render(Runtime &runtime) override {
-        theme_ = runtime.theme();
         controller_.frame_rate().apply(runtime.pacer());
         if (!controller_.loaded()) {
             screen_.draw(runtime, controller_.message());
@@ -425,8 +424,7 @@ class FactorySession final : public kinetra_lab::Session {
     kinetra_lab::Guide guide_;
     // Whether the tour was offered to the first blueprint that runs.
     bool tour_checked_{};
-    // The blueprint screen's registry, and the frame state and theme its frame borrows: the
-    // runtime's theme as of the last render.
+    // The blueprint screen's registry, and the frame state and theme its frame borrows.
     ui::Theme theme_{ui::default_theme()};
     ui::FrameState screen_state_;
     ui::ExplainRegistry screen_explained_;
