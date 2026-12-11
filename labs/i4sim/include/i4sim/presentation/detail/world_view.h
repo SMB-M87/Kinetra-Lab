@@ -32,12 +32,13 @@ inline constexpr kinetra::Color seek = categories[2], collision = categories[5],
 inline constexpr std::array all{seek, collision, border, predictive, result, velocity};
 } // namespace force_color
 
-/// The parts of AIDS, as in Demo where the colors allow: the encounter pink, the wanted
-/// velocity pale cyan, the trail light gray and what steering took pale amber.
+/// The parts of AIDS: the encounter light green, the wanted velocity blue, the trail light
+/// gray and what steering took lavender. They are drawn from the same mover as the arrows of
+/// force_color, so the two sets are told apart together; Demo's encounter pink, teal and pale
+/// amber clashed with them.
 namespace aid_color {
-inline constexpr kinetra::Color encounter{1, 0.25f, 0.6f},
-    wanted = kinetra::ui::default_theme().colors.categories[7], trail{0.8f, 0.8f, 0.8f},
-    sensing{1, 0.85f, 0.5f};
+inline constexpr kinetra::Color encounter{0.5f, 1, 0.4f}, wanted{0, 0.3f, 1}, trail{0.8f, 0.8f, 0.8f},
+    sensing{0.6f, 0.5f, 1};
 /// Every AIDS color: encounter, wanted, trail, then sensing.
 inline constexpr std::array all{encounter, wanted, trail, sensing};
 } // namespace aid_color

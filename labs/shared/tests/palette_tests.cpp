@@ -45,12 +45,10 @@ TEST_CASE("Demo's motion colors are told apart under every color vision") {
     check_palette(demo::motion_color::all);
 }
 
-TEST_CASE("i4sim's arrows on a mover are told apart under every color vision") {
-    check_palette(i4sim::force_color::all);
-}
-
-TEST_CASE("i4sim's AIDS are told apart under every color vision") {
-    check_palette(i4sim::aid_color::all);
+TEST_CASE("i4sim's arrows and AIDS on a mover are told apart under every color vision") {
+    std::vector<kinetra::Color> drawn(i4sim::force_color::all.begin(), i4sim::force_color::all.end());
+    drawn.insert(drawn.end(), i4sim::aid_color::all.begin(), i4sim::aid_color::all.end());
+    check_palette(drawn);
 }
 
 TEST_CASE("i4sim's mover states are told apart under every color vision") {
@@ -91,7 +89,7 @@ TEST_CASE("Evo's tribes are told apart under every color vision") {
     check_palette(tribes);
 }
 
-TEST_CASE("Evo's brain panel colors are told apart under every color vision") {
+TEST_CASE("Evo's brain panel and a selected creature's lines are told apart under every color vision") {
     check_palette(evo::brain_color::all);
 }
 
