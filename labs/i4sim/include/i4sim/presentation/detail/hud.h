@@ -1,10 +1,12 @@
 #pragma once
 // The screen-space text of an i4sim frame: statistics, messages, inspection and scene
 // description, and the RUN button of a blueprint that awaits its start.
+#include "i4sim/controller.h"
 #include "i4sim/simulation/simulation.h"
 
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/ui/frame.h>
+#include <kinetra/runtime/ui/touch_controls.h>
 #include <kinetra/simulation/math.h>
 
 #include <cstddef>
@@ -27,7 +29,35 @@ struct HudContent {
     /// Ticks per second the clock reached, shown before the UPS it asks for (`UPS 9800/1000000`): lower when
     /// the processor cannot keep up or the run is paused.
     double measured_ups{};
+    /// The on-screen controls, when the session has them: while they show
+    /// (kinetra::ui::TouchControls::shown()), all the text moves between them (hud_place()).
+    const kinetra::ui::TouchControls<FactoryAction> *controls{};
 };
+
+/// i4sim's on-screen controls for touch: the move stick bottom left, which pans the camera;
+/// bottom right the pause button `||` in the corner, then the restart button `R` above it.
+/// The session's explain mode gives the controls their cards in this order: keep the two the
+/// same.
+kinetra::ui::TouchControls<FactoryAction> touch_controls();
+
+/// Where the HUD's text lies across the viewport: the left edge of every line and its scale.
+struct HudPlace {
+    /// Left edge of the text in screen pixels.
+    float left{};
+    /// Screen pixels per font pixel.
+    float scale{};
+    /// Width in font pixels (at scale 1) that a line may take: where the message wraps.
+    float width{};
+    /// The top of HUD line `line` (1 is the lowest) at this scale in `viewport`: exactly
+    /// kinetra::hud::line_top() at kinetra::hud::text_scale.
+    float line_top(kinetra::Vec2 viewport, int line) const;
+};
+/// Where draw_hud() puts its text for `content`: at the left margin at kinetra::hud::text_scale,
+/// a line as wide as the viewport allows (kinetra::hud::line_width()). While the content's
+/// controls show, centered between the inner edges of the left corner's controls and the right
+/// corner's, and scaled down where the widest line of the statistics, the inspection and the
+/// description would not fit there.
+HudPlace hud_place(kinetra::Vec2 viewport, const Simulation &simulation, const HudContent &content);
 
 /// One counter of a statistics line, such as `CONTACTS 3`, and its explain card.
 struct HudCounter {
@@ -54,16 +84,16 @@ HudLines hud_lines(int message_lines);
 
 /// Draws the HUD inside a frame that the caller began, in logical screen pixels, in the
 /// shared HUD style (kinetra/runtime/hud_text.h): the statistics on the two bottom lines, the
-/// message in red directly above them, wrapped to the window and at most four lines, then the
-/// inspection of the selection and the description, placed by hud_lines(). Reads the
-/// simulation only. Throws std::out_of_range for a selected index outside its list.
+/// message in red directly above them, wrapped to the line's width and at most four lines, then
+/// the inspection of the selection and the description, placed by hud_lines() and hud_place().
+/// Reads the simulation only. Throws std::out_of_range for a selected index outside its list.
 void draw_hud(kinetra::Runtime &runtime, const Simulation &simulation, const HudContent &content);
 
 /// Top of the highest line draw_hud() draws for `content` in a viewport of `viewport` logical
 /// pixels, in screen pixels: the description, else the producer inspection, else the message,
 /// else the two statistics lines, which keep their place even when hidden. What lies above it,
 /// such as the hint strip, covers no HUD text.
-float hud_top(kinetra::Vec2 viewport, const HudContent &content);
+float hud_top(kinetra::Vec2 viewport, const Simulation &simulation, const HudContent &content);
 
 /// Registers with `frame`, for explain mode, what draw_hud() shows for the same content in a
 /// viewport of `viewport` logical pixels: each counter of the statistics lines as its own
