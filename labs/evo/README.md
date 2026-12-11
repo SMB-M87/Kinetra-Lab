@@ -951,7 +951,94 @@ flowchart LR
 
 *Takeaway:* school gives the first generation its skill; from then on only birth and death shape the brains, and each option adds one thing to the world that evolution can use or ignore.
 
-The sections below follow a run from school to the world, then the options one by one. What each option turned out to be worth is on the [findings](findings.md) page; why it works this way is on the [decisions](decisions.md) page.
+The sections below start with three overviews for a developer new to Evo: the layers of a world, the life of one creature, and where each rule lives in the code. Then they follow a run from school to the world, and the options one by one. What each option turned out to be worth is on the [findings](findings.md) page; why it works this way is on the [decisions](decisions.md) page. The explain cards of [On screen](#on-screen) are the player's view of the same rules: each world's card is its law, each object's card the rule it follows, so a rule that changes here changes its card too.
+
+### The layers of a world
+
+```mermaid
+flowchart TD
+    Session["Session: create_session(), the window, settings panel and debug menu"] --> App["Application: clock and speed, camera, selection, the hand"]
+    App --> World["World: its WorldSettings, its rules and its tick"]
+    World --> Terrain["Terrain: walls_ and rocks_ of the habitat, the rift's gate, OpenTerrain's squares"]
+    World --> Food["Food: food_ and patches_, or Plants under flow"]
+    World --> Creatures["Creatures: brain and learned brain, MindState, Body, Temperament, know_how"]
+    World --> Camps["Settling: materials_ and camps_, with fire, huts, field, carts, kiln, engine and mine"]
+    World --> Records["Records: chronicle_, Tally, Ledger under flow"]
+    Creatures -->|sense and are stopped by| Terrain
+    Creatures -->|eat| Food
+    Creatures -->|carry to, learn at| Camps
+```
+
+*Takeaway:* the `World` holds every rule and every thing that lives or lies in it; the `Application` and the session above it only run, show and touch it.
+
+From the bottom up:
+
+- **Terrain** is made once, in `World`'s constructor: the habitat ([world.h](include/evo/world.h), `Habitat`) chooses the maze's walls (`maze_layout`), the rift's gate (`open_rift()` breaks it) or the open world's `OpenTerrain`, which reveals squares as creatures and the camera come near. Rocks and walls become `obstacles_` for sensing and movement.
+- **Food** is pieces (`food_`), placed by `grow_food()` from nothing, in `patches_` with `--patches`, or borne as fruit by `Plants` under `--ecology flow` ([ecology.h](include/evo/ecology.h)).
+- **Creatures** are `Creature`s, kept oldest first. Each holds its born `brain` (what a child inherits), its `learned` brain (what it decides with), a `MindState` for a mind, the genes beside the brain (`Body`, `Temperament`, `Mutation`), its tribe, role and handicap, its energy and age, and in a settling world what it carries and its `know_how`.
+- **Settling** adds loose `materials_` and the `camps_` of the tribes ([settling.h](include/evo/settling.h)), each with what its crafts built.
+- **Records**: the `chronicle_` of a settling world, the `Tally` of births, deaths and interventions that `census()` reads, and the `Ledger` of energy and grains under flow.
+- **Above the world**: the `Application` ([application.h](include/evo/application.h)) runs a world founded or restored, at its speed, with the camera and the hand, and has no window; the session and the presentation ([presentation/](include/evo/presentation/presentation.h)) draw it and pick each thing's explain card. Which world the launcher started is a `Configuration` ([configuration.h](include/evo/configuration.h)), read back from the settings by `configuration_of()`, and its card is that world's law.
+
+### The life of a creature
+
+```mermaid
+stateDiagram-v2
+    [*] --> Living: founder, rescue or child
+    Living --> Deciding: every sixth tick
+    Deciding --> Living: senses, brain, an Action
+    Living --> Living: a tick: move, eat or hunt, pay energy
+    Living --> Breeding: energy at 4 x mass
+    Breeding --> Living: pays 2 x mass for a mutated child
+    Living --> [*]: caught, starved or aged
+```
+
+*Takeaway:* a creature decides every sixth tick and acts every tick; energy is all that counts, a child is paid for out of it, and running out is death.
+
+One creature, from birth to death, with the function that does each step:
+
+1. **Born.** A *founder* is made from a `Founder` by `World::make_founder_creature()`: one of the labs' pupils (`grazer_founders()`, `hunter_founder()` in [school/founders.h](include/evo/school/founders.h)), a graduate (`graduate_founders()`), a code or a stored generation. A *rescue* is a founder again, mutated, which `rescue()` lets walk in when fewer than six grazers (two hunters) live. A *child* is made in `breed_and_die()`: its parent's born brain through `Brain::mutated()`, its body, temperament and diligence its parent's, each drifted by a small step, its tribe, role and handicap its parent's, and its parent's know-how taught. Under flow it also needs its grains.
+2. **Decides.** Every sixth tick (`decision_ticks`), `World::decide()` first gives each grazer of a settling world its turn at camp work (`settle()`, step 7), then for every creature `senses_near()` fills its 32 `Senses` (the same `sense()` a teacher's lesson uses, [senses.h](include/evo/senses.h)), with its attractor from `attractor_near()`, and `Brain::decide()` on its learned brain answers with an `Action`. A mute line's call is set to zero. Imitation and reward then change the learned brain (`imitate()` with `Brain::learn()`, and `Brain::reinforce()`); under `--experience` a creature may try a move beside its brain's, and learns it with `Brain::learn()` in `World::tick()` if that move reaches a meal. The born brain never changes.
+3. **A tick.** Every tick, `World::tick()` moves it as decided (`move()`: a glider, or `move_body()` for a body; `travel()` stops it at rocks and walls), then a grazer `eat()`s the food it touches and a hunter `hunt()`s: a grazer it touches is caught, and `take_share()` gives the hunter its gain.
+4. **Pays.** Its energy is paid in `World::tick()`, right after eating: resting costs `rest_cost` times its Kleiber factor (`scale_of()` in [genes.h](include/evo/genes.h)), half that in a fire's light (`lit()`); moving costs `speed_cost` times the Kleiber factor times the square of its share of its top speed; calling costs `call_cost` times its call. All three times the tick's length. Its age grows by the tick.
+5. **Calls.** A call above zero is heard by every creature within range at its next decision, as the loudest call's direction and loudness in `senses_near()`. It means nothing but what evolution makes of it.
+6. **Breeds.** Once all have moved, `part()` pushes overlapping bodies apart (unless `--no-bodies`), and then `breed_and_die()` lets every creature that holds `breed_energy` (4) times its mass have a child, while the population is under its limit: the parent pays `birth_energy` (2) times its mass, which is the child's energy.
+7. **Settles** (with `--settle`, grazers only). At its decision `settle()` first teaches it, in the light of a fire of its tribe, fire and every craft that camp has made (`Camp::shows`). Then, if its diligence lets it work (`can_settle()`), it picks up a material its tribe wants, founds a camp where it stands when its hands are full and no camp of its tribe is within its home range (`camp_fits()`, `home_range()`), sows its camp's field, takes or leaves a cart, and delivers. A delivery is one piece of work for the camp: the fire first (`tend_fire()`), then what the camp wants (`use_camp()`). Where it walks between decisions is chosen by `settle_target()`: the fire or a hut when a hunter shows, a cart, the field, a piece or a camp.
+8. **Dies.** A grazer caught in a tick does nothing more in it and leaves first; then `breed_and_die()` removes those at zero energy (starved) and those past `lifespan` (90 s) times their body's lifetime factor (aged). `record_death()` tells the observatory, `drop_carried()` leaves its load where it died, and under flow its body goes to the litter (`Plants::book_death()`). What it knew dies with it unless a child or a fire passed it on.
+
+### Where each rule lives
+
+A name without a class or a free function's file is a member of `World`; the files are under [src/](src).
+
+| Rule | Function | File |
+| --- | --- | --- |
+| Which world the launcher started, and its card | `configuration_of()`, `configuration_card()` | `configuration.cpp` |
+| The settings' checks, the habitat's terrain, the first creatures | `World`'s constructor, `maze_layout` | `world.cpp` |
+| The rift's gate opening | `open_rift()`, `rift_damage()` | `world.cpp`, `crafting.cpp` |
+| The open world's squares | `explore()`, `OpenTerrain` | `world.cpp`, `open_terrain.cpp` |
+| Founders of a run | `grazer_founders()`, `hunter_founder()`, `graduate_founders()`, `make_founder_creature()` | `school/founders.cpp`, `graduates.cpp`, `world.cpp` |
+| What a creature senses | `sense()`, `senses_near()` | `senses.cpp`, `world.cpp` |
+| What it is drawn to: food, prey or a waypoint | `attractor_near()` | `world.cpp` |
+| A decision, and learning in a life | `decide()`, `imitate()`; `Brain::decide()`, `Brain::learn()`, `Brain::reinforce()` | `world.cpp`, `brain.cpp` |
+| Movement | `move()`, `move_body()`, `travel()` | `world.cpp` (Kinetra's `step_heading_body()`) |
+| Eating, and catching prey | `eat()`; `hunt()`, `take_share()` | `world.cpp` |
+| The energy a creature pays each tick | `tick()`, with `scale_of()` and `lit()` | `world.cpp`, `genes.cpp`, `settling.cpp` |
+| Bodies that overlap | `part()` | `world.cpp` |
+| Birth, mutation, inheritance and death | `breed_and_die()`, `Brain::mutated()`, `record_death()` | `world.cpp`, `brain.cpp` |
+| Rescue | `rescue()` | `world.cpp` |
+| Food growing | `grow_food()`, `grow_piece()`, `with_patches()`; under flow `grow_plants()` and `Plants` | `world.cpp`, `ecology.cpp` |
+| The order of a tick | `tick()` | `world.cpp` |
+| Stone tools at the rift | `work()`, `work_target()` | `crafting.cpp` |
+| A grazer's camp work and where it walks | `settle()`, `settle_target()`, `can_settle()` | `settling.cpp` |
+| Founding a camp | `settle()`, with `camp_fits()` and `home_range()` | `settling.cpp` |
+| Lighting and burning a fire, and its light | `tend_fire()`, `burn_fires()`, `lit()` | `settling.cpp` |
+| Shelter from hunters | `lit()`, `sheltered()`, read by `attractor_near()` and `hunt()` | `settling.cpp`, `world.cpp` |
+| What a camp decides to build, and building it | `use_camp()`, `wants()`, `cost_of()`, `raise()` | `settling.cpp` |
+| What a tribe fetches | `demand_of()`, `takes()`, `wanted_piece()` | `settling.cpp` |
+| Fields, kilns, engines, mines | `ripen_fields()`, `smelt()`, `smoky()`, `run_engines()`, `mine_stone()` | `settling.cpp` |
+| Know-how: found, taught, seen at a fire | `tend_fire()` and `use_camp()` (a try), `breed_and_die()` (taught), `settle()` (at a fire) | `settling.cpp`, `world.cpp` |
+| A camp left | `leave_camps()` | `settling.cpp` |
+| A world stored and restored | `store()`, `restored()` | `world_state.cpp` |
 
 ### School: imitating the other labs
 
@@ -1165,6 +1252,9 @@ A *stored generation* (`--save`, `--load`) keeps who the creatures were: their b
 - **A change of the meadow's rules** changes the recorded fingerprint in `world_tests.cpp`: run the case, check that the change is the one meant, and record the new value.
 - **A change of the patch regime** (`with_patches()` in `world.cpp`) changes what `--patches` means in the program and in a tournament at once; the [measurements](findings.md#food-in-patches) were made with three patches, smell at one sense range and hearing at 80 body radii, so measure again.
 - **A new craft** is a bit in `Craft` and a place in `ladder` in `settling.h`, with `craft_count` raised; what it takes and gives as fields of `WorldSettings`, with their checks in `World`'s constructor; when a camp wants one in `World::wants()`, its cost in `cost_of()` and what it makes in `raise()`, all in `settling.cpp`; a count in `Tally` and `Census`; and its name in `main.cpp` and in the window's lines. If it takes a material in a new way, say so in `takes()` and `demand_of()`, or nobody brings it. Give it an effect that a census can show, and measure it across seeds against the ladder that ends before it (`--crafts`).
+- **A new law**, a habitat's rule: what one world tests, as the hunters do in the meadow with hunters and the tools in the rift. The rule is a field of `WorldSettings`, off by default, checked in `World`'s constructor and read where it acts ([where each rule lives](#where-each-rule-lives)); if it draws, it draws from a stream of its own, so that without it the world takes no draw for it and every recorded fingerprint stands, and an invariant here says so. Give it an option in `main.cpp` and a row in the [reference](reference.md). If it holds state, that state needs a place in `world_state.cpp`. If the launcher offers it as a world: a value of `Configuration` and a place in `configurations` ([configuration.h](include/evo/configuration.h)), its case in `configuration_of()`, `configuration_label()` and `configuration_card()`, and a row of `launcher::EvoHabitat` ([applications.h](../../launcher/include/launcher/applications.h)), which `launcher/src/applications.cpp` turns into settings. Write its card, the law in a player's words, as a `card id=evo.habitat.<name>` block under [The worlds](#the-worlds), give anything new it draws a card under [The objects](#the-objects), and regenerate `cards.h` with `make_cards.py` (above): `kinetra_evo_explain_tests` fails while something on screen has no card. Record a fingerprint with it in `world_tests.cpp`, and measure it across seeds in the [findings](findings.md). A law that needs terrain of its own is a new habitat (below).
+- **A new species**, a role like the hunter. It is a value of `Role` in [world.h](include/evo/world.h), after `hunter`, so that every code and file keeps its meaning; Several places are written for exactly two roles and must learn the third: `decode()` in `code.cpp` refuses a role byte beyond `Role::hunter`; `level_of()` in `world.h` (the ledger's food web) and `role_name()` in `observatory.cpp` choose between the two; `rescue()` loops over grazer and hunter, with one clock each in `rescue_due_`, an array of two. Search for `Role::hunter` to find the rest. Then, in the order of its life: its founders, from a count in `WorldSettings` like `hunters` and a founder like `hunter_founder()` in `school/founders.cpp` that draws from a stream of its own, so that no grazer founder changes, made in `World`'s constructor and kept alive by `rescue()` with a floor like `hunter_rescue_below`; what it is drawn to, in `attractor_near()`; what it does on contact, beside `eat()` and `hunt()` in `tick()`, and what it gains, as `take_share()` does; how others sense it, which for a hunter is a flag on its `Neighbor` in `senses_near()` and sectors of its own: a new set of sectors is a new sense (above). Settling is for grazers only (`can_settle()`, `settle()`): decide whether the new role works. Count it in `Census` and `Tally`, name it in `main.cpp`, let `trials.cpp` say whether it may duel, and draw it in `presentation.cpp`, where the card of a creature is chosen by its role (`evo.object.hunter`): it needs a card of its own. Measure whether both populations live, as the [hunters](findings.md#hunters) were measured.
+- **A new custom**, a behavior that settling learns: know-how that changes what a grazer does rather than what a camp makes, as knowing fire sends a grazer to the fire when a hunter shows and knowing the wheel lets it take a cart. Know-how is `Creature::know_how`, a bit per `Craft` ([settling.h](include/evo/settling.h)), and it travels three ways, which a custom follows: taught to a child in `breed_and_die()`, found by trying in `tend_fire()` or `use_camp()` with a chance from a stream of its own, and seen in a fire's light in `settle()`, from the crafts that made something at that camp (`Camp::shows`). If it is found at a camp by trying, it is a craft: follow *A new craft* above, and let its effect be a choice in `settle_target()` or `settle()` guarded by `knows()`. If it is found another way, it still needs a bit: seven are taken and one is free, and a wider `know_how` changes the stored world's format (`world_state.cpp`). Add it to the chronicle (`EventKind`), to `Census::knowing` and the statistics' KNOW line (`presentation.cpp`, card `evo.hud.know_how`), and to the cards that name it. It is in no gene and no code, so a creature code never carries it; say so in [Concepts](#concepts).
 - **A change that cannot read the stored open world** (a new format version, a brain of another layout) fails `kinetra_evo:the stored open world is…`, on purpose: a release cannot lose its world unnoticed. Either let the reader take the version before as well, or found the world anew with `kinetra_evo_found_open_world` and say so in the release.
 - **A change of the meadow's rules or of a lab's school** leaves the stored schools as they are: their graduates were trained and examined under the rules before, and no test says so. `cmake --build --preset release --target kinetra_evo_hold_schools` holds them again; replace the tables in the [findings](findings.md#habitat-schools) with what `--stored-schools` then prints.
 - **A new habitat** brings a school with it: add it to `evo::habitats` in `world.h` and to the two lists of habitats in `CMakeLists.txt`, and hold its school (`--habitat NAME --hold-school labs/evo/schools/NAME.school`). The case over the stored schools fails until it has one. Nothing in `hold_school()` knows the habitats by name.
