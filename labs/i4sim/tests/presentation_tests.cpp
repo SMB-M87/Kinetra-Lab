@@ -18,6 +18,7 @@
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/error_view.h>
 #include <kinetra/runtime/frame_time_graph.h>
+#include <kinetra/runtime/hud_text.h>
 #include <kinetra/runtime/inspector_layout.h>
 #include <kinetra/runtime/launcher.h>
 #include <kinetra/runtime/overlay_style.h>
@@ -1323,4 +1324,70 @@ TEST_CASE("the aids of a mover draw its encounter, wanted velocity, trail and se
     // A part that is off draws no more of its color than the view without aids.
     layers.toggle(i4sim::Layer::encounter);
     CHECK(counts(layers)[0] <= without[0]);
+}
+
+TEST_CASE("i4sim draws its touch controls only while touch is the device") {
+    Runtime runtime("i4sim touch drawing", 640, 400);
+    runtime.reader().read_back(true);
+    auto session = i4sim::create_session(42, i4sim::default_blueprint_directory(),
+                                         i4sim::test::showcase_blueprint("corridor-passing"));
+    session->render(runtime);
+    SyntheticInput input;
+    input.move_to({320, 60});
+    auto layout = i4sim::touch_controls();
+    layout.read(SyntheticInput{}.next_frame(), i4sim::bindings(), {}, runtime.camera.viewport);
+    const auto pause = layout.states()[1];
+    const auto frame_at = [&](const kinetra::Input &frame_input) {
+        session->advance(0, frame_input, runtime.camera);
+        session->render(runtime);
+        const auto pixel =
+            runtime.reader().frame().pixel(int(pause.center.x + pause.radius - 2), int(pause.center.y));
+        return std::array{pixel[0], pixel[1], pixel[2]};
+    };
+    const auto without = frame_at(input.next_frame());
+    frame_at(input.touch_tap(1, {320, 60}).next_frame());
+    const auto with = frame_at(input.next_frame());
+    CHECK_MESSAGE(with != without, "the pause button must show while touch is the device");
+    // F fits the camera, which already fits: the floor stays where it was.
+    frame_at(input.tap(Key::f).next_frame());
+    CHECK_MESSAGE(frame_at(input.next_frame()) == without, "a key must hide the controls");
+}
+
+TEST_CASE("while the touch controls show, the HUD lies between them and a message wraps across the room") {
+    i4sim::Simulation simulation(
+        i4sim::load_blueprint(i4sim::default_blueprint_directory() / "4320x2400.json"), 42);
+    for (const Vec2 viewport : {Vec2{1280, 800}, Vec2{844, 390}, Vec2{390, 844}}) {
+        CAPTURE(viewport.x);
+        auto controls = i4sim::touch_controls();
+        controls.read(SyntheticInput{}.next_frame(), i4sim::bindings(), {}, viewport);
+        REQUIRE_FALSE(controls.shown());
+        i4sim::HudContent content;
+        content.controls = &controls;
+        const auto keys = i4sim::hud_place(viewport, simulation, content);
+        CHECK(keys.left == hud::margin);
+        CHECK(keys.scale == hud::text_scale);
+        CHECK(keys.width == hud::line_width(viewport.x));
+
+        i4sim::FactoryActions touched;
+        touched.device = Device::touch;
+        touched.read = true;
+        controls.read(SyntheticInput{}.next_frame(), i4sim::bindings(), touched, viewport);
+        REQUIRE(controls.shown());
+        const auto stick = controls.states()[0], pause = controls.states()[1];
+        const float room_left = stick.center.x + stick.radius, room_right = pause.center.x - pause.radius;
+        const auto touch = i4sim::hud_place(viewport, simulation, content);
+        CHECK(touch.left >= room_left);
+        CHECK(touch.left + touch.width * touch.scale <= room_right + 0.01f);
+        CHECK(touch.scale > 0);
+        CHECK(touch.scale <= hud::text_scale);
+
+        // With the statistics off and nothing else to show, a long message still starts at the
+        // room's left and wraps at its right, not from the middle.
+        content.statistics = false;
+        content.message = "/home/operator/blueprints/hall-3/line-a/4320x2400-with-a-long-name.json: "
+                          "the blueprint names a producer whose processing place lies outside the floor";
+        const auto message = i4sim::hud_place(viewport, simulation, content);
+        CHECK(message.left == doctest::Approx(room_left + hud::margin));
+        CHECK(message.left + message.width * message.scale == doctest::Approx(room_right - hud::margin));
+    }
 }

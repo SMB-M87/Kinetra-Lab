@@ -9,6 +9,7 @@
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/simulation/view.h"
 
+#include <kinetra/view/actions.h>
 #include <kinetra/view/camera.h>
 #include <kinetra/view/debug_menu.h>
 #include <kinetra/view/frame_rate.h>
@@ -24,6 +25,38 @@
 #include <vector>
 
 namespace i4sim {
+/// i4sim's own actions, beyond the Lab's move, which pans the camera. Their keys are in
+/// bindings(); the controller reads them through FactoryActions.
+enum class FactoryAction {
+    /// Space or P, or the `||` button on a touch screen: pause and resume.
+    pause,
+    /// R, or the `R` button on a touch screen: restart the blueprint.
+    restart,
+    /// G: switch the workload on or off.
+    workload,
+    /// F: fit the camera to the floor.
+    fit,
+    /// Q and E: halve and double the update rate.
+    slower,
+    faster,
+    /// Shift: a click with it inspects or sends the selected mover.
+    shift,
+    /// The right mouse button: a click with it holds or blocks what it selects.
+    hold,
+    /// 1 to 6: the layers grid, heatmap, paths, forces, borders and detection.
+    grid,
+    heatmap,
+    paths,
+    forces,
+    borders,
+    detection,
+    count
+};
+using FactoryActions = kinetra::Actions<FactoryAction>;
+/// i4sim's bindings: the Lab's move (WASD or the arrow keys, kinetra_lab::bindings()) and the
+/// keys of FactoryAction, written out so they do not follow Kinetra's defaults.
+const kinetra::Bindings<FactoryAction> &bindings();
+
 /// What the panels in front of the world did with a frame's input.
 struct PanelState {
     /// The pointer is on a panel or its button, so clicks and the wheel are not for the world.
@@ -171,6 +204,14 @@ class FactoryController {
     /// scenario, the blueprint closes and displays the cause, and the frame ends there: it
     /// reads nothing of the closed simulation, and loaded() is false on return. Throws
     /// std::invalid_argument for a negative or non-finite `elapsed`, before any input is applied.
+    ///
+    /// The keys and buttons named here are those of bindings(); the pointer's click is
+    /// FactoryActions::point, a left click or a tap, and the right click is FactoryAction::hold
+    /// at FactoryActions::mouse. The camera pans by FactoryActions::move and zooms by
+    /// FactoryActions::zoom, the wheel or a pinch.
+    void handle_input(double elapsed, const FactoryActions &actions, kinetra::Camera2D &camera,
+                      PanelState panels);
+    /// handle_input() over the actions of `input` alone, read through bindings().
     void handle_input(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera,
                       PanelState panels);
     /// Fits the camera to the floor when a fit is pending: after a load and after the
@@ -191,8 +232,8 @@ class FactoryController {
     /// Tests reach the BlueprintSession to plant a scene that cannot be replayed.
     friend struct test::SessionAccess;
 
-    void handle_keys(const kinetra::Input &input, kinetra::Camera2D &camera);
-    void handle_pointer(const kinetra::Input &input, const kinetra::Camera2D &camera);
+    void handle_keys(const FactoryActions &actions, kinetra::Camera2D &camera);
+    void handle_pointer(const FactoryActions &actions, const kinetra::Camera2D &camera);
     void pick(Vec2 point, bool toggle);
 
     /// The loaded blueprint, its simulation's run and the operator's message.

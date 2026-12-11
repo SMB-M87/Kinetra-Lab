@@ -142,7 +142,7 @@ jobs:
       - name: Package the zip
         run: tools/release/package_windows.sh build-windows "dist/${PACKAGE}.zip"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ env.PACKAGE }}
           path: dist/${{ env.PACKAGE }}.zip
@@ -174,7 +174,7 @@ jobs:
             tools/release
             docs/releases
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: ${{ env.PACKAGE }}
 

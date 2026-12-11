@@ -95,7 +95,7 @@ jobs:
             echo "copied=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: steps.source.outputs.copied == 'true'
         with:
           name: ${{ env.VIDEO }}
@@ -146,7 +146,7 @@ jobs:
       - name: List the files
         run: ls -l dist
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ env.VIDEO }}
           path: dist/${{ env.VIDEO }}*
@@ -182,7 +182,7 @@ jobs:
             tools/release
             docs/releases
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: ${{ env.VIDEO }}
 

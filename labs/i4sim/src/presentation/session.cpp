@@ -18,9 +18,11 @@
 #include <kinetra/runtime/hud_text.h>
 #include <kinetra/runtime/inspector_layout.h>
 #include <kinetra/runtime/settings_view.h>
+#include <kinetra/runtime/ui/touch_controls.h>
 #include <kinetra/simulation/clock.h>
 #include <kinetra/view/timing.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <functional>
 #include <memory>
@@ -181,6 +183,8 @@ class FactorySession final : public kinetra_lab::Session {
         // Below the panels, which cover it while they are open.
         if (controller_.awaiting_start())
             draw_start_button(runtime, start_button(runtime.camera.viewport), start_lit_);
+        // Over the world and the HUD, under the menu and the panels.
+        controls_.draw(runtime, runtime.theme());
         if (menu_.visible)
             menu_.draw(runtime, controller_.menu(layer_color));
         const auto snapshot = inspection();
@@ -196,6 +200,7 @@ class FactorySession final : public kinetra_lab::Session {
         return guide_registered_ ? guide_.explained() : screen_explained_;
     }
     const ui::CardCatalog &cards() const override { return guide_.cards(); }
+    kinetra::Device device() const override { return guide_.device(); }
 
   private:
     /// One frame of the panels and the factory over `input`, which the guide already filtered.
@@ -214,30 +219,53 @@ class FactorySession final : public kinetra_lab::Session {
         const auto entries =
             kinetra::entries_while_visible(menu_, [this] { return controller_.menu(layer_color); });
         const bool captured = settings_.update_debug(input, camera.viewport, menu_, entries);
-        if (modal)
+        // While a number is typed into the menu, the keys are the menu's. Behind the settings
+        // panel the factory gets nothing but the pointer where it is: an empty frame's pointer
+        // at the origin would read as a mouse move and hide the touch controls.
+        if (modal) {
+            Input idle;
+            idle.mouse = input.mouse;
+            actions_ = controls_.read(idle, bindings(), actions_, camera.viewport);
             return;
+        }
         const auto before = controller_.selected_mover();
         InspectorInput examination;
+        kinetra::Aabb inspector_box{{1, 1}, {0, 0}};
         if (before && !captured) {
             const auto area =
                 kinetra::inspector_area(menu_, camera.viewport, frame_times_, kinetra_lab::statistics_space);
             auto snapshot = inspect_mover(controller_.simulation(), *before);
             snapshot.lock = controller_.camera_locked();
             examination = inspector_.update(input, snapshot, area);
+            inspector_box = inspector_.bounds(snapshot, area);
             if (examination.close)
                 controller_.clear_selected_mover();
             else if (examination.toggle_lock)
                 controller_.toggle_camera_lock();
         }
+        // The debug menu and the inspector stay mouse and keyboard, but a finger that lands on
+        // one while it shows is the panel's. Their own capture (`captured`, `examination`) reads
+        // the pointer through Kinetra's actions, a tap's position included, so the tap does not
+        // reach the floor; here the finger is also kept from a touch control drawn below the
+        // panel. A finger beside them plays as everywhere else.
+        const ui::Rect menu_rect{menu_.origin(camera.viewport),
+                                 Vec2{DebugMenu::panel_width, DebugMenu::height(entries.size())} *
+                                     DebugMenu::scale(camera.viewport)};
+        const auto on_panel = [&](Vec2 at) {
+            return (menu_.visible && menu_rect.contains(at)) || inspector_box.overlaps({at, at});
+        };
+        Input played = menu_.keys_captured() ? kinetra::without_keys(input) : input;
+        std::erase_if(played.fingers, [&](const kinetra::Finger &finger) {
+            return finger.started && on_panel(finger.position);
+        });
+        actions_ = controls_.read(played, bindings(), actions_, camera.viewport);
         // Lit only where a click would reach it: not under the debug menu or the inspector.
         start_lit_ = !captured && !examination.captured &&
                      start_button(camera.viewport).overlaps({input.mouse, input.mouse});
-        // While a number is typed into the menu, the keys are the menu's.
-        const auto &keys = menu_.keys_captured() ? kinetra::without_keys(input) : input;
         controller_.limit_ticks(frame_tick_limit(budget_, controller_.frame_rate().interval()));
         const auto first_tick = controller_.simulation().ticks();
         ups_.count(int(kinetra::timed_ticks(budget_, [&] {
-            controller_.handle_input(elapsed, keys, camera, {captured || examination.captured, debug_});
+            controller_.handle_input(elapsed, actions_, camera, {captured || examination.captured, debug_});
             // A restart that failed to replay its scene closed the blueprint: no ticks to count.
             if (!controller_.loaded())
                 return std::uint64_t{0};
@@ -280,8 +308,12 @@ class FactorySession final : public kinetra_lab::Session {
 
   private:
     HudContent hud_content() const {
-        return {statistics_, controller_.selected_producer(), controller_.description(),
-                controller_.message(), ups_.rate()};
+        return {statistics_,
+                controller_.selected_producer(),
+                controller_.description(),
+                controller_.message(),
+                ups_.rate(),
+                &controls_};
     }
     /// The selected mover's inspector, with the check LOCKED; none while the settings panel is open.
     std::optional<InspectorSnapshot> inspection() const {
@@ -303,9 +335,17 @@ class FactorySession final : public kinetra_lab::Session {
                      [&](ui::Frame &frame) { explain_screen(frame, entries, camera.viewport); });
     }
     /// Keeps the hint strip above every line the HUD draws this frame: the message, the producer
-    /// inspection and the description come and go above the statistics.
+    /// inspection and the description come and go above the statistics. While the touch
+    /// controls show, it also keeps above those under it.
     void lift_hints(Vec2 viewport) {
-        guide_.set_hint_lift(viewport.y - hud_top(viewport, hud_content()) + 4);
+        float top = hud_top(viewport, controller_.simulation(), hud_content());
+        // The controls under the strip's width: the move stick, not the buttons at the right.
+        const float strip_right = kinetra_lab::Guide::hint_rect(viewport).right();
+        if (controls_.shown())
+            for (const auto &state : controls_.states())
+                if (state.center.x - state.radius < strip_right)
+                    top = std::min(top, state.center.y - state.radius);
+        guide_.set_hint_lift(std::max(kinetra_lab::Guide::default_hint_lift, viewport.y - top + 4));
     }
     /// Registers what render() draws over a loaded blueprint, in its order.
     void explain_screen(ui::Frame &frame, std::span<const DebugEntry> entries, Vec2 viewport) const {
@@ -418,6 +458,10 @@ class FactorySession final : public kinetra_lab::Session {
     /// The ticks a frame may run, and the ticks per second the clock reached.
     kinetra::TickBudget budget_;
     kinetra::RateCounter ups_;
+    // The on-screen controls, and the actions of the frame before, which they and the device
+    // read the next frame from.
+    kinetra::ui::TouchControls<FactoryAction> controls_{touch_controls()};
+    FactoryActions actions_{};
     /// Whether the pointer was over the RUN button in the last advance(), which lights it.
     bool start_lit_{};
     /// The run's accessibility settings, which the CALM MODE row borrows.
