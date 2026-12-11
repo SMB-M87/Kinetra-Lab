@@ -90,16 +90,16 @@ evo::WorldSettings settings_of(evo::Configuration configuration) {
 /// A session of `configuration` from random founders, a grazer's and a hunter's, or the stored
 /// open world, with the explain guide over `guide`.
 std::unique_ptr<evo::Session> session_of(evo::Configuration configuration,
-                                         std::shared_ptr<kinetra_lab::GuideMemory> guide) {
+                                         const std::shared_ptr<kinetra_lab::GuideMemory> &guide) {
     const auto settings = settings_of(configuration);
     if (configuration == evo::Configuration::open_world)
-        return evo::create_session(evo::stored_open_world(settings), std::move(guide));
+        return evo::create_session(evo::stored_open_world(settings), guide);
     std::mt19937 random(7);
     std::vector<evo::Founder> founders{{evo::Brain::random(random, 0.6f), 0},
                                        {evo::Brain::random(random, 0.6f), 1}};
     if (settings.hunters > 0)
         founders.push_back({evo::Brain::random(random, 0.6f), 2, evo::Role::hunter});
-    return evo::create_session(7, std::move(founders), settings, std::move(guide));
+    return evo::create_session(7, std::move(founders), settings, guide);
 }
 
 /// Every element the last frame of `session` showed without a card of Evo's.
