@@ -89,6 +89,10 @@ class DotioSession final : public Session {
     kinetra_lab::Guide guide_;
     // Whether the player moved and shot this run, for the play hint.
     bool moved_{}, shot_{};
+    // The on-screen controls, and the actions of the frame before, which they and the pan
+    // read the next frame from.
+    kinetra::ui::TouchControls<dotio::Action> controls_{dotio::touch_controls()};
+    dotio::Actions actions_{};
 
     /// Whether the hint strip hides: behind the settings panel, and while the debug menu shows,
     /// whose lowest rows the strip would cover where it stands above the bars.
@@ -151,7 +155,7 @@ class DotioSession final : public Session {
         guide_.set_hints({
             {.id = "play",
              .keys_and_mouse = "Move with WASD and hold the left button to shoot",
-             .touch = "Hold the screen to aim and shoot",
+             .touch = "Move with the left stick and point the FIRE stick to shoot",
              .done = [this] { return moved_ && shot_; }},
             {.id = "explain",
              .keys_and_mouse = "Press ? and rest the pointer on anything",
@@ -208,10 +212,12 @@ class DotioSession final : public Session {
             application_.simulation().get_ghost().body.velocity = {};
         }
         // While a number is typed into the menu, the keys are the menu's.
-        auto commands = dotio::read_commands(modal                   ? kinetra::Input{}
-                                             : menu_.keys_captured() ? kinetra::without_keys(input)
-                                                                     : input,
-                                             camera);
+        const kinetra::Input played = modal                   ? kinetra::Input{}
+                                      : menu_.keys_captured() ? kinetra::without_keys(input)
+                                                              : input;
+        actions_ = controls_.read(played, dotio::bindings(), actions_, camera.viewport);
+        auto commands = dotio::read_commands(
+            actions_, played, camera, dotio::to_world(application_.simulation().get_player().body.position));
         commands.zoom_steps =
             application_.debug && !modal && !captured && !examination.captured ? input.wheel : 0;
         // The world waits behind the settings panel and while the tour shows.
@@ -240,10 +246,12 @@ class DotioSession final : public Session {
     void render(kinetra::Runtime &runtime) override {
         kinetra_lab::apply_accessibility(runtime, *accessibility_);
         application_.frame_rate_setting.apply(runtime.pacer());
-        dotio::render(runtime, application_, settings_, menu_, &inspector_,
-                      [this, &runtime](const kinetra::Camera2D &camera) {
-                          ui_frame(guide_.shown_input(), camera, 0, &runtime);
-                      });
+        dotio::render(
+            runtime, application_, settings_, menu_, &inspector_,
+            [this, &runtime](const kinetra::Camera2D &camera) {
+                ui_frame(guide_.shown_input(), camera, 0, &runtime);
+            },
+            &controls_);
     }
     /// The settings panel's DIFFICULTY, which asks for the launcher's page of difficulties,
     /// and EXIT.
@@ -256,6 +264,7 @@ class DotioSession final : public Session {
     Application &application() override { return application_; }
     const ui::ExplainRegistry &explained() const override { return guide_.explained(); }
     const ui::CardCatalog &cards() const override { return guide_.cards(); }
+    kinetra::Device device() const override { return guide_.device(); }
 };
 } // namespace
 std::vector<std::string> difficulty_names() {

@@ -28,19 +28,41 @@ Color wall_color(int absolute_row, int absolute_column) {
             float(0.42 + 0.15 * std::sin((double(absolute_row) + absolute_column) * 0.035 + 4.189))};
 }
 
-Commands read_commands(const Input &input, const Camera2D &camera) {
+const Bindings<Action> &bindings() {
+    static const Bindings<Action> dotio = [] {
+        Bindings<Action> result;
+        result.move = kinetra_lab::bindings().move;
+        result[Action::fire] = {{}, {MouseButton::left}};
+        return result;
+    }();
+    return dotio;
+}
+
+ui::TouchControls<Action> touch_controls() {
+    return ui::TouchControls<Action>{
+        {ui::move_stick<Action>(), ui::action_stick(Action::fire, ui::TouchCorner::bottom_right, "FIRE")}};
+}
+
+Commands read_commands(const Actions &actions, const Input &input, const Camera2D &camera, Vec2 player) {
     Commands commands;
-    commands.direction = kinetra_lab::direction(input);
+    commands.direction = actions.move;
     commands.camera_pan = commands.direction;
-    commands.aim = camera.screen_to_world(input.mouse);
-    commands.shoot = input.mouse_down || input.clicked;
+    const Vec2 mouse = camera.screen_to_world(input.mouse);
+    const Vec2 stick = actions.stick[static_cast<std::size_t>(Action::fire)];
+    // Only the direction from the player counts (Player::shoot).
+    commands.aim = stick.x != 0 || stick.y != 0 ? player + stick : mouse;
+    commands.shoot = actions[Action::fire].held || actions[Action::fire].started;
 
     commands.teleport = input.clicked;
-    commands.teleport_target = commands.aim;
+    commands.teleport_target = mouse;
 
     commands.zoom_steps = input.wheel;
 
     return commands;
+}
+
+Commands read_commands(const Input &input, const Camera2D &camera) {
+    return read_commands(read_actions(input, bindings()), input, camera, {});
 }
 
 namespace {
@@ -254,7 +276,7 @@ Vec2 drawn_camera_shift(Application &application) {
 
 void render(Runtime &runtime, Application &application, const SettingsOverlay &settings,
             const DebugMenu &menu, const InspectorView *inspector,
-            const std::function<void(const Camera2D &)> &on_top) {
+            const std::function<void(const Camera2D &)> &on_top, const ui::TouchControls<Action> *controls) {
     auto &world = application.simulation();
     // The camera follows the drawn player, or the drawn enemy it is locked on, not the
     // simulated one; Ghost moves per frame and needs no correction. Restored after the frame.
@@ -474,6 +496,8 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
                   hud::statistics_color);
     if (!hud.rates.empty())
         draw_text(runtime, hud.rates, hud.rates_origin, hud.statistics_scale, hud::statistics_color);
+    if (controls)
+        controls->draw(runtime, runtime.theme());
     if (menu.visible)
         menu.draw(runtime, application.debug_entries());
     kinetra::draw_inspector(runtime, menu, inspector, snapshot ? &*snapshot : nullptr,

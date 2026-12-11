@@ -4,6 +4,7 @@
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/runtime/ui/frame.h>
+#include <kinetra/runtime/ui/touch_controls.h>
 #include <kinetra/view/ui/layout.h>
 
 #include <array>
@@ -34,6 +35,29 @@ inline constexpr float arrow_reference = 2.4f;
 
 /// Smooth, bounded wall gradient in absolute cell coordinates; stable across rebasing.
 kinetra::Color wall_color(int absolute_row, int absolute_column);
+
+/// Dotio's own actions, beyond the Lab's move.
+enum class Action {
+    /// Shoot a bolt where the player aims: the left mouse button, or the FIRE stick while it
+    /// points.
+    fire,
+    count
+};
+using Actions = kinetra::Actions<Action>;
+/// Dotio's bindings: the Lab's move (WASD or the arrow keys, kinetra_lab::bindings()) and fire
+/// on the left mouse button, written out so they do not follow Kinetra's defaults.
+const kinetra::Bindings<Action> &bindings();
+/// Dotio's on-screen controls for touch: the move stick bottom left, the FIRE stick bottom
+/// right, which fires along its direction while it points.
+kinetra::ui::TouchControls<Action> touch_controls();
+/// The commands of a frame whose actions are `actions` (read through bindings(), with the
+/// touch controls or without), over `input` for the mouse and the wheel and `camera` for the
+/// mouse's world point. The player aims at the mouse, or along the FIRE stick from `player`,
+/// the player's world position, while the stick points. Teleport and the wheel's zoom stay
+/// the mouse's: Debug Mode is mouse and keyboard.
+Commands read_commands(const Actions &actions, const kinetra::Input &input, const kinetra::Camera2D &camera,
+                       kinetra::Vec2 player);
+/// The commands of `input` alone: read_commands() over its actions through bindings().
 Commands read_commands(const kinetra::Input &input, const kinetra::Camera2D &camera);
 /// Moves the player, enemies, arrows and bolts to their interpolated positions for one
 /// frame's drawing, and puts the simulated positions back when destroyed. The ported logic
@@ -57,10 +81,13 @@ class PresentedPositions {
 kinetra::Vec2 drawn_camera_shift(Application &application);
 /// Draws the world, the HUD, `menu` with the application's debug rows while it is visible,
 /// the settings overlay and, last, `on_top` with the camera the world was drawn with, when
-/// given. Moving objects are drawn between their last two ticks (PresentedPositions).
+/// given. `controls`, when given, are drawn over the world and the HUD, under the menu and
+/// the overlays, while touch shows them. Moving objects are drawn between their last two ticks
+/// (PresentedPositions).
 void render(kinetra::Runtime &runtime, Application &application, const kinetra::SettingsOverlay &settings,
             const kinetra::DebugMenu &menu, const kinetra::InspectorView *inspector = nullptr,
-            const std::function<void(const kinetra::Camera2D &)> &on_top = {});
+            const std::function<void(const kinetra::Camera2D &)> &on_top = {},
+            const kinetra::ui::TouchControls<Action> *controls = nullptr);
 
 /// Where render() draws the HUD in a window of `viewport` logical pixels, with text as wide as
 /// `width` measures it at scale 1: the HEALTH, MANA and BULLET SPEED bars, and the statistics'

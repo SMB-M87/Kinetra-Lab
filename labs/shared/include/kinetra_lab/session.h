@@ -5,6 +5,7 @@
 #include <kinetra/runtime/session.h>
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/simulation/clock.h>
+#include <kinetra/view/actions.h>
 #include <kinetra/view/debug_menu.h>
 #include <kinetra/view/ui/explain.h>
 
@@ -47,6 +48,10 @@ class Session : public kinetra::Session {
         static const kinetra::ui::ExplainRegistry none;
         return none;
     }
+    /// The device the user acted with last, as the guide saw it in the latest frame
+    /// (Guide::device()): its kind chooses the hints' words. None for a session without the
+    /// guide.
+    virtual kinetra::Device device() const { return kinetra::Device::none; }
     /// Every explain card of the application, from the card blocks of its README.
     virtual const kinetra::ui::CardCatalog &cards() const {
         static const kinetra::ui::CardCatalog none;
