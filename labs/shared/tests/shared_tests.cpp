@@ -64,6 +64,8 @@ TEST_CASE("opposite keys cancel and diagonals stay unnormalized") {
                   "a key and its arrow do not add up");
 }
 
+// direction() reads the same binding, so this shows that both read one binding; the direction
+// cases above pin its keys.
 TEST_CASE("the shared actions move as direction() does, and add no keys of their own yet") {
     using kinetra::Key;
     static_assert(kinetra::action_count<kinetra_lab::LabAction> == 0);

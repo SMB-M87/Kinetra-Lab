@@ -168,3 +168,19 @@ TEST_CASE("a hint shows the words for keys and mouse, whichever device acted las
          {kinetra::Device::none, kinetra::Device::keyboard, kinetra::Device::mouse})
         CHECK(kinetra_lab::hint_device(device) == ui::InputDevice::keys_and_mouse);
 }
+
+TEST_CASE("the guide's device is the latest event's, a pointer move included") {
+    Fixture fixture;
+    CHECK(fixture.guide.device() == kinetra::Device::none);
+    kinetra::SyntheticInput input;
+    input.move_to({100, 100});
+    fixture.frame(input.next_frame());
+    input.tap(kinetra::Key::d);
+    fixture.frame(input.next_frame());
+    CHECK(fixture.guide.device() == kinetra::Device::keyboard);
+    fixture.frame(input.next_frame());
+    CHECK_MESSAGE(fixture.guide.device() == kinetra::Device::keyboard, "a still frame keeps the device");
+    input.move_to({120, 100});
+    fixture.frame(input.next_frame());
+    CHECK(fixture.guide.device() == kinetra::Device::mouse);
+}

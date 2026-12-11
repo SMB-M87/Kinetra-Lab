@@ -73,7 +73,7 @@ While the panel is open:
 - every gameplay input is suppressed, including the click that closes the panel;
 - the debug menu is hidden.
 
-Ctrl opens and closes the panel when the key is released. Movement keys come from `kinetra_lab::direction` (WASD or arrows).
+Ctrl opens and closes the panel when the key is released. Movement keys come from the Lab's shared actions, `kinetra_lab::actions()` and its `move`, read alone by `kinetra_lab::direction` (WASD or arrows).
 
 ## Debug menu
 

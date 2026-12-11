@@ -5,6 +5,8 @@
 // The kit is Kinetra's; what is Lab's here is where the button and the strip sit, which input
 // the world gets under them, and what the launcher remembers across a run's sessions.
 
+#include "kinetra_lab/input.h"
+
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/runtime/ui/explain_mode.h>
@@ -129,15 +131,14 @@ class Guide {
                const std::function<void(kinetra::ui::Frame &)> &screen) {
         if (runtime)
             theme_ = runtime->theme();
-        if (const kinetra::Device used = kinetra::ui_actions(input).device; used != kinetra::Device::none)
-            device_ = used;
+        actions_ = actions(input, actions_);
         kinetra::ui::Frame frame(input, theme_, kinetra::DebugMenu::scale(camera.viewport), state_, runtime);
         frame.cover(tour_.card);
         screen(frame);
         kinetra::ui::help_button(frame, help_rect(), explain_, tour_, help_card_);
         if (!modal)
             kinetra::ui::hints(frame, hint_rect(camera.viewport, hint_lift_), hints_, memory_->hints,
-                               hint_device(device_), hints_card_);
+                               hint_device(actions_.device), hints_card_);
         const auto action = kinetra::ui::tour(frame, steps_, tour_, catalog_, camera);
         if (action == kinetra::ui::TourAction::skip || action == kinetra::ui::TourAction::finish)
             memory_->tour_due = false;
@@ -162,6 +163,9 @@ class Guide {
     const kinetra::ui::CardCatalog &cards() const { return catalog_; }
     /// Whether explain mode is on, for a hint's `done`.
     bool explaining() const { return explain_.on; }
+    /// The device the user acted with last, as of the latest frame(): a key, typed text, a
+    /// click, the wheel or a pointer move (kinetra::Actions::device).
+    kinetra::Device device() const { return actions_.device; }
     /// Whether the tour shows a step.
     bool touring() const { return tour_.running; }
 
@@ -170,8 +174,10 @@ class Guide {
     std::shared_ptr<GuideMemory> memory_;
     std::string help_card_, hints_card_;
     float hint_lift_{default_hint_lift};
-    // The device of the latest event, for the hint's words (hint_device()).
-    kinetra::Device device_{kinetra::Device::none};
+    // The actions of the latest frame(), kept for the next one so a pointer move counts as an
+    // event: their device chooses the hint's words (hint_device()). render()'s frame() over
+    // shown_input() sees the same pointer, so it adds no move.
+    Actions actions_{};
     // A Frame holds a reference to its theme, so the theme lives here: the runtime's theme
     // (Runtime::theme()) as of the last frame with a runtime, so a frame without one lays out
     // as the drawn ones did.
