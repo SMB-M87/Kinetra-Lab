@@ -6,6 +6,10 @@ Applications and experiments built on the public Kinetra APIs. Each lab owns its
 
 - [Visual overview](#visual-overview)
 - [Shared Lab code](#shared-lab-code)
+  - [Explain cards](#explain-cards)
+  - [Touch controls](#touch-controls)
+  - [Its look is its theme](#its-look-is-its-theme)
+  - [Determinism](#determinism)
 - [Build and run](#build-and-run)
 - [Verification](#verification)
 
@@ -22,20 +26,83 @@ flowchart TD
     Launcher["Bundled launcher"] --> Demo["Demo: terrain and agents"]
     Launcher --> Dotio["Dotio: survival and AI"]
     Launcher --> Factory["i4sim: factory simulation"]
+    Launcher --> Evo["Evo: artificial life"]
     Demo --> Engine["Public Kinetra APIs"]
     Dotio --> Engine
     Factory --> Engine
+    Evo --> Engine
     Demo -.-> Common["labs/shared: Lab policy"]
     Dotio -.-> Common
     Factory -.-> Common
+    Evo -.-> Common
 ```
+
+*Takeaway:* the four labs share the engine and one small layer of Lab policy, and nothing else.
 
 ## Shared Lab code
 
-Code shared between applications stays application-neutral ([Lab boundaries](../.agents/README.md#lab-boundaries)):
+Code shared between applications stays application-neutral ([Lab boundaries](../.agents/README.md#lab-boundaries)). [shared/include/kinetra_lab](shared/include/kinetra_lab/) is target `kinetra_lab`, header-only; include a header as `"kinetra_lab/input.h"`.
 
-- [shared/include/kinetra_lab](shared/include/kinetra_lab/) (target `kinetra_lab`, header-only; include as `"kinetra_lab/input.h"`) holds the policy every application shares: `kinetra_lab::Session` (Escape never closes a Lab window, and `frame_tick_limit` bounds a frame's ticks by its `kinetra::TickBudget` unless a tool called `run_every_due_tick()`), `kinetra_lab::settings_rows` (the settings panel's rows, Kinetra's CALM MODE among them) with `kinetra_lab::apply_accessibility` (sets the lab's own theme, `<lab>::theme()`, on the Runtime under that setting), the shared actions over Kinetra's [actions](../external/Kinetra/include/kinetra/view/actions.h) (`kinetra_lab::LabAction`, where an action every lab shares goes, `bindings()` and `actions()`; `kinetra_lab::direction` is their move, WASD and arrows), `kinetra_lab::zoom_entry` and `kinetra_lab::ups_entry` (the ZOOM and UPS rows of every debug menu, with Lab's label, rule and UPS limits of 1 to 1,000,000, and `tick_share`, the share of a frame its ticks may use), `kinetra_lab::add_run_rows` (a menu's RUNNING and SINGLE TICK rows over the application's own pause), `kinetra_lab::statistics_space` (the strip at the bottom of the window that the inspector leaves free) and `kinetra_lab::draw_route` with `route_line_pixels` (a route of a PATHS layer at the one route width, in `kinetra_lab/route.h`). The mechanisms behind them are Kinetra's since 2026-11-30 ([engine or application](../external/Kinetra/docs/conventions.md#engine-or-application)): `without_keys`, `ModalPause`, `ZoomControl`, `debug_layer`, `DebugFolds::sections` and `DebugFolds::choices`, `entries_while_visible`, `timed_ticks`, `ScopedCameraShift`, `polyline_within`, `draw_debug_arrow_within`, `draw_debug_line_within` and the inspector's layout (`inspector_area`, `draw_inspector`). Each application's FPS row is Kinetra's `FrameRateSetting`. `kinetra_lab::Guide` in `kinetra_lab/guide.h` runs Kinetra's UI kit for a session: the `?` button right of DEBUG, the hint strip at the bottom left, the tour and explain mode, in the kit's frame order. Its hint strip shows the words for the device the user acted with last (Kinetra's `ui::hint_device`: touch words after a finger, keys and mouse otherwise). It decides which input the world gets under them (a press on `?`, on the current hint or on the tour's card is the guide's), and `kinetra_lab::GuideMemory` is what the launcher keeps per application for a run, so a skipped tour or a gone hint stays gone in every scene, with the run's one `kinetra::Accessibility` that every lab shares (`kinetra_lab::accessibility_of`); `kinetra_lab::Session::explained()` and `cards()` let one test require that nothing on screen lacks a card. A session may hand `Guide::frame` a `LiveCard`, which gives the card of the world object under the pointer with its values of the moment, as Evo's creatures and camps do; `Guide::shown()` is the card explain mode showed last. The session calls `Guide::frame` from `advance` without a runtime, where presses act, and again from `render` over `shown_input()`, where it only draws. Demo and i4sim use it ([Demo](demo/README.md#on-screen), [i4sim](i4sim/README.md#on-screen)); its tests are `kinetra_lab_guide_tests`. Each row and setting names its card alike in every lab: `kinetra_lab::name_cards` gives the rows of a debug-menu section the cards of their labels (`kinetra_lab/debug.h`), and `kinetra_lab::with_cards` gives each settings row the card `<lab>.settings.<label>` (`kinetra_lab/settings.h`). `kinetra_lab::number_argument` in `kinetra_lab/arguments.h` reads a number from the command line for every executable: the whole text or nothing, with the program's own message. Input and pause are in `kinetra_lab/input.h` and the debug rows in `kinetra_lab/debug.h`; both need no window, so an application's logic library may use them. The route helper and the argument reader need no window. The others need the runtime. The mechanisms behind them are Kinetra's; see [launcher and overlays](../docs/launcher-overlays.md#settings-policy).
-- [kinetra_lab/testing/test_support.h](shared/tests/include/kinetra_lab/testing/test_support.h) holds header-only helpers for the test programs (target `kinetra_lab_testing`, built only with `BUILD_TESTING`): the `Fingerprint` of a seeded run and the `PassingTally` of a passing coordinator's events. An application's own test helpers sit in its `tests/include/<name>/testing/`, as Demo's arena bodies and i4sim's recorder do.
+| Helper | Header | Purpose |
+| --- | --- | --- |
+| `kinetra_lab::Session`, `statistics_space` | [session.h](shared/include/kinetra_lab/session.h) | The base of every Lab session: Escape never closes a Lab window, and `frame_tick_limit` bounds a frame's ticks by its `kinetra::TickBudget` unless a tool called `run_every_due_tick()`. `statistics_space` is the strip at the bottom of the window that the inspector leaves free. `Session::explained()` and `cards()` let one test require that nothing on screen lacks a card |
+| `LabAction`, `bindings()`, `actions()`, `direction` | [input.h](shared/include/kinetra_lab/input.h) | The shared actions over Kinetra's [actions](../external/Kinetra/include/kinetra/view/actions.h): where an action every lab shares goes. `direction` is their move, WASD and arrows. Input and pause need no window |
+| `zoom_entry`, `ups_entry`, `add_run_rows`, `name_cards` | [debug.h](shared/include/kinetra_lab/debug.h) | The ZOOM and UPS rows of every debug menu, with Lab's label, rule and UPS limits of 1 to 1,000,000, and `tick_share`, the share of a frame its ticks may use. `add_run_rows` adds a menu's RUNNING and SINGLE TICK rows over the application's own pause; `name_cards` gives the rows of a section the cards of their labels. Needs no window |
+| `settings_rows`, `apply_accessibility`, `with_cards`, `accessibility_of` | [settings.h](shared/include/kinetra_lab/settings.h) | The settings panel's rows, Kinetra's CALM MODE among them. `apply_accessibility` sets the lab's own theme on the Runtime under that setting ([its look is its theme](#its-look-is-its-theme)); `with_cards` gives each row the card `<lab>.settings.<label>`; `accessibility_of` is the run's one `kinetra::Accessibility` that every lab shares |
+| `Guide`, `GuideMemory`, `Guide::LiveCard` | [guide.h](shared/include/kinetra_lab/guide.h) | Runs Kinetra's UI kit for a session: the `?` button right of DEBUG, the hint strip, the tour and explain mode ([explain cards](#explain-cards)). Every lab uses it; its tests are `kinetra_lab_guide_tests` |
+| `draw_route`, `route_line_pixels` | [route.h](shared/include/kinetra_lab/route.h) | A route of a PATHS layer at the one route width. Needs no window |
+| `number_argument` | [arguments.h](shared/include/kinetra_lab/arguments.h) | Reads a number from the command line for every executable: the whole text or nothing, with the program's own message. Needs no window |
+| `write_inspector_tick` | [inspector_trace.h](shared/include/kinetra_lab/inspector_trace.h) | One JSON record per tick for `--inspect`, with null groups for an agent absent at that tick |
+
+The mechanisms behind these helpers are Kinetra's since 2026-11-30 ([engine or application](../external/Kinetra/docs/conventions.md#engine-or-application)): `without_keys`, `ModalPause`, `ZoomControl`, `debug_layer`, `DebugFolds::sections` and `DebugFolds::choices`, `entries_while_visible`, `timed_ticks`, `ScopedCameraShift`, `polyline_within`, `draw_debug_arrow_within`, `draw_debug_line_within` and the inspector's layout (`inspector_area`, `draw_inspector`). Each application's FPS row is Kinetra's `FrameRateSetting`. The settings rows, back paths and generic debug-menu rows are described in [launcher and overlays](../docs/launcher-overlays.md#settings-policy).
+
+The test programs share header-only helpers in [shared/tests/include/kinetra_lab/testing](shared/tests/include/kinetra_lab/testing/) (target `kinetra_lab_testing`, built only with `BUILD_TESTING`):
+
+| Header | Purpose |
+| --- | --- |
+| [test_support.h](shared/tests/include/kinetra_lab/testing/test_support.h) | The `Fingerprint` of a seeded run and the `PassingTally` of a passing coordinator's events |
+| [path_measure.h](shared/tests/include/kinetra_lab/testing/path_measure.h) | How a run's paths look for the [bench](../tools/bench/README.md): turning per length, peak curvature and path length per leg |
+| [guarantee_mutation_names.h](shared/tests/include/kinetra_lab/testing/guarantee_mutation_names.h) | `kinetra::GuaranteeMutation`'s values by the names a bench variant gives them (i4sim and Demo) |
+| [path_smoothing_names.h](shared/tests/include/kinetra_lab/testing/path_smoothing_names.h) | `kinetra::PathSmoothing`'s values by the names a bench variant gives them (Demo and Dotio) |
+
+An application's own test helpers sit in its `tests/include/<name>/testing/`, as Demo's arena bodies and i4sim's recorder do.
+
+### Explain cards
+
+Everything a lab draws has an explain card: the `?` button right of DEBUG turns explain mode on, and resting the pointer on anything for a moment shows what it is, why it behaves so, and what to try. The cards are `card id=<lab>.<kind>.<name>` blocks in the lab's Markdown, compiled into the lab by Kinetra's [make_cards.py](../external/Kinetra/tools/README.md#make_cardspy) into its `src/cards.h`; CI's "Explain cards are current" step fails when the header is stale. After an edit to a card, regenerate the header from the repository root, with the page that holds the lab's card blocks:
+
+```sh
+python3 external/Kinetra/tools/make_cards.py --root . --out labs/<lab>/src/cards.h \
+    --namespace <lab> --function <lab>_cards <page with the card blocks>
+```
+
+How the guide behaves:
+
+- **The card.** A card holds static text. A card about a decision names the inspector row that holds its deciding value, because the inspector shows the values the simulation decided with in the last tick, so the explanation stays true when the code changes.
+- **Live cards.** A session may hand `Guide::frame` a `LiveCard`, which gives the card of the world object under the pointer with its values of the moment, as Evo's creatures and camps do. `Guide::shown()` is the card explain mode showed last.
+- **Rows and settings.** Each row and setting names its card alike in every lab: `name_cards` gives a debug-menu section's rows the cards of their labels, and `with_cards` gives each settings row the card `<lab>.settings.<label>`.
+- **Who gets the press.** The guide decides which input the world gets under it: a press on `?`, on the current hint or on the tour's card is the guide's.
+- **The hint strip** at the bottom left shows the words for the device the user acted with last (Kinetra's `ui::hint_device`: touch words after a finger, keys and mouse otherwise).
+- **Memory.** `GuideMemory` is what the launcher keeps per application for a run, so a skipped tour or a gone hint stays gone in every scene.
+- **Frame order.** The session calls `Guide::frame` from `advance` without a runtime, where presses act, and again from `render` over `shown_input()`, where it only draws.
+- **No card missing.** `Session::explained()` and `cards()` let one test require that nothing on screen lacks a card.
+
+Each lab's guide names its tour and its card blocks.
+
+### Touch controls
+
+Each lab reads its actions through its own bindings (`<lab>::bindings()`, over the Lab's move) and Kinetra's on-screen controls (`kinetra::ui::TouchControls`, `<lab>::touch_controls()`). The controls show from the first touch until a key or the mouse is used again. While they show, the lab's statistics or HUD move from the bottom left to the bottom middle, between the controls, and the hint strip stays above them. Debug Mode, the debug menu and the inspector stay mouse and keyboard. Each lab's controls table lists its own sticks and buttons.
+
+### Its look is its theme
+
+Each lab's look is a theme, `<lab>::theme()` in its `include/<lab>/presentation/theme.h`: Demo's is Calm itself, the neutral one among the labs; the others are Calm with an accent of their own. The session hands it to the Runtime at the start of every render (`kinetra_lab::apply_accessibility()`), so Kinetra's overlays follow it wherever the lab starts, and the launcher's registration passes it for the lab's row. Chrome reads `Runtime::theme()`, never a literal color; the world's own colors stay the lab's ([#482](https://github.com/SMB-M87/Kinetra-Lab/issues/482)).
+
+### Determinism
+
+The same seed, settings and commands repeat a run exactly, on every platform, and a recorded fingerprint holds CI's compilers to it. Two rules keep it so:
+
+- **Math from Kinetra.** A lab's logic takes `sin`, `cos`, `exp`, `atan2`, `asin` and every length from Kinetra's `math.h`, never from the standard library (no `std::hypot`): the standard functions differ between Linux and Windows ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-golden-tests-on-windows#problem)). Drawing code, which no fingerprint reads, may use the standard ones.
+- **Draws from the seed.** Every random draw of the logic comes from the seed: Kinetra's `random.h` (Evo) or a seeded `std::mt19937` (Demo, Dotio). The logic reads no `std::rand`, `std::random_device`, clock or address; `std::random_device` only picks a seed when none is given.
 
 ## Build and run
 
@@ -47,6 +114,7 @@ cmake --build build --parallel
 ./build/kinetra_demo --frames 120
 ./build/kinetra_dotio --difficulty medium --frames 120
 ./build/kinetra_i4sim --frames 120
+./build/kinetra_evo --seed 1 --frames 120
 ```
 
 The [launcher](../launcher/README.md) also provides a shared menu for all applications.
