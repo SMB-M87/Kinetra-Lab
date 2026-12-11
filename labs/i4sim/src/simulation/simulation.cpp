@@ -185,16 +185,37 @@ void Simulation::settle_previous_positions() {
         m.previous_position = m.body.position;
 }
 void Simulation::advance(double elapsed, std::uint64_t tick_limit) {
+    advance(elapsed, running() ? kinetra::RunMode::running : kinetra::RunMode::paused, 1, tick_limit);
+}
+void Simulation::advance(double elapsed, kinetra::RunMode mode, double speed, std::uint64_t tick_limit) {
     if (!std::isfinite(elapsed) || elapsed < 0)
         throw std::invalid_argument("Invalid elapsed time");
-    const auto count =
-        run_.advance(elapsed, tick_limit, running() ? kinetra::RunMode::running : kinetra::RunMode::paused);
+    if (!(speed > 0 && speed <= 1))
+        throw std::invalid_argument("Speed must be in (0, 1]");
+    // Only the mode the run state allows: a single tick steps a paused run, and the running
+    // mode runs a running one.
+    const bool allowed = mode == kinetra::RunMode::single_tick ? state_ == RunState::paused
+                         : mode == kinetra::RunMode::running   ? running()
+                                                               : true;
+    if (!allowed)
+        mode = kinetra::RunMode::paused;
+    // A slower speed is a lower rate with the same tick length. The rate starts its blend
+    // anew, so drawing starts from the current positions, as a new UPS does.
+    const double rate = double(ups_) * speed;
+    if (run_.rate() != rate) {
+        run_.rate(rate);
+        settle_previous_positions();
+    }
+    const auto count = run_.advance(elapsed, tick_limit, mode);
     // The first running frame after a pause aligns previous positions with the current ones,
     // so drawing does not step back behind the state shown.
     if (run_.resumed())
         settle_previous_positions();
-    for (std::uint64_t i = 0; i < count && running(); ++i)
-        tick();
+    if (mode == kinetra::RunMode::single_tick)
+        single_step();
+    else
+        for (std::uint64_t i = 0; i < count && running(); ++i)
+            tick();
     // A frame without a tick, above all a paused one, may have chosen another mover or a
     // layer: the forces and aids then follow from the last tick's steering.
     motion_step_.refill_steering(fleet_.movers);

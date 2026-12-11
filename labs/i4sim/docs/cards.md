@@ -671,6 +671,27 @@ why: The menu changes the view and the settings, never the blueprint.
 try: Open it and switch a layer on.
 ```
 
+```card id=i4sim.settings.pause_button
+title: Pause and play
+what: Pauses the factory, or runs it on; Space does the same.
+why: A pause stops the ticks, not the drawing: you can still tap movers to inspect them.
+try: Pause, tap a mover, and read its state.
+```
+
+```card id=i4sim.settings.step_button
+title: One tick
+what: Runs exactly one tick and leaves the factory paused; T does the same.
+why: One tick shows what a single step of the traffic rules and the motion changes.
+try: Pause where two movers meet and step until one gives way.
+```
+
+```card id=i4sim.settings.speed_button
+title: Slow motion
+what: The factory's speed: 1, 1/2, 1/4 and 1/8 of the UPS, and from 1/8 back to 1; V does the same.
+why: Each tick stays as long, so a slowed run reaches exactly the states of a run at full speed.
+try: Slow to 1/4x and watch a mover give way at a junction.
+```
+
 ```card id=i4sim.settings.statistics
 title: Statistics
 what: Shows or hides the two HUD lines at the bottom.
@@ -741,13 +762,6 @@ title: Move stick
 what: Pans the camera the way you push it, at the speed the keys give.
 why: It shows on a touch screen from your first touch, and hides when you use a key or the mouse.
 try: Push it toward a producer, then tap the producer.
-```
-
-```card id=i4sim.hud.pause_button
-title: Pause button
-what: Pauses the factory and runs it again, as Space does.
-why: A pause stops the ticks, not the drawing: you can still tap movers to inspect them.
-try: Pause, tap a mover, and read its state.
 ```
 
 ```card id=i4sim.hud.restart_button

@@ -67,8 +67,9 @@ The session opens on the **blueprint screen**, the catalog that CMake copies to 
 
 | Input | Action |
 | --- | --- |
-| Space / P, R, G | Pause or run; restart with the same seed and settings; toggle the workload |
-| Q / E | Halve / double the ticks per second |
+| R, G | Restart with the same seed and settings; toggle the workload |
+| Space, T, V, and the toolbar's time buttons | Pause and run, run one tick, and slow motion (1, 1/2, 1/4, 1/8 of the UPS): the [time controls](../../docs/launcher-overlays.md#time-controls) every lab shares, held in `FactoryController::time()`. Space also ends the wait for RUN |
+| Q / E | Halve / double the ticks per second, i4sim's own fast-forward; slow motion is a factor on it |
 | 1–6 | Toggle the Grid, Heatmap, Paths, Forces, Borders and Detection layers (Debug Mode) |
 | WASD / arrows, wheel or pinch, F | Pan, zoom (Debug Mode), fit the floor |
 | Left / right click | Inspect a mover or producer / also hold the mover or block the producer; Shift + right click only inspects |
@@ -78,7 +79,7 @@ The session opens on the **blueprint screen**, the catalog that CMake copies to 
 | SETTINGS / Ctrl | Open the settings panel, with BLUEPRINTS back to the blueprint screen; the simulation pauses |
 | DEBUG / Shift+Ctrl | Open the debug menu, which switches Debug Mode on |
 | Touch: left stick | Pan |
-| Touch: pause and `R` buttons | Pause or run; restart |
+| Touch: `R` button, the toolbar's time buttons | Restart; pause, one tick and slow motion as their keys |
 | Touch: tap | As a left click: inspect, or press RUN |
 
 i4sim reads its actions through its own bindings (`i4sim::bindings()`: the Lab's move, and the keys above, written out) and its on-screen controls (`i4sim::touch_controls()`), which show and hide as in every lab ([touch controls](../README.md#touch-controls)); while they show, all the HUD's text moves between them ([the HUD](docs/cards.md#the-hud) says how).
@@ -151,10 +152,10 @@ Folders follow the [topic layout](../../external/Kinetra/docs/conventions.md#dir
 
 ### A frame of the session
 
-`begin_frame` closes a blueprint after BLUEPRINTS and ages the message; the settings panel and debug menu see the input next (an open panel suspends the simulation and ends the frame); `handle_input` maps what is left to commands and runs the ticks; `render` updates the camera and draws.
+`begin_frame` closes a blueprint after BLUEPRINTS and ages the message; the settings panel and debug menu see the input next (an open panel suspends the simulation and ends the frame); the time keys and the toolbar's time buttons act on the run's `kinetra::TimeControl`, as the RUNNING and SINGLE TICK rows do; `handle_input` maps what is left to commands and runs the ticks the time allows, at the UPS times its slow-motion speed; `render` updates the camera and draws.
 
 - **Why a headless controller.** Keys, clicks, messages and the camera fit are rules, tested from a `kinetra::SyntheticInput` in [controller_tests.cpp](tests/controller_tests.cpp).
-- **Three parts.** `BlueprintSession` owns the simulation and its scenario (load, close, restart, replay, RUN, pause, rate, step, message); `ViewControl` the view's choices, reading the simulation without commanding it; `ControllerMenu` the rows over both. A selection indexes its simulation, so it is forgotten whenever `BlueprintSession` replaces or closes it.
+- **Three parts.** `BlueprintSession` owns the simulation and its scenario (load, close, restart, replay, RUN, rate, step, message) and the run's time (`time()`: pause, one tick, slow motion), which outlives every blueprint so the toolbar can borrow it, and which the simulation's `RunState` follows each frame; `ViewControl` the view's choices, reading the simulation without commanding it; `ControllerMenu` the rows over both. A selection indexes its simulation, so it is forgotten whenever `BlueprintSession` replaces or closes it.
 - **Rows act where the state lives.** Each row is a `kinetra::DebugEntry`, rebuilt every frame; motion rows hand a changed copy of the settings to `configure_motion`, which may refuse it.
 - **Drawing between ticks.** Movers are drawn between their last two positions (`Simulation::interpolation()`), so motion stays even at 60 frames and 200 ticks per second.
 
