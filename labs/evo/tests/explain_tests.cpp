@@ -593,6 +593,70 @@ TEST_CASE("a followed creature, its brain and each layer on it show nothing with
     }
 }
 
+TEST_CASE("a followed creature's reach keeps its card over a patch of food") {
+    auto settings = settings_of(evo::Configuration::meadow);
+    settings.food_patches = 4;
+    std::mt19937 random(7);
+    std::vector<evo::Founder> founders{{evo::Brain::random(random, 0.6f), 0}};
+    auto session = evo::create_session(7, std::move(founders), settings, quiet_guide());
+    auto &application = session->application();
+    const auto &world = application.world();
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    run(*session, input, camera, 30);
+    application.paused = true;
+    REQUIRE_FALSE(world.patches().empty());
+    const float radius = world.settings().creature_radius;
+    // A point of a creature's reach inside a patch, clear of food, bodies and the goal line.
+    const auto clear = [&](Vec2 point, const evo::Creature &chosen) {
+        for (const auto piece : world.food())
+            if (kinetra::distance(piece, point) < 3 * world.settings().food_radius)
+                return false;
+        for (const auto &creature : world.creatures())
+            if (kinetra::distance(point, creature.position) < 3 * radius * creature.body.size)
+                return false;
+        if (const auto goal = world.attractor_of(chosen)) {
+            const auto along = *goal - chosen.position;
+            const float length = kinetra::length(along);
+            const float share =
+                length > 0
+                    ? std::clamp(kinetra::dot(point - chosen.position, along) / (length * length), 0.f, 1.f)
+                    : 0.f;
+            if (kinetra::distance(point, chosen.position + along * share) < radius)
+                return false;
+        }
+        return true;
+    };
+    const Vec2 directions[]{{1, 0},       {-1, 0},       {0, 1},        {0, -1},
+                            {0.7f, 0.7f}, {-0.7f, 0.7f}, {0.7f, -0.7f}, {-0.7f, -0.7f}};
+    std::optional<Vec2> point;
+    for (const auto &creature : world.creatures()) {
+        const float reach = radius * creature.body.size * (1 + world.settings().sense.radii);
+        for (const auto direction : directions)
+            for (const float share : {0.6f, 0.8f}) {
+                const auto candidate = creature.position + direction * (reach * share);
+                bool in_patch = false;
+                for (const auto &patch : world.patches())
+                    in_patch = in_patch ||
+                               kinetra::distance(candidate, patch.center) < world.settings().patch_radius;
+                if (!point && in_patch && clear(candidate, creature)) {
+                    application.follow(creature.id);
+                    point = candidate;
+                }
+            }
+        if (point)
+            break;
+    }
+    REQUIRE(point.has_value());
+    run(*session, input, camera, 1);
+    CHECK(shows(*session, "evo.object.patch", true));
+    const auto *top = kinetra::ui::explained_at(session->explained(), camera.world_to_screen(*point), camera);
+    REQUIRE(top != nullptr);
+    CHECK(top->card == "evo.object.reach");
+    CHECK(unexplained(*session) == 0);
+}
+
 TEST_CASE("a mind's brain panel shows its attention, and its surprise while rewarded") {
     auto settings = settings_of(evo::Configuration::meadow);
     settings.brain_kind = evo::BrainKind::mind;

@@ -1576,17 +1576,17 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     // As draw_meadow() draws them: the ground, which the habitat's card explains, and what lies
     // on it, then the creatures.
     box(world.open_terrain() ? camera_view(camera) : world.bounds(), configuration_card(configuration));
-    // The circles of the layers and the selection lie beneath what lies on the ground, their
-    // lines over it (explain_discs(), explain_lines()).
+    if (const auto beyond = world.beyond_rift())
+        box(*beyond, "evo.object.rift_beyond");
+    for (const auto &patch : world.patches())
+        circle(patch.center, rules.patch_radius, "evo.object.patch");
+    // The circles of the layers and the selection lie over the ground's areas and beneath what
+    // lies on them, their lines over it (explain_discs(), explain_lines()).
     const auto *chosen = application.selected();
     const auto overlays = overlays_of(application, camera, chosen);
     explain_discs(frame, application, camera, overlays, chosen);
-    if (const auto beyond = world.beyond_rift())
-        box(*beyond, "evo.object.rift_beyond");
     if (const auto gate = world.rift_gate())
         box(*gate, "evo.object.rift_gate");
-    for (const auto &patch : world.patches())
-        circle(patch.center, rules.patch_radius, "evo.object.patch");
     for (const auto &rock : world.rocks())
         circle(rock.position, rock.radius, "evo.object.rock");
     if (const auto *terrain = world.open_terrain())

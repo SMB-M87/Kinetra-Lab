@@ -363,7 +363,7 @@ try: Point at a camp's ring before you right-click.
 
 ### A creature up close
 
-A click on a creature follows it: a ring marks it, its senses' reach and its goal are drawn around it, and its brain works in the panel at the right. Explain mode registers these drawings and the debug layers so that everything keeps its own card: the circles, which it counts as filled, and TERRAIN's outline of a rock, a rim just outside it, beneath the food, rocks and walls on the ground; the lines, and TERRAIN's outlines of walls and squares as their edges, over the ground and beneath the creatures' bodies. The hint "Click a creature to see its brain" goes at the first selection, the tour's included.
+A click on a creature follows it: a ring marks it, its senses' reach and its goal are drawn around it, and its brain works in the panel at the right. Explain mode registers these drawings and the debug layers so that everything keeps its own card: the circles, which it counts as filled, and TERRAIN's outline of a rock, a rim just outside it, over the ground's areas (beyond the rift, the patches) and beneath the food, rocks and walls on them; the lines, and TERRAIN's outlines of walls and squares as their edges, over the ground and beneath the creatures' bodies. The hint "Click a creature to see its brain" goes at the first selection, the tour's included.
 
 ```card id=evo.object.selection
 title: Selected creature
