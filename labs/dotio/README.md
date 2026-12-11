@@ -118,39 +118,39 @@ try: Change direction when an attacker shoots.
 
 ### AI states
 
-Each enemy holds one of five states. In Debug Mode it shows its state's color; outside it every enemy is red but a kamikaze. The AI STATES layer writes the state above each enemy.
+Each enemy holds one of five states. In Debug Mode it shows its state's color; outside it every enemy is vermilion, the attack color, but a kamikaze. The five colors are Okabe-Ito's sky blue, yellow, vermilion and bluish green and a deep violet: they stay apart for every color vision, which `palette_tests` checks (#501). The AI STATES layer writes the state above each enemy.
 
 ```card id=dotio.state.wander
 title: Wandering enemy
-what: An enemy that has not seen you yet: blue in Debug Mode.
+what: An enemy that has not seen you yet: sky blue in Debug Mode.
 why: It roams by steering or along short routes (WANDER) until it sees you.
-try: Step into its line of sight and see it turn red.
+try: Step into its line of sight and see it turn vermilion.
 ```
 
 ```card id=dotio.state.attack
 title: Attacking enemy
-what: An enemy that sees you and shoots: red.
+what: An enemy that sees you and shoots: vermilion.
 why: It keeps its distance by its fear and the arrows it used, and leads its aim.
 try: Break its sight behind a wall: it starts to pursue.
 ```
 
 ```card id=dotio.state.pursue
 title: Pursuing enemy
-what: An enemy that lost sight of you and follows a route to you: orange.
+what: An enemy that lost sight of you and follows a route to you: yellow.
 why: Each cooldown without sight uses a pursuit cycle; with none left it wanders off.
 try: Raise STRENGTH in ENEMIES and watch pursuers cut you off together.
 ```
 
 ```card id=dotio.state.recover
 title: Recovering enemy
-what: An enemy out of arrows that runs to a shelter to reload: green.
+what: An enemy out of arrows that runs to a shelter to reload: bluish green.
 why: A shelter is a cell you cannot see; a more fearful enemy runs further.
 try: Switch HIDING HITS on and see where its cover lies.
 ```
 
 ```card id=dotio.state.kamikaze
 title: Kamikaze enemy
-what: An enemy at one hit left that charges you and explodes on contact: light red.
+what: An enemy at one hit left that charges you and explodes on contact: violet.
 why: A fuzzy rule turns a nearly dead enemy into a kamikaze when nothing else is left to it.
 try: Wound an enemy down to one hit and keep your distance.
 ```
@@ -247,7 +247,7 @@ try: Switch it on in a crowd and switch the parts off one by one.
 title: Paths
 what: The routes the enemies follow, in the color of their state.
 why: Routes are planned on the maze's grid, eight neighbors and no corners cut.
-try: Break sight with a pursuer and watch its orange route reach for you.
+try: Break sight with a pursuer and watch its yellow route reach for you.
 ```
 
 ```card id=dotio.layer.wander

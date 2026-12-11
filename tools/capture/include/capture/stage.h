@@ -5,6 +5,7 @@
 
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/session.h>
+#include <kinetra/view/color_vision.h>
 #include <kinetra/view/synthetic_input.h>
 #include <kinetra/view/ui/explain.h>
 
@@ -61,6 +62,9 @@ class Stage {
 
     /// A stage for scene `scene`, writing into the directory `output`, which must exist.
     Stage(kinetra::Runtime &runtime, std::filesystem::path output, std::string scene);
+    /// Makes every picture the stage writes show what `vision` sees (simulate_vision in
+    /// png.h); normal vision, the default, writes the frames as drawn.
+    void set_color_vision(kinetra::ColorVision vision) { vision_ = vision; }
     Stage(const Stage &) = delete;
     Stage &operator=(const Stage &) = delete;
 
@@ -172,6 +176,7 @@ class Stage {
     /// The keyboard, button and wheel of every step.
     kinetra::SyntheticInput input_;
     kinetra::Vec2 pointer_;
+    kinetra::ColorVision vision_{kinetra::ColorVision::normal};
 };
 
 /// The applications' menu entries as the bundled launcher builds them, for the launcher

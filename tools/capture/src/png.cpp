@@ -2,11 +2,14 @@
 
 #include <zlib.h>
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstring>
 #include <fstream>
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace capture {
@@ -93,5 +96,26 @@ void write_png(const std::filesystem::path &path, std::uint32_t width, std::uint
     out.write(reinterpret_cast<const char *>(file.data()), static_cast<std::streamsize>(file.size()));
     if (!out)
         throw std::runtime_error("Could not write " + path.string());
+}
+void simulate_vision(std::span<std::uint8_t> rgb, kinetra::ColorVision vision) {
+    if (vision == kinetra::ColorVision::normal)
+        return;
+    const auto byte = [](float channel) {
+        return static_cast<std::uint8_t>(std::lround(std::clamp(channel, 0.0f, 1.0f) * 255));
+    };
+    // The applications draw flat colors, so a frame holds few distinct pixels: each is
+    // simulated once.
+    std::unordered_map<std::uint32_t, std::array<std::uint8_t, 3>> seen;
+    for (std::size_t at = 0; at + 3 <= rgb.size(); at += 3) {
+        const std::uint32_t key =
+            (std::uint32_t(rgb[at]) << 16) | (std::uint32_t(rgb[at + 1]) << 8) | rgb[at + 2];
+        auto found = seen.find(key);
+        if (found == seen.end()) {
+            const auto seen_as =
+                kinetra::simulate({rgb[at] / 255.0f, rgb[at + 1] / 255.0f, rgb[at + 2] / 255.0f}, vision);
+            found = seen.emplace(key, std::array{byte(seen_as.r), byte(seen_as.g), byte(seen_as.b)}).first;
+        }
+        std::copy_n(found->second.data(), 3, rgb.data() + at);
+    }
 }
 } // namespace capture

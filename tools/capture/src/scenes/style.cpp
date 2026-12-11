@@ -2,15 +2,19 @@
 #include "capture/stage.h"
 #include "demo/application.h"
 #include "demo/scenario.h"
+#include "dotio/ai/state.h"
 #include "launcher/applications.h"
 
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/settings_view.h>
+#include <kinetra/runtime/ui/draw.h>
 #include <kinetra/runtime/ui/explain_mode.h>
 #include <kinetra/runtime/ui/frame.h>
 #include <kinetra/runtime/ui/widgets.h>
 #include <kinetra/view/synthetic_input.h>
 
+#include <array>
+#include <cmath>
 #include <cstddef>
 #include <optional>
 #include <stdexcept>
@@ -139,6 +143,133 @@ void draw_mockup(Stage &stage, const Theme &theme) {
 
 void style_calm(Stage &stage) {
     draw_mockup(stage, calm_theme());
+}
+
+/// The mockup of the second cue for Dotio's enemy states (SMB-M87/Kinetra-Lab#501, decision
+/// D2): three rows of the five states in their palette, on Dotio's black floor between its
+/// walls: (a) the palette alone, (b) with a glyph inside, (c) with an outline pattern around.
+namespace enemy_cues {
+/// Screen pixels per world unit: Dotio's closest zoom.
+constexpr float zoom = 50;
+/// An enemy's radius in world units: Dotio's 20 legacy pixels.
+constexpr float radius = 0.8f;
+/// The glyphs' ink: the floor's black, so a glyph reads as a hole in the body.
+constexpr Color ink{0, 0, 0, 1};
+/// The outlines' color: the theme's text, light on the black floor.
+const Color outline = kinetra::ui::default_theme().colors.text;
+/// A wall tile of Dotio's gradient.
+constexpr Color wall{0.36f, 0.42f, 0.50f};
+constexpr std::array<std::string_view, 5> labels{"WANDER", "PURSUE", "ATTACK", "RECOVER", "KAMIKAZE"};
+constexpr float pi = 3.14159265f;
+
+/// A line `width` screen pixels wide.
+void stroke(kinetra::Runtime &runtime, Vec2 from, Vec2 to, float pixels, Color color) {
+    runtime.renderer().line(from, to, pixels / zoom, color);
+}
+
+/// State `state`'s glyph inside an enemy at `center`: a wave (wander), a chevron (pursue), a
+/// cross (attack), a plus (recover), an exclamation mark (kamikaze).
+void glyph(kinetra::Runtime &runtime, std::size_t state, Vec2 center) {
+    const float g = radius * 0.45f, w = 7;
+    const auto line = [&](Vec2 a, Vec2 b) { stroke(runtime, center + a * g, center + b * g, w, ink); };
+    switch (state) {
+    case 0:
+        line({-1, 0}, {-0.5f, 0.45f});
+        line({-0.5f, 0.45f}, {0, 0});
+        line({0, 0}, {0.5f, -0.45f});
+        line({0.5f, -0.45f}, {1, 0});
+        break;
+    case 1:
+        line({-0.5f, 0.8f}, {0.4f, 0});
+        line({0.4f, 0}, {-0.5f, -0.8f});
+        break;
+    case 2:
+        line({-0.7f, -0.7f}, {0.7f, 0.7f});
+        line({-0.7f, 0.7f}, {0.7f, -0.7f});
+        break;
+    case 3:
+        line({-0.85f, 0}, {0.85f, 0});
+        line({0, -0.85f}, {0, 0.85f});
+        break;
+    default:
+        line({0, 0.9f}, {0, -0.2f});
+        runtime.renderer().circle(center + Vec2{0, -0.72f} * g, 0.16f * g, ink);
+        break;
+    }
+}
+
+/// A ring around `center` of `pieces` arcs that cover `share` of it; one piece and share 1
+/// is a solid ring.
+void ring(kinetra::Runtime &runtime, Vec2 center, float at, int pieces, float share) {
+    constexpr int steps = 64;
+    for (int i = 0; i < steps; ++i) {
+        const float piece = static_cast<float>(i % (steps / pieces)) / static_cast<float>(steps / pieces);
+        if (piece >= share)
+            continue;
+        const float a = 2 * pi * static_cast<float>(i) / steps,
+                    b = 2 * pi * static_cast<float>(i + 1) / steps;
+        stroke(runtime, center + Vec2{std::cos(a), std::sin(a)} * at,
+               center + Vec2{std::cos(b), std::sin(b)} * at, 4, outline);
+    }
+}
+
+/// State `state`'s outline around an enemy at `center`: none (wander), dashed (pursue),
+/// solid (attack), dotted (recover), double (kamikaze).
+void outline_of(kinetra::Runtime &runtime, std::size_t state, Vec2 center) {
+    const float at = radius * 1.3f;
+    switch (state) {
+    case 0:
+        break;
+    case 1:
+        ring(runtime, center, at, 8, 0.6f);
+        break;
+    case 2:
+        ring(runtime, center, at, 1, 1);
+        break;
+    case 3:
+        ring(runtime, center, at, 32, 0.5f);
+        break;
+    default:
+        ring(runtime, center, at, 1, 1);
+        ring(runtime, center, at + 0.25f, 1, 1);
+        break;
+    }
+}
+} // namespace enemy_cues
+
+void dotio_enemy_states(Stage &stage) {
+    namespace cues = enemy_cues;
+    auto &runtime = stage.runtime();
+    const Vec2 view = stage.viewport();
+    const Theme theme = kinetra::ui::default_theme();
+    runtime.camera.position = {0, 0};
+    runtime.camera.pixels_per_unit = cues::zoom;
+    runtime.begin({0, 0, 0});
+    // Walls above, between and below the rows, as in a Dotio corridor.
+    const float half_width = view.x / cues::zoom / 2, row_height = 6;
+    for (int wall = 0; wall < 4; ++wall)
+        runtime.renderer().box({0, (1.5f - static_cast<float>(wall)) * row_height + 0.5f}, {half_width, 0.5f},
+                               0, cues::wall);
+    constexpr std::array<std::string_view, 3> rows{"(A) PALETTE ALONE", "(B) PALETTE + GLYPH",
+                                                   "(C) PALETTE + OUTLINE"};
+    for (std::size_t row = 0; row < rows.size(); ++row) {
+        const float y = (1 - static_cast<float>(row)) * row_height - 0.5f;
+        kinetra::ui::draw_text(runtime, theme, kinetra::ui::TextRole::heading, rows[row],
+                               runtime.camera.world_to_screen({-half_width + 0.6f, y + 1.9f}), 3);
+        for (std::size_t state = 0; state < dotio::state_color::all.size(); ++state) {
+            const Vec2 center{(static_cast<float>(state) - 1.5f) * 5.5f, y - 0.2f};
+            if (row == 2)
+                cues::outline_of(runtime, state, center);
+            runtime.renderer().circle(center, cues::radius, dotio::state_color::all[state]);
+            if (row == 1)
+                cues::glyph(runtime, state, center);
+            const Vec2 label = runtime.camera.world_to_screen(center + Vec2{-1.6f, -1.5f});
+            kinetra::ui::draw_text(runtime, theme, kinetra::ui::TextRole::small, cues::labels[state], label,
+                                   3);
+        }
+    }
+    runtime.end();
+    stage.write_frame();
 }
 } // namespace
 
@@ -373,6 +504,7 @@ std::vector<Scene> style_scenes() {
             {"i4sim-explain-clip", SceneKind::clip, 960, 540, i4sim_explain, Gallery::style},
             {"dotio-explain-clip", SceneKind::clip, 960, 540, dotio_explain, Gallery::style},
             {"evo-explain-brain", SceneKind::screenshot, 1280, 800, evo_explain_brain, Gallery::style},
-            {"evo-explain-camp", SceneKind::screenshot, 1280, 800, evo_explain_camp, Gallery::style}};
+            {"evo-explain-camp", SceneKind::screenshot, 1280, 800, evo_explain_camp, Gallery::style},
+            {"dotio-enemy-states", SceneKind::screenshot, 1920, 1080, dotio_enemy_states, Gallery::style}};
 }
 } // namespace capture

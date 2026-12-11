@@ -6,6 +6,7 @@
 #include <kinetra/simulation/state_machine.h>
 #include <kinetra/view/input.h>
 
+#include <array>
 #include <cstdint>
 #include <optional>
 
@@ -13,10 +14,15 @@ namespace dotio {
 class Enemy;
 
 /// The color an enemy and its debug drawings have in each AI state; the PATHS parts of the
-/// debug menu show them as swatches.
+/// debug menu show them as swatches. Safe for everyone (SMB-M87/Kinetra-Lab#501): Okabe-Ito's
+/// sky blue, yellow, vermilion and bluish green, and a deep violet for kamikaze, at least
+/// kinetra::distinct_distance apart under normal, protan, deutan and tritan vision
+/// (palette_tests).
 namespace state_color {
-inline constexpr kinetra::Color wander{0, 0.5f, 1}, pursue{1, 0.65f, 0}, attack{1, 0, 0}, recover{0, 1, 0},
-    kamikaze{1, 0.3f, 0.3f};
+inline constexpr kinetra::Color wander{0.337f, 0.706f, 0.914f}, pursue{0.941f, 0.894f, 0.259f},
+    attack{0.835f, 0.369f, 0}, recover{0, 0.620f, 0.451f}, kamikaze{0.55f, 0.2f, 0.75f};
+/// Every state's color, in the order of the states: wander, pursue, attack, recover, kamikaze.
+inline constexpr std::array all{wander, pursue, attack, recover, kamikaze};
 } // namespace state_color
 
 /// What the debug views and the movement read per state: its label, its color and the force

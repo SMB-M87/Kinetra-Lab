@@ -137,6 +137,26 @@ TEST_CASE("write_png writes a valid RGB file that decodes to its pixels") {
     CHECK(decode(parts, width, height) == pixels);
 }
 
+TEST_CASE("simulate_vision maps every pixel to what the vision sees, and leaves normal vision alone") {
+    // Pure red twice and a grey: the reds map alike, the grey stays grey under every vision.
+    const std::vector<std::uint8_t> drawn{255, 0, 0, 128, 128, 128, 255, 0, 0};
+    auto normal = drawn;
+    capture::simulate_vision(normal, kinetra::ColorVision::normal);
+    CHECK(normal == drawn);
+    for (const auto vision :
+         {kinetra::ColorVision::protan, kinetra::ColorVision::deutan, kinetra::ColorVision::tritan}) {
+        auto seen = drawn;
+        capture::simulate_vision(seen, vision);
+        const auto expected = kinetra::simulate({1, 0, 0}, vision);
+        CHECK(int(seen[0]) == doctest::Approx(expected.r * 255).epsilon(0.01));
+        CHECK(int(seen[1]) == doctest::Approx(expected.g * 255).epsilon(0.01));
+        CHECK(int(seen[2]) == doctest::Approx(expected.b * 255).epsilon(0.01));
+        CHECK(std::equal(seen.begin(), seen.begin() + 3, seen.begin() + 6));
+        for (int channel = 3; channel < 6; ++channel)
+            CHECK(std::abs(int(seen[channel]) - 128) <= 1);
+    }
+}
+
 TEST_CASE("write_png rejects empty images, wrong sizes and unwritable paths") {
     const std::vector<std::uint8_t> pixel{1, 2, 3};
     const auto path = temporary_file("kinetra-capture-invalid");

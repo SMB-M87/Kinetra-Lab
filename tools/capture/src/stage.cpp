@@ -297,6 +297,7 @@ void Stage::save(const std::filesystem::path &path) const {
     std::vector<std::uint8_t> rgb(std::size_t(width) * height * 3);
     for (std::size_t pixel = 0; pixel < std::size_t(width) * height; ++pixel)
         std::copy_n(frame.rgba.data() + pixel * 4, 3, rgb.data() + pixel * 3);
+    simulate_vision(rgb, vision_);
     write_png(path, width, height, rgb);
 }
 } // namespace capture

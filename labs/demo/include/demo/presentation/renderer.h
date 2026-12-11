@@ -2,6 +2,7 @@
 
 #include "demo/application.h"
 #include "demo/debug/layers.h"
+#include <array>
 #include <functional>
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/inspector_view.h>
@@ -11,6 +12,14 @@
 #include <string>
 
 namespace demo {
+/// The colors of a body by its motion, and the player's own: they tell the bodies apart, so
+/// they stay kinetra::distinct_distance apart under every color vision (palette_tests).
+namespace motion_color {
+inline constexpr kinetra::Color fixed{0.3f, 0.36f, 0.45f}, controlled{0.18f, 0.75f, 0.82f},
+    dynamic{0.95f, 0.53f, 0.2f}, player{0.55f, 1, 0.35f};
+/// Every motion color: fixed, controlled, dynamic, then the player's.
+inline constexpr std::array all{fixed, controlled, dynamic, player};
+} // namespace motion_color
 
 /// World length of a debug arrow at its limit: a velocity at MAX SPEED and a force at
 /// ACCELERATION are this long, a few times an agent's size, so a full arrow reaches clear of
