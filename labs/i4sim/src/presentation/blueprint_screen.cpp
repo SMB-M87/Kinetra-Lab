@@ -80,6 +80,27 @@ ScreenEvent BlueprintScreen::update(const Input &input, Vec2 viewport, std::stri
     return {menu_->launcher_requested() ? ScreenAction::leave : ScreenAction::none, {}};
 }
 
+void BlueprintScreen::explain(kinetra::ui::Frame &frame, Vec2 viewport) const {
+    if (!menu_)
+        return;
+    const auto layout = menu_->layout(viewport);
+    const Vec2 half_row = Vec2{150, 20} * layout.scale;
+    // The SHOWCASE row, when there is one, is the first of the list; its page lists the scenes.
+    const bool showcase = !showcase_files_.empty();
+    for (std::size_t row = 0; row < layout.visible_rows; ++row) {
+        const std::string_view card = menu_->configuring() ? "i4sim.screen.scene"
+                                      : showcase && row == 0 && menu_->row_name(0) == "SHOWCASE"
+                                          ? "i4sim.screen.showcase"
+                                          : "i4sim.screen.blueprint";
+        frame.explain({layout.row_center(row) - half_row, half_row * 2}, card);
+    }
+    const Vec2 half_button = Vec2{MenuLayout::footer_half_width, 14} * layout.scale;
+    for (const auto &[button, card] : {std::pair{FooterButton::launcher, "i4sim.screen.launcher"},
+                                       std::pair{FooterButton::exit, "i4sim.screen.exit"}})
+        if (const auto x = menu_->footer_x(button))
+            frame.explain({layout.footer_center(*x) - half_button, half_button * 2}, card);
+}
+
 void BlueprintScreen::draw(Runtime &runtime, std::string_view message) const {
     if (menu_) {
         menu_->draw(runtime, message);

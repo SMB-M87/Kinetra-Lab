@@ -5,7 +5,9 @@
 #include <kinetra/view/inspector.h>
 
 #include <algorithm>
+#include <array>
 #include <span>
+#include <string_view>
 
 namespace i4sim {
 namespace {
@@ -347,6 +349,56 @@ std::optional<Color> layer_color(Layer layer) {
         // A tint, or several colors: the heatmap, the layers with parts and the traffic zones.
         return std::nullopt;
     }
+}
+
+namespace {
+/// Registers the box around `center` (camera space) with half extents `half` as a world object.
+void explain_box(kinetra::ui::Frame &frame, Vec2 center, Vec2 half, std::string_view card) {
+    const std::array corners{center - half, Vec2{center.x + half.x, center.y - half.y}, center + half,
+                             Vec2{center.x - half.x, center.y + half.y}};
+    frame.explain_world(corners, 0, card);
+}
+
+/// The card of a mover by who chose its goal (labs/i4sim/README.md, "The objects").
+std::string_view mover_card(const Mover &mover) {
+    switch (mover.goal_source) {
+    case GoalKind::manual:
+        return "i4sim.object.mover_manual";
+    case GoalKind::parking_staging:
+        return "i4sim.object.mover_staging";
+    case GoalKind::making_way:
+        return "i4sim.object.mover_making_way";
+    case GoalKind::automatic:
+        break;
+    }
+    return "i4sim.object.mover";
+}
+} // namespace
+
+void explain_world(kinetra::ui::Frame &frame, const Simulation &simulation) {
+    const auto &blueprint = simulation.blueprint();
+    const auto &grid = simulation.floor_plan().grid();
+    explain_box(frame, flip_y(blueprint.dimension / 2), blueprint.dimension / 2, "i4sim.object.floor");
+    for (int id = 0; id < grid.width() * grid.height(); ++id)
+        if (grid.blocked(id))
+            explain_box(frame, flip_y(grid.center(id)), blueprint.cell_size / 2, "i4sim.object.blocked_cell");
+    const float radius = producer_radius(blueprint);
+    const Vec2 extent{blueprint.mover_max_extent, blueprint.mover_max_extent};
+    for (const auto &producer : simulation.production().producers()) {
+        const auto &definition = producer.definition;
+        // Drawn after the symbol, so it lies on top where they overlap.
+        if (definition.rectangular)
+            explain_box(frame, flip_y(definition.position), {radius, radius}, "i4sim.object.producer");
+        else {
+            const std::array center{flip_y(definition.position)};
+            frame.explain_world(center, radius, "i4sim.object.producer");
+        }
+        explain_box(frame, flip_y(definition.processing_position + extent / 2), extent / 2,
+                    "i4sim.object.processing");
+    }
+    const float blend = float(simulation.interpolation());
+    for (const auto &mover : simulation.fleet().movers)
+        explain_box(frame, flip_y(shown_position(mover, blend)), mover.body.half_extents, mover_card(mover));
 }
 
 void draw_world(Runtime &runtime, const Simulation &simulation, const ViewLayers &layers,

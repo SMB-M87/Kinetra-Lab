@@ -98,6 +98,9 @@ class FactoryController {
     std::optional<std::size_t> selected_mover() const { return view_.selected_mover(); }
     /// Close the inspector and forget the mover targeted by the next Shift+click.
     void clear_selected_mover() { view_.clear_selected_mover(); }
+    /// Inspects mover `index` without holding it, as Shift + right click does: the tour's step
+    /// about the inspector.
+    void select_mover(std::size_t index) { view_.select_mover(index); }
     /// The inspector's check LOCKED, for the session: while it is on and a mover is selected,
     /// each frame centers the camera on where that mover is drawn. Panning by hand, F and
     /// FRAME SCENE clear it.

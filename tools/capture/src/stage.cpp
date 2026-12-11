@@ -85,6 +85,13 @@ const demo::Application &Stage::demo() const {
     return running->application();
 }
 
+const kinetra::ui::ExplainRegistry &Stage::explained() const {
+    const auto *running = dynamic_cast<const kinetra_lab::Session *>(session_.get());
+    if (!running)
+        throw std::logic_error("Scene " + scene_ + " asked for what a Lab session explains while none runs");
+    return running->explained();
+}
+
 dotio::Application &Stage::dotio() {
     if (!dotio_)
         throw std::logic_error("Scene " + scene_ + " asked for Dotio's application without start_dotio()");
@@ -97,8 +104,12 @@ void Stage::start_i4sim(std::string_view blueprint) {
     runtime_.camera.position = {};
     runtime_.camera.pixels_per_unit = i4sim::initial_zoom;
     const auto directory = i4sim::default_blueprint_directory();
+    // A capture shows the scene, not the tour that starts by itself once a blueprint runs; `?`
+    // still starts it (i4sim-explain-clip).
+    auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+    guide->tour_due = false;
     session_ = i4sim::create_session(capture_seed, directory, directory / std::string(blueprint), false,
-                                     i4sim_updates_per_second);
+                                     i4sim_updates_per_second, std::move(guide));
     run_every_due_tick(session_.get());
 }
 

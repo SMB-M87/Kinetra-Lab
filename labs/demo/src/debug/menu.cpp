@@ -14,20 +14,8 @@ namespace {
 using kinetra::DebugEntry;
 using kinetra::DebugEntryKind;
 
-/// A row's label and the id of its explain card (labs/demo/README.md, "On screen").
-struct RowCard {
-    std::string_view label, card;
-};
-
-/// Gives every row from `first` on that has no card yet the card of its label in `cards`. The
-/// rows of the shared helpers (kinetra_lab/debug.h, kinetra::add_layer_rows) carry no card of
-/// their own, and a label is unique only within its section, so each section names its own.
-void name_cards(std::vector<DebugEntry> &entries, std::size_t first, std::span<const RowCard> cards) {
-    for (auto row = entries.begin() + static_cast<std::ptrdiff_t>(first); row != entries.end(); ++row)
-        for (const auto &named : cards)
-            if (row->card.empty() && row->label == named.label)
-                row->card = named.card;
-}
+using kinetra_lab::name_cards;
+using kinetra_lab::RowCard;
 
 constexpr RowCard simulation_cards[]{{"RUNNING", "demo.menu.running"},
                                      {"SINGLE TICK", "demo.menu.single_tick"},
