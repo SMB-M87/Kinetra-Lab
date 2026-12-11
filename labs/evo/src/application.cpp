@@ -392,6 +392,18 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
     }
 }
 
+namespace {
+/// The cards of the debug menu's rows (labs/evo/README.md, "On screen"), by section.
+constexpr kinetra_lab::RowCard simulation_cards[]{
+    {"RUNNING", "evo.menu.running"}, {"SINGLE TICK", "evo.menu.single_tick"}, {"UPS", "evo.menu.ups"},
+    {"FPS", "evo.menu.fps"},         {"RESTART", "evo.menu.restart"},         {"ZOOM", "evo.menu.zoom"},
+    {"LAYERS", "evo.menu.layers"}};
+constexpr kinetra_lab::RowCard layer_cards[]{{"VELOCITY", "evo.layer.velocity"},
+                                             {"SENSES", "evo.layer.senses"},
+                                             {"GOALS", "evo.layer.goals"},
+                                             {"TERRAIN", "evo.layer.terrain"}};
+} // namespace
+
 std::vector<kinetra::DebugEntry> Application::debug_entries() {
     std::vector<kinetra::DebugEntry> entries;
     kinetra_lab::add_run_rows(entries, {.running = [this] { return !paused; },
@@ -402,12 +414,15 @@ std::vector<kinetra::DebugEntry> Application::debug_entries() {
     entries.push_back({.label = "RESTART", .action = [this] { restart(); }, .depth = 1});
     entries.push_back(kinetra_lab::zoom_entry(zoom));
     entries.push_back(folds_.section("LAYERS"));
+    kinetra_lab::name_cards(entries, 0, simulation_cards);
+    const auto layers_first = entries.size();
     if (folds_.section_open("LAYERS")) {
         entries.push_back(kinetra::debug_check("VELOCITY", layers.velocity));
         entries.push_back(kinetra::debug_check("SENSES", layers.senses));
         entries.push_back(kinetra::debug_check("GOALS", layers.goals));
         entries.push_back(kinetra::debug_check("TERRAIN", layers.terrain));
     }
+    kinetra_lab::name_cards(entries, layers_first, layer_cards);
     return entries;
 }
 

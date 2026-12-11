@@ -3,6 +3,7 @@
 #include "demo/zoom.h"
 #include "dotio/presentation/session.h"
 #include "dotio/zoom.h"
+#include "evo/configuration.h"
 #include "evo/open_world.h"
 #include "evo/presentation/session.h"
 #include "evo/school/founders.h"
@@ -59,6 +60,12 @@ constexpr EvoStart evo_starts[]{
     {"OPEN WORLD", "The world of the release, going on from where the release stored it.", evo::Habitat::open,
      false, false, true, true}};
 static_assert(std::size(evo_starts) == evo_habitat_count);
+// The window names a world by evo::Configuration, whose order is the rows'.
+static_assert(evo::configurations.size() == evo_habitat_count);
+static_assert(static_cast<std::size_t>(evo::Configuration::open_world) ==
+              static_cast<std::size_t>(EvoHabitat::open_world));
+static_assert(static_cast<std::size_t>(evo::Configuration::meadow_with_camps) ==
+              static_cast<std::size_t>(EvoHabitat::meadow_with_camps));
 
 /// Evo's founders once they went to school: they follow from the seed alone, and the schools
 /// take seconds, so the registration keeps them for its later starts.
@@ -68,8 +75,9 @@ struct EvoFounders {
 };
 
 /// An Evo session in the habitat of row `index` for `seed`, with the founders that `kept`
-/// holds or that go to school now.
-std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t index, EvoFounders &kept) {
+/// holds or that go to school now, and the launcher's explain guide memory for Evo.
+std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t index, EvoFounders &kept,
+                                            const std::shared_ptr<kinetra_lab::GuideMemory> &guide) {
     namespace school = evo::school;
     if (index >= std::size(evo_starts))
         throw std::out_of_range("Evo has no habitat " + std::to_string(index));
@@ -82,7 +90,7 @@ std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t inde
     // The world of the release is compiled in, so it starts without a school and goes on
     // from where the release stored it.
     if (start.release)
-        return evo::create_session(evo::stored_open_world(settings));
+        return evo::create_session(evo::stored_open_world(settings), guide);
     // A habitat founded here moves as the program's founded worlds do (#713); the stored world
     // above keeps the movement it was stored with.
     settings.movement = evo::default_movement;
@@ -95,7 +103,7 @@ std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t inde
         founders.push_back(*kept.hunter);
         settings.hunters = school::default_hunters;
     }
-    return evo::create_session(seed, std::move(founders), settings);
+    return evo::create_session(seed, std::move(founders), settings, guide);
 }
 /// Evo's configuration page: HABITATS, the habitats on the seed; SCHOOLS, where its creatures
 /// learned, which starts nothing; and OPEN WORLD, the world of the release.
@@ -208,11 +216,11 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
     evo.entries = evo_pages();
     result.push_back(
         {std::move(evo),
-         [options, kept = std::make_shared<EvoFounders>()](
+         [options, kept = std::make_shared<EvoFounders>(), guide = memory()](
              kinetra::Camera2D &camera, std::size_t habitat) -> std::unique_ptr<kinetra::Session> {
              // Evo fits its camera to the meadow on its first frame.
              camera.position = {};
-             return start_evo(options.seed, habitat, *kept);
+             return start_evo(options.seed, habitat, *kept, guide);
          }});
     return result;
 }

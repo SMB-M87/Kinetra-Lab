@@ -5,10 +5,12 @@
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/settings_view.h>
+#include <kinetra/runtime/ui/frame.h>
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string_view>
 
@@ -109,14 +111,32 @@ inline constexpr kinetra::Color light_flow_color{0.95f, 0.85f, 0.35f}, plants_fl
     grazers_flow_color{0.40f, 0.75f, 0.95f}, hunters_flow_color{0.90f, 0.12f, 0.16f},
     litter_flow_color{0.55f, 0.36f, 0.18f}, heat_flow_color{1.00f, 0.50f, 0.12f};
 
+/// The top, in screen pixels, of what the statistics take at the bottom of `viewport`: their
+/// highest line (statistics_lines()), the population graph and the flows panel; the bottom of
+/// the viewport while Application::statistics is off. The hint strip keeps above it.
+float statistics_top(const Application &application, kinetra::Vec2 viewport);
+
 /// Builds the Evo settings panel, borrowing flags from `application` for its lifetime.
 kinetra::SettingsOverlay make_settings(Application &application);
 
 /// Draws one frame of `application`: the meadow and everything in it, the selected
 /// creature's senses and brain, the statistics lines and the population graph while
-/// Application::statistics is on, the frame times, the debug menu and the settings panel.
-/// `name_draft`, when present, is the text being entered in the selected creature's name field.
+/// Application::statistics is on, the hand's toolbar and the habitat's title at the top, the
+/// frame times, the debug menu and the settings panel. `name_draft`, when present, is the text
+/// being entered in the selected creature's name field. While `explaining` (explain mode is
+/// on) the hand's tool shows no ring under the pointer. `on_top`, when given, draws last, over
+/// everything, with the camera the frame drew with: the guide's `?`, hints, tour and cards.
 void render(kinetra::Runtime &runtime, Application &application, const kinetra::SettingsOverlay &settings,
-            const kinetra::DebugMenu &menu, std::optional<std::string_view> name_draft = std::nullopt);
+            const kinetra::DebugMenu &menu, std::optional<std::string_view> name_draft = std::nullopt,
+            bool explaining = false, const std::function<void(const kinetra::Camera2D &)> &on_top = {});
+
+/// Registers with `frame` what render() draws for `application` through `camera`, in the same
+/// order, each with its explain card (labs/evo/README.md, "On screen"): the ground with the
+/// card of the world's configuration, what lies on it, the creatures, the statistics, the
+/// hand's toolbar unless `settings` shows or a name is typed (`naming`), the habitat's title,
+/// the frame times, the debug `menu` while it shows and the settings overlay.
+void explain_screen(kinetra::ui::Frame &frame, Application &application,
+                    const kinetra::SettingsOverlay &settings, const kinetra::DebugMenu &menu,
+                    const kinetra::Camera2D &camera, bool naming);
 
 } // namespace evo
