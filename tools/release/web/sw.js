@@ -6,7 +6,10 @@ const cache_name = 'kinetra-lab-@VERSION@';
 const files = ['./', 'index.html', 'kinetra.js', 'kinetra.wasm', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(cache_name).then((cache) => cache.addAll(files)).then(() => self.skipWaiting()));
+  // Around the browser's HTTP cache, which Pages fills for ten minutes: a version deployed
+  // within them would otherwise cache the previous version's script or WebAssembly.
+  const requests = files.map((file) => new Request(file, { cache: 'reload' }));
+  event.waitUntil(caches.open(cache_name).then((cache) => cache.addAll(requests)).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {

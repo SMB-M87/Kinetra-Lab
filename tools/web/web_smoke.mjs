@@ -4,8 +4,9 @@
 // console error. On the web the launcher's loop never returns to main() (Kinetra's
 // detail::run_frames), so main() prints no frames line: the script counts the frames the
 // page asks the browser for (requestAnimationFrame), and a loop that ended asks for no more.
-// It also reports the longest frame, which for Evo is its school on the page's one thread. With --site it also checks what makes the published page installable: the
-// manifest, the service worker, and a second load that draws with the network off.
+// It also reports the longest frame, which for Evo is its school on the page's one thread.
+// With --site it also checks what makes the published page installable: the manifest, the
+// service worker, and a second load that draws with the network off.
 //
 //   node tools/web/web_smoke.mjs build-web            # the build: kinetra.html
 //   node tools/web/web_smoke.mjs dist/web --site      # the packaged site: index.html

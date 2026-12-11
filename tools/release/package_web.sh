@@ -27,7 +27,8 @@ for file in kinetra.html kinetra.js kinetra.wasm; do
         exit 1
     fi
 done
-json_license="$(find "$build/_deps" -path '*nlohmann_json*' -maxdepth 2 -name 'LICENSE*' | head -n 1)"
+# sed, not head: under pipefail, head exiting first would fail the pipeline.
+json_license="$(find "$build/_deps" -maxdepth 2 -path '*nlohmann_json*' -name 'LICENSE*' | sed -n 1p)"
 if [[ -z "$json_license" ]]; then
     echo "missing the nlohmann_json license in $build/_deps" >&2
     exit 1
@@ -58,7 +59,7 @@ cp "$root/LICENSE" "$site/licenses/Kinetra-Lab.txt"
 cp "$root/external/Kinetra/LICENSE" "$site/licenses/Kinetra.txt"
 cp "$json_license" "$site/licenses/nlohmann_json.txt"
 # SDL2 comes from Emscripten's port, built in its cache.
-sdl_license="$(find "${EM_CACHE:-${EMSDK:-/nonexistent}/upstream/emscripten/cache}" -path '*sdl2*' -maxdepth 4 -name LICENSE.txt 2>/dev/null | head -n 1 || true)"
+sdl_license="$(find "${EM_CACHE:-${EMSDK:-/nonexistent}/upstream/emscripten/cache}" -maxdepth 4 -path '*sdl2*' -name LICENSE.txt 2>/dev/null | sed -n 1p || true)"
 if [[ -n "$sdl_license" ]]; then
     cp "$sdl_license" "$site/licenses/SDL2.txt"
 fi
