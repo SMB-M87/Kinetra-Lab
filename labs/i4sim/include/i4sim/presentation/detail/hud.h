@@ -4,10 +4,12 @@
 #include "i4sim/simulation/simulation.h"
 
 #include <kinetra/runtime/engine.h>
+#include <kinetra/runtime/ui/frame.h>
 #include <kinetra/simulation/math.h>
 
 #include <cstddef>
 #include <optional>
+#include <string>
 #include <string_view>
 
 namespace i4sim {
@@ -25,6 +27,12 @@ struct HudContent {
     /// Ticks per second the clock reached, shown before the UPS it asks for (`UPS 9800/1000000`): lower when
     /// the processor cannot keep up or the run is paused.
     double measured_ups{};
+};
+
+/// One counter of a statistics line, such as `CONTACTS 3`, and its explain card.
+struct HudCounter {
+    std::string text;
+    std::string_view card;
 };
 
 /// HUD lines of the text above the statistics, counted from the bottom of the viewport as
@@ -50,6 +58,21 @@ HudLines hud_lines(int message_lines);
 /// inspection of the selection and the description, placed by hud_lines(). Reads the
 /// simulation only. Throws std::out_of_range for a selected index outside its list.
 void draw_hud(kinetra::Runtime &runtime, const Simulation &simulation, const HudContent &content);
+
+/// Top of the highest line draw_hud() draws for `content` in a viewport of `viewport` logical
+/// pixels, in screen pixels: the description, else the producer inspection, else the message,
+/// else the two statistics lines, which keep their place even when hidden. What lies above it,
+/// such as the hint strip, covers no HUD text.
+float hud_top(kinetra::Vec2 viewport, const HudContent &content);
+
+/// Registers with `frame`, for explain mode, what draw_hud() shows for the same content in a
+/// viewport of `viewport` logical pixels: each counter of the statistics lines as its own
+/// element (labs/i4sim/README.md, "The HUD"), the message, the producer inspection and the
+/// description.
+void explain_hud(kinetra::ui::Frame &frame, kinetra::Vec2 viewport, const Simulation &simulation,
+                 const HudContent &content);
+/// Registers the RUN button in `box`, as draw_start_button() draws it.
+void explain_start_button(kinetra::ui::Frame &frame, kinetra::Aabb box);
 
 /// Draws the RUN button in `box`, screen pixels from start_button(), inside a frame that
 /// the caller began: a panel with a play mark, RUN and CLICK OR SPACE in one row, in the

@@ -68,13 +68,19 @@ class Guide {
         const float side = Overlay::toolbar_height - 2 * Overlay::toolbar_inset;
         return {{Overlay::debug_button_right + Overlay::toolbar_inset, Overlay::toolbar_inset}, {side, side}};
     }
-    /// The hint strip: at the bottom left, just above the statistics line, scaled as the debug
-    /// menu.
-    static kinetra::ui::Rect hint_rect(kinetra::Vec2 viewport) {
+    /// How far the hint strip's bottom stays above the window's bottom by default, in logical
+    /// pixels: clear of one statistics line.
+    static constexpr float default_hint_lift = 34;
+    /// The hint strip: at the bottom left, its bottom `lift` pixels above the window's bottom,
+    /// just above the statistics, scaled as the debug menu.
+    static kinetra::ui::Rect hint_rect(kinetra::Vec2 viewport, float lift = default_hint_lift) {
         const float scale = kinetra::DebugMenu::scale(viewport);
         const kinetra::Vec2 size = kinetra::Vec2{300, 22} * scale;
-        return {{8, viewport.y - 34 - size.y}, size};
+        return {{8, viewport.y - lift - size.y}, size};
     }
+    /// Lifts the hint strip to `lift` pixels above the window's bottom, for a session whose
+    /// statistics take more than one line.
+    void set_hint_lift(float lift) { hint_lift_ = lift; }
 
     /// The tour's steps and the hints, in the order they show. Their callbacks may borrow the
     /// session, which outlives its guide's use of them.
@@ -95,7 +101,7 @@ class Guide {
     kinetra::Input world_input(const kinetra::Input &pointer, kinetra::Vec2 viewport, bool modal) const {
         const bool guided = help_rect().contains(pointer.mouse) ||
                             (!modal && kinetra::ui::current_hint(hints_, memory_->hints) &&
-                             hint_rect(viewport).contains(pointer.mouse));
+                             hint_rect(viewport, hint_lift_).contains(pointer.mouse));
         return guided ? without_presses(pointer) : kinetra::ui::beside_tour(tour_, pointer);
     }
 
@@ -112,7 +118,7 @@ class Guide {
         screen(frame);
         kinetra::ui::help_button(frame, help_rect(), explain_, tour_, help_card_);
         if (!modal)
-            kinetra::ui::hints(frame, hint_rect(camera.viewport), hints_, memory_->hints,
+            kinetra::ui::hints(frame, hint_rect(camera.viewport, hint_lift_), hints_, memory_->hints,
                                kinetra::ui::InputDevice::keys_and_mouse, hints_card_);
         const auto action = kinetra::ui::tour(frame, steps_, tour_, catalog_, camera);
         if (action == kinetra::ui::TourAction::skip || action == kinetra::ui::TourAction::finish)
@@ -145,6 +151,7 @@ class Guide {
     kinetra::ui::CardCatalog catalog_;
     std::shared_ptr<GuideMemory> memory_;
     std::string help_card_, hints_card_;
+    float hint_lift_{default_hint_lift};
     // A Frame holds a reference to its theme, so the theme lives here.
     kinetra::ui::Theme theme_{kinetra::ui::default_theme()};
     kinetra::ui::FrameState state_;

@@ -4,6 +4,7 @@
 #include <kinetra/runtime/launcher.h>
 
 #include <filesystem>
+#include <kinetra/runtime/ui/frame.h>
 #include <memory>
 #include <string_view>
 #include <vector>
@@ -59,6 +60,10 @@ class BlueprintScreen {
     /// with `message` on its bottom lines (kinetra::hud::draw_error()). Both show the message
     /// in the HUD error style, wrapped to the window width.
     void draw(kinetra::Runtime &runtime, std::string_view message) const;
+    /// Registers with `frame`, for explain mode, the rows of the page draw() shows and its
+    /// LAUNCHER and EXIT buttons (labs/i4sim/README.md, "The rest of the screen"); nothing
+    /// without a catalog.
+    void explain(kinetra::ui::Frame &frame, kinetra::Vec2 viewport) const;
 
   private:
     std::vector<kinetra::LaunchChoice> choices() const;

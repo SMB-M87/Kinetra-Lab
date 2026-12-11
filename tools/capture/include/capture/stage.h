@@ -6,6 +6,7 @@
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/session.h>
 #include <kinetra/view/synthetic_input.h>
+#include <kinetra/view/ui/explain.h>
 
 #include <cstddef>
 #include <filesystem>
@@ -76,8 +77,12 @@ class Stage {
     /// the next start. Throws std::logic_error when Demo does not run.
     const demo::Application &demo() const;
     /// Starts i4sim with the blueprint file `blueprint` from the bundled catalog, paused, at
-    /// i4sim_updates_per_second. `blueprint` is relative to the catalog directory.
+    /// i4sim_updates_per_second, without the tour that starts by itself once it runs.
+    /// `blueprint` is relative to the catalog directory.
     void start_i4sim(std::string_view blueprint);
+    /// What the Lab session's last frame registered for explain mode, such as i4sim's after
+    /// start_i4sim(). Throws std::logic_error when no Lab session runs.
+    const kinetra::ui::ExplainRegistry &explained() const;
 
     /// Releases what a frame script holds and advances the session one step.
     void step();

@@ -167,7 +167,7 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
     result.push_back(
         {std::move(demo),
          // One helper memory for the run: a skipped tour or a gone hint stays gone in every scene.
-         [options, guide = std::make_shared<demo::GuideMemory>()](
+         [options, guide = std::make_shared<kinetra_lab::GuideMemory>()](
              kinetra::Camera2D &camera, std::size_t index) -> std::unique_ptr<kinetra::Session> {
              reset(camera, demo::initial_zoom);
              return demo::create_session(options.agents, options.seed, demo::scenario_at(index), guide);
@@ -187,9 +187,12 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
                        {},
                        0,
                        i4sim_preview},
-                      [options](kinetra::Camera2D &camera, std::size_t) -> std::unique_ptr<kinetra::Session> {
+                      // One helper memory for the run, as Demo's: a skipped tour stays skipped.
+                      [options, guide = std::make_shared<kinetra_lab::GuideMemory>()](
+                          kinetra::Camera2D &camera, std::size_t) -> std::unique_ptr<kinetra::Session> {
                           reset(camera, i4sim::initial_zoom);
-                          return i4sim::create_session(options.seed);
+                          return i4sim::create_session(options.seed, i4sim::default_blueprint_directory(),
+                                                       std::nullopt, false, 200, guide);
                       }});
     std::vector<std::string> habitats;
     for (const auto &start : evo_starts)
