@@ -97,7 +97,7 @@ struct FlowsPanel {
     kinetra::Aabb litter, heat;
 };
 /// The highest line of the statistics (kinetra::hud::draw_line, counted up from the bottom) that
-/// `world` can draw on: 2, 3 with a rift, 4 with tools, 6 when it settles; the census panel keeps
+/// `world` can draw on: 2, 3 with a rift, 4 with tools, 5 when it settles; the census panel keeps
 /// above it, whether or not the line is drawn yet, so it does not jump.
 int statistics_lines(const World &world);
 /// The panel's rectangles, its bottom a few pixels above `bottom`, the top of the
@@ -169,6 +169,47 @@ inline constexpr float census_width = 236;
 /// panel above their highest line (statistics_lines()), the population graph and the flows panel; the bottom
 /// of the viewport while Application::statistics is off. The hint strip keeps above it.
 float statistics_top(const Application &application, kinetra::Vec2 viewport);
+
+/// The chronicle feed (#629): how many of the newest events it shows, and how its entries fade
+/// with age: whole for feed_hold_seconds of simulated time, then over feed_fade_seconds (times
+/// the theme's Motion::transition_scale) down to feed_faintest, where they stay.
+inline constexpr std::size_t feed_length = 5;
+inline constexpr float feed_hold_seconds = 20, feed_fade_seconds = 40, feed_faintest = 0.35f;
+/// The alpha of a feed entry `age` simulated seconds old under `motion`; always 1 when
+/// transitions end at once (calm motion), so nothing in the feed changes but its entries.
+float feed_alpha(float age, const kinetra::ui::Motion &motion);
+
+/// One entry of the chronicle feed: when the event happened in simulated seconds, its alpha
+/// (feed_alpha()), its tribe, what the tribe did (`found the wheel`, without the tribe's name),
+/// the card that names its kind, and whether it is a discovery, which alone stands out.
+struct FeedEntry {
+    float seconds{};
+    float alpha{1};
+    std::uint8_t tribe{};
+    std::string words;
+    std::string_view card;
+    bool discovery{};
+};
+/// The feed of `chronicle` at simulated second `now`, ticks of `tick_seconds`: its last
+/// feed_length events, newest first.
+std::vector<FeedEntry> chronicle_feed(std::span<const Event> chronicle, float now, float tick_seconds,
+                                      const kinetra::ui::Motion &motion);
+/// The card that names events of `kind`: `evo.chronicle.<kind>`.
+std::string_view event_card(EventKind kind);
+/// The time of a feed entry as the feed writes it: `125 s`.
+std::string feed_time(float seconds);
+
+/// Where the chronicle feed draws `entries` rows at `scale` with `theme`'s metrics: a panel at
+/// the right edge, right above the population graph, a row per entry. With `brain_shown` it
+/// gives way to the brain and attention panels: nothing when it would reach up into them.
+struct FeedLayout {
+    kinetra::ui::Rect bounds;
+    std::vector<kinetra::ui::Rect> rows;
+};
+std::optional<FeedLayout> feed_layout(std::size_t entries, const kinetra::ui::Theme &theme, float scale,
+                                      kinetra::Vec2 viewport, bool brain_shown);
+/// The feed panel's width in panel pixels, before the scale.
+inline constexpr float feed_width = 260;
 
 /// The rows of the overlays' legend for what `application` shows over `view` (#629): for
 /// each overlay switched on (Application::overlays) a row per color it draws, the colors from

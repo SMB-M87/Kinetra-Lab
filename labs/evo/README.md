@@ -68,7 +68,7 @@ The program first prints what the school did. Five simulated minutes without a w
 - **At speed** a creature that went farther than its body's width in one frame leaves a dim trail in its tribe's color from where the frame found it, so it does not seem to vanish ([issue 627](https://github.com/SMB-M87/Kinetra-Lab/issues/627)).
 - **Between two ticks** the window draws each creature between where it was a tick before the last and where the last tick left it, at the share of the next tick the clock has accumulated, so slow motion and a UPS near the frame rate glide instead of step; a round body walks on four legs and a long one rows with two fins and swings its tail, by a gait whose phase is the distance it travelled over its stride, so it stands still at rest and steps faster at speed ([issue 652](https://github.com/SMB-M87/Kinetra-Lab/issues/652)). A turning body leans into its turn by its centripetal acceleration, its body shifted over its legs, and a long one's tail swings out of the turn by its angular velocity. A locked camera follows a creature where it is drawn.
 - **Food** is green, rocks and walls are gray. In a settling world, wood and stone lie loose, and a **camp** is a ring in its tribe's color with a pile, a hearth and, once found, a fire; huts, a field, carts, a kiln and an engine appear around it as the tribe climbs the ladder of crafts. A spark on a creature's back means it knows fire.
-- **Bottom left**, the census panel: a row per living tribe with its color, the school its founders came from (Meadow, Maze, Rift and Open in the open world, Demo, Dotio and i4sim elsewhere), its grazers and a bar of its share, and in a settling world an icon per craft of the ladder that fills once the tribe knows it; then the hunters, the food, and births and deaths per minute. Below it, lines of the time, generations, callers and catches, and in a settling world the camps, mines and the latest event. **Bottom right**, the population over the last ten simulated minutes.
+- **Bottom left**, the census panel: a row per living tribe with its color, the school its founders came from (Meadow, Maze, Rift and Open in the open world, Demo, Dotio and i4sim elsewhere), its grazers and a bar of its share, and in a settling world an icon per craft of the ladder that fills once the tribe knows it; then the hunters, the food, and births and deaths per minute. Below it, lines of the time, generations, callers and catches, and in a settling world the camps and mines. **Bottom right**, the population over the last ten simulated minutes, and above it in a settling world the chronicle: the last five events, newest on top, each with its simulated second, older ones fading (not under calm motion) and a found craft in the accent color.
 - **A selected creature** shows the reach of its senses and its brain at work: every sense, hidden unit and output (FWD, LEFT and CALL) is a square, orange for positive and blue for negative. A selected caller is linked to the creatures that heard it, counted under HEARD BY.
 
 The [reference](reference.md#what-the-window-draws) describes every shape the window draws.
@@ -284,7 +284,7 @@ try: Watch the flame icons fill in the census as sparks spread.
 title: Camp
 what: A camp: trodden ground with a ring in its tribe's color, where its grazers bring material.
 why: Everything a tribe builds starts here, from the pile its grazers carry in.
-try: Wait for FOUNDED A CAMP in the latest event, then find the ring.
+try: Wait for a tribe to have founded a camp in the chronicle, then find the ring.
 ```
 
 ```card id=evo.camp.pile
@@ -459,11 +459,53 @@ why: Every built thing comes from wood and stone the grazers carried home.
 try: Watch FIRES: a camp without fire cannot climb further.
 ```
 
-```card id=evo.hud.event
-title: Latest event
-what: The newest thing a tribe did: founded a camp, lit or lost a fire, found a craft, built.
-why: The chronicle of the world, one event at a time.
-try: Wait for the first LIT A FIRE.
+```card id=evo.hud.chronicle
+title: Chronicle
+what: The last five things the tribes did, newest on top, each with its simulated second.
+why: The world's history as it happens; older entries fade, so the new one is easy to find.
+try: Wait for a tribe to find a craft: discoveries stand out in the accent color.
+```
+
+```card id=evo.chronicle.camp_founded
+title: Camp founded
+what: A grazer with wood to carry settled a new camp for its tribe.
+why: A camp is where wood and stone pile up, and where every later craft starts.
+try: Watch the new camp's ground ring appear.
+```
+
+```card id=evo.chronicle.craft_found
+title: Craft found
+what: A tribe learned a new rung of the ladder: fire, building, farming, the wheel, smelting, the engine or mining.
+why: Know-how passes on to the young, so one discovery lifts the whole tribe.
+try: Look for the new icon in the tribe's row of the census.
+```
+
+```card id=evo.chronicle.fire_lit
+title: Fire lit
+what: A camp lit its fire from wood its grazers brought.
+why: Without a burning fire a camp cannot climb the ladder.
+try: Find the camp's flame on the meadow.
+```
+
+```card id=evo.chronicle.fire_out
+title: Fire lost
+what: A camp's fire burned its last wood and went out.
+why: Fires need feeding; a lost fire stalls the camp until it burns again.
+try: Watch the camp's wood pile before its fire goes out.
+```
+
+```card id=evo.chronicle.built
+title: Built
+what: A camp raised a hut, laid out a field, built a kiln, made an engine or opened a mine.
+why: Each building is a craft put to use, paid in wood and stone.
+try: Watch the camp grow around its fire.
+```
+
+```card id=evo.chronicle.camp_left
+title: Camp left
+what: A camp stood empty and was gone: no grazer of its tribe lives any more.
+why: Camps live only as long as their tribe does.
+try: Compare with the tribe's row in the census.
 ```
 
 ```card id=evo.hud.mines
