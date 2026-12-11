@@ -3,6 +3,7 @@
 #include "dotio/zoom.h"
 #include "kinetra_lab/arguments.h"
 #include "kinetra_lab/inspector_trace.h"
+#include "launcher/alone.h"
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
@@ -68,8 +69,10 @@ int main(int argc, char **argv) {
         // The same seed replays the same world and enemies; print it so a run can be repeated.
         const auto chosen = seed ? *seed : std::random_device{}();
         std::cout << "Simulation seed: " << chosen << '\n';
-        auto session = dotio::create_session(chosen, difficulty);
-        kinetra::run_session(runtime, *session, frames);
+        // Alone, DIFFICULTY opens Dotio's own page instead of ending the program.
+        const launcher::Options options{.seed = chosen, .dotio_difficulty = difficulty};
+        launcher::run_alone(runtime, launcher::Variant::dotio, options,
+                            dotio::create_session(chosen, difficulty), frames);
     } catch (const std::exception &error) {
         std::cerr << error.what() << '\n';
         return 1;

@@ -11,13 +11,19 @@ if(KINETRA_LAB_BUILD_RUNTIME)
             -P "${CMAKE_CURRENT_SOURCE_DIR}/EmbedPreviews.cmake"
         DEPENDS EmbedPreviews.cmake previews/demo.rgba previews/dotio.rgba previews/i4sim.rgba previews/evo.rgba
         VERBATIM)
-    add_library(kinetra_sessions src/applications.cpp "${preview_header}")
+    add_library(kinetra_sessions src/applications.cpp src/alone.cpp "${preview_header}")
     target_include_directories(kinetra_sessions PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
     target_include_directories(kinetra_sessions PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
     target_link_libraries(kinetra_sessions
         PUBLIC kinetra_demo_presentation kinetra_dotio_presentation kinetra_i4sim_presentation
             kinetra_evo_presentation Kinetra::Launcher
         PRIVATE kinetra_evo_school)
+    # Each lab's direct executable runs its lab alone in the launcher's loop (launcher/alone.h),
+    # so the first button of its settings panel opens its own menu instead of ending the program.
+    # Linked here because labs/ is added before launcher/.
+    foreach(lab IN ITEMS kinetra_demo kinetra_dotio kinetra_i4sim kinetra_evo)
+        target_link_libraries(${lab} PRIVATE kinetra_sessions)
+    endforeach()
     add_executable(kinetra src/main.cpp)
     target_link_libraries(kinetra PRIVATE kinetra_sessions)
     kinetra_i4sim_bundle_blueprints(kinetra)

@@ -5,6 +5,7 @@
 #include "kinetra_lab/inspector_trace.h"
 #ifdef I4SIM_RUNTIME
 #include "i4sim/presentation/session.h"
+#include "launcher/alone.h"
 #endif
 #include <algorithm>
 #include <chrono>
@@ -121,10 +122,11 @@ int main(int argc, char **argv) {
 #ifdef I4SIM_RUNTIME
         kinetra::Runtime runtime("i4sim");
         runtime.camera.pixels_per_unit = i4sim::initial_zoom;
-        auto session = i4sim::create_session(seed, directory, blueprint, running, ups);
-        // Without a launcher, the blueprint screen's LAUNCHER, Escape and M end the program; the
-        // settings panel's BLUEPRINTS stays in i4sim.
-        kinetra::run_session(runtime, *session, frames);
+        // Alone, the blueprint screen's LAUNCHER, Escape and M show a menu with i4sim as its only
+        // entry instead of ending the program; the settings panel's BLUEPRINTS stays in i4sim. A
+        // start from that menu opens the bundled blueprints, as the launcher's does.
+        launcher::run_alone(runtime, launcher::Variant::i4sim, {.seed = seed},
+                            i4sim::create_session(seed, directory, blueprint, running, ups), frames);
 #else
         throw std::invalid_argument("Headless build requires --blueprint FILE --ticks N");
 #endif

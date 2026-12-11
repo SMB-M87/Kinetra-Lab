@@ -40,12 +40,14 @@ Lab runs `kinetra::run_launcher` with `launcher::bindings` = `{std::nullopt, fal
 
 The window title is "Launcher" in the menu and the application's name in a session: "Demo", "Dotio" or "i4sim". State such as pause, counters or the loaded blueprint is drawn in the window, not put in the title. `kinetra_lab::Session::status()` returns that state as one line for tests and diagnostics; the graphics tests read pause state and screen changes from it. `kinetra_lab::Session::debug_rows()` returns the labels and depths of the session's debug-menu rows as they stand, so a tool or a test clicks a row by its label instead of by a number kept up to date by hand: `kinetra_lab::debug_row` finds the row, and `kinetra_lab::debug_row_point` gives the point where a click acts on it, or reports that it lies below the window. The capture tool and the graphics suites click this way, and settings rows by their label in `kinetra_lab::settings_rows` (`kinetra_lab::settings_row`).
 
-| Action | In the launcher | In a direct executable (`kinetra_demo`, `kinetra_dotio`, `kinetra_i4sim`) |
+A direct executable (`kinetra_demo`, `kinetra_dotio`, `kinetra_i4sim`, `kinetra_evo`) runs the same loop with its own lab as the only application (`launcher::run_alone`, [launcher](../launcher/README.md#how-it-works)), so its buttons lead where the launcher's do.
+
+| Action | In the launcher | In a direct executable |
 | --- | --- | --- |
-| Settings SCENARIOS (Demo) or DIFFICULTY (Dotio) (`SessionRequest::configurations`), in place of Kinetra's default LAUNCHER | Back to the page that lists the running configuration, with it selected: Dotio's configuration page, or Demo's LEARN or PLAY. On a configuration page LAUNCHER or M returns to the application list; on Demo's LEARN or PLAY, BACK or M returns to Demo's page first | Ends the program (`run_session` has no menu) |
+| Settings SCENARIOS (Demo) or DIFFICULTY (Dotio) (`SessionRequest::configurations`), in place of Kinetra's default LAUNCHER | Back to the page that lists the running configuration, with it selected: Dotio's configuration page, or Demo's LEARN or PLAY. On a configuration page LAUNCHER or M returns to the application list; on Demo's LEARN or PLAY, BACK or M returns to Demo's page first | The same; LAUNCHER leads to an application list with the lab as its only entry |
 | Settings BLUEPRINTS (i4sim, `SessionRequest::configurations` that the session serves itself) | Back to i4sim's blueprint screen | The same |
 | Settings EXIT (`SessionRequest::exit`) | Ends the program | Ends the program |
-| i4sim blueprint screen: LAUNCHER on either page, or Escape or M (`menu`) | Back to the menu | Ends the program |
+| i4sim blueprint screen: LAUNCHER on either page, or Escape or M (`menu`) | Back to the menu | An application list with I4SIM as its only entry |
 | Window close button | Ends the program | Ends the program |
 
 ## Settings policy

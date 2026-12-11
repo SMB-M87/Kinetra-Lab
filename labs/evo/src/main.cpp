@@ -15,7 +15,7 @@
 #ifdef EVO_RUNTIME
 #include "evo/presentation/recording.h"
 #include "evo/presentation/session.h"
-#include <kinetra/runtime/session.h>
+#include "launcher/alone.h"
 #endif
 
 #include <algorithm>
@@ -1224,7 +1224,9 @@ int main(int argc, char **argv) {
             std::cout << "Filmed " << filmed << " frames into " << *record << '\n';
             return 0;
         }
-        kinetra::run_session(runtime, *session, frames);
+        // Alone, HABITATS opens Evo's own page instead of ending the program; a habitat started
+        // there sends its founders to school as the launcher does.
+        launcher::run_alone(runtime, launcher::Variant::evo, {.seed = seed}, std::move(session), frames);
 #endif
     } catch (const std::exception &error) {
         std::cerr << error.what() << '\n';

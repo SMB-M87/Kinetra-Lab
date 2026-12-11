@@ -25,8 +25,9 @@ The launcher lets a user try every Lab application without restarting, and gives
 | [src/applications.cpp](src/applications.cpp) | Registrations, Demo scenarios, Dotio difficulties, Evo's pages and the founders it keeps, camera resets and session factories |
 | [previews](previews/) and [EmbedPreviews.cmake](EmbedPreviews.cmake) | Captured stills and their build-time embedding |
 | [src/main.cpp](src/main.cpp) | Arguments, the world seed and the call to `kinetra::run_launcher` |
+| [include/launcher/alone.h](include/launcher/alone.h), [src/alone.cpp](src/alone.cpp) | `alone()` and `run_alone()`: one lab started by its direct executable, in the launcher's loop with only its own registration |
 
-`kinetra_sessions` builds `applications.cpp` and links the four presentation libraries, Evo's school (`kinetra_evo_school`) and `Kinetra::Launcher`. The `kinetra` executable uses it. The [capture tool](../tools/capture/README.md) starts its sessions through the same registrations, so its screenshots show what the launcher starts.
+`kinetra_sessions` builds `applications.cpp` and `alone.cpp` and links the four presentation libraries, Evo's school (`kinetra_evo_school`) and `Kinetra::Launcher`. The `kinetra` executable uses it, and so do the labs' direct executables (`kinetra_demo`, `kinetra_dotio`, `kinetra_i4sim`, `kinetra_evo`), linked to it in [CMakeLists.txt](CMakeLists.txt) because `labs/` is added before `launcher/`. The [capture tool](../tools/capture/README.md) starts its sessions through the same registrations, so its screenshots show what the launcher starts.
 
 ## How it works
 
@@ -63,6 +64,8 @@ EVO offers eight configurations (`EvoHabitat`), in Kinetra's pages (`kinetra::La
 
 Selecting an application always creates a new session, so returning to the menu discards the old run. A factory that throws reports the error and ends the program.
 
+**A lab started alone.** A lab's direct executable builds its first session from its own command line and hands it to `launcher::run_alone()`, which runs `kinetra::run_launcher` with only that lab's registration (`launcher::alone()`) and Lab's bindings, starting the session at once. The first button of the settings panel (SCENARIOS, DIFFICULTY, HABITATS) and i4sim's LAUNCHER therefore open the lab's own pages as in the launcher, and the application list has the lab as its only entry; a start from there creates a fresh session from the same seed, as the launcher's does. Before SMB-M87/Kinetra-Lab#777 the executables ran `kinetra::run_session`, which has no menu: those buttons closed the window without a word, which looked like a crash.
+
 ## Arguments
 
 | Argument | Accepted values |
@@ -88,7 +91,7 @@ To refresh a preview, pass the lab's preview scene (`demo-preview`, `dotio-previ
 | CTest | Covers | Needs |
 | --- | --- | --- |
 | `kinetra_menu` | Registration order and previews, Demo scenarios, Dotio difficulties, Evo's pages of habitats and schools, defaults, and configuration picking at resized viewports | Runtime build, no window |
-| `kinetra_graphics` | Every application through the real launcher sessions: settings toggles, pause and resume, debug gating, the Shift+Ctrl shortcut and debug-menu rows (RUNNING, layers, ZOOM, GHOST CAMERA), the FPS row, the settings panel's SCENARIOS, DIFFICULTY, HABITATS and EXIT requests; Evo's eight configurations, including the Rift's gate, tools and experience settings, the world of the release with a tribe per habitat's school on the open world's seed, and repeat starts from cached founders | `KINETRA_TEST_GRAPHICS`, an OpenGL context |
+| `kinetra_graphics` | Every application through the real launcher sessions: settings toggles, pause and resume, debug gating, the Shift+Ctrl shortcut and debug-menu rows (RUNNING, layers, ZOOM, GHOST CAMERA), the FPS row, the settings panel's SCENARIOS, DIFFICULTY, HABITATS and EXIT requests; each lab started alone (`run_alone`), whose first button or i4sim's Escape opens its own menu without ending the run, and `alone()`'s single registration; Evo's eight configurations, including the Rift's gate, tools and experience settings, the world of the release with a tribe per habitat's school on the open world's seed, and repeat starts from cached founders | `KINETRA_TEST_GRAPHICS`, an OpenGL context |
 | `kinetra_launcher:seed-*` | A negative, too large, textual or trailing-character `--seed`, or one with a plus sign, stops `kinetra` with `Invalid seed` before a window opens | Runtime build, no window |
 | `kinetra_launcher:frames-text`, `kinetra_launcher:agents-too-many` | A `--frames` that is text and an `--agents` above 300 stop `kinetra` with `Argument outside supported range` before a window opens | Runtime build, no window |
 | `kinetra_smoke:launcher*` | `kinetra` starts in the menu and with each `--variant` at seed 42, draws 120 frames and exits with 0; `launcher-seed` checks that `--seed 4294967295` is the printed world seed | `KINETRA_TEST_GRAPHICS`, an OpenGL context |
