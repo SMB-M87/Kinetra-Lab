@@ -5,7 +5,7 @@
 #
 # - SDL2: the official SDL2-devel-<version>-mingw archive, pinned by version and
 #   SHA-256, downloaded once per build directory. Set SDL2_DIR to use another copy.
-# - nlohmann_json: the official json.tar.xz release, pinned the same way. The host's
+# - nlohmann_json: the official json.tar.xz release, pinned in FetchJson.cmake. The host's
 #   package cannot be reused: its target adds /usr/include, whose Linux C headers then
 #   shadow MinGW's.
 # - SDL2.dll is copied next to the executables, which all share
@@ -21,16 +21,7 @@ set(KINETRA_LAB_SDL2_VERSION 2.32.10)
 # Digest published with the release asset on GitHub.
 set(KINETRA_LAB_SDL2_SHA256 83a5d74012311edc3c0d40ea6faecbe57ad692aa033fa5dc273cc937e3938ff2)
 
-set(KINETRA_LAB_JSON_VERSION 3.12.0)
-# GitHub publishes no digest for this asset; computed from the downloaded release.
-set(KINETRA_LAB_JSON_SHA256 42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa)
-# OVERRIDE_FIND_PACKAGE lets i4sim's find_package(nlohmann_json 3.11) use this copy.
-FetchContent_Declare(nlohmann_json
-    URL "https://github.com/nlohmann/json/releases/download/v${KINETRA_LAB_JSON_VERSION}/json.tar.xz"
-    URL_HASH SHA256=${KINETRA_LAB_JSON_SHA256}
-    DOWNLOAD_EXTRACT_TIMESTAMP ON
-    OVERRIDE_FIND_PACKAGE)
-FetchContent_MakeAvailable(nlohmann_json)
+include(${CMAKE_CURRENT_LIST_DIR}/FetchJson.cmake)
 
 # Logic-only builds (KINETRA_LAB_BUILD_RUNTIME=OFF) need no SDL2.
 if(NOT KINETRA_LAB_BUILD_RUNTIME)

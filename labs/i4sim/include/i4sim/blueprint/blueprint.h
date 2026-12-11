@@ -122,6 +122,7 @@ Blueprint load_blueprint(const std::filesystem::path &path);
 std::vector<std::filesystem::path> discover_blueprints(const std::filesystem::path &directory);
 /// The `i4sim-blueprints` directory beside the running executable, where CMake copies
 /// the bundled catalog. Linux resolves the executable through /proc/self/exe, Windows
-/// through GetModuleFileNameW.
+/// through GetModuleFileNameW. A web build returns `/i4sim-blueprints`, where the catalog
+/// is embedded in Emscripten's in-memory file system.
 std::filesystem::path default_blueprint_directory();
 } // namespace i4sim

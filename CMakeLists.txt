@@ -15,6 +15,11 @@ endif()
 if(CMAKE_CROSSCOMPILING AND WIN32)
     include(cmake/WindowsDependencies.cmake)
 endif()
+# The web build (the `web` preset): SDL2 and WebGL come from Emscripten's ports through
+# Kinetra (cmake/KinetraWeb.cmake there); nlohmann_json is fetched, as for Windows.
+if(EMSCRIPTEN)
+    include(cmake/FetchJson.cmake)
+endif()
 set(KINETRA_BUILD_RUNTIME ${KINETRA_LAB_BUILD_RUNTIME} CACHE BOOL "" FORCE)
 # Fuzz targets need libFuzzer, which only Clang ships. Without it the option only warns, so a
 # compiler without libFuzzer skips the targets and their smoke tests instead of failing.

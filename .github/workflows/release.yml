@@ -1,5 +1,7 @@
 # Builds a ready-to-run Windows zip (launcher, applications, SDL2.dll, i4sim blueprints,
-# licenses) and publishes it with a version, so trying Kinetra-Lab needs no compiler. See
+# licenses) and publishes it with a version, so trying Kinetra-Lab needs no compiler. Next to
+# it, the web page: the launcher built with Emscripten, published on GitHub Pages by a
+# version once the user switched Pages on (jobs web, pages-switch and pages). See
 # tools/release/README.md.
 #
 # - A tag v* publishes the zip in the version's release, with its text and its discussion.
@@ -16,7 +18,9 @@
 #   tools/, apart from its README.md and docs/media/).
 # - workflow_dispatch builds the zip of the chosen branch. Like a push to main it keeps the
 #   zip as an artifact of the run and publishes nothing; run on a tag v*, it publishes that
-#   version's zip again.
+#   version's zip again. Its input `tag` builds and publishes the web page of that version
+#   tag with this workflow, for a tag whose own workflow had no web job yet; the zip jobs
+#   ignore it. The tag must contain the web build (SMB-M87/Kinetra-Lab#483).
 #
 # Ubuntu 24.04 cross-builds the zip with MinGW-w64 (the "windows" preset). The build links
 # the GCC runtime statically and checks that the executables need only SDL2.dll and
@@ -29,6 +33,11 @@ on:
     branches: [main]
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "A version tag (v*) whose web page to build and publish again, with this run's workflow; empty: the chosen branch or tag"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -147,6 +156,144 @@ jobs:
           name: ${{ env.PACKAGE }}
           path: dist/${{ env.PACKAGE }}.zip
           if-no-files-found: error
+
+  # The web page (#483): the launcher built with Emscripten, packaged as the site GitHub Pages
+  # serves (tools/release/package_web.sh) and smoke-tested in headless Chromium, as CI's web
+  # job does; keep the SDK steps the same as there. On the triggers of the zip; only a version
+  # publishes it (pages, below), so for a branch the site stays an artifact of the run.
+  web:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.build != 'false') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      EMSDK_VERSION: 7.0.3
+      PLAYWRIGHT_VERSION: 1.55.0
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The tag of workflow_dispatch's input `tag`, otherwise the commit of the run.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || '' }}
+          submodules: true
+
+      - name: Check the tag of the input
+        if: ${{ inputs.tag != '' }}
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          if [[ ! $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error title=Not a version tag::The input tag '$TAG' is not a version tag vX.Y.Z."
+            exit 1
+          fi
+          if ! grep -q '"name": "web"' CMakePresets.json || [[ ! -x tools/release/package_web.sh ]]; then
+            echo "::error title=Tag before the web page::$TAG has no web preset or package_web.sh: it predates SMB-M87/Kinetra-Lab#483, so its code has no web build. Publish a version tagged after it."
+            exit 1
+          fi
+
+      - name: Restore the Emscripten SDK
+        id: emsdk-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: emsdk
+          key: emsdk-${{ env.EMSDK_VERSION }}-sdl2-v1
+
+      - name: Install the Emscripten SDK
+        if: steps.emsdk-cache.outputs.cache-hit != 'true'
+        timeout-minutes: 15
+        run: |
+          git clone --quiet --depth 1 --branch "$EMSDK_VERSION" https://github.com/emscripten-core/emsdk.git emsdk
+          ./emsdk/emsdk install "$EMSDK_VERSION"
+          ./emsdk/emsdk activate "$EMSDK_VERSION"
+
+      - name: Ninja
+        run: command -v ninja || sudo apt-get install -y -qq ninja-build
+
+      - name: Build the launcher's page
+        run: |
+          source ./emsdk/emsdk_env.sh > /dev/null
+          cmake --preset web
+          cmake --build --preset web
+
+      # The site, with the version (a tag's name, else the commit) naming its cache.
+      - name: Package the site
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          source ./emsdk/emsdk_env.sh > /dev/null
+          version="${GITHUB_SHA::7}"
+          if [[ $GITHUB_REF == refs/tags/* ]]; then version="$GITHUB_REF_NAME"; fi
+          if [[ -n $TAG ]]; then version="$TAG"; fi
+          tools/release/package_web.sh build-web dist/web "$version"
+
+      - name: Browser smoke test (headless Chromium, WebGL 2 on SwiftShader)
+        timeout-minutes: 15
+        run: |
+          smoke="$RUNNER_TEMP/web-smoke"
+          mkdir -p "$smoke"
+          cp tools/web/web_smoke.mjs "$smoke/"
+          (cd "$smoke" && npm install --silent --no-save "playwright@$PLAYWRIGHT_VERSION" && npx playwright install --with-deps chromium > /dev/null)
+          node "$smoke/web_smoke.mjs" dist/web --site
+
+      - name: Download size
+        if: ${{ !cancelled() }}
+        run: tools/web/download_size.sh dist/web >> "$GITHUB_STEP_SUMMARY"
+
+      # The artifact deploy-pages publishes, named github-pages; for a branch, the site to try.
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist/web
+          retention-days: 14
+
+  # Whether GitHub Pages is on with the source "GitHub Actions", the user's switch
+  # (SMB-M87/Kinetra#226, tools/release/README.md#the-web-page). Asked apart from pages, so
+  # that a tag before the switch neither fails nor makes the github-pages environment.
+  pages-switch:
+    needs: web
+    if: ${{ !cancelled() && needs.web.result == 'success' && (startsWith(github.ref, 'refs/tags/v') || inputs.tag != '') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pages: read
+    outputs:
+      on: ${{ steps.ask.outputs.on }}
+    steps:
+      - name: Ask whether Pages publishes from this workflow
+        id: ask
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A 404 means Pages is off.
+          source="$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type 2> /dev/null)" || source=off
+          if [[ $source == workflow ]]; then
+            echo "on=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "on=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Web page not published::GitHub Pages is not on with the source \"GitHub Actions\" (now: $source), so the web page stays an artifact of this run. See tools/release/README.md#the-web-page."
+          fi
+
+  # Every version publishes its web page (the user's decision of 2026-12-11), previews too:
+  # Pages holds one site, the newest version's.
+  pages:
+    needs: pages-switch
+    if: ${{ !cancelled() && needs.pages-switch.outputs.on == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Publish the web page
+        id: deploy
+        uses: actions/deploy-pages@v4
 
   # Only a version publishes. For a branch the zip stays an artifact of the run.
   publish:

@@ -2,6 +2,8 @@
 // The wait while Evo's founders are at school (SMB-M87/Kinetra-Lab#636): a session that runs
 // the schools on a thread of their own and draws how far they are, then hands over to the
 // world they found. The window keeps drawing instead of standing still on the clicked page.
+// A web page without threads (evo::school::Start::on_wait) draws "PREPARING EVO" for a few
+// frames, then holds on it while the schools run (SMB-M87/Kinetra-Lab#483).
 
 #include "evo/school/school_run.h"
 
@@ -59,6 +61,8 @@ class SchoolWait : public kinetra::Session {
     Found found_;
     std::unique_ptr<kinetra::Session> world_;
     double seconds_{0};
+    /// Frames drawn during the wait.
+    int frames_{0};
     bool leaving_{false};
 };
 
