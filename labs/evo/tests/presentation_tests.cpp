@@ -1110,8 +1110,10 @@ TEST_CASE(
     };
     // Inside each button, left of its text and below its outline.
     const auto inside = [](float left) { return Vec2{left + 3 + 2, 12}; };
-    // Kinetra draws SETTINGS and DEBUG in its button color up to where DEBUG ends.
-    CHECK(is_color(screen_pixel(inside(0)), kinetra::overlay::button_color));
+    // Kinetra draws SETTINGS and DEBUG in its button color up to where DEBUG ends. SETTINGS
+    // carries a gear left of its label (SMB-M87/Kinetra#346), so its probe sits above both,
+    // below the outline.
+    CHECK(is_color(screen_pixel(Vec2{3 + 2, 3 + 2}), kinetra::overlay::button_color));
     CHECK(is_color(screen_pixel(Vec2{kinetra::SettingsOverlay::debug_button_right - 3 - 2, 12}),
                    kinetra::overlay::button_color));
     // The selected FIRE is filled orange and FOOD has the button color; drawn after the hand's
