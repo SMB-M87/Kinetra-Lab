@@ -82,10 +82,11 @@ class DotioSession final : public Session {
     // Declared after the application and the settings whose flags it borrows; its toolbar
     // shows the time controls of the application's time.
     kinetra::SettingsOverlay settings_{
-        kinetra_lab::with_cards(kinetra_lab::settings_rows(application_.statistics, application_.debug,
-                                                           application_.frame_times, *accessibility_, sim_controls(),
-                                                           {"GHOST CLICK  TELEPORT", "SHIFT + RIGHT CLICK  INSPECT"}),
-                                "dotio"),
+        kinetra_lab::with_cards(
+            kinetra_lab::settings_rows(application_.statistics, application_.debug, application_.frame_times,
+                                       *accessibility_, sim_controls(),
+                                       {"GHOST CLICK  TELEPORT", "SHIFT + RIGHT CLICK  INSPECT"}),
+            "dotio"),
         &application_.debug,
         {"DIFFICULTY", kinetra::SessionRequest::configurations},
         &application_.time()};

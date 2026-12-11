@@ -1499,7 +1499,8 @@ TEST_CASE("the UPS, the tick limit and a single tick decide how many updates a f
 /// player circles and shoots at a turning aim. It runs at 64 UPS with frames of 1/64 second,
 /// whose sums are exact, until `ticks` ticks ran, and returns the hash of the player and every
 /// active enemy after each tick and the number of frames that took. `prepare` sets the time.
-std::pair<std::uint64_t, int> timed_fight(int ticks, const std::function<void(kinetra::TimeControl &)> &prepare) {
+std::pair<std::uint64_t, int> timed_fight(int ticks,
+                                          const std::function<void(kinetra::TimeControl &)> &prepare) {
     dotio::Application application(42);
     application.ups = 64;
     prepare(application.time());
@@ -1577,11 +1578,13 @@ TEST_CASE("a held key moves the player on a stepped tick as on a running one") {
     const auto origin = stepped->simulation().get_player().body.position;
     stepped->time().set_paused(true);
     stepped->advance(1.0, right, camera);
-    CHECK_MESSAGE(stepped->simulation().get_player().body.position == origin, "a held key moved a paused player");
+    CHECK_MESSAGE(stepped->simulation().get_player().body.position == origin,
+                  "a held key moved a paused player");
     stepped->time().request_step();
     stepped->advance(1.0, right, camera);
     CHECK(stepped->ticks_run() == 1);
-    CHECK(stepped->simulation().get_player().body.position == running->simulation().get_player().body.position);
+    CHECK(stepped->simulation().get_player().body.position ==
+          running->simulation().get_player().body.position);
     CHECK(stepped->paused());
 }
 
