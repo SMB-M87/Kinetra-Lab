@@ -51,6 +51,16 @@ function(kinetra_i4sim_bundle_blueprints target)
             "are copied to CMAKE_RUNTIME_OUTPUT_DIRECTORY '${CMAKE_RUNTIME_OUTPUT_DIRECTORY}'")
     endif()
     add_dependencies(${target} kinetra_i4sim_blueprints)
+    if(EMSCRIPTEN)
+        # A web page reads no directory beside it: the catalog goes into the page's own
+        # in-memory file system, where default_blueprint_directory() looks on the web.
+        target_link_options(${target} PRIVATE
+            "--embed-file=${CMAKE_CURRENT_SOURCE_DIR}/blueprints@/i4sim-blueprints")
+        # Relinks when a blueprint changes, is added or is removed.
+        file(GLOB_RECURSE blueprint_files CONFIGURE_DEPENDS
+            "${CMAKE_CURRENT_SOURCE_DIR}/blueprints/*")
+        set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS ${blueprint_files})
+    endif()
 endfunction()
 add_executable(kinetra_i4sim src/main.cpp)
 target_link_libraries(kinetra_i4sim PRIVATE kinetra_i4sim_logic nlohmann_json::nlohmann_json)
