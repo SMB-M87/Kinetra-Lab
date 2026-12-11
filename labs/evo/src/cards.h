@@ -980,7 +980,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.settings.panel",
             "Settings",
-            "The lab's settings: statistics, Debug Mode, frame times, the controls and HABITATS.",
+            "The lab's settings: statistics, Debug Mode, frame times, calm mode, the controls and HABITATS.",
             "The world waits while this panel is open.",
             "Turn STATISTICS off and on.",
             "labs/evo/README.md#the-settings-panel",
