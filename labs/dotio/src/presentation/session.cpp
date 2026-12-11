@@ -1,7 +1,9 @@
 #include "dotio/presentation/session.h"
+#include "../cards.h"
 #include "dotio/difficulty.h"
 #include "dotio/presentation/presentation.h"
 #include "kinetra_lab/debug.h"
+#include "kinetra_lab/guide.h"
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
@@ -11,30 +13,157 @@
 #include <kinetra/view/timing.h>
 
 #include <array>
+#include <limits>
 #include <stdexcept>
 #include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
 namespace dotio {
 namespace {
+namespace ui = kinetra::ui;
+
+/// The tour's steps (labs/dotio/README.md, "On screen"): the card each outlines, the section of
+/// the debug menu it opens, the layers it switches on, its own text instead of the card's when
+/// it has one, and whether it inspects the enemy nearest the player.
+struct TourStop {
+    std::string_view card, section;
+    std::vector<Layer> layers;
+    std::string_view text{};
+    bool inspect{};
+};
+const std::vector<TourStop> &tour_stops() {
+    static const std::vector<TourStop> stops{
+        {"dotio.layer.ai_states",
+         "LAYERS",
+         {Layer::ai_states},
+         "The game waits while the tour shows. Each enemy's color is its AI state: wander blue, attack red, "
+         "pursue orange, recover green, kamikaze light red."},
+        {"dotio.layer.paths",
+         "LAYERS",
+         {Layer::paths, Layer::wander_paths, Layer::pursue_paths, Layer::kamikaze_paths,
+          Layer::recover_paths},
+         "Enemies plan their routes on the maze's grid, drawn in their state's color."},
+        {"dotio.menu.strength", "ENEMIES", {}},
+        {"dotio.layer.forces",
+         "LAYERS",
+         {Layer::forces, Layer::aids, Layer::all_bodies},
+         "FORCES splits what moved each enemy into its state's push, a planned pass and the push out of its "
+         "neighbors; AIDS shows what it wanted and whom it passes."},
+        {"dotio.layer.active_agents",
+         "LAYERS",
+         {Layer::active_agents},
+         "Only enemies inside the activity area around you move: those have a yellow dot. Far ones freeze, "
+         "and "
+         "beyond retention they vanish."},
+        {"dotio.menu.spawning", "SPAWNING", {}},
+        {"dotio.layer.hiding_hits", "LAYERS", {Layer::hiding_hits}},
+        {"dotio.inspector.panel", {}, {}, {}, true},
+    };
+    return stops;
+}
+
 class DotioSession final : public Session {
     dotio::Application application_;
     kinetra::TickBudget budget_;
     // Declared after the application whose flags it borrows.
     kinetra::SettingsOverlay settings_{
-        kinetra_lab::settings_rows(application_.statistics, application_.debug, application_.frame_times,
-                                   {"WASD / ARROWS  MOVE", "HOLD CLICK  SHOOT", "MOUSE  AIM"},
-                                   {"GHOST CLICK  TELEPORT", "SHIFT + RIGHT CLICK  INSPECT"}),
+        kinetra_lab::with_cards(
+            kinetra_lab::settings_rows(application_.statistics, application_.debug, application_.frame_times,
+                                       {"WASD / ARROWS  MOVE", "HOLD CLICK  SHOOT", "MOUSE  AIM"},
+                                       {"GHOST CLICK  TELEPORT", "SHIFT + RIGHT CLICK  INSPECT"}),
+            "dotio"),
         &application_.debug,
         {"DIFFICULTY", kinetra::SessionRequest::configurations}};
     kinetra::ModalPause pause_;
     /// The debug panel; the application supplies its rows.
     kinetra::DebugMenu menu_;
     kinetra::InspectorView inspector_;
+    // Explain mode, the tour, the hints and the `?` button (labs/dotio/README.md, "On screen").
+    kinetra_lab::Guide guide_;
+
+    /// Whether the hint strip hides: behind the settings panel, and while the debug menu shows,
+    /// whose lowest rows the strip would cover where it stands above the bars.
+    bool hints_hidden() const { return settings_.visible() || menu_.visible; }
+    /// The frame of the UI kit over `input`, with `camera` as render() draws: what this frame
+    /// shows, registered for explain mode, then the guide. Draws with `runtime`, or nothing
+    /// without one. The hint strip stays above the HUD.
+    void ui_frame(const kinetra::Input &input, const kinetra::Camera2D &camera, double elapsed,
+                  kinetra::Runtime *runtime) {
+        const auto top = hud_layout(application_, camera.viewport, [](std::string_view text) {
+                             return kinetra::text_width(text);
+                         }).top;
+        guide_.set_hint_lift(std::max(kinetra_lab::Guide::default_hint_lift, camera.viewport.y - top + 4));
+        guide_.frame(input, camera, elapsed, runtime, hints_hidden(), [&](ui::Frame &frame) {
+            explain_screen(frame, application_, settings_, menu_, &inspector_, camera);
+        });
+    }
+    /// What a tour step shows: Debug Mode with the menu, its section open and its layers on,
+    /// and for the inspector's step the enemy nearest the player inspected.
+    void show(const TourStop &stop) {
+        application_.debug = true;
+        menu_.visible = true;
+        if (!stop.section.empty() && !application_.folds.section_open(std::string(stop.section)))
+            for (const auto &row : application_.debug_entries())
+                if (row.label == stop.section && row.depth == 0) {
+                    row.action();
+                    break;
+                }
+        for (const auto layer : stop.layers)
+            application_.layers.select(layer);
+        if (stop.inspect && !application_.selected_enemy()) {
+            const auto &player = application_.simulation().get_player().body.position;
+            const Enemy *nearest = nullptr;
+            float best = std::numeric_limits<float>::infinity();
+            for (const auto &enemy : application_.simulation().get_enemies()) {
+                const auto distance = kinetra::length(enemy.body.position - player);
+                if (enemy.is_active && distance < best) {
+                    best = distance;
+                    nearest = &enemy;
+                }
+            }
+            if (nearest)
+                application_.select_enemy(to_world(nearest->body.position));
+        }
+    }
 
   public:
-    DotioSession(std::uint32_t seed, dotio::Difficulty difficulty) : application_(seed, difficulty) {}
+    DotioSession(std::uint32_t seed, dotio::Difficulty difficulty,
+                 std::shared_ptr<kinetra_lab::GuideMemory> guide)
+        : application_(seed, difficulty),
+          guide_(ui::CardCatalog{dotio_cards()}, std::move(guide), "dotio.hud.help", "dotio.hud.hints") {
+        // Dotio is played: only `?` starts the tour, never the start of a game.
+        guide_.start_tour_if_due(false);
+        std::vector<ui::TourStep> steps;
+        for (const auto &stop : tour_stops())
+            steps.push_back({.card = std::string(stop.card),
+                             .text = std::string(stop.text),
+                             .on_enter = [this, &stop] { show(stop); }});
+        guide_.set_steps(std::move(steps));
+        guide_.set_hints({
+            {.id = "explain",
+             .keys_and_mouse = "Press ? and rest the pointer on anything",
+             .touch = "Tap ? and hold on anything",
+             .done = [this] { return guide_.explaining(); }},
+            {.id = "inspect",
+             .keys_and_mouse = "Shift+right-click an enemy to inspect it",
+             .touch = "Hold an enemy to inspect it",
+             .done = [this] { return application_.selected_enemy() != nullptr; }},
+            {.id = "states",
+             .keys_and_mouse = "Turn DEBUG MODE on in SETTINGS, then AI STATES in LAYERS",
+             .touch = "Turn DEBUG MODE on in SETTINGS, then AI STATES in LAYERS",
+             .done = [this] { return application_.debug && application_.layers.selected(Layer::ai_states); }},
+            {.id = "difficulty",
+             .keys_and_mouse = "Open SETTINGS and try another DIFFICULTY",
+             .touch = "Open SETTINGS and try another DIFFICULTY",
+             .done = [this] { return settings_.visible(); }},
+        });
+    }
     DotioSession(const DotioSession &) = delete;
     DotioSession &operator=(const DotioSession &) = delete;
-    void advance(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera) override {
+    void advance(double elapsed, const kinetra::Input &pointer, kinetra::Camera2D &camera) override {
+        // The `?` button, the hint strip and the tour's card take the press where they lie.
+        const kinetra::Input input = guide_.world_input(pointer, camera.viewport, hints_hidden());
         const bool was_ghost = application_.ghost;
         // The panels come first: an open settings panel takes the whole frame, and the debug
         // menu takes the pointer while it is over the menu.
@@ -73,7 +202,8 @@ class DotioSession final : public Session {
                                              camera);
         commands.zoom_steps =
             application_.debug && !modal && !captured && !examination.captured ? input.wheel : 0;
-        application_.paused = pause_.update(settings_.visible(), application_.paused);
+        // The world waits behind the settings panel and while the tour shows.
+        application_.paused = pause_.update(settings_.visible() || guide_.touring(), application_.paused);
         if (captured || examination.captured) {
             commands.shoot = false;
             commands.teleport = false;
@@ -86,10 +216,18 @@ class DotioSession final : public Session {
         const auto *after = application_.selected_enemy();
         if (before != after || (after && after->generation() != generation))
             inspector_.reset();
+        // The camera render() draws with, so a card rests on what the pointer is over there.
+        kinetra::Camera2D drawn = camera;
+        drawn.position = drawn.position + drawn_camera_shift(application_);
+        ui_frame(pointer, drawn, elapsed, nullptr);
+        guide_.remember_shown(pointer);
     }
     void render(kinetra::Runtime &runtime) override {
         application_.frame_rate_setting.apply(runtime.pacer());
-        dotio::render(runtime, application_, settings_, menu_, &inspector_);
+        dotio::render(runtime, application_, settings_, menu_, &inspector_,
+                      [this, &runtime](const kinetra::Camera2D &camera) {
+                          ui_frame(guide_.shown_input(), camera, 0, &runtime);
+                      });
     }
     /// The settings panel's DIFFICULTY, which asks for the launcher's page of difficulties,
     /// and EXIT.
@@ -100,6 +238,8 @@ class DotioSession final : public Session {
         return kinetra::debug_row_labels(application_.debug_entries());
     }
     Application &application() override { return application_; }
+    const ui::ExplainRegistry &explained() const override { return guide_.explained(); }
+    const ui::CardCatalog &cards() const override { return guide_.cards(); }
 };
 } // namespace
 std::vector<std::string> difficulty_names() {
@@ -125,9 +265,10 @@ std::vector<std::string> difficulty_summaries() {
 std::size_t difficulty_index(std::string_view name) {
     return static_cast<std::size_t>(dotio::parse_difficulty(name));
 }
-std::unique_ptr<Session> create_session(std::uint32_t seed, std::size_t difficulty) {
+std::unique_ptr<Session> create_session(std::uint32_t seed, std::size_t difficulty,
+                                        std::shared_ptr<kinetra_lab::GuideMemory> guide) {
     if (difficulty >= dotio::difficulty_presets.size())
         throw std::invalid_argument("Unsupported Dotio difficulty");
-    return std::make_unique<DotioSession>(seed, static_cast<dotio::Difficulty>(difficulty));
+    return std::make_unique<DotioSession>(seed, static_cast<dotio::Difficulty>(difficulty), std::move(guide));
 }
 } // namespace dotio

@@ -178,9 +178,11 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
     dotio.entries = dotio_entries();
     result.push_back(
         {std::move(dotio),
-         [options](kinetra::Camera2D &camera, std::size_t difficulty) -> std::unique_ptr<kinetra::Session> {
+         // One helper memory for the run, as Demo's: a gone hint stays gone at every difficulty.
+         [options, guide = std::make_shared<kinetra_lab::GuideMemory>()](
+             kinetra::Camera2D &camera, std::size_t difficulty) -> std::unique_ptr<kinetra::Session> {
              reset(camera, dotio::initial_zoom);
-             return dotio::create_session(options.seed, difficulty);
+             return dotio::create_session(options.seed, difficulty, guide);
          }});
     result.push_back({{"I4SIM",
                        "Watch mobile robots carry products through a factory and compare traffic policies.",

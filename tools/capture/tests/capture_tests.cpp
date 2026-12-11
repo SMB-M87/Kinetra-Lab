@@ -325,7 +325,8 @@ TEST_CASE("the style mockup and the labs' explain mode are rendered only by name
                   (scene.name == "style-calm" ? capture::SceneKind::screenshot : capture::SceneKind::clip));
             names.push_back(scene.name);
         }
-    CHECK(names == std::vector<std::string_view>{"style-calm", "demo-explain-clip", "i4sim-explain-clip"});
+    CHECK(names == std::vector<std::string_view>{"style-calm", "demo-explain-clip", "i4sim-explain-clip",
+                                                 "dotio-explain-clip"});
     CHECK_FALSE(capture::in_docs_media(capture::Gallery::style));
     // The pick is Kinetra's default_theme() since SMB-M87/Kinetra#317: slightly round corners.
     CHECK(capture::calm_theme().metrics.corner_radius > 0);

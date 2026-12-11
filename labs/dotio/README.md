@@ -7,6 +7,7 @@ Dotio is the survival game of Kinetra-Lab: the player walks a seeded, endless ma
 - [Purpose and scope](#purpose-and-scope)
 - [Concepts](#concepts)
 - [Launch and controls](#launch-and-controls)
+- [On screen](#on-screen)
 - [Structure](#structure)
 - [How it works](#how-it-works)
 - [Invariants and contracts](#invariants-and-contracts)
@@ -65,6 +66,706 @@ ENEMIES and SPAWNING change the running world's copy of its [difficulty preset](
 
 SYSTEMS switches the systems of a [tick](#a-frame-and-its-ticks) off and on again, a debug function ([switching systems off](../../docs/launcher-overlays.md#switching-systems-off)); while one is off, the session's summary and the `--inspect` trace name it (`systems off: …`), and RESET PARAMETERS switches them all on again. Each may be off because no later system needs its output unguarded: the window also streams once per frame before the ticks; a player inside a wall only makes routes to it fail; bolts sweep from where the enemies stand when they did not move (`Projectiles::record_enemies`); the HUD bars and the player's own update clamp health and mana. `PassEnemies` has no row: PASSING is its switch.
 
+## On screen
+
+Everything Dotio draws has an explain card: the `?` button at the right of the toolbar turns explain mode on, and resting the pointer on anything for a moment shows what it is, why it behaves so, and what to try. The cards are the blocks in this section, compiled into Dotio by Kinetra's [make_cards.py](../../external/Kinetra/tools/README.md#make_cardspy) into [cards.h](src/cards.h); CI fails when the header is stale. After an edit here, regenerate it:
+
+```sh
+python3 external/Kinetra/tools/make_cards.py --root . --out labs/dotio/src/cards.h \
+    --namespace dotio --function dotio_cards labs/dotio/README.md
+```
+
+A press on `?` also starts the tour: AI STATES, PATHS, the pursuit search, FORCES with AIDS, ACTIVE AGENTS, SPAWNING, HIDING HITS and an enemy inspected, each step opening its section of the debug menu and switching its layers on. Dotio is played, so the tour never starts by itself, and the world pauses while it shows, as behind the settings panel; Skip or DONE runs it on as it was. The hint strip at the bottom left, above the bars, shows one thing to try at a time from the first start and goes once it is done or closed; it hides while the debug menu shows, whose lowest rows it would cover; Skip in the tour ends the hints too. What the tour and the hints remember lives in the launcher's `GuideMemory` for Dotio ([shared Lab code](../README.md#shared-lab-code)), so a new difficulty keeps it. A test plays each difficulty with every layer and section on and requires that nothing on screen lacks a card (`kinetra_dotio_explain_tests`).
+
+### The objects
+
+The maze holds the player, the enemies, the crates and the projectiles. An enemy's card is that of its AI state.
+
+```card id=dotio.object.player
+title: Player
+what: You: the violet dot that walks the maze and shoots bolts.
+why: Health and mana regenerate; every kill makes your bolts faster.
+try: Walk behind a wall and watch the enemies lose sight of you.
+```
+
+```card id=dotio.object.wall
+title: Wall
+what: A cell of the endless maze, carved from the seed and the cell's position.
+why: Walls block bodies, bolts, arrows and sight; enemies plan their routes around them.
+try: Switch PATHS on in LAYERS and see the routes bend around the walls.
+```
+
+```card id=dotio.object.crate
+title: Crate
+what: A loose body that anyone pushes and any shot hits.
+why: It is simulated like the others but steers by nothing, so it moves only when hit.
+try: Push a crate into a corridor and hide behind it.
+```
+
+```card id=dotio.object.bolt
+title: Bolt
+what: Your shot: it flies where you aim and kills the first enemy it hits.
+why: Each shot costs mana; kills raise its speed up to the cap of 100 kills.
+try: Watch BULLET SPEED fill as you kill.
+```
+
+```card id=dotio.object.arrow
+title: Arrow
+what: An enemy's shot, aimed where you will be.
+why: Attackers lead their aim by your velocity (PREDICTION), so a turn dodges it.
+try: Change direction when an attacker shoots.
+```
+
+### AI states
+
+Each enemy holds one of five states. In Debug Mode it shows its state's color; outside it every enemy is red but a kamikaze. The AI STATES layer writes the state above each enemy.
+
+```card id=dotio.state.wander
+title: Wandering enemy
+what: An enemy that has not seen you yet: blue in Debug Mode.
+why: It roams by steering or along short routes (WANDER) until it sees you.
+try: Step into its line of sight and see it turn red.
+```
+
+```card id=dotio.state.attack
+title: Attacking enemy
+what: An enemy that sees you and shoots: red.
+why: It keeps its distance by its fear and the arrows it used, and leads its aim.
+try: Break its sight behind a wall: it starts to pursue.
+```
+
+```card id=dotio.state.pursue
+title: Pursuing enemy
+what: An enemy that lost sight of you and follows a route to you: orange.
+why: Each cooldown without sight uses a pursuit cycle; with none left it wanders off.
+try: Raise STRENGTH in ENEMIES and watch pursuers cut you off together.
+```
+
+```card id=dotio.state.recover
+title: Recovering enemy
+what: An enemy out of arrows that runs to a shelter to reload: green.
+why: A shelter is a cell you cannot see; a more fearful enemy runs further.
+try: Switch HIDING HITS on and see where its cover lies.
+```
+
+```card id=dotio.state.kamikaze
+title: Kamikaze enemy
+what: An enemy at one hit left that charges you and explodes on contact: light red.
+why: A fuzzy rule turns a nearly dead enemy into a kamikaze when nothing else is left to it.
+try: Wound an enemy down to one hit and keep your distance.
+```
+
+### Layers
+
+The LAYERS section of the debug menu switches what Dotio draws over the maze, in Debug Mode only. FORCES, AIDS and PATHS show their parts only while the layer itself is on.
+
+```card id=dotio.layer.velocity
+title: Velocity
+what: An arrow from each moving body: where it goes, and how fast.
+why: The arrow's length is its share of the body's top speed; a full arrow is the limit.
+try: Watch an attacker hold still while a pursuer's arrow stays full.
+```
+
+```card id=dotio.layer.forces
+title: Forces
+what: What changed each enemy's velocity in its last update, in the parts that are on.
+why: The state, a planned pass and the push out of neighbors add up to the result.
+try: Switch PASSING on in ENEMIES and watch the cyan part replace the pink one.
+```
+
+```card id=dotio.layer.state
+title: State
+what: The pink part of FORCES: the push of the enemy's AI state.
+why: Each state has its own force (the FORCE rows of ENEMIES), so it shows in how hard it pushes.
+try: Raise PURSUE FORCE and watch pursuers' pink arrows grow.
+```
+
+```card id=dotio.layer.passing
+title: Passing
+what: The cyan part of FORCES: the approach to a passing target, which replaces the state's push.
+why: Two enemies that would meet head-on agree on a side and pass each other.
+try: Switch PASSING on in ENEMIES and watch two wanderers meet in a corridor.
+```
+
+```card id=dotio.layer.separation
+title: Separation
+what: The violet part of FORCES: the push out of the neighbors the enemy touches.
+why: Bodies may not overlap, so a crowd pushes itself apart.
+try: Let a crowd pursue you into a corridor.
+```
+
+```card id=dotio.layer.result
+title: Result
+what: The white part of FORCES: the sum of the parts.
+why: Only the sum moves the enemy; a part alone shows inside it with a white edge.
+try: Compare the result with its parts when an enemy turns.
+```
+
+```card id=dotio.layer.aids
+title: Aids
+what: What the selected enemy's last update recorded, in the parts that are on.
+why: The aids show what the enemy saw and wanted, not what it did.
+try: Inspect an enemy with Shift+right-click, then switch AIDS on.
+```
+
+```card id=dotio.layer.encounter
+title: Encounter
+what: An orange line to the partner of the enemy's planned pass, and a ring on that partner.
+why: A pass is planned for two movers at once, so each knows its partner.
+try: Switch PASSING on and look for two enemies joined by a line.
+```
+
+```card id=dotio.layer.wanted
+title: Wanted
+what: A teal arrow: the velocity the enemy wants, as its share of the speed it can reach.
+why: Steering pushes the velocity toward the wanted one, so the two differ while it turns.
+try: Watch the wanted arrow swing before the velocity follows.
+```
+
+```card id=dotio.layer.trail
+title: Trail
+what: The gray line of where the enemy went.
+why: A trail shows a decision over time: a turn, a stop, a detour.
+try: Follow a pursuer's trail back to where it lost sight of you.
+```
+
+```card id=dotio.layer.sensing
+title: Sensing
+what: The cells the enemy's separation searched, and the neighbors it touched.
+why: Only nearby cells are searched, so a crowd costs little.
+try: Watch the cells move with an enemy as it walks.
+```
+
+```card id=dotio.layer.all_bodies
+title: All bodies
+what: Shows the aids of every enemy, not only the selected one.
+why: Each enemy records its own aids every update, so they cost nothing to show.
+try: Switch it on in a crowd and switch the parts off one by one.
+```
+
+```card id=dotio.layer.paths
+title: Paths
+what: The routes the enemies follow, in the color of their state.
+why: Routes are planned on the maze's grid, eight neighbors and no corners cut.
+try: Break sight with a pursuer and watch its orange route reach for you.
+```
+
+```card id=dotio.layer.wander
+title: Wander paths
+what: The routes of wandering enemies, in blue.
+why: With WANDER on PATH a wanderer walks to random cells nearby; on STEERING it plans none.
+try: Switch WANDER to PATH in ENEMIES and watch blue routes appear.
+```
+
+```card id=dotio.layer.pursue
+title: Pursue paths
+what: The routes of pursuing enemies, in orange.
+why: A pursuer plans to you, or through its pursuit goal when STRENGTH puts it in the group.
+try: Raise STRENGTH and see the routes split around you.
+```
+
+```card id=dotio.layer.kamikaze
+title: Kamikaze paths
+what: The routes of kamikaze enemies, in light red.
+why: A kamikaze that cannot see you plans its charge like a pursuer.
+try: Hide from a kamikaze and watch its route.
+```
+
+```card id=dotio.layer.recovery
+title: Recovery paths
+what: The routes of recovering enemies to their shelters, in green.
+why: A shelter is the first hidden cell far enough for the enemy's fear.
+try: Walk toward a recovering enemy and watch it pick a new shelter.
+```
+
+```card id=dotio.layer.collision_shapes
+title: Collision shapes
+what: The outlines collisions use: walls, bodies, crates and bolts.
+why: A bolt hits by its visible radius, swept along its flight.
+try: Shoot past an enemy's edge and see where the shapes meet.
+```
+
+```card id=dotio.layer.active_agents
+title: Active agents
+what: A yellow dot on every enemy that is simulated.
+why: Only enemies in the activity area around you move; far ones freeze, and past retention vanish.
+try: Zoom out with the wheel and see the dots stop at a border.
+```
+
+```card id=dotio.layer.ai_states
+title: AI states
+what: Each enemy's state written above it, in the state's color: the legend of the colors.
+why: Wander blue, attack red, pursue orange, recover green, kamikaze light red.
+try: Watch an enemy's label change as you step in and out of its sight.
+```
+
+```card id=dotio.layer.hiding_hits
+title: Hiding hits
+what: For a recovering enemy, a green line to you and a dot where a wall cuts it.
+why: The wall the line meets is the cover the enemy reloads behind.
+try: Walk around a recovering enemy's wall and watch the dot move.
+```
+
+### The debug menu
+
+The debug menu ([Launch and controls](#launch-and-controls)) has one section open at a time; each row has its own card.
+
+```card id=dotio.menu.panel
+title: Debug menu
+what: The panel of debug rows: time, layers, enemy tuning, spawning and systems.
+why: Everything here changes the running world's copy of its difficulty, never the seed.
+try: Open LAYERS and switch one layer on at a time.
+```
+
+```card id=dotio.menu.simulation
+title: Simulation
+what: The rows that run time: RUNNING, SINGLE TICK, UPS, FPS and INVULNERABLE.
+why: The game steps in fixed updates, so slowing it down plays the same game.
+try: Pause, then press SINGLE TICK a few times.
+```
+
+```card id=dotio.menu.running
+title: Running
+what: Whether the game runs; off pauses it.
+why: A pause stops the updates, not the drawing: you can still zoom and inspect.
+try: Pause in a fight and look at the FORCES.
+```
+
+```card id=dotio.menu.single_tick
+title: Single tick
+what: Runs exactly one update of the paused game.
+why: Enemies decide every third update, so three steps show one decision.
+try: Step until an enemy's state label changes.
+```
+
+```card id=dotio.menu.ups
+title: Updates per second
+what: How many updates run per second; 60 is real time.
+why: An update is always 1/60 s of game time, so fewer per second is slow motion.
+try: Set it low and watch a pursuit unfold.
+```
+
+```card id=dotio.menu.fps
+title: Frames per second
+what: The limit on drawn frames per second.
+why: Drawing blends the last two updates, so motion stays smooth at any rate.
+try: Lower it and see that the game itself runs on.
+```
+
+```card id=dotio.menu.invulnerable
+title: Invulnerable
+what: In Debug Mode, arrows and explosions no longer hurt you.
+why: Watching the AI is easier when it cannot end the game.
+try: Switch it on and stand among attackers.
+```
+
+```card id=dotio.menu.layers
+title: Layers
+what: What Dotio draws over the maze in Debug Mode.
+why: Each layer shows one thing the AI reads or decides.
+try: Switch AI STATES on first: it is the legend of the colors.
+```
+
+```card id=dotio.menu.enemies
+title: Enemies
+what: The enemies' tuning: movement, shooting, pursuit and their state forces.
+why: The rows change the running world's copy of the difficulty preset at once.
+try: Halve MOVE SPEED and outrun a pursuer.
+```
+
+```card id=dotio.menu.wander
+title: Wander
+what: How wanderers roam: by STEERING with feelers, or along PATHs to nearby cells.
+why: Steering plans no route and turns at walls; path wander is the original game's.
+try: Switch to PATH with PATHS on.
+```
+
+```card id=dotio.menu.move_speed
+title: Move speed
+what: A factor on every enemy's speed.
+why: Each state's force settles at a speed under friction; this scales them all.
+try: Raise it and see how soon you get caught.
+```
+
+```card id=dotio.menu.fire_interval
+title: Fire interval
+what: A factor on the time between an enemy's shots.
+why: A longer interval gives you time to dodge between arrows.
+try: Lower it and face an attacker.
+```
+
+```card id=dotio.menu.arrow_speed
+title: Arrow speed
+what: How fast enemy arrows fly.
+why: Slower arrows give a turn more time to dodge.
+try: Lower it and dodge arrows by walking.
+```
+
+```card id=dotio.menu.prediction
+title: Prediction
+what: How far ahead attackers aim at where you will be.
+why: Leading the aim hits a player who walks straight on.
+try: Set it to 0 and walk straight past an attacker.
+```
+
+```card id=dotio.menu.pursuit_cycles
+title: Pursuit cycles
+what: How many cooldowns a pursuer keeps looking for you without sight.
+why: With every cycle used, the pursuer gives up and wanders again.
+try: Set it to 1 and lose a pursuer behind a corner.
+```
+
+```card id=dotio.menu.hits
+title: Hits
+what: How many hits an enemy takes to die, for enemies spawned from now on.
+why: An enemy at one hit left may turn kamikaze.
+try: Set it to 2 and watch more kamikazes.
+```
+
+```card id=dotio.menu.wander_force
+title: Wander force
+what: How hard wandering pushes an enemy.
+why: Each state's force sets its pace: the FORCES layer's pink part.
+try: Raise it and see wanderers rush.
+```
+
+```card id=dotio.menu.attack_force
+title: Attack force
+what: How hard attacking pushes an enemy to keep its distance.
+why: An attacker moves to hold its fear's distance from you.
+try: Lower it and walk toward an attacker.
+```
+
+```card id=dotio.menu.pursue_force
+title: Pursue force
+what: How hard pursuing pushes an enemy along its route.
+why: A faster pursuer reaches you before its cycles run out.
+try: Raise it and break sight: they arrive sooner.
+```
+
+```card id=dotio.menu.recover_force
+title: Recover force
+what: How hard recovering pushes an enemy to its shelter.
+why: A slow recoverer stays in your sight longer.
+try: Lower it and chase a recovering enemy.
+```
+
+```card id=dotio.menu.kamikaze_force
+title: Kamikaze force
+what: How hard a kamikaze charges.
+why: A faster charge leaves less time to shoot it down.
+try: Raise it and face a kamikaze.
+```
+
+```card id=dotio.menu.strength
+title: Strength
+what: How well the enemies think, from 0 to 4: 0 is the original game's pursuit.
+why: From 1 up, the pursuers near you search one game together and cut you off.
+try: Set it to 2 with PATHS on and break sight with two pursuers.
+```
+
+```card id=dotio.menu.passing
+title: Passing
+what: Whether enemies that would meet head-on plan to pass each other.
+why: Without it, two enemies in a corridor push until one gives way.
+try: Switch it on with FORCES and AIDS on.
+```
+
+```card id=dotio.menu.spawning
+title: Spawning
+what: How new enemies come: ACTIVE LIMIT, SPAWN RATE, CROWD LOAD and SPACING.
+why: Fuzzy rules over the enemies near you blend one, a quarter or no spawn per second.
+try: Raise SPAWN RATE and watch the crowd grow.
+```
+
+```card id=dotio.menu.active_limit
+title: Active limit
+what: The most enemies that may be active at once.
+why: Spawning stops at the limit, so a crowd cannot grow without end.
+try: Set it low and clear the maze.
+```
+
+```card id=dotio.menu.spawn_rate
+title: Spawn rate
+what: A factor on how many enemies spawn per second.
+why: The fuzzy rules give the base rate; this scales it.
+try: Double it and count the kills.
+```
+
+```card id=dotio.menu.crowd_load
+title: Crowd load
+what: A factor on how much each nearby enemy weighs in the spawn rules.
+why: A heavier crowd counts as more enemies, so fewer new ones come.
+try: Raise it and see the spawns slow near a crowd.
+```
+
+```card id=dotio.menu.spacing
+title: Spacing
+what: How far apart new enemies spawn.
+why: Spawns keep out of your view and away from each other.
+try: Lower it and see enemies arrive in groups.
+```
+
+```card id=dotio.menu.systems
+title: Systems
+what: The systems of an update, in their order; each can be switched off.
+why: Switching one off shows what it does by what stops.
+try: Switch DECIDE off and see every enemy keep its state.
+```
+
+```card id=dotio.menu.move_player
+title: Move player
+what: The system that moves you by your keys.
+why: Off, your keys do nothing but the game runs on.
+try: Switch it off and watch the enemies come.
+```
+
+```card id=dotio.menu.stream_window
+title: Stream window
+what: The system that shifts the loaded maze around you.
+why: The maze is endless; only a window of it around you is loaded.
+try: Switch it off and walk far: the walls end.
+```
+
+```card id=dotio.menu.constrain_player
+title: Constrain player
+what: The system that keeps you out of the walls.
+why: Off, you walk through walls; routes to you then fail.
+try: Switch it off and walk into a wall.
+```
+
+```card id=dotio.menu.shoot_bolt
+title: Shoot bolt
+what: The system that fires your bolts.
+why: Off, a click shoots nothing.
+try: Switch it off and click.
+```
+
+```card id=dotio.menu.decide
+title: Decide
+what: The system in which enemies look, decide and plan, every third update.
+why: Off, every enemy keeps its state and route.
+try: Switch it off in a fight.
+```
+
+```card id=dotio.menu.move_enemies
+title: Move enemies
+what: The system that moves the enemies by their state's force.
+why: Off, the enemies stand but still decide.
+try: Switch it off and watch the state labels change on standing enemies.
+```
+
+```card id=dotio.menu.move_crates
+title: Move crates
+what: The system that moves the crates.
+why: Off, crates stay where they are when pushed.
+try: Switch it off and push a crate.
+```
+
+```card id=dotio.menu.move_bolts
+title: Move bolts
+what: The system that flies your bolts and finds their hits.
+why: Off, bolts hang in the air.
+try: Switch it off, shoot, and switch it on again.
+```
+
+```card id=dotio.menu.move_arrows
+title: Move arrows
+what: The system that flies the enemies' arrows.
+why: Off, arrows hang where they were shot.
+try: Switch it off near an attacker.
+```
+
+```card id=dotio.menu.clamp_player
+title: Clamp player
+what: The system that keeps your speed within its limit.
+why: Off, pushes can carry you faster than you walk.
+try: Switch it off in a crowd.
+```
+
+```card id=dotio.menu.zoom
+title: Zoom
+what: The camera's zoom; the wheel changes it in Debug Mode.
+why: Outside Debug Mode the zoom stays close, as in the game.
+try: Zoom far out and watch the activity border.
+```
+
+```card id=dotio.menu.ghost_camera
+title: Ghost camera
+what: A free camera: the keys move the view and a click teleports you.
+why: The ghost moves per frame, apart from the game's updates.
+try: Fly to a far fight and teleport into it.
+```
+
+```card id=dotio.menu.reset_parameters
+title: Reset parameters
+what: Puts every tuning row back to the difficulty's preset and every system on.
+why: The rows change only the running world's copy, so the preset stays.
+try: Change a few rows, then reset.
+```
+
+### The settings panel
+
+SETTINGS (or Ctrl) opens the panel and pauses; its rows are Lab's shared ones.
+
+```card id=dotio.settings.panel
+title: Settings panel
+what: The panel of view settings, help and the way out.
+why: The game pauses while it is open, so nothing happens behind it.
+try: Open the help rows to read the controls.
+```
+
+```card id=dotio.settings.settings_button
+title: Settings
+what: Opens the settings panel; Ctrl does the same.
+why: The panel takes the whole screen, so the game pauses behind it.
+try: Open it, turn STATISTICS on and close it again.
+```
+
+```card id=dotio.settings.debug_button
+title: Debug
+what: Shows or hides the debug menu; Shift+Ctrl does the same.
+why: The menu belongs to Debug Mode, which also draws the layers and the state colors.
+try: Open it and see the enemies take their state's color.
+```
+
+```card id=dotio.settings.statistics
+title: Statistics
+what: Shows or hides the rates at the bottom right.
+why: The rates count what costs time, so a slow frame can be traced.
+try: Turn it on in a large fight.
+```
+
+```card id=dotio.settings.debug_mode
+title: Debug mode
+what: Switches the debug menu, the layers and the state colors on or off.
+why: Outside Debug Mode the game shows as a player sees it.
+try: Turn it off, then on again: your layers are kept.
+```
+
+```card id=dotio.settings.frame_times
+title: Frame times
+what: Shows the graph of how long each frame took.
+why: A spike is a frame that took longer, such as a search that found no shelter.
+try: Turn it on and raise STRENGTH.
+```
+
+```card id=dotio.settings.sim_controls
+title: Sim controls
+what: The keys and clicks that move you and shoot.
+why: They are the same at every difficulty.
+try: Open it and try each line.
+```
+
+```card id=dotio.settings.debug_controls
+title: Debug controls
+what: The keys and clicks of Debug Mode: the ghost camera and inspecting an enemy.
+why: Debug Mode adds tools; it changes nothing in the game itself.
+try: Shift+right-click an enemy.
+```
+
+```card id=dotio.settings.difficulty
+title: Difficulty
+what: Back to the launcher's page of difficulties.
+why: A difficulty is a preset of the enemies' tuning and spawning.
+try: Pick HARD and compare the crowd.
+```
+
+```card id=dotio.settings.resume
+title: Resume
+what: Closes the panel and plays on.
+why: The pause was only for the panel, so the game goes on where it was.
+try: Close the panel with Ctrl instead.
+```
+
+```card id=dotio.settings.exit
+title: Exit
+what: Closes the program.
+why: Nothing is saved; the same seed and input play the same game again.
+try: Start again with the seed it printed.
+```
+
+### The rest of the screen
+
+The bars, the statistics, the frame-time graph, the inspector, the `?` button and the hint strip.
+
+```card id=dotio.hud.health
+title: Health
+what: Your health; at zero the game starts over.
+why: It regenerates over time, so a retreat behind a wall heals.
+try: Hide from attackers and watch it refill.
+```
+
+```card id=dotio.hud.mana
+title: Mana
+what: Your mana; each bolt costs some.
+why: It regenerates, so holding fire refills it.
+try: Shoot until it runs out and wait.
+```
+
+```card id=dotio.hud.bullet_speed
+title: Bullet speed
+what: How fast your bolts fly, raised by every kill.
+why: Kills raise it up to the cap of 100 kills; it resets when you die.
+try: Watch it fill as you clear a crowd.
+```
+
+```card id=dotio.hud.rates
+title: Rates
+what: Frames, updates and enemy decisions per second.
+why: Decisions run every third update, so TPS is a third of UPS at real time.
+try: Lower UPS in SIMULATION and watch TPS follow.
+```
+
+```card id=dotio.hud.population
+title: Population
+what: The enemies loaded, and how many of them are active.
+why: Enemies outside the activity area are frozen, and beyond retention they vanish.
+try: Zoom out and switch ACTIVE AGENTS on.
+```
+
+```card id=dotio.hud.frame_times
+title: Frame-time graph
+what: How long each recent frame took, newest at the right.
+why: A steady line is smooth motion; a spike is a frame that came late.
+try: Raise STRENGTH in a crowd and look for spikes.
+```
+
+```card id=dotio.hud.help
+title: Help
+what: Turns explain mode on or off, and starts the tour.
+why: The tour pauses the game while it shows; explain mode only reads the pointer.
+try: Rest the pointer on an enemy for a moment.
+```
+
+```card id=dotio.hud.hints
+title: Hints
+what: One thing to try at a time; it goes once you did it.
+why: A hint reads what you did, so it never repeats what you already know.
+try: Do what it says and see the next one.
+```
+
+```card id=dotio.inspector.panel
+title: Inspector
+what: The inspected enemy's state, activity, motion, route and pursuit search.
+why: What its last update read: STATE and HITS LEFT say why it acts, SEARCH if it hunts in a group.
+try: Pause and step one tick while watching STATE.
+```
+
+```card id=dotio.inspector.close
+title: Close inspector
+what: Clears the selection and closes the inspector.
+why: Only a selected enemy is inspected, so closing it ends the selection.
+try: Close it and Shift+right-click another enemy.
+```
+
+```card id=dotio.inspector.lock
+title: Locked
+what: Keeps the camera on the inspected enemy.
+why: The camera follows the drawn enemy, so it moves smoothly with it; Ghost wins.
+try: Lock on a pursuer and ride along.
+```
+
 ## Structure
 
 ```mermaid
@@ -94,7 +795,8 @@ flowchart LR
 | `navigation/` | The grid, `plan_route`, `plan_shelter`, `PassWithin` and grid cells |
 | `frame/` | `GameTick`, and the snapshots drawing blends between ticks |
 | `debug/` | The layers, the menu rows and the AIDS trails |
-| `presentation/` | Session and drawing; needs `Kinetra::Runtime` |
+| `presentation/` | Session and drawing, and what explain mode registers (`explain_screen`) with the guide's tour and hints; needs `Kinetra::Runtime` |
+| `src/cards.h` | The explain cards, generated from [On screen](#on-screen) |
 
 ## How it works
 
@@ -204,6 +906,7 @@ The [presets](include/dotio/difficulty.h) vary hits to kill, spawn admission, ra
 | [pursuit_search_tests.cpp](tests/pursuit_search_tests.cpp) | `kinetra_dotio` | #248's [pursuit search](#pursuit-search): speeds in quarters, the window's cells, links and sight, a search without noise equal to plain alpha-beta and its fixed number of draws, the noise on a first move, a group of three by tree search from level 3 and smaller ones by alpha-beta, the same per search and without draws, the rewards in [0, 1] with captures below every position that goes on, level 0 doing nothing, the group by route distance and slot with its goals, three pursuers in one group at level 3 and a level that overrides it, the kept search and the reaction time, two pursuers that cut the player off around a loop where level 0 queues them, the strength's validation and the inspector's SEARCH group |
 | [metamorphic_tests.cpp](tests/metamorphic_tests.cpp) | `kinetra_dotio_metamorphic` | Metamorphic relations (#243, step 11): authored arenas of pursuers turned by quarter turns about the grid's center, moved by a 16-cell window step and by 64 and 80 cells, and with the enemies in reverse pool slots give each enemy's sighting within 3 updates, the same passing plans and contacts, and the closest approach within 2 legacy pixels ([relations](#metamorphic-relations)) |
 | [presentation_tests.cpp](tests/presentation_tests.cpp) | `kinetra_dotio_graphics` (label `graphics`) | Drawing between ticks, rendering, statistics, labels, Ghost, the layering and length of arrows and paths, state colors, the aids |
+| [explain_tests.cpp](tests/explain_tests.cpp) | `kinetra_dotio_explain` | The explain cards without a window ([On screen](#on-screen)): each difficulty with every layer, section, an inspected enemy, Ghost and the settings panel shows nothing without a card; the hint strip stays clear of the bars and the statistics; a seeded run shows every AI state's card; the tour starts only from `?`, pauses the world and runs it on at DONE and Skip; every debug row has a card |
 | [bench_adapter_tests.cpp](tests/bench_adapter_tests.cpp) | `kinetra_dotio_bench_adapter` | The [experiments](#experiments)' adapter: scenarios, variants and their faults, a variant's state forces taking effect, runs on Kinetra's runner equal at one and four threads and to a game played alone, the event log, the columns of `runs.csv`, the statistics and the bundled experiments; #248's baseline: the mixed player draws each strategy and plays it, the evader never shoots, `strength` 0 plays as today, the slowest decision is timed, a capture arena is a connected maze with symmetric sight and the same per seed, and a capture run never beats the exact value and is the same per seed; its step 8: the strengths 1 and 2 play other games, the same on one and four threads, and in the capture game never beat the exact value, are the same per seed, and level 2 captures sooner than level 0; its step 9: the strengths 3 and 4 too, a variant's search and budget and their faults, and three pursuers against a searching evader, the same per seed, where the tree search and alpha-beta play other games |
 | [CMakeLists.txt](CMakeLists.txt) | `kinetra_dotio_arguments`, `kinetra_smoke:dotio`, `kinetra_dotio_bench_smoke`, `kinetra_dotio_bench_soak` and `kinetra_dotio_bench_standard` (label `soak`), `kinetra_dotio_cornered_smoke` | Invalid `--frames` and `--seed`; a 120-frame start and exit; the smoke and soak experiments through `kinetra_bench`, and the standard experiment against its recording; the cornered enemy |
 
