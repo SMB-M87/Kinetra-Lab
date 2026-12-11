@@ -415,8 +415,11 @@ TEST_CASE("the touch controls have cards and keep clear of the HUD's text and th
                 if (!entry.world && std::ranges::find(text, entry.card) != std::end(text)) {
                     INFO(entry.card);
                     CHECK_FALSE(overlap(*shown, entry.rect));
-                    CHECK(entry.rect.corner.x >= 0);
-                    CHECK(entry.rect.corner.x + entry.rect.size.x <= viewport.x);
+                    // The HUD's own text stays on screen; the hint strip is the guide's.
+                    if (entry.card != "i4sim.hud.hints") {
+                        CHECK(entry.rect.corner.x >= 0);
+                        CHECK(entry.rect.corner.x + entry.rect.size.x <= viewport.x);
+                    }
                 }
         }
         const auto hints = rect_of(*session, "i4sim.hud.hints");

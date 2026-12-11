@@ -1324,3 +1324,30 @@ TEST_CASE("the aids of a mover draw its encounter, wanted velocity, trail and se
     layers.toggle(i4sim::Layer::encounter);
     CHECK(counts(layers)[0] <= without[0]);
 }
+
+TEST_CASE("i4sim draws its touch controls only while touch is the device") {
+    Runtime runtime("i4sim touch drawing", 640, 400);
+    runtime.reader().read_back(true);
+    auto session = i4sim::create_session(42, i4sim::default_blueprint_directory(),
+                                         i4sim::test::showcase_blueprint("corridor-passing"));
+    session->render(runtime);
+    SyntheticInput input;
+    input.move_to({320, 60});
+    auto layout = i4sim::touch_controls();
+    layout.read(SyntheticInput{}.next_frame(), i4sim::bindings(), {}, runtime.camera.viewport);
+    const auto pause = layout.states()[1];
+    const auto frame_at = [&](const kinetra::Input &frame_input) {
+        session->advance(0, frame_input, runtime.camera);
+        session->render(runtime);
+        const auto pixel =
+            runtime.reader().frame().pixel(int(pause.center.x + pause.radius - 2), int(pause.center.y));
+        return std::array{pixel[0], pixel[1], pixel[2]};
+    };
+    const auto without = frame_at(input.next_frame());
+    frame_at(input.touch_tap(1, {320, 60}).next_frame());
+    const auto with = frame_at(input.next_frame());
+    CHECK_MESSAGE(with != without, "the pause button must show while touch is the device");
+    // F fits the camera, which already fits: the floor stays where it was.
+    frame_at(input.tap(Key::f).next_frame());
+    CHECK_MESSAGE(frame_at(input.next_frame()) == without, "a key must hide the controls");
+}
