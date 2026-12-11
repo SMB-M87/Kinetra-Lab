@@ -141,6 +141,25 @@ void draw_hud(Runtime &runtime, const Simulation &simulation, const HudContent &
         hud::draw_line(runtime, content.description, lines.description, description_color);
 }
 
+namespace {
+/// The lines draw_error() gives `message` in a viewport `viewport` wide; zero for none.
+int message_line_count(Vec2 viewport, std::string_view message) {
+    const float width = hud::line_width(viewport.x);
+    return message.empty() || width <= 0 ? 0
+                                         : int(hud::error_lines(message, width, max_message_lines).size());
+}
+} // namespace
+
+float hud_top(Vec2 viewport, const HudContent &content) {
+    const int message_lines = message_line_count(viewport, content.message);
+    const auto lines = hud_lines(message_lines);
+    const int highest = !content.description.empty() ? lines.description
+                        : content.selected_producer  ? lines.inspection
+                        : message_lines > 0          ? lines.message + message_lines - 1
+                                                     : statistics_lines;
+    return hud::line_top(viewport, highest);
+}
+
 void explain_hud(kinetra::ui::Frame &frame, Vec2 viewport, const Simulation &simulation,
                  const HudContent &content) {
     if (content.statistics) {
@@ -148,9 +167,7 @@ void explain_hud(kinetra::ui::Frame &frame, Vec2 viewport, const Simulation &sim
         explain_counters(frame, viewport, 1, motion_counters(simulation));
     }
     const float width = hud::line_width(viewport.x);
-    const int message_lines = content.message.empty() || width <= 0
-                                  ? 0
-                                  : int(hud::error_lines(content.message, width, max_message_lines).size());
+    const int message_lines = message_line_count(viewport, content.message);
     const auto lines = hud_lines(message_lines);
     if (message_lines > 0) {
         const float top = hud::line_top(viewport, lines.message + message_lines - 1);

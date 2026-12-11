@@ -245,6 +245,52 @@ TEST_CASE("a running blueprint shows nothing without an explain card") {
     CHECK(unexplained(*session) == 0);
 }
 
+/// The rectangle of the first screen element with `card` in the last frame of `session`.
+std::optional<kinetra::ui::Rect> rect_of(const kinetra_lab::Session &session, std::string_view card) {
+    for (const auto &entry : session.explained().entries())
+        if (!entry.world && entry.card == card)
+            return entry.rect;
+    return std::nullopt;
+}
+
+bool overlap(const kinetra::ui::Rect &a, const kinetra::ui::Rect &b) {
+    return a.left() < b.right() && b.left() < a.right() && a.top() < b.bottom() && b.top() < a.bottom();
+}
+
+TEST_CASE("the hint strip stays clear of every HUD line") {
+    // Each blueprint with its tour gone and its hints still showing, in a large and a small
+    // window: a scene's description, and a producer inspected on a factory floor.
+    for (const auto &[blueprint, line] :
+         {std::pair{catalog / "showcase" / "corridor-passing.json", "i4sim.hud.description"},
+          std::pair{catalog / "3840x2400.json", "i4sim.hud.producer"}})
+        for (const Vec2 viewport : {Vec2{1280, 800}, Vec2{640, 400}}) {
+            const std::string where = std::string(line) + " at " + std::to_string(int(viewport.x));
+            INFO(where);
+            auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+            guide->tour_due = false;
+            auto session = i4sim::create_session(42, catalog, blueprint, true, 200, guide);
+            kinetra::Camera2D camera;
+            camera.viewport = viewport;
+            SyntheticInput input;
+            input.move_to({viewport.x / 2, 30});
+            run(*session, input, camera);
+            if (const auto producer = world_point(*session, camera, "i4sim.object.producer")) {
+                input.move_to(*producer).click(MouseButton::right);
+                run(*session, input, camera);
+                input.move_to({viewport.x / 2, 30});
+                run(*session, input, camera);
+            }
+            const auto hints = rect_of(*session, "i4sim.hud.hints");
+            const auto shown = rect_of(*session, line);
+            REQUIRE(hints.has_value());
+            REQUIRE(shown.has_value());
+            CHECK_FALSE(overlap(*hints, *shown));
+            for (const std::string_view statistics : {"i4sim.hud.time", "i4sim.hud.running"})
+                if (const auto counter = rect_of(*session, statistics))
+                    CHECK_FALSE(overlap(*hints, *counter));
+        }
+}
+
 TEST_CASE("the tour starts once the first blueprint runs and shows what each step is about") {
     const auto guide = std::make_shared<kinetra_lab::GuideMemory>();
     auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", false, 200, guide);

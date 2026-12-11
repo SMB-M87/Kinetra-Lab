@@ -98,8 +98,6 @@ class FactorySession final : public kinetra_lab::Session {
             controller_.load(*initial);
         // Not before the first blueprint runs (advance()), or after `?`.
         guide_.start_tour_if_due(false);
-        // Clear of both statistics lines.
-        guide_.set_hint_lift(2 * hud::line_height + 4);
         std::vector<ui::TourStep> steps;
         for (const auto &stop : tour_stops())
             steps.push_back({.card = std::string(stop.card),
@@ -144,6 +142,7 @@ class FactorySession final : public kinetra_lab::Session {
             }
             return;
         }
+        lift_hints(camera.viewport);
         // The `?` button, the hint strip and the tour's card take the press where they lie.
         const Input input = guide_.world_input(pointer, camera.viewport, settings_.visible());
         advance_factory(elapsed, input, camera);
@@ -157,6 +156,7 @@ class FactorySession final : public kinetra_lab::Session {
                 guide_.start_tour_if_due(true);
         }
         ui_frame(pointer, camera, elapsed, nullptr);
+        guide_registered_ = true;
         guide_.remember_shown(pointer);
     }
 
@@ -189,7 +189,7 @@ class FactorySession final : public kinetra_lab::Session {
     }
 
     const ui::ExplainRegistry &explained() const override {
-        return controller_.loaded() ? guide_.explained() : screen_explained_;
+        return guide_registered_ ? guide_.explained() : screen_explained_;
     }
     const ui::CardCatalog &cards() const override { return guide_.cards(); }
 
@@ -292,10 +292,16 @@ class FactorySession final : public kinetra_lab::Session {
     /// The frame of the UI kit over `input`: what this frame shows, registered for explain
     /// mode, then the guide. Draws with `runtime`, or nothing without one.
     void ui_frame(const Input &input, const Camera2D &camera, double elapsed, Runtime *runtime) {
+        lift_hints(camera.viewport);
         const auto entries =
             kinetra::entries_while_visible(menu_, [this] { return controller_.menu(layer_color); });
         guide_.frame(input, camera, elapsed, runtime, settings_.visible(),
                      [&](ui::Frame &frame) { explain_screen(frame, entries, camera.viewport); });
+    }
+    /// Keeps the hint strip above every line the HUD draws this frame: the message, the producer
+    /// inspection and the description come and go above the statistics.
+    void lift_hints(Vec2 viewport) {
+        guide_.set_hint_lift(viewport.y - hud_top(viewport, hud_content()) + 4);
     }
     /// Registers what render() draws over a loaded blueprint, in its order.
     void explain_screen(ui::Frame &frame, std::span<const DebugEntry> entries, Vec2 viewport) const {
@@ -335,6 +341,7 @@ class FactorySession final : public kinetra_lab::Session {
         ui::Frame frame(input, theme_, kinetra::DebugMenu::scale(viewport), screen_state_);
         screen_.explain(frame, viewport);
         screen_explained_ = frame.explained();
+        guide_registered_ = false;
     }
     /// Shows what tour stop `stop` is about: its section of the debug menu, its layers, or the
     /// inspector of the first mover.
@@ -421,6 +428,9 @@ class FactorySession final : public kinetra_lab::Session {
     ui::Theme theme_{ui::default_theme()};
     ui::FrameState screen_state_;
     ui::ExplainRegistry screen_explained_;
+    // Whether the guide's registry is the newer one, so explained() is the last frame's screen
+    // also on the frame a blueprint loads or closes.
+    bool guide_registered_{};
 };
 } // namespace
 

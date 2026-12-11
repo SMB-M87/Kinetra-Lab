@@ -85,11 +85,12 @@ void BlueprintScreen::explain(kinetra::ui::Frame &frame, Vec2 viewport) const {
         return;
     const auto layout = menu_->layout(viewport);
     const Vec2 half_row = Vec2{150, 20} * layout.scale;
-    // The SHOWCASE row, when there is one, is the first of the list; its page lists the scenes.
-    const bool showcase = !showcase_files_.empty();
-    for (std::size_t row = 0; row < layout.visible_rows; ++row) {
+    // The rows of the page draw() shows: from the first row of the highlighted row's page. The
+    // SHOWCASE row, when there is one, is the first of the list; its page lists the scenes.
+    const std::size_t first = menu_->selected() / MenuLayout::page_size * MenuLayout::page_size;
+    for (std::size_t row = 0; row < layout.visible_rows && first + row < menu_->row_count(); ++row) {
         const std::string_view card = menu_->configuring() ? "i4sim.screen.scene"
-                                      : showcase && row == 0 && menu_->row_name(0) == "SHOWCASE"
+                                      : !showcase_files_.empty() && first + row == 0
                                           ? "i4sim.screen.showcase"
                                           : "i4sim.screen.blueprint";
         frame.explain({layout.row_center(row) - half_row, half_row * 2}, card);
