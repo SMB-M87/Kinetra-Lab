@@ -1,14 +1,18 @@
 #include "launcher/applications.h"
 #include "demo/presentation/session.h"
+#include "demo/presentation/theme.h"
 #include "demo/zoom.h"
 #include "dotio/presentation/session.h"
+#include "dotio/presentation/theme.h"
 #include "dotio/zoom.h"
 #include "evo/configuration.h"
 #include "evo/open_world.h"
 #include "evo/presentation/session.h"
+#include "evo/presentation/theme.h"
 #include "evo/school/founders.h"
 #include "evo/school_summaries.h"
 #include "i4sim/presentation/session.h"
+#include "i4sim/presentation/theme.h"
 #include "launcher/school_wait.h"
 #include "preview_pixels.h"
 
@@ -238,7 +242,8 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
                                      std::size_t index) -> std::unique_ptr<kinetra::Session> {
              reset(camera, demo::initial_zoom);
              return demo::create_session(options.agents, options.seed, demo::scenario_at(index), guide);
-         }});
+         },
+         demo::theme()});
     kinetra::LaunchChoice dotio{
         "DOTIO", "Move, aim and shoot to survive waves of enemies that pursue you and seek cover.",
         dotio::difficulty_names(), options.dotio_difficulty, dotio_preview};
@@ -249,7 +254,8 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
                           -> std::unique_ptr<kinetra::Session> {
                           reset(camera, dotio::initial_zoom);
                           return dotio::create_session(options.seed, difficulty, guide);
-                      }});
+                      },
+                      dotio::theme()});
     result.push_back({{"I4SIM",
                        "Watch mobile robots carry products through a factory and compare traffic policies.",
                        {},
@@ -261,7 +267,8 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
                           reset(camera, i4sim::initial_zoom);
                           return i4sim::create_session(options.seed, i4sim::default_blueprint_directory(),
                                                        std::nullopt, false, 200, guide);
-                      }});
+                      },
+                      i4sim::theme()});
     std::vector<std::string> habitats;
     for (const auto &start : evo_starts)
         habitats.emplace_back(start.label);
@@ -276,7 +283,8 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
              // Evo fits its camera to the meadow on its first frame.
              camera.position = {};
              return start_evo(options.seed, habitat, kept, guide);
-         }});
+         },
+         evo::theme()});
     return result;
 }
 

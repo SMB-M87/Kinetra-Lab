@@ -23,7 +23,7 @@ std::vector<kinetra::ApplicationRegistration> alone(Variant variant, const Optio
         return fresh(camera, configuration);
     };
     std::vector<kinetra::ApplicationRegistration> result;
-    result.push_back({std::move(own.choice), std::move(create)});
+    result.push_back({std::move(own.choice), std::move(create), std::move(own.theme)});
     return result;
 }
 

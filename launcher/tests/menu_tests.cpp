@@ -1,16 +1,24 @@
 // Window-free tests of the bundled launcher's registrations (launcher/include/applications.h)
-// through kinetra::LaunchMenu: names and order, Demo's LEARN and PLAY, Dotio's difficulties and default,
-// Evo's pages of habitats and schools, hover and keyboard selection, and picking at resized viewports. Only
-// Demo's sessions are created; Evo's, whose founders go to school first, start in runtime_tests.cpp.
+// through kinetra::LaunchMenu: names and order, each lab's look, Demo's LEARN and PLAY, Dotio's difficulties
+// and default, Evo's pages of habitats and schools, hover and keyboard selection, and picking at resized
+// viewports. Only Demo's sessions are created; Evo's, whose founders go to school first, start in
+// runtime_tests.cpp.
 #include "demo/presentation/session.h"
+#include "demo/presentation/theme.h"
 #include "dotio/presentation/session.h"
+#include "dotio/presentation/theme.h"
 #include "evo/configuration.h"
+#include "evo/presentation/theme.h"
+#include "i4sim/presentation/theme.h"
+#include "launcher/alone.h"
 #include "launcher/applications.h"
 
+#include <kinetra/view/color_vision.h>
 #include <kinetra/view/synthetic_input.h>
 
 #include <doctest/doctest.h>
 
+#include <array>
 #include <cstddef>
 #include <stdexcept>
 #include <string>
@@ -33,6 +41,9 @@ kinetra::Input click_at(kinetra::SyntheticInput &input, kinetra::Vec2 point) {
 constexpr std::size_t dotio_row = static_cast<std::size_t>(Variant::dotio);
 constexpr std::size_t demo_row = static_cast<std::size_t>(Variant::demo);
 constexpr std::size_t evo_row = static_cast<std::size_t>(Variant::evo);
+bool same(kinetra::Color first, kinetra::Color second) {
+    return first.r == second.r && first.g == second.g && first.b == second.b && first.a == second.a;
+}
 } // namespace
 
 TEST_CASE("the registrations follow the variant order") {
@@ -42,6 +53,41 @@ TEST_CASE("the registrations follow the variant order") {
     CHECK(registrations[std::size_t(Variant::dotio)].choice.name == "DOTIO");
     CHECK(registrations[std::size_t(Variant::i4sim)].choice.name == "I4SIM");
     CHECK(registrations[std::size_t(Variant::evo)].choice.name == "EVO");
+}
+
+TEST_CASE("every lab registers its own look, Calm with an accent of its own") {
+    namespace ui = kinetra::ui;
+    const std::array<ui::Theme, 4> looks{demo::theme(), dotio::theme(), i4sim::theme(), evo::theme()};
+    const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
+    REQUIRE(registrations.size() == looks.size());
+    std::array<kinetra::Color, 4> accents{};
+    for (std::size_t lab = 0; lab < looks.size(); ++lab) {
+        CAPTURE(registrations[lab].choice.name);
+        REQUIRE(registrations[lab].theme);
+        CHECK_MESSAGE(same(registrations[lab].theme->colors.accent, looks[lab].colors.accent),
+                      "the launcher starts the lab in another look than its own");
+        // Calm stays the base: the surface, the text and the legend's colors are Calm's.
+        CHECK(same(looks[lab].colors.surface, ui::default_theme().colors.surface));
+        CHECK(same(looks[lab].colors.text, ui::default_theme().colors.text));
+        for (std::size_t category = 0; category < looks[lab].colors.categories.size(); ++category)
+            CHECK(same(looks[lab].colors.categories[category],
+                       ui::default_theme().colors.categories[category]));
+        accents[lab] = looks[lab].colors.accent;
+    }
+    CHECK_MESSAGE(!kinetra::find_clash(accents), "two labs' accents merge for a color vision");
+    // The extras the user picked on 2026-12-11: Dotio's pixel font, i4sim tight.
+    CHECK(demo::theme().font == ui::FontStyle::ui);
+    CHECK(dotio::theme().font == ui::FontStyle::pixel);
+    CHECK(i4sim::theme().metrics.corner_radius == 0);
+    CHECK(i4sim::theme().metrics.row_height < ui::default_theme().metrics.row_height);
+}
+
+TEST_CASE("a lab started alone keeps its look") {
+    const auto registrations = launcher::alone(Variant::dotio, {0, 42, dotio::default_difficulty},
+                                               dotio::create_session(42, dotio::default_difficulty));
+    REQUIRE(registrations.size() == 1);
+    REQUIRE(registrations[0].theme);
+    CHECK(registrations[0].theme->font == kinetra::ui::FontStyle::pixel);
 }
 
 TEST_CASE("every bundled application has its own still and description") {
