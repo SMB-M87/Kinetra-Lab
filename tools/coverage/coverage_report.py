@@ -33,6 +33,8 @@ METRICS = ("line", "function", "branch")
 #: pool, about 4.3 billion times in CI on 2026-12-05. A negative count wrapped to an unsigned
 #: 64-bit number, the kind GCC bug 68080 reports, lies near 2**64 and still stops the report.
 SUSPICIOUS_HITS = 2**40
+#: The HTML report's title on a local run; CI adds the branch and the commit it measured.
+TITLE = "Kinetra-Lab logic coverage"
 
 
 def module_of(filename: str) -> str | None:
@@ -90,11 +92,13 @@ def markdown(counts: Mapping[str, Mapping[str, int]], title: str) -> str:
     return "\n".join(lines)
 
 
-def gcovr_command(gcovr: str, root: pathlib.Path, build: pathlib.Path, output: pathlib.Path) -> list[str]:
+def gcovr_command(gcovr: str, root: pathlib.Path, build: pathlib.Path, output: pathlib.Path,
+                  title: str = TITLE) -> list[str]:
     """The gcovr command over the counters in `build`, filtered to Lab's own code, into
-    `output`. CMake's compiler checks under `CMakeFiles/<version>/` are compiled with the
-    preset's --coverage too, and their counters name sources that no longer exist, which
-    gcovr treats as an error: their directories are left out."""
+    `output`, with `title` on every page of the HTML report. CMake's compiler checks under
+    `CMakeFiles/<version>/` are compiled with the preset's --coverage too, and their counters
+    name sources that no longer exist, which gcovr treats as an error: their directories are
+    left out."""
     filters = []
     for _, prefix in MODULES:
         filters += ["--filter", str(root / prefix)]
@@ -115,15 +119,16 @@ def gcovr_command(gcovr: str, root: pathlib.Path, build: pathlib.Path, output: p
         "--exclude-throw-branches",
         "--json-summary-pretty", "--json-summary", str(output / "summary.json"),
         "--html-details", str(output / "index.html"),
-        "--html-title", "Kinetra-Lab logic coverage",
+        "--html-title", title,
         "--txt-summary",
         str(build),
     ]
 
 
-def run_gcovr(gcovr: str, root: pathlib.Path, build: pathlib.Path, output: pathlib.Path) -> None:
+def run_gcovr(gcovr: str, root: pathlib.Path, build: pathlib.Path, output: pathlib.Path,
+              title: str = TITLE) -> None:
     """Runs gcovr_command; raises subprocess.CalledProcessError when gcovr fails."""
-    subprocess.run(gcovr_command(gcovr, root, build, output), check=True)
+    subprocess.run(gcovr_command(gcovr, root, build, output, title), check=True)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -134,6 +139,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--summary-only", metavar="JSON",
                         help="only turn an existing gcovr JSON summary into summary.md")
     parser.add_argument("--root", default=None, help="the Lab checkout (default: this script's)")
+    parser.add_argument("--title", default=TITLE,
+                        help="the HTML report's title (CI names the branch and commit)")
     args = parser.parse_args(argv)
 
     root = pathlib.Path(args.root or pathlib.Path(__file__).resolve().parents[2])
@@ -147,7 +154,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                   file=sys.stderr)
             return 2
         try:
-            run_gcovr(args.gcovr, root, build, output)
+            run_gcovr(args.gcovr, root, build, output, args.title)
         except (OSError, subprocess.CalledProcessError) as error:
             print(f"coverage_report: gcovr failed: {error}", file=sys.stderr)
             return 2

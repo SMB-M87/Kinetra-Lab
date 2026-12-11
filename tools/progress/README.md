@@ -1,6 +1,6 @@
 # Progress page
 
-`build_page.py` writes the progress page: what merged in Kinetra-Lab and Kinetra since the last version, the newest clips of `docs/media/`, and one line per earlier version. The [Site workflow](../../.github/workflows/site.yml) publishes it on every push to `main` at [smb-m87.github.io/Kinetra-Lab/progress/](https://smb-m87.github.io/Kinetra-Lab/progress/), next to the [web page](../release/README.md#the-web-page) of the launcher at the root (SMB-M87/Kinetra-Lab#503).
+`build_page.py` writes the progress page: what merged in Kinetra-Lab and Kinetra since the last version, the newest clips of `docs/media/`, and one line per earlier version. The [Site workflow](../../.github/workflows/site.yml) publishes it on every push to `main` at [smb-m87.github.io/Kinetra-Lab/progress/](https://smb-m87.github.io/Kinetra-Lab/progress/), next to the [web page](../release/README.md#the-web-page) of the launcher at the root (SMB-M87/Kinetra-Lab#503) and `main`'s [coverage report](../coverage/README.md) at `/coverage/` (SMB-M87/Kinetra-Lab#530).
 
 ## Table of contents
 
@@ -21,6 +21,7 @@ The look was decided with the user on 2026-12-11: one column, system fonts, ligh
 | *Newest clips* | The 12 GIFs of Lab's and Kinetra's `docs/media/` that a commit changed last, newest first, as a grid; those changed since the last version are marked *new*. They are copied into `progress/clips/`, Kinetra's with the prefix `kinetra-`. |
 | *Merged since vX.Y.Z* | One card per pull request merged since the newest version tag that `main` contains: Lab's from `main`'s first-parent history, Kinetra's from the range of `external/Kinetra` that Lab's pointer moved over since that tag. Each card has the repository, the number, the title as a link, the merge date and two or three sentences of the description's *What and why* (else of *Summary*, else of its first paragraphs), without Markdown. Lab's pointer-only pull requests (branch `chore/kinetra-pointer`) are left out: the Kinetra pull requests they bring in stand there instead. |
 | *Earlier versions* | One line per version tag: the link to its release, the date of its commit and the number of pull requests it took in. |
+| *Test coverage* in the top bar | A link to `../coverage/`, only when `site.yml` put `main`'s coverage report there (`--coverage`), so it is never dead. |
 
 A pull request that `gh api` cannot read keeps its card with only its number and link, and the run writes a warning. What is in progress (open pull requests, the `now` and `next` issues), the version's milestone and the videos are later steps of #503.
 
@@ -33,21 +34,25 @@ GitHub Pages holds one site per repository, and every deploy replaces all of it.
 ```mermaid
 flowchart LR
     Push["push to main"] --> Site["site.yml"]
+    CI["CI of a push to main completed<br/>(workflow_run)"] --> Site
     Version["tag v* or Release's input tag:<br/>release.yml web, web-asset"] -->|"Kinetra-Lab-web.zip on the release,<br/>then calls"| Site
     Site --> Switch{"switch: Pages on, source<br/>GitHub Actions?"}
     Switch -->|no| Notice["notice, nothing built"]
     Switch -->|yes| Unit["site job, concurrency pages"]
     Unit --> Game["the newest version's<br/>Kinetra-Lab-web.zip → /"]
     Unit --> Page["build_page.py from main → /progress/"]
+    Unit --> Coverage["CI's newest coverage-report<br/>of main → /coverage/"]
     Game -->|"a release has the zip"| Deploy["deploy-pages"]
     Page --> Deploy
+    Coverage --> Deploy
 ```
 
-*Takeaway:* a merge refreshes the page within minutes without rebuilding the game; a version brings the new game, and the page comes along.
+*Takeaway:* a merge refreshes the page within minutes without rebuilding the game, and its coverage report follows when CI's run of the merge completes; a version brings the new game, and the page and the report come along.
 
 - **The game** is the `Kinetra-Lab-web.zip` of the newest non-draft release that has it, by version number, previews included. `release.yml` attaches it to every version (job `web-asset`), so anyone can also download it and serve it offline.
 - **The page** is built from `main`, also when a version's run calls the workflow, so it always lists what merged since the newest version.
-- **One unit.** The `site` job picks the game, builds the page and deploys, in the concurrency group `pages`: one run at a time, and a newer waiting run replaces an older waiting one. So a run that picked the previous version's game, just before a new version attached its zip, can never deploy after the version's own run.
+- **The coverage report** is the `coverage-report` artifact of the newest CI run of a push to `main` in this repository that has one: CI makes it about 20 minutes after a merge, so `site.yml` also starts when such a run completes (`workflow_run`), and publishes the site again with the merge's own report. The `switch` job lets through only a CI run of a push to `main` in this repository, and the report is looked up only among those runs, so a pull request's or a fork's never reaches the site. It is unzipped into `/coverage/` as data; nothing in it runs. CI keeps `main`'s report 90 days, so a quiet month does not lose it; without one, the site is published without `/coverage/`, with the notice *No coverage report*, and the page does not link it. So each merge deploys twice: at the push, with the previous merge's report, and when its CI run completes.
+- **One unit.** The `site` job picks the game and the report, builds the page and deploys, in the concurrency group `pages`: one run at a time, and a newer waiting run replaces an older waiting one. So a run that picked the previous version's game, just before a new version attached its zip, can never deploy after the version's own run.
 - **Before the user's switch** (Pages on with the source GitHub Actions) the `switch` job writes a notice and nothing is built, so no run makes the `github-pages` environment. While no release has the zip, the `site` job builds the site, keeps it as the artifact `github-pages` and deploys nothing, so the published game never goes offline.
 - **By hand:** *Actions* → *Site* → *Run workflow* publishes the site again.
 

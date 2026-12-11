@@ -84,6 +84,12 @@ class GcovrCommandTest(unittest.TestCase):
         self.assertLess(threshold, 2**63)  # still stops at a negative count read as unsigned
         self.assertIn("/src/labs/i4sim", command)
         self.assertEqual(command[-1], str(build))
+        self.assertEqual(command[command.index("--html-title") + 1], "Kinetra-Lab logic coverage")
+
+    def test_the_title_names_what_ci_measured(self):
+        command = coverage_report.gcovr_command("gcovr", pathlib.Path("/src"), pathlib.Path("/b"), pathlib.Path("out"),
+                                                "Kinetra-Lab logic coverage, main at 1234567")
+        self.assertEqual(command[command.index("--html-title") + 1], "Kinetra-Lab logic coverage, main at 1234567")
 
 
 class SummaryOnlyTest(unittest.TestCase):
