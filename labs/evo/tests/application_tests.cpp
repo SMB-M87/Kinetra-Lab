@@ -60,16 +60,16 @@ TEST_CASE("a frame runs the ticks its time makes due at the UPS, and none while 
     application.ups = 240;
     application.advance(0.25, {}, camera);
     CHECK(application.world().ticks() == 90);
-    application.paused = true;
+    application.time().set_paused(true);
     application.advance(1, {}, camera);
     CHECK(application.ticks_run() == 0);
-    application.request_single_tick();
+    application.time().request_step();
     application.advance(1, {}, camera);
     CHECK(application.world().ticks() == 91);
     application.advance(1, {}, camera);
     CHECK(application.world().ticks() == 91);
     application.tick_limit = 5;
-    application.paused = false;
+    application.time().set_paused(false);
     application.advance(0, {}, camera);
     application.advance(1, {}, camera);
     CHECK(application.ticks_run() == 5);
@@ -77,10 +77,51 @@ TEST_CASE("a frame runs the ticks its time makes due at the UPS, and none while 
     CHECK_THROWS_AS(application.advance(0.1, {}, camera), std::invalid_argument);
 }
 
+TEST_CASE("slow motion runs the same ticks in more frames, and a queued tick runs one in a paused meadow") {
+    // Frames of 1/64 s at 64 UPS: the sums are exact in binary, so each frame at 1/4 runs a
+    // tick exactly every fourth frame.
+    evo::Application full(1, wanderers()), slow(1, wanderers());
+    auto full_camera = window(), slow_camera = window();
+    full.ups = slow.ups = 64;
+    slow.time().cycle_speed();
+    slow.time().cycle_speed();
+    REQUIRE(slow.time().speed() == 0.25);
+    full.advance(0, {}, full_camera);
+    slow.advance(0, {}, slow_camera);
+    for (int frame = 0; frame < 40; ++frame)
+        full.advance(1.0 / 64, {}, full_camera);
+    for (int frame = 0; frame < 160; ++frame) {
+        slow.advance(1.0 / 64, {}, slow_camera);
+        CHECK(slow.ticks_run() == (frame % 4 == 3 ? 1u : 0u));
+    }
+    REQUIRE(full.world().ticks() == 40);
+    CHECK(slow.world().ticks() == 40);
+    CHECK(slow.status() == full.status());
+    REQUIRE(slow.world().creatures().size() == full.world().creatures().size());
+    for (std::size_t i = 0; i < full.world().creatures().size(); ++i) {
+        CHECK(slow.world().creatures()[i].position == full.world().creatures()[i].position);
+        CHECK(slow.world().creatures()[i].energy == full.world().creatures()[i].energy);
+    }
+    const auto entries = slow.debug_entries();
+    CHECK_MESSAGE(entries[kinetra_lab::debug_row(kinetra::debug_row_labels(entries), "UPS")].value() == "64",
+                  "the UPS row stays the base rate");
+
+    // A step pauses the meadow and runs exactly one tick, whatever time has passed.
+    slow.time().request_step();
+    slow.advance(10, {}, slow_camera);
+    CHECK(slow.ticks_run() == 1);
+    CHECK(slow.time().paused());
+    CHECK(slow.status().find("paused") != std::string::npos);
+    // A frame time that is not finite or is negative throws before it takes the queued tick.
+    slow.time().request_step();
+    CHECK_THROWS_AS(slow.advance(-1, {}, slow_camera), std::invalid_argument);
+    CHECK(slow.time().step_pending());
+}
+
 TEST_CASE("a click selects the creature under it, and a click on nothing none") {
     evo::Application application(1, wanderers());
     auto camera = window();
-    application.paused = true;
+    application.time().set_paused(true);
     application.advance(0, {}, camera);
     CHECK(application.selected() == nullptr);
     const auto &target = application.world().creatures()[5];
@@ -102,7 +143,7 @@ TEST_CASE("creature names follow the selection and last for the current run") {
     rules.founders = 2;
     evo::Application application(1, wanderers(), rules);
     auto camera = window();
-    application.paused = true;
+    application.time().set_paused(true);
     const auto first = application.world().creatures()[0].position;
     const auto second = application.world().creatures()[1].position;
     application.advance(0, {.select = first}, camera);
@@ -211,7 +252,7 @@ TEST_CASE("panning an open habitat reveals more land even with the simulation pa
     settings.habitat = evo::Habitat::open;
     evo::Application application(1, wanderers(), settings);
     auto camera = window();
-    application.paused = true;
+    application.time().set_paused(true);
     application.advance(0, {}, camera);
     const auto *terrain = application.world().open_terrain();
     REQUIRE(terrain != nullptr);
@@ -250,16 +291,10 @@ TEST_CASE("a selection ends when its creature dies") {
     CHECK(camera.position == overview);
 }
 
-TEST_CASE("space pauses, pan moves the camera and the wheel zooms within its limits") {
+TEST_CASE("pan moves the camera and the wheel zooms within its limits") {
     evo::Application application(1, wanderers());
     auto camera = window();
     application.advance(0, {}, camera);
-    evo::Commands commands;
-    commands.toggle_pause = true;
-    application.advance(0, commands, camera);
-    CHECK(application.paused);
-    application.advance(0, commands, camera);
-    CHECK(!application.paused);
     const auto before = camera.position;
     evo::Commands pan;
     pan.pan = {1, 0};
@@ -300,7 +335,7 @@ TEST_CASE("restart begins a new meadow with the next seed") {
     CHECK(application.seed() == 8);
     CHECK(application.world().ticks() == 0);
     CHECK(application.history().size() == 1);
-    application.paused = true;
+    application.time().set_paused(true);
     application.advance(0, {}, camera);
     CHECK(camera.pixels_per_unit == application.fit_zoom(camera.viewport));
 }
@@ -343,7 +378,7 @@ TEST_CASE("the debug menu has the run rows, and its rows act on the application"
     for (const auto *label : {"RUNNING", "SINGLE TICK", "UPS", "FPS", "RESTART", "ZOOM"})
         CHECK_NOTHROW(kinetra_lab::debug_row(rows, label));
     entries[kinetra_lab::debug_row(rows, "RUNNING")].action();
-    CHECK(application.paused);
+    CHECK(application.time().paused());
     entries[kinetra_lab::debug_row(rows, "UPS")].increase();
     CHECK(application.ups == 120);
     entries[kinetra_lab::debug_row(rows, "RESTART")].action();
@@ -365,7 +400,7 @@ TEST_CASE("the hand scatters food where it is asked, also while paused, and the 
     evo::Application application(1, wanderers());
     auto camera = window();
     application.advance(0, {}, camera);
-    application.paused = true;
+    application.time().set_paused(true);
     const auto before = application.world().food().size();
     CHECK(application.status().find("scattered") == std::string::npos);
     evo::Commands hand;
@@ -454,7 +489,7 @@ TEST_CASE("the hand uses its selected tool: FOOD everywhere, FIRE only in a sett
     evo::Application meadow(1, wanderers());
     auto camera = window();
     meadow.advance(0, {}, camera);
-    meadow.paused = true;
+    meadow.time().set_paused(true);
     CHECK(meadow.hand_tool == evo::HandTool::food);
     CHECK_FALSE(meadow.fire_available());
     evo::Commands pick_fire;
@@ -474,7 +509,7 @@ TEST_CASE("the hand uses its selected tool: FOOD everywhere, FIRE only in a sett
     evo::Application settling(evo::stored_open_world());
     CHECK(settling.touched().empty());
     settling.advance(0, {}, camera);
-    settling.paused = true;
+    settling.time().set_paused(true);
     REQUIRE(settling.fire_available());
     const auto &world = settling.world();
     const auto cold =
@@ -558,7 +593,7 @@ TEST_CASE("a frame remembers where each creature stood when its ticks began, for
     if (newest > before.back().first)
         CHECK_FALSE(application.trail_start(newest));
     // A paused frame keeps the trails of the last frame that ran; a restart forgets them.
-    application.paused = true;
+    application.time().set_paused(true);
     application.advance(1.0 / 60, {}, camera);
     CHECK(application.trail_start(before.front().first) == before.front().second);
     application.restart();
@@ -640,7 +675,7 @@ TEST_CASE("the window draws each creature between its last two ticks, paired by 
             CHECK(kinetra::distance(later, creature.position) < kinetra::distance(first, creature.position));
     }
     SUBCASE("at a share of one, paused, each is drawn exactly where the last tick left it") {
-        application.paused = true;
+        application.time().set_paused(true);
         application.advance(1.0 / 60, {}, camera);
         CHECK(application.interpolation() == 1);
         for (const auto &creature : application.world().creatures()) {
@@ -648,9 +683,9 @@ TEST_CASE("the window draws each creature between its last two ticks, paired by 
             CHECK(application.drawn(creature).facing == creature.facing);
         }
         // A resumed run blends from where it stands, not from before the pause.
-        application.request_single_tick();
+        application.time().request_step();
         application.advance(0, {}, camera);
-        application.paused = false;
+        application.time().set_paused(false);
         application.advance(0, {}, camera);
         REQUIRE(application.ticks_run() == 0);
         for (const auto &creature : application.world().creatures())
@@ -713,7 +748,7 @@ TEST_CASE("the window keeps each creature's gait by id while it lives (#652)") {
     REQUIRE(dead);
     CHECK_FALSE(application.gait_phase(*dead));
     // A paused frame moves no one, and no gait.
-    application.paused = true;
+    application.time().set_paused(true);
     application.advance(1.0 / 60, {}, camera);
     const auto &first = world.creatures().front();
     const auto phase = application.gait_phase(first.id);
@@ -847,7 +882,7 @@ TEST_CASE("the window draws each creature leaning into its own turn, paired by i
                 CHECK(left.lean == doctest::Approx(now.lean).epsilon(0.05));
         }
         // Paused, at a share of one, it is the lean of the last tick.
-        application.paused = true;
+        application.time().set_paused(true);
         application.advance(1.0 / 60, {}, camera);
         const auto &first = application.world().creatures()[0];
         if (movement == evo::Movement::body)

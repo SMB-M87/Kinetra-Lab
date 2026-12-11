@@ -136,7 +136,7 @@ TEST_CASE("the application finds the groups once a simulated second, and on rest
 TEST_CASE("a jump ends a follow and centers on each group in turn, largest first; the map's point wins") {
     evo::Application application(evo::stored_open_world());
     auto camera = release_camera();
-    application.paused = true;
+    application.time().set_paused(true);
     application.advance(0, {}, camera);
     const auto clusters = application.clusters();
     REQUIRE(clusters.size() > 1);

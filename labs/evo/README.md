@@ -63,7 +63,7 @@ The program first prints what the school did. Five simulated minutes without a w
 | 1, 2, or a click on the toolbar | Pick the hand's tool: 1 FOOD, 2 FIRE. FIRE is offered only in a settling world, which has hearths; elsewhere it is dimmed |
 | LOCK CAMERA / UNLOCK CAMERA | Toggle following in the selected creature’s brain panel |
 | NAME CREATURE | Name the selected creature for this run |
-| Space | Pause and resume |
+| Space, T, V, and the toolbar's time buttons | Pause and run, run one tick, and slow motion (1, 1/2, 1/4, 1/8 of the UPS): the [time controls](../../docs/launcher-overlays.md#time-controls) every lab shares, held in `Application::time()`. The hand still works while paused |
 | G, or NEXT GROUP under the map | The open world: move the camera to the next group of creatures, largest first and around again; it ends a follow, as a pan does |
 | Click or drag on the map | The open world: look at that place |
 | WASD or arrows | Release camera lock and pan while keeping the selected creature’s brain open |
@@ -71,12 +71,12 @@ The program first prints what the school did. Five simulated minutes without a w
 | Ctrl or SETTINGS | Lab's settings panel: statistics, Debug Mode, frame times, calm mode, controls, HABITATS and Exit. HABITATS returns to the launcher's PLAY page with the running world selected; `kinetra_evo` runs Evo alone in the launcher's loop, so there it opens Evo's own page |
 | Shift+Ctrl | The debug menu: RUNNING, SINGLE TICK, UPS (up to a million ticks per second, to let generations fly by), FPS, RESTART (the next seed, or for a stored world that world as it was stored) and ZOOM. Open LAYERS to switch on velocity arrows, sight ranges, goal lines or terrain outlines independently, and OVERLAYS for colors over the ground (territory, food, fire light, kiln smoke, hearing, energy) with their legend at the left edge, where a click on a row hides its color |
 | Touch: left stick | Pan the free camera, as WASD |
-| Touch: `\|\|` | Pause and resume, as Space |
+| Touch: the toolbar's time buttons | Pause, one tick and slow motion, as their keys |
 | Touch: `1` and `2` | Pick FOOD or FIRE, as the keys; hold one and tap the meadow to use that tool there, as a right click |
 | Touch: `G` above the stick | The next group, as G |
 | Touch: tap | As a click: follow a creature, press a button of its brain panel or the toolbar |
 
-Evo's actions are its own bindings (`evo::bindings()`: the Lab's move, Space to pause, 1 and 2 for the tools, G for the next group) and on-screen controls (`evo::touch_controls()`), which show and hide as in every lab ([touch controls](../README.md#touch-controls)). While they show, the census panel, the flows panel, the population graph and the chronicle rest and come back with a key or the mouse; the open world's map stays at the top left, and the overlays' legend and naming a creature stay mouse and keyboard.
+Evo's actions are its own bindings (`evo::bindings()`: the Lab's move, 1 and 2 for the tools, G for the next group; the session reads the Lab's time keys itself with `kinetra_lab::read_time_keys()`) and on-screen controls (`evo::touch_controls()`), which show and hide as in every lab ([touch controls](../README.md#touch-controls)). While they show, the census panel, the flows panel, the population graph and the chronicle rest and come back with a key or the mouse; the open world's map stays at the top left, and the overlays' legend and naming a creature stay mouse and keyboard.
 
 ## What you see
 
@@ -159,7 +159,7 @@ flowchart TD
 | [open_world.h](include/evo/open_world.h) | `stored_open_world()` and `stored_open_world_text()`: the open world of the release as it was stored, compiled in from [worlds/open.world](worlds/open.world) |
 | [random_state.cpp](src/random_state.cpp) | A random stream's state as the standard's text, written and read alike by libstdc++ and libc++ |
 | [world_state.cpp](src/world_state.cpp) | `World::store()` and `World::restored()`: a world as a whole, written to a file and read back to go on |
-| [application.h](include/evo/application.h) | `Application`: a meadow in a session, founded or restored, headless: its clock and speed, the camera's fit, pan and zoom, the selected creature, the history and the debug menu's rows |
+| [application.h](include/evo/application.h) | `Application`: a meadow in a session, founded or restored, headless: its clock and speed (`time()`, a `kinetra::TimeControl`: pause, one tick, slow motion), the camera's fit, pan and zoom, the selected creature, the history and the debug menu's rows |
 
 **`kinetra_evo_school`**, the one target that reads other labs: the teachers, the curricula and the founders.
 

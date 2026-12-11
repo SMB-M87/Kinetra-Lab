@@ -6,7 +6,7 @@
 
 namespace evo {
 
-/// The 132 explain cards of these docs, sorted by id.
+/// The 134 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog evo_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -586,14 +586,6 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
-            "evo.hud.pause",
-            "Pause button",
-            "Pauses the world and resumes it, as Space does.",
-            "A paused world still takes the hand, so food and fire can be placed with care.",
-            "Pause, hold 1 and tap the ground, then resume and watch who comes.",
-            "labs/evo/docs/cards.md#the-statistics",
-        },
-        kinetra::ui::ExplainCard{
             "evo.hud.rift",
             "Rift gate",
             "The gate's damage out of twelve impacts, or RIFT OPEN once it broke.",
@@ -700,7 +692,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.menu.running",
             "Running",
-            "Whether the world runs; off pauses it.",
+            "Whether the world runs; off pauses it, as Space and the toolbar's pause button do.",
             "A pause stops the ticks, not the drawing: you can still zoom, select and use the hand.",
             "Pause, then press SINGLE TICK a few times.",
             "labs/evo/docs/cards.md#the-debug-menu",
@@ -708,7 +700,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.menu.single_tick",
             "Single tick",
-            "Runs one tick while paused.",
+            "Runs exactly one tick and leaves the world paused, as T does.",
             "A tick is one step of every rule: sense, decide, move, eat, breed.",
             "Follow a creature and step it tick by tick.",
             "labs/evo/docs/cards.md#the-debug-menu",
@@ -716,7 +708,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.menu.ups",
             "UPS",
-            "Ticks per second, up to a million.",
+            "Ticks per second, up to a million; slow motion is a share of it.",
             "At high UPS generations fly by; the world stays the same world.",
             "Double it a few times and watch the population graph.",
             "labs/evo/docs/cards.md#the-debug-menu",
@@ -1034,6 +1026,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "labs/evo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
+            "evo.settings.pause_button",
+            "Pause and play",
+            "Pauses the world, or runs it on; Space does the same.",
+            "A paused world still takes the hand, so food and fire can be placed with care.",
+            "Pause, hold 1 and tap the ground, then resume and watch who comes.",
+            "labs/evo/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
             "evo.settings.resume",
             "Resume",
             "Closes the panel; the world runs on.",
@@ -1052,9 +1052,17 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.settings.sim_controls",
             "Controls",
-            "The keys and clicks of Evo: follow, pick and use the hand, pause, pan.",
+            "The keys and clicks of Evo: follow, pick and use the hand, pan, and the time keys of every lab.",
             "The hand and the camera are all a watcher needs.",
             "Click a creature, then pan away with WASD.",
+            "labs/evo/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.settings.speed_button",
+            "Slow motion",
+            "The world's speed: 1, 1/2, 1/4 and 1/8 of the UPS, and from 1/8 back to 1; V does the same.",
+            "Each tick stays as long, so a slowed run reaches exactly the states of a run at full speed.",
+            "Slow to 1/4x and watch a hunter close in on a grazer.",
             "labs/evo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
@@ -1063,6 +1071,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Shows the statistics at the bottom left and the population graph at the bottom right.",
             "The numbers tell what the eye misses: births, deaths, tribes.",
             "Turn it on and watch the tribes' counts.",
+            "labs/evo/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.settings.step_button",
+            "One tick",
+            "Runs exactly one tick and leaves the world paused; T does the same.",
+            "A tick is one step of every rule: sense, decide, move, eat, breed.",
+            "Follow a creature, pause, and step it until it turns toward food.",
             "labs/evo/docs/cards.md#the-settings-panel",
         },
     });

@@ -285,33 +285,6 @@ TEST_CASE("the UPS row halves, doubles and takes a typed rate within Lab's limit
     CHECK(row.value() == "1000000");
 }
 
-TEST_CASE("the run rows are RUNNING and SINGLE TICK over the application's own controls") {
-    bool running = true;
-    int toggles = 0, ticks = 0;
-    std::vector<kinetra::DebugEntry> entries;
-    kinetra_lab::add_run_rows(entries, {.running = [&] { return running; },
-                                        .toggle =
-                                            [&] {
-                                                running = !running;
-                                                ++toggles;
-                                            },
-                                        .single_tick = [&] { ++ticks; }});
-    REQUIRE(entries.size() == 2);
-    CHECK(entries[0].label == "RUNNING");
-    CHECK(entries[0].kind == kinetra::DebugEntryKind::check);
-    CHECK(entries[0].depth == 1);
-    CHECK(entries[0].active());
-    entries[0].action();
-    CHECK_MESSAGE((!entries[0].active() && toggles == 1),
-                  "RUNNING shows and toggles the application's state");
-    CHECK(entries[1].label == "SINGLE TICK");
-    CHECK(entries[1].kind == kinetra::DebugEntryKind::button);
-    CHECK(entries[1].depth == 1);
-    CHECK_MESSAGE(!entries[1].active, "a command has no state");
-    entries[1].action();
-    CHECK_MESSAGE((ticks == 1 && toggles == 1), "SINGLE TICK runs only its own control");
-}
-
 TEST_CASE("the run rows over a TimeControl write the state that the keys and buttons write") {
     kinetra::TimeControl time;
     std::vector<kinetra::DebugEntry> entries;
@@ -319,7 +292,11 @@ TEST_CASE("the run rows over a TimeControl write the state that the keys and but
     REQUIRE(entries.size() == 2);
     CHECK(entries[0].label == "RUNNING");
     CHECK(entries[0].kind == kinetra::DebugEntryKind::check);
+    CHECK(entries[0].depth == 1);
     CHECK(entries[1].label == "SINGLE TICK");
+    CHECK(entries[1].kind == kinetra::DebugEntryKind::button);
+    CHECK(entries[1].depth == 1);
+    CHECK_MESSAGE(!entries[1].active, "a command has no state");
     CHECK(entries[0].active());
     entries[0].action();
     CHECK_MESSAGE((time.paused() && !entries[0].active()), "RUNNING pauses the TimeControl at once");
