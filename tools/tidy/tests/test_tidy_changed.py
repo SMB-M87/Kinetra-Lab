@@ -1,6 +1,7 @@
 """Unit tests of tidy_changed.py: the file selection, and the exit status with a stand-in
 clang-tidy, in a temporary Git repository."""
 
+import json
 import os
 import pathlib
 import subprocess
@@ -105,6 +106,71 @@ class ThroughSourcesTest(unittest.TestCase):
         self.assertFalse(tidy_changed.includes("labs/a/src/private.h", '#include "private.h"', "labs/b/src/y.cpp"))
 
 
+class SarifTest(unittest.TestCase):
+    """clang-tidy's text to SARIF, with lines as clang-tidy 18 prints them."""
+
+    ROOT = pathlib.Path("/lab")
+    OUTPUT = textwrap.dedent(
+        """\
+        2 warnings generated.
+        /lab/labs/a/src/a.cpp:3:69: error: 's' used after it was moved [bugprone-use-after-move,-warnings-as-errors]
+            3 | void f(std::string s){ std::string t = std::move(s); (void)s.size(); }
+              |                                                                     ^
+        /lab/labs/a/src/a.cpp:3:40: note: move occurred here
+        /lab/labs/a/include/a/a.h:7:1: warning: a check's warning [performance-unnecessary-copy-initialization]
+        /usr/include/c++/13/string:12:3: error: outside the root [bugprone-other,-warnings-as-errors]
+        /lab/labs/a/src/b.cpp:1:10: error: 'missing.h' file not found [clang-diagnostic-error]
+        /lab/labs/a/src/b.cpp:2:5: error: unused [clang-diagnostic-unused-variable,-warnings-as-errors]
+        """
+    )
+
+    def test_findings_have_paths_from_the_root_and_their_first_check(self):
+        found = tidy_changed.findings(self.OUTPUT, self.ROOT)
+        self.assertEqual(
+            [(f["path"], f["line"], f["column"], f["check"], f["level"]) for f in found],
+            [
+                ("labs/a/src/a.cpp", 3, 69, "bugprone-use-after-move", "warning"),
+                ("labs/a/include/a/a.h", 7, 1, "performance-unnecessary-copy-initialization", "warning"),
+                ("labs/a/src/b.cpp", 1, 10, "clang-diagnostic-error", "error"),
+                ("labs/a/src/b.cpp", 2, 5, "clang-diagnostic-unused-variable", "warning"),
+            ],
+        )
+        self.assertEqual(found[0]["message"], "'s' used after it was moved")
+
+    def test_sarif_lists_each_finding_once_with_its_rule(self):
+        found = tidy_changed.findings(self.OUTPUT, self.ROOT)
+        log = tidy_changed.sarif(found + found[:1])  # a header's finding seen from two sources
+        self.assertEqual(log["version"], "2.1.0")
+        (run,) = log["runs"]
+        self.assertEqual(run["tool"]["driver"]["name"], "clang-tidy")
+        rules = {rule["id"]: rule.get("helpUri") for rule in run["tool"]["driver"]["rules"]}
+        self.assertEqual(
+            rules["bugprone-use-after-move"],
+            "https://clang.llvm.org/extra/clang-tidy/checks/bugprone/use-after-move.html",
+        )
+        self.assertIsNone(rules["clang-diagnostic-error"])
+        self.assertEqual(len(run["results"]), 4)
+        first = run["results"][0]
+        self.assertEqual(first["ruleId"], "performance-unnecessary-copy-initialization")
+        location = first["locations"][0]["physicalLocation"]
+        self.assertEqual(location["artifactLocation"], {"uri": "labs/a/include/a/a.h", "uriBaseId": "%SRCROOT%"})
+        self.assertEqual(location["region"], {"startLine": 7, "startColumn": 1})
+
+    def test_help_pages_of_checks(self):
+        self.assertEqual(
+            tidy_changed.check_help("clang-analyzer-core.NullDereference"),
+            "https://clang.llvm.org/extra/clang-tidy/checks/clang-analyzer/core.NullDereference.html",
+        )
+        self.assertEqual(
+            tidy_changed.check_help("readability-identifier-naming"),
+            "https://clang.llvm.org/extra/clang-tidy/checks/readability/identifier-naming.html",
+        )
+
+    def test_no_findings_is_an_empty_run(self):
+        (run,) = tidy_changed.sarif([])["runs"]
+        self.assertEqual((run["results"], run["tool"]["driver"]["rules"]), ([], []))
+
+
 class RepositoryTest(unittest.TestCase):
     """A repository with a commit on main and a branch that changes, adds and deletes files."""
 
@@ -194,6 +260,26 @@ class RepositoryTest(unittest.TestCase):
         status, out, _ = self.run_main("--base", "main", "--clang-tidy", str(script))
         self.assertEqual(status, 0)
         self.assertIn("4 run(s) clean", out)
+
+    def test_sarif_holds_the_findings_of_a_failed_run(self):
+        script = self.stand_in("changed.cpp")
+        sarif = self.root / "out" / "tidy.sarif"
+        status, _, _ = self.run_main("--base", "main", "--clang-tidy", str(script), "--sarif", str(sarif))
+        self.assertEqual(status, 1)
+        (run,) = json.loads(sarif.read_text())["runs"]
+        self.assertEqual(
+            [r["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] for r in run["results"]],
+            ["labs/a/src/changed.cpp"],
+        )
+
+    def test_sarif_is_empty_when_no_file_changed(self):
+        git(self.root, "add", ".")
+        git(self.root, "commit", "-q", "-m", "work")
+        sarif = self.root / "tidy.sarif"
+        status, out, _ = self.run_main("--base", "HEAD", "--sarif", str(sarif))
+        self.assertEqual(status, 0)
+        self.assertIn("no first-party C++ file changed", out)
+        self.assertEqual(json.loads(sarif.read_text())["runs"][0]["results"], [])
 
     def test_no_compile_commands_is_a_usage_error(self):
         status, _, err = self.run_main("--base", "main", "--build", "missing")

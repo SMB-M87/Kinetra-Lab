@@ -5,7 +5,8 @@ The files are the `.h` and `.cpp` files under labs/, launcher/ and tools/ that d
 between the merge base of --base and the working tree, or every such file with --all.
 Each source file runs through clang-tidy with the compile commands of --build, which the
 `tidy` preset configures; a header is checked through a source file that includes it, so
-it is parsed with that file's include paths and definitions. Any finding is an error. See
+it is parsed with that file's include paths and definitions. Any finding is an error. With
+--sarif, the findings are also written as SARIF, for GitHub's code scanning. See
 tools/tidy/README.md.
 """
 
@@ -29,6 +30,13 @@ SUFFIXES = (".h", ".cpp")
 BUILD_OUTPUTS = re.compile(r"^build (.*?)(?<!\$): ", re.MULTILINE)
 #: A quoted or angled include.
 INCLUDE = re.compile(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]', re.MULTILINE)
+#: A diagnostic line of clang-tidy: `file:line:col: warning: message [check,...]`. With
+#: --warnings-as-errors its level reads `error` and the checks end with `-warnings-as-errors`.
+FINDING = re.compile(
+    r"^(?P<file>.+?):(?P<line>\d+):(?P<column>\d+): (?P<level>warning|error): (?P<message>.*) \[(?P<checks>[^\]]+)\]$",
+    re.MULTILINE,
+)
+SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
 
 
 def first_party_cpp(paths: Iterable[str]) -> list[str]:
@@ -125,11 +133,105 @@ def tidy(clang_tidy: str, build: pathlib.Path, root: pathlib.Path, path: str) ->
     return path, result.returncode, (result.stdout + result.stderr).strip()
 
 
-def run(clang_tidy: str, build: pathlib.Path, root: pathlib.Path, files: Sequence[str], jobs: int) -> int:
-    """Runs every file and prints the files with findings; returns their number."""
+def findings(output: str, root: pathlib.Path) -> list[dict[str, str | int]]:
+    """The findings in `output`, clang-tidy's text, in Lab's files: each with its path from
+    `root`, line, column, check and message. Notes, and lines in files outside `root`, are left
+    out; a finding with several checks keeps the first."""
+    found = []
+    for match in FINDING.finditer(output):
+        path = pathlib.Path(match["file"])
+        if path.is_absolute():
+            try:
+                path = path.resolve().relative_to(root.resolve())
+            except ValueError:
+                continue
+        checks = match["checks"].split(",")
+        check = next(c for c in checks if c != "-warnings-as-errors")
+        found.append(
+            {
+                "path": path.as_posix(),
+                "line": int(match["line"]),
+                "column": int(match["column"]),
+                "check": check,
+                "message": match["message"],
+                # A compile error stays an error; a warning stays one, also when
+                # --warnings-as-errors makes it fail the run.
+                "level": "error" if match["level"] == "error" and "-warnings-as-errors" not in checks else "warning",
+            }
+        )
+    return found
+
+
+def check_help(check: str) -> str | None:
+    """The documentation page of `check`, such as bugprone-use-after-move; None for the
+    compiler's own diagnostics (clang-diagnostic-*), which have none."""
+    if check.startswith("clang-diagnostic-") or "-" not in check:
+        return None
+    group, name = check.split("-", 1)
+    if group == "clang":  # clang-analyzer-core.NullDereference
+        group, name = "clang-analyzer", check.removeprefix("clang-analyzer-")
+    return f"https://clang.llvm.org/extra/clang-tidy/checks/{group}/{name}.html"
+
+
+def sarif(found: Sequence[dict[str, str | int]]) -> dict:
+    """A SARIF 2.1.0 log of `found`, one run of the tool clang-tidy, with each finding once
+    (a header's finding repeats in every source that includes it) and paths from the root."""
+    unique = sorted({tuple(sorted(f.items())): f for f in found}.values(),
+                    key=lambda f: (f["path"], f["line"], f["column"], f["check"]))
+    rules = []
+    for check in sorted({str(f["check"]) for f in unique}):
+        rule: dict = {"id": check, "name": check, "shortDescription": {"text": check}}
+        if (help_uri := check_help(check)) is not None:
+            rule["helpUri"] = help_uri
+        rules.append(rule)
+    results = [
+        {
+            "ruleId": f["check"],
+            "level": f["level"],
+            "message": {"text": f["message"]},
+            "locations": [
+                {
+                    "physicalLocation": {
+                        "artifactLocation": {"uri": f["path"], "uriBaseId": "%SRCROOT%"},
+                        "region": {"startLine": f["line"], "startColumn": f["column"]},
+                    }
+                }
+            ],
+        }
+        for f in unique
+    ]
+    return {
+        "$schema": SARIF_SCHEMA,
+        "version": "2.1.0",
+        "runs": [
+            {
+                "tool": {
+                    "driver": {
+                        "name": "clang-tidy",
+                        "informationUri": "https://clang.llvm.org/extra/clang-tidy/",
+                        "rules": rules,
+                    }
+                },
+                "results": results,
+            }
+        ],
+    }
+
+
+def write_sarif(path: pathlib.Path, found: Sequence[dict[str, str | int]]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(sarif(found), indent=2) + "\n")
+
+
+def run(clang_tidy: str, build: pathlib.Path, root: pathlib.Path, files: Sequence[str], jobs: int,
+        found: list[dict[str, str | int]] | None = None) -> int:
+    """Runs every file and prints the files with findings; returns their number. The findings
+    are added to `found` when it is given."""
     failed = 0
     with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
         for path, status, output in pool.map(lambda f: tidy(clang_tidy, build, root, f), files):
+            if found is not None:
+                found.extend(findings(output, root))
             if status != 0:
                 failed += 1
                 print(f"::group::{path}" if os.environ.get("GITHUB_ACTIONS") else f"--- {path}")
@@ -151,6 +253,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--clang-tidy", default="clang-tidy", help="the clang-tidy program")
     parser.add_argument("--list", action="store_true", help="print the files that would be checked and exit")
     parser.add_argument("--root", default=None, help="the Lab checkout (default: this script's)")
+    parser.add_argument("--sarif", type=pathlib.Path, default=None,
+                        help="also write the findings to this SARIF file, an empty one when none")
     args = parser.parse_args(argv)
 
     root = pathlib.Path(args.root or pathlib.Path(__file__).resolve().parents[2])
@@ -163,6 +267,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("\n".join(files))
         return 0
     if not files:
+        if args.sarif:
+            write_sarif(args.sarif, [])
         print("tidy_changed: no first-party C++ file changed")
         return 0
 
@@ -183,7 +289,10 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     runs = through_sources(files, compiled_sources(build, root), root)
     print(f"tidy_changed: {len(files)} changed file(s) through {len(runs)} run(s), {args.jobs} at once")
-    failed = run(args.clang_tidy, build, root, runs, max(1, args.jobs))
+    found: list[dict[str, str | int]] = []
+    failed = run(args.clang_tidy, build, root, runs, max(1, args.jobs), found)
+    if args.sarif:
+        write_sarif(args.sarif, found)
     if failed:
         print(f"tidy_changed: findings in {failed} of {len(runs)} run(s)", file=sys.stderr)
         return 1
