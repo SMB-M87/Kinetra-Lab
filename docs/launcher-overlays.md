@@ -90,7 +90,7 @@ Shift+Ctrl opens and closes the application's `kinetra::DebugMenu` at screen pix
 
 The agent inspector uses the application's current selection and opens at the top right while the debug menu stays usable on the left. Wheel input over the inspector scrolls its rows. Its X clears the selection, and its check LOCKED keeps the camera on the selected body for the session ([motion aids](architecture.md#motion-aids)). The optional frame-time graph moves below the inspector. An open settings panel takes input priority.
 
-Every application builds its rows in its logic layer, as `kinetra::DebugEntry` values, so the menu is tested without a window. The menus of Demo, Dotio and i4sim have the same shape; Evo's has RUNNING, SINGLE TICK, UPS, FPS, RESTART and ZOOM at the top, then LAYERS and OVERLAYS, and no tuning sections or SYSTEMS ([Evo's debug menu](../labs/evo/README.md#the-debug-menu)):
+Every application builds its rows in its logic layer, as `kinetra::DebugEntry` values, so the menu is tested without a window. The menus of Demo, Dotio and i4sim have the same shape; Evo's has RUNNING, SINGLE TICK, UPS, FPS, RESTART and ZOOM at the top, then LAYERS and OVERLAYS, and no tuning sections or SYSTEMS ([Evo's debug menu](../labs/evo/docs/cards.md#the-debug-menu)):
 
 | Part | Content |
 | --- | --- |
@@ -100,7 +100,7 @@ Every application builds its rows in its logic layer, as `kinetra::DebugEntry` v
 | SYSTEMS | The last section, in Demo, Dotio and i4sim: a check per system of the application's tick pipeline (`kinetra::Pipeline`) that may be switched off, in tick order, all on at the start. A system whose behavior a setting already switches has no row: the setting is its switch. See [switching systems off](#switching-systems-off) |
 | Below the rule | ZOOM, then the application's commands: GHOST CAMERA and RESET PARAMETERS in Demo and Dotio, FRAME SCENE in i4sim. The way back to the application's own choice of variant is the settings panel's first button, not a row |
 
-One section is open at a time (`kinetra::DebugFolds`). The rows of each application are listed with its cards or in its README: [Demo](../labs/demo/docs/cards.md#the-debug-menu), [Dotio](../labs/dotio/docs/cards.md#the-debug-menu), [i4sim](../labs/i4sim/docs/cards.md#the-debug-menu), [Evo](../labs/evo/README.md#the-debug-menu).
+One section is open at a time (`kinetra::DebugFolds`). The rows of each application are listed with its cards or in its README: [Demo](../labs/demo/docs/cards.md#the-debug-menu), [Dotio](../labs/dotio/docs/cards.md#the-debug-menu), [i4sim](../labs/i4sim/docs/cards.md#the-debug-menu), [Evo](../labs/evo/docs/cards.md#the-debug-menu).
 
 ### Switching systems off
 

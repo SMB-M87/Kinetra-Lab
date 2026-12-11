@@ -1,6 +1,6 @@
 # Observing Evo on many seeds
 
-`observe_seeds.py` runs [Evo](../../labs/evo/README.md) without a window on many seeds at once, each [observed](../../labs/evo/README.md#observing-a-run) with `--observe`, and sums up how each tribe fared ([issue 634](https://github.com/SMB-M87/Kinetra-Lab/issues/634)). A run on many seeds is how a claim about Evo is measured ([Evo's own rules](../../.agents/README.md#evos-own-rules)); this script does the bookkeeping.
+`observe_seeds.py` runs [Evo](../../labs/evo/README.md) without a window on many seeds at once, each [observed](../../labs/evo/reference.md#observed-runs) with `--observe`, and sums up how each tribe fared ([issue 634](https://github.com/SMB-M87/Kinetra-Lab/issues/634)). A run on many seeds is how a claim about Evo is measured ([Evo's own rules](../../.agents/README.md#evos-own-rules)); this script does the bookkeeping.
 
 [Evo](../../labs/evo/README.md) · [Evo's reference](../../labs/evo/reference.md#observed-runs) · [Experiment harness](../bench/README.md) · [Documentation index](../../docs/README.md)
 

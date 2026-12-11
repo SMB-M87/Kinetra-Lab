@@ -166,7 +166,7 @@ jobs:
           python3 external/Kinetra/tools/make_cards.py --root . --out labs/dotio/src/cards.h \
             --namespace dotio --function dotio_cards labs/dotio/docs/cards.md --check
           python3 external/Kinetra/tools/make_cards.py --root . --out labs/evo/src/cards.h \
-            --namespace evo --function evo_cards labs/evo/README.md --check
+            --namespace evo --function evo_cards labs/evo/docs/cards.md --check
 
       - name: Documentation links (no build needed)
         if: steps.decide.outputs.skip_build == 'true'

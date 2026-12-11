@@ -1,0 +1,959 @@
+# Evo cards
+
+The explain cards of everything Evo draws, as `card` blocks: Kinetra's [make_cards.py](../../../external/Kinetra/tools/README.md#make_cardspy) compiles them into [cards.h](../src/cards.h) ([how](../../README.md#explain-cards)). Each world's card is its law and each object's card the rule it follows, so a rule that changes in [how it works](../README.md#how-it-works) changes its card too. How the guide behaves on screen, the live values a card starts with, the tour and the hints, is in [Evo's guide](../README.md#what-you-see).
+
+## Table of contents
+
+
+
+[Evo](../README.md) · [Parent guide](../../README.md) · [Documentation index](../../../docs/README.md)
+
+# The worlds
+
+Each world the launcher starts tests one thing; its card is the law of that world.
+
+```card id=evo.habitat.meadow
+title: Meadow
+what: An open, walled meadow where food grows; grazers from the labs' schools look for it.
+why: The plainest world: what the schools taught, before anything hunts or blocks the way.
+try: Drop food with the hand and watch which tribes find it first.
+```
+
+```card id=evo.habitat.meadow_with_hunters
+title: Meadow with hunters
+what: The meadow, with eight hunters that catch grazers and live on what they catch.
+why: No teacher showed a hunter, so fleeing can only come from evolution.
+try: Watch HUNTERS and CAUGHT in the statistics over a few minutes.
+```
+
+```card id=evo.habitat.maze
+title: Maze
+what: Grazers look for food in the corridors of a maze; they sense the walls and slide along.
+why: Food out of sight behind a wall asks for more than walking straight at it.
+try: Turn on GOALS in LAYERS and see which goals a wall stands in front of.
+```
+
+```card id=evo.habitat.maze_with_hunters
+title: Maze with hunters
+what: The maze, with eight hunters that chase the grazers through its corridors.
+why: A corridor is a trap and a hiding place at once; which one wins is for evolution.
+try: Follow a hunter by clicking it, and watch where its catches happen.
+```
+
+```card id=evo.habitat.rift
+title: Rift
+what: A walled meadow with a purple gate in the east wall and a food cache behind it.
+why: Twelve separate impacts break the gate: only creatures that keep pushing open it.
+try: Watch RIFT GATE in the statistics count the damage up to twelve.
+```
+
+```card id=evo.habitat.rift_with_tools
+title: Rift with tools
+what: The rift, where grazers make stone wedges and carry them to the gate or the wall.
+why: A wedge does three impacts at once; grazers learn which work site pays off.
+try: Watch the STONES line: stones gathered, wedges made, placed and helped.
+```
+
+```card id=evo.habitat.meadow_with_camps
+title: Meadow with camps
+what: A meadow with hunters, where grazers gather wood and stone into camps and find fire.
+why: A tribe climbs a ladder of crafts, from fire to huts, fields, carts, kilns and mines.
+try: Pick FIRE with 2 and right-click a cold hearth to give a camp its first fire.
+```
+
+```card id=evo.habitat.settlers
+title: Settlers
+what: A meadow without hunters, where grazers gather wood and stone into camps and find fire.
+why: With nothing to flee, a tribe climbs the ladder of crafts, from fire to kilns and an engine.
+try: Watch the chronicle above the graph: each craft a tribe finds is listed with its second.
+```
+
+```card id=evo.habitat.open_world
+title: Open world
+what: The world of the release: four tribes, one per habitat's school, going on from a save.
+why: Each tribe's founders graduated in their own habitat; here they meet and settle.
+try: Pan with WASD: the land goes on, and creatures reveal it as they travel.
+```
+
+# The objects
+
+```card id=evo.object.grazer
+title: Grazer
+what: A creature that eats food: its own color, a rim in its tribe's color, brighter when fed.
+why: Its brain is a small neural network; its founder learned it in another lab's school.
+try: Click it to follow it and see its brain at work at the right.
+```
+
+```card id=evo.object.hunter
+title: Hunter
+what: A creature that catches grazers: a red ring, the census's hunter color, around a dark core.
+why: A catch is worth less than a child costs, so hunters live only on many catches.
+try: Click a hunter and watch it pick its prey.
+```
+
+```card id=evo.object.call
+title: Call
+what: A creature that calls: the pale circle grows with the call's loudness.
+why: Others within reach hear the loudest call as a direction; nobody taught what it means.
+try: Click a caller to see who heard it, under HEARD BY.
+```
+
+```card id=evo.object.trail
+title: Trail
+what: Where a creature was at the start of this frame, when it moved farther than its width.
+why: At high speed a creature jumps between frames; the trail keeps it from seeming to vanish.
+try: Raise UPS in the debug menu and watch the trails grow.
+```
+
+```card id=evo.object.food
+title: Food
+what: A piece of food: a grazer that touches it eats it and gains energy.
+why: Energy pays for living, moving and calling, and enough of it breeds a child.
+try: Right-click the ground to drop twelve pieces with the hand.
+```
+
+```card id=evo.object.rock
+title: Rock
+what: A rock: bodies keep off it, and creatures sense it apart from other things.
+why: Rocks break the open ground into ways around, which a brain has to steer.
+try: Turn on TERRAIN in LAYERS to see every rock's outline.
+```
+
+```card id=evo.object.wall
+title: Wall
+what: A wall of the maze or the habitat: bodies slide along it.
+why: A wall hides food from sight and splits the world into corridors.
+try: Turn on TERRAIN in LAYERS to see every wall's outline.
+```
+
+```card id=evo.object.patch
+title: Food patch
+what: Richer ground where food grows now; after 160 pieces it wilts and sprouts elsewhere.
+why: Food that moves rewards a creature that hears where the others found it.
+try: Watch a patch wilt and the creatures drift to the next one.
+```
+
+```card id=evo.object.stone
+title: Stone
+what: A loose stone: two of them make a wedge.
+why: A grazer with enough energy gathers stones and crafts a wedge to break the gate.
+try: Watch a grazer pick one up and carry it off.
+```
+
+```card id=evo.object.work_site
+title: Work site
+what: One of two amber rings where grazers place their wedges: at the gate or at the wall.
+why: Only the gate breaks; a grazer that tried the wall learns to prefer the gate.
+try: Watch the HELPED count in the STONES line rise.
+```
+
+```card id=evo.object.rift_gate
+title: Rift gate
+what: The purple gate in the east wall; it brightens with each impact.
+why: Twelve separate impacts open it onto a food cache.
+try: Watch RIFT GATE in the statistics as creatures push it.
+```
+
+```card id=evo.object.rift_beyond
+title: Beyond the rift
+what: The purple biome behind the broken gate, with its food cache.
+why: Opening the gate doubled the world; creatures cross either way.
+try: Follow a creature through the passage.
+```
+
+```card id=evo.object.square
+title: Square of land
+what: A square of the open world, revealed when a creature or the view first reached it.
+why: About half the squares are shaded at random, so you can see the land pass as you pan.
+try: Pan with WASD to the edge of the shaded squares and watch new ones appear.
+```
+
+```card id=evo.object.carried
+title: Stones and a wedge
+what: The stones a grazer gathered, or the wedge it crafted from two of them.
+why: It carries the wedge to a work site to break the gate.
+try: Follow a grazer with a wedge and see where it takes it.
+```
+
+# Camps and crafts
+
+In a settling world, the meadow with camps and the open world, grazers carry wood and stone to camps and climb the ladder of crafts. Each piece a craft makes has its card, which names the craft; the statistics count them.
+
+```card id=evo.object.wood
+title: Wood
+what: A loose piece of wood: grazers of a settling world carry it home to their camp.
+why: Wood feeds the fire and builds every craft; it appears at random, two for each stone.
+try: Watch a grazer with full hands found a camp where it stands.
+```
+
+```card id=evo.object.cobble
+title: Loose stone
+what: A loose stone for building: square and gray, unlike the rift's round tool stones.
+why: Stone lays a hearth and builds huts and kilns; it is rarer than wood.
+try: Watch how far grazers walk for stone once the near ones are gone.
+```
+
+```card id=evo.object.load
+title: Load
+what: The wood and stone a creature carries home, one mark for each piece.
+why: A full load founds a camp where none of its tribe is near, or goes on its camp's pile.
+try: Follow a loaded grazer to its camp.
+```
+
+```card id=evo.object.spark
+title: Spark
+what: The spark on a creature's back: it knows fire.
+why: Fire is the first rung of the ladder of crafts; a creature learns the next only after it.
+try: Watch the flame icons fill in the census as sparks spread.
+```
+
+```card id=evo.camp.ground
+title: Camp
+what: A camp: trodden ground with a ring in its tribe's color, where its grazers bring material.
+why: Everything a tribe builds starts here, from the pile its grazers carry in.
+try: Wait for a tribe to have founded a camp in the chronicle, then find the ring.
+```
+
+```card id=evo.camp.pile
+title: Pile
+what: What the camp holds: wood above stone, and metal on top once a kiln makes it.
+why: The fire takes wood; the crafts take only what lies beyond half a full pile.
+try: Watch the pile shrink as a fire burns without carriers.
+```
+
+```card id=evo.camp.hearth
+title: Hearth
+what: A ring of stones for a fire; cold while no fire burns in it.
+why: A camp without fire cannot climb the ladder of crafts.
+try: Pick FIRE (2) and right-click a cold hearth to light it.
+```
+
+```card id=evo.camp.fire
+title: Fire
+what: A fire: it burns a piece of wood from the pile every twelve seconds.
+why: It goes out when the pile runs dry; while it burns, the camp can build.
+try: Watch FIRES in the statistics: a camp that loses its wood loses its fire.
+```
+
+```card id=evo.camp.glow
+title: Firelight
+what: The warmer ground lit by a camp's fire.
+why: No hunter smells or catches a grazer here, and resting costs half.
+try: Watch grazers gather in the light when hunters are near.
+```
+
+```card id=evo.camp.hut
+title: Hut
+what: A hut: built by a creature that knows BUILDING, from wood and stone.
+why: Its shelter keeps hunters off, fire or not.
+try: Watch HUTS in the statistics after the first BUILDING.
+```
+
+```card id=evo.camp.shelter
+title: Shelter
+what: The trodden ground around a hut.
+why: No hunter smells or catches a grazer here, whether a fire burns or not.
+try: Watch a hunted grazer run for a hut.
+```
+
+```card id=evo.camp.field
+title: Field
+what: A field, laid out with FARMING: tilled soil with a sprout for each seed.
+why: A fed grazer sows there, and each seed ripens into food on the field.
+try: Watch the sprouts turn into food.
+```
+
+```card id=evo.camp.cart
+title: Cart
+what: A cart of THE WHEEL: it waits at its camp, or rolls behind the grazer that pulls it.
+why: With a cart a grazer fetches pieces as far as it smells, six at a time.
+try: Follow a grazer that takes a cart out.
+```
+
+```card id=evo.camp.kiln
+title: Kiln
+what: A kiln of SMELTING: while the fire burns it makes metal from stone and wood.
+why: Metal builds the engine and opens a mine.
+try: Watch METAL in the statistics climb.
+```
+
+```card id=evo.camp.smoke
+title: Smoke
+what: The reach of a working kiln's smoke.
+why: No food grows in it, except on a field, so a busy camp eats into its own meadow.
+try: Watch the food thin around a kiln.
+```
+
+```card id=evo.camp.engine
+title: Engine
+what: THE ENGINE, by the field: it sows the field itself while the fire burns and metal lasts.
+why: Its seeds ripen faster than a grazer's; its work wears out the metal.
+try: Watch the field fill with sprouts without a grazer.
+```
+
+```card id=evo.camp.mine
+title: Mine
+what: A mine of MINING: a vein of 24 stones; its beam dims when it runs out.
+why: A worker digs a stone every three seconds when the tribe needs stone.
+try: Watch MINES and STONE MINED in the statistics.
+```
+
+# The statistics
+
+The statistics are at the bottom left while STATISTICS is on in SETTINGS; the population graph is at the bottom right.
+
+```card id=evo.hud.census
+title: Census
+what: The living tribe by tribe, the hunters, the food, and births and deaths per minute.
+why: A tribe is the line of one founder; which tribe grows tells which school's lesson works.
+try: Watch one tribe's bar take over over a few minutes.
+```
+
+```card id=evo.hud.tribe
+title: Tribe
+what: A living tribe: its color, the school its founders came from, and its grazers alive.
+why: The bar is its share of all the living; a tribe whose bar grows out-breeds the rest.
+try: Drop food near a small tribe and watch whether its bar grows.
+```
+
+```card id=evo.hud.crafts
+title: Crafts
+what: The ladder of crafts, fire to mining; an icon fills once one of the tribe's grazers knows it.
+why: A creature learns the next craft only after the last one, so the icons fill in order.
+try: Watch which tribe lights its first fire.
+```
+
+```card id=evo.hud.hunters
+title: Hunters
+what: The hunters alive, of all tribes together; the bar is their share of the living.
+why: Hunters eat grazers: too many and they starve once the grazers thin out.
+try: Watch the bar rise after the grazers boom.
+```
+
+```card id=evo.hud.food
+title: Food
+what: The pieces of food lying in the world now.
+why: Food that piles up means too few grazers; food that runs out comes before a crash.
+try: Drop food with the hand and watch the count jump.
+```
+
+```card id=evo.hud.births
+title: Births per minute
+what: Children born over the last simulated minute.
+why: A tribe breeds when its grazers gather enough energy; births track how well they eat.
+try: Compare it with DEATHS: the living grow while births lead.
+```
+
+```card id=evo.hud.deaths
+title: Deaths per minute
+what: Creatures that starved, died of age or were caught, over the last simulated minute.
+why: Deaths that outrun births shrink the world until food piles up again.
+try: Watch it climb after a boom.
+```
+
+```card id=evo.hud.generation
+title: Generations
+what: Mean and highest generation, mean energy of the most stored, callers, catches.
+why: Generations show how far the lines have come from their founders.
+try: Raise UPS and watch the highest generation climb.
+```
+
+```card id=evo.hud.time
+title: Time
+what: Simulated seconds, births, deaths by starving, age and hunters, and the seed.
+why: The same seed and settings run the same world again, step for step.
+try: Compare BIRTHS with STARVED: a world that grows breeds faster than it starves.
+```
+
+```card id=evo.hud.rift
+title: Rift gate
+what: The gate's damage out of twelve impacts, or RIFT OPEN once it broke.
+why: It counts only separate pushes: one long push is one impact.
+try: Watch when the count stalls and when it climbs.
+```
+
+```card id=evo.hud.tools
+title: Stones and wedges
+what: Stones gathered, wedges made, wedges placed, and placements that helped the gate.
+why: Tool work is a bet of energy on the gate; HELPED is what paid off.
+try: Compare MADE with HELPED over a few minutes.
+```
+
+```card id=evo.hud.camps
+title: Camps
+what: Camps, fires, huts, fields, carts, kilns, engines, metal, deliveries, mean diligence in %.
+why: Every built thing comes from wood and stone the grazers carried home.
+try: Watch FIRES: a camp without fire cannot climb further.
+```
+
+```card id=evo.hud.chronicle
+title: Chronicle
+what: The last five things the tribes did, newest on top, each with its simulated second.
+why: The world's history as it happens; older entries fade, so the new one is easy to find.
+try: Wait for a tribe to find a craft: discoveries stand out in the accent color.
+```
+
+```card id=evo.chronicle.camp_founded
+title: Camp founded
+what: A grazer with wood to carry settled a new camp for its tribe.
+why: A camp is where wood and stone pile up, and where every later craft starts.
+try: Watch the new camp's ground ring appear.
+```
+
+```card id=evo.chronicle.craft_found
+title: Craft found
+what: A tribe learned a new rung of the ladder, from fire up to the engine and mining.
+why: Know-how passes on to the young, so one discovery lifts the whole tribe.
+try: Look for the new icon in the tribe's row of the census.
+```
+
+```card id=evo.chronicle.fire_lit
+title: Fire lit
+what: A camp lit its fire from wood its grazers brought.
+why: Without a burning fire a camp cannot climb the ladder.
+try: Find the camp's flame on the meadow.
+```
+
+```card id=evo.chronicle.fire_out
+title: Fire lost
+what: A camp's fire burned its last wood and went out.
+why: Fires need feeding; a lost fire stalls the camp until it burns again.
+try: Watch the camp's wood pile before its fire goes out.
+```
+
+```card id=evo.chronicle.built
+title: Built
+what: A camp raised a hut, laid out a field, built a kiln, made an engine or opened a mine.
+why: Each building is a craft put to use, paid in wood and stone.
+try: Watch the camp grow around its fire.
+```
+
+```card id=evo.chronicle.camp_left
+title: Camp left
+what: A camp stood empty and was gone: no grazer of its tribe lives any more.
+why: Camps live only as long as their tribe does.
+try: Compare with the tribe's row in the census.
+```
+
+```card id=evo.hud.mines
+title: Mines
+what: Mines and stone mined; a tribe's pick icon in the census shows it knows mining.
+why: Mining is the last rung of the ladder of crafts.
+try: Watch the first mine open in the open world.
+```
+
+```card id=evo.hud.history
+title: Population
+what: The creatures over the last ten simulated minutes; hunters red at the foot of a bar.
+why: Booms and crashes show here long before the numbers make them plain.
+try: Raise UPS to see generations pass in the graph.
+```
+
+```card id=evo.hud.map
+title: Map
+what: The explored world, a dot per group in its largest tribe's color, and the view in mint.
+why: The world has no edge and creatures wander off; the map shows where each group lives.
+try: Click a dot to look there, or drag across the map.
+```
+
+```card id=evo.hud.next_group
+title: Next group
+what: Moves the camera to the next group of creatures, largest first, as G does.
+why: Creatures within two sense reaches of each other form a group; jumps find every one.
+try: Press G a few times and watch the groups shrink.
+```
+
+```card id=evo.hud.flows
+title: Flows
+what: Energy through the world in the last minute: light, plants, grazers, hunters, litter, heat.
+why: Each level passes on only a share of what it took in.
+try: Compare the bands of grazers and hunters.
+```
+
+```card id=evo.hud.frame_times
+title: Frame times
+what: How long each recent frame took, against the frame budget.
+why: A world of many creatures at high UPS can take longer than a frame.
+try: Raise UPS and watch the bars grow.
+```
+
+```card id=evo.hud.move_stick
+title: Move stick
+what: Pans the free camera the way you push it, as WASD does.
+why: It shows on a touch screen from your first touch, and hides when you use a key or the mouse.
+try: Follow a creature, then push the stick to let it go.
+```
+
+```card id=evo.hud.pause
+title: Pause button
+what: Pauses the world and resumes it, as Space does.
+why: A paused world still takes the hand, so food and fire can be placed with care.
+try: Pause, hold 1 and tap the ground, then resume and watch who comes.
+```
+
+```card id=evo.hud.help
+title: Help
+what: The ? button: explain mode and the tour.
+why: Everything on screen has a card like this one.
+try: Rest the pointer on a creature, a line of statistics or a button.
+```
+
+```card id=evo.hud.hints
+title: Hints
+what: One thing to try at a time, until it is done or closed.
+why: A first look at Evo takes a few steps; the hints name them.
+try: Close a hint with its x.
+```
+
+# The hand
+
+The hand's toolbar is on the top row, right of `?`.
+
+```card id=evo.hand.toolbar
+title: Hand
+what: The hand's tools: pick one with 1 or 2 or a click, use it with a right click.
+why: The hand changes the world while you watch it, also when it is paused.
+try: Pick FOOD and right-click the ground.
+```
+
+```card id=evo.hand.food
+title: Food tool
+what: A right click scatters twelve pieces of food within 2.5 units of the pointer.
+why: Food where the creatures are not shows who finds it, and how fast.
+try: Drop food far from everyone and watch who comes.
+```
+
+```card id=evo.hand.fire
+title: Fire tool
+what: A right click lights a cold hearth; dimmed in a world without camps.
+why: The hand gives the first fuel; after that the camp burns its own wood.
+try: In MEADOW WITH CAMPS, pick 2 and right-click a camp's hearth.
+```
+
+```card id=evo.hand.food_button
+title: Food button
+what: Picks FOOD, as 1 does; hold it and tap the ground to scatter food there.
+why: A tap alone follows a creature; the held button makes the touch the hand's.
+try: Hold it and tap far from everyone, then watch who finds the food.
+```
+
+```card id=evo.hand.fire_button
+title: Fire button
+what: Picks FIRE, as 2 does; hold it and tap a cold hearth to light it.
+why: FIRE works only in a settling world; elsewhere the button does nothing.
+try: In MEADOW WITH CAMPS, hold it and tap a camp's hearth.
+```
+
+```card id=evo.hand.feedback
+title: Fire by hand
+what: Whether the last FIRE click lit a hearth, or found none under the pointer.
+why: Only a cold hearth of a camp can be lit.
+try: Point at a camp's ring before you right-click.
+```
+
+# A creature up close
+
+A click on a creature follows it: a ring marks it, its senses' reach and its goal are drawn around it, and its brain works in the panel at the right. Explain mode registers these drawings and the debug layers so that everything keeps its own card: the circles, which it counts as filled, and TERRAIN's outline of a rock, a rim just outside it, over the ground's areas (beyond the rift, the patches) and beneath the food, rocks and walls on them; the lines, and TERRAIN's outlines of walls and squares as their edges, over the ground and beneath the creatures' bodies. The hint "Click a creature to see its brain" goes at the first selection, the tour's included.
+
+```card id=evo.object.selection
+title: Selected creature
+what: The ring around the creature you clicked: you follow it, and its brain shows at the right.
+why: One creature at a time shows how a brain turns what it senses into a move.
+try: Click empty ground to let it go, or another creature to switch.
+```
+
+```card id=evo.object.reach
+title: Reach of its senses
+what: A circle around the selected creature: how far its senses reach, in its own body radii.
+why: Nothing beyond it counts: food, kin and hunters outside are not sensed.
+try: Switch on SENSES in LAYERS to see this circle on every creature.
+```
+
+```card id=evo.object.goal
+title: Its goal
+what: A line from the selected creature to its goal: food for a grazer, prey for a hunter.
+why: The GOAL rows of its brain are this line, seen from the creature itself.
+try: Drop food beside it and watch the line jump.
+```
+
+```card id=evo.object.listener
+title: Listener
+what: A creature that heard the selected caller: a ring, a link to the caller, an arrow.
+why: Nobody taught what a call means; what listeners do is what it means to them.
+try: Watch whether the arrows turn toward the caller or away.
+```
+
+```card id=evo.object.name
+title: Name
+what: The name you gave the selected creature, drawn beside it while you follow it.
+why: A name makes one creature easy to find again; it lasts for this run.
+try: Name a creature, let it go, and find it again.
+```
+
+```card id=evo.brain.panel
+title: Brain panel
+what: The selected creature's brain at work: senses at the left, actions at the right.
+why: Each decision runs this small network once: senses in, a move and a call out.
+try: Pause and press SINGLE TICK to watch one decision at a time.
+```
+
+```card id=evo.brain.title
+title: Brain title
+what: BRAIN or HUNTER, the creature's id, its generation (GEN) and its energy (E).
+why: Its generation counts the births back to its founder; energy is what it lives on.
+try: Follow a creature for a while and watch E rise as it eats.
+```
+
+```card id=evo.brain.camera
+title: Lock camera
+what: LOCK CAMERA keeps the view on this creature; UNLOCK CAMERA lets you pan again.
+why: At a high UPS a followed creature leaves the screen fast.
+try: Lock it, then raise UPS in the debug menu.
+```
+
+```card id=evo.brain.heard_by
+title: Heard by
+what: How many creatures heard this one's call at their last decision.
+why: Only the loudest call within reach is heard, so a call can go unheard.
+try: Select a caller in a crowd, then one alone.
+```
+
+```card id=evo.brain.name
+title: Name creature
+what: NAME CREATURE gives the selected creature a name for this run.
+why: The world waits while you type, so the creature does not walk off.
+try: Click it, type a name and press Enter.
+```
+
+```card id=evo.brain.naming
+title: Typing a name
+what: The name being typed: Enter saves it, Escape cancels, and an empty name clears it.
+why: Up to 24 letters, digits, spaces or hyphens.
+try: Clear a name by saving it empty.
+```
+
+```card id=evo.brain.goal
+title: GOAL senses
+what: The goal's direction, forward (F) and left (L), and its nearness (N).
+why: The goal is food for a grazer and prey for a hunter; all zero with none in reach.
+try: Drop food ahead of it and watch GOAL F turn orange.
+```
+
+```card id=evo.brain.speed
+title: SPEED sense
+what: Its own speed as a share of its top speed.
+why: With it, a brain can tell running from standing still.
+try: Watch SPEED as the creature turns.
+```
+
+```card id=evo.brain.hunger
+title: HUNGER sense
+what: 0 with a full store of energy, 1 with an empty one.
+why: A hungry brain may take risks that a fed one avoids.
+try: Compare a creature that just ate with one that did not.
+```
+
+```card id=evo.brain.neighbors
+title: NB senses
+what: The nearest moving body in each of eight sectors, 0 ahead-left round to 7 ahead-right.
+why: 1 is touching and 0 nobody near, so a creature can keep company or keep away.
+try: Select one in a crowd and watch the NB rows light.
+```
+
+```card id=evo.brain.rocks
+title: ROCK senses
+what: The nearest fixed surface, a rock or a wall, in each of the eight sectors.
+why: Without these rows a creature would walk into every wall.
+try: Select one in the maze and watch ROCK light at a corner.
+```
+
+```card id=evo.brain.hunters
+title: HUNT senses
+what: The nearest hunter in each of the eight sectors; all zero in a world without hunters.
+why: A grazer that reads these rows can flee before it is caught.
+try: In a world with hunters, select a grazer near one.
+```
+
+```card id=evo.brain.hear
+title: HEAR senses
+what: The loudest call heard: its direction, forward (F) and left (L), and its loudness (N).
+why: A tribe's brains give a call its meaning, or none.
+try: Select a listener of a caller and watch its HEAR rows.
+```
+
+```card id=evo.brain.hidden
+title: Hidden units
+what: Twelve units between the senses and the actions, each a weighted mix of the senses.
+why: In a mind a unit also remembers; a framed one fades slowly, over the decisions beside it.
+try: Watch which units light when food comes into reach.
+```
+
+```card id=evo.brain.weights
+title: Weights and colors
+what: Lines are the heaviest weights. Orange is positive and blue negative, as on every square.
+why: The lines show which senses drive which units, and which units drive the actions.
+try: Follow a line from a lit sense to the action it pushes.
+```
+
+```card id=evo.brain.forward
+title: FWD action
+what: Orange pushes the creature forward; blue brakes it and backs it up.
+why: With LEFT it is all of its movement: an acceleration in its own frame.
+try: Watch FWD turn orange when food lies straight ahead.
+```
+
+```card id=evo.brain.left
+title: LEFT action
+what: Orange turns the creature to its left, blue to its right.
+why: With FWD it is all of its movement: an acceleration in its own frame.
+try: Drop food at its left and watch LEFT.
+```
+
+```card id=evo.brain.call
+title: CALL action
+what: How loud it calls: above zero it calls, and creatures within reach hear it.
+why: Nobody taught a meaning: a call is worth what its listeners make of it.
+try: Find a caller and see HEARD BY count its listeners.
+```
+
+```card id=evo.brain.attention
+title: Attention
+what: A mind's weight on each of the objects nearest it; the line in the world goes to the most.
+why: A mind weighs what it senses, so a crowd does not drown the one thing that matters.
+try: Watch the line jump from food to a hunter.
+```
+
+```card id=evo.brain.surprise
+title: Surprise
+what: TD: how much better (green) or worse (red) things went than the mind expected.
+why: A mind learns within its life from this error, as in reward learning.
+try: Watch the panel flash when the creature eats.
+```
+
+# The debug menu
+
+```card id=evo.menu.panel
+title: Debug menu
+what: The panel of debug rows: time, speed, restart, zoom and layers.
+why: These rows change how the world runs and what is drawn, never its seed.
+try: Open LAYERS and switch one layer on at a time.
+```
+
+```card id=evo.menu.running
+title: Running
+what: Whether the world runs; off pauses it.
+why: A pause stops the ticks, not the drawing: you can still zoom, select and use the hand.
+try: Pause, then press SINGLE TICK a few times.
+```
+
+```card id=evo.menu.single_tick
+title: Single tick
+what: Runs one tick while paused.
+why: A tick is one step of every rule: sense, decide, move, eat, breed.
+try: Follow a creature and step it tick by tick.
+```
+
+```card id=evo.menu.ups
+title: UPS
+what: Ticks per second, up to a million.
+why: At high UPS generations fly by; the world stays the same world.
+try: Double it a few times and watch the population graph.
+```
+
+```card id=evo.menu.fps
+title: FPS
+what: The window's frame-rate limit: a number, VSYNC or UNCAPPED.
+why: Frames only draw; the world's ticks keep their own rate.
+try: Lower it and see the world run on at the same speed.
+```
+
+```card id=evo.menu.restart
+title: Restart
+what: Starts the world again on the next seed, or a stored world as it was stored.
+why: Another seed shows whether what you saw was luck.
+try: Restart and compare which tribe wins.
+```
+
+```card id=evo.menu.zoom
+title: Zoom
+what: The camera's zoom; the wheel zooms too.
+why: Up close the bodies walk and swim; far out the tribes show as colors.
+try: Zoom in on a creature until you see its legs.
+```
+
+```card id=evo.menu.layers
+title: Layers
+what: The debug drawings: velocity, senses, goals and terrain.
+why: They show what the rules see, which the creatures' bodies do not.
+try: Switch on SENSES and GOALS together.
+```
+
+```card id=evo.layer.velocity
+title: Velocity
+what: An arrow per creature along its velocity, full at its top speed.
+why: How fast and which way each body goes.
+try: Watch the arrows turn when food drops nearby.
+```
+
+```card id=evo.layer.senses
+title: Senses
+what: A circle per creature: how far it senses, in its own body radii.
+why: A creature knows only what lies within this circle.
+try: Find food just outside a creature's circle and watch it miss it.
+```
+
+```card id=evo.layer.goals
+title: Goals
+what: A line from each creature to its goal: food for a grazer, prey for a hunter.
+why: The brain steers toward the goal; the line shows what it is drawn to.
+try: Drop food and watch the lines swing to it.
+```
+
+```card id=evo.layer.terrain
+title: Terrain
+what: The outlines of walls and rocks, or of the open world's squares.
+why: Bodies collide with these shapes, not with their drawing.
+try: Switch it on in the maze.
+```
+
+```card id=evo.menu.overlays
+title: Overlays
+what: Colors over the ground: territory, food, fire light, kiln smoke, hearing and energy.
+why: They show at a glance where things happen, which single bodies do not.
+try: Switch on TERRITORY and FOOD together.
+```
+
+```card id=evo.overlay.legend
+title: Overlays legend
+what: A row per color the overlays draw; a row says when its overlay has nothing to draw here.
+why: The colors come from the theme, so the legend is the key to them.
+try: Click a row to hide its color, the title to fold the legend.
+```
+
+```card id=evo.overlay.territory
+title: Territory
+what: Where each tribe's grazers stood in the last minute, in the tribe's color, fading with time.
+why: Tribes that share a meadow still keep to their own ground.
+try: Watch where two tribes' colors meet.
+```
+
+```card id=evo.overlay.food
+title: Food overlay
+what: How much food lies in each square, brighter where more lies.
+why: Food decides where creatures go and where tribes grow.
+try: Drop food with the hand and watch the square light up, then empty.
+```
+
+```card id=evo.overlay.light
+title: Fire light
+what: The ground a burning fire lights.
+why: In the light no hunter smells or catches a grazer.
+try: Light a cold hearth with FIRE and see the light appear.
+```
+
+```card id=evo.overlay.smoke
+title: Kiln smoke
+what: The ground in the smoke of a working kiln.
+why: No food grows in the smoke, except on a field.
+try: Find a camp that smelts, and look for bare ground around it.
+```
+
+```card id=evo.overlay.hearing
+title: Hearing
+what: A line from each creature to the caller it heard at its last decision.
+why: A call carries news, such as where food lies.
+try: Follow a line to its caller and see whether the listener turns.
+```
+
+```card id=evo.overlay.energy
+title: Energy
+what: A dot on each creature, from the theme's danger color when empty to its on color when full.
+why: Energy decides who breeds and who starves.
+try: Watch a tribe's dots turn as food runs out.
+```
+
+# The settings panel
+
+```card id=evo.settings.panel
+title: Settings
+what: The lab's settings: statistics, Debug Mode, frame times, calm mode, the controls and HABITATS.
+why: The world waits while this panel is open.
+try: Turn STATISTICS off and on.
+```
+
+```card id=evo.settings.settings_button
+title: Settings button
+what: Opens the settings panel; Ctrl does too.
+why: Every lab has the same panel, with its own rows.
+try: Open it and read the controls.
+```
+
+```card id=evo.settings.debug_button
+title: Debug button
+what: Opens the debug menu, in Debug Mode; Shift+Ctrl does too.
+why: The debug menu runs time and shows the layers.
+try: Open it and press SINGLE TICK while paused.
+```
+
+```card id=evo.settings.statistics
+title: Statistics
+what: Shows the statistics at the bottom left and the population graph at the bottom right.
+why: The numbers tell what the eye misses: births, deaths, tribes.
+try: Turn it on and watch the tribes' counts.
+```
+
+```card id=evo.settings.debug_mode
+title: Debug mode
+what: Shows DEBUG on the toolbar and draws the layers that are on.
+why: The layers show the rules' view of the world.
+try: Turn it on, then open DEBUG and LAYERS.
+```
+
+```card id=evo.settings.frame_times
+title: Frame times
+what: Shows the graph of recent frame times at the top right.
+why: It tells whether the window keeps up with the world.
+try: Turn it on and raise UPS.
+```
+
+```card id=evo.settings.calm_mode
+title: Calm mode
+what: The campfires burn steady and the brain panel's surprise frame holds still.
+why: Flicker and flashes can cause discomfort or seizures; the creatures still move as before.
+try: Turn it on and watch a camp's fire.
+```
+
+```card id=evo.settings.sim_controls
+title: Controls
+what: The keys and clicks of Evo: follow, pick and use the hand, pause, pan.
+why: The hand and the camera are all a watcher needs.
+try: Click a creature, then pan away with WASD.
+```
+
+```card id=evo.settings.debug_controls
+title: Debug controls
+what: The keys of the debug menu and the wheel's zoom.
+why: Debug rows also take typed numbers.
+try: Type a number into UPS.
+```
+
+```card id=evo.settings.habitats
+title: Habitats
+what: Back to the launcher's page of Evo's worlds, to start another.
+why: Each world tests one thing; comparing them is the point of the habitats.
+try: Start the maze after the meadow and compare who wins.
+```
+
+```card id=evo.settings.resume
+title: Resume
+what: Closes the panel; the world runs on.
+why: The world waited while the panel was open.
+try: Press it, or Escape.
+```
+
+```card id=evo.settings.exit
+title: Exit
+what: Leaves Evo for the launcher's list of labs.
+why: The launcher remembers the tour and the hints for this run.
+try: Come back and the hints you finished stay gone.
+```
