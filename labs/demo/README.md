@@ -874,7 +874,7 @@ From Maze on every scenario is a **showcase**: a [`Showcase`](include/demo/world
 - **An agent activity.** A state type in `Agent::Activity`, entered with `activity_.change<State>(*this)`, saying what `wandering()` and `holding()` report.
 - **A test with exact geometry.** `arrange` the movers and obstacles instead of relying on seeded terrain; `place_agents` and `command_agent` set up agents (`terrain_tests.cpp`, `passing_tests.cpp`).
 
-- **Pitfalls.** Reordering floating-point operations or the world's calls (`add_mover`, `insert_terrain`, `evict`, `remove_terrain`) changes the lines even when it looks equivalent. A reference into the world is valid until the next `stream`, an index until the next removal: hold a handle.
+**Pitfalls.** Reordering floating-point operations or the world's calls (`add_mover`, `insert_terrain`, `evict`, `remove_terrain`) changes the lines even when it looks equivalent. A reference into the world is valid until the next `stream`, an index until the next removal: hold a handle.
 
 ## Tests
 
