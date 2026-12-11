@@ -130,7 +130,7 @@ std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t inde
     // The schools take seconds: they run on a thread while the window shows the wait, and
     // their founders follow from the seed alone, whatever the thread's pace.
     // A grazer pupil per school of Schools::all, and the hunters' one.
-    const std::size_t pupils = (grazers ? 3 : 0) + (hunter ? 1 : 0);
+    const std::size_t pupils = (grazers ? 3U : 0U) + (hunter ? 1U : 0U);
     auto job = [seed, grazers, hunter](const school::Graduated &graduated) {
         std::vector<evo::Founder> founders;
         if (grazers)
