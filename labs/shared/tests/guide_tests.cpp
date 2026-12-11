@@ -163,10 +163,11 @@ TEST_CASE("the shown input keeps held buttons and drops presses") {
     CHECK(shown.right_mouse_down);
 }
 
-TEST_CASE("a hint shows the words for keys and mouse, whichever device acted last") {
+TEST_CASE("a hint shows the words for keys and mouse, and touch words after a finger") {
     for (const kinetra::Device device :
          {kinetra::Device::none, kinetra::Device::keyboard, kinetra::Device::mouse})
-        CHECK(kinetra_lab::hint_device(device) == ui::InputDevice::keys_and_mouse);
+        CHECK(ui::hint_device(device) == ui::InputDevice::keys_and_mouse);
+    CHECK(ui::hint_device(kinetra::Device::touch) == ui::InputDevice::touch);
 }
 
 TEST_CASE("the guide's device is the latest event's, a pointer move included") {

@@ -46,19 +46,6 @@ inline kinetra::Input without_presses(kinetra::Input input) {
     return input;
 }
 
-/// The words a hint shows for the device the user acted with last: keys and mouse for both a
-/// keyboard and a mouse, and before the first event. The touch step of SMB-M87/Kinetra#219 adds
-/// touch here.
-inline kinetra::ui::InputDevice hint_device(kinetra::Device device) {
-    switch (device) {
-    case kinetra::Device::none:
-    case kinetra::Device::keyboard:
-    case kinetra::Device::mouse:
-        break;
-    }
-    return kinetra::ui::InputDevice::keys_and_mouse;
-}
-
 /// The UI kit's helpers for one Lab session.
 ///
 /// The session keeps one and calls frame() twice per frame: from advance() without a runtime,
@@ -138,7 +125,7 @@ class Guide {
         kinetra::ui::help_button(frame, help_rect(), explain_, tour_, help_card_);
         if (!modal)
             kinetra::ui::hints(frame, hint_rect(camera.viewport, hint_lift_), hints_, memory_->hints,
-                               hint_device(actions_.device), hints_card_);
+                               kinetra::ui::hint_device(actions_.device), hints_card_);
         const auto action = kinetra::ui::tour(frame, steps_, tour_, catalog_, camera);
         if (action == kinetra::ui::TourAction::skip || action == kinetra::ui::TourAction::finish)
             memory_->tour_due = false;
@@ -175,7 +162,7 @@ class Guide {
     std::string help_card_, hints_card_;
     float hint_lift_{default_hint_lift};
     // The actions of the latest frame(), kept for the next one so a pointer move counts as an
-    // event: their device chooses the hint's words (hint_device()). render()'s frame() over
+    // event: their device chooses the hint's words (ui::hint_device()). render()'s frame() over
     // shown_input() sees the same pointer, so it adds no move.
     Actions actions_{};
     // A Frame holds a reference to its theme, so the theme lives here: the runtime's theme
