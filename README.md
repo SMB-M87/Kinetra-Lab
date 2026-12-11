@@ -4,7 +4,7 @@
 
 # Kinetra-Lab
 
-Four labs built on the reusable Kinetra core library. Demo illustrates physics, navigation and steering. Dotio is a survival game with an AI experiment, i4sim simulates a factory, and Evo simulates evolution. The bundled launcher `kinetra` starts all four. Engine implementation stays in Kinetra. [Kinetra](https://github.com/SMB-M87/Kinetra)
+Four labs built on the reusable Kinetra core library. Demo illustrates physics, navigation and steering. Dotio is a survival game with an AI experiment, i4sim simulates a factory, and Evo simulates evolution. The bundled launcher `kinetra` starts all four. The engine itself lives in [Kinetra](https://github.com/SMB-M87/Kinetra); this repository holds only what the labs add.
 
 ## Table of contents
 
