@@ -8,6 +8,7 @@ All of it can be read in Lab's [wiki](https://github.com/SMB-M87/Kinetra-Lab/wik
 
 - [Where to start](#where-to-start)
 - [Architecture guides](#architecture-guides)
+- [How we work](#how-we-work)
 - [Source and usage guides](#source-and-usage-guides)
 
 [Parent guide](../README.md) · [Agent rules](../.agents/README.md)
@@ -45,11 +46,18 @@ flowchart TD
 | How do registration, session transitions and overlay capture work? | [Launcher and overlays](launcher-overlays.md) |
 | How do I build and run the applications on Windows? | [Windows](windows.md): cross build from WSL, native MSYS2 build, tests and CI |
 | Why are the boundaries the way they are? | Kinetra's [architecture](../external/Kinetra/docs/architecture.md#system-context) and [conventions](../external/Kinetra/docs/conventions.md#engine-or-application); the why is in each pull request's *Decisions*, and older decisions in the [decision index](https://github.com/SMB-M87/Kinetra/wiki/2026-12-01-decision-index) (0002 to 0007 are Demo and Dotio's) |
-| What is changing now, and why? | The open pull requests and issues labelled `now`; earlier changes under [Design documents](https://github.com/SMB-M87/Kinetra-Lab/wiki/Design-documents) |
 | Where do the applications spend their time, and how do I measure a change? | [Performance](performance.md) |
+| How do I change Kinetra from Lab, update the submodule pointer, or get the submodule off its detached HEAD? | [External dependencies](../external/README.md) |
+
+## How we work
+
+Planning, reviews, releases and how agents and the user share the work. A newcomer who only wants to read the code can skip this section.
+
+| Question | Guide |
+| --- | --- |
+| What is changing now, and why? | The open pull requests and issues labelled `now`; earlier changes under [Design documents](https://github.com/SMB-M87/Kinetra-Lab/wiki/Design-documents) |
 | Which mistakes did reviews find before? | The [review checklist](../external/Kinetra/.agents/skills/pr-review/checklist.md); its history in Lab's [review lessons](https://github.com/SMB-M87/Kinetra-Lab/wiki/Review-lessons) and [Kinetra's](https://github.com/SMB-M87/Kinetra/wiki/Review-lessons) |
 | What is planned next, and which ideas are waiting? | Lab's [issues](https://github.com/SMB-M87/Kinetra-Lab/issues) and [Kinetra's](https://github.com/SMB-M87/Kinetra/issues) by label (`next`, `later`, `idea`; `with-kinetra` or `with-lab` for both), milestones per version, and the [roadmap board](https://github.com/users/SMB-M87/projects/8) |
-| How do I change Kinetra from Lab, update the submodule pointer, or get the submodule off its detached HEAD? | [External dependencies](../external/README.md) |
 | How do agents and the user work together, and what is Lab's own in it? | [How agents work in Lab](agents.md), and Kinetra's [How agents work here](https://github.com/SMB-M87/Kinetra/blob/main/docs/agents.md) |
 | Which file or module holds a name or a capability, in one line each? | The agent maps `docs/agent-map.md` and `external/Kinetra/docs/agent-map.md`, written at a session's start by [agent_map.py](../external/Kinetra/tools/README.md#agent_mappy) |
 | How do we work (cycle, conventions, tests, docs)? | [Agent rules](../.agents/README.md), and in Kinetra: [workflow](../external/Kinetra/docs/workflow.md), [conventions](../external/Kinetra/docs/conventions.md), [testing](../external/Kinetra/docs/testing.md), [documentation guide](../external/Kinetra/docs/documentation.md) |
