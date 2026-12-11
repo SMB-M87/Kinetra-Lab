@@ -6,7 +6,7 @@
 
 namespace demo {
 
-/// The 73 explain cards of these docs, sorted by id.
+/// The 74 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog demo_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -504,6 +504,14 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "Only gravity and contacts move it, so it shows the physics without any steering.",
             "Switch GRAVITY off in SIMULATION and see the props drift on as they were.",
             "labs/demo/README.md#the-objects",
+        },
+        kinetra::ui::ExplainCard{
+            "demo.settings.calm_mode",
+            "Calm mode",
+            "Shows every scene without flashes, screen shake or quick fades.",
+            "Flashes and fast motion can cause discomfort or seizures; the agents still move as before.",
+            "Turn it on, then open another lab: it stays on for the run.",
+            "labs/demo/README.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "demo.settings.debug_button",

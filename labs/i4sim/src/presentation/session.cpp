@@ -36,10 +36,11 @@ using namespace kinetra;
 namespace ui = kinetra::ui;
 
 /// The settings panel's rows, with their i4sim cards.
-std::vector<SettingsRow> settings_panel_rows(bool &statistics, bool &debug, bool &frame_times) {
+std::vector<SettingsRow> settings_panel_rows(bool &statistics, bool &debug, bool &frame_times,
+                                             kinetra::Accessibility &accessibility) {
     return kinetra_lab::with_cards(
         kinetra_lab::settings_rows(
-            statistics, debug, frame_times,
+            statistics, debug, frame_times, accessibility,
             {"WASD / ARROWS  MOVE", "CLICK SELECT / RIGHT BLOCK", "SHIFT + RIGHT CLICK  INSPECT",
              "SHIFT CLICK FREE MOVER GOAL", "SPACE PAUSE / R RESET"},
             {"1 - 6  TOGGLE LAYERS", "Q / E  HALVE / DOUBLE UPS", "G WORKLOAD / F FIT"}),
@@ -92,6 +93,7 @@ class FactorySession final : public kinetra_lab::Session {
                    const std::optional<std::filesystem::path> &initial, bool running, unsigned ups,
                    std::shared_ptr<kinetra_lab::GuideMemory> guide)
         : controller_(seed, running, ups), screen_(directory),
+          accessibility_(kinetra_lab::accessibility_of(guide)),
           guide_(ui::CardCatalog{i4sim_cards()}, std::move(guide), "i4sim.hud.help", "i4sim.hud.hints") {
         refresh_catalog();
         if (initial)
@@ -161,6 +163,7 @@ class FactorySession final : public kinetra_lab::Session {
     }
 
     void render(Runtime &runtime) override {
+        kinetra_lab::apply_accessibility(runtime, *accessibility_);
         controller_.frame_rate().apply(runtime.pacer());
         if (!controller_.loaded()) {
             screen_.draw(runtime, controller_.message());
@@ -416,8 +419,10 @@ class FactorySession final : public kinetra_lab::Session {
     kinetra::RateCounter ups_;
     /// Whether the pointer was over the RUN button in the last advance(), which lights it.
     bool start_lit_{};
+    /// The run's accessibility settings, which the CALM MODE row borrows.
+    std::shared_ptr<kinetra::Accessibility> accessibility_;
     // Declared after the flags it borrows.
-    SettingsOverlay settings_{settings_panel_rows(statistics_, debug_, frame_times_),
+    SettingsOverlay settings_{settings_panel_rows(statistics_, debug_, frame_times_, *accessibility_),
                               &debug_,
                               {"BLUEPRINTS", SessionRequest::configurations}};
     // Explain mode, the tour, the hints and the `?` button (labs/i4sim/README.md, "On screen").

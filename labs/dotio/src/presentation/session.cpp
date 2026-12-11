@@ -69,10 +69,13 @@ const std::vector<TourStop> &tour_stops() {
 class DotioSession final : public Session {
     dotio::Application application_;
     kinetra::TickBudget budget_;
-    // Declared after the application whose flags it borrows.
+    /// The run's accessibility settings, which the CALM MODE row borrows.
+    std::shared_ptr<kinetra::Accessibility> accessibility_;
+    // Declared after the application and the settings whose flags it borrows.
     kinetra::SettingsOverlay settings_{
         kinetra_lab::with_cards(
             kinetra_lab::settings_rows(application_.statistics, application_.debug, application_.frame_times,
+                                       *accessibility_,
                                        {"WASD / ARROWS  MOVE", "HOLD CLICK  SHOOT", "MOUSE  AIM"},
                                        {"GHOST CLICK  TELEPORT", "SHIFT + RIGHT CLICK  INSPECT"}),
             "dotio"),
@@ -135,7 +138,7 @@ class DotioSession final : public Session {
   public:
     DotioSession(std::uint32_t seed, dotio::Difficulty difficulty,
                  std::shared_ptr<kinetra_lab::GuideMemory> guide)
-        : application_(seed, difficulty),
+        : application_(seed, difficulty), accessibility_(kinetra_lab::accessibility_of(guide)),
           guide_(ui::CardCatalog{dotio_cards()}, std::move(guide), "dotio.hud.help", "dotio.hud.hints") {
         // Dotio is played: only `?` starts the tour, never the start of a game.
         guide_.start_tour_if_due(false);
@@ -235,6 +238,7 @@ class DotioSession final : public Session {
         guide_.remember_shown(pointer);
     }
     void render(kinetra::Runtime &runtime) override {
+        kinetra_lab::apply_accessibility(runtime, *accessibility_);
         application_.frame_rate_setting.apply(runtime.pacer());
         dotio::render(runtime, application_, settings_, menu_, &inspector_,
                       [this, &runtime](const kinetra::Camera2D &camera) {

@@ -104,20 +104,24 @@ TEST_CASE("the shared actions keep Kinetra's pointer, pan and zoom") {
 
 TEST_CASE("the settings rows come in Lab's order without a zoom row") {
     bool statistics{}, debug{}, frame_times{};
-    const auto rows = kinetra_lab::settings_rows(statistics, debug, frame_times, {"MOVE"}, {"TELEPORT"});
-    REQUIRE(rows.size() == 5);
-    const std::pair<const char *, bool *> toggles[]{
-        {"STATISTICS", &statistics}, {"DEBUG MODE", &debug}, {"FRAME TIMES", &frame_times}};
-    for (std::size_t i = 0; i < 3; ++i) {
+    kinetra::Accessibility accessibility;
+    const auto rows =
+        kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, {"MOVE"}, {"TELEPORT"});
+    REQUIRE(rows.size() == 6);
+    const std::pair<const char *, bool *> toggles[]{{"STATISTICS", &statistics},
+                                                    {"DEBUG MODE", &debug},
+                                                    {"FRAME TIMES", &frame_times},
+                                                    {"CALM MODE", &accessibility.calm}};
+    for (std::size_t i = 0; i < 4; ++i) {
         const auto *toggle = std::get_if<kinetra::ToggleRow>(&rows[i]);
         REQUIRE(toggle);
         CHECK(toggle->label == toggles[i].first);
         CHECK(toggle->value == toggles[i].second);
     }
-    const auto &sim = std::get<kinetra::HelpSection>(rows[3]);
+    const auto &sim = std::get<kinetra::HelpSection>(rows[4]);
     CHECK(sim.label == "SIM CONTROLS");
     CHECK(sim.lines == std::vector<std::string>{"MOVE"});
-    const auto &controls = std::get<kinetra::HelpSection>(rows[4]);
+    const auto &controls = std::get<kinetra::HelpSection>(rows[5]);
     CHECK(controls.label == "DEBUG CONTROLS");
     const std::vector<std::string> expected{kinetra_lab::debug_menu_help, kinetra_lab::wheel_zoom_help,
                                             "TELEPORT"};
@@ -128,8 +132,9 @@ TEST_CASE("a settings row is found by its label, in the order of settings_rows")
     CHECK(kinetra_lab::settings_row("STATISTICS") == 0);
     CHECK(kinetra_lab::settings_row("DEBUG MODE") == 1);
     CHECK(kinetra_lab::settings_row("FRAME TIMES") == 2);
-    CHECK(kinetra_lab::settings_row("SIM CONTROLS") == 3);
-    CHECK(kinetra_lab::settings_row("DEBUG CONTROLS") == 4);
+    CHECK(kinetra_lab::settings_row("CALM MODE") == 3);
+    CHECK(kinetra_lab::settings_row("SIM CONTROLS") == 4);
+    CHECK(kinetra_lab::settings_row("DEBUG CONTROLS") == 5);
     try {
         kinetra_lab::settings_row("ZOOM");
         FAIL("a missing settings label was found");

@@ -117,12 +117,13 @@ Input click_at(SyntheticInput &input, Vec2 point) {
 /// mirror which help sections are open.
 struct PanelLayout {
     bool statistics{}, debug{}, frame_times{};
+    kinetra::Accessibility accessibility;
     SettingsOverlay overlay;
     Camera2D camera;
     /// The mirror's own input, which takes the clicks the session's panel gets.
     SyntheticInput mirror_input;
     explicit PanelLayout(std::size_t sim_lines, Vec2 viewport)
-        : overlay(kinetra_lab::settings_rows(statistics, debug, frame_times,
+        : overlay(kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility,
                                              std::vector<std::string>(sim_lines, "LINE"), {"LINE"})) {
         camera.viewport = viewport;
         overlay.update(mirror_input.tap(Key::control).next_frame(), camera);

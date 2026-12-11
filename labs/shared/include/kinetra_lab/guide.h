@@ -13,6 +13,7 @@
 #include <kinetra/runtime/ui/frame.h>
 #include <kinetra/runtime/ui/hints.h>
 #include <kinetra/runtime/ui/tour.h>
+#include <kinetra/view/accessibility.h>
 #include <kinetra/view/actions.h>
 #include <kinetra/view/camera.h>
 #include <kinetra/view/input.h>
@@ -39,7 +40,17 @@ struct GuideMemory {
     bool tour_due{true};
     /// The hints that went this run: done, dismissed, or skipped with the tour.
     kinetra::ui::HintState hints{};
+    /// The run's accessibility settings (CALM MODE in every settings panel). The launcher puts
+    /// one value in the memory of every lab, so a setting holds in each lab of the run; a
+    /// memory made alone has one of its own. Never null.
+    std::shared_ptr<kinetra::Accessibility> accessibility{std::make_shared<kinetra::Accessibility>()};
 };
+
+/// The accessibility settings in `memory`, or a value of its own for a session started
+/// without a memory (a test). A session keeps the pointer: its CALM MODE row borrows the flag.
+inline std::shared_ptr<kinetra::Accessibility> accessibility_of(const std::shared_ptr<GuideMemory> &memory) {
+    return memory ? memory->accessibility : std::make_shared<kinetra::Accessibility>();
+}
 
 /// `input` without its presses and button holds: for the world under the `?` button and the
 /// hint strip, which take the press there. The wheel still zooms.

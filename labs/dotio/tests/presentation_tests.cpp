@@ -34,8 +34,10 @@
 namespace {
 /// The settings toolbar a Dotio session draws over the world, over `application`'s flags.
 kinetra::SettingsOverlay settings_for(dotio::Application &application) {
+    static kinetra::Accessibility accessibility;
     return kinetra::SettingsOverlay(kinetra_lab::settings_rows(application.statistics, application.debug,
-                                                               application.frame_times, {}, {}),
+                                                               application.frame_times, accessibility, {},
+                                                               {}),
                                     &application.debug);
 }
 } // namespace

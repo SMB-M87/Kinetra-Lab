@@ -228,8 +228,9 @@ Vec2 Stage::settings_point(std::string_view label) const {
     // A panel with the same Lab rows has the same layout; the flags and help lines do not
     // move collapsed rows.
     bool statistics{}, debug{}, frame_times{};
+    kinetra::Accessibility accessibility;
     const kinetra::SettingsOverlay panel(
-        kinetra_lab::settings_rows(statistics, debug, frame_times, {"LINE"}, {"LINE"}));
+        kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, {"LINE"}, {"LINE"}));
     return panel.row_point(viewport(), kinetra_lab::settings_row(label));
 }
 
@@ -268,6 +269,10 @@ void Stage::click_debug_label(std::string_view label) {
     } catch (const std::runtime_error &error) {
         throw std::runtime_error("Scene " + scene_ + ": " + error.what());
     }
+}
+
+void Stage::render() {
+    session().render(runtime_);
 }
 
 void Stage::shot() {

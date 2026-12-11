@@ -6,7 +6,7 @@
 
 namespace i4sim {
 
-/// The 105 explain cards of these docs, sorted by id.
+/// The 106 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog i4sim_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -767,6 +767,14 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Back to the blueprint screen, to load another blueprint or scene.",
             "A blueprint is the whole factory, so another one starts a new simulation.",
             "Pick a scene under SHOWCASE.",
+            "labs/i4sim/README.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
+            "i4sim.settings.calm_mode",
+            "Calm mode",
+            "Shows the floor without flashes, screen shake or quick fades.",
+            "Flashes and fast motion can cause discomfort or seizures; the movers still move as before.",
+            "Turn it on, then open another lab: it stays on for the run.",
             "labs/i4sim/README.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{

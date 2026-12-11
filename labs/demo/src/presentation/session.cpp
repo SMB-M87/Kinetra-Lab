@@ -51,10 +51,12 @@ class DemoSession final : public Session {
     kinetra::DebugMenu menu_;
     kinetra::InspectorView inspector_;
     bool debug_{true}, statistics_{true}, frame_times_{};
+    /// The run's accessibility settings, which the CALM MODE row borrows.
+    std::shared_ptr<kinetra::Accessibility> accessibility_;
     // Declared after the flags it borrows.
     kinetra::SettingsOverlay settings_{
         kinetra_lab::with_cards(
-            kinetra_lab::settings_rows(statistics_, debug_, frame_times_,
+            kinetra_lab::settings_rows(statistics_, debug_, frame_times_, *accessibility_,
                                        {"WASD / ARROWS  MOVE", "CLICK  WALK / SELECT / GOAL",
                                         "SHIFT + CLICK  WALK", "Q / E  ROTATE PLAYER",
                                         "SHIFT + LEFT / RIGHT  ROTATE"},
@@ -125,7 +127,7 @@ class DemoSession final : public Session {
 
   public:
     DemoSession(int count, std::uint32_t seed, Scenario scenario, std::shared_ptr<GuideMemory> guide)
-        : application_(count, seed, scenario),
+        : application_(count, seed, scenario), accessibility_(kinetra_lab::accessibility_of(guide)),
           guide_(ui::CardCatalog{demo_cards()}, std::move(guide), "demo.hud.help", "demo.hud.hints") {
         // The tour starts by itself in Learn's first scene, once per run; after that, and
         // elsewhere, the `?` button starts it.
@@ -216,6 +218,7 @@ class DemoSession final : public Session {
         guide_.remember_shown(pointer);
     }
     void render(kinetra::Runtime &runtime) override {
+        kinetra_lab::apply_accessibility(runtime, *accessibility_);
         choices_.frame_rate.apply(runtime.pacer());
         const auto entries = menu_rows();
         const auto snapshot = settings_.visible() ? std::nullopt : inspection();

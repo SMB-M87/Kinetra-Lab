@@ -107,6 +107,7 @@ void draw_caption(Canvas &canvas, std::string_view text, float center, float top
 
 struct Tour::PanelMirror {
     bool statistics{}, debug{}, frame_times{};
+    kinetra::Accessibility accessibility;
     SettingsOverlay overlay;
     kinetra::Camera2D camera;
     kinetra::SyntheticInput input;
@@ -118,7 +119,7 @@ struct Tour::PanelMirror {
     }
     std::vector<kinetra::SettingsRow> rows(std::size_t sim_lines, std::size_t debug_lines) {
         return kinetra_lab::settings_rows(
-            statistics, debug, frame_times, std::vector<std::string>(sim_lines, "LINE"),
+            statistics, debug, frame_times, accessibility, std::vector<std::string>(sim_lines, "LINE"),
             // settings_rows adds the two lines every application shares.
             std::vector<std::string>(debug_lines > 2 ? debug_lines - 2 : 0, "LINE"));
     }
