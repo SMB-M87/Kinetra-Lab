@@ -98,7 +98,7 @@ Four writers share that one state, so they never disagree:
 | RUNNING and SINGLE TICK | The debug menu's rows over the `TimeControl` (`kinetra_lab::add_run_rows(entries, time)`), acting at once; UPS stays the base rate |
 | The settings panel | `kinetra::ModalPause` pauses while the panel is open and restores the state from before, through `TimeControl::set_paused()` |
 
-Demo holds its time this way (`demo::Application::time()`); its statistics line shows PAUSED and a slowed speed, as `SLOW 1/4x`. Dotio, i4sim and Evo follow in the next steps of SMB-M87/Kinetra-Lab#728, and keep their own pause until then.
+Demo holds its time this way (`demo::Application::time()`); its statistics line shows PAUSED and a slowed speed, as `SLOW 1/4x`. Dotio does too (`dotio::Application::time()`), with `SLOW 1/4x` after its rates; everything slows there, the player too, because a frame's commands apply to each tick it runs, a stepped one included. i4sim and Evo follow in the next steps of SMB-M87/Kinetra-Lab#728, and keep their own pause until then.
 
 ## Debug menu
 

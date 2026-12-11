@@ -67,21 +67,28 @@ const std::vector<TourStop> &tour_stops() {
     return stops;
 }
 
+/// The SIM CONTROLS lines of Dotio's settings panel: its own keys, then the shared time keys.
+std::vector<std::string> sim_controls() {
+    std::vector<std::string> lines{"WASD / ARROWS  MOVE", "HOLD CLICK  SHOOT", "MOUSE  AIM"};
+    lines.insert(lines.end(), kinetra_lab::time_controls_help.begin(), kinetra_lab::time_controls_help.end());
+    return lines;
+}
+
 class DotioSession final : public Session {
     dotio::Application application_;
     kinetra::TickBudget budget_;
     /// The run's accessibility settings, which the CALM MODE row borrows.
     std::shared_ptr<kinetra::Accessibility> accessibility_;
-    // Declared after the application and the settings whose flags it borrows.
+    // Declared after the application and the settings whose flags it borrows; its toolbar
+    // shows the time controls of the application's time.
     kinetra::SettingsOverlay settings_{
-        kinetra_lab::with_cards(
-            kinetra_lab::settings_rows(application_.statistics, application_.debug, application_.frame_times,
-                                       *accessibility_,
-                                       {"WASD / ARROWS  MOVE", "HOLD CLICK  SHOOT", "MOUSE  AIM"},
-                                       {"GHOST CLICK  TELEPORT", "SHIFT + RIGHT CLICK  INSPECT"}),
-            "dotio"),
+        kinetra_lab::with_cards(kinetra_lab::settings_rows(application_.statistics, application_.debug,
+                                                           application_.frame_times, *accessibility_, sim_controls(),
+                                                           {"GHOST CLICK  TELEPORT", "SHIFT + RIGHT CLICK  INSPECT"}),
+                                "dotio"),
         &application_.debug,
-        {"DIFFICULTY", kinetra::SessionRequest::configurations}};
+        {"DIFFICULTY", kinetra::SessionRequest::configurations},
+        &application_.time()};
     kinetra::ModalPause pause_;
     /// The debug panel; the application supplies its rows.
     kinetra::DebugMenu menu_;
@@ -226,8 +233,13 @@ class DotioSession final : public Session {
             actions_, played, camera, dotio::to_world(application_.simulation().get_player().body.position));
         commands.zoom_steps =
             application_.debug && !modal && !captured && !examination.captured ? input.wheel : 0;
-        // The world waits behind the settings panel and while the tour shows.
-        application_.paused = pause_.update(settings_.visible() || guide_.touring(), application_.paused);
+        // Space, T and V hold the run's time, as the toolbar's buttons do; then the world waits
+        // behind the settings panel and while the tour shows.
+        auto &time = application_.time();
+        kinetra_lab::read_time_keys(played, time);
+        if (const bool paused = pause_.update(settings_.visible() || guide_.touring(), time.paused());
+            paused != time.paused())
+            time.set_paused(paused);
         if (captured || examination.captured) {
             commands.shoot = false;
             commands.teleport = false;

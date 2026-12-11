@@ -55,6 +55,7 @@ The bundled launcher asks for Easy, Medium or Hard ([difficulty page](../../docs
 | Hold left click | Aim and shoot; in Ghost, teleport the player |
 | Shift+right-click | Inspect the enemy under the pointer; LOCKED keeps the camera on it (Ghost wins) |
 | SETTINGS / Ctrl | Open the settings panel and pause |
+| Space, T, V, and the toolbar's time buttons | Pause and play, run one update, and slow motion (1, 1/2, 1/4, 1/8 of the UPS): the [time controls](../../docs/launcher-overlays.md#time-controls) every lab shares, held in `Application::time()`. Everything slows, the player too: a held key acts on each update that runs, a stepped one included |
 | DEBUG / Shift+Ctrl | Open the debug menu, which switches Debug Mode on |
 | Wheel, ZOOM row | Zoom in Debug Mode: 2.5–50 px/unit, 25–50 outside it |
 | Touch: left stick | Move the player |
@@ -110,7 +111,7 @@ flowchart LR
 
 ### A frame and its ticks
 
-`Application::advance` turns elapsed time into updates with a `kinetra::RunClock` at the UPS rate, at most `tick_limit` per frame. One update is one run of `GameTick` ([tick.h](include/dotio/frame/tick.h)), a `kinetra::Pipeline` whose type list is the order: `MovePlayer`, `StreamWindow`, `ConstrainPlayer`, `ShootBolt`, `Every<3, Decide>`, `PassEnemies`, `MoveEnemies`, `MoveCrates`, `MoveBolts`, `MoveArrows`, `ClampPlayer`. Movement runs every update and decisions every third, on one thread, so a run depends only on its seed and commands. Drawing blends the positions before and after the last update (`PresentedPositions`), except after a respawn, and starts from the current positions after a pause or a change of UPS ([drawing between ticks](../../docs/architecture.md#drawing-between-ticks)).
+`Application::advance` turns elapsed time into updates with a `kinetra::RunClock` at the UPS rate times the slow-motion speed of its `kinetra::TimeControl` (`Application::time()`, which the time keys, the toolbar's buttons, the RUNNING and SINGLE TICK rows and the settings panel's pause share), at most `tick_limit` per frame. The frame's commands are read every frame and applied on each update it runs, so at 1/4 the player moves at 1/4 and a slowed run reaches exactly the states of a run at full speed. One update is one run of `GameTick` ([tick.h](include/dotio/frame/tick.h)), a `kinetra::Pipeline` whose type list is the order: `MovePlayer`, `StreamWindow`, `ConstrainPlayer`, `ShootBolt`, `Every<3, Decide>`, `PassEnemies`, `MoveEnemies`, `MoveCrates`, `MoveBolts`, `MoveArrows`, `ClampPlayer`. Movement runs every update and decisions every third, on one thread, so a run depends only on its seed and commands. Drawing blends the positions before and after the last update (`PresentedPositions`), except after a respawn, and starts from the current positions after a pause or a change of UPS ([drawing between ticks](../../docs/architecture.md#drawing-between-ticks)).
 
 ### Residency and population
 
