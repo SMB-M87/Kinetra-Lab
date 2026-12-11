@@ -121,8 +121,9 @@ for (const run of runs) {
 
 // The time keys (SMB-M87/Kinetra-Lab#728) on a page that keeps running: Demo's Crossing, whose
 // camera stands still while its agents walk through the middle of the view. Space must pause
-// the drawn scene and play it again, so the keys reach the application, and no key may scroll
-// the page.
+// the drawn scene and play it again, so the keys reach the application. The page cannot scroll
+// because the shell's html and body hide their overflow (resources/web/shell.html); the scroll
+// check guards that style, not a handler of the key.
 async function key_check() {
   const page = await context.newPage();
   const errors = [];

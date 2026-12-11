@@ -28,7 +28,7 @@ using kinetra::MouseButton;
 using kinetra::SyntheticInput;
 using kinetra::Vec2;
 
-/// The center of the `?` button, right of the toolbar's DEBUG cell.
+/// The center of the `?` button, right of the toolbar's time controls.
 constexpr Vec2 help_button{kinetra::SettingsOverlay::time_controls_right + 12, 12};
 
 const std::filesystem::path catalog{KINETRA_I4SIM_BLUEPRINT_SOURCE_DIR};

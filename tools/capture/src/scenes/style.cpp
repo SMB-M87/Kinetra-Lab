@@ -290,7 +290,7 @@ void demo_explain(Stage &stage) {
     stage.start(launcher::Variant::demo, static_cast<std::size_t>(demo::Scenario::doorway));
     stage.wait(1.0);
     stage.toggle_debug_menu();
-    // The `?` button of Demo's session, right of the toolbar's DEBUG cell.
+    // The `?` button of Demo's session, right of the toolbar's time controls.
     const kinetra::Vec2 help{kinetra::SettingsOverlay::time_controls_right + 12, 12};
     stage.click(help);
     const auto &scene = stage.demo().simulation();
