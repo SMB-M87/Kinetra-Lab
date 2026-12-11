@@ -6,6 +6,7 @@
 
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/settings_view.h>
+#include <kinetra/runtime/ui/explain_mode.h>
 #include <kinetra/runtime/ui/frame.h>
 #include <kinetra/runtime/ui/widgets.h>
 #include <kinetra/view/synthetic_input.h>
@@ -282,10 +283,43 @@ void dotio_explain(Stage &stage) {
     });
 }
 
+/// Explain mode on Evo's brain panel (#643): `?` turns explain mode on and starts the tour,
+/// which Skip ends; a click follows a grazer, and the pointer rests on the panel's NB rows,
+/// whose card shows beside it.
+void evo_explain_brain(Stage &stage) {
+    stage.start(launcher::Variant::evo, static_cast<std::size_t>(launcher::EvoHabitat::meadow_with_hunters));
+    stage.wait(5.0);
+    const kinetra::Vec2 help{kinetra::SettingsOverlay::debug_button_right + 12, 12};
+    stage.click(help);
+    stage.wait(0.2);
+    // The tour's last button on its first step, the habitat's card, is Skip.
+    std::optional<kinetra::Vec2> skip;
+    for (const auto &entry : stage.explained().entries())
+        if (!entry.world && entry.card == "evo.habitat.meadow_with_hunters")
+            skip = entry.rect.center();
+    if (!skip)
+        throw std::runtime_error("Scene evo-explain-brain found no tour to skip");
+    stage.click(*skip);
+    stage.wait(0.2);
+    stage.click(explained_at(stage, "evo.object.grazer"));
+    stage.wait(1.0);
+    // The panel lies under its rows, so explained_at() would call the rows covered.
+    std::optional<kinetra::Vec2> rows;
+    for (const auto &entry : stage.explained().entries())
+        if (!entry.world && entry.card == "evo.brain.neighbors")
+            rows = entry.rect.center();
+    if (!rows)
+        throw std::runtime_error("Scene evo-explain-brain followed no creature");
+    stage.aim(*rows);
+    stage.wait(kinetra::ui::explain_delay + 0.6);
+    stage.shot();
+}
+
 std::vector<Scene> style_scenes() {
     return {{"style-calm", SceneKind::screenshot, 1920, 1080, style_calm, Gallery::style},
             {"demo-explain-clip", SceneKind::clip, 960, 540, demo_explain, Gallery::style},
             {"i4sim-explain-clip", SceneKind::clip, 960, 540, i4sim_explain, Gallery::style},
-            {"dotio-explain-clip", SceneKind::clip, 960, 540, dotio_explain, Gallery::style}};
+            {"dotio-explain-clip", SceneKind::clip, 960, 540, dotio_explain, Gallery::style},
+            {"evo-explain-brain", SceneKind::screenshot, 1280, 800, evo_explain_brain, Gallery::style}};
 }
 } // namespace capture
