@@ -3,75 +3,56 @@
 #include <algorithm>
 #include <cmath>
 #include <unordered_map>
+#include <utility>
 
 namespace evo {
 namespace {
-/// The key of the overlay_cell cell holding `point`.
-std::uint64_t cell_key(kinetra::Vec2 point) {
-    const auto column = static_cast<std::int32_t>(std::floor(point.x / overlay_cell));
-    const auto row = static_cast<std::int32_t>(std::floor(point.y / overlay_cell));
-    return (static_cast<std::uint64_t>(static_cast<std::uint32_t>(column)) << 32) |
-           static_cast<std::uint32_t>(row);
+/// The key of a cell of the overlay_cell raster from the world's origin.
+std::uint64_t cell_key(kinetra::GridCell cell) {
+    return (static_cast<std::uint64_t>(static_cast<std::uint32_t>(cell.column)) << 32) |
+           static_cast<std::uint32_t>(cell.row);
 }
 
-/// The center of the overlay_cell cell of `key`.
-kinetra::Vec2 cell_center(std::uint64_t key) {
-    const auto column = static_cast<std::int32_t>(static_cast<std::uint32_t>(key >> 32));
-    const auto row = static_cast<std::int32_t>(static_cast<std::uint32_t>(key & 0xffffffffu));
-    return {(static_cast<float>(column) + 0.5f) * overlay_cell,
-            (static_cast<float>(row) + 0.5f) * overlay_cell};
+/// The cell of `key`.
+kinetra::GridCell key_cell(std::uint64_t key) {
+    return {.row = static_cast<std::int32_t>(static_cast<std::uint32_t>(key & 0xffffffffu)),
+            .column = static_cast<std::int32_t>(static_cast<std::uint32_t>(key >> 32))};
 }
 
 /// A grid over `area` with 1 in each cell whose center `inside` holds.
 template <typename Inside>
 Grid marked_grid(const World &world, kinetra::Aabb area, float cell, Inside inside) {
     auto grid = grid_over(area, world.bounds(), cell);
-    for (int row = 0; row < grid.rows; ++row)
-        for (int column = 0; column < grid.columns; ++column)
-            if (inside(grid.box(column, row).center()))
-                grid.values[static_cast<std::size_t>(row * grid.columns + column)] = 1;
+    for (std::size_t index = 0; index < grid.size(); ++index)
+        if (inside(grid.center(grid.cell(index))))
+            grid.values()[index] = 1;
     return grid;
+}
+
+/// The cells of `cell` from the corner of `low`'s cell to the far corner of `high`'s, on the
+/// raster from the world's origin.
+kinetra::Aabb whole_cells(kinetra::Vec2 low, kinetra::Vec2 high, float cell) {
+    const kinetra::Vec2 half{cell / 2, cell / 2};
+    return {kinetra::grid_cell_center(kinetra::grid_cell(low, cell), cell) - half,
+            kinetra::grid_cell_center(kinetra::grid_cell(high, cell), cell) + half};
 }
 } // namespace
 
-kinetra::Aabb Grid::box(int column, int row) const {
-    const kinetra::Vec2 low{corner.x + static_cast<float>(column) * cell,
-                            corner.y + static_cast<float>(row) * cell};
-    return {low, low + kinetra::Vec2{cell, cell}};
-}
-
-std::ptrdiff_t Grid::index_of(kinetra::Vec2 point) const {
-    const auto column = static_cast<int>(std::floor((point.x - corner.x) / cell));
-    const auto row = static_cast<int>(std::floor((point.y - corner.y) / cell));
-    if (column < 0 || row < 0 || column >= columns || row >= rows)
-        return -1;
-    return static_cast<std::ptrdiff_t>(row) * columns + column;
-}
-
-float Grid::largest() const {
-    return values.empty() ? 0.f : *std::ranges::max_element(values);
-}
-
 Grid grid_over(kinetra::Aabb area, kinetra::Aabb bounds, float cell) {
-    Grid grid;
-    grid.cell = cell;
-    if (!(cell > 0) || !area.overlaps(bounds))
-        return grid;
+    if (!area.overlaps(bounds))
+        return Grid({bounds.min, bounds.min}, cell);
     const kinetra::Vec2 low{std::max(area.min.x, bounds.min.x), std::max(area.min.y, bounds.min.y)};
     const kinetra::Vec2 high{std::min(area.max.x, bounds.max.x), std::min(area.max.y, bounds.max.y)};
-    grid.corner = {std::floor(low.x / cell) * cell, std::floor(low.y / cell) * cell};
-    grid.columns = std::max(1, static_cast<int>(std::ceil((high.x - grid.corner.x) / cell)));
-    grid.rows = std::max(1, static_cast<int>(std::ceil((high.y - grid.corner.y) / cell)));
-    grid.values.assign(static_cast<std::size_t>(grid.columns) * static_cast<std::size_t>(grid.rows), 0.f);
-    return grid;
+    return Grid(whole_cells(low, high, cell), cell);
+}
+
+float largest(const Grid &grid) {
+    return std::max(0.f, *std::ranges::max_element(grid.values()));
 }
 
 float overlay_cell_for(kinetra::Aabb area) {
-    const auto size = area.max - area.min;
     float cell = overlay_cell;
-    // One cell more on each axis than the area holds, as grid_over() rounds its corner down.
-    while ((std::floor(size.x / cell) + 2) * (std::floor(size.y / cell) + 2) >
-           static_cast<float>(overlay_cell_limit))
+    while (Grid(whole_cells(area.min, area.max, cell), cell).size() > overlay_cell_limit)
         cell *= 2;
     return cell;
 }
@@ -79,8 +60,8 @@ float overlay_cell_for(kinetra::Aabb area) {
 Grid food_grid(const World &world, kinetra::Aabb area, float cell) {
     auto grid = grid_over(area, world.bounds(), cell);
     for (const auto piece : world.food())
-        if (const auto index = grid.index_of(piece); index >= 0)
-            grid.values[static_cast<std::size_t>(index)] += 1;
+        if (const auto at = grid.cell_of(piece))
+            grid.at(*at) += 1;
     return grid;
 }
 
@@ -120,7 +101,7 @@ void Territory::observe(const World &world) {
     const double now = world.seconds();
     for (const auto &creature : world.creatures())
         if (creature.role == Role::grazer)
-            marks_[cell_key(creature.position)] = {now, creature.tribe};
+            marks_[cell_key(kinetra::grid_cell(creature.position, overlay_cell))] = {now, creature.tribe};
     // Forgetting walks every mark, so it runs once a simulated second.
     if (now - pruned_at_ >= 1 || now < pruned_at_) {
         std::erase_if(marks_,
@@ -130,34 +111,34 @@ void Territory::observe(const World &world) {
 }
 
 TerritoryGrid Territory::grid(const World &world, kinetra::Aabb area, float cell) const {
-    TerritoryGrid territory{grid_over(area, world.bounds(), cell), {}, {}};
-    auto &freshness = territory.freshness;
-    territory.tribes.assign(freshness.values.size(), 0);
+    auto freshness = grid_over(area, world.bounds(), cell);
+    kinetra::CellGrid<std::uint8_t> tribes(freshness.bounds(), cell);
     const double now = world.seconds();
     for (const auto &[key, mark] : marks_) {
         const double age = now - mark.seconds;
         if (age < 0 || age > memory_seconds)
             continue;
-        const auto index = freshness.index_of(cell_center(key));
-        if (index < 0)
+        const auto at = freshness.cell_of(kinetra::grid_cell_center(key_cell(key), overlay_cell));
+        if (!at)
             continue;
         const auto fresh = static_cast<float>(1 - age / memory_seconds);
-        auto &value = freshness.values[static_cast<std::size_t>(index)];
+        auto &value = freshness.at(*at);
+        auto &tribe = tribes.at(*at);
         // The freshest mark wins; at a tie the lower tribe, so the grid does not hang on the
         // order of the map.
-        auto &tribe = territory.tribes[static_cast<std::size_t>(index)];
         if (fresh > value || (fresh == value && mark.tribe < tribe)) {
             value = fresh;
             tribe = mark.tribe;
         }
     }
-    for (std::size_t index = 0; index < freshness.values.size(); ++index)
-        if (freshness.values[index] > 0)
-            territory.shown.push_back(territory.tribes[index]);
-    std::ranges::sort(territory.shown);
-    const auto [first, last] = std::ranges::unique(territory.shown);
-    territory.shown.erase(first, last);
-    return territory;
+    std::vector<std::uint8_t> shown;
+    for (std::size_t index = 0; index < freshness.size(); ++index)
+        if (freshness.values()[index] > 0)
+            shown.push_back(tribes.values()[index]);
+    std::ranges::sort(shown);
+    const auto [first, last] = std::ranges::unique(shown);
+    shown.erase(first, last);
+    return {std::move(freshness), std::move(tribes), std::move(shown)};
 }
 
 void Territory::clear() {

@@ -1258,19 +1258,15 @@ Color see_through(Color color, float alpha) {
 /// gives; a color without alpha is left out.
 template <typename ColorOf> void fill_cells(Runtime &runtime, const Grid &grid, ColorOf color_of) {
     auto &renderer = runtime.renderer();
-    for (int row = 0; row < grid.rows; ++row)
-        for (int column = 0; column < grid.columns; ++column) {
-            const auto index = static_cast<std::size_t>(row) * static_cast<std::size_t>(grid.columns) +
-                               static_cast<std::size_t>(column);
-            const float value = grid.values[index];
-            if (value <= 0)
-                continue;
-            const Color color = color_of(index, value);
-            if (color.a <= 0)
-                continue;
-            const auto box = grid.box(column, row);
-            renderer.box(box.center(), box.half_extents(), 0, color);
-        }
+    const float half = grid.cell_size() / 2;
+    for (std::size_t index = 0; index < grid.size(); ++index) {
+        const float value = grid.values()[index];
+        if (value <= 0)
+            continue;
+        const Color color = color_of(index, value);
+        if (color.a > 0)
+            renderer.box(grid.center(grid.cell(index)), {half, half}, 0, color);
+    }
 }
 
 /// Draws the overlays switched on over the view, in the runtime's theme: the territory in its
@@ -1289,12 +1285,12 @@ void draw_overlays(Runtime &runtime, const Application &application) {
             off[tribe] = hidden(application, tribe_origin(world, tribe));
         const auto &tribes = shown.territory->tribes;
         fill_cells(runtime, shown.territory->freshness, [&](std::size_t index, float fresh) {
-            const auto tribe = tribes[index];
+            const auto tribe = tribes.values()[index];
             return see_through(census_color(theme, tribe), off[tribe] ? 0.f : 0.1f + 0.3f * fresh);
         });
     }
     if (shown.food && !hidden(application, food_row)) {
-        const float most = shown.food->largest();
+        const float most = largest(*shown.food);
         fill_cells(runtime, *shown.food, [&](std::size_t, float pieces) {
             return see_through(colors.food, 0.15f + 0.45f * pieces / most);
         });
@@ -1667,17 +1663,17 @@ std::vector<kinetra::ui::LegendRow> overlay_legend_rows(const Application &appli
     }
     if (shown.food)
         row(colors.food, std::string(food_row), "evo.overlay.food",
-            shown.food->largest() > 0 ? "" : "no food lies here");
+            largest(*shown.food) > 0 ? "" : "no food lies here");
     if (shown.light)
         row(colors.light, std::string(light_row), "evo.overlay.light",
-            !settling                    ? "this world has no camps"
-            : shown.light->largest() > 0 ? ""
-                                         : "no fire burns here");
+            !settling                   ? "this world has no camps"
+            : largest(*shown.light) > 0 ? ""
+                                        : "no fire burns here");
     if (shown.smoke)
         row(colors.smoke, std::string(smoke_row), "evo.overlay.smoke",
-            !settling                    ? "this world has no camps"
-            : shown.smoke->largest() > 0 ? ""
-                                         : "no kiln smokes here");
+            !settling                   ? "this world has no camps"
+            : largest(*shown.smoke) > 0 ? ""
+                                        : "no kiln smokes here");
     if (application.overlays.hearing)
         row(colors.hearing, std::string(hearing_row), "evo.overlay.hearing",
             shown.calls.empty() ? "no creature heard a call" : "");
@@ -2152,10 +2148,12 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     if (application.debug && application.overlays.any()) {
         const auto shown = overlay_view(application, camera_view(camera));
         const auto cells = [&box](const Grid &grid, std::string_view card) {
-            for (int row = 0; row < grid.rows; ++row)
-                for (int column = 0; column < grid.columns; ++column)
-                    if (grid.at(column, row) > 0)
-                        box(grid.box(column, row), card);
+            const Vec2 half{grid.cell_size() / 2, grid.cell_size() / 2};
+            for (std::size_t index = 0; index < grid.size(); ++index)
+                if (grid.values()[index] > 0) {
+                    const auto center = grid.center(grid.cell(index));
+                    box({center - half, center + half}, card);
+                }
         };
         if (shown.territory)
             cells(shown.territory->freshness, "evo.overlay.territory");

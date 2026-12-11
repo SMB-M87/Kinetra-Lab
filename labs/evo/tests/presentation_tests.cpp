@@ -1656,9 +1656,8 @@ TEST_CASE("an overlay draws over the ground, and a press on its legend row hides
     application.advance(0, {.hand = world.bounds().max - Vec2{4, 4}}, runtime.camera);
     frame();
     const auto food = evo::food_grid(world, world.bounds(), evo::overlay_cell);
-    const auto most = std::ranges::max_element(food.values) - food.values.begin();
-    const auto spot =
-        food.box(static_cast<int>(most % food.columns), static_cast<int>(most / food.columns)).center();
+    const auto most = std::ranges::max_element(food.values()) - food.values().begin();
+    const auto spot = food.center(food.cell(static_cast<std::size_t>(most)));
     const auto ground = pixel_at(runtime, spot);
 
     // FOOD on: the square takes the food's color, and the legend shows its row.

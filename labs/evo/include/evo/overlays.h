@@ -7,6 +7,7 @@
 
 #include "evo/world.h"
 
+#include <kinetra/simulation/cell_grid.h>
 #include <kinetra/simulation/math.h>
 
 #include <cstddef>
@@ -28,30 +29,17 @@ struct OverlayChoice {
     bool any() const { return territory || food || light || smoke || hearing || energy; }
 };
 
-/// Square cells over a world area, a value each, row by row from the lowest row (Y upward) and
-/// column by column from the left.
-struct Grid {
-    /// The lower left corner of cell (0, 0): a whole multiple of `cell` on both axes.
-    kinetra::Vec2 corner;
-    float cell{overlay_cell};
-    int columns{}, rows{};
-    std::vector<float> values;
+/// Square cells over a world area, a value each (kinetra::CellGrid): its bounds lie on whole
+/// cells of the world's raster from the origin, so a cell is the same square at any view.
+using Grid = kinetra::CellGrid<float>;
 
-    float at(int column, int row) const {
-        return values[static_cast<std::size_t>(row) * static_cast<std::size_t>(columns) +
-                      static_cast<std::size_t>(column)];
-    }
-    /// The world rectangle of cell (`column`, `row`).
-    kinetra::Aabb box(int column, int row) const;
-    /// The cell holding `point`, or -1 when it lies outside the grid.
-    std::ptrdiff_t index_of(kinetra::Vec2 point) const;
-    /// The largest value, zero for an empty grid.
-    float largest() const;
-};
-
-/// A grid of zeros with cells of side `cell` covering `area` within `bounds`, its corner on a
-/// whole multiple of `cell`; empty (no cells) when they do not overlap or `cell` is not positive.
+/// A grid of zeros with cells of side `cell` covering the part of `area` within `bounds`, on
+/// whole cells of the raster from the world's origin; a single cell over `bounds.min` when they
+/// do not overlap. Throws std::invalid_argument for a `cell` that is not finite and positive.
 Grid grid_over(kinetra::Aabb area, kinetra::Aabb bounds, float cell);
+
+/// The largest value of `grid`, zero when none is above it.
+float largest(const Grid &grid);
 
 /// The side of the cells for a grid over `area`: overlay_cell doubled until the grid holds at
 /// most overlay_cell_limit cells.
@@ -83,7 +71,7 @@ struct TerritoryGrid {
     /// 0 where none stood in the last minute.
     Grid freshness;
     /// The tribe of the grazer that stood last in each cell, beside `freshness`.
-    std::vector<std::uint8_t> tribes;
+    kinetra::CellGrid<std::uint8_t> tribes;
     /// The tribes with at least one fresh cell, each once, in rising order.
     std::vector<std::uint8_t> shown;
 };

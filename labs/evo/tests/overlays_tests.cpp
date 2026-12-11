@@ -8,6 +8,7 @@
 #include <cmath>
 #include <numeric>
 #include <random>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -28,7 +29,7 @@ evo::WorldSettings fire_finders() {
 }
 
 float total(const evo::Grid &grid) {
-    return std::accumulate(grid.values.begin(), grid.values.end(), 0.f);
+    return std::accumulate(grid.values().begin(), grid.values().end(), 0.f);
 }
 
 std::vector<evo::Founder> wanderers(std::uint8_t tribes) {
@@ -42,20 +43,22 @@ std::vector<evo::Founder> wanderers(std::uint8_t tribes) {
 
 TEST_CASE("a grid lies on whole cells over the part of its area within the bounds") {
     const kinetra::Aabb bounds{{-12, -10}, {12, 10}};
+    // The area within the bounds runs from (-5, -10) to (12, 3): from the corner of the cell of
+    // the one to the far corner of the cell of the other.
     const auto grid = evo::grid_over({{-5, -30}, {30, 3}}, bounds, 4);
-    CHECK(grid.corner.x == -8);
-    CHECK(grid.corner.y == -12);
-    CHECK(grid.columns == 5);
-    CHECK(grid.rows == 4);
-    CHECK(grid.values.size() == 20);
-    CHECK(grid.box(1, 2).min.x == -4);
-    CHECK(grid.box(1, 2).min.y == -4);
-    CHECK(grid.index_of({-7.9f, -11.9f}) == 0);
-    CHECK(grid.index_of({11.9f, 3.5f}) == 19);
-    CHECK(grid.index_of({13, 0}) == -1);
-    CHECK(grid.largest() == 0);
-    CHECK(evo::grid_over({{20, 20}, {30, 30}}, bounds, 4).values.empty());
-    CHECK(evo::grid_over(bounds, bounds, 0).values.empty());
+    CHECK(grid.bounds().min.x == -8);
+    CHECK(grid.bounds().min.y == -12);
+    CHECK(grid.bounds().max.x == 16);
+    CHECK(grid.bounds().max.y == 4);
+    CHECK(grid.columns() == 6);
+    CHECK(grid.rows() == 4);
+    CHECK(grid.cell_of({-7.9f, -11.9f}) == kinetra::GridCell{0, 0});
+    CHECK_FALSE(grid.cell_of({17, 0}).has_value());
+    CHECK(evo::largest(grid) == 0);
+    const auto apart = evo::grid_over({{20, 20}, {30, 30}}, bounds, 4);
+    CHECK(apart.size() == 1);
+    CHECK(evo::largest(apart) == 0);
+    CHECK_THROWS_AS(evo::grid_over(bounds, bounds, 0), std::invalid_argument);
 }
 
 TEST_CASE("an overlay's cells grow by doubling until the grid stays within its limit") {
@@ -64,8 +67,8 @@ TEST_CASE("an overlay's cells grow by doubling until the grid stays within its l
     const float cell = evo::overlay_cell_for(far);
     CHECK(cell > evo::overlay_cell);
     CHECK(std::fmod(cell, evo::overlay_cell) == 0);
-    CHECK(evo::grid_over(far, far, cell).values.size() <= evo::overlay_cell_limit);
-    CHECK(evo::grid_over(far, far, cell / 2).values.size() > evo::overlay_cell_limit);
+    CHECK(evo::grid_over(far, far, cell).size() <= evo::overlay_cell_limit);
+    CHECK(evo::grid_over(far, far, cell / 2).size() > evo::overlay_cell_limit);
 }
 
 TEST_CASE("the food grid counts every piece of food once, in the cell it lies in") {
@@ -77,30 +80,30 @@ TEST_CASE("the food grid counts every piece of food once, in the cell it lies in
     const auto grid = evo::food_grid(world, world.bounds(), evo::overlay_cell);
     CHECK(total(grid) == static_cast<float>(world.food().size()));
     for (const auto piece : world.food())
-        CHECK(grid.values[static_cast<std::size_t>(grid.index_of(piece))] >= 1);
-    // A grid over half the meadow counts only the pieces in that half.
+        CHECK(grid.at(*grid.cell_of(piece)) >= 1);
+    // A grid over the left half of the meadow ends with the column of cells at x = 0, which
+    // reaches to x = overlay_cell: it counts only the pieces left of that.
     const kinetra::Aabb left{world.bounds().min, {0, world.bounds().max.y}};
     const auto half = evo::food_grid(world, left, evo::overlay_cell);
     CHECK(total(half) == static_cast<float>(std::ranges::count_if(
-                             world.food(), [](kinetra::Vec2 piece) { return piece.x < 0; })));
+                             world.food(), [](kinetra::Vec2 piece) { return piece.x < evo::overlay_cell; })));
 }
 
 TEST_CASE("the light grid marks the cells a burning fire lights, and is dark without one") {
     const auto settings = fire_finders();
     const std::vector<evo::Founder> founders{{chaser(), 0}};
     evo::World world(settings, 5, founders);
-    CHECK(evo::light_grid(world, world.bounds(), evo::overlay_cell).largest() == 0);
-    CHECK(evo::smoke_grid(world, world.bounds(), evo::overlay_cell).largest() == 0);
+    CHECK(evo::largest(evo::light_grid(world, world.bounds(), evo::overlay_cell)) == 0);
+    CHECK(evo::largest(evo::smoke_grid(world, world.bounds(), evo::overlay_cell)) == 0);
     for (int tick = 0; tick < 240 * 60 && world.tally().fires_lit == 0; ++tick)
         world.tick();
     REQUIRE(world.tally().fires_lit > 0);
     const auto grid = evo::light_grid(world, world.bounds(), 2);
-    CHECK(grid.largest() == 1);
-    for (int row = 0; row < grid.rows; ++row)
-        for (int column = 0; column < grid.columns; ++column)
-            CHECK((grid.at(column, row) == 1) == world.lit(grid.box(column, row).center()));
+    CHECK(evo::largest(grid) == 1);
+    for (std::size_t index = 0; index < grid.size(); ++index)
+        CHECK((grid.values()[index] == 1) == world.lit(grid.center(grid.cell(index))));
     // No kiln works in a world of fire alone.
-    CHECK(evo::smoke_grid(world, world.bounds(), 2).largest() == 0);
+    CHECK(evo::largest(evo::smoke_grid(world, world.bounds(), 2)) == 0);
 }
 
 TEST_CASE("a heard call links its listener to its living caller") {
@@ -159,20 +162,21 @@ TEST_CASE("the territory marks where each tribe's grazers stood and forgets it a
     const auto fresh = territory.grid(world, world.bounds(), evo::overlay_cell);
     CHECK(fresh.shown == std::vector<std::uint8_t>{2, 5});
     for (const auto &creature : world.creatures()) {
-        const auto index = static_cast<std::size_t>(fresh.freshness.index_of(creature.position));
-        CHECK(fresh.freshness.values[index] == 1);
-        CHECK((fresh.tribes[index] == 2 || fresh.tribes[index] == 5));
+        const auto cell = fresh.freshness.cell_of(creature.position);
+        REQUIRE(cell.has_value());
+        CHECK(fresh.freshness.at(*cell) == 1);
+        CHECK((fresh.tribes.at(*cell) == 2 || fresh.tribes.at(*cell) == 5));
     }
     // Unobserved for longer than a minute, every mark has gone stale; the next observation
     // forgets them and marks only where the grazers stand now.
     run(world, static_cast<int>(61 / world.settings().tick_seconds));
     const auto stale = territory.grid(world, world.bounds(), evo::overlay_cell);
-    CHECK(stale.freshness.largest() == 0);
+    CHECK(evo::largest(stale.freshness) == 0);
     CHECK(stale.shown.empty());
     REQUIRE(world.creatures().size() == 4);
     territory.observe(world);
     CHECK(territory.marks() <= world.creatures().size());
-    CHECK(territory.grid(world, world.bounds(), evo::overlay_cell).freshness.largest() == 1);
+    CHECK(evo::largest(territory.grid(world, world.bounds(), evo::overlay_cell).freshness) == 1);
     territory.clear();
     CHECK(territory.marks() == 0);
 }
@@ -188,9 +192,10 @@ TEST_CASE("the overlays of two runs of the same world are the same") {
         }
         const auto cell = evo::overlay_cell;
         const auto land = territory.grid(world, world.bounds(), cell);
-        auto values = evo::food_grid(world, world.bounds(), cell).values;
-        values.insert(values.end(), land.freshness.values.begin(), land.freshness.values.end());
-        for (const auto tribe : land.tribes)
+        const auto food = evo::food_grid(world, world.bounds(), cell);
+        std::vector<float> values(food.values().begin(), food.values().end());
+        values.insert(values.end(), land.freshness.values().begin(), land.freshness.values().end());
+        for (const auto tribe : land.tribes.values())
             values.push_back(tribe);
         for (const auto &call : evo::heard_calls(world))
             values.insert(values.end(), {call.listener.x, call.listener.y, call.caller.x, call.caller.y});
