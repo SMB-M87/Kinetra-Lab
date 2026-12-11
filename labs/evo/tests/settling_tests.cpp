@@ -1117,7 +1117,6 @@ TEST_CASE("a camp opens a finite mine and its grazers carry stone from it") {
         const auto &camp = world.camps()[0];
         REQUIRE(camp.mine);
         REQUIRE(camp.engine);
-        CHECK(camp.metal > 0);
         CHECK(std::ranges::any_of(world.creatures(),
                                   [](const auto &creature) { return (creature.know_how & mining) != 0; }));
         CHECK(chronicled(world, evo::EventKind::built, evo::Craft::mining) == 1);
@@ -1136,6 +1135,26 @@ TEST_CASE("a camp opens a finite mine and its grazers carry stone from it") {
         CHECK(world.tally().mined == vein);
         CHECK(evo::census(world).mines == 1);
     }
+}
+
+TEST_CASE("a camp opens a mine with the metal it costs and keeps none for its engine") {
+    // A camp that holds at most the two pieces a mine costs opens one all the same: the mine
+    // keeps no piece back for the engine (#806), whose camp's kiln smelts more.
+    constexpr auto mining = static_cast<std::uint8_t>(evo::Craft::mining);
+    auto settings = industrials(3);
+    settings.crafts = static_cast<int>(evo::craft_count);
+    settings.population_limit = settings.founders;
+    settings.fire_wood_seconds = evo::WorldSettings{}.fire_wood_seconds;
+    settings.field_pieces = 100000;
+    settings.diligence = 1;
+    settings.craft_chance = 1;
+    settings.metal_limit = settings.engine_metal;
+    const std::vector<evo::Founder> founders{
+        knowing(chaser(), 0, fire | building | farming | wheel | smelting | engine)};
+    evo::World world(settings, 1, founders);
+    REQUIRE(run_until(world, 500, [&] { return world.tally().mines == 1; }));
+    CHECK(std::ranges::any_of(world.creatures(),
+                              [](const auto &creature) { return (creature.know_how & mining) != 0; }));
 }
 
 TEST_CASE("a grazer works from the energy its diligence sets") {

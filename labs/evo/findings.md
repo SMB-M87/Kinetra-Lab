@@ -257,6 +257,20 @@ kinetra_evo --seed 1 --seconds 900 --hunters demo --settle --drift 0 --crafts 4 
 - **A kiln alone costs a little**: it smokes while it fills its store and then stands still, and the means do not move.
 - **Diligence fell further.** Without hunters and with the whole ladder, every one of the eight runs ended with a mean diligence of 0.06 to 0.14; up to the wheel, two of the eight stayed at 0.8 or higher. With hunters there was no such difference (0.10 to 0.73 against 0.04 to 0.55).
 
+**When a mine opens.** Measured on 2026-12-11 for [issue 806](https://github.com/SMB-M87/Kinetra-Lab/issues/806), on seeds 1 to 16 of `--settle` for 30 simulated minutes in a Release build: the share of seeds whose tribe opens a mine, and the median of the first engine.
+
+| Build | Mines within 30 minutes | First engine, median |
+| --- | --- | --- |
+| v0.2.0 | 7 of 16 | 687 s |
+| After [#653](https://github.com/SMB-M87/Kinetra-Lab/issues/653)'s bodies that part (dd258f1) | 8 of 16 | 673 s |
+| After [#633](https://github.com/SMB-M87/Kinetra-Lab/issues/633)'s curriculum (f893266) | 4 of 16 | 679 s |
+| After [#713](https://github.com/SMB-M87/Kinetra-Lab/issues/713)'s bodies by default (b052389) | 5 of 16 | 920 s |
+| A mine keeps no metal back (#806) | 10 of 16 | 920 s |
+
+- **The curriculum starved the camps of metal.** Founders taught every subject gather a fifth less, and the camps smelted 145 pieces of metal in a run where they had smelted 259. A camp with an engine then seldom held the three pieces the old rule asked before it opened a mine, so the mine went missing while the engine came as early as before.
+- **Bodies by default slow every craft after the hut**: the first engine comes some four minutes later, and `--movement glide` gives back the gliders' times to the second.
+- **A mine that takes its last two pieces** opens on 10 of the 16 seeds, seed 1's at 1344 s; its stone feeds the kiln, which makes the engine's metal again. [settling-mines.json](../../tools/evo_observe/examples/settling-mines.json) measures it again: `crafts` is 6.3 (5.5 to 7.1), the ladder's seventh rung being mining.
+
 ```sh
 kinetra_evo --seed 1 --seconds 1800 --hunters demo --settle             # the whole ladder
 kinetra_evo --seed 1 --seconds 1800 --hunters demo --settle --crafts 4  # the same seed without a kiln or an engine

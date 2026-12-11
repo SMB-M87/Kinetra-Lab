@@ -65,12 +65,12 @@ static_assert(static_cast<std::size_t>(evo::Configuration::settlers) ==
               static_cast<std::size_t>(EvoHabitat::settlers));
 
 /// What the settlers' row adds to their card: that it is the film's run, and what to watch for.
-// Measured with `kinetra_evo --seed 1 --settle --seconds 3600` on 2026-12-11: the film's mine
-// (v0.2.0) no longer comes within the hour since creatures move as bodies (#713).
+// Measured with `kinetra_evo --seed 1 --settle --seconds 1800` on 2026-12-11: fire at 224 s, a
+// kiln at 974 s, an engine at 1126 s and, since a mine keeps no metal back (#806), a mine at 1344 s.
 constexpr const char *settlers_film =
     "Seed 1, the run of the release film, whatever the launcher's seed. Watch for a tribe's first "
-    "fire at about minute 4, a kiln by minute 16 and an engine by minute 19; raise UPS in the debug "
-    "menu (Shift+Ctrl) to get there sooner.";
+    "fire at about minute 4, a kiln at about minute 16, an engine by minute 19 and a mine by minute 23; "
+    "raise UPS in the debug menu (Shift+Ctrl) to get there sooner.";
 
 /// The text of the preview card of Evo's world `habitat`: the world's explain card, what it is,
 /// why, and what to try, as its card says it in the world (evo::configuration_explain_card()).
