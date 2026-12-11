@@ -191,6 +191,15 @@ Vec2 blueprint_footer(Vec2 viewport, FooterButton button, bool showcase_page) {
     REQUIRE(x);
     return mirror.layout(viewport).footer_center(*x);
 }
+
+/// Whether `pixel` shows `color`, within 25 of 255 per channel.
+bool shows_color(std::array<std::uint8_t, 4> pixel, kinetra::Color color) {
+    const auto near = [](std::uint8_t channel, float wanted) {
+        const float difference = static_cast<float>(channel) - wanted * 255;
+        return difference > -25 && difference < 25;
+    };
+    return near(pixel[0], color.r) && near(pixel[1], color.g) && near(pixel[2], color.b);
+}
 } // namespace
 
 TEST_CASE("the HUD message sits directly above the statistics and pushes the text above it up") {
@@ -1002,8 +1011,7 @@ TEST_CASE("a mover's seek arrow goes over the movers it crosses") {
         return lerp(mover.previous_position, mover.body.position, float(simulation.interpolation()));
     };
     const auto seek_color = [](std::array<std::uint8_t, 4> pixel) {
-        // The seek color, {0, 1, 0}.
-        return pixel[0] < 40 && pixel[1] > 215 && pixel[2] < 40;
+        return shows_color(pixel, i4sim::force_color::seek);
     };
     // The shaft of a mover's seek arrow as the force style draws it (factory space): the
     // force's share of FORCE.
@@ -1163,8 +1171,7 @@ TEST_CASE(
         return runtime.reader().frame().pixel(320, 240);
     };
     const auto velocity_color = [](std::array<std::uint8_t, 4> pixel) {
-        // VELOCITY, {0, 1, 1}.
-        return pixel[0] < 40 && pixel[1] > 215 && pixel[2] > 215;
+        return shows_color(pixel, i4sim::force_color::velocity);
     };
     const auto white = [](std::array<std::uint8_t, 4> pixel) {
         return pixel[0] > 230 && pixel[1] > 230 && pixel[2] > 230;
