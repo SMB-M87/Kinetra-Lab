@@ -47,26 +47,441 @@ Where each area is tested, before the cases one by one.
 
 ## The meadow, the brain and the window
 
-`kinetra_evo_tests` (cases `kinetra_evo:`) covers the brain (bounds, learning lowers the error and leaves the call alone, mutation, seeds), the senses (sectors, the body frame, neighbors and obstacles by their gap, the loudest call heard beyond sight, the same senses in a turned and moved scene), the cost of calling, the creature codes (the brain within half a step, the role exactly, the same code again, nearly the same decisions, a wrapped code, refusals with the reason), the meadow (the same seed twice, a recorded fingerprint, walls and rocks, the account of births and deaths, starving, rescue, refused settings) imitation (it spreads foraging among random brains and leaves the brain as born alone), the hunters (a hunter that smells, chases and catches a grazer, which feels it coming; lines that keep their role; the account with the caught; a rescue of their own), and the schools (lessons within range, the same lessons twice, lessons from every Demo scenario, every i4sim showcase and floor and every Dotio difficulty, a restarting i4sim scene built again, a subject's cells (the lab's own scene first, the same cells for the same seed, other cells for another, a count of cells out of range refused), one cell that is the lab's own scene and a first cell of three that teaches its start, lesson for lesson, a founder of one cell that is the default to the byte of its code, `kinetra_evo_arguments:school-cells` and its refusal, variations that teach otherwise within range and factors out of range refused, a curriculum that draws its subjects by weight and not by their lessons, a pupil of Demo that imitates and then forages better, a pupil of Dotio that imitates and ends below predicting zero, a pupil of i4sim that beats zero on its own floors, the census per tribe, a run's founders: one random brain without school, a hunters' founder that changes no grazer founder, and a schooled founder that is the pupil of its school's recipe and is reported once). The same suite covers the session's `Application` without a window: the camera's fit, ticks by UPS, pause and single tick, selection, the history, restart and the debug rows. The groups ([issue 631](https://github.com/SMB-M87/Kinetra-Lab/issues/631), `clusters_tests.cpp`): on the release's open world they are the creatures a flood over every pair within two sense reaches joins, counted by tribe and hunters, largest first, and more than one; the application finds them on its first frame, keeps them through half a second and finds them again past the second, and forgets them at a restart; a jump ends a follow and centers on each group in turn, largest first and around again, and the map's point wins over a jump in the same frame without moving the walk on. `kinetra_evo_graphics:` (suite `kinetra_evo_presentation_tests`, with an OpenGL context) reads a drawn frame back: a creature in its tribe's color, a hunter's ring and dark core, nothing outside the walls, and a click that opens a brain. The GIF writer is tested against a decoder written for the test (`film_tests.cpp`): frames read back exactly, a still picture costs little, a frame with more colors than a table holds stays close, a long frame fills the dictionary and starts it again. A graphics case films a session and checks the file and what the film did to the session. The stored-world cases (`world_state_tests.cpp`) run a world, store and restore it, run both on and compare them whole, bit for bit: a meadow with hunters, a maze with imitation and experience, a meadow of patches with a deaf line, a settling world with camps, know-how and a chronicle, a rift before and after its gate opens, with tools, and a settling open world with terrain a camera revealed; a world restored under other rules keeps its own shape and takes the rules; and fourteen kinds of damaged file are refused with what is wrong. The random-stream cases (`random_state_tests.cpp`) turn a stream into the standard's text and back at every place in its batch that matters, and hold that the stream draws the same 2,000 numbers after. `kinetra_evo_arguments:world` stores a world with the program, goes on from the file and compares the result, byte for byte, with one run of the whole time. An application and a session of a restored world go on from its tick, and a restart is that world again. The open-world cases (`open_world_tests.cpp`) read the release's stored world under today's rules: it is the open, settling world of the graduates on the world's seed, a tribe of every school lives in it, the file is byte for byte what the restored world writes, and it lives on under rules it is given; `kinetra_evo_arguments:open-world` runs it through the program. Release admission cases check depleted and extinct tribes, a full population, deterministic arrivals and a round trip through the saved world. The hand's cases (in `world_tests.cpp`, `application_tests.cpp` and the window's) scatter food on free ground around a point, above the food limit, off a maze's walls and on open land not yet revealed, none outside a walled meadow; the same touches give the same world and a touched world goes on another way; the application scatters while paused and its status names the count, and a right click in the window scatters under the pointer. The release world tests light a cold hearth, restore the saved intervention and confirm the world can run on. The toolbar's cases ([issue 628](https://github.com/SMB-M87/Kinetra-Lab/issues/628), `application_tests.cpp`) hold the HAND label first and the tools' cells side by side after it, on the settings row from where the square cell of the explain guide's `?` right of DEBUG ends ([issue 643](https://github.com/SMB-M87/Kinetra-Lab/issues/643)), clear of the brain panel; a click on the label picks nothing and reaches no creature, and one on `?` is not the toolbar's; 1 and 2 and a left click in a cell, its inset edge included, pick a tool, FIRE only where it is offered, while a right click on a button and a click beside the toolbar pick none; FOOD scatters and FIRE is refused outside a settling world; in the release's world FIRE's preview names the camp a click would light without changing the stored world, the click lights it, the preview then finds none, and FOOD scatters again; and the touched counter names each tool. A tool button's start or a tap on the toolbar picks as a digit key or a click does (`application_tests.cpp`), and a graphics case draws the touch controls only while touch is the device, with the statistics' lines between them. A session test (`presentation_tests.cpp`) presses 2 and right-clicks a cold hearth, then clicks FOOD's button, which selects no creature under it, and scatters, all while paused. A graphics case reads a drawn frame with DEBUG shown: Kinetra's SETTINGS and DEBUG in their button color, the selected FIRE in orange, and the insets between the HAND label and FOOD dark, so no cell covers another. The naming tests cover reselection, restart, loading a world, submitting and canceling text, and the name drawn beside the creature. The archive cases store a grown meadow and read it back bit for bit, found a meadow of exactly its brains, and refuse twelve kinds of damaged file with what is wrong; `kinetra_evo_generations` runs the program twice, storing and then loading. `kinetra_evo_duel` prints a creature's code and duels it, once as text and once from a file, against itself. `kinetra_evo_arguments:tournament` compares both legs of each pairing to separate duels and checks scoring, ties and input validation. The launcher's row is tested with the launcher ([its tests](../../../launcher/README.md#tests)): all nine configurations, HABITATS, the same meadow as this program's recipe gives, and the settlers as `--seed 1 --settle`. `kinetra_smoke:evo` runs the window for 120 frames, `kinetra_smoke:evo-record` films six simulated seconds into the build directory, and `kinetra_evo_arguments:` checks the program's refusals and a census with hunters, `kinetra_evo_arguments:speed-table` among them. The crowd cases (`crowd_tests.cpp`) grow a world to a population at the lab's density; they compare, at twelve decisions of a mute crowd of 400 with hunters and rocks, what every creature sensed through the index of places with what `senses_of()` finds among all creatures, bit for bit; and they hold a hunted crowd with imitation and a settling open crowd, 300 creatures each, to fingerprints recorded with the passes over everything that the index replaced, without bodies. The observatory's cases (`observatory_tests.cpp`) observe the open world of the release for 70 simulated seconds and hold every birth, rescue and death by cause to the tally, every living creature to one line that brought it in, the events to the chronicle and the living of the last observation to the world's; they observe the same world twice and compare the files byte for byte and the world with one that ran unobserved, and refuse a directory that cannot be made. `kinetra_evo_arguments:observe` observes a settling meadow through the program. The hand's food stays where no creature comes in the open world even when the food is at its limit, and a stored world marks it as version 4 and goes on (`open_world_tests.cpp`, `world_state_tests.cpp`); a frame at sixty times real time keeps where each creature stood when its ticks began, and the window draws the trail in the tribe's color (`application_tests.cpp`, `presentation_tests.cpp`). Smooth drawing ([issue 652](https://github.com/SMB-M87/Kinetra-Lab/issues/652)): at a fraction of a tick every creature is drawn on the segment between its last two ticks, at the clock's share, checked against a copy of the world that runs the same ticks; one born in the last tick is drawn where it is; the pairing holds when a death shifts the indices; a frame that runs no tick moves on along the same segment; a paused frame draws each exactly where it is, and a resumed one and a restart start from where they stand. A world keeps its living in strictly increasing id order through births and deaths, which the pairing relies on. A gait's phase stands still at rest, turns twice as far for twice the distance, grows with size, and follows the distance drawn from frame to frame for every creature, which loses it when it dies (`application_tests.cpp`); the legs swing in a trot and a long body's tail bends, and a frame shows the legs where the gait swung them (`presentation_tests.cpp`). A lean is zero going straight, grows with the turn and keeps its sign, a swing follows the angular velocity, a body leans by its speed times its angular velocity and a glider by its change of velocity over a tick; the window draws two bodies turning opposite ways leaning and swinging each its own way, with one tick a frame and two, and one going straight with neither (`application_tests.cpp`); a lean shifts the body over limbs that stay, a swing bends a long tail out of the turn on top of the gait's sway, and a frame shows a turning body shifted into its turn and a long one's tail where its swing bent it (`presentation_tests.cpp`). The bodies case (`world_tests.cpp`) presses 2 and 100 creatures toward one point: with bodies no pair overlaps by more than a tenth of a body's width and they spread out, without bodies they pile up; the seeded meadow keeps a fingerprint with bodies and one without, and `kinetra_evo_arguments:no-bodies` runs the program without them. The genes beside the brain ([issue 650](https://github.com/SMB-M87/Kinetra-Lab/issues/650)): a seeded meadow whose bodies drift is still the recorded meadow, and its hues and patterns keep a fingerprint of their own; without drift every creature has its founder's body (`world_tests.cpp`); a code of another body is `EVO2-` and keeps it exactly, today's body keeps its `EVO1-` code, and damaged `EVO2-` codes are refused (`code_tests.cpp`); a world whose bodies drift is version 5, keeps every body and goes on bit for bit, refuses a gene out of range and reads a body of fewer genes, and a world of version 4 reads with today's bodies, is written as it was and may drift from then on (`world_state_tests.cpp`); a generation of another body is version 4 and founds it again (archive cases); the stored open world and the stored schools read with today's bodies and are written byte for byte as stored (`open_world_tests.cpp`, `graduates_tests.cpp`); and the window draws a creature in its hue with its tribe as a rim and its pattern as a dark mark, read from a frame, and turns a hue around the color wheel (`presentation_tests.cpp`). A line's mutation factors follow its temperament in the one list, read back exactly and are refused out of 1/8 to 8; they adapt by log-normal steps that walk a long line of descent to both bounds and never past them, and draw nothing without adaptation; two lines of one brain whose factors differ 32 times have children whose brains and hues differ from their founder's by their own rates; without adaptation every creature keeps its founder's factors; and a seeded meadow with `--evolve-mutation` keeps a fingerprint of the meadow and one of the factors (`world_tests.cpp`). A code, a stored world and a generation of other factors keep them exactly, and files of the steps before read with factors of 1 (`code_tests.cpp`, `world_state_tests.cpp`, archive cases); `kinetra_evo_arguments:evolve-mutation` runs the program with the option and checks the census's columns. The mind ([issue 651](https://github.com/SMB-M87/Kinetra-Lab/issues/651), `mind_tests.cpp`): a converted reflex brain decides as before over 500 random senses, bit for bit; teaching a converted mind is teaching its reflex brain; a unit leaks toward its input by its time constant, `1 + 63 * min(g^2, 1)` (1 at 0, 64 from 1 and -1 on, even, about 1.9 a mutation step from 0); a mind feels its temperament and the state of its units; it learns in its life on all but its time constants and recurrent weights; it mutates with one draw per gene; food out of sight: a slow unit keeps it turning for more than ten decisions where the reflex brain stops at once; a world of converted minds without births, with imitation and experience, lives exactly as the reflex world; a seeded world of minds with births keeps a recorded fingerprint; a mind is refused in a reflex world; a world of minds stored mid-life is version 6 and goes on tick for tick, a short mind state reads at rest and a long one is refused, and a stored reflex world lives on as minds under `--brain-kind mind`; a generation of minds is version 5 and reads back exactly; a mind's code is `EVO3-`, keeps each group within half a step of its own scale and encodes again to itself; and the window frames a slow unit (`presentation_tests.cpp`). Not covered: how well a whole curriculum teaches, and how evolution goes over long runs; both are watched, not asserted. Attention (step 2): `sense()` fills the nearest objects in the sensor's frame, nearest first, the rest empty; a creature and a teacher in the same scene get the same slots, and a decision through the index of places the same as `senses_of()`; the weights are positive and sum to one, an empty slot weighs zero and nothing near gives a zero, finite value; a converted mind with objects near still decides bit for bit; a school moves the attention genes along the gradient that differences of the error measure, and a life leaves them; a mind whose query favours hunters turns its attention from its food to a hunter coming up behind it; a mind stored before attention (code, generation, world) reads with its attention zero; the recorded mind fingerprint is recorded again for the larger layout; and the window draws the attention line and lists the slots. Debug layers ([issue 633](https://github.com/SMB-M87/Kinetra-Lab/issues/633)): a school's second target moves only a mind's query and keys, along the gradient that differences of the action's error plus the weighted distance of the attended value to the target object measure; a weight of zero, a life, a reflex brain and an empty slot take none, bit for bit; a pupil taught toward the hunter heeds it more, and without a weight lessons with targets teach as lessons without; a Demo crossing and an i4sim junction watched with their debug layers give the same lessons with encounters added, each the slot of a moving object (`school_tests.cpp`); the slot of an encounter is the one `sense()` filled for that neighbor, none beyond the range, where nothing stands or at the attractor; a reflex founder with the debug layers is the default to the byte; and `kinetra_evo_arguments:school-debug-layers` runs the option, which `--hold-school` refuses. Flocks ([issue 633](https://github.com/SMB-M87/Kinetra-Lab/issues/633)): a scene of three flocks gives lessons within range, of boids without an attractor that sense only kin and the walls and turn; the same course gives the same lessons, held to a fingerprint recorded on every platform, another seed others, and a course without time or with a count of flocks or boids out of range is refused (`school_tests.cpp`); `kinetra_evo_arguments:school-boids` runs Demo's school with its subject of flocks and counts its lessons. Reward (step 3): one step of `reinforce()` moves the critic and every output weight by the temporal-difference error times its trace, the traces decay and add what was done, and a reflex brain is left alone; a mind rewarded at each meal for turning left at a patch turns left more after every meal, and without reward not at all; reward is refused in a world of reflex brains; with reward a founder's learned brain differs from its born one only in its output weights, and a child starts at rest from its parent's born brain, not from what the parent learned; a world with reward stored mid-life goes on tick for tick with its critics and traces; a world of minds without reward stores no critic and reads a step-2 state with a zero one; a seeded world with reward keeps a recorded fingerprint; `kinetra_evo_arguments:reward` and its refusals run the option; and the window flashes the brain panel green after a meal (`presentation_tests.cpp`). Not covered: how well a whole curriculum teaches, and how evolution goes over long runs; both are watched, not asserted. The overlays ([issue 629](https://github.com/SMB-M87/Kinetra-Lab/issues/629), `overlays_tests.cpp`): a grid lies on whole cells of the area within the bounds and grows its cells until it stays within its limit; the food grid counts every piece once; the light grid marks exactly the cells a burning fire lights; a heard call links its listener to its living caller; an energy share lies within 0 and 1; the territory marks each tribe's grazers and forgets them after a minute; two runs of a world give the same overlays; and the application observes the territory every tick, forgets it at a restart and lists a row with a card per overlay. `presentation_tests.cpp` draws FOOD over the ground and hides and shows it with a press on its legend row, and folds the legend with a press on its title. Movement (`movement_tests.cpp`, [issue 652](https://github.com/SMB-M87/Kinetra-Lab/issues/652)) checks that `BodyScale`'s drag and turn factors are 1 for the round body and grow with size and elongation; that `glide` is the default and a glider never turns by an angular velocity; that a body under full thrust reaches its own top speed straight ahead and a still one stays still; that at speed half a left turn gives half the largest push as centripetal acceleration, measured on the velocity, and a full one the turn rate; that the turn radius at full thrust and turn grows with elongation; that a body at rest reverses its heading on the spot within pi over its rate plus two turn times, for four bodies; and that a world of bodies, of reflex brains or minds, stored mid-turn is version 7 and goes on tick for tick, that it stays bodies under the rules of gliders, and that a world of gliders read as bodies starts with angular velocities zero, and that a stored creature with a facing of zero is refused. `world_tests.cpp` records a meadow of bodies on every platform, and `kinetra_evo_arguments:world` stores one, loads it on as bodies and refuses `--movement glide` for it. The ecology ([issue 653](https://github.com/SMB-M87/Kinetra-Lab/issues/653), `plants_tests.cpp`): the star is dark at night exactly, brightest at noon, warmest an eighth of a day later, and its rate about doubles for 10 K; plants grow by day and shrink by night, a sown cell spreads to its neighbors in a second and two rows up in three, plants without soil grains take no light, and fruit lies only on ground, at most one a cell, counted per cell as the world holds it; the books of a flow meadow are summed again from the cells, the food and the bodies after every tick for ten simulated minutes on seeds 1 to 3, with hunters and the hand's food after, and in a maze and a rift with hunters, and equal what the world kept (energy outside bodies and grains exactly, the living's grains among them, bodies within 1e-9 of what flowed); a death puts a body's energy and grains into the litter of its cell, and a starved one its grains only; a meal's grains beyond what the body holds drop as dung; a cell with a death's litter grows more plants within a minute than its twin without; the food at the start passes over cells where no point fits; founders bring grains, and a creature with the energy to breed waits while it lacks the grains of a child; a caught grazer passes a quarter of its grains and energy to its hunter and the rest to the litter; a world of pieces holds no grains in its bodies; a flow meadow keeps a recorded fingerprint; a world of flow refuses patches, a tick that is no whole share of a second, food of no whole quanta, and an open world whose cells do not divide a square; the books of a settling open world with hunters balance every tick for ten simulated minutes on seeds 1 to 3, through squares that fall asleep and wake; an open world's squares with no creature near sleep, return their fruit and hold still, and a sleeping block wakes to grow on from its state; returned fruit fills the plants up to capacity and the rest goes to the litter; sowing puts its quanta into the field's cells of ground; a sown field's cells grow twice as fast and an engine's four times; smoke stops fruit except on a field and takes soil grains to the lost; bare soil erodes, covered soil does not, and rock weathers at its exact rate; a flow meadow with hunters and a settling open world with sleeping squares, stored mid-life past the first weathered grain, go on tick for tick as the worlds that were never stored (the creatures, food and every count of the ledger each tick, the whole stored text each second) and store the same bytes again; a damaged version 8 (a version, kinds, a ledger that does not balance, cells that do not hold what it says, too few or too many cells, a negative amount, a cell neither ground nor rock, a missing stream, a block on a square not revealed) is refused with its reason; a world of pieces stores no kinds, grains or plants and stays one under flow's rules; the flows between two ledgers and each level's efficiency, none when the level below took in nothing; and the ledger's levels add up to its totals in a meadow with hunters. `settling_tests.cpp` also holds that a settling world of flow stored with a working kiln has no marks until its first tick, then the original's, and goes on tick for tick. `application_tests.cpp` holds that the application keeps the flows of each whole minute of a world of flow, from a whole minute on, also for a world restored mid-minute, and none for pieces, and `presentation_tests.cpp` that the flows panel keeps above the statistics' highest line in every kind of world and hides in a low window, shows nothing before the first whole minute, bands as tall as `flows_band()` says with the light's the tallest, the litter's and the heat's bars, nothing under pieces, and starts again at a restart. `observatory_tests.cpp` holds that a flow meadow observed for 130 seconds writes a ledger line a minute and at the close, whose flows add up to what the books took in and whose efficiency is null at night, and that a world of pieces writes no ledger and names no ecology; `kinetra_evo_arguments:world` stores a world of flow with the program, goes on from the file byte for byte as one run of the whole time and refuses `--ecology pieces` for it, and `kinetra_evo_arguments:ecology-load-world` refuses `--ecology flow` for the release's world of pieces. `settling_tests.cpp` holds that a working kiln's smoke pales the soil around a camp and thins its plants under flow, and `presentation_tests.cpp` draws it in the open world. `presentation_tests.cpp` draws the layer at noon and at midnight, and `kinetra_evo_arguments:ecology-*` runs the option and its refusals.
+`kinetra_evo_tests` (cases `kinetra_evo:`) holds the cases below file by file, `kinetra_evo_graphics:` (suite `kinetra_evo_presentation_tests`) the window's, and the program's cases close the section.
+
+### Brain and senses (`brain_tests.cpp`)
+
+- **Bounds**: a brain's action stays within its bounds.
+- **Learning**: learning lowers the error and leaves the call alone.
+- **Mutation and seeds**: mutation, and a random brain that follows its seed.
+- **Sectors**: the senses count by sectors.
+- **Body frame**: the senses lie in the body frame.
+- **Neighbors and obstacles**: they count by their gap.
+- **Hearing**: the loudest call is heard beyond sight.
+- **A turned scene**: the senses are the same in a turned and moved scene.
+
+### Creature codes (`code_tests.cpp`)
+
+- **Brain and role**: a code keeps the brain within half a step and the role exactly.
+- **Again**: a code gives the same code again.
+- **Decisions**: a decoded brain makes nearly the same decisions.
+- **Wrapped code**: a wrapped code still reads.
+- **Refusals**: a code that is not one is refused with the reason.
+- **Another body** ([issue 650](https://github.com/SMB-M87/Kinetra-Lab/issues/650)): a code of another body is `EVO2-` and keeps it exactly, and today's body keeps its `EVO1-` code.
+- **Damaged `EVO2-` codes**: they are refused.
+- **Mutation factors**: a code of other factors keeps them exactly, and a code of the steps before reads with factors of 1.
+
+### The meadow (`world_tests.cpp`)
+
+- **Seeds**: the same seed gives the same meadow twice.
+- **Fingerprint**: a seeded meadow keeps a recorded fingerprint.
+- **Walls and rocks**: creatures stay between the walls and out of the rocks.
+- **Account**: the account of births and deaths.
+- **Starving**: a creature that does nothing starves.
+- **Rescue**: an emptied meadow is rescued.
+- **Refused settings**: invalid settings are refused.
+- **Cost of calling**: a creature that calls pays for it.
+- **Imitation**: it spreads foraging among random brains and leaves the brain as born alone.
+- **Hunters**: a hunter smells, chases and catches a grazer, which feels it coming.
+- **Roles**: lines keep their role, and the account counts the caught.
+- **Hunters' rescue**: hunters have a rescue of their own.
+- **The hand**: it scatters food on free ground around a point, above the food limit, off a maze's walls and on open land not yet revealed, and none outside a walled meadow.
+- **Touches**: the same touches give the same world, and a touched world goes on another way.
+- **Bodies**: the bodies case presses 2 and 100 creatures toward one point; with bodies no pair overlaps by more than a tenth of a body's width and they spread out, and without bodies they pile up.
+- **Bodies' fingerprints**: the seeded meadow keeps a fingerprint with bodies and one without.
+- **Drifting bodies** ([issue 650](https://github.com/SMB-M87/Kinetra-Lab/issues/650)): a seeded meadow whose bodies drift is still the recorded meadow, and its hues and patterns keep a fingerprint of their own.
+- **Without drift**: every creature has its founder's body.
+- **Mutation factors**: a line's mutation factors follow its temperament in the one list, read back exactly and are refused out of 1/8 to 8.
+- **Adaptation**: they adapt by log-normal steps that walk a long line of descent to both bounds and never past them, and draw nothing without adaptation.
+- **Own rates**: two lines of one brain whose factors differ 32 times have children whose brains and hues differ from their founder's by their own rates.
+- **Without adaptation**: every creature keeps its founder's factors.
+- **`--evolve-mutation`**: a seeded meadow with it keeps a fingerprint of the meadow and one of the factors.
+- **Meadow of bodies**: a meadow of bodies is recorded on every platform.
+
+### Schools (`school_tests.cpp`)
+
+- **Lessons**: lessons lie within range, and the same lessons come twice.
+- **Every teacher**: lessons come from every Demo scenario, every i4sim showcase and floor and every Dotio difficulty.
+- **Restarting scene**: a restarting i4sim scene is built again.
+- **A subject's cells**: the lab's own scene first, the same cells for the same seed, other cells for another, and a count of cells out of range refused.
+- **First cells**: one cell is the lab's own scene, and a first cell of three teaches its start, lesson for lesson.
+- **Founder of one cell**: it is the default to the byte of its code.
+- **Variations**: they teach otherwise within range, and factors out of range are refused.
+- **Curriculum**: it draws its subjects by weight and not by their lessons.
+- **Pupil of Demo**: it imitates and then forages better.
+- **Pupil of Dotio**: it imitates and ends below predicting zero.
+- **Pupil of i4sim**: it beats zero on its own floors.
+- **Census**: the census per tribe.
+- **A run's founders**: one random brain without school, a hunters' founder that changes no grazer founder, and a schooled founder that is the pupil of its school's recipe and is reported once.
+- **Debug layers** ([issue 633](https://github.com/SMB-M87/Kinetra-Lab/issues/633)): a Demo crossing and an i4sim junction watched with their debug layers give the same lessons with encounters added, each the slot of a moving object.
+- **An encounter's slot**: it is the one `sense()` filled for that neighbor, none beyond the range, where nothing stands or at the attractor.
+- **Reflex founder**: a reflex founder with the debug layers is the default to the byte.
+- **Flocks** ([issue 633](https://github.com/SMB-M87/Kinetra-Lab/issues/633)): a scene of three flocks gives lessons within range, of boids without an attractor that sense only kin and the walls and turn.
+- **Flocks again**: the same course gives the same lessons, held to a fingerprint recorded on every platform, and another seed others.
+- **Flocks refused**: a course without time or with a count of flocks or boids out of range is refused.
+
+### Minds (`mind_tests.cpp`)
+
+- **Converted reflex brain** ([issue 651](https://github.com/SMB-M87/Kinetra-Lab/issues/651)): it decides as before over 500 random senses, bit for bit.
+- **Teaching**: teaching a converted mind is teaching its reflex brain.
+- **Time constant**: a unit leaks toward its input by its time constant, `1 + 63 * min(g^2, 1)` (1 at 0, 64 from 1 and -1 on, even, about 1.9 a mutation step from 0).
+- **Feeling**: a mind feels its temperament and the state of its units.
+- **Learning in its life**: it learns on all but its time constants and recurrent weights.
+- **Mutation**: it mutates with one draw per gene.
+- **Food out of sight**: a slow unit keeps it turning for more than ten decisions where the reflex brain stops at once.
+- **Converted world**: a world of converted minds without births, with imitation and experience, lives exactly as the reflex world.
+- **Fingerprint**: a seeded world of minds with births keeps a recorded fingerprint.
+- **Refusal**: a mind is refused in a reflex world.
+- **Stored world**: a world of minds stored mid-life is version 6 and goes on tick for tick.
+- **Mind state**: a short mind state reads at rest and a long one is refused.
+- **Reflex world as minds**: a stored reflex world lives on as minds under `--brain-kind mind`.
+- **Generation**: a generation of minds is version 5 and reads back exactly.
+- **Code**: a mind's code is `EVO3-`, keeps each group within half a step of its own scale and encodes again to itself.
+- **Attention (step 2), slots**: `sense()` fills the nearest objects in the sensor's frame, nearest first, the rest empty.
+- **Attention, the same slots**: a creature and a teacher in the same scene get the same slots, and a decision through the index of places the same as `senses_of()`.
+- **Attention, weights**: the weights are positive and sum to one, an empty slot weighs zero and nothing near gives a zero, finite value.
+- **Attention, converted mind**: a converted mind with objects near still decides bit for bit.
+- **Attention, school and life**: a school moves the attention genes along the gradient that differences of the error measure, and a life leaves them.
+- **Attention, a hunter behind**: a mind whose query favours hunters turns its attention from its food to a hunter coming up behind it.
+- **Attention, stored before**: a mind stored before attention (code, generation, world) reads with its attention zero.
+- **Attention, fingerprint**: the recorded mind fingerprint is recorded again for the larger layout.
+- **Debug layers, second target** ([issue 633](https://github.com/SMB-M87/Kinetra-Lab/issues/633)): a school's second target moves only a mind's query and keys, along the gradient that differences of the action's error plus the weighted distance of the attended value to the target object measure.
+- **Debug layers, none**: a weight of zero, a life, a reflex brain and an empty slot take none, bit for bit.
+- **Debug layers, the hunter**: a pupil taught toward the hunter heeds it more, and without a weight lessons with targets teach as lessons without.
+- **Reward (step 3), one step**: one step of `reinforce()` moves the critic and every output weight by the temporal-difference error times its trace, the traces decay and add what was done, and a reflex brain is left alone.
+- **Reward, turning left**: a mind rewarded at each meal for turning left at a patch turns left more after every meal, and without reward not at all.
+- **Reward, refused**: reward is refused in a world of reflex brains.
+- **Reward, born brain**: with reward a founder's learned brain differs from its born one only in its output weights, and a child starts at rest from its parent's born brain, not from what the parent learned.
+- **Reward, stored**: a world with reward stored mid-life goes on tick for tick with its critics and traces.
+- **Reward, no critic**: a world of minds without reward stores no critic and reads a step-2 state with a zero one.
+- **Reward, fingerprint**: a seeded world with reward keeps a recorded fingerprint.
+
+### Movement (`movement_tests.cpp`)
+
+- **Scale** ([issue 652](https://github.com/SMB-M87/Kinetra-Lab/issues/652)): `BodyScale`'s drag and turn factors are 1 for the round body and grow with size and elongation.
+- **Gliders**: `glide` is the default, and a glider never turns by an angular velocity.
+- **Top speed**: a body under full thrust reaches its own top speed straight ahead, and a still one stays still.
+- **Turning**: at speed half a left turn gives half the largest push as centripetal acceleration, measured on the velocity, and a full one the turn rate.
+- **Turn radius**: the turn radius at full thrust and turn grows with elongation.
+- **Reversing**: a body at rest reverses its heading on the spot within pi over its rate plus two turn times, for four bodies.
+- **Stored mid-turn**: a world of bodies, of reflex brains or minds, stored mid-turn is version 7 and goes on tick for tick, and stays bodies under the rules of gliders.
+- **Gliders read as bodies**: a world of gliders read as bodies starts with angular velocities zero.
+- **Facing**: a stored creature with a facing of zero is refused.
+
+### Ecology (`plants_tests.cpp`)
+
+- **The star** ([issue 653](https://github.com/SMB-M87/Kinetra-Lab/issues/653)): it is dark at night exactly, brightest at noon, warmest an eighth of a day later, and its rate about doubles for 10 K.
+- **Plants**: plants grow by day and shrink by night, a sown cell spreads to its neighbors in a second and two rows up in three, plants without soil grains take no light, and fruit lies only on ground, at most one a cell, counted per cell as the world holds it.
+- **A flow meadow's books**: they are summed again from the cells, the food and the bodies after every tick for ten simulated minutes on seeds 1 to 3, with hunters and the hand's food after, and in a maze and a rift with hunters, and equal what the world kept (energy outside bodies and grains exactly, the living's grains among them, bodies within 1e-9 of what flowed).
+- **Death**: a death puts a body's energy and grains into the litter of its cell, and a starved one its grains only.
+- **Dung**: a meal's grains beyond what the body holds drop as dung.
+- **Litter**: a cell with a death's litter grows more plants within a minute than its twin without.
+- **Food at the start**: it passes over cells where no point fits.
+- **Founders' grains**: founders bring grains, and a creature with the energy to breed waits while it lacks the grains of a child.
+- **A caught grazer**: it passes a quarter of its grains and energy to its hunter and the rest to the litter.
+- **Pieces**: a world of pieces holds no grains in its bodies.
+- **Fingerprint**: a flow meadow keeps a recorded fingerprint.
+- **Refusals**: a world of flow refuses patches, a tick that is no whole share of a second, food of no whole quanta, and an open world whose cells do not divide a square.
+- **A settling open world's books**: with hunters they balance every tick for ten simulated minutes on seeds 1 to 3, through squares that fall asleep and wake.
+- **Sleeping squares**: an open world's squares with no creature near sleep, return their fruit and hold still, and a sleeping block wakes to grow on from its state.
+- **Returned fruit**: it fills the plants up to capacity and the rest goes to the litter.
+- **Sowing**: it puts its quanta into the field's cells of ground.
+- **Fields and engines**: a sown field's cells grow twice as fast and an engine's four times.
+- **Smoke**: it stops fruit except on a field and takes soil grains to the lost.
+- **Erosion and weathering**: bare soil erodes, covered soil does not, and rock weathers at its exact rate.
+- **Stored mid-life**: a flow meadow with hunters and a settling open world with sleeping squares, stored mid-life past the first weathered grain, go on tick for tick as the worlds that were never stored (the creatures, food and every count of the ledger each tick, the whole stored text each second) and store the same bytes again.
+- **Damaged files**: a damaged version 8 (a version, kinds, a ledger that does not balance, cells that do not hold what it says, too few or too many cells, a negative amount, a cell neither ground nor rock, a missing stream, a block on a square not revealed) is refused with its reason.
+- **Pieces under flow**: a world of pieces stores no kinds, grains or plants and stays one under flow's rules.
+- **Flows**: the flows between two ledgers and each level's efficiency, none when the level below took in nothing.
+- **Ledger**: the ledger's levels add up to its totals in a meadow with hunters.
+
+### Ecology in a settlement (`settling_tests.cpp`)
+
+- **A working kiln stored**: a settling world of flow stored with a working kiln has no marks until its first tick, then the original's, and goes on tick for tick.
+- **Smoke**: a working kiln's smoke pales the soil around a camp and thins its plants under flow.
+
+### Crowds (`crowd_tests.cpp`)
+
+- **Density**: the crowd cases grow a world to a population at the lab's density.
+- **The index of places**: at twelve decisions of a mute crowd of 400 with hunters and rocks, what every creature sensed through the index of places is what `senses_of()` finds among all creatures, bit for bit.
+- **Fingerprints**: a hunted crowd with imitation and a settling open crowd, 300 creatures each, hold to fingerprints recorded with the passes over everything that the index replaced, without bodies.
+
+### Groups (`clusters_tests.cpp`)
+
+- **Groups** ([issue 631](https://github.com/SMB-M87/Kinetra-Lab/issues/631)): on the release's open world they are the creatures a flood over every pair within two sense reaches joins, counted by tribe and hunters, largest first, and more than one.
+- **In the application**: the application finds them on its first frame, keeps them through half a second and finds them again past the second, and forgets them at a restart.
+- **Jumps**: a jump ends a follow and centers on each group in turn, largest first and around again.
+- **The map's point**: it wins over a jump in the same frame without moving the walk on.
+
+### Overlays (`overlays_tests.cpp`)
+
+- **Grid** ([issue 629](https://github.com/SMB-M87/Kinetra-Lab/issues/629)): a grid lies on whole cells of the area within the bounds and grows its cells until it stays within its limit.
+- **Food grid**: it counts every piece once.
+- **Light grid**: it marks exactly the cells a burning fire lights.
+- **Calls**: a heard call links its listener to its living caller.
+- **Energy share**: it lies within 0 and 1.
+- **Territory**: it marks each tribe's grazers and forgets them after a minute.
+- **Two runs**: two runs of a world give the same overlays.
+- **In the application**: the application observes the territory every tick, forgets it at a restart and lists a row with a card per overlay.
+
+### Observatory (`observatory_tests.cpp`)
+
+- **The tally**: the open world of the release, observed for 70 simulated seconds, holds every birth, rescue and death by cause to the tally, every living creature to one line that brought it in, the events to the chronicle and the living of the last observation to the world's.
+- **Twice**: the same world observed twice gives the same files byte for byte, and the world is the one that ran unobserved.
+- **Refusal**: a directory that cannot be made is refused.
+- **Ledger**: a flow meadow observed for 130 seconds writes a ledger line a minute and at the close, whose flows add up to what the books took in and whose efficiency is null at night.
+- **Pieces**: a world of pieces writes no ledger and names no ecology.
+
+### Stored worlds (`world_state_tests.cpp`)
+
+- **Bit for bit**: a world is run, stored and restored, both run on and are compared whole, bit for bit: a meadow with hunters, a maze with imitation and experience, a meadow of patches with a deaf line, a settling world with camps, know-how and a chronicle, a rift before and after its gate opens, with tools, and a settling open world with terrain a camera revealed.
+- **Other rules**: a world restored under other rules keeps its own shape and takes the rules.
+- **Damaged files**: fourteen kinds of damaged file are refused with what is wrong.
+- **The hand's food**: a stored world marks it as version 4 and goes on.
+- **Drifting bodies**: a world whose bodies drift is version 5, keeps every body and goes on bit for bit, refuses a gene out of range and reads a body of fewer genes.
+- **Version 4**: a world of version 4 reads with today's bodies, is written as it was and may drift from then on.
+- **Mutation factors**: a stored world of other factors keeps them exactly, and files of the steps before read with factors of 1.
+
+### Random streams (`random_state_tests.cpp`)
+
+- **Text**: a stream turns into the standard's text and back at every place in its batch that matters, and draws the same 2,000 numbers after.
+
+### Generations (`archive_tests.cpp`)
+
+- **Bit for bit**: a grown meadow is stored and read back bit for bit.
+- **Founding**: a generation founds a meadow of exactly its brains.
+- **Damaged files**: twelve kinds of damaged file are refused with what is wrong.
+- **Another body**: a generation of another body is version 4 and founds it again.
+- **Mutation factors**: a generation of other factors keeps them exactly, and files of the steps before read with factors of 1.
+
+### The release's world (`open_world_tests.cpp`)
+
+- **Today's rules**: the release's stored world, read under today's rules, is the open, settling world of the graduates on the world's seed, a tribe of every school lives in it, and the file is byte for byte what the restored world writes.
+- **Other rules**: it lives on under rules it is given.
+- **Admission**: release admission cases check depleted and extinct tribes, a full population, deterministic arrivals and a round trip through the saved world.
+- **A cold hearth**: the release world tests light a cold hearth, restore the saved intervention and confirm the world can run on.
+- **The hand's food**: it stays where no creature comes in the open world, even when the food is at its limit.
+- **Today's bodies**: the stored open world and the stored schools (`graduates_tests.cpp`) read with today's bodies and are written byte for byte as stored.
+
+### Films (`film_tests.cpp`)
+
+- **A decoder**: the GIF writer is tested against a decoder written for the test.
+- **Frames**: frames read back exactly.
+- **A still picture**: it costs little.
+- **Many colors**: a frame with more colors than a table holds stays close.
+- **A long frame**: it fills the dictionary and starts it again.
+
+### The session (`application_tests.cpp`)
+
+- **Without a window**: the session's `Application`: the camera's fit, ticks by UPS, pause and single tick, selection, the history, restart and the debug rows.
+- **A restored world**: an application and a session of a restored world go on from its tick, and a restart is that world again.
+- **The hand**: the application scatters while paused and its status names the count.
+- **Toolbar** ([issue 628](https://github.com/SMB-M87/Kinetra-Lab/issues/628)): the HAND label comes first and the tools' cells side by side after it, on the settings row from where the square cell of the explain guide's `?` right of DEBUG ends ([issue 643](https://github.com/SMB-M87/Kinetra-Lab/issues/643)), clear of the brain panel.
+- **The label and `?`**: a click on the label picks nothing and reaches no creature, and one on `?` is not the toolbar's.
+- **Picking**: 1 and 2 and a left click in a cell, its inset edge included, pick a tool, FIRE only where it is offered, while a right click on a button and a click beside the toolbar pick none.
+- **Outside a settling world**: FOOD scatters and FIRE is refused.
+- **FIRE's preview**: in the release's world FIRE's preview names the camp a click would light without changing the stored world, the click lights it, the preview then finds none, and FOOD scatters again.
+- **Counter**: the touched counter names each tool.
+- **Touch**: a tool button's start or a tap on the toolbar picks as a digit key or a click does.
+- **Naming** (with `presentation_tests.cpp`): the naming tests cover reselection, restart, loading a world, submitting and canceling text, and the name drawn beside the creature.
+- **Trail**: a frame at sixty times real time keeps where each creature stood when its ticks began.
+- **Smooth drawing** ([issue 652](https://github.com/SMB-M87/Kinetra-Lab/issues/652)): at a fraction of a tick every creature is drawn on the segment between its last two ticks, at the clock's share, checked against a copy of the world that runs the same ticks.
+- **A newborn**: one born in the last tick is drawn where it is.
+- **Pairing**: the pairing holds when a death shifts the indices.
+- **No tick**: a frame that runs no tick moves on along the same segment.
+- **Paused and resumed**: a paused frame draws each exactly where it is, and a resumed one and a restart start from where they stand.
+- **Id order**: a world keeps its living in strictly increasing id order through births and deaths, which the pairing relies on.
+- **Gait**: a gait's phase stands still at rest, turns twice as far for twice the distance, grows with size, and follows the distance drawn from frame to frame for every creature, which loses it when it dies.
+- **Lean**: a lean is zero going straight, grows with the turn and keeps its sign.
+- **Swing**: a swing follows the angular velocity.
+- **Bodies and gliders**: a body leans by its speed times its angular velocity, and a glider by its change of velocity over a tick.
+- **Turning both ways**: the window draws two bodies turning opposite ways leaning and swinging each its own way, with one tick a frame and two, and one going straight with neither.
+- **Flows**: the application keeps the flows of each whole minute of a world of flow, from a whole minute on, also for a world restored mid-minute, and none for pieces.
+
+### The window (`presentation_tests.cpp`)
+
+- **A drawn frame**: `kinetra_evo_graphics:` (with an OpenGL context) reads a drawn frame back: a creature in its tribe's color, a hunter's ring and dark core, nothing outside the walls, and a click that opens a brain.
+- **Film**: a graphics case films a session and checks the file and what the film did to the session.
+- **The hand**: a right click in the window scatters under the pointer.
+- **Touch controls**: a graphics case draws them only while touch is the device, with the statistics' lines between them.
+- **A session**: a session test presses 2 and right-clicks a cold hearth, then clicks FOOD's button, which selects no creature under it, and scatters, all while paused.
+- **DEBUG shown**: a graphics case reads a drawn frame with Kinetra's SETTINGS and DEBUG in their button color, the selected FIRE in orange, and the insets between the HAND label and FOOD dark, so no cell covers another.
+- **Trail**: the window draws the trail in the tribe's color.
+- **Gait**: the legs swing in a trot and a long body's tail bends, and a frame shows the legs where the gait swung them.
+- **Lean and swing**: a lean shifts the body over limbs that stay, a swing bends a long tail out of the turn on top of the gait's sway, and a frame shows a turning body shifted into its turn and a long one's tail where its swing bent it.
+- **Hue and pattern**: the window draws a creature in its hue with its tribe as a rim and its pattern as a dark mark, read from a frame, and turns a hue around the color wheel.
+- **Slow unit**: the window frames a slow unit.
+- **Attention**: the window draws the attention line and lists the slots.
+- **Reward**: the window flashes the brain panel green after a meal.
+- **Overlays**: FOOD is drawn over the ground and hidden and shown with a press on its legend row, and the legend folds with a press on its title.
+- **Flows panel**: it keeps above the statistics' highest line in every kind of world and hides in a low window, shows nothing before the first whole minute, bands as tall as `flows_band()` says with the light's the tallest, the litter's and the heat's bars, nothing under pieces, and starts again at a restart.
+- **Kiln smoke**: a working kiln's smoke is drawn in the open world.
+- **The layer**: the layer is drawn at noon and at midnight.
+
+### The program (`../CMakeLists.txt`, `*.cmake`)
+
+- **`kinetra_evo_arguments:`**: it checks the program's refusals and a census with hunters, `kinetra_evo_arguments:speed-table` among them.
+- **`kinetra_evo_arguments:school-cells`**: the option and its refusal.
+- **`kinetra_evo_arguments:world`**: it stores a world with the program, goes on from the file and compares the result, byte for byte, with one run of the whole time.
+- **`kinetra_evo_arguments:world`, bodies**: it stores a meadow of bodies, loads it on as bodies and refuses `--movement glide` for it.
+- **`kinetra_evo_arguments:world`, flow**: it stores a world of flow with the program, goes on from the file byte for byte as one run of the whole time and refuses `--ecology pieces` for it.
+- **`kinetra_evo_arguments:open-world`**: it runs the release's world through the program.
+- **`kinetra_evo_arguments:observe`**: it observes a settling meadow through the program.
+- **`kinetra_evo_arguments:no-bodies`**: it runs the program without bodies.
+- **`kinetra_evo_arguments:evolve-mutation`**: it runs the program with the option and checks the census's columns.
+- **`kinetra_evo_arguments:school-debug-layers`**: it runs the option, which `--hold-school` refuses.
+- **`kinetra_evo_arguments:school-boids`**: it runs Demo's school with its subject of flocks and counts its lessons.
+- **`kinetra_evo_arguments:reward`**: it and its refusals run the option.
+- **`kinetra_evo_arguments:ecology-load-world`**: it refuses `--ecology flow` for the release's world of pieces.
+- **`kinetra_evo_arguments:ecology-*`**: they run the option and its refusals.
+- **`kinetra_evo_arguments:tournament`**: it compares both legs of each pairing to separate duels and checks scoring, ties and input validation.
+- **`kinetra_evo_generations`**: it runs the program twice, storing and then loading.
+- **`kinetra_evo_duel`**: it prints a creature's code and duels it, once as text and once from a file, against itself.
+- **`kinetra_smoke:evo`**: it runs the window for 120 frames.
+- **`kinetra_smoke:evo-record`**: it films six simulated seconds into the build directory.
+- **The launcher's row**: it is tested with the launcher ([its tests](../../../launcher/README.md#tests)): all nine configurations, HABITATS, the same meadow as this program's recipe gives, and the settlers as `--seed 1 --settle`.
+
+Not covered: how well a whole curriculum teaches, and how evolution goes over long runs; both are watched, not asserted.
 
 ## Habitat schools
 
-The school cases of a habitat (`graduates_tests.cpp`, and one in `school_tests.cpp`) cover the graduate of a class: the living grazer with the most children, the oldest of equals, as its code holds it, and none where only hunters live; an exam of six duels and three trials each, which a walker wins from a sitter and a sitter loses, with the food of the trials' own sum; a class that pairs its graduate with the founder of its own line and is the same class every time; a school that holds a class per seed from that seed's founders and reports each; a record that reads back as written, also with Windows line ends, and thirteen kinds of damaged record refused with what is wrong; the totals of a school's exams; the stored schools, one for every habitat, each of eight examined graduates of the classes 1 to 8 that outlive their pupils; and the founders of a world of graduates: one per graduate, a tribe per school and a school in turn, which give the release's world twelve creatures of each school. The trial cases (`trials_tests.cpp`) cover the duel and the foraging trial the exam is made of. `kinetra_evo_arguments:hold-school` runs the program: two short classes, the record it writes, a graduate from it in a duel, and a record that cannot be written; `kinetra_evo_arguments:stored-schools` checks the row of each of the four schools, and `kinetra_evo_arguments:graduates` a world of graduates: no school held, and a census column per habitat's school with twelve in each. What a school is worth is measured, not asserted: [the findings](../findings.md#habitat-schools).
+### Graduates (`graduates_tests.cpp`)
+
+These are the school cases of a habitat, with one in `school_tests.cpp`.
+
+- **The graduate of a class**: the living grazer with the most children, the oldest of equals, as its code holds it, and none where only hunters live.
+- **An exam**: six duels and three trials each, which a walker wins from a sitter and a sitter loses, with the food of the trials' own sum.
+- **A class**: it pairs its graduate with the founder of its own line and is the same class every time.
+- **A school** (the case in `school_tests.cpp`): it holds a class per seed from that seed's founders and reports each.
+- **A record**: it reads back as written, also with Windows line ends, and thirteen kinds of damaged record are refused with what is wrong.
+- **Totals**: the totals of a school's exams.
+- **The stored schools**: one for every habitat, each of eight examined graduates of the classes 1 to 8 that outlive their pupils.
+- **A world of graduates**: its founders are one per graduate, a tribe per school and a school in turn, which give the release's world twelve creatures of each school.
+
+### Trials (`trials_tests.cpp`)
+
+- **The exam's parts**: the duel and the foraging trial the exam is made of.
+
+### The program (`hold_school.cmake`, `../CMakeLists.txt`)
+
+- **`kinetra_evo_arguments:hold-school`**: it runs the program: two short classes, the record it writes, a graduate from it in a duel, and a record that cannot be written.
+- **`kinetra_evo_arguments:stored-schools`**: it checks the row of each of the four schools.
+- **`kinetra_evo_arguments:graduates`**: a world of graduates: no school held, and a census column per habitat's school with twelve in each.
+
+What a school is worth is measured, not asserted: [the findings](../findings.md#habitat-schools).
 
 ## Experience, the rift and tools
 
-The experience test covers reward after a meal and the birth genome. The rift tests cover sustained contact, expansion, the food cache, crossing the gap, and the camera and rendering of the second biome.
+### Experience, the rift and crafting (`world_tests.cpp`)
 
-The crafting tests cover preference after feedback across four seeds, material conservation, gate opening through tool use and the visible work sites.
+- **Experience**: reward after a meal, and the birth genome.
+- **The rift**: sustained contact, expansion, the food cache, and crossing the gap.
+- **Crafting**: preference after feedback across four seeds, material conservation, and gate opening through tool use.
+
+### The window (`presentation_tests.cpp`)
+
+- **The second biome**: the camera and rendering of the rift's second biome.
+- **Work sites**: the visible work sites of crafting.
 
 ## Patches, handicaps and calls
 
-The patch tests cover food that grows only inside its patches, a piece for each in turn; a patch that sprouts elsewhere, clear of rocks and walls, exactly when it has grown its pieces, and leaves them behind; patches in a maze; the regime of `--patches` in every habitat; and refused patch settings. The handicap tests cover a deaf creature whose hearing senses stay zero beside a listener that hears the same caller, a mute creature that makes no call and pays for none, and lines that keep their handicap through births and rescues. `kinetra_evo_arguments:patches` and `kinetra_evo_arguments:handicap` run the program with each option, `kinetra_evo_duel` also duels a code against its deaf twin among patches, the tournament case plays its legs among patches, and a graphics case reads a patch's ground back from a drawn frame. The call cases check the source of the loudest heard call and the absence of a source for silence and deafness. A graphics case reads the selected caller’s link and the listener’s movement arrow from the frame, including a deaf creature within range. The value of calls is [measured](../findings.md#calls).
+### Patches, handicaps and calls (`world_tests.cpp`)
+
+- **Patches**: food grows only inside its patches, a piece for each in turn.
+- **Sprouting**: a patch sprouts elsewhere, clear of rocks and walls, exactly when it has grown its pieces, and leaves them behind.
+- **A maze**: patches in a maze.
+- **The regime**: the regime of `--patches` in every habitat.
+- **Refusals**: refused patch settings.
+- **Deaf**: a deaf creature's hearing senses stay zero beside a listener that hears the same caller.
+- **Mute**: a mute creature makes no call and pays for none.
+- **Lines**: lines keep their handicap through births and rescues.
+- **Calls**: the call cases check the source of the loudest heard call and the absence of a source for silence and deafness.
+
+### The window (`presentation_tests.cpp`)
+
+- **A patch's ground**: a graphics case reads a patch's ground back from a drawn frame.
+- **A caller**: a graphics case reads the selected caller’s link and the listener’s movement arrow from the frame, including a deaf creature within range.
+
+### The program (`../CMakeLists.txt`, `*.cmake`)
+
+- **`kinetra_evo_arguments:patches` and `kinetra_evo_arguments:handicap`**: they run the program with each option.
+- **`kinetra_evo_duel`**: it also duels a code against its deaf twin among patches.
+- **Tournament**: the tournament case plays its legs among patches.
+
+The value of calls is [measured](../findings.md#calls).
 
 ## Settling
 
-The settling tests (`settling_tests.cpp`) cover pieces that appear in turn up to their limit and only in a settling world; a fed grazer that gathers two pieces, founds a camp where one fits, delivers, and stops when the camp wants no more; a try that uses the wood of a lighting and catches with its chance, and the chronicle of a find; a fire that burns its pile down at its rate and goes out, and a camp left with its tribe; a grazer in the light that a hunter neither smells nor catches and that rests at half the cost, beside the same grazer caught without fire; the walk to the fire with a hunter in sight; fire learned in the light of the tribe's own fire and by no other tribe; a child taught by its parent; pieces dropped at death; and refused settings. For the later crafts they cover huts raised while the fire burns, on sites of their own and from the wood beyond half a pile; a try at the next craft that uses its material and catches with its chance; the walk to a hut with a hunter in sight and no fire, and the hunter that does not smell the grazer there; a sowing that costs its energy and seeds that ripen into food on the field; a cart taken out at the camp, the larger load it carries and the cart left there when nothing is to fetch; a piece fetched with a cart from as far as food is smelled, and on foot only from sight; and the crafts of a camp learned in its light. For industry they cover a kiln built on a site of its own, a piece of metal for every six seconds of its work until the store is full, and one stone and one piece of wood for each, so that nothing delivered is unaccounted for; food that does not grow in the smoke of a kiln that works, except on a field, and grows there again when the kiln stands still; and an engine made of metal that sows with no grazer on the field, ripens the field faster than a field without one can, wears out a piece of metal for every four sowings, and is not made where a kiln makes no metal. For diligence they cover the energy a grazer works from, a child's step from its parent's value within the bounds, lines that all keep the founders' value without drift, and the census of it. Four fingerprints are recorded: of a world with fire alone, of one with the ladder up to the wheel and of one with the whole ladder, all without drift, and of one where diligence evolves. The scenarios of fire hold on four seeds each. `kinetra_evo_arguments:settle` runs the program with the option, `kinetra_evo_arguments:crafts` with a ladder of one, and `kinetra_evo_arguments:diligence` with a fixed diligence; `crafts-alone`, `crafts-none`, `drift-alone`, `diligence-high` and `drift-negative` check the refusals, and `kinetra_evo_arguments:settle-tools` the refusal with `--tools`. Three graphics cases read a camp's ground, hearth, flame and light, a village's huts, shelter, field and waiting carts, and a kiln, its glowing mouth, its smoke on the ground and an engine, back from drawn frames. Not covered: what the crafts, industry and diligence are worth, which is [measured](../findings.md) and not asserted, a cart drawn behind its puller, and the puffs above a kiln.
+### Settling (`settling_tests.cpp`)
+
+- **Pieces**: pieces appear in turn up to their limit and only in a settling world.
+- **A camp**: a fed grazer gathers two pieces, founds a camp where one fits, delivers, and stops when the camp wants no more.
+- **A try**: a try uses the wood of a lighting and catches with its chance, and a find enters the chronicle.
+- **A fire**: it burns its pile down at its rate and goes out, and a camp is left with its tribe.
+- **In the light**: a grazer in the light that a hunter neither smells nor catches and that rests at half the cost, beside the same grazer caught without fire.
+- **The walk to the fire**: with a hunter in sight.
+- **Learning fire**: fire is learned in the light of the tribe's own fire and by no other tribe.
+- **A child**: a child is taught by its parent.
+- **Death**: pieces are dropped at death.
+- **Refusals**: refused settings.
+- **Huts**: for the later crafts, huts are raised while the fire burns, on sites of their own and from the wood beyond half a pile.
+- **The next craft**: a try at it uses its material and catches with its chance.
+- **The walk to a hut**: with a hunter in sight and no fire, and the hunter that does not smell the grazer there.
+- **Sowing**: a sowing costs its energy, and seeds ripen into food on the field.
+- **A cart**: taken out at the camp, the larger load it carries, and the cart left there when nothing is to fetch.
+- **Fetching**: a piece is fetched with a cart from as far as food is smelled, and on foot only from sight.
+- **A camp's crafts**: they are learned in its light.
+- **A kiln**: for industry, a kiln is built on a site of its own, a piece of metal for every six seconds of its work until the store is full, and one stone and one piece of wood for each, so that nothing delivered is unaccounted for.
+- **Smoke**: food does not grow in the smoke of a kiln that works, except on a field, and grows there again when the kiln stands still.
+- **An engine**: made of metal, it sows with no grazer on the field, ripens the field faster than a field without one can, wears out a piece of metal for every four sowings, and is not made where a kiln makes no metal.
+- **Diligence**: the energy a grazer works from, a child's step from its parent's value within the bounds, lines that all keep the founders' value without drift, and the census of it.
+- **Fingerprints**: four are recorded: of a world with fire alone, of one with the ladder up to the wheel and of one with the whole ladder, all without drift, and of one where diligence evolves.
+- **Fire's scenarios**: they hold on four seeds each.
+
+### The window (`presentation_tests.cpp`)
+
+- **Drawn frames**: three graphics cases read a camp's ground, hearth, flame and light, a village's huts, shelter, field and waiting carts, and a kiln, its glowing mouth, its smoke on the ground and an engine, back from drawn frames.
+
+### The program (`../CMakeLists.txt`)
+
+- **`kinetra_evo_arguments:settle`**: it runs the program with the option.
+- **`kinetra_evo_arguments:crafts`**: with a ladder of one.
+- **`kinetra_evo_arguments:diligence`**: with a fixed diligence.
+- **Refusals**: `crafts-alone`, `crafts-none`, `drift-alone`, `diligence-high` and `drift-negative` check the refusals, and `kinetra_evo_arguments:settle-tools` the refusal with `--tools`.
+
+Not covered: what the crafts, industry and diligence are worth, which is [measured](../findings.md) and not asserted, a cart drawn behind its puller, and the puffs above a kiln.
 
 ## Explain cards
 
-`kinetra_evo_explain_tests` (cases `kinetra_evo_explain:`, [explain_tests.cpp](explain_tests.cpp)) runs a session of every world the launcher starts, from random founders or the stored open world, without a window, and requires that nothing on screen lacks a card of the [cards page](../docs/cards.md): at the start, with the statistics, every layer, the frame times and the debug menu's LAYERS open, and with the settings panel open. It also covers the configuration's name and card for the launcher's settings and a mix of options; the `?` button, the hand's toolbar and the habitat's title apart on the top row in the launcher's smallest window and a large one; the hint strip above the statistics and the population graph, and hidden while the debug menu shows; the hand's hint going once food is dropped; the tour, which starts by itself only with the launcher's memory, pauses the world through its steps and runs it on at DONE and Skip, and does not start again in the run's next world, and leaves a grazer followed with SENSES on; a followed grazer and hunter with their brain panel, ring, reach and goal; each debug layer on its own and all together, under which a creature keeps its own card; food inside a followed creature's SENSES circle and reach, and a rock inside TERRAIN's outline, keeping theirs; the reach keeping its card over a patch of food; a caller with its listeners and HEARD BY; a name and the line while one is typed; a mind's attention, and its surprise while rewarded; the creature's hint going at the first selection; a camp with every craft, made by editing a camp and a grazer of the stored open world rather than by a long run, where each ground (smoke, firelight, the camp's ring, a hut's shelter, a field) keeps its card over the ground beneath it and each piece (pile, hearth, fire, huts, kiln, mine, engine, carts) its own over its ground; a grazer's spark, cart and load keeping their cards over and beside its body; a shaded square of the open world keeping its card over the open ground, and a rock on one its own; the tour's camp step in a settling world bringing the oldest camp into view; the FIRE hint going once the hand lights a cold hearth, and showing only in a settling world, after the hand's hint and before HABITATS; a rift grazer's stones and wedge keeping their card above its body, given by editing its line of the stored world;, a card for every row of the debug menu, and with OVERLAYS open and every overlay on, their cells, lines and legend. Play by touch: in three windows and two worlds the touch controls have cards, keep clear of the statistics' lines and the hint strip, rest the census panel, the population graph and the flows panel, and go at a key; the move stick pans, the pause button pauses and resumes, a tap drops food only while a finger holds the FOOD button, and a tap on `?` or the hint is the guide's and leaves the followed creature. The open world's map, in a large and a phone-landscape window: its panel and NEXT GROUP have cards, it sits under the top bar, clear of the brain panel and of every touch control, the `G` button above the stick among them, and stays put when touch shows; a click on it centers the camera there, NEXT GROUP on the largest group and G on the next; a walled world has no map and its left column starts where it did.
+### Explain cards (`explain_tests.cpp`)
+
+`kinetra_evo_explain_tests` (cases `kinetra_evo_explain:`, [explain_tests.cpp](explain_tests.cpp)) runs a session of every world the launcher starts, from random founders or the stored open world, without a window, and requires that nothing on screen lacks a card of the [cards page](../docs/cards.md).
+
+- **When**: nothing lacks a card at the start, with the statistics, every layer, the frame times and the debug menu's LAYERS open, and with the settings panel open.
+- **The configuration**: its name and card for the launcher's settings and a mix of options.
+- **The top row**: the `?` button, the hand's toolbar and the habitat's title apart on the top row in the launcher's smallest window and a large one.
+- **The hint strip**: above the statistics and the population graph, and hidden while the debug menu shows.
+- **The hand's hint**: going once food is dropped.
+- **The tour**: it starts by itself only with the launcher's memory, pauses the world through its steps and runs it on at DONE and Skip, does not start again in the run's next world, and leaves a grazer followed with SENSES on.
+- **Followed creatures**: a followed grazer and hunter with their brain panel, ring, reach and goal.
+- **Debug layers**: each on its own and all together, under which a creature keeps its own card.
+- **Inside outlines**: food inside a followed creature's SENSES circle and reach, and a rock inside TERRAIN's outline, keeping theirs.
+- **The reach**: keeping its card over a patch of food.
+- **A caller**: with its listeners and HEARD BY.
+- **A name**: and the line while one is typed.
+- **A mind**: its attention, and its surprise while rewarded.
+- **The creature's hint**: going at the first selection.
+- **A camp with every craft**: made by editing a camp and a grazer of the stored open world rather than by a long run, where each ground (smoke, firelight, the camp's ring, a hut's shelter, a field) keeps its card over the ground beneath it and each piece (pile, hearth, fire, huts, kiln, mine, engine, carts) its own over its ground.
+- **A grazer's spark, cart and load**: keeping their cards over and beside its body.
+- **A shaded square**: of the open world, keeping its card over the open ground, and a rock on one its own.
+- **The tour's camp step**: in a settling world, bringing the oldest camp into view.
+- **The FIRE hint**: going once the hand lights a cold hearth, and showing only in a settling world, after the hand's hint and before HABITATS.
+- **A rift grazer**: its stones and wedge keeping their card above its body, given by editing its line of the stored world.
+- **The debug menu**: a card for every row.
+- **Overlays**: with OVERLAYS open and every overlay on, their cells, lines and legend.
+- **Play by touch, cards**: in three windows and two worlds the touch controls have cards, keep clear of the statistics' lines and the hint strip, rest the census panel, the population graph and the flows panel, and go at a key.
+- **Play by touch, controls**: the move stick pans, the pause button pauses and resumes, a tap drops food only while a finger holds the FOOD button, and a tap on `?` or the hint is the guide's and leaves the followed creature.
+- **The open world's map, cards**: in a large and a phone-landscape window, its panel and NEXT GROUP have cards.
+- **The map's place**: it sits under the top bar, clear of the brain panel and of every touch control, the `G` button above the stick among them, and stays put when touch shows.
+- **The map's clicks**: a click on it centers the camera there, NEXT GROUP on the largest group and G on the next.
+- **A walled world**: it has no map, and its left column starts where it did.
