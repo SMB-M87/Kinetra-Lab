@@ -4,7 +4,9 @@
 # tests labelled soak or slow, four at a time), clang-tidy on the changed files and the two
 # Windows builds; "checks" requires them. A push to main and a manual run (workflow_dispatch)
 # also run the sanitizers, the fuzzer, coverage and the soak and slow tests; a failure there
-# turns main red and is fixed in the next pull request, without blocking the gate.
+# turns main red and is fixed in the next pull request, without blocking the gate. They also
+# measure the standard experiments for the experiment history of the Pages site (job "bench"),
+# which reports and never turns main red.
 # Formatting uses a pinned clang-format from PyPI. Update CLANG_FORMAT_VERSION in both
 # CI workflows and clang_format_version in Kinetra's tools/cloud_setup.sh together; Lab's
 # tools/cloud_setup.sh reads the version here, with this line's two-space indent.
@@ -428,6 +430,90 @@ jobs:
         with:
           path: .cache/ccache
           key: ccache-linux-${{ matrix.check }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+  # The experiment history of the Pages site (tools/bench/history, SMB-M87/Kinetra-Lab#531): on a
+  # push to main (and by hand), each lab's standard experiment in a Release build, turned into
+  # one point, the artifact bench-point. site.yml's bench-data job appends it to the branch
+  # bench-data when this run completes; only a run of a push to main in this repository
+  # delivers. A docs-only push changes no result and gets no point. The job reports and never
+  # gates: it is not in "checks", and continue-on-error keeps a failed or slow measurement from
+  # turning main red. Measured on 2026-12-11 on four cores: the three experiments take about
+  # 3.5 minutes.
+  bench:
+    needs: changes
+    if: >-
+      ${{ github.event_name != 'pull_request' && !cancelled()
+      && (needs.changes.result != 'success' || needs.changes.outputs.skip_build != 'true') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    continue-on-error: true
+    permissions:
+      contents: read
+    env:
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      CCACHE_COMPILERCHECK: content
+      CCACHE_MAXSIZE: 100M
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The runner's own GCC and CMake; the harness's JSON library, Ninja and ccache from apt.
+      - name: Install Ubuntu's packages
+        timeout-minutes: 10
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build ccache nlohmann-json3-dev
+          gcc --version | sed -n 1p; cmake --version | sed -n 1p
+
+      # The commit alone: record_point.py reads its date.
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: Restore the compiler cache
+        uses: actions/cache/restore@v6
+        with:
+          path: .cache/ccache
+          key: ccache-linux-bench-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-linux-bench-
+
+      - name: Build kinetra_bench (headless preset, Release)
+        timeout-minutes: 20
+        run: |
+          export CCACHE_DIR="$GITHUB_WORKSPACE/.cache/ccache"
+          cmake --preset headless
+          cmake --build --preset headless --target kinetra_bench
+          ccache --show-stats | sed -n 1,8p
+
+      - name: Save the compiler cache (main only)
+        if: ${{ !cancelled() && github.event_name == 'push' }}
+        uses: actions/cache/save@v6
+        with:
+          path: .cache/ccache
+          key: ccache-linux-bench-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # Every experiment that tools/bench/history/charts.json charts, so the two never part.
+      - name: Run the standard experiments
+        timeout-minutes: 15
+        run: |
+          mapfile -t files < <(python3 -c 'import json; [print(e["file"]) for e in json.load(open("tools/bench/history/charts.json"))["experiments"]]')
+          outputs=()
+          for file in "${files[@]}"; do
+            out="$RUNNER_TEMP/bench/$(basename "$(dirname "$(dirname "$file")")")"
+            ./build-headless/kinetra_bench run "$file" --jobs "$(nproc)" --output "$out"
+            outputs+=("$out")
+          done
+          mkdir -p "$RUNNER_TEMP/point"
+          python3 -B tools/bench/history/record_point.py --out "$RUNNER_TEMP/point/point.json" --run "$GITHUB_RUN_ID" "${outputs[@]}"
+          echo "Experiment history: a point of ${GITHUB_SHA::7}, appended to the branch bench-data once this run completes (push to main only)." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the point
+        uses: actions/upload-artifact@v7
+        with:
+          name: bench-point
+          path: ${{ runner.temp }}/point/point.json
+          retention-days: 7
 
   # The required status. It passes when "changes", "linux", every "windows" entry and "web" passed,
   # or when "changes" decided that the pull request cannot change the build and ran the docs
