@@ -1,6 +1,7 @@
 #pragma once
 
 #include "evo/hand.h"
+#include "evo/overlays.h"
 #include "evo/world.h"
 
 #include <kinetra/simulation/clock.h>
@@ -12,6 +13,7 @@
 #include <cstdint>
 #include <limits>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -147,6 +149,13 @@ class Application {
     kinetra::FrameRateSetting frame_rate_setting;
     kinetra::ZoomControl zoom;
     DebugLayers layers;
+    /// The overlays the OVERLAYS rows switch on (overlays.h), and what their legend keeps: whether
+    /// it is open, and the keys of the rows pressed off (legend_key()), whose colors it hides.
+    OverlayChoice overlays;
+    bool legend_open{true};
+    std::set<std::string> legend_hidden;
+    /// Who was where in the last minute, observed after every tick; restart() forgets it.
+    const Territory &territory() const { return territory_; }
 
     /// One frame: applies `commands`, fits the camera on the first call, after restart(),
     /// when a fitted view expands through the rift, and when a lock taken from the overview of
@@ -222,6 +231,7 @@ class Application {
     /// The world a session of a standing world began with; restart() goes back to it.
     std::optional<World> began_;
     World world_;
+    Territory territory_;
     kinetra::RunClock run_{static_cast<double>(real_time_ups)};
     bool step_requested_{}, fitted_{}, camera_locked_{};
     /// The lock was taken from the overview of an enclosed habitat and the user has not panned
