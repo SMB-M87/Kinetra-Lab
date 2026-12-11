@@ -105,9 +105,20 @@ TEST_CASE("the light grid marks the cells a burning fire lights, and is dark wit
 }
 
 TEST_CASE("a heard call links its listener to its living caller") {
-    evo::WorldSettings settings;
-    evo::World world(settings, 4, wanderers(2));
-    run(world, 600);
+    // Grazers of two tribes that wander and call at half loudness, heard across most of the
+    // meadow (with_patches()).
+    evo::Genome genome{};
+    constexpr std::size_t outputs = (evo::senses::count + 1) * evo::hidden_count;
+    // The biases of forward, left and call (steady() in test_worlds.h).
+    genome[outputs + evo::hidden_count] = 1;
+    genome[outputs + (evo::hidden_count + 1) + evo::hidden_count] = 0.4f;
+    genome[outputs + 2 * (evo::hidden_count + 1) + evo::hidden_count] = 1;
+    const evo::Brain calling(genome);
+    auto settings = evo::with_patches(bare(6, 0));
+    settings.rest_cost = settings.speed_cost = settings.call_cost = 0;
+    const std::vector<evo::Founder> founders{{calling, 0}, {calling, 1}};
+    evo::World world(settings, 4, founders);
+    run(world, 120);
     const auto calls = evo::heard_calls(world);
     CHECK_FALSE(calls.empty());
     std::size_t listeners = 0;
