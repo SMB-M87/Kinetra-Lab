@@ -5,10 +5,16 @@
 ## Table of contents
 
 - [Purpose and scope](#purpose-and-scope)
-- [Use](#use)
-- [The comparison](#the-comparison)
-- [Tuning](#tuning)
 - [Concepts](#concepts)
+- [Use](#use)
+- [The labs' adapters](#the-labs-adapters)
+- [The comparison](#the-comparison)
+  - [The verdict rule](#the-verdict-rule)
+  - [Gates](#gates)
+  - [The report](#the-report)
+  - [Decisions](#decisions)
+- [Metamorphic relations](#metamorphic-relations)
+- [Tuning](#tuning)
 - [Structure](#structure)
 - [How it works](#how-it-works)
 - [Invariants and contracts](#invariants-and-contracts)
@@ -21,6 +27,23 @@
 ## Purpose and scope
 
 A refactor must keep every result, and an optimization must be judged on many seeds: both need the same runs, fast and repeatable. The runner and the statistics know no lab and live in Kinetra (`Kinetra::Experiment`); this tool reads the experiment file, asks the lab's adapter for each run, writes and compares the tables, and judges a candidate against a baseline by the lab's objective. A lab's adapter may also check invariants after every tick, as i4sim's does: a run that violates one fails. Demo's objective has its metrics type ([#377](https://github.com/SMB-M87/Kinetra-Lab/issues/377)); Dotio's objective in the comparison and Dotio's and Demo's invariants per tick are later steps of the [plan](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-03-optimization-test-foundation#plan-in-pull-requests).
+
+## Concepts
+
+| Term | Meaning |
+| --- | --- |
+| Experiment | A JSON file: `lab`, `seconds` (simulated per run, at each variant's own step), `scenarios`, `seeds` (a list, or a range `{"from": 1, "count": 30}`), `variants` (named JSON objects that the lab reads), and optionally `description`, `budgetSeconds`, `warmupSeconds` (simulated seconds at the start of each run that throughput and waiting leave out, D5; from 0 to less than `seconds`; Dotio and Demo refuse one), `baseline` and `gates` (a list of rules, each on another metric: [gates](#gates)). Unknown properties are errors |
+| Scenario | What a run is played on: for i4sim a floor (a catalog name, `test-environment` or a path relative to the file), for Dotio a difficulty, for Demo a showcase or Terrain with an agent count |
+| Variant | What is compared: for i4sim a `motion` object in the [scenario format](../../labs/i4sim/blueprints/README.md#scenario-section-format), optionally with a `transform` that turns, moves or relabels the floor of each run (the [metamorphic relations](../../labs/i4sim/tests/README.md#metamorphic-relations)), for Dotio an enemy tuning, for Demo the agents' avoidance model, passing, wander mode and tick rate (`ticksPerSecond`). i4sim also reads a `numerics` object, the switches of the numerical foundation ([#244](https://github.com/SMB-M87/Kinetra-Lab/issues/244)): one per behavior change of its plan, each off by default, so a step's change is judged against the step before in one build until the plan's last step turns them all on and records once (Demo's and i4sim's are on and gone since that step, so no switch is open, and an object with any property is refused). |
+| Run | One variant, scenario and seed; every variant runs every scenario with every seed, which pairs the variants |
+| Adapter | A lab's side: its scenarios, variants, one run, its columns, its event log and its summary |
+| Recording | `recording.csv`: the compared columns of each run, the number of events in its log and an FNV-1a fingerprint of the log's bytes without carriage returns; small enough to commit |
+| Baseline, candidate | The variant (or the output) compared with, and the one judged against it; a pair is one scenario and seed run by both, its difference candidate minus baseline |
+| Invariant | A rule every state of a correct run keeps, checked by the lab's adapter after every tick (`violation()` of a result); a run that breaks one fails, whatever its metrics |
+| Metric | A number per run that the lab reads from `runs.csv`, with a direction (lower or higher is better), a pooling over scenarios (log ratio for a positive rate, log ratio where defined for a rate that some scenarios lack, with its continuity for a zero on one side, difference for a count that can be zero) and, for counts that should be zero, the rule of three |
+| Objective, tier | The lab's ordered list of tiers, each a metric and a margin, a fraction of the baseline; the other metrics are descriptive |
+| Verdict | Per tier, from its interval pooled over the scenarios: *better*, *worse*, *equivalent* or *inconclusive*, and per candidate its first decisive tier ([the verdict rule](#the-verdict-rule)); under gates, the gates alone decide ([gates](#gates)) |
+| Gate, finding | One of an experiment's `gates`: a metric that decides under a rule, `equivalent`, `not_worse`, `at_most` or `better` ([gates](#gates)); under gates, a decided difference on another tier is a finding, reported with its replay commands, never the verdict |
 
 ## Use
 
@@ -40,7 +63,23 @@ cmake --build --preset release --target kinetra_bench
 | `--recorded FILE` | With `--events`: `recording.csv` equal to a committed recording, such as `standard.recording.csv`, in every column the recording has; columns the lab added since are named and not compared until it is recorded anew |
 | `--variant`, `--scenario`, `--seed` | Repeatable filters; a comparison then leaves out the runs not run |
 
-The summary per variant, the wall time against `budgetSeconds`, each run that violated an invariant with its first violation and replay command, and, with a `baseline`, the report go to the standard output. Exit codes: 0 done, every candidate better or equivalent (under [gates](#the-gate-of-long-metamorphic-runs), every gate passed: equivalent, [not worse](#a-one-sided-gate-not-worse) or [within the limit](#an-absolute-gate-at-most)); 1 a difference found by `--compare` or `--recorded`, or a candidate worse (under gates, also better on an equivalence gate); 3 a candidate inconclusive; 2 invalid input, a run that failed or a run that violated an invariant, reported after every table is written.
+The summary per variant, the wall time against `budgetSeconds`, each run that violated an invariant with its first violation and replay command, and, with a `baseline`, the report go to the standard output. Exit codes: 0 done, every candidate better or equivalent (under [gates](#gates), every gate passed: equivalent, [not worse](#gates) or [within the limit](#gates)); 1 a difference found by `--compare` or `--recorded`, or a candidate worse (under gates, also better on an equivalence gate); 3 a candidate inconclusive; 2 invalid input, a run that failed or a run that violated an invariant, reported after every table is written.
+
+## The labs' adapters
+
+A lab joins the harness through an adapter in its test helpers, which says what each part of an experiment means for that lab. Every lab fills the same rows; the lab's own page lists its values in full.
+
+| Row | i4sim | Dotio | Demo |
+| --- | --- | --- | --- |
+| Scenario | A floor: a catalog name, `test-environment` or a path | A difficulty, optionally with a scripted player (`hard:mixed`), or the capture game (`capture-N`) | A showcase by its `--scenario` name, or `terrain-N` with N agents |
+| Variant | A `motion` object, optionally a `transform` ([relations](#metamorphic-relations)) and the `numerics` and `geometry` switches | An enemy tuning: wander mode, `strength` and search, `paths` and `forces` | The agents' motion: avoidance model, passing, wander, `ticksPerSecond`, the `geometry`, `paths` and `motion` switches |
+| Seed | The floor's workload and movers | The game, the scripted player and the enemies | Chaos's roaming points, Terrain's world and crowd, each agent's start offset; 0 is the authored scene |
+| `seconds` | At the variant's own step, after `warmupSeconds` | At 60 updates per second | At the variant's ticks per second |
+| `runs.csv` | The sweep's columns (`mode`, `blueprint`), then the metrics and invariant counts | The sums the statistics form rates from, the fingerprint and the paths' look | Overlaps, contacts, legs, waiting, the fingerprint and the paths' look |
+| Summaries | `summary.csv` per variant, `floors.csv` per variant and floor | `statistics.csv` | `statistics.csv` |
+| Event log | The run's plan, contact and stall events | `tick,slot,event,detail` | `tick,agent,event,detail` |
+| Objective | Three tiers ([i4sim's comparison](../../labs/i4sim/tests/README.md#experiments)) | None yet: compares only under `gates` | Four tiers ([Demo's comparison](../../labs/demo/README.md#the-comparison)) |
+| Full table | [i4sim's experiments](../../labs/i4sim/tests/README.md#experiments) | [Dotio's experiments](../../labs/dotio/README.md#experiments) | [Demo's experiments](../../labs/demo/README.md#experiments) |
 
 ## The comparison
 
@@ -52,63 +91,48 @@ tools/bench/compare_with_main.sh labs/i4sim/experiments/smoke.json --base HEAD -
 ```
 
 - **Within one build.** An experiment with `baseline` compares every other variant with that one; `run` writes `comparison.csv` and `report.md` with the runs. Without `baseline` it compares nothing, as the standard experiment, the refactor's safety net, does.
-- **Across two builds.** `compare BASELINE_DIR CANDIDATE_DIR [--output DIR]` pairs two outputs of `run`, each variant with the same variant of the other output, by scenario and seed. Both must hold the same runs of the same experiment, by the fingerprint of its text in `run.json`; the experiment's own `baseline` plays no part. `compare_with_main.sh EXPERIMENT [--base REF] [--output DIR] [-- RUN OPTIONS]` does it all: it checks out the base (`origin/main`, fetched) as a worktree in `build-compare/base`, builds `kinetra_bench` there and in this checkout with the `release` preset, runs this checkout's experiment file with both, and compares; the outputs go to `build-compare/<experiment>/`. `--base HEAD` compares a commit with itself.
+- **Across two builds.** `compare BASELINE_DIR CANDIDATE_DIR [--output DIR]` pairs two outputs of `run`, each variant with the same variant of the other output, by scenario and seed. Both must hold the same runs of the same experiment, by the fingerprint of its text in `run.json`; the experiment's own `baseline` plays no part.
+- **Against `main`.** `compare_with_main.sh EXPERIMENT [--base REF] [--output DIR] [-- RUN OPTIONS]` does it all: it checks out the base (`origin/main`, fetched) as a worktree in `build-compare/base`, builds `kinetra_bench` there and in this checkout with the `release` preset, runs this checkout's experiment file with both, and compares. The outputs go to `build-compare/<experiment>/`; `--base HEAD` compares a commit with itself.
+
+The known worse variant is Reciprocal against Original ([original-reciprocal.json](../../labs/i4sim/experiments/original-reciprocal.json)), decided on tier 1; Original at half its speed ([comparison-smoke.json](../../labs/i4sim/experiments/comparison-smoke.json)) is decided by throughput alone, in the end-to-end test. An A/A comparison is *equivalent* within and across builds. The measurements behind the rules below are in the [comparison history](https://github.com/SMB-M87/Kinetra-Lab/wiki/Bench-comparison-history).
 
 ### The verdict rule
 
-Settled with the user on 2026-12-03: a tier is *worse* only when its whole interval lies above zero, on the worse side, and past the margin. An interval that straddles zero is *inconclusive* on that tier, not *worse*, and the next tier decides: for i4sim products per hour, then waiting. The rule holds for every tier alike. It ends the case in which two variants whose cuts differ by chance were each *worse* than the other on tier 1, which has no margin: the departure-check experiment's cuts, [−3.4 %, +5.8 %], were *worse*, and are now *inconclusive*, so throughput and waiting decide.
+Every tier of every lab is judged alike, from its interval pooled over the scenarios, turned so that positive is worse:
 
-**Better needs the whole interval past the margin.** Settled with the user on 2026-12-03: a tier is *better* only when its whole interval lies past −margin on the better side, its upper end below −margin; *worse* stays as above, wholly above zero and reaching past the margin; *equivalent* when the whole interval lies within ±margin; anything else is *inconclusive*, and the next tier decides. The asymmetry is deliberate: a real loss is still caught as soon as it is shown beyond zero, while a gain must be shown beyond the margin, so that a change within the noise the margin allows wins nothing. With no margin, as on i4sim's tier 1, *better* is the whole interval below zero, as before. Rerun with this rule: Reciprocal without DEPARTURE CHECK ([departure-check.json](../../labs/i4sim/experiments/departure-check.json)), *better* on waiting by the old rule, −2.9 % [−5.8, −0.02] with a margin of 5 %, is now *inconclusive* there, and so is the candidate (tier 1 +0.7 % [−3.8, +5.8] *inconclusive*, throughput +0.1 % [−0.3, +0.4] *equivalent*; exit 3); Reciprocal against Original ([original-reciprocal.json](../../labs/i4sim/experiments/original-reciprocal.json)) is still *worse* on tier 1, +1410 % [+1339, +1486], with throughput −4.9 % [−5.3, −4.5].
+| Verdict | When the interval |
+| --- | --- |
+| *Worse* | Lies wholly above zero and reaches past the margin |
+| *Better* | Lies wholly past the margin on the better side, its upper end below −margin (without a margin: wholly below zero) |
+| *Equivalent* | Lies wholly within ±margin |
+| *Inconclusive* | Anything else, such as an interval that straddles zero |
 
-**i4sim's tier 1 without negligible cuts.** Settled with the user on 2026-12-03, departing from D6's *every cut*: i4sim's tier 1 counts SAFETY STOP's cuts above `negligible_cut_mm_s` (2 mm/s), `safety_cuts - negligible_cuts`, plus the pair-ticks in contact. A negligible cut is a mover flush with a neighbor or border that rounding puts a hair inside the gap; most cuts were such ([i4sim's experiments](../../labs/i4sim/tests/README.md#experiments)), so with no margin a variant with fewer flush cuts won tier 1 whatever its throughput. They stay a descriptive column in `runs.csv` and the report, and decide no verdict. Rerun with this tier 1: Reciprocal against Original is still *worse* on tier 1, 14.0 against 212.2 mover-ticks per run (+1410 % [+1339, +1486]); Reciprocal without DEPARTURE CHECK, *better* on tier 1 in step 7 by every cut, −5.4 % [−9.5, −1.4], owed that to the negligible ones alone (−5.7 % [−10.0, −1.5]): it is now *inconclusive* on tier 1, +0.7 % [−3.8, +5.8], *equivalent* on throughput, +0.1 % [−0.3, +0.4], and was *better* on waiting, −2.9 % [−5.8, −0.02], until *better* needed the whole interval past the margin (above).
+- **Tiers decide in order.** A candidate's verdict is its first tier that is *better* or *worse*; an *equivalent* or *inconclusive* tier passes to the next. With none decisive it is *inconclusive* when a tier is, otherwise *equivalent*.
+- **Why the asymmetry.** A real loss is caught as soon as it shows beyond zero, while a gain must show beyond the margin, so a change within the noise the margin allows wins nothing.
+- **A rate some scenarios lack** pools by log ratio over the scenarios where it is defined, each weighing the same (`Pooling::log_ratio_where_defined`), and never falls back to a difference. A scenario where a run has the rate zero on both sides leaves the tier out, and the report names it. A pair with it zero on one side only takes the metric's continuity on both sides (Haldane's correction), so a total loss shows as *worse*. With no scenario left, the tier has no verdict and passes to the next.
+- **Each lab's tiers** are on its page: [i4sim](../../labs/i4sim/tests/README.md#experiments), [Demo](../../labs/demo/README.md#the-comparison). Dotio has none yet.
 
-**i4sim's tier 1 in mover-seconds.** Settled with the user on 2026-12-04: i4sim's tier 1, `steering_contact_s`, counts its cuts and contacts in mover- and pair-seconds at each variant's step, no longer in mover- and pair-ticks. Within one step the seconds are the ticks divided by a constant, so the bootstrap draws the same pairs, every interval scales by that constant and keeps its sign, and no verdict changes: rerun on 2026-12-04, the ten bundled experiments that compare within one step (i4sim's comparison smoke, departure checks, original-reciprocal, arrival progress and metamorphic runs, Demo's comparison smoke and avoidance) gave all 51 pooled tier verdicts, their relative intervals to the digit and their exit codes as before; across steps only seconds compare, since a cut that lasts as long counts eight times as many ticks at 1600 steps per second as at 200. The extra gate metric `steering_contact_s` of the convergence checks (#397) is now tier 1 itself, and the ticks metric `steering_contacts` is gone: an output written by an older `kinetra_bench` still compares, as `runs.csv` holds only the counters the metric reads. The figures in ticks above and in earlier pull requests stay as measured then.
+### Gates
 
-**Demo's legs per minute, per scenario.** Settled with the user on 2026-12-03: a rate that some scenarios lack pools by log ratio over the scenarios where it is defined, each weighing the same (`Pooling::log_ratio_where_defined`), and never falls back to a difference. Demo's tier 3, legs per minute, is such a rate: Terrain commands no legs, so it is zero there in every run, and pooled by difference, as a log ratio did with a zero, Fleet's and Swarm's thousands of legs per minute outweighed Maze's and Doorway's tens, and a loss in one small scenario hid within the 1 % margin. A scenario in which a run has the rate zero on both sides leaves the tier out, and the report names it; a run with it zero on one side only, as a candidate that completes no leg in a seed of Maze, is a real loss and must not hide as *inconclusive*: that pair takes the metric's continuity on both sides before its log ratio (Haldane's correction; for legs per minute half a leg per run, 0.5 legs per minute in a run of a minute), so the log ratio exists and a total loss shows as *worse* (decided on 2026-12-03, delegated by the user). When no scenario is left, the tier has no verdict and passes to the next. Rerun with this rule: `avoidance.json` still finds legacy steering *worse* on tier 2; its tier 3 is −37.0 % [−37.6, −36.4] over the nine scenarios with legs, where by difference it was −60.3 % [−62.3, −58.4]; the standard experiment against itself stays *equivalent*, tier 3 [0, 0] without Terrain.
+An experiment's `gates` name the tiers that decide, each by its metric, with a rule. Under gates only the gates decide, and only every gate passing passes. A gate may name a metric of the lab that is no tier: it is judged as a tier after the lab's own, numbered on.
 
-### The gate of long metamorphic runs
+| Rule | JSON | Passes when | Used by |
+| --- | --- | --- | --- |
+| `equivalent` (default) | `{"metric": "products_per_hour", "margin": 0.01}` | The verdict is *equivalent*; *better* fails as *worse* does | The [long metamorphic runs](#metamorphic-relations), the convergence checks |
+| `not_worse` | `{"metric": "steering_contact_s", "rule": "not_worse", "floor": 0.05, "relative": 0.1}` | The interval's upper end stays below max(`floor`, `relative` × the pooled baseline mean); a smaller value never fails it | Tier 1 of i4sim's [convergence checks](../../labs/i4sim/tests/README.md#convergence-checks) |
+| `at_most` | `{"metric": "agent_contact_episodes", "rule": "at_most", "limit": 0}` | The metric is at most `limit` in every run of the candidate, whatever the interval | Demo's [guarantee](../../labs/demo/README.md#the-guarantee), i4sim's guarantee check |
+| `better` | `{"metric": "turning_per_unit", "rule": "better", "margin": 0.1}` | The verdict by the rule above is *better*; *not better* fails as *worse* does | Demo's and Dotio's `paths.json` |
 
-Settled with the user on 2026-12-03: a metamorphic relation on long runs holds when throughput is *equivalent* within 1 %; tiers 1 and 3, cuts and waiting, are heavy-tailed over seeds and at 30 seeds decide nothing, so they are reported, and a difference decided there is a finding with its replay, not the verdict. An experiment states this with `"gates": [{"metric": "products_per_hour", "margin": 0.01}]`, as [metamorphic.json](../../labs/i4sim/experiments/metamorphic.json) and [metamorphic-quarter.json](../../labs/i4sim/experiments/metamorphic-quarter.json) do. A gate names one of the lab's tiers by its metric and gives its margin; that tier alone decides, and its verdict is the candidate's. It asks for equivalence, so *better* fails a gate as *worse* does: the exit status is 1 for either, 3 when the gate is *inconclusive*, 0 only when every candidate is *equivalent*. The other tiers are judged by the same rule and reported (*reported* in the report's verdict column); one that is *better* or *worse* is listed under *Finding, not the verdict* with its change, its interval and the candidate's worst seed per scenario and its replay command, and `run` prints it after the verdict (`half-turn against floor: equivalent; finding: better on tier 1 (steering_contact_s)`). A gate that names no metric of the lab, or a metric twice, is refused before any run; Dotio, which has no tiers yet, refuses gates. The single `gate` object of earlier files became the list ([#244](https://github.com/SMB-M87/Kinetra-Lab/issues/244)) and is refused with a pointer to it.
+- **Why each rule.** `equivalent` asks that a transform or a coarser step changes nothing. `not_worse` exists because without a margin an interval is *equivalent* only at [0, 0], so a profile that cuts at every step could never pass, and a step that cut less failed as *better*. `at_most` states a guarantee, a bound of every run that a pooled interval cannot show: one episode in one of 300 runs moves the mean too little to decide. `better` states an acceptance that asks for a gain.
+- **The verdict under gates.** A `not_worse` gate is *worse* when its interval also lies wholly above zero, *inconclusive* otherwise. An `at_most` gate is *worse* when any run exceeds the limit. A `better` gate is *worse* when the rule finds it worse, *not better* otherwise. A candidate that passes every gate is *equivalent*, *every gate passes*.
+- **Several gates.** A convergence check asks several things at once ([D1 of #244](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-03-optimization-numerical-foundation#d1-what-the-convergence-gate-asks)). The gates decide in their order: the first that is *better* or *worse* gives the verdict, else the first *inconclusive* one. The report's *Decided by* names that gate and every other that did not pass, and `run` prints each (`step-200 against step-1600: worse; gate steering_contact_s: worse; gate waiting_s_per_goal_h: better`).
+- **Findings.** The tiers that are no gate are judged by the same rule and reported. One that is *better* or *worse* is a finding: listed in the report with its change, its interval and the candidate's worst seed per scenario and its replay command, and printed after the verdict (`half-turn against floor: equivalent; finding: better on tier 1 (steering_contact_s)`). A finding is never the verdict.
+- **In the report.** The margin column reads `not worse: below max(0.05 per run, 10 % of the baseline)`, `at most 0 in every run` or `better beyond 10 %`; `comparison.csv`'s `margin` holds the bound or the limit. For an `at_most` metric whose goal is zero, the report lists the candidate's runs that show one, with the worst seed's replay command.
+- **Refused before any run:** a gate that names no metric of the lab, or a metric twice; an unknown `rule`; `margin` under `not_worse` or `at_most`; `not_worse` without `floor` or `relative`, or with both zero; `floor` or `relative` on another rule; `at_most` without a `limit` of zero or more; a `limit` under another rule. Dotio, which has no tiers, compares only under gates. The single `gate` object of earlier files became the list ([#244](https://github.com/SMB-M87/Kinetra-Lab/issues/244)) and is refused with a pointer to it.
+- **A gate that catches a broken guarantee** (#245, step 9). A gate that never fails proves nothing, so each lab's `guarantee-mutation.json` runs its guarantee beside two deliberate faults in it, which a variant's `"geometry": {"guaranteeMutation": ...}` turns on (`kinetra::GuaranteeMutation`, only with `guaranteedAvoidance`): `drop_hard_constraint`, the tightest hard constraint of each solve left out, and `minimax_relaxation`, the minimax relaxation over the hard and ORCA planes alike. The guarantee passes the contact gate and each mutation fails it, so the run exits 1: i4sim's [mutation check](../../labs/i4sim/tests/README.md#mutation-check) and Demo's ([the guarantee](../../labs/demo/README.md#the-guarantee)). CTest runs each lab's `guarantee-mutation-smoke.json` through [guarantee_mutation.cmake](tests/guarantee_mutation.cmake) (`kinetra_bench_guarantee_mutation:<lab>`), a few seconds in Release; the thirty seeds run by hand.
+- Demo's contact gate stays two-sided: it already has a 20 % margin, so it can pass while both tick rates touch, and a coarser tick can step over a touch of one tick that a finer one counts, so fewer episodes there may be a symptom rather than a gain. Demo's convergence experiment gates contact by `contact_episodes`, since its contact is mostly touches of one tick ([Demo's convergence](../../labs/demo/README.md#convergence)). Lab's `paths.json` of Demo and Dotio run today's paths on both sides until each lab's smoothing step gives the candidate its switch, so their two gates toward a gain fail on `main` by design.
 
-### Several gates: the convergence check
-
-A convergence check asks more than one thing at once: a coarser step converges when it is *equivalent* to a fine reference in its cuts, its throughput and its waiting ([D1 of #244](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-03-optimization-numerical-foundation#d1-what-the-convergence-gate-asks), settled with the user on 2026-12-03), its cuts only *not worse* since 2026-12-04 ([below](#a-one-sided-gate-not-worse)). So `gates` is a list, each on another metric, and the candidate passes only when every gate passes. The gates decide in their order, as the tiers do without gates: the first gate that is *better* or *worse* gives the candidate's verdict, else the first *inconclusive* one; the report's *Decided by* names that gate and every other gate that did not pass (`tier 1, …, a gate; also not equivalent: tier 3, … (better)`), and `run` prints each (`step-200 against step-1600: worse; gate steering_contact_s: worse; gate waiting_s_per_goal_h: better`). A gate may name a metric of the lab that is no tier: it is judged as a tier after the lab's own, numbered on, and no longer descriptive. Demo's convergence experiment uses this to gate contact by `contact_episodes`, since its contact is mostly touches of one tick, so pair-seconds in contact shrink with the tick ([Demo's convergence](../../labs/demo/README.md#convergence)); its objective counts tier 2 in episodes too since #416. i4sim's convergence experiments gate its own tiers, tier 1 in mover-seconds among them.
-
-### A one-sided gate: not worse
-
-Settled with the user on 2026-12-04: tier 1 in a convergence check, a gate without a margin, asks only that the coarser step is not worse. Without a margin an interval is *equivalent* only at [0, 0], so a profile that cuts at every step, as Improved does, could never pass however well it converged, and a step that cuts less than the reference failed as *better*. A gate states this with `"rule": "not_worse"`, a `floor` in the metric's units per run and a `relative` share of the baseline, in place of `margin`:
-
-```json
-{"metric": "steering_contact_s", "rule": "not_worse", "floor": 0.05, "relative": 0.1}
-```
-
-It passes, *not worse*, when the upper end of the interval of the difference (candidate − baseline, oriented so that positive is worse) stays below max(`floor`, `relative` × the pooled baseline mean): for i4sim's tier 1, max(0.05 mover-seconds per run, 10 % of the baseline's). A smaller value never fails it, however far below zero its interval lies. It is *worse*, as by [the verdict rule](#the-verdict-rule), when its interval also lies wholly above zero, and *inconclusive* otherwise. On a metric pooled by log ratio the bound is relative: the floor is taken as a share of the pooled baseline mean. The rule is a gate option of every lab; i4sim's [convergence files](../../labs/i4sim/tests/README.md#convergence-checks) set it on tier 1, and the other gates keep `margin`, `"rule": "equivalent"` being the default. The report gives the gate's margin as `not worse: below max(0.05 per run, 10 % of the baseline)`, its verdict as *not worse*, the bound in `comparison.csv`'s `margin`, and a candidate that passes every gate as *equivalent*, *every gate passes*. A file with an unknown `rule`, with `margin` under `not_worse`, without `floor` or `relative`, with both zero (a bound only a candidate shown better could pass), or with `floor` or `relative` on an equivalence gate is refused before any run.
-
-Demo's contact gate stays two-sided: it already has a 20 % margin, so it can pass while both tick rates touch, and its episodes are no error to minimize across ticks, since a coarser tick can step over a touch of one tick that a finer one counts, so fewer episodes there may be a symptom rather than a gain.
-
-### An absolute gate: at most
-
-A guarantee asks a bound of every run, not a difference to the baseline: [#245](https://github.com/SMB-M87/Kinetra-Lab/issues/245)'s acceptance for Demo is no contact episode between two agents in any run. A pooled interval cannot say that, since one episode in one of 300 runs moves the mean by too little to decide. A gate states it with `"rule": "at_most"` and a `limit` in the metric's units per run, in place of `margin`:
-
-```json
-{"metric": "agent_contact_episodes", "rule": "at_most", "limit": 0}
-```
-
-It passes, *within the limit*, when the metric is at most `limit` in every run of the candidate, and is *worse* otherwise, whatever the baseline and the interval say; the interval is still computed and reported. The report gives the gate's margin as `at most 0 in every run`, its verdict as *within the limit*, the limit in `comparison.csv`'s `margin`, a candidate that passes every gate as *equivalent*, *every gate passes*, and, for a metric whose goal is zero, the candidate's runs that show one with the worst seed's replay command. A file with `margin`, `floor` or `relative` under `at_most`, without a `limit` of zero or more, or with a `limit` under another rule is refused before any run. Demo's [guarantee.json](../../labs/demo/experiments/guarantee.json) uses it ([Demo's guarantee](../../labs/demo/README.md#the-guarantee)).
-
-**A gate that catches a broken guarantee** (#245, step 9). A gate that never fails proves nothing, so each lab's `guarantee-mutation.json` runs its guarantee beside two deliberate faults in it, which a variant's `"geometry": {"guaranteeMutation": ...}` turns on (`kinetra::GuaranteeMutation`, only with `guaranteedAvoidance`): `drop_hard_constraint`, the tightest hard constraint of each solve left out, and `minimax_relaxation`, the minimax relaxation over the hard and ORCA planes alike. The guarantee passes the contact gate and each mutation fails it, so the run exits 1: i4sim's [mutation check](../../labs/i4sim/tests/README.md#mutation-check) and Demo's ([the guarantee](../../labs/demo/README.md#the-guarantee)). CTest runs each lab's `guarantee-mutation-smoke.json` through [guarantee_mutation.cmake](tests/guarantee_mutation.cmake) (`kinetra_bench_guarantee_mutation:<lab>`), a few seconds in Release; the thirty seeds run by hand.
-
-### A gate toward a gain: better
-
-An optimization's acceptance can ask for a gain, not only for no loss: [#247](https://github.com/SMB-M87/Kinetra-Lab/issues/247)'s path smoothing must lower turning per metre and peak curvature by more than 10 % ([acceptance](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-04-optimization-paths-smoothing#acceptance)). A gate states it with `"rule": "better"` and a `margin`, as an equivalence gate does:
-
-```json
-{"metric": "turning_per_unit", "rule": "better", "margin": 0.1}
-```
-
-It passes, *better*, only when the tier's verdict by [the verdict rule](#the-verdict-rule) is *better*: its whole interval past the margin on the better side. It is *worse* when that rule finds it worse, and *not better* otherwise, an *equivalent* or *inconclusive* tier among them; *not better* fails the candidate as *worse* does, with exit code 1. A gate that passes decides nothing, so a candidate that passes every gate is *equivalent*, *every gate passes*. The report gives its margin as `better beyond 10 %`. Lab's `paths.json` of Demo and Dotio run today's paths on both sides until each lab's smoothing step gives the candidate its switch, so their two gates toward a gain fail on `main` by design.
-
-**What the comparison has shown** (step 6 of #243, its acceptance met, the user agreed on 2026-12-03): the known worse variant is Reciprocal against Original ([original-reciprocal.json](../../labs/i4sim/experiments/original-reciprocal.json), 30 seeds of 600 s), decided on tier 1, the cuts, with its throughput also lower, −4.8 % [−5.1, −4.4]; the example decided by throughput alone, on tier 2, is Original at half its speed ([comparison-smoke.json](../../labs/i4sim/experiments/comparison-smoke.json), in the end-to-end test). An A/A comparison is *equivalent* within and across builds.
+### The report
 
 `report.md` is written for a pull request's *Verification* (D15): the verdict per candidate and the tier that decided, each tier pooled over the scenarios, the tiers per scenario, the counts that should be zero with the rule-of-three bound, the candidate's worst seed per scenario in the deciding metric with its replay command, and the descriptive metrics. `comparison.csv` has one line per candidate, metric and scenario, and one pooled over the scenarios (scenario `*`):
 
@@ -121,6 +145,41 @@ It passes, *better*, only when the tier's verdict by [the verdict rule](#the-ver
 | `effect_size`, `wins`, `ties`, `losses`, `correlation`, `p_value` | `d_z`; pairs in which the candidate is better, equal or worse by the metric's direction; the correlation within pairs, which says what the pairing removed; the bootstrap p-value of no difference |
 | `margin`, `verdict` | On a tier's pooled line: its margin in the units of its interval, and its verdict |
 | `worst_seed`, `worst_value`, `worst_replay` | Per scenario: the candidate's seed with the worst value, and the command that repeats it |
+
+### Decisions
+
+Each rule above was settled with the user; the reruns that showed its effect are in the [comparison history](https://github.com/SMB-M87/Kinetra-Lab/wiki/Bench-comparison-history).
+
+| Date | Decision | Effect |
+| --- | --- | --- |
+| 2026-12-03 | *Worse* only on an interval wholly above zero and past the margin; one that straddles zero is *inconclusive*, and the next tier decides | Departure-check's cuts, [−3.4 %, +5.8 %], went from *worse* to *inconclusive* |
+| 2026-12-03 | *Better* only on an interval wholly past the negative margin | Departure-check's waiting, −2.9 % [−5.8, −0.02] at a 5 % margin, went from *better* to *inconclusive* |
+| 2026-12-03 | i4sim's tier 1 leaves out SAFETY STOP's negligible cuts, at most 2 mm/s (departing from D6's *every cut*) | Most cuts were a mover flush with a neighbor; they stay descriptive |
+| 2026-12-03 | A rate some scenarios lack pools by log ratio where defined, with the continuity for a zero on one side | Demo's legs per minute: Terrain left out, small scenarios no longer hidden |
+| 2026-12-03 | A long metamorphic run holds when throughput is *equivalent* within 1 %; cuts and waiting are reported | [Long runs](#metamorphic-relations) |
+| 2026-12-03 | The comparison's acceptance (step 6 of #243) met | Reciprocal against Original *worse* on tier 1; A/A *equivalent* |
+| 2026-12-03 | Dotio and Demo keep only the short metamorphic tests | [Open points](#open-points) |
+| 2026-12-04 | i4sim's tier 1 counts mover- and pair-seconds, no longer ticks | No verdict changed within one step; across steps only seconds compare |
+| 2026-12-04 | A convergence check's tier 1 gate is `not_worse` | [Gates](#gates) |
+| 2026-12-04 | The score of a tuning is the best worst seed (D10 of #248) | [Tuning](#tuning) |
+
+## Metamorphic relations
+
+A metamorphic relation transforms a world and states what the run must then give, without knowing the right answer ([design, D13](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-03-optimization-test-foundation#metamorphic-tests); #243, steps 10 and 11). Each lab tests the same kinds of relation in its own `metamorphic_tests.cpp`, short and fast; only i4sim also runs them long, in the harness.
+
+| Relation | What it does | Exact? |
+| --- | --- | --- |
+| Turn | Quarter, half and three-quarter turns; a turn by quarters only swaps and negates coordinates, which floating point does exactly | Within a small distance of the turned path; it keeps handedness, so a passing side stays the same |
+| Move | By whole units of the lab's world (i4sim's cells, Demo's chunks, Dotio's 16-cell steps) and far out; each lab simulates relative to a local origin ([#381](https://github.com/SMB-M87/Kinetra-Lab/issues/381)) | Bit for bit, as long as the world's floats hold the layout exactly |
+| Reorder | The agents or movers in another order (reverse, or shuffled from the seed) | Within a small distance |
+| Power-of-two scaling | Every length and speed of the simulation, and the scene, times 2^k (a `length_scale`) | Bit for bit ([D13](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-03-optimization-test-foundation#d13-which-metamorphic-relations-are-exact-gates)); the rounding guards are derived from the magnitudes they compare (#244, D7) |
+
+- **A relation that fails** is a `finding:` case, marked `should_fail`: a known way in which a scene depends on its orientation or order, such as Demo's legacy doorway or Dotio's path wanderer. A finding is reported, never hidden.
+- **Long runs** (i4sim). A variant may carry a `transform` object beside its motion settings: `rotate` (0, 90, 180 or 270), `translate` (`{"x": mm, "y": mm}`) and `relabel` (`"reverse"`, or `"shuffle"` from the run's seed). [metamorphic.json](../../labs/i4sim/experiments/metamorphic.json) and [metamorphic-quarter.json](../../labs/i4sim/experiments/metamorphic-quarter.json) compare these against the floor itself.
+- **The gate of long runs.** A relation on long runs holds when throughput is *equivalent* within 1 %: `"gates": [{"metric": "products_per_hour", "margin": 0.01}]`. Cuts and waiting are heavy-tailed over seeds and at 30 seeds decide nothing, so they are reported, and a difference there is a finding with its replay, not the verdict ([gates](#gates)).
+- **Why only i4sim runs long.** Dotio's streamed world is generated per absolute cell, so it neither turns nor moves with a transform, and a game fills its pool's slots in its own order. Demo's adapter would have to rebuild a showcase's script from its stops.
+
+What each lab's relations hold, with its figures: [i4sim](../../labs/i4sim/tests/README.md#metamorphic-relations), [Demo](../../labs/demo/README.md#metamorphic-relations), [Dotio](../../labs/dotio/README.md#metamorphic-relations).
 
 ## Tuning
 
@@ -175,23 +234,6 @@ A tuning file names what to tune, against what, by which measure and for how lon
 
 Exit codes: 0 the tuned variant passes; 1 it does not; 3 only the validation's comparison is inconclusive; 2 invalid input, a run that failed or a held-out run that violated an invariant. Every output but the times in `validation/run.json` is the same for the same tuning file and build, whatever `--jobs`.
 
-## Concepts
-
-| Term | Meaning |
-| --- | --- |
-| Experiment | A JSON file: `lab`, `seconds` (simulated per run, at each variant's own step), `scenarios`, `seeds` (a list, or a range `{"from": 1, "count": 30}`), `variants` (named JSON objects that the lab reads), and optionally `description`, `budgetSeconds`, `warmupSeconds` (simulated seconds at the start of each run that throughput and waiting leave out, D5; from 0 to less than `seconds`; Dotio and Demo refuse one), `baseline` and `gates` (a list of `{"metric": NAME, "margin": FRACTION}`, `{"metric": NAME, "rule": "not_worse", "floor": AMOUNT, "relative": FRACTION}` or `{"metric": NAME, "rule": "at_most", "limit": AMOUNT}` or `{"metric": NAME, "rule": "better", "margin": FRACTION}`, each on another metric: the tiers that decide, each asking for equivalence, [above](#the-gate-of-long-metamorphic-runs), only for [not worse](#a-one-sided-gate-not-worse), for a [limit in every run](#an-absolute-gate-at-most), or for a [gain](#a-gate-toward-a-gain-better); Dotio, which has no tiers, compares only under them). Unknown properties are errors |
-| Scenario | What a run is played on: for i4sim a floor (a catalog name, `test-environment` or a path relative to the file), for Dotio a difficulty, for Demo a showcase or Terrain with an agent count |
-| Variant | What is compared: for i4sim a `motion` object in the [scenario format](../../labs/i4sim/blueprints/README.md#scenario-section-format), optionally with a `transform` that turns, moves or relabels the floor of each run (the [metamorphic relations](../../labs/i4sim/tests/README.md#metamorphic-relations)), for Dotio an enemy tuning, for Demo the agents' avoidance model, passing, wander mode and tick rate (`ticksPerSecond`). i4sim also reads a `numerics` object, the switches of the numerical foundation ([#244](https://github.com/SMB-M87/Kinetra-Lab/issues/244)): one per behavior change of its plan, each off by default, so a step's change is judged against the step before in one build until the plan's last step turns them all on and records once (Demo's and i4sim's are on and gone since that step, so no switch is open, and an object with any property is refused). |
-| Run | One variant, scenario and seed; every variant runs every scenario with every seed, which pairs the variants |
-| Adapter | A lab's side: its scenarios, variants, one run, its columns, its event log and its summary |
-| Recording | `recording.csv`: the compared columns of each run, the number of events in its log and an FNV-1a fingerprint of the log's bytes without carriage returns; small enough to commit |
-| Baseline, candidate | The variant (or the output) compared with, and the one judged against it; a pair is one scenario and seed run by both, its difference candidate minus baseline |
-| Invariant | A rule every state of a correct run keeps, checked by the lab's adapter after every tick (`violation()` of a result); a run that breaks one fails, whatever its metrics |
-| Metric | A number per run that the lab reads from `runs.csv`, with a direction (lower or higher is better), a pooling over scenarios (log ratio for a positive rate, log ratio where defined for a rate that some scenarios lack, with its continuity for a zero on one side, difference for a count that can be zero) and, for counts that should be zero, the rule of three |
-| Objective, tier | The lab's ordered list of tiers, each a metric and a margin, a fraction of the baseline; the other metrics are descriptive |
-| Verdict | Per tier, from its interval pooled over the scenarios: *better* when it lies wholly past the margin on the better side (wholly below zero without a margin), *worse* when it lies wholly on the worse side of zero and reaches past the margin, *equivalent* when it lies within the margin, *inconclusive* otherwise, an interval that straddles zero or the negative margin among them. A candidate's verdict is its first tier that is *better* or *worse*: an *equivalent* or *inconclusive* tier passes to the next. With none decisive it is *inconclusive* when a tier is, otherwise *equivalent* ([rule](#the-verdict-rule)). Under gates, the same over the gates alone, so only every gate passing, *equivalent* or under `not_worse` *not worse*, passes ([gates](#several-gates-the-convergence-check)) |
-| Gate, finding | One of an experiment's `gates`: a tier that decides, asking for equivalence, under `not_worse` only that the candidate is not worse ([rule](#a-one-sided-gate-not-worse)), or under `at_most` that every run of the candidate stays within a limit ([rule](#an-absolute-gate-at-most)), or a metric of the lab judged as a tier after the lab's; under gates, a decided difference on another tier is a finding, reported with its replay commands, never the verdict |
-
 ## Structure
 
 | File | Contents |
@@ -203,7 +245,7 @@ Exit codes: 0 the tuned variant passes; 1 it does not; 3 only the validation's c
 | [tuning.h](include/bench/tuning.h) | The tuning file, a parameter's scale, the candidates' variants, the score by the best worst seed, the rank under constraints, `tuning.csv` and the tuning's `report.md`; the fields it shares with an experiment file are read by [experiment_fields.h](src/experiment_fields.h) |
 | [main.cpp](src/main.cpp) | The command line, the dispatch on `lab`, `run` over any adapter, `compare`, and `tune`'s search and validation |
 | [tune-smoke.json](tests/tune-smoke.json) | The smoke tuning: Dotio's pursue force over two generations of the smoke experiment |
-| [guarantee_mutation.cmake](tests/guarantee_mutation.cmake) | The mutation check of a lab's guarantee gate: the guarantee passes it, each mutation fails it ([at most](#an-absolute-gate-at-most)) |
+| [guarantee_mutation.cmake](tests/guarantee_mutation.cmake) | The mutation check of a lab's guarantee gate: the guarantee passes it, each mutation fails it ([at most](#gates)) |
 | [build_info.cmake](build_info.cmake) | Writes the commits of Lab and Kinetra into a generated header at every build, for `run.json` |
 | [compare_with_main.sh](compare_with_main.sh) | The comparison with `origin/main`, or another base |
 | [bench_adapter.h](../../labs/i4sim/tests/include/i4sim/testing/bench_adapter.h) | i4sim's adapter and its metrics and objective (`BenchMetrics`), target `kinetra_i4sim_bench_adapter` in i4sim's test helpers |
