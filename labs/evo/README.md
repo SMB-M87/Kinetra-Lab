@@ -475,7 +475,7 @@ try: Watch the new camp's ground ring appear.
 
 ```card id=evo.chronicle.craft_found
 title: Craft found
-what: A tribe learned a new rung of the ladder: fire, building, farming, the wheel, smelting, the engine or mining.
+what: A tribe learned a new rung of the ladder, from fire up to the engine and mining.
 why: Know-how passes on to the young, so one discovery lifts the whole tribe.
 try: Look for the new icon in the tribe's row of the census.
 ```

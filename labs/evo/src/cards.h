@@ -300,7 +300,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.chronicle.craft_found",
             "Craft found",
-            "A tribe learned a new rung of the ladder: fire, building, farming, the wheel, smelting, the engine or mining.",
+            "A tribe learned a new rung of the ladder, from fire up to the engine and mining.",
             "Know-how passes on to the young, so one discovery lifts the whole tribe.",
             "Look for the new icon in the tribe's row of the census.",
             "labs/evo/README.md#the-statistics",
