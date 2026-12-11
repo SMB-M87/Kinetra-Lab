@@ -9,6 +9,7 @@
 #include "evo/school/founders.h"
 #include "evo/school_summaries.h"
 #include "i4sim/presentation/session.h"
+#include "launcher/school_wait.h"
 #include "preview_pixels.h"
 
 #include <cstddef>
@@ -92,7 +93,7 @@ struct EvoFounders {
 /// the founders that `kept` holds for that seed or that go to school now, and the launcher's
 /// explain guide memory for Evo.
 std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t index,
-                                            std::map<std::uint32_t, EvoFounders> &kept,
+                                            const std::shared_ptr<std::map<std::uint32_t, EvoFounders>> &kept,
                                             const std::shared_ptr<kinetra_lab::GuideMemory> &guide) {
     namespace school = evo::school;
     if (index >= std::size(evo_starts))
@@ -112,17 +113,44 @@ std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t inde
     settings.movement = evo::default_movement;
     if (start.film)
         seed = evo_settlers_seed;
-    auto &founded = kept[seed];
-    if (founded.grazers.empty())
-        founded.grazers = school::grazer_founders(seed, school::Schools::all);
-    auto founders = founded.grazers;
-    if (start.hunters) {
-        if (!founded.hunter)
-            founded.hunter = school::hunter_founder(seed, school::HunterSchool::demo);
-        founders.push_back(*founded.hunter);
+    auto &founded = (*kept)[seed];
+    const bool grazers = founded.grazers.empty();
+    const bool hunter = start.hunters && !founded.hunter;
+    if (start.hunters)
         settings.hunters = school::default_hunters;
-    }
-    return evo::create_session(seed, std::move(founders), settings, guide);
+    // The world from the founders `kept` holds, once they all went to school.
+    const auto found = [seed, settings, guide, hunters = start.hunters, &founded]() {
+        auto founders = founded.grazers;
+        if (hunters)
+            founders.push_back(*founded.hunter);
+        return evo::create_session(seed, std::move(founders), settings, guide);
+    };
+    if (!grazers && !hunter)
+        return found();
+    // The schools take seconds: they run on a thread while the window shows the wait, and
+    // their founders follow from the seed alone, whatever the thread's pace.
+    // A grazer pupil per school of Schools::all, and the hunters' one.
+    const std::size_t pupils = (grazers ? 3U : 0U) + (hunter ? 1U : 0U);
+    auto job = [seed, grazers, hunter](const school::Graduated &graduated) {
+        std::vector<evo::Founder> founders;
+        if (grazers)
+            founders = school::grazer_founders(seed, school::Schools::all, graduated);
+        if (hunter)
+            founders.push_back(school::hunter_founder(seed, school::HunterSchool::demo, graduated));
+        return founders;
+    };
+    return std::make_unique<SchoolWait>(
+        std::move(job), pupils, "Demo, Dotio and i4sim teach them.",
+        // The map stays while the wait does, whatever the registration's life.
+        [grazers, hunter, kept, &founded, found](std::vector<evo::Founder> founders) {
+            if (hunter) {
+                founded.hunter = std::move(founders.back());
+                founders.pop_back();
+            }
+            if (grazers)
+                founded.grazers = std::move(founders);
+            return found();
+        });
 }
 /// Evo's configuration page, in EvoPage's order: LEARN, where its creatures learned, a report
 /// per school; and PLAY, its worlds in evo_play_rows' order.
@@ -241,7 +269,7 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
              kinetra::Camera2D &camera, std::size_t habitat) -> std::unique_ptr<kinetra::Session> {
              // Evo fits its camera to the meadow on its first frame.
              camera.position = {};
-             return start_evo(options.seed, habitat, *kept, guide);
+             return start_evo(options.seed, habitat, kept, guide);
          }});
     return result;
 }

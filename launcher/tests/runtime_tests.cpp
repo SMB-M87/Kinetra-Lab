@@ -14,6 +14,7 @@
 #include "kinetra_lab/settings.h"
 #include "launcher/alone.h"
 #include "launcher/applications.h"
+#include "launcher/school_wait.h"
 #include <SDL2/SDL.h>
 #include <glad/glad.h>
 #include <kinetra/runtime/debug_menu.h>
@@ -29,6 +30,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -37,6 +39,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -50,7 +53,9 @@ std::unique_ptr<Session> start(Variant variant, Camera2D &camera,
     const launcher::Options options{0, 42, difficulty};
     auto registrations = launcher::applications(options);
     const auto selection = launcher::selection(variant, options);
-    return registrations.at(selection.application).create(camera, selection.configuration);
+    // Evo's first start sends the founders to school; the test takes the world they found.
+    return launcher::schooled(registrations.at(selection.application).create(camera, selection.configuration),
+                              camera);
 }
 
 /// The state summary of a Lab session; every launcher registration creates one.
@@ -415,14 +420,29 @@ TEST_CASE("every launch creates a clean session with its own camera") {
 }
 
 namespace {
+/// The world of an Evo `session`: the session itself, or once its founders left school the
+/// world a launcher::SchoolWait hands over to, waited for frame by frame without time passing.
+Session &evo_world(Session &session, Camera2D &camera) {
+    auto *wait = dynamic_cast<launcher::SchoolWait *>(&session);
+    if (!wait)
+        return session;
+    SyntheticInput input;
+    while (!wait->world()) {
+        REQUIRE(wait->request() == kinetra::SessionRequest::none);
+        wait->advance(0, input.next_frame(), camera);
+    }
+    return *wait->world();
+}
+
 /// The status of Evo's `session` once it lived `seconds`.
 std::string evo_status_after(std::unique_ptr<Session> session, int seconds, Camera2D &camera) {
+    auto &world = evo_world(*session, camera);
     // Every tick a second owes, whatever the machine's pace.
-    dynamic_cast<kinetra_lab::Session &>(*session).run_every_due_tick();
+    dynamic_cast<kinetra_lab::Session &>(world).run_every_due_tick();
     SyntheticInput input;
     for (int second = 0; second < seconds; ++second)
-        session->advance(1, input.next_frame(), camera);
-    return status(*session);
+        world.advance(1, input.next_frame(), camera);
+    return status(world);
 }
 } // namespace
 
@@ -458,7 +478,14 @@ TEST_CASE("Evo starts each launcher configuration with its schooled tribes and i
         CHECK(session->title() == "Evo");
         CHECK_MESSAGE((runtime.camera.position.x == 0 && runtime.camera.position.y == 0),
                       "the start kept the camera of what ran before");
-        const auto &application = dynamic_cast<evo::Session &>(*session).application();
+        // The first start of a seed shows the founders at school, then their world.
+        const bool schooled = dynamic_cast<launcher::SchoolWait *>(session.get()) != nullptr;
+        CHECK(schooled == (row == EvoHabitat::meadow || row == EvoHabitat::meadow_with_hunters ||
+                           row == EvoHabitat::settlers));
+        if (schooled)
+            session->render(runtime);
+        auto &world = evo_world(*session, runtime.camera);
+        const auto &application = dynamic_cast<evo::Session &>(world).application();
         // The open world is the world of the release: its own seed, whatever the launcher's,
         // and it goes on from where the release stored it.
         // The settlers are the release film's run, on its seed.
@@ -534,6 +561,61 @@ TEST_CASE("Evo starts each launcher configuration with its schooled tribes and i
             evo::create_session(film_seed, evo::school::grazer_founders(film_seed, evo::school::Schools::all),
                                 film),
             5, runtime.camera));
+}
+
+TEST_CASE("the founders' school wait draws while they learn, and Escape goes back to the page") {
+    using launcher::SchoolWait;
+    Runtime runtime("Launcher integration", 160, 120);
+    runtime.poll(false);
+    std::atomic<bool> released{false};
+    bool founded = false;
+    // A school that waits for the test, so the wait is seen before and after its pupil leaves.
+    SchoolWait wait(
+        [&](const evo::school::Graduated &graduated) {
+            while (!released.load())
+                std::this_thread::yield();
+            graduated({"Demo", false, 0, {}});
+            return std::vector<evo::Founder>{};
+        },
+        1, "Demo teaches them.",
+        [&](const std::vector<evo::Founder> &) {
+            founded = true;
+            return std::unique_ptr<Session>{};
+        });
+    SyntheticInput input;
+    wait.advance(0.5, input.next_frame(), runtime.camera);
+    wait.render(runtime);
+    CHECK(wait.title() == "Evo");
+    CHECK_FALSE(wait.close_on_escape());
+    CHECK(wait.world() == nullptr);
+    wait.advance(0, input.tap(Key::escape).next_frame(), runtime.camera);
+    CHECK(wait.request() == kinetra::SessionRequest::configurations);
+    released = true;
+    CHECK_FALSE(founded);
+
+    // Before a pupil leaves school the bound of the build shows; then the pace of those so far.
+    CHECK(SchoolWait::seconds_left(0, 0, 3) >= 5);
+    CHECK(SchoolWait::seconds_left(2, 1, 3) == 4);
+    CHECK(SchoolWait::seconds_left(3, 3, 3) == 0);
+    // A bound the first pupil outlasts grows instead of promising a second.
+    CHECK(SchoolWait::seconds_left(130, 0, 3) > 1);
+
+    // A program that films frames waits for the world instead of drawing the wait.
+    auto schooling = std::make_unique<SchoolWait>(
+        [](const evo::school::Graduated &graduated) {
+            graduated({"Demo", false, 0, {}});
+            return std::vector<evo::Founder>{};
+        },
+        1, "Demo teaches them.",
+        [&](const std::vector<evo::Founder> &) { return start(Variant::demo, runtime.camera); });
+    CHECK(launcher::shown(schooling.get()) == schooling.get());
+    schooling->finish(runtime.camera);
+    REQUIRE(schooling->world() != nullptr);
+    CHECK(launcher::shown(schooling.get()) == schooling->world());
+    auto *world = schooling->world();
+    const auto demo = launcher::schooled(std::move(schooling), runtime.camera);
+    CHECK(demo.get() == world);
+    CHECK(dynamic_cast<demo::Session *>(demo.get()) != nullptr);
 }
 
 TEST_CASE("the i4sim blueprint screen asks for the menu on escape") {

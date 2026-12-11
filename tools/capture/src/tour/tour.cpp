@@ -2,6 +2,7 @@
 
 #include "demo/presentation/session.h"
 #include "dotio/presentation/session.h"
+#include "launcher/school_wait.h"
 
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/simulation/random.h>
@@ -137,7 +138,7 @@ Tour::Tour(kinetra::Runtime &runtime, FrameSink sink, std::uint32_t seed)
 }
 
 kinetra_lab::Session &Tour::session() {
-    auto *running = dynamic_cast<kinetra_lab::Session *>(host_.session());
+    auto *running = dynamic_cast<kinetra_lab::Session *>(launcher::shown(host_.session()));
     if (!running)
         throw std::logic_error("The tour asked for its session while the launcher menu shows");
     return *running;
@@ -148,7 +149,11 @@ void Tour::step(const Input &input) {
     if (!host_.session()) {
         if (const auto selection = menu_.update(input, camera.viewport)) {
             host_.start(*selection, camera);
-            run_every_due_tick(host_.session());
+            // Evo's founders go to school on a thread: the tour films their world, never the
+            // wait, so its frames do not depend on the thread's pace.
+            if (auto *wait = dynamic_cast<launcher::SchoolWait *>(host_.session()))
+                wait->finish(camera);
+            run_every_due_tick(launcher::shown(host_.session()));
         }
         finished_ = menu_.exit_requested();
     } else if (host_.step(frame_seconds, input, camera, menu_) == kinetra::SessionStep::exit) {
