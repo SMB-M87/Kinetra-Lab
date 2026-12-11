@@ -10,3 +10,28 @@
   if ('serviceWorker' in navigator)
     window.addEventListener('load', () => navigator.serviceWorker.register('sw.js'));
 </script>
+<style>
+  #progress-link { position: fixed; top: 12px; right: 12px; z-index: 1; padding: 6px 12px;
+                   border-radius: 6px; background: #264c66; color: #ffffff;
+                   font: 14px system-ui, sans-serif; text-decoration: none; }
+</style>
+<script>
+  // The progress page (tools/progress/README.md), on the launcher's free top-right corner until
+  // the first key, click or touch elsewhere, so that it never covers a lab. Not when the query
+  // opens a lab directly (?arg=...), and by its full address, so that it also works from a
+  // downloaded copy of the site.
+  window.addEventListener('DOMContentLoaded', () => {
+    if (new URLSearchParams(location.search).has('arg')) return;
+    const link = document.createElement('a');
+    link.id = 'progress-link';
+    link.href = 'https://smb-m87.github.io/Kinetra-Lab/progress/';
+    link.textContent = 'What is new';
+    document.body.appendChild(link);
+    const hide = (event) => {
+      if (event.target === link) return;
+      link.remove();
+      for (const type of ['pointerdown', 'keydown']) window.removeEventListener(type, hide, true);
+    };
+    for (const type of ['pointerdown', 'keydown']) window.addEventListener(type, hide, true);
+  });
+</script>

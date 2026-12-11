@@ -1,0 +1,76 @@
+# Progress page
+
+`build_page.py` writes the progress page: what merged in Kinetra-Lab and Kinetra since the last version, the newest clips of `docs/media/`, and one line per earlier version. The [Site workflow](../../.github/workflows/site.yml) publishes it on every push to `main` at [smb-m87.github.io/Kinetra-Lab/progress/](https://smb-m87.github.io/Kinetra-Lab/progress/), next to the [web page](../release/README.md#the-web-page) of the launcher at the root (SMB-M87/Kinetra-Lab#503).
+
+## Table of contents
+
+- [What the page shows](#what-the-page-shows)
+- [How it is published](#how-it-is-published)
+- [The first deploy](#the-first-deploy)
+- [Build the page locally](#build-the-page-locally)
+- [Changing this tool](#changing-this-tool)
+
+[Documentation](../../docs/README.md) · [Release tool](../release/README.md)
+
+## What the page shows
+
+The look was decided with the user on 2026-12-11: one column, system fonts, light or dark by the browser's setting, the launcher's slate blue (`#264c66`) as the only accent, no scripts.
+
+| Part | Where it comes from |
+| --- | --- |
+| *Newest clips* | The 12 GIFs of Lab's and Kinetra's `docs/media/` that a commit changed last, newest first, as a grid; those changed since the last version are marked *new*. They are copied into `progress/clips/`, Kinetra's with the prefix `kinetra-`. |
+| *Merged since vX.Y.Z* | One card per pull request merged since the newest version tag that `main` contains: Lab's from `main`'s first-parent history, Kinetra's from the range of `external/Kinetra` that Lab's pointer moved over since that tag. Each card has the repository, the number, the title as a link, the merge date and two or three sentences of the description's *What and why* (else of *Summary*, else of its first paragraphs), without Markdown. Lab's pointer-only pull requests (branch `chore/kinetra-pointer`) are left out: the Kinetra pull requests they bring in stand there instead. |
+| *Earlier versions* | One line per version tag: the link to its release, the date of its commit and the number of pull requests it took in. |
+
+A pull request that `gh api` cannot read keeps its card with only its number and link, and the run writes a warning. What is in progress (open pull requests, the `now` and `next` issues), the version's milestone and the videos are later steps of #503.
+
+The game links to the page too: `tools/release/web/head.html` puts *What is new* in the launcher's top-right corner until the first key, click or touch elsewhere, so it never covers a lab; a link that opens a lab directly (`?arg=...`) shows no badge. It points at the page's full address, so it also works from a downloaded `Kinetra-Lab-web.zip`. Like the rest of the game's page, it arrives with the next version's web build.
+
+## How it is published
+
+GitHub Pages holds one site per repository, and every deploy replaces all of it. So `site.yml` is the only workflow that deploys, and it always publishes the whole site:
+
+```mermaid
+flowchart LR
+    Push["push to main"] --> Site["site.yml"]
+    Version["tag v* or Release's input tag:<br/>release.yml web, web-asset"] -->|"Kinetra-Lab-web.zip on the release,<br/>then calls"| Site
+    Site --> Switch{"switch: Pages on, source<br/>GitHub Actions?"}
+    Switch -->|no| Notice["notice, nothing built"]
+    Switch -->|yes| Unit["site job, concurrency pages"]
+    Unit --> Game["the newest version's<br/>Kinetra-Lab-web.zip → /"]
+    Unit --> Page["build_page.py from main → /progress/"]
+    Game -->|"a release has the zip"| Deploy["deploy-pages"]
+    Page --> Deploy
+```
+
+*Takeaway:* a merge refreshes the page within minutes without rebuilding the game; a version brings the new game, and the page comes along.
+
+- **The game** is the `Kinetra-Lab-web.zip` of the newest non-draft release that has it, by version number, previews included. `release.yml` attaches it to every version (job `web-asset`), so anyone can also download it and serve it offline.
+- **The page** is built from `main`, also when a version's run calls the workflow, so it always lists what merged since the newest version.
+- **One unit.** The `site` job picks the game, builds the page and deploys, in the concurrency group `pages`: one run at a time, and a newer waiting run replaces an older waiting one. So a run that picked the previous version's game, just before a new version attached its zip, can never deploy after the version's own run.
+- **Before the user's switch** (Pages on with the source GitHub Actions) the `switch` job writes a notice and nothing is built, so no run makes the `github-pages` environment. While no release has the zip, the `site` job builds the site, keeps it as the artifact `github-pages` and deploys nothing, so the published game never goes offline.
+- **By hand:** *Actions* → *Site* → *Run workflow* publishes the site again.
+
+## The first deploy
+
+Versions up to `v0.2.2` have no `Kinetra-Lab-web.zip`, so until one has, `site.yml` deploys nothing. Once this tool is on `main`, the user does this once, after the merge:
+
+1. *Settings* → *Pages* → *Build and deployment* → *Source*: **GitHub Actions** (if it is not on yet), and the tag rule `v*` of [the web page](../release/README.md#the-web-page).
+2. *Actions* → *Release* → *Run workflow* from `main`, with the input **tag** `v0.2.2`. It builds and tests that version's web page, attaches it to the release as `Kinetra-Lab-web.zip`, and calls `site.yml`, which publishes the game at the root and this page at `/progress/`.
+
+From then on every push to `main` refreshes the page, and every version tag brings its game.
+
+## Build the page locally
+
+```bash
+python3 -B tools/progress/build_page.py --out /tmp/site/progress
+python3 -m http.server -d /tmp/site   # http://localhost:8000/progress/
+```
+
+The checkout needs its whole history and tags (`git fetch --unshallow --tags`), and `gh` must be able to read both repositories.
+
+## Changing this tool
+
+- Tests: `python3 -B -m unittest discover -s tools/progress/tests`, the CTest case `kinetra_progress_page` ([impact table](../verify/impact.md)). They build a Lab and a Kinetra as temporary git repositories and read fixture pull requests, offline.
+- The page is plain HTML with its style inline: keep it without scripts, and escape everything that comes from GitHub (`html.escape`).
+- `site.yml` runs only on `main` and from `release.yml`; check a change to it on a branch with *Run workflow* only after the user's go, because it deploys.
