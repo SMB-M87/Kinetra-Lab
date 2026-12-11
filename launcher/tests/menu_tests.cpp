@@ -126,7 +126,7 @@ TEST_CASE("Evo's page opens its habitats, reports its schools and starts the ope
     }
 }
 
-TEST_CASE("every row of Demo's and Evo's pages says in a line where it leads") {
+TEST_CASE("every row of Demo's, Dotio's and Evo's pages says in a line where it leads") {
     const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
     const auto has_text = [](const kinetra::LaunchEntry &entry, const auto &self) -> void {
         CAPTURE(entry.name);
@@ -136,9 +136,19 @@ TEST_CASE("every row of Demo's and Evo's pages says in a line where it leads") {
     };
     for (const auto &page : registrations[evo_row].choice.entries)
         has_text(page, has_text);
-    for (const auto &section : registrations[demo_row].choice.sections)
+    for (const auto &section : registrations[demo_row].choice.sections) {
+        CAPTURE(kinetra::section_name(section.kind));
+        CHECK_FALSE(section.text.empty());
         for (const auto &row : section.entries)
             has_text(row, has_text);
+    }
+    const auto &dotio_rows = registrations[dotio_row].choice.entries;
+    REQUIRE(dotio_rows.size() == registrations[dotio_row].choice.configurations.size());
+    for (std::size_t difficulty = 0; difficulty < dotio_rows.size(); ++difficulty) {
+        CHECK(dotio_rows[difficulty].configuration == difficulty);
+        has_text(dotio_rows[difficulty], has_text);
+    }
+    CHECK_MESSAGE(dotio_rows[0].text != dotio_rows[2].text, "EASY and HARD say the same");
 }
 
 TEST_CASE("difficulty names parse and unknown names are rejected") {

@@ -15,8 +15,8 @@ The project's README shows real application captures. `kinetra_capture` renders 
 
 | Files | Contents |
 | --- | --- |
-| [launcher.png](launcher.png), [launcher-difficulty.png](launcher-difficulty.png) | Application menu with DEMO highlighted and its preview visible ([launcher](../../launcher/README.md)), and the Dotio difficulty page with Medium ([Dotio](../../labs/dotio/README.md#launch-and-controls)) |
-| [launcher-demo-scenarios.png](launcher-demo-scenarios.png) | Demo configuration page; from the next refresh, its LEARN and PLAY sections with PLAY highlighted ([Demo](../../labs/demo/README.md#scenarios)) |
+| [launcher.png](launcher.png), [launcher-difficulty.png](launcher-difficulty.png) | Application menu with DEMO highlighted and its preview visible ([launcher](../../launcher/README.md)), and the Dotio difficulty page with Medium and its line on the preview card ([Dotio](../../labs/dotio/README.md#launch-and-controls)) |
+| [launcher-demo-scenarios.png](launcher-demo-scenarios.png) | Demo configuration page: its LEARN and PLAY sections with PLAY highlighted and its line on the preview card ([Demo](../../labs/demo/README.md#scenarios)) |
 | [launcher-evo.png](launcher-evo.png) | Evo's configuration page: HABITATS, SCHOOLS and OPEN WORLD, HABITATS highlighted ([Evo](../../labs/evo/README.md#run-it)) |
 | [launcher-evo-habitats.png](launcher-evo-habitats.png) | The first page of Evo's seven habitats, MEADOW highlighted; MEADOW WITH CAMPS is on the second ([Evo](../../labs/evo/README.md#run-it)) |
 | [launcher-evo-schools.png](launcher-evo-schools.png) | Evo's SCHOOLS page with Demo's school highlighted and its report beside the list; the open world's school is on the second page ([Evo](../../labs/evo/README.md#run-it)) |
