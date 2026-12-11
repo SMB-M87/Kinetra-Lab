@@ -4,6 +4,7 @@
 #include "i4sim/simulation/view.h"
 
 #include <kinetra/runtime/engine.h>
+#include <kinetra/runtime/ui/frame.h>
 #include <kinetra/view/trail.h>
 
 #include <cstddef>
@@ -38,6 +39,12 @@ using MoverTrails = std::function<const kinetra::Trail *(std::size_t)>;
 /// simulation only.
 void draw_world(kinetra::Runtime &runtime, const Simulation &simulation, const ViewLayers &layers,
                 std::optional<std::size_t> selected_mover, const MoverTrails &trails = {});
+
+/// Registers with `frame`, for explain mode, the bodies draw_world() draws, in its order and
+/// where it draws them: the floor, its forbidden cells, each producer with its processing
+/// place, and each mover with the card of who chose its goal (labs/i4sim/README.md, "The
+/// objects"). The debug layers are explained by their rows in the debug menu.
+void explain_world(kinetra::ui::Frame &frame, const Simulation &simulation);
 
 /// The color draw_world() draws `layer` in, for a swatch beside its debug-menu row. Empty
 /// for a layer drawn as a tint or in several colors: the heatmap, PATHS, FORCES, BORDERS and

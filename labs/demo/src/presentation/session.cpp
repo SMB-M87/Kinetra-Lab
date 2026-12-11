@@ -19,31 +19,10 @@
 #include <memory>
 #include <string_view>
 #include <utility>
-#include <variant>
 
 namespace demo {
 namespace {
 namespace ui = kinetra::ui;
-
-/// The settings rows of every lab (kinetra_lab::settings_rows), each with its Demo card.
-std::vector<kinetra::SettingsRow> with_cards(std::vector<kinetra::SettingsRow> rows) {
-    constexpr std::pair<std::string_view, std::string_view> cards[]{
-        {"STATISTICS", "demo.settings.statistics"},
-        {"DEBUG MODE", "demo.settings.debug_mode"},
-        {"FRAME TIMES", "demo.settings.frame_times"},
-        {"SIM CONTROLS", "demo.settings.sim_controls"},
-        {"DEBUG CONTROLS", "demo.settings.debug_controls"}};
-    for (auto &row : rows)
-        std::visit(
-            [&cards](auto &each) {
-                if constexpr (requires { each.label; })
-                    for (const auto &[label, card] : cards)
-                        if (each.label == label)
-                            each.card = card;
-            },
-            row);
-    return rows;
-}
 
 /// The tour's steps, one per layer group, in the order of the LAYERS rows. A scene without
 /// agents keeps only the groups that draw over any moving body (bodies_tour_layer()).
@@ -73,11 +52,13 @@ class DemoSession final : public Session {
     bool debug_{true}, statistics_{true}, frame_times_{};
     // Declared after the flags it borrows.
     kinetra::SettingsOverlay settings_{
-        with_cards(kinetra_lab::settings_rows(statistics_, debug_, frame_times_,
-                                              {"WASD / ARROWS  MOVE", "CLICK  WALK / SELECT / GOAL",
-                                               "SHIFT + CLICK  WALK", "Q / E  ROTATE PLAYER",
-                                               "SHIFT + LEFT / RIGHT  ROTATE"},
-                                              {"GHOST CLICK  TELEPORT"})),
+        kinetra_lab::with_cards(
+            kinetra_lab::settings_rows(statistics_, debug_, frame_times_,
+                                       {"WASD / ARROWS  MOVE", "CLICK  WALK / SELECT / GOAL",
+                                        "SHIFT + CLICK  WALK", "Q / E  ROTATE PLAYER",
+                                        "SHIFT + LEFT / RIGHT  ROTATE"},
+                                       {"GHOST CLICK  TELEPORT"}),
+            "demo"),
         &debug_,
         {"SCENARIOS", kinetra::SessionRequest::configurations}};
     kinetra::ModalPause pause_;

@@ -35,6 +35,25 @@ inline std::vector<kinetra::SettingsRow> settings_rows(bool &statistics, bool &d
             kinetra::HelpSection{"DEBUG CONTROLS", std::move(debug_controls)}};
 }
 
+/// `rows` with each row of settings_rows() given the explain card `<lab>.settings.<label>`,
+/// its label in lower case with `_` for spaces, such as `demo.settings.debug_mode`: every lab
+/// names these cards alike in its README's "On screen".
+inline std::vector<kinetra::SettingsRow> with_cards(std::vector<kinetra::SettingsRow> rows,
+                                                    std::string_view lab) {
+    for (auto &row : rows)
+        std::visit(
+            [lab](auto &each) {
+                if constexpr (requires { each.label; }) {
+                    std::string name(each.label);
+                    for (char &c : name)
+                        c = c == ' ' ? '_' : static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+                    each.card = std::string(lab) + ".settings." + name;
+                }
+            },
+            row);
+    return rows;
+}
+
 /// Index of the row labelled `label` among the rows of settings_rows(), for a test or a tool
 /// that clicks a settings row by its label ("STATISTICS", "DEBUG MODE", "FRAME TIMES",
 /// "SIM CONTROLS", "DEBUG CONTROLS") instead of by a number kept up to date by hand. Throws

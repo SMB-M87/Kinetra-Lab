@@ -102,6 +102,12 @@ if(KINETRA_LAB_FUZZ_TARGETS)
         set_tests_properties(kinetra_i4sim_blueprint_fuzz:smoke PROPERTIES LABELS fuzz TIMEOUT 120)
     endif()
 endif()
+if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
+    # The explain cards (README, "On screen"): nothing on screen without a card, the tour and
+    # the debug menu's cards. Needs the presentation library, not a window.
+    kinetra_add_doctest(kinetra_i4sim_explain_tests PREFIX kinetra_i4sim_explain
+        SOURCES tests/explain_tests.cpp LIBRARIES kinetra_i4sim_presentation kinetra_i4sim_testing)
+endif()
 if(BUILD_TESTING)
     add_test(NAME kinetra_i4sim_inspector_trace COMMAND ${CMAKE_COMMAND}
         "-DPROGRAM=$<TARGET_FILE:kinetra_i4sim>"

@@ -14,6 +14,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 
 namespace capture {
 namespace {
@@ -185,8 +186,60 @@ void demo_explain(Stage &stage) {
     });
 }
 
+/// Where the i4sim session's last frame showed the element or body with card `card`: the first
+/// one no panel or card covers, on screen. Throws std::runtime_error when it showed none.
+kinetra::Vec2 i4sim_explained(Stage &stage, std::string_view card) {
+    const auto &registry = stage.explained();
+    const auto covered = [&registry](kinetra::Vec2 point, const kinetra::ui::ExplainEntry &self) {
+        for (const auto &entry : registry.entries())
+            if (&entry != &self && !entry.world && entry.rect.contains(point))
+                return true;
+        return false;
+    };
+    for (const auto &entry : registry.entries()) {
+        if (entry.card != card)
+            continue;
+        kinetra::Vec2 point = entry.rect.center();
+        if (entry.world) {
+            kinetra::Vec2 sum{};
+            const auto core = registry.core(entry);
+            for (const auto each : core)
+                sum = sum + each;
+            point = stage.runtime().camera.world_to_screen(sum / static_cast<float>(core.size()));
+        }
+        if (!covered(point, entry))
+            return point;
+    }
+    throw std::runtime_error("Scene i4sim-explain-clip shows no uncovered " + std::string(card));
+}
+
+/// Explain mode on i4sim's 3840x2400 floor, for the release video: the floor runs, `?` turns
+/// explain mode on and starts the tour, whose first step outlines the floor; then the pointer
+/// rests on a mover, on a producer and on `?` itself, and each shows its card. The step's card
+/// lies over the HUD below the floor, so the clip leaves the counters out.
+void i4sim_explain(Stage &stage) {
+    stage.start_i4sim("3840x2400.json");
+    stage.press(kinetra::Key::space);
+    stage.wait(2.0);
+    const kinetra::Vec2 help{kinetra::SettingsOverlay::debug_button_right + 12, 12};
+    stage.click(help);
+    stage.record(3 * explain_rest_frames, [&](int frame) {
+        switch (frame / explain_rest_frames) {
+        case 0:
+            stage.aim(i4sim_explained(stage, "i4sim.object.mover"));
+            break;
+        case 1:
+            stage.aim(i4sim_explained(stage, "i4sim.object.producer"));
+            break;
+        default:
+            stage.aim(help);
+        }
+    });
+}
+
 std::vector<Scene> style_scenes() {
     return {{"style-calm", SceneKind::screenshot, 1920, 1080, style_calm, Gallery::style},
-            {"demo-explain-clip", SceneKind::clip, 960, 540, demo_explain, Gallery::style}};
+            {"demo-explain-clip", SceneKind::clip, 960, 540, demo_explain, Gallery::style},
+            {"i4sim-explain-clip", SceneKind::clip, 960, 540, i4sim_explain, Gallery::style}};
 }
 } // namespace capture

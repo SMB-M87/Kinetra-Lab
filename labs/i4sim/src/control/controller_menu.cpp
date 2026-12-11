@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iomanip>
+#include <iterator>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -87,6 +88,56 @@ constexpr std::pair<std::string_view, Layer> layer_rows[]{{"GRID", Layer::grid},
                                                           {"TRAFFIC ZONES", Layer::traffic_zones},
                                                           {"DETECTION", Layer::detection},
                                                           {"CONTACT SHAPES", Layer::contact_shapes}};
+
+/// The explain card of each row (labs/i4sim/README.md, "On screen"), per section.
+using kinetra_lab::RowCard;
+constexpr RowCard simulation_cards[]{{"RUNNING", "i4sim.menu.running"},
+                                     {"SINGLE TICK", "i4sim.menu.single_tick"},
+                                     {"UPS", "i4sim.menu.ups"},
+                                     {"FPS", "i4sim.menu.fps"},
+                                     {"WORKLOAD", "i4sim.menu.workload"}};
+constexpr RowCard layer_cards[]{{"GRID", "i4sim.layer.grid"},
+                                {"HEATMAP", "i4sim.layer.heatmap"},
+                                {"PATHS", "i4sim.layer.paths"},
+                                {"ROUTES", "i4sim.layer.routes"},
+                                {"RETREAT TARGETS", "i4sim.layer.retreat_targets"},
+                                {"PASSING TARGETS", "i4sim.layer.passing_targets"},
+                                {"VELOCITY", "i4sim.layer.velocity"},
+                                {"FORCES", "i4sim.layer.forces"},
+                                {"SEEK", "i4sim.layer.seek"},
+                                {"COLLISION", "i4sim.layer.collision"},
+                                {"BORDER", "i4sim.layer.border"},
+                                {"PREDICTIVE", "i4sim.layer.predictive"},
+                                {"RESULT", "i4sim.layer.result"},
+                                {"AIDS", "i4sim.layer.aids"},
+                                {"ENCOUNTER", "i4sim.layer.encounter"},
+                                {"WANTED", "i4sim.layer.wanted"},
+                                {"TRAIL", "i4sim.layer.trail"},
+                                {"SENSING", "i4sim.layer.sensing"},
+                                {"ALL BODIES", "i4sim.layer.all_bodies"},
+                                {"BORDERS", "i4sim.layer.borders"},
+                                {"WALLS", "i4sim.layer.walls"},
+                                {"TRAFFIC ZONES", "i4sim.layer.traffic_zones"},
+                                {"DETECTION", "i4sim.layer.detection"},
+                                {"CONTACT SHAPES", "i4sim.layer.contact_shapes"}};
+static_assert(std::size(layer_cards) == std::size(layer_rows), "every layer row has a card");
+constexpr RowCard motion_cards[]{{"RECOVERY", "i4sim.menu.recovery"},
+                                 {"SAFETY STOP", "i4sim.menu.safety_stop"},
+                                 {"SPEED", "i4sim.menu.speed"},
+                                 {"FORCE", "i4sim.menu.force"},
+                                 {"HORIZON", "i4sim.menu.horizon"},
+                                 {"STEP", "i4sim.menu.step"},
+                                 {"RESET PARAMETERS", "i4sim.menu.reset_parameters"}};
+constexpr RowCard traffic_cards[]{{"CORRIDOR TRAFFIC", "i4sim.menu.corridor_traffic"},
+                                  {"JUNCTION TRAFFIC", "i4sim.menu.junction_traffic"},
+                                  {"PARKING TRAFFIC", "i4sim.menu.parking_traffic"},
+                                  {"PREDICTIVE PASS", "i4sim.menu.predictive_pass"},
+                                  {"MAKE WAY", "i4sim.menu.make_way"},
+                                  {"DEPARTURE CHECK", "i4sim.menu.departure_check"},
+                                  {"RIGHT OF WAY", "i4sim.menu.right_of_way"}};
+constexpr RowCard system_cards[]{{"PREPARE ROUTES", "i4sim.menu.prepare_routes"},
+                                 {"RESOLVE CONTACTS", "i4sim.menu.resolve_contacts"}};
+constexpr RowCard bottom_cards[]{{"ZOOM", "i4sim.menu.zoom"}, {"FRAME SCENE", "i4sim.menu.frame_scene"}};
 } // namespace
 
 ControllerMenu::ControllerMenu(BlueprintSession &blueprint, ViewControl &view)
@@ -94,6 +145,7 @@ ControllerMenu::ControllerMenu(BlueprintSession &blueprint, ViewControl &view)
 }
 
 void ControllerMenu::add_simulation_entries(std::vector<kinetra::DebugEntry> &entries) {
+    const auto first = entries.size();
     kinetra_lab::add_run_rows(entries, {.running = [this] { return blueprint_.simulation().running(); },
                                         .toggle = [this] { blueprint_.toggle_pause(); },
                                         .single_tick = [this] { blueprint_.simulation().single_step(); }});
@@ -108,9 +160,11 @@ void ControllerMenu::add_simulation_entries(std::vector<kinetra::DebugEntry> &en
          .kind = kinetra::DebugEntryKind::check,
          .active = [this] { return blueprint_.simulation().workload(); },
          .depth = 1});
+    kinetra_lab::name_cards(entries, first, simulation_cards);
 }
 
 void ControllerMenu::add_layer_entries(std::vector<kinetra::DebugEntry> &entries, const LayerColors &colors) {
+    const auto first = entries.size();
     for (const auto &[label, layer] : layer_rows) {
         const Layer parent = parent_layer(layer);
         // As in Dotio, a layer lists its parts only while it is on.
@@ -123,9 +177,11 @@ void ControllerMenu::add_layer_entries(std::vector<kinetra::DebugEntry> &entries
                            .depth = parent == layer ? 1 : 2,
                            .swatch = colors ? colors(layer) : std::nullopt});
     }
+    kinetra_lab::name_cards(entries, first, layer_cards);
 }
 
 void ControllerMenu::add_motion_entries(std::vector<kinetra::DebugEntry> &entries) {
+    const auto first = entries.size();
     const auto rows = blueprint_.motion_setter();
     const auto motion = [this]() -> const MotionSettings & {
         return blueprint_.simulation().motion_settings();
@@ -142,7 +198,8 @@ void ControllerMenu::add_motion_entries(std::vector<kinetra::DebugEntry> &entrie
                       [rows, motion](SteeringProfile profile) {
                           if (motion().profile != profile)
                               rows.change([profile](MotionSettings &m) { m.profile = profile; });
-                      }});
+                      },
+                  .card = "i4sim.menu.profile"});
     folds_.choices<Planner>(
         entries, {.label = "PLANNER",
                   .values = {Planner::heat_astar, Planner::astar, Planner::off},
@@ -152,7 +209,8 @@ void ControllerMenu::add_motion_entries(std::vector<kinetra::DebugEntry> &entrie
                       [rows, motion](Planner choice) {
                           if (planner(motion()) != choice)
                               rows.change([choice](MotionSettings &m) { choose_planner(m, choice); });
-                      }});
+                      },
+                  .card = "i4sim.menu.planner"});
     entries.push_back(rows.check("RECOVERY", &MotionSettings::route_recovery));
     entries.push_back(rows.check("SAFETY STOP", &MotionSettings::safety_stop));
     entries.push_back(rows.number(
@@ -195,9 +253,11 @@ void ControllerMenu::add_motion_entries(std::vector<kinetra::DebugEntry> &entrie
                                kinetra_lab::enable_systems(switches_, detail::motion_systems);
                            },
                        .depth = 1});
+    kinetra_lab::name_cards(entries, first, motion_cards);
 }
 
 void ControllerMenu::add_traffic_entries(std::vector<kinetra::DebugEntry> &entries) {
+    const auto first = entries.size();
     const auto rows = blueprint_.motion_setter();
     entries.push_back(rows.check("CORRIDOR TRAFFIC", &MotionSettings::corridor_traffic));
     entries.push_back(rows.check("JUNCTION TRAFFIC", &MotionSettings::junction_traffic));
@@ -214,22 +274,29 @@ void ControllerMenu::add_traffic_entries(std::vector<kinetra::DebugEntry> &entri
     if (!supports_right_of_way(blueprint_.simulation().motion_settings().profile))
         right_of_way.value = [] { return std::string("LEGACY"); };
     entries.push_back(std::move(right_of_way));
+    kinetra_lab::name_cards(entries, first, traffic_cards);
 }
 
 void ControllerMenu::add_system_entries(std::vector<kinetra::DebugEntry> &entries) {
+    const auto first = entries.size();
     kinetra_lab::add_system_rows(entries, switches_, detail::motion_systems);
+    kinetra_lab::name_cards(entries, first, system_cards);
 }
 
 std::vector<kinetra::DebugEntry> ControllerMenu::entries(const LayerColors &colors) {
     std::vector<kinetra::DebugEntry> entries;
-    folds_.sections(entries, {{"SIMULATION", [this](auto &rows) { add_simulation_entries(rows); }},
-                              {"LAYERS", [this, &colors](auto &rows) { add_layer_entries(rows, colors); }},
-                              {"MOTION", [this](auto &rows) { add_motion_entries(rows); }},
-                              {"TRAFFIC", [this](auto &rows) { add_traffic_entries(rows); }},
-                              {std::string(kinetra_lab::systems_section),
-                               [this](auto &rows) { add_system_entries(rows); }}});
+    folds_.sections(
+        entries,
+        {{"SIMULATION", [this](auto &rows) { add_simulation_entries(rows); }, "i4sim.menu.simulation"},
+         {"LAYERS", [this, &colors](auto &rows) { add_layer_entries(rows, colors); }, "i4sim.menu.layers"},
+         {"MOTION", [this](auto &rows) { add_motion_entries(rows); }, "i4sim.menu.motion"},
+         {"TRAFFIC", [this](auto &rows) { add_traffic_entries(rows); }, "i4sim.menu.traffic"},
+         {std::string(kinetra_lab::systems_section), [this](auto &rows) { add_system_entries(rows); },
+          "i4sim.menu.systems"}});
+    const auto first = entries.size();
     entries.push_back(kinetra_lab::zoom_entry(view_.zoom()));
     entries.push_back({.label = "FRAME SCENE", .action = [this] { view_.frame_scene(); }});
+    kinetra_lab::name_cards(entries, first, bottom_cards);
     return entries;
 }
 } // namespace i4sim
