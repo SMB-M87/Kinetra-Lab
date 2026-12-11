@@ -1,5 +1,6 @@
 #pragma once
 
+#include "evo/clusters.h"
 #include "evo/hand.h"
 #include "evo/overlays.h"
 #include "evo/world.h"
@@ -38,6 +39,11 @@ struct Commands {
     /// Space: pauses a running meadow and resumes a paused one.
     bool toggle_pause{};
     bool toggle_camera_lock{};
+    /// G, or NEXT GROUP under the map: centers the camera on the next group of creatures
+    /// (Application::clusters()), largest first (#631).
+    bool next_cluster{};
+    /// A world point the map was pressed or dragged at: centers the camera there.
+    std::optional<kinetra::Vec2> look_at{};
 };
 
 struct DebugLayers {
@@ -158,12 +164,18 @@ class Application {
     std::set<std::string> legend_hidden;
     /// Who was where in the last minute, observed after every tick; restart() forgets it.
     const Territory &territory() const { return territory_; }
+    /// The groups of the living (creature_clusters()), as they stood at the last whole
+    /// simulated second: advance() finds them again once a simulated second, and on its first
+    /// call and after restart(). Nothing in the world reads them.
+    const std::vector<CreatureCluster> &clusters() const { return clusters_; }
 
     /// One frame: applies `commands`, fits the camera on the first call, after restart(),
     /// when a fitted view expands through the rift, and when a lock taken from the overview of
     /// an enclosed habitat ends without a pan in between. Runs the ticks due in `elapsed` at
     /// `ups`, none while paused but a requested single tick, and moves each gait on (gait_phase());
-    /// a locked camera follows its creature where it is drawn (drawn()). Throws
+    /// a locked camera follows its creature where it is drawn (drawn()). Commands::next_cluster
+    /// and Commands::look_at end a lock, as a pan does, and center the camera: on the next
+    /// group of clusters(), largest first and around again, or on the point. Throws
     /// std::invalid_argument for a zero `ups` and for a negative or nonfinite `elapsed`.
     void advance(double elapsed, const Commands &commands, kinetra::Camera2D &camera);
     /// Ticks the last advance() ran.
@@ -248,6 +260,11 @@ class Application {
     std::unordered_map<std::uint32_t, std::string> names_;
     std::vector<HistorySample> history_;
     std::uint64_t next_sample_tick_{};
+    std::vector<CreatureCluster> clusters_;
+    /// The tick at which advance() finds the groups again, and the place in clusters() of the
+    /// group the next jump goes to; it walks on through recomputations.
+    std::uint64_t next_cluster_tick_{};
+    std::size_t next_cluster_{};
     /// Under flow, the ledger at the start of the minute running, once one started in this
     /// session, and the flows of the last whole one.
     std::optional<Ledger> minute_start_;
@@ -287,6 +304,9 @@ class Application {
     void remember_older();
     /// Moves each living creature's gait on by how far its drawn position went.
     void follow_gait();
+    /// Where Commands::look_at or Commands::next_cluster send the camera this frame, if anywhere;
+    /// a jump moves the place of the next one on.
+    std::optional<kinetra::Vec2> jump_target(const Commands &commands);
 };
 
 } // namespace evo
