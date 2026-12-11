@@ -1,0 +1,49 @@
+#pragma once
+
+// Which of Evo's configurations a world is, as the launcher offers them and the window names
+// them, with the explain card that says what the world tests (SMB-M87/Kinetra-Lab#643).
+
+#include "evo/world.h"
+
+#include <array>
+#include <string_view>
+
+namespace evo {
+
+/// The worlds the launcher starts, in its order (launcher::EvoHabitat): the four habitats,
+/// the meadow and the maze with hunters, the rift with tools, the meadow with camps and the
+/// open world of the release.
+enum class Configuration {
+    meadow,
+    meadow_with_hunters,
+    maze,
+    maze_with_hunters,
+    rift,
+    rift_with_tools,
+    meadow_with_camps,
+    open_world
+};
+/// Every configuration, in the order of the enumeration.
+inline constexpr std::array<Configuration, 8> configurations{Configuration::meadow,
+                                                             Configuration::meadow_with_hunters,
+                                                             Configuration::maze,
+                                                             Configuration::maze_with_hunters,
+                                                             Configuration::rift,
+                                                             Configuration::rift_with_tools,
+                                                             Configuration::meadow_with_camps,
+                                                             Configuration::open_world};
+
+/// The configuration that `settings` runs, or the nearest one for a mix the launcher does not
+/// offer (the program's options combine freely): the open habitat is the open world; the rift
+/// is the rift with tools when it has tools; a settling meadow is the meadow with camps; a
+/// meadow or maze with hunters is its hunters' configuration; else the bare habitat.
+Configuration configuration_of(const WorldSettings &settings);
+/// The name the window shows for `configuration`, in capitals, as the launcher's row spells
+/// it: `MEADOW WITH HUNTERS`, `OPEN WORLD`.
+std::string_view configuration_label(Configuration configuration);
+/// The id of the explain card of `configuration`, `evo.habitat.<name>`, such as
+/// `evo.habitat.maze_with_hunters`: what the world is, what it tests and what to watch for
+/// (labs/evo/README.md, "On screen").
+std::string_view configuration_card(Configuration configuration);
+
+} // namespace evo

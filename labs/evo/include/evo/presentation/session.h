@@ -1,6 +1,7 @@
 #pragma once
 
 #include "evo/world.h"
+#include "kinetra_lab/guide.h"
 #include "kinetra_lab/session.h"
 
 #include <cstdint>
@@ -22,10 +23,17 @@ class Session : public kinetra_lab::Session {
 /// in their tribe's color, food, rocks, the statistics, a graph of the population, and the
 /// brain of a creature that was clicked. The first frame fits the camera to the meadow.
 /// Throws as evo::World does.
+///
+/// `guide` is what the explain guide remembers across the launcher's run (kinetra_lab::GuideMemory):
+/// with it, the tour starts by itself the first time Evo starts in that run; without it, as in
+/// tools and tests, the session keeps a memory of its own and only `?` starts the tour. Either
+/// way the hint strip shows its hints until they are done or closed.
 std::unique_ptr<Session> create_session(std::uint32_t seed, std::vector<Founder> founders,
-                                        const WorldSettings &settings = {});
+                                        const WorldSettings &settings = {},
+                                        std::shared_ptr<kinetra_lab::GuideMemory> guide = nullptr);
 /// Creates the same session for `world` as it stands, such as World::restored() gave: it goes
 /// on from the world's tick.
-std::unique_ptr<Session> create_session(World world);
+std::unique_ptr<Session> create_session(World world,
+                                        std::shared_ptr<kinetra_lab::GuideMemory> guide = nullptr);
 
 } // namespace evo

@@ -1,20 +1,27 @@
 #include "evo/presentation/session.h"
 
+#include "../cards.h"
 #include "evo/application.h"
+#include "evo/configuration.h"
 #include "evo/presentation/presentation.h"
 #include "kinetra_lab/debug.h"
+#include "kinetra_lab/guide.h"
 #include "kinetra_lab/input.h"
 
 #include <kinetra/simulation/clock.h>
 #include <kinetra/view/modal_pause.h>
 #include <kinetra/view/timing.h>
 
+#include <algorithm>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace evo {
+namespace ui = kinetra::ui;
 namespace {
 class EvoSession final : public Session {
     evo::Application application_;
@@ -24,6 +31,70 @@ class EvoSession final : public Session {
     kinetra::ModalPause pause_;
     kinetra::DebugMenu menu_;
     std::optional<std::string> name_draft_;
+    // Explain mode, the tour, the hints and the `?` button (labs/evo/README.md, "On screen").
+    kinetra_lab::Guide guide_;
+
+    /// Whether the hint strip hides: behind the settings panel, while the debug menu shows,
+    /// whose lowest rows it could cover, and while a name is typed.
+    bool hints_hidden() const { return settings_.visible() || menu_.visible || name_draft_.has_value(); }
+    /// The frame of the UI kit over `input`, with `camera` as render() draws: what this frame
+    /// shows, registered for explain mode, then the guide. Draws with `runtime`, or nothing
+    /// without one. The hint strip stays above the statistics, the population graph and the
+    /// flows panel.
+    void ui_frame(const kinetra::Input &input, const kinetra::Camera2D &camera, double elapsed,
+                  kinetra::Runtime *runtime) {
+        const float lift = std::max(kinetra_lab::Guide::default_hint_lift,
+                                    camera.viewport.y - statistics_top(application_, camera.viewport) + 4);
+        guide_.set_hint_lift(lift);
+        guide_.frame(input, camera, elapsed, runtime, hints_hidden(), [&](ui::Frame &frame) {
+            explain_screen(frame, application_, settings_, menu_, camera, name_draft_.has_value());
+        });
+    }
+    /// The tour's steps: the world's configuration and what it tests, the creatures counted in
+    /// the statistics, the hand and its FOOD, and SETTINGS, where HABITATS starts another world.
+    void set_tour() {
+        const auto configuration = configuration_of(application_.world().settings());
+        std::vector<ui::TourStep> steps;
+        steps.push_back({.card = std::string(configuration_card(configuration)),
+                         .text = "This world is the " + std::string(configuration_label(configuration)) +
+                                 ". Each of Evo's worlds tests one thing; its card at the top says which.",
+                         .on_enter = {}});
+        steps.push_back({.card = "evo.hud.creatures",
+                         .text =
+                             "The living, tribe by tribe. A tribe is the line of one founder, which went to "
+                             "school in one of the other labs before this world began.",
+                         .on_enter = [this] { application_.statistics = true; }});
+        steps.push_back({.card = "evo.hand.food",
+                         .text =
+                             "Your hand. Pick FOOD, then right-click the ground: twelve pieces fall there, "
+                             "and the creatures that smell them come.",
+                         .on_enter = [this] { application_.hand_tool = HandTool::food; }});
+        steps.push_back({.card = "evo.settings.settings_button",
+                         .text = "SETTINGS holds the statistics and DEBUG MODE; its HABITATS button starts "
+                                 "another world.",
+                         .on_enter = {}});
+        guide_.set_steps(std::move(steps));
+    }
+    void set_hints() {
+        guide_.set_hints({
+            {.id = "explain",
+             .keys_and_mouse = "Press ? and rest the pointer on anything",
+             .touch = "Tap ? and hold on anything",
+             .done = [this] { return guide_.explaining(); }},
+            {.id = "hand",
+             .keys_and_mouse = "Right-click the ground to drop food",
+             .touch = "Hold the ground to drop food",
+             .done =
+                 [this] {
+                     const auto &tally = application_.world().tally();
+                     return tally.scattered > 0 || tally.hand_fires > 0;
+                 }},
+            {.id = "habitats",
+             .keys_and_mouse = "Open SETTINGS, then HABITATS, for another world",
+             .touch = "Open SETTINGS, then HABITATS, for another world",
+             .done = [this] { return settings_.visible(); }},
+        });
+    }
 
     void edit_name(const kinetra::Input &input) {
         if (input.hit(kinetra::Key::escape)) {
@@ -70,14 +141,33 @@ class EvoSession final : public Session {
         return commands;
     }
 
+    /// The guide over the launcher's memory `guide`, or one of its own when null. With the
+    /// launcher's, the tour starts by itself at Evo's first start in a run; without one, as in
+    /// tools and tests, only `?` starts it.
+    void start_guide(bool launched) {
+        set_tour();
+        set_hints();
+        guide_.start_tour_if_due(launched);
+    }
+
   public:
-    EvoSession(std::uint32_t seed, std::vector<Founder> founders, const WorldSettings &settings)
-        : application_(seed, std::move(founders), settings) {}
-    explicit EvoSession(World world) : application_(std::move(world)) {}
+    EvoSession(std::uint32_t seed, std::vector<Founder> founders, const WorldSettings &settings,
+               std::shared_ptr<kinetra_lab::GuideMemory> guide)
+        : application_(seed, std::move(founders), settings),
+          guide_(ui::CardCatalog{evo_cards()}, guide, "evo.hud.help", "evo.hud.hints") {
+        start_guide(guide != nullptr);
+    }
+    EvoSession(World world, std::shared_ptr<kinetra_lab::GuideMemory> guide)
+        : application_(std::move(world)),
+          guide_(ui::CardCatalog{evo_cards()}, guide, "evo.hud.help", "evo.hud.hints") {
+        start_guide(guide != nullptr);
+    }
     EvoSession(const EvoSession &) = delete;
     EvoSession &operator=(const EvoSession &) = delete;
 
-    void advance(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera) override {
+    void advance(double elapsed, const kinetra::Input &pointer, kinetra::Camera2D &camera) override {
+        // The `?` button, the hint strip and the tour's card take the press where they lie.
+        const kinetra::Input input = guide_.world_input(pointer, camera.viewport, hints_hidden());
         Commands commands;
         if (name_draft_ && !application_.selected())
             name_draft_.reset();
@@ -92,18 +182,25 @@ class EvoSession final : public Session {
             if (!modal)
                 commands = play_input(input, camera, captured);
         }
-        application_.paused =
-            pause_.update(settings_.visible() || name_draft_.has_value(), application_.paused);
+        // The world waits behind the settings panel, while a name is typed and while the tour
+        // shows.
+        application_.paused = pause_.update(
+            settings_.visible() || name_draft_.has_value() || guide_.touring(), application_.paused);
         application_.tick_limit = frame_tick_limit(budget_, application_.frame_rate_setting.interval());
         kinetra::timed_ticks(budget_, [&] {
             application_.advance(elapsed, commands, camera);
             return application_.ticks_run();
         });
+        ui_frame(pointer, camera, elapsed, nullptr);
+        guide_.remember_shown(pointer);
     }
     void render(kinetra::Runtime &runtime) override {
         application_.frame_rate_setting.apply(runtime.pacer());
         const auto name_draft = name_draft_ ? std::optional<std::string_view>{*name_draft_} : std::nullopt;
-        evo::render(runtime, application_, settings_, menu_, name_draft);
+        evo::render(runtime, application_, settings_, menu_, name_draft, guide_.explaining(),
+                    [this, &runtime](const kinetra::Camera2D &camera) {
+                        ui_frame(guide_.shown_input(), camera, 0, &runtime);
+                    });
     }
     bool close_on_escape() const override { return !name_draft_; }
     kinetra::SessionRequest request() const override { return settings_.request(); }
@@ -113,16 +210,19 @@ class EvoSession final : public Session {
         return kinetra::debug_row_labels(application_.debug_entries());
     }
     Application &application() override { return application_; }
+    const ui::ExplainRegistry &explained() const override { return guide_.explained(); }
+    const ui::CardCatalog &cards() const override { return guide_.cards(); }
 };
 } // namespace
 
 std::unique_ptr<Session> create_session(std::uint32_t seed, std::vector<Founder> founders,
-                                        const WorldSettings &settings) {
-    return std::make_unique<EvoSession>(seed, std::move(founders), settings);
+                                        const WorldSettings &settings,
+                                        std::shared_ptr<kinetra_lab::GuideMemory> guide) {
+    return std::make_unique<EvoSession>(seed, std::move(founders), settings, std::move(guide));
 }
 
-std::unique_ptr<Session> create_session(World world) {
-    return std::make_unique<EvoSession>(std::move(world));
+std::unique_ptr<Session> create_session(World world, std::shared_ptr<kinetra_lab::GuideMemory> guide) {
+    return std::make_unique<EvoSession>(std::move(world), std::move(guide));
 }
 
 } // namespace evo

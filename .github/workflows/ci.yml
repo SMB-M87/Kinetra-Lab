@@ -139,7 +139,7 @@ jobs:
             python3 tools/math_check/check_math.py
           fi
 
-      # The explain cards compiled into Demo, i4sim and Dotio come from the card blocks of their READMEs
+      # The explain cards compiled into Demo, i4sim, Dotio and Evo come from the card blocks of their READMEs
       # (external/Kinetra/tools/make_cards.py): a README change that leaves the generated
       # header stale fails here, whether or not the build runs.
       - name: Explain cards are current
@@ -152,6 +152,8 @@ jobs:
             --namespace i4sim --function i4sim_cards labs/i4sim/README.md --check
           python3 external/Kinetra/tools/make_cards.py --root . --out labs/dotio/src/cards.h \
             --namespace dotio --function dotio_cards labs/dotio/README.md --check
+          python3 external/Kinetra/tools/make_cards.py --root . --out labs/evo/src/cards.h \
+            --namespace evo --function evo_cards labs/evo/README.md --check
 
       - name: Documentation links (no build needed)
         if: steps.decide.outputs.skip_build == 'true'

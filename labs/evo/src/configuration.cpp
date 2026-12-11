@@ -1,0 +1,47 @@
+#include "evo/configuration.h"
+
+#include <cstddef>
+
+namespace evo {
+namespace {
+struct Named {
+    std::string_view label, card;
+};
+/// Indexed by Configuration.
+constexpr std::array<Named, configurations.size()> named{{
+    {"MEADOW", "evo.habitat.meadow"},
+    {"MEADOW WITH HUNTERS", "evo.habitat.meadow_with_hunters"},
+    {"MAZE", "evo.habitat.maze"},
+    {"MAZE WITH HUNTERS", "evo.habitat.maze_with_hunters"},
+    {"RIFT", "evo.habitat.rift"},
+    {"RIFT WITH TOOLS", "evo.habitat.rift_with_tools"},
+    {"MEADOW WITH CAMPS", "evo.habitat.meadow_with_camps"},
+    {"OPEN WORLD", "evo.habitat.open_world"},
+}};
+} // namespace
+
+Configuration configuration_of(const WorldSettings &settings) {
+    switch (settings.habitat) {
+    case Habitat::open:
+        return Configuration::open_world;
+    case Habitat::rift:
+        return settings.tools ? Configuration::rift_with_tools : Configuration::rift;
+    case Habitat::maze:
+        return settings.hunters > 0 ? Configuration::maze_with_hunters : Configuration::maze;
+    case Habitat::meadow:
+        break;
+    }
+    if (settings.settling)
+        return Configuration::meadow_with_camps;
+    return settings.hunters > 0 ? Configuration::meadow_with_hunters : Configuration::meadow;
+}
+
+std::string_view configuration_label(Configuration configuration) {
+    return named.at(static_cast<std::size_t>(configuration)).label;
+}
+
+std::string_view configuration_card(Configuration configuration) {
+    return named.at(static_cast<std::size_t>(configuration)).card;
+}
+
+} // namespace evo

@@ -377,12 +377,15 @@ TEST_CASE("the hand scatters food where it is asked, also while paused, and the 
           std::string::npos);
 }
 
-TEST_CASE(
-    "the hand's toolbar sits on the settings row right of DEBUG, a cell per tool, side by side (#628)") {
+TEST_CASE("the hand's toolbar sits on the settings row right of DEBUG and the ? button, its HAND label "
+          "first and a cell per tool, side by side (#628, #643)") {
     const auto bounds = evo::HandToolbar::bounds();
-    // Right of where the settings overlay's DEBUG button ends (Kinetra's debug_button_right).
-    CHECK(bounds.min == kinetra::Vec2{112, 0});
+    // Right of where the settings overlay's DEBUG button ends (Kinetra's debug_button_right),
+    // past the square cell of the explain guide's `?` button.
+    CHECK(bounds.min == kinetra::Vec2{112 + 24, 0});
     CHECK(bounds.max.y == 24);
+    CHECK(evo::HandToolbar::label().min == bounds.min);
+    CHECK(evo::HandToolbar::button(0).min.x == evo::HandToolbar::label().max.x);
     // Inside the smallest window Evo is shown in, clear of the brain panel at the right.
     CHECK(bounds.max.x < 640 - 250);
     for (std::size_t index = 0; index < evo::hand_tools.size(); ++index) {
@@ -421,6 +424,12 @@ TEST_CASE("a digit key or a click on its button picks a tool, FIRE only where it
     CHECK(evo::over_toolbar(edge));
     CHECK_FALSE(evo::over_toolbar({400, 300}));
     CHECK_FALSE(evo::over_toolbar({100, 12}));
+    // The HAND label belongs to the toolbar, so a click there reaches no creature, and picks
+    // nothing; the `?` button left of it does not.
+    const auto label = evo::HandToolbar::label();
+    CHECK(evo::over_toolbar((label.min + label.max) / 2));
+    CHECK_FALSE(evo::picked_tool(input.move_to((label.min + label.max) / 2).click().next_frame(), true));
+    CHECK_FALSE(evo::over_toolbar({124, 12}));
 }
 
 TEST_CASE("the hand uses its selected tool: FOOD everywhere, FIRE only in a settling world (#628)") {

@@ -58,7 +58,13 @@ void Stage::start(launcher::Variant variant, std::optional<std::size_t> configur
     // Release the old session first: Dotio's world is a singleton.
     session_.reset();
     dotio_ = nullptr;
-    const auto options = capture_options();
+    auto options = capture_options();
+    if (variant == launcher::Variant::evo) {
+        // A capture shows the world, not the tour that starts by itself at Evo's first start
+        // with the launcher's memory; `?` still starts it.
+        options.guide = std::make_shared<kinetra_lab::GuideMemory>();
+        options.guide->tour_due = false;
+    }
     auto registrations = launcher::applications(options);
     const auto selection = launcher::selection(variant, options);
     session_ = registrations.at(selection.application)
