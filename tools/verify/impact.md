@@ -50,6 +50,7 @@ Which build targets and CTest cases a changed path calls for, by area. [verify_i
 | tidy | `tools/tidy/**` `.clang-tidy` | Targeted | dev | | `^kinetra_tidy_changed$` | The clang-tidy runner and its tests; a change to `.clang-tidy` also runs `tools/tidy/tidy_changed.py --all` ([tool](../tidy/README.md)) |
 | evo-observe | `tools/evo_observe/**` | Targeted | dev | | `^kinetra_evo_observe_seeds$` | The seed runner, the experiment files and their distillation, and their tests, against a stand-in for `kinetra_evo` ([tool](../evo_observe/README.md)) |
 | coverage | `tools/coverage/**` | Targeted | dev | | `^kinetra_coverage_report$` | The coverage report and its tests; CI's `coverage` entry, on `main`, runs the `coverage` preset and the report ([tool](../coverage/README.md)) |
+| progress | `tools/progress/**` `.github/workflows/site.yml` | Targeted | dev | | `^kinetra_progress_page$` | The progress page's generator and its tests; the Site workflow itself runs only on `main` and after a version ([tool](../progress/README.md)) |
 | cloud | `tools/cloud_setup.sh` `tools/tests/check_cloud_setup.sh` | Targeted | dev | | `^kinetra_lab_cloud_setup$` | Lab's cloud setup and its check, which runs it in a scratch copy |
 | build | `CMakeLists.txt` `**/CMakeLists.txt` `**/*.cmake` `CMakePresets.json` `tools/build.sh` | Full | dev | | | CMake: also the targets of the area whose CMake changed; CI builds everything |
 | kinetra | `external/Kinetra` | Full | dev | | | Plus Kinetra's own checks; a range of only build-free paths is Docs |
