@@ -93,11 +93,11 @@ struct Options {
     std::shared_ptr<kinetra_lab::GuideMemory> guide{};
 };
 
-/// Lab's launcher keys: no menu key and no Escape shutdown. Sessions leave through their
+/// Lab's launcher keys: no menu action and no Escape shutdown. Sessions leave through their
 /// settings panel (SCENARIOS, DIFFICULTY or BLUEPRINTS, and EXIT), the LAUNCHER button of
 /// the page that leads to (after BACK from a page below it, such as Demo's LEARN), and the
 /// window's close button.
-inline const kinetra::LauncherBindings bindings{std::nullopt, false};
+inline const kinetra::LauncherBindings bindings{.menu_action = false, .escape_closes_menu = false};
 
 /// Registrations of the bundled applications, indexed by Variant. Each factory resets the
 /// camera to the application's initial view before creating the session.

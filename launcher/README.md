@@ -55,7 +55,7 @@ stateDiagram-v2
 
 1. `main` reads the arguments and takes the world seed from `--seed`, or draws a random one, and prints it, so `--seed` can start the same world again.
 2. `launcher::applications(options)` builds the registrations. Each factory resets the camera and creates a fresh session from the options.
-3. `kinetra::run_launcher` shows the menu, or starts `--variant` directly, and hosts one session at a time with `launcher::bindings` (no menu key, no Escape shutdown).
+3. `kinetra::run_launcher` shows the menu, or starts `--variant` directly, and hosts one session at a time with `launcher::bindings` (no menu action, no Escape shutdown).
 
 Moving the pointer or using the arrow keys on the application list updates the preview with a capture and a short description of the highlighted lab ([screenshot](../docs/media/launcher.png)). Demo scenarios, Dotio difficulties and Evo habitats appear on their own pages after confirmation. Every row there, and each of Demo's sections LEARN and PLAY, says in a line on the preview card where it leads; Dotio's line per difficulty comes from `dotio::difficulty_summaries()`. The first button of Demo's, Dotio's and Evo's settings panel, SCENARIOS, DIFFICULTY or HABITATS in place of LAUNCHER, returns to the page that lists the running choice, with it selected (`kinetra::SessionRequest::configurations`). On a configuration page, LAUNCHER or M returns to the application list; on a page below one, such as Demo's LEARN, BACK or M returns to the configuration page first.
 
