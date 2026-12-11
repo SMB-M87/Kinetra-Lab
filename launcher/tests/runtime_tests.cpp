@@ -1,14 +1,17 @@
 // Graphics integration tests for the bundled launcher: the real Lab sessions, created
 // through launcher::applications(), with an OpenGL context. They need
 // KINETRA_TEST_GRAPHICS; only one Runtime exists at a time, so every case owns its own.
+#include "demo/presentation/session.h"
 #include "dotio/presentation/session.h"
 #include "evo/application.h"
 #include "evo/graduates.h"
 #include "evo/open_world.h"
 #include "evo/presentation/session.h"
 #include "evo/school/founders.h"
+#include "kinetra_lab/guide.h"
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
+#include "launcher/alone.h"
 #include "launcher/applications.h"
 #include <SDL2/SDL.h>
 #include <glad/glad.h>
@@ -16,6 +19,7 @@
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/font.h>
 #include <kinetra/runtime/hud_text.h>
+#include <kinetra/runtime/launcher.h>
 #include <kinetra/runtime/overlay_style.h>
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/view/synthetic_input.h>
@@ -729,4 +733,110 @@ TEST_CASE("lab bindings keep m and escape inside the running session") {
     CHECK(frames == 4);
     CHECK_MESSAGE(updates == 4, "M or Escape left the session");
     CHECK(destroyed == 1);
+}
+
+namespace {
+/// A lab's first session as its direct executable builds it, played by a script instead of the
+/// window: it opens the settings panel and presses the panel's first button (SCENARIOS,
+/// DIFFICULTY or HABITATS), or presses Escape on i4sim's blueprint screen, the way a user
+/// opens the lab's menu. `asked` is set when the lab asks its host for its menu or its
+/// configurations.
+class OpensItsMenu final : public Session {
+    std::unique_ptr<Session> lab_;
+    Variant variant_;
+    bool &asked_;
+    SyntheticInput input_;
+    PanelLayout layout_;
+    int frame_{};
+
+  public:
+    OpensItsMenu(std::unique_ptr<Session> lab, Variant variant, std::size_t sim_lines, Vec2 viewport,
+                 bool &asked)
+        : lab_(std::move(lab)), variant_(variant), asked_(asked), layout_(sim_lines, viewport) {}
+    OpensItsMenu(const OpensItsMenu &) = delete;
+    OpensItsMenu &operator=(const OpensItsMenu &) = delete;
+    void advance(double, const Input &, Camera2D &camera) override {
+        const auto step = frame_++;
+        if (step == 0)
+            lab_->advance(0, input_.next_frame(), camera);
+        else if (variant_ == Variant::i4sim)
+            lab_->advance(0, input_.tap(Key::escape).next_frame(), camera);
+        else if (step == 1)
+            lab_->advance(0, settings_key(input_), camera);
+        else
+            lab_->advance(0, layout_.click_action(input_, SettingsOverlay::leave_x), camera);
+        const auto asked = lab_->request();
+        asked_ = asked_ || asked == SessionRequest::menu || asked == SessionRequest::configurations;
+    }
+    void render(Runtime &runtime) override { lab_->render(runtime); }
+    std::string title() override { return lab_->title(); }
+    SessionRequest request() const override { return lab_->request(); }
+    bool close_on_escape() const override { return lab_->close_on_escape(); }
+};
+} // namespace
+
+TEST_CASE("each lab started alone opens its own menu instead of ending the program") {
+    // SMB-M87/Kinetra-Lab#777: a direct executable ran its session with run_session, which ends
+    // on the first button of the settings panel; the window closed as if it had crashed.
+    Runtime runtime("Alone", 640, 480);
+    runtime.poll(false);
+    struct Lab {
+        Variant variant;
+        /// Help lines of the lab's SIM CONTROLS section.
+        std::size_t sim_lines;
+    };
+    constexpr int frame_limit = 12;
+    for (const auto &[variant, sim_lines] :
+         {Lab{Variant::demo, 4}, Lab{Variant::dotio, 3}, Lab{Variant::i4sim, 0}, Lab{Variant::evo, 3}}) {
+        CAPTURE(static_cast<int>(variant));
+        const launcher::Options options{0, 42, dotio::default_difficulty};
+        bool asked = false;
+        auto first = std::make_unique<OpensItsMenu>(start(variant, runtime.camera), variant, sim_lines,
+                                                    runtime.camera.viewport, asked);
+        const int frames = launcher::run_alone(runtime, variant, options, std::move(first), frame_limit);
+        CHECK_MESSAGE(asked, "the lab's session never asked for its menu");
+        CHECK_MESSAGE(frames == frame_limit, "the run ended when the lab asked for its menu");
+        const char *title = SDL_GetWindowTitle(SDL_GL_GetCurrentWindow());
+        REQUIRE(title != nullptr);
+        CHECK_MESSAGE(std::string_view(title) == launcher_window_title, "the window does not show the menu");
+    }
+}
+
+TEST_CASE("a lab started alone is the only entry of its menu, and starts fresh from it") {
+    Runtime runtime("Alone registration", 160, 120);
+    for (const auto variant : {Variant::demo, Variant::dotio, Variant::i4sim, Variant::evo}) {
+        CAPTURE(static_cast<int>(variant));
+        const launcher::Options options{0, 42, dotio::default_difficulty};
+        const auto all = launcher::applications(options);
+        auto &camera = runtime.camera;
+        auto first = start(variant, camera);
+        const auto *const handed = first.get();
+        auto alone = launcher::alone(variant, options, std::move(first));
+        REQUIRE(alone.size() == 1);
+        CHECK(alone[0].choice.name == all.at(static_cast<std::size_t>(variant)).choice.name);
+        // The first start returns the executable's own session; a later one a new session.
+        CHECK(alone[0].create(camera, 0).get() == handed);
+        if (variant != Variant::evo) // Evo's next start sends its founders to school again.
+            CHECK(alone[0].create(camera, 0).get() != nullptr);
+    }
+    CHECK_THROWS_AS(launcher::alone(Variant::demo, {}, nullptr), std::invalid_argument);
+}
+
+TEST_CASE("every start of a lab started alone shares the executable's helper memory") {
+    // The first session is the executable's, built with the memory it puts in the options; a
+    // later start from the lab's menu must use the same one, or a skipped tour comes back.
+    Runtime runtime("Alone guide", 160, 120);
+    const auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+    const launcher::Options options{.seed = 42,
+                                    .dotio_difficulty = dotio::default_difficulty,
+                                    .demo_scenario = static_cast<std::size_t>(demo::Scenario::terrain),
+                                    .guide = guide};
+    // Terrain starts no tour, so the tour is still due when the lab leaves for its menu.
+    auto alone =
+        launcher::alone(Variant::demo, options, demo::create_session(0, 42, demo::Scenario::terrain, guide));
+    alone[0].create(runtime.camera, options.demo_scenario);
+    REQUIRE(guide->tour_due);
+    // Gravity starts Demo's tour when it is due, which it then no longer is.
+    alone[0].create(runtime.camera, static_cast<std::size_t>(demo::Scenario::gravity));
+    CHECK_MESSAGE(!guide->tour_due, "a later start has a helper memory of its own");
 }

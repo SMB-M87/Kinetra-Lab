@@ -160,6 +160,10 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
     static const auto evo_preview =
         std::make_shared<const RgbaImage>(preview_width, preview_height, detail::evo_preview);
     std::vector<kinetra::ApplicationRegistration> result;
+    // A lab's helper memory for the run: the one in the options, or a fresh one of its own.
+    const auto memory = [&options] {
+        return options.guide ? options.guide : std::make_shared<kinetra_lab::GuideMemory>();
+    };
     kinetra::LaunchChoice demo{
         "DEMO", "Explore physics, navigation and crowd steering in twelve scenarios and showcases.",
         demo::scenario_labels(), options.demo_scenario, demo_preview};
@@ -167,8 +171,8 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
     result.push_back(
         {std::move(demo),
          // One helper memory for the run: a skipped tour or a gone hint stays gone in every scene.
-         [options, guide = std::make_shared<kinetra_lab::GuideMemory>()](
-             kinetra::Camera2D &camera, std::size_t index) -> std::unique_ptr<kinetra::Session> {
+         [options, guide = memory()](kinetra::Camera2D &camera,
+                                     std::size_t index) -> std::unique_ptr<kinetra::Session> {
              reset(camera, demo::initial_zoom);
              return demo::create_session(options.agents, options.seed, demo::scenario_at(index), guide);
          }});
@@ -176,22 +180,21 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
         "DOTIO", "Move, aim and shoot to survive waves of enemies that pursue you and seek cover.",
         dotio::difficulty_names(), options.dotio_difficulty, dotio_preview};
     dotio.entries = dotio_entries();
-    result.push_back(
-        {std::move(dotio),
-         // One helper memory for the run, as Demo's: a gone hint stays gone at every difficulty.
-         [options, guide = std::make_shared<kinetra_lab::GuideMemory>()](
-             kinetra::Camera2D &camera, std::size_t difficulty) -> std::unique_ptr<kinetra::Session> {
-             reset(camera, dotio::initial_zoom);
-             return dotio::create_session(options.seed, difficulty, guide);
-         }});
+    result.push_back({std::move(dotio),
+                      // One helper memory for the run, as Demo's: a gone hint stays gone at every difficulty.
+                      [options, guide = memory()](kinetra::Camera2D &camera, std::size_t difficulty)
+                          -> std::unique_ptr<kinetra::Session> {
+                          reset(camera, dotio::initial_zoom);
+                          return dotio::create_session(options.seed, difficulty, guide);
+                      }});
     result.push_back({{"I4SIM",
                        "Watch mobile robots carry products through a factory and compare traffic policies.",
                        {},
                        0,
                        i4sim_preview},
                       // One helper memory for the run, as Demo's: a skipped tour stays skipped.
-                      [options, guide = std::make_shared<kinetra_lab::GuideMemory>()](
-                          kinetra::Camera2D &camera, std::size_t) -> std::unique_ptr<kinetra::Session> {
+                      [options, guide = memory()](kinetra::Camera2D &camera,
+                                                  std::size_t) -> std::unique_ptr<kinetra::Session> {
                           reset(camera, i4sim::initial_zoom);
                           return i4sim::create_session(options.seed, i4sim::default_blueprint_directory(),
                                                        std::nullopt, false, 200, guide);

@@ -4,12 +4,14 @@
 #include "demo/zoom.h"
 #include "kinetra_lab/arguments.h"
 #include "kinetra_lab/inspector_trace.h"
+#include "launcher/alone.h"
 
 #include <kinetra/runtime/engine.h>
-#include <kinetra/runtime/session.h>
 
+#include <cstddef>
 #include <cstdlib>
 #include <iostream>
+#include <memory>
 #include <optional>
 #include <random>
 #include <string>
@@ -80,8 +82,15 @@ int main(int argc, char **argv) {
         runtime.camera.pixels_per_unit = demo::initial_zoom;
         const auto chosen = seed ? *seed : std::random_device{}();
         std::cout << "World seed: " << chosen << '\n';
-        auto session = demo::create_session(demo::default_agent_count, chosen, scenario);
-        kinetra::run_session(runtime, *session, frames);
+        // Alone, SCENARIOS opens Demo's own page instead of ending the program. Every start of
+        // the run shares one helper memory, as in the launcher.
+        const launcher::Options options{.agents = demo::default_agent_count,
+                                        .seed = chosen,
+                                        .demo_scenario = static_cast<std::size_t>(scenario),
+                                        .guide = std::make_shared<kinetra_lab::GuideMemory>()};
+        launcher::run_alone(runtime, launcher::Variant::demo, options,
+                            demo::create_session(demo::default_agent_count, chosen, scenario, options.guide),
+                            frames);
     } catch (const std::exception &error) {
         std::cerr << "Demo: " << error.what() << '\n';
         return EXIT_FAILURE;

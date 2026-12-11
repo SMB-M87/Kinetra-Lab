@@ -15,7 +15,7 @@
 #ifdef EVO_RUNTIME
 #include "evo/presentation/recording.h"
 #include "evo/presentation/session.h"
-#include <kinetra/runtime/session.h>
+#include "launcher/alone.h"
 #endif
 
 #include <algorithm>
@@ -1224,7 +1224,11 @@ int main(int argc, char **argv) {
             std::cout << "Filmed " << filmed << " frames into " << *record << '\n';
             return 0;
         }
-        kinetra::run_session(runtime, *session, frames);
+        // Alone, HABITATS opens Evo's own page instead of ending the program, with the launcher's
+        // first habitat selected whatever --habitat or a loaded world started. A habitat started
+        // there takes --seed (1 by default), not a loaded world's seed, and sends its founders to
+        // school as the launcher does.
+        launcher::run_alone(runtime, launcher::Variant::evo, {.seed = seed}, std::move(session), frames);
 #endif
     } catch (const std::exception &error) {
         std::cerr << error.what() << '\n';

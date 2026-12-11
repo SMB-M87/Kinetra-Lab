@@ -141,11 +141,22 @@ class ClassifyTests(unittest.TestCase):
     def test_launcher_registrations_are_not_the_launcher_loop(self):
         plan = plan_for(["launcher/src/applications.cpp"])
         self.assertEqual(plan.level, "Targeted")
-        self.assertEqual(plan.lab_rows()[0].targets, ("kinetra_menu_tests",))
-        # Evo's row starts its sessions in the graphics suite, as optional quick feedback.
+        # The four lab executables compile the registrations too, to run a lab started alone.
+        self.assertEqual(
+            plan.lab_rows()[0].targets,
+            ("kinetra_menu_tests", "kinetra_demo", "kinetra_dotio", "kinetra_i4sim", "kinetra_evo"),
+        )
+        # Evo's row and each lab started alone run in the graphics suite, as optional quick
+        # feedback, with the lab executables' smokes.
         self.assertEqual(
             [(row.preset, row.regex) for row in plan.lab_rows()],
-            [("dev", "^kinetra_menu:"), ("graphics", "^kinetra_graphics:Evo starts")],
+            [
+                ("dev", "^kinetra_menu:"),
+                (
+                    "graphics",
+                    "^kinetra_graphics:(Evo starts|.*alone)|^kinetra_smoke:(demo|dotio|i4sim|evo)$",
+                ),
+            ],
         )
         self.assertEqual(plan_for(["launcher/src/main.cpp"]).level, "Full")
 
