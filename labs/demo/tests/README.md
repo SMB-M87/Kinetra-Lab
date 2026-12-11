@@ -1,6 +1,6 @@
 # Demo tests
 
-Demo's suites, its metamorphic relations and its experiments: what each checks, how to run it, and the latest result of each experiment. The dated measurements behind those results are in the [measurement history](../../../docs/wiki/Demo-measurement-history.md). Moved out of [Demo's guide](../README.md) by [#842](https://github.com/SMB-M87/Kinetra-Lab/issues/842).
+Demo's suites, its metamorphic relations and its experiments: what each checks, how to run it, and the latest result of each experiment. The dated measurements behind those results are in the [measurement history](https://github.com/SMB-M87/Kinetra-Lab/wiki/Demo-measurement-history). Moved out of [Demo's guide](../README.md) by [#842](https://github.com/SMB-M87/Kinetra-Lab/issues/842).
 
 ## Table of contents
 
@@ -118,7 +118,7 @@ Demo's convergence check ([#244](https://github.com/SMB-M87/Kinetra-Lab/issues/2
 
 The contact gate stays two-sided, *equivalent* within 20 %, and does not take i4sim's one-sided [*not worse*](../../../tools/bench/README.md#gates) (checked on 2026-12-04 against the user's rule for i4sim's tier 1): it already has a margin, so it passes while both tick rates touch, and fewer episodes at a coarse tick are the touches it steps over, as above, not a gain, which a one-sided gate would pass unseen. Tier 1 is zero at every tick rate, so without a margin it passes as [0, 0].
 
-**Latest result.** Measured on 2026-12-04 after #244's last step, 1,200 runs: *equivalent* at 240 ticks per second, *inconclusive* at 60 and 120 by the contact gate (at 60 also by legs per minute); on 100 other seeds (101–200) 120 is *equivalent* on every gate. The table, and what still differs with its replay, are in the [history](../../../docs/wiki/Demo-measurement-history.md#convergence-after-244-2026-12-04).
+**Latest result.** Measured on 2026-12-04 after #244's last step, 1,200 runs: *equivalent* at 240 ticks per second, *inconclusive* at 60 and 120 by the contact gate (at 60 also by legs per minute); on 100 other seeds (101–200) 120 is *equivalent* on every gate. The table, and what still differs with its replay, are in the [history](https://github.com/SMB-M87/Kinetra-Lab/wiki/Demo-measurement-history#convergence-after-244-2026-12-04).
 
 
 ### Paths
@@ -134,7 +134,7 @@ Turning and peak curvature pool by log ratio over the scenarios with routes, eac
 
 **Smoothing (step 5).** A trip's planner, `route_planner()` of a `RoutePlanning` ([route.h](../include/demo/world/route.h)), smooths `Navigation::path()` by `kinetra::smooth_path()` with the variant's method, over the corridor of the navigation's grid points (`TerrainStreamer::corridor_grid()`), samples half a resolution apart, a fillet of the turn radius of the top speed and acceleration, and the navigation's own clearance test. A start inside an obstacle's clearance envelope keeps the outward departure `Navigation::path()` plans, and smoothing starts where it ends: a spline through the departure's kink otherwise bowed a whole leg, and in Corridor held agents against the wall, where they could not give way. Every commanded trip, every route wander leg and the player's walk plan through it. `pathFollowing: "pursuit"` steers by `kinetra::pursuit_target()` with the same look-ahead of 2 units instead of `route_target()`. Demo's choice, settled with the user on 2026-12-04, is `funnel_catmull_rom` with pursuit; the method `none`, the default until step 13, plans as before, bit for bit.
 
-**Latest result.** Measured on 2026-12-04, 30 seeds of 60 s: Demo's choice passes every gate, turning per unit −8.7 % [−9.3, −8.2], peak curvature −12.4 % [−13.1, −11.7], legs per minute +6.5 % [+5.9, +7.0]. The tables per scenario and per method are in the [history](../../../docs/wiki/Demo-measurement-history.md#paths-demos-choice-and-every-method-2026-12-04).
+**Latest result.** Measured on 2026-12-04, 30 seeds of 60 s: Demo's choice passes every gate, turning per unit −8.7 % [−9.3, −8.2], peak curvature −12.4 % [−13.1, −11.7], legs per minute +6.5 % [+5.9, +7.0]. The tables per scenario and per method are in the [history](https://github.com/SMB-M87/Kinetra-Lab/wiki/Demo-measurement-history#paths-demos-choice-and-every-method-2026-12-04).
 
 
 ### Flow fields
@@ -152,10 +152,10 @@ The planning work is counted, so the comparison stays deterministic: `route_plan
 **The gates.**
 
 - **Bottleneck** keeps the design's acceptance: tier 1 and legs per minute *not worse*, routes planned per minute *better* beyond 10 %.
-- **Rally** misses the design's throughput: one field leads its crowd through fewer of the gaps between the pillars than forty routes of their own, and no other source or radius held within 5 % ([attempts](../../../docs/wiki/Demo-measurement-history.md#flow-fields-2026-12-05)). So, settled with the user on 2026-12-05, Rally's gates are tier 1 and contact episodes *not worse* and routes planned per minute *better* beyond 10 %, and its legs per minute are reported.
+- **Rally** misses the design's throughput: one field leads its crowd through fewer of the gaps between the pillars than forty routes of their own, and no other source or radius held within 5 % ([attempts](https://github.com/SMB-M87/Kinetra-Lab/wiki/Demo-measurement-history#flow-fields-2026-12-05)). So, settled with the user on 2026-12-05, Rally's gates are tier 1 and contact episodes *not worse* and routes planned per minute *better* beyond 10 %, and its legs per minute are reported.
 - **Wall time:** fewer plans do not make the ticks cheaper. A field's march and its bilinear descent per agent and tick cost more than the routes they replace in arenas this small. The wall time is reported, never a gate (D12).
 
-**Latest result.** Measured on 2026-12-05, 30 seeds of 60 s, routes against fields: routes planned per minute −67 % in Rally and −55 % in Bottleneck, contact episodes almost gone in both; Bottleneck's legs per minute +16.0 %, Rally's −14.9 % (reported); the ticks 8 to 13 % slower. The table is in the [history](../../../docs/wiki/Demo-measurement-history.md#flow-fields-2026-12-05).
+**Latest result.** Measured on 2026-12-05, 30 seeds of 60 s, routes against fields: routes planned per minute −67 % in Rally and −55 % in Bottleneck, contact episodes almost gone in both; Bottleneck's legs per minute +16.0 %, Rally's −14.9 % (reported); the ticks 8 to 13 % slower. The table is in the [history](https://github.com/SMB-M87/Kinetra-Lab/wiki/Demo-measurement-history#flow-fields-2026-12-05).
 
 
 ### Formation slots
@@ -170,7 +170,7 @@ An agent the user commands leaves the formation until it holds, as before, and i
 
 **The gate.** The design's gate was the formation error *better* beyond 10 %. `formation_error` cannot judge tracking: in Fleet a tracking agent stands in its slot, 1.25 units (2.5 units per second for half a second) behind the point it measures to. So, settled with the coordinator on 2026-12-05, `formation-slots.json` gates `slot_error` *better* beyond 10 %, with tier 1 and contact episodes *not worse*, and reports `formation_error`. Legs per minute fall because a tracking agent gets no legs: only the first ones, to the slots of the start, are commanded. The ticks cost the tracking velocity and the assignment per command; whether the switch turns on by default is step 13's decision.
 
-**Latest result.** Measured on 2026-12-05, 30 seeds of 60 s, `fixed` against `assigned`: `slot_error` −49.4 % [−52.0, −46.9], *better*; contact episodes −67.1 %, *not worse*; `formation_error` −1.4 % (reported). The table is in the [history](../../../docs/wiki/Demo-measurement-history.md#formation-slots-2026-12-05).
+**Latest result.** Measured on 2026-12-05, 30 seeds of 60 s, `fixed` against `assigned`: `slot_error` −49.4 % [−52.0, −46.9], *better*; contact episodes −67.1 %, *not worse*; `formation_error` −1.4 % (reported). The table is in the [history](https://github.com/SMB-M87/Kinetra-Lab/wiki/Demo-measurement-history#formation-slots-2026-12-05).
 
 
 ### The comparison
@@ -188,7 +188,7 @@ The verdict rule is the one every lab shares ([rule](../../../tools/bench/README
 
 **Contacts by pair** ([#245](https://github.com/SMB-M87/Kinetra-Lab/issues/245), step 2 of its [design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-12-04-optimization-geometry-guarantee#plan-in-pull-requests)): the guarantee covers agent pairs, so the contact episodes are split by the bodies they are between. They are descriptive columns. The guarantee's acceptance is zero agent-pair episodes in every run.
 
-**Latest result.** The standard experiment against itself is *equivalent* on every tier; `avoidance.json` finds legacy steering *worse* on tier 2, 2.30 against 10.15 contact episodes per run. On the standard experiment, 2026-12-04, 1.88 of its 2.16 episodes per run are between two agents. The figures are in the [history](../../../docs/wiki/Demo-measurement-history.md#the-comparison-2026-12-03-and-2026-12-04).
+**Latest result.** The standard experiment against itself is *equivalent* on every tier; `avoidance.json` finds legacy steering *worse* on tier 2, 2.30 against 10.15 contact episodes per run. On the standard experiment, 2026-12-04, 1.88 of its 2.16 episodes per run are between two agents. The figures are in the [history](https://github.com/SMB-M87/Kinetra-Lab/wiki/Demo-measurement-history#the-comparison-2026-12-03-and-2026-12-04).
 
 
 ### The guarantee
@@ -199,7 +199,7 @@ The switch stays off; [Open points](../README.md#open-points) has what remains.
 
 **The mutation check** (#245, step 9): [guarantee-mutation.json](../experiments/guarantee-mutation.json) breaks the guarantee on purpose and requires the contact gate to fail. A variant turns a fault on with `"geometry": {"guaranteedAvoidance": true, "guaranteeMutation": "<name>"}` (`GeometrySettings::guarantee_mutation`, `kinetra::GuaranteeMutation`): `drop_hard_constraint` leaves out each solve's tightest hard constraint, `minimax_relaxation` relaxes the hard and ORCA planes alike, as before the guarantee. It runs `guarantee.json`'s contact gate alone over every scenario but Swarm, 30 seeds of 60 s: Swarm's authored start overlaps, outside the guarantee, and legs per minute fail on `main` already, so a check that needs the guarantee to pass can only use the gate that guards it, where it holds. CTest runs the smoke, [guarantee-mutation-smoke.json](../experiments/guarantee-mutation-smoke.json) (Bottleneck, seeds 24 and 27, where both faults touch; about 2 s in Release), as `kinetra_bench_guarantee_mutation:demo`.
 
-**Latest result.** With Kinetra `d0a82da`, remeasured on 2026-12-04, the guarantee still **fails** both gates: agent-pair episodes 1.88 against 0.28 per run, every one in Swarm's first six ticks from its overlapping start; legs per minute −6.7 % [−7.3, −6.0]. The mutation check (2026-12-05) passes with the guarantee and fails with each fault, and the run exits 1. The switches, why the guarantee fell short, and the tables per scenario are in the [history](../../../docs/wiki/Demo-measurement-history.md#the-guarantee-2026-12-04-and-2026-12-05).
+**Latest result.** With Kinetra `d0a82da`, remeasured on 2026-12-04, the guarantee still **fails** both gates: agent-pair episodes 1.88 against 0.28 per run, every one in Swarm's first six ticks from its overlapping start; legs per minute −6.7 % [−7.3, −6.0]. The mutation check (2026-12-05) passes with the guarantee and fails with each fault, and the run exits 1. The switches, why the guarantee fell short, and the tables per scenario are in the [history](https://github.com/SMB-M87/Kinetra-Lab/wiki/Demo-measurement-history#the-guarantee-2026-12-04-and-2026-12-05).
 
 
 ### Tuning
@@ -223,4 +223,4 @@ cmake --build --preset release --target kinetra_bench
 | `clearance` (units) | 0.05 | 0.194 |
 | `passingBias` | 0.05 | 0.059 |
 
-The search, the table per scenario and why every showcase trains are in the [history](../../../docs/wiki/Demo-measurement-history.md#tuning-2026-12-05).
+The search, the table per scenario and why every showcase trains are in the [history](https://github.com/SMB-M87/Kinetra-Lab/wiki/Demo-measurement-history#tuning-2026-12-05).

@@ -307,7 +307,7 @@ From Maze on every scenario is a **showcase**: a [`Showcase`](include/demo/world
 
 ## Tests
 
-All suites but the graphics one run without a window. The [test guide](tests/README.md) lists each suite and what it covers, Demo's metamorphic relations, and its experiments with their latest results; the dated measurements are in the [measurement history](../../docs/wiki/Demo-measurement-history.md). Build and run the suites:
+All suites but the graphics one run without a window. The [test guide](tests/README.md) lists each suite and what it covers, Demo's metamorphic relations, and its experiments with their latest results; the dated measurements are in the [measurement history](https://github.com/SMB-M87/Kinetra-Lab/wiki/Demo-measurement-history). Build and run the suites:
 
 ```sh
 cmake --preset release
