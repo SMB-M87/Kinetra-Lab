@@ -106,6 +106,11 @@ const Creature *Application::selected() const {
     return nullptr;
 }
 
+std::string_view Application::name_of(std::uint32_t id) const {
+    const auto found = names_.find(id);
+    return found == names_.end() ? std::string_view{} : std::string_view{found->second};
+}
+
 std::string_view Application::selected_name() const {
     if (selected_) {
         const auto found = names_.find(*selected_);

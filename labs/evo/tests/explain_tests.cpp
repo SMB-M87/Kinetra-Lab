@@ -1011,6 +1011,10 @@ TEST_CASE("a camp with every craft, a grazer that carries and the open world's s
         const auto grazer = std::ranges::find_if(world.creatures(),
                                                  [&](const evo::Creature &one) { return one.id == camp.id; });
         REQUIRE(grazer != world.creatures().end());
+        // A name given while it was followed stays on its card after the selection ends.
+        application.follow(grazer->id);
+        application.rename_selected("Ada");
+        application.clear_selection();
         const auto at = application.drawn(*grazer).position;
         REQUIRE(top_at(*session, camera, at) == "evo.object.grazer");
         const auto body = hover(at);
@@ -1019,7 +1023,7 @@ TEST_CASE("a camp with every craft, a grazer that carries and the open world's s
         std::snprintf(age, sizeof age, "Age %.0f of %.0f s, energy %.1f of %.1f",
                       static_cast<double>(grazer->age), static_cast<double>(rules.lifespan),
                       static_cast<double>(grazer->energy), static_cast<double>(rules.energy_limit));
-        CHECK(body.what.starts_with("Grazer of " + evo::tribe_origin(world, grazer->tribe)));
+        CHECK(body.what.starts_with("Ada, Grazer of " + evo::tribe_origin(world, grazer->tribe)));
         CHECK(body.what.find(age) != std::string::npos);
         CHECK(body.what.find("Carries ") != std::string::npos);
         CHECK(body.what.find(". Knows fire") != std::string::npos);
@@ -1028,8 +1032,8 @@ TEST_CASE("a camp with every craft, a grazer that carries and the open world's s
         input.move_to(rest);
         camera.position = camp.center + Vec2{400, 0};
         run(*session, input, camera, 40);
-        if (session->shown_card())
-            CHECK(session->shown_card()->what == session->cards().find(session->shown_card()->id)->what);
+        REQUIRE(session->shown_card());
+        CHECK(session->shown_card()->what == session->cards().find(session->shown_card()->id)->what);
     }
     SUBCASE("a shaded square keeps its card over the open ground, and a rock on it its own") {
         // Zoomed out, where squares lie clear of the camps' light.

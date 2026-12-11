@@ -1051,7 +1051,7 @@ std::vector<StatisticsLine> statistics_text(const Application &application) {
     if (count.hunters > 0 || tally.caught > 0)
         hunted = "  CAUGHT " + std::to_string(tally.caught);
     // Each number with its unit or its scale: energy out of the most a creature stores.
-    std::snprintf(line, sizeof line, "GENERATION %.1f MEAN, %u HIGHEST  ENERGY %.2f OF %g MEAN  CALLING %u%s",
+    std::snprintf(line, sizeof line, "GENERATION %.1f MEAN, %u HIGHEST  MEAN ENERGY %.2f OF %g  CALLING %u%s",
                   static_cast<double>(count.mean_generation), count.max_generation,
                   static_cast<double>(count.mean_energy), static_cast<double>(world.settings().energy_limit),
                   static_cast<unsigned>(count.calling), hunted.c_str());
@@ -1999,15 +1999,21 @@ void note_camp(const kinetra::ui::Frame &frame, std::vector<LiveObject> *live, s
 
 /// Registers the ground of the camps as draw_camp_grounds() draws it: a working kiln's smoke,
 /// a fire's light, then each camp's trodden ground, the shelter of its huts and its field,
-/// which it lists in `live` as the camp's.
+/// each listed in `live` as its camp's.
 void explain_camp_grounds(kinetra::ui::Frame &frame, const World &world, std::vector<LiveObject> *live) {
     const auto &settings = world.settings();
-    for (const auto &camp : world.camps())
-        if (camp.kiln && camp.kiln->working)
+    for (std::size_t index = 0; index < world.camps().size(); ++index)
+        if (const auto &camp = world.camps()[index]; camp.kiln && camp.kiln->working) {
+            const auto first = frame.explained().entries().size();
             explain_disc(frame, camp.kiln->center, settings.smoke_reach, "evo.camp.smoke");
-    for (const auto &camp : world.camps())
-        if (camp.fire)
+            note_camp(frame, live, first, index);
+        }
+    for (std::size_t index = 0; index < world.camps().size(); ++index)
+        if (const auto &camp = world.camps()[index]; camp.fire) {
+            const auto first = frame.explained().entries().size();
             explain_disc(frame, camp.center, settings.fire_glow, "evo.camp.glow");
+            note_camp(frame, live, first, index);
+        }
     for (std::size_t index = 0; index < world.camps().size(); ++index) {
         const auto &camp = world.camps()[index];
         const auto first = frame.explained().entries().size();
@@ -2315,9 +2321,8 @@ std::string live_values(const Application &application, const LiveObject &object
     if (creature == world.creatures().end())
         return {};
     std::string text;
-    if (const auto *chosen = application.selected(); chosen && chosen->id == creature->id)
-        if (const auto name = application.selected_name(); !name.empty())
-            text = std::string(name) + ", ";
+    if (const auto name = application.name_of(creature->id); !name.empty())
+        text = std::string(name) + ", ";
     std::snprintf(line, sizeof line, "%s of %s, generation %u. Age %.0f of %.0f s, energy %.1f of %.1f",
                   creature->role == Role::hunter ? "Hunter" : "Grazer",
                   tribe_origin(world, creature->tribe).c_str(), creature->generation,

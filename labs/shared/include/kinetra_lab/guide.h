@@ -149,7 +149,9 @@ class Guide {
         kinetra::ui::CardCatalog with_live;
         if (explain_.on && live) {
             const auto &entries = frame.explained().entries();
-            if (const auto *hit = kinetra::ui::explained_at(frame.explained(), input.mouse, camera))
+            // The kit's own point, a finger's where one touches (ui::explain_mode does the same).
+            const auto pointer = kinetra::ui_actions(input).point.position;
+            if (const auto *hit = kinetra::ui::explained_at(frame.explained(), pointer, camera))
                 if (auto card = live(static_cast<std::size_t>(hit - entries.data()), *hit)) {
                     std::vector<kinetra::ui::ExplainCard> cards{std::move(*card)};
                     cards.insert(cards.end(), catalog_.cards().begin(), catalog_.cards().end());
