@@ -88,7 +88,8 @@ class Guide {
     static constexpr kinetra::ui::Rect help_rect() {
         using Overlay = kinetra::SettingsOverlay;
         const float side = Overlay::toolbar_height - 2 * Overlay::toolbar_inset;
-        return {{Overlay::time_controls_right + Overlay::toolbar_inset, Overlay::toolbar_inset}, {side, side}};
+        return {{Overlay::time_controls_right + Overlay::toolbar_inset, Overlay::toolbar_inset},
+                {side, side}};
     }
     /// How far the hint strip's bottom stays above the window's bottom by default, in logical
     /// pixels: clear of one statistics line.

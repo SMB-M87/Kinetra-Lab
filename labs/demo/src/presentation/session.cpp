@@ -47,8 +47,9 @@ constexpr bool bodies_tour_layer(Layer layer) {
 }
 /// The SIM CONTROLS lines of Demo's settings panel: its own keys, then the shared time keys.
 std::vector<std::string> sim_controls() {
-    std::vector<std::string> lines{"WASD / ARROWS  MOVE", "CLICK  WALK / SELECT / GOAL", "SHIFT + CLICK  WALK",
-                                   "Q / E  ROTATE PLAYER", "SHIFT + LEFT / RIGHT  ROTATE"};
+    std::vector<std::string> lines{"WASD / ARROWS  MOVE", "CLICK  WALK / SELECT / GOAL",
+                                   "SHIFT + CLICK  WALK", "Q / E  ROTATE PLAYER",
+                                   "SHIFT + LEFT / RIGHT  ROTATE"};
     lines.insert(lines.end(), kinetra_lab::time_controls_help.begin(), kinetra_lab::time_controls_help.end());
     return lines;
 }

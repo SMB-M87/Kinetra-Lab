@@ -106,7 +106,8 @@ void Application::update_trails(const FrameCommands &commands) {
     // Simulated seconds of the drawn poses: between the last two ticks by the share of the
     // next, or the last tick itself while paused, when presented_pose() is exact.
     const double time =
-        (time_.paused() ? double(ticks_total_) : double(ticks_total_) - 1 + run_.interpolation()) * tick_seconds;
+        (time_.paused() ? double(ticks_total_) : double(ticks_total_) - 1 + run_.interpolation()) *
+        tick_seconds;
     trails_.update(commands.trails ? commands.aids : kinetra::AidedBodies::none, simulation_, time,
                    [this](kinetra::BodyHandle body) { return presented_pose(body).position; });
 }
