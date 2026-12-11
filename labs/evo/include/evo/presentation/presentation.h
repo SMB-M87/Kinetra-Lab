@@ -70,8 +70,29 @@ inline constexpr kinetra::Color slow_unit_color{0.35f, 0.95f, 0.75f};
 /// attention_color. In the habitat a line of attention_color runs from a selected mind to the
 /// object it attends to most, as wide as one pixel plus six times its weight.
 kinetra::Aabb attention_panel(kinetra::Vec2 viewport);
-/// The color of a mind's attention in the habitat and the panel.
-inline constexpr kinetra::Color attention_color{0.95f, 0.45f, 0.95f};
+/// The color of a mind's attention in the habitat and the panel: white, apart from the blue
+/// of a negative weight, which the old magenta matched for protans, and from the gold line to
+/// the selected creature's attractor, which starts at the same creature (SMB-M87/Kinetra-Lab#501).
+/// It is the white of the selection ring on purpose: the line starts inside that ring and
+/// belongs to the selected creature, and a ring and a line do not read as one another.
+inline constexpr kinetra::Color attention_color{1, 1, 1};
+/// The color of the line from a selected creature to its attractor, and of the panel's
+/// locked button and name field.
+inline constexpr kinetra::Color attractor_color{0.95f, 0.85f, 0.35f};
+
+/// The colors of a selected creature's brain panel and lines, told apart under normal,
+/// protan, deutan and tritan vision (kinetra::find_clash, labs/shared/tests/palette_tests.cpp):
+/// a positive value orange, a negative one blue, a slow unit's frame, the attention and the
+/// line to the attractor.
+namespace brain_color {
+inline constexpr kinetra::Color positive{1.00f, 0.60f, 0.15f}, negative{0.25f, 0.55f, 1.00f};
+/// Every color of the panel and lines: positive, negative, slow unit, attention, then attractor.
+inline constexpr std::array all{positive, negative, slow_unit_color, attention_color, attractor_color};
+} // namespace brain_color
+
+/// The brain panel's color of `value`: brain_color::positive for a positive value,
+/// brain_color::negative for a negative one, brighter the nearer its size is to one.
+kinetra::Color signed_color(float value);
 
 /// In a world with reward (#651 step 3), the brain panel of a selected mind flashes the error
 /// of its last expectation (MindState::surprise): a frame three pixels wide around the panel,

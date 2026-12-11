@@ -191,6 +191,15 @@ Vec2 blueprint_footer(Vec2 viewport, FooterButton button, bool showcase_page) {
     REQUIRE(x);
     return mirror.layout(viewport).footer_center(*x);
 }
+
+/// Whether `pixel` shows `color`, within 25 of 255 per channel.
+bool shows_color(std::array<std::uint8_t, 4> pixel, kinetra::Color color) {
+    const auto near = [](std::uint8_t channel, float wanted) {
+        const float difference = static_cast<float>(channel) - wanted * 255;
+        return difference > -25 && difference < 25;
+    };
+    return near(pixel[0], color.r) && near(pixel[1], color.g) && near(pixel[2], color.b);
+}
 } // namespace
 
 TEST_CASE("the HUD message sits directly above the statistics and pushes the text above it up") {
@@ -501,15 +510,17 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
         return count;
     };
     const auto contact_red = [](int r, int g, int b) { return r > 240 && g < 20 && b < 20; };
-    const auto route_purple = [](int r, int g, int b) {
-        return r > 150 && r < 200 && g > 80 && g < 125 && b > 230;
+    const auto route_violet = [](int r, int g, int b) {
+        return shows_color(
+            {static_cast<std::uint8_t>(r), static_cast<std::uint8_t>(g), static_cast<std::uint8_t>(b), 255},
+            i4sim::target_color::route);
     };
     // The keys above turned PATHS off: its parts are not listed until it is on again.
     click_row("LAYERS");
     CHECK_MESSAGE(menu_pixels(contact_red) > 50, "The CONTACT SHAPES row has no color swatch");
-    CHECK_MESSAGE(menu_pixels(route_purple) == 0, "PATHS lists its parts while it is off");
+    CHECK_MESSAGE(menu_pixels(route_violet) == 0, "PATHS lists its parts while it is off");
     click_row("PATHS");
-    CHECK_MESSAGE(menu_pixels(route_purple) > 50, "PATHS does not list ROUTES with its swatch");
+    CHECK_MESSAGE(menu_pixels(route_violet) > 50, "PATHS does not list ROUTES with its swatch");
     click_row("PATHS");
     click_row("LAYERS");
     click_row("SIMULATION");
@@ -736,8 +747,8 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     crossing_pixels = runtime.reader().frame().rgba;
     unsigned retreat_pixels = 0;
     for (std::size_t i = 0; i < crossing_pixels.size(); i += 4)
-        if (crossing_pixels[i] > 230 && crossing_pixels[i + 1] > 50 && crossing_pixels[i + 1] < 100 &&
-            crossing_pixels[i + 2] > 150 && crossing_pixels[i + 2] < 210)
+        if (shows_color({crossing_pixels[i], crossing_pixels[i + 1], crossing_pixels[i + 2], 255},
+                        i4sim::target_color::retreat))
             ++retreat_pixels;
     // The arrow is a velocity's, a shaft a twenty-fifth of a mover extent wide: about a pixel
     // at this zoom, along a few dozen pixels, part of them under movers.
@@ -774,8 +785,8 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
         crossing_pixels = runtime.reader().frame().rgba;
         passing_pixels = 0;
         for (std::size_t i = 0; i < crossing_pixels.size(); i += 4)
-            if (crossing_pixels[i] > 60 && crossing_pixels[i] < 100 && crossing_pixels[i + 1] > 240 &&
-                crossing_pixels[i + 2] > 160 && crossing_pixels[i + 2] < 200)
+            if (shows_color({crossing_pixels[i], crossing_pixels[i + 1], crossing_pixels[i + 2], 255},
+                            i4sim::target_color::passing))
                 ++passing_pixels;
     }
     CHECK_MESSAGE((passing_pixels > 20 && glGetError() == GL_NO_ERROR),
@@ -867,8 +878,7 @@ TEST_CASE("a mover's route passes under the movers it crosses") {
         return lerp(mover.previous_position, mover.body.position, float(simulation.interpolation()));
     };
     const auto route_color = [](std::array<std::uint8_t, 4> pixel) {
-        // The route color, {0.7, 0.4, 1}.
-        return std::abs(pixel[0] - 179) < 30 && std::abs(pixel[1] - 102) < 30 && pixel[2] > 225;
+        return shows_color(pixel, i4sim::target_color::route);
     };
     // Points (factory space) where a route crosses the middle of a mover listed before its own,
     // which the old drawing order covered, clear of the crossed mover's own route start;
@@ -1002,8 +1012,7 @@ TEST_CASE("a mover's seek arrow goes over the movers it crosses") {
         return lerp(mover.previous_position, mover.body.position, float(simulation.interpolation()));
     };
     const auto seek_color = [](std::array<std::uint8_t, 4> pixel) {
-        // The seek color, {0, 1, 0}.
-        return pixel[0] < 40 && pixel[1] > 215 && pixel[2] < 40;
+        return shows_color(pixel, i4sim::force_color::seek);
     };
     // The shaft of a mover's seek arrow as the force style draws it (factory space): the
     // force's share of FORCE.
@@ -1076,7 +1085,7 @@ TEST_CASE("a mover's route starts over the mover itself") {
         return lerp(mover.previous_position, mover.body.position, float(simulation.interpolation()));
     };
     const auto route_color = [](std::array<std::uint8_t, 4> pixel) {
-        return std::abs(pixel[0] - 179) < 30 && std::abs(pixel[1] - 102) < 30 && pixel[2] > 225;
+        return shows_color(pixel, i4sim::target_color::route);
     };
     // A point (factory space) halfway out along the first leg of a mover's route, inside that
     // mover and clear of every other mover.
@@ -1163,8 +1172,7 @@ TEST_CASE(
         return runtime.reader().frame().pixel(320, 240);
     };
     const auto velocity_color = [](std::array<std::uint8_t, 4> pixel) {
-        // VELOCITY, {0, 1, 1}.
-        return pixel[0] < 40 && pixel[1] > 215 && pixel[2] > 215;
+        return shows_color(pixel, i4sim::force_color::velocity);
     };
     const auto white = [](std::array<std::uint8_t, 4> pixel) {
         return pixel[0] > 230 && pixel[1] > 230 && pixel[2] > 230;

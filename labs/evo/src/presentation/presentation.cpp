@@ -45,16 +45,14 @@ constexpr float listener_ring = 1.65f, listener_arrow = 2.5f;
 constexpr Color background{0.02f, 0.03f, 0.04f}, border{0.25f, 0.30f, 0.22f},
     floor_color{0.07f, 0.11f, 0.08f}, rock_color{0.30f, 0.31f, 0.34f}, food_color{0.45f, 0.85f, 0.30f},
     eye_color{0.96f, 0.97f, 0.92f}, selection_color{1, 1, 1}, range_color{0.45f, 0.55f, 0.70f},
-    attractor_color{0.95f, 0.85f, 0.35f}, positive_color{1.00f, 0.60f, 0.15f},
-    negative_color{0.25f, 0.55f, 1.00f}, graph_color{0.40f, 0.75f, 0.95f}, hunter_color{0.90f, 0.12f, 0.16f},
-    hunter_core{0.06f, 0.02f, 0.03f}, call_color{0.80f, 0.95f, 1.00f}, rift_color{0.78f, 0.54f, 0.99f},
-    rift_floor{0.19f, 0.10f, 0.25f}, stone_color{0.94f, 0.71f, 0.36f}, wedge_color{1.f, 0.92f, 0.57f},
-    patch_color{0.11f, 0.20f, 0.11f}, wood_color{0.66f, 0.44f, 0.24f}, cobble_color{0.72f, 0.74f, 0.78f},
-    camp_floor{0.13f, 0.12f, 0.09f}, glow_floor{0.20f, 0.13f, 0.06f}, flame_color{1.00f, 0.55f, 0.10f},
-    flame_core{1.00f, 0.90f, 0.45f}, soil_color{0.21f, 0.15f, 0.08f}, sprout_color{0.55f, 0.78f, 0.30f},
-    hut_wall{0.56f, 0.38f, 0.20f}, hut_roof{0.36f, 0.22f, 0.11f}, wheel_color{0.20f, 0.15f, 0.10f},
-    smoke_floor{0.11f, 0.11f, 0.12f}, smoke_color{0.52f, 0.52f, 0.56f}, brick_color{0.62f, 0.26f, 0.17f},
-    metal_color{0.66f, 0.72f, 0.80f};
+    graph_color{0.40f, 0.75f, 0.95f}, hunter_color{0.90f, 0.12f, 0.16f}, hunter_core{0.06f, 0.02f, 0.03f},
+    call_color{0.80f, 0.95f, 1.00f}, rift_color{0.78f, 0.54f, 0.99f}, rift_floor{0.19f, 0.10f, 0.25f},
+    stone_color{0.94f, 0.71f, 0.36f}, wedge_color{1.f, 0.92f, 0.57f}, patch_color{0.11f, 0.20f, 0.11f},
+    wood_color{0.66f, 0.44f, 0.24f}, cobble_color{0.72f, 0.74f, 0.78f}, camp_floor{0.13f, 0.12f, 0.09f},
+    glow_floor{0.20f, 0.13f, 0.06f}, flame_color{1.00f, 0.55f, 0.10f}, flame_core{1.00f, 0.90f, 0.45f},
+    soil_color{0.21f, 0.15f, 0.08f}, sprout_color{0.55f, 0.78f, 0.30f}, hut_wall{0.56f, 0.38f, 0.20f},
+    hut_roof{0.36f, 0.22f, 0.11f}, wheel_color{0.20f, 0.15f, 0.10f}, smoke_floor{0.11f, 0.11f, 0.12f},
+    smoke_color{0.52f, 0.52f, 0.56f}, brick_color{0.62f, 0.26f, 0.17f}, metal_color{0.66f, 0.72f, 0.80f};
 /// A calling creature's circle, in body radii: this far out when barely calling, and this
 /// much farther at full loudness.
 constexpr float call_circle = 1.6f, call_spread = 1.6f;
@@ -99,12 +97,6 @@ Color mixed(Color from, Color to, float share) {
 /// grow, and the whole floor dimmer by night down to this share of its daylight.
 constexpr Color poor_soil{0.17f, 0.15f, 0.10f}, plant_color{0.10f, 0.34f, 0.09f};
 constexpr float night_share = 0.45f;
-
-/// Orange for a positive value, blue for a negative one, brighter the nearer its size is to one.
-Color signed_color(float value) {
-    const float size = std::min(1.f, value < 0 ? -value : value);
-    return scaled(value < 0 ? negative_color : positive_color, 0.15f + 0.85f * size);
-}
 
 /// A straight line between two screen points, `width` screen pixels wide.
 void screen_line(Runtime &runtime, Vec2 from, Vec2 to, float width, Color color) {
@@ -1291,6 +1283,11 @@ void draw_overlays(Runtime &runtime, const Application &application, const Overl
 /// The least width of the overlays' legend in panel pixels, before the scale.
 constexpr float legend_least_width = 160;
 } // namespace
+
+Color signed_color(float value) {
+    const float size = std::min(1.f, value < 0 ? -value : value);
+    return scaled(value < 0 ? brain_color::negative : brain_color::positive, 0.15f + 0.85f * size);
+}
 
 Color tribe_color(std::uint8_t tribe) {
     return tribe_colors[tribe % tribe_colors.size()];

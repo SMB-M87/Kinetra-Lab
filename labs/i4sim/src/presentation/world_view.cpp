@@ -2,6 +2,7 @@
 #include "kinetra_lab/route.h"
 
 #include <kinetra/runtime/debug_shapes.h>
+#include <kinetra/view/color_vision.h>
 #include <kinetra/view/inspector.h>
 
 #include <algorithm>
@@ -18,42 +19,37 @@ constexpr Color blocked_cell_color{0.065f, 0.075f, 0.09f};
 constexpr Color grid_line_color{0.3f, 0.35f, 0.4f};
 /// Heatmap weight that tints a cell fully; a large mover adds 16 per corner.
 constexpr float full_heat_weight = 16;
-constexpr Color mover_color{.7f, .7f, .7f};
 /// Held movers and movers in contact.
-constexpr Color mover_alert_color{1, 0, 0};
-constexpr Color selection_color{1, 1, 0};
-constexpr Color blocked_producer_color{0.8f, 0.15f, 0.2f};
-constexpr Color route_color{0.7f, 0.4f, 1};
-constexpr Color retreat_target_color{1, 0.3f, 0.7f};
-constexpr Color passing_target_color{0.3f, 1, 0.7f};
-constexpr Color junction_color{0, 0.8f, 1};
-constexpr Color corridor_color{0.2f, 0.5f, 1};
-constexpr Color exit_reservation_color{0.6f, 1, 0};
+constexpr Color mover_alert_color = mover_color::alert;
+constexpr Color selection_color = mover_color::selection;
+constexpr Color blocked_producer_color = producer_color::blocked;
+constexpr Color route_color = target_color::route, retreat_target_color = target_color::retreat,
+                passing_target_color = target_color::passing;
+constexpr Color junction_color = traffic_color::junction, corridor_color = traffic_color::corridor,
+                exit_reservation_color = traffic_color::exit_reservation;
 constexpr Color border_color{1, 0.4f, 0.1f};
 constexpr Color detection_color{0.25f, 0.4f, 0.6f};
-/// The steering components of the FORCES layer and their result, white as in every lab, and
-/// the VELOCITY layer.
-constexpr Color seek_force_color{0, 1, 0}, collision_force_color{1, 0, 0}, border_force_color{1, .5f, 0},
-    predictive_force_color{1, 0, 1}, result_force_color{1, 1, 1}, velocity_color{0, 1, 1};
+constexpr Color seek_force_color = force_color::seek, collision_force_color = force_color::collision,
+                border_force_color = force_color::border, predictive_force_color = force_color::predictive,
+                result_force_color = force_color::result, velocity_color = force_color::velocity;
 /// The ring around the selected mover that shows where an arrow at its limit ends.
 constexpr Color limit_ring_color{1, 1, 1, 0.35f};
-/// The parts of AIDS, as in Demo where the colors allow: the encounter pink, the wanted
-/// velocity teal, the trail light gray and what steering took pale amber.
-constexpr Color encounter_color{1, 0.25f, 0.6f}, wanted_color{0.2f, 0.95f, 0.8f},
-    trail_color{0.8f, 0.8f, 0.8f}, sensing_color{1, 0.85f, 0.5f};
+constexpr Color encounter_color = aid_color::encounter, wanted_color = aid_color::wanted,
+                trail_color = aid_color::trail, sensing_color = aid_color::sensing;
+/// The HEATMAP's color at the full weight.
+constexpr Color heat_color = force_color::categories[0];
 
-/// Color of a producer by model: the robots have their brand colors, the manual station
-/// is blue-gray.
-Color producer_color(Model model) {
+/// Color of a producer by model (producer_color).
+Color model_color(Model model) {
     switch (model) {
     case Model::kuka:
-        return {.75f, .375f, 0};
+        return producer_color::kuka;
     case Model::staubli:
-        return {.8f, .7f, .1f};
+        return producer_color::staubli;
     case Model::viper:
-        return {1, 1, 1};
+        return producer_color::viper;
     default:
-        return {.35f, .5f, .65f};
+        return producer_color::manual;
     }
 }
 
@@ -73,7 +69,7 @@ void draw_floor(Runtime &runtime, const Simulation &simulation, const ViewLayers
             runtime.renderer().box(center, blueprint.cell_size / 2, 0, blocked_cell_color);
         else if (layers.shows(Layer::heatmap)) {
             const float weight = std::min(1.f, grid.weight(id) / full_heat_weight);
-            runtime.renderer().box(center, blueprint.cell_size / 2, 0, {0.13f + weight * 0.6f, 0.15f, 0.2f});
+            runtime.renderer().box(center, blueprint.cell_size / 2, 0, heatmap_color(weight));
         }
         if (layers.shows(Layer::grid)) {
             // The top and left edge of every cell make the grid; the floor's far edges
@@ -94,7 +90,7 @@ void draw_producers(Runtime &runtime, const Simulation &simulation) {
     const Vec2 extent{blueprint.mover_max_extent, blueprint.mover_max_extent};
     for (const auto &producer : simulation.production().producers()) {
         const auto &definition = producer.definition;
-        const Color color = producer.blocked ? blocked_producer_color : producer_color(definition.model);
+        const Color color = producer.blocked ? blocked_producer_color : model_color(definition.model);
         if (definition.rectangular)
             runtime.renderer().box(flip_y(definition.position), {radius, radius}, 0, color);
         else
@@ -259,7 +255,8 @@ void draw_movers(Runtime &runtime, const Simulation &simulation, const ViewLayer
         const auto &mover = simulation.fleet().movers[i];
         const Vec2 position = shown_position(mover, blend);
         runtime.renderer().box(flip_y(position), mover.body.half_extents, 0,
-                               (mover.operator_held || mover.contacting) ? mover_alert_color : mover_color);
+                               (mover.operator_held || mover.contacting) ? mover_alert_color
+                                                                         : mover_color::normal);
         const float inner = std::min(mover.body.half_extents.x, mover.body.half_extents.y);
         if (routes) {
             // Less half the line's width, so the line's edge stays on the mover.
@@ -308,6 +305,10 @@ void draw_traffic_zones(Runtime &runtime, const Simulation &simulation) {
         }
 }
 } // namespace
+
+Color heatmap_color(float share) {
+    return kinetra::mix_perceptual(floor_color, heat_color, share);
+}
 
 std::optional<Color> layer_color(Layer layer) {
     switch (layer) {
