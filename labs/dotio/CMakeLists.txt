@@ -87,6 +87,13 @@ if(KINETRA_BUILD_RUNTIME)
     add_library(kinetra_dotio_presentation src/presentation/presentation.cpp src/presentation/session.cpp)
     target_link_libraries(kinetra_dotio_presentation PUBLIC kinetra_dotio_logic kinetra_lab Kinetra::Runtime)
 endif()
+if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
+    # The explain cards (README, "On screen"): nothing on screen without a card, every AI state's
+    # card, the tour and its pause, and the debug menu's cards. Needs the presentation library,
+    # not a window.
+    kinetra_add_doctest(kinetra_dotio_explain_tests PREFIX kinetra_dotio_explain
+        SOURCES tests/explain_tests.cpp LIBRARIES kinetra_dotio_presentation)
+endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME AND KINETRA_TEST_GRAPHICS)
     kinetra_add_doctest(kinetra_dotio_presentation_tests PREFIX kinetra_dotio_graphics
         SOURCES tests/presentation_tests.cpp LIBRARIES kinetra_dotio_presentation kinetra_dotio_testing

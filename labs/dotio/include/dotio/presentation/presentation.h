@@ -3,6 +3,13 @@
 #include <kinetra/runtime/bitmap_text.h>
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/settings_view.h>
+#include <kinetra/runtime/ui/frame.h>
+#include <kinetra/view/ui/layout.h>
+
+#include <array>
+#include <functional>
+#include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -41,10 +48,41 @@ class PresentedPositions {
 /// does not jitter on screen; zero for the ghost camera, which moves per frame.
 kinetra::Vec2 drawn_camera_shift(Application &application);
 /// Draws the world, the HUD, `menu` with the application's debug rows while it is visible,
-/// and, last, the settings overlay. Moving objects are drawn between their last two ticks
-/// (PresentedPositions).
+/// the settings overlay and, last, `on_top` with the camera the world was drawn with, when
+/// given. Moving objects are drawn between their last two ticks (PresentedPositions).
 void render(kinetra::Runtime &runtime, Application &application, const kinetra::SettingsOverlay &settings,
-            const kinetra::DebugMenu &menu, const kinetra::InspectorView *inspector = nullptr);
+            const kinetra::DebugMenu &menu, const kinetra::InspectorView *inspector = nullptr,
+            const std::function<void(const kinetra::Camera2D &)> &on_top = {});
+
+/// Where render() draws the HUD in a window of `viewport` logical pixels, with text as wide as
+/// `width` measures it at scale 1: the HEALTH, MANA and BULLET SPEED bars, and the statistics'
+/// rows while STATISTICS is on (the population row in Debug Mode only).
+struct HudLayout {
+    /// The bars' scale; the statistics have their own (statistics_scale).
+    float scale{};
+    std::array<kinetra::ui::Rect, 3> bars{};
+    /// The rows' text, empty for a row not shown, and where each is drawn.
+    std::string rates{}, population{};
+    float statistics_scale{};
+    kinetra::Vec2 rates_origin{}, population_origin{};
+    /// The rectangles around the rows' text, for explain mode.
+    kinetra::ui::Rect rates_rect{}, population_rect{};
+    /// The top of the highest line of the HUD, for the hint strip to stay above.
+    float top{};
+};
+HudLayout hud_layout(Application &application, kinetra::Vec2 viewport,
+                     const std::function<float(std::string_view)> &width);
+
+/// The card of `enemy`'s AI state (labs/dotio/README.md, "AI states").
+std::string_view state_card(const Enemy &enemy);
+/// Registers with `frame`, for explain mode, what render() draws for the same arguments with
+/// `camera` (the camera moved by drawn_camera_shift()), in its drawing order: the walls in
+/// view, the crates, the enemies by their state, the arrows, the bolts and the player, the
+/// HUD, the debug menu, the inspector, the frame-time graph and the settings panel or its
+/// toolbar, each with its card from labs/dotio/README.md ("On screen"). Draws nothing.
+void explain_screen(kinetra::ui::Frame &frame, Application &application,
+                    const kinetra::SettingsOverlay &settings, const kinetra::DebugMenu &menu,
+                    const kinetra::InspectorView *inspector, const kinetra::Camera2D &camera);
 /// State summary for DotioSession::status(): difficulty, pause, health, mana, kills, the
 /// debug and ghost modes and, while a system of the game tick is off, the `systems off` line
 /// (kinetra_lab::systems_off_line).

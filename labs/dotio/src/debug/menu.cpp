@@ -11,7 +11,70 @@
 
 namespace dotio {
 namespace {
+using kinetra_lab::name_cards;
+using kinetra_lab::RowCard;
+
+// The card of every row (labs/dotio/README.md, "On screen"), per section: a label is unique
+// only within its section.
+constexpr RowCard simulation_cards[]{{"RUNNING", "dotio.menu.running"},
+                                     {"SINGLE TICK", "dotio.menu.single_tick"},
+                                     {"UPS", "dotio.menu.ups"},
+                                     {"FPS", "dotio.menu.fps"},
+                                     {"INVULNERABLE", "dotio.menu.invulnerable"}};
+constexpr RowCard layer_cards[]{{"VELOCITY", "dotio.layer.velocity"},
+                                {"FORCES", "dotio.layer.forces"},
+                                {"STATE", "dotio.layer.state"},
+                                {"PASSING", "dotio.layer.passing"},
+                                {"SEPARATION", "dotio.layer.separation"},
+                                {"RESULT", "dotio.layer.result"},
+                                {"AIDS", "dotio.layer.aids"},
+                                {"ENCOUNTER", "dotio.layer.encounter"},
+                                {"WANTED", "dotio.layer.wanted"},
+                                {"TRAIL", "dotio.layer.trail"},
+                                {"SENSING", "dotio.layer.sensing"},
+                                {"ALL BODIES", "dotio.layer.all_bodies"},
+                                {"PATHS", "dotio.layer.paths"},
+                                {"WANDER", "dotio.layer.wander"},
+                                {"PURSUE", "dotio.layer.pursue"},
+                                {"KAMIKAZE", "dotio.layer.kamikaze"},
+                                {"RECOVERY", "dotio.layer.recovery"},
+                                {"COLLISION SHAPES", "dotio.layer.collision_shapes"},
+                                {"ACTIVE AGENTS", "dotio.layer.active_agents"},
+                                {"AI STATES", "dotio.layer.ai_states"},
+                                {"HIDING HITS", "dotio.layer.hiding_hits"}};
+constexpr RowCard enemy_cards[]{{"MOVE SPEED", "dotio.menu.move_speed"},
+                                {"FIRE INTERVAL", "dotio.menu.fire_interval"},
+                                {"ARROW SPEED", "dotio.menu.arrow_speed"},
+                                {"PREDICTION", "dotio.menu.prediction"},
+                                {"PURSUIT CYCLES", "dotio.menu.pursuit_cycles"},
+                                {"HITS", "dotio.menu.hits"},
+                                {"WANDER FORCE", "dotio.menu.wander_force"},
+                                {"ATTACK FORCE", "dotio.menu.attack_force"},
+                                {"PURSUE FORCE", "dotio.menu.pursue_force"},
+                                {"RECOVER FORCE", "dotio.menu.recover_force"},
+                                {"KAMIKAZE FORCE", "dotio.menu.kamikaze_force"},
+                                {"STRENGTH", "dotio.menu.strength"},
+                                {"PASSING", "dotio.menu.passing"}};
+constexpr RowCard spawning_cards[]{{"ACTIVE LIMIT", "dotio.menu.active_limit"},
+                                   {"SPAWN RATE", "dotio.menu.spawn_rate"},
+                                   {"CROWD LOAD", "dotio.menu.crowd_load"},
+                                   {"SPACING", "dotio.menu.spacing"}};
+constexpr RowCard system_cards[]{{"MOVE PLAYER", "dotio.menu.move_player"},
+                                 {"STREAM WINDOW", "dotio.menu.stream_window"},
+                                 {"CONSTRAIN PLAYER", "dotio.menu.constrain_player"},
+                                 {"SHOOT BOLT", "dotio.menu.shoot_bolt"},
+                                 {"DECIDE", "dotio.menu.decide"},
+                                 {"MOVE ENEMIES", "dotio.menu.move_enemies"},
+                                 {"MOVE CRATES", "dotio.menu.move_crates"},
+                                 {"MOVE BOLTS", "dotio.menu.move_bolts"},
+                                 {"MOVE ARROWS", "dotio.menu.move_arrows"},
+                                 {"CLAMP PLAYER", "dotio.menu.clamp_player"}};
+constexpr RowCard bottom_cards[]{{"ZOOM", "dotio.menu.zoom"},
+                                 {"GHOST CAMERA", "dotio.menu.ghost_camera"},
+                                 {"RESET PARAMETERS", "dotio.menu.reset_parameters"}};
+
 void add_simulation_entries(Application &application, std::vector<kinetra::DebugEntry> &entries) {
+    const auto first = entries.size();
     kinetra_lab::add_run_rows(entries,
                               {.running = [&application] { return !application.paused; },
                                .toggle = [&application] { application.paused = !application.paused; },
@@ -19,6 +82,7 @@ void add_simulation_entries(Application &application, std::vector<kinetra::Debug
     entries.push_back(kinetra_lab::ups_entry(application.ups));
     entries.push_back(application.frame_rate_setting.entry());
     entries.push_back(kinetra::debug_check("INVULNERABLE", application.invulnerable));
+    name_cards(entries, first, simulation_cards);
 }
 
 /// The rows of LAYERS, in display order. As in i4sim and Demo, a layer lists its parts only
@@ -53,6 +117,7 @@ void add_enemy_entries(Application &application, std::vector<kinetra::DebugEntry
     using kinetra::debug_number;
     auto &settings = application.simulation().settings();
     auto &tuning = application.simulation().enemy_tuning();
+    const auto first = entries.size();
     const auto wander_name = [](dotio::WanderMode mode) {
         return mode == dotio::WanderMode::path ? "PATH" : "STEERING";
     };
@@ -61,7 +126,8 @@ void add_enemy_entries(Application &application, std::vector<kinetra::DebugEntry
                   .values = {dotio::WanderMode::steering, dotio::WanderMode::path},
                   .name = wander_name,
                   .current = [&tuning] { return tuning.wander; },
-                  .choose = [&tuning](dotio::WanderMode mode) { tuning.wander = mode; }});
+                  .choose = [&tuning](dotio::WanderMode mode) { tuning.wander = mode; },
+                  .card = "dotio.menu.wander"});
     entries.push_back(debug_number("MOVE SPEED", settings.movement_multiplier, tuning_step::movement));
     entries.push_back(
         debug_number("FIRE INTERVAL", settings.fire_interval_multiplier, tuning_step::fire_interval));
@@ -86,10 +152,12 @@ void add_enemy_entries(Application &application, std::vector<kinetra::DebugEntry
          .kind = kinetra::DebugEntryKind::check,
          .active = [&application] { return application.simulation().passing(); },
          .depth = 1});
+    name_cards(entries, first, enemy_cards);
 }
 
 void add_spawning_entries(Application &application, std::vector<kinetra::DebugEntry> &entries) {
     auto &settings = application.simulation().settings();
+    const auto first = entries.size();
     entries.push_back(kinetra::debug_count("ACTIVE LIMIT", settings.active_spawn_limit,
                                            tuning_step::smallest_spawn_limit,
                                            tuning_step::largest_spawn_limit));
@@ -98,21 +166,34 @@ void add_spawning_entries(Application &application, std::vector<kinetra::DebugEn
     entries.push_back(
         kinetra::debug_number("CROWD LOAD", settings.crowd_load_multiplier, tuning_step::crowd_load));
     entries.push_back(kinetra::debug_number("SPACING", settings.spawn_spacing, tuning_step::spawn_spacing));
+    name_cards(entries, first, spawning_cards);
 }
 } // namespace
 
 std::vector<kinetra::DebugEntry> debug_menu(Application &application) {
     std::vector<kinetra::DebugEntry> entries;
     application.folds.sections(
-        entries,
-        {{"SIMULATION", [&application](auto &rows) { add_simulation_entries(application, rows); }},
-         {"LAYERS",
-          [&application](auto &rows) { kinetra::add_layer_rows(rows, application.layers, layer_rows); }},
-         {"ENEMIES", [&application](auto &rows) { add_enemy_entries(application, rows); }},
-         {"SPAWNING", [&application](auto &rows) { add_spawning_entries(application, rows); }},
-         {std::string(kinetra_lab::systems_section), [&application](auto &rows) {
-              kinetra_lab::add_system_rows(rows, application.game_tick(), game_systems);
-          }}});
+        entries, {{"SIMULATION", [&application](auto &rows) { add_simulation_entries(application, rows); },
+                   "dotio.menu.simulation"},
+                  {"LAYERS",
+                   [&application](auto &rows) {
+                       const auto first = rows.size();
+                       kinetra::add_layer_rows(rows, application.layers, layer_rows);
+                       name_cards(rows, first, layer_cards);
+                   },
+                   "dotio.menu.layers"},
+                  {"ENEMIES", [&application](auto &rows) { add_enemy_entries(application, rows); },
+                   "dotio.menu.enemies"},
+                  {"SPAWNING", [&application](auto &rows) { add_spawning_entries(application, rows); },
+                   "dotio.menu.spawning"},
+                  {std::string(kinetra_lab::systems_section),
+                   [&application](auto &rows) {
+                       const auto first = rows.size();
+                       kinetra_lab::add_system_rows(rows, application.game_tick(), game_systems);
+                       name_cards(rows, first, system_cards);
+                   },
+                   "dotio.menu.systems"}});
+    const auto first = entries.size();
     entries.push_back(kinetra_lab::zoom_entry(application.zoom));
     entries.push_back(kinetra::debug_check("GHOST CAMERA", application.ghost, 0));
     entries.push_back({.label = "RESET PARAMETERS", .action = [&application] {
@@ -121,6 +202,7 @@ std::vector<kinetra::DebugEntry> debug_menu(Application &application) {
                            application.ups = Application::real_time_ups;
                            kinetra_lab::enable_systems(application.game_tick(), game_systems);
                        }});
+    name_cards(entries, first, bottom_cards);
     return entries;
 }
 } // namespace dotio

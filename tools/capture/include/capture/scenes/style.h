@@ -17,6 +17,7 @@ kinetra::ui::Theme calm_theme();
 
 /// The scenes of Gallery::style, rendered only by name: the mockup `style-calm`, a screenshot,
 /// `demo-explain-clip`, a clip of explain mode in Demo's Doorway at capture_seed, and
-/// `i4sim-explain-clip`, the same on i4sim's 3840x2400 floor.
+/// `i4sim-explain-clip`, the same on i4sim's 3840x2400 floor, and `dotio-explain-clip`, in a
+/// Dotio game whose tour pauses it.
 std::vector<Scene> style_scenes();
 } // namespace capture
