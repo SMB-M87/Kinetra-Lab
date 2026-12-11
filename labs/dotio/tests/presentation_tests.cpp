@@ -1058,7 +1058,7 @@ TEST_CASE("in Debug Mode an enemy's body shows its state's color and glyph, with
     REQUIRE_FALSE(application.invulnerable);
     runtime.camera.pixels_per_unit = 100;
     auto &world = application.simulation();
-    // An enemy in a state whose color is not ATTACK's red, and no kamikaze, which shows its
+    // An enemy in a state whose color is not ATTACK's vermilion, and no kamikaze, which shows its
     // color in every mode; clear of every other body as drawn this frame. The camera then looks
     // at it: whether one passes the standing player depends on the maze of the seed.
     dotio::Enemy *found = nullptr;

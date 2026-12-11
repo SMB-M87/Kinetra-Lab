@@ -34,7 +34,7 @@ inline constexpr std::array all{wander, pursue, attack, recover, kamikaze};
 enum class StateGlyph {
     /// WANDER: a wave.
     wave,
-    /// PURSUE: a chevron pointing ahead.
+    /// PURSUE: a chevron pointing right.
     chevron,
     /// ATTACK: a cross.
     cross,

@@ -252,28 +252,28 @@ try: Break sight with a pursuer and watch its yellow route reach for you.
 
 ```card id=dotio.layer.wander
 title: Wander paths
-what: The routes of wandering enemies, in blue.
+what: The routes of wandering enemies, in sky blue.
 why: With WANDER on PATH a wanderer walks to random cells nearby; on STEERING it plans none.
-try: Switch WANDER to PATH in ENEMIES and watch blue routes appear.
+try: Switch WANDER to PATH in ENEMIES and watch sky blue routes appear.
 ```
 
 ```card id=dotio.layer.pursue
 title: Pursue paths
-what: The routes of pursuing enemies, in orange.
+what: The routes of pursuing enemies, in yellow.
 why: A pursuer plans to you, or through its pursuit goal when STRENGTH puts it in the group.
 try: Raise STRENGTH and see the routes split around you.
 ```
 
 ```card id=dotio.layer.kamikaze
 title: Kamikaze paths
-what: The routes of kamikaze enemies, in light red.
+what: The routes of kamikaze enemies, in violet.
 why: A kamikaze that cannot see you plans its charge like a pursuer.
 try: Hide from a kamikaze and watch its route.
 ```
 
 ```card id=dotio.layer.recovery
 title: Recovery paths
-what: The routes of recovering enemies to their shelters, in green.
+what: The routes of recovering enemies to their shelters, in bluish green.
 why: A shelter is the first hidden cell far enough for the enemy's fear.
 try: Walk toward a recovering enemy and watch it pick a new shelter.
 ```
@@ -295,7 +295,7 @@ try: Zoom out with the wheel and see the dots stop at a border.
 ```card id=dotio.layer.ai_states
 title: AI states
 what: Each enemy's state written above it, in the state's color: the legend of the colors.
-why: Wander blue, attack red, pursue orange, recover green, kamikaze light red.
+why: Wander sky blue, attack vermilion, pursue yellow, recover bluish green, kamikaze violet.
 try: Watch an enemy's label change as you step in and out of its sight.
 ```
 

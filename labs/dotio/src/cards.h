@@ -109,7 +109,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "dotio.layer.ai_states",
             "AI states",
             "Each enemy's state written above it, in the state's color: the legend of the colors.",
-            "Wander blue, attack red, pursue orange, recover green, kamikaze light red.",
+            "Wander sky blue, attack vermilion, pursue yellow, recover bluish green, kamikaze violet.",
             "Watch an enemy's label change as you step in and out of its sight.",
             "labs/dotio/README.md#layers",
         },
@@ -164,7 +164,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.layer.kamikaze",
             "Kamikaze paths",
-            "The routes of kamikaze enemies, in light red.",
+            "The routes of kamikaze enemies, in violet.",
             "A kamikaze that cannot see you plans its charge like a pursuer.",
             "Hide from a kamikaze and watch its route.",
             "labs/dotio/README.md#layers",
@@ -188,7 +188,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.layer.pursue",
             "Pursue paths",
-            "The routes of pursuing enemies, in orange.",
+            "The routes of pursuing enemies, in yellow.",
             "A pursuer plans to you, or through its pursuit goal when STRENGTH puts it in the group.",
             "Raise STRENGTH and see the routes split around you.",
             "labs/dotio/README.md#layers",
@@ -196,7 +196,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.layer.recovery",
             "Recovery paths",
-            "The routes of recovering enemies to their shelters, in green.",
+            "The routes of recovering enemies to their shelters, in bluish green.",
             "A shelter is the first hidden cell far enough for the enemy's fear.",
             "Walk toward a recovering enemy and watch it pick a new shelter.",
             "labs/dotio/README.md#layers",
@@ -252,9 +252,9 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.layer.wander",
             "Wander paths",
-            "The routes of wandering enemies, in blue.",
+            "The routes of wandering enemies, in sky blue.",
             "With WANDER on PATH a wanderer walks to random cells nearby; on STEERING it plans none.",
-            "Switch WANDER to PATH in ENEMIES and watch blue routes appear.",
+            "Switch WANDER to PATH in ENEMIES and watch sky blue routes appear.",
             "labs/dotio/README.md#layers",
         },
         kinetra::ui::ExplainCard{
