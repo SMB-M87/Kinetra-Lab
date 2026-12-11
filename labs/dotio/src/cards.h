@@ -15,7 +15,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "How fast your bolts fly, raised by every kill.",
             "Kills raise it up to the cap of 100 kills; it resets when you die.",
             "Watch it fill as you clear a crowd.",
-            "labs/dotio/README.md#the-rest-of-the-screen",
+            "labs/dotio/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
             "dotio.hud.fire_stick",
@@ -23,7 +23,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "Aims along the way you point it and fires while it points.",
             "A bolt costs mana, so holding it down drains the MANA bar.",
             "Walk with the left stick while you fire to the side.",
-            "labs/dotio/README.md#the-rest-of-the-screen",
+            "labs/dotio/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
             "dotio.hud.frame_times",
@@ -31,7 +31,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "How long each recent frame took, newest at the right.",
             "A steady line is smooth motion; a spike is a frame that came late.",
             "Raise STRENGTH in a crowd and look for spikes.",
-            "labs/dotio/README.md#the-rest-of-the-screen",
+            "labs/dotio/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
             "dotio.hud.health",
@@ -39,7 +39,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "Your health; at zero the game starts over.",
             "It regenerates over time, so a retreat behind a wall heals.",
             "Hide from attackers and watch it refill.",
-            "labs/dotio/README.md#the-rest-of-the-screen",
+            "labs/dotio/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
             "dotio.hud.help",
@@ -47,7 +47,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "Turns explain mode on or off, and starts the tour.",
             "The tour pauses the game while it shows; explain mode only reads the pointer.",
             "Rest the pointer on an enemy for a moment.",
-            "labs/dotio/README.md#the-rest-of-the-screen",
+            "labs/dotio/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
             "dotio.hud.hints",
@@ -55,7 +55,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "One thing to try at a time; it goes once you did it.",
             "A hint reads what you did, so it never repeats what you already know.",
             "Do what it says and see the next one.",
-            "labs/dotio/README.md#the-rest-of-the-screen",
+            "labs/dotio/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
             "dotio.hud.mana",
@@ -63,7 +63,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "Your mana; each bolt costs some.",
             "It regenerates, so holding fire refills it.",
             "Shoot until it runs out and wait.",
-            "labs/dotio/README.md#the-rest-of-the-screen",
+            "labs/dotio/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
             "dotio.hud.move_stick",
@@ -71,7 +71,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "Moves the player the way you push it, faster the further you push.",
             "It shows on a touch screen from your first touch, and hides when you use a key or the mouse.",
             "Push it a little, then all the way, and compare the speed.",
-            "labs/dotio/README.md#the-rest-of-the-screen",
+            "labs/dotio/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
             "dotio.hud.population",
@@ -79,7 +79,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "The enemies loaded, and how many of them are active.",
             "Enemies outside the activity area are frozen, and beyond retention they vanish.",
             "Zoom out and switch ACTIVE AGENTS on.",
-            "labs/dotio/README.md#the-rest-of-the-screen",
+            "labs/dotio/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
             "dotio.hud.rates",
@@ -87,7 +87,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "Frames, updates and enemy decisions per second.",
             "Decisions run every third update, so TPS is a third of UPS at real time.",
             "Lower UPS in SIMULATION and watch TPS follow.",
-            "labs/dotio/README.md#the-rest-of-the-screen",
+            "labs/dotio/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
             "dotio.inspector.close",
@@ -95,7 +95,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "Clears the selection and closes the inspector.",
             "Only a selected enemy is inspected, so closing it ends the selection.",
             "Close it and Shift+right-click another enemy.",
-            "labs/dotio/README.md#the-rest-of-the-screen",
+            "labs/dotio/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
             "dotio.inspector.lock",
@@ -103,7 +103,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "Keeps the camera on the inspected enemy.",
             "The camera follows the drawn enemy, so it moves smoothly with it; Ghost wins.",
             "Lock on a pursuer and ride along.",
-            "labs/dotio/README.md#the-rest-of-the-screen",
+            "labs/dotio/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
             "dotio.inspector.panel",
@@ -111,7 +111,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "The inspected enemy's state, activity, motion, route and pursuit search.",
             "What its last update read: STATE and HITS LEFT say why it acts, SEARCH if it hunts in a group.",
             "Pause and step one tick while watching STATE.",
-            "labs/dotio/README.md#the-rest-of-the-screen",
+            "labs/dotio/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
             "dotio.layer.active_agents",
@@ -119,7 +119,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "A yellow dot on every enemy that is simulated.",
             "Only enemies in the activity area around you move; far ones freeze, and past retention vanish.",
             "Zoom out with the wheel and see the dots stop at a border.",
-            "labs/dotio/README.md#layers",
+            "labs/dotio/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "dotio.layer.ai_states",
@@ -127,7 +127,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "Each enemy's state written above it, in the state's color: the legend of the colors.",
             "Wander sky blue, attack vermilion, pursue yellow, recover bluish green, kamikaze violet.",
             "Watch an enemy's label change as you step in and out of its sight.",
-            "labs/dotio/README.md#layers",
+            "labs/dotio/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "dotio.layer.aids",
@@ -135,7 +135,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "What the selected enemy's last update recorded, in the parts that are on.",
             "The aids show what the enemy saw and wanted, not what it did.",
             "Inspect an enemy with Shift+right-click, then switch AIDS on.",
-            "labs/dotio/README.md#layers",
+            "labs/dotio/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "dotio.layer.all_bodies",
@@ -143,7 +143,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "Shows the aids of every enemy, not only the selected one.",
             "Each enemy records its own aids every update, so they cost nothing to show.",
             "Switch it on in a crowd and switch the parts off one by one.",
-            "labs/dotio/README.md#layers",
+            "labs/dotio/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "dotio.layer.collision_shapes",
@@ -151,7 +151,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "The outlines collisions use: walls, bodies, crates and bolts.",
             "A bolt hits by its visible radius, swept along its flight.",
             "Shoot past an enemy's edge and see where the shapes meet.",
-            "labs/dotio/README.md#layers",
+            "labs/dotio/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "dotio.layer.encounter",
@@ -159,7 +159,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "An orange line to the partner of the enemy's planned pass, and a ring on that partner.",
             "A pass is planned for two movers at once, so each knows its partner.",
             "Switch PASSING on and look for two enemies joined by a line.",
-            "labs/dotio/README.md#layers",
+            "labs/dotio/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "dotio.layer.forces",
@@ -167,7 +167,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "What changed each enemy's velocity in its last update, in the parts that are on.",
             "The state, a planned pass and the push out of neighbors add up to the result.",
             "Switch PASSING on in ENEMIES and watch the cyan part replace the pink one.",
-            "labs/dotio/README.md#layers",
+            "labs/dotio/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "dotio.layer.hiding_hits",
@@ -175,7 +175,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "For a recovering enemy, a green line to you and a dot where a wall cuts it.",
             "The wall the line meets is the cover the enemy reloads behind.",
             "Walk around a recovering enemy's wall and watch the dot move.",
-            "labs/dotio/README.md#layers",
+            "labs/dotio/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "dotio.layer.kamikaze",
@@ -183,7 +183,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "The routes of kamikaze enemies, in violet.",
             "A kamikaze that cannot see you plans its charge like a pursuer.",
             "Hide from a kamikaze and watch its route.",
-            "labs/dotio/README.md#layers",
+            "labs/dotio/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "dotio.layer.passing",
@@ -191,7 +191,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "The cyan part of FORCES: the approach to a passing target, which replaces the state's push.",
             "Two enemies that would meet head-on agree on a side and pass each other.",
             "Switch PASSING on in ENEMIES and watch two wanderers meet in a corridor.",
-            "labs/dotio/README.md#layers",
+            "labs/dotio/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "dotio.layer.paths",
@@ -199,7 +199,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "The routes the enemies follow, in the color of their state.",
             "Routes are planned on the maze's grid, eight neighbors and no corners cut.",
             "Break sight with a pursuer and watch its yellow route reach for you.",
-            "labs/dotio/README.md#layers",
+            "labs/dotio/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "dotio.layer.pursue",
@@ -207,7 +207,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "The routes of pursuing enemies, in yellow.",
             "A pursuer plans to you, or through its pursuit goal when STRENGTH puts it in the group.",
             "Raise STRENGTH and see the routes split around you.",
-            "labs/dotio/README.md#layers",
+            "labs/dotio/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "dotio.layer.recovery",
@@ -215,7 +215,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "The routes of recovering enemies to their shelters, in bluish green.",
             "A shelter is the first hidden cell far enough for the enemy's fear.",
             "Walk toward a recovering enemy and watch it pick a new shelter.",
-            "labs/dotio/README.md#layers",
+            "labs/dotio/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "dotio.layer.result",
@@ -223,7 +223,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "The white part of FORCES: the sum of the parts.",
             "Only the sum moves the enemy; a part alone shows inside it with a white edge.",
             "Compare the result with its parts when an enemy turns.",
-            "labs/dotio/README.md#layers",
+            "labs/dotio/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "dotio.layer.sensing",
@@ -231,7 +231,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "The cells the enemy's separation searched, and the neighbors it touched.",
             "Only nearby cells are searched, so a crowd costs little.",
             "Watch the cells move with an enemy as it walks.",
-            "labs/dotio/README.md#layers",
+            "labs/dotio/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "dotio.layer.separation",
@@ -239,7 +239,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "The violet part of FORCES: the push out of the neighbors the enemy touches.",
             "Bodies may not overlap, so a crowd pushes itself apart.",
             "Let a crowd pursue you into a corridor.",
-            "labs/dotio/README.md#layers",
+            "labs/dotio/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "dotio.layer.state",
@@ -247,7 +247,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "The pink part of FORCES: the push of the enemy's AI state.",
             "Each state has its own force (the FORCE rows of ENEMIES), so it shows in how hard it pushes.",
             "Raise PURSUE FORCE and watch pursuers' pink arrows grow.",
-            "labs/dotio/README.md#layers",
+            "labs/dotio/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "dotio.layer.trail",
@@ -255,7 +255,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "The gray line of where the enemy went.",
             "A trail shows a decision over time: a turn, a stop, a detour.",
             "Follow a pursuer's trail back to where it lost sight of you.",
-            "labs/dotio/README.md#layers",
+            "labs/dotio/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "dotio.layer.velocity",
@@ -263,7 +263,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "An arrow from each moving body: where it goes, and how fast.",
             "The arrow's length is its share of the body's top speed; a full arrow is the limit.",
             "Watch an attacker hold still while a pursuer's arrow stays full.",
-            "labs/dotio/README.md#layers",
+            "labs/dotio/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "dotio.layer.wander",
@@ -271,7 +271,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "The routes of wandering enemies, in sky blue.",
             "With WANDER on PATH a wanderer walks to random cells nearby; on STEERING it plans none.",
             "Switch WANDER to PATH in ENEMIES and watch sky blue routes appear.",
-            "labs/dotio/README.md#layers",
+            "labs/dotio/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "dotio.layer.wanted",
@@ -279,7 +279,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "A teal arrow: the velocity the enemy wants, as its share of the speed it can reach.",
             "Steering pushes the velocity toward the wanted one, so the two differ while it turns.",
             "Watch the wanted arrow swing before the velocity follows.",
-            "labs/dotio/README.md#layers",
+            "labs/dotio/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
             "dotio.menu.active_limit",
@@ -287,7 +287,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "The most enemies that may be active at once.",
             "Spawning stops at the limit, so a crowd cannot grow without end.",
             "Set it low and clear the maze.",
-            "labs/dotio/README.md#the-debug-menu",
+            "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "dotio.menu.arrow_speed",
@@ -295,7 +295,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "How fast enemy arrows fly.",
             "Slower arrows give a turn more time to dodge.",
             "Lower it and dodge arrows by walking.",
-            "labs/dotio/README.md#the-debug-menu",
+            "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "dotio.menu.attack_force",
@@ -303,7 +303,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "How hard attacking pushes an enemy to keep its distance.",
             "An attacker moves to hold its fear's distance from you.",
             "Lower it and walk toward an attacker.",
-            "labs/dotio/README.md#the-debug-menu",
+            "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "dotio.menu.clamp_player",
@@ -311,7 +311,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "The system that keeps your speed within its limit.",
             "Off, pushes can carry you faster than you walk.",
             "Switch it off in a crowd.",
-            "labs/dotio/README.md#the-debug-menu",
+            "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "dotio.menu.constrain_player",
@@ -319,7 +319,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "The system that keeps you out of the walls.",
             "Off, you walk through walls; routes to you then fail.",
             "Switch it off and walk into a wall.",
-            "labs/dotio/README.md#the-debug-menu",
+            "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "dotio.menu.crowd_load",
@@ -327,7 +327,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "A factor on how much each nearby enemy weighs in the spawn rules.",
             "A heavier crowd counts as more enemies, so fewer new ones come.",
             "Raise it and see the spawns slow near a crowd.",
-            "labs/dotio/README.md#the-debug-menu",
+            "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "dotio.menu.decide",
@@ -335,7 +335,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "The system in which enemies look, decide and plan, every third update.",
             "Off, every enemy keeps its state and route.",
             "Switch it off in a fight.",
-            "labs/dotio/README.md#the-debug-menu",
+            "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "dotio.menu.enemies",
@@ -343,7 +343,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "The enemies' tuning: movement, shooting, pursuit and their state forces.",
             "The rows change the running world's copy of the difficulty preset at once.",
             "Halve MOVE SPEED and outrun a pursuer.",
-            "labs/dotio/README.md#the-debug-menu",
+            "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "dotio.menu.fire_interval",
@@ -351,7 +351,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "A factor on the time between an enemy's shots.",
             "A longer interval gives you time to dodge between arrows.",
             "Lower it and face an attacker.",
-            "labs/dotio/README.md#the-debug-menu",
+            "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "dotio.menu.fps",
@@ -359,7 +359,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "The limit on drawn frames per second.",
             "Drawing blends the last two updates, so motion stays smooth at any rate.",
             "Lower it and see that the game itself runs on.",
-            "labs/dotio/README.md#the-debug-menu",
+            "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "dotio.menu.ghost_camera",
@@ -367,7 +367,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "A free camera: the keys move the view and a click teleports you.",
             "The ghost moves per frame, apart from the game's updates.",
             "Fly to a far fight and teleport into it.",
-            "labs/dotio/README.md#the-debug-menu",
+            "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "dotio.menu.hits",
@@ -375,7 +375,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "How many hits an enemy takes to die, for enemies spawned from now on.",
             "An enemy at one hit left may turn kamikaze.",
             "Set it to 2 and watch more kamikazes.",
-            "labs/dotio/README.md#the-debug-menu",
+            "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "dotio.menu.invulnerable",
@@ -383,7 +383,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "In Debug Mode, arrows and explosions no longer hurt you.",
             "Watching the AI is easier when it cannot end the game.",
             "Switch it on and stand among attackers.",
-            "labs/dotio/README.md#the-debug-menu",
+            "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "dotio.menu.kamikaze_force",
@@ -391,7 +391,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "How hard a kamikaze charges.",
             "A faster charge leaves less time to shoot it down.",
             "Raise it and face a kamikaze.",
-            "labs/dotio/README.md#the-debug-menu",
+            "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "dotio.menu.layers",
@@ -399,7 +399,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "What Dotio draws over the maze in Debug Mode.",
             "Each layer shows one thing the AI reads or decides.",
             "Switch AI STATES on first: it is the legend of the colors.",
-            "labs/dotio/README.md#the-debug-menu",
+            "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "dotio.menu.move_arrows",
@@ -407,7 +407,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "The system that flies the enemies' arrows.",
             "Off, arrows hang where they were shot.",
             "Switch it off near an attacker.",
-            "labs/dotio/README.md#the-debug-menu",
+            "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "dotio.menu.move_bolts",
@@ -415,7 +415,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "The system that flies your bolts and finds their hits.",
             "Off, bolts hang in the air.",
             "Switch it off, shoot, and switch it on again.",
-            "labs/dotio/README.md#the-debug-menu",
+            "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "dotio.menu.move_crates",
@@ -423,7 +423,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "The system that moves the crates.",
             "Off, crates stay where they are when pushed.",
             "Switch it off and push a crate.",
-            "labs/dotio/README.md#the-debug-menu",
+            "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "dotio.menu.move_enemies",
@@ -431,7 +431,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "The system that moves the enemies by their state's force.",
             "Off, the enemies stand but still decide.",
             "Switch it off and watch the state labels change on standing enemies.",
-            "labs/dotio/README.md#the-debug-menu",
+            "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "dotio.menu.move_player",
@@ -439,7 +439,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "The system that moves you by your keys.",
             "Off, your keys do nothing but the game runs on.",
             "Switch it off and watch the enemies come.",
-            "labs/dotio/README.md#the-debug-menu",
+            "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "dotio.menu.move_speed",
@@ -447,7 +447,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "A factor on every enemy's speed.",
             "Each state's force settles at a speed under friction; this scales them all.",
             "Raise it and see how soon you get caught.",
-            "labs/dotio/README.md#the-debug-menu",
+            "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "dotio.menu.panel",
@@ -455,7 +455,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "The panel of debug rows: time, layers, enemy tuning, spawning and systems.",
             "Everything here changes the running world's copy of its difficulty, never the seed.",
             "Open LAYERS and switch one layer on at a time.",
-            "labs/dotio/README.md#the-debug-menu",
+            "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "dotio.menu.passing",
@@ -463,7 +463,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "Whether enemies that would meet head-on plan to pass each other.",
             "Without it, two enemies in a corridor push until one gives way.",
             "Switch it on with FORCES and AIDS on.",
-            "labs/dotio/README.md#the-debug-menu",
+            "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "dotio.menu.prediction",
@@ -471,7 +471,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "How far ahead attackers aim at where you will be.",
             "Leading the aim hits a player who walks straight on.",
             "Set it to 0 and walk straight past an attacker.",
-            "labs/dotio/README.md#the-debug-menu",
+            "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "dotio.menu.pursue_force",
@@ -479,7 +479,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "How hard pursuing pushes an enemy along its route.",
             "A faster pursuer reaches you before its cycles run out.",
             "Raise it and break sight: they arrive sooner.",
-            "labs/dotio/README.md#the-debug-menu",
+            "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "dotio.menu.pursuit_cycles",
@@ -487,7 +487,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "How many cooldowns a pursuer keeps looking for you without sight.",
             "With every cycle used, the pursuer gives up and wanders again.",
             "Set it to 1 and lose a pursuer behind a corner.",
-            "labs/dotio/README.md#the-debug-menu",
+            "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "dotio.menu.recover_force",
@@ -495,7 +495,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "How hard recovering pushes an enemy to its shelter.",
             "A slow recoverer stays in your sight longer.",
             "Lower it and chase a recovering enemy.",
-            "labs/dotio/README.md#the-debug-menu",
+            "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "dotio.menu.reset_parameters",
@@ -503,7 +503,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "Puts every tuning row back to the difficulty's preset and every system on.",
             "The rows change only the running world's copy, so the preset stays.",
             "Change a few rows, then reset.",
-            "labs/dotio/README.md#the-debug-menu",
+            "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "dotio.menu.running",
@@ -511,7 +511,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "Whether the game runs; off pauses it.",
             "A pause stops the updates, not the drawing: you can still zoom and inspect.",
             "Pause in a fight and look at the FORCES.",
-            "labs/dotio/README.md#the-debug-menu",
+            "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "dotio.menu.shoot_bolt",
@@ -519,7 +519,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "The system that fires your bolts.",
             "Off, a click shoots nothing.",
             "Switch it off and click.",
-            "labs/dotio/README.md#the-debug-menu",
+            "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "dotio.menu.simulation",
@@ -527,7 +527,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "The rows that run time: RUNNING, SINGLE TICK, UPS, FPS and INVULNERABLE.",
             "The game steps in fixed updates, so slowing it down plays the same game.",
             "Pause, then press SINGLE TICK a few times.",
-            "labs/dotio/README.md#the-debug-menu",
+            "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "dotio.menu.single_tick",
@@ -535,7 +535,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "Runs exactly one update of the paused game.",
             "Enemies decide every third update, so three steps show one decision.",
             "Step until an enemy's state label changes.",
-            "labs/dotio/README.md#the-debug-menu",
+            "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "dotio.menu.spacing",
@@ -543,7 +543,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "How far apart new enemies spawn.",
             "Spawns keep out of your view and away from each other.",
             "Lower it and see enemies arrive in groups.",
-            "labs/dotio/README.md#the-debug-menu",
+            "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "dotio.menu.spawn_rate",
@@ -551,7 +551,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "A factor on how many enemies spawn per second.",
             "The fuzzy rules give the base rate; this scales it.",
             "Double it and count the kills.",
-            "labs/dotio/README.md#the-debug-menu",
+            "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "dotio.menu.spawning",
@@ -559,7 +559,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "How new enemies come: ACTIVE LIMIT, SPAWN RATE, CROWD LOAD and SPACING.",
             "Fuzzy rules over the enemies near you blend one, a quarter or no spawn per second.",
             "Raise SPAWN RATE and watch the crowd grow.",
-            "labs/dotio/README.md#the-debug-menu",
+            "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "dotio.menu.stream_window",
@@ -567,7 +567,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "The system that shifts the loaded maze around you.",
             "The maze is endless; only a window of it around you is loaded.",
             "Switch it off and walk far: the walls end.",
-            "labs/dotio/README.md#the-debug-menu",
+            "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "dotio.menu.strength",
@@ -575,7 +575,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "How well the enemies think, from 0 to 4: 0 is the original game's pursuit.",
             "From 1 up, the pursuers near you search one game together and cut you off.",
             "Set it to 2 with PATHS on and break sight with two pursuers.",
-            "labs/dotio/README.md#the-debug-menu",
+            "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "dotio.menu.systems",
@@ -583,7 +583,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "The systems of an update, in their order; each can be switched off.",
             "Switching one off shows what it does by what stops.",
             "Switch DECIDE off and see every enemy keep its state.",
-            "labs/dotio/README.md#the-debug-menu",
+            "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "dotio.menu.ups",
@@ -591,7 +591,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "How many updates run per second; 60 is real time.",
             "An update is always 1/60 s of game time, so fewer per second is slow motion.",
             "Set it low and watch a pursuit unfold.",
-            "labs/dotio/README.md#the-debug-menu",
+            "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "dotio.menu.wander",
@@ -599,7 +599,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "How wanderers roam: by STEERING with feelers, or along PATHs to nearby cells.",
             "Steering plans no route and turns at walls; path wander is the original game's.",
             "Switch to PATH with PATHS on.",
-            "labs/dotio/README.md#the-debug-menu",
+            "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "dotio.menu.wander_force",
@@ -607,7 +607,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "How hard wandering pushes an enemy.",
             "Each state's force sets its pace: the FORCES layer's pink part.",
             "Raise it and see wanderers rush.",
-            "labs/dotio/README.md#the-debug-menu",
+            "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "dotio.menu.zoom",
@@ -615,7 +615,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "The camera's zoom; the wheel changes it in Debug Mode.",
             "Outside Debug Mode the zoom stays close, as in the game.",
             "Zoom far out and watch the activity border.",
-            "labs/dotio/README.md#the-debug-menu",
+            "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
             "dotio.object.arrow",
@@ -623,7 +623,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "An enemy's shot, aimed where you will be.",
             "Attackers lead their aim by your velocity (PREDICTION), so a turn dodges it.",
             "Change direction when an attacker shoots.",
-            "labs/dotio/README.md#the-objects",
+            "labs/dotio/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
             "dotio.object.bolt",
@@ -631,7 +631,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "Your shot: it flies where you aim and kills the first enemy it hits.",
             "Each shot costs mana; kills raise its speed up to the cap of 100 kills.",
             "Watch BULLET SPEED fill as you kill.",
-            "labs/dotio/README.md#the-objects",
+            "labs/dotio/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
             "dotio.object.crate",
@@ -639,7 +639,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "A loose body that anyone pushes and any shot hits.",
             "It is simulated like the others but steers by nothing, so it moves only when hit.",
             "Push a crate into a corridor and hide behind it.",
-            "labs/dotio/README.md#the-objects",
+            "labs/dotio/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
             "dotio.object.player",
@@ -647,7 +647,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "You: the violet dot that walks the maze and shoots bolts.",
             "Health and mana regenerate; every kill makes your bolts faster.",
             "Walk behind a wall and watch the enemies lose sight of you.",
-            "labs/dotio/README.md#the-objects",
+            "labs/dotio/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
             "dotio.object.wall",
@@ -655,7 +655,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "A cell of the endless maze, carved from the seed and the cell's position.",
             "Walls block bodies, bolts, arrows and sight; enemies plan their routes around them.",
             "Switch PATHS on in LAYERS and see the routes bend around the walls.",
-            "labs/dotio/README.md#the-objects",
+            "labs/dotio/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
             "dotio.settings.calm_mode",
@@ -663,7 +663,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "Plays without flashes, screen shake or quick fades.",
             "Flashes and fast motion can cause discomfort or seizures; the enemies still move as before.",
             "Turn it on, then open another lab: it stays on for the run.",
-            "labs/dotio/README.md#the-settings-panel",
+            "labs/dotio/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "dotio.settings.debug_button",
@@ -671,7 +671,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "Shows or hides the debug menu; Shift+Ctrl does the same.",
             "The menu belongs to Debug Mode, which also draws the layers and the state colors.",
             "Open it and see the enemies take their state's color.",
-            "labs/dotio/README.md#the-settings-panel",
+            "labs/dotio/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "dotio.settings.debug_controls",
@@ -679,7 +679,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "The keys and clicks of Debug Mode: the ghost camera and inspecting an enemy.",
             "Debug Mode adds tools; it changes nothing in the game itself.",
             "Shift+right-click an enemy.",
-            "labs/dotio/README.md#the-settings-panel",
+            "labs/dotio/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "dotio.settings.debug_mode",
@@ -687,7 +687,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "Switches the debug menu, the layers and the state colors on or off.",
             "Outside Debug Mode the game shows as a player sees it.",
             "Turn it off, then on again: your layers are kept.",
-            "labs/dotio/README.md#the-settings-panel",
+            "labs/dotio/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "dotio.settings.difficulty",
@@ -695,7 +695,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "Back to the launcher's page of difficulties.",
             "A difficulty is a preset of the enemies' tuning and spawning.",
             "Pick HARD and compare the crowd.",
-            "labs/dotio/README.md#the-settings-panel",
+            "labs/dotio/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "dotio.settings.exit",
@@ -703,7 +703,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "Closes the program.",
             "Nothing is saved; the same seed and input play the same game again.",
             "Start again with the seed it printed.",
-            "labs/dotio/README.md#the-settings-panel",
+            "labs/dotio/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "dotio.settings.frame_times",
@@ -711,7 +711,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "Shows the graph of how long each frame took.",
             "A spike is a frame that took longer, such as a search that found no shelter.",
             "Turn it on and raise STRENGTH.",
-            "labs/dotio/README.md#the-settings-panel",
+            "labs/dotio/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "dotio.settings.panel",
@@ -719,7 +719,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "The panel of view settings, help and the way out.",
             "The game pauses while it is open, so nothing happens behind it.",
             "Open the help rows to read the controls.",
-            "labs/dotio/README.md#the-settings-panel",
+            "labs/dotio/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "dotio.settings.resume",
@@ -727,7 +727,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "Closes the panel and plays on.",
             "The pause was only for the panel, so the game goes on where it was.",
             "Close the panel with Ctrl instead.",
-            "labs/dotio/README.md#the-settings-panel",
+            "labs/dotio/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "dotio.settings.settings_button",
@@ -735,7 +735,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "Opens the settings panel; Ctrl does the same.",
             "The panel takes the whole screen, so the game pauses behind it.",
             "Open it, turn STATISTICS on and close it again.",
-            "labs/dotio/README.md#the-settings-panel",
+            "labs/dotio/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "dotio.settings.sim_controls",
@@ -743,7 +743,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "The keys and clicks that move you and shoot.",
             "They are the same at every difficulty.",
             "Open it and try each line.",
-            "labs/dotio/README.md#the-settings-panel",
+            "labs/dotio/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "dotio.settings.statistics",
@@ -751,7 +751,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "Shows or hides the rates at the bottom right.",
             "The rates count what costs time, so a slow frame can be traced.",
             "Turn it on in a large fight.",
-            "labs/dotio/README.md#the-settings-panel",
+            "labs/dotio/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
             "dotio.state.attack",
@@ -759,7 +759,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "An enemy that sees you and shoots: vermilion with a cross.",
             "It keeps its distance by its fear and the arrows it used, and leads its aim.",
             "Break its sight behind a wall: it starts to pursue.",
-            "labs/dotio/README.md#ai-states",
+            "labs/dotio/docs/cards.md#ai-states",
         },
         kinetra::ui::ExplainCard{
             "dotio.state.kamikaze",
@@ -767,7 +767,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "An enemy at one hit left that charges and explodes on contact: violet with an exclamation mark.",
             "A fuzzy rule turns a nearly dead enemy into a kamikaze when nothing else is left to it.",
             "Wound an enemy down to one hit and keep your distance.",
-            "labs/dotio/README.md#ai-states",
+            "labs/dotio/docs/cards.md#ai-states",
         },
         kinetra::ui::ExplainCard{
             "dotio.state.pursue",
@@ -775,7 +775,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "An enemy that lost sight of you and follows a route to you: yellow with a chevron.",
             "Each cooldown without sight uses a pursuit cycle; with none left it wanders off.",
             "Raise STRENGTH in ENEMIES and watch pursuers cut you off together.",
-            "labs/dotio/README.md#ai-states",
+            "labs/dotio/docs/cards.md#ai-states",
         },
         kinetra::ui::ExplainCard{
             "dotio.state.recover",
@@ -783,7 +783,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "An enemy out of arrows that runs to a shelter to reload: bluish green with a plus.",
             "A shelter is a cell you cannot see; a more fearful enemy runs further.",
             "Switch HIDING HITS on and see where its cover lies.",
-            "labs/dotio/README.md#ai-states",
+            "labs/dotio/docs/cards.md#ai-states",
         },
         kinetra::ui::ExplainCard{
             "dotio.state.wander",
@@ -791,7 +791,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "An enemy that has not seen you yet: sky blue with a wave in Debug Mode.",
             "It roams by steering or along short routes (WANDER) until it sees you.",
             "Step into its line of sight and see it turn vermilion.",
-            "labs/dotio/README.md#ai-states",
+            "labs/dotio/docs/cards.md#ai-states",
         },
     });
 }
