@@ -57,7 +57,8 @@ ScreenEvent BlueprintScreen::update(const Input &input, Vec2 viewport, std::stri
         // On the SHOWCASE page, Escape and M go back to the blueprint list, which LaunchMenu
         // does on its UiAction::menu; the launcher itself only sees that action from a session.
         Input back;
-        for (const Key key : kinetra::default_ui_bindings()[std::size_t(UiAction::menu)].chords.front())
+        const auto ui = kinetra::default_ui_bindings();
+        for (const Key key : ui[std::size_t(UiAction::menu)].chords.front())
             back.pressed[std::size_t(key)] = true;
         back.mouse = input.mouse;
         menu_->update(back, viewport);
