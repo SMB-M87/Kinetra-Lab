@@ -137,7 +137,7 @@ struct Step {
     std::string_view card;
     std::size_t outlined;
 };
-constexpr Step tour[]{{"i4sim.object.mover", 0},    {"i4sim.layer.paths", 1},
+constexpr Step tour[]{{"i4sim.object.floor", 0},    {"i4sim.layer.paths", 1},
                       {"i4sim.layer.heatmap", 1},   {"i4sim.layer.forces", 1},
                       {"i4sim.layer.aids", 1},      {"i4sim.layer.borders", 1},
                       {"i4sim.menu.traffic", 1},    {"i4sim.menu.predictive_pass", 1},

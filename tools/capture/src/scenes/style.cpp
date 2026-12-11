@@ -214,8 +214,9 @@ kinetra::Vec2 i4sim_explained(Stage &stage, std::string_view card) {
 }
 
 /// Explain mode on i4sim's 3840x2400 floor, for the release video: the floor runs, `?` turns
-/// explain mode on and starts the tour, whose first step outlines a mover; then the pointer
-/// rests on a mover, on the CONTACTS counter and on `?` itself, and each shows its card.
+/// explain mode on and starts the tour, whose first step outlines the floor; then the pointer
+/// rests on a mover, on a producer and on `?` itself, and each shows its card. The step's card
+/// lies over the HUD below the floor, so the clip leaves the counters out.
 void i4sim_explain(Stage &stage) {
     stage.start_i4sim("3840x2400.json");
     stage.press(kinetra::Key::space);
@@ -228,7 +229,7 @@ void i4sim_explain(Stage &stage) {
             stage.aim(i4sim_explained(stage, "i4sim.object.mover"));
             break;
         case 1:
-            stage.aim(i4sim_explained(stage, "i4sim.hud.contacts"));
+            stage.aim(i4sim_explained(stage, "i4sim.object.producer"));
             break;
         default:
             stage.aim(help);

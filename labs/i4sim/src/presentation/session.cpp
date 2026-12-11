@@ -55,15 +55,21 @@ const SettingsCards settings_cards{.panel = "i4sim.settings.panel",
                                    .exit = "i4sim.settings.exit"};
 
 /// The tour's steps (labs/i4sim/README.md, "On screen"): the card each outlines, the section of
-/// the debug menu it opens, and the layer rows it switches on there. The step about the movers
-/// hides the menu, so the mover it outlines is in view.
+/// the debug menu it opens, the layer rows it switches on there, and its own text instead of
+/// the card's, when it has one.
 struct TourStop {
     std::string_view card, section;
     std::vector<std::string_view> layers;
+    std::string_view text{};
 };
 const std::vector<TourStop> &tour_stops() {
     static const std::vector<TourStop> stops{
-        {"i4sim.object.mover", {}, {}},
+        // The floor stays in view whatever covers a mover.
+        {"i4sim.object.floor",
+         {},
+         {},
+         "Movers carry products between the producers, then park. The tour shows how they plan, steer and "
+         "give way."},
         {"i4sim.layer.paths", "LAYERS", {"PATHS", "ROUTES"}},
         {"i4sim.layer.heatmap", "LAYERS", {"HEATMAP"}},
         {"i4sim.layer.forces", "LAYERS", {"VELOCITY", "FORCES"}},
@@ -96,8 +102,9 @@ class FactorySession final : public kinetra_lab::Session {
         guide_.set_hint_lift(2 * hud::line_height + 4);
         std::vector<ui::TourStep> steps;
         for (const auto &stop : tour_stops())
-            steps.push_back(
-                {.card = std::string(stop.card), .text = {}, .on_enter = [this, &stop] { show(stop); }});
+            steps.push_back({.card = std::string(stop.card),
+                             .text = std::string(stop.text),
+                             .on_enter = [this, &stop] { show(stop); }});
         guide_.set_steps(std::move(steps));
         guide_.set_hints({
             {.id = "explain",
@@ -334,8 +341,6 @@ class FactorySession final : public kinetra_lab::Session {
     void show(const TourStop &stop) {
         if (!controller_.loaded())
             return;
-        if (stop.card == "i4sim.object.mover")
-            menu_.visible = false;
         if (!stop.section.empty()) {
             debug_ = true;
             menu_.visible = true;
