@@ -6,6 +6,7 @@
 
 #include "evo/school/founders.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstddef>
 #include <exception>
@@ -32,9 +33,11 @@ class SchoolRun {
     SchoolRun &operator=(const SchoolRun &) = delete;
 
     /// Pupils that left school so far, at most pupils().
-    std::size_t graduated() const { return graduated_.load(); }
+    std::size_t graduated() const { return std::min(graduated_.load(), pupils_); }
     /// Pupils the run reports in all.
     std::size_t pupils() const { return pupils_; }
+    /// Blocks the calling thread until the job ended; done() holds after it.
+    void wait();
     /// Whether the job ended, with founders or with an error.
     bool done() const { return done_.load(); }
     /// The founders, once done(); rethrows what the job threw. Throws std::logic_error before

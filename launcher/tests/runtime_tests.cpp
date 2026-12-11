@@ -53,17 +53,9 @@ std::unique_ptr<Session> start(Variant variant, Camera2D &camera,
     const launcher::Options options{0, 42, difficulty};
     auto registrations = launcher::applications(options);
     const auto selection = launcher::selection(variant, options);
-    const auto &registration = registrations.at(selection.application);
-    auto session = registration.create(camera, selection.configuration);
-    // Evo's first start sends the founders to school; once they left it, a start takes them
-    // from the registration, as a later start in the launcher does.
-    if (auto *wait = dynamic_cast<launcher::SchoolWait *>(session.get())) {
-        SyntheticInput input;
-        while (!wait->world())
-            wait->advance(0, input.next_frame(), camera);
-        session = registration.create(camera, selection.configuration);
-    }
-    return session;
+    // Evo's first start sends the founders to school; the test takes the world they found.
+    return launcher::schooled(registrations.at(selection.application).create(camera, selection.configuration),
+                              camera);
 }
 
 /// The state summary of a Lab session; every launcher registration creates one.
@@ -428,7 +420,6 @@ TEST_CASE("every launch creates a clean session with its own camera") {
 }
 
 namespace {
-/// The status of Evo's `session` once it lived `seconds`.
 /// The world of an Evo `session`: the session itself, or once its founders left school the
 /// world a launcher::SchoolWait hands over to, waited for frame by frame without time passing.
 Session &evo_world(Session &session, Camera2D &camera) {
@@ -443,6 +434,7 @@ Session &evo_world(Session &session, Camera2D &camera) {
     return *wait->world();
 }
 
+/// The status of Evo's `session` once it lived `seconds`.
 std::string evo_status_after(std::unique_ptr<Session> session, int seconds, Camera2D &camera) {
     auto &world = evo_world(*session, camera);
     // Every tick a second owes, whatever the machine's pace.
@@ -605,6 +597,25 @@ TEST_CASE("the founders' school wait draws while they learn, and Escape goes bac
     CHECK(SchoolWait::seconds_left(0, 0, 3) >= 5);
     CHECK(SchoolWait::seconds_left(2, 1, 3) == 4);
     CHECK(SchoolWait::seconds_left(3, 3, 3) == 0);
+    // A bound the first pupil outlasts grows instead of promising a second.
+    CHECK(SchoolWait::seconds_left(130, 0, 3) > 1);
+
+    // A program that films frames waits for the world instead of drawing the wait.
+    auto schooling = std::make_unique<SchoolWait>(
+        [](const evo::school::Graduated &graduated) {
+            graduated({"Demo", false, 0, {}});
+            return std::vector<evo::Founder>{};
+        },
+        1, "Demo teaches them.",
+        [&](const std::vector<evo::Founder> &) { return start(Variant::demo, runtime.camera); });
+    CHECK(launcher::shown(schooling.get()) == schooling.get());
+    schooling->finish(runtime.camera);
+    REQUIRE(schooling->world() != nullptr);
+    CHECK(launcher::shown(schooling.get()) == schooling->world());
+    auto *world = schooling->world();
+    const auto demo = launcher::schooled(std::move(schooling), runtime.camera);
+    CHECK(demo.get() == world);
+    CHECK(dynamic_cast<demo::Session *>(demo.get()) != nullptr);
 }
 
 TEST_CASE("the i4sim blueprint screen asks for the menu on escape") {

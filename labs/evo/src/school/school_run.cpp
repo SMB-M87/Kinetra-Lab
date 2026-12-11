@@ -38,6 +38,11 @@ SchoolRun::~SchoolRun() {
         thread_.join();
 }
 
+void SchoolRun::wait() {
+    if (thread_.joinable())
+        thread_.join();
+}
+
 std::vector<Founder> SchoolRun::take() {
     if (!done() || taken_)
         throw std::logic_error("the founders are still at school, or were taken");

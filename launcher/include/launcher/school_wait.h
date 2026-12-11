@@ -36,6 +36,13 @@ class SchoolWait : public kinetra::Session {
     /// False during the wait, where Escape goes back to the page; the world's own afterwards.
     bool close_on_escape() const override;
 
+    /// Waits on the calling thread until the founders left school, then builds their world
+    /// as the next frame would; nothing once the world is there. For a program that films
+    /// frames (the capture tool), so that they never depend on the thread's pace. Throws what
+    /// the schools threw.
+    void finish(kinetra::Camera2D &camera);
+    /// The world's session, moved out, once finish() or a frame built it; null before.
+    std::unique_ptr<kinetra::Session> release_world() { return std::move(world_); }
     /// The world's session once the schools ended; null during the wait.
     kinetra::Session *world() const { return world_.get(); }
     /// The longest the wait shows, in whole seconds, after `seconds` with `graduated` of
@@ -44,6 +51,9 @@ class SchoolWait : public kinetra::Session {
     static int seconds_left(double seconds, std::size_t graduated, std::size_t pupils);
 
   private:
+    /// Builds the world from the run's founders and gives it its first frame of `input`.
+    void found(const kinetra::Input &input, kinetra::Camera2D &camera);
+
     std::unique_ptr<evo::school::SchoolRun> run_;
     std::string schools_;
     Found found_;
@@ -51,5 +61,14 @@ class SchoolWait : public kinetra::Session {
     double seconds_{0};
     bool leaving_{false};
 };
+
+/// The session `session` shows: the world inside a SchoolWait once it is there, otherwise
+/// `session` itself; null for null. For a caller that casts to the lab's session type.
+kinetra::Session *shown(kinetra::Session *session);
+/// `session` with its founders out of school: a SchoolWait finished (SchoolWait::finish())
+/// and replaced by its world, any other session as it is. For a caller that owns the session
+/// and needs the lab's own type, such as the capture tool and the tests.
+std::unique_ptr<kinetra::Session> schooled(std::unique_ptr<kinetra::Session> session,
+                                           kinetra::Camera2D &camera);
 
 } // namespace launcher

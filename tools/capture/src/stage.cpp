@@ -5,6 +5,7 @@
 #include "dotio/presentation/session.h"
 #include "dotio/zoom.h"
 #include "i4sim/presentation/session.h"
+#include "launcher/school_wait.h"
 #include <algorithm>
 
 #include "kinetra_lab/session.h"
@@ -67,8 +68,12 @@ void Stage::start(launcher::Variant variant, std::optional<std::size_t> configur
     }
     auto registrations = launcher::applications(options);
     const auto selection = launcher::selection(variant, options);
-    session_ = registrations.at(selection.application)
-                   .create(runtime_.camera, configuration.value_or(selection.configuration));
+    // Evo's founders go to school on a thread; the capture waits for their world, so its
+    // frames never depend on the thread's pace.
+    session_ =
+        launcher::schooled(registrations.at(selection.application)
+                               .create(runtime_.camera, configuration.value_or(selection.configuration)),
+                           runtime_.camera);
     run_every_due_tick(session_.get());
 }
 

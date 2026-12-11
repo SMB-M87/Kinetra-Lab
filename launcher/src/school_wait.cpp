@@ -40,8 +40,18 @@ void SchoolWait::advance(double elapsed, const kinetra::Input &input, kinetra::C
         leaving_ = true;
         return;
     }
-    if (!run_->done())
+    if (run_->done())
+        found(input, camera);
+}
+
+void SchoolWait::finish(kinetra::Camera2D &camera) {
+    if (world_)
         return;
+    run_->wait();
+    found(kinetra::Input{}, camera);
+}
+
+void SchoolWait::found(const kinetra::Input &input, kinetra::Camera2D &camera) {
     auto founders = run_->take();
     run_.reset();
     world_ = found_(std::move(founders));
@@ -106,10 +116,30 @@ bool SchoolWait::close_on_escape() const {
 int SchoolWait::seconds_left(double seconds, std::size_t graduated, std::size_t pupils) {
     if (graduated >= pupils)
         return 0;
-    if (graduated == 0)
-        return std::max(1, school_bound - static_cast<int>(seconds));
+    if (graduated == 0) {
+        // A bound that passed grows, so the wait never promises what it cannot keep.
+        const int waited = static_cast<int>(std::clamp(seconds, 0.0, 1e6));
+        int bound = school_bound;
+        while (bound <= waited)
+            bound *= 2;
+        return bound - waited;
+    }
     const double pace = seconds / static_cast<double>(graduated);
     return std::max(1, static_cast<int>(std::ceil(pace * static_cast<double>(pupils - graduated))));
+}
+
+kinetra::Session *shown(kinetra::Session *session) {
+    auto *wait = dynamic_cast<SchoolWait *>(session);
+    return wait && wait->world() ? wait->world() : session;
+}
+
+std::unique_ptr<kinetra::Session> schooled(std::unique_ptr<kinetra::Session> session,
+                                           kinetra::Camera2D &camera) {
+    auto *wait = dynamic_cast<SchoolWait *>(session.get());
+    if (!wait)
+        return session;
+    wait->finish(camera);
+    return wait->release_world();
 }
 
 } // namespace launcher
