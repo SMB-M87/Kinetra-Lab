@@ -35,7 +35,7 @@ The files under `labs/demo/`, `labs/dotio/`, `labs/i4sim/`, `labs/shared/` and `
 
 ## Reading the report
 
-A line of a module's table reads covered of total, per metric. A low figure in a module the change touches is a question for the review: which scenario of the change runs no test. Open the artifact's `index.html` for the lines themselves. Coverage only says that a line ran, not that a test checked what it did.
+A line of a module's table reads covered of total, per metric. A low figure in a module the change touches is a question for the review: which scenario of the change runs no test. Open the artifact's `index.html` for the lines themselves; main's report on the GitHub Pages site at `/coverage/` is planned (SMB-M87/Kinetra-Lab#530). Coverage only says that a line ran, not that a test checked what it did.
 
 ## Changing this tool
 
