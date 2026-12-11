@@ -514,7 +514,7 @@ TEST_CASE("a settling world's chronicle feed shows its cards, one per entry (#62
     const auto &world = application.world();
     REQUIRE_FALSE(world.chronicle().empty());
     application.statistics = true;
-    application.paused = true;
+    application.time().set_paused(true);
     auto camera = window();
     SyntheticInput input;
     input.move_to(rest);
@@ -604,7 +604,7 @@ TEST_CASE(
         input.move_to(rest);
         run(*session, input, camera, 30);
         CHECK(count_shown(*session, "evo.habitat.meadow") <= 1);
-        CHECK_FALSE(session->application().paused);
+        CHECK_FALSE(session->application().time().paused());
         CHECK(session->application().ticks_run() > 0);
     }
     const auto guide = std::make_shared<kinetra_lab::GuideMemory>();
@@ -621,7 +621,7 @@ TEST_CASE(
         INFO(card);
         CHECK(count_shown(*session, card) >= 2);
         CHECK(unexplained(*session) == 0);
-        CHECK(application.paused);
+        CHECK(application.time().paused());
         CHECK(application.ticks_run() == 0);
         press_tour(*session, input, camera, card, 2);
     }
@@ -631,7 +631,7 @@ TEST_CASE(
     CHECK(application.selected()->role == evo::Role::grazer);
     CHECK(application.camera_locked());
     CHECK(application.layers.senses);
-    CHECK_FALSE(application.paused);
+    CHECK_FALSE(application.time().paused());
     run(*session, input, camera);
     CHECK(application.ticks_run() > 0);
 
@@ -644,7 +644,7 @@ TEST_CASE(
     input.move_to(rest);
     run(*next, input, camera);
     CHECK(count_shown(*next, "evo.habitat.meadow") >= 2);
-    CHECK(next->application().paused);
+    CHECK(next->application().time().paused());
 }
 
 TEST_CASE("Skip ends the tour and the hints, and a world paused before it stays paused") {
@@ -659,10 +659,10 @@ TEST_CASE("Skip ends the tour and the hints, and a world paused before it stays 
     run(*session, input, camera);
     CHECK(count_shown(*session, "evo.habitat.meadow") <= 1);
     CHECK_FALSE(shows(*session, "evo.hud.hints"));
-    CHECK_FALSE(session->application().paused);
+    CHECK_FALSE(session->application().time().paused());
 
     auto paused = session_of(evo::Configuration::meadow, quiet_guide());
-    paused->application().paused = true;
+    paused->application().time().set_paused(true);
     run(*paused, input, camera);
     input.move_to(help_button).click();
     run(*paused, input, camera, 1);
@@ -671,7 +671,7 @@ TEST_CASE("Skip ends the tour and the hints, and a world paused before it stays 
     REQUIRE(count_shown(*paused, "evo.habitat.meadow") >= 2);
     press_tour(*paused, input, camera, "evo.habitat.meadow", 1);
     run(*paused, input, camera);
-    CHECK(paused->application().paused);
+    CHECK(paused->application().time().paused());
 }
 
 TEST_CASE("a followed creature, its brain and each layer on it show nothing without an explain card") {
@@ -740,7 +740,7 @@ TEST_CASE("a followed creature, its brain and each layer on it show nothing with
 
     SUBCASE("food and rocks inside a creature's circles keep their own cards") {
         // As the tour leaves it: a creature followed with SENSES on, and TERRAIN too.
-        application.paused = true;
+        application.time().set_paused(true);
         application.debug = true;
         application.layers = {false, true, false, true};
         const float radius = world.settings().creature_radius;
@@ -824,7 +824,7 @@ TEST_CASE("a followed creature, its brain and each layer on it show nothing with
         for (const auto &creature : world.creatures())
             if (creature.heard_from)
                 caller = *creature.heard_from;
-        application.paused = true;
+        application.time().set_paused(true);
         application.follow(caller);
         run(*session, input, camera, 1);
         CHECK(unexplained(*session) == 0);
@@ -856,7 +856,7 @@ TEST_CASE("a followed creature's reach keeps its card over a patch of food") {
     SyntheticInput input;
     input.move_to(rest);
     run(*session, input, camera, 30);
-    application.paused = true;
+    application.time().set_paused(true);
     REQUIRE_FALSE(world.patches().empty());
     const float radius = world.settings().creature_radius;
     // A point of a creature's reach inside a patch, clear of food, bodies and the goal line.
@@ -920,7 +920,7 @@ TEST_CASE("a camp with every craft, a grazer that carries and the open world's s
     SyntheticInput input;
     input.move_to(rest);
     // Paused, so the camp stays as stored: its kiln works and its fire burns.
-    application.paused = true;
+    application.time().set_paused(true);
     run(*session, input, camera, 1);
     camera.position = camp.center + Vec2{0, 1};
     camera.pixels_per_unit = 36;
@@ -1146,7 +1146,7 @@ TEST_CASE("a rift grazer's stones and wedge keep their card above its body") {
         auto camera = window();
         SyntheticInput input;
         input.move_to(rest);
-        application.paused = true;
+        application.time().set_paused(true);
         run(*session, input, camera, 1);
         camera.position = carrier->position;
         camera.pixels_per_unit = 60;
@@ -1204,7 +1204,7 @@ TEST_CASE("a settling world's tour shows its oldest camp, and its hint goes once
         run(*session, input, camera);
         CHECK(shows(*session, "evo.hud.hints"));
         CHECK_FALSE(kinetra::ui::hint_gone(guide->hints, "fire"));
-        application.paused = true;
+        application.time().set_paused(true);
         camera.position = hearth;
         application.hand_tool = evo::HandTool::fire;
         run(*session, input, camera, 1);
@@ -1242,7 +1242,7 @@ TEST_CASE("a mind's brain panel shows its attention, and its surprise while rewa
             }
         return false;
     }));
-    application.paused = true;
+    application.time().set_paused(true);
     run(*session, input, camera, 1);
     REQUIRE(application.selected() != nullptr);
     CHECK(shows(*session, "evo.brain.surprise"));
@@ -1261,7 +1261,7 @@ TEST_CASE("the creature's hint goes at the first selection") {
     run(*session, input, camera);
     CHECK(shows(*session, "evo.hud.hints"));
     CHECK_FALSE(kinetra::ui::hint_gone(guide->hints, "creature"));
-    application.paused = true;
+    application.time().set_paused(true);
     const auto &creature = application.world().creatures().front();
     input.move_to(camera.world_to_screen(application.drawn(creature).position)).click();
     run(*session, input, camera, 1);
@@ -1311,7 +1311,7 @@ TEST_CASE("the touch controls have cards, clear the statistics' lines and the hi
             for (const std::string_view panel : {"evo.hud.census", "evo.hud.history", "evo.hud.flows"})
                 CHECK_FALSE(shows(*session, panel));
             for (const std::string_view control :
-                 {"evo.hud.move_stick", "evo.hud.pause", "evo.hand.food_button", "evo.hand.fire_button"}) {
+                 {"evo.hud.move_stick", "evo.hand.food_button", "evo.hand.fire_button"}) {
                 INFO(control);
                 const auto shown = rect_of(*session, control);
                 REQUIRE(shown.has_value());
@@ -1332,7 +1332,8 @@ TEST_CASE("the touch controls have cards, clear the statistics' lines and the hi
     }
 }
 
-TEST_CASE("the move stick pans, the pause button pauses, and a held tool button makes a tap the hand's") {
+TEST_CASE(
+    "the move stick pans, the toolbar's pause button pauses, and a held tool button makes a tap the hand's") {
     auto session = session_of(evo::Configuration::meadow, quiet_guide());
     auto camera = window();
     SyntheticInput input;
@@ -1340,7 +1341,7 @@ TEST_CASE("the move stick pans, the pause button pauses, and a held tool button 
     input.touch_tap(1, rest);
     run(*session, input, camera);
     const auto stick = rect_of(*session, "evo.hud.move_stick");
-    const auto pause = rect_of(*session, "evo.hud.pause");
+    const auto pause = rect_of(*session, "evo.settings.pause_button");
     const auto food = rect_of(*session, "evo.hand.food_button");
     REQUIRE(stick.has_value());
     REQUIRE(pause.has_value());
@@ -1359,8 +1360,8 @@ TEST_CASE("the move stick pans, the pause button pauses, and a held tool button 
         CHECK_MESSAGE(camera.position.x > start.x, "the stick pushed right must pan right");
         CHECK(session->device() == kinetra::Device::touch);
     }
-    SUBCASE("the pause button pauses and resumes") {
-        const bool paused = application.paused;
+    SUBCASE("a tap on the toolbar's pause button pauses and resumes") {
+        const bool paused = application.time().paused();
         const auto press = [&] {
             input.touch_down(2, pause->center());
             run(*session, input, camera, 1);
@@ -1368,9 +1369,9 @@ TEST_CASE("the move stick pans, the pause button pauses, and a held tool button 
             run(*session, input, camera, 1);
         };
         press();
-        CHECK(application.paused != paused);
+        CHECK(application.time().paused() != paused);
         press();
-        CHECK(application.paused == paused);
+        CHECK(application.time().paused() == paused);
     }
     SUBCASE("a tap drops food only while a finger holds the FOOD button") {
         input.touch_tap(2, rest);
@@ -1385,6 +1386,47 @@ TEST_CASE("the move stick pans, the pause button pauses, and a held tool button 
         CHECK(application.world().tally().scattered > 0);
         CHECK(application.hand_tool == evo::HandTool::food);
     }
+}
+
+TEST_CASE("Space, T and V, the Lab's time keys, pause, step and slow the meadow, as RUNNING shows") {
+    auto session = session_of(evo::Configuration::meadow, quiet_guide());
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    run(*session, input, camera);
+    auto &application = session->application();
+    REQUIRE_FALSE(application.time().paused());
+    const auto running = [&] {
+        for (const auto &entry : application.debug_entries())
+            if (entry.label == "RUNNING")
+                return entry.active();
+        FAIL("no RUNNING row");
+        return false;
+    };
+    CHECK(running());
+
+    input.tap(kinetra::Key::space);
+    run(*session, input, camera, 1);
+    CHECK(application.time().paused());
+    CHECK_FALSE(running());
+    const auto ticks = application.world().ticks();
+    run(*session, input, camera, 30);
+    CHECK(application.world().ticks() == ticks);
+
+    input.tap(kinetra::Key::t);
+    run(*session, input, camera, 1);
+    CHECK(application.world().ticks() == ticks + 1);
+    CHECK(application.time().paused());
+    run(*session, input, camera, 10);
+    CHECK(application.world().ticks() == ticks + 1);
+
+    input.tap(kinetra::Key::v);
+    run(*session, input, camera, 1);
+    CHECK(application.time().speed() == 0.5);
+    input.tap(kinetra::Key::space);
+    run(*session, input, camera, 1);
+    CHECK_FALSE(application.time().paused());
+    CHECK(running());
 }
 
 TEST_CASE("a tap on the `?` button or the hint is the guide's and leaves the followed creature") {
@@ -1442,7 +1484,7 @@ TEST_CASE(
         CHECK(unexplained(*session) == 0);
         CHECK(rect_of(*session, "evo.hud.map") == map);
         for (const std::string_view control :
-             {"evo.hud.move_stick", "evo.hud.pause", "evo.hand.food_button", "evo.hand.fire_button"}) {
+             {"evo.hud.move_stick", "evo.hand.food_button", "evo.hand.fire_button"}) {
             INFO(control);
             const auto shown = rect_of(*session, control);
             REQUIRE(shown.has_value());

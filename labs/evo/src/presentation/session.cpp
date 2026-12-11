@@ -29,7 +29,7 @@ namespace {
 class EvoSession final : public Session {
     evo::Application application_;
     kinetra::TickBudget budget_;
-    // Declared after the application whose flags it borrows.
+    // Declared after the application whose flags and time it borrows.
     /// The run's accessibility settings, which the CALM MODE row borrows.
     std::shared_ptr<kinetra::Accessibility> accessibility_;
     kinetra::SettingsOverlay settings_{make_settings(application_, *accessibility_)};
@@ -229,7 +229,6 @@ class EvoSession final : public Session {
                         const kinetra::Camera2D &camera, bool captured) {
         Commands commands;
         commands.pan = actions.move;
-        commands.toggle_pause = actions[PlayAction::pause].started;
         commands.next_cluster = actions[PlayAction::next_cluster].started;
         if (captured || press_overlay_legend(application_, input, camera, theme_))
             return commands;
@@ -339,10 +338,23 @@ class EvoSession final : public Session {
         actions_ = controls_.read(played, bindings(), actions_, camera.viewport);
         if (!naming && !modal)
             commands = play_input(actions_, input, camera, captured);
-        // The world waits behind the settings panel, while a name is typed and while the tour
-        // shows.
-        application_.paused = pause_.update(
-            settings_.visible() || name_draft_.has_value() || guide_.touring(), application_.paused);
+        // Space, T and V hold the run's time, as the toolbar's buttons do; then the world waits
+        // behind the settings panel, while a name is typed and while the tour shows. The tour
+        // takes no time keys, and drops a tick the toolbar queued behind it: resuming drops a
+        // queued tick, and the pause comes straight back, so the meadow shows no tick it did
+        // not run.
+        auto &time = application_.time();
+        const bool touring = guide_.touring();
+        if (!touring)
+            kinetra_lab::read_time_keys(played, time);
+        if (const bool paused =
+                pause_.update(settings_.visible() || name_draft_.has_value() || touring, time.paused());
+            paused != time.paused())
+            time.set_paused(paused);
+        if (touring && time.step_pending()) {
+            time.set_paused(false);
+            time.set_paused(true);
+        }
         application_.tick_limit = frame_tick_limit(budget_, application_.frame_rate_setting.interval());
         kinetra::timed_ticks(budget_, [&] {
             application_.advance(elapsed, commands, camera);

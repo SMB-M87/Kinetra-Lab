@@ -1055,7 +1055,7 @@ std::vector<StatisticsLine> statistics_text(const Application &application) {
                   world.seconds(), static_cast<unsigned long>(tally.births),
                   static_cast<unsigned long>(tally.starved), static_cast<unsigned long>(tally.aged),
                   static_cast<unsigned long>(tally.eaten), application.seed(), touched.c_str(),
-                  application.paused ? "  PAUSED" : "");
+                  application.time().paused() ? "  PAUSED" : "");
     lines.insert(lines.begin(), {line, 1, kinetra::hud::statistics_color, "evo.hud.time"});
     if (world.rift_gate()) {
         std::snprintf(line, sizeof line, "RIFT GATE %d / %d DAMAGE", world.rift_damage(), rift_hits_to_open);
@@ -1796,15 +1796,19 @@ void draw_chronicle(Runtime &runtime, const Application &application, bool brain
 } // namespace
 
 kinetra::SettingsOverlay make_settings(Application &application, kinetra::Accessibility &accessibility) {
-    auto rows = kinetra_lab::with_cards(
-        kinetra_lab::settings_rows(
-            application.statistics, application.debug, application.frame_times, accessibility,
-            {"CLICK  FOLLOW A CREATURE", "1 / 2  PICK HAND TOOL", "RIGHT CLICK  USE HAND TOOL",
-             "SPACE  PAUSE", "WASD / ARROWS  FREE CAMERA", "G  NEXT GROUP"},
-            {}),
-        "evo");
+    // SIM CONTROLS lists Evo's own keys, then the time keys every lab shares.
+    std::vector<std::string> sim_controls{"CLICK  FOLLOW A CREATURE", "1 / 2  PICK HAND TOOL",
+                                          "RIGHT CLICK  USE HAND TOOL", "WASD / ARROWS  FREE CAMERA",
+                                          "G  NEXT GROUP"};
+    sim_controls.insert(sim_controls.end(), kinetra_lab::time_controls_help.begin(),
+                        kinetra_lab::time_controls_help.end());
+    auto rows = kinetra_lab::with_cards(kinetra_lab::settings_rows(application.statistics, application.debug,
+                                                                   application.frame_times, accessibility,
+                                                                   sim_controls, {}),
+                                        "evo");
     return kinetra::SettingsOverlay(std::move(rows), &application.debug,
-                                    {"HABITATS", kinetra::SessionRequest::configurations});
+                                    {"HABITATS", kinetra::SessionRequest::configurations},
+                                    &application.time());
 }
 
 void render(Runtime &runtime, Application &application, const kinetra::SettingsOverlay &settings,
@@ -2196,7 +2200,6 @@ const kinetra::Bindings<PlayAction> &bindings() {
         using kinetra::Key;
         kinetra::Bindings<PlayAction> result;
         result.move = kinetra_lab::bindings().move;
-        result[PlayAction::pause] = {{{Key::space}}, {}};
         result[PlayAction::food] = {{{Key::one}}, {}};
         result[PlayAction::fire] = {{{Key::two}}, {}};
         result[PlayAction::next_cluster] = {{{Key::g}}, {}};
@@ -2209,7 +2212,6 @@ kinetra::ui::TouchControls<PlayAction> touch_controls() {
     namespace ui = kinetra::ui;
     return ui::TouchControls<PlayAction>{
         {ui::move_stick<PlayAction>(),
-         ui::action_button(PlayAction::pause, "||", ui::TouchCorner::bottom_right),
          ui::action_button(PlayAction::food, "1", ui::TouchCorner::bottom_right),
          ui::action_button(PlayAction::fire, "2", ui::TouchCorner::bottom_right),
          ui::action_button(PlayAction::next_cluster, "G", ui::TouchCorner::bottom_left)}};
@@ -2628,9 +2630,9 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
                        {kinetra::FrameTimeGraph::width + 8, kinetra::FrameTimeGraph::total_height}},
                       "evo.hud.frame_times");
     // The touch controls, over the statistics and under the menu, as render() draws them: the
-    // move stick, then the pause button and the tool buttons (touch_controls()).
+    // move stick, then the tool buttons (touch_controls()).
     if (touch_shown(controls)) {
-        constexpr std::array control_cards{"evo.hud.move_stick", "evo.hud.pause", "evo.hand.food_button",
+        constexpr std::array control_cards{"evo.hud.move_stick", "evo.hand.food_button",
                                            "evo.hand.fire_button", "evo.hud.next_group"};
         const auto states = controls->states();
         for (std::size_t i = 0; i < states.size() && i < control_cards.size(); ++i)
@@ -2641,12 +2643,13 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     if (menu.visible)
         menu.explain(frame, viewport, application.debug_entries(), "evo.menu.panel");
     settings.explain(frame, viewport,
-                     {.panel = "evo.settings.panel",
-                      .settings_button = "evo.settings.settings_button",
-                      .debug_button = "evo.settings.debug_button",
-                      .leave = "evo.settings.habitats",
-                      .resume = "evo.settings.resume",
-                      .exit = "evo.settings.exit"});
+                     kinetra_lab::with_time_cards({.panel = "evo.settings.panel",
+                                                   .settings_button = "evo.settings.settings_button",
+                                                   .debug_button = "evo.settings.debug_button",
+                                                   .leave = "evo.settings.habitats",
+                                                   .resume = "evo.settings.resume",
+                                                   .exit = "evo.settings.exit"},
+                                                  "evo"));
 }
 
 } // namespace evo

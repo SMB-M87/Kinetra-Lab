@@ -730,7 +730,7 @@ TEST_CASE("SCENARIOS in demo, DIFFICULTY in dotio and HABITATS in evo ask for th
     };
     for (const auto &[variant, label, sim_lines] :
          {Button{Variant::demo, "SCENARIOS", 8}, Button{Variant::dotio, "DIFFICULTY", 3},
-          Button{Variant::evo, "HABITATS", 3}}) {
+          Button{Variant::evo, "HABITATS", 8}}) {
         CAPTURE(label);
         auto session = start(variant, runtime.camera);
         SyntheticInput input;
@@ -893,7 +893,7 @@ TEST_CASE("each lab started alone opens its own menu instead of ending the progr
     };
     constexpr int frame_limit = 12;
     for (const auto &[variant, sim_lines] :
-         {Lab{Variant::demo, 4}, Lab{Variant::dotio, 3}, Lab{Variant::i4sim, 0}, Lab{Variant::evo, 3}}) {
+         {Lab{Variant::demo, 4}, Lab{Variant::dotio, 3}, Lab{Variant::i4sim, 0}, Lab{Variant::evo, 8}}) {
         CAPTURE(static_cast<int>(variant));
         const launcher::Options options{0, 42, dotio::default_difficulty};
         bool asked = false;

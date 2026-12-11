@@ -3,6 +3,7 @@
 #include "kinetra_lab/debug.h"
 
 #include <algorithm>
+#include <cmath>
 #include <stdexcept>
 #include <utility>
 
@@ -325,6 +326,9 @@ void Application::follow_gait() {
 void Application::advance(double elapsed, const Commands &commands, kinetra::Camera2D &camera) {
     if (ups == 0)
         throw std::invalid_argument("UPS must be at least one");
+    // Before anything changes, so a bad frame leaves the camera and a queued tick alone.
+    if (!std::isfinite(elapsed) || elapsed < 0)
+        throw std::invalid_argument("Frame time must be finite and not negative");
     const auto overview_position = [&](float zoom_level) {
         return world_.bounds().center() + kinetra::Vec2{0, -(fit_footer - fit_margin) / (2 * zoom_level)};
     };
@@ -346,8 +350,6 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
     }
     camera.position +=
         kinetra::normalized(commands.pan) * kinetra::pan_step(camera, elapsed, pan_pixels_per_second);
-    if (commands.toggle_pause)
-        paused = !paused;
     if (const auto target = jump_target(commands)) {
         camera_locked_ = false;
         return_to_overview_ = false;
@@ -369,13 +371,10 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         camera_locked_ = !camera_locked_;
     if (camera_locked_ && !was_locked)
         return_to_overview_ = from_overview;
-    // A single tick runs in a paused meadow: exactly one, whatever time has passed.
-    const bool single_tick = paused && std::exchange(step_requested_, false);
-    const auto mode = !paused       ? kinetra::RunMode::running
-                      : single_tick ? kinetra::RunMode::single_tick
-                                    : kinetra::RunMode::paused;
-    run_.follow_rate(static_cast<double>(ups));
-    const auto ticks = run_.advance(elapsed, tick_limit, mode);
+    // A queued single tick runs in a paused meadow: exactly one, whatever time has passed. Slow
+    // motion lowers the rate, not the length of a tick.
+    run_.follow_rate(time_.rate(static_cast<double>(ups)));
+    const auto ticks = run_.advance(elapsed, tick_limit, time_.mode());
     const bool overview = camera.position == overview_position(fit) && camera.pixels_per_unit == fit;
     const bool gate_was_closed = world_.rift_gate().has_value();
     if (ticks > 0) {
@@ -454,9 +453,7 @@ constexpr kinetra_lab::RowCard overlay_cards[]{
 
 std::vector<kinetra::DebugEntry> Application::debug_entries() {
     std::vector<kinetra::DebugEntry> entries;
-    kinetra_lab::add_run_rows(entries, {.running = [this] { return !paused; },
-                                        .toggle = [this] { paused = !paused; },
-                                        .single_tick = [this] { request_single_tick(); }});
+    kinetra_lab::add_run_rows(entries, time_);
     entries.push_back(kinetra_lab::ups_entry(ups));
     entries.push_back(frame_rate_setting.entry());
     entries.push_back({.label = "RESTART", .action = [this] { restart(); }, .depth = 1});
@@ -493,7 +490,7 @@ std::string Application::status() const {
            (world_.tally().scattered > 0 ? " scattered " + std::to_string(world_.tally().scattered) : "") +
            (world_.tally().hand_fires > 0 ? " fires by hand " + std::to_string(world_.tally().hand_fires)
                                           : "") +
-           (paused ? " paused" : "");
+           (time_.paused() ? " paused" : "");
 }
 
 HandPreview Application::hand_preview(kinetra::Vec2 point) const {

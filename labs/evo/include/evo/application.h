@@ -9,6 +9,7 @@
 #include <kinetra/view/camera.h>
 #include <kinetra/view/debug_menu.h>
 #include <kinetra/view/frame_rate.h>
+#include <kinetra/view/time_control.h>
 #include <kinetra/view/zoom_control.h>
 
 #include <cstdint>
@@ -36,8 +37,6 @@ struct Commands {
     float zoom_steps{};
     /// Direction the camera pans in, in world axes; zero stands still.
     kinetra::Vec2 pan{};
-    /// Space: pauses a running meadow and resumes a paused one.
-    bool toggle_pause{};
     bool toggle_camera_lock{};
     /// G, or NEXT GROUP under the map: centers the camera on the next group of creatures
     /// (Application::clusters()), largest first (#631).
@@ -131,9 +130,10 @@ class Application {
     Application(const Application &) = delete;
     Application &operator=(const Application &) = delete;
 
-    /// The settings panel's flags, the pause, the ticks per second the meadow runs at (the
-    /// UPS row), and the most ticks one advance() may run.
-    bool statistics{true}, debug{}, frame_times{}, paused{};
+    /// The settings panel's flags. The ticks per second the meadow runs at (the UPS row), the
+    /// base rate that slow motion (time()) is a factor on, and the most ticks one advance() may
+    /// run follow below.
+    bool statistics{true}, debug{}, frame_times{};
     /// The hand's selected tool, which a right click uses; FOOD until another is picked.
     HandTool hand_tool{HandTool::food};
     /// Whether the world offers the FIRE tool: a settling world, which has hearths.
@@ -172,11 +172,12 @@ class Application {
     /// One frame: applies `commands`, fits the camera on the first call, after restart(),
     /// when a fitted view expands through the rift, and when a lock taken from the overview of
     /// an enclosed habitat ends without a pan in between. Runs the ticks due in `elapsed` at
-    /// `ups`, none while paused but a requested single tick, and moves each gait on (gait_phase());
-    /// a locked camera follows its creature where it is drawn (drawn()). Commands::next_cluster
-    /// and Commands::look_at end a lock, as a pan does, and center the camera: on the next
-    /// group of clusters(), largest first and around again, or on the point. Throws
-    /// std::invalid_argument for a zero `ups` and for a negative or nonfinite `elapsed`.
+    /// `ups` times time()'s speed, none while time() is paused but its queued single tick, and
+    /// moves each gait on (gait_phase()); a locked camera follows its creature where it is
+    /// drawn (drawn()). Commands::next_cluster and Commands::look_at end a lock, as a pan does,
+    /// and center the camera: on the next group of clusters(), largest first and around again,
+    /// or on the point. Throws std::invalid_argument for a zero `ups` and for a negative or
+    /// nonfinite `elapsed`.
     void advance(double elapsed, const Commands &commands, kinetra::Camera2D &camera);
     /// Ticks the last advance() ran.
     std::uint64_t ticks_run() const { return run_.ticks(); }
@@ -198,8 +199,12 @@ class Application {
     /// The phase of the gait of the creature with `id` while it lives (gait_advance()): it
     /// starts at zero and follows the distance between its drawn positions from frame to frame.
     std::optional<float> gait_phase(std::uint32_t id) const;
-    /// Asks a paused meadow for exactly one tick at the next advance().
-    void request_single_tick() { step_requested_ = true; }
+    /// The run's time: the pause, a queued single tick and the slow-motion speed, which the
+    /// time keys, the toolbar's buttons, the debug menu's RUNNING and SINGLE TICK rows, the
+    /// settings panel's pause and the tour all write. The next advance() reads it; restart()
+    /// keeps it.
+    kinetra::TimeControl &time() { return time_; }
+    const kinetra::TimeControl &time() const { return time_; }
     /// Starts the meadow again: from its founders with the next seed, or, for a session of
     /// a world that already stood, as that world stood.
     void restart();
@@ -250,7 +255,8 @@ class Application {
     World world_;
     Territory territory_;
     kinetra::RunClock run_{static_cast<double>(real_time_ups)};
-    bool step_requested_{}, fitted_{}, camera_locked_{};
+    kinetra::TimeControl time_;
+    bool fitted_{}, camera_locked_{};
     /// The lock was taken from the overview of an enclosed habitat and the user has not panned
     /// since: when it ends, the camera goes back to the overview.
     bool return_to_overview_{};
