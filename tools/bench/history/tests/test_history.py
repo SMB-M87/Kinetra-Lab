@@ -104,6 +104,21 @@ class RecordPoint(Repo):
         self.assertEqual(base["experiments"][0]["variants"]["rvo"]["digest"],
                          other["experiments"][0]["variants"]["rvo"]["digest"])
 
+    def test_only_a_release_build_unless_asked(self):
+        out = self.i4sim("a", self.first)
+        run = json.loads((out / "run.json").read_text(encoding="utf-8"))
+        run["buildType"] = "Debug"
+        (out / "run.json").write_text(json.dumps(run), encoding="utf-8")
+        with self.assertRaises(r.PointError):
+            r.point([out], self.repo, None)
+        self.assertEqual(r.point([out], self.repo, None, any_build=True)["commit"], self.first)
+        run["buildType"] = "Release"
+        run["labCommit"] = self.first + "-dirty"
+        (out / "run.json").write_text(json.dumps(run), encoding="utf-8")
+        with self.assertRaises(r.PointError):
+            r.point([out], self.repo, None)
+        self.assertEqual(r.point([out], self.repo, None, any_build=True)["commit"], self.first)
+
     def test_outputs_of_different_commits_are_refused(self):
         second = commit(self.repo, "Second", "2026-12-02T10:00:00Z")
         with self.assertRaises(r.PointError):

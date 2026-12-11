@@ -51,7 +51,8 @@ def main() -> int:
         smoke_charts["experiments"].append(dict(experiment, file=smoke))
 
     point = args.work / "point.json"
-    run(sys.executable, "-B", HISTORY / "record_point.py", "--out", point, "--run", "1", *outputs)
+    run(sys.executable, "-B", HISTORY / "record_point.py", "--out", point, "--run", "1",
+        "--any-build", *outputs)
     commit = json.loads(point.read_text(encoding="utf-8"))["commit"]
     data = args.work / "data"
     run(sys.executable, "-B", HISTORY / "append_point.py", "--point", point, "--commit", commit,

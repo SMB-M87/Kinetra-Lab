@@ -5,6 +5,8 @@ variant's results, and the run's commit, compiler and wall time. See tools/bench
 
 Usage: tools/bench/history/record_point.py --out point.json [--root <Lab checkout>] [--run ID] DIR...
 
+Only a Release build gives the history its timings; --any-build lets a test record a Debug one or one of a changed tree.
+
 Each DIR is the --output of one `kinetra_bench run` of the same commit.
 """
 
@@ -102,23 +104,30 @@ def commit_date(root: Path, commit: str) -> str:
     return dt.datetime.fromtimestamp(int(seconds), dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def point(directories: list[Path], root: Path, run_id: int | None) -> dict:
+def point(directories: list[Path], root: Path, run_id: int | None, any_build: bool = False) -> dict:
     entries, runs = zip(*(experiment(d) for d in directories))
     first = runs[0]
     for run in runs[1:]:
         for key in ("labCommit", "kinetraCommit", "compiler", "buildType"):
             if run[key] != first[key]:
                 raise PointError(f"the outputs differ in {key}: {first[key]} and {run[key]}")
-    if first["buildType"] != "Release":
+    if first["buildType"] != "Release" and not any_build:
         raise PointError(f"a {first['buildType']} build; the history keeps Release results only")
+    commit, kinetra = first["labCommit"], first["kinetraCommit"]
+    if commit.endswith("-dirty") or kinetra.endswith("-dirty"):
+        # A build of a changed tree measured no commit; a test of this script may record it.
+        if not any_build:
+            raise PointError(f"a build of a changed tree ({commit}, Kinetra {kinetra}); "
+                             "the history keeps commits only")
+        commit, kinetra = commit.removesuffix("-dirty"), kinetra.removesuffix("-dirty")
     files = [e["file"] for e in entries]
     if len(set(files)) != len(files):
         raise PointError("an experiment is given twice")
     return {
         "format": FORMAT,
-        "commit": first["labCommit"],
-        "kinetra": first["kinetraCommit"],
-        "date": commit_date(root, first["labCommit"]),
+        "commit": commit,
+        "kinetra": kinetra,
+        "date": commit_date(root, commit),
         "run": run_id,
         "compiler": first["compiler"],
         "experiments": sorted(entries, key=lambda e: e["file"]),
@@ -131,10 +140,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[3],
                         help="the Lab checkout, for the commit's date (default: this one)")
     parser.add_argument("--run", type=int, help="the CI run that measured it")
+    parser.add_argument("--any-build", action="store_true",
+                        help="accept a build that is not Release or of a changed tree, for a test of this script")
     parser.add_argument("outputs", type=Path, nargs="+", help="outputs of kinetra_bench run")
     args = parser.parse_args(argv)
     try:
-        made = point(args.outputs, args.root, args.run)
+        made = point(args.outputs, args.root, args.run, args.any_build)
     except (PointError, OSError, KeyError, ValueError, subprocess.CalledProcessError) as error:
         print(f"record_point: {error}", file=sys.stderr)
         return 2
