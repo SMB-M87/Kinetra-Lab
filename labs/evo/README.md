@@ -805,6 +805,62 @@ why: Bodies collide with these shapes, not with their drawing.
 try: Switch it on in the maze.
 ```
 
+```card id=evo.menu.overlays
+title: Overlays
+what: Colors over the ground: territory, food, fire light, kiln smoke, hearing and energy.
+why: They show at a glance where things happen, which single bodies do not.
+try: Switch on TERRITORY and FOOD together.
+```
+
+```card id=evo.overlay.legend
+title: Overlays legend
+what: A row per color the overlays draw; a row says when its overlay has nothing to draw here.
+why: The colors come from the theme, so the legend is the key to them.
+try: Click a row to hide its color, the title to fold the legend.
+```
+
+```card id=evo.overlay.territory
+title: Territory
+what: Where each tribe's grazers stood in the last minute, in the tribe's color, fading with time.
+why: Tribes that share a meadow still keep to their own ground.
+try: Watch where two tribes' colors meet.
+```
+
+```card id=evo.overlay.food
+title: Food overlay
+what: How much food lies in each square, brighter where more lies.
+why: Food decides where creatures go and where tribes grow.
+try: Drop food with the hand and watch the square light up, then empty.
+```
+
+```card id=evo.overlay.light
+title: Fire light
+what: The ground a burning fire lights.
+why: In the light no hunter smells or catches a grazer.
+try: Light a cold hearth with FIRE and see the light appear.
+```
+
+```card id=evo.overlay.smoke
+title: Kiln smoke
+what: The ground in the smoke of a working kiln.
+why: No food grows in the smoke, except on a field.
+try: Find a camp that smelts, and look for bare ground around it.
+```
+
+```card id=evo.overlay.hearing
+title: Hearing
+what: A line from each creature to the caller it heard at its last decision.
+why: A call carries news, such as where food lies.
+try: Follow a line to its caller and see whether the listener turns.
+```
+
+```card id=evo.overlay.energy
+title: Energy
+what: A dot on each creature, from the theme's danger color when empty to its on color when full.
+why: Energy decides who breeds and who starves.
+try: Watch a tribe's dots turn as food runs out.
+```
+
 ### The settings panel
 
 ```card id=evo.settings.panel

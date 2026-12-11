@@ -6,6 +6,7 @@
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/runtime/ui/frame.h>
+#include <kinetra/runtime/ui/widgets.h>
 
 #include <array>
 #include <cstddef>
@@ -168,11 +169,30 @@ inline constexpr float census_width = 236;
 /// of the viewport while Application::statistics is off. The hint strip keeps above it.
 float statistics_top(const Application &application, kinetra::Vec2 viewport);
 
+/// The rows of the overlays' legend for what `application` shows over `view` (#629): for
+/// each overlay switched on (Application::overlays) a row per color it draws, the colors from
+/// `theme`'s categories (`danger` and `on` for energy), `on` unless the row's label is in
+/// Application::legend_hidden, and `nothing` saying why while the overlay draws nothing there.
+/// Territory has a row per tribe it shows, in the tribe's census color. Empty while
+/// Application::debug is off or no overlay is on.
+std::vector<kinetra::ui::LegendRow> overlay_legend_rows(const Application &application,
+                                                        const kinetra::ui::Theme &theme, kinetra::Aabb view);
+/// Where the overlays' legend of `rows` rows lies in `viewport`, in screen pixels: at the left
+/// edge below the top row, its bottom above the hint strip, which keeps above the statistics
+/// (statistics_top()); rows that do not fit are left out.
+kinetra::ui::Rect overlay_legend_rect(const Application &application, const kinetra::ui::Theme &theme,
+                                      kinetra::Vec2 viewport, std::size_t rows);
+/// Gives a press of `input` on the overlays' legend to it: folds or opens the legend, or hides or
+/// shows a row's colors (Application::legend_hidden). Returns whether the press was the legend's.
+bool press_overlay_legend(Application &application, const kinetra::Input &input, const kinetra::Camera2D &camera,
+                          const kinetra::ui::Theme &theme);
+
 /// Builds the Evo settings panel, borrowing flags from `application` for its lifetime.
 kinetra::SettingsOverlay make_settings(Application &application);
 
 /// Draws one frame of `application`: the meadow and everything in it, the selected
-/// creature's senses and brain, the statistics lines, the census panel and the population graph while
+/// creature's senses and brain, the overlays and their legend while Application::debug is on,
+/// the statistics lines, the census panel and the population graph while
 /// Application::statistics is on, the hand's toolbar and the habitat's title at the top, the
 /// frame times, the debug menu and the settings panel. `name_draft`, when present, is the text
 /// being entered in the selected creature's name field. While `explaining` (explain mode is

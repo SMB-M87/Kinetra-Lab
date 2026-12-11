@@ -1634,3 +1634,67 @@ TEST_CASE("the census panel draws a swatch in each tribe's color of the theme (#
     // The panel's body, in the theme's surface, where the old lines of text were.
     CHECK(lit_pixels(runtime, layout.bounds.corner, layout.bounds.corner + layout.bounds.size) > 0);
 }
+
+TEST_CASE("an overlay draws over the ground, and a press on its legend row hides it (#629)") {
+    kinetra::Runtime runtime("Evo overlays", 1280, 800);
+    runtime.reader().read_back(true);
+    auto session = evo::create_session(3, wanderers(1));
+    auto &application = session->application();
+    application.paused = true;
+    application.statistics = false;
+    kinetra::SyntheticInput input;
+    const auto frame = [&] {
+        REQUIRE(runtime.poll(false));
+        session->advance(0, input.next_frame(), runtime.camera);
+        session->render(runtime);
+    };
+    frame();
+    const auto &world = application.world();
+    CHECK(evo::overlay_legend_rows(application, runtime.theme(), evo::camera_view(runtime.camera)).empty());
+    // Food dropped near a corner, and the middle of the square that holds the most of it, as the
+    // window draws it without overlays.
+    application.advance(0, {.hand = world.bounds().max - Vec2{4, 4}}, runtime.camera);
+    frame();
+    const auto food = evo::food_grid(world, world.bounds(), evo::overlay_cell);
+    const auto most = std::ranges::max_element(food.values) - food.values.begin();
+    const auto spot = food.box(static_cast<int>(most % food.columns), static_cast<int>(most / food.columns)).center();
+    const auto ground = pixel_at(runtime, spot);
+
+    // FOOD on: the square takes the food's color, and the legend shows its row.
+    application.debug = true;
+    application.overlays.food = true;
+    frame();
+    CHECK(pixel_at(runtime, spot) != ground);
+    const auto rows = evo::overlay_legend_rows(application, runtime.theme(), evo::camera_view(runtime.camera));
+    REQUIRE(rows.size() == 1);
+    CHECK(rows[0].label == "Food");
+    CHECK(rows[0].swatch.g == runtime.theme().colors.categories[2].g);
+    CHECK(rows[0].on);
+    CHECK(rows[0].nothing.empty());
+    const auto legend = evo::overlay_legend_rect(application, runtime.theme(), runtime.camera.viewport, 1);
+    CHECK(legend.size.y > 0);
+    CHECK(legend.corner.y >= evo::flows_panel_clear_top);
+
+    // A press on the row hides the food's color; another shows it again.
+    const kinetra::ui::LegendState open{};
+    kinetra::ui::FrameState state;
+    const kinetra::Input none{};
+    const kinetra::ui::Frame layout(none, runtime.theme(), kinetra::DebugMenu::scale(runtime.camera.viewport),
+                                    state);
+    const auto row = kinetra::ui::legend_row(layout, legend, open, 0);
+    REQUIRE(row.size.y > 0);
+    input.move_to(row.center()).click();
+    frame();
+    CHECK(application.legend_hidden.contains("Food"));
+    CHECK(application.selected() == nullptr);
+    CHECK(pixel_at(runtime, spot) == ground);
+    input.move_to(row.center()).click();
+    frame();
+    CHECK(application.legend_hidden.empty());
+    CHECK(pixel_at(runtime, spot) != ground);
+
+    // A press on the title folds the legend.
+    input.move_to({legend.corner.x + legend.size.x / 2, legend.corner.y + 2}).click();
+    frame();
+    CHECK_FALSE(application.legend_open);
+}
