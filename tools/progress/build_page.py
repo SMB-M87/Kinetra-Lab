@@ -37,6 +37,12 @@ VERSION_TAG = re.compile(r"^v\d+\.\d+\.\d+$")
 # Lab's pointer-only pull requests, opened by Kinetra's lab-pointer workflow: the page shows the
 # Kinetra pull requests they bring in instead.
 POINTER_BRANCH = re.compile(r" from \S+/chore/kinetra-pointer\S*$")
+# Closing references such as "Closes #5", "Part of SMB-M87/Kinetra#1, #2." or the template's bare
+# "Closes #": a line of nothing else is dropped, a line with prose behind them keeps the prose.
+_REFERENCES = (r"(Closes|Fixes|Resolves|Part of)\s*([\w./-]*#\d*(\s*(,|and)\s*[\w./-]*#\d+)*)?")
+REFERENCES_ONLY = re.compile(rf"^{_REFERENCES}\s*[.:;]?\s*$", re.IGNORECASE)
+REFERENCES_PREFIX = re.compile(rf"^{_REFERENCES}\s*[.:;]\s*(?=\S)", re.IGNORECASE)
+EMPHASIS = re.compile(r"(\*\*|\*|(?<!\w)__|(?<!\w)_)(?=\S)(.+?)(?<=\S)\1(?!\w)")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -84,8 +90,19 @@ class Version:
 
 
 def git(repo: Path, *args: str) -> str:
-    return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True,
-                          text=True).stdout
+    # core.quotePath=false: a file name with non-ASCII letters comes out as it is, not quoted.
+    return subprocess.run(["git", "-C", str(repo), "-c", "core.quotePath=false", *args],
+                          check=True, capture_output=True, text=True).stdout
+
+
+def instant(stamp: str) -> dt.datetime:
+    """An ISO 8601 time as an aware datetime, so that times with different UTC offsets compare
+    by the moment they name, not as text."""
+    try:
+        when = dt.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+    except ValueError:
+        return dt.datetime.min.replace(tzinfo=dt.timezone.utc)
+    return when if when.tzinfo else when.replace(tzinfo=dt.timezone.utc)
 
 
 def versions(root: Path) -> list[str]:
@@ -121,7 +138,7 @@ def all_merges(root: Path, base: str | None, head: str = "HEAD") -> list[Merge]:
     old = kinetra_pointer(root, base) if base else None
     if new and new != old:
         found += merges(root / SUBMODULE, KINETRA_REPO, old, new)
-    return sorted(found, key=lambda merge: merge.merged_at, reverse=True)
+    return sorted(found, key=lambda merge: instant(merge.merged_at), reverse=True)
 
 
 def section(body: str, heading: str) -> str | None:
@@ -140,21 +157,26 @@ def plain(markdown: str) -> list[str]:
     for line in text.splitlines() + [""]:
         stripped = line.strip()
         skip = (stripped.startswith(("|", "#", ">"))
-                or re.match(r"^(Closes|Fixes|Resolves|Part of)\b", stripped, re.IGNORECASE)
+                or REFERENCES_ONLY.match(stripped)
                 or re.match(r"^(Effort|Sessions):", stripped))
         if not stripped or skip:
             if lines:
                 paragraphs.append(" ".join(lines))
                 lines = []
             continue
+        prose = REFERENCES_PREFIX.sub("", stripped)
+        if prose != stripped:
+            stripped = prose[:1].upper() + prose[1:]
         lines.append(re.sub(r"^([-*+]|\d+\.)\s+", "", stripped))
     cleaned = []
     for paragraph in paragraphs:
         paragraph = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", paragraph)
         paragraph = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", paragraph)
         paragraph = re.sub(r"<[^>]+>", "", paragraph)
-        paragraph = re.sub(r"`([^`]*)`", r"\1", paragraph)
-        paragraph = re.sub(r"(\*\*|__|\*|_)(?=\S)(.+?)(?<=\S)\1", r"\2", paragraph)
+        # Emphasis only outside code spans, so that snake_case names keep their underscores.
+        parts = re.split(r"`([^`]*)`", paragraph)
+        paragraph = "".join(part if index % 2 else EMPHASIS.sub(r"\2", part)
+                            for index, part in enumerate(parts))
         paragraph = re.sub(r"\s+", " ", paragraph).strip()
         if paragraph:
             cleaned.append(paragraph)
@@ -225,8 +247,8 @@ def clips(repo: Path, prefix: str, since: str | None, count: int = CLIP_COUNT) -
     newer = set()
     if since:
         newer = set(git(repo, "log", "--format=", "--name-only", f"{since}..HEAD", "--",
-                        "docs/media/*.gif").split())
-    found.sort(key=lambda item: item[0], reverse=True)
+                        "docs/media/*.gif").splitlines())
+    found.sort(key=lambda item: instant(item[0]), reverse=True)
     return [Clip(Path(prefix) / path if prefix else Path(path), date, path in newer)
             for date, path in found[:count]]
 
@@ -237,7 +259,7 @@ def all_clips(root: Path, since: str | None) -> list[Clip]:
     if (kinetra / ".git").exists():
         old = kinetra_pointer(root, since) if since else None
         found += clips(kinetra, SUBMODULE, old)
-    found.sort(key=lambda clip: clip.changed_at, reverse=True)
+    found.sort(key=lambda clip: instant(clip.changed_at), reverse=True)
     return found[:CLIP_COUNT]
 
 
@@ -353,7 +375,7 @@ def render(title_version: str | None, made: list[Card], shown: list[Clip], earli
 
 
 def build(root: Path, out: Path, fetch: Fetch = gh_pull, now: dt.datetime | None = None) -> Path:
-    """Writes index.html and clips/ into `out` (emptied first) and returns the page's path."""
+    """Writes index.html and clips/ into `out` (both replaced) and returns the page's path."""
     tags = versions(root)
     last = tags[0] if tags else None
     made = cards(all_merges(root, last), fetch)
@@ -361,8 +383,8 @@ def build(root: Path, out: Path, fetch: Fetch = gh_pull, now: dt.datetime | None
     earlier = earlier_versions(root, tags)
     commit = git(root, "rev-parse", "HEAD").strip()
     now = now or dt.datetime.now(dt.timezone.utc)
-    if out.exists():
-        shutil.rmtree(out)
+    # Only what this script writes is replaced, so a mistyped --out loses nothing else.
+    shutil.rmtree(out / "clips", ignore_errors=True)
     (out / "clips").mkdir(parents=True)
     for clip in shown:
         shutil.copyfile(root / clip.path, out / "clips" / clip.name)

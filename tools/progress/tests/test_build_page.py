@@ -85,6 +85,43 @@ class Summary(unittest.TestCase):
         self.assertEqual(b.summary(body), "First point. Second point.")
 
 
+    def test_part_of_with_prose_keeps_the_prose(self):
+        # The shape of this repository's own descriptions, such as pull request 874's.
+        body = ("## What and why\n\nPart of #503: the issue's first step. A new workflow, `site.yml`, "
+                "publishes the page.\n\n**What the user does after the merge, once:**\n\n1. Settings.\n")
+        self.assertEqual(b.summary(body), "The issue's first step. A new workflow, site.yml, "
+                         "publishes the page. What the user does after the merge, once: Settings.")
+        self.assertEqual(b.summary("## What and why\n\nCloses #5, SMB-M87/Kinetra#7.\n\nThe text."),
+                         "The text.")
+        self.assertEqual(b.summary("## What and why\n\nCloses the gap in the page."),
+                         "Closes the gap in the page.")
+
+    def test_identifiers_keep_their_underscores(self):
+        body = ("## What and why\n\nAdds `kinetra_evo_observe_seeds` and run_once_at, "
+                "with _emphasis_ and __strong__ words.")
+        self.assertEqual(b.summary(body), "Adds kinetra_evo_observe_seeds and run_once_at, "
+                         "with emphasis and strong words.")
+
+    def test_a_real_description(self):
+        # Pull request 872's What and why, as merged.
+        body = ("## What and why\n\nCloses #528\n\n`tidy_changed.py --sarif FILE` also writes the "
+                "findings as SARIF, and CI's `clang-tidy` entry uploads it with "
+                "`github/codeql-action/upload-sarif@v4` under category `clang-tidy`. The failed step "
+                "stays the gate.\n\n## Release video\n")
+        self.assertEqual(b.summary(body), "tidy_changed.py --sarif FILE also writes the findings "
+                         "as SARIF, and CI's clang-tidy entry uploads it with "
+                         "github/codeql-action/upload-sarif@v4 under category clang-tidy. The failed "
+                         "step stays the gate.")
+
+
+class Times(unittest.TestCase):
+    def test_merges_sort_by_the_moment_not_the_text(self):
+        later = b.Merge(b.LAB_REPO, 1, "2026-12-11T21:30:00+00:00")
+        earlier = b.Merge(b.KINETRA_REPO, 2, "2026-12-11T22:00:00+01:00")
+        self.assertGreater(b.instant(later.merged_at), b.instant(earlier.merged_at))
+        self.assertEqual(b.instant("not a time"), dt.datetime.min.replace(tzinfo=dt.timezone.utc))
+
+
 class Repositories(unittest.TestCase):
     """A Lab with a Kinetra submodule: merges before and after the tag v0.1.0, in both."""
 
@@ -170,7 +207,10 @@ class Repositories(unittest.TestCase):
     def test_without_a_version(self):
         run(self.lab, "tag", "-d", "v0.1.0")
         out = Path(self.temp.name) / "page"
+        out.mkdir()
+        (out / "keep.txt").write_text("mine")
         text = b.build(self.lab, out, pull).read_text(encoding="utf-8")
+        self.assertTrue((out / "keep.txt").is_file())
         self.assertIn("Merged so far (5)", text)
         self.assertNotIn("Earlier versions", text)
 
