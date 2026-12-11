@@ -1,0 +1,68 @@
+# Mirrors code-scanning alerts into issues (SMB-M87/Kinetra#227). Agent sessions get 403 on
+# the alerts API, so Kinetra's tools/alert_mirror.py keeps one issue per open alert on main, with
+# the labels area:ci and next and the milestone of the version in the making, and closes it when
+# the alert is fixed or dismissed. It never dismisses an alert: that stays with the user. Alerts
+# in vendored code (third_party/) and in external/Kinetra/ (Kinetra scans it and mirrors its own)
+# are left out. See Kinetra's docs/github.md#code-scanning and tools/README.md#alert_mirrorpy.
+#
+# CodeQL runs through GitHub's default setup, a workflow GitHub keeps itself named "CodeQL",
+# so this one starts when a run of it on main completes. Every run syncs all alerts of main, so
+# the daily run also catches an analysis that did not start it, and a pull request that changes
+# this workflow runs it as a dry run.
+name: Alert mirror
+
+on:
+  workflow_run:
+    workflows: [CodeQL]
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/alert-mirror.yml
+
+permissions:
+  contents: read
+  security-events: read
+  issues: write
+
+# Runs wait for each other, so two of them never open an issue for the same alert.
+concurrency:
+  group: alert-mirror-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .gitmodules
+          persist-credentials: false
+
+      - name: Find the Kinetra commit Lab records
+        id: kinetra
+        run: echo "commit=$(git ls-tree HEAD external/Kinetra | awk '{print $3}')" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        with:
+          repository: SMB-M87/Kinetra
+          ref: ${{ steps.kinetra.outputs.commit }}
+          path: kinetra
+          sparse-checkout: tools
+          persist-credentials: false
+
+      - name: Mirror the alerts of main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DRY_RUN: ${{ github.event_name == 'pull_request' }}
+        run: |
+          set -euo pipefail
+          flags=()
+          if [ "$DRY_RUN" = true ]; then flags+=(--dry-run); fi
+          python3 -B kinetra/tools/alert_mirror.py --repo "$REPO" --ref refs/heads/main \
+            --exclude third_party/ --exclude external/Kinetra/ "${flags[@]}"

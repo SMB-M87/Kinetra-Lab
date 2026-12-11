@@ -6,6 +6,7 @@ How to report a vulnerability in Kinetra-Lab without making it public.
 
 - [Report a vulnerability](#report-a-vulnerability)
 - [What is in scope](#what-is-in-scope)
+- [Code scanning](#code-scanning)
 
 [Project overview](README.md) · [Documentation index](docs/README.md)
 
@@ -22,3 +23,7 @@ Say what is affected (commit or release zip, platform), how to reproduce it and 
 - The workflows in `.github/workflows/` and the scripts in `tools/` they run.
 
 The engine itself is in [Kinetra](external/Kinetra/SECURITY.md).
+
+## Code scanning
+
+CodeQL scans this repository through GitHub's default setup (`actions`, `c-cpp`, `python`: on pull requests, on pushes to `main` and weekly); its findings show in the **Security** tab and on pull requests. The [alert-mirror](.github/workflows/alert-mirror.yml) workflow keeps one issue per open alert on `main` (labels `area:ci` and `next`, the current milestone) and closes it when the alert is fixed or dismissed, so agent sessions, which cannot read the alerts, pick them up as issues. Alerts under `external/Kinetra/` are Kinetra's, which scans and mirrors them itself, and vendored `third_party/` is left out. Dismissing an alert stays with the maintainer. How it works: [Kinetra's code scanning](external/Kinetra/docs/github.md#code-scanning).
