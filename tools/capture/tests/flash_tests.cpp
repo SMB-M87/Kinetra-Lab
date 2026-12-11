@@ -4,6 +4,7 @@
 // than kinetra::calm_flashes_per_second of them in any second fails (WCAG 2.2, success
 // criterion 2.3.1). Renders through the capture stage, so it needs a window (headless works).
 
+#include "capture/scenes/scenes.h"
 #include "capture/stage.h"
 
 #include <kinetra/runtime/engine.h>
@@ -65,7 +66,12 @@ int busiest_second(const std::vector<float> &means, int per_second) {
 std::vector<float> calm_frames(launcher::Variant variant, double seconds) {
     kinetra::Runtime runtime("Flash check", 1280, 800);
     capture::Stage stage(runtime, std::filesystem::temp_directory_path(), "flash-check");
-    stage.start(variant);
+    // i4sim opens on its blueprint screen, which has no settings panel: it runs the captured
+    // blueprint, as the screenshots do.
+    if (variant == launcher::Variant::i4sim)
+        stage.start_i4sim(capture::i4sim_capture_blueprint);
+    else
+        stage.start(variant);
     stage.toggle_setting("CALM MODE");
     std::vector<float> means;
     const int steps = static_cast<int>(std::lround(seconds * capture::Stage::steps_per_second));
