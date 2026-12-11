@@ -172,7 +172,7 @@ TEST_CASE("Dotio plays by touch: the move stick moves the player and the FIRE st
 
     // Where the controls sit in this window.
     auto layout = dotio::touch_controls();
-    layout.read(kinetra::Input{}, dotio::bindings(), {}, camera.viewport);
+    layout.read(SyntheticInput{}.next_frame(), dotio::bindings(), {}, camera.viewport);
     REQUIRE(layout.states().size() == 2);
     const auto move = layout.states()[0], fire = layout.states()[1];
     CHECK(move.center.x < camera.viewport.x / 2);
@@ -221,13 +221,13 @@ TEST_CASE("Dotio's HUD bars sit between the touch sticks while they show, bottom
     for (const Vec2 viewport : {Vec2{1280, 800}, Vec2{800, 400}, Vec2{360, 640}}) {
         CAPTURE(viewport.x);
         auto controls = dotio::touch_controls();
-        controls.read(kinetra::Input{}, dotio::bindings(), {}, viewport);
+        controls.read(SyntheticInput{}.next_frame(), dotio::bindings(), {}, viewport);
         REQUIRE_FALSE(controls.shown());
         const auto keys = dotio::hud_layout(application, viewport, width, &controls);
         CHECK(keys.bars[0].corner.x == 8 * keys.scale);
         dotio::Actions touched;
         touched.device = kinetra::Device::touch;
-        controls.read(kinetra::Input{}, dotio::bindings(), touched, viewport);
+        controls.read(SyntheticInput{}.next_frame(), dotio::bindings(), touched, viewport);
         REQUIRE(controls.shown());
         const auto touch = dotio::hud_layout(application, viewport, width, &controls);
         const auto move = controls.states()[0], fire = controls.states()[1];
@@ -247,7 +247,7 @@ TEST_CASE("Dotio draws its touch controls only while touch is the device") {
     auto session = dotio::create_session(42, dotio::default_difficulty);
     SyntheticInput input;
     auto layout = dotio::touch_controls();
-    layout.read(kinetra::Input{}, dotio::bindings(), {}, runtime.camera.viewport);
+    layout.read(SyntheticInput{}.next_frame(), dotio::bindings(), {}, runtime.camera.viewport);
     const auto fire = layout.states()[1];
     const auto frame_at = [&](const kinetra::Input &frame_input) {
         session->advance(0, frame_input, runtime.camera);
