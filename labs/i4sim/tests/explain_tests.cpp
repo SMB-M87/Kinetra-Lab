@@ -479,3 +479,60 @@ TEST_CASE("the move stick pans, and the pause and restart buttons pause and rest
         CHECK(shows(*session, "i4sim.hud.run"));
     }
 }
+
+TEST_CASE("a tap on the debug menu or the inspector reaches nothing, and a tap beside them selects") {
+    auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", false, 200, quiet_guide());
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to({640, 790});
+    run(*session, input, camera);
+    // The world position of a producer, which a tap selects: the HUD then shows its line.
+    std::optional<Vec2> producer;
+    for (const auto &entry : session->explained().entries())
+        if (entry.world && entry.card == "i4sim.object.producer") {
+            Vec2 sum{};
+            const auto points = session->explained().core(entry);
+            for (const auto point : points)
+                sum = sum + point;
+            producer = sum / float(points.size());
+            break;
+        }
+    REQUIRE(producer.has_value());
+    // Moves the camera so that the producer lies at screen point `at`, then taps there.
+    const auto tap_producer_at = [&](Vec2 at) {
+        const Vec2 off = camera.world_to_screen(*producer) - at;
+        camera.position.x += off.x / camera.pixels_per_unit;
+        camera.position.y -= off.y / camera.pixels_per_unit;
+        input.touch_tap(1, at);
+        run(*session, input, camera, 2);
+    };
+
+    // The debug menu, through its keys.
+    input.tap(Key::shift).tap(Key::control);
+    run(*session, input, camera, 2);
+    const auto menu = rect_of(*session, "i4sim.menu.panel");
+    REQUIRE(menu.has_value());
+    tap_producer_at(menu->center());
+    CHECK_FALSE_MESSAGE(shows(*session, "i4sim.hud.producer"), "a tap on the debug menu must not select");
+    tap_producer_at({menu->corner.x / 2, camera.viewport.y / 2});
+    CHECK_MESSAGE(shows(*session, "i4sim.hud.producer"), "a tap beside the debug menu still selects");
+
+    // The inspector, of a mover selected by a click; with the menu closed it sits top right.
+    input.tap(Key::shift).tap(Key::control);
+    run(*session, input, camera, 2);
+    REQUIRE_FALSE(shows(*session, "i4sim.menu.panel"));
+    input.move_to({640, 790}).click(MouseButton::left);
+    run(*session, input, camera, 1);
+    REQUIRE_FALSE(shows(*session, "i4sim.hud.producer"));
+    const auto mover = world_point(*session, camera, "i4sim.object.mover");
+    REQUIRE(mover.has_value());
+    input.move_to(*mover).click();
+    run(*session, input, camera, 1);
+    input.move_to({640, 790});
+    run(*session, input, camera, 1);
+    const auto inspector = rect_of(*session, "i4sim.inspector.panel");
+    REQUIRE(inspector.has_value());
+    tap_producer_at(inspector->center());
+    CHECK_FALSE_MESSAGE(shows(*session, "i4sim.hud.producer"), "a tap on the inspector must not select");
+    CHECK(shows(*session, "i4sim.inspector.panel"));
+}

@@ -222,12 +222,12 @@ class FactorySession final : public kinetra_lab::Session {
         // While a number is typed into the menu, the keys are the menu's. Behind the settings
         // panel the factory gets nothing but the pointer where it is: an empty frame's pointer
         // at the origin would read as a mouse move and hide the touch controls.
-        Input idle;
-        idle.mouse = input.mouse;
-        const Input &played = modal ? idle : menu_.keys_captured() ? kinetra::without_keys(input) : input;
-        actions_ = controls_.read(played, bindings(), actions_, camera.viewport);
-        if (modal)
+        if (modal) {
+            Input idle;
+            idle.mouse = input.mouse;
+            actions_ = controls_.read(idle, bindings(), actions_, camera.viewport);
             return;
+        }
         const auto before = controller_.selected_mover();
         InspectorInput examination;
         kinetra::Aabb inspector_box{{1, 1}, {0, 0}};
@@ -243,19 +243,29 @@ class FactorySession final : public kinetra_lab::Session {
             else if (examination.toggle_lock)
                 controller_.toggle_camera_lock();
         }
+        // The debug menu and the inspector stay mouse and keyboard, but a finger that lands on
+        // one while it shows is the panel's. Their own capture (`captured`, `examination`) reads
+        // the pointer through Kinetra's actions, a tap's position included, so the tap does not
+        // reach the floor; here the finger is also kept from a touch control drawn below the
+        // panel. A finger beside them plays as everywhere else.
+        const ui::Rect menu_rect{menu_.origin(camera.viewport),
+                                 Vec2{DebugMenu::panel_width, DebugMenu::height(entries.size())} *
+                                     DebugMenu::scale(camera.viewport)};
+        const auto on_panel = [&](Vec2 at) {
+            return (menu_.visible && menu_rect.contains(at)) || inspector_box.overlaps({at, at});
+        };
+        Input played = menu_.keys_captured() ? kinetra::without_keys(input) : input;
+        std::erase_if(played.fingers, [&](const kinetra::Finger &finger) {
+            return finger.started && on_panel(finger.position);
+        });
+        actions_ = controls_.read(played, bindings(), actions_, camera.viewport);
         // Lit only where a click would reach it: not under the debug menu or the inspector.
         start_lit_ = !captured && !examination.captured &&
                      start_button(camera.viewport).overlaps({input.mouse, input.mouse});
-        // A tap is the world's only where no panel lies: the debug menu, which stays mouse and
-        // keyboard, takes every finger while it shows, and the inspector those on it.
-        const auto at = actions_.point.position;
-        const bool tapped = !input.fingers.empty() && actions_.point.started;
-        const bool tap_captured = tapped && (menu_.visible || inspector_box.overlaps({at, at}));
         controller_.limit_ticks(frame_tick_limit(budget_, controller_.frame_rate().interval()));
         const auto first_tick = controller_.simulation().ticks();
         ups_.count(int(kinetra::timed_ticks(budget_, [&] {
-            controller_.handle_input(elapsed, actions_, camera,
-                                     {captured || examination.captured || tap_captured, debug_});
+            controller_.handle_input(elapsed, actions_, camera, {captured || examination.captured, debug_});
             // A restart that failed to replay its scene closed the blueprint: no ticks to count.
             if (!controller_.loaded())
                 return std::uint64_t{0};

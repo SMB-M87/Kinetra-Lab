@@ -160,6 +160,10 @@ HudPlace hud_place(Vec2 viewport, const Simulation &simulation, const HudContent
         else
             right = std::min(right, state.center.x - state.radius);
     const float room = std::max(0.f, right - left - 2 * hud::margin);
+    // A message wraps, so it counts at most as wide as the room holds at full scale: a long
+    // one starts at the room's left and wraps at its right, never in a narrow middle.
+    if (!content.message.empty())
+        widest = std::max(widest, std::min(kinetra::text_width(content.message), room / hud::text_scale));
     const float scale = widest > 0 ? std::clamp(room / widest, 0.f, hud::text_scale) : hud::text_scale;
     // The lines start where the widest is centered; a message wraps at the room's right.
     const float start = std::max(left + hud::margin, (left + right - widest * scale) / 2);
