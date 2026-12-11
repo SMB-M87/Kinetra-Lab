@@ -10,7 +10,9 @@
 
 #include <doctest/doctest.h>
 
+#include <cstddef>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -184,4 +186,31 @@ TEST_CASE("the guide's device is the latest event's, a pointer move included") {
     input.move_to({120, 100});
     fixture.frame(input.next_frame());
     CHECK(fixture.guide.device() == kinetra::Device::mouse);
+}
+
+TEST_CASE("a live card replaces its catalog card for the element under the pointer, that frame only") {
+    Fixture fixture;
+    fixture.frame(click_at(Guide::help_rect().center()));
+    REQUIRE(fixture.guide.explaining());
+    kinetra::SyntheticInput input;
+    input.move_to({420, 320});
+    std::size_t asked = 0;
+    const Guide::LiveCard live = [&](std::size_t index, const ui::ExplainEntry &entry) {
+        ++asked;
+        auto card = *fixture.guide.cards().find(entry.card);
+        card.what = "Live " + std::to_string(index) + ".";
+        return std::optional{card};
+    };
+    for (int frame = 0; frame < 40; ++frame)
+        fixture.guide.frame(
+            input.next_frame(), fixture.camera, 1.0 / 60, nullptr, false,
+            [](ui::Frame &screen) { screen.explain({{400, 300}, {40, 40}}, "t.world"); }, live);
+    CHECK(asked == 40);
+    REQUIRE(fixture.guide.shown());
+    CHECK(fixture.guide.shown()->id == "t.world");
+    CHECK(fixture.guide.shown()->what == "Live 0.");
+    // Without it, the catalog's card again.
+    fixture.frame(input.next_frame());
+    REQUIRE(fixture.guide.shown());
+    CHECK(fixture.guide.shown()->what == "What it is.");
 }
