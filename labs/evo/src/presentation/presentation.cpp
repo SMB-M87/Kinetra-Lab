@@ -1755,8 +1755,11 @@ void draw_chronicle(Runtime &runtime, const Application &application, bool brain
     kinetra::ui::Frame frame(none, theme, scale, state, &runtime);
     kinetra::ui::panel(frame, layout->bounds, "Chronicle", "evo.hud.chronicle");
     const auto role = kinetra::ui::TextRole::body;
-    const float time_width =
-        kinetra::ui::text_width(theme, role, "0000 s") * scale + theme.metrics.gap * scale;
+    // The time column as wide as the widest time in the feed, so a long run's times keep clear of the words.
+    float widest = 0;
+    for (const auto &entry : feed)
+        widest = std::max(widest, kinetra::ui::text_width(theme, role, feed_time(entry.seconds)));
+    const float time_width = (widest + 2 * theme.metrics.gap) * scale;
     for (std::size_t index = 0; index < feed.size(); ++index) {
         const auto &entry = feed[index];
         const auto &row = layout->rows[index];

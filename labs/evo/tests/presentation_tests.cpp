@@ -1833,8 +1833,11 @@ TEST_CASE("the chronicle feed sits right above the population graph, clear of th
     }
     // With a creature chosen it gives way where the brain and attention panels reach down to it.
     const auto beside = evo::feed_layout(5, theme, scale, viewport, true);
-    const auto attention = evo::attention_panel(viewport);
-    if (beside)
-        CHECK(beside->bounds.top() >= attention.max.y);
+    CHECK_FALSE(beside);
+    // On a taller window it shows again, below them.
+    const Vec2 tall{1280, 1400};
+    const auto below = evo::feed_layout(5, theme, kinetra::DebugMenu::scale(tall), tall, true);
+    REQUIRE(below);
+    CHECK(below->bounds.top() >= evo::attention_panel(tall).max.y);
     CHECK_FALSE(evo::feed_layout(5, theme, scale, {1280, 200}, false));
 }
