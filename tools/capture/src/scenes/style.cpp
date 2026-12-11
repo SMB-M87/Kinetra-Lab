@@ -338,7 +338,7 @@ void evo_explain_camp(Stage &stage) {
     const kinetra::Vec2 help{kinetra::SettingsOverlay::debug_button_right + 12, 12};
     stage.click(help);
     stage.wait(0.2);
-    for (const std::string_view card : {"evo.habitat.open_world", "evo.hud.creatures", "evo.hand.food"}) {
+    for (const std::string_view card : {"evo.habitat.open_world", "evo.hud.census", "evo.hand.food"}) {
         const auto step = tour_buttons(stage, card);
         stage.click(step[step.size() - 2]);
         stage.wait(0.2);
