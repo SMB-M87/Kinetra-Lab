@@ -1285,3 +1285,129 @@ TEST_CASE("every row of the debug menu has an explain card") {
         CHECK(cards.contains(row.card));
     }
 }
+
+TEST_CASE("the touch controls have cards, clear the statistics' lines and the hint strip, and rest the "
+          "corner panels") {
+    // A large, a phone-landscape and a portrait window.
+    for (const Vec2 viewport : {Vec2{1280, 800}, Vec2{844, 390}, Vec2{390, 844}}) {
+        for (const auto configuration : {evo::Configuration::meadow, evo::Configuration::meadow_with_camps}) {
+            INFO(viewport.x);
+            INFO(evo::configuration_card(configuration));
+            auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+            guide->tour_due = false;
+            auto session = session_of(configuration, guide);
+            auto camera = window(viewport);
+            SyntheticInput input;
+            // The mouse rests away from the origin, where an empty frame would put the pointer.
+            input.move_to(viewport / 2);
+            run(*session, input, camera);
+            CHECK_FALSE(shows(*session, "evo.hud.move_stick"));
+            CHECK(shows(*session, "evo.hud.census"));
+            // A first touch shows the controls from the next frame.
+            input.touch_tap(1, viewport / 2);
+            run(*session, input, camera);
+            CHECK(session->device() == kinetra::Device::touch);
+            CHECK(unexplained(*session) == 0);
+            for (const std::string_view panel : {"evo.hud.census", "evo.hud.history", "evo.hud.flows"})
+                CHECK_FALSE(shows(*session, panel));
+            for (const std::string_view control :
+                 {"evo.hud.move_stick", "evo.hud.pause", "evo.hand.food_button", "evo.hand.fire_button"}) {
+                INFO(control);
+                const auto shown = rect_of(*session, control);
+                REQUIRE(shown.has_value());
+                for (const auto &entry : session->explained().entries())
+                    if (!entry.world && (entry.card == "evo.hud.time" || entry.card == "evo.hud.generation" ||
+                                         entry.card == "evo.hud.camps" || entry.card == "evo.hud.hints")) {
+                        INFO(entry.card);
+                        CHECK_FALSE(overlap(*shown, entry.rect));
+                        CHECK(entry.rect.corner.y + entry.rect.size.y <= viewport.y);
+                    }
+            }
+            // A key hides them again, and the corner panels come back.
+            input.tap(kinetra::Key::w);
+            run(*session, input, camera);
+            CHECK_FALSE(shows(*session, "evo.hud.move_stick"));
+            CHECK(shows(*session, "evo.hud.census"));
+        }
+    }
+}
+
+TEST_CASE("the move stick pans, the pause button pauses, and a held tool button makes a tap the hand's") {
+    auto session = session_of(evo::Configuration::meadow, quiet_guide());
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    input.touch_tap(1, rest);
+    run(*session, input, camera);
+    const auto stick = rect_of(*session, "evo.hud.move_stick");
+    const auto pause = rect_of(*session, "evo.hud.pause");
+    const auto food = rect_of(*session, "evo.hand.food_button");
+    REQUIRE(stick.has_value());
+    REQUIRE(pause.has_value());
+    REQUIRE(food.has_value());
+    auto &application = session->application();
+    application.clear_selection();
+
+    SUBCASE("the move stick pans the camera") {
+        const auto start = camera.position;
+        input.touch_down(2, stick->center());
+        run(*session, input, camera, 1);
+        input.touch_move(2, stick->center() + Vec2{stick->size.x / 2, 0});
+        run(*session, input, camera, 30);
+        input.touch_up(2);
+        run(*session, input, camera, 1);
+        CHECK_MESSAGE(camera.position.x > start.x, "the stick pushed right must pan right");
+        CHECK(session->device() == kinetra::Device::touch);
+    }
+    SUBCASE("the pause button pauses and resumes") {
+        const bool paused = application.paused;
+        const auto press = [&] {
+            input.touch_down(2, pause->center());
+            run(*session, input, camera, 1);
+            input.touch_up(2);
+            run(*session, input, camera, 1);
+        };
+        press();
+        CHECK(application.paused != paused);
+        press();
+        CHECK(application.paused == paused);
+    }
+    SUBCASE("a tap drops food only while a finger holds the FOOD button") {
+        input.touch_tap(2, rest);
+        run(*session, input, camera);
+        CHECK(application.world().tally().scattered == 0);
+        input.touch_down(3, food->center());
+        run(*session, input, camera, 1);
+        input.touch_tap(2, rest);
+        run(*session, input, camera, 1);
+        input.touch_up(3);
+        run(*session, input, camera, 1);
+        CHECK(application.world().tally().scattered > 0);
+        CHECK(application.hand_tool == evo::HandTool::food);
+    }
+}
+
+TEST_CASE("a tap on the `?` button or the hint is the guide's and leaves the followed creature") {
+    auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+    guide->tour_due = false;
+    auto session = session_of(evo::Configuration::meadow, guide);
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    run(*session, input, camera);
+    auto &application = session->application();
+    const auto followed = application.world().creatures().front().id;
+    application.follow(followed);
+    run(*session, input, camera, 1);
+    REQUIRE(application.selected());
+    const auto hint = rect_of(*session, "evo.hud.hints");
+    REQUIRE(hint.has_value());
+    for (const Vec2 at : {help_button, hint->center()}) {
+        INFO(at.x);
+        input.touch_tap(1, at);
+        run(*session, input, camera, 1);
+        REQUIRE(application.selected());
+        CHECK(application.selected()->id == followed);
+    }
+    CHECK(session->device() == kinetra::Device::touch);
+}

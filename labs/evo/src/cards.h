@@ -6,7 +6,7 @@
 
 namespace evo {
 
-/// The 126 explain cards of these docs, sorted by id.
+/// The 130 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog evo_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -410,11 +410,27 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "labs/evo/README.md#the-hand",
         },
         kinetra::ui::ExplainCard{
+            "evo.hand.fire_button",
+            "Fire button",
+            "Picks FIRE, as 2 does; hold it and tap a cold hearth to light it.",
+            "FIRE works only in a settling world; elsewhere the button does nothing.",
+            "In MEADOW WITH CAMPS, hold it and tap a camp's hearth.",
+            "labs/evo/README.md#the-hand",
+        },
+        kinetra::ui::ExplainCard{
             "evo.hand.food",
             "Food tool",
             "A right click scatters twelve pieces of food within 2.5 units of the pointer.",
             "Food where the creatures are not shows who finds it, and how fast.",
             "Drop food far from everyone and watch who comes.",
+            "labs/evo/README.md#the-hand",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.hand.food_button",
+            "Food button",
+            "Picks FOOD, as 1 does; hold it and tap the ground to scatter food there.",
+            "A tap alone follows a creature; the held button makes the touch the hand's.",
+            "Hold it and tap far from everyone, then watch who finds the food.",
             "labs/evo/README.md#the-hand",
         },
         kinetra::ui::ExplainCard{
@@ -543,6 +559,22 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Mines and stone mined; a tribe's pick icon in the census shows it knows mining.",
             "Mining is the last rung of the ladder of crafts.",
             "Watch the first mine open in the open world.",
+            "labs/evo/README.md#the-statistics",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.hud.move_stick",
+            "Move stick",
+            "Pans the free camera the way you push it, as WASD does.",
+            "It shows on a touch screen from your first touch, and hides when you use a key or the mouse.",
+            "Follow a creature, then push the stick to let it go.",
+            "labs/evo/README.md#the-statistics",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.hud.pause",
+            "Pause button",
+            "Pauses the world and resumes it, as Space does.",
+            "A paused world still takes the hand, so food and fire can be placed with care.",
+            "Pause, hold 1 and tap the ground, then resume and watch who comes.",
             "labs/evo/README.md#the-statistics",
         },
         kinetra::ui::ExplainCard{

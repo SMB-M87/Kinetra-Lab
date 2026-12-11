@@ -55,6 +55,12 @@ struct HandToolbar {
 /// FIRE is picked only when `fire_available`; otherwise its key and its button do nothing.
 /// Returns nullopt when the input picks nothing.
 std::optional<HandTool> picked_tool(const kinetra::Input &input, bool fire_available);
+/// The tool a frame picks from its actions: `started[i]` when the key or the touch button of
+/// `hand_tools[i]` started, or a `clicked` press at `pointer` on its toolbar button (a left
+/// click or a tap). FIRE only when `fire_available`. picked_tool(input) is this with the
+/// digit keys' hits and the left click.
+std::optional<HandTool> picked_tool(const std::array<bool, hand_tools.size()> &started, bool clicked,
+                                    kinetra::Vec2 pointer, bool fire_available);
 
 /// Whether the screen point is on the toolbar, its label included, where a click picks a tool
 /// or nothing and does not reach the world.

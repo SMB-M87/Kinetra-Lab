@@ -1,6 +1,7 @@
 #include "evo/presentation/presentation.h"
 #include "evo/configuration.h"
 #include "kinetra_lab/guide.h"
+#include "kinetra_lab/input.h"
 #include "kinetra_lab/settings.h"
 
 #include <kinetra/runtime/bitmap_text.h>
@@ -1088,9 +1089,18 @@ std::vector<StatisticsLine> statistics_text(const Application &application) {
     return lines;
 }
 
-void draw_statistics(Runtime &runtime, const Application &application) {
+/// Whether `controls` are given and shown this frame.
+bool touch_shown(const kinetra::ui::TouchControls<PlayAction> *controls) {
+    return controls && controls->shown();
+}
+
+void draw_statistics(Runtime &runtime, const Application &application,
+                     const kinetra::ui::TouchControls<PlayAction> *controls) {
+    const auto viewport = runtime.camera.viewport;
+    const auto place = statistics_place(application, viewport, controls);
     for (const auto &line : statistics_text(application))
-        kinetra::hud::draw_line(runtime, line.text, line.line, line.color);
+        kinetra::draw_text(runtime, line.text, {place.left, place.line_top(viewport, line.line)}, place.scale,
+                           line.color);
 }
 
 /// The icon of each rung of the ladder in the census panel, 5 × 7 pixels as a Glyph: a flame,
@@ -1793,7 +1803,8 @@ kinetra::SettingsOverlay make_settings(Application &application, kinetra::Access
 
 void render(Runtime &runtime, Application &application, const kinetra::SettingsOverlay &settings,
             const kinetra::DebugMenu &menu, std::optional<std::string_view> name_draft, bool explaining,
-            const std::function<void(const kinetra::Camera2D &)> &on_top) {
+            const std::function<void(const kinetra::Camera2D &)> &on_top,
+            const kinetra::ui::TouchControls<PlayAction> *controls) {
     runtime.begin(background);
     const auto &world = application.world();
     draw_meadow(runtime, application);
@@ -1815,11 +1826,14 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
             kinetra::draw_debug_label(runtime, chosen->position, name, selection_color, name_offset);
     }
     if (application.statistics) {
-        draw_statistics(runtime, application);
-        const float census_top = draw_census(runtime, application);
-        draw_history(runtime, application);
-        draw_flows(runtime, application, census_top);
-        draw_chronicle(runtime, application, chosen != nullptr);
+        draw_statistics(runtime, application, controls);
+        // The panels of the bottom corners rest while the touch controls take the corners.
+        if (!touch_shown(controls)) {
+            const float census_top = draw_census(runtime, application);
+            draw_history(runtime, application);
+            draw_flows(runtime, application, census_top);
+            draw_chronicle(runtime, application, chosen != nullptr);
+        }
     }
     if (chosen)
         draw_brain(runtime, application, *chosen, listeners, name_draft);
@@ -1838,6 +1852,8 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
     }
     if (application.frame_times)
         kinetra::draw_frame_times(runtime, runtime.pacer().frame_times());
+    if (controls)
+        controls->draw(runtime, runtime.theme());
     if (menu.visible)
         menu.draw(runtime, application.debug_entries());
     settings.draw(runtime);
@@ -2168,9 +2184,66 @@ void explain_brain(kinetra::ui::Frame &frame, const Application &application, co
 }
 } // namespace
 
-float statistics_top(const Application &application, Vec2 viewport) {
+const kinetra::Bindings<PlayAction> &bindings() {
+    static const kinetra::Bindings<PlayAction> evo = [] {
+        using kinetra::Key;
+        kinetra::Bindings<PlayAction> result;
+        result.move = kinetra_lab::bindings().move;
+        result[PlayAction::pause] = {{{Key::space}}, {}};
+        result[PlayAction::food] = {{{Key::one}}, {}};
+        result[PlayAction::fire] = {{{Key::two}}, {}};
+        return result;
+    }();
+    return evo;
+}
+
+kinetra::ui::TouchControls<PlayAction> touch_controls() {
+    namespace ui = kinetra::ui;
+    return ui::TouchControls<PlayAction>{
+        {ui::move_stick<PlayAction>(),
+         ui::action_button(PlayAction::pause, "||", ui::TouchCorner::bottom_right),
+         ui::action_button(PlayAction::food, "1", ui::TouchCorner::bottom_right),
+         ui::action_button(PlayAction::fire, "2", ui::TouchCorner::bottom_right)}};
+}
+
+float StatisticsPlace::line_top(Vec2 viewport, int line) const {
+    if (scale == kinetra::hud::text_scale)
+        return kinetra::hud::line_top(viewport, line);
+    return viewport.y -
+           static_cast<float>(line) * kinetra::hud::line_height * scale / kinetra::hud::text_scale;
+}
+
+StatisticsPlace statistics_place(const Application &application, Vec2 viewport,
+                                 const kinetra::ui::TouchControls<PlayAction> *controls) {
+    if (!touch_shown(controls))
+        return {kinetra::hud::margin, kinetra::hud::text_scale};
+    float widest = 0;
+    for (const auto &line : statistics_text(application))
+        widest = std::max(widest, kinetra::text_width(line.text));
+    // Between the inner edges of the left corner's controls and the right corner's.
+    float left = 0, right = viewport.x;
+    for (const auto &state : controls->states())
+        if (state.center.x < viewport.x / 2)
+            left = std::max(left, state.center.x + state.radius);
+        else
+            right = std::min(right, state.center.x - state.radius);
+    const float room = std::max(0.f, right - left);
+    const float scale =
+        widest > 0 ? std::clamp((room - 2 * kinetra::hud::margin) / widest, 0.f, kinetra::hud::text_scale)
+                   : kinetra::hud::text_scale;
+    return {(left + right - widest * scale) / 2, scale};
+}
+
+float statistics_top(const Application &application, Vec2 viewport,
+                     const kinetra::ui::TouchControls<PlayAction> *controls) {
     if (!application.statistics)
         return viewport.y;
+    if (touch_shown(controls)) {
+        int highest = 0;
+        for (const auto &line : statistics_text(application))
+            highest = std::max(highest, line.line);
+        return statistics_place(application, viewport, controls).line_top(viewport, highest);
+    }
     const auto &world = application.world();
     // The census panel as the default theme lays it out (the runtime's theme by default).
     const float census = census_layout(census_panel(application), kinetra::ui::default_theme(),
@@ -2349,7 +2422,8 @@ std::string live_values(const Application &application, const LiveObject &object
 
 void explain_screen(kinetra::ui::Frame &frame, Application &application,
                     const kinetra::SettingsOverlay &settings, const kinetra::DebugMenu &menu,
-                    const kinetra::Camera2D &camera, bool naming, std::vector<LiveObject> *live) {
+                    const kinetra::Camera2D &camera, bool naming, std::vector<LiveObject> *live,
+                    const kinetra::ui::TouchControls<PlayAction> *controls) {
     const auto &world = application.world();
     const auto &rules = world.settings();
     const auto viewport = camera.viewport;
@@ -2471,11 +2545,14 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
                           "evo.object.name");
     // The screen, as render() draws it.
     if (application.statistics) {
+        const auto place = statistics_place(application, viewport, controls);
         for (const auto &line : statistics_text(application))
-            frame.explain(
-                {{kinetra::hud::margin, kinetra::hud::line_top(viewport, line.line)},
-                 {kinetra::text_width(line.text) * kinetra::hud::text_scale, kinetra::hud::line_height}},
-                line.card);
+            frame.explain({{place.left, place.line_top(viewport, line.line)},
+                           {kinetra::text_width(line.text) * place.scale,
+                            kinetra::hud::line_height * place.scale / kinetra::hud::text_scale}},
+                          line.card);
+    }
+    if (application.statistics && !touch_shown(controls)) {
         const auto counted = census_panel(application);
         const auto census = census_layout(counted, frame.theme(), kinetra::DebugMenu::scale(viewport),
                                           census_bottom(world, viewport));
@@ -2534,6 +2611,17 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
         frame.explain({kinetra::FrameTimeGraph::origin(viewport) - Vec2{4, 4},
                        {kinetra::FrameTimeGraph::width + 8, kinetra::FrameTimeGraph::total_height}},
                       "evo.hud.frame_times");
+    // The touch controls, over the statistics and under the menu, as render() draws them: the
+    // move stick, then the pause button and the tool buttons (touch_controls()).
+    if (touch_shown(controls)) {
+        constexpr std::array control_cards{"evo.hud.move_stick", "evo.hud.pause", "evo.hand.food_button",
+                                           "evo.hand.fire_button"};
+        const auto states = controls->states();
+        for (std::size_t i = 0; i < states.size() && i < control_cards.size(); ++i)
+            frame.explain({states[i].center - Vec2{states[i].radius, states[i].radius},
+                           Vec2{2 * states[i].radius, 2 * states[i].radius}},
+                          control_cards[i]);
+    }
     if (menu.visible)
         menu.explain(frame, viewport, application.debug_entries(), "evo.menu.panel");
     settings.explain(frame, viewport,

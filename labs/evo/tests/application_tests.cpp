@@ -399,6 +399,24 @@ TEST_CASE("the hand's toolbar sits on the settings row right of DEBUG and the ? 
     CHECK(evo::hand_tool_label(evo::HandTool::fire) == "FIRE");
 }
 
+TEST_CASE("a tool button's start or a tap on the toolbar picks a tool, as the keys and a click do") {
+    const auto center = [](std::size_t index) {
+        const auto button = evo::HandToolbar::button(index);
+        return (button.min + button.max) / 2;
+    };
+    const kinetra::Vec2 away{400, 300};
+    CHECK_FALSE(evo::picked_tool({false, false}, false, away, true));
+    CHECK(evo::picked_tool({true, false}, false, away, true) == evo::HandTool::food);
+    CHECK(evo::picked_tool({false, true}, false, away, true) == evo::HandTool::fire);
+    CHECK_FALSE(evo::picked_tool({false, true}, false, away, false));
+    CHECK(evo::picked_tool({false, false}, true, center(1), true) == evo::HandTool::fire);
+    CHECK_FALSE(evo::picked_tool({false, false}, true, away, true));
+    // Equal to the input's own read for the keys and a click.
+    kinetra::SyntheticInput input;
+    const auto clicked = input.move_to(center(0)).click().next_frame();
+    CHECK(evo::picked_tool(clicked, true) == evo::picked_tool({false, false}, true, center(0), true));
+}
+
 TEST_CASE("a digit key or a click on its button picks a tool, FIRE only where it is offered (#628)") {
     kinetra::SyntheticInput input;
     CHECK_FALSE(evo::picked_tool(input.next_frame(), true));

@@ -58,9 +58,15 @@ The program first prints what the school did. Five simulated minutes without a w
 | NAME CREATURE | Name the selected creature for this run |
 | Space | Pause and resume |
 | WASD or arrows | Release camera lock and pan while keeping the selected creature’s brain open |
-| Wheel | Zoom, from half the meadow's fit to 120 pixels per unit |
+| Wheel, pinch | Zoom, from half the meadow's fit to 120 pixels per unit |
 | Ctrl or SETTINGS | Lab's settings panel: statistics, Debug Mode, frame times, calm mode, controls, HABITATS and Exit. HABITATS returns to the launcher's PLAY page with the running world selected; `kinetra_evo` runs Evo alone in the launcher's loop, so there it opens Evo's own page |
 | Shift+Ctrl | The debug menu: RUNNING, SINGLE TICK, UPS (up to a million ticks per second, to let generations fly by), FPS, RESTART (the next seed, or for a stored world that world as it was stored) and ZOOM. Open LAYERS to switch on velocity arrows, sight ranges, goal lines or terrain outlines independently, and OVERLAYS for colors over the ground (territory, food, fire light, kiln smoke, hearing, energy) with their legend at the left edge, where a click on a row hides its color |
+| Touch: left stick | Pan the free camera, as WASD |
+| Touch: `\|\|` | Pause and resume, as Space |
+| Touch: `1` and `2` | Pick FOOD or FIRE, as the keys; hold one and tap the meadow to use that tool there, as a right click |
+| Touch: tap | As a click: follow a creature, press a button of its brain panel or the toolbar |
+
+Evo reads its actions through its own bindings (`evo::bindings()`: the Lab's move, Space to pause, 1 and 2 for the tools) and Kinetra's on-screen controls (`kinetra::ui::TouchControls`, `evo::touch_controls()`). The controls show from the first touch until a key or the mouse is used again. While they show, the statistics' lines move from the bottom left to the bottom middle, between them, scaled down where they would not fit; the census panel, the flows panel, the population graph and the chronicle rest, and come back with a key or the mouse; the hint strip stays above the controls. Debug Mode, the debug menu, the overlays' legend and naming a creature stay mouse and keyboard.
 
 ### What you see
 
@@ -544,6 +550,20 @@ why: A world of many creatures at high UPS can take longer than a frame.
 try: Raise UPS and watch the bars grow.
 ```
 
+```card id=evo.hud.move_stick
+title: Move stick
+what: Pans the free camera the way you push it, as WASD does.
+why: It shows on a touch screen from your first touch, and hides when you use a key or the mouse.
+try: Follow a creature, then push the stick to let it go.
+```
+
+```card id=evo.hud.pause
+title: Pause button
+what: Pauses the world and resumes it, as Space does.
+why: A paused world still takes the hand, so food and fire can be placed with care.
+try: Pause, hold 1 and tap the ground, then resume and watch who comes.
+```
+
 ```card id=evo.hud.help
 title: Help
 what: The ? button: explain mode and the tour.
@@ -581,6 +601,20 @@ title: Fire tool
 what: A right click lights a cold hearth; dimmed in a world without camps.
 why: The hand gives the first fuel; after that the camp burns its own wood.
 try: In MEADOW WITH CAMPS, pick 2 and right-click a camp's hearth.
+```
+
+```card id=evo.hand.food_button
+title: Food button
+what: Picks FOOD, as 1 does; hold it and tap the ground to scatter food there.
+why: A tap alone follows a creature; the held button makes the touch the hand's.
+try: Hold it and tap far from everyone, then watch who finds the food.
+```
+
+```card id=evo.hand.fire_button
+title: Fire button
+what: Picks FIRE, as 2 does; hold it and tap a cold hearth to light it.
+why: FIRE works only in a settling world; elsewhere the button does nothing.
+try: In MEADOW WITH CAMPS, hold it and tap a camp's hearth.
 ```
 
 ```card id=evo.hand.feedback
