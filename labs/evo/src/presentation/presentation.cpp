@@ -1,4 +1,6 @@
 #include "evo/presentation/presentation.h"
+#include "evo/configuration.h"
+#include "kinetra_lab/guide.h"
 #include "kinetra_lab/settings.h"
 
 #include <kinetra/runtime/bitmap_text.h>
@@ -17,6 +19,7 @@
 #include <string_view>
 #include <tuple>
 #include <utility>
+#include <vector>
 
 namespace evo {
 namespace {
@@ -58,6 +61,8 @@ constexpr float limb_radius = 0.24f, limb_shade = 0.55f, leg_reach = 0.4f, tail_
 /// inside over its limbs; a tail at a full swing (Pose::swing) bends this many radii to the
 /// outside of the turn, behind it (body_spine()).
 constexpr float lean_shift = 0.3f, tail_bend = 0.8f;
+/// The population graph at the bottom right: its size and its distance from the corner.
+constexpr float history_width = 300, history_height = 48, history_pad = 10;
 /// A trail's width in body radii, and its brightness against the tribe's color.
 constexpr float trail_width = 0.5f, trail_brightness = 0.45f;
 
@@ -681,10 +686,10 @@ void draw_debug_layers(Runtime &runtime, const World &world, const DebugLayers &
 
 /// The population over the history as bars at the bottom right, newest on the right.
 void draw_history(Runtime &runtime, const Application &application) {
-    constexpr float width = 300, height = 48, pad = 10;
+    constexpr float width = history_width, height = history_height;
     const auto &history = application.history();
     const auto viewport = runtime.camera.viewport;
-    const Vec2 corner{viewport.x - width - pad, viewport.y - height - pad};
+    const Vec2 corner{viewport.x - width - history_pad, viewport.y - height - history_pad};
     kinetra::overlay::draw_rectangle(runtime, corner, {width, height},
                                      scaled(kinetra::overlay::panel_color, 0.9f));
     const float most = static_cast<float>(std::max(1, application.world().settings().population_limit));
@@ -854,7 +859,18 @@ void draw_flows(Runtime &runtime, const Application &application) {
     kinetra::draw_text(runtime, line, {corner.x + 6, panel.heat.max.y + 18}, 1, kinetra::overlay::dim_color);
 }
 
-void draw_statistics(Runtime &runtime, const Application &application) {
+/// One line of the statistics: its text, the HUD line it is drawn on (kinetra::hud::draw_line)
+/// and its color, and the explain card that says what it counts.
+struct StatisticsLine {
+    std::string text;
+    int line{};
+    Color color{};
+    std::string_view card;
+};
+
+/// The statistics' lines that `application` shows now, lowest line first.
+std::vector<StatisticsLine> statistics_text(const Application &application) {
+    std::vector<StatisticsLine> lines;
     const auto &world = application.world();
     const auto count = census(world);
     const auto &tally = world.tally();
@@ -871,7 +887,7 @@ void draw_statistics(Runtime &runtime, const Application &application) {
                   static_cast<unsigned>(count.population), tribes.c_str(), static_cast<unsigned>(count.food),
                   static_cast<double>(count.mean_generation), count.max_generation,
                   static_cast<double>(count.mean_energy));
-    kinetra::hud::draw_line(runtime, line, 2, kinetra::hud::statistics_color);
+    lines.push_back({line, 2, kinetra::hud::statistics_color, "evo.hud.creatures"});
     auto touched = application.touched();
     if (!touched.empty())
         touched.insert(0, "  ");
@@ -880,12 +896,12 @@ void draw_statistics(Runtime &runtime, const Application &application) {
                   static_cast<unsigned long>(tally.starved), static_cast<unsigned long>(tally.aged),
                   static_cast<unsigned long>(tally.eaten), application.seed(), touched.c_str(),
                   application.paused ? "  PAUSED" : "");
-    kinetra::hud::draw_line(runtime, line, 1, kinetra::hud::statistics_color);
+    lines.insert(lines.begin(), {line, 1, kinetra::hud::statistics_color, "evo.hud.time"});
     if (world.rift_gate()) {
         std::snprintf(line, sizeof line, "RIFT GATE %d / %d DAMAGE", world.rift_damage(), rift_hits_to_open);
-        kinetra::hud::draw_line(runtime, line, 3, rift_color);
+        lines.push_back({line, 3, rift_color, "evo.hud.rift"});
     } else if (world.beyond_rift()) {
-        kinetra::hud::draw_line(runtime, "RIFT OPEN", 3, rift_color);
+        lines.push_back({"RIFT OPEN", 3, rift_color, "evo.hud.rift"});
     }
     if (world.settings().tools) {
         std::snprintf(line, sizeof line, "STONES %llu  WEDGES %llu MADE  %llu PLACED  %llu HELPED",
@@ -893,7 +909,7 @@ void draw_statistics(Runtime &runtime, const Application &application) {
                       static_cast<unsigned long long>(tally.wedges_crafted),
                       static_cast<unsigned long long>(tally.wedges_used),
                       static_cast<unsigned long long>(tally.useful_wedges));
-        kinetra::hud::draw_line(runtime, line, 4, stone_color);
+        lines.push_back({line, 4, stone_color, "evo.hud.tools"});
     }
     if (world.settings().settling) {
         std::snprintf(line, sizeof line,
@@ -904,7 +920,7 @@ void draw_statistics(Runtime &runtime, const Application &application) {
                       static_cast<unsigned>(count.carts), static_cast<unsigned>(count.kilns),
                       static_cast<unsigned>(count.engines), static_cast<unsigned>(count.metal),
                       static_cast<unsigned long long>(tally.delivered));
-        kinetra::hud::draw_line(runtime, line, 4, flame_color);
+        lines.push_back({line, 4, flame_color, "evo.hud.camps"});
         constexpr std::array<std::string_view, craft_count> crafts{
             "FIRE", "BUILDING", "FARMING", "THE WHEEL", "SMELTING", "THE ENGINE", "MINING"};
         std::snprintf(line, sizeof line,
@@ -914,12 +930,12 @@ void draw_statistics(Runtime &runtime, const Application &application) {
                       static_cast<unsigned>(count.knowing[2]), static_cast<unsigned>(count.knowing[3]),
                       static_cast<unsigned>(count.knowing[4]), static_cast<unsigned>(count.knowing[5]),
                       static_cast<double>(count.diligence));
-        kinetra::hud::draw_line(runtime, line, 5, flame_color);
+        lines.push_back({line, 5, flame_color, "evo.hud.know_how"});
         if (tally.mines > 0) {
             std::snprintf(line, sizeof line, "MINES %u  STONE MINED %llu  KNOW MINING %u",
                           static_cast<unsigned>(count.mines), static_cast<unsigned long long>(tally.mined),
                           static_cast<unsigned>(count.knowing.back()));
-            kinetra::hud::draw_line(runtime, line, 7, cobble_color);
+            lines.push_back({line, 7, cobble_color, "evo.hud.mines"});
         }
         if (!world.chronicle().empty()) {
             const auto &event = world.chronicle().back();
@@ -954,9 +970,15 @@ void draw_statistics(Runtime &runtime, const Application &application) {
             std::snprintf(line, sizeof line, "T%u %s AT %.0f S", unsigned{event.tribe}, words.c_str(),
                           static_cast<double>(event.tick) *
                               static_cast<double>(world.settings().tick_seconds));
-            kinetra::hud::draw_line(runtime, line, 6, flame_core);
+            lines.push_back({line, 6, flame_core, "evo.hud.event"});
         }
     }
+    return lines;
+}
+
+void draw_statistics(Runtime &runtime, const Application &application) {
+    for (const auto &line : statistics_text(application))
+        kinetra::hud::draw_line(runtime, line.text, line.line, line.color);
 }
 } // namespace
 
@@ -1088,8 +1110,12 @@ namespace {
 
 // The logic layer may not include the runtime's settings_view.h, so HandToolbar keeps its own
 // numbers; here, where both are visible, they are held to the settings overlay's row (#714).
-static_assert(HandToolbar::left == kinetra::SettingsOverlay::debug_button_right,
-              "the hand's toolbar starts where the DEBUG cell ends");
+static_assert(HandToolbar::left ==
+                  kinetra::SettingsOverlay::debug_button_right + kinetra::SettingsOverlay::toolbar_height,
+              "the hand's toolbar starts right of the square cell of the guide's ? button");
+static_assert(kinetra_lab::Guide::help_rect().corner.x + kinetra_lab::Guide::help_rect().size.x <=
+                  HandToolbar::left,
+              "the guide's ? button ends before the hand's toolbar starts");
 static_assert(HandToolbar::height == kinetra::SettingsOverlay::toolbar_height,
               "the hand's toolbar is as high as the settings overlay's row");
 static_assert(HandToolbar::inset == kinetra::SettingsOverlay::toolbar_inset,
@@ -1100,9 +1126,17 @@ Color hand_tool_color(HandTool tool) {
     return tool == HandTool::fire ? flame_color : food_color;
 }
 
-/// The hand's toolbar on the settings overlay's row: a button per tool with its digit and name,
-/// the selected one filled in the tool's color, FIRE dimmed where the world has no hearths.
+/// The hand's toolbar on the settings overlay's row: the HAND label, then a button per tool with
+/// its digit and name, the selected one filled in the tool's color, FIRE dimmed where the world
+/// has no hearths.
 void draw_hand_toolbar(Runtime &runtime, const Application &application) {
+    const auto hand_cell = HandToolbar::label();
+    const float hand_width = kinetra::drawn_text_width(runtime, "HAND");
+    kinetra::draw_text(
+        runtime, "HAND",
+        kinetra::overlay::snapped(hand_cell.min + Vec2{(hand_cell.max.x - hand_cell.min.x - hand_width) / 2,
+                                                       (HandToolbar::height - 7) / 2}),
+        1, kinetra::overlay::dim_color);
     for (std::size_t index = 0; index < hand_tools.size(); ++index) {
         const auto tool = hand_tools[index];
         const auto cell = HandToolbar::button(index);
@@ -1141,20 +1175,49 @@ void draw_hand_preview(Runtime &runtime, const Application &application, bool br
         kinetra::draw_text(runtime, preview.hint, kinetra::overlay::snapped(mouse + Vec2{16, 8}), 1, color);
 }
 
+/// The habitat's title: a small panel at the top, centered, or right of the hand's toolbar
+/// where the window is too narrow for that, with the name of the world's configuration.
+kinetra::Aabb habitat_title(Vec2 viewport, std::string_view label) {
+    constexpr float pad = 8, height = HandToolbar::height - 2 * HandToolbar::inset;
+    const Vec2 size{kinetra::text_width(label) + 2 * pad, height};
+    const float left = std::max(viewport.x / 2 - size.x / 2, HandToolbar::bounds().max.x + pad);
+    const Vec2 corner{left, HandToolbar::inset};
+    return {corner, corner + size};
+}
+
+void draw_habitat_title(Runtime &runtime, const Application &application) {
+    const auto label = configuration_label(configuration_of(application.world().settings()));
+    const auto box = habitat_title(runtime.camera.viewport, label);
+    const auto size = box.max - box.min;
+    kinetra::overlay::draw_rectangle(runtime, box.min, size, kinetra::overlay::panel_color);
+    kinetra::overlay::draw_outline(runtime, box.min, size, 1, kinetra::overlay::border_color);
+    kinetra::draw_text(runtime, label, kinetra::overlay::snapped(box.min + Vec2{8, (size.y - 7) / 2}), 1,
+                       kinetra::overlay::text_color);
+}
+
+/// Where draw_history() puts the population graph.
+kinetra::Aabb history_box(Vec2 viewport) {
+    const Vec2 corner{viewport.x - history_width - history_pad, viewport.y - history_height - history_pad};
+    return {corner, corner + Vec2{history_width, history_height}};
+}
+
 } // namespace
 
 kinetra::SettingsOverlay make_settings(Application &application) {
-    auto rows = kinetra_lab::settings_rows(application.statistics, application.debug, application.frame_times,
-                                           {"CLICK  FOLLOW A CREATURE", "1 / 2  PICK HAND TOOL",
-                                            "RIGHT CLICK  USE HAND TOOL", "SPACE  PAUSE",
-                                            "WASD / ARROWS  FREE CAMERA"},
-                                           {});
+    auto rows = kinetra_lab::with_cards(
+        kinetra_lab::settings_rows(application.statistics, application.debug, application.frame_times,
+                                   {"CLICK  FOLLOW A CREATURE", "1 / 2  PICK HAND TOOL",
+                                    "RIGHT CLICK  USE HAND TOOL", "SPACE  PAUSE",
+                                    "WASD / ARROWS  FREE CAMERA"},
+                                   {}),
+        "evo");
     return kinetra::SettingsOverlay(std::move(rows), &application.debug,
                                     {"HABITATS", kinetra::SessionRequest::configurations});
 }
 
 void render(Runtime &runtime, Application &application, const kinetra::SettingsOverlay &settings,
-            const kinetra::DebugMenu &menu, std::optional<std::string_view> name_draft) {
+            const kinetra::DebugMenu &menu, std::optional<std::string_view> name_draft, bool explaining,
+            const std::function<void(const kinetra::Camera2D &)> &on_top) {
     runtime.begin(background);
     const auto &world = application.world();
     draw_meadow(runtime, application);
@@ -1178,9 +1241,12 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
     if (chosen)
         draw_brain(runtime, application, *chosen, listeners, name_draft);
     if (!settings.visible() && !name_draft) {
-        draw_hand_preview(runtime, application, chosen != nullptr);
+        // In explain mode the pointer points at things, so the tool's ring stays away.
+        if (!explaining)
+            draw_hand_preview(runtime, application, chosen != nullptr);
         draw_hand_toolbar(runtime, application);
     }
+    draw_habitat_title(runtime, application);
     if (const auto text = application.fire_feedback(); !text.empty()) {
         const float left = runtime.camera.viewport.x - kinetra::drawn_text_width(runtime, text) - 12;
         kinetra::draw_text(runtime, text, {left, 12}, 1, flame_core);
@@ -1190,7 +1256,129 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
     if (menu.visible)
         menu.draw(runtime, application.debug_entries());
     settings.draw(runtime);
+    if (on_top)
+        on_top(runtime.camera);
     runtime.end();
+}
+
+namespace {
+kinetra::ui::Rect rect_of(kinetra::Aabb box) {
+    return {box.min, box.max - box.min};
+}
+} // namespace
+
+float statistics_top(const Application &application, Vec2 viewport) {
+    if (!application.statistics)
+        return viewport.y;
+    const auto &world = application.world();
+    float top =
+        std::min(kinetra::hud::line_top(viewport, statistics_lines(world)), history_box(viewport).min.y);
+    if (world.plants())
+        if (const auto panel = flows_panel(viewport, statistics_lines(world)))
+            top = std::min(top, panel->bounds.min.y);
+    return top;
+}
+
+void explain_screen(kinetra::ui::Frame &frame, Application &application,
+                    const kinetra::SettingsOverlay &settings, const kinetra::DebugMenu &menu,
+                    const kinetra::Camera2D &camera, bool naming) {
+    const auto &world = application.world();
+    const auto &rules = world.settings();
+    const auto viewport = camera.viewport;
+    const auto configuration = configuration_of(rules);
+    const auto box = [&frame](kinetra::Aabb area, std::string_view card) {
+        const std::array core{area.min, Vec2{area.max.x, area.min.y}, area.max, Vec2{area.min.x, area.max.y}};
+        frame.explain_world(core, 0, card);
+    };
+    const auto circle = [&frame](Vec2 center, float radius, std::string_view card) {
+        const std::array core{center};
+        frame.explain_world(core, radius, card);
+    };
+    // As draw_meadow() draws them: the ground, which the habitat's card explains, and what lies
+    // on it, then the creatures.
+    box(world.open_terrain() ? camera_view(camera) : world.bounds(), configuration_card(configuration));
+    if (const auto beyond = world.beyond_rift())
+        box(*beyond, "evo.object.rift_beyond");
+    if (const auto gate = world.rift_gate())
+        box(*gate, "evo.object.rift_gate");
+    for (const auto &patch : world.patches())
+        circle(patch.center, rules.patch_radius, "evo.object.patch");
+    for (const auto &rock : world.rocks())
+        circle(rock.position, rock.radius, "evo.object.rock");
+    if (const auto *terrain = world.open_terrain())
+        terrain->each(camera_view(camera), [&](const OpenTile &tile) {
+            if (tile.rock.radius > 0)
+                circle(tile.rock.position, tile.rock.radius, "evo.object.rock");
+        });
+    for (const auto &wall : world.walls())
+        box(wall, "evo.object.wall");
+    for (const auto piece : world.food())
+        circle(piece, rules.food_radius, "evo.object.food");
+    for (const auto stone : world.stones())
+        circle(stone, 0.4f * rules.creature_radius, "evo.object.stone");
+    if (const auto sites = world.work_sites())
+        for (const auto site : *sites)
+            circle(site, 1.2f * rules.creature_radius, "evo.object.work_site");
+    for (const auto &creature : world.creatures()) {
+        const auto start = application.trail_start(creature.id);
+        const auto end = application.drawn(creature).position;
+        const float radius = rules.creature_radius;
+        if (start && kinetra::distance(*start, end) > 2 * radius) {
+            const std::array core{*start, end};
+            frame.explain_world(core, trail_width * radius / 2, "evo.object.trail");
+        }
+    }
+    for (const auto &creature : world.creatures()) {
+        const auto pose = application.drawn(creature);
+        const auto scale = scale_of(creature.body);
+        const float radius = rules.creature_radius * creature.body.size * scale.width;
+        const float core = rules.creature_radius * creature.body.size * scale.length - radius;
+        const float outer = creature.role == Role::hunter ? hunter_ring : 1.f;
+        if (creature.action.call > 0)
+            circle(pose.position, (radius + core) * (call_circle + call_spread * creature.action.call),
+                   "evo.object.call");
+        const std::array spine{pose.position + pose.facing * std::max(0.f, core),
+                               pose.position - pose.facing * std::max(0.f, core)};
+        frame.explain_world(spine, radius * outer,
+                            creature.role == Role::hunter ? "evo.object.hunter" : "evo.object.grazer");
+    }
+    // The screen, as render() draws it.
+    if (application.statistics) {
+        for (const auto &line : statistics_text(application))
+            frame.explain(
+                {{kinetra::hud::margin, kinetra::hud::line_top(viewport, line.line)},
+                 {kinetra::text_width(line.text) * kinetra::hud::text_scale, kinetra::hud::line_height}},
+                line.card);
+        frame.explain(rect_of(history_box(viewport)), "evo.hud.history");
+        if (world.plants())
+            if (const auto panel = flows_panel(viewport, statistics_lines(world)))
+                frame.explain(rect_of(panel->bounds), "evo.hud.flows");
+    }
+    if (!settings.visible() && !naming) {
+        frame.explain(rect_of(HandToolbar::label()), "evo.hand.toolbar");
+        for (std::size_t index = 0; index < hand_tools.size(); ++index)
+            frame.explain(rect_of(HandToolbar::button(index)),
+                          hand_tools[index] == HandTool::fire ? "evo.hand.fire" : "evo.hand.food");
+    }
+    frame.explain(rect_of(habitat_title(viewport, configuration_label(configuration))),
+                  configuration_card(configuration));
+    if (const auto text = application.fire_feedback(); !text.empty()) {
+        const float width = kinetra::text_width(text);
+        frame.explain({{viewport.x - width - 12, 12}, {width, 8}}, "evo.hand.feedback");
+    }
+    if (application.frame_times)
+        frame.explain({kinetra::FrameTimeGraph::origin(viewport) - Vec2{4, 4},
+                       {kinetra::FrameTimeGraph::width + 8, kinetra::FrameTimeGraph::total_height}},
+                      "evo.hud.frame_times");
+    if (menu.visible)
+        menu.explain(frame, viewport, application.debug_entries(), "evo.menu.panel");
+    settings.explain(frame, viewport,
+                     {.panel = "evo.settings.panel",
+                      .settings_button = "evo.settings.settings_button",
+                      .debug_button = "evo.settings.debug_button",
+                      .leave = "evo.settings.habitats",
+                      .resume = "evo.settings.resume",
+                      .exit = "evo.settings.exit"});
 }
 
 } // namespace evo

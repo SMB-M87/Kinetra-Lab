@@ -31,19 +31,23 @@ inline constexpr std::array<HandTool, 2> hand_tools{HandTool::food, HandTool::fi
 std::string_view hand_tool_label(HandTool tool);
 
 /// The toolbar's place and size in screen pixels (Y down): on the row of the settings
-/// overlay's SETTINGS and DEBUG buttons, right of where DEBUG ends, also while DEBUG is not
-/// shown, so the tools never move. Each tool has a cell of the row, clickable as a whole, and
-/// its button is drawn `inset` inside it, as SETTINGS and DEBUG are. `left`, `height` and
-/// `inset` equal kinetra::SettingsOverlay's public `debug_button_right`, `toolbar_height` and
-/// `toolbar_inset`; logic may not include that runtime header, so the presentation holds the
-/// equality with static_asserts (src/presentation/presentation.cpp), and a graphics test reads
-/// a drawn frame to hold that the two rows do not overlap.
+/// overlay's SETTINGS and DEBUG buttons, right of the explain guide's `?` button, which sits in
+/// a square cell right of where DEBUG ends (kinetra_lab::Guide::help_rect), also while DEBUG is
+/// not shown, so the tools never move (#643). The row starts with a HAND label, which names
+/// what the buttons are, then a cell per tool, clickable as a whole; a button is drawn `inset`
+/// inside its cell, as SETTINGS and DEBUG are. `height` and `inset` equal
+/// kinetra::SettingsOverlay's public `toolbar_height` and `toolbar_inset`, and `left` is its
+/// `debug_button_right` plus a square cell; logic may not include that runtime header, so the
+/// presentation holds the equalities with static_asserts (src/presentation/presentation.cpp),
+/// and a graphics test reads a drawn frame to hold that the rows do not overlap.
 struct HandToolbar {
-    static constexpr float left = 112, height = 24, inset = 3, cell_width = 64;
+    static constexpr float left = 136, height = 24, inset = 3, label_width = 44, cell_width = 64;
 
+    /// Screen rectangle of the HAND label, the row's first cell; a click there picks nothing.
+    static kinetra::Aabb label();
     /// Screen rectangle of the cell of `hand_tools[index]`. Requires index < hand_tools.size().
     static kinetra::Aabb button(std::size_t index);
-    /// Screen rectangle around all the cells.
+    /// Screen rectangle around the label and all the cells.
     static kinetra::Aabb bounds();
 };
 
@@ -52,8 +56,8 @@ struct HandToolbar {
 /// Returns nullopt when the input picks nothing.
 std::optional<HandTool> picked_tool(const kinetra::Input &input, bool fire_available);
 
-/// Whether the screen point is on the toolbar, where a click picks a tool and does not reach
-/// the world.
+/// Whether the screen point is on the toolbar, its label included, where a click picks a tool
+/// or nothing and does not reach the world.
 bool over_toolbar(kinetra::Vec2 screen_point);
 
 /// What the selected tool shows under the pointer before a right click: the ring a click

@@ -22,7 +22,7 @@ while(evo_open_world_at LESS evo_open_world_length)
 endwhile()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS worlds/open.world)
 configure_file(src/stored_open_world_text.cpp.in stored_open_world_text.cpp @ONLY)
-add_library(kinetra_evo_logic src/application.cpp src/archive.cpp src/hand.cpp src/brain.cpp src/code.cpp src/crafting.cpp src/crowd.cpp src/ecology.cpp src/genes.cpp src/graduates.cpp src/lessons.cpp src/observatory.cpp src/open_terrain.cpp src/open_world.cpp src/random_state.cpp src/school_summaries.cpp src/senses.cpp src/settling.cpp src/stored_schools.cpp src/trials.cpp src/world.cpp src/world_state.cpp
+add_library(kinetra_evo_logic src/application.cpp src/archive.cpp src/hand.cpp src/brain.cpp src/code.cpp src/configuration.cpp src/crafting.cpp src/crowd.cpp src/ecology.cpp src/genes.cpp src/graduates.cpp src/lessons.cpp src/observatory.cpp src/open_terrain.cpp src/open_world.cpp src/random_state.cpp src/school_summaries.cpp src/senses.cpp src/settling.cpp src/stored_schools.cpp src/trials.cpp src/world.cpp src/world_state.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/stored_open_world_text.cpp ${CMAKE_CURRENT_BINARY_DIR}/stored_school_texts.cpp)
 # stored_school_texts.cpp is written into the build tree and includes its header from src.
 target_include_directories(kinetra_evo_logic PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -91,6 +91,13 @@ if(KINETRA_BUILD_RUNTIME)
         set_tests_properties(kinetra_smoke:evo-record PROPERTIES LABELS "graphics;unit" TIMEOUT 120
             PASS_REGULAR_EXPRESSION "Filmed 31 frames")
     endif()
+endif()
+if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
+    # The explain cards (README, "On screen"): nothing on screen without a card in any world, the
+    # tour and its pause, the hints and the debug menu's cards. Needs the presentation library,
+    # not a window.
+    kinetra_add_doctest(kinetra_evo_explain_tests PREFIX kinetra_evo_explain
+        SOURCES tests/explain_tests.cpp LIBRARIES kinetra_evo_presentation)
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME AND KINETRA_TEST_GRAPHICS)
     kinetra_add_doctest(kinetra_evo_presentation_tests PREFIX kinetra_evo_graphics

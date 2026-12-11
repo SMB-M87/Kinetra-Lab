@@ -1087,7 +1087,7 @@ TEST_CASE("the hand's toolbar picks FIRE and FOOD in the window, by key and by c
 }
 
 TEST_CASE(
-    "the hand's toolbar is drawn on the settings row right of DEBUG, and neither covers the other (#628)") {
+    "the hand's toolbar is drawn on the settings row right of DEBUG and ?, and none covers another (#628)") {
     kinetra::Runtime runtime("Evo toolbar", 1280, 800);
     runtime.reader().read_back(true);
     auto session = evo::create_session(evo::stored_open_world());
@@ -1109,9 +1109,10 @@ TEST_CASE(
     };
     // Inside each button, left of its text and below its outline.
     const auto inside = [](float left) { return Vec2{left + 3 + 2, 12}; };
-    // Kinetra draws SETTINGS and DEBUG in its button color up to where the hand's row starts.
+    // Kinetra draws SETTINGS and DEBUG in its button color up to where DEBUG ends.
     CHECK(is_color(screen_pixel(inside(0)), kinetra::overlay::button_color));
-    CHECK(is_color(screen_pixel(Vec2{evo::HandToolbar::left - 3 - 2, 12}), kinetra::overlay::button_color));
+    CHECK(is_color(screen_pixel(Vec2{kinetra::SettingsOverlay::debug_button_right - 3 - 2, 12}),
+                   kinetra::overlay::button_color));
     // The selected FIRE is filled orange and FOOD has the button color; drawn after the hand's
     // row, a settings button that reached into it would cover these pixels.
     const auto fire = screen_pixel(inside(evo::HandToolbar::button(1).min.x));
@@ -1119,9 +1120,9 @@ TEST_CASE(
     CHECK(fire[2] < 60);
     const auto food = screen_pixel(inside(evo::HandToolbar::button(0).min.x));
     CHECK(is_color(food, kinetra::overlay::button_color));
-    // Between DEBUG and FOOD the two insets stay dark: a DEBUG that reached past where the
-    // hand's row starts, or a row that started left of it, would fill them.
-    for (const float x : {evo::HandToolbar::left - 1, evo::HandToolbar::left + 1})
+    // Between the HAND label and FOOD the insets stay dark: a label drawn as a button, or a
+    // FOOD that started left of its cell, would fill them.
+    for (const float x : {evo::HandToolbar::button(0).min.x - 1, evo::HandToolbar::button(0).min.x + 1})
         CHECK_FALSE(is_color(screen_pixel(Vec2{x, 12}), kinetra::overlay::button_color));
 }
 

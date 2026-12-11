@@ -1,0 +1,412 @@
+// Window-free tests of Evo's explain cards (labs/evo/README.md, "On screen"): every world the
+// launcher starts, with the statistics, every layer and the debug menu open, and with the settings
+// panel open, shows nothing without a card and names its configuration's card; the `?` button,
+// the hand's toolbar and the habitat's title keep apart on the top row; the tour starts by itself
+// only with the launcher's memory, pauses the world while it shows and runs it on at its end and
+// at Skip; the hand's hint goes once the hand is used; every row of the debug menu has a card.
+#include "../src/cards.h"
+#include "evo/application.h"
+#include "evo/brain.h"
+#include "evo/configuration.h"
+#include "evo/open_world.h"
+#include "evo/presentation/session.h"
+
+#include <kinetra/runtime/settings_view.h>
+#include <kinetra/runtime/ui/hints.h>
+#include <kinetra/view/synthetic_input.h>
+#include <kinetra/view/ui/explain.h>
+
+#include <doctest/doctest.h>
+
+#include <cstddef>
+#include <memory>
+#include <optional>
+#include <random>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace {
+using kinetra::SyntheticInput;
+using kinetra::Vec2;
+
+/// The center of the `?` button, right of the toolbar's DEBUG cell.
+constexpr Vec2 help_button{kinetra::SettingsOverlay::debug_button_right + 12, 12};
+/// Where the pointer rests between clicks: over the world, away from the panels.
+constexpr Vec2 rest{640, 400};
+
+kinetra::Camera2D window(Vec2 viewport = {1280, 800}) {
+    kinetra::Camera2D camera;
+    camera.viewport = viewport;
+    return camera;
+}
+
+/// A guide memory whose hints already went, so none covers what a test clicks.
+std::shared_ptr<kinetra_lab::GuideMemory> quiet_guide() {
+    auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+    guide->tour_due = false;
+    guide->hints.gone = {"explain", "hand", "habitats"};
+    return guide;
+}
+
+/// The settings that the launcher starts `configuration` with, as launcher/src/applications.cpp
+/// does, without its schools.
+evo::WorldSettings settings_of(evo::Configuration configuration) {
+    using evo::Configuration;
+    evo::WorldSettings settings;
+    settings.movement = evo::default_movement;
+    switch (configuration) {
+    case Configuration::meadow:
+        break;
+    case Configuration::meadow_with_hunters:
+        settings.hunters = 8;
+        break;
+    case Configuration::maze:
+        settings.habitat = evo::Habitat::maze;
+        break;
+    case Configuration::maze_with_hunters:
+        settings.habitat = evo::Habitat::maze;
+        settings.hunters = 8;
+        break;
+    case Configuration::rift:
+        settings.habitat = evo::Habitat::rift;
+        break;
+    case Configuration::rift_with_tools:
+        settings.habitat = evo::Habitat::rift;
+        settings.tools = true;
+        break;
+    case Configuration::meadow_with_camps:
+        settings.hunters = 8;
+        settings.settling = true;
+        break;
+    case Configuration::open_world:
+        settings.habitat = evo::Habitat::open;
+        settings.settling = true;
+        break;
+    }
+    return settings;
+}
+
+/// A session of `configuration` from random founders, a grazer's and a hunter's, or the stored
+/// open world, with the explain guide over `guide`.
+std::unique_ptr<evo::Session> session_of(evo::Configuration configuration,
+                                         const std::shared_ptr<kinetra_lab::GuideMemory> &guide) {
+    const auto settings = settings_of(configuration);
+    if (configuration == evo::Configuration::open_world)
+        return evo::create_session(evo::stored_open_world(settings), guide);
+    std::mt19937 random(7);
+    std::vector<evo::Founder> founders{{evo::Brain::random(random, 0.6f), 0},
+                                       {evo::Brain::random(random, 0.6f), 1}};
+    if (settings.hunters > 0)
+        founders.push_back({evo::Brain::random(random, 0.6f), 2, evo::Role::hunter});
+    return evo::create_session(7, std::move(founders), settings, guide);
+}
+
+/// Every element the last frame of `session` showed without a card of Evo's.
+std::size_t unexplained(const kinetra_lab::Session &session) {
+    const auto missing = kinetra::ui::unexplained(session.explained(), session.cards());
+    for (const auto &entry : missing)
+        MESSAGE("no card for '" << entry.card << "' at " << entry.rect.corner.x << ","
+                                << entry.rect.corner.y);
+    return missing.size();
+}
+
+/// How many screen elements, not world objects, of the last frame of `session` carry `card`.
+std::size_t count_shown(const kinetra_lab::Session &session, std::string_view card) {
+    std::size_t count = 0;
+    for (const auto &entry : session.explained().entries())
+        count += !entry.world && entry.card == card ? std::size_t{1} : std::size_t{0};
+    return count;
+}
+
+/// Whether the last frame of `session` showed an element, or a world object, with `card`.
+bool shows(const kinetra_lab::Session &session, std::string_view card, bool world = false) {
+    for (const auto &entry : session.explained().entries())
+        if (entry.card == card && entry.world == world)
+            return true;
+    return false;
+}
+
+void run(kinetra_lab::Session &session, SyntheticInput &input, kinetra::Camera2D &camera, int frames = 3) {
+    for (int frame = 0; frame < frames; ++frame)
+        session.advance(1.0 / 60, input.next_frame(), camera);
+}
+
+/// The rectangle of the first screen element with `card` in the last frame of `session`.
+std::optional<kinetra::ui::Rect> rect_of(const kinetra_lab::Session &session, std::string_view card) {
+    for (const auto &entry : session.explained().entries())
+        if (!entry.world && entry.card == card)
+            return entry.rect;
+    return std::nullopt;
+}
+
+/// Clicks the first screen element with `card` in the last frame of `session`, then moves the
+/// pointer away.
+void click_card(kinetra_lab::Session &session, SyntheticInput &input, kinetra::Camera2D &camera,
+                std::string_view card) {
+    const auto rect = rect_of(session, card);
+    INFO(card);
+    REQUIRE(rect.has_value());
+    input.move_to(rect->center()).click();
+    run(session, input, camera, 1);
+    input.move_to(rest);
+    run(session, input, camera, 1);
+}
+
+bool overlap(const kinetra::ui::Rect &a, const kinetra::ui::Rect &b) {
+    return a.corner.x < b.corner.x + b.size.x && b.corner.x < a.corner.x + a.size.x &&
+           a.corner.y < b.corner.y + b.size.y && b.corner.y < a.corner.y + a.size.y;
+}
+
+/// The screen elements registered with the tour step on `card`: the last two are Next (or
+/// DONE) and Skip.
+std::vector<Vec2> step_elements(const kinetra_lab::Session &session, std::string_view card) {
+    std::vector<Vec2> step;
+    for (const auto &entry : session.explained().entries())
+        if (!entry.world && entry.card == card)
+            step.push_back(entry.rect.center());
+    return step;
+}
+
+/// Presses the tour's button `from_end` places from the end on the step on `card`: 2 is Next,
+/// 1 is Skip.
+void press_tour(kinetra_lab::Session &session, SyntheticInput &input, kinetra::Camera2D &camera,
+                std::string_view card, std::size_t from_end) {
+    const auto step = step_elements(session, card);
+    INFO(card);
+    REQUIRE(step.size() >= 2);
+    input.move_to(step[step.size() - from_end]).click();
+    run(session, input, camera, 1);
+    input.move_to(rest);
+    run(session, input, camera, 1);
+}
+} // namespace
+
+TEST_CASE("the launcher's configurations are named, and a mix is named by the nearest") {
+    for (const auto configuration : evo::configurations) {
+        CAPTURE(evo::configuration_label(configuration));
+        CHECK(evo::configuration_of(settings_of(configuration)) == configuration);
+        CHECK(evo::evo_cards().contains(evo::configuration_card(configuration)));
+    }
+    CHECK(evo::configuration_label(evo::Configuration::maze_with_hunters) == "MAZE WITH HUNTERS");
+    // A settling maze with hunters, which the program's options allow, is the maze with hunters.
+    auto mixed = settings_of(evo::Configuration::maze_with_hunters);
+    mixed.settling = true;
+    CHECK(evo::configuration_of(mixed) == evo::Configuration::maze_with_hunters);
+    auto tools = settings_of(evo::Configuration::meadow);
+    tools.tools = true;
+    CHECK(evo::configuration_of(tools) == evo::Configuration::meadow);
+}
+
+TEST_CASE("every world shows nothing without an explain card, and names its configuration") {
+    for (const auto configuration : evo::configurations) {
+        const auto card = evo::configuration_card(configuration);
+        INFO(card);
+        auto session = session_of(configuration, quiet_guide());
+        auto &application = session->application();
+        auto camera = window();
+        SyntheticInput input;
+        input.move_to(rest);
+        run(*session, input, camera, 30);
+        CHECK(unexplained(*session) == 0);
+        // The habitat's title, and the ground under the pointer, carry the world's card.
+        CHECK(shows(*session, card));
+        CHECK(shows(*session, card, true));
+        CHECK(shows(*session, "evo.object.grazer", true));
+        CHECK(shows(*session, "evo.hud.creatures"));
+        CHECK(shows(*session, "evo.hud.history"));
+        CHECK(shows(*session, "evo.hand.toolbar"));
+        CHECK(shows(*session, "evo.hand.food"));
+        CHECK(shows(*session, "evo.hand.fire"));
+        if (configuration == evo::Configuration::maze)
+            CHECK(shows(*session, "evo.object.wall", true));
+        if (configuration == evo::Configuration::rift)
+            CHECK(shows(*session, "evo.object.rift_gate", true));
+        if (configuration == evo::Configuration::rift_with_tools)
+            CHECK(shows(*session, "evo.hud.tools"));
+        if (configuration == evo::Configuration::meadow_with_hunters)
+            CHECK(shows(*session, "evo.object.hunter", true));
+        if (configuration == evo::Configuration::meadow_with_camps)
+            CHECK(shows(*session, "evo.hud.camps"));
+
+        // The debug menu, with LAYERS open, every layer on and the frame times shown.
+        application.debug = application.frame_times = true;
+        application.layers = {true, true, true, true};
+        run(*session, input, camera, 1);
+        click_card(*session, input, camera, "evo.settings.debug_button");
+        CHECK(shows(*session, "evo.menu.panel"));
+        click_card(*session, input, camera, "evo.menu.layers");
+        run(*session, input, camera);
+        CHECK(shows(*session, "evo.layer.terrain"));
+        CHECK(shows(*session, "evo.hud.frame_times"));
+        CHECK(unexplained(*session) == 0);
+
+        // The settings panel, which hides the hand's toolbar.
+        click_card(*session, input, camera, "evo.settings.settings_button");
+        CHECK(shows(*session, "evo.settings.panel"));
+        CHECK(shows(*session, "evo.settings.habitats"));
+        CHECK_FALSE(shows(*session, "evo.hand.toolbar"));
+        CHECK(unexplained(*session) == 0);
+    }
+}
+
+TEST_CASE("the ? button, the hand's toolbar and the habitat's title keep apart on the top row") {
+    // The launcher's smallest window, and a large one.
+    for (const Vec2 viewport : {Vec2{640, 480}, Vec2{1280, 800}}) {
+        INFO(viewport.x);
+        for (const auto configuration :
+             {evo::Configuration::meadow_with_hunters, evo::Configuration::meadow_with_camps}) {
+            auto session = session_of(configuration, quiet_guide());
+            auto camera = window(viewport);
+            SyntheticInput input;
+            input.move_to({viewport.x / 2, viewport.y / 2});
+            run(*session, input, camera);
+            const auto help = rect_of(*session, "evo.hud.help");
+            const auto hand = rect_of(*session, "evo.hand.toolbar");
+            const auto food = rect_of(*session, "evo.hand.food");
+            const auto fire = rect_of(*session, "evo.hand.fire");
+            const auto title = rect_of(*session, evo::configuration_card(configuration));
+            REQUIRE(help.has_value());
+            REQUIRE(hand.has_value());
+            REQUIRE(food.has_value());
+            REQUIRE(fire.has_value());
+            REQUIRE(title.has_value());
+            CHECK(help->corner.x + help->size.x <= hand->corner.x);
+            CHECK(hand->corner.x + hand->size.x <= food->corner.x);
+            CHECK(fire->corner.x + fire->size.x < title->corner.x);
+            CHECK(title->corner.x + title->size.x <= viewport.x);
+            CHECK_FALSE(overlap(*title, *fire));
+        }
+    }
+}
+
+TEST_CASE("the hint strip stays above the statistics, and hides while the debug menu shows") {
+    for (const auto configuration : {evo::Configuration::meadow, evo::Configuration::meadow_with_camps}) {
+        INFO(evo::configuration_card(configuration));
+        auto session = session_of(configuration, nullptr);
+        session->application().debug = true;
+        auto camera = window({640, 480});
+        SyntheticInput input;
+        input.move_to(rest);
+        run(*session, input, camera);
+        const auto hints = rect_of(*session, "evo.hud.hints");
+        REQUIRE(hints.has_value());
+        for (const auto &entry : session->explained().entries())
+            if (!entry.world && entry.card.starts_with("evo.hud.") && entry.card != "evo.hud.hints" &&
+                entry.card != "evo.hud.help") {
+                INFO(entry.card);
+                CHECK_FALSE(overlap(*hints, entry.rect));
+            }
+        click_card(*session, input, camera, "evo.settings.debug_button");
+        CHECK(shows(*session, "evo.menu.panel"));
+        CHECK_FALSE(shows(*session, "evo.hud.hints"));
+    }
+}
+
+TEST_CASE("the hand's hint goes once the hand drops food") {
+    auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+    guide->tour_due = false;
+    guide->hints.gone = {"explain"};
+    auto session = session_of(evo::Configuration::meadow, guide);
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    run(*session, input, camera);
+    CHECK(shows(*session, "evo.hud.hints"));
+    CHECK_FALSE(kinetra::ui::hint_gone(guide->hints, "hand"));
+    input.move_to(rest).click(kinetra::MouseButton::right);
+    run(*session, input, camera);
+    CHECK(session->application().world().tally().scattered > 0);
+    CHECK(kinetra::ui::hint_gone(guide->hints, "hand"));
+}
+
+TEST_CASE(
+    "the tour starts by itself with the launcher's memory, pauses the world and runs it on at its end") {
+    // Without the launcher's memory, as in tools and tests, no tour starts by itself.
+    {
+        auto session = session_of(evo::Configuration::meadow, nullptr);
+        auto camera = window();
+        SyntheticInput input;
+        input.move_to(rest);
+        run(*session, input, camera, 30);
+        CHECK(count_shown(*session, "evo.habitat.meadow") <= 1);
+        CHECK_FALSE(session->application().paused);
+        CHECK(session->application().ticks_run() > 0);
+    }
+    const auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+    auto session = session_of(evo::Configuration::maze, guide);
+    auto &application = session->application();
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    run(*session, input, camera);
+    CHECK_FALSE(guide->tour_due);
+    const std::string_view tour[]{"evo.habitat.maze", "evo.hud.creatures", "evo.hand.food",
+                                  "evo.settings.settings_button"};
+    for (const auto card : tour) {
+        INFO(card);
+        CHECK(count_shown(*session, card) >= 2);
+        CHECK(unexplained(*session) == 0);
+        CHECK(application.paused);
+        CHECK(application.ticks_run() == 0);
+        press_tour(*session, input, camera, card, 2);
+    }
+    // DONE ended the tour and the world runs on.
+    CHECK(count_shown(*session, tour[0]) <= 1);
+    CHECK_FALSE(application.paused);
+    run(*session, input, camera);
+    CHECK(application.ticks_run() > 0);
+
+    // The next world of the run does not start it again; `?` does.
+    auto next = session_of(evo::Configuration::meadow, guide);
+    run(*next, input, camera);
+    CHECK(count_shown(*next, "evo.habitat.meadow") <= 1);
+    input.move_to(help_button).click();
+    run(*next, input, camera, 1);
+    input.move_to(rest);
+    run(*next, input, camera);
+    CHECK(count_shown(*next, "evo.habitat.meadow") >= 2);
+    CHECK(next->application().paused);
+}
+
+TEST_CASE("Skip ends the tour and the hints, and a world paused before it stays paused") {
+    const auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+    auto session = session_of(evo::Configuration::meadow, guide);
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    run(*session, input, camera);
+    REQUIRE(count_shown(*session, "evo.habitat.meadow") >= 2);
+    press_tour(*session, input, camera, "evo.habitat.meadow", 1);
+    run(*session, input, camera);
+    CHECK(count_shown(*session, "evo.habitat.meadow") <= 1);
+    CHECK_FALSE(shows(*session, "evo.hud.hints"));
+    CHECK_FALSE(session->application().paused);
+
+    auto paused = session_of(evo::Configuration::meadow, quiet_guide());
+    paused->application().paused = true;
+    run(*paused, input, camera);
+    input.move_to(help_button).click();
+    run(*paused, input, camera, 1);
+    input.move_to(rest);
+    run(*paused, input, camera);
+    REQUIRE(count_shown(*paused, "evo.habitat.meadow") >= 2);
+    press_tour(*paused, input, camera, "evo.habitat.meadow", 1);
+    run(*paused, input, camera);
+    CHECK(paused->application().paused);
+}
+
+TEST_CASE("every row of the debug menu has an explain card") {
+    const auto cards = evo::evo_cards();
+    std::mt19937 random(7);
+    evo::Application application(7, {{evo::Brain::random(random, 0.6f), 0}}, {});
+    for (const auto &row : application.debug_entries())
+        if (row.label == "LAYERS" && row.depth == 0 && !row.active())
+            row.action();
+    const auto rows = application.debug_entries();
+    CHECK(rows.size() > 8);
+    for (const auto &row : rows) {
+        INFO(row.label);
+        CHECK(cards.contains(row.card));
+    }
+}
