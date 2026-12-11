@@ -3,7 +3,9 @@
 // panel open, shows nothing without a card and names its configuration's card; the `?` button,
 // the hand's toolbar and the habitat's title keep apart on the top row; the tour starts by itself
 // only with the launcher's memory, pauses the world while it shows and runs it on at its end and
-// at Skip; the hand's hint goes once the hand is used; every row of the debug menu has a card.
+// at Skip; the hand's hint goes once the hand is used; a followed grazer, mind, hunter and caller,
+// their brain panel, the naming line and each debug layer on them show nothing without a card, and
+// the creature's hint goes at the first selection; every row of the debug menu has a card.
 #include "../src/cards.h"
 #include "evo/application.h"
 #include "evo/brain.h"
@@ -45,7 +47,7 @@ kinetra::Camera2D window(Vec2 viewport = {1280, 800}) {
 std::shared_ptr<kinetra_lab::GuideMemory> quiet_guide() {
     auto guide = std::make_shared<kinetra_lab::GuideMemory>();
     guide->tour_due = false;
-    guide->hints.gone = {"explain", "hand", "habitats"};
+    guide->hints.gone = {"explain", "hand", "habitats", "creature"};
     return guide;
 }
 
@@ -130,6 +132,26 @@ bool shows(const kinetra_lab::Session &session, std::string_view card, bool worl
 void run(kinetra_lab::Session &session, SyntheticInput &input, kinetra::Camera2D &camera, int frames = 3) {
     for (int frame = 0; frame < frames; ++frame)
         session.advance(1.0 / 60, input.next_frame(), camera);
+}
+
+/// Runs `session` a frame at a time until `done` holds, at most `frames` frames; whether it did.
+template <class Done>
+bool run_until(kinetra_lab::Session &session, SyntheticInput &input, kinetra::Camera2D &camera, Done done,
+               int frames = 1200) {
+    for (int frame = 0; frame < frames && !done(); ++frame)
+        run(session, input, camera, 1);
+    return done();
+}
+
+/// The first living creature of `application` for which `pick` holds, followed by the camera, or
+/// null for none.
+template <class Pick> const evo::Creature *follow(evo::Application &application, Pick pick) {
+    for (const auto &creature : application.world().creatures())
+        if (pick(creature)) {
+            application.follow(creature.id);
+            return application.selected();
+        }
+    return nullptr;
 }
 
 /// The rectangle of the first screen element with `card` in the last frame of `session`.
@@ -342,7 +364,7 @@ TEST_CASE(
     run(*session, input, camera);
     CHECK_FALSE(guide->tour_due);
     const std::string_view tour[]{"evo.habitat.maze", "evo.hud.creatures", "evo.hand.food",
-                                  "evo.settings.settings_button"};
+                                  "evo.brain.panel",  "evo.layer.senses",  "evo.settings.settings_button"};
     for (const auto card : tour) {
         INFO(card);
         CHECK(count_shown(*session, card) >= 2);
@@ -351,8 +373,12 @@ TEST_CASE(
         CHECK(application.ticks_run() == 0);
         press_tour(*session, input, camera, card, 2);
     }
-    // DONE ended the tour and the world runs on.
+    // DONE ended the tour and the world runs on, following the grazer the tour chose with SENSES on.
     CHECK(count_shown(*session, tour[0]) <= 1);
+    REQUIRE(application.selected() != nullptr);
+    CHECK(application.selected()->role == evo::Role::grazer);
+    CHECK(application.camera_locked());
+    CHECK(application.layers.senses);
     CHECK_FALSE(application.paused);
     run(*session, input, camera);
     CHECK(application.ticks_run() > 0);
@@ -394,6 +420,159 @@ TEST_CASE("Skip ends the tour and the hints, and a world paused before it stays 
     press_tour(*paused, input, camera, "evo.habitat.meadow", 1);
     run(*paused, input, camera);
     CHECK(paused->application().paused);
+}
+
+TEST_CASE("a followed creature, its brain and each layer on it show nothing without an explain card") {
+    auto session = session_of(evo::Configuration::meadow_with_hunters, quiet_guide());
+    auto &application = session->application();
+    const auto &world = application.world();
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    run(*session, input, camera, 30);
+    const std::string_view panel[]{
+        "evo.brain.panel",   "evo.brain.title",   "evo.brain.camera", "evo.brain.name",
+        "evo.brain.goal",    "evo.brain.speed",   "evo.brain.hunger", "evo.brain.neighbors",
+        "evo.brain.rocks",   "evo.brain.hunters", "evo.brain.hear",   "evo.brain.hidden",
+        "evo.brain.weights", "evo.brain.forward", "evo.brain.left",   "evo.brain.call"};
+
+    SUBCASE("a grazer, then a hunter, with their rings and goals") {
+        for (const auto role : {evo::Role::grazer, evo::Role::hunter}) {
+            const auto *chosen =
+                follow(application, [role](const evo::Creature &creature) { return creature.role == role; });
+            REQUIRE(chosen != nullptr);
+            run(*session, input, camera, 1);
+            chosen = application.selected();
+            REQUIRE(chosen != nullptr);
+            CHECK(unexplained(*session) == 0);
+            for (const auto card : panel) {
+                INFO(card);
+                CHECK(shows(*session, card));
+            }
+            CHECK_FALSE(shows(*session, "evo.brain.attention"));
+            CHECK(shows(*session, "evo.object.selection", true));
+            CHECK(shows(*session, "evo.object.reach", true));
+            CHECK(shows(*session, "evo.object.goal", true) == world.attractor_of(*chosen).has_value());
+        }
+    }
+
+    SUBCASE("each layer on its own, then all of them") {
+        REQUIRE(follow(application, [](const evo::Creature &) { return true; }) != nullptr);
+        application.debug = true;
+        const std::string_view cards[]{"evo.layer.velocity", "evo.layer.senses", "evo.layer.goals",
+                                       "evo.layer.terrain"};
+        const bool terrain = !world.walls().empty() || !world.rocks().empty();
+        bool goals = false;
+        for (const auto &creature : world.creatures())
+            goals = goals || world.attractor_of(creature).has_value();
+        const bool expected[]{true, true, goals, terrain};
+        for (std::size_t layer = 0; layer <= 4; ++layer) {
+            INFO(layer);
+            application.layers = {layer == 0 || layer == 4, layer == 1 || layer == 4,
+                                  layer == 2 || layer == 4, layer == 3 || layer == 4};
+            run(*session, input, camera, 1);
+            CHECK(unexplained(*session) == 0);
+            for (std::size_t card = 0; card < 4; ++card) {
+                INFO(cards[card]);
+                CHECK(shows(*session, cards[card], true) ==
+                      ((card == layer || layer == 4) && expected[card]));
+            }
+        }
+        // The layers hang under the bodies: a creature keeps its card under its own lines.
+        const auto &registry = session->explained();
+        const auto *top = kinetra::ui::explained_at(
+            registry, camera.world_to_screen(application.selected()->position), camera);
+        REQUIRE(top != nullptr);
+        CHECK((top->card == "evo.object.grazer" || top->card == "evo.object.hunter"));
+    }
+
+    SUBCASE("a caller and its listeners") {
+        REQUIRE(run_until(*session, input, camera, [&] {
+            for (const auto &creature : world.creatures())
+                if (creature.heard_from)
+                    for (const auto &caller : world.creatures())
+                        if (caller.id == *creature.heard_from)
+                            return true;
+            return false;
+        }));
+        std::uint32_t caller = 0;
+        for (const auto &creature : world.creatures())
+            if (creature.heard_from)
+                caller = *creature.heard_from;
+        application.paused = true;
+        application.follow(caller);
+        run(*session, input, camera, 1);
+        CHECK(unexplained(*session) == 0);
+        CHECK(shows(*session, "evo.object.listener", true));
+        CHECK(shows(*session, "evo.brain.heard_by"));
+    }
+
+    SUBCASE("a name, and the line while one is typed") {
+        REQUIRE(follow(application, [](const evo::Creature &) { return true; }) != nullptr);
+        application.rename_selected("ADA");
+        run(*session, input, camera, 1);
+        CHECK(shows(*session, "evo.object.name"));
+        click_card(*session, input, camera, "evo.brain.name");
+        CHECK(shows(*session, "evo.brain.naming"));
+        CHECK_FALSE(shows(*session, "evo.hand.toolbar"));
+        CHECK(unexplained(*session) == 0);
+    }
+}
+
+TEST_CASE("a mind's brain panel shows its attention, and its surprise while rewarded") {
+    auto settings = settings_of(evo::Configuration::meadow);
+    settings.brain_kind = evo::BrainKind::mind;
+    settings.reward_rate = 0.05f;
+    std::mt19937 random(7);
+    std::vector<evo::Founder> founders{{evo::Brain::random(random, 0.6f, evo::BrainKind::mind), 0}};
+    auto session = evo::create_session(7, std::move(founders), settings, quiet_guide());
+    auto &application = session->application();
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    run(*session, input, camera, 3);
+    REQUIRE(follow(application, [](const evo::Creature &) { return true; }) != nullptr);
+    run(*session, input, camera, 1);
+    CHECK(shows(*session, "evo.brain.attention"));
+    CHECK(unexplained(*session) == 0);
+    // Follow one mind after another until one is surprised.
+    REQUIRE(run_until(*session, input, camera, [&] {
+        if (!application.selected())
+            follow(application, [](const evo::Creature &) { return true; });
+        for (const auto &creature : application.world().creatures())
+            if (creature.mind.surprise != 0) {
+                application.follow(creature.id);
+                return true;
+            }
+        return false;
+    }));
+    application.paused = true;
+    run(*session, input, camera, 1);
+    REQUIRE(application.selected() != nullptr);
+    CHECK(shows(*session, "evo.brain.surprise"));
+    CHECK(unexplained(*session) == 0);
+}
+
+TEST_CASE("the creature's hint goes at the first selection") {
+    auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+    guide->tour_due = false;
+    guide->hints.gone = {"explain", "hand", "habitats"};
+    auto session = session_of(evo::Configuration::meadow, guide);
+    auto &application = session->application();
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    run(*session, input, camera);
+    CHECK(shows(*session, "evo.hud.hints"));
+    CHECK_FALSE(kinetra::ui::hint_gone(guide->hints, "creature"));
+    application.paused = true;
+    const auto &creature = application.world().creatures().front();
+    input.move_to(camera.world_to_screen(application.drawn(creature).position)).click();
+    run(*session, input, camera, 1);
+    input.move_to(rest);
+    run(*session, input, camera);
+    CHECK(application.selected() != nullptr);
+    CHECK(kinetra::ui::hint_gone(guide->hints, "creature"));
 }
 
 TEST_CASE("every row of the debug menu has an explain card") {

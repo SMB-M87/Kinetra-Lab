@@ -86,7 +86,7 @@ python3 external/Kinetra/tools/make_cards.py --root . --out labs/evo/src/cards.h
     --namespace evo --function evo_cards labs/evo/README.md
 ```
 
-The panel at the top names the world, and its card says what that world tests; the open ground has the same card, at every zoom. Started from the launcher, Evo shows its tour the first time it starts in a run, and `?` brings it back: the world and what it tests, the tribes in the statistics, the hand with FOOD, and SETTINGS with HABITATS. The world waits while a step shows; Skip or DONE runs it on as it was, with the statistics on and FOOD selected as the tour left them. The hint strip at the bottom left, above the statistics, shows one thing to try at a time and goes once it is done or closed; it hides while the debug menu or the settings panel shows. What the tour and the hints remember lives in the launcher's `GuideMemory` for Evo, so another habitat keeps it. A test runs every world with every layer and the debug menu open and requires that nothing on screen lacks a card (`kinetra_evo_explain_tests`).
+The panel at the top names the world, and its card says what that world tests; the open ground has the same card, at every zoom. Started from the launcher, Evo shows its tour the first time it starts in a run, and `?` brings it back: the world and what it tests, the tribes in the statistics, the hand with FOOD, a grazer followed with its brain panel, the SENSES layer, and SETTINGS with HABITATS. The world waits while a step shows; Skip or DONE runs it on as it was, with the statistics on, FOOD selected, the grazer followed and SENSES on as the tour left them. The hint strip at the bottom left, above the statistics, shows one thing to try at a time and goes once it is done or closed; it hides while the debug menu or the settings panel shows. What the tour and the hints remember lives in the launcher's `GuideMemory` for Evo, so another habitat keeps it. A test runs every world with every layer and the debug menu open, and a followed grazer, mind, hunter and caller with each layer, and requires that nothing on screen lacks a card (`kinetra_evo_explain_tests`).
 
 ### The worlds
 
@@ -359,6 +359,185 @@ title: Fire by hand
 what: Whether the last FIRE click lit a hearth, or found none under the pointer.
 why: Only a cold hearth of a camp can be lit.
 try: Point at a camp's ring before you right-click.
+```
+
+### A creature up close
+
+A click on a creature follows it: a ring marks it, its senses' reach and its goal are drawn around it, and its brain works in the panel at the right. Explain mode registers these drawings, and the debug layers, beneath the creatures' bodies and with the round ones beneath the lines, so a body, a line and the open part of a circle each keep their own card.
+
+```card id=evo.object.selection
+title: Selected creature
+what: The ring around the creature you clicked: you follow it, and its brain shows at the right.
+why: One creature at a time shows how a brain turns what it senses into a move.
+try: Click empty ground to let it go, or another creature to switch.
+```
+
+```card id=evo.object.reach
+title: Reach of its senses
+what: A circle around the selected creature: how far its senses reach, in its own body radii.
+why: Nothing beyond it counts: food, kin and hunters outside are not sensed.
+try: Switch on SENSES in LAYERS to see this circle on every creature.
+```
+
+```card id=evo.object.goal
+title: Its goal
+what: A line from the selected creature to its goal: food for a grazer, prey for a hunter.
+why: The GOAL rows of its brain are this line, seen from the creature itself.
+try: Drop food beside it and watch the line jump.
+```
+
+```card id=evo.object.listener
+title: Listener
+what: A creature that heard the selected caller: a ring, a link to the caller, an arrow.
+why: Nobody taught what a call means; what listeners do is what it means to them.
+try: Watch whether the arrows turn toward the caller or away.
+```
+
+```card id=evo.object.name
+title: Name
+what: The name you gave the selected creature, drawn beside it while you follow it.
+why: A name makes one creature easy to find again; it lasts for this run.
+try: Name a creature, let it go, and find it again.
+```
+
+```card id=evo.brain.panel
+title: Brain panel
+what: The selected creature's brain at work: senses at the left, actions at the right.
+why: Each decision runs this small network once: senses in, a move and a call out.
+try: Pause and press SINGLE TICK to watch one decision at a time.
+```
+
+```card id=evo.brain.title
+title: Brain title
+what: BRAIN or HUNTER, the creature's id, its generation (GEN) and its energy (E).
+why: Its generation counts the births back to its founder; energy is what it lives on.
+try: Follow a creature for a while and watch E rise as it eats.
+```
+
+```card id=evo.brain.camera
+title: Lock camera
+what: LOCK CAMERA keeps the view on this creature; UNLOCK CAMERA lets you pan again.
+why: At a high UPS a followed creature leaves the screen fast.
+try: Lock it, then raise UPS in the debug menu.
+```
+
+```card id=evo.brain.heard_by
+title: Heard by
+what: How many creatures heard this one's call at their last decision.
+why: Only the loudest call within reach is heard, so a call can go unheard.
+try: Select a caller in a crowd, then one alone.
+```
+
+```card id=evo.brain.name
+title: Name creature
+what: NAME CREATURE gives the selected creature a name for this run.
+why: The world waits while you type, so the creature does not walk off.
+try: Click it, type a name and press Enter.
+```
+
+```card id=evo.brain.naming
+title: Typing a name
+what: The name being typed: Enter saves it, Escape cancels, and an empty name clears it.
+why: Up to 24 letters, digits, spaces or hyphens.
+try: Clear a name by saving it empty.
+```
+
+```card id=evo.brain.goal
+title: GOAL senses
+what: The goal's direction, forward (F) and left (L), and its nearness (N).
+why: The goal is food for a grazer and prey for a hunter; all zero with none in reach.
+try: Drop food ahead of it and watch GOAL F turn orange.
+```
+
+```card id=evo.brain.speed
+title: SPEED sense
+what: Its own speed as a share of its top speed.
+why: With it, a brain can tell running from standing still.
+try: Watch SPEED as the creature turns.
+```
+
+```card id=evo.brain.hunger
+title: HUNGER sense
+what: 0 with a full store of energy, 1 with an empty one.
+why: A hungry brain may take risks that a fed one avoids.
+try: Compare a creature that just ate with one that did not.
+```
+
+```card id=evo.brain.neighbors
+title: NB senses
+what: The nearest moving body in each of eight sectors, 0 ahead-left round to 7 ahead-right.
+why: 1 is touching and 0 nobody near, so a creature can keep company or keep away.
+try: Select one in a crowd and watch the NB rows light.
+```
+
+```card id=evo.brain.rocks
+title: ROCK senses
+what: The nearest fixed surface, a rock or a wall, in each of the eight sectors.
+why: Without these rows a creature would walk into every wall.
+try: Select one in the maze and watch ROCK light at a corner.
+```
+
+```card id=evo.brain.hunters
+title: HUNT senses
+what: The nearest hunter in each of the eight sectors; all zero in a world without hunters.
+why: A grazer that reads these rows can flee before it is caught.
+try: In a world with hunters, select a grazer near one.
+```
+
+```card id=evo.brain.hear
+title: HEAR senses
+what: The loudest call heard: its direction, forward (F) and left (L), and its loudness (N).
+why: A tribe's brains give a call its meaning, or none.
+try: Select a listener of a caller and watch its HEAR rows.
+```
+
+```card id=evo.brain.hidden
+title: Hidden units
+what: Twelve units between the senses and the actions, each a weighted mix of the senses.
+why: In a mind a unit also remembers; a framed one fades slowly, over the decisions beside it.
+try: Watch which units light when food comes into reach.
+```
+
+```card id=evo.brain.weights
+title: Weights and colors
+what: Lines are the heaviest weights. Orange is positive and blue negative, as on every square.
+why: The lines show which senses drive which units, and which units drive the actions.
+try: Follow a line from a lit sense to the action it pushes.
+```
+
+```card id=evo.brain.forward
+title: FWD action
+what: Orange pushes the creature forward; blue brakes it and backs it up.
+why: With LEFT it is all of its movement: an acceleration in its own frame.
+try: Watch FWD turn orange when food lies straight ahead.
+```
+
+```card id=evo.brain.left
+title: LEFT action
+what: Orange turns the creature to its left, blue to its right.
+why: With FWD it is all of its movement: an acceleration in its own frame.
+try: Drop food at its left and watch LEFT.
+```
+
+```card id=evo.brain.call
+title: CALL action
+what: How loud it calls: above zero it calls, and creatures within reach hear it.
+why: Nobody taught a meaning: a call is worth what its listeners make of it.
+try: Find a caller and see HEARD BY count its listeners.
+```
+
+```card id=evo.brain.attention
+title: Attention
+what: A mind's weight on each of the objects nearest it; the line in the world goes to the most.
+why: A mind weighs what it senses, so a crowd does not drown the one thing that matters.
+try: Watch the line jump from food to a hunter.
+```
+
+```card id=evo.brain.surprise
+title: Surprise
+what: TD: how much better (green) or worse (red) things went than the mind expected.
+why: A mind learns within its life from this error, as in reward learning.
+try: Watch the panel flash when the creature eats.
 ```
 
 ### The debug menu
