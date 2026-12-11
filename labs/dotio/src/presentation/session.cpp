@@ -12,8 +12,10 @@
 #include <kinetra/view/modal_pause.h>
 #include <kinetra/view/timing.h>
 
+#include <array>
 #include <limits>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -245,6 +247,20 @@ std::vector<std::string> difficulty_names() {
     for (const auto &preset : dotio::difficulty_presets)
         names.emplace_back(preset.name);
     return names;
+}
+std::vector<std::string> difficulty_summaries() {
+    // How the enemies move and fire, per difficulty; the counts come from the presets.
+    constexpr std::array<std::string_view, dotio::difficulty_presets.size()> manner{
+        "they move and fire slower and aim less far ahead.", "the balance the game is tuned for.",
+        "they move and fire faster and aim where you are going."};
+    std::vector<std::string> summaries;
+    for (std::size_t index = 0; index < dotio::difficulty_presets.size(); ++index) {
+        const auto &preset = dotio::difficulty_presets[index];
+        summaries.push_back("Up to " + std::to_string(preset.active_spawn_limit) +
+                            " enemies at once, each down in " + std::to_string(preset.enemy_hits) +
+                            (preset.enemy_hits == 1 ? " hit" : " hits") + "; " + std::string(manner[index]));
+    }
+    return summaries;
 }
 std::size_t difficulty_index(std::string_view name) {
     return static_cast<std::size_t>(dotio::parse_difficulty(name));

@@ -12,6 +12,9 @@ namespace dotio {
 /// Difficulty names in menu order (EASY, MEDIUM, HARD). Sessions take an index into it,
 /// so callers such as the launcher need not know Dotio's difficulty type.
 std::vector<std::string> difficulty_names();
+/// One line per difficulty, in the order of difficulty_names(), saying what it leads to: how
+/// many enemies at once, how many hits each takes and how they move and fire.
+std::vector<std::string> difficulty_summaries();
 /// Index of a difficulty given as easy, medium or hard. Throws std::invalid_argument
 /// for any other name.
 std::size_t difficulty_index(std::string_view name);

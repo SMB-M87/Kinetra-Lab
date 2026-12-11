@@ -123,13 +123,27 @@ std::vector<kinetra::LaunchEntry> evo_pages() {
 /// the engine, from Gravity on; and PLAY, Terrain's streamed sandbox.
 std::vector<kinetra::LaunchSection> demo_sections() {
     using kinetra::LaunchSectionKind;
-    kinetra::LaunchSection learn{.kind = LaunchSectionKind::learn};
-    kinetra::LaunchSection play{.kind = LaunchSectionKind::play};
+    kinetra::LaunchSection learn{
+        .kind = LaunchSectionKind::learn,
+        .text = "Opens the scenes that each show one thing of the engine, from gravity and contacts to "
+                "crowds and showcases."};
+    kinetra::LaunchSection play{
+        .kind = LaunchSectionKind::play,
+        .text = "Opens Terrain, a seeded world to roam that streams in as you explore it."};
     for (std::size_t scene = 0; scene < demo::scenario_labels().size(); ++scene)
         (demo::scenario_at(scene) == demo::Scenario::terrain ? play : learn)
             .entries.push_back({.configuration = scene,
                                 .text = std::string(demo::scenario_summary(demo::scenario_at(scene)))});
     return {std::move(learn), std::move(play)};
+}
+/// Dotio's configuration page: a row per difficulty that starts it and says in a line what it
+/// leads to.
+std::vector<kinetra::LaunchEntry> dotio_entries() {
+    std::vector<kinetra::LaunchEntry> rows;
+    auto summaries = dotio::difficulty_summaries();
+    for (std::size_t difficulty = 0; difficulty < summaries.size(); ++difficulty)
+        rows.push_back({.configuration = difficulty, .text = std::move(summaries[difficulty])});
+    return rows;
 }
 } // namespace
 
@@ -158,9 +172,12 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
              reset(camera, demo::initial_zoom);
              return demo::create_session(options.agents, options.seed, demo::scenario_at(index), guide);
          }});
+    kinetra::LaunchChoice dotio{
+        "DOTIO", "Move, aim and shoot to survive waves of enemies that pursue you and seek cover.",
+        dotio::difficulty_names(), options.dotio_difficulty, dotio_preview};
+    dotio.entries = dotio_entries();
     result.push_back(
-        {{"DOTIO", "Move, aim and shoot to survive waves of enemies that pursue you and seek cover.",
-          dotio::difficulty_names(), options.dotio_difficulty, dotio_preview},
+        {std::move(dotio),
          // One helper memory for the run, as Demo's: a gone hint stays gone at every difficulty.
          [options, guide = std::make_shared<kinetra_lab::GuideMemory>()](
              kinetra::Camera2D &camera, std::size_t difficulty) -> std::unique_ptr<kinetra::Session> {

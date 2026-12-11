@@ -119,9 +119,9 @@ flowchart LR
     Review --> Next["issues; the next milestone"]
 ```
 
-- **The tag** needs the user's yes each time, since a tag is public and cannot be taken back. `docs/releases/<tag>.md` holds its text, as for a version, and the [overview](../../docs/releases/README.md#versions) gets its row, marked unofficial.
+- **The tag** needs the user's yes each time, since a tag is public and cannot be taken back. Before the user sets it, the tagged commit holds `docs/releases/<tag>.md`: a clear title and what changed since the previous version, the release's text (the user's decision of 2026-12-11, [#772](https://github.com/SMB-M87/Kinetra-Lab/issues/772)). The [overview](../../docs/releases/README.md#versions) gets its row, marked unofficial.
 - **`release.yml` marks it a pre-release** when the patch number is not 0: GitHub then labels it *Pre-release* and keeps `releases/latest`, the download in the README, on the newest official version.
-- **No videos.** A preview has no tour or shorts; the version's tour shows everything since the version before.
+- **No videos.** A preview has no tour or shorts; the version's tour shows everything since the version before. The [Tour](../../.github/workflows/tour.yml) and [Shorts](../../.github/workflows/shorts.yml) workflows skip a tag whose patch number is not 0, as `release.yml` tells previews apart, with a notice *Preview, no video* in the run.
 - **Its discussion** is where its review and the user's roast go; the board's *Release log* lists what each preview delivered ([the board](../../external/Kinetra/docs/github.md#the-board)).
 
 ### Making a version
