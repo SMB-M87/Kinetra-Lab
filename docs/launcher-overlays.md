@@ -36,7 +36,7 @@ flowchart LR
 
 ## Navigation
 
-Lab runs `kinetra::run_launcher` with `launcher::bindings` = `{std::nullopt, false}`: no menu key, and Escape never closes the window. Every Lab session derives from `kinetra_lab::Session`, whose `close_on_escape()` is false, because Escape belongs to the applications (i4sim's blueprint screen uses it).
+Lab runs `kinetra::run_launcher` with `launcher::bindings` = `{.menu_action = false, .escape_closes_menu = false}`: `UiAction::menu` does not return to the menu, and Escape never closes the window. Every Lab session derives from `kinetra_lab::Session`, whose `close_on_escape()` is false, because Escape belongs to the applications (i4sim's blueprint screen uses it).
 
 The window title is "Launcher" in the menu and the application's name in a session: "Demo", "Dotio" or "i4sim". State such as pause, counters or the loaded blueprint is drawn in the window, not put in the title. `kinetra_lab::Session::status()` returns that state as one line for tests and diagnostics; the graphics tests read pause state and screen changes from it. `kinetra_lab::Session::debug_rows()` returns the labels and depths of the session's debug-menu rows as they stand, so a tool or a test clicks a row by its label instead of by a number kept up to date by hand: `kinetra_lab::debug_row` finds the row, and `kinetra_lab::debug_row_point` gives the point where a click acts on it, or reports that it lies below the window. The capture tool and the graphics suites click this way, and settings rows by their label in `kinetra_lab::settings_rows` (`kinetra_lab::settings_row`).
 
