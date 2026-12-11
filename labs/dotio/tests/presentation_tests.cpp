@@ -28,6 +28,7 @@
 #include <initializer_list>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -212,6 +213,32 @@ TEST_CASE("Dotio plays by touch: the move stick moves the player and the FIRE st
         }
     CHECK(bolts == 1);
     session->advance(0, input.touch_up(3).next_frame(), camera);
+}
+
+TEST_CASE("Dotio's HUD bars sit between the touch sticks while they show, bottom left otherwise") {
+    dotio::Application application(42);
+    const auto width = [](std::string_view text) { return kinetra::text_width(text); };
+    for (const Vec2 viewport : {Vec2{1280, 800}, Vec2{800, 400}, Vec2{360, 640}}) {
+        CAPTURE(viewport.x);
+        auto controls = dotio::touch_controls();
+        controls.read(kinetra::Input{}, dotio::bindings(), {}, viewport);
+        REQUIRE_FALSE(controls.shown());
+        const auto keys = dotio::hud_layout(application, viewport, width, &controls);
+        CHECK(keys.bars[0].corner.x == 8 * keys.scale);
+        dotio::Actions touched;
+        touched.device = kinetra::Device::touch;
+        controls.read(kinetra::Input{}, dotio::bindings(), touched, viewport);
+        REQUIRE(controls.shown());
+        const auto touch = dotio::hud_layout(application, viewport, width, &controls);
+        const auto move = controls.states()[0], fire = controls.states()[1];
+        for (const auto &bar : touch.bars) {
+            CHECK(bar.corner.x >= move.center.x + move.radius);
+            CHECK(bar.corner.x + bar.size.x <= fire.center.x - fire.radius);
+            CHECK(std::abs(bar.center().x - viewport.x / 2) < 0.5f);
+        }
+        CHECK(touch.bars[2].corner.y + touch.bars[2].size.y < viewport.y);
+        CHECK_MESSAGE(touch.top <= move.center.y - move.radius, "the hint strip must clear the move stick");
+    }
 }
 
 TEST_CASE("Dotio draws its touch controls only while touch is the device") {

@@ -99,15 +99,16 @@ class DotioSession final : public Session {
     bool hints_hidden() const { return settings_.visible() || menu_.visible; }
     /// The frame of the UI kit over `input`, with `camera` as render() draws: what this frame
     /// shows, registered for explain mode, then the guide. Draws with `runtime`, or nothing
-    /// without one. The hint strip stays above the HUD.
+    /// without one. The hint strip stays above the HUD and the touch controls.
     void ui_frame(const kinetra::Input &input, const kinetra::Camera2D &camera, double elapsed,
                   kinetra::Runtime *runtime) {
-        const auto top = hud_layout(application_, camera.viewport, [](std::string_view text) {
-                             return kinetra::text_width(text);
-                         }).top;
+        const auto top = hud_layout(
+                             application_, camera.viewport,
+                             [](std::string_view text) { return kinetra::text_width(text); }, &controls_)
+                             .top;
         guide_.set_hint_lift(std::max(kinetra_lab::Guide::default_hint_lift, camera.viewport.y - top + 4));
         guide_.frame(input, camera, elapsed, runtime, hints_hidden(), [&](ui::Frame &frame) {
-            explain_screen(frame, application_, settings_, menu_, &inspector_, camera);
+            explain_screen(frame, application_, settings_, menu_, &inspector_, camera, &controls_);
         });
     }
     /// What a tour step shows: Debug Mode with the menu, its section open and its layers on,

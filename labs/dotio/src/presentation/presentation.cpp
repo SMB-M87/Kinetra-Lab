@@ -477,9 +477,9 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
                 }
             }
         }
-    const auto hud = hud_layout(application, runtime.camera.viewport, [&runtime](std::string_view text) {
-        return drawn_text_width(runtime, text);
-    });
+    const auto hud = hud_layout(
+        application, runtime.camera.viewport,
+        [&runtime](std::string_view text) { return drawn_text_width(runtime, text); }, controls);
     const std::array values{player.health / player.max_health, player.mana / player.max_mana,
                             static_cast<float>(player.kills - 1) / player.max_bullet_kills};
     for (std::size_t i = 0; i < values.size(); ++i) {
@@ -510,14 +510,30 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
 }
 
 HudLayout hud_layout(Application &application, Vec2 viewport,
-                     const std::function<float(std::string_view)> &width) {
+                     const std::function<float(std::string_view)> &width,
+                     const ui::TouchControls<Action> *controls) {
     HudLayout hud;
     hud.scale = std::min({2.f, viewport.x / 270, viewport.y / 240});
+    // Beside the touch controls, the bars go between the sticks: from the inner edge of the
+    // left corner's controls to that of the right corner's, and the hint strip above them all.
+    const bool touch = controls && controls->shown();
+    float left = 0, right = viewport.x, controls_top = viewport.y;
+    if (touch) {
+        for (const auto &state : controls->states()) {
+            if (state.center.x < viewport.x / 2)
+                left = std::max(left, state.center.x + state.radius);
+            else
+                right = std::min(right, state.center.x - state.radius);
+            controls_top = std::min(controls_top, state.center.y - state.radius);
+        }
+        hud.scale = std::min(hud.scale, std::max(0.f, right - left) / 200);
+    }
     for (std::size_t i = 0; i < hud.bars.size(); ++i) {
         const float y = viewport.y - (62.f - static_cast<float>(i) * 18) * hud.scale;
-        hud.bars[i] = {{8 * hud.scale, y - 7 * hud.scale}, Vec2{184, 14} * hud.scale};
+        const float x = touch ? (left + right) / 2 - 92 * hud.scale : 8 * hud.scale;
+        hud.bars[i] = {{x, y - 7 * hud.scale}, Vec2{184, 14} * hud.scale};
     }
-    hud.top = hud.bars[0].corner.y;
+    hud.top = std::min(hud.bars[0].corner.y, controls_top);
     if (!application.statistics)
         return hud;
     hud.rates = "FPS " + std::to_string(int(application.frame_rate.rate())) + " UPS " +
@@ -558,7 +574,8 @@ std::string_view state_card(const Enemy &enemy) {
 }
 
 void explain_screen(ui::Frame &frame, Application &application, const SettingsOverlay &settings,
-                    const DebugMenu &menu, const InspectorView *inspector, const Camera2D &camera) {
+                    const DebugMenu &menu, const InspectorView *inspector, const Camera2D &camera,
+                    const ui::TouchControls<Action> *controls) {
     auto &world = application.simulation();
     const auto circle = [&frame](Vec2 center, float radius, std::string_view card) {
         const std::array core{to_world(center)};
@@ -594,7 +611,7 @@ void explain_screen(ui::Frame &frame, Application &application, const SettingsOv
     }
     const auto viewport = camera.viewport;
     const auto hud =
-        hud_layout(application, viewport, [](std::string_view text) { return text_width(text); });
+        hud_layout(application, viewport, [](std::string_view text) { return text_width(text); }, controls);
     for (std::size_t i = 0; i < hud.bars.size(); ++i)
         frame.explain(hud.bars[i], bar_cards[i]);
     if (!hud.population.empty())

@@ -105,8 +105,13 @@ struct HudLayout {
     /// The top of the highest line of the HUD, for the hint strip to stay above.
     float top{};
 };
+/// While `controls` show (kinetra::ui::TouchControls::shown()), the bars sit in the bottom
+/// middle between the sticks, scaled down where the window leaves too little room, and `top`
+/// clears the controls, so the hint strip stays above the move stick. Keyboard and mouse
+/// players see the bars bottom left.
 HudLayout hud_layout(Application &application, kinetra::Vec2 viewport,
-                     const std::function<float(std::string_view)> &width);
+                     const std::function<float(std::string_view)> &width,
+                     const kinetra::ui::TouchControls<Action> *controls = nullptr);
 
 /// The card of `enemy`'s AI state (labs/dotio/README.md, "AI states").
 std::string_view state_card(const Enemy &enemy);
@@ -114,10 +119,12 @@ std::string_view state_card(const Enemy &enemy);
 /// `camera` (the camera moved by drawn_camera_shift()), in its drawing order: the walls in
 /// view, the crates, the enemies by their state, the arrows, the bolts and the player, the
 /// HUD, the debug menu, the inspector, the frame-time graph and the settings panel or its
-/// toolbar, each with its card from labs/dotio/README.md ("On screen"). Draws nothing.
+/// toolbar, each with its card from labs/dotio/README.md ("On screen"). Draws nothing. The HUD
+/// is where render() draws it beside `controls`.
 void explain_screen(kinetra::ui::Frame &frame, Application &application,
                     const kinetra::SettingsOverlay &settings, const kinetra::DebugMenu &menu,
-                    const kinetra::InspectorView *inspector, const kinetra::Camera2D &camera);
+                    const kinetra::InspectorView *inspector, const kinetra::Camera2D &camera,
+                    const kinetra::ui::TouchControls<Action> *controls = nullptr);
 /// State summary for DotioSession::status(): difficulty, pause, health, mana, kills, the
 /// debug and ghost modes and, while a system of the game tick is off, the `systems off` line
 /// (kinetra_lab::systems_off_line).
