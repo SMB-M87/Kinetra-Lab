@@ -11,7 +11,8 @@
 # Package installation uses the Azure mirror with a bounded fallback to the image's sources.
 # Keep the workflow name "CI" and required status job "checks" stable.
 # The Windows job builds and tests in MSYS2, once with GCC (UCRT64) and once with Clang
-# (CLANG64), and "checks" requires both.
+# (CLANG64), and "checks" requires both. The web job builds the launcher's page with
+# Emscripten and runs it in headless Chromium; "checks" requires it too.
 # ccache keeps compiled objects between runs. Every run restores the newest cache of main, and
 # only a run on main saves one: GitHub shows a pull request's cache to that pull request only,
 # and caches of pull requests would push main's out of the repository's 10 GB.
@@ -44,7 +45,7 @@ jobs:
   # blueprints, which a test reads or the build copies, and a moved Kinetra pointer brings
   # only Markdown, docs/, .agents/, .claude/, .codex/config.toml, .github/ or tools/, apart
   # from Kinetra's README.md and docs/media/, which a test reads. Then the build and test
-  # jobs below ("linux" and "windows") are skipped, only the docs check runs here, and
+  # jobs below ("linux", "windows" and "web") are skipped, only the docs check runs here, and
   # "checks" passes on this job's result. A pull request that only moves the pointer to a
   # commit off Kinetra main is not a pointer-only one, which merges without review: it
   # builds in full, with a warning. The decision is needs_build.sh from the base branch's
@@ -400,13 +401,13 @@ jobs:
           path: .cache/ccache
           key: ccache-linux-${{ matrix.check }}-${{ github.run_id }}-${{ github.run_attempt }}
 
-  # The required status. It passes when "changes", "linux" and every "windows" entry passed,
+  # The required status. It passes when "changes", "linux", every "windows" entry and "web" passed,
   # or when "changes" decided that the pull request cannot change the build and ran the docs
   # check itself. Any other outcome, a failed "changes" job (a broken decision, a broken
-  # needs_build.sh or a failed docs check) or a failed or cancelled "linux" or "windows" run
+  # needs_build.sh or a failed docs check) or a failed or cancelled "linux", "windows" or "web" run
   # included, fails it. GitHub reports a matrix job as failed when any of its entries failed.
   checks:
-    needs: [changes, linux, windows]
+    needs: [changes, linux, windows, web]
     # always(), not !cancelled(): a skipped required job counts as passed, so on a
     # cancelled run this job must still run and fail.
     if: ${{ always() }}
@@ -419,16 +420,17 @@ jobs:
           SKIP: ${{ needs.changes.outputs.skip_build }}
           LINUX: ${{ needs.linux.result }}
           WINDOWS: ${{ needs.windows.result }}
+          WEB: ${{ needs.web.result }}
         run: |
-          echo "changes: $CHANGES, skip_build: $SKIP, linux: $LINUX, windows: $WINDOWS"
-          if [ "$CHANGES" = success ] && [ "$SKIP" = true ] && [ "$LINUX" = skipped ] && [ "$WINDOWS" = skipped ]; then
+          echo "changes: $CHANGES, skip_build: $SKIP, linux: $LINUX, windows: $WINDOWS, web: $WEB"
+          if [ "$CHANGES" = success ] && [ "$SKIP" = true ] && [ "$LINUX" = skipped ] && [ "$WINDOWS" = skipped ] && [ "$WEB" = skipped ]; then
             exit 0
           fi
           if [ "$CHANGES" != success ]; then
             echo "::error title=changes failed::The changes job failed; its log says why."
             exit 1
           fi
-          test "$LINUX" = success && test "$WINDOWS" = success
+          test "$LINUX" = success && test "$WINDOWS" = success && test "$WEB" = success
 
   # Builds and tests on Windows, once per MSYS2 toolchain: UCRT64 (GCC, libstdc++) and
   # CLANG64 (Clang, libc++). The windows-native workflow has the ci settings (engine and Lab
@@ -547,3 +549,85 @@ jobs:
         with:
           path: .cache/ccache
           key: ccache-windows-${{ matrix.msystem }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+  # The web page (#483): the launcher built with Emscripten (the web preset), packaged as the
+  # site GitHub Pages serves (tools/release/package_web.sh), and run in headless Chromium for
+  # the launcher and each lab, with the manifest, the service worker and an offline reload
+  # (tools/web/web_smoke.mjs). Runs when linux and windows do; "checks" requires it. Keep the
+  # SDK steps the same as the web job of release.yml.
+  web:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.skip_build != 'true') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      # Kinetra's pinned versions (its ci.yml): a new SDK changes code generation and size.
+      EMSDK_VERSION: 7.0.3
+      PLAYWRIGHT_VERSION: 1.55.0
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      # The SDK with its built SDL2 port: saved once per version, after the first build,
+      # also when a later step fails.
+      - name: Restore the Emscripten SDK
+        id: emsdk-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: emsdk
+          key: emsdk-${{ env.EMSDK_VERSION }}-sdl2-v1
+
+      - name: Install the Emscripten SDK
+        if: steps.emsdk-cache.outputs.cache-hit != 'true'
+        timeout-minutes: 15
+        run: |
+          git clone --quiet --depth 1 --branch "$EMSDK_VERSION" https://github.com/emscripten-core/emsdk.git emsdk
+          ./emsdk/emsdk install "$EMSDK_VERSION"
+          ./emsdk/emsdk activate "$EMSDK_VERSION"
+
+      - name: Ninja
+        run: command -v ninja || sudo apt-get install -y -qq ninja-build
+
+      - name: Build the launcher's page
+        run: |
+          source ./emsdk/emsdk_env.sh > /dev/null
+          cmake --preset web
+          cmake --build --preset web
+
+      - name: Save the Emscripten SDK
+        if: ${{ !cancelled() && steps.emsdk-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v5
+        with:
+          path: emsdk
+          key: emsdk-${{ env.EMSDK_VERSION }}-sdl2-v1
+
+      - name: Package the site
+        run: |
+          source ./emsdk/emsdk_env.sh > /dev/null
+          tools/release/package_web.sh build-web dist/web
+
+      - name: Browser smoke test (headless Chromium, WebGL 2 on SwiftShader)
+        timeout-minutes: 15
+        run: |
+          smoke="$RUNNER_TEMP/web-smoke"
+          mkdir -p "$smoke"
+          cp tools/web/web_smoke.mjs "$smoke/"
+          (cd "$smoke" && npm install --silent --no-save "playwright@$PLAYWRIGHT_VERSION" && npx playwright install --with-deps chromium > /dev/null)
+          node "$smoke/web_smoke.mjs" dist/web --site
+
+      - name: Download size
+        if: ${{ !cancelled() }}
+        run: tools/web/download_size.sh dist/web >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the site
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: kinetra-lab-web
+          path: dist/web
+          if-no-files-found: ignore
+          retention-days: 14
