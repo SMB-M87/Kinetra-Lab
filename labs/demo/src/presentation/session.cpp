@@ -188,13 +188,14 @@ class DemoSession final : public Session {
         auto commands = demo::read_commands(modal                   ? kinetra::Input{}
                                             : menu_.keys_captured() ? kinetra::without_keys(input)
                                                                     : input);
-        // Keys that move the player or a click that walks it, for the move hint.
-        moved_ = moved_ || commands.player.direction.x != 0 || commands.player.direction.y != 0 ||
-                 (commands.pointer && (commands.pointer->action == PointerAction::walk ||
-                                       commands.pointer->action == PointerAction::walk_player));
         commands.toggle_pause =
             pause_.update(settings_.visible(), application_.paused()) != application_.paused();
         choices_.apply(commands, debug_, captured || examination.captured, modal ? 0 : input.wheel);
+        // Keys that move the player or a click that still walks it after the
+        // menu and the inspector took theirs, for the move hint.
+        moved_ = moved_ || commands.player.direction.x != 0 || commands.player.direction.y != 0 ||
+                 (commands.pointer && (commands.pointer->action == PointerAction::walk ||
+                                       commands.pointer->action == PointerAction::walk_player));
         if (examination.close)
             commands.pointer = PointerCommand{PointerAction::clear_selection, input.mouse};
         commands.toggle_lock = examination.toggle_lock;

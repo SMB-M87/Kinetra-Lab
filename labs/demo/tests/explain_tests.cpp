@@ -214,6 +214,23 @@ TEST_CASE("the move hint goes once the keys move the player") {
     CHECK(kinetra::ui::hint_gone(guide->hints, "move"));
 }
 
+TEST_CASE("a click the debug menu takes leaves the move hint") {
+    auto camera = demo::testing::session_camera();
+    SyntheticInput input;
+    const auto guide = std::make_shared<demo::GuideMemory>();
+    auto session = demo::create_session(8, 42, demo::Scenario::terrain, guide);
+    input.tap(Key::shift).tap(Key::control);
+    run(*session, input, camera);
+    const kinetra::ui::ExplainEntry *menu = nullptr;
+    for (const auto &entry : session->explained().entries())
+        if (entry.card == "demo.menu.panel")
+            menu = &entry;
+    REQUIRE(menu != nullptr);
+    input.move_to(menu->rect.center()).click();
+    run(*session, input, camera);
+    CHECK_FALSE(kinetra::ui::hint_gone(guide->hints, "move"));
+}
+
 TEST_CASE("Skip in the tour ends the hints and the tour for the rest of the run") {
     const auto guide = std::make_shared<demo::GuideMemory>();
     auto camera = demo::testing::session_camera();
