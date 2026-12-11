@@ -32,19 +32,27 @@ struct TourStop {
 };
 const std::vector<TourStop> &tour_stops() {
     static const std::vector<TourStop> stops{
-        {"dotio.layer.ai_states", "LAYERS", {Layer::ai_states},
+        {"dotio.layer.ai_states",
+         "LAYERS",
+         {Layer::ai_states},
          "The game waits while the tour shows. Each enemy's color is its AI state: wander blue, attack red, "
          "pursue orange, recover green, kamikaze light red."},
         {"dotio.layer.paths",
          "LAYERS",
-         {Layer::paths, Layer::wander_paths, Layer::pursue_paths, Layer::kamikaze_paths, Layer::recover_paths},
+         {Layer::paths, Layer::wander_paths, Layer::pursue_paths, Layer::kamikaze_paths,
+          Layer::recover_paths},
          "Enemies plan their routes on the maze's grid, drawn in their state's color."},
         {"dotio.menu.strength", "ENEMIES", {}},
-        {"dotio.layer.forces", "LAYERS", {Layer::forces, Layer::aids, Layer::all_bodies},
+        {"dotio.layer.forces",
+         "LAYERS",
+         {Layer::forces, Layer::aids, Layer::all_bodies},
          "FORCES splits what moved each enemy into its state's push, a planned pass and the push out of its "
          "neighbors; AIDS shows what it wanted and whom it passes."},
-        {"dotio.layer.active_agents", "LAYERS", {Layer::active_agents},
-         "Only enemies inside the activity area around you move: those have a yellow dot. Far ones freeze, and "
+        {"dotio.layer.active_agents",
+         "LAYERS",
+         {Layer::active_agents},
+         "Only enemies inside the activity area around you move: those have a yellow dot. Far ones freeze, "
+         "and "
          "beyond retention they vanish."},
         {"dotio.menu.spawning", "SPAWNING", {}},
         {"dotio.layer.hiding_hits", "LAYERS", {Layer::hiding_hits}},
@@ -115,7 +123,8 @@ class DotioSession final : public Session {
     }
 
   public:
-    DotioSession(std::uint32_t seed, dotio::Difficulty difficulty, std::shared_ptr<kinetra_lab::GuideMemory> guide)
+    DotioSession(std::uint32_t seed, dotio::Difficulty difficulty,
+                 std::shared_ptr<kinetra_lab::GuideMemory> guide)
         : application_(seed, difficulty),
           guide_(ui::CardCatalog{dotio_cards()}, std::move(guide), "dotio.hud.help", "dotio.hud.hints") {
         // Dotio is played: only `?` starts the tour, never the start of a game.

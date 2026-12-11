@@ -158,8 +158,9 @@ void for_each_wall(dotio::Simulation &world, const Camera2D &camera,
     for (int row = first_row; row <= last_row; ++row)
         for (int column = first_col; column <= last_col; ++column)
             if (world.terrain_cell(row, column))
-                wall(to_world({static_cast<float>(column) * 100.f + 50, static_cast<float>(row) * 100.f + 50}),
-                     row, column);
+                wall(
+                    to_world({static_cast<float>(column) * 100.f + 50, static_cast<float>(row) * 100.f + 50}),
+                    row, column);
 }
 /// The HUD's bar colors and labels, in the order of HudLayout::bars.
 constexpr std::array bar_colors{Color{0.8f, 0, 0}, Color{0, 0.3f, 1}, Color{0.3f, 0.9f, 0}};
@@ -406,8 +407,9 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
                 }
             }
         }
-    const auto hud = hud_layout(application, runtime.camera.viewport,
-                                [&runtime](std::string_view text) { return drawn_text_width(runtime, text); });
+    const auto hud = hud_layout(application, runtime.camera.viewport, [&runtime](std::string_view text) {
+        return drawn_text_width(runtime, text);
+    });
     const std::array values{player.health / player.max_health, player.mana / player.max_mana,
                             static_cast<float>(player.kills - 1) / player.max_bullet_kills};
     for (std::size_t i = 0; i < values.size(); ++i) {
@@ -415,11 +417,13 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
         panel(runtime, bar.center(), bar.size / 2, {0.1f, 0.1f, 0.1f});
         const float width = bar.size.x * std::clamp(values[i], 0.f, 1.f);
         if (width > 0)
-            panel(runtime, {bar.corner.x + width / 2, bar.center().y}, {width / 2, bar.size.y / 2}, bar_colors[i]);
+            panel(runtime, {bar.corner.x + width / 2, bar.center().y}, {width / 2, bar.size.y / 2},
+                  bar_colors[i]);
         draw_text(runtime, bar_labels[i], bar.corner + Vec2{4, 4} * hud.scale, hud.scale, {1, 1, 1});
     }
     if (!hud.population.empty())
-        draw_text(runtime, hud.population, hud.population_origin, hud.statistics_scale, hud::statistics_color);
+        draw_text(runtime, hud.population, hud.population_origin, hud.statistics_scale,
+                  hud::statistics_color);
     if (!hud.rates.empty())
         draw_text(runtime, hud.rates, hud.rates_origin, hud.statistics_scale, hud::statistics_color);
     if (menu.visible)
@@ -433,7 +437,8 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
     runtime.end();
 }
 
-HudLayout hud_layout(Application &application, Vec2 viewport, const std::function<float(std::string_view)> &width) {
+HudLayout hud_layout(Application &application, Vec2 viewport,
+                     const std::function<float(std::string_view)> &width) {
     HudLayout hud;
     hud.scale = std::min({2.f, viewport.x / 270, viewport.y / 240});
     for (std::size_t i = 0; i < hud.bars.size(); ++i) {
@@ -448,7 +453,8 @@ HudLayout hud_layout(Application &application, Vec2 viewport, const std::functio
                 std::to_string(int(application.decision_rate.rate()));
     if (application.debug) {
         const auto counts = application.agent_counts();
-        hud.population = "AGENTS " + std::to_string(counts.loaded) + " ACTIVE " + std::to_string(counts.active);
+        hud.population =
+            "AGENTS " + std::to_string(counts.loaded) + " ACTIVE " + std::to_string(counts.active);
     }
     const float widest = std::max(width(hud.rates), width(hud.population));
     hud.statistics_scale = std::min(hud.scale, viewport.x / (widest + 17));
@@ -491,8 +497,9 @@ void explain_screen(ui::Frame &frame, Application &application, const SettingsOv
         // the player last, each where it is drawn between its last two ticks.
         const PresentedPositions presented(application);
         for_each_wall(world, camera, [&frame](Vec2 center, int, int) {
-            const std::array core{center + Vec2{-wall_half.x, -wall_half.y}, center + Vec2{wall_half.x, -wall_half.y},
-                                  center + wall_half, center + Vec2{-wall_half.x, wall_half.y}};
+            const std::array core{center + Vec2{-wall_half.x, -wall_half.y},
+                                  center + Vec2{wall_half.x, -wall_half.y}, center + wall_half,
+                                  center + Vec2{-wall_half.x, wall_half.y}};
             frame.explain_world(core, 0, "dotio.object.wall");
         });
         for (const auto &prop : world.get_objects())
@@ -502,9 +509,9 @@ void explain_screen(ui::Frame &frame, Application &application, const SettingsOv
                 circle(enemy.body.position, enemy.body.radius, state_card(enemy));
         for (auto &arrow : world.get_arrows())
             if (arrow.is_active) {
-                const std::array core{to_world(arrow.body.position),
-                                      to_world(arrow.body.position -
-                                               kinetra::normalized(arrow.body.velocity) * 30.0f)};
+                const std::array core{
+                    to_world(arrow.body.position),
+                    to_world(arrow.body.position - kinetra::normalized(arrow.body.velocity) * 30.0f)};
                 frame.explain_world(core, 0.1f, "dotio.object.arrow");
             }
         for (auto &bolt : world.get_bolts())
@@ -514,7 +521,8 @@ void explain_screen(ui::Frame &frame, Application &application, const SettingsOv
         circle(player.body.position, player.body.radius, "dotio.object.player");
     }
     const auto viewport = camera.viewport;
-    const auto hud = hud_layout(application, viewport, [](std::string_view text) { return text_width(text); });
+    const auto hud =
+        hud_layout(application, viewport, [](std::string_view text) { return text_width(text); });
     for (std::size_t i = 0; i < hud.bars.size(); ++i)
         frame.explain(hud.bars[i], bar_cards[i]);
     if (!hud.population.empty())
@@ -541,9 +549,10 @@ void explain_screen(ui::Frame &frame, Application &application, const SettingsOv
         }
     }
     if (application.frame_times && scale > 0)
-        frame.explain({graph - Vec2{4, 4} * scale,
-                       Vec2{kinetra::FrameTimeGraph::width + 8, kinetra::FrameTimeGraph::total_height} * scale},
-                      "dotio.hud.frame_times");
+        frame.explain(
+            {graph - Vec2{4, 4} * scale,
+             Vec2{kinetra::FrameTimeGraph::width + 8, kinetra::FrameTimeGraph::total_height} * scale},
+            "dotio.hud.frame_times");
     settings.explain(frame, viewport,
                      {.panel = "dotio.settings.panel",
                       .settings_button = "dotio.settings.settings_button",

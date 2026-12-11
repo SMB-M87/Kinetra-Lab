@@ -80,9 +80,9 @@ std::string_view state_card(const Enemy &enemy);
 /// view, the crates, the enemies by their state, the arrows, the bolts and the player, the
 /// HUD, the debug menu, the inspector, the frame-time graph and the settings panel or its
 /// toolbar, each with its card from labs/dotio/README.md ("On screen"). Draws nothing.
-void explain_screen(kinetra::ui::Frame &frame, Application &application, const kinetra::SettingsOverlay &settings,
-                    const kinetra::DebugMenu &menu, const kinetra::InspectorView *inspector,
-                    const kinetra::Camera2D &camera);
+void explain_screen(kinetra::ui::Frame &frame, Application &application,
+                    const kinetra::SettingsOverlay &settings, const kinetra::DebugMenu &menu,
+                    const kinetra::InspectorView *inspector, const kinetra::Camera2D &camera);
 /// State summary for DotioSession::status(): difficulty, pause, health, mana, kills, the
 /// debug and ghost modes and, while a system of the game tick is off, the `systems off` line
 /// (kinetra_lab::systems_off_line).

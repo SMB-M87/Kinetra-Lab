@@ -186,9 +186,9 @@ void demo_explain(Stage &stage) {
     });
 }
 
-/// Where the i4sim session's last frame showed the element or body with card `card`: the first
-/// one no panel or card covers, on screen. Throws std::runtime_error when it showed none.
-kinetra::Vec2 i4sim_explained(Stage &stage, std::string_view card) {
+/// Where the session's last frame showed an element or body whose card starts with `card`: the
+/// first one no panel or card covers, on screen. Throws std::runtime_error when it showed none.
+kinetra::Vec2 explained_at(Stage &stage, std::string_view card) {
     const auto &registry = stage.explained();
     const auto covered = [&registry](kinetra::Vec2 point, const kinetra::ui::ExplainEntry &self) {
         for (const auto &entry : registry.entries())
@@ -197,7 +197,7 @@ kinetra::Vec2 i4sim_explained(Stage &stage, std::string_view card) {
         return false;
     };
     for (const auto &entry : registry.entries()) {
-        if (entry.card != card)
+        if (!entry.card.starts_with(card))
             continue;
         kinetra::Vec2 point = entry.rect.center();
         if (entry.world) {
@@ -207,10 +207,12 @@ kinetra::Vec2 i4sim_explained(Stage &stage, std::string_view card) {
                 sum = sum + each;
             point = stage.runtime().camera.world_to_screen(sum / static_cast<float>(core.size()));
         }
-        if (!covered(point, entry))
+        const auto viewport = stage.viewport();
+        if (!covered(point, entry) && point.x >= 0 && point.y >= 0 && point.x < viewport.x &&
+            point.y < viewport.y)
             return point;
     }
-    throw std::runtime_error("Scene i4sim-explain-clip shows no uncovered " + std::string(card));
+    throw std::runtime_error("The scene shows no uncovered " + std::string(card));
 }
 
 /// Explain mode on i4sim's 3840x2400 floor, for the release video: the floor runs, `?` turns
@@ -226,10 +228,35 @@ void i4sim_explain(Stage &stage) {
     stage.record(3 * explain_rest_frames, [&](int frame) {
         switch (frame / explain_rest_frames) {
         case 0:
-            stage.aim(i4sim_explained(stage, "i4sim.object.mover"));
+            stage.aim(explained_at(stage, "i4sim.object.mover"));
             break;
         case 1:
-            stage.aim(i4sim_explained(stage, "i4sim.object.producer"));
+            stage.aim(explained_at(stage, "i4sim.object.producer"));
+            break;
+        default:
+            stage.aim(help);
+        }
+    });
+}
+
+/// Explain mode in a Dotio game, for the release video: enemies close in, `?` turns explain
+/// mode on and starts the tour, which pauses the game and whose first step switches AI STATES
+/// on; then the pointer rests on an enemy, on the HEALTH bar and on `?` itself, and each shows
+/// its card.
+void dotio_explain(Stage &stage) {
+    stage.start_dotio();
+    stage.wait(12.0);
+    const kinetra::Vec2 help{kinetra::SettingsOverlay::debug_button_right + 12, 12};
+    stage.click(help);
+    const auto enemy = explained_at(stage, "dotio.state.");
+    const auto health = explained_at(stage, "dotio.hud.health");
+    stage.record(3 * explain_rest_frames, [&](int frame) {
+        switch (frame / explain_rest_frames) {
+        case 0:
+            stage.aim(enemy);
+            break;
+        case 1:
+            stage.aim(health);
             break;
         default:
             stage.aim(help);
@@ -240,6 +267,7 @@ void i4sim_explain(Stage &stage) {
 std::vector<Scene> style_scenes() {
     return {{"style-calm", SceneKind::screenshot, 1920, 1080, style_calm, Gallery::style},
             {"demo-explain-clip", SceneKind::clip, 960, 540, demo_explain, Gallery::style},
-            {"i4sim-explain-clip", SceneKind::clip, 960, 540, i4sim_explain, Gallery::style}};
+            {"i4sim-explain-clip", SceneKind::clip, 960, 540, i4sim_explain, Gallery::style},
+            {"dotio-explain-clip", SceneKind::clip, 960, 540, dotio_explain, Gallery::style}};
 }
 } // namespace capture

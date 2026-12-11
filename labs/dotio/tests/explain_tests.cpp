@@ -123,10 +123,9 @@ bool overlap(const kinetra::ui::Rect &a, const kinetra::ui::Rect &b) {
 }
 
 /// The tour's steps, as the session lists them.
-constexpr std::string_view tour[]{"dotio.layer.ai_states",     "dotio.layer.paths",   "dotio.menu.strength",
-                                  "dotio.layer.forces",        "dotio.layer.active_agents",
-                                  "dotio.menu.spawning",       "dotio.layer.hiding_hits",
-                                  "dotio.inspector.panel"};
+constexpr std::string_view tour[]{
+    "dotio.layer.ai_states",     "dotio.layer.paths",   "dotio.menu.strength",     "dotio.layer.forces",
+    "dotio.layer.active_agents", "dotio.menu.spawning", "dotio.layer.hiding_hits", "dotio.inspector.panel"};
 
 /// The screen elements registered with the tour step on `card`: the last two are Next (or
 /// DONE) and Skip.
@@ -224,9 +223,8 @@ TEST_CASE("the hint strip stays clear of the bars and the statistics") {
         run(*session, input, camera);
         const auto hints = rect_of(*session, "dotio.hud.hints");
         REQUIRE(hints.has_value());
-        for (const std::string_view line :
-             {"dotio.hud.health", "dotio.hud.mana", "dotio.hud.bullet_speed", "dotio.hud.rates",
-              "dotio.hud.population"}) {
+        for (const std::string_view line : {"dotio.hud.health", "dotio.hud.mana", "dotio.hud.bullet_speed",
+                                            "dotio.hud.rates", "dotio.hud.population"}) {
             INFO(line);
             const auto shown = rect_of(*session, line);
             REQUIRE(shown.has_value());

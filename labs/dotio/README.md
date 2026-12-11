@@ -288,7 +288,7 @@ try: Shoot past an enemy's edge and see where the shapes meet.
 ```card id=dotio.layer.active_agents
 title: Active agents
 what: A yellow dot on every enemy that is simulated.
-why: Only enemies inside the activity area around you move; far ones are frozen, and beyond retention they vanish.
+why: Only enemies in the activity area around you move; far ones freeze, and past retention vanish.
 try: Zoom out with the wheel and see the dots stop at a border.
 ```
 
@@ -748,7 +748,7 @@ try: Do what it says and see the next one.
 ```card id=dotio.inspector.panel
 title: Inspector
 what: The inspected enemy's state, activity, motion, route and pursuit search.
-why: These are the values its last update read: STATE and HITS LEFT say why it acts, SEARCH whether it hunts with the group.
+why: The values its last update read: STATE and HITS LEFT say why it acts, SEARCH if it hunts in a group.
 try: Pause and step one tick while watching STATE.
 ```
 
