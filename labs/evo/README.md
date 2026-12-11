@@ -68,7 +68,8 @@ The program first prints what the school did. Five simulated minutes without a w
 - **At speed** a creature that went farther than its body's width in one frame leaves a dim trail in its tribe's color from where the frame found it, so it does not seem to vanish ([issue 627](https://github.com/SMB-M87/Kinetra-Lab/issues/627)).
 - **Between two ticks** the window draws each creature between where it was a tick before the last and where the last tick left it, at the share of the next tick the clock has accumulated, so slow motion and a UPS near the frame rate glide instead of step; a round body walks on four legs and a long one rows with two fins and swings its tail, by a gait whose phase is the distance it travelled over its stride, so it stands still at rest and steps faster at speed ([issue 652](https://github.com/SMB-M87/Kinetra-Lab/issues/652)). A turning body leans into its turn by its centripetal acceleration, its body shifted over its legs, and a long one's tail swings out of the turn by its angular velocity. A locked camera follows a creature where it is drawn.
 - **Food** is green, rocks and walls are gray. In a settling world, wood and stone lie loose, and a **camp** is a ring in its tribe's color with a pile, a hearth and, once found, a fire; huts, a field, carts, a kiln and an engine appear around it as the tribe climbs the ladder of crafts. A spark on a creature's back means it knows fire.
-- **Bottom left**, the census panel: a row per living tribe with its color, the school its founders came from (Meadow, Maze, Rift and Open in the open world, Demo, Dotio and i4sim elsewhere), its grazers and a bar of its share, and in a settling world an icon per craft of the ladder that fills once the tribe knows it; then the hunters, the food, and births and deaths per minute. Below it, lines of the time, generations, callers and catches, and in a settling world the camps and mines. **Bottom right**, the population over the last ten simulated minutes, and above it in a settling world the chronicle: the last five events, newest on top, each with its simulated second, older ones fading (not under calm motion) and a found craft in the accent color.
+- **Bottom left**, the census panel: a row per living tribe with its color, the school its founders came from (Meadow, Maze, Rift and Open in the open world, Demo, Dotio and i4sim elsewhere), its grazers and a bar of its share, and in a settling world an icon per craft of the ladder that fills once the tribe knows it; then the hunters, the food, and births and deaths per minute. Below it, lines of the time in simulated seconds, the mean and highest generation, the mean energy out of the most a creature stores, callers and catches, and in a settling world the camps, mines and the mean diligence in percent; each line has its card. **Bottom right**, the population over the last ten simulated minutes, and above it in a settling world the chronicle: the last five events, newest on top, each with its simulated second, older ones fading (not under calm motion) and a found craft in the accent color.
+- **In explain mode**, the card of a creature starts with what it is now: its name when it has one, its role and tribe, its generation, its age and energy out of their limits, what it carries and the crafts it knows. The card of any piece of a camp starts with its tribe, whether its fire burns, its store of wood, stone and metal, and the crafts that made something there ([issue 629](https://github.com/SMB-M87/Kinetra-Lab/issues/629)).
 - **A selected creature** shows the reach of its senses and its brain at work: every sense, hidden unit and output (FWD, LEFT and CALL) is a square, orange for positive and blue for negative. A selected caller is linked to the creatures that heard it, counted under HEARD BY.
 
 The [reference](reference.md#what-the-window-draws) describes every shape the window draws.
@@ -79,7 +80,7 @@ The [reference](reference.md#what-the-window-draws) describes every shape the wi
 
 ## On screen
 
-Everything Evo draws has an explain card: the `?` button right of DEBUG turns explain mode on, and resting the pointer on anything for a moment shows what it is, why it matters, and what to try. The cards are the blocks in this section, compiled into Evo by Kinetra's [make_cards.py](../../external/Kinetra/tools/README.md#make_cardspy) into [cards.h](src/cards.h); CI fails when the header is stale. After an edit here, regenerate it:
+Everything Evo draws has an explain card: the `?` button right of DEBUG turns explain mode on, and resting the pointer on anything for a moment shows what it is, why it matters, and what to try. A creature's card, and the card of each piece of a camp, starts with that creature's or camp's values of the moment, from `live_values()` in [presentation.cpp](src/presentation/presentation.cpp) through the shared guide's live cards (`kinetra_lab::Guide::LiveCard`). The cards are the blocks in this section, compiled into Evo by Kinetra's [make_cards.py](../../external/Kinetra/tools/README.md#make_cardspy) into [cards.h](src/cards.h); CI fails when the header is stale. After an edit here, regenerate it:
 
 ```sh
 python3 external/Kinetra/tools/make_cards.py --root . --out labs/evo/src/cards.h \
@@ -426,7 +427,7 @@ try: Watch it climb after a boom.
 
 ```card id=evo.hud.generation
 title: Generations
-what: The mean and highest generation of the living, their mean energy, callers and catches.
+what: Mean and highest generation, mean energy of the most stored, callers, catches.
 why: Generations show how far the lines have come from their founders.
 try: Raise UPS and watch the highest generation climb.
 ```
@@ -454,7 +455,7 @@ try: Compare MADE with HELPED over a few minutes.
 
 ```card id=evo.hud.camps
 title: Camps
-what: The camps, fires, huts, fields, carts, kilns and engines, metal, goods delivered, diligence.
+what: Camps, fires, huts, fields, carts, kilns, engines, metal, deliveries, mean diligence in %.
 why: Every built thing comes from wood and stone the grazers carried home.
 try: Watch FIRES: a camp without fire cannot climb further.
 ```

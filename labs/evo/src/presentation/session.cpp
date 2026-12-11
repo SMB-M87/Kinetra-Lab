@@ -60,7 +60,8 @@ class EvoSession final : public Session {
         guide_.frame(
             input, camera, elapsed, runtime, hints_hidden(),
             [&](ui::Frame &frame) {
-                explain_screen(frame, application_, settings_, menu_, camera, name_draft_.has_value(), &live_);
+                explain_screen(frame, application_, settings_, menu_, camera, name_draft_.has_value(),
+                               &live_);
             },
             [this](std::size_t index, const ui::ExplainEntry &entry) -> std::optional<ui::ExplainCard> {
                 const auto object = std::ranges::find(live_, index, &LiveObject::entry);

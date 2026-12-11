@@ -1002,14 +1002,14 @@ TEST_CASE("a camp with every craft, a grazer that carries and the open world's s
         CHECK(hut.id == "evo.camp.hut");
         CHECK(hut.title == session->cards().find("evo.camp.hut")->title);
         const std::string tribe = evo::tribe_origin(world, here->tribe);
-        CHECK(hut.what.starts_with("Camp of " + tribe + ": fire burns. Store: " +
-                                   std::to_string(here->stock[0]) + " wood, " + std::to_string(here->stock[1]) +
-                                   " stone, " + std::to_string(here->metal) + " metal pieces."));
+        CHECK(hut.what.starts_with(
+            "Camp of " + tribe + ": fire burns. Store: " + std::to_string(here->stock[0]) + " wood, " +
+            std::to_string(here->stock[1]) + " stone, " + std::to_string(here->metal) + " metal pieces."));
         CHECK(hut.what.find(". Crafts made here: ") != std::string::npos);
         CHECK(hut.what.ends_with(session->cards().find("evo.camp.hut")->what));
 
-        const auto grazer =
-            std::ranges::find_if(world.creatures(), [&](const evo::Creature &one) { return one.id == camp.id; });
+        const auto grazer = std::ranges::find_if(world.creatures(),
+                                                 [&](const evo::Creature &one) { return one.id == camp.id; });
         REQUIRE(grazer != world.creatures().end());
         const auto at = application.drawn(*grazer).position;
         REQUIRE(top_at(*session, camera, at) == "evo.object.grazer");

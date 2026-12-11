@@ -1050,10 +1050,11 @@ std::vector<StatisticsLine> statistics_text(const Application &application) {
     std::string hunted;
     if (count.hunters > 0 || tally.caught > 0)
         hunted = "  CAUGHT " + std::to_string(tally.caught);
-    std::snprintf(line, sizeof line, "GENERATION %.1f / %u  ENERGY %.2f  CALLING %u%s",
+    // Each number with its unit or its scale: energy out of the most a creature stores.
+    std::snprintf(line, sizeof line, "GENERATION %.1f MEAN, %u HIGHEST  ENERGY %.2f OF %g MEAN  CALLING %u%s",
                   static_cast<double>(count.mean_generation), count.max_generation,
-                  static_cast<double>(count.mean_energy), static_cast<unsigned>(count.calling),
-                  hunted.c_str());
+                  static_cast<double>(count.mean_energy), static_cast<double>(world.settings().energy_limit),
+                  static_cast<unsigned>(count.calling), hunted.c_str());
     lines.push_back({line, 2, kinetra::hud::statistics_color, "evo.hud.generation"});
     auto touched = application.touched();
     if (!touched.empty())
@@ -1081,12 +1082,13 @@ std::vector<StatisticsLine> statistics_text(const Application &application) {
     if (world.settings().settling) {
         std::snprintf(line, sizeof line,
                       "CAMPS %u  FIRES %u  HUTS %u  FIELDS %u  CARTS %u  KILNS %u  ENGINES %u  METAL %u  "
-                      "DELIVERED %llu  DILIGENCE %.2f",
+                      "DELIVERED %llu  DILIGENCE %.0f%% MEAN",
                       static_cast<unsigned>(count.camps), static_cast<unsigned>(count.fires),
                       static_cast<unsigned>(count.huts), static_cast<unsigned>(count.fields),
                       static_cast<unsigned>(count.carts), static_cast<unsigned>(count.kilns),
                       static_cast<unsigned>(count.engines), static_cast<unsigned>(count.metal),
-                      static_cast<unsigned long long>(tally.delivered), static_cast<double>(count.diligence));
+                      static_cast<unsigned long long>(tally.delivered),
+                      100 * static_cast<double>(count.diligence));
         lines.push_back({line, 4, flame_color, "evo.hud.camps"});
         if (tally.mines > 0) {
             std::snprintf(line, sizeof line, "MINES %u  STONE MINED %llu", static_cast<unsigned>(count.mines),
@@ -2299,7 +2301,7 @@ std::string live_values(const Application &application, const LiveObject &object
             return {};
         const auto &camp = world.camps()[object.object];
         const char *fire = camp.fire ? "fire burns" : camp.hearth ? "hearth cold" : "no hearth yet";
-        std::snprintf(line, sizeof line, "Camp of %s: %s. Store: %d wood, %d stone", 
+        std::snprintf(line, sizeof line, "Camp of %s: %s. Store: %d wood, %d stone",
                       tribe_origin(world, camp.tribe).c_str(), fire,
                       camp.stock[static_cast<std::size_t>(Material::wood)],
                       camp.stock[static_cast<std::size_t>(Material::stone)]);
@@ -2308,8 +2310,8 @@ std::string live_values(const Application &application, const LiveObject &object
             text += ", " + std::to_string(camp.metal) + " metal";
         return text + " pieces. Crafts made here: " + crafts_in_words(camp.shows, "none yet") + ".";
     }
-    const auto creature =
-        std::ranges::find_if(world.creatures(), [&object](const Creature &one) { return one.id == object.object; });
+    const auto creature = std::ranges::find_if(
+        world.creatures(), [&object](const Creature &one) { return one.id == object.object; });
     if (creature == world.creatures().end())
         return {};
     std::string text;

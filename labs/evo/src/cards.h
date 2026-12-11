@@ -428,7 +428,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.hud.camps",
             "Camps",
-            "The camps, fires, huts, fields, carts, kilns and engines, metal, goods delivered, diligence.",
+            "Camps, fires, huts, fields, carts, kilns, engines, metal, deliveries, mean diligence in %.",
             "Every built thing comes from wood and stone the grazers carried home.",
             "Watch FIRES: a camp without fire cannot climb further.",
             "labs/evo/README.md#the-statistics",
@@ -492,7 +492,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.hud.generation",
             "Generations",
-            "The mean and highest generation of the living, their mean energy, callers and catches.",
+            "Mean and highest generation, mean energy of the most stored, callers, catches.",
             "Generations show how far the lines have come from their founders.",
             "Raise UPS and watch the highest generation climb.",
             "labs/evo/README.md#the-statistics",
