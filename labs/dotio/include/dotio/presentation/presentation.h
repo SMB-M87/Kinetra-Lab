@@ -53,7 +53,8 @@ kinetra::ui::TouchControls<Action> touch_controls();
 /// The commands of a frame whose actions are `actions` (read through bindings(), with the
 /// touch controls or without), over `input` for the mouse and the wheel and `camera` for the
 /// mouse's world point. The player aims at the mouse, or along the FIRE stick from `player`,
-/// the player's world position, while the stick points. Teleport and the wheel's zoom stay
+/// the player's world position, while the stick points: at a point far along it, so the
+/// player's own movement in the frame's ticks does not turn the shot. Teleport and the wheel's zoom stay
 /// the mouse's: Debug Mode is mouse and keyboard.
 Commands read_commands(const Actions &actions, const kinetra::Input &input, const kinetra::Camera2D &camera,
                        kinetra::Vec2 player);

@@ -49,8 +49,11 @@ Commands read_commands(const Actions &actions, const Input &input, const Camera2
     commands.camera_pan = commands.direction;
     const Vec2 mouse = camera.screen_to_world(input.mouse);
     const Vec2 stick = actions.stick[static_cast<std::size_t>(Action::fire)];
-    // Only the direction from the player counts (Player::shoot).
-    commands.aim = stick.x != 0 || stick.y != 0 ? player + stick : mouse;
+    // Only the direction from the player counts (Player::shoot), taken where the player stands
+    // after it moved in the frame's ticks: a point far along the stick keeps that direction.
+    constexpr float stick_aim_distance = 1000;
+    commands.aim =
+        stick.x != 0 || stick.y != 0 ? player + kinetra::normalized(stick) * stick_aim_distance : mouse;
     commands.shoot = actions[Action::fire].held || actions[Action::fire].started;
 
     commands.teleport = input.clicked;

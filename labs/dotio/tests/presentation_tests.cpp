@@ -208,11 +208,34 @@ TEST_CASE("Dotio plays by touch: the move stick moves the player and the FIRE st
         if (bolt.is_active) {
             ++bolts;
             CHECK(bolt.body.velocity.y < 0);
-            // Up, plus what the player still drifts sideways from its walk.
-            CHECK(std::abs(bolt.body.velocity.x) < std::abs(bolt.body.velocity.y) / 4);
+            CHECK(std::abs(bolt.body.velocity.x) < std::abs(bolt.body.velocity.y) / 20);
         }
     CHECK(bolts == 1);
     session->advance(0, input.touch_up(3).next_frame(), camera);
+
+    // Walking right at full speed while the FIRE stick points up just past its dead zone, over
+    // a frame of three ticks: the bolt still flies up, not back toward where the player was.
+    input.touch_down(2, move.center);
+    session->advance(0, input.next_frame(), camera);
+    input.touch_move(2, move.center + Vec2{move.radius, 0});
+    for (int frame = 0; frame < 30; ++frame)
+        session->advance(dotio::Application::tick_seconds, input.next_frame(), camera);
+    for (auto &bolt : world.get_bolts())
+        bolt.is_active = false;
+    player.cooldown = 0;
+    player.mana = player.max_mana;
+    session->advance(0, input.touch_down(3, fire.center).next_frame(), camera);
+    session->advance(3 * dotio::Application::tick_seconds,
+                     input.touch_move(3, fire.center - Vec2{0, 0.2f * fire.radius}).next_frame(), camera);
+    bolts = 0;
+    for (const auto &bolt : world.get_bolts())
+        if (bolt.is_active) {
+            ++bolts;
+            CHECK(bolt.body.velocity.y < 0);
+            CHECK(std::abs(bolt.body.velocity.x) < std::abs(bolt.body.velocity.y) / 20);
+        }
+    CHECK(bolts == 1);
+    session->advance(0, input.touch_up(3).touch_up(2).next_frame(), camera);
 }
 
 TEST_CASE("Dotio's HUD bars sit between the touch sticks while they show, bottom left otherwise") {
