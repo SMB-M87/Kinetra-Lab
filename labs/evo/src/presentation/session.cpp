@@ -236,9 +236,16 @@ class EvoSession final : public Session {
         commands.pick = picked_tool({actions[PlayAction::food].started, actions[PlayAction::fire].started},
                                     pressed, at, fire);
         const bool on_toolbar = over_toolbar(at);
-        // A tap while a finger holds a tool button drops that tool there, as a right click.
+        // While a finger holds a tool button, another finger that lands on the meadow drops
+        // that tool there, as a right click. Not a tap: Kinetra's gestures read no tap while
+        // a second finger touches.
         std::optional<HandTool> held;
-        if (pressed && actions.device == kinetra::Device::touch && !over_brain && !on_toolbar) {
+        std::optional<kinetra::Vec2> landing;
+        for (const auto &finger : input.fingers)
+            if (finger.started && !controls_.holds(finger.id))
+                landing = finger.position;
+        if (landing && !over_toolbar(*landing) &&
+            !(application_.selected() && panel.bounds.overlaps(kinetra::Aabb{*landing, *landing}))) {
             if (actions[PlayAction::fire].held && fire)
                 held = HandTool::fire;
             else if (actions[PlayAction::food].held)
@@ -246,7 +253,7 @@ class EvoSession final : public Session {
         }
         if (held) {
             commands.pick = held;
-            commands.hand = camera.screen_to_world(at);
+            commands.hand = camera.screen_to_world(*landing);
             return commands;
         }
         if (pressed && !on_toolbar) {
