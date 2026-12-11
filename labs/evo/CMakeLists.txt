@@ -180,18 +180,20 @@ if(BUILD_TESTING)
     set_tests_properties(kinetra_evo_arguments:school-cells PROPERTIES LABELS unit TIMEOUT 60
         PASS_REGULAR_EXPRESSION "School: [0-9]+ lessons from i4sim, error")
     # Reynolds' flocks as a subject of Demo's school (#633), off by default: 80,696 lessons of
-    # Demo's scenarios on seed 1, and 14,400 of three flocks of 16 for 30 s.
+    # Demo's scenarios on seed 1, and 14,400 of three flocks of 16 for 30 s. About 80 s in the
+    # coverage job and 105 s on a slow runner: the limit leaves a runner 2x slower room (#875).
     add_test(NAME kinetra_evo_arguments:school-boids COMMAND kinetra_evo --school demo --school-boids --seconds 1)
-    set_tests_properties(kinetra_evo_arguments:school-boids PROPERTIES LABELS unit TIMEOUT 180
+    set_tests_properties(kinetra_evo_arguments:school-boids PROPERTIES LABELS unit TIMEOUT 240
         PASS_REGULAR_EXPRESSION "School: 95096 lessons from Demo, error")
     # The labs' debug layers as a second target of a mind's attention (#633), off by default.
     add_test(NAME kinetra_evo_arguments:school-debug-layers
         COMMAND kinetra_evo --school i4sim --school-debug-layers --brain-kind mind --seconds 1)
     set_tests_properties(kinetra_evo_arguments:school-debug-layers PROPERTIES LABELS unit TIMEOUT 60
         PASS_REGULAR_EXPRESSION "School: [0-9]+ lessons from i4sim, error")
-    # A pupil's exam on unseen seeds (#644): Dotio's pupil of seed 1 on seed 101.
+    # A pupil's exam on unseen seeds (#644): Dotio's pupil of seed 1 on seed 101. About 95 s in the
+    # coverage job, and over 120 s on a slow runner: the limit leaves a runner 2x slower room (#875).
     add_test(NAME kinetra_evo_arguments:school-exam COMMAND kinetra_evo --school-exam 1 --school dotio)
-    set_tests_properties(kinetra_evo_arguments:school-exam PROPERTIES LABELS unit TIMEOUT 120
+    set_tests_properties(kinetra_evo_arguments:school-exam PROPERTIES LABELS unit TIMEOUT 300
         PASS_REGULAR_EXPRESSION "\nExam: the Dotio pupil of seed 1 on seeds 101 to 101: 0\\.0268, mean 0\\.0268\n")
 endif()
 kinetra_lab_add_argument_check(kinetra_evo_arguments:school-exam-unschooled kinetra_evo
