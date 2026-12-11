@@ -95,9 +95,10 @@ def markdown(counts: Mapping[str, Mapping[str, int]], title: str) -> str:
 def gcovr_command(gcovr: str, root: pathlib.Path, build: pathlib.Path, output: pathlib.Path,
                   title: str = TITLE) -> list[str]:
     """The gcovr command over the counters in `build`, filtered to Lab's own code, into
-    `output`, with `title` on every page of the HTML report. CMake's compiler checks under `CMakeFiles/<version>/` are compiled with the
-    preset's --coverage too, and their counters name sources that no longer exist, which
-    gcovr treats as an error: their directories are left out."""
+    `output`, with `title` on every page of the HTML report. CMake's compiler checks under
+    `CMakeFiles/<version>/` are compiled with the preset's --coverage too, and their counters
+    name sources that no longer exist, which gcovr treats as an error: their directories are
+    left out."""
     filters = []
     for _, prefix in MODULES:
         filters += ["--filter", str(root / prefix)]

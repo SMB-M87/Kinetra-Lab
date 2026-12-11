@@ -129,14 +129,19 @@ jobs:
 
       # Only CI's runs of a push to main in this repository, newest first; the first with an
       # unexpired report. The artifact is data: unzipped into site/coverage/, nothing in it runs.
+      # Any failure here (a lookup or the download) warns and publishes the site without
+      # /coverage/: the game and the progress page matter more.
       - name: Unpack main's coverage report
         id: coverage
         run: |
           runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=completed&per_page=30" \
-            --jq ".workflow_runs[] | select(.head_repository.full_name == \"$GITHUB_REPOSITORY\") | .id")"
+            --jq ".workflow_runs[] | select(.head_repository.full_name == \"$GITHUB_REPOSITORY\") | .id")" || {
+            echo "::warning title=Coverage report not read::The CI runs of main could not be listed, so the site is published without /coverage/."
+            exit 0
+          }
           for run in $runs; do
             found="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?name=coverage-report" \
-              --jq '[.artifacts[] | select(.expired | not)] | length')"
+              --jq '[.artifacts[] | select(.expired | not)] | length')" || found=0
             (( found > 0 )) || continue
             # A failed download publishes the site without the report rather than not at all.
             if gh run download "$run" --repo "$GITHUB_REPOSITORY" --name coverage-report --dir "$RUNNER_TEMP/coverage" \
@@ -147,8 +152,8 @@ jobs:
               echo "Coverage: the report of CI run $run on main" >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
-            echo "::warning title=Coverage report not read::The coverage-report of CI run $run could not be downloaded."
-            break
+            echo "::warning title=Coverage report not read::The coverage-report of CI run $run could not be downloaded, so the site is published without /coverage/."
+            exit 0
           done
           echo "::notice title=No coverage report::No CI run of a push to main has an unexpired coverage-report, so the site is published without /coverage/. The next CI run on main brings it. See tools/coverage/README.md."
 
