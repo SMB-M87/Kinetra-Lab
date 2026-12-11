@@ -11,6 +11,7 @@
 #include <chrono>
 #include <cmath>
 #include <iostream>
+#include <memory>
 
 namespace {
 /// A whole number of at most `maximum`: one error for a text that is no number, another for
@@ -124,9 +125,12 @@ int main(int argc, char **argv) {
         runtime.camera.pixels_per_unit = i4sim::initial_zoom;
         // Alone, the blueprint screen's LAUNCHER, Escape and M show a menu with i4sim as its only
         // entry instead of ending the program; the settings panel's BLUEPRINTS stays in i4sim. A
-        // start from that menu opens the bundled blueprints, as the launcher's does.
-        launcher::run_alone(runtime, launcher::Variant::i4sim, {.seed = seed},
-                            i4sim::create_session(seed, directory, blueprint, running, ups), frames);
+        // start from that menu opens the bundled blueprints, as the launcher's does. Every start of
+        // the run shares one helper memory, as in the launcher: a skipped tour stays skipped.
+        const launcher::Options options{.seed = seed, .guide = std::make_shared<kinetra_lab::GuideMemory>()};
+        launcher::run_alone(runtime, launcher::Variant::i4sim, options,
+                            i4sim::create_session(seed, directory, blueprint, running, ups, options.guide),
+                            frames);
 #else
         throw std::invalid_argument("Headless build requires --blueprint FILE --ticks N");
 #endif
