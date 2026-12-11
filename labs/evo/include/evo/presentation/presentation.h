@@ -249,13 +249,28 @@ void render(kinetra::Runtime &runtime, Application &application, const kinetra::
             const kinetra::DebugMenu &menu, std::optional<std::string_view> name_draft = std::nullopt,
             bool explaining = false, const std::function<void(const kinetra::Camera2D &)> &on_top = {});
 
+/// A world object whose explain card shows what it holds now (#629): the index of its entry in
+/// the frame's registry, and the creature's id, or the camp's index in World::camps().
+struct LiveObject {
+    std::size_t entry{};
+    bool camp{};
+    std::uint32_t object{};
+};
+
+/// What `object` holds now, as the first paragraph of its card. A creature: its name when it
+/// has one, its role and tribe, its generation, its age and energy with their limits, what it
+/// carries and the crafts it knows. A camp: its tribe, its hearth and fire, its store of wood,
+/// stone and metal, and the crafts that made something there. Empty once the object is gone.
+std::string live_values(const Application &application, const LiveObject &object);
+
 /// Registers with `frame` what render() draws for `application` through `camera`, in the same
 /// order, each with its explain card (labs/evo/README.md, "On screen"): the ground with the
 /// card of the world's configuration, what lies on it, the creatures, the statistics, the
 /// hand's toolbar unless `settings` shows or a name is typed (`naming`), the habitat's title,
-/// the frame times, the debug `menu` while it shows and the settings overlay.
+/// the frame times, the debug `menu` while it shows and the settings overlay. With `live`, it
+/// also lists there, in registry order, the creatures' bodies and the camps' pieces.
 void explain_screen(kinetra::ui::Frame &frame, Application &application,
                     const kinetra::SettingsOverlay &settings, const kinetra::DebugMenu &menu,
-                    const kinetra::Camera2D &camera, bool naming);
+                    const kinetra::Camera2D &camera, bool naming, std::vector<LiveObject> *live = nullptr);
 
 } // namespace evo

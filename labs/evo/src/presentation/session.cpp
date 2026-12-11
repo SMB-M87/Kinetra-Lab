@@ -13,6 +13,7 @@
 #include <kinetra/view/timing.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <memory>
 #include <optional>
 #include <string>
@@ -37,6 +38,8 @@ class EvoSession final : public Session {
     bool look_at_camp_{};
     // Explain mode, the tour, the hints and the `?` button (labs/evo/README.md, "On screen").
     kinetra_lab::Guide guide_;
+    /// The creatures and camps the last frame registered, for their cards' live values.
+    std::vector<LiveObject> live_;
     /// The runtime's theme as of the last render(), which lays out the overlays' legend for a
     /// press between two frames.
     ui::Theme theme_{ui::default_theme()};
@@ -53,9 +56,24 @@ class EvoSession final : public Session {
         const float lift = std::max(kinetra_lab::Guide::default_hint_lift,
                                     camera.viewport.y - statistics_top(application_, camera.viewport) + 4);
         guide_.set_hint_lift(lift);
-        guide_.frame(input, camera, elapsed, runtime, hints_hidden(), [&](ui::Frame &frame) {
-            explain_screen(frame, application_, settings_, menu_, camera, name_draft_.has_value());
-        });
+        live_.clear();
+        guide_.frame(
+            input, camera, elapsed, runtime, hints_hidden(),
+            [&](ui::Frame &frame) {
+                explain_screen(frame, application_, settings_, menu_, camera, name_draft_.has_value(), &live_);
+            },
+            [this](std::size_t index, const ui::ExplainEntry &entry) -> std::optional<ui::ExplainCard> {
+                const auto object = std::ranges::find(live_, index, &LiveObject::entry);
+                const auto *card = guide_.cards().find(entry.card);
+                if (object == live_.end() || card == nullptr)
+                    return std::nullopt;
+                const auto values = live_values(application_, *object);
+                if (values.empty())
+                    return std::nullopt;
+                auto shown = *card;
+                shown.what = values + "\n\n" + shown.what;
+                return shown;
+            });
     }
     /// The tour's steps: the world's configuration and what it tests, the creatures counted in
     /// the statistics, the hand and its FOOD, in a settling world its oldest camp, a grazer
@@ -288,6 +306,7 @@ class EvoSession final : public Session {
     Application &application() override { return application_; }
     const ui::ExplainRegistry &explained() const override { return guide_.explained(); }
     const ui::CardCatalog &cards() const override { return guide_.cards(); }
+    const std::optional<ui::ExplainCard> &shown_card() const override { return guide_.shown(); }
 };
 } // namespace
 

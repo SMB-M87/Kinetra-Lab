@@ -984,6 +984,53 @@ TEST_CASE("a camp with every craft, a grazer that carries and the open world's s
         CHECK(top_at(*session, camera, spine.front()) == "evo.object.grazer");
     }
 
+    SUBCASE("hovering the camp and the grazer in explain mode shows their cards with live values (#629)") {
+        input.move_to(help_button).click();
+        run(*session, input, camera, 1);
+        const auto hover = [&](Vec2 at) {
+            input.move_to(camera.world_to_screen(at));
+            run(*session, input, camera, 40);
+            REQUIRE(session->shown_card());
+            return *session->shown_card();
+        };
+        const auto &stored = world.camps();
+        const auto here = std::ranges::find_if(
+            stored, [&](const evo::Camp &one) { return kinetra::distance(one.center, camp.center) < 1e-3f; });
+        REQUIRE(here != stored.end());
+        REQUIRE(top_at(*session, camera, camp.huts[0]) == "evo.camp.hut");
+        const auto hut = hover(camp.huts[0]);
+        CHECK(hut.id == "evo.camp.hut");
+        CHECK(hut.title == session->cards().find("evo.camp.hut")->title);
+        const std::string tribe = evo::tribe_origin(world, here->tribe);
+        CHECK(hut.what.starts_with("Camp of " + tribe + ": fire burns. Store: " +
+                                   std::to_string(here->stock[0]) + " wood, " + std::to_string(here->stock[1]) +
+                                   " stone, " + std::to_string(here->metal) + " metal pieces."));
+        CHECK(hut.what.find(". Crafts made here: ") != std::string::npos);
+        CHECK(hut.what.ends_with(session->cards().find("evo.camp.hut")->what));
+
+        const auto grazer =
+            std::ranges::find_if(world.creatures(), [&](const evo::Creature &one) { return one.id == camp.id; });
+        REQUIRE(grazer != world.creatures().end());
+        const auto at = application.drawn(*grazer).position;
+        REQUIRE(top_at(*session, camera, at) == "evo.object.grazer");
+        const auto body = hover(at);
+        CHECK(body.id == "evo.object.grazer");
+        char age[96];
+        std::snprintf(age, sizeof age, "Age %.0f of %.0f s, energy %.1f of %.1f",
+                      static_cast<double>(grazer->age), static_cast<double>(rules.lifespan),
+                      static_cast<double>(grazer->energy), static_cast<double>(rules.energy_limit));
+        CHECK(body.what.starts_with("Grazer of " + evo::tribe_origin(world, grazer->tribe)));
+        CHECK(body.what.find(age) != std::string::npos);
+        CHECK(body.what.find("Carries ") != std::string::npos);
+        CHECK(body.what.find(". Knows fire") != std::string::npos);
+
+        // Off every creature and camp, the card is the docs' own.
+        input.move_to(rest);
+        camera.position = camp.center + Vec2{400, 0};
+        run(*session, input, camera, 40);
+        if (session->shown_card())
+            CHECK(session->shown_card()->what == session->cards().find(session->shown_card()->id)->what);
+    }
     SUBCASE("a shaded square keeps its card over the open ground, and a rock on it its own") {
         // Zoomed out, where squares lie clear of the camps' light.
         camera.pixels_per_unit = 8;
