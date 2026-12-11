@@ -4,11 +4,18 @@ The explain cards of everything Evo draws, as `card` blocks: Kinetra's [make_car
 
 ## Table of contents
 
-
+- [The worlds](#the-worlds)
+- [The objects](#the-objects)
+- [Camps and crafts](#camps-and-crafts)
+- [The statistics](#the-statistics)
+- [The hand](#the-hand)
+- [A creature up close](#a-creature-up-close)
+- [The debug menu](#the-debug-menu)
+- [The settings panel](#the-settings-panel)
 
 [Evo](../README.md) · [Parent guide](../../README.md) · [Documentation index](../../../docs/README.md)
 
-# The worlds
+## The worlds
 
 Each world the launcher starts tests one thing; its card is the law of that world.
 
@@ -75,7 +82,7 @@ why: Each tribe's founders graduated in their own habitat; here they meet and se
 try: Pan with WASD: the land goes on, and creatures reveal it as they travel.
 ```
 
-# The objects
+## The objects
 
 ```card id=evo.object.grazer
 title: Grazer
@@ -175,7 +182,7 @@ why: It carries the wedge to a work site to break the gate.
 try: Follow a grazer with a wedge and see where it takes it.
 ```
 
-# Camps and crafts
+## Camps and crafts
 
 In a settling world, the meadow with camps and the open world, grazers carry wood and stone to camps and climb the ladder of crafts. Each piece a craft makes has its card, which names the craft; the statistics count them.
 
@@ -298,7 +305,7 @@ why: A worker digs a stone every three seconds when the tribe needs stone.
 try: Watch MINES and STONE MINED in the statistics.
 ```
 
-# The statistics
+## The statistics
 
 The statistics are at the bottom left while STATISTICS is on in SETTINGS; the population graph is at the bottom right.
 
@@ -505,7 +512,7 @@ why: A first look at Evo takes a few steps; the hints name them.
 try: Close a hint with its x.
 ```
 
-# The hand
+## The hand
 
 The hand's toolbar is on the top row, right of `?`.
 
@@ -551,7 +558,7 @@ why: Only a cold hearth of a camp can be lit.
 try: Point at a camp's ring before you right-click.
 ```
 
-# A creature up close
+## A creature up close
 
 A click on a creature follows it: a ring marks it, its senses' reach and its goal are drawn around it, and its brain works in the panel at the right. Explain mode registers these drawings and the debug layers so that everything keeps its own card: the circles, which it counts as filled, and TERRAIN's outline of a rock, a rim just outside it, over the ground's areas (beyond the rift, the patches) and beneath the food, rocks and walls on them; the lines, and TERRAIN's outlines of walls and squares as their edges, over the ground and beneath the creatures' bodies. The hint "Click a creature to see its brain" goes at the first selection, the tour's included.
 
@@ -730,7 +737,7 @@ why: A mind learns within its life from this error, as in reward learning.
 try: Watch the panel flash when the creature eats.
 ```
 
-# The debug menu
+## The debug menu
 
 ```card id=evo.menu.panel
 title: Debug menu
@@ -872,7 +879,7 @@ why: Energy decides who breeds and who starves.
 try: Watch a tribe's dots turn as food runs out.
 ```
 
-# The settings panel
+## The settings panel
 
 ```card id=evo.settings.panel
 title: Settings

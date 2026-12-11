@@ -152,7 +152,7 @@ jobs:
             python3 tools/math_check/check_math.py
           fi
 
-      # The explain cards compiled into Demo, i4sim, Dotio and Evo come from their card blocks (Demo's and Dotio's in docs/cards.md, the others in their READMEs)
+      # The explain cards compiled into Demo, i4sim, Dotio and Evo come from the card blocks of their cards pages (labs/<lab>/docs/cards.md)
       # (external/Kinetra/tools/make_cards.py): a card change that leaves the generated
       # header stale fails here, whether or not the build runs.
       - name: Explain cards are current
