@@ -2,8 +2,6 @@
 
 How Lab composes Kinetra's launcher, session requests and settings overlay into one program, and which overlay policy every Lab application shares. The mechanisms themselves (menu, `SessionHost`, `run_launcher`, `SettingsOverlay`, `DebugMenu`) are Kinetra's; their contracts are in [launcher, sessions and overlays](../external/Kinetra/docs/engine/launcher-overlays.md).
 
-The agent inspector uses the application's current selection and opens at the top right while the debug menu stays usable on the left. Wheel input over the inspector scrolls its rows. Its X clears the selection, and its check LOCKED keeps the camera on the selected body for the session ([motion aids](architecture.md#session-ownership-and-frame-flow)). The optional frame-time graph moves below the inspector. An open settings panel takes input priority.
-
 ## Table of contents
 
 - [Composition](#composition)
@@ -22,6 +20,7 @@ flowchart LR
     Apps --> Demo["demo::create_session"]
     Apps --> Dotio["dotio::create_session<br/>difficulty index"]
     Apps --> I4sim["i4sim::create_session"]
+    Apps --> Evo["evo::create_session<br/>habitat, school"]
     Main --> Run["kinetra::run_launcher<br/>launcher::bindings"]
     Run --> Apps
 ```
@@ -29,8 +28,8 @@ flowchart LR
 *Takeaway:* the launcher only decides which applications exist, in which order and with which camera; each application owns its session.
 
 - [applications.cpp](../launcher/src/applications.cpp) registers Demo, Dotio, i4sim and Evo in `launcher::Variant` order. Each factory resets the camera to the origin at the application's initial zoom (`demo::initial_zoom`, `dotio::initial_zoom`, `i4sim::initial_zoom`) and creates a fresh session; Evo's resets the position only, because its session fits the camera to the habitat on its first frame.
-- Demo and Dotio supply their configuration names through `demo::scenario_labels()` and `dotio::difficulty_names()`. The launcher passes the selected index to the application's factory. The launcher defines Evo's six rows in `launcher::EvoHabitat`. The meadow and maze have hunter variants, and the Rift has a tools variant that also enables experience. Its factory sends the founders to school at the first start and keeps them ([launcher](../launcher/README.md#how-it-works)).
-- `--variant` starts an application directly through `launcher::selection()`. `--scenario` selects a Demo layout and `--difficulty` selects a Dotio difficulty.
+- Demo and Dotio supply their configuration names through `demo::scenario_labels()` and `dotio::difficulty_names()`. The launcher passes the selected index to the application's factory. The launcher defines Evo's nine habitats in `launcher::EvoHabitat`; its LEARN and PLAY rows are described in [Evo's run it](../labs/evo/README.md#run-it). Its factory sends the founders to school at the first start and keeps them ([launcher](../launcher/README.md#how-it-works)).
+- `--variant` starts an application directly through `launcher::selection()`. `--scenario` selects a Demo layout and `--difficulty` a Dotio difficulty.
 - The application list shows an embedded screenshot and a short description for the highlighted lab. The pointer and arrow keys use the same selection.
 - Dotio's world is a singleton. `SessionHost` destroys the old session before the factory creates the next one, so two Dotio worlds never coexist.
 
@@ -38,7 +37,7 @@ flowchart LR
 
 Lab runs `kinetra::run_launcher` with `launcher::bindings` = `{.menu_action = false, .escape_closes_menu = false}`: `UiAction::menu` does not return to the menu, and Escape never closes the window. Every Lab session derives from `kinetra_lab::Session`, whose `close_on_escape()` is false, because Escape belongs to the applications (i4sim's blueprint screen uses it).
 
-The window title is "Launcher" in the menu and the application's name in a session: "Demo", "Dotio" or "i4sim". State such as pause, counters or the loaded blueprint is drawn in the window, not put in the title. `kinetra_lab::Session::status()` returns that state as one line for tests and diagnostics; the graphics tests read pause state and screen changes from it. `kinetra_lab::Session::debug_rows()` returns the labels and depths of the session's debug-menu rows as they stand, so a tool or a test clicks a row by its label instead of by a number kept up to date by hand: `kinetra_lab::debug_row` finds the row, and `kinetra_lab::debug_row_point` gives the point where a click acts on it, or reports that it lies below the window. The capture tool and the graphics suites click this way, and settings rows by their label in `kinetra_lab::settings_rows` (`kinetra_lab::settings_row`).
+The window title is "Launcher" in the menu and the application's name in a session: "Demo", "Dotio", "i4sim" or "Evo". State such as pause, counters or the loaded blueprint is drawn in the window, not put in the title. `kinetra_lab::Session::status()` returns that state as one line for tests and diagnostics; the graphics tests read pause state and screen changes from it. `kinetra_lab::Session::debug_rows()` returns the labels and depths of the session's debug-menu rows as they stand, so a tool or a test clicks a row by its label instead of by a number kept up to date by hand: `kinetra_lab::debug_row` finds the row, and `kinetra_lab::debug_row_point` gives the point where a click acts on it, or reports that it lies below the window. The capture tool and the graphics suites click this way, and settings rows by their label in `kinetra_lab::settings_rows` (`kinetra_lab::settings_row`).
 
 A direct executable (`kinetra_demo`, `kinetra_dotio`, `kinetra_i4sim`, `kinetra_evo`) runs the same loop with its own lab as the only application (`launcher::run_alone`, [launcher](../launcher/README.md#how-it-works)), so its buttons lead where the launcher's do.
 
@@ -46,6 +45,7 @@ A direct executable (`kinetra_demo`, `kinetra_dotio`, `kinetra_i4sim`, `kinetra_
 | --- | --- | --- |
 | Settings SCENARIOS (Demo) or DIFFICULTY (Dotio) (`SessionRequest::configurations`), in place of Kinetra's default LAUNCHER | Back to the page that lists the running configuration, with it selected: Dotio's configuration page, or Demo's LEARN or PLAY. On a configuration page LAUNCHER or M returns to the application list; on Demo's LEARN or PLAY, BACK or M returns to Demo's page first | The same; LAUNCHER leads to an application list with the lab as its only entry |
 | Settings BLUEPRINTS (i4sim, `SessionRequest::configurations` that the session serves itself) | Back to i4sim's blueprint screen | The same |
+| Settings HABITATS (Evo, `SessionRequest::configurations`) | Back to Evo's PLAY page, with the running world selected | Evo's own page |
 | Settings EXIT (`SessionRequest::exit`) | Ends the program | Ends the program |
 | i4sim blueprint screen: LAUNCHER on either page, or Escape or M (`menu`) | Back to the menu | An application list with I4SIM as its only entry |
 | Window close button | Ends the program | Ends the program |
@@ -61,13 +61,12 @@ Each session owns a `kinetra::SettingsOverlay` built by `kinetra_lab::settings_r
 | FRAME TIMES | Off by default. Draws Kinetra's frame-time graph in the top-right corner: the time between the last 240 presented frames and what paces them, to tell a stalled frame from uneven presentation by the compositor ([runtime guide](../external/Kinetra/docs/engine/runtime.md#sessions-and-timing)) |
 | CALM MODE | Off by default. Kinetra's row (`kinetra::calm_mode_row`) over the run's `kinetra::Accessibility`: no flashes, no screen shake and no fast transitions (SMB-M87/Kinetra-Lab#501). The launcher keeps one value for the run in every lab's `kinetra_lab::GuideMemory`, so the setting holds in every lab it starts; each session sets the Runtime's theme to `ui::theme_for` it at the start of every render (`kinetra_lab::apply_accessibility`), and drawings read `Runtime::theme().motion`. In Evo the campfires burn steady and the brain panel's surprise frame holds its full color. The capture tool's flash check (`kinetra_capture_flash_tests`) draws every lab's first seconds with it on and fails on more than three flashes a second |
 
-**Tick and frame rates.** Every application's debug menu has a UPS and an FPS row in its SIMULATION section, below SINGLE TICK. UPS is the ticks per wall-clock second, 1 to 1,000,000 (`kinetra_lab::ups_entry`); a tick keeps its length in simulated time (Demo 1/120 s, Dotio 1/60 s, i4sim one tick of its millimeter-per-tick motion), so the rate changes how fast the simulation runs, never what it computes, and Demo's 120 and Dotio's 60 are real time. FPS is VSYNC, a limit of 1 to 1000 frames per second, or UNCAPPED (Kinetra's `FrameRateSetting`; a click on the label moves to the next). On both rows `[-]` and `[+]` halve and double the value, and a number typed with the pointer on the row replaces it on Enter; Escape or moving the pointer off the row discards it, and while it is typed the application gets no keys (`kinetra::without_keys`). Each frame runs at most the ticks that fit in `kinetra_lab::tick_share` (three quarters) of the frame's interval, by a `kinetra::TickBudget` that the session feeds with the measured time of its ticks; a backlog beyond that is dropped, so a UPS the processor cannot reach slows the simulation down while the window stays responsive. The session takes that limit from `kinetra_lab::Session::frame_tick_limit`; after `run_every_due_tick()` it lifts it, and every tick that falls due runs, so the ticks of a frame no longer depend on how busy the machine is: the capture tool does this for every session it starts ([capture tool](../tools/capture/README.md#how-it-works)). The FPS choice belongs to the window: the first frame of a session adopts what the runtime's pacer does, so it carries over to the next application started from the launcher, and the capture tool's uncapped frames stay uncapped.
-
 | Application | Zoom limits (pixels per unit) | Sim controls lines |
 | --- | --- | --- |
 | Demo | 17–100, 5–100 in Debug Mode | 4 |
 | Dotio | 25–50, 2.5–50 in Debug Mode | 3 |
 | i4sim | 0.005–10 (pixels per millimeter) | 4 |
+| Evo | From half the zoom that fits the habitat to 120 | 6 |
 
 While the panel is open:
 - the application is paused by `kinetra::ModalPause`, which restores the earlier pause state on close (the application may have been paused before);
@@ -76,21 +75,32 @@ While the panel is open:
 
 Ctrl opens and closes the panel when the key is released. Movement keys come from the Lab's shared actions, `kinetra_lab::actions()` and its `move`, read alone by `kinetra_lab::direction` (WASD or arrows).
 
+### Tick and frame rates
+
+Every application's debug menu has a UPS and an FPS row in its SIMULATION section, below SINGLE TICK; Evo's are at the top of its menu.
+
+- **UPS** is the ticks per wall-clock second, 1 to 1,000,000 (`kinetra_lab::ups_entry`); a tick keeps its length in simulated time (Demo 1/120 s, Dotio 1/60 s, i4sim one tick of its millimeter-per-tick motion), so the rate changes how fast the simulation runs, never what it computes, and Demo's 120 and Dotio's 60 are real time.
+- **FPS** is VSYNC, a limit of 1 to 1000 frames per second, or UNCAPPED (Kinetra's `FrameRateSetting`; a click on the label moves to the next). The FPS choice belongs to the window: the first frame of a session adopts what the runtime's pacer does, so it carries over to the next application started from the launcher, and the capture tool's uncapped frames stay uncapped.
+- **Typing a value.** On both rows `[-]` and `[+]` halve and double the value, and a number typed with the pointer on the row replaces it on Enter; Escape or moving the pointer off the row discards it, and while it is typed the application gets no keys (`kinetra::without_keys`).
+- **The tick budget.** Each frame runs at most the ticks that fit in `kinetra_lab::tick_share` (three quarters) of the frame's interval, by a `kinetra::TickBudget` that the session feeds with the measured time of its ticks; a backlog beyond that is dropped, so a UPS the processor cannot reach slows the simulation down while the window stays responsive. The session takes that limit from `kinetra_lab::Session::frame_tick_limit`; after `run_every_due_tick()` it lifts it, and every tick that falls due runs, so the ticks of a frame no longer depend on how busy the machine is: the capture tool does this for every session it starts ([capture tool](../tools/capture/README.md#how-it-works)).
+
 ## Debug menu
 
 Shift+Ctrl opens and closes the application's `kinetra::DebugMenu` at screen pixels (8, 32), and switches Debug Mode on when it was off. With Debug Mode on, the toolbar also shows a DEBUG button next to SETTINGS. The menu captures pointer input inside its panel, including held shooting and the wheel; the session drops captured pointer commands before they reach the application. Demo and i4sim start with Debug Mode and their default layers on (VELOCITY and PATHS in Demo, every layer but HEATMAP and CONTACT SHAPES in i4sim); Dotio starts with them off.
 
-Every application builds its rows in its logic layer, as `kinetra::DebugEntry` values, so the menu is tested without a window. All three menus have the same shape:
+The agent inspector uses the application's current selection and opens at the top right while the debug menu stays usable on the left. Wheel input over the inspector scrolls its rows. Its X clears the selection, and its check LOCKED keeps the camera on the selected body for the session ([motion aids](architecture.md#motion-aids)). The optional frame-time graph moves below the inspector. An open settings panel takes input priority.
+
+Every application builds its rows in its logic layer, as `kinetra::DebugEntry` values, so the menu is tested without a window. The menus of Demo, Dotio and i4sim have the same shape; Evo's has RUNNING, SINGLE TICK, UPS, FPS, RESTART and ZOOM at the top, then LAYERS and OVERLAYS, and no tuning sections or SYSTEMS ([Evo's debug menu](../labs/evo/README.md#the-debug-menu)):
 
 | Part | Content |
 | --- | --- |
-| SIMULATION | RUNNING, SINGLE TICK, UPS and FPS ([tick and frame rates](#settings-policy) above) and the application's own switches |
+| SIMULATION | RUNNING, SINGLE TICK, UPS and FPS ([tick and frame rates](#tick-and-frame-rates) above) and the application's own switches |
 | LAYERS | What Debug Mode draws, each row with the color it is drawn in |
 | Tuning sections | Values the simulation reads while it runs: MOTION and AGENTS in Demo, ENEMIES and SPAWNING in Dotio, MOTION and TRAFFIC in i4sim |
 | SYSTEMS | The last section, in Demo, Dotio and i4sim: a check per system of the application's tick pipeline (`kinetra::Pipeline`) that may be switched off, in tick order, all on at the start. A system whose behavior a setting already switches has no row: the setting is its switch. See [switching systems off](#switching-systems-off) |
 | Below the rule | ZOOM, then the application's commands: GHOST CAMERA and RESET PARAMETERS in Demo and Dotio, FRAME SCENE in i4sim. The way back to the application's own choice of variant is the settings panel's first button, not a row |
 
-One section is open at a time (`kinetra::DebugFolds`). The rows of each application are listed in its README: [Demo](../labs/demo/README.md), [Dotio](../labs/dotio/README.md), [i4sim](../labs/i4sim/README.md).
+One section is open at a time (`kinetra::DebugFolds`). The rows of each application are listed in its README: [Demo](../labs/demo/README.md), [Dotio](../labs/dotio/README.md), [i4sim](../labs/i4sim/README.md), [Evo](../labs/evo/README.md#the-debug-menu).
 
 ### Switching systems off
 
