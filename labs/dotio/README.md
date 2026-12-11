@@ -698,7 +698,7 @@ try: Start again with the seed it printed.
 
 ### The rest of the screen
 
-The bars, the statistics, the frame-time graph, the inspector, the `?` button and the hint strip.
+The bars, the statistics, the touch sticks, the frame-time graph, the inspector, the `?` button and the hint strip.
 
 ```card id=dotio.hud.health
 title: Health
@@ -733,6 +733,20 @@ title: Population
 what: The enemies loaded, and how many of them are active.
 why: Enemies outside the activity area are frozen, and beyond retention they vanish.
 try: Zoom out and switch ACTIVE AGENTS on.
+```
+
+```card id=dotio.hud.move_stick
+title: Move stick
+what: Moves the player the way you push it, faster the further you push.
+why: It shows on a touch screen from your first touch, and hides when you use a key or the mouse.
+try: Push it a little, then all the way, and compare the speed.
+```
+
+```card id=dotio.hud.fire_stick
+title: Fire stick
+what: Aims along the way you point it and fires while it points.
+why: A bolt costs mana, so holding it down drains the MANA bar.
+try: Walk with the left stick while you fire to the side.
 ```
 
 ```card id=dotio.hud.frame_times
@@ -917,7 +931,7 @@ The [presets](include/dotio/difficulty.h) vary hits to kill, spawn admission, ra
 | [pursuit_search_tests.cpp](tests/pursuit_search_tests.cpp) | `kinetra_dotio` | #248's [pursuit search](#pursuit-search): speeds in quarters, the window's cells, links and sight, a search without noise equal to plain alpha-beta and its fixed number of draws, the noise on a first move, a group of three by tree search from level 3 and smaller ones by alpha-beta, the same per search and without draws, the rewards in [0, 1] with captures below every position that goes on, level 0 doing nothing, the group by route distance and slot with its goals, three pursuers in one group at level 3 and a level that overrides it, the kept search and the reaction time, two pursuers that cut the player off around a loop where level 0 queues them, the strength's validation and the inspector's SEARCH group |
 | [metamorphic_tests.cpp](tests/metamorphic_tests.cpp) | `kinetra_dotio_metamorphic` | Metamorphic relations (#243, step 11): authored arenas of pursuers turned by quarter turns about the grid's center, moved by a 16-cell window step and by 64 and 80 cells, and with the enemies in reverse pool slots give each enemy's sighting within 3 updates, the same passing plans and contacts, and the closest approach within 2 legacy pixels ([relations](#metamorphic-relations)) |
 | [presentation_tests.cpp](tests/presentation_tests.cpp) | `kinetra_dotio_graphics` (label `graphics`) | Drawing between ticks, rendering, statistics, labels, Ghost, the layering and length of arrows and paths, state colors, the aids, play by touch (both sticks, the HUD between them) |
-| [explain_tests.cpp](tests/explain_tests.cpp) | `kinetra_dotio_explain` | The explain cards without a window ([On screen](#on-screen)): each difficulty with every layer, section, an inspected enemy, Ghost and the settings panel shows nothing without a card; the hint strip stays clear of the bars and the statistics, and the play hint goes once the player moved and shot; a seeded run shows every AI state's card; the tour starts only from `?`, pauses the world and runs it on at DONE and Skip; every debug row has a card |
+| [explain_tests.cpp](tests/explain_tests.cpp) | `kinetra_dotio_explain` | The explain cards without a window ([On screen](#on-screen)): each difficulty with every layer, section, an inspected enemy, Ghost and the settings panel shows nothing without a card; the hint strip stays clear of the bars and the statistics, and the play hint goes once the player moved and shot; a seeded run shows every AI state's card; the tour starts only from `?`, pauses the world and runs it on at DONE and Skip; every debug row has a card; the touch sticks have cards, clear the HUD and the hint strip, and still show and fire after the settings panel |
 | [bench_adapter_tests.cpp](tests/bench_adapter_tests.cpp) | `kinetra_dotio_bench_adapter` | The [experiments](#experiments)' adapter: scenarios, variants and their faults, a variant's state forces taking effect, runs on Kinetra's runner equal at one and four threads and to a game played alone, the event log, the columns of `runs.csv`, the statistics and the bundled experiments; #248's baseline: the mixed player draws each strategy and plays it, the evader never shoots, `strength` 0 plays as today, the slowest decision is timed, a capture arena is a connected maze with symmetric sight and the same per seed, and a capture run never beats the exact value and is the same per seed; its step 8: the strengths 1 and 2 play other games, the same on one and four threads, and in the capture game never beat the exact value, are the same per seed, and level 2 captures sooner than level 0; its step 9: the strengths 3 and 4 too, a variant's search and budget and their faults, and three pursuers against a searching evader, the same per seed, where the tree search and alpha-beta play other games |
 | [CMakeLists.txt](CMakeLists.txt) | `kinetra_dotio_arguments`, `kinetra_smoke:dotio`, `kinetra_dotio_bench_smoke`, `kinetra_dotio_bench_soak` and `kinetra_dotio_bench_standard` (label `soak`), `kinetra_dotio_cornered_smoke` | Invalid `--frames` and `--seed`; a 120-frame start and exit; the smoke and soak experiments through `kinetra_bench`, and the standard experiment against its recording; the cornered enemy |
 

@@ -6,7 +6,7 @@
 
 namespace dotio {
 
-/// The 96 explain cards of these docs, sorted by id.
+/// The 98 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog dotio_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -15,6 +15,14 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "How fast your bolts fly, raised by every kill.",
             "Kills raise it up to the cap of 100 kills; it resets when you die.",
             "Watch it fill as you clear a crowd.",
+            "labs/dotio/README.md#the-rest-of-the-screen",
+        },
+        kinetra::ui::ExplainCard{
+            "dotio.hud.fire_stick",
+            "Fire stick",
+            "Aims along the way you point it and fires while it points.",
+            "A bolt costs mana, so holding it down drains the MANA bar.",
+            "Walk with the left stick while you fire to the side.",
             "labs/dotio/README.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
@@ -55,6 +63,14 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "Your mana; each bolt costs some.",
             "It regenerates, so holding fire refills it.",
             "Shoot until it runs out and wait.",
+            "labs/dotio/README.md#the-rest-of-the-screen",
+        },
+        kinetra::ui::ExplainCard{
+            "dotio.hud.move_stick",
+            "Move stick",
+            "Moves the player the way you push it, faster the further you push.",
+            "It shows on a touch screen from your first touch, and hides when you use a key or the mouse.",
+            "Push it a little, then all the way, and compare the speed.",
             "labs/dotio/README.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{

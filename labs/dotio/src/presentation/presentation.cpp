@@ -516,7 +516,8 @@ HudLayout hud_layout(Application &application, Vec2 viewport,
                      const std::function<float(std::string_view)> &width,
                      const ui::TouchControls<Action> *controls) {
     HudLayout hud;
-    hud.scale = std::min({2.f, viewport.x / 270, viewport.y / 240});
+    const float window_scale = std::min({2.f, viewport.x / 270, viewport.y / 240});
+    hud.scale = window_scale;
     // Beside the touch controls, the bars go between the sticks: from the inner edge of the
     // left corner's controls to that of the right corner's, and the hint strip above them all.
     const bool touch = controls && controls->shown();
@@ -548,10 +549,13 @@ HudLayout hud_layout(Application &application, Vec2 viewport,
             "AGENTS " + std::to_string(counts.loaded) + " ACTIVE " + std::to_string(counts.active);
     }
     const float widest = std::max(width(hud.rates), width(hud.population));
-    hud.statistics_scale = std::min(hud.scale, viewport.x / (widest + 17));
-    // On narrow windows, place the block above the health/mana HUD instead of over its bars.
+    // The window's scale: the bars' may have shrunk to fit between the touch sticks.
+    hud.statistics_scale = std::min(window_scale, viewport.x / (widest + 17));
+    // On narrow windows, place the block above the health/mana HUD instead of over its bars;
+    // beside the touch controls, above the FIRE stick.
     const bool overlaps_hud = viewport.x - (widest + 9) * hud.statistics_scale < 200 * hud.scale;
-    const float baseline = viewport.y - (overlaps_hud ? 80 : 18) * hud.statistics_scale;
+    const float baseline = touch ? controls_top - 11 * hud.statistics_scale
+                                 : viewport.y - (overlaps_hud ? 80 : 18) * hud.statistics_scale;
     const auto row = [&](const std::string &text, float y, Vec2 &origin, ui::Rect &rect) {
         const float scale = hud.statistics_scale;
         origin = {viewport.x - (width(text) + 9) * scale, y};
@@ -621,6 +625,16 @@ void explain_screen(ui::Frame &frame, Application &application, const SettingsOv
         frame.explain(hud.population_rect, "dotio.hud.population");
     if (!hud.rates.empty())
         frame.explain(hud.rates_rect, "dotio.hud.rates");
+    // The touch controls, over the HUD and under the menu, as render() draws them: the move
+    // stick, then the FIRE stick (touch_controls()).
+    if (controls && controls->shown()) {
+        constexpr std::array control_cards{"dotio.hud.move_stick", "dotio.hud.fire_stick"};
+        const auto states = controls->states();
+        for (std::size_t i = 0; i < states.size() && i < control_cards.size(); ++i)
+            frame.explain({states[i].center - Vec2{states[i].radius, states[i].radius},
+                           Vec2{2 * states[i].radius, 2 * states[i].radius}},
+                          control_cards[i]);
+    }
     if (menu.visible)
         menu.explain(frame, viewport, application.debug_entries(), "dotio.menu.panel");
     // Where draw_inspector() puts the inspector and the frame-time graph.

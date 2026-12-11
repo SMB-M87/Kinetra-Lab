@@ -238,6 +238,66 @@ TEST_CASE("the hint strip stays clear of the bars and the statistics, and of the
     }
 }
 
+TEST_CASE("the touch sticks have cards, clear the HUD and outlast the settings panel") {
+    // In Debug Mode with the statistics on, in a large, a phone-landscape and a portrait window.
+    for (const Vec2 viewport : {Vec2{1280, 800}, Vec2{800, 400}, Vec2{360, 640}}) {
+        INFO(viewport.x);
+        auto session = dotio::create_session(42, dotio::default_difficulty);
+        auto &application = session->application();
+        application.debug = application.statistics = true;
+        kinetra::Camera2D camera;
+        camera.viewport = viewport;
+        camera.pixels_per_unit = dotio::initial_zoom;
+        SyntheticInput input;
+        // The mouse rests away from the origin, where an empty frame would put the pointer.
+        input.move_to({viewport.x / 2, viewport.y / 2});
+        run(*session, input, camera);
+        CHECK_FALSE(shows(*session, "dotio.hud.move_stick"));
+        // A first touch shows the sticks from the next frame.
+        input.touch_tap(1, {viewport.x / 2, viewport.y / 3});
+        run(*session, input, camera);
+        CHECK(session->device() == kinetra::Device::touch);
+        CHECK(unexplained(*session) == 0);
+        const auto move = rect_of(*session, "dotio.hud.move_stick");
+        const auto fire = rect_of(*session, "dotio.hud.fire_stick");
+        REQUIRE(move.has_value());
+        REQUIRE(fire.has_value());
+        for (const std::string_view line : {"dotio.hud.health", "dotio.hud.mana", "dotio.hud.bullet_speed",
+                                            "dotio.hud.rates", "dotio.hud.population", "dotio.hud.hints"}) {
+            INFO(line);
+            if (const auto shown = rect_of(*session, line)) {
+                CHECK_FALSE(overlap(*move, *shown));
+                CHECK_FALSE(overlap(*fire, *shown));
+            }
+        }
+
+        // SETTINGS opened and closed by touch: the sticks still show, and the FIRE stick fires.
+        const auto tap = [&](std::string_view card) {
+            const auto button = rect_of(*session, card);
+            INFO(card);
+            REQUIRE(button.has_value());
+            input.touch_tap(2, button->center());
+            run(*session, input, camera);
+        };
+        tap("dotio.settings.settings_button");
+        REQUIRE(shows(*session, "dotio.settings.panel"));
+        tap("dotio.settings.resume");
+        REQUIRE_FALSE(shows(*session, "dotio.settings.panel"));
+        CHECK(session->device() == kinetra::Device::touch);
+        REQUIRE(shows(*session, "dotio.hud.fire_stick"));
+        auto &player = application.simulation().get_player();
+        player.cooldown = 0;
+        player.mana = player.max_mana;
+        input.touch_down(3, fire->center());
+        run(*session, input, camera, 1);
+        input.touch_move(3, fire->center() - Vec2{0, fire->size.y / 2});
+        run(*session, input, camera, 1);
+        CHECK_MESSAGE(player.cooldown > 0, "the FIRE stick must fire after the settings panel");
+        input.touch_up(3);
+        run(*session, input, camera, 1);
+    }
+}
+
 TEST_CASE("a seeded run shows the card of every AI state") {
     // Easy spawns enemies with one hit, so the kamikaze rule can fire; the player cannot die.
     auto session = dotio::create_session(42, 0, quiet_guide());

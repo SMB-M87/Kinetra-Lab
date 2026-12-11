@@ -212,8 +212,12 @@ class DotioSession final : public Session {
                 application_.simulation().get_player().body.position;
             application_.simulation().get_ghost().body.velocity = {};
         }
-        // While a number is typed into the menu, the keys are the menu's.
-        const kinetra::Input played = modal                   ? kinetra::Input{}
+        // While a number is typed into the menu, the keys are the menu's. Behind the settings
+        // panel the game gets nothing but the pointer where it is: an empty frame's pointer at
+        // the origin would read as a mouse move and hide the touch controls after the panel.
+        kinetra::Input idle;
+        idle.mouse = input.mouse;
+        const kinetra::Input played = modal                   ? idle
                                       : menu_.keys_captured() ? kinetra::without_keys(input)
                                                               : input;
         actions_ = controls_.read(played, dotio::bindings(), actions_, camera.viewport);

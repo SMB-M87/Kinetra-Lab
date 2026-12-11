@@ -49,8 +49,8 @@ class Session : public kinetra::Session {
         return none;
     }
     /// The device the user acted with last, as the guide saw it in the latest frame
-    /// (Guide::device()): its kind chooses the hints' words. None for a session without the
-    /// guide.
+    /// (Guide::device()): its kind chooses the hints' words. None until the session overrides
+    /// it.
     virtual kinetra::Device device() const { return kinetra::Device::none; }
     /// Every explain card of the application, from the card blocks of its README.
     virtual const kinetra::ui::CardCatalog &cards() const {

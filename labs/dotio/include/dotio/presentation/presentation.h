@@ -54,8 +54,8 @@ kinetra::ui::TouchControls<Action> touch_controls();
 /// touch controls or without), over `input` for the mouse and the wheel and `camera` for the
 /// mouse's world point. The player aims at the mouse, or along the FIRE stick from `player`,
 /// the player's world position, while the stick points: at a point far along it, so the
-/// player's own movement in the frame's ticks does not turn the shot. Teleport and the wheel's zoom stay
-/// the mouse's: Debug Mode is mouse and keyboard.
+/// player's own movement in the frame's ticks does not turn the shot. Teleport and the
+/// wheel's zoom stay the mouse's: Debug Mode is mouse and keyboard.
 Commands read_commands(const Actions &actions, const kinetra::Input &input, const kinetra::Camera2D &camera,
                        kinetra::Vec2 player);
 /// The commands of `input` alone: read_commands() over its actions through bindings().
@@ -107,8 +107,9 @@ struct HudLayout {
     float top{};
 };
 /// While `controls` show (kinetra::ui::TouchControls::shown()), the bars sit in the bottom
-/// middle between the sticks, scaled down where the window leaves too little room, and `top`
-/// clears the controls, so the hint strip stays above the move stick. Keyboard and mouse
+/// middle between the sticks, scaled down where the window leaves too little room, the
+/// statistics stand above the FIRE stick at the window's scale, and `top` clears the controls,
+/// so the hint strip stays above the move stick. Keyboard and mouse
 /// players see the bars bottom left.
 HudLayout hud_layout(Application &application, kinetra::Vec2 viewport,
                      const std::function<float(std::string_view)> &width,
