@@ -52,7 +52,8 @@ class Session : public kinetra::Session {
     /// (Guide::device()): its kind chooses the hints' words. None until the session overrides
     /// it.
     virtual kinetra::Device device() const { return kinetra::Device::none; }
-    /// Every explain card of the application, from the card blocks of its README.
+    /// Every explain card of the application, from the card blocks of its cards page
+    /// (`labs/<lab>/docs/cards.md`).
     virtual const kinetra::ui::CardCatalog &cards() const {
         static const kinetra::ui::CardCatalog none;
         return none;
