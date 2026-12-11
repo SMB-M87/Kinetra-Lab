@@ -13,7 +13,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -1089,50 +1088,10 @@ std::vector<StatisticsLine> statistics_text(const Application &application) {
                       static_cast<unsigned>(count.engines), static_cast<unsigned>(count.metal),
                       static_cast<unsigned long long>(tally.delivered), static_cast<double>(count.diligence));
         lines.push_back({line, 4, flame_color, "evo.hud.camps"});
-        constexpr std::array<std::string_view, craft_count> crafts{
-            "FIRE", "BUILDING", "FARMING", "THE WHEEL", "SMELTING", "THE ENGINE", "MINING"};
         if (tally.mines > 0) {
             std::snprintf(line, sizeof line, "MINES %u  STONE MINED %llu", static_cast<unsigned>(count.mines),
                           static_cast<unsigned long long>(tally.mined));
             lines.push_back({line, 5, cobble_color, "evo.hud.mines"});
-        }
-        if (!world.chronicle().empty()) {
-            const auto &event = world.chronicle().back();
-            std::size_t rung = 0;
-            while (rung + 1 < craft_count && ladder[rung] != event.craft)
-                ++rung;
-            std::string words;
-            switch (event.kind) {
-            case EventKind::camp_founded:
-                words = "FOUNDED A CAMP";
-                break;
-            case EventKind::craft_found:
-                words = "FOUND " + std::string(crafts[rung]);
-                break;
-            case EventKind::fire_lit:
-                words = "LIT A FIRE";
-                break;
-            case EventKind::fire_out:
-                words = "LOST A FIRE";
-                break;
-            case EventKind::built:
-                words = event.craft == Craft::farming    ? "LAID OUT A FIELD"
-                        : event.craft == Craft::smelting ? "BUILT A KILN"
-                        : event.craft == Craft::engine   ? "MADE AN ENGINE"
-                        : event.craft == Craft::mining   ? "OPENED A MINE"
-                                                         : "RAISED A HUT";
-                break;
-            case EventKind::camp_left:
-                words = "LEFT A CAMP";
-                break;
-            }
-            std::string tribe = tribe_origin(world, event.tribe);
-            std::ranges::transform(tribe, tribe.begin(),
-                                   [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
-            std::snprintf(line, sizeof line, "%s %s AT %.0f S", tribe.c_str(), words.c_str(),
-                          static_cast<double>(event.tick) *
-                              static_cast<double>(world.settings().tick_seconds));
-            lines.push_back({line, 6, flame_core, "evo.hud.event"});
         }
     }
     return lines;
@@ -1374,7 +1333,7 @@ Vec2 brain_unit(Vec2 viewport, std::size_t unit) {
 
 int statistics_lines(const World &world) {
     if (world.settings().settling)
-        return 6;
+        return 5;
     if (world.settings().tools)
         return 4;
     return world.rift_gate() || world.beyond_rift() ? 3 : 2;
@@ -1776,6 +1735,43 @@ void draw_overlay_legend(Runtime &runtime, const Application &application, const
     kinetra::ui::LegendState legend{application.legend_open};
     kinetra::ui::legend(frame, rect, "Overlays", rows, legend, "evo.overlay.legend");
 }
+/// Draws the chronicle feed of `application` (chronicle_feed(), feed_layout()) with the kit, in
+/// the runtime's theme: each entry's time dim, its words in the theme's text, a discovery in its
+/// accent, all at the entry's alpha. Nothing outside a settling world or before the first event.
+void draw_chronicle(Runtime &runtime, const Application &application, bool brain_shown) {
+    const auto &world = application.world();
+    if (!world.settings().settling || world.chronicle().empty())
+        return;
+    const auto viewport = runtime.camera.viewport;
+    const auto &theme = kinetra::ui::overlay_theme(runtime);
+    const float scale = kinetra::DebugMenu::scale(viewport);
+    const auto feed = chronicle_feed(world.chronicle(), static_cast<float>(world.seconds()),
+                                     world.settings().tick_seconds, theme.motion);
+    const auto layout = feed_layout(feed.size(), theme, scale, viewport, brain_shown);
+    if (!layout)
+        return;
+    const kinetra::Input none{};
+    kinetra::ui::FrameState state;
+    kinetra::ui::Frame frame(none, theme, scale, state, &runtime);
+    kinetra::ui::panel(frame, layout->bounds, "Chronicle", "evo.hud.chronicle");
+    const auto role = kinetra::ui::TextRole::body;
+    // The time column as wide as the widest time in the feed, so a long run's times keep clear of the words.
+    float widest = 0;
+    for (const auto &entry : feed)
+        widest = std::max(widest, kinetra::ui::text_width(theme, role, feed_time(entry.seconds)));
+    const float time_width = (widest + 2 * theme.metrics.gap) * scale;
+    for (std::size_t index = 0; index < feed.size(); ++index) {
+        const auto &entry = feed[index];
+        const auto &row = layout->rows[index];
+        const float y = row.center().y - kinetra::ui::text_height(theme, role) * scale / 2;
+        const auto faded = [&](Color color) { return see_through(color, color.a * entry.alpha); };
+        kinetra::ui::draw_text(runtime, theme, role, feed_time(entry.seconds), {row.left(), y}, scale,
+                               faded(theme.colors.dim));
+        kinetra::ui::draw_text(runtime, theme, role, tribe_origin(world, entry.tribe) + " " + entry.words,
+                               {row.left() + time_width, y}, scale,
+                               faded(entry.discovery ? theme.colors.accent : theme.colors.text));
+    }
+}
 } // namespace
 
 kinetra::SettingsOverlay make_settings(Application &application) {
@@ -1818,6 +1814,7 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
         const float census_top = draw_census(runtime, application);
         draw_history(runtime, application);
         draw_flows(runtime, application, census_top);
+        draw_chronicle(runtime, application, chosen != nullptr);
     }
     if (chosen)
         draw_brain(runtime, application, *chosen, listeners, name_draft);
@@ -2158,6 +2155,109 @@ float statistics_top(const Application &application, Vec2 viewport) {
     return top;
 }
 
+float feed_alpha(float age, const kinetra::ui::Motion &motion) {
+    const float fade = feed_fade_seconds * motion.transition_scale;
+    if (!(fade > 0) || age <= feed_hold_seconds)
+        return 1;
+    const float share = std::min(1.f, (age - feed_hold_seconds) / fade);
+    return 1 - share * (1 - feed_faintest);
+}
+
+std::string_view event_card(EventKind kind) {
+    switch (kind) {
+    case EventKind::camp_founded:
+        return "evo.chronicle.camp_founded";
+    case EventKind::craft_found:
+        return "evo.chronicle.craft_found";
+    case EventKind::fire_lit:
+        return "evo.chronicle.fire_lit";
+    case EventKind::fire_out:
+        return "evo.chronicle.fire_out";
+    case EventKind::built:
+        return "evo.chronicle.built";
+    case EventKind::camp_left:
+        return "evo.chronicle.camp_left";
+    }
+    return "evo.hud.chronicle";
+}
+
+std::vector<FeedEntry> chronicle_feed(std::span<const Event> chronicle, float now, float tick_seconds,
+                                      const kinetra::ui::Motion &motion) {
+    constexpr std::array<std::string_view, craft_count> crafts{
+        "fire", "building", "farming", "the wheel", "smelting", "the engine", "mining"};
+    std::vector<FeedEntry> feed;
+    const std::size_t shown = std::min(feed_length, chronicle.size());
+    for (std::size_t index = chronicle.size(); index-- > chronicle.size() - shown;) {
+        const auto &event = chronicle[index];
+        std::size_t rung = 0;
+        while (rung + 1 < craft_count && ladder[rung] != event.craft)
+            ++rung;
+        std::string words;
+        switch (event.kind) {
+        case EventKind::camp_founded:
+            words = "founded a camp";
+            break;
+        case EventKind::craft_found:
+            words = "found " + std::string(crafts[rung]);
+            break;
+        case EventKind::fire_lit:
+            words = "lit a fire";
+            break;
+        case EventKind::fire_out:
+            words = "lost a fire";
+            break;
+        case EventKind::built:
+            words = event.craft == Craft::farming    ? "laid out a field"
+                    : event.craft == Craft::smelting ? "built a kiln"
+                    : event.craft == Craft::engine   ? "made an engine"
+                    : event.craft == Craft::mining   ? "opened a mine"
+                                                     : "raised a hut";
+            break;
+        case EventKind::camp_left:
+            words = "left a camp";
+            break;
+        }
+        const float seconds =
+            static_cast<float>(static_cast<double>(event.tick) * static_cast<double>(tick_seconds));
+        feed.push_back({.seconds = seconds,
+                        .alpha = feed_alpha(now - seconds, motion),
+                        .tribe = event.tribe,
+                        .words = std::move(words),
+                        .card = event_card(event.kind),
+                        .discovery = event.kind == EventKind::craft_found});
+    }
+    return feed;
+}
+
+std::string feed_time(float seconds) {
+    char text[32];
+    std::snprintf(text, sizeof text, "%.0f s", static_cast<double>(seconds));
+    return text;
+}
+
+std::optional<FeedLayout> feed_layout(std::size_t entries, const kinetra::ui::Theme &theme, float scale,
+                                      Vec2 viewport, bool brain_shown) {
+    const auto &metrics = theme.metrics;
+    const float row = metrics.row_height * scale, gap = metrics.gap * scale, pad = metrics.padding * scale;
+    const auto rows = static_cast<float>(entries);
+    const float height = row + 2 * pad + rows * row + std::max(0.f, rows - 1) * gap;
+    const float width = feed_width * scale;
+    const auto graph = history_box(viewport);
+    const float right = graph.max.x, bottom = graph.min.y - 6;
+    FeedLayout layout;
+    layout.bounds = {{right - width, bottom - height}, {width, height}};
+    if (layout.bounds.top() < flows_panel_clear_top)
+        return std::nullopt;
+    if (brain_shown && layout.bounds.top() < attention_panel(viewport).max.y + 6 &&
+        layout.bounds.left() < attention_panel(viewport).max.x)
+        return std::nullopt;
+    // The rows, as kinetra::ui::panel() leaves them: below the title bar, inside the padding.
+    float top = bottom - height + row + pad;
+    for (std::size_t index = 0; index < entries; ++index, top += row + gap)
+        layout.rows.push_back({{right - width + pad, top}, {width - 2 * pad, row}});
+    return layout;
+}
+
 void explain_screen(kinetra::ui::Frame &frame, Application &application,
                     const kinetra::SettingsOverlay &settings, const kinetra::DebugMenu &menu,
                     const kinetra::Camera2D &camera, bool naming) {
@@ -2305,6 +2405,17 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
         if (world.plants())
             if (const auto panel = flows_panel(census.bounds.top()))
                 frame.explain(rect_of(panel->bounds), "evo.hud.flows");
+        if (world.settings().settling && !world.chronicle().empty()) {
+            const auto feed = chronicle_feed(world.chronicle(), static_cast<float>(world.seconds()),
+                                             world.settings().tick_seconds, frame.theme().motion);
+            if (const auto layout =
+                    feed_layout(feed.size(), frame.theme(), kinetra::DebugMenu::scale(viewport), viewport,
+                                chosen != nullptr)) {
+                frame.explain(layout->bounds, "evo.hud.chronicle");
+                for (std::size_t index = 0; index < feed.size(); ++index)
+                    frame.explain(layout->rows[index], feed[index].card);
+            }
+        }
     }
     if (auto rows = overlay_legend_rows(application, frame.theme(), camera_view(camera)); !rows.empty()) {
         const auto legend = overlay_legend_rect(application, frame.theme(), viewport, rows);

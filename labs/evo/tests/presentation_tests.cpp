@@ -1767,3 +1767,77 @@ TEST_CASE("the overlays' legend is wide enough for every row's note (#629)") {
     CHECK(inside > 0);
     CHECK(outside == 0);
 }
+
+TEST_CASE("the chronicle feed shows the last five events, newest first, with their times (#629)") {
+    const std::vector<evo::Event> chronicle{{10, evo::EventKind::camp_founded, 0},
+                                            {20, evo::EventKind::fire_lit, 0},
+                                            {30, evo::EventKind::craft_found, 1, evo::Craft::farming},
+                                            {40, evo::EventKind::built, 1, evo::Craft::smelting},
+                                            {50, evo::EventKind::fire_out, 2},
+                                            {60, evo::EventKind::camp_left, 2}};
+    const auto feed = evo::chronicle_feed(chronicle, 6, 0.1f, kinetra::ui::Motion{});
+    REQUIRE(feed.size() == evo::feed_length);
+    CHECK(feed[0].words == "left a camp");
+    CHECK(feed[0].card == "evo.chronicle.camp_left");
+    CHECK(feed[0].seconds == doctest::Approx(6));
+    CHECK(feed[1].words == "lost a fire");
+    CHECK(feed[2].words == "built a kiln");
+    CHECK(feed[2].tribe == 1);
+    CHECK(feed[3].words == "found farming");
+    CHECK(feed[3].discovery);
+    CHECK(feed[3].card == "evo.chronicle.craft_found");
+    CHECK(feed[4].words == "lit a fire");
+    CHECK(feed[4].seconds == doctest::Approx(2));
+    CHECK(std::ranges::count_if(feed, &evo::FeedEntry::discovery) == 1);
+    CHECK(evo::feed_time(feed[4].seconds) == "2 s");
+    // A short chronicle shows all of it.
+    CHECK(evo::chronicle_feed(std::span(chronicle).first(2), 6, 0.1f, kinetra::ui::Motion{}).size() == 2);
+    CHECK(evo::chronicle_feed({}, 6, 0.1f, kinetra::ui::Motion{}).empty());
+}
+
+TEST_CASE("a feed entry fades with age, and not at all under calm motion (#629)") {
+    const kinetra::ui::Motion moving{};
+    CHECK(evo::feed_alpha(0, moving) == 1);
+    CHECK(evo::feed_alpha(evo::feed_hold_seconds, moving) == 1);
+    const float half = evo::feed_hold_seconds + evo::feed_fade_seconds / 2;
+    CHECK(evo::feed_alpha(half, moving) == doctest::Approx(1 - (1 - evo::feed_faintest) / 2));
+    CHECK(evo::feed_alpha(evo::feed_hold_seconds + evo::feed_fade_seconds, moving) ==
+          doctest::Approx(evo::feed_faintest));
+    CHECK(evo::feed_alpha(1000, moving) == doctest::Approx(evo::feed_faintest));
+    for (const float age : {0.f, half, 1000.f})
+        CHECK(evo::feed_alpha(age, kinetra::ui::calm_motion) == 1);
+    // In the feed: the old entry faded, the new one whole; under calm motion both whole.
+    const std::vector<evo::Event> chronicle{{0, evo::EventKind::camp_founded, 0},
+                                            {9000, evo::EventKind::fire_lit, 0}};
+    const auto feed = evo::chronicle_feed(chronicle, 900, 0.1f, moving);
+    CHECK(feed[0].alpha == 1);
+    CHECK(feed[1].alpha == doctest::Approx(evo::feed_faintest));
+    for (const auto &entry : evo::chronicle_feed(chronicle, 900, 0.1f, kinetra::ui::calm_motion))
+        CHECK(entry.alpha == 1);
+}
+
+TEST_CASE("the chronicle feed sits right above the population graph, clear of the brain (#629)") {
+    const auto &theme = kinetra::ui::default_theme();
+    const Vec2 viewport{1280, 800};
+    const float scale = kinetra::DebugMenu::scale(viewport);
+    const auto layout = evo::feed_layout(5, theme, scale, viewport, false);
+    REQUIRE(layout);
+    CHECK(layout->rows.size() == 5);
+    CHECK(layout->bounds.right() <= viewport.x);
+    CHECK(layout->bounds.bottom() < viewport.y - 48);
+    CHECK(layout->bounds.top() > evo::flows_panel_clear_top);
+    for (std::size_t row = 0; row < layout->rows.size(); ++row) {
+        CHECK(layout->bounds.contains(layout->rows[row].center()));
+        if (row > 0)
+            CHECK(layout->rows[row].top() > layout->rows[row - 1].top());
+    }
+    // With a creature chosen it gives way where the brain and attention panels reach down to it.
+    const auto beside = evo::feed_layout(5, theme, scale, viewport, true);
+    CHECK_FALSE(beside);
+    // On a taller window it shows again, below them.
+    const Vec2 tall{1280, 1400};
+    const auto below = evo::feed_layout(5, theme, kinetra::DebugMenu::scale(tall), tall, true);
+    REQUIRE(below);
+    CHECK(below->bounds.top() >= evo::attention_panel(tall).max.y);
+    CHECK_FALSE(evo::feed_layout(5, theme, scale, {1280, 200}, false));
+}

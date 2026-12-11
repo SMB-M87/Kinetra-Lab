@@ -6,7 +6,7 @@
 
 namespace evo {
 
-/// The 118 explain cards of these docs, sorted by id.
+/// The 124 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog evo_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -214,7 +214,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Camp",
             "A camp: trodden ground with a ring in its tribe's color, where its grazers bring material.",
             "Everything a tribe builds starts here, from the pile its grazers carry in.",
-            "Wait for FOUNDED A CAMP in the latest event, then find the ring.",
+            "Wait for a tribe to have founded a camp in the chronicle, then find the ring.",
             "labs/evo/README.md#camps-and-crafts",
         },
         kinetra::ui::ExplainCard{
@@ -272,6 +272,54 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "No food grows in it, except on a field, so a busy camp eats into its own meadow.",
             "Watch the food thin around a kiln.",
             "labs/evo/README.md#camps-and-crafts",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.chronicle.built",
+            "Built",
+            "A camp raised a hut, laid out a field, built a kiln, made an engine or opened a mine.",
+            "Each building is a craft put to use, paid in wood and stone.",
+            "Watch the camp grow around its fire.",
+            "labs/evo/README.md#the-statistics",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.chronicle.camp_founded",
+            "Camp founded",
+            "A grazer with wood to carry settled a new camp for its tribe.",
+            "A camp is where wood and stone pile up, and where every later craft starts.",
+            "Watch the new camp's ground ring appear.",
+            "labs/evo/README.md#the-statistics",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.chronicle.camp_left",
+            "Camp left",
+            "A camp stood empty and was gone: no grazer of its tribe lives any more.",
+            "Camps live only as long as their tribe does.",
+            "Compare with the tribe's row in the census.",
+            "labs/evo/README.md#the-statistics",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.chronicle.craft_found",
+            "Craft found",
+            "A tribe learned a new rung of the ladder, from fire up to the engine and mining.",
+            "Know-how passes on to the young, so one discovery lifts the whole tribe.",
+            "Look for the new icon in the tribe's row of the census.",
+            "labs/evo/README.md#the-statistics",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.chronicle.fire_lit",
+            "Fire lit",
+            "A camp lit its fire from wood its grazers brought.",
+            "Without a burning fire a camp cannot climb the ladder.",
+            "Find the camp's flame on the meadow.",
+            "labs/evo/README.md#the-statistics",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.chronicle.fire_out",
+            "Fire lost",
+            "A camp's fire burned its last wood and went out.",
+            "Fires need feeding; a lost fire stalls the camp until it burns again.",
+            "Watch the camp's wood pile before its fire goes out.",
+            "labs/evo/README.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
             "evo.habitat.maze",
@@ -394,6 +442,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "labs/evo/README.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
+            "evo.hud.chronicle",
+            "Chronicle",
+            "The last five things the tribes did, newest on top, each with its simulated second.",
+            "The world's history as it happens; older entries fade, so the new one is easy to find.",
+            "Wait for a tribe to find a craft: discoveries stand out in the accent color.",
+            "labs/evo/README.md#the-statistics",
+        },
+        kinetra::ui::ExplainCard{
             "evo.hud.crafts",
             "Crafts",
             "The ladder of crafts, fire to mining; an icon fills once one of the tribe's grazers knows it.",
@@ -407,14 +463,6 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Creatures that starved, died of age or were caught, over the last simulated minute.",
             "Deaths that outrun births shrink the world until food piles up again.",
             "Watch it climb after a boom.",
-            "labs/evo/README.md#the-statistics",
-        },
-        kinetra::ui::ExplainCard{
-            "evo.hud.event",
-            "Latest event",
-            "The newest thing a tribe did: founded a camp, lit or lost a fire, found a craft, built.",
-            "The chronicle of the world, one event at a time.",
-            "Wait for the first LIT A FIRE.",
             "labs/evo/README.md#the-statistics",
         },
         kinetra::ui::ExplainCard{

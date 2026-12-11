@@ -490,6 +490,37 @@ TEST_CASE("every card of the census panel is a card of the docs") {
     CHECK_FALSE(cards.contains("evo.hud.know_how"));
 }
 
+TEST_CASE("every card of the chronicle feed is a card of the docs (#629)") {
+    const auto cards = evo::evo_cards();
+    CHECK(cards.contains("evo.hud.chronicle"));
+    CHECK_FALSE(cards.contains("evo.hud.event"));
+    for (const auto kind :
+         {evo::EventKind::camp_founded, evo::EventKind::craft_found, evo::EventKind::fire_lit,
+          evo::EventKind::fire_out, evo::EventKind::built, evo::EventKind::camp_left}) {
+        const auto card = evo::event_card(kind);
+        INFO(card);
+        CHECK(card.starts_with("evo.chronicle."));
+        CHECK(cards.contains(card));
+    }
+}
+
+TEST_CASE("a settling world's chronicle feed shows its cards, one per entry (#629)") {
+    auto session = evo::create_session(evo::stored_open_world(settings_of(evo::Configuration::open_world)),
+                                       quiet_guide());
+    auto &application = session->application();
+    const auto &world = application.world();
+    REQUIRE_FALSE(world.chronicle().empty());
+    application.statistics = true;
+    application.paused = true;
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    run(*session, input, camera);
+    CHECK(shows(*session, "evo.hud.chronicle"));
+    CHECK(shows(*session, evo::event_card(world.chronicle().back().kind)));
+    CHECK(unexplained(*session) == 0);
+}
+
 TEST_CASE("the ? button, the hand's toolbar and the habitat's title keep apart on the top row") {
     // The launcher's smallest window, and a large one.
     for (const Vec2 viewport : {Vec2{640, 480}, Vec2{1280, 800}}) {
