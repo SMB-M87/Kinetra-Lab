@@ -4,6 +4,7 @@
 #include "evo/application.h"
 #include "evo/configuration.h"
 #include "evo/presentation/presentation.h"
+#include "evo/presentation/theme.h"
 #include "kinetra_lab/debug.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/input.h"
@@ -45,7 +46,7 @@ class EvoSession final : public Session {
     std::vector<LiveObject> live_;
     /// The runtime's theme as of the last render(), which lays out the overlays' legend for a
     /// press between two frames.
-    ui::Theme theme_{ui::default_theme()};
+    ui::Theme theme_{evo::theme()};
     // The on-screen controls, and the actions of the frame before, which they and the pan
     // read the next frame from.
     kinetra::ui::TouchControls<PlayAction> controls_{touch_controls()};
@@ -339,7 +340,7 @@ class EvoSession final : public Session {
         guide_.remember_shown(pointer);
     }
     void render(kinetra::Runtime &runtime) override {
-        kinetra_lab::apply_accessibility(runtime, *accessibility_);
+        kinetra_lab::apply_accessibility(runtime, *accessibility_, evo::theme());
         application_.frame_rate_setting.apply(runtime.pacer());
         theme_ = runtime.theme();
         const auto name_draft = name_draft_ ? std::optional<std::string_view>{*name_draft_} : std::nullopt;

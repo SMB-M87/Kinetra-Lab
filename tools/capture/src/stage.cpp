@@ -42,10 +42,9 @@ void run_every_due_tick(kinetra::Session *session) {
 }
 
 std::vector<kinetra::LaunchChoice> launcher_choices() {
-    std::vector<kinetra::LaunchChoice> choices;
-    for (auto &registration : launcher::applications(capture_options()))
-        choices.push_back(std::move(registration.choice));
-    return choices;
+    // Through the host, as kinetra::run_launcher builds its menu, so each lab's row takes the
+    // accent of its theme (SMB-M87/Kinetra-Lab#482).
+    return kinetra::SessionHost(launcher::applications(capture_options())).choices();
 }
 
 Stage::Stage(kinetra::Runtime &runtime, std::filesystem::path output, std::string scene)

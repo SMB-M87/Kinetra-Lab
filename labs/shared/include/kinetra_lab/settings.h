@@ -86,14 +86,14 @@ inline std::size_t settings_row(std::string_view label) {
     throw std::runtime_error("The settings panel has no row '" + std::string(label) + "'");
 }
 
-/// Sets the Runtime's theme to its look under `accessibility` (kinetra::ui::theme_for()): the
-/// theme it holds, with calm motion under calm mode and the default motion otherwise. A session
-/// calls it at the start of every render(), so a toggle of CALM MODE shows in the next frame
-/// and every drawing reads Runtime::theme().motion.
-inline void apply_accessibility(kinetra::Runtime &runtime, const kinetra::Accessibility &accessibility) {
-    auto theme = runtime.theme();
-    theme.motion = kinetra::ui::default_theme().motion;
-    runtime.set_theme(kinetra::ui::theme_for(accessibility, theme));
+/// Sets the Runtime's theme to `look`, the lab's own theme, under `accessibility`
+/// (kinetra::ui::theme_for()): calm motion under calm mode, `look`'s motion otherwise. A session
+/// calls it at the start of every render(), so a toggle of CALM MODE shows in the next frame, and
+/// Kinetra's overlays (ui::overlay_theme()) and every drawing read the lab's look from
+/// Runtime::theme(), wherever the session was started: the launcher, alone, a capture or the tour.
+inline void apply_accessibility(kinetra::Runtime &runtime, const kinetra::Accessibility &accessibility,
+                                const kinetra::ui::Theme &look = kinetra::ui::default_theme()) {
+    runtime.set_theme(kinetra::ui::theme_for(accessibility, look));
 }
 
 } // namespace kinetra_lab

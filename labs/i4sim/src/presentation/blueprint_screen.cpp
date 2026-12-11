@@ -112,7 +112,7 @@ void BlueprintScreen::draw(Runtime &runtime, std::string_view message) const {
     draw_text(runtime, "I4SIM LOAD ERROR - ESC TO LAUNCHER", {hud::margin, top(0)}, hud::text_scale,
               hud::error_color);
     draw_text(runtime, "ENTER RETRIES BLUEPRINT DISCOVERY", {hud::margin, top(1)}, hud::text_scale,
-              {1, 1, 1});
+              runtime.theme().colors.bright);
     // The message sits at the bottom, as below the menu when blueprints load, and may use
     // every line below the two above; it can hold a long path.
     hud::draw_error(runtime, message, 1, hud::lines_below(runtime.camera.viewport, top(2)));
