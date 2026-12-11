@@ -718,7 +718,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Producer",
             "A station that processes products: a robot or a manual workplace, in its model's color.",
             "A product needs a fixed sequence of producers; a queue holds the products waiting here.",
-            "Right-click it: the HUD shows QUEUE and REMAINING, and it is blocked until you click again.",
+            "Right-click it: the HUD shows QUEUE and REMAINING, and it is blocked, in violet, until you click again.",
             "labs/i4sim/README.md#the-objects",
         },
         kinetra::ui::ExplainCard{
