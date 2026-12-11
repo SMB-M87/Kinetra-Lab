@@ -7,6 +7,7 @@ Every version of Kinetra-Lab is a release with a text that says what changed and
 - [Versions](#versions)
 - [Videos](#videos)
 - [The text of a version](#the-text-of-a-version)
+- [The newcomer test](#the-newcomer-test)
 
 [Parent guide / documentation index](../README.md) · [Project overview](../../README.md#the-labs)
 
@@ -42,3 +43,8 @@ Every video that was published, newest first. A row is added by the pull request
 - **Only what changed** since the version before, from the second version on; the first describes everything.
 - **Links are whole addresses** to files on `main` (`https://github.com/SMB-M87/Kinetra-Lab/blob/main/...`), because in a release's text a relative link leads nowhere. The release gets them pointed at the version's tag, so they keep showing the state the text describes; here and in the wiki they follow `main`.
 - **The title** is `# Kinetra-Lab <version>`; the release has it as its name, so its text starts below it.
+- **Known gaps.** A gap of the newcomer test (below) that is filed rather than closed before the tag is named in the text, with its issue.
+
+## The newcomer test
+
+Before every version's tag, a fresh session answers [fixed questions about Evo](newcomer-test.md) from the release's text, the explain cards and the READMEs alone. Every question it cannot answer is a gap, closed or filed and named in the text before the tag.
