@@ -50,11 +50,11 @@ inline constexpr kinetra::Color normal{.7f, .7f, .7f}, alert{1, 0, 0}, selection
 inline constexpr std::array all{normal, alert, selection};
 } // namespace mover_color
 
-/// A producer by model: the robots have their brand colors, the manual station is blue-gray,
-/// and a blocked producer of any model turns violet.
+/// A producer by model: the robots have their brand colors, the manual station is pale blue,
+/// and a blocked producer of any model turns salmon, apart from the route that ends at it.
 namespace producer_color {
 inline constexpr kinetra::Color kuka{.75f, .375f, 0}, staubli{.8f, .7f, .1f}, viper{1, 1, 1},
-    manual{.35f, .5f, .65f}, blocked{0.6f, 0.3f, 0.95f};
+    manual{0.55f, 0.8f, 0.9f}, blocked{0.85f, 0.5f, 0.4f};
 /// Every producer color: kuka, staubli, viper, manual, then blocked.
 inline constexpr std::array all{kuka, staubli, viper, manual, blocked};
 } // namespace producer_color
@@ -66,10 +66,12 @@ inline constexpr kinetra::Color junction{0, 0.8f, 1}, corridor{0.2f, 0.5f, 1}, e
 inline constexpr std::array all{junction, corridor, exit_reservation};
 } // namespace traffic_color
 
-/// Where a mover goes: its route violet, the target it retreats to khaki and the one it passes
-/// by lime. Drawn from the same mover as force_color and aid_color, and told apart with them.
+/// Where a mover goes: its route blue, the target it retreats to mauve and the one it passes
+/// by purple. Drawn from the same mover as force_color and aid_color and told apart with them
+/// and its body; a route runs through, and a target can lie in, the traffic zones, so they are
+/// told apart from traffic_color too.
 namespace target_color {
-inline constexpr kinetra::Color route{0.6f, 0.1f, 1}, retreat{0.7f, 0.7f, 0.5f}, passing{0.6f, 1, 0.2f};
+inline constexpr kinetra::Color route{0.15f, 0.3f, 1}, retreat{0.6f, 0.4f, 0.65f}, passing{0.7f, 0.15f, 0.8f};
 /// Every target color: route, retreat, then passing.
 inline constexpr std::array all{route, retreat, passing};
 } // namespace target_color

@@ -224,7 +224,7 @@ acceleration. Temporary targets cannot complete a production arrival. A new goal
 cancels the affected recovery immediately; configuration rebuilds its routes, and
 disabling corridor traffic clears recovery without moving bodies. Blocking a
 participant suspends its motion and can be resumed. `RETREAT` counts active
-recoveries, and pink path arrows show the current temporary steering target.
+recoveries, and mauve path arrows show the current temporary steering target.
 
 The mechanism does not relocate permanent blockers, handle three or more opposing
 occupants, coordinate branched networks, or guarantee starvation freedom. A refuge
