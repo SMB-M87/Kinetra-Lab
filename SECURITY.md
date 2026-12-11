@@ -19,7 +19,7 @@ Say what is affected (commit or release zip, platform), how to reproduce it and 
 ## What is in scope
 
 - The applications and the launcher in this repository, and how they handle input they did not create: i4sim's blueprints and other files they read, and command-line arguments.
-- The Windows release zip and how [release.yml](.github/workflows/release.yml) builds it.
+- The Windows release zip and how [release.yml](.github/workflows/release.yml) builds it. Each zip carries a build provenance attestation: `gh attestation verify <zip> --repo SMB-M87/Kinetra-Lab` ([check a download](tools/release/README.md#check-a-download)).
 - The workflows in `.github/workflows/` and the scripts in `tools/` they run.
 
 The engine itself is in [Kinetra](external/Kinetra/SECURITY.md).

@@ -22,6 +22,10 @@
 #   tag with this workflow, for a tag whose own workflow had no web job yet; the zip jobs
 #   ignore it. The tag must contain the web build (SMB-M87/Kinetra-Lab#483).
 #
+# - Every zip gets a build provenance attestation, which ties it to the commit and the run that
+#   built it; a version's release text ends with GitHub's list of its pull requests, grouped by
+#   label (../release.yml, labels by labeler.yml).
+#
 # Ubuntu 24.04 cross-builds the zip with MinGW-w64 (the "windows" preset). The build links
 # the GCC runtime statically and checks that the executables need only SDL2.dll and
 # Windows system DLLs. The pull request's CI tests the applications, including on Windows.
@@ -89,6 +93,12 @@ jobs:
     # out its 15 minutes and for a slow runner.
     timeout-minutes: 30
     container: ubuntu:24.04
+    # The attestation of the zip: a signed statement, in the public Sigstore log, of the commit
+    # and the run that built it (tools/release/README.md#check-a-download).
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     defaults:
       run:
         shell: bash
@@ -150,6 +160,13 @@ jobs:
 
       - name: Package the zip
         run: tools/release/package_windows.sh build-windows "dist/${PACKAGE}.zip"
+
+      # Every zip, also a branch's, so that the artifact of a run can be checked as a version's
+      # can: `gh attestation verify <zip> --repo SMB-M87/Kinetra-Lab`.
+      - name: Attest the zip's build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/${{ env.PACKAGE }}.zip
 
       - uses: actions/upload-artifact@v7
         with:

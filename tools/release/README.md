@@ -5,6 +5,7 @@
 ## Table of contents
 
 - [Download](#download)
+- [Check a download](#check-a-download)
 - [What the zip contains](#what-the-zip-contains)
 - [How it is published](#how-it-is-published)
 - [The web page](#the-web-page)
@@ -21,6 +22,16 @@
 - `main` between two versions is not published. [Build the zip locally](#build-the-zip-locally), or take the artifact `Kinetra-Lab-windows-x64` of the newest [*Release* run on `main`](https://github.com/SMB-M87/Kinetra-Lab/actions/workflows/release.yml?query=branch%3Amain), which needs a GitHub login and is kept for a limited time (90 days by GitHub's default).
 
 Unzip, then start `kinetra.exe`. Windows 10 or later with an OpenGL 3.3 driver is enough. The executables are not signed, so SmartScreen may ask for confirmation (*More info*, *Run anyway*).
+
+## Check a download
+
+Every zip the [release workflow](../../.github/workflows/release.yml) builds, a version's and a run's artifact alike, gets a build provenance attestation ([actions/attest-build-provenance](https://github.com/actions/attest-build-provenance)): a statement, signed through GitHub's OIDC token and kept in the public Sigstore log, of the zip's SHA-256 digest, the commit it was built from and the workflow run that built it. With the [GitHub CLI](https://cli.github.com/), check a downloaded zip:
+
+```sh
+gh attestation verify Kinetra-Lab-windows-x64.zip --repo SMB-M87/Kinetra-Lab
+```
+
+It prints the workflow and the commit, and fails when the zip differs by one byte from any zip this repository's workflows attested. The repository's [attestations page](https://github.com/SMB-M87/Kinetra-Lab/attestations) lists them all. A zip built before [issue 529](https://github.com/SMB-M87/Kinetra-Lab/issues/529) has no attestation; the executables inside stay unsigned, so this replaces no code signing for SmartScreen.
 
 ## What the zip contains
 
@@ -48,13 +59,14 @@ flowchart LR
     Changes -->|"anything else, or doubt"| Build
     Tag["tag v* or workflow_dispatch"] --> Build["package job: Ubuntu 24.04, MinGW-w64, Windows application targets"]
     Build --> Check["DLL import check"] --> Zip["package_windows.sh"]
-    Zip --> Artifact["workflow artifact"]
+    Zip --> Attest["build provenance attestation"] --> Artifact["workflow artifact"]
     Artifact -->|"tag v*"| Publish["publish job"] --> Release["release v*"]
     Artifact -->|"a branch"| Stop["nothing published"]
 ```
 
 *Takeaway:* only a version's tag publishes a zip, built from exactly the tagged commit. A push to `main` builds it as a check, so that a break of the cross build shows at the merge that caused it and not at the tag, after a video was approved. Tests are not repeated, because the pull request's CI already ran them, natively on Windows included.
 
+- Every zip is attested right after it is packaged, before it becomes the artifact, so the zip in a version's release is the attested one ([check a download](#check-a-download)). The attestation needs the `package` job's permissions `id-token: write` and `attestations: write`, and is free for a public repository.
 - The build runs in Ubuntu 24.04 and uses the distribution's POSIX MinGW-w64 cross compiler. The package step uses the Azure mirror with a bounded fallback to Ubuntu's original sources. The DLL import check applies to each executable.
 - Only the five application targets are built. The doctest discovery of the test executables would need to run `.exe` files on Linux.
 - A push to `main` builds only when it can have changed the zip. The `changes` job runs `needs_build.sh` from `main` as it was before the push to the pushed commit: it skips the build only when every changed Lab path is Markdown, `docs/`, `.agents/` or an issue form in `.github/ISSUE_TEMPLATE/`, apart from `README.md`, `docs/media/`, `labs/i4sim/blueprints/` and `labs/evo/docs/ui-study.md`, and every path in the Kinetra range of a moved pointer is Markdown, `docs/`, `.agents/`, `.claude/`, `.codex/config.toml`, `.github/` or `tools/`, apart from Kinetra's `README.md` and `docs/media/`. [ci.yml](../../.github/workflows/ci.yml)'s `changes` job runs the base branch's copy of the same script on every pull request, so a pull request whose build is skipped there leaves the zip unchanged here. The four Lab paths build because a test reads `README.md`, `docs/media/` and the study page and the zip holds the blueprints, and the two Kinetra paths because the same test reads them; the zip cannot differ when only a `README.md` or `docs/media/` changed, so such a push builds it for nothing, the cost of one decision for both workflows. A rename counts with its old path, so a source moved into `docs/` builds. Any doubt builds: no tag, a commit that is not an ancestor, a failed diff, `grep` or Kinetra clone, or a failed `changes` job. The run then shows the notice *Release not rebuilt*.
@@ -99,7 +111,7 @@ A version is a tag whose release holds the zip, a text on what it adds, and a di
 
 | Part of the release | Published by | What it is |
 | --- | --- | --- |
-| The text | [release_text.sh](release_text.sh), from `docs/releases/<version>.md` | What is new and why, in plain language first, then for programmers; the version's pull requests are folded below it |
+| The text | [release_text.sh](release_text.sh), from `docs/releases/<version>.md` | What is new and why, in plain language first, then for programmers; the version's pull requests are folded below it, grouped ([release notes](#release-notes)) |
 | `Kinetra-Lab-windows-x64.zip` | [release.yml](../../.github/workflows/release.yml) | The launcher and the applications for Windows, built from the tagged commit |
 | The discussion | release.yml, with Kinetra's [discussion.py](https://github.com/SMB-M87/Kinetra/blob/main/tools/README.md#discussionpy) | A discussion in *Announcements* that the release's page links, where anyone can react to the version, and where an agent posts its review of it. It holds the release's text; a text too long for a discussion gets one with the text without its list of pull requests, and a link to the release ([issue 585](https://github.com/SMB-M87/Kinetra-Lab/issues/585)) |
 
@@ -116,6 +128,23 @@ The draft is found by its title and is never published, so it has no tag and not
 A missing category or a refusal leaves the release without a discussion and with a warning in the run, and never stops it; the user then names the category on the release's page.
 
 The engine has no version number of its own: the tagged commit records Kinetra's commit as its submodule pointer, which `git ls-tree <tag> external/Kinetra` prints.
+
+### Release notes
+
+GitHub writes the list of a version's pull requests (`releases/generate-notes`): the folded part of the release's text, or the whole text when the version has no page. [.github/release.yml](../../.github/release.yml) groups it by label, and a pull request goes to the first group that takes it:
+
+| Group | Labels | Not when labelled |
+| --- | --- | --- |
+| New in the labs | `area:evo`, `area:dotio`, `area:demo`, `area:i4sim`, `area:shared`, `area:launcher`, `area:new-application` | `bug`, `documentation` |
+| Engine | `with-kinetra` (a moved Kinetra pointer), Kinetra's areas such as `area:runtime` | `bug`, `documentation` |
+| Fixes | `bug` | |
+| CI and tools | `area:ci`, `area:tools`, `area:build`, `area:tests`, `area:release`, `area:capture`, `area:repository-layout` | `documentation` |
+| Documentation | `documentation`, `area:docs`, `area:media` | |
+| Other changes | any other, or none | |
+
+The [Labeler workflow](../../.github/workflows/labeler.yml) labels every pull request when it opens and at every push, by the rules in [.github/labeler.yml](../../.github/labeler.yml): an `area:` label for each part it changes, `with-kinetra` for the pointer, and `bug`, `enhancement` or `documentation` from a branch `fix/`, `feat/` or `docs/`. It only adds labels, so one set by hand stays, and a wrong one is taken off by hand. Pull requests merged before the labeler have no labels and land in *Other changes*.
+
+Only versions (`v*`, previews too) get notes: since 2026-12-05 there is no pre-release `main-build` to give them to.
 
 ### Previews
 
