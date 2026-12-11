@@ -278,8 +278,9 @@ bool World::wants(const Camp &camp, Craft craft) const {
         // An engine sows a field, so a camp without one has no use for it.
         return camp.field && !camp.engine;
     case Craft::mining:
-        // Keep one piece of metal for an engine that already works here.
-        return camp.engine && !camp.mine && camp.metal > mine_metal && free_site(camp, hut_ground);
+        // A mine takes the metal it costs and keeps none back for the engine: its stone feeds
+        // the kiln that makes more (#806).
+        return camp.engine && !camp.mine && camp.metal >= mine_metal && free_site(camp, hut_ground);
     case Craft::fire:
         break;
     }
