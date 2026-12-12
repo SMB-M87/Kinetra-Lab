@@ -3,6 +3,7 @@
 #include "i4sim/simulation/simulation.h"
 #include "kinetra_lab/arguments.h"
 #include "kinetra_lab/inspector_trace.h"
+#include "kinetra_lab/storage.h"
 #ifdef I4SIM_RUNTIME
 #include "i4sim/presentation/session.h"
 #include "launcher/alone.h"
@@ -25,6 +26,8 @@ std::uint64_t argument(const std::string &text, std::uint64_t maximum) {
 } // namespace
 int main(int argc, char **argv) {
     try {
+        // UTF-8 on every platform: the narrow argv holds the code page on Windows (#925).
+        const auto arguments = kinetra_lab::utf8_arguments(argc, argv);
         std::optional<std::filesystem::path> blueprint, output;
         std::optional<std::string> inspect;
         auto directory = i4sim::default_blueprint_directory();
@@ -36,21 +39,21 @@ int main(int argc, char **argv) {
         unsigned ups = 200;
         [[maybe_unused]] bool running = false;
         [[maybe_unused]] std::optional<std::string> data;
-        for (int i = 1; i < argc; ++i) {
-            const std::string option = argv[i];
+        for (std::size_t i = 1; i < arguments.size(); ++i) {
+            const std::string &option = arguments[i];
             if (option == "--run") {
                 running = true;
                 continue;
             }
-            if (i + 1 >= argc)
+            if (i + 1 >= arguments.size())
                 throw std::invalid_argument("Missing argument for " + option);
-            const std::string value = argv[++i];
+            const std::string &value = arguments[++i];
             if (option == "--blueprint")
-                blueprint = value;
+                blueprint = kinetra_lab::utf8_path(value);
             else if (option == "--blueprints")
-                directory = value;
+                directory = kinetra_lab::utf8_path(value);
             else if (option == "--output")
-                output = value;
+                output = kinetra_lab::utf8_path(value);
             else if (option == "--inspect")
                 inspect = value;
             else if (option == "--seed")

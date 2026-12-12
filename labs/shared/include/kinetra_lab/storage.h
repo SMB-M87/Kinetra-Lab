@@ -298,6 +298,19 @@ ImportResult import_bundle(Store &store, std::string_view text);
 /// shown or written as text. path::string() gives the code page on Windows, and libc++ throws on a
 /// character outside it (#920).
 [[nodiscard]] std::string utf8_text(std::u8string_view units);
+/// The path of UTF-8 `text`, such as an argument of utf8_arguments(). A narrow string means the
+/// code page on Windows (#920), so the path is built from char8_t; elsewhere it is the same path.
+[[nodiscard]] std::filesystem::path utf8_path(std::string_view text);
+
+/// The command line of this program in UTF-8, the program's name first, for `main`'s `argc` and
+/// `argv`. On Windows the narrow `argv` holds the code page, where a character outside it is `?`
+/// (#925), so the command line is read wide (GetCommandLineW) and split by Windows' rules; elsewhere
+/// `argv` is UTF-8 already and is kept as given. A path among them is opened through utf8_path().
+[[nodiscard]] std::vector<std::string> utf8_arguments(int argc, const char *const *argv);
+#ifdef _WIN32
+/// The Windows command line `command_line` split by Windows' rules (CommandLineToArgvW), in UTF-8.
+[[nodiscard]] std::vector<std::string> utf8_arguments(const wchar_t *command_line);
+#endif
 
 /// A variable of the environment: its value in UTF-8, or nothing when it is unset.
 using EnvironmentVariable = std::function<std::optional<std::string>(const char *name)>;
@@ -316,11 +329,11 @@ inline constexpr std::string_view memory_data = "memory";
 
 /// The store of a run a person started, by the value `data` of its `--data` option: none (no
 /// option) for a FolderStore in data_folder(), `memory` for a MemoryStore, any other text for a
-/// FolderStore in that directory. An empty value (an unset variable in a script) throws
-/// std::invalid_argument, so only a missing option reaches a person's data folder. A
-/// MemoryStore also when no variable names a data folder. In a web build, no option means a
-/// WebStore in the page's `localStorage`, or a MemoryStore when the browser refuses it.
-/// Captures, benchmarks and tests never call it: they keep a MemoryStore.
+/// FolderStore in that directory, named in UTF-8 as utf8_arguments() gives it. An empty value (an
+/// unset variable in a script) throws std::invalid_argument, so only a missing option reaches a
+/// person's data folder. A MemoryStore also when no variable names a data folder. In a web build,
+/// no option means a WebStore in the page's `localStorage`, or a MemoryStore when the browser
+/// refuses it. Captures, benchmarks and tests never call it: they keep a MemoryStore.
 [[nodiscard]] std::shared_ptr<Store> run_store(const std::optional<std::string> &data);
 
 /// The UTC day of `time` as `YYYY-MM-DD`, as saved records date their rounds.

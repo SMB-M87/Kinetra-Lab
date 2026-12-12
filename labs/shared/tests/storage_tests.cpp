@@ -563,7 +563,7 @@ TEST_CASE(
     CHECK(dynamic_cast<MemoryStore *>(memory.get()) != nullptr);
 
     const TemporaryFolder folder("kinetra-lab-run-store");
-    const auto given = kinetra_lab::run_store(folder.path.string());
+    const auto given = kinetra_lab::run_store(kinetra_lab::utf8_text(folder.path.u8string()));
     const auto *store = dynamic_cast<FolderStore *>(given.get());
     REQUIRE(store != nullptr);
     CHECK(store->root() == folder.path);
@@ -584,3 +584,47 @@ TEST_CASE(
         CHECK(home->root() == here);
     }
 }
+
+TEST_CASE("a --data folder outside ASCII, in UTF-8 as the command line gives it, gets the files (#925)") {
+    // e with diaeresis is in every Western code page; Greek and Japanese are outside code page 1252,
+    // the one of the CI runners, where the narrow argv and a narrow path give them as `?`.
+    const std::vector<std::string> names{"Zo\u00eb", "Zo\u00eb \u0396\u03c9\u03ae \u6771\u4eac"};
+    const std::vector<std::u8string> wide{u8"Zo\u00eb", u8"Zo\u00eb \u0396\u03c9\u03ae \u6771\u4eac"};
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        CHECK(kinetra_lab::utf8_path(names[i]).u8string() == wide[i]);
+        CHECK(kinetra_lab::utf8_text(kinetra_lab::utf8_path(names[i]).u8string()) == names[i]);
+
+        // --data: the run's store writes into the folder of that name.
+        const TemporaryFolder folder("kinetra-lab-run-store-utf8");
+        const auto data = folder.path / fs::path(wide[i]) / "data";
+        const auto run = kinetra_lab::run_store(kinetra_lab::utf8_text(data.u8string()));
+        const auto *store = dynamic_cast<FolderStore *>(run.get());
+        REQUIRE(store != nullptr);
+        // As UTF-8: doctest prints a path with string(), which throws outside the code page on libc++.
+        CHECK(store->root().u8string() == data.u8string());
+        CHECK(run->write("settings.json", "{}"));
+        CHECK(file_text(data / "settings.json") == "{}");
+    }
+}
+
+#ifdef _WIN32
+TEST_CASE("on Windows the command line is read wide and split into UTF-8 arguments (#925)") {
+    const auto arguments =
+        kinetra_lab::utf8_arguments(L"kinetra.exe --data \"C:\\Users\\Zo\u00eb \u0396\u03c9\u03ae "
+                                    L"\u6771\u4eac\\data\" --scene Zo\u00eb.json");
+    CHECK(arguments == std::vector<std::string>{"kinetra.exe", "--data",
+                                                "C:\\Users\\Zo\u00eb \u0396\u03c9\u03ae \u6771\u4eac\\data",
+                                                "--scene", "Zo\u00eb.json"});
+    // The program's own command line: this test's name first.
+    const char *const narrow[] = {"ignored"};
+    const auto own = kinetra_lab::utf8_arguments(1, narrow);
+    REQUIRE_FALSE(own.empty());
+    CHECK(own.front().find("kinetra_lab_storage_tests") != std::string::npos);
+}
+#else
+TEST_CASE("outside Windows the command line is argv as given, already UTF-8") {
+    const char *const argv[] = {"kinetra", "--data", "/home/zo\u00eb/\u6771\u4eac"};
+    CHECK(kinetra_lab::utf8_arguments(3, argv) ==
+          std::vector<std::string>{"kinetra", "--data", "/home/zo\u00eb/\u6771\u4eac"});
+}
+#endif

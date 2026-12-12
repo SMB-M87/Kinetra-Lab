@@ -5,6 +5,7 @@
 #include "dotio/zoom.h"
 #include "kinetra_lab/arguments.h"
 #include "kinetra_lab/inspector_trace.h"
+#include "kinetra_lab/storage.h"
 #include "launcher/alone.h"
 #include <cstddef>
 #include <cstdint>
@@ -20,7 +21,7 @@
 namespace {
 /// The balance file at `path`, or nothing after printing every problem as `<path><where>: <message>`.
 std::optional<dotio::Balance> read_scene(const std::string &path) {
-    std::ifstream file(path, std::ios::binary);
+    std::ifstream file(kinetra_lab::utf8_path(path), std::ios::binary);
     if (!file) {
         std::cerr << path << ": could not be read\n";
         return std::nullopt;
@@ -60,6 +61,8 @@ void trace_enemy(std::uint32_t seed, const dotio::Balance &balance, std::uint64_
 
 int main(int argc, char **argv) {
     try {
+        // UTF-8 on every platform: the narrow argv holds the code page on Windows (#925).
+        const auto arguments = kinetra_lab::utf8_arguments(argc, argv);
         int frames = 0;
         auto difficulty = dotio::default_difficulty;
         bool difficulty_given = false;
@@ -68,23 +71,23 @@ int main(int argc, char **argv) {
         std::optional<std::string> inspect;
         std::optional<std::string> data;
         std::optional<std::string> scene;
-        for (int i = 1; i < argc; ++i) {
-            const std::string option = argv[i];
-            if (option == "--difficulty" && i + 1 < argc) {
-                difficulty = dotio::difficulty_index(argv[++i]);
+        for (std::size_t i = 1; i < arguments.size(); ++i) {
+            const std::string &option = arguments[i];
+            if (option == "--difficulty" && i + 1 < arguments.size()) {
+                difficulty = dotio::difficulty_index(arguments[++i]);
                 difficulty_given = true;
-            } else if (option == "--frames" && i + 1 < argc)
-                frames = kinetra_lab::number_argument<int>(argv[++i], "Invalid frame count", 1);
-            else if (option == "--seed" && i + 1 < argc)
-                seed = kinetra_lab::number_argument<std::uint32_t>(argv[++i], "Invalid seed");
-            else if (option == "--ticks" && i + 1 < argc)
-                ticks = kinetra_lab::inspector_argument<std::uint64_t>(argv[++i]);
-            else if (option == "--inspect" && i + 1 < argc)
-                inspect = argv[++i];
-            else if (option == "--data" && i + 1 < argc)
-                data = argv[++i];
-            else if (option == "--scene" && i + 1 < argc)
-                scene = argv[++i];
+            } else if (option == "--frames" && i + 1 < arguments.size())
+                frames = kinetra_lab::number_argument<int>(arguments[++i], "Invalid frame count", 1);
+            else if (option == "--seed" && i + 1 < arguments.size())
+                seed = kinetra_lab::number_argument<std::uint32_t>(arguments[++i], "Invalid seed");
+            else if (option == "--ticks" && i + 1 < arguments.size())
+                ticks = kinetra_lab::inspector_argument<std::uint64_t>(arguments[++i]);
+            else if (option == "--inspect" && i + 1 < arguments.size())
+                inspect = arguments[++i];
+            else if (option == "--data" && i + 1 < arguments.size())
+                data = arguments[++i];
+            else if (option == "--scene" && i + 1 < arguments.size())
+                scene = arguments[++i];
             else
                 throw std::invalid_argument(
                     "Usage: kinetra_dotio [--difficulty easy|medium|hard | --scene FILE] "

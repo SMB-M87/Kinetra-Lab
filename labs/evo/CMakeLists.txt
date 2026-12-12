@@ -54,9 +54,10 @@ if(BUILD_TESTING)
     target_include_directories(kinetra_evo_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 endif()
 # Schools the founders and shows their meadow in a window, or runs it without one
-# (--seconds) and prints its census; without the runtime only the latter.
+# (--seconds) and prints its census; without the runtime only the latter. kinetra_lab_storage:
+# the command line and its paths in UTF-8 (#925).
 add_executable(kinetra_evo src/main.cpp)
-target_link_libraries(kinetra_evo PRIVATE kinetra_evo_school kinetra_lab)
+target_link_libraries(kinetra_evo PRIVATE kinetra_evo_school kinetra_lab kinetra_lab_storage)
 kinetra_i4sim_bundle_blueprints(kinetra_evo)
 # Holds the school of every habitat again and replaces the stored records, which the next
 # build compiles in. No build runs it: it is for a change of the rules a school is held
@@ -133,6 +134,9 @@ kinetra_lab_add_argument_check(kinetra_evo_arguments:speed-without-record kinetr
     "^--speed and --brain are for --record" --speed 4)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:save-without-seconds kinetra_evo
     "^--save DIR is for a run without a window" --save generations)
+# --save into a folder named outside ASCII stores the generation there, without a window (#925).
+kinetra_lab_add_non_ascii_folder(kinetra_evo_arguments:save-non-ascii kinetra_evo --save evo-seed4-2s.evo OFF
+    --unschooled --seed 4 --seconds 2)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:load-missing kinetra_evo
     "^Cannot read no-such-file.evo" --load no-such-file.evo --seconds 5)
 if(BUILD_TESTING)

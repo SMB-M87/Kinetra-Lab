@@ -9,11 +9,24 @@
 #include <iterator>
 #include <limits>
 #include <memory>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <system_error>
 #include <utility>
+#include <vector>
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+// After windows.h, which it needs.
+#include <shellapi.h>
+#endif
 
 namespace kinetra_lab {
 namespace {
@@ -28,14 +41,6 @@ const std::string &checked(const std::string &name) {
     if (!valid_entry_name(name))
         throw std::invalid_argument("Invalid store entry name: " + name);
     return name;
-}
-
-/// The path of UTF-8 `text`. A narrow string means the code page on Windows (#920), so the path
-/// is built from char8_t.
-fs::path utf8_path(std::string_view text) {
-    std::u8string units(text.size(), u8'\0');
-    std::ranges::transform(text, units.begin(), [](char c) { return static_cast<char8_t>(c); });
-    return fs::path(units);
 }
 
 std::runtime_error failure(const std::string &what, const fs::path &path, const std::error_code &error) {
@@ -397,6 +402,37 @@ std::string utf8_text(std::u8string_view units) {
     return text;
 }
 
+fs::path utf8_path(std::string_view text) {
+    std::u8string units(text.size(), u8'\0');
+    std::ranges::transform(text, units.begin(), [](char c) { return static_cast<char8_t>(c); });
+    return fs::path(units);
+}
+
+#ifdef _WIN32
+std::vector<std::string> utf8_arguments(const wchar_t *command_line) {
+    int count = 0;
+    // CommandLineToArgvW's one allocation, freed with LocalFree also when a conversion throws.
+    const std::unique_ptr<wchar_t *, decltype(&LocalFree)> wide(CommandLineToArgvW(command_line, &count),
+                                                                &LocalFree);
+    if (!wide)
+        throw std::runtime_error("Cannot read the command line");
+    std::vector<std::string> arguments;
+    arguments.reserve(static_cast<std::size_t>(count));
+    for (const wchar_t *argument : std::span(wide.get(), static_cast<std::size_t>(count)))
+        arguments.push_back(utf8_text(fs::path(argument).u8string()));
+    return arguments;
+}
+#endif
+
+std::vector<std::string> utf8_arguments([[maybe_unused]] int argc, [[maybe_unused]] const char *const *argv) {
+#ifdef _WIN32
+    // The narrow argv is the code page's (#925): the same command line, read wide.
+    return utf8_arguments(GetCommandLineW());
+#else
+    return {argv, argv + argc};
+#endif
+}
+
 fs::path data_folder(bool windows, const EnvironmentVariable &variable) {
     // An empty variable counts as unset.
     const auto named = [&variable](const char *name) -> std::optional<std::string> {
@@ -445,7 +481,7 @@ std::shared_ptr<Store> run_store(const std::optional<std::string> &data) {
             throw std::invalid_argument("--data needs a directory or memory");
         if (*data == memory_data)
             return std::make_shared<MemoryStore>();
-        return std::make_shared<FolderStore>(fs::path(*data));
+        return std::make_shared<FolderStore>(utf8_path(*data));
     }
 #ifdef __EMSCRIPTEN__
     if (auto storage = local_storage())

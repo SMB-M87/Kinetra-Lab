@@ -65,7 +65,8 @@ function(kinetra_i4sim_bundle_blueprints target)
     endif()
 endfunction()
 add_executable(kinetra_i4sim src/main.cpp)
-target_link_libraries(kinetra_i4sim PRIVATE kinetra_i4sim_logic nlohmann_json::nlohmann_json)
+# kinetra_lab_storage: the command line and its paths in UTF-8 (#925), in a headless build too.
+target_link_libraries(kinetra_i4sim PRIVATE kinetra_i4sim_logic kinetra_lab_storage nlohmann_json::nlohmann_json)
 kinetra_i4sim_bundle_blueprints(kinetra_i4sim)
 kinetra_executable_icon(kinetra_i4sim)
 if(KINETRA_BUILD_RUNTIME)
@@ -89,6 +90,9 @@ if(KINETRA_BUILD_RUNTIME)
 endif()
 # Window-free, and in the headless build too: a text that is no number, and a number above
 # what its option takes, each stop kinetra_i4sim with their own words.
+# A blueprint in a folder named outside ASCII is read and runs without a window (#925).
+kinetra_lab_add_non_ascii_file(kinetra_i4sim_arguments:blueprint-non-ascii kinetra_i4sim --blueprint
+    ${CMAKE_CURRENT_SOURCE_DIR}/blueprints/showcase/corridor-passing.json 0 "i4sim: 3 ticks" --ticks 3)
 kinetra_lab_add_argument_check(kinetra_i4sim_arguments:frames-text kinetra_i4sim
     "i4sim: Invalid numeric argument" --frames abc)
 kinetra_lab_add_argument_check(kinetra_i4sim_arguments:seed-trailing kinetra_i4sim

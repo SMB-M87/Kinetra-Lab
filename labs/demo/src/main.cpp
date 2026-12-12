@@ -5,6 +5,7 @@
 #include "demo/zoom.h"
 #include "kinetra_lab/arguments.h"
 #include "kinetra_lab/inspector_trace.h"
+#include "kinetra_lab/storage.h"
 #include "launcher/alone.h"
 
 #include <kinetra/runtime/engine.h>
@@ -49,7 +50,7 @@ constexpr int broken_scene = 2;
 
 /// Reads the scene file at `path`, or prints why it cannot play and returns none.
 std::optional<demo::SceneFile> scene_from(const std::string &path) {
-    std::ifstream in(path, std::ios::binary);
+    std::ifstream in(kinetra_lab::utf8_path(path), std::ios::binary);
     std::ostringstream text;
     if (in)
         text << in.rdbuf();
@@ -70,6 +71,8 @@ std::optional<demo::SceneFile> scene_from(const std::string &path) {
 
 int main(int argc, char **argv) {
     try {
+        // UTF-8 on every platform: the narrow argv holds the code page on Windows (#925).
+        const auto arguments = kinetra_lab::utf8_arguments(argc, argv);
         int frames = 0;
         std::uint64_t ticks = 0;
         std::optional<std::uint32_t> seed;
@@ -78,11 +81,11 @@ int main(int argc, char **argv) {
         std::optional<std::string> scene;
         auto scenario = demo::Scenario::terrain;
         using kinetra_lab::inspector_argument;
-        for (int i = 1; i < argc; ++i) {
-            const std::string_view option = argv[i];
-            if (i + 1 >= argc)
+        for (std::size_t i = 1; i < arguments.size(); ++i) {
+            const std::string_view option = arguments[i];
+            if (i + 1 >= arguments.size())
                 throw std::invalid_argument("Missing argument for " + std::string(option));
-            const std::string_view value = argv[++i];
+            const std::string_view value = arguments[++i];
             if (option == "--frames")
                 frames = kinetra_lab::number_argument<int>(value, "Invalid frame limit", 1, 100000);
             else if (option == "--seed")
