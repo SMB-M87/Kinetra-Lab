@@ -3,10 +3,12 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <ios>
 #include <iterator>
 #include <limits>
+#include <memory>
 #include <stdexcept>
 #include <system_error>
 #include <utility>
@@ -75,8 +77,8 @@ std::optional<std::string> Store::read(std::string_view name) const {
     return load(checked(std::string(name)));
 }
 
-void Store::write(std::string_view name, std::string_view text) {
-    save(checked(std::string(name)), text);
+bool Store::write(std::string_view name, std::string_view text) {
+    return save(checked(std::string(name)), text);
 }
 
 void Store::remove(std::string_view name) {
@@ -90,8 +92,9 @@ std::optional<std::string> MemoryStore::load(const std::string &name) const {
     return found->second;
 }
 
-void MemoryStore::save(const std::string &name, std::string_view text) {
+bool MemoryStore::save(const std::string &name, std::string_view text) {
     entries_[name] = std::string(text);
+    return true;
 }
 
 void MemoryStore::erase(const std::string &name) {
@@ -126,7 +129,7 @@ std::optional<std::string> FolderStore::load(const std::string &name) const {
     return text;
 }
 
-void FolderStore::save(const std::string &name, std::string_view text) {
+bool FolderStore::save(const std::string &name, std::string_view text) {
     const auto path = root_ / fs::path(name);
     std::error_code error;
     fs::create_directories(path.parent_path(), error);
@@ -149,6 +152,7 @@ void FolderStore::save(const std::string &name, std::string_view text) {
         fs::remove(temporary, ignored);
         throw failure("Cannot replace", path, error);
     }
+    return true;
 }
 
 void FolderStore::erase(const std::string &name) {
@@ -197,7 +201,7 @@ Document::Result Document::read(Store &store, std::string_view name, nlohmann::j
     if (!text)
         return {std::move(fallback), Read::fresh};
     const auto unreadable = [&] {
-        Document::set_aside(store, name);
+        (void)Document::set_aside(store, name);
         return Result{std::move(fallback), Read::unreadable};
     };
     auto document = nlohmann::json::parse(*text, nullptr, false);
@@ -216,11 +220,15 @@ Document::Result Document::read(Store &store, std::string_view name, nlohmann::j
     return {std::move(data), header->version == version() ? Read::read : Read::migrated};
 }
 
-void Document::set_aside(Store &store, std::string_view name) {
-    if (const auto text = store.read(name)) {
-        store.write(std::string(name) + ".unreadable", *text);
-        store.remove(name);
-    }
+bool Document::set_aside(Store &store, std::string_view name) {
+    const auto text = store.read(name);
+    if (!text)
+        return true;
+    // Without room for the copy the entry stays where it is, so the evidence is never lost.
+    if (!store.write(std::string(name) + ".unreadable", *text))
+        return false;
+    store.remove(name);
+    return true;
 }
 
 bool Document::write(Store &store, std::string_view name, const nlohmann::json &data) const {
@@ -230,15 +238,70 @@ bool Document::write(Store &store, std::string_view name, const nlohmann::json &
         if (header && header->format == format_ && header->version > version())
             return false;
         // An entry that read() would set aside keeps its evidence here too.
-        if (!header || header->format != format_ || header->version < 1 || !document.contains("data"))
-            set_aside(store, name);
+        if (!header || header->format != format_ || header->version < 1 || !document.contains("data")) {
+            if (!set_aside(store, name))
+                return false;
+        }
     }
     nlohmann::ordered_json document;
     document["format"] = format_;
     document["version"] = version();
     document["data"] = nlohmann::ordered_json(data);
-    store.write(name, document.dump(2) + "\n");
-    return true;
+    return store.write(name, document.dump(2) + "\n");
+}
+
+fs::path data_folder(bool windows, const EnvironmentVariable &variable) {
+    // An empty variable counts as unset.
+    const auto named = [&variable](const char *name) -> std::optional<std::string> {
+        auto value = variable(name);
+        if (value && value->empty())
+            return std::nullopt;
+        return value;
+    };
+    if (windows) {
+        const auto app_data = named("APPDATA");
+        return app_data ? fs::path(*app_data) / "Kinetra-Lab" : fs::path{};
+    }
+    // The XDG rule: a relative XDG_DATA_HOME is ignored. Absolute means POSIX's leading slash,
+    // whatever platform the rule is read on.
+    if (const auto data_home = named("XDG_DATA_HOME"); data_home && data_home->front() == '/')
+        return fs::path(*data_home) / "kinetra-lab";
+    const auto home = named("HOME");
+    return home ? fs::path(*home) / ".local" / "share" / "kinetra-lab" : fs::path{};
+}
+
+fs::path data_folder() {
+#ifdef _WIN32
+    constexpr bool windows = true;
+#else
+    constexpr bool windows = false;
+#endif
+    return data_folder(windows, [](const char *name) -> std::optional<std::string> {
+        const char *value = std::getenv(name);
+        if (!value)
+            return std::nullopt;
+        return std::string(value);
+    });
+}
+
+std::shared_ptr<Store> run_store(const std::optional<std::string> &data) {
+    if (data) {
+        if (data->empty())
+            throw std::invalid_argument("--data needs a directory or memory");
+        if (*data == memory_data)
+            return std::make_shared<MemoryStore>();
+        return std::make_shared<FolderStore>(fs::path(*data));
+    }
+#ifdef __EMSCRIPTEN__
+    if (auto storage = local_storage())
+        return std::make_shared<WebStore>(std::move(storage));
+    return std::make_shared<MemoryStore>();
+#else
+    auto folder = data_folder();
+    if (folder.empty())
+        return std::make_shared<MemoryStore>();
+    return std::make_shared<FolderStore>(std::move(folder));
+#endif
 }
 
 std::string iso_date(std::chrono::system_clock::time_point time) {

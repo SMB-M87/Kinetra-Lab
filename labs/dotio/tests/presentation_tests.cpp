@@ -9,6 +9,7 @@
 #include "dotio/presentation/presentation.h"
 #include "dotio/presentation/session.h"
 #include "dotio/presentation/sound.h"
+#include "dotio/presentation/theme.h"
 #include "dotio/testing/worlds.h"
 #include "dotio/zoom.h"
 
@@ -909,7 +910,8 @@ TEST_CASE("an enemy's path is about 2.5 screen pixels wide at every zoom") {
         std::optional<std::pair<Vec2, Vec2>> sample;
         Color color{};
         Vec2 shift;
-        for (int frame = 0; frame < 3000 && !sample; ++frame) {
+        // Long enough to find one off the HUD and the minimap at the closest zoom.
+        for (int frame = 0; frame < 12000 && !sample; ++frame) {
             runtime.camera.pixels_per_unit = zoom;
             application.advance(1.0 / 60, {}, runtime.camera);
             const auto simulated = dotio::to_world(world.get_player().body.position);
@@ -928,8 +930,13 @@ TEST_CASE("an enemy's path is about 2.5 screen pixels wide at every zoom") {
                     for (auto &other : world.get_enemies())
                         clear = clear && (!other.is_active ||
                                           length(dotio::to_world(other.body.position) - middle) > 2);
+                    // Off the HUD bottom left and the minimap top right.
+                    const auto map =
+                        dotio::map_layout(application, dotio::theme(), runtime.camera.viewport, false);
+                    const bool under_map = map.corner && at.x > map.corner->corner.x - 20 &&
+                                           at.y < map.corner->corner.y + map.corner->size.y + 20;
                     if (straight && clear && length(b - a) > 0 && at.x > 20 && at.y > 20 && at.x < 620 &&
-                        at.y < 460 && !(at.x < 400 && at.y > 330)) {
+                        at.y < 460 && !(at.x < 400 && at.y > 330) && !under_map) {
                         sample = std::pair{middle, perpendicular(normalized(b - a))};
                         color = state_of(enemy) == AiState::kamikaze  ? dotio::state_color::kamikaze
                                 : state_of(enemy) == AiState::recover ? dotio::state_color::recover

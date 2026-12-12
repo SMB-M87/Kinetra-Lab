@@ -210,6 +210,16 @@ TEST_CASE("the tool writes Kinetra's scenes into their own subdirectory") {
     CHECK(capture::output_subdirectory(capture::Gallery::kinetra) == "kinetra");
 }
 
+TEST_CASE("every capture and the tour keep a store in memory, never a person's data folder") {
+    // capture_options() founds every capture's run and the tour's; a lab's memory takes the
+    // run's store from it (GuideMemory::store), so what a person saved never shows in a picture.
+    const auto options = capture::capture_options();
+    REQUIRE(options.store);
+    CHECK(dynamic_cast<kinetra_lab::MemoryStore *>(options.store.get()) != nullptr);
+    CHECK(options.guide == nullptr);
+    CHECK(options.seed == capture::capture_seed);
+}
+
 TEST_CASE("the scenes are the expected list, each once") {
     std::set<std::string> names, gallery_names;
     for (const auto &scene : capture::scenes()) {

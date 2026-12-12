@@ -72,12 +72,16 @@ const std::vector<TourStop> &tour_stops() {
 /// The SIM CONTROLS lines of Dotio's settings panel: its own keys, then the shared time keys.
 std::vector<std::string> sim_controls() {
     std::vector<std::string> lines{"WASD / ARROWS  MOVE", "HOLD CLICK  SHOOT", "MOUSE  AIM"};
+    if (dotio::map_style.placement != dotio::MapPlacement::corner)
+        lines.emplace_back("M  MAP");
     lines.insert(lines.end(), kinetra_lab::time_controls_help.begin(), kinetra_lab::time_controls_help.end());
     return lines;
 }
 
 class DotioSession final : public Session {
     dotio::Application application_;
+    /// Whether the balance is a person's own (Session::own_scene).
+    bool own_scene_;
     kinetra::TickBudget budget_;
     /// The run's accessibility settings, which the CALM MODE row borrows.
     std::shared_ptr<kinetra::Accessibility> accessibility_;
@@ -108,10 +112,12 @@ class DotioSession final : public Session {
     // read the next frame from.
     kinetra::ui::TouchControls<dotio::Action> controls_{dotio::touch_controls()};
     dotio::Actions actions_{};
+    /// The minimap's widget state, so a press held across frames stays one press.
+    kinetra::ui::FrameState map_state_;
 
     /// Whether the hint strip hides: behind the settings panel, and while the debug menu shows,
     /// whose lowest rows the strip would cover where it stands above the bars.
-    bool hints_hidden() const { return settings_.visible() || menu_.visible; }
+    bool hints_hidden() const { return settings_.visible() || menu_.visible || application_.large_map; }
     /// The frame of the UI kit over `input`, with `camera` as render() draws: what this frame
     /// shows, registered for explain mode, then the guide. Draws with `runtime`, or nothing
     /// without one. The hint strip stays above the HUD and the touch controls.
@@ -156,10 +162,10 @@ class DotioSession final : public Session {
     }
 
   public:
-    DotioSession(std::uint32_t seed, dotio::Difficulty difficulty,
+    DotioSession(std::uint32_t seed, const dotio::Balance &balance, bool own_scene,
                  std::shared_ptr<kinetra_lab::GuideMemory> guide)
-        : application_(seed, difficulty), accessibility_(kinetra_lab::accessibility_of(guide)),
-          sound_(kinetra_lab::sound_of(guide)),
+        : application_(seed, balance), own_scene_(own_scene),
+          accessibility_(kinetra_lab::accessibility_of(guide)), sound_(kinetra_lab::sound_of(guide)),
           guide_(ui::CardCatalog{dotio_cards()}, std::move(guide), "dotio.hud.help", "dotio.hud.hints") {
         // Dotio is played: only `?` starts the tour, never the start of a game.
         guide_.start_tour_if_due(false);
@@ -204,12 +210,22 @@ class DotioSession final : public Session {
         const auto entries =
             kinetra::entries_while_visible(menu_, [this] { return application_.debug_entries(); });
         const bool captured = settings_.update_debug(input, camera.viewport, menu_, entries);
+        // The minimap: a press on the small map opens the large one, and any press closes it;
+        // neither reaches the world.
+        dotio::MapPress map;
+        if (!modal && !captured) {
+            const bool inspecting = application_.inspect_enemy().has_value();
+            map = dotio::press_map(application_, kinetra::ui::theme_for(*accessibility_, dotio::theme()),
+                                   input, camera, inspecting, map_state_);
+            if (map.toggle)
+                application_.large_map = !application_.large_map;
+        }
         sound_.click_if(kinetra_lab::pointer_pressed(pointer) &&
-                        (!kinetra_lab::pointer_pressed(input) || modal || captured));
+                        (!kinetra_lab::pointer_pressed(input) || modal || captured || map.taken));
         const auto *before = application_.selected_enemy();
         const auto generation = before ? before->generation() : 0;
         kinetra::InspectorInput examination;
-        if (!modal && !captured) {
+        if (!modal && !captured && !map.taken) {
             if (const auto snapshot = application_.inspect_enemy())
                 examination = inspector_.update(input, *snapshot,
                                                 kinetra::inspector_area(menu_, camera.viewport,
@@ -239,6 +255,8 @@ class DotioSession final : public Session {
                                       : menu_.keys_captured() ? kinetra::without_keys(input)
                                                               : input;
         actions_ = controls_.read(played, dotio::bindings(), actions_, camera.viewport);
+        if (actions_[dotio::Action::map].started && dotio::map_style.placement != dotio::MapPlacement::corner)
+            application_.large_map = !application_.large_map;
         auto commands = dotio::read_commands(
             actions_, played, camera, dotio::to_world(application_.simulation().get_player().body.position));
         commands.zoom_steps =
@@ -249,16 +267,21 @@ class DotioSession final : public Session {
         // pause comes straight back, so the world shows no tick it did not run.
         auto &time = application_.time();
         const bool touring = guide_.touring();
-        if (!touring)
+        if (!touring && !application_.large_map)
             kinetra_lab::read_time_keys(played, time);
-        if (const bool paused = pause_.update(settings_.visible() || touring, time.paused());
+        if (const bool paused =
+                pause_.update(settings_.visible() || touring || application_.large_map, time.paused());
             paused != time.paused())
             time.set_paused(paused);
-        if (touring && time.step_pending()) {
+        // The large map holds the world against the toolbar's time buttons too, which the
+        // settings overlay applies before this: ModalPause pauses only on the frame it opens.
+        if (application_.large_map && !time.paused())
+            time.set_paused(true);
+        if ((touring || application_.large_map) && time.step_pending()) {
             time.set_paused(false);
             time.set_paused(true);
         }
-        if (captured || examination.captured) {
+        if (captured || examination.captured || map.taken) {
             commands.shoot = false;
             commands.teleport = false;
         }
@@ -301,6 +324,7 @@ class DotioSession final : public Session {
         return kinetra::debug_row_labels(application_.debug_entries());
     }
     Application &application() override { return application_; }
+    bool own_scene() const override { return own_scene_; }
     const ui::ExplainRegistry &explained() const override { return guide_.explained(); }
     const ui::CardCatalog &cards() const override { return guide_.cards(); }
     kinetra::Device device() const override { return guide_.device(); }
@@ -333,6 +357,13 @@ std::unique_ptr<Session> create_session(std::uint32_t seed, std::size_t difficul
                                         std::shared_ptr<kinetra_lab::GuideMemory> guide) {
     if (difficulty >= dotio::difficulty_presets.size())
         throw std::invalid_argument("Unsupported Dotio difficulty");
-    return std::make_unique<DotioSession>(seed, static_cast<dotio::Difficulty>(difficulty), std::move(guide));
+    return std::make_unique<DotioSession>(seed, dotio::Balance(static_cast<dotio::Difficulty>(difficulty)),
+                                          false, std::move(guide));
+}
+std::unique_ptr<Session> create_session(std::uint32_t seed, const Balance &balance, bool own_scene,
+                                        std::shared_ptr<kinetra_lab::GuideMemory> guide) {
+    dotio::validate(balance.settings);
+    dotio::validate(balance.tuning);
+    return std::make_unique<DotioSession>(seed, balance, own_scene, std::move(guide));
 }
 } // namespace dotio

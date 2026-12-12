@@ -4,6 +4,7 @@
 #include "dotio/debug/trails.h"
 #include "dotio/frame/snapshots.h"
 #include "dotio/frame/tick.h"
+#include "dotio/navigation/explored.h"
 #include "dotio/simulation.h"
 #include "dotio/zoom.h"
 #include "kinetra_lab/debug.h"
@@ -98,9 +99,16 @@ class Application {
     kinetra::SystemTimes<GameTick::size> system_times_;
     double slowest_decision_{};
 
+    /// The cells the player has seen in this life, and the reset_count() they belong to.
+    ExploredMap explored_;
+    std::uint64_t explored_life_{};
+
     /// Marks the enemies whose aids the next updates record: the selected one, or with ALL
     /// BODIES every one, while AIDS shows.
     void mark_aided();
+    /// Marks the cells of the player's normal view in a window of `viewport` pixels as seen,
+    /// after forgetting them at a new life (explored()).
+    void explore(kinetra::Vec2 viewport);
 
   public:
     bool debug{}, ghost{};
@@ -111,6 +119,9 @@ class Application {
     /// STATISTICS and FRAME TIMES, the toggles of the settings panel: the statistics line and
     /// the frame-time graph. They show outside Debug Mode too.
     bool statistics{}, frame_times{};
+    /// Whether the large map is open (#489, dotio::map_style): M or a press on the small map
+    /// opens it, M or any press closes it, and the session holds the world while it shows.
+    bool large_map{};
     /// The inspector's check LOCKED, for the session: while it is on, the camera is centered
     /// on the selected enemy, unless the ghost camera is on (camera_target()).
     bool camera_locked{};
@@ -181,6 +192,12 @@ class Application {
     explicit Application(std::uint32_t seed, dotio::Difficulty difficulty = dotio::Difficulty::medium) {
         simulation_->initialize(seed, difficulty);
     }
+    /// A world for `seed` that runs with `balance`: its difficulty's world, then its settings and
+    /// enemy tuning, unchecked (see dotio::validate). The debug menu's reset restores the preset.
+    Application(std::uint32_t seed, const dotio::Balance &balance) : Application(seed, balance.difficulty) {
+        simulation_->settings() = balance.settings;
+        simulation_->enemy_tuning() = balance.tuning;
+    }
 
     struct AgentCounts {
         int loaded{}, active{};
@@ -215,6 +232,18 @@ class Application {
     /// Most ticks a frame runs when nothing else limits it: the backlog cap of Dotio's clock
     /// before its UPS could be set.
     static constexpr std::uint64_t default_tick_limit = 8;
+    /// The cells the player has seen in this life, for the minimap (#489): every advance() marks
+    /// the cells of the player's normal view, the rectangle of the window's size around the
+    /// player at the outermost zoom of play (zoom_limits), not the zoomed or Ghost camera. A
+    /// death forgets them; a new world starts with a new application.
+    const ExploredMap &explored() const { return explored_; }
+    /// Half the normal view in a window of `viewport` pixels, in whole cells, rounded up so the
+    /// view's edge cells count: what explored() marks on each side of the player's cell.
+    static math::GridEntry explored_half(kinetra::Vec2 viewport) {
+        const int cell = int(Grid::cell_size);
+        return {std::max(0, int(viewport.y * 0.5f)) / cell + 1,
+                std::max(0, int(viewport.x * 0.5f)) / cell + 1};
+    }
     /// Ticks the last advance() ran, for the session's tick budget; a single tick counts.
     std::uint64_t ticks_run() const { return run_.ticks(); }
     /// Reject destinations overlapping terrain, physical props or active enemies. `point` and

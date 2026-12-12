@@ -30,11 +30,14 @@ using kinetra::Input;
 using kinetra::Key;
 using kinetra::MouseButton;
 using kinetra::Vec2;
+} // namespace
 
 launcher::Options capture_options() {
-    return {demo::default_agent_count, capture_seed, dotio::default_difficulty};
+    return {.agents = demo::default_agent_count,
+            .seed = capture_seed,
+            .dotio_difficulty = dotio::default_difficulty,
+            .store = std::make_shared<kinetra_lab::MemoryStore>()};
 }
-} // namespace
 
 void run_every_due_tick(kinetra::Session *session) {
     if (auto *lab = dynamic_cast<kinetra_lab::Session *>(session))

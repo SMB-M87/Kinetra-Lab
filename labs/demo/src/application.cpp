@@ -3,6 +3,7 @@
 #include <cmath>
 #include <optional>
 #include <stdexcept>
+#include <utility>
 
 namespace demo {
 namespace {
@@ -22,13 +23,20 @@ std::optional<PointerCommand> world_pointer(const FrameCommands &commands) {
 } // namespace
 
 Application::Application(int agent_count, std::uint32_t seed, Scenario scenario)
-    : simulation_(agent_count, seed, scenario), gravity_(scenario == Scenario::gravity) {
+    : simulation_(agent_count, seed, scenario), gravity_(scenario == Scenario::gravity),
+      falls_alone_(gravity_) {
+    apply_gravity(false);
+}
+
+Application::Application(std::uint32_t seed, const SceneLayout &layout, std::string name)
+    : simulation_(layout, seed, std::move(name)), gravity_(layout.props), falls_alone_(layout.props) {
     apply_gravity(false);
 }
 
 void Application::apply_gravity(bool debug_mode) {
-    // Debug Mode gates gravity in every scenario but Gravity, whose shapes fall without it.
-    const bool falls = gravity_ && (debug_mode || simulation_.scenario() == Scenario::gravity);
+    // Debug Mode gates gravity in every scene but Gravity and a file with its props, whose
+    // shapes fall without it.
+    const bool falls = gravity_ && (debug_mode || falls_alone_);
     simulation_.set_gravity(falls ? falling_gravity : kinetra::Vec2{});
 }
 

@@ -61,6 +61,7 @@ The [Evo guide's starting points](README.md#run-it) build `kinetra_evo` and open
 | `--hunter-count N` | With `--hunters`: hunters at the start, 1 to 1,000 | 8 |
 | `--habitat NAME` | `meadow` gives scattered rocks, `maze` gives alternating passages, `rift` gives a breakable gate to a second biome, and `open` reveals new terrain as the camera or creatures travel | meadow |
 | `--frames N` | Close the window after N frames | no limit |
+| `--data DIR` | Keep the run's saved data in `DIR`; `memory` keeps nothing ([saved data](../README.md#saved-data)) | the data folder |
 | `--seconds N` | No window: run N simulated seconds, 1 to 10,000,000, and print a census | the window |
 | `--report N` | Simulated seconds between two lines of the census | 30 |
 | `--record FILE.gif` | Film the run into an animated GIF and exit; `--seconds` is then the simulated time filmed | 120 seconds |

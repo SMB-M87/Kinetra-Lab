@@ -30,11 +30,12 @@ int main(int argc, char **argv) {
         auto directory = i4sim::default_blueprint_directory();
         std::uint64_t ticks = 0;
         std::uint32_t seed = 42;
-        // Only the windowed session reads --frames and --run; a headless build still accepts
+        // Only the windowed session reads --frames, --run and --data; a headless build still accepts
         // them, so one command line works with either build.
         [[maybe_unused]] int frames = 0;
         unsigned ups = 200;
         [[maybe_unused]] bool running = false;
+        [[maybe_unused]] std::optional<std::string> data;
         for (int i = 1; i < argc; ++i) {
             const std::string option = argv[i];
             if (option == "--run") {
@@ -56,6 +57,8 @@ int main(int argc, char **argv) {
                 seed = std::uint32_t(argument(value, UINT32_MAX));
             else if (option == "--frames")
                 frames = int(argument(value, 100000));
+            else if (option == "--data")
+                data = value;
             else if (option == "--ticks")
                 ticks = argument(value, 100000000);
             else if (option == "--ups")
@@ -63,7 +66,8 @@ int main(int argc, char **argv) {
             else
                 throw std::invalid_argument(
                     "Usage: kinetra_i4sim [--blueprint FILE] [--blueprints DIR] [--ticks N] [--output DIR] "
-                    "[--seed N] [--frames N] [--run] [--ups N] [--inspect MOVER_ID_OR_INDEX]");
+                    "[--seed N] [--frames N] [--run] [--ups N] [--inspect MOVER_ID_OR_INDEX] "
+                    "[--data DIR|memory]");
         }
         if (ups == 0)
             throw std::invalid_argument("UPS must be in 1.." +
@@ -126,8 +130,11 @@ int main(int argc, char **argv) {
         // Alone, the blueprint screen's LAUNCHER, Escape and M show a menu with i4sim as its only
         // entry instead of ending the program; the settings panel's BLUEPRINTS stays in i4sim. A
         // start from that menu opens the bundled blueprints, as the launcher's does. Every start of
-        // the run shares one helper memory, as in the launcher: a skipped tour stays skipped.
-        const launcher::Options options{.seed = seed, .guide = std::make_shared<kinetra_lab::GuideMemory>()};
+        // the run shares one helper memory, as in the launcher: a skipped tour stays skipped. Its
+        // store is the run's.
+        const auto store = kinetra_lab::run_store(data);
+        const launcher::Options options{
+            .seed = seed, .guide = kinetra_lab::guide_memory(store), .store = store};
         launcher::run_alone(runtime, launcher::Variant::i4sim, options,
                             i4sim::create_session(seed, directory, blueprint, running, ups, options.guide),
                             frames);
