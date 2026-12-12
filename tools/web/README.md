@@ -35,7 +35,7 @@ Checks that the web build keeps what a program saves (SMB-M87/Kinetra-Lab#475): 
 node tools/web/web_store.mjs build-web
 ```
 
-It imports `playwright` as `web_smoke.mjs` does. Headless Chromium had room for 4864 KiB beside the document (2026-12): `localStorage` holds about 5 MB per site.
+It imports `playwright` as `web_smoke.mjs` does. Headless Chromium had room for 4864 KiB beside the document (2026-12): `localStorage` holds about 5 MB per origin, and on GitHub Pages every project page of the account shares that origin.
 
 ## download_size.sh
 

@@ -43,7 +43,7 @@ flowchart TD
 
 ## Shared Lab code
 
-Code shared between applications stays application-neutral ([Lab boundaries](../.agents/README.md#lab-boundaries)). [shared/include/kinetra_lab](shared/include/kinetra_lab/) is target `kinetra_lab`, header-only, except `storage.h`, whose target is the static library `kinetra_lab_storage` (`shared/src/storage.cpp`), which only presentation targets and composition roots link; include a header as `"kinetra_lab/input.h"`.
+Code shared between applications stays application-neutral ([Lab boundaries](../.agents/README.md#lab-boundaries)). [shared/include/kinetra_lab](shared/include/kinetra_lab/) is target `kinetra_lab`, header-only, except `storage.h`, whose target is the static library `kinetra_lab_storage` (`shared/src/storage.cpp`, `shared/src/storage_web.cpp`), which only presentation targets and composition roots link; include a header as `"kinetra_lab/input.h"`.
 
 | Helper | Header | Purpose |
 | --- | --- | --- |
@@ -121,7 +121,7 @@ What a lab keeps between runs goes through `kinetra_lab_storage` ([storage.h](sh
 
 - **One store for the run.** The guide's memory holds it (`GuideMemory::store`), like the accessibility and sound settings, so the launcher shares one store with every lab; a session reads it with `kinetra_lab::store_of()`, which gives a session made without a memory (a test) a `MemoryStore` of its own.
 - **The data folder.** A run a person started keeps its entries in `%APPDATA%\Kinetra-Lab` on Windows, and in `$XDG_DATA_HOME/kinetra-lab` or `~/.local/share/kinetra-lab` elsewhere (`kinetra_lab::data_folder()`). `--data DIR` keeps them in `DIR`, and `--data memory` keeps nothing; every Lab executable takes the option.
-- **The web page.** The web build keeps its entries in the browser's `localStorage` (a `WebStore`, `labs/shared/src/storage_web.cpp`), each under the key `kinetra-lab/<name>`, so the page's other keys are never touched; about 5 MB per site (Chromium had room for 4.8 MiB more in the check), and a write to a full storage returns false and keeps the old entry. When the browser refuses the storage, the page keeps a `MemoryStore`. `tools/web/web_store.mjs` checks that an entry survives a reload ([web checks](../tools/web/README.md)).
+- **The web page.** The web build keeps its entries in the browser's `localStorage` (a `WebStore`, `labs/shared/src/storage_web.cpp`), each under the key `kinetra-lab/<name>`, so the page's other keys are never touched; about 5 MB per origin, which on GitHub Pages every project page of the account shares (Chromium had room for 4.8 MiB more in the check), and a write to a full storage returns false and keeps the old entry. When the browser refuses the storage, the page keeps a `MemoryStore`. `tools/web/web_store.mjs` checks that an entry survives a reload ([web checks](../tools/web/README.md)).
 - **Captures and tests keep nothing.** The capture tool and its tour (`capture::capture_options()`), `kinetra_bench`, the smoke runs (`--data memory`) and every test keep a `MemoryStore`, so a person's record or setting never changes a picture, a fingerprint or a test.
 
 ## Build and run
