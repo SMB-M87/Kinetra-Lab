@@ -2,8 +2,9 @@
 # distribution's GCC, CMake and SDL2.
 # A pull request runs the fast gate: the build entry (the headless and ci presets, without the
 # tests labelled soak or slow, four at a time), clang-tidy on the changed files and the Windows
-# build with Clang (CLANG64); "checks" requires them. The label "windows" on a pull request adds
-# the Windows build with GCC (UCRT64) from its next push (docs/windows.md#continuous-integration). A push to main and a manual run (workflow_dispatch)
+# build with Clang (CLANG64); "checks" requires them. The label "windows" on a pull request
+# adds the Windows build with GCC (UCRT64) from its next push
+# (docs/windows.md#continuous-integration). A push to main and a manual run (workflow_dispatch)
 # also run the sanitizers, the fuzzer, coverage and the soak and slow tests; a failure there
 # turns main red and is fixed in the next pull request, without blocking the gate. They also
 # measure the standard experiments for the experiment history of the Pages site (job "bench"),
@@ -14,10 +15,11 @@
 # Package installation uses the Azure mirror with a bounded fallback to the image's sources.
 # Keep the workflow name "CI" and required status job "checks" stable.
 # The Windows job builds and tests in MSYS2, once with GCC (UCRT64) and once with Clang
-# (CLANG64): main, a manual run and a labelled pull request run both, any other pull request
-# CLANG64 only (#504), and "checks" requires every entry that ran. After CI's windows-watch
-# turns a red Windows run of main into one issue (tools/ci/README.md). The web job builds the launcher's page with
-# Emscripten and runs it in headless Chromium; "checks" requires it too.
+# (CLANG64): main, a manual run and a labelled pull request run both, any other pull
+# request CLANG64 only (#504), and "checks" requires every entry that ran. After CI's
+# windows-watch turns a red Windows run of main into one issue (tools/ci/README.md). The web
+# job builds the launcher's page with Emscripten and runs it in headless Chromium; "checks"
+# requires it too.
 # ccache keeps compiled objects between runs. Every run restores the newest cache of main, and
 # only a run on main saves one: GitHub shows a pull request's cache to that pull request only,
 # and caches of pull requests would push main's out of the repository's 10 GB.
@@ -537,9 +539,9 @@ jobs:
           path: ${{ runner.temp }}/point/point.json
           retention-days: 7
 
-  # The required status. It passes when "changes", "linux", every "windows" entry that ran and "web" passed,
-  # or when "changes" decided that the pull request cannot change the build and ran the docs
-  # check itself. Any other outcome, a failed "changes" job (a broken decision, a broken
+  # The required status. It passes when "changes", "linux", every "windows" entry that ran and
+  # "web" passed, or when "changes" decided that the pull request cannot change the build and
+  # ran the docs check itself. Any other outcome, a failed "changes" job (a broken decision, a broken
   # needs_build.sh or a failed docs check) or a failed or cancelled "linux", "windows" or "web" run
   # included, fails it. GitHub reports a matrix job as failed when any of its entries failed; a
   # pull request's matrix holds CLANG64 alone, so its result is that entry's, and the choice
@@ -581,8 +583,9 @@ jobs:
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.skip_build != 'true') }}
     name: windows (${{ matrix.msystem }})
     runs-on: windows-latest
-    # The gate's run takes about five minutes, main's about seven (medians of 2026-12-06 to 2026-12-11, #504).
-    timeout-minutes: 30
+    # The gate's run takes about five minutes, main's about seven (medians of 2026-12-06 to
+    # 2026-12-11, #504): room for both setup attempts of 10 minutes and the build.
+    timeout-minutes: 45
     strategy:
       # One toolchain's failure must not cancel the other's run, which may show another fault.
       fail-fast: false
@@ -621,7 +624,7 @@ jobs:
         id: msys2
         uses: msys2/setup-msys2@v2
         continue-on-error: true
-        timeout-minutes: 15
+        timeout-minutes: 10
         with:
           msystem: ${{ matrix.msystem }}
           update: true
@@ -639,7 +642,7 @@ jobs:
       - name: MSYS2 again after a stalled mirror
         if: steps.msys2.outcome == 'failure'
         uses: msys2/setup-msys2@v2
-        timeout-minutes: 15
+        timeout-minutes: 10
         with:
           msystem: ${{ matrix.msystem }}
           update: true
