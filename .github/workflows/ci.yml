@@ -716,8 +716,9 @@ jobs:
   # The web page (#483): the launcher built with Emscripten (the web preset), packaged as the
   # site GitHub Pages serves (tools/release/package_web.sh), and run in headless Chromium for
   # the launcher and each lab, with the manifest, the service worker and an offline reload
-  # (tools/web/web_smoke.mjs). Runs when linux and windows do; "checks" requires it. Keep the
-  # SDK steps the same as the web job of release.yml.
+  # (tools/web/web_smoke.mjs), and the storage check of the build (tools/web/web_store.mjs).
+  # Runs when linux and windows do; "checks" requires it. Keep the SDK steps the same as the
+  # web job of release.yml.
   web:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.skip_build != 'true') }}
@@ -778,9 +779,13 @@ jobs:
         run: |
           smoke="$RUNNER_TEMP/web-smoke"
           mkdir -p "$smoke"
-          cp tools/web/web_smoke.mjs "$smoke/"
+          cp tools/web/web_smoke.mjs tools/web/web_store.mjs "$smoke/"
           (cd "$smoke" && npm install --silent --no-save "playwright@$PLAYWRIGHT_VERSION" && npx playwright install --with-deps chromium > /dev/null)
           node "$smoke/web_smoke.mjs" dist/web --site
+
+      - name: Browser storage check (an entry kept in localStorage across a reload)
+        timeout-minutes: 5
+        run: node "$RUNNER_TEMP/web-smoke/web_store.mjs" build-web
 
       - name: Download size
         if: ${{ !cancelled() }}

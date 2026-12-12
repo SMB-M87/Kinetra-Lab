@@ -1,10 +1,11 @@
 # Web page tests
 
-The checks of Kinetra-Lab's [web page](../release/README.md#the-web-page): the launcher built with Emscripten (the `web` CMake preset) and packaged as the site GitHub Pages serves (`tools/release/package_web.sh`). CI's `web` job and the Release workflow's `web` job run both scripts on the packaged site.
+The checks of Kinetra-Lab's [web page](../release/README.md#the-web-page): the launcher built with Emscripten (the `web` CMake preset) and packaged as the site GitHub Pages serves (`tools/release/package_web.sh`). CI's `web` job and the Release workflow's `web` job run `web_smoke.mjs` and `download_size.sh` on the packaged site; CI's `web` job also runs `web_store.mjs` on the build.
 
 ## Table of contents
 
 - [web_smoke.mjs](#web_smokemjs)
+- [web_store.mjs](#web_storemjs)
 - [download_size.sh](#download_sizesh)
 
 [Release tool](../release/README.md) · [Project overview](../../README.md) · [Documentation index](../../docs/README.md)
@@ -25,6 +26,16 @@ node tools/web/web_smoke.mjs dist/web --site      # the packaged site
 ```
 
 It imports `playwright`, which CI installs at a pinned version next to a copy of the script; locally, run a copy from a folder where `playwright` resolves. With `GITHUB_STEP_SUMMARY` set it adds a table of the runs to the job summary.
+
+## web_store.mjs
+
+Checks that the web build keeps what a program saves (SMB-M87/Kinetra-Lab#475): serves the build folder and opens the page of the storage check, `kinetra_lab_web_store_check.html` (`labs/shared/tests/web_store_check.cpp`, which the `web` preset builds and the site does not hold), twice in one browser profile. The first load writes a document into the run's store, a `WebStore` over `localStorage`; the second, a new load of the page, reads it back, fills the storage until a write is refused (which must not throw nor change the entry), reports the room it measured and removes what it wrote. A run passes when both loads print `store check: ok`, a key another script set on the page is unchanged and no `kinetra-lab/` key is left.
+
+```sh
+node tools/web/web_store.mjs build-web
+```
+
+It imports `playwright` as `web_smoke.mjs` does. Headless Chromium had room for 4864 KiB beside the document (2026-12): `localStorage` holds about 5 MB per origin, and on GitHub Pages every project page of the account shares that origin.
 
 ## download_size.sh
 

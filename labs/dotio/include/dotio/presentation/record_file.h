@@ -33,9 +33,11 @@ struct LoadedRecords {
     kinetra_lab::Document::Read status{kinetra_lab::Document::Read::fresh};
 };
 /// The record book saved in `store`, or an empty one: when there is none, when a newer build
-/// saved it (kept as it is), or when it cannot be read (set aside as `<entry>.unreadable`).
+/// saved it (kept as it is), or when it cannot be read (set aside as `<entry>.unreadable`, or
+/// kept where it is when the store has no room for the copy).
 [[nodiscard]] LoadedRecords load_records(kinetra_lab::Store &store);
-/// Saves `book` into `store`; returns false when a newer build's book is kept instead.
+/// Saves `book` into `store`; returns false when a newer build's book is kept instead, when an
+/// unreadable book could not be set aside, or when the store has no room.
 bool save_records(kinetra_lab::Store &store, const RecordBook &book);
 
 } // namespace dotio
