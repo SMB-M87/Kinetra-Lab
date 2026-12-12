@@ -34,6 +34,13 @@ if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_lab_storage_tests PREFIX kinetra_lab_storage
         SOURCES shared/tests/storage_tests.cpp LIBRARIES kinetra_lab_storage)
 endif()
+# The web build's page of the storage check (tools/web/web_store.mjs): the run's store keeps an
+# entry in the browser's localStorage across a reload. Built by the `web` preset, not packaged.
+if(EMSCRIPTEN)
+    add_executable(kinetra_lab_web_store_check shared/tests/web_store_check.cpp)
+    target_link_libraries(kinetra_lab_web_store_check PRIVATE kinetra_lab_storage)
+    kinetra_web_executable(kinetra_lab_web_store_check)
+endif()
 # The shared guide (kinetra_lab/guide.h) draws with Kinetra's UI kit, so its tests need the
 # runtime library, not a window, and keeps the run's store (kinetra_lab_storage).
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
