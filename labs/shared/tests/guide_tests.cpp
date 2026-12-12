@@ -289,4 +289,8 @@ TEST_CASE(
     const auto given = kinetra_lab::guide_memory(run);
     CHECK(given->store == run);
     CHECK(given->tour_due);
+    // Never null: without a store, a memory keeps one of its own.
+    const auto without = kinetra_lab::guide_memory(nullptr);
+    REQUIRE(without->store);
+    CHECK(dynamic_cast<kinetra_lab::MemoryStore *>(without->store.get()) != nullptr);
 }

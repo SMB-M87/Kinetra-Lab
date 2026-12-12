@@ -277,11 +277,14 @@ fs::path data_folder() {
     });
 }
 
-std::shared_ptr<Store> run_store(std::string_view data) {
-    if (data == memory_data)
-        return std::make_shared<MemoryStore>();
-    if (!data.empty())
-        return std::make_shared<FolderStore>(fs::path(data));
+std::shared_ptr<Store> run_store(const std::optional<std::string> &data) {
+    if (data) {
+        if (data->empty())
+            throw std::invalid_argument("--data needs a directory or memory");
+        if (*data == memory_data)
+            return std::make_shared<MemoryStore>();
+        return std::make_shared<FolderStore>(fs::path(*data));
+    }
 #ifdef __EMSCRIPTEN__
     return std::make_shared<MemoryStore>();
 #else

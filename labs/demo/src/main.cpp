@@ -48,7 +48,7 @@ int main(int argc, char **argv) {
         std::uint64_t ticks = 0;
         std::optional<std::uint32_t> seed;
         std::optional<std::string> inspect;
-        std::string data;
+        std::optional<std::string> data;
         auto scenario = demo::Scenario::terrain;
         using kinetra_lab::inspector_argument;
         for (int i = 1; i < argc; ++i) {
@@ -67,7 +67,7 @@ int main(int argc, char **argv) {
             else if (option == "--scenario")
                 scenario = demo::parse_scenario(value);
             else if (option == "--data")
-                data = value;
+                data = std::string(value);
             else
                 throw std::invalid_argument("Usage: kinetra_demo [--seed N] [--scenario "
                                             "terrain|gravity|maze|doorway|corridor|crossing|"
@@ -87,10 +87,12 @@ int main(int argc, char **argv) {
         std::cout << "World seed: " << chosen << '\n';
         // Alone, SCENARIOS opens Demo's own page instead of ending the program. Every start of
         // the run shares one helper memory, as in the launcher, with the run's store.
+        const auto store = kinetra_lab::run_store(data);
         const launcher::Options options{.agents = demo::default_agent_count,
                                         .seed = chosen,
                                         .demo_scenario = static_cast<std::size_t>(scenario),
-                                        .guide = kinetra_lab::guide_memory(kinetra_lab::run_store(data))};
+                                        .guide = kinetra_lab::guide_memory(store),
+                                        .store = store};
         launcher::run_alone(runtime, launcher::Variant::demo, options,
                             demo::create_session(demo::default_agent_count, chosen, scenario, options.guide),
                             frames);

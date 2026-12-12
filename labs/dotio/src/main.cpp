@@ -42,7 +42,7 @@ int main(int argc, char **argv) {
         std::optional<std::uint32_t> seed;
         std::uint64_t ticks = 0;
         std::optional<std::string> inspect;
-        std::string data;
+        std::optional<std::string> data;
         for (int i = 1; i < argc; ++i) {
             const std::string option = argv[i];
             if (option == "--difficulty" && i + 1 < argc)
@@ -76,9 +76,11 @@ int main(int argc, char **argv) {
         std::cout << "Simulation seed: " << chosen << '\n';
         // Alone, DIFFICULTY opens Dotio's own page instead of ending the program. Every start of
         // the run shares one helper memory, as in the launcher, with the run's store.
+        const auto store = kinetra_lab::run_store(data);
         const launcher::Options options{.seed = chosen,
                                         .dotio_difficulty = difficulty,
-                                        .guide = kinetra_lab::guide_memory(kinetra_lab::run_store(data))};
+                                        .guide = kinetra_lab::guide_memory(store),
+                                        .store = store};
         launcher::run_alone(runtime, launcher::Variant::dotio, options,
                             dotio::create_session(chosen, difficulty, options.guide), frames);
     } catch (const std::exception &error) {

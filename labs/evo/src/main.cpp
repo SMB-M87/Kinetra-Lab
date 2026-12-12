@@ -812,7 +812,7 @@ int main(int argc, char **argv) {
         std::optional<std::uint32_t> school_exam;
         std::optional<std::uint64_t> keep_every;
         // The run's store (kinetra_lab::run_store); only the windowed session reads it.
-        [[maybe_unused]] std::string data;
+        [[maybe_unused]] std::optional<std::string> data;
         for (int i = 1; i < argc; ++i) {
             const std::string option = argv[i];
             if (option == "--seed" && i + 1 < argc) {

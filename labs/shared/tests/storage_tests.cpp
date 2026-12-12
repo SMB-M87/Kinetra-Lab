@@ -301,7 +301,7 @@ TEST_CASE("the data folder is APPDATA's on Windows and XDG's elsewhere, with HOM
 
 TEST_CASE(
     "the run's store is memory for --data memory and a folder for --data DIR, or else the data folder") {
-    const auto memory = kinetra_lab::run_store(kinetra_lab::memory_data);
+    const auto memory = kinetra_lab::run_store(std::string(kinetra_lab::memory_data));
     CHECK(dynamic_cast<MemoryStore *>(memory.get()) != nullptr);
 
     const TemporaryFolder folder("kinetra-lab-run-store");
@@ -312,9 +312,12 @@ TEST_CASE(
     // Nothing is made before the first write.
     CHECK_FALSE(fs::exists(folder.path));
 
+    // An empty value, such as an unset variable in a script, never means the data folder.
+    CHECK_THROWS_AS(static_cast<void>(kinetra_lab::run_store(std::string())), std::invalid_argument);
+
     // Without --data: a folder store in this machine's data folder, or memory when it has none.
     // Never written to here, so a person's data stays as it is.
-    const auto run = kinetra_lab::run_store("");
+    const auto run = kinetra_lab::run_store(std::nullopt);
     if (const auto here = kinetra_lab::data_folder(); here.empty()) {
         CHECK(dynamic_cast<MemoryStore *>(run.get()) != nullptr);
     } else {

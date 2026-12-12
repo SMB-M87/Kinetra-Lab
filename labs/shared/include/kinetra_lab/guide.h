@@ -73,11 +73,12 @@ inline std::shared_ptr<Store> store_of(const std::shared_ptr<GuideMemory> &memor
     return memory ? memory->store : std::make_shared<MemoryStore>();
 }
 
-/// A helper memory of its own whose store is `store`: the one memory a lab started alone shares
-/// across its starts.
+/// A helper memory of its own whose store is `store` (a MemoryStore of its own when `store` is
+/// null): the one memory a lab started alone shares across its starts.
 inline std::shared_ptr<GuideMemory> guide_memory(std::shared_ptr<Store> store) {
     auto memory = std::make_shared<GuideMemory>();
-    memory->store = std::move(store);
+    if (store)
+        memory->store = std::move(store);
     return memory;
 }
 

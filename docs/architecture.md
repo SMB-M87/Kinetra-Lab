@@ -63,7 +63,10 @@ flowchart TD
     Factory --> Common
     FactoryLogic -->|kinetra_lab/input.h| Common
     Common --> Sim
-    Dotio -->|record file| Storage[kinetra_lab_storage: stores and versioned documents]
+    Dotio -->|record file, run's store| Storage[kinetra_lab_storage: stores and versioned documents]
+    Demo -->|run's store| Storage
+    Factory -->|run's store| Storage
+    Evo -->|run's store| Storage
     Storage --> Common
 ```
 

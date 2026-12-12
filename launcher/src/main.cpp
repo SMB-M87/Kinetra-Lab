@@ -33,7 +33,7 @@ int main(int argc, char **argv) {
         std::optional<launcher::Variant> initial_variant;
         std::optional<demo::Scenario> demo_scenario;
         std::optional<std::uint32_t> seed;
-        std::string data;
+        std::optional<std::string> data;
         for (int i = 1; i < argc; ++i) {
             const std::string option = argv[i];
             if (option == "--variant" && i + 1 < argc) {

@@ -161,12 +161,14 @@ using EnvironmentVariable = std::function<std::optional<std::string>(const char 
 /// The value of `--data` that keeps nothing: the run's store is then a MemoryStore.
 inline constexpr std::string_view memory_data = "memory";
 
-/// The store of a run a person started, by the value `data` of its `--data` option: empty
-/// (no option) for a FolderStore in data_folder(), `memory` for a MemoryStore, any other text
-/// for a FolderStore in that directory. A MemoryStore also when no variable names a data
-/// folder, and in a web build without `--data`, until it keeps entries in the browser.
-/// Captures, benchmarks and tests never call it: they keep a MemoryStore.
-[[nodiscard]] std::shared_ptr<Store> run_store(std::string_view data);
+/// The store of a run a person started, by the value `data` of its `--data` option: none (no
+/// option) for a FolderStore in data_folder(), `memory` for a MemoryStore, any other text for a
+/// FolderStore in that directory. An empty value (an unset variable in a script) throws
+/// std::invalid_argument, so only a missing option reaches a person's data folder. A
+/// MemoryStore also when no variable names a data folder, and in a web build without `--data`,
+/// until it keeps entries in the browser. Captures, benchmarks and tests never call it: they
+/// keep a MemoryStore.
+[[nodiscard]] std::shared_ptr<Store> run_store(const std::optional<std::string> &data);
 
 /// The UTC day of `time` as `YYYY-MM-DD`, as saved records date their rounds.
 [[nodiscard]] std::string iso_date(std::chrono::system_clock::time_point time);

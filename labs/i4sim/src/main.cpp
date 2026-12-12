@@ -35,7 +35,7 @@ int main(int argc, char **argv) {
         [[maybe_unused]] int frames = 0;
         unsigned ups = 200;
         [[maybe_unused]] bool running = false;
-        [[maybe_unused]] std::string data;
+        [[maybe_unused]] std::optional<std::string> data;
         for (int i = 1; i < argc; ++i) {
             const std::string option = argv[i];
             if (option == "--run") {
@@ -132,8 +132,9 @@ int main(int argc, char **argv) {
         // start from that menu opens the bundled blueprints, as the launcher's does. Every start of
         // the run shares one helper memory, as in the launcher: a skipped tour stays skipped. Its
         // store is the run's.
-        const launcher::Options options{.seed = seed,
-                                        .guide = kinetra_lab::guide_memory(kinetra_lab::run_store(data))};
+        const auto store = kinetra_lab::run_store(data);
+        const launcher::Options options{
+            .seed = seed, .guide = kinetra_lab::guide_memory(store), .store = store};
         launcher::run_alone(runtime, launcher::Variant::i4sim, options,
                             i4sim::create_session(seed, directory, blueprint, running, ups, options.guide),
                             frames);
