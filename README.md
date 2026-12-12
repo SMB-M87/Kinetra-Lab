@@ -180,7 +180,7 @@ ctest --test-dir build --output-on-failure
 ./build/kinetra_evo --seed 1
 ```
 
-`cmake --workflow --preset dev` is a local Debug build and test run, and `tools/build.sh` builds and tests Kinetra and Lab together. The other presets, CI's gate on Ubuntu and on Windows with GCC and Clang, and the smoke runs are in [Verification in Lab](.agents/README.md#verification-in-lab) · [CI](.github/workflows/ci.yml) · [Windows CI](docs/windows.md#continuous-integration) · [Presets](external/Kinetra/docs/development.md#presets).
+`cmake --workflow --preset dev` is a local Debug build and test run, and `tools/build.sh` builds and tests Kinetra and Lab together. The other presets, CI's gate on Ubuntu and on Windows with Clang (and GCC under the label `windows`), and the smoke runs are in [Verification in Lab](.agents/README.md#verification-in-lab) · [CI](.github/workflows/ci.yml) · [Windows CI](docs/windows.md#continuous-integration) · [Presets](external/Kinetra/docs/development.md#presets).
 
 In every lab, Ctrl or the SETTINGS button opens the shared settings panel and pauses the run ([its rows](docs/launcher-overlays.md#settings-policy)). The full controls are in the [Demo](labs/demo/README.md#controls), [Dotio](labs/dotio/README.md#controls), [i4sim](labs/i4sim/README.md#controls) and [Evo](labs/evo/README.md#controls) guides.
 

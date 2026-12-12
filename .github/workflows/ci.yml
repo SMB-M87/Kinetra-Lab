@@ -1,8 +1,10 @@
 # Checks pull requests, and main after each merge, on Ubuntu 24.04 LTS using the
 # distribution's GCC, CMake and SDL2.
 # A pull request runs the fast gate: the build entry (the headless and ci presets, without the
-# tests labelled soak or slow, four at a time), clang-tidy on the changed files and the two
-# Windows builds; "checks" requires them. A push to main and a manual run (workflow_dispatch)
+# tests labelled soak or slow, four at a time), clang-tidy on the changed files and the Windows
+# build with Clang (CLANG64); "checks" requires them. The label "windows" on a pull request
+# adds the Windows build with GCC (UCRT64) from its next push
+# (docs/windows.md#continuous-integration). A push to main and a manual run (workflow_dispatch)
 # also run the sanitizers, the fuzzer, coverage and the soak and slow tests; a failure there
 # turns main red and is fixed in the next pull request, without blocking the gate. They also
 # measure the standard experiments for the experiment history of the Pages site (job "bench"),
@@ -13,8 +15,11 @@
 # Package installation uses the Azure mirror with a bounded fallback to the image's sources.
 # Keep the workflow name "CI" and required status job "checks" stable.
 # The Windows job builds and tests in MSYS2, once with GCC (UCRT64) and once with Clang
-# (CLANG64), and "checks" requires both. The web job builds the launcher's page with
-# Emscripten and runs it in headless Chromium; "checks" requires it too.
+# (CLANG64): main, a manual run and a labelled pull request run both, any other pull
+# request CLANG64 only (#504), and "checks" requires every entry that ran. After CI's
+# windows-watch turns a red Windows run of main into one issue (tools/ci/README.md). The web
+# job builds the launcher's page with Emscripten and runs it in headless Chromium; "checks"
+# requires it too.
 # ccache keeps compiled objects between runs. Every run restores the newest cache of main, and
 # only a run on main saves one: GitHub shows a pull request's cache to that pull request only,
 # and caches of pull requests would push main's out of the repository's 10 GB.
@@ -62,7 +67,26 @@ jobs:
     timeout-minutes: 10
     outputs:
       skip_build: ${{ steps.decide.outputs.skip_build }}
+      windows: ${{ steps.windows.outputs.toolchains }}
     steps:
+      # The entries of the windows job (#504). A pull request runs CLANG64, which caught every
+      # break that only Windows showed from 2026-12-06 to 2026-12-11; the label "windows" adds
+      # UCRT64, read from the event, so it counts from the pull request's next push. main and a
+      # manual run take both. First, so a later failure in this job leaves it set; an empty
+      # output means both.
+      - name: Choose the Windows toolchains
+        id: windows
+        env:
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && ! jq -e 'index("windows")' <<< "$LABELS" > /dev/null; then
+            toolchains='["CLANG64"]'
+          else
+            toolchains='["UCRT64", "CLANG64"]'
+          fi
+          echo "Windows toolchains: $toolchains"
+          echo "toolchains=$toolchains" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@v7
         with:
           # The decision needs commits and trees, not the contents of old files such as the
@@ -515,11 +539,13 @@ jobs:
           path: ${{ runner.temp }}/point/point.json
           retention-days: 7
 
-  # The required status. It passes when "changes", "linux", every "windows" entry and "web" passed,
-  # or when "changes" decided that the pull request cannot change the build and ran the docs
-  # check itself. Any other outcome, a failed "changes" job (a broken decision, a broken
+  # The required status. It passes when "changes", "linux", every "windows" entry that ran and
+  # "web" passed, or when "changes" decided that the pull request cannot change the build and
+  # ran the docs check itself. Any other outcome, a failed "changes" job (a broken decision, a broken
   # needs_build.sh or a failed docs check) or a failed or cancelled "linux", "windows" or "web" run
-  # included, fails it. GitHub reports a matrix job as failed when any of its entries failed.
+  # included, fails it. GitHub reports a matrix job as failed when any of its entries failed; a
+  # pull request's matrix holds CLANG64 alone, so its result is that entry's, and the choice
+  # of entries is made in "changes", which must succeed.
   checks:
     needs: [changes, linux, windows, web]
     # always(), not !cancelled(): a skipped required job counts as passed, so on a
@@ -534,9 +560,10 @@ jobs:
           SKIP: ${{ needs.changes.outputs.skip_build }}
           LINUX: ${{ needs.linux.result }}
           WINDOWS: ${{ needs.windows.result }}
+          TOOLCHAINS: ${{ needs.changes.outputs.windows }}
           WEB: ${{ needs.web.result }}
         run: |
-          echo "changes: $CHANGES, skip_build: $SKIP, linux: $LINUX, windows: $WINDOWS, web: $WEB"
+          echo "changes: $CHANGES, skip_build: $SKIP, linux: $LINUX, windows ($TOOLCHAINS): $WINDOWS, web: $WEB"
           if [ "$CHANGES" = success ] && [ "$SKIP" = true ] && [ "$LINUX" = skipped ] && [ "$WINDOWS" = skipped ] && [ "$WEB" = skipped ]; then
             exit 0
           fi
@@ -546,8 +573,9 @@ jobs:
           fi
           test "$LINUX" = success && test "$WINDOWS" = success && test "$WEB" = success
 
-  # Builds and tests on Windows, once per MSYS2 toolchain: UCRT64 (GCC, libstdc++) and
-  # CLANG64 (Clang, libc++). The windows-native workflow has the ci settings (engine and Lab
+  # Builds and tests on Windows, once per MSYS2 toolchain that "changes" chose: UCRT64 (GCC,
+  # libstdc++) and CLANG64 (Clang, libc++), or CLANG64 alone on a pull request without the
+  # label "windows". The windows-native workflow has the ci settings (engine and Lab
   # warnings as errors) and runs the tests, the graphics cases and the smoke runs on Mesa's
   # software OpenGL, without the soak and slow ones, which main and a manual run add.
   windows:
@@ -555,27 +583,23 @@ jobs:
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.skip_build != 'true') }}
     name: windows (${{ matrix.msystem }})
     runs-on: windows-latest
-    # The gate's run takes about four minutes, main's about six.
-    timeout-minutes: 30
+    # The gate's run takes about five minutes, main's about seven (medians of 2026-12-06 to
+    # 2026-12-11, #504): room for both setup attempts of 10 minutes and the build.
+    timeout-minutes: 45
     strategy:
       # One toolchain's failure must not cancel the other's run, which may show another fault.
       fail-fast: false
       matrix:
-        include:
-          - msystem: UCRT64
-            prefix: mingw-w64-ucrt-x86_64
-            compiler: gcc
-            cc: gcc
-            cxx: g++
-          - msystem: CLANG64
-            prefix: mingw-w64-clang-x86_64
-            compiler: clang
-            cc: clang
-            cxx: clang++
+        # Both when "changes" failed before choosing.
+        msystem: ${{ fromJSON(needs.changes.outputs.windows || '["UCRT64", "CLANG64"]') }}
     env:
+      # Each environment's package prefix and compilers: GCC in UCRT64, Clang in CLANG64. Not in
+      # the matrix, whose include would add an entry that "changes" left out.
+      PACKAGE_PREFIX: ${{ matrix.msystem == 'UCRT64' && 'mingw-w64-ucrt-x86_64' || 'mingw-w64-clang-x86_64' }}
+      COMPILER_PACKAGE: ${{ matrix.msystem == 'UCRT64' && 'gcc' || 'clang' }}
       # CMake takes the compilers from CC and CXX on the first configure of a build directory.
-      CC: ${{ matrix.cc }}
-      CXX: ${{ matrix.cxx }}
+      CC: ${{ matrix.msystem == 'UCRT64' && 'gcc' || 'clang' }}
+      CXX: ${{ matrix.msystem == 'UCRT64' && 'g++' || 'clang++' }}
       # Every preset compiles through ccache, as in "linux".
       CMAKE_C_COMPILER_LAUNCHER: ccache
       CMAKE_CXX_COMPILER_LAUNCHER: ccache
@@ -592,24 +616,46 @@ jobs:
       - uses: actions/checkout@v7
 
       # About a minute. It updates MSYS2 and installs from MSYS2's mirrors, which can stall
-      # like any download. Package names carry the environment's prefix, so each entry
-      # installs its own toolchain's builds; zlib is named so kinetra_capture is never
-      # skipped, and Mesa supplies the software OpenGL.
-      - uses: msys2/setup-msys2@v2
-        timeout-minutes: 15
+      # like any download: on 2026-12-11 four runs failed so (#504). Package names carry the
+      # environment's prefix, so each entry installs its own toolchain's builds; zlib is named
+      # so kinetra_capture is never skipped, and Mesa supplies the software OpenGL. A failed
+      # setup is tried once more in the next step; keep the two steps' inputs the same.
+      - name: MSYS2
+        id: msys2
+        uses: msys2/setup-msys2@v2
+        continue-on-error: true
+        timeout-minutes: 10
         with:
           msystem: ${{ matrix.msystem }}
           update: true
           install: >-
             git
-            ${{ matrix.prefix }}-${{ matrix.compiler }}
-            ${{ matrix.prefix }}-cmake
-            ${{ matrix.prefix }}-ninja
-            ${{ matrix.prefix }}-ccache
-            ${{ matrix.prefix }}-SDL2
-            ${{ matrix.prefix }}-nlohmann-json
-            ${{ matrix.prefix }}-zlib
-            ${{ matrix.prefix }}-mesa
+            ${{ env.PACKAGE_PREFIX }}-${{ env.COMPILER_PACKAGE }}
+            ${{ env.PACKAGE_PREFIX }}-cmake
+            ${{ env.PACKAGE_PREFIX }}-ninja
+            ${{ env.PACKAGE_PREFIX }}-ccache
+            ${{ env.PACKAGE_PREFIX }}-SDL2
+            ${{ env.PACKAGE_PREFIX }}-nlohmann-json
+            ${{ env.PACKAGE_PREFIX }}-zlib
+            ${{ env.PACKAGE_PREFIX }}-mesa
+
+      - name: MSYS2 again after a stalled mirror
+        if: steps.msys2.outcome == 'failure'
+        uses: msys2/setup-msys2@v2
+        timeout-minutes: 10
+        with:
+          msystem: ${{ matrix.msystem }}
+          update: true
+          install: >-
+            git
+            ${{ env.PACKAGE_PREFIX }}-${{ env.COMPILER_PACKAGE }}
+            ${{ env.PACKAGE_PREFIX }}-cmake
+            ${{ env.PACKAGE_PREFIX }}-ninja
+            ${{ env.PACKAGE_PREFIX }}-ccache
+            ${{ env.PACKAGE_PREFIX }}-SDL2
+            ${{ env.PACKAGE_PREFIX }}-nlohmann-json
+            ${{ env.PACKAGE_PREFIX }}-zlib
+            ${{ env.PACKAGE_PREFIX }}-mesa
 
       - name: Fetch the Kinetra submodule
         run: |
@@ -635,8 +681,8 @@ jobs:
         run: |
           command -v "$CC" "$CXX" cmake ctest ninja
           "$CXX" --version | sed -n 1p; cmake --version | sed -n 1p; ninja --version
-          pacman -Q ${{ matrix.prefix }}-SDL2 ${{ matrix.prefix }}-mesa
-          pacman -Ql ${{ matrix.prefix }}-mesa | grep -i -E '\.dll$'
+          pacman -Q "$PACKAGE_PREFIX-SDL2" "$PACKAGE_PREFIX-mesa"
+          pacman -Ql "$PACKAGE_PREFIX-mesa" | grep -i -E '\.dll$'
 
       # Windows loads opengl32.dll from the executable's directory before System32, whose
       # own has no OpenGL 3.3. Every test executable and application is written to the
