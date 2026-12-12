@@ -45,7 +45,7 @@ void Notice::render(kinetra::Runtime &runtime) {
         ui::draw_text(runtime, theme, ui::TextRole::body, line, {left, y}, scale);
         y += row;
     }
-    ui::draw_text(runtime, theme, ui::TextRole::small, "Enter or a click: back", {left, y}, scale,
+    ui::draw_text(runtime, theme, ui::TextRole::small, "Enter, Escape or a click: back", {left, y}, scale,
                   theme.colors.dim);
     runtime.end();
 }

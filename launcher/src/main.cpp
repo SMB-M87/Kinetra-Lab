@@ -155,13 +155,19 @@ int main(int argc, char **argv) {
         // be repeated with --seed.
         options.seed = seed ? *seed : std::random_device{}();
         std::cout << "World seed: " << options.seed << '\n';
+#ifdef __EMSCRIPTEN__
+        // Browser storage is no file a text editor opens: MY SCENES and SAVE AS FILE wait for a page
+        // that uploads and downloads one (#502, step 6).
+        options.scene_files = false;
+#endif
+        auto registrations = launcher::applications(options);
         std::optional<kinetra::LaunchSelection> initial;
         if (initial_variant)
             initial = launcher::selection(*initial_variant, options);
         else if (scene)
-            initial = launcher::scene_selection(options);
-        const int frames = kinetra::run_launcher(runtime, launcher::applications(options), initial,
-                                                 frame_limit, launcher::bindings);
+            initial = launcher::scene_selection(options, registrations);
+        const int frames = kinetra::run_launcher(runtime, std::move(registrations), initial, frame_limit,
+                                                 launcher::bindings);
         std::cout << frames << " frames\n";
     } catch (const std::exception &error) {
         std::cerr << "Kinetra: " << error.what() << '\n';

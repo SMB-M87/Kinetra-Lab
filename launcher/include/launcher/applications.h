@@ -44,8 +44,8 @@ inline constexpr auto evo_habitat_count = static_cast<std::size_t>(EvoHabitat::s
 /// The seed the settlers start on: the release film's (SMB-M87/Kinetra-Lab#636).
 inline constexpr std::uint32_t evo_settlers_seed = 1;
 /// The rows of Evo's configuration page, as Demo's: LEARN reports where its creatures learned,
-/// a row per school, and starts nothing; PLAY starts its worlds. BUILD stays hidden until a lab
-/// has an editor.
+/// a row per school, and starts nothing; PLAY starts its worlds. BUILD stays hidden until Evo
+/// has scenes of a person's own.
 enum class EvoPage { learn, play };
 /// Number of rows of Evo's configuration page.
 inline constexpr auto evo_page_rows = static_cast<std::size_t>(EvoPage::play) + 1;
@@ -121,6 +121,10 @@ struct Options {
     /// (scene_selection()).
     std::optional<demo::SceneFile> demo_file{};
     std::optional<dotio::DecodedBalance> dotio_file{};
+    /// Whether Demo and Dotio list MY SCENES and SAVE AS FILE. The web page sets it false until a
+    /// page can upload and download a scene file (#502, step 6): browser storage is no file a
+    /// text editor opens.
+    bool scene_files{true};
 };
 
 /// Lab's launcher keys: no menu action and no Escape shutdown. Sessions leave through their
@@ -148,7 +152,9 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
 
 /// The name and store entry under which SAVE AS FILE writes the built-in `label` of lab `lab`:
 /// `label` and kinetra_lab::scene_entry(), or, when `store` holds that entry already, `label 2`,
-/// `label 3` and so on until the entry is free, so a person's file is never written over.
+/// `label 3` and so on until the entry is free, so a person's file is never written over: the
+/// entry of `label n` is the label's slug, shortened when needed, then `-n`, so it always ends.
+/// Throws what reading `store` throws.
 std::pair<std::string, std::string> free_scene_entry(const kinetra_lab::Store &store, std::string_view lab,
                                                      const std::string &label);
 /// Where entry `entry` of `store` is, in words for a person: the file's path in a data folder,
@@ -160,7 +166,8 @@ std::string scene_place(const kinetra_lab::Store &store, const std::string &entr
 /// returns to.
 kinetra::LaunchSelection selection(Variant variant, const Options &options);
 /// The selection that starts the scene file of `options` (Options::demo_file or ::dotio_file)
-/// in the registrations of applications(options); throws std::invalid_argument without one.
-kinetra::LaunchSelection scene_selection(const Options &options);
+/// in `registrations`, those of applications(options); throws std::invalid_argument without one.
+kinetra::LaunchSelection scene_selection(const Options &options,
+                                         const std::vector<kinetra::ApplicationRegistration> &registrations);
 
 } // namespace launcher

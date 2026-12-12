@@ -35,7 +35,7 @@ In the launcher's data folder, which also keeps your settings:
 | Windows | `%APPDATA%\Kinetra-Lab` |
 | Linux and others | `$XDG_DATA_HOME/kinetra-lab`, or `~/.local/share/kinetra-lab` |
 
-Demo's scenes are the files `demo/scenes/*.json` there, Dotio's `dotio/scenes/*.json`. Another folder: `kinetra --data DIR`. With `--data memory` nothing is kept, and a saved scene is gone when the program ends. Any file you put there yourself is listed too, whatever its name, as long as it ends in `.json`.
+Demo's scenes are the files `demo/scenes/*.json` there, Dotio's `dotio/scenes/*.json`. Another folder: `kinetra --data DIR`. With `--data memory` nothing is kept, and a saved scene is gone when the program ends. A file you put there yourself is listed too when its name has only lowercase letters, digits, `.`, `_` and `-`, and ends in `.json`: `my-corridor.json` is listed, `My Corridor.json` is not.
 
 ## Start from a built-in
 
@@ -44,7 +44,9 @@ Demo's scenes are the files `demo/scenes/*.json` there, Dotio's `dotio/scenes/*.
 3. Open that file in a text editor, change it and save it.
 4. Start the launcher again: the scene is under MY SCENES (DEMO, BUILD, MY SCENES; or DOTIO, MY SCENES). The menu lists the files as they were when it started.
 
-A file with problems is listed too, but does not start: its card lists what is wrong. A round on your own Dotio balance does not count for the difficulty's record.
+A file with problems is listed too, but does not start: its card lists what is wrong. A round on your own Dotio balance does not count for the difficulty's record. When the data folder cannot be read or written, MY SCENES or the panel after SAVE AS FILE says why, and the launcher goes on.
+
+On the web page, MY SCENES and SAVE AS FILE are not there yet: the browser keeps its data in its own storage, which no text editor opens.
 
 ## Run a file
 
