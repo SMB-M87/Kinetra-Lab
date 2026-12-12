@@ -81,12 +81,17 @@ LoadedRecords load_records(kinetra_lab::Store &store) {
     try {
         return {record_book(result.data), result.status};
     } catch (const std::exception &) {
-        kinetra_lab::Document::set_aside(store, record_entry);
+        // Without room for the copy the entry stays where it is; save_records then keeps it.
+        (void)kinetra_lab::Document::set_aside(store, record_entry);
         return {RecordBook{}, kinetra_lab::Document::Read::unreadable};
     }
 }
 
 bool save_records(kinetra_lab::Store &store, const RecordBook &book) {
+    // A book that does not decode is set aside first; one the store had no room to set aside
+    // is still there, and is never written over.
+    if (load_records(store).status == kinetra_lab::Document::Read::unreadable && store.read(record_entry))
+        return false;
     return record_format().write(store, record_entry, record_data(book));
 }
 

@@ -32,8 +32,9 @@ struct StoreEntry {
 [[nodiscard]] bool valid_entry_name(std::string_view name);
 
 /// Named entries of text that outlive a run. Every name passes `valid_entry_name`, or the call
-/// throws std::invalid_argument before it touches anything. A backend that cannot read or write
-/// throws std::runtime_error.
+/// throws std::invalid_argument before it touches anything. A backend that has no room for an
+/// entry says so with `write`'s result (a full browser storage); one that cannot read or write
+/// for any other reason throws std::runtime_error.
 class Store {
   public:
     Store() = default;
@@ -43,8 +44,9 @@ class Store {
 
     /// The text of `name`, or nothing when there is no such entry.
     [[nodiscard]] std::optional<std::string> read(std::string_view name) const;
-    /// Stores `text` as `name`, replacing an entry of that name whole.
-    void write(std::string_view name, std::string_view text);
+    /// Stores `text` as `name`, replacing an entry of that name whole; false when the backend
+    /// has no room for it, and the entry of that name, if any, then stays as it was.
+    bool write(std::string_view name, std::string_view text);
     /// Removes `name`; nothing happens when there is no such entry.
     void remove(std::string_view name);
     /// Every entry with its size, sorted by name.
@@ -52,7 +54,7 @@ class Store {
 
   private:
     [[nodiscard]] virtual std::optional<std::string> load(const std::string &name) const = 0;
-    virtual void save(const std::string &name, std::string_view text) = 0;
+    virtual bool save(const std::string &name, std::string_view text) = 0;
     virtual void erase(const std::string &name) = 0;
     [[nodiscard]] virtual std::vector<StoreEntry> list() const = 0;
 };
@@ -62,7 +64,7 @@ class Store {
 class MemoryStore final : public Store {
   private:
     std::optional<std::string> load(const std::string &name) const override;
-    void save(const std::string &name, std::string_view text) override;
+    bool save(const std::string &name, std::string_view text) override;
     void erase(const std::string &name) override;
     std::vector<StoreEntry> list() const override;
 
@@ -86,12 +88,61 @@ class FolderStore final : public Store {
 
   private:
     std::optional<std::string> load(const std::string &name) const override;
-    void save(const std::string &name, std::string_view text) override;
+    bool save(const std::string &name, std::string_view text) override;
     void erase(const std::string &name) override;
     std::vector<StoreEntry> list() const override;
 
     std::filesystem::path root_;
 };
+
+/// The key-value storage of a web page, as `WebStore` uses it: `localStorage` in a web build
+/// (`local_storage()`), a fake in a test. Keys and values are text; the page's other scripts
+/// may keep keys of their own beside a store's.
+class PageStorage {
+  public:
+    PageStorage() = default;
+    PageStorage(const PageStorage &) = delete;
+    PageStorage &operator=(const PageStorage &) = delete;
+    virtual ~PageStorage() = default;
+
+    /// The value of `key`, or nothing when there is no such key.
+    [[nodiscard]] virtual std::optional<std::string> get(const std::string &key) const = 0;
+    /// Sets `key` to `value`; false when the storage is full, and `key` then keeps its value.
+    virtual bool set(const std::string &key, std::string_view value) = 0;
+    /// Removes `key`; nothing happens when there is no such key.
+    virtual void remove(const std::string &key) = 0;
+    /// Every key of the storage, a store's and any other script's, in no particular order.
+    [[nodiscard]] virtual std::vector<std::string> keys() const = 0;
+};
+
+/// A store in a web page's storage (the browser's `localStorage`, about 5 MB per site): entry
+/// `a/b.json` is the key `kinetra-lab/a/b.json`, so other keys of the page are never read,
+/// listed or changed. A write to a full storage returns false and leaves the old entry. It
+/// keeps only well-formed UTF-8 text (NUL characters included), which crosses to the browser's
+/// strings and back byte for byte: a write of other bytes throws std::invalid_argument and
+/// changes nothing, so binary data needs an encoding first. A size is in bytes of UTF-8.
+class WebStore final : public Store {
+  public:
+    /// What every key of an entry starts with.
+    static constexpr std::string_view key_prefix = "kinetra-lab/";
+
+    /// A store over `storage`, which must not be null.
+    explicit WebStore(std::unique_ptr<PageStorage> storage);
+
+  private:
+    std::optional<std::string> load(const std::string &name) const override;
+    bool save(const std::string &name, std::string_view text) override;
+    void erase(const std::string &name) override;
+    std::vector<StoreEntry> list() const override;
+
+    std::unique_ptr<PageStorage> storage_;
+};
+
+#ifdef __EMSCRIPTEN__
+/// This page's `localStorage`, or null when the browser refuses it (storage switched off, or a
+/// sandboxed frame). Only in a web build.
+[[nodiscard]] std::unique_ptr<PageStorage> local_storage();
+#endif
 
 /// A versioned JSON format kept in one entry: `{"format": <format>, "version": <n>, "data": …}`.
 ///
@@ -135,12 +186,14 @@ class Document {
     /// The data of entry `name` in the current version, or `fallback` with the reason.
     [[nodiscard]] Result read(Store &store, std::string_view name, nlohmann::json fallback) const;
     /// Stores `data` as entry `name` in the current version, unless the entry holds this format
-    /// in a newer version; returns whether it wrote. An entry `read` would set aside is set
-    /// aside first, so a write without a read before it keeps the evidence too.
+    /// in a newer version or the store has no room; returns whether it wrote. An entry `read`
+    /// would set aside is set aside first, so a write without a read before it keeps the
+    /// evidence too, and nothing is written when it cannot be set aside.
     bool write(Store &store, std::string_view name, const nlohmann::json &data) const;
     /// Renames entry `name` to `<name>.unreadable`, replacing an earlier one: what `read` does
-    /// with an entry it cannot read, and what a caller does whose data does not decode.
-    static void set_aside(Store &store, std::string_view name);
+    /// with an entry it cannot read, and what a caller does whose data does not decode. False
+    /// when the store has no room for the copy: the entry then stays as it is.
+    [[nodiscard]] static bool set_aside(Store &store, std::string_view name);
 
   private:
     std::string format_;
@@ -165,9 +218,9 @@ inline constexpr std::string_view memory_data = "memory";
 /// option) for a FolderStore in data_folder(), `memory` for a MemoryStore, any other text for a
 /// FolderStore in that directory. An empty value (an unset variable in a script) throws
 /// std::invalid_argument, so only a missing option reaches a person's data folder. A
-/// MemoryStore also when no variable names a data folder, and in a web build without `--data`,
-/// until it keeps entries in the browser. Captures, benchmarks and tests never call it: they
-/// keep a MemoryStore.
+/// MemoryStore also when no variable names a data folder. In a web build, no option means a
+/// WebStore in the page's `localStorage`, or a MemoryStore when the browser refuses it.
+/// Captures, benchmarks and tests never call it: they keep a MemoryStore.
 [[nodiscard]] std::shared_ptr<Store> run_store(const std::optional<std::string> &data);
 
 /// The UTC day of `time` as `YYYY-MM-DD`, as saved records date their rounds.
