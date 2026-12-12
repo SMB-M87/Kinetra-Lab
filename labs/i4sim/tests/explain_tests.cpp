@@ -1,4 +1,4 @@
-// Window-free tests of i4sim's explain cards (labs/i4sim/README.md, "On screen"): the
+// Window-free tests of i4sim's explain cards (labs/i4sim/docs/cards.md): the
 // blueprint screen and a running blueprint, with every layer, section and traffic policy on,
 // a mover and a producer inspected and the settings panel open, show nothing without a card;
 // the tour starts once the first blueprint runs and shows what each step is about.

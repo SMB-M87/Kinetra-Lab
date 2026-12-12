@@ -1,4 +1,4 @@
-// Window-free tests of Demo's explain cards (labs/demo/README.md, "On screen"): every scene,
+// Window-free tests of Demo's explain cards (labs/demo/docs/cards.md): every scene,
 // with its debug menu, inspector and settings panel, shows nothing without a card, and the
 // tour starts by itself only in Learn's first scene.
 #include "demo/application.h"

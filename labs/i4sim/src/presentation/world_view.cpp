@@ -360,7 +360,7 @@ void explain_box(kinetra::ui::Frame &frame, Vec2 center, Vec2 half, std::string_
     frame.explain_world(corners, 0, card);
 }
 
-/// The card of a mover by who chose its goal (labs/i4sim/README.md, "The objects").
+/// The card of a mover by who chose its goal (labs/i4sim/docs/cards.md, "The objects").
 std::string_view mover_card(const Mover &mover) {
     switch (mover.goal_source) {
     case GoalKind::manual:

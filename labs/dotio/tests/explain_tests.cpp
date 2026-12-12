@@ -1,4 +1,4 @@
-// Window-free tests of Dotio's explain cards (labs/dotio/README.md, "On screen"): each
+// Window-free tests of Dotio's explain cards (labs/dotio/docs/cards.md): each
 // difficulty, with every layer on, each section of the debug menu open, an enemy inspected, the
 // ghost camera and the settings panel open, shows nothing without a card; a seeded run shows
 // every AI state's card; the tour starts only from `?`, pauses the world while it shows and

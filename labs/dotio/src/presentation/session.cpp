@@ -27,7 +27,7 @@ namespace dotio {
 namespace {
 namespace ui = kinetra::ui;
 
-/// The tour's steps (labs/dotio/README.md, "On screen"): the card each outlines, the section of
+/// The tour's steps (labs/dotio/docs/cards.md): the card each outlines, the section of
 /// the debug menu it opens, the layers it switches on, its own text instead of the card's when
 /// it has one, and whether it inspects the enemy nearest the player.
 struct TourStop {
@@ -105,7 +105,7 @@ class DotioSession final : public Session {
     /// The debug panel; the application supplies its rows.
     kinetra::DebugMenu menu_;
     kinetra::InspectorView inspector_;
-    // Explain mode, the tour, the hints and the `?` button (labs/dotio/README.md, "On screen").
+    // Explain mode, the tour, the hints and the `?` button (labs/dotio/docs/cards.md).
     kinetra_lab::Guide guide_;
     // Whether the player moved and shot this run, for the play hint.
     bool moved_{}, shot_{};

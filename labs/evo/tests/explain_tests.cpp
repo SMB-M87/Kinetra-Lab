@@ -1,4 +1,4 @@
-// Window-free tests of Evo's explain cards (labs/evo/README.md, "On screen"): every world the
+// Window-free tests of Evo's explain cards (labs/evo/docs/cards.md): every world the
 // launcher starts, with the statistics, every layer and the debug menu open, and with the settings
 // panel open, shows nothing without a card and names its configuration's card; the `?` button,
 // the hand's toolbar and the habitat's title keep apart on the top row; the tour starts by itself
