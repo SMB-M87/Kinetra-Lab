@@ -372,6 +372,9 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         case HandTool::stone:
             world_.give_stone(*commands.hand);
             break;
+        case HandTool::drought:
+            world_.start_drought();
+            break;
         }
     }
     if (commands.toggle_camera_lock && selected_)
@@ -499,11 +502,12 @@ std::string Application::status() const {
                                           : "") +
            (world_.tally().hand_stones > 0 ? " stones by hand " + std::to_string(world_.tally().hand_stones)
                                            : "") +
+           (world_.tally().droughts > 0 ? " droughts " + std::to_string(world_.tally().droughts) : "") +
            (time_.paused() ? " paused" : "");
 }
 
 bool Application::tool_available(HandTool tool) const {
-    return tool == HandTool::food || world_.settings().settling;
+    return tool == HandTool::food || tool == HandTool::drought || world_.settings().settling;
 }
 
 HandToolFlags Application::available_tools() const {
@@ -526,6 +530,10 @@ HandPreview Application::hand_preview(kinetra::Vec2 point) const {
         if (const auto *camp = world_.camp_for_stone(point))
             return {camp->center, settings.camp_radius, true, "RIGHT CLICK: GIVE STONE"};
         return {point, settings.hand_radius / 2, false, "NO CAMP HERE"};
+    case HandTool::drought:
+        if (world_.drought_ticks() > 0)
+            return {point, 0, false, "A DROUGHT RUNS"};
+        return {point, 0, true, "RIGHT CLICK: DROUGHT"};
     }
     return {point, settings.hand_radius, true, {}};
 }
@@ -536,9 +544,10 @@ std::string Application::touched() const {
         return {};
     std::string text;
     for (const auto tool : hand_tools) {
-        const auto used = tool == HandTool::fire    ? tally.hand_fires
-                          : tool == HandTool::stone ? tally.hand_stones
-                                                    : tally.scattered;
+        const auto used = tool == HandTool::fire      ? tally.hand_fires
+                          : tool == HandTool::stone   ? tally.hand_stones
+                          : tool == HandTool::drought ? tally.droughts
+                                                      : tally.scattered;
         if (used == 0)
             continue;
         text += text.empty() ? "TOUCHED BY HAND: " : "  ";
@@ -551,6 +560,17 @@ std::string_view Application::fire_feedback() const {
     if (!fire_lit_by_hand_)
         return {};
     return *fire_lit_by_hand_ ? "FIRE LIT" : "FIND A COLD HEARTH";
+}
+
+std::string Application::drought_countdown() const {
+    const auto ticks = world_.drought_ticks();
+    if (ticks == 0)
+        return {};
+    const auto per_second = static_cast<std::uint64_t>(ticks_per_second(world_.settings()));
+    // A tick of a whole number of them to the second counts whole seconds; any other, its own.
+    const auto seconds = per_second > 0 ? (ticks + per_second - 1) / per_second
+                                        : static_cast<std::uint64_t>(std::ceil(world_.drought_left()));
+    return "DROUGHT " + std::to_string(seconds) + " S";
 }
 
 } // namespace evo

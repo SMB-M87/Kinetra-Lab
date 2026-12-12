@@ -1935,3 +1935,48 @@ TEST_CASE("Evo draws its touch controls only while touch is the device, with the
     frame_at(input.move_to({430, 195}).next_frame());
     CHECK_MESSAGE(frame_at(input.next_frame()) == without, "the mouse must hide the controls");
 }
+
+TEST_CASE("a drought started with 4 and a right click draws its countdown, its draining button and its "
+          "band along the window's edges (#694)") {
+    kinetra::Runtime runtime("Evo drought", 1280, 800);
+    runtime.reader().read_back(true);
+    auto session = evo::create_session(evo::stored_open_world());
+    auto &application = session->application();
+    application.time().set_paused(true);
+    kinetra::SyntheticInput input;
+    REQUIRE(runtime.poll(false));
+    input.move_to({640, 500});
+    session->advance(0, input.next_frame(), runtime.camera);
+    const auto drought = kinetra::Color{0.86f, 0.74f, 0.42f};
+    // The drought's color in a row of the frame, from x0 to x1 in window pixels.
+    const auto drawn_in = [&](float y, float x0, float x1) {
+        const auto &frame = runtime.reader().frame();
+        const float scale = static_cast<float>(frame.width) / runtime.camera.viewport.x;
+        for (float x = x0; x < x1; x += 1.f / scale)
+            if (is_color(frame.pixel(static_cast<int>(x * scale), static_cast<int>(y * scale)), drought))
+                return true;
+        return false;
+    };
+    const float right = runtime.camera.viewport.x;
+    session->render(runtime);
+    CHECK_FALSE(drawn_in(300, 0, 4));
+    CHECK_FALSE(drawn_in(15, right - 100, right));
+
+    session->advance(0, input.tap(kinetra::Key::four).next_frame(), runtime.camera);
+    REQUIRE(application.hand_tool == evo::HandTool::drought);
+    input.click(kinetra::MouseButton::right);
+    session->advance(0, input.next_frame(), runtime.camera);
+    REQUIRE(application.world().drought_ticks() > 0);
+    // Whatever tool is picked: the countdown at the top right, 12 pixels before the edge, and
+    // the unselected button drains at its foot.
+    session->advance(0, input.tap(kinetra::Key::one).next_frame(), runtime.camera);
+    REQUIRE(application.hand_tool == evo::HandTool::food);
+    session->render(runtime);
+    CHECK(drawn_in(15, right - 100, right - 12));
+    const auto button = evo::HandToolbar::button(3);
+    CHECK(drawn_in(button.max.y - evo::HandToolbar::inset - 2, button.min.x + 4, button.max.x - 4));
+    if (evo::drought_look == evo::DroughtLook::frame) {
+        CHECK(drawn_in(300, 0, 4));
+        CHECK(drawn_in(300, right - 4, right));
+    }
+}

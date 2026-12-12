@@ -137,21 +137,25 @@ class Application {
     /// The hand's selected tool, which a right click uses; FOOD until another is picked.
     HandTool hand_tool{HandTool::food};
     /// Whether the world offers `tool`: FIRE and STONE in a settling world, which has camps
-    /// and hearths; FOOD everywhere.
+    /// and hearths; FOOD and DROUGHT everywhere.
     bool tool_available(HandTool tool) const;
     /// tool_available() for each tool of hand_tools, in its order, as picked_tool() takes it.
     HandToolFlags available_tools() const;
     /// What the selected tool shows at world point `point` before a right click: for FOOD the
     /// ring the food scatters in, for FIRE the camp whose cold hearth a click would light, or
     /// a small ring and "NO COLD HEARTH HERE" where it would light none, for STONE the camp a
-    /// click would give stone to, or a small ring and "NO CAMP HERE".
+    /// click would give stone to, or a small ring and "NO CAMP HERE", for DROUGHT no ring, as
+    /// it has no target, and "RIGHT CLICK: DROUGHT", or "A DROUGHT RUNS" while one does.
     HandPreview hand_preview(kinetra::Vec2 point) const;
     /// The last fire attempt's result for the HUD, FIRE LIT or FIND A COLD HEARTH, while FIRE
     /// stays selected; empty before an attempt.
     std::string_view fire_feedback() const;
+    /// The running drought's countdown for the HUD, whatever tool is selected, such as
+    /// "DROUGHT 42 S" with the seconds left rounded up; empty while none runs.
+    std::string drought_countdown() const;
     /// The statistics' touched counter, naming each tool of the hand as its button does, such
-    /// as "TOUCHED BY HAND: FOOD 12  FIRE 1  STONE 4"; a tool not used is left out, and an untouched run
-    /// gives an empty string.
+    /// as "TOUCHED BY HAND: FOOD 12  FIRE 1  STONE 4  DROUGHT 1"; a tool not used is left
+    /// out, and an untouched run gives an empty string.
     std::string touched() const;
     std::uint64_t ups{real_time_ups};
     std::uint64_t tick_limit{std::numeric_limits<std::uint64_t>::max()};

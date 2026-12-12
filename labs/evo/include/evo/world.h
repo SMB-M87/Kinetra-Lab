@@ -138,6 +138,11 @@ struct WorldSettings {
     /// Pieces of stone the hand gives a camp (World::give_stone): four, a kiln's
     /// `kiln_stone`, the largest single need, or a hearth and change.
     int hand_stones{4};
+    /// A drought the hand starts (World::start_drought): for `drought_seconds`, above zero, the wild
+    /// growth runs at `drought_factor` of its rate, the world over; a field's seeds ripen as
+    /// before. The issue's "half the rate for a minute" (#694).
+    float drought_seconds{60};
+    float drought_factor{0.5f};
 
     /// Grazers and hunters at the start, each made in turn from the founders of its role
     /// given to the World: mutated copies, or exact ones with `mutate_founders` off, as for a
@@ -450,10 +455,12 @@ struct Tally {
     std::uint64_t hand_fires{};
     /// Pieces of stone the hand gave camps (World::give_stone).
     std::uint64_t hand_stones{};
+    /// Droughts the hand started (World::start_drought).
+    std::uint64_t droughts{};
 
     /// Whether a hand touched the world with any tool: what is counted in it is then no longer
     /// the lab's own measurement.
-    bool touched() const { return scattered > 0 || hand_fires > 0 || hand_stones > 0; }
+    bool touched() const { return scattered > 0 || hand_fires > 0 || hand_stones > 0 || droughts > 0; }
 };
 
 /// A meadow: a walled rectangle with rocks, food that grows, and creatures that sense, decide
@@ -503,6 +510,16 @@ class World {
     /// The camp give_stone(point) would give stone to, or nullptr where it would return false.
     /// Changes nothing, so the hand can show it before a click.
     const Camp *camp_for_stone(kinetra::Vec2 point) const;
+    /// Starts a drought of `settings.drought_seconds` in whole ticks (kinetra::ticks_in): until it ends,
+    /// the wild growth runs at `settings.drought_factor` of its rate, `food_per_second` under
+    /// Ecology::pieces and the plants' growth outside a sown field under Ecology::flow; a
+    /// field's seeds ripen as before. Counts it in tally().droughts. Returns false, changing
+    /// nothing, while a drought runs.
+    bool start_drought();
+    /// The ticks the running drought has left, zero when none runs; each tick() takes one.
+    std::uint64_t drought_ticks() const { return drought_ticks_; }
+    /// drought_ticks() in simulated seconds.
+    double drought_left() const { return static_cast<double>(drought_ticks_) * settings_.tick_seconds; }
 
     /// Appends living copies of the given founders at the world's usual start positions.
     /// Consumes the same placement stream as initial founders and counts each arrival in
@@ -641,6 +658,8 @@ class World {
     /// The founder each role takes next, in turn.
     std::array<std::size_t, 2> next_founder_{};
     float food_due_{};
+    /// Ticks left of the drought the hand started (start_drought()); zero when none runs.
+    std::uint64_t drought_ticks_{};
     /// Seconds toward the next rescue, per role.
     std::array<float, 2> rescue_due_{};
     /// Separate streams, so that a draw for one purpose shifts no other: where things appear,

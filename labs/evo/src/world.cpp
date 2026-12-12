@@ -1,5 +1,6 @@
 #include "evo/world.h"
 
+#include <kinetra/simulation/clock.h>
 #include <kinetra/simulation/heading_body.h>
 #include <kinetra/simulation/physics.h>
 #include <kinetra/simulation/random.h>
@@ -245,12 +246,13 @@ void validate(const WorldSettings &s) {
     const bool counts = s.rocks >= 0 && s.food_limit >= 0 && s.food_at_start >= 0 && s.founders >= 0 &&
                         s.hunters >= 0 && s.population_limit >= 0 && s.rescue_below >= 0 &&
                         s.hunter_rescue_below >= 0 && s.hand_pieces >= 0 && s.hand_stones >= 0;
-    const bool energy = positive(s.food_energy) && positive(s.birth_energy) &&
-                        s.breed_energy > s.birth_energy && s.energy_limit >= s.breed_energy &&
-                        std::isfinite(s.energy_limit) && s.rest_cost >= 0 && s.speed_cost >= 0 &&
-                        std::isfinite(s.rest_cost) && std::isfinite(s.speed_cost) && s.call_cost >= 0 &&
-                        std::isfinite(s.call_cost) && positive(s.lifespan) && positive(s.rescue_seconds) &&
-                        positive(s.prey_energy) && s.food_per_second >= 0 && std::isfinite(s.food_per_second);
+    const bool energy =
+        positive(s.food_energy) && positive(s.birth_energy) && s.breed_energy > s.birth_energy &&
+        s.energy_limit >= s.breed_energy && std::isfinite(s.energy_limit) && s.rest_cost >= 0 &&
+        s.speed_cost >= 0 && std::isfinite(s.rest_cost) && std::isfinite(s.speed_cost) && s.call_cost >= 0 &&
+        std::isfinite(s.call_cost) && positive(s.lifespan) && positive(s.rescue_seconds) &&
+        positive(s.prey_energy) && s.food_per_second >= 0 && std::isfinite(s.food_per_second) &&
+        positive(s.drought_seconds) && share(s.drought_factor);
     const bool mutation = share(s.mutation_chance) && s.mutation_strength >= 0 &&
                           std::isfinite(s.mutation_strength) && s.imitation_rate >= 0 &&
                           std::isfinite(s.imitation_rate) && share(s.experience_rate) && s.reward_rate >= 0 &&
@@ -1348,7 +1350,10 @@ void World::breed_and_die() {
 }
 
 void World::grow_food() {
-    food_due_ += settings_.food_per_second * settings_.tick_seconds;
+    // Outside a drought the sum is the one it always was, so recorded runs keep their numbers.
+    const float rate =
+        drought_ticks_ > 0 ? settings_.food_per_second * settings_.drought_factor : settings_.food_per_second;
+    food_due_ += rate * settings_.tick_seconds;
     while (food_due_ >= 1) {
         food_due_ -= 1;
         const auto limit = static_cast<std::size_t>(settings_.food_limit);
@@ -1412,6 +1417,7 @@ void World::grow_plants() {
         rest_squares();
     if (settings_.settling)
         plants_->set_marks(plant_marks());
+    plants_->set_wild_growth(drought_ticks_ > 0 ? static_cast<double>(settings_.drought_factor) : 1.0);
     for (const auto point :
          plants_->update(ticks_, [this](kinetra::Vec2 point) { return fruit_fits(point); })) {
         food_.push_back(point);
@@ -1584,7 +1590,18 @@ void World::tick() {
         grow_materials();
     }
     rescue();
+    if (drought_ticks_ > 0)
+        --drought_ticks_;
     ++ticks_;
+}
+
+bool World::start_drought() {
+    if (drought_ticks_ > 0)
+        return false;
+    drought_ticks_ =
+        kinetra::ticks_in(settings_.drought_seconds, 1.0 / static_cast<double>(settings_.tick_seconds));
+    ++tally_.droughts;
+    return true;
 }
 
 Census census(const World &world) {

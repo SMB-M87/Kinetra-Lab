@@ -1295,3 +1295,53 @@ TEST_CASE("a curious grazer tries moves beside its brain's more often than an in
     CHECK(curious == doctest::Approx(0.75).epsilon(0.1));
     CHECK(explored(0) == 0);
 }
+
+TEST_CASE("a drought halves the growth of food for its minute, one at a time, and then ends (#694)") {
+    evo::WorldSettings settings;
+    settings.founders = 0;
+    settings.hunters = 0;
+    settings.food_at_start = 0;
+    settings.food_limit = 100'000;
+    settings.rescue_below = 0;
+    settings.hunter_rescue_below = 0;
+    evo::World dry(settings, 3, wanderers(3)), wet(settings, 3, wanderers(3));
+    REQUIRE(dry.food().empty());
+    REQUIRE(dry.start_drought());
+    CHECK(dry.drought_ticks() == 60 * 60);
+    CHECK(dry.drought_left() == doctest::Approx(60));
+    CHECK(dry.tally().droughts == 1);
+    CHECK(dry.tally().touched());
+    // One drought at a time: a second start changes nothing.
+    CHECK_FALSE(dry.start_drought());
+    CHECK(dry.tally().droughts == 1);
+    const auto minute = [](evo::World &world) {
+        const auto before = world.food().size();
+        for (int tick = 0; tick < 60 * 60; ++tick)
+            world.tick();
+        return static_cast<double>(world.food().size() - before);
+    };
+    const double wet_first = minute(wet), dry_first = minute(dry);
+    REQUIRE(wet_first == doctest::Approx(14 * 60).epsilon(0.01));
+    CHECK(dry_first / wet_first == doctest::Approx(0.5).epsilon(0.01));
+    // Over after its minute: the food grows as before, and another drought can start.
+    CHECK(dry.drought_ticks() == 0);
+    CHECK(minute(dry) == doctest::Approx(minute(wet)).epsilon(0.01));
+    CHECK(dry.start_drought());
+    CHECK(dry.tally().droughts == 2);
+
+    // A drought lasts some time and slows the growth at most to nothing; one far too long for a
+    // run never ends, without an overflow (kinetra::ticks_in).
+    auto wrong = settings;
+    wrong.drought_factor = 1.5f;
+    CHECK_THROWS_AS(evo::validate(wrong), std::invalid_argument);
+    for (const float seconds : {0.f, -1.f}) {
+        wrong = settings;
+        wrong.drought_seconds = seconds;
+        CHECK_THROWS_AS(evo::validate(wrong), std::invalid_argument);
+    }
+    auto endless = settings;
+    endless.drought_seconds = 1e30f;
+    evo::World long_dry(endless, 3, wanderers(3));
+    REQUIRE(long_dry.start_drought());
+    CHECK(long_dry.drought_ticks() == std::numeric_limits<std::uint64_t>::max());
+}

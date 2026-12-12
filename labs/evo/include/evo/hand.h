@@ -24,10 +24,14 @@ enum class HandTool : std::uint8_t {
     fire,
     /// Gives stone to the camp under the point (World::give_stone), in a settling world.
     stone,
+    /// Starts a drought over the whole world, wherever the click is (World::start_drought), in
+    /// every world; nothing while one runs.
+    drought,
 };
 
 /// The tools in toolbar order; the key of the tool at index i is the digit i + 1.
-inline constexpr std::array<HandTool, 3> hand_tools{HandTool::food, HandTool::fire, HandTool::stone};
+inline constexpr std::array<HandTool, 4> hand_tools{HandTool::food, HandTool::fire, HandTool::stone,
+                                                    HandTool::drought};
 
 /// One flag per tool of hand_tools, in its order: which tools a world offers, or which tools'
 /// keys or touch buttons started this frame.
@@ -40,7 +44,7 @@ inline constexpr std::array<kinetra::Key, 6> tool_keys{kinetra::Key::one,   kine
                                                        kinetra::Key::five,  kinetra::Key::six};
 static_assert(hand_tools.size() <= tool_keys.size(), "every tool has a digit key");
 
-/// The tool's name on its button and in the touched counter: FOOD, FIRE or STONE.
+/// The tool's name on its button and in the touched counter: FOOD, FIRE, STONE or DROUGHT.
 std::string_view hand_tool_label(HandTool tool);
 
 /// The toolbar's place and size in screen pixels (Y down): on the row of the settings
@@ -92,11 +96,12 @@ bool over_toolbar(kinetra::Vec2 screen_point);
 /// What the selected tool shows under the pointer before a right click: the ring a click
 /// would reach and the hint beside it.
 struct HandPreview {
-    /// Center and radius of the ring, in world units.
+    /// Center and radius of the ring, in world units; a radius of zero draws no ring, as for
+    /// DROUGHT, which has no target.
     kinetra::Vec2 center{};
     float radius{};
-    /// Whether a right click there would act: false for FIRE away from a cold hearth, and for
-    /// STONE away from a camp.
+    /// Whether a right click there would act: false for FIRE away from a cold hearth, for
+    /// STONE away from a camp, and for DROUGHT while one runs.
     bool ready{};
     /// The text beside the ring; empty for FOOD, whose green ring is the hint.
     std::string_view hint{};
