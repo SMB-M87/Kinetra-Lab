@@ -23,6 +23,15 @@ if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_lab_tests PREFIX kinetra_lab
         SOURCES shared/tests/shared_tests.cpp LIBRARIES kinetra_lab nlohmann_json::nlohmann_json)
 endif()
+# What a program keeps between runs (kinetra_lab/storage.h): stores of named text entries and
+# versioned JSON documents on them. A library of its own, so file I/O and JSON stay out of
+# kinetra_lab, which logic links: only presentation targets and composition roots link it.
+add_library(kinetra_lab_storage STATIC shared/src/storage.cpp)
+target_link_libraries(kinetra_lab_storage PUBLIC kinetra_lab nlohmann_json::nlohmann_json)
+if(BUILD_TESTING)
+    kinetra_add_doctest(kinetra_lab_storage_tests PREFIX kinetra_lab_storage
+        SOURCES shared/tests/storage_tests.cpp LIBRARIES kinetra_lab_storage)
+endif()
 # The shared guide (kinetra_lab/guide.h) draws with Kinetra's UI kit, so its tests need the
 # runtime library, not a window.
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
