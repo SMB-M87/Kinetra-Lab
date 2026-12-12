@@ -104,7 +104,8 @@ struct EvoFounders {
 
 /// An Evo session in the world of row `index` for `seed` (the settlers take their own), with
 /// the founders that `kept` holds for that seed or that go to school now, and the launcher's
-/// explain guide memory for Evo.
+/// explain guide memory for Evo. The hunters' pupil of the seed is the hand's hunter founder
+/// in every habitat (HUNTERS), and a founder of the world only in one with hunters.
 std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t index,
                                             const std::shared_ptr<std::map<std::uint32_t, EvoFounders>> &kept,
                                             const std::shared_ptr<kinetra_lab::GuideMemory> &guide) {
@@ -118,7 +119,7 @@ std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t inde
     settings.settling = start.settling;
     settings.experience_rate = start.tools ? evo::experience_learning_rate : 0.f;
     // The world of the release is compiled in, so it starts without a school and goes on
-    // from where the release stored it.
+    // from where the release stored it; so its hand has no hunter founder, and no HUNTERS.
     if (start.release)
         return evo::create_session(evo::stored_open_world(settings), guide);
     // A habitat founded here moves as the program's founded worlds do (#713); the stored world
@@ -128,7 +129,9 @@ std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t inde
         seed = evo_settlers_seed;
     auto &founded = (*kept)[seed];
     const bool grazers = founded.grazers.empty();
-    const bool hunter = start.hunters && !founded.hunter;
+    // Every habitat's hand releases hunters (HUNTERS), so the hunters' pupil goes to school for
+    // a world without hunters too; only a world with hunters makes it a founder of the world.
+    const bool hunter = !founded.hunter;
     if (start.hunters)
         settings.hunters = school::default_hunters;
     // The world from the founders `kept` holds, once they all went to school.
@@ -136,7 +139,7 @@ std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t inde
         auto founders = founded.grazers;
         if (hunters)
             founders.push_back(*founded.hunter);
-        return evo::create_session(seed, std::move(founders), settings, guide);
+        return evo::create_session(seed, std::move(founders), settings, guide, founded.hunter);
     };
     if (!grazers && !hunter)
         return found();

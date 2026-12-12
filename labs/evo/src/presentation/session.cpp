@@ -151,11 +151,7 @@ class EvoSession final : public Session {
             {.id = "hand",
              .keys_and_mouse = "Right-click the ground to drop food",
              .touch = "Hold the 1 button and tap the ground to drop food",
-             .done =
-                 [this] {
-                     const auto &tally = application_.world().tally();
-                     return tally.scattered > 0 || tally.hand_fires > 0;
-                 }},
+             .done = [this] { return application_.world().tally().touched(); }},
             {.id = "fire",
              .keys_and_mouse = "Pick FIRE (2) and right-click a cold hearth",
              .touch = "Hold the 2 button and tap a cold hearth",
@@ -253,9 +249,14 @@ class EvoSession final : public Session {
             return {};
         }
         commands.zoom_steps = actions.zoom;
-        const bool fire = application_.fire_available();
-        commands.pick = picked_tool({actions[PlayAction::food].started, actions[PlayAction::fire].started},
-                                    pressed, at, fire);
+        const auto available = application_.available_tools();
+        HandToolFlags started{}, holding{};
+        for (std::size_t index = 0; index < hand_tools.size(); ++index) {
+            const auto action = tool_action(hand_tools[index]);
+            started[index] = actions[action].started;
+            holding[index] = actions[action].held && available[index];
+        }
+        commands.pick = picked_tool(started, pressed, at, available);
         const bool on_toolbar = over_toolbar(at);
         // While a finger holds a tool button, another finger that lands on the meadow drops
         // that tool there, as a right click. Not a tap: Kinetra's gestures read no tap while
@@ -267,10 +268,10 @@ class EvoSession final : public Session {
                 landing = finger.position;
         if (landing && !over_toolbar(*landing) &&
             !(application_.selected() && panel.bounds.overlaps(kinetra::Aabb{*landing, *landing}))) {
-            if (actions[PlayAction::fire].held && fire)
-                held = HandTool::fire;
-            else if (actions[PlayAction::food].held)
-                held = HandTool::food;
+            // The last tool held wins, as FIRE won over FOOD when both were held.
+            for (std::size_t index = 0; index < hand_tools.size(); ++index)
+                if (holding[index])
+                    held = hand_tools[index];
         }
         if (held) {
             commands.pick = held;
@@ -299,16 +300,21 @@ class EvoSession final : public Session {
 
   public:
     EvoSession(std::uint32_t seed, std::vector<Founder> founders, const WorldSettings &settings,
-               const std::shared_ptr<kinetra_lab::GuideMemory> &guide)
+               const std::shared_ptr<kinetra_lab::GuideMemory> &guide, std::optional<Founder> hunter)
         : application_(seed, std::move(founders), settings),
           accessibility_(kinetra_lab::accessibility_of(guide)), sound_(kinetra_lab::sound_of(guide)),
           guide_(ui::CardCatalog{evo_cards()}, guide, "evo.hud.help", "evo.hud.hints") {
+        if (hunter)
+            application_.give_hunter_founder(std::move(*hunter));
         start_guide(guide != nullptr);
     }
-    EvoSession(World world, const std::shared_ptr<kinetra_lab::GuideMemory> &guide)
+    EvoSession(World world, const std::shared_ptr<kinetra_lab::GuideMemory> &guide,
+               std::optional<Founder> hunter)
         : application_(std::move(world)), accessibility_(kinetra_lab::accessibility_of(guide)),
           sound_(kinetra_lab::sound_of(guide)),
           guide_(ui::CardCatalog{evo_cards()}, guide, "evo.hud.help", "evo.hud.hints") {
+        if (hunter)
+            application_.give_hunter_founder(std::move(*hunter));
         start_guide(guide != nullptr);
     }
     EvoSession(const EvoSession &) = delete;
@@ -403,12 +409,14 @@ class EvoSession final : public Session {
 
 std::unique_ptr<Session> create_session(std::uint32_t seed, std::vector<Founder> founders,
                                         const WorldSettings &settings,
-                                        const std::shared_ptr<kinetra_lab::GuideMemory> &guide) {
-    return std::make_unique<EvoSession>(seed, std::move(founders), settings, guide);
+                                        const std::shared_ptr<kinetra_lab::GuideMemory> &guide,
+                                        std::optional<Founder> hunter) {
+    return std::make_unique<EvoSession>(seed, std::move(founders), settings, guide, std::move(hunter));
 }
 
-std::unique_ptr<Session> create_session(World world, const std::shared_ptr<kinetra_lab::GuideMemory> &guide) {
-    return std::make_unique<EvoSession>(std::move(world), guide);
+std::unique_ptr<Session> create_session(World world, const std::shared_ptr<kinetra_lab::GuideMemory> &guide,
+                                        std::optional<Founder> hunter) {
+    return std::make_unique<EvoSession>(std::move(world), guide, std::move(hunter));
 }
 
 } // namespace evo

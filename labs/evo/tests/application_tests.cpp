@@ -28,6 +28,12 @@ std::vector<evo::Founder> wanderers() {
     return {{evo::Brain::random(random, 0.6f), 0}};
 }
 
+/// A hunter founder of a random brain, as the hand's HUNTERS takes one.
+evo::Founder a_hunter() {
+    std::mt19937 random(3);
+    return {evo::Brain::random(random, 0.6f), 1, evo::Role::hunter};
+}
+
 kinetra::Camera2D window() {
     kinetra::Camera2D camera;
     camera.viewport = {1280, 800};
@@ -421,8 +427,9 @@ TEST_CASE("the hand's toolbar sits on the settings row right of the time control
     CHECK(bounds.max.y == 24);
     CHECK(evo::HandToolbar::label().min == bounds.min);
     CHECK(evo::HandToolbar::button(0).min.x == evo::HandToolbar::label().max.x);
-    // Inside the smallest window Evo is shown in, clear of the brain panel at the right.
-    CHECK(bounds.max.x < 640 - 250);
+    // Five tools at most end at x 428 (#694, U1), which leaves the habitat's title room in the
+    // smallest window Evo is shown in (explain_tests.cpp); the brain panel starts below the row.
+    CHECK(bounds.max.x <= 224 + 44 + 5 * 32);
     for (std::size_t index = 0; index < evo::hand_tools.size(); ++index) {
         const auto button = evo::HandToolbar::button(index);
         CHECK(button.max - button.min ==
@@ -432,7 +439,19 @@ TEST_CASE("the hand's toolbar sits on the settings row right of the time control
     }
     CHECK(evo::hand_tool_label(evo::HandTool::food) == "FOOD");
     CHECK(evo::hand_tool_label(evo::HandTool::fire) == "FIRE");
+    CHECK(evo::hand_tool_label(evo::HandTool::stone) == "STONE");
+    CHECK(evo::hand_tool_label(evo::HandTool::drought) == "DROUGHT");
+    CHECK(evo::hand_tool_label(evo::HandTool::hunters) == "HUNTERS");
+    // The digit keys follow the toolbar's order.
+    CHECK(evo::tool_keys[2] == kinetra::Key::three);
+    CHECK(evo::tool_keys[3] == kinetra::Key::four);
+    CHECK(evo::tool_keys[4] == kinetra::Key::five);
 }
+
+/// Every tool offered, as in a settling world with a hunter founder for the hand; FOOD and
+/// DROUGHT, as in a world without camps and without one; and those with HUNTERS.
+constexpr evo::HandToolFlags all{true, true, true, true, true}, no_camps{true, false, false, true, false},
+    with_hunters{true, false, false, true, true};
 
 TEST_CASE("a tool button's start or a tap on the toolbar picks a tool, as the keys and a click do") {
     const auto center = [](std::size_t index) {
@@ -440,40 +459,57 @@ TEST_CASE("a tool button's start or a tap on the toolbar picks a tool, as the ke
         return (button.min + button.max) / 2;
     };
     const kinetra::Vec2 away{400, 300};
-    CHECK_FALSE(evo::picked_tool({false, false}, false, away, true));
-    CHECK(evo::picked_tool({true, false}, false, away, true) == evo::HandTool::food);
-    CHECK(evo::picked_tool({false, true}, false, away, true) == evo::HandTool::fire);
-    CHECK_FALSE(evo::picked_tool({false, true}, false, away, false));
-    CHECK(evo::picked_tool({false, false}, true, center(1), true) == evo::HandTool::fire);
-    CHECK_FALSE(evo::picked_tool({false, false}, true, away, true));
+    CHECK_FALSE(evo::picked_tool({false, false}, false, away, all));
+    CHECK(evo::picked_tool({true, false}, false, away, all) == evo::HandTool::food);
+    CHECK(evo::picked_tool({false, true}, false, away, all) == evo::HandTool::fire);
+    CHECK_FALSE(evo::picked_tool({false, true}, false, away, no_camps));
+    CHECK(evo::picked_tool({false, false}, true, center(1), all) == evo::HandTool::fire);
+    CHECK_FALSE(evo::picked_tool({false, false}, true, away, all));
+    CHECK(evo::picked_tool({false, false, true}, false, away, all) == evo::HandTool::stone);
+    CHECK(evo::picked_tool({false, false}, true, center(2), all) == evo::HandTool::stone);
+    CHECK_FALSE(evo::picked_tool({false, false, true}, false, away, no_camps));
+    CHECK_FALSE(evo::picked_tool({false, false}, true, center(2), no_camps));
+    CHECK(evo::picked_tool({false, false, false, true}, false, away, no_camps) == evo::HandTool::drought);
+    CHECK(evo::picked_tool({false, false}, true, center(3), no_camps) == evo::HandTool::drought);
+    CHECK_FALSE(evo::picked_tool({false, false, false, false, true}, false, away, no_camps));
+    CHECK_FALSE(evo::picked_tool({false, false}, true, center(4), no_camps));
+    CHECK(evo::picked_tool({false, false, false, false, true}, false, away, with_hunters) ==
+          evo::HandTool::hunters);
+    CHECK(evo::picked_tool({false, false}, true, center(4), with_hunters) == evo::HandTool::hunters);
     // Equal to the input's own read for the keys and a click.
     kinetra::SyntheticInput input;
     const auto clicked = input.move_to(center(0)).click().next_frame();
-    CHECK(evo::picked_tool(clicked, true) == evo::picked_tool({false, false}, true, center(0), true));
+    CHECK(evo::picked_tool(clicked, all) == evo::picked_tool({false, false}, true, center(0), all));
 }
 
-TEST_CASE("a digit key or a click on its button picks a tool, FIRE only where it is offered (#628)") {
+TEST_CASE("a digit key or a click on its button picks a tool, FIRE and STONE only where offered (#628)") {
     kinetra::SyntheticInput input;
-    CHECK_FALSE(evo::picked_tool(input.next_frame(), true));
-    CHECK(evo::picked_tool(input.tap(kinetra::Key::one).next_frame(), true) == evo::HandTool::food);
-    CHECK(evo::picked_tool(input.tap(kinetra::Key::two).next_frame(), true) == evo::HandTool::fire);
-    CHECK_FALSE(evo::picked_tool(input.tap(kinetra::Key::two).next_frame(), false));
-    CHECK_FALSE(evo::picked_tool(input.tap(kinetra::Key::three).next_frame(), true));
+    CHECK_FALSE(evo::picked_tool(input.next_frame(), all));
+    CHECK(evo::picked_tool(input.tap(kinetra::Key::one).next_frame(), all) == evo::HandTool::food);
+    CHECK(evo::picked_tool(input.tap(kinetra::Key::two).next_frame(), all) == evo::HandTool::fire);
+    CHECK_FALSE(evo::picked_tool(input.tap(kinetra::Key::two).next_frame(), no_camps));
+    CHECK(evo::picked_tool(input.tap(kinetra::Key::three).next_frame(), all) == evo::HandTool::stone);
+    CHECK_FALSE(evo::picked_tool(input.tap(kinetra::Key::three).next_frame(), no_camps));
+    CHECK(evo::picked_tool(input.tap(kinetra::Key::four).next_frame(), no_camps) == evo::HandTool::drought);
+    CHECK_FALSE(evo::picked_tool(input.tap(kinetra::Key::five).next_frame(), no_camps));
+    CHECK(evo::picked_tool(input.tap(kinetra::Key::five).next_frame(), with_hunters) ==
+          evo::HandTool::hunters);
+    CHECK_FALSE(evo::picked_tool(input.tap(kinetra::Key::six).next_frame(), all));
 
     const auto center = [](std::size_t index) {
         const auto button = evo::HandToolbar::button(index);
         return (button.min + button.max) / 2;
     };
-    CHECK(evo::picked_tool(input.move_to(center(1)).click().next_frame(), true) == evo::HandTool::fire);
-    CHECK_FALSE(evo::picked_tool(input.move_to(center(1)).click().next_frame(), false));
-    CHECK(evo::picked_tool(input.move_to(center(0)).click().next_frame(), false) == evo::HandTool::food);
+    CHECK(evo::picked_tool(input.move_to(center(1)).click().next_frame(), all) == evo::HandTool::fire);
+    CHECK_FALSE(evo::picked_tool(input.move_to(center(1)).click().next_frame(), no_camps));
+    CHECK(evo::picked_tool(input.move_to(center(0)).click().next_frame(), no_camps) == evo::HandTool::food);
     // A right click on a button, or a left click beside the toolbar, picks nothing.
     CHECK_FALSE(
-        evo::picked_tool(input.move_to(center(0)).click(kinetra::MouseButton::right).next_frame(), true));
-    CHECK_FALSE(evo::picked_tool(input.move_to({400, 300}).click().next_frame(), true));
+        evo::picked_tool(input.move_to(center(0)).click(kinetra::MouseButton::right).next_frame(), all));
+    CHECK_FALSE(evo::picked_tool(input.move_to({400, 300}).click().next_frame(), all));
     // A cell is clickable as a whole, its inset edge included, as the settings row's are.
     const auto edge = evo::HandToolbar::button(1).min + kinetra::Vec2{1, 1};
-    CHECK(evo::picked_tool(input.move_to(edge).click().next_frame(), true) == evo::HandTool::fire);
+    CHECK(evo::picked_tool(input.move_to(edge).click().next_frame(), all) == evo::HandTool::fire);
     CHECK(evo::over_toolbar(edge));
     CHECK_FALSE(evo::over_toolbar({400, 300}));
     CHECK_FALSE(evo::over_toolbar({100, 12}));
@@ -481,7 +517,7 @@ TEST_CASE("a digit key or a click on its button picks a tool, FIRE only where it
     // nothing; the `?` button left of it does not.
     const auto label = evo::HandToolbar::label();
     CHECK(evo::over_toolbar((label.min + label.max) / 2));
-    CHECK_FALSE(evo::picked_tool(input.move_to((label.min + label.max) / 2).click().next_frame(), true));
+    CHECK_FALSE(evo::picked_tool(input.move_to((label.min + label.max) / 2).click().next_frame(), all));
     CHECK_FALSE(evo::over_toolbar({124, 12}));
 }
 
@@ -491,7 +527,9 @@ TEST_CASE("the hand uses its selected tool: FOOD everywhere, FIRE only in a sett
     meadow.advance(0, {}, camera);
     meadow.time().set_paused(true);
     CHECK(meadow.hand_tool == evo::HandTool::food);
-    CHECK_FALSE(meadow.fire_available());
+    CHECK_FALSE(meadow.tool_available(evo::HandTool::fire));
+    CHECK_FALSE(meadow.tool_available(evo::HandTool::stone));
+    CHECK(meadow.available_tools() == no_camps);
     evo::Commands pick_fire;
     pick_fire.pick = evo::HandTool::fire;
     pick_fire.hand = kinetra::Vec2{2, 1};
@@ -510,7 +548,8 @@ TEST_CASE("the hand uses its selected tool: FOOD everywhere, FIRE only in a sett
     CHECK(settling.touched().empty());
     settling.advance(0, {}, camera);
     settling.time().set_paused(true);
-    REQUIRE(settling.fire_available());
+    // The stored world was given no hunter founder for the hand: no HUNTERS.
+    REQUIRE(settling.available_tools() == evo::HandToolFlags{true, true, true, true, false});
     const auto &world = settling.world();
     const auto cold =
         std::ranges::find_if(world.camps(), [](const evo::Camp &camp) { return camp.hearth && !camp.fire; });
@@ -556,6 +595,171 @@ TEST_CASE("the hand uses its selected tool: FOOD everywhere, FIRE only in a sett
     CHECK(world.tally().hand_fires == 1);
     CHECK(world.tally().scattered > scattered);
     CHECK(world.ticks() == evo::stored_open_world().ticks());
+}
+
+TEST_CASE("the hand starts a drought anywhere, one at a time, and the counter names it (#694)") {
+    auto camera = window();
+    evo::Application meadow(1, wanderers());
+    meadow.advance(0, {}, camera);
+    meadow.time().set_paused(true);
+    REQUIRE(meadow.tool_available(evo::HandTool::drought));
+    CHECK(meadow.drought_countdown().empty());
+    evo::Commands pick;
+    pick.pick = evo::HandTool::drought;
+    meadow.advance(0, pick, camera);
+    REQUIRE(meadow.hand_tool == evo::HandTool::drought);
+    // No target, so no ring: ready wherever the pointer is.
+    for (const kinetra::Vec2 point : {kinetra::Vec2{0, 0}, kinetra::Vec2{100'000, -100'000}}) {
+        const auto preview = meadow.hand_preview(point);
+        CHECK(preview.ready);
+        CHECK(preview.radius == 0);
+        CHECK(preview.hint == "RIGHT CLICK: DROUGHT");
+    }
+
+    evo::Commands click;
+    click.hand = kinetra::Vec2{100'000, -100'000};
+    meadow.advance(0, click, camera);
+    const auto &world = meadow.world();
+    CHECK(world.tally().droughts == 1);
+    CHECK(world.drought_ticks() == 60 * 60);
+    CHECK(world.tally().scattered == 0);
+    CHECK(meadow.drought_countdown() == "DROUGHT 60 S");
+    CHECK(meadow.touched() == "TOUCHED BY HAND: DROUGHT 1");
+    CHECK(meadow.status().find(" droughts 1") != std::string::npos);
+    const auto running = meadow.hand_preview({0, 0});
+    CHECK_FALSE(running.ready);
+    CHECK(running.radius == 0);
+    CHECK(running.hint == "A DROUGHT RUNS");
+
+    // While one runs, a right click changes nothing.
+    std::ostringstream before;
+    world.store(before);
+    meadow.advance(0, click, camera);
+    std::ostringstream after;
+    world.store(after);
+    CHECK(after.str() == before.str());
+    CHECK(world.tally().droughts == 1);
+
+    // The countdown rounds the seconds left up, and goes once the drought ends.
+    meadow.time().set_paused(false);
+    meadow.advance(1.0 / 60, {}, camera);
+    REQUIRE(world.drought_ticks() < 60 * 60);
+    CHECK(meadow.drought_countdown() == "DROUGHT 60 S");
+    while (world.drought_ticks() > 0)
+        meadow.advance(1, {}, camera);
+    CHECK(meadow.drought_countdown().empty());
+    CHECK(meadow.hand_preview({0, 0}).ready);
+}
+
+TEST_CASE("the hand releases a pack of hunters from the founder it was given, and the counter names it "
+          "(#694)") {
+    auto camera = window();
+    evo::Application meadow(1, wanderers());
+    meadow.advance(0, {}, camera);
+    meadow.time().set_paused(true);
+    CHECK_FALSE(meadow.tool_available(evo::HandTool::hunters));
+    CHECK_FALSE(meadow.hunter_founder());
+    // Without a hunter founder the key picks nothing.
+    evo::Commands pick;
+    pick.pick = evo::HandTool::hunters;
+    meadow.advance(0, pick, camera);
+    CHECK(meadow.hand_tool == evo::HandTool::food);
+    CHECK_THROWS_AS(meadow.give_hunter_founder(wanderers().front()), std::invalid_argument);
+
+    meadow.give_hunter_founder(a_hunter());
+    REQUIRE(meadow.tool_available(evo::HandTool::hunters));
+    CHECK(meadow.available_tools() == with_hunters);
+    meadow.advance(0, pick, camera);
+    REQUIRE(meadow.hand_tool == evo::HandTool::hunters);
+    const auto &settings = meadow.world().settings();
+    const auto preview = meadow.hand_preview({2, 1});
+    CHECK(preview.ready);
+    CHECK(preview.center == kinetra::Vec2{2, 1});
+    CHECK(preview.radius == settings.hand_radius);
+    CHECK(preview.pack == settings.hand_hunters);
+    CHECK(preview.hint == "RIGHT CLICK: HUNTERS");
+    // Outside the walled meadow no hunter fits.
+    const auto outside = meadow.hand_preview({100'000, 0});
+    CHECK_FALSE(outside.ready);
+    CHECK(outside.pack == 0);
+    CHECK(outside.hint == "NO ROOM HERE");
+
+    const auto before = meadow.world().creatures().size();
+    evo::Commands click;
+    click.hand = kinetra::Vec2{2, 1};
+    meadow.advance(0, click, camera);
+    const auto &world = meadow.world();
+    REQUIRE(world.creatures().size() == before + 3);
+    CHECK(world.tally().hand_hunters == 3);
+    CHECK(world.tally().rescued == 0);
+    // The hand's founder is not the world's: no hunter rescue starts from it.
+    CHECK(std::ranges::none_of(
+        world.founders(), [](const evo::Founder &founder) { return founder.role == evo::Role::hunter; }));
+    CHECK(meadow.touched() == "TOUCHED BY HAND: HUNTERS 3");
+    CHECK(meadow.status().find(" hunters by hand 3") != std::string::npos);
+
+    // A restart keeps the hand's founder.
+    meadow.restart();
+    CHECK(meadow.tool_available(evo::HandTool::hunters));
+    CHECK(meadow.world().tally().hand_hunters == 0);
+}
+
+TEST_CASE("the hand gives stone where the preview says ready, and the counter names it (#694)") {
+    constexpr auto stone = static_cast<std::size_t>(evo::Material::stone);
+    auto camera = window();
+    evo::Application settling(evo::stored_open_world());
+    settling.advance(0, {}, camera);
+    settling.time().set_paused(true);
+    const auto &world = settling.world();
+    REQUIRE_FALSE(world.camps().empty());
+    const auto &camp = world.camps().front();
+    const auto stones = camp.stock[stone];
+
+    evo::Commands pick;
+    pick.pick = evo::HandTool::stone;
+    settling.advance(0, pick, camera);
+    REQUIRE(settling.hand_tool == evo::HandTool::stone);
+    const auto far = settling.hand_preview({100'000, 100'000});
+    CHECK_FALSE(far.ready);
+    CHECK(far.hint == "NO CAMP HERE");
+    CHECK(far.radius == world.settings().hand_radius / 2);
+    const auto aimed = settling.hand_preview(camp.center + kinetra::Vec2{0.5f, 0});
+    CHECK(aimed.ready);
+    CHECK(aimed.center == camp.center);
+    CHECK(aimed.radius == world.settings().camp_radius);
+    CHECK(aimed.hint == "RIGHT CLICK: GIVE STONE");
+
+    // A right click where the preview is not ready changes nothing.
+    std::ostringstream before;
+    world.store(before);
+    evo::Commands miss;
+    miss.hand = kinetra::Vec2{100'000, 100'000};
+    settling.advance(0, miss, camera);
+    std::ostringstream after;
+    world.store(after);
+    CHECK(after.str() == before.str());
+    CHECK(settling.touched().empty());
+
+    evo::Commands give;
+    give.hand = camp.center;
+    settling.advance(0, give, camera);
+    CHECK(camp.stock[stone] == stones + world.settings().hand_stones);
+    CHECK(world.tally().hand_stones == 4);
+    CHECK(world.tally().scattered == 0);
+    CHECK(world.tally().touched());
+    CHECK(settling.touched() == "TOUCHED BY HAND: STONE 4");
+    CHECK(settling.status().find(" stones by hand 4") != std::string::npos);
+    CHECK(world.ticks() == evo::stored_open_world().ticks());
+
+    // A world without camps offers no STONE: picking it keeps the tool, a click drops food.
+    evo::Application meadow(1, wanderers());
+    meadow.advance(0, {}, camera);
+    meadow.time().set_paused(true);
+    pick.hand = kinetra::Vec2{2, 1};
+    meadow.advance(0, pick, camera);
+    CHECK(meadow.hand_tool == evo::HandTool::food);
+    CHECK(meadow.world().tally().hand_stones == 0);
+    CHECK(meadow.world().tally().scattered > 0);
 }
 
 TEST_CASE("a frame remembers where each creature stood when its ticks began, for the trail at speed (#627)") {
