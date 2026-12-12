@@ -74,8 +74,8 @@ TEST_CASE("entry names are relative paths of lower-case letters, digits, dots, d
     CHECK(kinetra_lab::valid_entry_name("settings.json"));
     CHECK(kinetra_lab::valid_entry_name("evo/worlds/world-1_a.txt"));
     CHECK(kinetra_lab::valid_entry_name("dotio/record.json.unreadable"));
-    for (const char *name : {"", "/settings.json", "../settings.json", "dotio/../settings.json", "./a", "a//b",
-                             "a/", "Settings.json", "a b", "a\\b", "C:/a", "a/record.json.tmp", "a?"})
+    for (const char *name : {"", "/settings.json", "../settings.json", "dotio/../settings.json", "./a",
+                             "a//b", "a/", "Settings.json", "a b", "a\\b", "C:/a", "a/record.json.tmp", "a?"})
         CHECK_MESSAGE(!kinetra_lab::valid_entry_name(name), name);
 }
 
@@ -199,10 +199,12 @@ TEST_CASE("an unreadable document is set aside, the latest one kept, and the fal
         CHECK(store->entries() == std::vector<StoreEntry>{{"test.json.unreadable", other.size()}});
 
         // A header without data, a version below 1 and a migration that fails are unreadable.
-        for (const auto &text : {std::string(R"({"format": "lab.test", "version": 2})"), stored("lab.test", 0, {}),
-                                 stored("lab.test", 1, {{"no name", 1}}), std::string("[]")}) {
+        for (const auto &text :
+             {std::string(R"({"format": "lab.test", "version": 2})"), stored("lab.test", 0, {}),
+              stored("lab.test", 1, {{"no name", 1}}), std::string("[]")}) {
             store->write("test.json", text);
-            CHECK_MESSAGE(format.read(*store, "test.json", nullptr).status == Document::Read::unreadable, text);
+            CHECK_MESSAGE(format.read(*store, "test.json", nullptr).status == Document::Read::unreadable,
+                          text);
             CHECK(store->read("test.json.unreadable") == text);
         }
         // After it was set aside, the next write stores the current version.

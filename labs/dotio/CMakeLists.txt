@@ -24,6 +24,7 @@ add_library(kinetra_dotio_logic
     src/navigation/cell.cpp
     src/navigation/grid.cpp
     src/navigation/route.cpp
+    src/record.cpp
     src/simulation.cpp
 )
 target_compile_features(kinetra_dotio_logic PUBLIC cxx_std_20)
@@ -84,8 +85,17 @@ if(BUILD_TESTING)
         PASS_REGULAR_EXPRESSION "Every run equals the recording")
 endif()
 if(KINETRA_BUILD_RUNTIME)
-    add_library(kinetra_dotio_presentation src/presentation/presentation.cpp src/presentation/session.cpp)
-    target_link_libraries(kinetra_dotio_presentation PUBLIC kinetra_dotio_logic kinetra_lab Kinetra::Runtime)
+    add_library(kinetra_dotio_presentation src/presentation/presentation.cpp src/presentation/record_file.cpp
+        src/presentation/session.cpp)
+    # kinetra_lab_storage: the file of Dotio's record (dotio/presentation/record_file.h).
+    target_link_libraries(kinetra_dotio_presentation
+        PUBLIC kinetra_dotio_logic kinetra_lab kinetra_lab_storage Kinetra::Runtime)
+endif()
+if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
+    # Dotio's record: the rule that a round beats it (logic) and its file (presentation), with a
+    # store in memory, without a window.
+    kinetra_add_doctest(kinetra_dotio_record_tests PREFIX kinetra_dotio_record
+        SOURCES tests/record_tests.cpp LIBRARIES kinetra_dotio_presentation)
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     # The explain cards (README, "On screen"): nothing on screen without a card, every AI state's

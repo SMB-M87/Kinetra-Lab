@@ -34,7 +34,7 @@ struct StoreEntry {
 /// throws std::invalid_argument before it touches anything. A backend that cannot read or write
 /// throws std::runtime_error.
 class Store {
-public:
+  public:
     Store() = default;
     Store(const Store &) = delete;
     Store &operator=(const Store &) = delete;
@@ -49,7 +49,7 @@ public:
     /// Every entry with its size, sorted by name.
     [[nodiscard]] std::vector<StoreEntry> entries() const { return list(); }
 
-private:
+  private:
     [[nodiscard]] virtual std::optional<std::string> load(const std::string &name) const = 0;
     virtual void save(const std::string &name, std::string_view text) = 0;
     virtual void erase(const std::string &name) = 0;
@@ -59,7 +59,7 @@ private:
 /// A store that keeps nothing past its own life: captures, benchmarks and tests use it, so a
 /// person's saved data never changes them.
 class MemoryStore final : public Store {
-private:
+  private:
     std::optional<std::string> load(const std::string &name) const override;
     void save(const std::string &name, std::string_view text) override;
     void erase(const std::string &name) override;
@@ -73,13 +73,13 @@ private:
 /// the old file whole; a left-over `.tmp` file is never read or listed. The folder is made at
 /// the first write; files whose names are no valid entry names are not listed.
 class FolderStore final : public Store {
-public:
+  public:
     /// A store over `root`, which need not exist yet.
     explicit FolderStore(std::filesystem::path root);
     /// The folder this store keeps its entries in.
     [[nodiscard]] const std::filesystem::path &root() const { return root_; }
 
-private:
+  private:
     std::optional<std::string> load(const std::string &name) const override;
     void save(const std::string &name, std::string_view text) override;
     void erase(const std::string &name) override;
@@ -97,7 +97,7 @@ private:
 /// not parse, has another format or whose migration fails is renamed to `<name>.unreadable`
 /// (replacing an earlier one), so the evidence stays.
 class Document {
-public:
+  public:
     /// Turns the data of one version into that of the next.
     using Migration = std::function<nlohmann::json(nlohmann::json)>;
     /// What `read` found.
@@ -132,8 +132,11 @@ public:
     /// Stores `data` as entry `name` in the current version, unless the entry holds this format
     /// in a newer version; returns whether it wrote.
     bool write(Store &store, std::string_view name, const nlohmann::json &data) const;
+    /// Renames entry `name` to `<name>.unreadable`, replacing an earlier one: what `read` does
+    /// with an entry it cannot read, and what a caller does whose data does not decode.
+    static void set_aside(Store &store, std::string_view name);
 
-private:
+  private:
     std::string format_;
     std::vector<Migration> migrations_;
 };

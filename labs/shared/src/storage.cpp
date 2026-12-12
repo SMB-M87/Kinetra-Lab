@@ -66,11 +66,17 @@ bool valid_entry_name(std::string_view name) {
     }
 }
 
-std::optional<std::string> Store::read(std::string_view name) const { return load(checked(std::string(name))); }
+std::optional<std::string> Store::read(std::string_view name) const {
+    return load(checked(std::string(name)));
+}
 
-void Store::write(std::string_view name, std::string_view text) { save(checked(std::string(name)), text); }
+void Store::write(std::string_view name, std::string_view text) {
+    save(checked(std::string(name)), text);
+}
 
-void Store::remove(std::string_view name) { erase(checked(std::string(name))); }
+void Store::remove(std::string_view name) {
+    erase(checked(std::string(name)));
+}
 
 std::optional<std::string> MemoryStore::load(const std::string &name) const {
     const auto found = entries_.find(name);
@@ -79,9 +85,13 @@ std::optional<std::string> MemoryStore::load(const std::string &name) const {
     return found->second;
 }
 
-void MemoryStore::save(const std::string &name, std::string_view text) { entries_[name] = std::string(text); }
+void MemoryStore::save(const std::string &name, std::string_view text) {
+    entries_[name] = std::string(text);
+}
 
-void MemoryStore::erase(const std::string &name) { entries_.erase(name); }
+void MemoryStore::erase(const std::string &name) {
+    entries_.erase(name);
+}
 
 std::vector<StoreEntry> MemoryStore::list() const {
     std::vector<StoreEntry> result;
@@ -91,7 +101,8 @@ std::vector<StoreEntry> MemoryStore::list() const {
     return result;
 }
 
-FolderStore::FolderStore(fs::path root) : root_(std::move(root)) {}
+FolderStore::FolderStore(fs::path root) : root_(std::move(root)) {
+}
 
 std::optional<std::string> FolderStore::load(const std::string &name) const {
     const auto path = root_ / fs::path(name);
@@ -149,8 +160,8 @@ std::vector<StoreEntry> FolderStore::list() const {
     std::error_code error;
     if (!fs::is_directory(root_, error))
         return result;
-    for (auto it = fs::recursive_directory_iterator(root_, error); !error && it != fs::recursive_directory_iterator();
-         it.increment(error)) {
+    for (auto it = fs::recursive_directory_iterator(root_, error);
+         !error && it != fs::recursive_directory_iterator(); it.increment(error)) {
         std::error_code ignored;
         if (!it->is_regular_file(ignored))
             continue;
@@ -169,23 +180,25 @@ std::vector<StoreEntry> FolderStore::list() const {
 }
 
 Document::Document(std::string format, std::vector<Migration> migrations)
-    : format_(std::move(format)), migrations_(std::move(migrations)) {}
+    : format_(std::move(format)), migrations_(std::move(migrations)) {
+}
 
-int Document::version() const { return static_cast<int>(migrations_.size()) + 1; }
+int Document::version() const {
+    return static_cast<int>(migrations_.size()) + 1;
+}
 
 Document::Result Document::read(Store &store, std::string_view name, nlohmann::json fallback) const {
     const auto text = store.read(name);
     if (!text)
         return {std::move(fallback), Read::fresh};
-    const auto set_aside = [&] {
-        store.write(std::string(name) + ".unreadable", *text);
-        store.remove(name);
+    const auto unreadable = [&] {
+        Document::set_aside(store, name);
         return Result{std::move(fallback), Read::unreadable};
     };
     auto document = nlohmann::json::parse(*text, nullptr, false);
     const auto header = header_of(document);
     if (!header || header->format != format_ || header->version < 1 || !document.contains("data"))
-        return set_aside();
+        return unreadable();
     if (header->version > version())
         return {std::move(fallback), Read::newer};
     auto data = std::move(document["data"]);
@@ -193,9 +206,16 @@ Document::Result Document::read(Store &store, std::string_view name, nlohmann::j
         for (auto from = static_cast<std::size_t>(header->version) - 1; from < migrations_.size(); ++from)
             data = migrations_[from](std::move(data));
     } catch (const std::exception &) {
-        return set_aside();
+        return unreadable();
     }
     return {std::move(data), header->version == version() ? Read::read : Read::migrated};
+}
+
+void Document::set_aside(Store &store, std::string_view name) {
+    if (const auto text = store.read(name)) {
+        store.write(std::string(name) + ".unreadable", *text);
+        store.remove(name);
+    }
 }
 
 bool Document::write(Store &store, std::string_view name, const nlohmann::json &data) const {
@@ -215,8 +235,8 @@ bool Document::write(Store &store, std::string_view name, const nlohmann::json &
 std::string iso_date(std::chrono::system_clock::time_point time) {
     const std::chrono::year_month_day day{std::chrono::floor<std::chrono::days>(time)};
     char text[16]{};
-    std::snprintf(text, sizeof text, "%04d-%02u-%02u", static_cast<int>(day.year()), static_cast<unsigned>(day.month()),
-                  static_cast<unsigned>(day.day()));
+    std::snprintf(text, sizeof text, "%04d-%02u-%02u", static_cast<int>(day.year()),
+                  static_cast<unsigned>(day.month()), static_cast<unsigned>(day.day()));
     return text;
 }
 
