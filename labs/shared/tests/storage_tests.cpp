@@ -5,7 +5,9 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <chrono>
+#include <cstddef>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -14,6 +16,8 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -24,6 +28,7 @@ using kinetra_lab::FolderStore;
 using kinetra_lab::MemoryStore;
 using kinetra_lab::Store;
 using kinetra_lab::StoreEntry;
+using kinetra_lab::WebStore;
 
 /// A fresh, empty folder under the system's temporary one, removed again at the end of a case.
 /// Its name ends in a clock reading, so two runs at once do not remove each other's folders.
@@ -64,11 +69,58 @@ std::string stored(const std::string &format, int version, const nlohmann::json 
     return nlohmann::json{{"format", format}, {"version", version}, {"data", data}}.dump();
 }
 
-/// The same cases run over every store: one in memory and one in a folder.
+/// A page's storage as a browser keeps it: keys and values, with room for `room` characters of
+/// keys and values together (a browser counts its quota so). The test keeps `keys` to look in.
+class FakePageStorage final : public kinetra_lab::PageStorage {
+  public:
+    using Keys = std::map<std::string, std::string>;
+
+    explicit FakePageStorage(std::shared_ptr<Keys> keys, std::size_t room = 1 << 20)
+        : keys_(std::move(keys)), room_(room) {}
+
+    std::optional<std::string> get(const std::string &key) const override {
+        const auto found = keys_->find(key);
+        if (found == keys_->end())
+            return std::nullopt;
+        return found->second;
+    }
+    bool set(const std::string &key, std::string_view value) override {
+        std::size_t used = key.size() + value.size();
+        for (const auto &[other, text] : *keys_)
+            if (other != key)
+                used += other.size() + text.size();
+        if (used > room_)
+            return false;
+        (*keys_)[key] = std::string(value);
+        return true;
+    }
+    void remove(const std::string &key) override { keys_->erase(key); }
+    std::vector<std::string> keys() const override {
+        std::vector<std::string> result;
+        for (const auto &[key, text] : *keys_)
+            result.push_back(key);
+        // A browser lists keys in no particular order.
+        std::ranges::reverse(result);
+        return result;
+    }
+
+  private:
+    std::shared_ptr<Keys> keys_;
+    std::size_t room_;
+};
+
+/// A web store over a fake page storage of `room` characters, whose keys the test sees.
+std::unique_ptr<WebStore> web_store(const std::shared_ptr<FakePageStorage::Keys> &keys,
+                                    std::size_t room = 1 << 20) {
+    return std::make_unique<WebStore>(std::make_unique<FakePageStorage>(keys, room));
+}
+
+/// The same cases run over every store: one in memory, one in a folder and one in a page.
 std::vector<std::unique_ptr<Store>> stores(const TemporaryFolder &folder) {
     std::vector<std::unique_ptr<Store>> result;
     result.push_back(std::make_unique<MemoryStore>());
     result.push_back(std::make_unique<FolderStore>(folder.path));
+    result.push_back(web_store(std::make_shared<FakePageStorage::Keys>()));
     return result;
 }
 
@@ -159,6 +211,47 @@ TEST_CASE("a folder store reads a missing entry as none, and an entry it cannot 
         CHECK_THROWS_AS((void)store.read("loop.json"), std::runtime_error);
         CHECK_THROWS_AS((void)test_format().read(store, "loop.json", nullptr), std::runtime_error);
     }
+}
+
+TEST_CASE("a web store keeps entry a/b as the page's key kinetra-lab/a/b and leaves other keys alone") {
+    const auto keys = std::make_shared<FakePageStorage::Keys>(FakePageStorage::Keys{
+        {"other-app", "theirs"},
+        {"kinetra-lab", "no entry"},
+        {"kinetra-labs/a", "no entry"},
+        {"kinetra-lab/Bad Name", "no entry"},
+        {"kinetra-lab/a/b.tmp", "no entry"},
+    });
+    const auto before = *keys;
+    const auto store = web_store(keys);
+    CHECK(store->entries().empty());
+    CHECK(store->write("dotio/record.json", "{\"best\": 1}"));
+    CHECK(keys->at("kinetra-lab/dotio/record.json") == "{\"best\": 1}");
+    (*keys)["kinetra-lab/settings.json"] = "{}";
+    CHECK(store->read("settings.json") == "{}");
+    CHECK(store->entries() == std::vector<StoreEntry>{{"dotio/record.json", 11}, {"settings.json", 2}});
+    store->remove("dotio/record.json");
+    store->remove("settings.json");
+    CHECK(*keys == before);
+    CHECK_THROWS_AS(WebStore{nullptr}, std::invalid_argument);
+}
+
+TEST_CASE("a full web store refuses a write without throwing and keeps the old entry") {
+    const auto keys = std::make_shared<FakePageStorage::Keys>();
+    // Room for the key kinetra-lab/test.json (21 characters) and 40 characters of text.
+    const auto store = web_store(keys, 61);
+    CHECK(store->write("test.json", "old"));
+    CHECK(!store->write("test.json", std::string(41, 'x')));
+    CHECK(store->read("test.json") == "old");
+    CHECK(store->write("test.json", std::string(40, 'x')));
+
+    // A document's write says so too, and an unreadable entry without room to be set aside
+    // stays where it is.
+    store->write("test.json", "not json");
+    CHECK(!test_format().write(*store, "test.json", {{"title", std::string(60, 'x')}}));
+    CHECK(store->read("test.json") == "not json");
+    CHECK(!store->read("test.json.unreadable"));
+    CHECK(test_format().read(*store, "test.json", nullptr).status == Document::Read::unreadable);
+    CHECK(store->read("test.json") == "not json");
 }
 
 TEST_CASE("a document survives a write and a read in the current version") {

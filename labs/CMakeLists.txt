@@ -28,7 +28,7 @@ endif()
 # kinetra_lab, which logic links: only presentation targets and composition roots link it.
 # kinetra_lab/guide.h holds the run's store (GuideMemory::store), so every target that
 # includes the guide links it too.
-add_library(kinetra_lab_storage STATIC shared/src/storage.cpp)
+add_library(kinetra_lab_storage STATIC shared/src/storage.cpp shared/src/storage_web.cpp)
 target_link_libraries(kinetra_lab_storage PUBLIC kinetra_lab nlohmann_json::nlohmann_json)
 if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_lab_storage_tests PREFIX kinetra_lab_storage
