@@ -95,7 +95,8 @@ struct EvoFounders {
 
 /// An Evo session in the world of row `index` for `seed` (the settlers take their own), with
 /// the founders that `kept` holds for that seed or that go to school now, and the launcher's
-/// explain guide memory for Evo.
+/// explain guide memory for Evo. The hunters' pupil of the seed is the hand's hunter founder
+/// in every habitat (HUNTERS), and a founder of the world only in one with hunters.
 std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t index,
                                             const std::shared_ptr<std::map<std::uint32_t, EvoFounders>> &kept,
                                             const std::shared_ptr<kinetra_lab::GuideMemory> &guide) {
@@ -109,7 +110,7 @@ std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t inde
     settings.settling = start.settling;
     settings.experience_rate = start.tools ? evo::experience_learning_rate : 0.f;
     // The world of the release is compiled in, so it starts without a school and goes on
-    // from where the release stored it.
+    // from where the release stored it; so its hand has no hunter founder, and no HUNTERS.
     if (start.release)
         return evo::create_session(evo::stored_open_world(settings), guide);
     // A habitat founded here moves as the program's founded worlds do (#713); the stored world
@@ -119,7 +120,9 @@ std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t inde
         seed = evo_settlers_seed;
     auto &founded = (*kept)[seed];
     const bool grazers = founded.grazers.empty();
-    const bool hunter = start.hunters && !founded.hunter;
+    // Every habitat's hand releases hunters (HUNTERS), so the hunters' pupil goes to school for
+    // a world without hunters too; only a world with hunters makes it a founder of the world.
+    const bool hunter = !founded.hunter;
     if (start.hunters)
         settings.hunters = school::default_hunters;
     // The world from the founders `kept` holds, once they all went to school.
@@ -127,7 +130,7 @@ std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t inde
         auto founders = founded.grazers;
         if (hunters)
             founders.push_back(*founded.hunter);
-        return evo::create_session(seed, std::move(founders), settings, guide);
+        return evo::create_session(seed, std::move(founders), settings, guide, founded.hunter);
     };
     if (!grazers && !hunter)
         return found();
@@ -221,15 +224,16 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
     static const auto evo_preview =
         std::make_shared<const RgbaImage>(preview_width, preview_height, detail::evo_preview);
     std::vector<kinetra::ApplicationRegistration> result;
-    // A lab's helper memory for the run: the one in the options, or a fresh one of its own that
-    // shares the run's one accessibility value, so CALM MODE holds in every lab.
-    const auto accessibility = std::make_shared<kinetra::Accessibility>();
-    const auto memory = [&options, &accessibility] {
+    // A lab's helper memory for the run: the one in the options, or one for the lab in the
+    // run's saved settings, which share one accessibility value, one sound value and the run's
+    // one store, so CALM MODE and SOUND hold in every lab and outlive the run.
+    auto settings = options.settings;
+    const auto memory = [&options, &settings](std::string lab) {
         if (options.guide)
             return options.guide;
-        auto fresh = std::make_shared<kinetra_lab::GuideMemory>();
-        fresh->accessibility = accessibility;
-        return fresh;
+        if (!settings)
+            settings = std::make_shared<kinetra_lab::RunSettings>(options.store);
+        return kinetra_lab::lab_memory(settings, std::move(lab));
     };
     kinetra::LaunchChoice demo{
         "DEMO", "Explore physics, navigation and crowd steering in twelve scenarios and showcases.",
@@ -238,8 +242,8 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
     result.push_back(
         {std::move(demo),
          // One helper memory for the run: a skipped tour or a gone hint stays gone in every scene.
-         [options, guide = memory()](kinetra::Camera2D &camera,
-                                     std::size_t index) -> std::unique_ptr<kinetra::Session> {
+         [options, guide = memory("demo")](kinetra::Camera2D &camera,
+                                           std::size_t index) -> std::unique_ptr<kinetra::Session> {
              reset(camera, demo::initial_zoom);
              return demo::create_session(options.agents, options.seed, demo::scenario_at(index), guide);
          },
@@ -250,7 +254,7 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
     dotio.entries = dotio_entries();
     result.push_back({std::move(dotio),
                       // One helper memory for the run, as Demo's: a gone hint stays gone at every difficulty.
-                      [options, guide = memory()](kinetra::Camera2D &camera, std::size_t difficulty)
+                      [options, guide = memory("dotio")](kinetra::Camera2D &camera, std::size_t difficulty)
                           -> std::unique_ptr<kinetra::Session> {
                           reset(camera, dotio::initial_zoom);
                           return dotio::create_session(options.seed, difficulty, guide);
@@ -262,8 +266,8 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
                        0,
                        i4sim_preview},
                       // One helper memory for the run, as Demo's: a skipped tour stays skipped.
-                      [options, guide = memory()](kinetra::Camera2D &camera,
-                                                  std::size_t) -> std::unique_ptr<kinetra::Session> {
+                      [options, guide = memory("i4sim")](kinetra::Camera2D &camera,
+                                                         std::size_t) -> std::unique_ptr<kinetra::Session> {
                           reset(camera, i4sim::initial_zoom);
                           return i4sim::create_session(options.seed, i4sim::default_blueprint_directory(),
                                                        std::nullopt, false, 200, guide);
@@ -278,7 +282,7 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
     evo.sections = evo_sections();
     result.push_back(
         {std::move(evo),
-         [options, kept = std::make_shared<std::map<std::uint32_t, EvoFounders>>(), guide = memory()](
+         [options, kept = std::make_shared<std::map<std::uint32_t, EvoFounders>>(), guide = memory("evo")](
              kinetra::Camera2D &camera, std::size_t habitat) -> std::unique_ptr<kinetra::Session> {
              // Evo fits its camera to the meadow on its first frame.
              camera.position = {};

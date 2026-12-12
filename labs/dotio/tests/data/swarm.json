@@ -1,0 +1,32 @@
+{
+  "format": "dotio.balance",
+  "version": 1,
+  "name": "Swarm",
+  "summary": "Hard's world with 30 enemies at once that fall to one hit and move a little faster",
+  "data": {
+    "base": "hard",
+    "settings": {
+      "activeSpawnLimit": 30,
+      "crowdLoadMultiplier": 0.5,
+      "enemyHits": 1,
+      "fireIntervalMultiplier": 0.8,
+      "movementMultiplier": 1.3,
+      "prediction": 1.0,
+      "projectileSpeed": 15.0,
+      "pursuitCycles": 16,
+      "spawnRateMultiplier": 2.0,
+      "spawnSpacing": 275.0
+    },
+    "tuning": {
+      "forces": {
+        "attack": 0.85,
+        "kamikaze": 1.3,
+        "pursue": 0.85,
+        "recover": 1.1,
+        "wander": 0.75
+      },
+      "strength": 0,
+      "wander": "steering"
+    }
+  }
+}

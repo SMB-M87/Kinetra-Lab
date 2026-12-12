@@ -1,7 +1,4 @@
 #include "capture/tour/tour.h"
-
-#include "demo/presentation/session.h"
-#include "dotio/presentation/session.h"
 #include "launcher/school_wait.h"
 
 #include <kinetra/runtime/debug_menu.h>
@@ -82,10 +79,6 @@ constexpr std::pair<Key, std::string_view> keycaps[]{
     {Key::g, "G"},         {Key::f, "F"},          {Key::m, "M"},        {Key::up, "UP"},
     {Key::down, "DOWN"},   {Key::left, "LEFT"},    {Key::right, "RIGHT"}};
 
-launcher::Options tour_options() {
-    return {demo::default_agent_count, capture_seed, dotio::default_difficulty};
-}
-
 std::size_t index(Key key) {
     return static_cast<std::size_t>(key);
 }
@@ -108,6 +101,7 @@ void draw_caption(Canvas &canvas, std::string_view text, float center, float top
 struct Tour::PanelMirror {
     bool statistics{}, debug{}, frame_times{};
     kinetra::Accessibility accessibility;
+    kinetra::SoundSettings sound;
     SettingsOverlay overlay;
     kinetra::Camera2D camera;
     kinetra::SyntheticInput input;
@@ -119,7 +113,7 @@ struct Tour::PanelMirror {
     }
     std::vector<kinetra::SettingsRow> rows(std::size_t sim_lines, std::size_t debug_lines) {
         return kinetra_lab::settings_rows(
-            statistics, debug, frame_times, accessibility, std::vector<std::string>(sim_lines, "LINE"),
+            statistics, debug, frame_times, accessibility, sound, std::vector<std::string>(sim_lines, "LINE"),
             // settings_rows adds the two lines every application shares.
             std::vector<std::string>(debug_lines > 2 ? debug_lines - 2 : 0, "LINE"));
     }
@@ -130,7 +124,7 @@ struct Tour::PanelMirror {
 };
 
 Tour::Tour(kinetra::Runtime &runtime, FrameSink sink, std::uint32_t seed)
-    : runtime_(runtime), sink_(std::move(sink)), host_(launcher::applications(tour_options())),
+    : runtime_(runtime), sink_(std::move(sink)), host_(launcher::applications(capture_options())),
       menu_(host_.choices()), random_(seed), pointer_(runtime.camera.viewport * 0.5f + Vec2{260, 200}),
       scene_(static_cast<int>(runtime.camera.viewport.x), static_cast<int>(runtime.camera.viewport.y)),
       canvas_(scene_) {

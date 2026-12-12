@@ -118,12 +118,13 @@ Input click_at(SyntheticInput &input, Vec2 point) {
 struct PanelLayout {
     bool statistics{}, debug{}, frame_times{};
     kinetra::Accessibility accessibility;
+    kinetra::SoundSettings sound;
     SettingsOverlay overlay;
     Camera2D camera;
     /// The mirror's own input, which takes the clicks the session's panel gets.
     SyntheticInput mirror_input;
     explicit PanelLayout(std::size_t sim_lines, Vec2 viewport)
-        : overlay(kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility,
+        : overlay(kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound,
                                              std::vector<std::string>(sim_lines, "LINE"), {"LINE"})) {
         camera.viewport = viewport;
         overlay.update(mirror_input.tap(Key::control).next_frame(), camera);
@@ -318,7 +319,7 @@ TEST_CASE("settings pause toggle and navigate in demo and dotio") {
         session->advance(0, settings_key(input), runtime.camera);
         CHECK_MESSAGE(paused(*session), "settings did not pause");
         session->render(runtime);
-        PanelLayout layout(variant == Variant::dotio ? 6 : 8, runtime.camera.viewport);
+        PanelLayout layout(variant == Variant::dotio ? 7 : 8, runtime.camera.viewport);
         const float zoom_in_panel = runtime.camera.pixels_per_unit;
         session->advance(0, input.scroll(2).next_frame(), runtime.camera);
         CHECK_MESSAGE(runtime.camera.pixels_per_unit == zoom_in_panel, "the wheel zoomed behind the panel");
@@ -341,7 +342,7 @@ TEST_CASE("settings pause toggle and navigate in demo and dotio") {
         session->advance(0, input.tap(Key::m).next_frame(), runtime.camera);
         CHECK_MESSAGE(session->request() == SessionRequest::none, "M returns to the menu");
         session->advance(0, settings_key(input), runtime.camera);
-        PanelLayout reopened(variant == Variant::dotio ? 6 : 8, runtime.camera.viewport);
+        PanelLayout reopened(variant == Variant::dotio ? 7 : 8, runtime.camera.viewport);
         session->advance(0, reopened.click_action(input, SettingsOverlay::exit_x), runtime.camera);
         CHECK_MESSAGE(session->request() == SessionRequest::exit, "settings EXIT did not ask for exit");
         session->advance(0, reopened.click_action(input, SettingsOverlay::leave_x), runtime.camera);
@@ -482,10 +483,10 @@ TEST_CASE("Evo starts each launcher configuration with its schooled tribes and i
         CHECK(session->title() == "Evo");
         CHECK_MESSAGE((runtime.camera.position.x == 0 && runtime.camera.position.y == 0),
                       "the start kept the camera of what ran before");
-        // The first start of a seed shows the founders at school, then their world.
+        // The first start of a seed shows the founders at school, then their world. The hunters'
+        // pupil goes with the first, as every habitat's hand releases hunters (#694).
         const bool schooled = dynamic_cast<launcher::SchoolWait *>(session.get()) != nullptr;
-        CHECK(schooled == (row == EvoHabitat::meadow || row == EvoHabitat::meadow_with_hunters ||
-                           row == EvoHabitat::settlers));
+        CHECK(schooled == (row == EvoHabitat::meadow || row == EvoHabitat::settlers));
         if (schooled)
             session->render(runtime);
         auto &world = evo_world(*session, runtime.camera);
@@ -494,6 +495,9 @@ TEST_CASE("Evo starts each launcher configuration with its schooled tribes and i
         // and it goes on from where the release stored it.
         // The settlers are the release film's run, on its seed.
         const bool release = row == EvoHabitat::open_world;
+        // Every habitat's hand has the seed's hunters' pupil for HUNTERS; the release's stored
+        // world goes to no school, so its hand has none.
+        CHECK(application.tool_available(evo::HandTool::hunters) == !release);
         CHECK(application.seed() == (release                       ? evo::open_world_seed
                                      : row == EvoHabitat::settlers ? launcher::evo_settlers_seed
                                                                    : seed));

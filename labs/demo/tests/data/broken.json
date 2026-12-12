@@ -1,0 +1,11 @@
+{
+  "format": "demo.scene",
+  "version": 1,
+  "name": "Broken",
+  "data": {
+    "agents": [[-8, 0], [30, 0]],
+    "colour": "red",
+    "radius": 0.05,
+    "script": {"shuttle": {"stops": [[[-8, 0], [8, 0]]]}}
+  }
+}

@@ -86,6 +86,58 @@ TEST_CASE("the hand lights a cold hearth and a saved world remembers the interve
     CHECK(stored(restored) == stored(world));
 }
 
+TEST_CASE("the hand gives stone to a camp, and a stored world keeps it as version 9 (#694)") {
+    constexpr auto stone = static_cast<std::size_t>(evo::Material::stone);
+    auto world = evo::stored_open_world();
+    REQUIRE_FALSE(world.camps().empty());
+    const auto &camp = world.camps().front();
+    const auto center = camp.center;
+    const auto stones = camp.stock[stone];
+    const auto untouched = stored(world);
+    CHECK(untouched.starts_with("evo-world 7\n"));
+    CHECK_FALSE(world.tally().touched());
+
+    // Nothing under a point away from every camp, or one that is not finite.
+    CHECK_FALSE(world.camp_for_stone({100'000, 100'000}));
+    CHECK_FALSE(world.give_stone({100'000, 100'000}));
+    CHECK_FALSE(world.give_stone({std::numeric_limits<float>::quiet_NaN(), 0}));
+    CHECK(stored(world) == untouched);
+    // The preview names the camp a click gives to, within the camp radius of its center.
+    const auto aimed = center + kinetra::Vec2{world.settings().camp_radius / 2, 0};
+    CHECK(world.camp_for_stone(aimed) == &camp);
+    REQUIRE(world.give_stone(aimed));
+    CHECK(camp.stock[stone] == stones + world.settings().hand_stones);
+    CHECK(world.tally().hand_stones == 4);
+    CHECK(world.tally().touched());
+    // Again, above what the camp asks for: the hand gives what it is told to.
+    REQUIRE(world.give_stone(center));
+    CHECK(camp.stock[stone] == stones + 2 * world.settings().hand_stones);
+    CHECK(world.tally().hand_stones == 8);
+
+    const auto text = stored(world);
+    CHECK(text.starts_with("evo-world 9\n"));
+    // A world of bodies and pieces: version 9 names both.
+    CHECK(text.find("\nkinds body pieces\n") != std::string::npos);
+    CHECK(text.find("\nhand stones 8\n") != std::string::npos);
+    std::istringstream input(text);
+    auto restored = evo::World::restored(input, {});
+    CHECK(restored.tally().hand_stones == 8);
+    CHECK(restored.settings().ecology == evo::Ecology::pieces);
+    CHECK(restored.settings().movement == evo::Movement::body);
+    CHECK(restored.camps().front().stock[stone] == camp.stock[stone]);
+    CHECK(stored(restored) == text);
+    world.tick();
+    restored.tick();
+    CHECK(stored(restored) == stored(world));
+
+    // The same touches give the same world.
+    auto twin = evo::stored_open_world();
+    REQUIRE(twin.give_stone(aimed));
+    REQUIRE(twin.give_stone(center));
+    twin.tick();
+    CHECK(stored(twin) == stored(world));
+}
+
 TEST_CASE("the stored open world lives on, and takes the rules it is given") {
     evo::WorldSettings rules;
     rules.habitat = evo::Habitat::maze;

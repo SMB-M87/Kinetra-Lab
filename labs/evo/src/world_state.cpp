@@ -35,8 +35,14 @@ constexpr std::string_view magic = "evo-world", kind = "world";
 /// ecology after `shape` (a creature's angular velocity only under bodies), each creature's
 /// grains at the end of its line, the plant layer after the chronicle (plant_lines()) and the
 /// plants' random stream last. A world of pieces is written as before.
+/// Version 9 is a world a hand touched with a tool beyond FOOD and FIRE (#694): as 8, with the
+/// line `kinds` for every ecology, pieces too, and after the tally a keyed line `hand` of the
+/// hand's counts above zero, such as `hand stones 4` or `hand hunters 3` (each_hand_count()). A later tool
+/// adds a key, not a version; a count whose key is missing reads as zero. A world without those counts is
+/// written as before. The line also holds the one piece of the world's state a tool leaves: `drought_ticks
+/// n`, the ticks a running drought has left, only while one runs.
 constexpr int original_version = 2, hand_fire_version = 3, hand_food_version = 4, genes_version = 5,
-              mind_version = 6, body_version = 7, flow_version = 8;
+              mind_version = 6, body_version = 7, flow_version = 8, hand_version = 9;
 /// More of anything than a world holds; a file that claims more is refused before memory is.
 constexpr std::uint64_t most_items = 1'000'000;
 constexpr std::uint64_t most32 = 0xffffffffu, most64 = ~std::uint64_t{0};
@@ -165,10 +171,15 @@ class Line {
 
 /// Every count of a tally in a fixed order; a count added to Tally without a place here does
 /// not compile.
+/// The counts of the hand's later tools are on the line `hand` instead (each_hand_count()).
 template <class Counts, class Visit> void each_count(Counts &tally, bool with_hand_fires, Visit visit) {
     auto &[births, starved, aged, eaten, caught, rescued, stones_collected, wedges_crafted, wedges_used,
            useful_wedges, gathered, delivered, tries, found, fires_lit, huts, fields, carts, sown, ripened,
-           kilns, smelted, engines, engine_sown, smothered, mines, mined, scattered, hand_fires] = tally;
+           kilns, smelted, engines, engine_sown, smothered, mines, mined, scattered, hand_fires, hand_stones,
+           droughts, hand_hunters] = tally;
+    static_cast<void>(hand_stones);
+    static_cast<void>(droughts);
+    static_cast<void>(hand_hunters);
     for (auto *count :
          {&births,         &starved,     &aged,          &eaten,     &caught,    &rescued, &stones_collected,
           &wedges_crafted, &wedges_used, &useful_wedges, &gathered,  &delivered, &tries,   &found,
@@ -177,6 +188,25 @@ template <class Counts, class Visit> void each_count(Counts &tally, bool with_ha
         visit(*count);
     if (with_hand_fires)
         visit(hand_fires);
+}
+
+/// The counts of the line `hand` with their keys, in the order they are written. A tool of
+/// the hand adds its count here, under a key of its own.
+template <class Counts, class Visit> void each_hand_count(Counts &tally, Visit visit) {
+    visit(std::string_view("stones"), tally.hand_stones);
+    visit(std::string_view("droughts"), tally.droughts);
+    visit(std::string_view("hunters"), tally.hand_hunters);
+}
+
+/// The key of the running drought's ticks on the line `hand`, which is the world's state and
+/// no count of the tally.
+constexpr std::string_view drought_key = "drought_ticks";
+
+/// Whether any count of the line `hand` is above zero, so the world needs version 9.
+bool with_hand_counts(const Tally &tally) {
+    bool any = false;
+    each_hand_count(tally, [&](std::string_view, std::uint64_t count) { any = any || count > 0; });
+    return any;
 }
 
 void put_brain(Row &row, const Brain &brain) {
@@ -705,18 +735,20 @@ void World::store(std::ostream &out) const {
     };
     const bool minds = settings_.brain_kind == BrainKind::mind;
     const bool bodies = settings_.movement == Movement::body;
-    const bool with_genes = flow || minds || bodies || !std::ranges::all_of(founders_, plain) ||
+    const bool with_hand = with_hand_counts(tally_) || drought_ticks_ > 0;
+    const bool with_genes = with_hand || flow || minds || bodies || !std::ranges::all_of(founders_, plain) ||
                             !std::ranges::all_of(creatures_, plain) ||
                             genome_ != std::mt19937(seed_ + genome_stream);
     Row(out, magic)
-        .whole(flow              ? flow_version
+        .whole(with_hand         ? hand_version
+               : flow            ? flow_version
                : bodies          ? body_version
                : minds           ? mind_version
                : with_genes      ? genes_version
                : with_hand_food  ? hand_food_version
                : with_hand_fires ? hand_fire_version
                                  : original_version);
-    if (flow || minds || bodies)
+    if (with_hand || flow || minds || bodies)
         Row(out, "brain")
             .word(brain_kind_name(settings_.brain_kind))
             .whole(senses::count)
@@ -728,7 +760,7 @@ void World::store(std::ostream &out) const {
     Row(out, "habitat").word(habitat_name(settings_.habitat));
     Row(out, "extents").point(settings_.half_extents);
     Row(out, "shape").whole(settings_.settling).whole(settings_.tools);
-    if (flow)
+    if (with_hand || flow)
         Row(out, "kinds").word(movement_name(settings_.movement)).word(ecology_name(settings_.ecology));
     Row(out, "seed").whole(seed_);
     Row(out, "ticks").whole(ticks_);
@@ -753,6 +785,15 @@ void World::store(std::ostream &out) const {
         Row tally(out, "tally");
         each_count(tally_, with_hand_fires || with_hand_food || with_genes,
                    [&](const std::uint64_t &count) { tally.whole(count); });
+    }
+    if (with_hand) {
+        Row hand(out, "hand");
+        each_hand_count(tally_, [&](std::string_view key, std::uint64_t count) {
+            if (count > 0)
+                hand.word(key).whole(count);
+        });
+        if (drought_ticks_ > 0)
+            hand.word(drought_key).whole(drought_ticks_);
     }
     // The open terrain is its seed and the squares revealed; a cell gives its square again.
     const auto cells = open_ ? open_->revealed() : std::vector<kinetra::GridCell>{};
@@ -818,9 +859,9 @@ void World::store(std::ostream &out) const {
 
 World World::restored(std::istream &in, const WorldSettings &rules) {
     const auto version = Line(in, magic).whole();
-    if (version < original_version || version > flow_version)
+    if (version < original_version || version > hand_version)
         record::refuse(kind, "this program reads versions " + std::to_string(original_version) + " to " +
-                                 std::to_string(flow_version));
+                                 std::to_string(hand_version));
     const bool with_genes = version >= genes_version;
     Held held;
     held.bodies = version == body_version;
@@ -867,15 +908,18 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
         settings.settling = shape.flag();
         settings.tools = shape.flag();
     }
-    // A world before version 8 is of pieces; version 8 names its movement and ecology.
+    // A world before version 8 is of pieces; version 8 names its movement and the ecology
+    // flow, version 9 its movement and either ecology.
     settings.ecology = Ecology::pieces;
     if (version >= flow_version) {
         Line kinds(in, "kinds");
         const auto movement = movement_named(kinds.word());
         const auto ecology = ecology_named(kinds.word());
-        if (!movement || ecology != Ecology::flow)
-            kinds.refuse("is not a movement and the ecology flow");
+        if (!movement || !ecology || (version == flow_version && ecology != Ecology::flow))
+            kinds.refuse(version == flow_version ? "is not a movement and the ecology flow"
+                                                 : "is not a movement and an ecology");
         held.bodies = *movement == Movement::body;
+        held.grains = *ecology == Ecology::flow;
         settings.ecology = *ecology;
     }
     const auto seed = Line(in, "seed").as<std::uint32_t>(most32);
@@ -904,6 +948,29 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
                    [&](std::uint64_t &count) { count = counts.whole(most64); });
         if (tally.hand_fires > tally.fires_lit)
             counts.refuse("exceeds all fires lit");
+    }
+    std::uint64_t drought_ticks = 0;
+    if (version >= hand_version) {
+        Line hand(in, "hand");
+        std::vector<std::string> seen;
+        for (auto key = hand.word(); !key.empty(); key = hand.word()) {
+            if (std::ranges::find(seen, key) != seen.end())
+                hand.refuse("names '" + key + "' twice");
+            bool known = key == drought_key;
+            if (known)
+                drought_ticks = hand.whole(most64);
+            each_hand_count(tally, [&](std::string_view name, std::uint64_t &count) {
+                if (name != key)
+                    return;
+                known = true;
+                count = hand.whole(most64);
+            });
+            if (!known)
+                hand.refuse("names no count of the hand: '" + key + "'");
+            seen.push_back(std::move(key));
+        }
+        if (drought_ticks > 0 && tally.droughts == 0)
+            hand.refuse("holds a drought that no hand started");
     }
     std::vector<kinetra::GridCell> cells(count_of(in, "squares"));
     for (auto &cell : cells) {
@@ -1013,6 +1080,7 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     world.next_founder_ = next_founder;
     world.next_patch_ = next_patch;
     world.food_due_ = food_due;
+    world.drought_ticks_ = drought_ticks;
     world.material_due_ = material_due;
     world.material_turns_ = material_turns;
     world.rescue_due_ = rescue_due;

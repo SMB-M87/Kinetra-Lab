@@ -22,8 +22,10 @@ add_library(kinetra_dotio_logic
     src/entities/static_object.cpp
     src/inspector.cpp
     src/navigation/cell.cpp
+    src/navigation/explored.cpp
     src/navigation/grid.cpp
     src/navigation/route.cpp
+    src/record.cpp
     src/simulation.cpp
 )
 target_compile_features(kinetra_dotio_logic PUBLIC cxx_std_20)
@@ -36,8 +38,11 @@ if(BUILD_TESTING)
     target_include_directories(kinetra_dotio_testing INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/tests/include)
     target_link_libraries(kinetra_dotio_testing INTERFACE kinetra_dotio_logic kinetra_lab_testing)
     kinetra_add_doctest(kinetra_dotio_tests PREFIX kinetra_dotio
-        SOURCES tests/dotio_tests.cpp tests/passing_tests.cpp tests/pursuit_search_tests.cpp
+        SOURCES tests/dotio_tests.cpp tests/explored_tests.cpp tests/passing_tests.cpp tests/pursuit_search_tests.cpp
         LIBRARIES kinetra_dotio_testing nlohmann_json::nlohmann_json)
+    # Dotio's record: which round beats it. Headless, like the rest of the logic's suites.
+    kinetra_add_doctest(kinetra_dotio_record_tests PREFIX kinetra_dotio_record
+        SOURCES tests/record_tests.cpp LIBRARIES kinetra_dotio_logic)
     # Metamorphic relations on authored arenas: turned, moved and relabeled arenas give the same
     # arrivals and passing within a tolerance.
     kinetra_add_doctest(kinetra_dotio_metamorphic_tests PREFIX kinetra_dotio_metamorphic
@@ -84,15 +89,30 @@ if(BUILD_TESTING)
         PASS_REGULAR_EXPRESSION "Every run equals the recording")
 endif()
 if(KINETRA_BUILD_RUNTIME)
-    add_library(kinetra_dotio_presentation src/presentation/presentation.cpp src/presentation/session.cpp)
-    target_link_libraries(kinetra_dotio_presentation PUBLIC kinetra_dotio_logic kinetra_lab Kinetra::Runtime)
+    add_library(kinetra_dotio_presentation src/presentation/balance_file.cpp src/presentation/map.cpp
+        src/presentation/presentation.cpp src/presentation/record_file.cpp src/presentation/session.cpp
+        src/presentation/settings_file.cpp)
+    # kinetra_lab_storage: the files of Dotio's record, balance and settings (dotio/presentation/).
+    target_link_libraries(kinetra_dotio_presentation
+        PUBLIC kinetra_dotio_logic kinetra_lab kinetra_lab_storage Kinetra::Runtime)
+endif()
+if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
+    # The file of Dotio's record (presentation), with a store in memory, without a window.
+    kinetra_add_doctest(kinetra_dotio_record_file_tests PREFIX kinetra_dotio_record_file
+        SOURCES tests/record_file_tests.cpp LIBRARIES kinetra_dotio_presentation)
+    # Dotio's saved difficulty (dotio/presentation/settings_file.h).
+    kinetra_add_doctest(kinetra_dotio_settings_file_tests PREFIX kinetra_dotio_settings_file
+        SOURCES tests/settings_file_tests.cpp LIBRARIES kinetra_dotio_presentation)
+    # Dotio's balance as a scene file a person edits (dotio/presentation/balance_file.h).
+    kinetra_add_doctest(kinetra_dotio_balance_file_tests PREFIX kinetra_dotio_balance_file
+        SOURCES tests/balance_file_tests.cpp LIBRARIES kinetra_dotio_presentation)
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     # The explain cards (README, "On screen"): nothing on screen without a card, every AI state's
     # card, the tour and its pause, and the debug menu's cards. Needs the presentation library,
     # not a window.
     kinetra_add_doctest(kinetra_dotio_explain_tests PREFIX kinetra_dotio_explain
-        SOURCES tests/explain_tests.cpp LIBRARIES kinetra_dotio_presentation)
+        SOURCES tests/explain_tests.cpp tests/map_tests.cpp LIBRARIES kinetra_dotio_presentation)
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME AND KINETRA_TEST_GRAPHICS)
     kinetra_add_doctest(kinetra_dotio_presentation_tests PREFIX kinetra_dotio_graphics
@@ -127,5 +147,21 @@ if(KINETRA_BUILD_RUNTIME)
     # std::stoull wrapped this one around to seed 1.
     kinetra_lab_add_argument_check(kinetra_dotio_arguments:seed-negative kinetra_dotio
         "^Invalid seed" --seed -18446744073709551615)
+    # A balance file (--scene): a broken one prints every problem and exits with 2, a good one
+    # runs, through the inspector trace without a window and in the smoke with one.
+    set(dotio_scenes ${CMAKE_CURRENT_SOURCE_DIR}/tests/data)
+    kinetra_lab_add_argument_check(kinetra_dotio_arguments:scene-broken kinetra_dotio
+        "broken[.]json/data/settings/movementMultiplier: 9 is above 4.*strength: 7 is above 4.*warp: is not a known"
+        --scene ${dotio_scenes}/broken.json)
+    kinetra_lab_add_argument_check(kinetra_dotio_arguments:scene-missing kinetra_dotio
+        "absent[.]json: could not be read" --scene ${dotio_scenes}/absent.json)
+    kinetra_lab_add_argument_check(kinetra_dotio_arguments:scene-and-difficulty kinetra_dotio
+        "exclude each other" --scene ${dotio_scenes}/swarm.json --difficulty hard)
+    # swarm.json changes Hard's hits and movement: at tick 90 enemy 0-1 has spawned with 1 hit and
+    # 1.3, where Hard's preset gives 3 and 1.1, so the check fails when the file is not applied.
+    kinetra_lab_add_argument_check(kinetra_dotio_arguments:scene-good kinetra_dotio
+        "HITS LEFT.,.value.:.1.*MOVEMENT MULTIPLIER.,.value.:.1[.]3"
+        --scene ${dotio_scenes}/swarm.json --seed 42 --ticks 90 --inspect 0-1)
     kinetra_lab_add_smoke(dotio kinetra_dotio --difficulty medium --seed 42)
+    kinetra_lab_add_smoke(dotio-scene kinetra_dotio --scene ${dotio_scenes}/swarm.json --seed 42)
 endif()

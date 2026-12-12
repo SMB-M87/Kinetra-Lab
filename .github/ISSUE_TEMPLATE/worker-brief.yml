@@ -1,0 +1,65 @@
+name: Worker task
+description: "One task for one worker session, one pull request: what the orchestrator's one-line brief points to."
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The issue is the task; the brief that starts the worker stays one line and names only the issue, the branch, the size, the verification and what differs ([the brief](https://github.com/SMB-M87/Kinetra/blob/main/.agents/skills/orchestrate/brief-template.md#the-brief)). The worker's rules are the [worker skill](https://github.com/SMB-M87/Kinetra/blob/main/.agents/skills/worker/SKILL.md): do not repeat them here. Add the `next` label and the `area:` labels after opening; the orchestrator claims the issue when a worker starts.
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: What is true when this is done, and why it matters.
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: What the pull request changes, with the files or modules it touches.
+    validations:
+      required: true
+  - type: textarea
+    id: out-of-scope
+    attributes:
+      label: Out of scope
+      description: What stays out, and where it goes instead (an issue, a later step).
+  - type: textarea
+    id: done-when
+    attributes:
+      label: Done when
+      description: The checks that show it is done, such as a test, a page or a measurement.
+    validations:
+      required: true
+  - type: dropdown
+    id: size
+    attributes:
+      label: Size
+      description: How the worker runs it, as the brief's size argument.
+      options:
+        - small (build, verify, open the pull request)
+        - plan first (a plan in the pull request, then wait for go)
+        - manager (a plan of several steps, one pull request each)
+    validations:
+      required: true
+  - type: dropdown
+    id: verification
+    attributes:
+      label: Verification
+      description: The worker skill's verification block that runs before every push.
+      options:
+        - docs
+        - code
+        - lab
+    validations:
+      required: true
+  - type: textarea
+    id: decided
+    attributes:
+      label: Decided
+      description: Decisions already made, each with its date (Decided with the user on <date>).
+  - type: input
+    id: depends
+    attributes:
+      label: Depends on
+      description: Issues or pull requests that must come first, as full references (SMB-M87/Kinetra-Lab#503).

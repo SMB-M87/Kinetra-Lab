@@ -6,7 +6,7 @@
 
 namespace dotio {
 
-/// The 101 explain cards of these docs, sorted by id.
+/// The 104 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog dotio_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -58,11 +58,27 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "labs/dotio/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
+            "dotio.hud.large_map",
+            "Map of this life",
+            "Every cell you have seen since your last death; the world waits while it shows.",
+            "A long trip leaves the small map behind; this one shows the whole way back.",
+            "Press M or click anywhere to play on.",
+            "labs/dotio/docs/cards.md#the-rest-of-the-screen",
+        },
+        kinetra::ui::ExplainCard{
             "dotio.hud.mana",
             "Mana",
             "Your mana; each bolt costs some.",
             "It regenerates, so holding fire refills it.",
             "Shoot until it runs out and wait.",
+            "labs/dotio/docs/cards.md#the-rest-of-the-screen",
+        },
+        kinetra::ui::ExplainCard{
+            "dotio.hud.map",
+            "Map",
+            "The maze around you as far as you have seen it in this life; unseen cells stay dark.",
+            "The maze has no end and no landmarks, so the way back is easy to lose.",
+            "Press M or click the map to see everything you explored.",
             "labs/dotio/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
@@ -751,6 +767,14 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "The keys and clicks that move you and shoot.",
             "They are the same at every difficulty.",
             "Open it and try each line.",
+            "labs/dotio/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
+            "dotio.settings.sound",
+            "Sound",
+            "Plays short sound effects, at a low volume.",
+            "Hits, catches, deaths and a kamikaze's warning sound too; the game runs the same either way.",
+            "Turn it off, then open another lab: it stays off for the run.",
             "labs/dotio/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{

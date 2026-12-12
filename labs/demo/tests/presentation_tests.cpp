@@ -10,6 +10,7 @@
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/hud_text.h>
 #include <kinetra/runtime/settings_view.h>
+#include <kinetra/runtime/sound.h>
 #include <kinetra/view/debug_arrow.h>
 #include <kinetra/view/synthetic_input.h>
 
@@ -607,4 +608,20 @@ TEST_CASE("Demo draws its touch controls only while touch is the device") {
     CHECK_MESSAGE(with != without, "the > button must show while touch is the device");
     frame_at(input.tap(Key::w).next_frame());
     CHECK_MESSAGE(frame_at(input.next_frame()) == without, "a key must hide the controls");
+}
+
+TEST_CASE("Demo clicks for a press its settings toolbar takes, not for one on the world") {
+    auto session = demo::create_session(6, 42);
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    kinetra::SyntheticInput input;
+    session->advance(0, input.next_frame(), camera);
+    session->advance(0, input.move_to({900, 500}).click().next_frame(), camera);
+    CHECK_MESSAGE(session->sounds().empty(), "a click on the world plays nothing");
+    const kinetra::Vec2 settings{kinetra::SettingsOverlay::settings_button_right / 2,
+                                 kinetra::SettingsOverlay::toolbar_height / 2};
+    session->advance(0, input.move_to(settings).click().next_frame(), camera);
+    REQUIRE(session->sounds().size() == 1);
+    CHECK(session->sounds()[0].effect.count == kinetra::sounds::click().count);
+    CHECK(session->sounds()[0].effect.tones[0].start_hz == kinetra::sounds::click().tones[0].start_hz);
 }

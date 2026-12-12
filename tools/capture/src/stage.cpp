@@ -30,11 +30,14 @@ using kinetra::Input;
 using kinetra::Key;
 using kinetra::MouseButton;
 using kinetra::Vec2;
+} // namespace
 
 launcher::Options capture_options() {
-    return {demo::default_agent_count, capture_seed, dotio::default_difficulty};
+    return {.agents = demo::default_agent_count,
+            .seed = capture_seed,
+            .dotio_difficulty = dotio::default_difficulty,
+            .store = std::make_shared<kinetra_lab::MemoryStore>()};
 }
-} // namespace
 
 void run_every_due_tick(kinetra::Session *session) {
     if (auto *lab = dynamic_cast<kinetra_lab::Session *>(session))
@@ -228,8 +231,9 @@ Vec2 Stage::settings_point(std::string_view label) const {
     // move collapsed rows.
     bool statistics{}, debug{}, frame_times{};
     kinetra::Accessibility accessibility;
+    kinetra::SoundSettings sound;
     const kinetra::SettingsOverlay panel(
-        kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, {"LINE"}, {"LINE"}));
+        kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound, {"LINE"}, {"LINE"}));
     return panel.row_point(viewport(), kinetra_lab::settings_row(label));
 }
 

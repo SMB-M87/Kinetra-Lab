@@ -10,6 +10,9 @@ Applications and experiments built on the public Kinetra APIs. Each lab owns its
   - [Touch controls](#touch-controls)
   - [Its look is its theme](#its-look-is-its-theme)
   - [Determinism](#determinism)
+  - [Sound](#sound)
+  - [Saved data](#saved-data)
+  - [Scene files](#scene-files)
 - [Build and run](#build-and-run)
 - [Verification](#verification)
 
@@ -41,7 +44,7 @@ flowchart TD
 
 ## Shared Lab code
 
-Code shared between applications stays application-neutral ([Lab boundaries](../.agents/README.md#lab-boundaries)). [shared/include/kinetra_lab](shared/include/kinetra_lab/) is target `kinetra_lab`, header-only; include a header as `"kinetra_lab/input.h"`.
+Code shared between applications stays application-neutral ([Lab boundaries](../.agents/README.md#lab-boundaries)). [shared/include/kinetra_lab](shared/include/kinetra_lab/) is target `kinetra_lab`, header-only, except `storage.h`, `scene_file.h` and `saved_settings.h`, whose target is the static library `kinetra_lab_storage` (`shared/src/storage.cpp`, `shared/src/storage_web.cpp`, `shared/src/scene_file.cpp`, `shared/src/saved_settings.cpp`), which only presentation targets and composition roots link; include a header as `"kinetra_lab/input.h"`.
 
 | Helper | Header | Purpose |
 | --- | --- | --- |
@@ -49,9 +52,12 @@ Code shared between applications stays application-neutral ([Lab boundaries](../
 | `LabAction`, `bindings()`, `actions()`, `direction` | [input.h](shared/include/kinetra_lab/input.h) | The shared actions over Kinetra's [actions](../external/Kinetra/include/kinetra/view/actions.h): where an action every lab shares goes. `direction` is their move, WASD and arrows. Input and pause need no window |
 | `zoom_entry`, `ups_entry`, `add_run_rows`, `name_cards` | [debug.h](shared/include/kinetra_lab/debug.h) | The ZOOM and UPS rows of every debug menu, with Lab's label, rule and UPS limits of 1 to 1,000,000, and `tick_share`, the share of a frame its ticks may use. `add_run_rows` adds a menu's RUNNING and SINGLE TICK rows over the lab's `kinetra::TimeControl`, which its time keys and toolbar buttons also write; `name_cards` gives the rows of a section the cards of their labels. Needs no window |
 | `settings_rows`, `apply_accessibility`, `with_cards`, `accessibility_of` | [settings.h](shared/include/kinetra_lab/settings.h) | The settings panel's rows, Kinetra's CALM MODE among them. `apply_accessibility` sets the lab's own theme on the Runtime under that setting ([its look is its theme](#its-look-is-its-theme)); `with_cards` gives each row the card `<lab>.settings.<label>`; `accessibility_of` is the run's one `kinetra::Accessibility` that every lab shares |
-| `Guide`, `GuideMemory`, `Guide::LiveCard` | [guide.h](shared/include/kinetra_lab/guide.h) | Runs Kinetra's UI kit for a session: the `?` button right of the toolbar's time controls, the hint strip, the tour and explain mode ([explain cards](#explain-cards)). Every lab uses it; its tests are `kinetra_lab_guide_tests` |
+| `Guide`, `GuideMemory`, `Guide::LiveCard`, `RunSettings`, `lab_memory`, `guide_memory` | [guide.h](shared/include/kinetra_lab/guide.h) | Runs Kinetra's UI kit for a session: the `?` button right of the toolbar's time controls, the hint strip, the tour and explain mode ([explain cards](#explain-cards)); the run's saved settings, which every lab's memory shares and the guide writes back after a frame that changed them ([saved settings](#saved-settings)). Every lab uses it; its tests are `kinetra_lab_guide_tests` |
 | `draw_route`, `route_line_pixels` | [route.h](shared/include/kinetra_lab/route.h) | A route of a PATHS layer at the one route width. Needs no window |
 | `number_argument` | [arguments.h](shared/include/kinetra_lab/arguments.h) | Reads a number from the command line for every executable: the whole text or nothing, with the program's own message. Needs no window |
+| `Store`, `MemoryStore`, `FolderStore`, `WebStore`, `PageStorage`, `Document`, `iso_date`, `data_folder`, `run_store` | [storage.h](shared/include/kinetra_lab/storage.h) | What a program keeps between runs: named text entries with checked names, in memory, in a folder with an atomic write or in the browser's `localStorage`, and versioned JSON documents with migrations, which keep a newer build's entry and set an unreadable one aside; the data folder and the run's store for `--data` ([saved data](#saved-data)). Target `kinetra_lab_storage`, not header-only; its tests are `kinetra_lab_storage_tests`. Needs no window |
+| `SavedSetting`, `SavedSet`, `saved_settings`, `saved`, `merged`, `Settings`, `GuideSettings`, `load_settings`, `save_settings` | [saved_settings.h](shared/include/kinetra_lab/saved_settings.h) | The one list of the settings a run saves, and the run's settings file `settings.json` (format `kinetra-lab.settings`) with its broken and newer files ([saved settings](#saved-settings)). Target `kinetra_lab_storage`; its tests are `kinetra_lab_saved_settings_tests`. Needs no window |
+| `SceneProblem`, `SceneValue`, `SceneFields`, `decode_scene`, `encode_scene`, `scene_slug`, `scene_entry`, `user_scenes` | [scene_file.h](shared/include/kinetra_lab/scene_file.h) | Scene files a person edits: one envelope for every lab, read purely and strictly, every problem with its JSON pointer; a scene's store entry and a person's scenes of one lab ([scene files](#scene-files)). Target `kinetra_lab_storage`; its tests are `kinetra_lab_scene_file_tests`. Needs no window |
 | `write_inspector_tick` | [inspector_trace.h](shared/include/kinetra_lab/inspector_trace.h) | One JSON record per tick for `--inspect`, with null groups for an agent absent at that tick |
 
 The mechanisms behind these helpers are Kinetra's since 2026-11-30 ([engine or application](../external/Kinetra/docs/conventions.md#engine-or-application)): `without_keys`, `ModalPause`, `ZoomControl`, `debug_layer`, `DebugFolds::sections` and `DebugFolds::choices`, `entries_while_visible`, `timed_ticks`, `ScopedCameraShift`, `polyline_within`, `draw_debug_arrow_within`, `draw_debug_line_within` and the inspector's layout (`inspector_area`, `draw_inspector`). Each application's FPS row is Kinetra's `FrameRateSetting`. The settings rows, back paths and generic debug-menu rows are described in [launcher and overlays](../docs/launcher-overlays.md#settings-policy).
@@ -103,6 +109,63 @@ The same seed, settings and commands repeat a run exactly, on every platform, an
 
 - **Math from Kinetra.** A lab's logic takes `sin`, `cos`, `exp`, `atan2`, `asin` and every length from Kinetra's `math.h`, never from the standard library (no `std::hypot`): the standard functions differ between Linux and Windows ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-golden-tests-on-windows#problem)). Drawing code, which no fingerprint reads, may use the standard ones.
 - **Draws from the seed.** Every random draw of the logic comes from the seed: Kinetra's `random.h` (Evo) or a seeded `std::mt19937` (Demo, Dotio). The logic reads no `std::rand`, `std::random_device`, clock or address; `std::random_device` only picks a seed when none is given.
+
+### Sound
+
+The labs play Kinetra's procedural effects (`kinetra::sounds::`, through `Runtime::audio()`) at their moments, from presentation code only: a session watches what its application did in a frame and plays an effect in render(), so the simulation never knows about sound, and a run with sound reaches the same state as one without ([#828](https://github.com/SMB-M87/Kinetra-Lab/issues/828)).
+
+- **One setting for the run.** `kinetra::SoundSettings` (sound on, volume 0.3) lives in the guide's memory like the accessibility settings, so the launcher shares one value with every lab, and the SOUND row of every settings panel (`kinetra::sound_row()`, after CALM MODE) switches it everywhere.
+- **The moments.** Every lab plays `click()` for a click or tap its interface takes: the settings toolbar and panel, the debug menu, and the guide's `?` button, hints and tour card (`kinetra_lab::pointer_pressed()`). i4sim's blueprint screen and the inspectors play nothing yet. Dotio also plays `hit()`, `pickup()`, `death()` and `warning()`; its README's "Sound" lists when.
+- **Captures and tests stay silent.** The capture tool and the graphics test presets (`software-gl` in `CMakePresets.json`) run SDL's `dummy` audio driver, so neither plays on a machine with speakers; captures and the release video carry no sound.
+
+### Saved data
+
+What a lab keeps between runs goes through `kinetra_lab_storage` ([storage.h](shared/include/kinetra_lab/storage.h)): a `Store` of named text entries, and versioned JSON documents on it ([architecture](../docs/architecture.md)).
+
+- **One store for the run.** The guide's memory holds it (`GuideMemory::store`), like the accessibility and sound settings, so the launcher shares one store with every lab; a session reads it with `kinetra_lab::store_of()`, which gives a session made without a memory (a test) a `MemoryStore` of its own.
+- **The data folder.** A run a person started keeps its entries in `%APPDATA%\Kinetra-Lab` on Windows, and in `$XDG_DATA_HOME/kinetra-lab` or `~/.local/share/kinetra-lab` elsewhere (`kinetra_lab::data_folder()`). `--data DIR` keeps them in `DIR`, and `--data memory` keeps nothing; every Lab executable takes the option.
+- **The web page.** The web build keeps its entries in the browser's `localStorage` (a `WebStore`, `labs/shared/src/storage_web.cpp`), each under the key `kinetra-lab/<name>`, so the page's other keys are never touched; about 5 MB per origin, which on GitHub Pages every project page of the account shares (Chromium had room for 4.8 MiB more in the check), and a write to a full storage returns false and keeps the old entry. When the browser refuses the storage, the page keeps a `MemoryStore`. `tools/web/web_store.mjs` checks that an entry survives a reload ([web checks](../tools/web/README.md)).
+- **Captures and tests keep nothing.** The capture tool and its tour (`capture::capture_options()`), `kinetra_bench`, the smoke runs (`--data memory`) and every test keep a `MemoryStore`, so a person's record or setting never changes a picture, a fingerprint or a test.
+
+### Saved settings
+
+A run keeps some settings for the next one ([#475](https://github.com/SMB-M87/Kinetra-Lab/issues/475), step 4), so a person who turned SOUND off or saw the tour need not do it again.
+
+- **One list.** `kinetra_lab::saved_settings` in [saved_settings.h](shared/include/kinetra_lab/saved_settings.h), a `SavedSet`, names what is saved: CALM MODE, SOUND (on and volume), each lab's tour seen and hints gone, and Dotio's last difficulty. A setting left out of it is neither read nor written: every function that reads or writes one takes the set as a parameter with this list as its default, and a test leaves each setting out. Never saved, so a restart is a clean start for debugging: VSync, STATISTICS, DEBUG MODE, FRAME TIMES, the debug menu's overlay rows and its cheats.
+- **One file for the run's settings.** `settings.json` in the run's store, format `kinetra-lab.settings` version 1: `calm_mode`, `sound` (`on`, `volume`) and `guides` by lab (`tour_seen`, `hints_gone`); a lab whose guide is at its defaults is left out. Dotio keeps its last difficulty in its own `dotio/settings.json` ([Dotio](dotio/README.md#saved-difficulty)).
+- **Read once, written on a change.** `kinetra_lab::RunSettings` reads the file when the run starts: `kinetra` makes it in `main.cpp` (and gives the menu's clicks the saved SOUND), and `launcher::applications()` gives each lab a memory in it (`lab_memory(settings, lab)`) that shares the run's accessibility, sound and store and starts with the lab's tour and hints; a lab started alone does the same with `guide_memory(store, lab)` (`kinetra_evo --record` keeps no memory). After every frame the guide hands its memory to `RunSettings::keep()`, which compares in place and writes the file only when CALM MODE or SOUND differs from what it holds or the lab made progress it lacks (a tour seen, a hint gone): one write per change, whatever row, tour or hint changed it. A write merges the guides already in the file (`kinetra_lab::merged`: a tour seen in either is seen, the hints gone are joined), so two runs over one data folder, such as `kinetra` and `kinetra_dotio` side by side or two tabs of the web page, keep each other's progress; CALM MODE and SOUND are the last writer's. A write the store refuses (a newer build's file, a full browser storage) counts as kept, so it is not tried again every frame.
+- **Broken and newer files** follow the `Document` rules: a file that does not read or decode is set aside as `settings.json.unreadable` and the run starts from Kinetra's defaults; a newer build's file is kept untouched, and nothing is saved this run.
+- **Kept by a person's run only.** A memory without `RunSettings` (`GuideMemory::settings` null: every test that makes its own) writes nothing, Dotio's difficulty included, and captures and the tour keep a `MemoryStore`, so their pictures never depend on a person's settings.
+
+### Scene files
+
+A person changes a lab's scene or balance in a JSON file and runs it without a build ([scene_file.h](shared/include/kinetra_lab/scene_file.h), SMB-M87/Kinetra-Lab#502). Every lab's file has one envelope; its `data` is the lab's own, because a maze and a factory share no fields:
+
+```json
+{
+  "format": "demo.scene",
+  "version": 1,
+  "name": "Big maze",
+  "summary": "Walls everywhere",
+  "data": { "...": "the lab's own fields" }
+}
+```
+
+```mermaid
+flowchart LR
+    Text[file text] -->|decode_scene| Envelope["DecodedScene: name, summary,<br/>data, status, problems"]
+    Envelope -->|"data, '/data'"| Fields["the lab's reader<br/>on SceneFields"]
+    Fields --> Values["logic values<br/>(DifficultySettings, …)"]
+    Fields -->|every problem| Problems["SceneProblem:<br/>/data/agents/3/radius: 0.05 is below 0.2"]
+    Envelope -->|envelope problems| Problems
+```
+
+*Takeaway:* the envelope and the lab's fields add to one list of problems, and a scene plays only when that list is empty.
+
+- **Reading never moves a file.** `decode_scene(text, format, migrations)` is pure: it takes text, not a store. An older version is migrated as a `Document`'s is (the current version is one more than the number of migrations); a newer one is `newer`, with its name but no data; broken JSON, another format, no `data` object or a failed migration is `unreadable`. Nothing is set aside as `.unreadable`, because the person is editing that file.
+- **Strict fields, every problem.** A lab reads `data` with `SceneFields(&data, "/data", problems)`: `number`, `integer`, `boolean`, `text`, `choice`, `vec2` (a point `[x, y]` inside an area), `object` and `array`, each with its range and the fallback an absent field takes, then `finish()`, which reports every field not asked for. A wrong type, a non-finite number or a value out of range is a problem and takes the fallback; reading goes on, so a person fixes the whole file in one go. `where` is a JSON pointer: the object's pointer, `/`, the field's name (`~` and `/` as `~0` and `~1`), and `/<index>` for an array's element.
+- **One text per value.** `encode_scene` writes the envelope's keys in a fixed order and those of `data` sorted, two-space indented, so a written file diffs well and a built-in written and read back is equal.
+- **Where a person's scenes live.** `scene_entry(lab, name)` is `<lab>/scenes/<slug>.json` in the run's store; the slug is the name in `a-z 0-9` with every other run of characters one `-`, at most 40 characters. `user_scenes(store, lab, format, migrations, check)` lists them by name with their problems, the lab's `check` adding those of the data; captures and tests keep a `MemoryStore`, so no person's scene reaches them.
 
 ## Build and run
 

@@ -1,11 +1,12 @@
 // Window-free tests of the bundled launcher's registrations (launcher/include/applications.h)
 // through kinetra::LaunchMenu: names and order, each lab's look, Demo's LEARN and PLAY, Dotio's difficulties
 // and default, Evo's pages of habitats and schools, hover and keyboard selection, and picking at resized
-// viewports. Only Demo's sessions are created; Evo's, whose founders go to school first, start in
-// runtime_tests.cpp.
+// viewports, and a restart over one data folder. Only Demo's and Dotio's sessions are created; Evo's, whose
+// founders go to school first, start in runtime_tests.cpp.
 #include "demo/presentation/session.h"
 #include "demo/presentation/theme.h"
 #include "dotio/presentation/session.h"
+#include "dotio/presentation/settings_file.h"
 #include "dotio/presentation/theme.h"
 #include "evo/configuration.h"
 #include "evo/presentation/theme.h"
@@ -19,9 +20,13 @@
 #include <doctest/doctest.h>
 
 #include <array>
+#include <chrono>
 #include <cstddef>
+#include <filesystem>
+#include <memory>
 #include <stdexcept>
 #include <string>
+#include <system_error>
 #include <vector>
 
 namespace {
@@ -415,4 +420,39 @@ TEST_CASE("picking works at resized viewports") {
                           "resized difficulty picking missed");
         }
     }
+}
+
+TEST_CASE("a restart keeps CALM MODE, SOUND and Dotio's last difficulty") {
+    // Two runs of the launcher over one data folder, as `kinetra --data DIR` twice.
+    namespace fs = std::filesystem;
+    const fs::path folder =
+        fs::temp_directory_path() /
+        ("kinetra-restart-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::remove_all(folder);
+    kinetra::Camera2D camera;
+    {
+        launcher::Options first{0, 42, 0};
+        first.store = std::make_shared<kinetra_lab::FolderStore>(folder);
+        first.settings = std::make_shared<kinetra_lab::RunSettings>(first.store);
+        const auto registrations = launcher::applications(first);
+        auto session = registrations[demo_row].create(camera, 0);
+        // The person turns CALM MODE on and SOUND off in Demo's settings panel.
+        first.settings->accessibility()->calm = true;
+        first.settings->sound()->on = false;
+        kinetra::SyntheticInput input;
+        session->advance(0, input.next_frame(), camera);
+        session = registrations[dotio_row].create(camera, 2);
+        session->advance(0, input.next_frame(), camera);
+    }
+    {
+        launcher::Options second{0, 42, 0};
+        second.store = std::make_shared<kinetra_lab::FolderStore>(folder);
+        const kinetra_lab::RunSettings settings(second.store);
+        CHECK(settings.status() == kinetra_lab::Document::Read::read);
+        CHECK(settings.accessibility()->calm);
+        CHECK_FALSE(settings.sound()->on);
+        CHECK(dotio::saved_difficulty(*second.store) == 2);
+    }
+    std::error_code ignored;
+    fs::remove_all(folder, ignored);
 }

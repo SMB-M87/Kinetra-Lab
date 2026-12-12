@@ -23,15 +23,42 @@ if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_lab_tests PREFIX kinetra_lab
         SOURCES shared/tests/shared_tests.cpp LIBRARIES kinetra_lab nlohmann_json::nlohmann_json)
 endif()
+# What a program keeps between runs (kinetra_lab/storage.h): stores of named text entries and
+# versioned JSON documents on them; and scene files a person edits (kinetra_lab/scene_file.h).
+# A library of its own, so file I/O and JSON stay out of kinetra_lab, which logic links: only
+# presentation targets and composition roots link it.
+# kinetra_lab/guide.h holds the run's store (GuideMemory::store), so every target that
+# includes the guide links it too.
+# kinetra_lab/saved_settings.h: the settings file of the run's settings (SMB-M87/Kinetra-Lab#475).
+add_library(kinetra_lab_storage STATIC shared/src/storage.cpp shared/src/storage_web.cpp
+    shared/src/scene_file.cpp shared/src/saved_settings.cpp)
+target_link_libraries(kinetra_lab_storage PUBLIC kinetra_lab nlohmann_json::nlohmann_json)
+if(BUILD_TESTING)
+    kinetra_add_doctest(kinetra_lab_storage_tests PREFIX kinetra_lab_storage
+        SOURCES shared/tests/storage_tests.cpp LIBRARIES kinetra_lab_storage)
+    # The settings file (kinetra_lab/saved_settings.h): what it saves, round trip, broken files.
+    kinetra_add_doctest(kinetra_lab_saved_settings_tests PREFIX kinetra_lab_saved_settings
+        SOURCES shared/tests/saved_settings_tests.cpp LIBRARIES kinetra_lab_storage)
+    # Scene files (kinetra_lab/scene_file.h): the envelope, strict fields and a person's scenes.
+    kinetra_add_doctest(kinetra_lab_scene_file_tests PREFIX kinetra_lab_scene_file
+        SOURCES shared/tests/scene_file_tests.cpp LIBRARIES kinetra_lab_storage)
+endif()
+# The web build's page of the storage check (tools/web/web_store.mjs): the run's store keeps an
+# entry in the browser's localStorage across a reload. Built by the `web` preset, not packaged.
+if(EMSCRIPTEN)
+    add_executable(kinetra_lab_web_store_check shared/tests/web_store_check.cpp)
+    target_link_libraries(kinetra_lab_web_store_check PRIVATE kinetra_lab_storage)
+    kinetra_web_executable(kinetra_lab_web_store_check)
+endif()
 # The shared guide (kinetra_lab/guide.h) draws with Kinetra's UI kit, so its tests need the
-# runtime library, not a window.
+# runtime library, not a window, and keeps the run's store (kinetra_lab_storage).
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     kinetra_add_doctest(kinetra_lab_guide_tests PREFIX kinetra_lab_guide
-        SOURCES shared/tests/guide_tests.cpp LIBRARIES kinetra_lab Kinetra::Runtime)
+        SOURCES shared/tests/guide_tests.cpp LIBRARIES kinetra_lab_storage Kinetra::Runtime)
     # With a window: the guide follows the Runtime's theme.
     if(KINETRA_TEST_GRAPHICS)
         kinetra_add_doctest(kinetra_lab_guide_graphics_tests PREFIX kinetra_lab_guide_graphics
-            SOURCES shared/tests/guide_graphics_tests.cpp LIBRARIES kinetra_lab Kinetra::Runtime
+            SOURCES shared/tests/guide_graphics_tests.cpp LIBRARIES kinetra_lab_storage Kinetra::Runtime
             LABELS graphics)
     endif()
 endif()

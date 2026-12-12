@@ -8,6 +8,7 @@
 #include "demo/world/passing_adapter.h"
 #include "demo/world/player_walker.h"
 #include "demo/world/population.h"
+#include "demo/world/scene_layout.h"
 #include "demo/world/selection.h"
 #include "demo/world/showcase.h"
 #include "demo/world/showcase_runner.h"
@@ -29,6 +30,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -79,6 +81,13 @@ class Simulation {
     /// (#243). Throws std::invalid_argument unless it is finite and positive.
     explicit Simulation(int count, std::uint32_t seed, Scenario scenario = Scenario::terrain,
                         float length_scale = 1);
+    /// A scene file's world (#502): the authored field, as the built-in scenes have it, with
+    /// `layout` inside it, shown as `name`; a roam script draws its points from `seed`.
+    /// scenario() is none. `length_scale` as above. Throws std::invalid_argument, before
+    /// anything is built, when the script's stops or slots are not one per agent and for what
+    /// the Showcase's factory throws for the script; a layout that demo::read_scene() reads
+    /// without problems never throws.
+    Simulation(const SceneLayout &layout, std::uint32_t seed, std::string name, float length_scale = 1);
 
     // Views of the parts, each with the part's own queries. A reference stays valid as long
     // as the simulation, what it returns until the next stream(), arrange() or update().
@@ -122,8 +131,15 @@ class Simulation {
     TickPipeline &tick_pipeline() { return tick_; }
     const TickPipeline &tick_pipeline() const { return tick_; }
 
-    /// The layout selected at construction. Authored layouts keep their original bodies.
-    Scenario scenario() const { return scenario_; }
+    /// The built-in scene selected at construction; none for a scene file's layout. Authored
+    /// layouts keep their original bodies.
+    std::optional<Scenario> scenario() const { return scenario_; }
+    /// The scene's name as the screen shows it: the built-in's label (scenario_label()) or the
+    /// scene file's name.
+    const std::string &name() const { return name_; }
+    /// The field of every authored scene and scene file, in world units: their navigation and
+    /// teleport limits, inside the frame walls.
+    static constexpr kinetra::Aabb scenario_area{{-22, -14}, {22, 14}};
     /// Where the simulation's origin lies in the world: the corner of a terrain chunk. Every
     /// position the simulation holds, takes and gives (bodies, goals, routes, homes, areas,
     /// the camera's view) is relative to it, a world position minus origin(); only the
@@ -278,14 +294,13 @@ class Simulation {
     void update(float dt, const PlayerControl &control);
 
   private:
-    /// Navigation and teleport limits for all authored scenarios, in world units.
-    static constexpr kinetra::Aabb scenario_area{{-22, -14}, {22, 14}};
-
     /// World units per unit of the simulation's own lengths; before the parts built with it.
     float length_scale_;
     /// The world: the movers and the loaded terrain.
     BodyStore bodies_;
-    Scenario scenario_;
+    /// The built-in scene; none for a scene file.
+    std::optional<Scenario> scenario_;
+    std::string name_;
     /// The terrain, the terrain bodies loaded into the world and the navigation over them.
     TerrainStreamer streamer_;
     Tuning tuning_;
@@ -329,8 +344,10 @@ class Simulation {
     /// A tick's context of `dt` on the simulation's parts, with the player's input `control`
     /// and the avoidance model `reciprocal_avoidance`.
     TickContext tick_context(float dt, const PlayerControl &control, bool reciprocal_avoidance);
-    /// Builds the fixed layout selected at construction.
-    void arrange_scenario(std::uint32_t seed);
+    /// Builds the frame of the authored field and `layout` inside it: its walls, the player at
+    /// its start, an agent at each home and the showcase of its script, whose roam points come
+    /// from `seed`.
+    void arrange_layout(const SceneLayout &layout, std::uint32_t seed);
     /// Adds the player and the six passive props after the initial agents.
     void add_player_and_props();
     /// Removes the movers outside `retained`, except the player, and their agents, after

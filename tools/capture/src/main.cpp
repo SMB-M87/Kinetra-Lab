@@ -150,6 +150,12 @@ int main(int argc, char **argv) {
     // software Mesa gives the same pixels on every machine.
     setenv("SDL_VIDEODRIVER", "offscreen", 0);
     setenv("LIBGL_ALWAYS_SOFTWARE", "1", 0);
+    // SDL's silent audio driver: a capture plays no sound, on a machine with speakers too
+    // (labs/README.md, "Sound").
+    setenv("SDL_AUDIODRIVER", "dummy", 0);
+#else
+    if (!std::getenv("SDL_AUDIODRIVER"))
+        _putenv_s("SDL_AUDIODRIVER", "dummy");
 #endif
     try {
         if (mode == "--tour") {

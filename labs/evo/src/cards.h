@@ -6,7 +6,7 @@
 
 namespace evo {
 
-/// The 134 explain cards of these docs, sorted by id.
+/// The 143 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog evo_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -394,6 +394,30 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "labs/evo/docs/cards.md#the-worlds",
         },
         kinetra::ui::ExplainCard{
+            "evo.hand.drought",
+            "Drought tool",
+            "A right click anywhere halves the wild growth for a minute, the whole world over.",
+            "Sown fields ripen as before: a drought shows what a camp's fields are worth.",
+            "Pick 4, right-click, and watch the food thin out while the countdown runs.",
+            "labs/evo/docs/cards.md#the-hand",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.hand.drought_button",
+            "Drought button",
+            "Picks DROUGHT, as 4 does; hold it and tap anywhere to start a drought.",
+            "One drought runs at a time; while it runs a tap does nothing.",
+            "Hold it and tap the ground, then watch the countdown at the top right.",
+            "labs/evo/docs/cards.md#the-hand",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.hand.drought_countdown",
+            "Drought",
+            "The seconds left of the drought the hand started.",
+            "Until it ends the wild food grows at half its rate; fields grow as before.",
+            "Watch the food count in the census while it runs.",
+            "labs/evo/docs/cards.md#the-hand",
+        },
+        kinetra::ui::ExplainCard{
             "evo.hand.feedback",
             "Fire by hand",
             "Whether the last FIRE click lit a hearth, or found none under the pointer.",
@@ -434,9 +458,49 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "labs/evo/docs/cards.md#the-hand",
         },
         kinetra::ui::ExplainCard{
+            "evo.hand.hunters",
+            "Hunters tool",
+            "A right click releases a pack of three hunters within 2.5 units of the pointer.",
+            "No more hunters walk in after them: the pack lives while it catches, then dies out.",
+            "In MEADOW, pick 5, release a pack, and watch the grazers flee or fall.",
+            "labs/evo/docs/cards.md#the-hand",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.hand.hunters_absent",
+            "Hunters tool, dimmed",
+            "Dimmed here: this world has no hunter to release. It was stored without a hunter founder.",
+            "The hand releases copies of the world's hunter founder, or of one the program schooled.",
+            "Open a MEADOW from the launcher: there, 5 releases a pack of three hunters.",
+            "labs/evo/docs/cards.md#the-hand",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.hand.hunters_button",
+            "Hunters button",
+            "Picks HUNTERS, as 5 does; hold it and tap the ground to release a pack there.",
+            "A grazer in the light of a fire or by a hut is safe from the pack.",
+            "Hold it and tap near a group of grazers.",
+            "labs/evo/docs/cards.md#the-hand",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.hand.stone",
+            "Stone tool",
+            "A right click gives the camp under it four stones; dimmed in a world without camps.",
+            "A hearth, a hut and a kiln wait for stone; the hand shows what a camp does with it.",
+            "In MEADOW WITH CAMPS, pick 3 and right-click a camp's ring.",
+            "labs/evo/docs/cards.md#the-hand",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.hand.stone_button",
+            "Stone button",
+            "Picks STONE, as 3 does; hold it and tap a camp to give it stone.",
+            "STONE works only in a settling world; elsewhere the button does nothing.",
+            "In MEADOW WITH CAMPS, hold it and tap a camp.",
+            "labs/evo/docs/cards.md#the-hand",
+        },
+        kinetra::ui::ExplainCard{
             "evo.hand.toolbar",
             "Hand",
-            "The hand's tools: pick one with 1 or 2 or a click, use it with a right click.",
+            "The hand's tools: pick one with its digit key or a click, use it with a right click.",
             "The hand changes the world while you watch it, also when it is paused.",
             "Pick FOOD and right-click the ground.",
             "labs/evo/docs/cards.md#the-hand",
@@ -1020,7 +1084,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.settings.panel",
             "Settings",
-            "The lab's settings: statistics, Debug Mode, frame times, calm mode, the controls and HABITATS.",
+            "The lab's settings: statistics, Debug Mode, frame times, calm mode, sound, controls, HABITATS.",
             "The world waits while this panel is open.",
             "Turn STATISTICS off and on.",
             "labs/evo/docs/cards.md#the-settings-panel",
@@ -1055,6 +1119,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The keys and clicks of Evo: follow, pick and use the hand, pan, and the time keys of every lab.",
             "The hand and the camera are all a watcher needs.",
             "Click a creature, then pan away with WASD.",
+            "labs/evo/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.settings.sound",
+            "Sound",
+            "Plays short sound effects, at a low volume.",
+            "Clicks sound when a button takes them; the creatures live the same either way.",
+            "Turn it off, then open another lab: it stays off for the run.",
             "labs/evo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{

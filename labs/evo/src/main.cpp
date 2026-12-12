@@ -54,7 +54,7 @@ constexpr const char *usage =
     "[--frames N | --seconds N "
     "[--report N] | --record FILE.gif "
     "[--seconds N] [--speed N] [--brain]] [--load FILE] [--save DIR [--save-every N]] [--observe DIR] "
-    "[--code]\n"
+    "[--code] [--data DIR|memory]\n"
     "       kinetra_evo --tournament CODE CODE CODE [CODE ...] --seconds N "
     "[--seed N] [--habitat meadow|maze|rift|open] [--imitation] [--experience] [--tools] [--patches]\n"
     "       kinetra_evo --hold-school FILE [--habitat meadow|maze|rift|open] [--seed N] [--classes N] "
@@ -330,6 +330,38 @@ std::vector<evo::Founder> graduates_for(std::uint32_t seed, std::optional<Hunter
     }
     return founders;
 }
+
+#ifdef EVO_RUNTIME
+/// The founder the hand's HUNTERS releases copies of in a window (#694): the run's own hunter
+/// founder among `founders` where it has one; for a founded run without one the hunters' pupil
+/// of Demo for `seed`, as `--hunters demo` makes it (`schooled`), or a random hunter where the
+/// run has no schools; for a stored world without one none, so its hand has no HUNTERS. The
+/// pupil goes to school before the window opens, as long as a grazer pupil does, and prints
+/// its school as founders_for() does.
+std::optional<evo::Founder> hand_hunter(std::span<const evo::Founder> founders, bool stored, bool schooled,
+                                        std::uint32_t seed, evo::BrainKind kind,
+                                        const evo::school::Watching &watching) {
+    const auto own = std::ranges::find(founders, evo::Role::hunter, &evo::Founder::role);
+    if (own != founders.end())
+        return *own;
+    if (stored)
+        return std::nullopt;
+    // Demo's pupil takes as long as one grazer pupil: say so, as founders_for() does.
+    if (!schooled) {
+        std::cout << "Hand: HUNTERS releases hunters of a random brain\n";
+        return evo::school::hunter_founder(seed, HunterSchool::random, {}, kind, watching);
+    }
+    std::cout << "Hand: a hunter pupil of Demo goes to school for HUNTERS\n";
+    return evo::school::hunter_founder(
+        seed, HunterSchool::demo,
+        [](const evo::school::Graduation &pupil) {
+            std::cout << "School: " << pupil.lessons << " lessons from " << pupil.school
+                      << " for the hand's hunters, error " << std::fixed << std::setprecision(4)
+                      << pupil.report.before << " before and " << pupil.report.after << " after\n";
+        },
+        kind, watching);
+}
+#endif
 
 /// What a run starts from: its founders, and the settings of its meadow.
 struct Start {
@@ -811,6 +843,9 @@ int main(int argc, char **argv) {
         std::optional<std::uint64_t> exam_seconds;
         std::optional<std::uint32_t> school_exam;
         std::optional<std::uint64_t> keep_every;
+        // The run's store (kinetra_lab::run_store); only the windowed session reads it, with the
+        // run's saved settings.
+        [[maybe_unused]] std::optional<std::string> data;
         for (int i = 1; i < argc; ++i) {
             const std::string option = argv[i];
             if (option == "--seed" && i + 1 < argc) {
@@ -834,6 +869,8 @@ int main(int argc, char **argv) {
                 frames = kinetra_lab::number_argument<int>(argv[++i], "Invalid frame count", 1);
             else if (option == "--record" && i + 1 < argc)
                 record = argv[++i];
+            else if (option == "--data" && i + 1 < argc)
+                data = argv[++i];
             else if (option == "--speed" && i + 1 < argc)
                 speed = kinetra_lab::number_argument<int>(argv[++i], "Invalid speed", 1, 1000);
             else if (option == "--load" && i + 1 < argc)
@@ -1205,9 +1242,19 @@ int main(int argc, char **argv) {
             return 0;
         }
 #ifdef EVO_RUNTIME
+        // The run's store and saved settings, made before the window opens, so a refused
+        // `--data` opens none. A recording keeps no memory, so what it films never depends on
+        // a person's settings; the windowed run shares one with every later start.
+        const auto store = kinetra_lab::run_store(data);
+        const auto guide = record ? nullptr : kinetra_lab::guide_memory(store, "evo");
         kinetra::Runtime runtime("Evo");
-        auto session = stored ? evo::create_session(std::move(*stored))
-                              : evo::create_session(seed, start.founders, start.settings);
+        const auto founders = stored ? stored->founders() : std::span<const evo::Founder>(start.founders);
+        auto hunter =
+            hand_hunter(founders, stored.has_value(), schools != Schools::none, seed,
+                        stored ? stored->settings().brain_kind : start.settings.brain_kind, watching);
+        auto session =
+            stored ? evo::create_session(std::move(*stored), guide, std::move(hunter))
+                   : evo::create_session(seed, start.founders, start.settings, guide, std::move(hunter));
         if (record) {
             std::ofstream file(*record, std::ios::binary);
             if (!file)
@@ -1227,8 +1274,9 @@ int main(int argc, char **argv) {
         // Alone, HABITATS opens Evo's own page instead of ending the program, with the launcher's
         // first habitat selected whatever --habitat or a loaded world started. A habitat started
         // there takes --seed (1 by default), not a loaded world's seed, and sends its founders to
-        // school as the launcher does.
-        launcher::run_alone(runtime, launcher::Variant::evo, {.seed = seed}, std::move(session), frames);
+        // school as the launcher does, with the run's store and settings in its memory.
+        launcher::run_alone(runtime, launcher::Variant::evo, {.seed = seed, .guide = guide, .store = store},
+                            std::move(session), frames);
 #endif
     } catch (const std::exception &error) {
         std::cerr << error.what() << '\n';
