@@ -533,7 +533,7 @@ struct ScopedAppData {
 TEST_CASE("on Windows a user name outside ASCII keeps its data folder, in the code page and outside it") {
     // ë is in every Western code page; Greek and Japanese are outside code page 1252, the one of
     // the CI runners. The narrow getenv gives such a character as `?` (#920).
-    for (const std::wstring user :
+    for (const std::wstring &user :
          {std::wstring(L"Zo\u00eb"), std::wstring(L"Zo\u00eb \u0396\u03c9\u03ae \u6771\u4eac")}) {
         const TemporaryFolder folder("kinetra-lab-app-data");
         const auto app_data = folder.path / user / L"AppData" / L"Roaming";
@@ -549,7 +549,7 @@ TEST_CASE("on Windows a user name outside ASCII keeps its data folder, in the co
         CHECK(run->write("settings.json", "{\"zo\u00eb\": 1}"));
         CHECK(run->read("settings.json") == "{\"zo\u00eb\": 1}");
         CHECK(file_text(app_data / L"Kinetra-Lab" / L"settings.json") == "{\"zo\u00eb\": 1}");
-        CHECK(run->list() == std::vector<StoreEntry>{{"settings.json", 11}});
+        CHECK(run->entries() == std::vector<StoreEntry>{{"settings.json", 11}});
     }
 }
 #endif
