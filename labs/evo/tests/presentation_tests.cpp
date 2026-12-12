@@ -1983,7 +1983,7 @@ TEST_CASE("a drought started with 4 and a right click draws its countdown, its d
     }
 }
 
-TEST_CASE("HUNTERS picked with 5 draws its ring in the hunters' red, and a right click releases the pack "
+TEST_CASE("HUNTERS picked with 5 fills its button in the hunters' red, and a right click releases the pack "
           "(#694)") {
     kinetra::Runtime runtime("Evo hunters", 1280, 800);
     runtime.reader().read_back(true);
@@ -2007,17 +2007,17 @@ TEST_CASE("HUNTERS picked with 5 draws its ring in the hunters' red, and a right
                 return true;
         return false;
     };
-    const float ring = application.world().settings().hand_radius * runtime.camera.pixels_per_unit;
+    const auto button = evo::HandToolbar::button(4);
+    const float middle = (button.min.y + button.max.y) / 2;
     session->render(runtime);
-    CHECK_FALSE(drawn_in(pointer.y, pointer.x - ring - 3, pointer.x - ring + 3));
+    CHECK_FALSE(drawn_in(middle, button.min.x + 4, button.min.x + 8));
 
     session->advance(0, input.tap(kinetra::Key::five).next_frame(), runtime.camera);
     REQUIRE(application.hand_tool == evo::HandTool::hunters);
     session->render(runtime);
-    // The ring's left edge, where the pointer's row crosses it, and the button's fill.
-    CHECK(drawn_in(pointer.y, pointer.x - ring - 3, pointer.x - ring + 3));
-    const auto button = evo::HandToolbar::button(4);
-    CHECK(drawn_in((button.min.y + button.max.y) / 2, button.min.x + 4, button.min.x + 8));
+    // The button's fill. The preview's ring follows the window's own pointer (runtime.input()),
+    // which a test does not move, so Application::hand_preview's tests hold the ring.
+    CHECK(drawn_in(middle, button.min.x + 4, button.min.x + 8));
 
     const auto before = application.world().creatures().size();
     input.click(kinetra::MouseButton::right);
