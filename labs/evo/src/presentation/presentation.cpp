@@ -1545,14 +1545,37 @@ static_assert(HandToolbar::height == kinetra::SettingsOverlay::toolbar_height,
 static_assert(HandToolbar::inset == kinetra::SettingsOverlay::toolbar_inset,
               "the hand's buttons are drawn at the settings overlay's inset");
 
-/// The color a tool's button is filled with when selected, and its preview ring.
+/// The color a tool's button is filled with when selected, and its preview ring: STONE in
+/// the color its pieces are drawn in.
 Color hand_tool_color(HandTool tool) {
-    return tool == HandTool::fire ? flame_color : food_color;
+    switch (tool) {
+    case HandTool::food:
+        break;
+    case HandTool::fire:
+        return flame_color;
+    case HandTool::stone:
+        return cobble_color;
+    }
+    return food_color;
+}
+
+/// The explain card of a tool's toolbar button.
+const char *hand_tool_card(HandTool tool) {
+    switch (tool) {
+    case HandTool::food:
+        break;
+    case HandTool::fire:
+        return "evo.hand.fire";
+    case HandTool::stone:
+        return "evo.hand.stone";
+    }
+    return "evo.hand.food";
 }
 
 /// The hand's toolbar on the settings overlay's row: the HAND label, then a button per tool with
-/// its digit and name, the selected one filled in the tool's color, FIRE dimmed where the world
-/// has no hearths.
+/// its digit and its name (HandToolbar::named_cells) or a swatch of its color, the selected one
+/// filled in the tool's color, a tool the world does not offer dimmed (FIRE and STONE where it
+/// has no camps).
 void draw_hand_toolbar(Runtime &runtime, const Application &application) {
     const auto hand_cell = HandToolbar::label();
     const float hand_width = kinetra::drawn_text_width(runtime, "HAND");
@@ -1568,25 +1591,35 @@ void draw_hand_toolbar(Runtime &runtime, const Application &application) {
                                 cell.max - Vec2{HandToolbar::inset, HandToolbar::inset}};
         const auto size = box.max - box.min;
         const bool selected = tool == application.hand_tool;
-        const bool offered = tool != HandTool::fire || application.fire_available();
+        const bool offered = application.tool_available(tool);
         kinetra::overlay::draw_rectangle(runtime, box.min, size,
                                          selected ? hand_tool_color(tool) : runtime.theme().colors.button);
         kinetra::overlay::draw_outline(runtime, box.min, size, 1,
                                        selected ? hand_tool_color(tool) : runtime.theme().colors.border);
-        const auto label = std::to_string(index + 1) + " " + std::string(hand_tool_label(tool));
+        const auto label = HandToolbar::named_cells
+                               ? std::to_string(index + 1) + " " + std::string(hand_tool_label(tool))
+                               : std::to_string(index + 1);
         const Color text = selected  ? runtime.theme().colors.surface
                            : offered ? runtime.theme().colors.text
                                      : runtime.theme().colors.rule;
-        kinetra::draw_text(
-            runtime, label,
-            kinetra::overlay::snapped(
-                box.min + Vec2{(size.x - kinetra::drawn_text_width(runtime, label)) / 2, (size.y - 7) / 2}),
-            1, text);
+        // The digit, and without names a swatch of the tool's color after a gap: centered together.
+        constexpr float swatch = 6, gap = 4;
+        const float width = kinetra::drawn_text_width(runtime, label);
+        const float drawn = HandToolbar::named_cells ? width : width + gap + swatch;
+        const Vec2 start = box.min + Vec2{(size.x - drawn) / 2, (size.y - 7) / 2};
+        kinetra::draw_text(runtime, label, kinetra::overlay::snapped(start), 1, text);
+        if (!HandToolbar::named_cells)
+            kinetra::overlay::draw_rectangle(
+                runtime, kinetra::overlay::snapped(start + Vec2{width + gap, (7 - swatch) / 2}),
+                {swatch, swatch},
+                selected  ? runtime.theme().colors.surface
+                : offered ? hand_tool_color(tool)
+                          : runtime.theme().colors.rule);
     }
 }
 
-/// What the selected tool would do under the pointer: its ring in the world and, for FIRE,
-/// the hint beside it. Not drawn while the pointer is on the toolbar or the brain panel.
+/// What the selected tool would do under the pointer: its ring in the world and, for FIRE and
+/// STONE, the hint beside it. Not drawn while the pointer is on the toolbar or the brain panel.
 void draw_hand_preview(Runtime &runtime, const Application &application, bool brain_shown) {
     const auto mouse = runtime.input().mouse;
     const kinetra::Aabb pointer{mouse, mouse};
@@ -2195,13 +2228,25 @@ void explain_brain(kinetra::ui::Frame &frame, const Application &application, co
 }
 } // namespace
 
+PlayAction tool_action(HandTool tool) {
+    switch (tool) {
+    case HandTool::food:
+        break;
+    case HandTool::fire:
+        return PlayAction::fire;
+    case HandTool::stone:
+        return PlayAction::stone;
+    }
+    return PlayAction::food;
+}
+
 const kinetra::Bindings<PlayAction> &bindings() {
     static const kinetra::Bindings<PlayAction> evo = [] {
         using kinetra::Key;
         kinetra::Bindings<PlayAction> result;
         result.move = kinetra_lab::bindings().move;
-        result[PlayAction::food] = {{{Key::one}}, {}};
-        result[PlayAction::fire] = {{{Key::two}}, {}};
+        for (std::size_t index = 0; index < hand_tools.size(); ++index)
+            result[tool_action(hand_tools[index])] = {{{tool_keys[index]}}, {}};
         result[PlayAction::next_cluster] = {{{Key::g}}, {}};
         return result;
     }();
@@ -2214,6 +2259,7 @@ kinetra::ui::TouchControls<PlayAction> touch_controls() {
         {ui::move_stick<PlayAction>(),
          ui::action_button(PlayAction::food, "1", ui::TouchCorner::bottom_right),
          ui::action_button(PlayAction::fire, "2", ui::TouchCorner::bottom_right),
+         ui::action_button(PlayAction::stone, "3", ui::TouchCorner::bottom_right),
          ui::action_button(PlayAction::next_cluster, "G", ui::TouchCorner::bottom_left)}};
 }
 
@@ -2616,8 +2662,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     if (!settings.visible() && !naming) {
         frame.explain(rect_of(HandToolbar::label()), "evo.hand.toolbar");
         for (std::size_t index = 0; index < hand_tools.size(); ++index)
-            frame.explain(rect_of(HandToolbar::button(index)),
-                          hand_tools[index] == HandTool::fire ? "evo.hand.fire" : "evo.hand.food");
+            frame.explain(rect_of(HandToolbar::button(index)), hand_tool_card(hand_tools[index]));
     }
     frame.explain(rect_of(habitat_title(viewport, configuration_label(configuration))),
                   configuration_card(configuration));
@@ -2633,7 +2678,8 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     // move stick, then the tool buttons (touch_controls()).
     if (touch_shown(controls)) {
         constexpr std::array control_cards{"evo.hud.move_stick", "evo.hand.food_button",
-                                           "evo.hand.fire_button", "evo.hud.next_group"};
+                                           "evo.hand.fire_button", "evo.hand.stone_button",
+                                           "evo.hud.next_group"};
         const auto states = controls->states();
         for (std::size_t i = 0; i < states.size() && i < control_cards.size(); ++i)
             frame.explain({states[i].center - Vec2{states[i].radius, states[i].radius},

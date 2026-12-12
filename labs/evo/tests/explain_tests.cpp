@@ -539,17 +539,21 @@ TEST_CASE("the ? button, the hand's toolbar and the habitat's title keep apart o
             const auto hand = rect_of(*session, "evo.hand.toolbar");
             const auto food = rect_of(*session, "evo.hand.food");
             const auto fire = rect_of(*session, "evo.hand.fire");
+            const auto stone = rect_of(*session, "evo.hand.stone");
             const auto title = rect_of(*session, evo::configuration_card(configuration));
             REQUIRE(help.has_value());
             REQUIRE(hand.has_value());
             REQUIRE(food.has_value());
             REQUIRE(fire.has_value());
+            REQUIRE(stone.has_value());
             REQUIRE(title.has_value());
             CHECK(help->corner.x + help->size.x <= hand->corner.x);
             CHECK(hand->corner.x + hand->size.x <= food->corner.x);
-            CHECK(fire->corner.x + fire->size.x < title->corner.x);
+            CHECK(fire->corner.x + fire->size.x <= stone->corner.x);
+            // The last tool's cell ends before the title starts.
+            CHECK(stone->corner.x + stone->size.x < title->corner.x);
             CHECK(title->corner.x + title->size.x <= viewport.x);
-            CHECK_FALSE(overlap(*title, *fire));
+            CHECK_FALSE(overlap(*title, *stone));
         }
     }
 }
@@ -1326,8 +1330,8 @@ TEST_CASE("the touch controls have cards, clear the statistics' lines and the hi
             CHECK(unexplained(*session) == 0);
             for (const std::string_view panel : {"evo.hud.census", "evo.hud.history", "evo.hud.flows"})
                 CHECK_FALSE(shows(*session, panel));
-            for (const std::string_view control :
-                 {"evo.hud.move_stick", "evo.hand.food_button", "evo.hand.fire_button"}) {
+            for (const std::string_view control : {"evo.hud.move_stick", "evo.hand.food_button",
+                                                   "evo.hand.fire_button", "evo.hand.stone_button"}) {
                 INFO(control);
                 const auto shown = rect_of(*session, control);
                 REQUIRE(shown.has_value());
@@ -1499,8 +1503,8 @@ TEST_CASE(
         REQUIRE(session->device() == kinetra::Device::touch);
         CHECK(unexplained(*session) == 0);
         CHECK(rect_of(*session, "evo.hud.map") == map);
-        for (const std::string_view control :
-             {"evo.hud.move_stick", "evo.hand.food_button", "evo.hand.fire_button"}) {
+        for (const std::string_view control : {"evo.hud.move_stick", "evo.hand.food_button",
+                                               "evo.hand.fire_button", "evo.hand.stone_button"}) {
             INFO(control);
             const auto shown = rect_of(*session, control);
             REQUIRE(shown.has_value());

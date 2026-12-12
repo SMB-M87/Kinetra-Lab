@@ -357,15 +357,22 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
     }
     if (commands.select)
         select(*commands.select);
-    if (commands.pick && (*commands.pick != HandTool::fire || fire_available()))
+    if (commands.pick && tool_available(*commands.pick))
         hand_tool = *commands.pick;
     if (hand_tool != HandTool::fire)
         fire_lit_by_hand_.reset();
     if (commands.hand) {
-        if (hand_tool == HandTool::fire)
-            fire_lit_by_hand_ = world_.light_camp_fire(*commands.hand);
-        else
+        switch (hand_tool) {
+        case HandTool::food:
             world_.scatter_food(*commands.hand);
+            break;
+        case HandTool::fire:
+            fire_lit_by_hand_ = world_.light_camp_fire(*commands.hand);
+            break;
+        case HandTool::stone:
+            world_.give_stone(*commands.hand);
+            break;
+        }
     }
     if (commands.toggle_camera_lock && selected_)
         camera_locked_ = !camera_locked_;
@@ -490,22 +497,48 @@ std::string Application::status() const {
            (world_.tally().scattered > 0 ? " scattered " + std::to_string(world_.tally().scattered) : "") +
            (world_.tally().hand_fires > 0 ? " fires by hand " + std::to_string(world_.tally().hand_fires)
                                           : "") +
+           (world_.tally().hand_stones > 0 ? " stones by hand " + std::to_string(world_.tally().hand_stones)
+                                           : "") +
            (time_.paused() ? " paused" : "");
 }
 
+bool Application::tool_available(HandTool tool) const {
+    return tool == HandTool::food || world_.settings().settling;
+}
+
+HandToolFlags Application::available_tools() const {
+    HandToolFlags available{};
+    for (std::size_t index = 0; index < hand_tools.size(); ++index)
+        available[index] = tool_available(hand_tools[index]);
+    return available;
+}
+
 HandPreview Application::hand_preview(kinetra::Vec2 point) const {
-    if (hand_tool == HandTool::food)
-        return {point, world_.settings().hand_radius, true, {}};
-    if (const auto *camp = world_.hearth_to_light(point))
-        return {camp->center, world_.settings().camp_radius, true, "RIGHT CLICK: LIGHT FIRE"};
-    return {point, world_.settings().hand_radius / 2, false, "NO COLD HEARTH HERE"};
+    const auto &settings = world_.settings();
+    switch (hand_tool) {
+    case HandTool::food:
+        break;
+    case HandTool::fire:
+        if (const auto *camp = world_.hearth_to_light(point))
+            return {camp->center, settings.camp_radius, true, "RIGHT CLICK: LIGHT FIRE"};
+        return {point, settings.hand_radius / 2, false, "NO COLD HEARTH HERE"};
+    case HandTool::stone:
+        if (const auto *camp = world_.camp_for_stone(point))
+            return {camp->center, settings.camp_radius, true, "RIGHT CLICK: GIVE STONE"};
+        return {point, settings.hand_radius / 2, false, "NO CAMP HERE"};
+    }
+    return {point, settings.hand_radius, true, HandToolbar::named_cells ? "" : "RIGHT CLICK: DROP FOOD"};
 }
 
 std::string Application::touched() const {
     const auto &tally = world_.tally();
+    if (!tally.touched())
+        return {};
     std::string text;
     for (const auto tool : hand_tools) {
-        const auto used = tool == HandTool::fire ? tally.hand_fires : tally.scattered;
+        const auto used = tool == HandTool::fire    ? tally.hand_fires
+                          : tool == HandTool::stone ? tally.hand_stones
+                                                    : tally.scattered;
         if (used == 0)
             continue;
         text += text.empty() ? "TOUCHED BY HAND: " : "  ";

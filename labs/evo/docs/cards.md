@@ -511,7 +511,7 @@ The hand's toolbar is on the top row, right of `?`.
 
 ```card id=evo.hand.toolbar
 title: Hand
-what: The hand's tools: pick one with 1 or 2 or a click, use it with a right click.
+what: The hand's tools: pick one with its digit key or a click, use it with a right click.
 why: The hand changes the world while you watch it, also when it is paused.
 try: Pick FOOD and right-click the ground.
 ```
@@ -530,6 +530,13 @@ why: The hand gives the first fuel; after that the camp burns its own wood.
 try: In MEADOW WITH CAMPS, pick 2 and right-click a camp's hearth.
 ```
 
+```card id=evo.hand.stone
+title: Stone tool
+what: A right click gives four pieces of stone to the camp under the pointer; dimmed in a world without camps.
+why: Stone is what a hearth, a hut and a kiln wait for; the hand shows what a camp does once it has it.
+try: In MEADOW WITH CAMPS, pick 3 and right-click a camp's ring.
+```
+
 ```card id=evo.hand.food_button
 title: Food button
 what: Picks FOOD, as 1 does; hold it and tap the ground to scatter food there.
@@ -542,6 +549,13 @@ title: Fire button
 what: Picks FIRE, as 2 does; hold it and tap a cold hearth to light it.
 why: FIRE works only in a settling world; elsewhere the button does nothing.
 try: In MEADOW WITH CAMPS, hold it and tap a camp's hearth.
+```
+
+```card id=evo.hand.stone_button
+title: Stone button
+what: Picks STONE, as 3 does; hold it and tap a camp to give it stone.
+why: STONE works only in a settling world; elsewhere the button does nothing.
+try: In MEADOW WITH CAMPS, hold it and tap a camp.
 ```
 
 ```card id=evo.hand.feedback

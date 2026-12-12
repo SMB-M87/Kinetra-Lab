@@ -1,5 +1,6 @@
 // A world stored whole and restored (World::store, World::restored): it goes on tick for
 // tick as the stored world would have, in every habitat and with every kind of state.
+#include "evo/open_world.h"
 #include "evo/world.h"
 #include "test_worlds.h"
 
@@ -233,7 +234,7 @@ TEST_CASE("restored refuses what is no stored world, and says why") {
     check_refused("", "the line 'evo-world' is missing");
     check_refused(changed(text, "evo-world 2", "evo-snapshot 3"),
                   "expected 'evo-world' and found 'evo-snapshot'");
-    check_refused(changed(text, "evo-world 2", "evo-world 1"), "this program reads versions 2 to 8");
+    check_refused(changed(text, "evo-world 2", "evo-world 1"), "this program reads versions 2 to 9");
     check_refused(changed(text, "senses 32 ", "senses 31 "), "its brains have another layout");
     check_refused(changed(text, "habitat meadow", "habitat desert"), "unknown habitat 'desert'");
     check_refused(changed(text, "\nticks ", "\ntocks "), "expected 'ticks' and found 'tocks'");
@@ -253,6 +254,36 @@ TEST_CASE("restored refuses what is no stored world, and says why") {
     REQUIRE(creature != std::string::npos);
     check_refused(text.substr(0, creature + 40) + "\n" + text.substr(text.find("\nfood ")),
                   "of a line 'c' is");
+}
+
+TEST_CASE("a world the hand gave stone is stored as version 9 with a keyed line 'hand' (#694)") {
+    // A world that does not settle takes no stone.
+    evo::World plain(evo::WorldSettings{}, 2, founders(2));
+    CHECK_FALSE(plain.give_stone({0, 0}));
+    CHECK(stored(plain).starts_with("evo-world 2\n"));
+    const evo::WorldSettings settings;
+    auto world = evo::stored_open_world(settings);
+    REQUIRE_FALSE(world.camps().empty());
+    REQUIRE(world.give_stone(world.camps().front().center));
+    const auto text = stored(world);
+    REQUIRE(text.starts_with("evo-world 9\n"));
+    CHECK(text.find("\nbrain reflex ") != std::string::npos);
+    CHECK(text.find("\nhand stones 4\n") != std::string::npos);
+    CHECK(stored(restored(text, settings)) == text);
+    evo::testing::restore_and_compare(world, settings, 30, [](bool same) { REQUIRE(same); });
+
+    // A key the line does not name reads as zero; a key it does not know, or names twice, or a
+    // count that is no number, is refused.
+    CHECK(restored(changed(text, "\nhand stones 4\n", "\nhand\n"), settings).tally().hand_stones == 0);
+    check_refused(changed(text, "\nhand stones 4\n", "\nhand pebbles 4\n"),
+                  "names no count of the hand: 'pebbles'");
+    check_refused(changed(text, "\nhand stones 4\n", "\nhand stones 4 stones 4\n"), "names 'stones' twice");
+    check_refused(changed(text, "\nhand stones 4\n", "\nhand stones\n"),
+                  "value 2 of a line 'hand' is missing or out of range");
+    check_refused(changed(text, "\nhand stones 4\n", "\n"), "expected 'hand'");
+    // Version 8 names the ecology flow, version 9 either.
+    check_refused(changed(changed(text, "evo-world 9", "evo-world 8"), "\nhand stones 4\n", "\n"),
+                  "is not a movement and the ecology flow");
 }
 
 TEST_CASE("a world whose bodies drift is stored as version 5, keeps them, and goes on (#650)") {

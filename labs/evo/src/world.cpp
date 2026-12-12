@@ -244,7 +244,7 @@ void validate(const WorldSettings &s) {
                         positive(s.turn_rate);
     const bool counts = s.rocks >= 0 && s.food_limit >= 0 && s.food_at_start >= 0 && s.founders >= 0 &&
                         s.hunters >= 0 && s.population_limit >= 0 && s.rescue_below >= 0 &&
-                        s.hunter_rescue_below >= 0 && s.hand_pieces >= 0;
+                        s.hunter_rescue_below >= 0 && s.hand_pieces >= 0 && s.hand_stones >= 0;
     const bool energy = positive(s.food_energy) && positive(s.birth_energy) &&
                         s.breed_energy > s.birth_energy && s.energy_limit >= s.breed_energy &&
                         std::isfinite(s.energy_limit) && s.rest_cost >= 0 && s.speed_cost >= 0 &&
