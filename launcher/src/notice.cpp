@@ -25,7 +25,8 @@ void Notice::advance(double, const kinetra::Input &input, kinetra::Camera2D &) {
         leaving_ = true;
 }
 
-void Notice::render(kinetra::Runtime &runtime) {
+void draw_notice(kinetra::Runtime &runtime, const std::string &title, const std::string &text,
+                 std::string_view footer) {
     namespace ui = kinetra::ui;
     const auto &theme = runtime.theme();
     const auto viewport = runtime.camera.viewport;
@@ -34,20 +35,23 @@ void Notice::render(kinetra::Runtime &runtime) {
     const float row = theme.metrics.row_height * scale;
     // As wide as the window leaves, at most panel_width; the text wraps inside the padding.
     const float width = std::min(panel_width * scale, std::max(viewport.x - 2 * padding, 4 * padding));
-    const auto lines = ui::wrap_text(theme, ui::TextRole::body, text_, (width - 2 * padding) / scale);
+    const auto lines = ui::wrap_text(theme, ui::TextRole::body, text, (width - 2 * padding) / scale);
     const kinetra::Vec2 size{width, static_cast<float>(lines.size() + 2) * row + 2 * padding};
     const ui::Rect panel{(viewport - size) / 2, size};
     runtime.begin();
-    ui::draw_titled_panel(runtime, theme, panel, row, title_, {}, scale);
+    ui::draw_titled_panel(runtime, theme, panel, row, title, {}, scale);
     const float left = panel.left() + padding;
     float y = panel.top() + row + padding;
     for (const auto &line : lines) {
         ui::draw_text(runtime, theme, ui::TextRole::body, line, {left, y}, scale);
         y += row;
     }
-    ui::draw_text(runtime, theme, ui::TextRole::small, "Enter, Escape or a click: back", {left, y}, scale,
-                  theme.colors.dim);
+    ui::draw_text(runtime, theme, ui::TextRole::small, footer, {left, y}, scale, theme.colors.dim);
     runtime.end();
+}
+
+void Notice::render(kinetra::Runtime &runtime) {
+    draw_notice(runtime, title_, text_, "Enter, Escape or a click: back");
 }
 
 kinetra::SessionRequest Notice::request() const {

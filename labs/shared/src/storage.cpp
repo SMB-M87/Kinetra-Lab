@@ -10,6 +10,8 @@
 #include <limits>
 #include <memory>
 #include <stdexcept>
+#include <string>
+#include <string_view>
 #include <system_error>
 #include <utility>
 
@@ -54,6 +56,46 @@ std::optional<Header> header_of(const nlohmann::json &document) {
 }
 
 } // namespace
+
+bool valid_utf8(std::string_view text) {
+    std::size_t i = 0;
+    while (i < text.size()) {
+        const auto lead = static_cast<unsigned char>(text[i]);
+        std::size_t length = 0;
+        unsigned char low = 0x80;
+        unsigned char high = 0xbf;
+        if (lead < 0x80) {
+            ++i;
+            continue;
+        }
+        if (lead >= 0xc2 && lead <= 0xdf) {
+            length = 2;
+        } else if (lead >= 0xe0 && lead <= 0xef) {
+            length = 3;
+            if (lead == 0xe0)
+                low = 0xa0; // overlong
+            if (lead == 0xed)
+                high = 0x9f; // surrogates
+        } else if (lead >= 0xf0 && lead <= 0xf4) {
+            length = 4;
+            if (lead == 0xf0)
+                low = 0x90; // overlong
+            if (lead == 0xf4)
+                high = 0x8f; // past U+10FFFF
+        } else {
+            return false;
+        }
+        if (text.size() - i < length)
+            return false;
+        for (std::size_t k = 1; k < length; ++k) {
+            const auto next = static_cast<unsigned char>(text[i + k]);
+            if (next < (k == 1 ? low : 0x80) || next > (k == 1 ? high : 0xbf))
+                return false;
+        }
+        i += length;
+    }
+    return true;
+}
 
 bool valid_entry_name(std::string_view name) {
     if (name.empty() || name.ends_with(".tmp"))
@@ -248,6 +290,97 @@ bool Document::write(Store &store, std::string_view name, const nlohmann::json &
     document["version"] = version();
     document["data"] = nlohmann::ordered_json(data);
     return store.write(name, document.dump(2) + "\n");
+}
+
+namespace {
+/// Whether `name` is one that a bundle never carries: the bundle file itself, and the copies a
+/// Document set aside.
+bool local_only(std::string_view name) {
+    constexpr std::string_view aside = ".unreadable";
+    return name == export_entry ||
+           (name.size() >= aside.size() && name.substr(name.size() - aside.size()) == aside);
+}
+
+/// `count` entries, in words: "1 entry", "3 entries".
+std::string entries_text(std::size_t count) {
+    return std::to_string(count) + (count == 1 ? " entry" : " entries");
+}
+} // namespace
+
+ExportBundle export_bundle(const Store &store) {
+    ExportBundle bundle;
+    nlohmann::ordered_json entries = nlohmann::ordered_json::object();
+    for (const auto &entry : store.entries()) {
+        if (local_only(entry.name))
+            continue;
+        const auto text = store.read(entry.name);
+        // Removed between the listing and the read: not part of the bundle.
+        if (!text)
+            continue;
+        if (!valid_utf8(*text)) {
+            bundle.skipped.push_back(entry.name);
+            continue;
+        }
+        entries[entry.name] = *text;
+        bundle.entries.push_back({entry.name, text->size()});
+    }
+    nlohmann::ordered_json document;
+    document["format"] = export_format;
+    document["version"] = export_version;
+    document["data"] = {{"entries", std::move(entries)}};
+    bundle.text = document.dump(2) + "\n";
+    return bundle;
+}
+
+ImportResult import_bundle(Store &store, std::string_view text) {
+    ImportResult result;
+    const auto document = nlohmann::json::parse(text, nullptr, false);
+    const auto header = header_of(document);
+    if (!header || header->format != export_format || header->version < 1) {
+        result.message = "This is not a Kinetra-Lab export: nothing was imported.";
+        return result;
+    }
+    if (header->version > export_version) {
+        result.status = ImportResult::Status::newer;
+        result.message = "This export is from a newer Kinetra-Lab: update this one to import it. Nothing "
+                         "was imported.";
+        return result;
+    }
+    const auto *entries = [&document]() -> const nlohmann::json * {
+        const auto data = document.find("data");
+        if (data == document.end() || !data->is_object())
+            return nullptr;
+        const auto found = data->find("entries");
+        return found != data->end() && found->is_object() ? &*found : nullptr;
+    }();
+    if (!entries) {
+        result.message = "This export holds no entries: nothing was imported.";
+        return result;
+    }
+    result.status = ImportResult::Status::imported;
+    // An object's keys come sorted, so the lists of the result are too.
+    for (const auto &item : entries->items()) {
+        const auto &name = item.key();
+        const auto &value = item.value();
+        if (!valid_entry_name(name) || local_only(name) || !value.is_string()) {
+            result.skipped.push_back(name);
+            continue;
+        }
+        const bool existed = store.read(name).has_value();
+        if (!store.write(name, value.get_ref<const std::string &>())) {
+            result.full.push_back(name);
+            continue;
+        }
+        (existed ? result.replaced : result.added).push_back(name);
+    }
+    const auto written = result.replaced.size() + result.added.size();
+    result.message = "Imported " + entries_text(written) + ": " + std::to_string(result.replaced.size()) +
+                     " replaced, " + std::to_string(result.added.size()) + " new.";
+    if (!result.full.empty())
+        result.message += " No room for " + entries_text(result.full.size()) + "; they stay as they were.";
+    if (!result.skipped.empty())
+        result.message += " Left out " + entries_text(result.skipped.size()) + " this build cannot keep.";
+    return result;
 }
 
 fs::path data_folder(bool windows, const EnvironmentVariable &variable) {

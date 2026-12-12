@@ -3,7 +3,10 @@
 // preset) in headless Chromium twice in one browser profile: first to write a document into
 // the run's store, then, as a new load of the page, to read it back from localStorage. The
 // second load also fills the storage until a write is refused, reports the room it measured,
-// and removes what it wrote. A key of another script on the page must stay untouched.
+// and removes what it wrote. A third load exports both entries as one bundle, which the browser
+// downloads, and removes them; a fourth takes the bundle back through the page's file picker
+// (IMPORT of #475, step 5) and must find both entries. A key of another script on the page must
+// stay untouched.
 //
 //   node tools/web/web_store.mjs build-web
 //
@@ -48,10 +51,12 @@ const lines = [];
 page.on('console', (message) => lines.push(message.text()));
 page.on('pageerror', (error) => lines.push(`store check: FAIL page error: ${error.message}`));
 
-// Loads the page with `step` and waits for its last line: ok, FAIL, or the deadline.
-async function run(step) {
+// Loads the page with `step`, runs `then` on it, and waits for its last line: ok, FAIL, or the
+// deadline.
+async function run(step, then = async () => {}) {
   lines.length = 0;
   await page.goto(`${base}?arg=${step}`);
+  await then();
   const deadline = Date.now() + 60000;
   const last = () => lines.find((line) => line === 'store check: ok' || line.startsWith('store check: FAIL'));
   while (!last() && Date.now() < deadline) await page.waitForTimeout(100);
@@ -64,11 +69,28 @@ await page.goto(`${origin}/`);
 await page.evaluate(([key, value]) => localStorage.setItem(key, value), foreign);
 const wrote = await run('write');
 const read = wrote && (await run('read'));
+// The read's room, before the next steps clear the lines.
+const room = lines.find((line) => line.startsWith('store check: room'))?.replace('store check: ', '') ?? 'not measured';
+// The export's download, then the same file through the picker: a click first, so the browser
+// lets the page open its picker.
+const downloaded = page.waitForEvent('download', { timeout: 60000 }).catch(() => null);
+const exported = read && (await run('export'));
+const download = exported ? await downloaded : null;
+const bundle = download ? await download.path() : null;
+const named = download?.suggestedFilename() === 'kinetra-lab-data.json';
+const format = bundle ? JSON.parse(await readFile(bundle, 'utf8')).format : null;
+page.once('filechooser', (chooser) => chooser.setFiles(bundle));
+const imported = named && format === 'kinetra-lab.export' &&
+  (await run('import', async () => {
+    await page.mouse.click(5, 5);
+    await page.evaluate(() => { globalThis.kinetraLabChoose = true; });
+  }));
 const kept = (await page.evaluate((key) => localStorage.getItem(key), foreign[0])) === foreign[1];
 const left = await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('kinetra-lab/')));
-const ok = wrote && read && kept && left.length === 0;
-const room = lines.find((line) => line.startsWith('store check: room'))?.replace('store check: ', '') ?? 'not measured';
+const ok = wrote && read && imported && kept && left.length === 0;
 console.log(`${ok ? 'PASS' : 'FAIL'} web store: written, read back after a reload, ${room}` +
+  `${imported ? ', exported and imported' : `; export and import failed (download ${download ? 'made' : 'missing'}, ` +
+    `file ${named ? 'named kinetra-lab-data.json' : 'misnamed'}, format ${format})`}` +
   `${kept ? '' : '; another key was changed'}${left.length === 0 ? '' : `; left behind: ${left.join(', ')}`}`);
 
 await browser.close();

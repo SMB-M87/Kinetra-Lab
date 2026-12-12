@@ -18,6 +18,7 @@
 #include "kinetra_lab/storage.h"
 #include "launcher/alone.h"
 #include "launcher/applications.h"
+#include "launcher/my_data.h"
 #include "launcher/notice.h"
 
 #include <kinetra/view/color_vision.h>
@@ -36,6 +37,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -62,18 +64,21 @@ bool same(kinetra::Color first, kinetra::Color second) {
 
 TEST_CASE("the registrations follow the variant order") {
     const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
-    REQUIRE(registrations.size() == 4);
+    REQUIRE(registrations.size() == 5);
     CHECK(registrations[std::size_t(Variant::demo)].choice.name == "DEMO");
     CHECK(registrations[std::size_t(Variant::dotio)].choice.name == "DOTIO");
     CHECK(registrations[std::size_t(Variant::i4sim)].choice.name == "I4SIM");
     CHECK(registrations[std::size_t(Variant::evo)].choice.name == "EVO");
+    // After the labs, the row of what the launcher keeps, in the launcher's own look.
+    CHECK(registrations[4].choice.name == launcher::my_data_name);
+    CHECK_FALSE(registrations[4].theme);
 }
 
 TEST_CASE("every lab registers its own look, Calm with an accent of its own") {
     namespace ui = kinetra::ui;
     const std::array<ui::Theme, 4> looks{demo::theme(), dotio::theme(), i4sim::theme(), evo::theme()};
     const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
-    REQUIRE(registrations.size() == looks.size());
+    REQUIRE(registrations.size() == looks.size() + 1);
     std::array<kinetra::Color, 4> accents{};
     for (std::size_t lab = 0; lab < looks.size(); ++lab) {
         CAPTURE(registrations[lab].choice.name);
@@ -105,7 +110,11 @@ TEST_CASE("a lab started alone keeps its look") {
 }
 
 TEST_CASE("every bundled application has its own still and description") {
-    const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
+    auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
+    // MY DATA describes itself in words only.
+    CHECK_FALSE(registrations.back().choice.description.empty());
+    CHECK_FALSE(registrations.back().choice.preview);
+    registrations.pop_back();
     for (const auto &registration : registrations) {
         const auto &choice = registration.choice;
         CAPTURE(choice.name);
@@ -788,4 +797,171 @@ TEST_CASE("a label whose slug is already the longest still finds a free entry") 
     const auto [name, entry] = launcher::free_scene_entry(store, "demo", label);
     CHECK(name == label + " 2");
     CHECK(entry == "demo/scenes/" + longest.substr(0, kinetra_lab::scene_slug_longest - 2) + "-2.json");
+}
+
+namespace {
+namespace fs = std::filesystem;
+
+/// The page's files as a test sees them: what was downloaded, and a picker that hands over
+/// `file` (or is cancelled) once `pick` is set.
+struct FakeFiles final : kinetra_lab::PageFiles {
+    std::vector<std::pair<std::string, std::string>> downloads;
+    bool refuse_download{false};
+    int chosen_count{0}, restarts{0};
+    Choice pick{Choice::waiting};
+    std::string file;
+
+    bool download(std::string_view name, std::string_view text) override {
+        if (refuse_download)
+            return false;
+        downloads.emplace_back(name, text);
+        return true;
+    }
+    void choose() override {
+        ++chosen_count;
+        pick = Choice::waiting;
+    }
+    Choice chosen(std::string &text) override {
+        if (pick == Choice::chosen)
+            text = file;
+        return pick;
+    }
+    void restart() override { ++restarts; }
+};
+
+/// MY DATA's registration over `store`, with `files` as the page's (the web build) or none. The
+/// registrations read the run's settings file, so the tests keep entries they never read.
+kinetra::ApplicationRegistration data_row(std::shared_ptr<kinetra_lab::Store> store,
+                                          std::shared_ptr<FakeFiles> files = nullptr) {
+    launcher::Options options{0, 42, 0};
+    options.store = std::move(store);
+    options.page_files = std::move(files);
+    auto registrations = launcher::applications(options);
+    REQUIRE(registrations.back().choice.name == launcher::my_data_name);
+    return std::move(registrations.back());
+}
+
+/// One frame of `session` with `input`.
+void step(kinetra::Session &session, const kinetra::Input &input) {
+    kinetra::Camera2D camera;
+    session.advance(1.0 / 60, input, camera);
+}
+} // namespace
+
+TEST_CASE("MY DATA on the desktop has one row that names the data folder") {
+    const auto folder = fs::temp_directory_path() / "kinetra_lab_my_data";
+    const auto registration = data_row(std::make_shared<kinetra_lab::FolderStore>(folder));
+    const auto &choice = registration.choice;
+    REQUIRE(choice.entries.size() == 1);
+    const auto &row = choice.entries[0];
+    CHECK(row.name == "DATA FOLDER");
+    // A row that only informs: it starts nothing.
+    CHECK_FALSE(row.configuration);
+    CHECK(row.text.find(folder.lexically_normal().make_preferred().string()) != std::string::npos);
+    CHECK(row.text.find("copy that folder") != std::string::npos);
+    CHECK_FALSE(fs::exists(folder));
+
+    // A run that keeps nothing says so.
+    const auto memory = data_row(std::make_shared<kinetra_lab::MemoryStore>());
+    CHECK(memory.choice.entries[0].text.find("memory only") != std::string::npos);
+}
+
+TEST_CASE("MY DATA's EXPORT downloads every entry as one bundle, which IMPORT brings back elsewhere") {
+    auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    (void)store->write("test/one.txt", "{\"calm\": true}");
+    (void)store->write("test/two.txt", "{\"record\": 1}");
+    auto files = std::make_shared<FakeFiles>();
+    auto registration = data_row(store, files);
+    const auto &choice = registration.choice;
+    REQUIRE(choice.entries.size() == 2);
+    CHECK(choice.entries[0].configuration == launcher::my_data_export);
+    CHECK(choice.entries[1].configuration == launcher::my_data_import);
+    CHECK(choice.configurations == std::vector<std::string>{"EXPORT", "IMPORT"});
+
+    kinetra::Camera2D camera;
+    const auto exported = registration.create(camera, launcher::my_data_export);
+    REQUIRE(notice(exported));
+    CHECK(notice(exported)->heading() == "EXPORTED");
+    CHECK(notice(exported)->text().find("Downloaded kinetra-lab-data.json: 2 entries, ") == 0);
+    REQUIRE(files->downloads.size() == 1);
+    CHECK(files->downloads[0].first == "kinetra-lab-data.json");
+
+    // Another browser: IMPORT opens the picker in the frame of the click, then waits.
+    auto other = std::make_shared<kinetra_lab::MemoryStore>();
+    (void)other->write("test/one.txt", "{\"calm\": false}");
+    auto other_files = std::make_shared<FakeFiles>();
+    auto other_registration = data_row(other, other_files);
+    auto session = other_registration.create(camera, launcher::my_data_import);
+    CHECK(other_files->chosen_count == 1);
+    auto *wait = dynamic_cast<launcher::ImportWait *>(session.get());
+    REQUIRE(wait);
+    kinetra::SyntheticInput input;
+    step(*wait, input.next_frame());
+    CHECK(wait->heading() == "IMPORT");
+    CHECK(wait->request() == kinetra::SessionRequest::none);
+
+    other_files->file = files->downloads[0].second;
+    other_files->pick = kinetra_lab::PageFiles::Choice::chosen;
+    step(*wait, input.next_frame());
+    CHECK(wait->heading() == "IMPORTED");
+    CHECK(wait->text() == "Imported 2 entries: 1 replaced, 1 new.\nThe page starts again to use it.");
+    CHECK(other->entries() == store->entries());
+    CHECK(other->read("test/one.txt") == "{\"calm\": true}");
+    CHECK(other_files->restarts == 0);
+    // Leaving starts the page again, so every lab reads its settings anew.
+    step(*wait, input.tap(kinetra::Key::enter).next_frame());
+    CHECK(other_files->restarts == 1);
+    CHECK(wait->request() == kinetra::SessionRequest::configurations);
+}
+
+TEST_CASE("MY DATA's IMPORT refuses a newer bundle and goes back without starting the page again") {
+    auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    (void)store->write("test/one.txt", "mine");
+    auto files = std::make_shared<FakeFiles>();
+    auto registration = data_row(store, files);
+    kinetra::Camera2D camera;
+    auto session = registration.create(camera, launcher::my_data_import);
+    auto &wait = dynamic_cast<launcher::ImportWait &>(*session);
+    files->file =
+        R"({"format": "kinetra-lab.export", "version": 2, "data": {"entries": {"test/one.txt": "x"}}})";
+    files->pick = kinetra_lab::PageFiles::Choice::chosen;
+    kinetra::SyntheticInput input;
+    step(wait, input.next_frame());
+    CHECK(wait.heading() == "NOT IMPORTED");
+    CHECK(wait.text() ==
+          "This export is from a newer Kinetra-Lab: update this one to import it. Nothing was imported.");
+    CHECK(store->read("test/one.txt") == "mine");
+    step(wait, input.tap(kinetra::Key::escape).next_frame());
+    CHECK(files->restarts == 0);
+    CHECK(wait.request() == kinetra::SessionRequest::configurations);
+}
+
+TEST_CASE("MY DATA's IMPORT goes back when the picker closes without a file, or on Escape") {
+    auto files = std::make_shared<FakeFiles>();
+    auto registration = data_row(std::make_shared<kinetra_lab::MemoryStore>(), files);
+    kinetra::Camera2D camera;
+    kinetra::SyntheticInput input;
+    auto cancelled = registration.create(camera, launcher::my_data_import);
+    files->pick = kinetra_lab::PageFiles::Choice::cancelled;
+    step(*cancelled, input.next_frame());
+    CHECK(cancelled->request() == kinetra::SessionRequest::configurations);
+
+    auto escaped = registration.create(camera, launcher::my_data_import);
+    step(*escaped, input.next_frame());
+    CHECK(escaped->request() == kinetra::SessionRequest::none);
+    step(*escaped, input.tap(kinetra::Key::escape).next_frame());
+    CHECK(escaped->request() == kinetra::SessionRequest::configurations);
+    CHECK(files->restarts == 0);
+}
+
+TEST_CASE("MY DATA's EXPORT says when there is nothing to export or the browser refuses") {
+    auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    auto files = std::make_shared<FakeFiles>();
+    auto registration = data_row(store, files);
+    kinetra::Camera2D camera;
+    CHECK(notice(registration.create(camera, launcher::my_data_export))->heading() == "NOTHING TO EXPORT");
+    CHECK(files->downloads.empty());
+    (void)store->write("test/one.txt", "{}");
+    files->refuse_download = true;
+    CHECK(notice(registration.create(camera, launcher::my_data_export))->heading() == "NOT EXPORTED");
 }

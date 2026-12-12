@@ -18,6 +18,7 @@
 #include "i4sim/presentation/theme.h"
 #include "kinetra_lab/scene_file.h"
 #include "kinetra_lab/storage.h"
+#include "launcher/my_data.h"
 #include "launcher/notice.h"
 #include "launcher/school_wait.h"
 #include "preview_pixels.h"
@@ -590,6 +591,7 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
              return start_evo(options.seed, habitat, kept, guide);
          },
          evo::theme()});
+    result.push_back(my_data(options));
     return result;
 }
 

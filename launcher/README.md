@@ -23,13 +23,14 @@ The launcher lets a user try every Lab application without restarting, and gives
 | --- | --- |
 | [include/launcher/applications.h](include/launcher/applications.h) | `Variant`, `EvoHabitat`, `EvoPage`, `evo_play_rows`, `DemoPage`, `dotio_page_rows`, `Options`, Lab's `LauncherBindings`, and the `applications()`, `selection()`, `scene_selection()`, `free_scene_entry()` and `scene_place()` declarations |
 | [src/applications.cpp](src/applications.cpp) | Registrations, Demo scenarios, Dotio difficulties, MY SCENES and SAVE AS FILE, Evo's pages and the founders it keeps, camera resets and session factories |
+| [include/launcher/my_data.h](include/launcher/my_data.h), [src/my_data.cpp](src/my_data.cpp) | MY DATA, the row after the labs: DATA FOLDER on the desktop; EXPORT and IMPORT in the web build, with `ImportWait`, which waits for the browser's file picker |
 | [include/launcher/notice.h](include/launcher/notice.h), [src/notice.cpp](src/notice.cpp) | `Notice`: a panel that says what a row did or why it could not start (where SAVE AS FILE wrote a scene, a scene file broken since the launcher started), until Enter, Space, Escape or a click goes back to the lab's page |
 | [previews](previews/) and [EmbedPreviews.cmake](EmbedPreviews.cmake) | Captured stills and their build-time embedding |
 | [src/main.cpp](src/main.cpp) | Arguments, the world seed and the call to `kinetra::run_launcher` |
 | [include/launcher/school_wait.h](include/launcher/school_wait.h), [src/school_wait.cpp](src/school_wait.cpp) | `SchoolWait`: the window while Evo's founders are at school on a thread (`evo::school::SchoolRun`), a bar per pupil and the seconds left at most, then the world they found; Escape goes back to the page. On the web, without a thread (`evo::school::Start::on_wait`), it draws PREPARING EVO for two frames and then holds the page while the schools run in its `advance()`. `schooled()` and `shown()` give a caller that films frames or casts to the lab's type (the capture tool, the tests) the world without drawing the wait |
 | [include/launcher/alone.h](include/launcher/alone.h), [src/alone.cpp](src/alone.cpp) | `alone()` and `run_alone()`: one lab started by its direct executable, in the launcher's loop with only its own registration |
 
-`kinetra_sessions` builds `applications.cpp`, `alone.cpp`, `notice.cpp` and `school_wait.cpp` and links the four presentation libraries, Evo's school (`kinetra_evo_school`) and `Kinetra::Launcher`. The `kinetra` executable uses it, and so do the labs' direct executables (`kinetra_demo`, `kinetra_dotio`, `kinetra_i4sim`, `kinetra_evo`), linked to it in [CMakeLists.txt](CMakeLists.txt) because `labs/` is added before `launcher/`. The [capture tool](../tools/capture/README.md) starts its sessions through the same registrations, so its screenshots show what the launcher starts.
+`kinetra_sessions` builds `applications.cpp`, `alone.cpp`, `my_data.cpp`, `notice.cpp` and `school_wait.cpp` and links the four presentation libraries, Evo's school (`kinetra_evo_school`) and `Kinetra::Launcher`. The `kinetra` executable uses it, and so do the labs' direct executables (`kinetra_demo`, `kinetra_dotio`, `kinetra_i4sim`, `kinetra_evo`), linked to it in [CMakeLists.txt](CMakeLists.txt) because `labs/` is added before `launcher/`. The [capture tool](../tools/capture/README.md) starts its sessions through the same registrations, so its screenshots show what the launcher starts.
 
 ## How it works
 
@@ -37,7 +38,7 @@ The launcher lets a user try every Lab application without restarting, and gives
 stateDiagram-v2
     direction LR
     [*] --> Menu
-    Menu --> Configuration: DEMO, DOTIO or EVO
+    Menu --> Configuration: DEMO, DOTIO, EVO or MY DATA
     Configuration --> Menu: cancel
     Menu --> Running: I4SIM
     Configuration --> Running: confirm
@@ -72,6 +73,15 @@ Selecting an application always creates a new session, so returning to the menu 
 
 **A lab started alone.** A lab's direct executable builds its first session from its own command line and hands it to `launcher::run_alone()`, which runs `kinetra::run_launcher` with only that lab's registration (`launcher::alone()`) and Lab's bindings, starting the session at once. The first button of the settings panel (SCENARIOS, DIFFICULTY, HABITATS) and i4sim's LAUNCHER therefore open the lab's own pages as in the launcher, and the application list has the lab as its only entry; a start from there creates a fresh session from the same seed, as the launcher's does. The executable puts one helper memory in `Options::guide`, holding the run's store and saved settings (`kinetra_lab::guide_memory(store, lab)`), and builds its first session with it, so a skipped tour or a gone hint stays gone in every later start, as in the launcher. Evo's HABITATS selects the meadow whatever `--habitat` or a loaded world started, and a habitat started there takes `--seed`, not a loaded world's seed. Before SMB-M87/Kinetra-Lab#777 the executables ran `kinetra::run_session`, which has no menu: those buttons closed the window without a word, which looked like a crash.
 
+### MY DATA
+
+The row after the labs is about what the launcher keeps between runs ([saved data](../labs/README.md#saved-data); #475 step 5, where the user picked this look, option C of decision O5). Its page differs by build, by `Options::page_files`:
+
+- **The desktop** (no page files): one row, DATA FOLDER, that only informs. Its card names the folder of the run's store (`data_place()`: the data folder, or that `--data memory` keeps nothing) and says to copy that folder to move to another computer, and to delete a file to forget it.
+- **The web page** (`kinetra_lab::page_files()`): EXPORT downloads every entry of the store as one bundle, `kinetra-lab-data.json` (`export_data()`), and a `Notice` says how many entries went; IMPORT opens the browser's file picker in the frame of the click (a browser opens it only then) and starts an `ImportWait`, which shows a notice while the picker is open, imports the file (`kinetra_lab::import_bundle()`) and says what it did. When it wrote an entry, leaving it loads the page again, so every lab reads its settings and records anew instead of keeping the values it read at the start; a refused file (a newer build's, or no bundle), a closed picker or Escape go back to the page.
+
+The capture tool and the tour count five rows in the launcher's list (`launcher_rows`).
+
 ## Arguments
 
 | Argument | Accepted values |
@@ -98,7 +108,7 @@ To refresh a preview, pass the lab's preview scene (`demo-preview`, `dotio-previ
 
 | CTest | Covers | Needs |
 | --- | --- | --- |
-| `kinetra_menu` | Registration order and previews, Demo scenarios, Dotio difficulties, Evo's LEARN and PLAY pages and each world's card, defaults, configuration picking at resized viewports, and a restart over one data folder that keeps CALM MODE, SOUND and Dotio's last difficulty; MY SCENES with a good and a broken scene per lab, SAVE AS FILE that never writes over a file, names that share a slug, no scene of a person in a memory store, a `--scene` file's configuration, and a scene saved in one run listed in the next | Runtime build, no window |
+| `kinetra_menu` | Registration order and previews, Demo scenarios, Dotio difficulties, Evo's LEARN and PLAY pages and each world's card, defaults, configuration picking at resized viewports, and a restart over one data folder that keeps CALM MODE, SOUND and Dotio's last difficulty; MY SCENES with a good and a broken scene per lab, SAVE AS FILE that never writes over a file, names that share a slug, no scene of a person in a memory store, a `--scene` file's configuration, and a scene saved in one run listed in the next; MY DATA's DATA FOLDER row, and its EXPORT and IMPORT over a fake page (a bundle brought back elsewhere, a newer one refused, a closed picker) | Runtime build, no window |
 | `kinetra_graphics` | Every application through the real launcher sessions: settings toggles, pause and resume, debug gating, the Shift+Ctrl shortcut and debug-menu rows (RUNNING, layers, ZOOM, GHOST CAMERA), the FPS row, the settings panel's SCENARIOS, DIFFICULTY, HABITATS and EXIT requests; each lab started alone (`run_alone`), whose first button or i4sim's Escape opens its own menu without ending the run, and `alone()`'s single registration; Evo's nine configurations, including the Rift's gate, tools and experience settings, the world of the release with a tribe per habitat's school on the open world's seed, the settlers as `kinetra_evo --seed 1 --settle` whatever the launcher's seed, and repeat starts from cached founders | `KINETRA_TEST_GRAPHICS`, an OpenGL context |
 | `kinetra_launcher:seed-*` | A negative, too large, textual or trailing-character `--seed`, or one with a plus sign, stops `kinetra` with `Invalid seed` before a window opens | Runtime build, no window |
 | `kinetra_launcher:scene-*` | `--scene` with a broken Demo or Dotio file prints its problems and exits with 2, a missing file says it could not be read, and `--scene` with `--variant` is refused | Runtime build, no window |

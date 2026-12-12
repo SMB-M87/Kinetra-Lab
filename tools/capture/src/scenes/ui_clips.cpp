@@ -28,8 +28,8 @@ namespace {
 using kinetra::SettingsOverlay;
 using kinetra::Vec2;
 
-/// Rows of the launcher's menu: DEMO, DOTIO, I4SIM and EVO.
-constexpr std::size_t launcher_rows = 4;
+/// Rows of the launcher's menu: DEMO, DOTIO, I4SIM, EVO and MY DATA.
+constexpr std::size_t launcher_rows = 5;
 /// Help lines of Demo's SIM CONTROLS and DEBUG CONTROLS sections, the latter with the two
 /// lines every application shares; they place the rows of an open settings panel.
 constexpr std::size_t demo_sim_lines = 4, demo_debug_lines = 3;
