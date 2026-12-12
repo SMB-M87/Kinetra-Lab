@@ -1,6 +1,6 @@
 // Window-free tests for what a Lab program keeps between runs (kinetra_lab/storage.h): entry
 // names, the memory and folder stores, the atomic write, and the versioned documents with their
-// migrations, newer entries and unreadable ones.
+// migrations, newer entries and unreadable ones; the data folder and the run's store.
 #include "kinetra_lab/storage.h"
 
 #include <doctest/doctest.h>
@@ -9,7 +9,9 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -263,4 +265,64 @@ TEST_CASE("a date is the UTC day of a time") {
     CHECK(kinetra_lab::iso_date(sys_days{2026y / December / 12d}) == "2026-12-12");
     CHECK(kinetra_lab::iso_date(sys_days{2027y / January / 3d} + 23h + 59min) == "2027-01-03");
     CHECK(kinetra_lab::iso_date(system_clock::time_point{}) == "1970-01-01");
+}
+
+namespace {
+/// An environment of exactly `variables`, as data_folder reads one.
+kinetra_lab::EnvironmentVariable environment(std::map<std::string, std::string> variables) {
+    return [variables = std::move(variables)](const char *name) -> std::optional<std::string> {
+        const auto found = variables.find(name);
+        if (found == variables.end())
+            return std::nullopt;
+        return found->second;
+    };
+}
+} // namespace
+
+TEST_CASE("the data folder is APPDATA's on Windows and XDG's elsewhere, with HOME's as the fallback") {
+    using kinetra_lab::data_folder;
+    CHECK(data_folder(true, environment({{"APPDATA", "C:/Users/a/AppData/Roaming"}, {"HOME", "/home/a"}})) ==
+          fs::path("C:/Users/a/AppData/Roaming") / "Kinetra-Lab");
+    CHECK(data_folder(true, environment({{"HOME", "/home/a"}})).empty());
+    CHECK(data_folder(true, environment({{"APPDATA", ""}})).empty());
+
+    CHECK(data_folder(false, environment({{"XDG_DATA_HOME", "/data"}, {"HOME", "/home/a"}})) ==
+          fs::path("/data") / "kinetra-lab");
+    CHECK(data_folder(false, environment({{"HOME", "/home/a"}, {"APPDATA", "C:/x"}})) ==
+          fs::path("/home/a") / ".local" / "share" / "kinetra-lab");
+    // An empty or relative XDG_DATA_HOME is ignored, as the XDG rule says.
+    CHECK(data_folder(false, environment({{"XDG_DATA_HOME", ""}, {"HOME", "/home/a"}})) ==
+          fs::path("/home/a") / ".local" / "share" / "kinetra-lab");
+    CHECK(data_folder(false, environment({{"XDG_DATA_HOME", "data"}, {"HOME", "/home/a"}})) ==
+          fs::path("/home/a") / ".local" / "share" / "kinetra-lab");
+    CHECK(data_folder(false, environment({{"HOME", ""}})).empty());
+    CHECK(data_folder(false, environment({})).empty());
+}
+
+TEST_CASE(
+    "the run's store is memory for --data memory and a folder for --data DIR, or else the data folder") {
+    const auto memory = kinetra_lab::run_store(std::string(kinetra_lab::memory_data));
+    CHECK(dynamic_cast<MemoryStore *>(memory.get()) != nullptr);
+
+    const TemporaryFolder folder("kinetra-lab-run-store");
+    const auto given = kinetra_lab::run_store(folder.path.string());
+    const auto *store = dynamic_cast<FolderStore *>(given.get());
+    REQUIRE(store != nullptr);
+    CHECK(store->root() == folder.path);
+    // Nothing is made before the first write.
+    CHECK_FALSE(fs::exists(folder.path));
+
+    // An empty value, such as an unset variable in a script, never means the data folder.
+    CHECK_THROWS_AS(static_cast<void>(kinetra_lab::run_store(std::string())), std::invalid_argument);
+
+    // Without --data: a folder store in this machine's data folder, or memory when it has none.
+    // Never written to here, so a person's data stays as it is.
+    const auto run = kinetra_lab::run_store(std::nullopt);
+    if (const auto here = kinetra_lab::data_folder(); here.empty()) {
+        CHECK(dynamic_cast<MemoryStore *>(run.get()) != nullptr);
+    } else {
+        const auto *home = dynamic_cast<FolderStore *>(run.get());
+        REQUIRE(home != nullptr);
+        CHECK(home->root() == here);
+    }
 }

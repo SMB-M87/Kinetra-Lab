@@ -3,10 +3,12 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <ios>
 #include <iterator>
 #include <limits>
+#include <memory>
 #include <stdexcept>
 #include <system_error>
 #include <utility>
@@ -239,6 +241,58 @@ bool Document::write(Store &store, std::string_view name, const nlohmann::json &
     document["data"] = nlohmann::ordered_json(data);
     store.write(name, document.dump(2) + "\n");
     return true;
+}
+
+fs::path data_folder(bool windows, const EnvironmentVariable &variable) {
+    // An empty variable counts as unset.
+    const auto named = [&variable](const char *name) -> std::optional<std::string> {
+        auto value = variable(name);
+        if (value && value->empty())
+            return std::nullopt;
+        return value;
+    };
+    if (windows) {
+        const auto app_data = named("APPDATA");
+        return app_data ? fs::path(*app_data) / "Kinetra-Lab" : fs::path{};
+    }
+    // The XDG rule: a relative XDG_DATA_HOME is ignored. Absolute means POSIX's leading slash,
+    // whatever platform the rule is read on.
+    if (const auto data_home = named("XDG_DATA_HOME"); data_home && data_home->front() == '/')
+        return fs::path(*data_home) / "kinetra-lab";
+    const auto home = named("HOME");
+    return home ? fs::path(*home) / ".local" / "share" / "kinetra-lab" : fs::path{};
+}
+
+fs::path data_folder() {
+#ifdef _WIN32
+    constexpr bool windows = true;
+#else
+    constexpr bool windows = false;
+#endif
+    return data_folder(windows, [](const char *name) -> std::optional<std::string> {
+        const char *value = std::getenv(name);
+        if (!value)
+            return std::nullopt;
+        return std::string(value);
+    });
+}
+
+std::shared_ptr<Store> run_store(const std::optional<std::string> &data) {
+    if (data) {
+        if (data->empty())
+            throw std::invalid_argument("--data needs a directory or memory");
+        if (*data == memory_data)
+            return std::make_shared<MemoryStore>();
+        return std::make_shared<FolderStore>(fs::path(*data));
+    }
+#ifdef __EMSCRIPTEN__
+    return std::make_shared<MemoryStore>();
+#else
+    auto folder = data_folder();
+    if (folder.empty())
+        return std::make_shared<MemoryStore>();
+    return std::make_shared<FolderStore>(std::move(folder));
+#endif
 }
 
 std::string iso_date(std::chrono::system_clock::time_point time) {
