@@ -1,10 +1,16 @@
 # Publishes the whole GitHub Pages site: the newest version's web page of the launcher at the
-# root, the progress page at /progress/ (SMB-M87/Kinetra-Lab#503) and main's coverage report at
-# /coverage/ (SMB-M87/Kinetra-Lab#530). Pages holds one site and every deploy replaces all of it,
-# so this is the only workflow that deploys: on every push to main, which refreshes the progress
-# page within minutes of a merge; when CI's run of that push completes, which brings its coverage
-# report about 20 minutes later; and from release.yml after a version attached its web page,
+# root, the progress page at /progress/ (SMB-M87/Kinetra-Lab#503), main's coverage report at
+# /coverage/ (SMB-M87/Kinetra-Lab#530) and the experiment history at /bench/
+# (SMB-M87/Kinetra-Lab#531). Pages holds one site and every deploy replaces all of it, so this
+# is the only workflow that deploys: on every push to main, which refreshes the progress page
+# within minutes of a merge; from after-ci.yml when CI's run of that push completes, about 20
+# minutes later, which brings its coverage report and, appended to the branch bench-data just
+# before, its experiment point; and from release.yml after a version attached its web page,
 # which brings the new game. See tools/progress/README.md.
+#
+# This workflow needs no write access to the repository: release.yml calls it with contents:
+# read, and GitHub refuses a called workflow whose jobs ask for more than the caller grants.
+# The one job that writes, bench-data, lives in after-ci.yml.
 #
 # - The game comes from Kinetra-Lab-web.zip of the newest non-draft release that has it (release.yml
 #   attaches it to each version), so a push never rebuilds it. Without such a release, the run
@@ -28,13 +34,10 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # From release.yml after a version attached its web page, and from after-ci.yml when CI's run
+  # of a push to main completed, which made main's coverage report and experiment point; the
+  # switch job's if lets only such a run of CI through.
   workflow_call:
-  # CI's run of a push to main made main's coverage report; the switch job's if lets only such a
-  # run through.
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
-    branches: [main]
 
 permissions:
   contents: read
@@ -157,8 +160,24 @@ jobs:
           done
           echo "::notice title=No coverage report::No CI run of a push to main has an unexpired coverage-report, so the site is published without /coverage/. The next CI run on main brings it. See tools/coverage/README.md."
 
+      # The data branch bench-data holds only what append_point.py checked; without it, no
+      # /bench/ and no link to it.
+      - name: Build the experiment history page
+        id: bench
+        run: |
+          if git fetch --quiet origin bench-data && git show FETCH_HEAD:results.jsonl > "$RUNNER_TEMP/results.jsonl"; then
+            python3 -B tools/bench/history/build_page.py --data "$RUNNER_TEMP/results.jsonl" --out site/bench
+            echo "built=true" >> "$GITHUB_OUTPUT"
+            echo "Experiment history: $(grep -c . "$RUNNER_TEMP/results.jsonl") points at /bench/" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::notice title=No experiment history::The branch bench-data has no results.jsonl yet, so the site is published without /bench/. CI's next measured push to main brings it. See tools/bench/history/README.md."
+          fi
+
       - name: Build the progress page
-        run: python3 -B tools/progress/build_page.py --out site/progress ${{ steps.coverage.outputs.found == 'true' && '--coverage' || '' }}
+        run: >-
+          python3 -B tools/progress/build_page.py --out site/progress
+          ${{ steps.coverage.outputs.found == 'true' && '--coverage' || '' }}
+          ${{ steps.bench.outputs.built == 'true' && '--bench' || '' }}
 
       # The artifact deploy-pages publishes; without a game, the site to look at.
       - uses: actions/upload-pages-artifact@v4

@@ -4,18 +4,23 @@
 // time, so they form one case. The last cases check that enemy paths pass under the player and
 // its forces over it, the player's vector over the enemies, that an enemy's vector and force
 // start over the enemy, the width of a path, and the color of an enemy's body in and outside
-// Debug Mode. CTest labels the suite `graphics`.
+// Debug Mode, and Dotio's sound: which moment queues which effect, and that a run with sound
+// reaches the same states as one without. CTest labels the suite `graphics`.
 #include "dotio/presentation/presentation.h"
 #include "dotio/presentation/session.h"
+#include "dotio/presentation/sound.h"
 #include "dotio/presentation/theme.h"
 #include "dotio/testing/worlds.h"
 #include "dotio/zoom.h"
 
+#include "kinetra_lab/guide.h"
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
+#include "kinetra_lab/sound.h"
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/font.h>
 #include <kinetra/runtime/settings_view.h>
+#include <kinetra/runtime/sound.h>
 #include <kinetra/view/debug_arrow.h>
 #include <kinetra/view/synthetic_input.h>
 
@@ -24,9 +29,11 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <initializer_list>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -37,9 +44,10 @@ namespace {
 /// The settings toolbar a Dotio session draws over the world, over `application`'s flags.
 kinetra::SettingsOverlay settings_for(dotio::Application &application) {
     static kinetra::Accessibility accessibility;
+    static kinetra::SoundSettings sound;
     return kinetra::SettingsOverlay(kinetra_lab::settings_rows(application.statistics, application.debug,
-                                                               application.frame_times, accessibility, {},
-                                                               {}),
+                                                               application.frame_times, accessibility, sound,
+                                                               {}, {}),
                                     &application.debug);
 }
 } // namespace
@@ -1267,4 +1275,203 @@ TEST_CASE("in Debug Mode an enemy's body shows its state's color and glyph, with
     // Dotio's farthest zoom in play still shows it.
     runtime.camera.pixels_per_unit = dotio::zoom_limits.minimum;
     CHECK_MESSAGE(drawn().ink > 0, "At the play zoom an enemy shows no glyph");
+}
+
+namespace {
+/// Whether `a` and `b` are the same effect of Kinetra's palette.
+bool same_effect(const kinetra::SoundEffect &a, const kinetra::SoundEffect &b) {
+    if (a.count != b.count)
+        return false;
+    for (std::size_t i = 0; i < a.count; ++i)
+        if (a.tones[i].wave != b.tones[i].wave || a.tones[i].start_hz != b.tones[i].start_hz ||
+            a.tones[i].delay != b.tones[i].delay)
+            return false;
+    return true;
+}
+
+/// The cues one observe() of `moments` queues for `world` after a frame of `elapsed` seconds
+/// that ran `ticks` ticks.
+std::vector<kinetra_lab::SoundCues::Cue> moments_of(dotio::SoundMoments &moments, dotio::Simulation &world,
+                                                    double elapsed = 1.0 / 60.0, std::uint64_t ticks = 1) {
+    kinetra_lab::SoundCues cues(std::make_shared<kinetra::SoundSettings>());
+    moments.observe(world, ticks, elapsed, cues);
+    return {cues.pending().begin(), cues.pending().end()};
+}
+
+/// A hash of what Dotio's rules decide: the player, the world's resets and every simulated
+/// enemy's position and AI state.
+std::uint64_t state_hash(dotio::Application &application) {
+    std::uint64_t hash = 1469598103934665603ull;
+    const auto mix = [&hash](std::uint64_t value) {
+        hash ^= value;
+        hash *= 1099511628211ull;
+    };
+    const auto mix_float = [&mix](float value) { mix(std::bit_cast<std::uint32_t>(value)); };
+    auto &world = application.simulation();
+    const auto &player = world.get_player();
+    mix_float(player.body.position.x);
+    mix_float(player.body.position.y);
+    mix_float(player.health);
+    mix_float(player.mana);
+    mix(static_cast<std::uint64_t>(player.kills));
+    mix(world.reset_count());
+    for (const auto &enemy : world.get_enemies()) {
+        if (!enemy.is_active)
+            continue;
+        mix_float(enemy.body.position.x);
+        mix_float(enemy.body.position.y);
+        mix(static_cast<std::uint64_t>(state_of(enemy)));
+    }
+    return hash;
+}
+} // namespace
+
+TEST_CASE("Dotio's sound moments: a hit, a catch, a death and a new kamikaze each queue their effect") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    auto &player = world.get_player();
+    dotio::SoundMoments moments;
+    CHECK_MESSAGE(moments_of(moments, world).empty(), "the first frame only looks");
+    CHECK(moments_of(moments, world).empty());
+
+    player.health -= 10.0f;
+    auto cues = moments_of(moments, world);
+    REQUIRE(cues.size() == 1);
+    CHECK(same_effect(cues[0].effect, kinetra::sounds::hit()));
+
+    player.mana = 50.0f;
+    CHECK_MESSAGE(moments_of(moments, world).empty(), "spent mana plays nothing");
+    player.mana += 20.0f;
+    cues = moments_of(moments, world);
+    REQUIRE(cues.size() == 1);
+    CHECK(same_effect(cues[0].effect, kinetra::sounds::pickup()));
+    CHECK(cues[0].gain == doctest::Approx(0.8f));
+
+    world.reset();
+    cues = moments_of(moments, world);
+    REQUIRE(cues.size() == 1);
+    CHECK_MESSAGE(same_effect(cues[0].effect, kinetra::sounds::death()), "a death plays no hit too");
+
+    auto &enemies = world.get_enemies();
+    const auto hunter = [&enemies](std::size_t index) {
+        auto &enemy = enemies[index];
+        enemy.reset();
+        enemy.frozen = false;
+        enter(enemy, AiState::kamikaze);
+    };
+    hunter(0);
+    cues = moments_of(moments, world);
+    REQUIRE(cues.size() == 1);
+    CHECK(same_effect(cues[0].effect, kinetra::sounds::warning()));
+    hunter(1);
+    CHECK_MESSAGE(moments_of(moments, world, 1.0).empty(), "a second hunter within 2 s beeps not");
+    hunter(2);
+    cues = moments_of(moments, world, 1.0);
+    REQUIRE_MESSAGE(cues.size() == 1, "after 2 s a new hunter beeps again");
+    CHECK(same_effect(cues[0].effect, kinetra::sounds::warning()));
+
+    // A kamikaze that froze outside the active area and comes back is no new hunter.
+    enemies[0].frozen = true;
+    CHECK(moments_of(moments, world, 3.0).empty());
+    enemies[0].frozen = false;
+    CHECK_MESSAGE(moments_of(moments, world, 3.0).empty(), "an unfrozen kamikaze beeps not");
+}
+
+TEST_CASE("Dotio's sound moments expect a frame's regeneration at a high UPS") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    auto &player = world.get_player();
+    dotio::SoundMoments moments;
+    player.health = 50.0f;
+    player.mana = 20.0f;
+    CHECK(moments_of(moments, world).empty());
+    // 3000 UPS at 60 FPS: 50 ticks a frame regenerate 0.5 health and 5 mana.
+    constexpr std::uint64_t ticks = 50;
+    player.health += 0.01f * ticks;
+    player.mana += 0.1f * ticks;
+    CHECK_MESSAGE(moments_of(moments, world, 1.0 / 60.0, ticks).empty(), "regeneration alone is no catch");
+    // 60 000 UPS: 1000 ticks regenerate 10 health, as much as an arrow takes.
+    player.mana = 30.0f;
+    CHECK(moments_of(moments, world).empty());
+    auto cues = moments_of(moments, world, 1.0 / 60.0, 1000);
+    REQUIRE_MESSAGE(cues.size() == 1, "an arrow that regeneration made up for is still a hit");
+    CHECK(same_effect(cues[0].effect, kinetra::sounds::hit()));
+    // A full bar stays full: no hit for the regeneration it did not get.
+    player.health = player.max_health;
+    player.mana = player.max_mana;
+    moments_of(moments, world); // the refill, as a catch would
+    CHECK(moments_of(moments, world, 1.0 / 60.0, 1000).empty());
+}
+
+TEST_CASE("Dotio clicks for a click its settings toolbar takes, not for a shot") {
+    Runtime runtime("Dotio clicks", 1280, 800);
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    SyntheticInput input;
+    session->advance(0, input.next_frame(), runtime.camera);
+    session->render(runtime);
+    session->advance(0, input.move_to({900, 500}).click().next_frame(), runtime.camera);
+    CHECK_MESSAGE(session->sounds().empty(), "a click on the world shoots silently");
+    session->render(runtime);
+    const float y = kinetra::SettingsOverlay::toolbar_height / 2;
+    session->advance(
+        0, input.move_to({kinetra::SettingsOverlay::settings_button_right / 2, y}).click().next_frame(),
+        runtime.camera);
+    REQUIRE(session->sounds().size() == 1);
+    CHECK(same_effect(session->sounds()[0].effect, kinetra::sounds::click()));
+    session->render(runtime);
+    CHECK_MESSAGE(session->sounds().empty(), "render() played the queue");
+    // A tap on the open panel's RESUME closes it: a tap is a press too, though it sets no click.
+    const auto mirror = settings_for(session->application());
+    const auto resume = mirror.screen_point(runtime.camera.viewport,
+                                            {kinetra::SettingsOverlay::resume_x, mirror.actions_y() + 3});
+    session->advance(0, input.touch_tap(1, resume).next_frame(), runtime.camera);
+    REQUIRE_MESSAGE(session->sounds().size() == 1, "a tap the panel takes clicks");
+    CHECK(same_effect(session->sounds()[0].effect, kinetra::sounds::click()));
+    session->render(runtime);
+    CHECK(session->sounds().empty());
+    session->advance(0, input.touch_tap(1, {900, 500}).next_frame(), runtime.camera);
+    CHECK_MESSAGE(session->sounds().empty(), "a tap on the world plays nothing");
+}
+
+TEST_CASE("Dotio reaches the same states with sound on, with sound off, and never drawn") {
+    Runtime runtime("Dotio sound determinism", 320, 240);
+    const auto start = [](bool on) {
+        auto memory = std::make_shared<kinetra_lab::GuideMemory>();
+        memory->sound->on = on;
+        auto session = dotio::create_session(42, dotio::default_difficulty, memory);
+        session->run_every_due_tick();
+        return session;
+    };
+    std::array sessions{start(true), start(false), start(true)};
+    std::array<kinetra::Camera2D, 3> cameras;
+    cameras.fill(runtime.camera);
+    SyntheticInput input;
+    input.move_to({300, 60}).press(Key::d).press_button(MouseButton::left);
+    std::size_t heard = 0;
+    for (int frame = 1; frame <= 20 * 60; ++frame) {
+        if (frame % 120 == 0) {
+            // Turn, and take a hit in every world alike, so the loud world has moments to play.
+            const bool right = (frame / 120) % 2 == 0;
+            input.release(right ? Key::a : Key::d).press(right ? Key::d : Key::a);
+            for (auto &session : sessions)
+                session->application().simulation().get_player().health -= 10.0f;
+        }
+        const kinetra::Input frame_input = input.next_frame();
+        for (std::size_t i = 0; i < sessions.size(); ++i) {
+            sessions[i]->advance(1.0 / 60.0, frame_input, cameras[i]);
+            if (i == 0)
+                heard += sessions[i]->sounds().size();
+            if (i < 2) {
+                runtime.camera = cameras[i];
+                sessions[i]->render(runtime);
+            }
+        }
+        if (frame % 60 == 0) {
+            const auto loud = state_hash(sessions[0]->application());
+            CHECK(loud == state_hash(sessions[1]->application()));
+            CHECK(loud == state_hash(sessions[2]->application()));
+        }
+    }
+    CHECK_MESSAGE(heard >= 10, "the loud world played its hits");
+    CHECK(runtime.audio().settings().on == false);
 }

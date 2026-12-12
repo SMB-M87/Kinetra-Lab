@@ -6,7 +6,7 @@
 
 namespace dotio {
 
-/// The 103 explain cards of these docs, sorted by id.
+/// The 104 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog dotio_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -767,6 +767,14 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "The keys and clicks that move you and shoot.",
             "They are the same at every difficulty.",
             "Open it and try each line.",
+            "labs/dotio/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
+            "dotio.settings.sound",
+            "Sound",
+            "Plays short sound effects, at a low volume.",
+            "Hits, catches, deaths and a kamikaze's warning sound too; the game runs the same either way.",
+            "Turn it off, then open another lab: it stays off for the run.",
             "labs/dotio/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{

@@ -88,6 +88,7 @@ if(BUILD_TESTING)
     add_subdirectory(tools/tidy)
     add_subdirectory(tools/coverage)
     add_subdirectory(tools/progress)
+    add_subdirectory(tools/ci)
     add_subdirectory(tools/evo_observe)
     # tools/cloud_setup.sh in a scratch copy: bash, so not on Windows.
     if(NOT WIN32)

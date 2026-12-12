@@ -81,5 +81,7 @@ Planning, reviews, releases and how agents and the user share the work. A newcom
 - [Mathematics check](../tools/math_check/README.md): fails a pull request on new mathematics in an application, and its allowlist.
 - [clang-tidy on changed files](../tools/tidy/README.md): runs `.clang-tidy`'s checks on the C++ files a pull request changes.
 - [Progress page](../tools/progress/README.md): the static page GitHub Pages refreshes after every merge to `main`, with what merged since the last version and the newest clips.
+- [Experiment history](../tools/bench/history/README.md): the standard experiments' results per commit of `main`, kept on the branch `bench-data` and charted on GitHub Pages at `/bench/`.
 - [Coverage report](../tools/coverage/README.md): the logic suites' line and branch coverage per module, in the summary of every CI run on `main`, and `main`'s report per file on GitHub Pages at `/coverage/`.
+- [Windows runs of `main`](../tools/ci/README.md): which Windows entries of CI a pull request runs, and the watch that turns a red Windows run of `main` into one issue.
 - [Core architecture](../external/Kinetra/docs/architecture.md) for reusable engine contracts.

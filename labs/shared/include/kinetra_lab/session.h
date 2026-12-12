@@ -1,6 +1,7 @@
 #pragma once
 
 #include "kinetra_lab/debug.h"
+#include "kinetra_lab/sound.h"
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/session.h>
 #include <kinetra/runtime/settings_view.h>
@@ -52,6 +53,10 @@ class Session : public kinetra::Session {
     /// (Guide::device()): its kind chooses the hints' words. None until the session overrides
     /// it.
     virtual kinetra::Device device() const { return kinetra::Device::none; }
+    /// The sound effects queued since the last render(), oldest first (SoundCues::pending(),
+    /// labs/README.md, "Sound"): for tests, which see a moment's effect without a sound device.
+    /// Empty for a session that plays none.
+    virtual std::span<const SoundCues::Cue> sounds() const { return {}; }
     /// Every explain card of the application, from the card blocks of its cards page
     /// (`labs/<lab>/docs/cards.md`).
     virtual const kinetra::ui::CardCatalog &cards() const {

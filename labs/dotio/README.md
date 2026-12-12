@@ -225,6 +225,20 @@ Enemies carry ten arrows. The player's health and mana regenerate, shooting cost
 
 The [presets](include/dotio/difficulty.h) vary hits to kill, spawn admission, rate, spacing and load, enemy speed, shot interval, arrow speed, predictive lead and pursuit cycles; player abilities, the maze and spawn exclusion are shared. A world starts from a copy of its preset, which the debug menu changes while it runs.
 
+### Sound
+
+The session plays Kinetra's effects (`kinetra::sounds::`) from presentation code only: after the ticks of a frame, [`SoundMoments`](include/dotio/presentation/sound.h) compares the world with the frame before and queues an effect, which render() plays ([labs](../README.md#sound), [#828](https://github.com/SMB-M87/Kinetra-Lab/issues/828)). Decided by the orchestrator on 2026-12-12:
+
+| Moment | Seen as | Effect |
+| --- | --- | --- |
+| The player is hit | health fell, with no reset in between | `hit()` |
+| An enemy caught by contact | mana rose by more than 5 in one frame (+20, or +40 from a recovering enemy) | `pickup()` at 0.8 |
+| Death | the world reset (`Simulation::reset_count()`) | `death()` |
+| A hunter: an enemy turns kamikaze | more simulated enemies are kamikaze than the frame before; at most once per 2 s | `warning()` at 0.8 |
+| A click the interface takes | the guide, the settings toolbar or panel, the debug menu | `click()` |
+
+A bolt's kill plays nothing: with the fire button held it would drown the rest. A full mana bar hides a catch.
+
 ### Seeds
 
 `Simulation::initialize` seeds one stream per purpose from the world's seed and a tag (population, wander, behavior, placement, and the pursuit search's noise), drawn as raw generator bits through Kinetra's [random.h](../../external/Kinetra/include/kinetra/simulation/random.h). Separate streams keep one feature from shifting another's sequence.

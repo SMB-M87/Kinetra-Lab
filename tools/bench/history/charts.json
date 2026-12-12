@@ -1,0 +1,32 @@
+{
+  "experiments": [
+    {
+      "file": "labs/i4sim/experiments/standard.json",
+      "charts": [
+        {"column": "products_per_hour", "label": "Products per hour", "better": "higher"},
+        {"column": "safety_cuts", "label": "SAFETY STOP cuts per run", "better": "lower"},
+        {"column": "contact_episodes", "label": "Contact episodes per run", "better": "lower"},
+        {"column": "waiting_mover_s", "label": "Waiting, mover-seconds per run", "better": "lower"},
+        {"column": "stuck_at_end", "label": "Movers stuck at the end per run", "better": "lower"}
+      ]
+    },
+    {
+      "file": "labs/demo/experiments/standard.json",
+      "charts": [
+        {"column": "contact_pair_s", "label": "Contact, pair-seconds per run", "better": "lower"},
+        {"column": "agent_contact_episodes", "label": "Agent contact episodes per run", "better": "lower"},
+        {"column": "legs_per_min", "label": "Legs per minute", "better": "higher"},
+        {"column": "waiting_agent_s", "label": "Waiting, agent-seconds per run", "better": "lower"}
+      ]
+    },
+    {
+      "file": "labs/dotio/experiments/standard.json",
+      "charts": [
+        {"column": "kills", "label": "Enemies killed per run"},
+        {"column": "damage", "label": "Damage to the player per run"},
+        {"column": "deaths", "label": "Player deaths per run"},
+        {"column": "stuck", "label": "Stuck enemies per run", "better": "lower"}
+      ]
+    }
+  ]
+}

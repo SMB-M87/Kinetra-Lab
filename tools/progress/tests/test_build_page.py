@@ -191,6 +191,7 @@ class Repositories(unittest.TestCase):
         self.assertIn("Change 11 does one thing. It helps.", text)
         self.assertIn("releases/tag/v0.1.0", text)
         self.assertNotIn("coverage", text)
+        self.assertNotIn("../bench/", text)
         self.assertEqual(sorted(p.name for p in (out / "clips").iterdir()),
                          ["first-clip.gif", "kinetra-engine-clip.gif", "kinetra-old.gif",
                           "second-clip.gif"])
@@ -200,6 +201,11 @@ class Repositories(unittest.TestCase):
         text = b.build(self.lab, out, pull, coverage=True).read_text(encoding="utf-8")
         self.assertIn('<a href="../coverage/">Test coverage</a>', text)
         self.assertIn('Downloads</a><a href="../coverage/">', text)
+
+    def test_links_the_experiment_history_when_the_site_has_it(self):
+        out = Path(self.temp.name) / "site" / "progress"
+        text = b.build(self.lab, out, pull, coverage=True, bench=True).read_text(encoding="utf-8")
+        self.assertIn('Test coverage</a><a href="../bench/">Experiment results</a>', text)
 
     def test_an_unreadable_pull_request_keeps_its_card(self):
         def fetch(repo: str, number: int) -> dict:

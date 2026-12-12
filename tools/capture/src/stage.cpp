@@ -228,8 +228,9 @@ Vec2 Stage::settings_point(std::string_view label) const {
     // move collapsed rows.
     bool statistics{}, debug{}, frame_times{};
     kinetra::Accessibility accessibility;
+    kinetra::SoundSettings sound;
     const kinetra::SettingsOverlay panel(
-        kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, {"LINE"}, {"LINE"}));
+        kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound, {"LINE"}, {"LINE"}));
     return panel.row_point(viewport(), kinetra_lab::settings_row(label));
 }
 

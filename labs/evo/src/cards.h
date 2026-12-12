@@ -6,7 +6,7 @@
 
 namespace evo {
 
-/// The 134 explain cards of these docs, sorted by id.
+/// The 135 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog evo_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -1020,7 +1020,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.settings.panel",
             "Settings",
-            "The lab's settings: statistics, Debug Mode, frame times, calm mode, the controls and HABITATS.",
+            "The lab's settings: statistics, Debug Mode, frame times, calm mode, sound, controls, HABITATS.",
             "The world waits while this panel is open.",
             "Turn STATISTICS off and on.",
             "labs/evo/docs/cards.md#the-settings-panel",
@@ -1055,6 +1055,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The keys and clicks of Evo: follow, pick and use the hand, pan, and the time keys of every lab.",
             "The hand and the camera are all a watcher needs.",
             "Click a creature, then pan away with WASD.",
+            "labs/evo/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.settings.sound",
+            "Sound",
+            "Plays short sound effects, at a low volume.",
+            "Clicks sound when a button takes them; the creatures live the same either way.",
+            "Turn it off, then open another lab: it stays off for the run.",
             "labs/evo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{

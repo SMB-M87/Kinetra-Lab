@@ -1,0 +1,69 @@
+# CI tools
+
+`windows_watch.py` watches the Windows runs of `main`. A pull request runs only the CLANG64 entry of CI's `windows` job; `main` runs both entries, so a break that only UCRT64 shows is first seen after the merge (SMB-M87/Kinetra-Lab#504). The script turns that red run into one issue and closes the issue again at the next green run.
+
+## Table of contents
+
+- [Which Windows entries run](#which-windows-entries-run)
+- [What the watch does](#what-the-watch-does)
+- [Who repairs a break](#who-repairs-a-break)
+- [Decisions](#decisions)
+- [Changing this tool](#changing-this-tool)
+- [Tests](#tests)
+
+[Documentation](../../docs/README.md) · [Windows](../../docs/windows.md#continuous-integration) · [CI workflow](../../.github/workflows/ci.yml) · [After CI](../../.github/workflows/after-ci.yml)
+
+## Which Windows entries run
+
+| Run | `windows (CLANG64)` | `windows (UCRT64)` |
+| --- | --- | --- |
+| Pull request | yes | only with the label `windows` |
+| Push to `main`, manual run | yes | yes |
+
+The `changes` job of [ci.yml](../../.github/workflows/ci.yml) chooses the entries and writes them as its output `windows`; the `windows` job takes its matrix from that output, and both entries when it is empty. The label is read from the event, so it counts from the pull request's next push. The required `checks` needs every entry that ran: with CLANG64 alone, the `windows` result is that entry's. When to set the label is in [docs/windows.md](../../docs/windows.md#continuous-integration).
+
+## What the watch does
+
+```mermaid
+flowchart LR
+    R["CI run of a push<br/>to main completed"] --> S{"Windows entries"}
+    S -->|"one failed"| O{"open issue?"}
+    O -->|no| N["open 'Windows red on main'<br/>(label now, the range)"]
+    O -->|yes| Q[nothing]
+    S -->|"all passed"| C{"open issue?"}
+    C -->|yes| X["comment and close"]
+    C -->|no| Q
+    S -->|"skipped or cancelled"| Q
+```
+
+*Takeaway:* one red run opens one issue; later red runs add nothing, and the next green run closes it.
+
+The [After CI](../../.github/workflows/after-ci.yml) workflow's job `windows-watch` runs it after every completed CI run of a push to `main`, one at a time. A run decides only when no newer run of `main` has a Windows result of its own: a rerun of an older run neither closes the issue while `main`'s head is red nor opens one while it is green. The issue names the failed entries and the step that failed each (the last failed step: an earlier one is the first setup attempt, which `continue-on-error` lets the retry repair), and the range of commits since the last green Windows run of `main` (searched among the last 30 runs), with the pull requests merged in it. That range can hold several merges, because a merge cancels the run of the merge before it.
+
+The setup of MSYS2 in CI is tried twice, 10 minutes each within the job's 45, since its mirrors stall now and then (four runs on 2026-12-11), so the step "MSYS2 again after a stalled mirror" in the issue means a mirror stalled twice: rerunning the failed jobs is the repair.
+
+## Who repairs a break
+
+The issue carries the label `now`, so the orchestrator sees it at its next check-in and starts a worker on it as the next pull request, before other code pull requests merge. The worker reproduces the break with the label `windows` on its pull request, which runs both entries. Once that merges and `main`'s next run is green, the watch closes the issue.
+
+## Decisions
+
+| Decision | Choice | Why |
+| --- | --- | --- |
+| Entries per pull request | CLANG64; both on `main`, on a manual run and with the label `windows` | Decided by the orchestrator on 2026-12-12 on the measurement in SMB-M87/Kinetra-Lab#882: all four breaks that only Windows showed from 2026-12-06 to 2026-12-11 were in CLANG64, and dropping UCRT64 saves about 5 of the 17 job minutes of a pull request run |
+| Who finds a break of `main` | This watch, one issue at a time | A red run of `main` was seen by chance before |
+| Permissions | `issues: write`, with `contents: read` and `actions: read` for the reads | Its only write is the issue |
+| No second issue | A red run while the issue is open writes nothing | The range in the issue already starts at the last green run |
+| Only main's newest decision counts | A run with a newer run of `main` that has a Windows result decides nothing | A rerun of an older run would otherwise close the issue while `main`'s head is red (review of #882) |
+
+## Changing this tool
+
+The script needs only Python's standard library and `gh`. Keep the title `TITLE` stable: the watch finds its open issue by that title among the issues of `github-actions[bot]`. The names of the entries come from the `windows` job's `name: windows (<MSYSTEM>)` in `ci.yml`.
+
+## Tests
+
+`tests/test_windows_watch.py` runs the watch against recorded job lists through a stub of `gh api` that records the writes: a red run opens one issue with the range and the pull requests, a red run with an open issue writes nothing, a green run closes it, a cancelled or docs-only run writes nothing, a setup that stalled twice counts as red and is named, a break after a repaired first setup names the break, and a rerun of an older run decides nothing. CTest runs it as `kinetra_ci_windows_watch` on Linux.
+
+```bash
+python3 -B -m unittest discover -s tools/ci/tests
+```
