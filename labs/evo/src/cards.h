@@ -436,8 +436,8 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.hand.stone",
             "Stone tool",
-            "A right click gives four pieces of stone to the camp under the pointer; dimmed in a world without camps.",
-            "Stone is what a hearth, a hut and a kiln wait for; the hand shows what a camp does once it has it.",
+            "A right click gives the camp under it four stones; dimmed in a world without camps.",
+            "A hearth, a hut and a kiln wait for stone; the hand shows what a camp does with it.",
             "In MEADOW WITH CAMPS, pick 3 and right-click a camp's ring.",
             "labs/evo/docs/cards.md#the-hand",
         },

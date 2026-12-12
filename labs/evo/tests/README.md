@@ -238,6 +238,7 @@ Where each area is tested, before the cases one by one.
 - **Other rules**: a world restored under other rules keeps its own shape and takes the rules.
 - **Damaged files**: fourteen kinds of damaged file are refused with what is wrong.
 - **The hand's food**: a stored world marks it as version 4 and goes on.
+- **The hand's stone**: a world it touched is stored as version 9 with `hand stones n`, restores whole and goes on as the stored one does; a line `hand` without a key reads zero, an unknown or repeated key is refused, and an untouched world is stored in its old version.
 - **Drifting bodies**: a world whose bodies drift is version 5, keeps every body and goes on bit for bit, refuses a gene out of range and reads a body of fewer genes.
 - **Version 4**: a world of version 4 reads with today's bodies, is written as it was and may drift from then on.
 - **Mutation factors**: a stored world of other factors keeps them exactly, and files of the steps before read with factors of 1.
@@ -278,8 +279,9 @@ Where each area is tested, before the cases one by one.
 - **The hand**: the application scatters while paused and its status names the count.
 - **Toolbar** ([issue 628](https://github.com/SMB-M87/Kinetra-Lab/issues/628)): the HAND label comes first and the tools' cells side by side after it, on the settings row from where the square cell of the explain guide's `?` right of the toolbar's time controls ends ([issue 643](https://github.com/SMB-M87/Kinetra-Lab/issues/643)), clear of the brain panel.
 - **The label and `?`**: a click on the label picks nothing and reaches no creature, and one on `?` is not the toolbar's.
-- **Picking**: 1 and 2 and a left click in a cell, its inset edge included, pick a tool, FIRE only where it is offered, while a right click on a button and a click beside the toolbar pick none.
-- **Outside a settling world**: FOOD scatters and FIRE is refused.
+- **Picking**: a tool's digit and a left click in its cell, its inset edge included, pick it, FIRE and STONE only where offered, while a right click on a button and a click beside the toolbar pick none.
+- **Outside a settling world**: FOOD scatters, and FIRE and STONE are refused.
+- **STONE**: the preview names the camp a click would give to, and NO CAMP HERE elsewhere, where a click changes nothing; a click gives the camp four pieces, and the touched counter and the status name them.
 - **FIRE's preview**: in the release's world FIRE's preview names the camp a click would light without changing the stored world, the click lights it, the preview then finds none, and FOOD scatters again.
 - **Counter**: the touched counter names each tool.
 - **Touch**: a tool button's start or a tap on the toolbar picks as a digit key or a click does.

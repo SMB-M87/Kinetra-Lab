@@ -532,8 +532,8 @@ try: In MEADOW WITH CAMPS, pick 2 and right-click a camp's hearth.
 
 ```card id=evo.hand.stone
 title: Stone tool
-what: A right click gives four pieces of stone to the camp under the pointer; dimmed in a world without camps.
-why: Stone is what a hearth, a hut and a kiln wait for; the hand shows what a camp does once it has it.
+what: A right click gives the camp under it four stones; dimmed in a world without camps.
+why: A hearth, a hut and a kiln wait for stone; the hand shows what a camp does with it.
 try: In MEADOW WITH CAMPS, pick 3 and right-click a camp's ring.
 ```
 
