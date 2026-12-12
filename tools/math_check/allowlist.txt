@@ -39,7 +39,6 @@ exception labs/evo/src/ecology.cpp pi 1 the phase of the star's day as the angle
 exception labs/evo/src/observatory.cpp root 1 the standard deviation of a tribe's sizes in an observation file, a statistic written out, no geometry (#644)
 exception labs/evo/src/presentation/presentation.cpp root 1 the flows panel's band height by the square root of a ratio of energies, a drawing scale and no geometry (#653)
 exception labs/evo/src/genes.cpp root 2 Kleiber's powers of a body's size and the fourth root of its elongation as square roots, no geometry (#650)
-exception labs/evo/src/world.cpp raster 1 rounds a drought's seconds to whole ticks, no position to a cell (#694)
 exception labs/evo/src/school/dotio_teacher.cpp raster 1 rounds a scaled count of enemies for a variation of the school, no position to a cell (#633)
 current labs/i4sim/src/control/blueprint_session.cpp raster 1
 current labs/i4sim/src/control/controller_menu.cpp raster 2

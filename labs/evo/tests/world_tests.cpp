@@ -1329,16 +1329,19 @@ TEST_CASE("a drought halves the growth of food for its minute, one at a time, an
     CHECK(dry.start_drought());
     CHECK(dry.tally().droughts == 2);
 
-    // A drought of no tick does not start; the settings are checked.
-    auto none = settings;
-    none.drought_seconds = 0;
-    evo::World still(none, 3, wanderers(3));
-    CHECK_FALSE(still.start_drought());
-    CHECK(still.tally().droughts == 0);
+    // A drought lasts some time and slows the growth at most to nothing; one far too long for a
+    // run never ends, without an overflow (kinetra::ticks_in).
     auto wrong = settings;
     wrong.drought_factor = 1.5f;
     CHECK_THROWS_AS(evo::validate(wrong), std::invalid_argument);
-    wrong = settings;
-    wrong.drought_seconds = -1;
-    CHECK_THROWS_AS(evo::validate(wrong), std::invalid_argument);
+    for (const float seconds : {0.f, -1.f}) {
+        wrong = settings;
+        wrong.drought_seconds = seconds;
+        CHECK_THROWS_AS(evo::validate(wrong), std::invalid_argument);
+    }
+    auto endless = settings;
+    endless.drought_seconds = 1e30f;
+    evo::World long_dry(endless, 3, wanderers(3));
+    REQUIRE(long_dry.start_drought());
+    CHECK(long_dry.drought_ticks() == std::numeric_limits<std::uint64_t>::max());
 }

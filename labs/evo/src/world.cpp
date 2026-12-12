@@ -1,5 +1,6 @@
 #include "evo/world.h"
 
+#include <kinetra/simulation/clock.h>
 #include <kinetra/simulation/heading_body.h>
 #include <kinetra/simulation/physics.h>
 #include <kinetra/simulation/random.h>
@@ -251,7 +252,7 @@ void validate(const WorldSettings &s) {
         s.speed_cost >= 0 && std::isfinite(s.rest_cost) && std::isfinite(s.speed_cost) && s.call_cost >= 0 &&
         std::isfinite(s.call_cost) && positive(s.lifespan) && positive(s.rescue_seconds) &&
         positive(s.prey_energy) && s.food_per_second >= 0 && std::isfinite(s.food_per_second) &&
-        s.drought_seconds >= 0 && std::isfinite(s.drought_seconds) && share(s.drought_factor);
+        positive(s.drought_seconds) && share(s.drought_factor);
     const bool mutation = share(s.mutation_chance) && s.mutation_strength >= 0 &&
                           std::isfinite(s.mutation_strength) && s.imitation_rate >= 0 &&
                           std::isfinite(s.imitation_rate) && share(s.experience_rate) && s.reward_rate >= 0 &&
@@ -1595,11 +1596,10 @@ void World::tick() {
 }
 
 bool World::start_drought() {
-    const auto ticks = static_cast<std::uint64_t>(std::llround(
-        static_cast<double>(settings_.drought_seconds) / static_cast<double>(settings_.tick_seconds)));
-    if (drought_ticks_ > 0 || ticks == 0)
+    if (drought_ticks_ > 0)
         return false;
-    drought_ticks_ = ticks;
+    drought_ticks_ =
+        kinetra::ticks_in(settings_.drought_seconds, 1.0 / static_cast<double>(settings_.tick_seconds));
     ++tally_.droughts;
     return true;
 }

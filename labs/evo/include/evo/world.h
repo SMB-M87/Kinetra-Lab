@@ -138,7 +138,7 @@ struct WorldSettings {
     /// Pieces of stone the hand gives a camp (World::give_stone): four, a kiln's
     /// `kiln_stone`, the largest single need, or a hearth and change.
     int hand_stones{4};
-    /// A drought the hand starts (World::start_drought): for `drought_seconds` the wild
+    /// A drought the hand starts (World::start_drought): for `drought_seconds`, above zero, the wild
     /// growth runs at `drought_factor` of its rate, the world over; a field's seeds ripen as
     /// before. The issue's "half the rate for a minute" (#694).
     float drought_seconds{60};
@@ -510,11 +510,11 @@ class World {
     /// The camp give_stone(point) would give stone to, or nullptr where it would return false.
     /// Changes nothing, so the hand can show it before a click.
     const Camp *camp_for_stone(kinetra::Vec2 point) const;
-    /// Starts a drought of `settings.drought_seconds`, rounded to whole ticks: until it ends,
+    /// Starts a drought of `settings.drought_seconds` in whole ticks (kinetra::ticks_in): until it ends,
     /// the wild growth runs at `settings.drought_factor` of its rate, `food_per_second` under
     /// Ecology::pieces and the plants' growth outside a sown field under Ecology::flow; a
     /// field's seeds ripen as before. Counts it in tally().droughts. Returns false, changing
-    /// nothing, while a drought runs or where it would last no tick.
+    /// nothing, while a drought runs.
     bool start_drought();
     /// The ticks the running drought has left, zero when none runs; each tick() takes one.
     std::uint64_t drought_ticks() const { return drought_ticks_; }
