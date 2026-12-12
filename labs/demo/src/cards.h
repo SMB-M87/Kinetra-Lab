@@ -6,7 +6,7 @@
 
 namespace demo {
 
-/// The 80 explain cards of these docs, sorted by id.
+/// The 81 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog demo_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -623,6 +623,14 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "The keys and clicks that move the player and command agents.",
             "The controls are the same in every scene; only what is there changes.",
             "Open it and try each line in Maze.",
+            "labs/demo/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
+            "demo.settings.sound",
+            "Sound",
+            "Plays short sound effects, at a low volume.",
+            "Clicks sound when a button takes them; the agents and their physics run the same either way.",
+            "Turn it off, then open another lab: it stays off for the run.",
             "labs/demo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{

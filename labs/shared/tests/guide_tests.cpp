@@ -261,3 +261,15 @@ TEST_CASE("a guide memory holds the run's accessibility, and a session without o
     REQUIRE(alone);
     CHECK(alone != memory->accessibility);
 }
+
+TEST_CASE("a guide memory holds the run's sound, on at volume 0.3, and a session without one gets its own") {
+    const auto memory = std::make_shared<GuideMemory>();
+    REQUIRE(memory->sound);
+    CHECK(memory->sound->on);
+    CHECK(memory->sound->volume == doctest::Approx(0.3f));
+    CHECK(kinetra_lab::sound_of(memory) == memory->sound);
+    const auto alone = kinetra_lab::sound_of(nullptr);
+    REQUIRE(alone);
+    CHECK(alone != memory->sound);
+    CHECK(alone->on);
+}

@@ -9,6 +9,7 @@
 
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/settings_view.h>
+#include <kinetra/runtime/sound.h>
 #include <kinetra/runtime/ui/explain_mode.h>
 #include <kinetra/runtime/ui/frame.h>
 #include <kinetra/runtime/ui/hints.h>
@@ -44,12 +45,21 @@ struct GuideMemory {
     /// one value in the memory of every lab, so a setting holds in each lab of the run; a
     /// memory made alone has one of its own. Never null.
     std::shared_ptr<kinetra::Accessibility> accessibility{std::make_shared<kinetra::Accessibility>()};
+    /// The run's sound settings (SOUND in every settings panel; labs/README.md, "Sound"), shared
+    /// like `accessibility`: the launcher puts one value in the memory of every lab. Never null.
+    std::shared_ptr<kinetra::SoundSettings> sound{std::make_shared<kinetra::SoundSettings>()};
 };
 
 /// The accessibility settings in `memory`, or a value of its own for a session started
 /// without a memory (a test). A session keeps the pointer: its CALM MODE row borrows the flag.
 inline std::shared_ptr<kinetra::Accessibility> accessibility_of(const std::shared_ptr<GuideMemory> &memory) {
     return memory ? memory->accessibility : std::make_shared<kinetra::Accessibility>();
+}
+
+/// The sound settings in `memory`, or a default value of its own (sound on, volume 0.3) for a
+/// session started without a memory. A session keeps the pointer: its SOUND row borrows the flag.
+inline std::shared_ptr<kinetra::SoundSettings> sound_of(const std::shared_ptr<GuideMemory> &memory) {
+    return memory ? memory->sound : std::make_shared<kinetra::SoundSettings>();
 }
 
 /// `input` without its presses and button holds: for the world under the `?` button and the

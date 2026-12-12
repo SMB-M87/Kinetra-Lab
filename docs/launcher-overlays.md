@@ -53,7 +53,7 @@ A direct executable (`kinetra_demo`, `kinetra_dotio`, `kinetra_i4sim`, `kinetra_
 
 ## Settings policy
 
-Each session owns a `kinetra::SettingsOverlay` built by `kinetra_lab::settings_rows()` ([labs/shared](../labs/shared/include/kinetra_lab/settings.h)), so every Lab panel has the same rows in the same order: STATISTICS, DEBUG MODE, FRAME TIMES, CALM MODE, SIM CONTROLS and DEBUG CONTROLS. Applications supply only their help lines; DEBUG CONTROLS always starts with `SHIFT + CTRL  DEBUG MENU` and `WHEEL  ZOOM`.
+Each session owns a `kinetra::SettingsOverlay` built by `kinetra_lab::settings_rows()` ([labs/shared](../labs/shared/include/kinetra_lab/settings.h)), so every Lab panel has the same rows in the same order: STATISTICS, DEBUG MODE, FRAME TIMES, CALM MODE, SOUND, SIM CONTROLS and DEBUG CONTROLS. Applications supply only their help lines; DEBUG CONTROLS always starts with `SHIFT + CTRL  DEBUG MENU` and `WHEEL  ZOOM`.
 
 | Row | Effect |
 | --- | --- |
@@ -61,6 +61,7 @@ Each session owns a `kinetra::SettingsOverlay` built by `kinetra_lab::settings_r
 | DEBUG MODE | The debug layers, the DEBUG toolbar button and the debug zoom range. Shift+Ctrl switches it on as well |
 | FRAME TIMES | Off by default. Draws Kinetra's frame-time graph in the top-right corner: the time between the last 240 presented frames and what paces them, to tell a stalled frame from uneven presentation by the compositor ([runtime guide](../external/Kinetra/docs/engine/runtime.md#sessions-and-timing)) |
 | CALM MODE | Off by default. Kinetra's row (`kinetra::calm_mode_row`) over the run's `kinetra::Accessibility`: no flashes, no screen shake and no fast transitions (SMB-M87/Kinetra-Lab#501). The launcher keeps one value for the run in every lab's `kinetra_lab::GuideMemory`, so the setting holds in every lab it starts; each session sets the Runtime's theme to `ui::theme_for` it at the start of every render (`kinetra_lab::apply_accessibility`), and drawings read `Runtime::theme().motion`. In Evo the campfires burn steady and the brain panel's surprise frame holds its full color. The capture tool's flash check (`kinetra_capture_flash_tests`) draws every lab's first seconds with it on and fails on more than three flashes a second |
+| SOUND | On by default, at volume 0.3. Kinetra's row (`kinetra::sound_row`) over the run's `kinetra::SoundSettings`, shared like CALM MODE through `kinetra_lab::GuideMemory`; each session applies it to `Runtime::audio()` in render (`kinetra_lab::SoundCues::flush`) and plays its effects from presentation code only ([labs](../labs/README.md#sound), SMB-M87/Kinetra-Lab#828) |
 
 | Application | Zoom limits (pixels per unit) | Sim controls lines |
 | --- | --- | --- |

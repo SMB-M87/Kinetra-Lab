@@ -6,7 +6,7 @@
 
 namespace i4sim {
 
-/// The 111 explain cards of these docs, sorted by id.
+/// The 112 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog i4sim_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -871,6 +871,14 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "The keys and clicks that drive the simulation.",
             "Every control is also a row or a button, so the keys are shortcuts.",
             "Press Space to pause and R to restart.",
+            "labs/i4sim/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
+            "i4sim.settings.sound",
+            "Sound",
+            "Plays short sound effects, at a low volume.",
+            "Clicks sound when a button takes them; the movers run the same either way.",
+            "Turn it off, then open another lab: it stays off for the run.",
             "labs/i4sim/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
