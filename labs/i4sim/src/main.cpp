@@ -40,14 +40,14 @@ int main(int argc, char **argv) {
         [[maybe_unused]] bool running = false;
         [[maybe_unused]] std::optional<std::string> data;
         for (std::size_t i = 1; i < arguments.size(); ++i) {
-            const std::string option = arguments[i];
+            const std::string &option = arguments[i];
             if (option == "--run") {
                 running = true;
                 continue;
             }
             if (i + 1 >= arguments.size())
                 throw std::invalid_argument("Missing argument for " + option);
-            const std::string value = arguments[++i];
+            const std::string &value = arguments[++i];
             if (option == "--blueprint")
                 blueprint = kinetra_lab::utf8_path(value);
             else if (option == "--blueprints")

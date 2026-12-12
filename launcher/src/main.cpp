@@ -92,9 +92,9 @@ int main(int argc, char **argv) {
         std::optional<std::string> scene;
         bool difficulty_given = false;
         for (std::size_t i = 1; i < arguments.size(); ++i) {
-            const std::string option = arguments[i];
+            const std::string &option = arguments[i];
             if (option == "--variant" && i + 1 < arguments.size()) {
-                const std::string value = arguments[++i];
+                const std::string &value = arguments[++i];
                 if (value == "demo")
                     initial_variant = launcher::Variant::demo;
                 else if (value == "dotio")

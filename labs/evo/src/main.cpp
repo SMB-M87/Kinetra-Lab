@@ -884,7 +884,7 @@ int main(int argc, char **argv) {
         // run's saved settings.
         [[maybe_unused]] std::optional<std::string> data;
         for (std::size_t i = 1; i < arguments.size(); ++i) {
-            const std::string option = arguments[i];
+            const std::string &option = arguments[i];
             if (option == "--seed" && i + 1 < arguments.size()) {
                 seed = kinetra_lab::number_argument<std::uint32_t>(arguments[++i], "Invalid seed");
                 seed_given = true;

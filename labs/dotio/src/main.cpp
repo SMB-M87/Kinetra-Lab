@@ -72,7 +72,7 @@ int main(int argc, char **argv) {
         std::optional<std::string> data;
         std::optional<std::string> scene;
         for (std::size_t i = 1; i < arguments.size(); ++i) {
-            const std::string option = arguments[i];
+            const std::string &option = arguments[i];
             if (option == "--difficulty" && i + 1 < arguments.size()) {
                 difficulty = dotio::difficulty_index(arguments[++i]);
                 difficulty_given = true;
