@@ -58,7 +58,7 @@ jobs:
           found="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/artifacts?name=bench-point" \
             --jq '[.artifacts[] | select(.expired | not)] | length')"
           if (( found == 0 )); then
-            echo "::notice title=No experiment point::CI run $RUN of ${HEAD_SHA::7} has no bench-point: a docs-only push, a run cancelled by the next push, or a failed measurement (see its bench job). The history gets no point for it."
+            echo "::notice title=No experiment point::CI run $RUN of ${HEAD_SHA::7} has no bench-point: a docs-only push, a run cancelled by hand, or a failed measurement (see its bench job). The history gets no point for it."
             exit 0
           fi
           dir="$RUNNER_TEMP/point"
