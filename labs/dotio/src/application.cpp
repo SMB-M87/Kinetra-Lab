@@ -157,5 +157,24 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
     trails_.update(debug && layers.shows(Layer::trail), *simulation_,
                    (double(ticks_total_) - 1 + interpolation()) * tick_seconds, before_tick_, after_tick_,
                    interpolation());
+    explore(camera.viewport);
+}
+
+void Application::explore(kinetra::Vec2 viewport) {
+    if (simulation_->reset_count() != explored_life_) {
+        explored_.clear();
+        explored_life_ = simulation_->reset_count();
+    }
+    math::GridEntry cell;
+    math::GridEntry::from_world(simulation_->get_player().body.position, {}, Grid::cell_size, Grid::grid_size,
+                                cell);
+    const auto corner = simulation_->window_corner();
+    const auto half = explored_half(viewport);
+    const int row = corner.row + cell.row, column = corner.column + cell.column;
+    explored_.mark({row - half.row, column - half.column, row + half.row, column + half.column},
+                   [this, corner](int absolute_row, int absolute_column) {
+                       return simulation_->terrain_cell(absolute_row - corner.row,
+                                                        absolute_column - corner.column) != 0;
+                   });
 }
 } // namespace dotio

@@ -22,6 +22,7 @@ add_library(kinetra_dotio_logic
     src/entities/static_object.cpp
     src/inspector.cpp
     src/navigation/cell.cpp
+    src/navigation/explored.cpp
     src/navigation/grid.cpp
     src/navigation/route.cpp
     src/record.cpp
@@ -37,7 +38,7 @@ if(BUILD_TESTING)
     target_include_directories(kinetra_dotio_testing INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/tests/include)
     target_link_libraries(kinetra_dotio_testing INTERFACE kinetra_dotio_logic kinetra_lab_testing)
     kinetra_add_doctest(kinetra_dotio_tests PREFIX kinetra_dotio
-        SOURCES tests/dotio_tests.cpp tests/passing_tests.cpp tests/pursuit_search_tests.cpp
+        SOURCES tests/dotio_tests.cpp tests/explored_tests.cpp tests/passing_tests.cpp tests/pursuit_search_tests.cpp
         LIBRARIES kinetra_dotio_testing nlohmann_json::nlohmann_json)
     # Dotio's record: which round beats it. Headless, like the rest of the logic's suites.
     kinetra_add_doctest(kinetra_dotio_record_tests PREFIX kinetra_dotio_record
@@ -88,8 +89,8 @@ if(BUILD_TESTING)
         PASS_REGULAR_EXPRESSION "Every run equals the recording")
 endif()
 if(KINETRA_BUILD_RUNTIME)
-    add_library(kinetra_dotio_presentation src/presentation/balance_file.cpp src/presentation/presentation.cpp
-        src/presentation/record_file.cpp src/presentation/session.cpp)
+    add_library(kinetra_dotio_presentation src/presentation/balance_file.cpp src/presentation/map.cpp
+        src/presentation/presentation.cpp src/presentation/record_file.cpp src/presentation/session.cpp)
     # kinetra_lab_storage: the files of Dotio's record and balance (dotio/presentation/).
     target_link_libraries(kinetra_dotio_presentation
         PUBLIC kinetra_dotio_logic kinetra_lab kinetra_lab_storage Kinetra::Runtime)
@@ -107,7 +108,7 @@ if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     # card, the tour and its pause, and the debug menu's cards. Needs the presentation library,
     # not a window.
     kinetra_add_doctest(kinetra_dotio_explain_tests PREFIX kinetra_dotio_explain
-        SOURCES tests/explain_tests.cpp LIBRARIES kinetra_dotio_presentation)
+        SOURCES tests/explain_tests.cpp tests/map_tests.cpp LIBRARIES kinetra_dotio_presentation)
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME AND KINETRA_TEST_GRAPHICS)
     kinetra_add_doctest(kinetra_dotio_presentation_tests PREFIX kinetra_dotio_graphics

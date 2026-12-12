@@ -35,6 +35,7 @@ const Bindings<Action> &bindings() {
         Bindings<Action> result;
         result.move = kinetra_lab::bindings().move;
         result[Action::fire] = {{}, {MouseButton::left}};
+        result[Action::map] = {{{Key::m}}, {}};
         return result;
     }();
     return dotio;
@@ -509,6 +510,8 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
                       hud.statistics_scale, hud::statistics_color);
     if (controls)
         controls->draw(runtime, runtime.theme());
+    // Over the touch controls: the large map holds the world, and the sticks do nothing then.
+    draw_map(runtime, application, snapshot.has_value());
     if (menu.visible)
         menu.draw(runtime, application.debug_entries());
     kinetra::draw_inspector(runtime, menu, inspector, snapshot ? &*snapshot : nullptr,
@@ -650,6 +653,13 @@ void explain_screen(ui::Frame &frame, Application &application, const SettingsOv
                            Vec2{2 * states[i].radius, 2 * states[i].radius}},
                           control_cards[i]);
     }
+    // The minimap, over the touch controls, as render() draws it.
+    const bool inspecting = inspector && !settings.visible() && application.inspect_enemy();
+    const auto map = map_layout(application, frame.theme(), viewport, inspecting);
+    if (map.corner)
+        frame.explain(*map.corner, "dotio.hud.map");
+    if (map.large)
+        frame.explain(*map.large, "dotio.hud.large_map");
     if (menu.visible)
         menu.explain(frame, viewport, application.debug_entries(), "dotio.menu.panel");
     // Where draw_inspector() puts the inspector and the frame-time graph.
