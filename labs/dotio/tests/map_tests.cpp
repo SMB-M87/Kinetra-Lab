@@ -154,6 +154,18 @@ TEST_CASE("a click on the small map opens the large map, which holds the world, 
     CHECK(rect_of(*session, "dotio.hud.large_map").has_value());
     CHECK_FALSE(rect_of(*session, "dotio.hud.map").has_value());
 
+    // The time keys do not run the world under the map: Space does not resume it, T runs no tick.
+    input.tap(Key::space);
+    run(*session, input, camera);
+    CHECK(application.large_map);
+    CHECK(application.paused());
+    CHECK(application.ticks_run() == 0);
+    input.tap(Key::t);
+    run(*session, input, camera, 1);
+    CHECK(application.ticks_run() == 0);
+    run(*session, input, camera);
+    CHECK(application.paused());
+
     input.tap(Key::m);
     run(*session, input, camera);
     CHECK_FALSE(application.large_map);

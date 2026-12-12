@@ -256,13 +256,17 @@ class DotioSession final : public Session {
         // pause comes straight back, so the world shows no tick it did not run.
         auto &time = application_.time();
         const bool touring = guide_.touring();
-        if (!touring)
+        if (!touring && !application_.large_map)
             kinetra_lab::read_time_keys(played, time);
         if (const bool paused =
                 pause_.update(settings_.visible() || touring || application_.large_map, time.paused());
             paused != time.paused())
             time.set_paused(paused);
-        if (touring && time.step_pending()) {
+        // The large map holds the world against the toolbar's time buttons too, which the
+        // settings overlay applies before this: ModalPause pauses only on the frame it opens.
+        if (application_.large_map && !time.paused())
+            time.set_paused(true);
+        if ((touring || application_.large_map) && time.step_pending()) {
             time.set_paused(false);
             time.set_paused(true);
         }

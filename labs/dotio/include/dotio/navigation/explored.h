@@ -60,7 +60,8 @@ class ExploredMap {
     void clear();
     /// Calls `visit` for every longest run of seen cells in `range` that are all walls or all
     /// floor, row by row from `range.first_row`, columns ascending; runs cross districts. Cost
-    /// grows with the range's rows times its districts across, not with its cells.
+    /// grows with the range's rows times its districts across, plus the cells of held districts
+    /// in the range; unheld districts cost one lookup a row.
     void for_each_run(CellRange range, const std::function<void(const Run &)> &visit) const;
 
   private:
