@@ -555,7 +555,7 @@ jobs:
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.skip_build != 'true') }}
     name: windows (${{ matrix.msystem }})
     runs-on: windows-latest
-    # The gate's run takes about four minutes, main's about six.
+    # The gate's run takes about five minutes, main's about seven (medians of 2026-12-06 to 2026-12-11, #504).
     timeout-minutes: 30
     strategy:
       # One toolchain's failure must not cancel the other's run, which may show another fault.
