@@ -58,7 +58,7 @@ Which build targets and CTest cases a changed path calls for, by area. [verify_i
 | kinetra | `external/Kinetra` | Full | dev | | | Plus Kinetra's own checks; a range of only build-free paths is Docs |
 | release | `tools/release/**` `.github/workflows/release.yml` | Docs | dev | | | Plus the local cross build and `package_windows.sh` from the [release tool](../release/README.md#build-the-zip-locally); the workflow itself runs only after a merge on `main` or a tag |
 | web | `tools/web/**` | Docs | dev | | | Plus the web build, `package_web.sh` and `web_smoke.mjs --site` from the [web page](../release/README.md#build-the-web-page-locally); CI's `web` job runs them |
-| windows | `cmake/toolchains/**` `cmake/WindowsDependencies.cmake` `cmake/FetchJson.cmake` | Full | dev | | | CI's `windows` job builds and tests natively with GCC and Clang; a change to the WSL cross build also needs `cmake --workflow --preset windows` from WSL ([Windows](../../docs/windows.md)) |
+| windows | `cmake/toolchains/**` `cmake/WindowsDependencies.cmake` `cmake/FetchJson.cmake` | Full | dev | | | CI's `windows` job builds and tests natively with Clang, and with GCC too once the pull request has the label `windows`, which such a change sets ([when](../../docs/windows.md#continuous-integration)); a change to the WSL cross build also needs `cmake --workflow --preset windows` from WSL ([Windows](../../docs/windows.md)) |
 | ci | `.github/**` `!.github/workflows/release.yml` | Full | dev | | | Kinetra's [continuous integration](../../external/Kinetra/docs/testing.md#continuous-integration) |
 
 ## Reading the table

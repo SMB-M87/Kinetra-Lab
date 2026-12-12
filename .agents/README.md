@@ -55,7 +55,7 @@ Each application follows the [layer rule](../external/Kinetra/docs/conventions.m
 | --- | --- |
 | Docs | `python3 external/Kinetra/tools/check_docs.py` |
 | Targeted | `cmake --build --preset dev --target <targets>` and `ctest --preset dev -R '<regex>'` (configure once with `cmake --preset dev`) |
-| Full | The targeted builds and tests of every changed area, then the pull request's CI gate on Ubuntu and on Windows with GCC and Clang. Run `ci`, `headless`, `graphics`, `asan`, `fuzz`, `coverage` or `windows` locally only to reproduce a CI failure |
+| Full | The targeted builds and tests of every changed area, then the pull request's CI gate on Ubuntu and on Windows with Clang, and with GCC too under the label `windows` ([when](../docs/windows.md#continuous-integration)). Run `ci`, `headless`, `graphics`, `asan`, `fuzz`, `coverage` or `windows` locally only to reproduce a CI failure |
 
 - **Keep it fast.** Verify locally only the suites the change touches (the impact table's targets and regex), and leave the rest to CI's gate; no full-suite runs or series of experiments per pull request. Run an experiment or a measurement only where a decision needs its answer, and report it in a line or a short table.
 
