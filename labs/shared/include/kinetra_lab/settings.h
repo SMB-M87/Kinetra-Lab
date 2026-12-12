@@ -83,8 +83,8 @@ inline kinetra::SettingsCards with_time_cards(kinetra::SettingsCards cards, std:
 
 /// Index of the row labelled `label` among the rows of settings_rows(), for a test or a tool
 /// that clicks a settings row by its label ("STATISTICS", "DEBUG MODE", "FRAME TIMES",
-/// "CALM MODE", "SOUND", "SIM CONTROLS", "DEBUG CONTROLS") instead of by a number kept up to date by hand. Throws
-/// std::runtime_error that names the label when no row has it.
+/// "CALM MODE", "SOUND", "SIM CONTROLS", "DEBUG CONTROLS") instead of by a number kept up to date by hand.
+/// Throws std::runtime_error that names the label when no row has it.
 inline std::size_t settings_row(std::string_view label) {
     bool statistics{}, debug{}, frame_times{};
     kinetra::Accessibility accessibility;

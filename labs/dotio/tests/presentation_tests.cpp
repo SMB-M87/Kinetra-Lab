@@ -45,8 +45,8 @@ kinetra::SettingsOverlay settings_for(dotio::Application &application) {
     static kinetra::Accessibility accessibility;
     static kinetra::SoundSettings sound;
     return kinetra::SettingsOverlay(kinetra_lab::settings_rows(application.statistics, application.debug,
-                                                               application.frame_times, accessibility, sound, {},
-                                                               {}),
+                                                               application.frame_times, accessibility, sound,
+                                                               {}, {}),
                                     &application.debug);
 }
 } // namespace
@@ -1373,8 +1373,9 @@ TEST_CASE("Dotio clicks for a click its settings toolbar takes, not for a shot")
     CHECK_MESSAGE(session->sounds().empty(), "a click on the world shoots silently");
     session->render(runtime);
     const float y = kinetra::SettingsOverlay::toolbar_height / 2;
-    session->advance(0, input.move_to({kinetra::SettingsOverlay::settings_button_right / 2, y}).click().next_frame(),
-                     runtime.camera);
+    session->advance(
+        0, input.move_to({kinetra::SettingsOverlay::settings_button_right / 2, y}).click().next_frame(),
+        runtime.camera);
     REQUIRE(session->sounds().size() == 1);
     CHECK(same_effect(session->sounds()[0].effect, kinetra::sounds::click()));
     session->render(runtime);

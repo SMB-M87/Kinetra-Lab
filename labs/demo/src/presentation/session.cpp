@@ -72,7 +72,8 @@ class DemoSession final : public Session {
     // controls of the application's time.
     kinetra::SettingsOverlay settings_{
         kinetra_lab::with_cards(kinetra_lab::settings_rows(statistics_, debug_, frame_times_, *accessibility_,
-                                                           sound_.settings(), sim_controls(), {"GHOST CLICK  TELEPORT"}),
+                                                           sound_.settings(), sim_controls(),
+                                                           {"GHOST CLICK  TELEPORT"}),
                                 "demo"),
         &debug_,
         {"SCENARIOS", kinetra::SessionRequest::configurations},

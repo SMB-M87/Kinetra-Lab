@@ -485,10 +485,11 @@ class FactorySession final : public kinetra_lab::Session {
     kinetra_lab::SoundCues sound_;
     // Declared after the flags and the controller it borrows; its toolbar shows the time
     // controls of the controller's time, which outlives every blueprint.
-    SettingsOverlay settings_{settings_panel_rows(statistics_, debug_, frame_times_, *accessibility_, sound_.settings()),
-                              &debug_,
-                              {"BLUEPRINTS", SessionRequest::configurations},
-                              &controller_.time()};
+    SettingsOverlay settings_{
+        settings_panel_rows(statistics_, debug_, frame_times_, *accessibility_, sound_.settings()),
+        &debug_,
+        {"BLUEPRINTS", SessionRequest::configurations},
+        &controller_.time()};
     // Explain mode, the tour, the hints and the `?` button (labs/i4sim/README.md, "On screen").
     kinetra_lab::Guide guide_;
     // Whether the tour was offered to the first blueprint that runs.

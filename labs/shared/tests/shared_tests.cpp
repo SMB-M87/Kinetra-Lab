@@ -172,8 +172,8 @@ TEST_CASE("the settings rows come in Lab's order without a zoom row") {
     bool statistics{}, debug{}, frame_times{};
     kinetra::Accessibility accessibility;
     kinetra::SoundSettings sound;
-    const auto rows =
-        kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound, {"MOVE"}, {"TELEPORT"});
+    const auto rows = kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound,
+                                                 {"MOVE"}, {"TELEPORT"});
     REQUIRE(rows.size() == 7);
     const std::pair<const char *, bool *> toggles[]{{"STATISTICS", &statistics},
                                                     {"DEBUG MODE", &debug},
