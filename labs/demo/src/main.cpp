@@ -48,6 +48,7 @@ int main(int argc, char **argv) {
         std::uint64_t ticks = 0;
         std::optional<std::uint32_t> seed;
         std::optional<std::string> inspect;
+        std::string data;
         auto scenario = demo::Scenario::terrain;
         using kinetra_lab::inspector_argument;
         for (int i = 1; i < argc; ++i) {
@@ -65,11 +66,13 @@ int main(int argc, char **argv) {
                 inspect = value;
             else if (option == "--scenario")
                 scenario = demo::parse_scenario(value);
+            else if (option == "--data")
+                data = value;
             else
-                throw std::invalid_argument(
-                    "Usage: kinetra_demo [--seed N] [--scenario "
-                    "terrain|gravity|maze|doorway|corridor|crossing|"
-                    "circle|bottleneck|chaos|fleet|swarm] [--frames N | --ticks N --inspect X,Y]");
+                throw std::invalid_argument("Usage: kinetra_demo [--seed N] [--scenario "
+                                            "terrain|gravity|maze|doorway|corridor|crossing|"
+                                            "circle|bottleneck|chaos|fleet|swarm] [--data DIR|memory] "
+                                            "[--frames N | --ticks N --inspect X,Y]");
         }
         if (inspect || ticks) {
             if (!inspect || ticks == 0 || !seed || frames)
@@ -83,11 +86,11 @@ int main(int argc, char **argv) {
         const auto chosen = seed ? *seed : std::random_device{}();
         std::cout << "World seed: " << chosen << '\n';
         // Alone, SCENARIOS opens Demo's own page instead of ending the program. Every start of
-        // the run shares one helper memory, as in the launcher.
+        // the run shares one helper memory, as in the launcher, with the run's store.
         const launcher::Options options{.agents = demo::default_agent_count,
                                         .seed = chosen,
                                         .demo_scenario = static_cast<std::size_t>(scenario),
-                                        .guide = std::make_shared<kinetra_lab::GuideMemory>()};
+                                        .guide = kinetra_lab::guide_memory(kinetra_lab::run_store(data))};
         launcher::run_alone(runtime, launcher::Variant::demo, options,
                             demo::create_session(demo::default_agent_count, chosen, scenario, options.guide),
                             frames);

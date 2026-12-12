@@ -57,8 +57,9 @@ if(BUILD_TESTING)
 endif()
 if(KINETRA_BUILD_RUNTIME)
     add_library(kinetra_demo_presentation src/presentation/renderer.cpp src/presentation/session.cpp)
+    # kinetra_lab_storage: the run's store in the guide's memory (kinetra_lab/guide.h).
     target_link_libraries(kinetra_demo_presentation
-        PUBLIC kinetra_demo_logic kinetra_lab Kinetra::Runtime)
+        PUBLIC kinetra_demo_logic kinetra_lab kinetra_lab_storage Kinetra::Runtime)
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     # The explain cards (README, "On screen"): every scene shows nothing without a card. Needs

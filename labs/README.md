@@ -11,6 +11,7 @@ Applications and experiments built on the public Kinetra APIs. Each lab owns its
   - [Its look is its theme](#its-look-is-its-theme)
   - [Determinism](#determinism)
   - [Sound](#sound)
+  - [Saved data](#saved-data)
 - [Build and run](#build-and-run)
 - [Verification](#verification)
 
@@ -113,6 +114,14 @@ The labs play Kinetra's procedural effects (`kinetra::sounds::`, through `Runtim
 - **One setting for the run.** `kinetra::SoundSettings` (sound on, volume 0.3) lives in the guide's memory like the accessibility settings, so the launcher shares one value with every lab, and the SOUND row of every settings panel (`kinetra::sound_row()`, after CALM MODE) switches it everywhere.
 - **The moments.** Every lab plays `click()` for a click or tap its interface takes: the settings toolbar and panel, the debug menu, and the guide's `?` button, hints and tour card (`kinetra_lab::pointer_pressed()`). i4sim's blueprint screen and the inspectors play nothing yet. Dotio also plays `hit()`, `pickup()`, `death()` and `warning()`; its README's "Sound" lists when.
 - **Captures and tests stay silent.** The capture tool and the graphics test presets (`software-gl` in `CMakePresets.json`) run SDL's `dummy` audio driver, so neither plays on a machine with speakers; captures and the release video carry no sound.
+
+### Saved data
+
+What a lab keeps between runs goes through `kinetra_lab_storage` ([storage.h](shared/include/kinetra_lab/storage.h)): a `Store` of named text entries, and versioned JSON documents on it ([architecture](../docs/architecture.md)).
+
+- **One store for the run.** The guide's memory holds it (`GuideMemory::store`), like the accessibility and sound settings, so the launcher shares one store with every lab; a session reads it with `kinetra_lab::store_of()`, which gives a session made without a memory (a test) a `MemoryStore` of its own.
+- **The data folder.** A run a person started keeps its entries in `%APPDATA%\Kinetra-Lab` on Windows, and in `$XDG_DATA_HOME/kinetra-lab` or `~/.local/share/kinetra-lab` elsewhere (`kinetra_lab::data_folder()`). `--data DIR` keeps them in `DIR`, and `--data memory` keeps nothing; every Lab executable takes the option.
+- **Captures and tests keep nothing.** The capture tool and its tour (`capture::capture_options()`), `kinetra_bench`, the smoke runs (`--data memory`) and every test keep a `MemoryStore`, so a person's record or setting never changes a picture, a fingerprint or a test.
 
 ## Build and run
 

@@ -54,7 +54,7 @@ constexpr const char *usage =
     "[--frames N | --seconds N "
     "[--report N] | --record FILE.gif "
     "[--seconds N] [--speed N] [--brain]] [--load FILE] [--save DIR [--save-every N]] [--observe DIR] "
-    "[--code]\n"
+    "[--code] [--data DIR|memory]\n"
     "       kinetra_evo --tournament CODE CODE CODE [CODE ...] --seconds N "
     "[--seed N] [--habitat meadow|maze|rift|open] [--imitation] [--experience] [--tools] [--patches]\n"
     "       kinetra_evo --hold-school FILE [--habitat meadow|maze|rift|open] [--seed N] [--classes N] "
@@ -811,6 +811,8 @@ int main(int argc, char **argv) {
         std::optional<std::uint64_t> exam_seconds;
         std::optional<std::uint32_t> school_exam;
         std::optional<std::uint64_t> keep_every;
+        // The run's store (kinetra_lab::run_store); only the windowed session reads it.
+        [[maybe_unused]] std::string data;
         for (int i = 1; i < argc; ++i) {
             const std::string option = argv[i];
             if (option == "--seed" && i + 1 < argc) {
@@ -834,6 +836,8 @@ int main(int argc, char **argv) {
                 frames = kinetra_lab::number_argument<int>(argv[++i], "Invalid frame count", 1);
             else if (option == "--record" && i + 1 < argc)
                 record = argv[++i];
+            else if (option == "--data" && i + 1 < argc)
+                data = argv[++i];
             else if (option == "--speed" && i + 1 < argc)
                 speed = kinetra_lab::number_argument<int>(argv[++i], "Invalid speed", 1, 1000);
             else if (option == "--load" && i + 1 < argc)
@@ -1227,8 +1231,10 @@ int main(int argc, char **argv) {
         // Alone, HABITATS opens Evo's own page instead of ending the program, with the launcher's
         // first habitat selected whatever --habitat or a loaded world started. A habitat started
         // there takes --seed (1 by default), not a loaded world's seed, and sends its founders to
-        // school as the launcher does.
-        launcher::run_alone(runtime, launcher::Variant::evo, {.seed = seed}, std::move(session), frames);
+        // school as the launcher does, with the run's store in its memory.
+        launcher::run_alone(runtime, launcher::Variant::evo,
+                            {.seed = seed, .store = kinetra_lab::run_store(data)}, std::move(session),
+                            frames);
 #endif
     } catch (const std::exception &error) {
         std::cerr << error.what() << '\n';

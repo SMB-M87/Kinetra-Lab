@@ -79,8 +79,9 @@ kinetra_executable_icon(kinetra_evo)
 if(KINETRA_BUILD_RUNTIME)
     add_library(kinetra_evo_presentation src/presentation/map.cpp src/presentation/presentation.cpp src/presentation/recording.cpp
         src/presentation/session.cpp)
+    # kinetra_lab_storage: the run's store in the guide's memory (kinetra_lab/guide.h).
     target_link_libraries(kinetra_evo_presentation
-        PUBLIC kinetra_evo_logic kinetra_lab Kinetra::Runtime PRIVATE kinetra_evo_film)
+        PUBLIC kinetra_evo_logic kinetra_lab kinetra_lab_storage Kinetra::Runtime PRIVATE kinetra_evo_film)
     target_compile_definitions(kinetra_evo PRIVATE EVO_RUNTIME)
     target_link_libraries(kinetra_evo PRIVATE kinetra_evo_presentation)
     # Without a school, so the smoke run does not wait for Demo's showcases.

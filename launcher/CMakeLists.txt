@@ -43,6 +43,14 @@ if(KINETRA_LAB_BUILD_RUNTIME)
         set_tests_properties(kinetra_smoke:launcher-seed PROPERTIES
             PASS_REGULAR_EXPRESSION "World seed: 4294967295\n.*120 frames")
     endif()
+    # A run with --data memory writes nothing into a person's data folder: under a fresh home
+    # folder, which holds the data folder of every platform, it leaves that folder empty.
+    if(BUILD_TESTING AND KINETRA_TEST_GRAPHICS)
+        add_test(NAME kinetra_smoke:launcher-data-memory COMMAND ${CMAKE_COMMAND}
+            "-DLAUNCHER=$<TARGET_FILE:kinetra>" "-DHOME_DIR=${CMAKE_CURRENT_BINARY_DIR}/memory-smoke-home"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/memory_smoke.cmake")
+        set_tests_properties(kinetra_smoke:launcher-data-memory PROPERTIES LABELS "graphics;unit" TIMEOUT 120)
+    endif()
     if(BUILD_TESTING)
         # Window-free: a seed outside 0..4294967295 stops kinetra before it opens a window.
         foreach(case IN ITEMS "negative:-1" "too-large:4294967296" "text:abc" "trailing:42x" "plus:+5")

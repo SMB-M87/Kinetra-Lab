@@ -1,6 +1,7 @@
 #include "demo/presentation/session.h"
 #include "dotio/presentation/session.h"
 #include "kinetra_lab/arguments.h"
+#include "kinetra_lab/storage.h"
 #include "launcher/applications.h"
 #include <cstdint>
 #include <cstdlib>
@@ -32,6 +33,7 @@ int main(int argc, char **argv) {
         std::optional<launcher::Variant> initial_variant;
         std::optional<demo::Scenario> demo_scenario;
         std::optional<std::uint32_t> seed;
+        std::string data;
         for (int i = 1; i < argc; ++i) {
             const std::string option = argv[i];
             if (option == "--variant" && i + 1 < argc) {
@@ -56,12 +58,14 @@ int main(int argc, char **argv) {
                 seed = seed_argument(argv[++i]);
             else if (option == "--frames" && i + 1 < argc)
                 frame_limit = argument(argv[++i], 1, 100000);
+            else if (option == "--data" && i + 1 < argc)
+                data = argv[++i];
             else
                 throw std::invalid_argument(
                     "Usage: kinetra [--variant demo|dotio|i4sim|evo] [--difficulty "
                     "easy|medium|hard] [--scenario terrain|gravity|maze|doorway|corridor|"
                     "crossing|circle|bottleneck|chaos|fleet|swarm] [--agents 0..300] "
-                    "[--seed 0..4294967295] [--frames 1..100000]");
+                    "[--seed 0..4294967295] [--frames 1..100000] [--data DIR|memory]");
         }
         if (demo_scenario) {
             if (initial_variant && *initial_variant != launcher::Variant::demo)
@@ -69,6 +73,8 @@ int main(int argc, char **argv) {
             initial_variant = launcher::Variant::demo;
             options.demo_scenario = static_cast<std::size_t>(*demo_scenario);
         }
+        // One store for the run, which every lab's memory shares (GuideMemory::store).
+        options.store = kinetra_lab::run_store(data);
         kinetra::Runtime runtime{std::string(kinetra::launcher_window_title)};
         // The same seed starts every application with the same world; print it so a run can
         // be repeated with --seed.

@@ -6,6 +6,7 @@
 // the world gets under them, and what the launcher remembers across a run's sessions.
 
 #include "kinetra_lab/input.h"
+#include "kinetra_lab/storage.h"
 
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/settings_view.h>
@@ -48,6 +49,10 @@ struct GuideMemory {
     /// The run's sound settings (SOUND in every settings panel; labs/README.md, "Sound"), shared
     /// like `accessibility`: the launcher puts one value in the memory of every lab. Never null.
     std::shared_ptr<kinetra::SoundSettings> sound{std::make_shared<kinetra::SoundSettings>()};
+    /// What the run keeps between runs (kinetra_lab/storage.h). A run a person started puts the
+    /// one store of its data folder here (run_store); captures, benchmarks and tests keep this
+    /// MemoryStore, so a person's saved data never changes them. Never null.
+    std::shared_ptr<Store> store{std::make_shared<MemoryStore>()};
 };
 
 /// The accessibility settings in `memory`, or a value of its own for a session started
@@ -60,6 +65,20 @@ inline std::shared_ptr<kinetra::Accessibility> accessibility_of(const std::share
 /// session started without a memory. A session keeps the pointer: its SOUND row borrows the flag.
 inline std::shared_ptr<kinetra::SoundSettings> sound_of(const std::shared_ptr<GuideMemory> &memory) {
     return memory ? memory->sound : std::make_shared<kinetra::SoundSettings>();
+}
+
+/// The store in `memory`, or a MemoryStore of its own for a session started without a memory
+/// (a test), which keeps nothing past the session.
+inline std::shared_ptr<Store> store_of(const std::shared_ptr<GuideMemory> &memory) {
+    return memory ? memory->store : std::make_shared<MemoryStore>();
+}
+
+/// A helper memory of its own whose store is `store`: the one memory a lab started alone shares
+/// across its starts.
+inline std::shared_ptr<GuideMemory> guide_memory(std::shared_ptr<Store> store) {
+    auto memory = std::make_shared<GuideMemory>();
+    memory->store = std::move(store);
+    return memory;
 }
 
 /// `input` without its presses and button holds: for the world under the `?` button and the

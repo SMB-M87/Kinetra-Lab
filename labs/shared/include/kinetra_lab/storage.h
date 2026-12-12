@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -72,9 +73,10 @@ class MemoryStore final : public Store {
 /// `<name>.tmp` first, is flushed, and then renamed over `<name>`, so a crash or a failed write
 /// leaves the old file whole (no fsync: a power loss may still lose the latest write); a
 /// left-over `.tmp` file is never read or listed. Two programs writing one entry at once share
-/// its `.tmp`, so the last rename wins. A read whose file exists but cannot be examined
-/// throws, rather than reading as no entry. The folder is made at
-/// the first write; files whose names are no valid entry names are not listed.
+/// its `.tmp`, so the entry may hold bytes of both writes, which a `Document` read then sets
+/// aside. A read whose file exists but cannot be examined throws, rather than reading as no
+/// entry. The folder is made at the first write; files whose names are no valid entry names are
+/// not listed.
 class FolderStore final : public Store {
   public:
     /// A store over `root`, which need not exist yet.
@@ -144,6 +146,27 @@ class Document {
     std::string format_;
     std::vector<Migration> migrations_;
 };
+
+/// A variable of the environment: its value, or nothing when it is unset.
+using EnvironmentVariable = std::function<std::optional<std::string>(const char *name)>;
+
+/// Where a person's saved data lives on this computer, by the variables of its environment:
+/// on Windows (`windows`) `%APPDATA%\Kinetra-Lab`; elsewhere `$XDG_DATA_HOME/kinetra-lab`, or
+/// `$HOME/.local/share/kinetra-lab` when XDG_DATA_HOME is unset, empty or not an absolute path
+/// (the XDG rule). Empty when no variable names a folder. Only reads `variable`.
+[[nodiscard]] std::filesystem::path data_folder(bool windows, const EnvironmentVariable &variable);
+/// The data folder of this program: this build's platform and its environment (std::getenv).
+[[nodiscard]] std::filesystem::path data_folder();
+
+/// The value of `--data` that keeps nothing: the run's store is then a MemoryStore.
+inline constexpr std::string_view memory_data = "memory";
+
+/// The store of a run a person started, by the value `data` of its `--data` option: empty
+/// (no option) for a FolderStore in data_folder(), `memory` for a MemoryStore, any other text
+/// for a FolderStore in that directory. A MemoryStore also when no variable names a data
+/// folder, and in a web build without `--data`, until it keeps entries in the browser.
+/// Captures, benchmarks and tests never call it: they keep a MemoryStore.
+[[nodiscard]] std::shared_ptr<Store> run_store(std::string_view data);
 
 /// The UTC day of `time` as `YYYY-MM-DD`, as saved records date their rounds.
 [[nodiscard]] std::string iso_date(std::chrono::system_clock::time_point time);
