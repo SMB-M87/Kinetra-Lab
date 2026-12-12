@@ -17,49 +17,6 @@ std::string key_of(const std::string &name) {
     return std::string(WebStore::key_prefix) + name;
 }
 
-/// Whether `text` is well-formed UTF-8 (RFC 3629): no overlong form, no surrogate, nothing past
-/// U+10FFFF, no sequence cut short. Only such text crosses to a JavaScript string and back
-/// byte for byte.
-bool valid_utf8(std::string_view text) {
-    std::size_t i = 0;
-    while (i < text.size()) {
-        const auto lead = static_cast<unsigned char>(text[i]);
-        std::size_t length = 0;
-        unsigned char low = 0x80;
-        unsigned char high = 0xbf;
-        if (lead < 0x80) {
-            ++i;
-            continue;
-        }
-        if (lead >= 0xc2 && lead <= 0xdf) {
-            length = 2;
-        } else if (lead >= 0xe0 && lead <= 0xef) {
-            length = 3;
-            if (lead == 0xe0)
-                low = 0xa0; // overlong
-            if (lead == 0xed)
-                high = 0x9f; // surrogates
-        } else if (lead >= 0xf0 && lead <= 0xf4) {
-            length = 4;
-            if (lead == 0xf0)
-                low = 0x90; // overlong
-            if (lead == 0xf4)
-                high = 0x8f; // past U+10FFFF
-        } else {
-            return false;
-        }
-        if (text.size() - i < length)
-            return false;
-        for (std::size_t k = 1; k < length; ++k) {
-            const auto next = static_cast<unsigned char>(text[i + k]);
-            if (next < (k == 1 ? low : 0x80) || next > (k == 1 ? high : 0xbf))
-                return false;
-        }
-        i += length;
-    }
-    return true;
-}
-
 } // namespace
 
 WebStore::WebStore(std::unique_ptr<PageStorage> storage) : storage_(std::move(storage)) {

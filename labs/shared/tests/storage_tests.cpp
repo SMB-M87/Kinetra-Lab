@@ -1,6 +1,7 @@
 // Window-free tests for what a Lab program keeps between runs (kinetra_lab/storage.h): entry
 // names, the memory and folder stores, the atomic write, and the versioned documents with their
-// migrations, newer entries and unreadable ones; the data folder and the run's store.
+// migrations, newer entries and unreadable ones; export and import of every entry in one
+// bundle; the data folder and the run's store.
 #include "kinetra_lab/storage.h"
 
 #include <doctest/doctest.h>
@@ -363,6 +364,112 @@ TEST_CASE("an unreadable document is set aside, the latest one kept, and the fal
         CHECK(format.write(*store, "test.json", {{"title", "new"}}));
         CHECK(format.read(*store, "test.json", nullptr).status == Document::Read::read);
     }
+}
+
+TEST_CASE("an export imported into an empty store gives the same entries, byte for byte") {
+    const TemporaryFolder folder("kinetra_lab_storage_export");
+    for (const auto &source : stores(folder)) {
+        // Any UTF-8 text: a document, a text world with no JSON in it, an empty entry.
+        source->write("settings.json", stored("kinetra-lab.settings", 1, {{"calm", true}}));
+        source->write("evo/worlds/meadow.txt", "line one\r\nline \"two\"\t\xc3\xa9\n");
+        source->write("dotio/record.json", "");
+        const auto bundle = kinetra_lab::export_bundle(*source);
+        CHECK(bundle.entries == source->entries());
+        CHECK(bundle.skipped.empty());
+        const auto document = nlohmann::json::parse(bundle.text);
+        CHECK(document["format"] == "kinetra-lab.export");
+        CHECK(document["version"] == 1);
+
+        MemoryStore target;
+        const auto result = kinetra_lab::import_bundle(target, bundle.text);
+        CHECK(result.status == kinetra_lab::ImportResult::Status::imported);
+        CHECK(target.entries() == source->entries());
+        for (const auto &entry : source->entries())
+            CHECK(target.read(entry.name) == source->read(entry.name));
+        CHECK(result.added ==
+              std::vector<std::string>{"dotio/record.json", "evo/worlds/meadow.txt", "settings.json"});
+        CHECK(result.replaced.empty());
+        CHECK(result.message == "Imported 3 entries: 0 replaced, 3 new.");
+    }
+}
+
+TEST_CASE("an export leaves out the bundle file, set-aside copies and text that is not UTF-8") {
+    MemoryStore store;
+    store.write("settings.json", "{}");
+    store.write(std::string(kinetra_lab::export_entry), "an earlier export");
+    store.write("dotio/record.json.unreadable", "broken");
+    store.write("replay.bin", std::string("\xff\x00\x01", 3));
+    const auto bundle = kinetra_lab::export_bundle(store);
+    CHECK(bundle.entries == std::vector<StoreEntry>{{"settings.json", 2}});
+    CHECK(bundle.skipped == std::vector<std::string>{"replay.bin"});
+    CHECK(nlohmann::json::parse(bundle.text)["data"]["entries"].size() == 1);
+}
+
+TEST_CASE("an import replaces entries of the same name and keeps the others") {
+    MemoryStore source;
+    source.write("settings.json", "new settings");
+    source.write("dotio/record.json", "new record");
+    MemoryStore target;
+    target.write("settings.json", "old settings");
+    target.write("demo/scenes/maze.json", "my maze");
+    const auto result = kinetra_lab::import_bundle(target, kinetra_lab::export_bundle(source).text);
+    CHECK(result.replaced == std::vector<std::string>{"settings.json"});
+    CHECK(result.added == std::vector<std::string>{"dotio/record.json"});
+    CHECK(result.message == "Imported 2 entries: 1 replaced, 1 new.");
+    CHECK(target.read("settings.json") == "new settings");
+    CHECK(target.read("dotio/record.json") == "new record");
+    CHECK(target.read("demo/scenes/maze.json") == "my maze");
+}
+
+TEST_CASE("an import of a newer bundle, or of what is no bundle, is refused and changes nothing") {
+    MemoryStore store;
+    store.write("settings.json", "mine");
+    const auto refused = [&store](const std::string &text, kinetra_lab::ImportResult::Status status) {
+        const auto result = kinetra_lab::import_bundle(store, text);
+        CHECK(result.status == status);
+        CHECK(result.added.empty());
+        CHECK(result.replaced.empty());
+        CHECK(!result.message.empty());
+        CHECK(store.entries() == std::vector<StoreEntry>{{"settings.json", 4}});
+        CHECK(store.read("settings.json") == "mine");
+        return result.message;
+    };
+    using Status = kinetra_lab::ImportResult::Status;
+    const nlohmann::json entries = {{"entries", {{"settings.json", "theirs"}}}};
+    CHECK(refused(stored("kinetra-lab.export", 2, entries), Status::newer) ==
+          "This export is from a newer Kinetra-Lab: update this one to import it. Nothing was imported.");
+    refused(R"({"format": "kinetra-lab.export", "version": 18446744073709551615, "data": {}})",
+            Status::newer);
+    CHECK(refused("{\"format\": \"kinetra-lab.export\", \"vers", Status::unreadable) ==
+          "This is not a Kinetra-Lab export: nothing was imported.");
+    refused(stored("dotio.record", 1, entries), Status::unreadable);
+    refused(stored("kinetra-lab.export", 0, entries), Status::unreadable);
+    CHECK(refused(stored("kinetra-lab.export", 1, {{"entries", {1, 2}}}), Status::unreadable) ==
+          "This export holds no entries: nothing was imported.");
+    refused(stored("kinetra-lab.export", 1, nullptr), Status::unreadable);
+}
+
+TEST_CASE("an import leaves out names this build cannot keep, and says what had no room") {
+    const auto keys = std::make_shared<FakePageStorage::Keys>();
+    // Room for the key kinetra-lab/a.json (18 characters) and 3 characters of text.
+    const auto store = web_store(keys, 21);
+    const nlohmann::json entries = {{"entries",
+                                     {{"a.json", "abc"},
+                                      {"b.json", std::string(40, 'x')},
+                                      {"../outside", "x"},
+                                      {"kinetra-lab-data.json", "x"},
+                                      {"c.json.unreadable", "x"},
+                                      {"number.json", 4}}}};
+    const auto result = kinetra_lab::import_bundle(*store, stored("kinetra-lab.export", 1, entries));
+    CHECK(result.status == kinetra_lab::ImportResult::Status::imported);
+    CHECK(result.added == std::vector<std::string>{"a.json"});
+    CHECK(result.full == std::vector<std::string>{"b.json"});
+    CHECK(result.skipped == std::vector<std::string>{"../outside", "c.json.unreadable",
+                                                     "kinetra-lab-data.json", "number.json"});
+    CHECK(result.message ==
+          "Imported 1 entry: 0 replaced, 1 new. No room for 1 entry; they stay as they were. "
+          "Left out 4 entries this build cannot keep.");
+    CHECK(store->entries() == std::vector<StoreEntry>{{"a.json", 3}});
 }
 
 TEST_CASE("a date is the UTC day of a time") {

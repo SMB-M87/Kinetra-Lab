@@ -26,6 +26,11 @@ struct StoreEntry {
     friend bool operator==(const StoreEntry &, const StoreEntry &) = default;
 };
 
+/// Whether `text` is well-formed UTF-8 (RFC 3629): no overlong form, no surrogate, nothing past
+/// U+10FFFF, no sequence cut short. Only such text crosses to a JavaScript string and back
+/// byte for byte (a WebStore), and only such text a JSON string holds (an export bundle).
+[[nodiscard]] bool valid_utf8(std::string_view text);
+
 /// Whether `name` may name an entry: a relative path of segments split by `/`, each of the
 /// characters `a-z 0-9 . _ -`, none empty, `.` or `..`, and not ending in `.tmp`, which a
 /// `FolderStore` keeps for its writes in progress. For example `dotio/record.json`.
@@ -199,6 +204,59 @@ class Document {
     std::string format_;
     std::vector<Migration> migrations_;
 };
+
+/// The format of an export bundle: every entry of a store in one JSON document,
+/// `{"format": "kinetra-lab.export", "version": 1, "data": {"entries": {<name>: <text>, …}}}`,
+/// each entry's text kept as a string, byte for byte (SMB-M87/Kinetra-Lab#475, step 5).
+inline constexpr std::string_view export_format = "kinetra-lab.export";
+/// The version of export_format this build writes, and the newest it imports.
+inline constexpr int export_version = 1;
+/// The bundle's file name: on the desktop it is also an entry of the data folder, which an
+/// export never puts in a bundle and an import never writes.
+inline constexpr std::string_view export_entry = "kinetra-lab-data.json";
+
+/// What export_bundle() made.
+struct ExportBundle {
+    /// The bundle, as JSON text.
+    std::string text;
+    /// The entries it holds, sorted by name.
+    std::vector<StoreEntry> entries;
+    /// Entries left out because their text is not UTF-8, which a JSON string cannot hold.
+    std::vector<std::string> skipped;
+};
+
+/// Every entry of `store` in one bundle of export_format, except export_entry and the
+/// `.unreadable` copies Document sets aside: those are this computer's own evidence. Throws
+/// what the store throws when it cannot read.
+[[nodiscard]] ExportBundle export_bundle(const Store &store);
+
+/// What import_bundle() did.
+struct ImportResult {
+    /// Whether the bundle was read. When it was not, nothing in the store changed.
+    enum class Status {
+        /// Read: its entries are written, but for those in `skipped` and `full`.
+        imported,
+        /// The bundle of a newer build: refused.
+        newer,
+        /// Not a bundle: no JSON, another format, or no entries: refused.
+        unreadable,
+    };
+    Status status{Status::unreadable};
+    /// Entries that replaced one of the same name, and entries that were new, sorted by name.
+    std::vector<std::string> replaced, added;
+    /// Entries of the bundle not written: an invalid name or export_entry, or no text.
+    std::vector<std::string> skipped;
+    /// Entries the store had no room for; an entry of that name stays as it was.
+    std::vector<std::string> full;
+    /// One or two sentences for a person: what was imported, or why nothing was.
+    std::string message;
+};
+
+/// Writes every entry of the bundle `text` into `store`: an entry replaces one of the same name,
+/// and the store's other entries stay. A bundle that is not export_format, or of a newer
+/// version than export_version, changes nothing. Throws what the store throws when it cannot
+/// write for another reason than room.
+ImportResult import_bundle(Store &store, std::string_view text);
 
 /// A variable of the environment: its value, or nothing when it is unset.
 using EnvironmentVariable = std::function<std::optional<std::string>(const char *name)>;
