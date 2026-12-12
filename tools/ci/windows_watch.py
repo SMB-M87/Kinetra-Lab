@@ -37,7 +37,7 @@ def windows_jobs(jobs: list[dict]) -> list[dict]:
 
 def windows_state(jobs: list[dict]) -> str:
     """"red" when an entry failed, "green" when every entry ran and passed, "none" otherwise:
-    a docs-only run skips them, and a run cancelled by the next merge says nothing."""
+    a docs-only run skips them, and a run cancelled by hand says nothing."""
     entries = windows_jobs(jobs)
     if any(j.get("conclusion") in ("failure", "timed_out") for j in entries):
         return "red"

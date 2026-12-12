@@ -36,8 +36,11 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request or a branch cancels the run before it. On main every run has
+# its own group, so each merge commit's run finishes (#915): with one shared group and no
+# cancelling, a third merge would still replace the second's waiting run.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -425,11 +428,18 @@ jobs:
       - name: clang-tidy on the changed C++ files (tools/tidy)
         if: matrix.check == 'clang-tidy'
         env:
-          # On a push to main: the commit before the push.
+          # On a push to main: the commit before the push. A manual run has neither, so it takes
+          # the merge base with the default branch below.
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           clang-tidy --version
           cmake --preset tidy
+          if [ -z "$BASE" ]; then
+            git fetch -q origin "$DEFAULT_BRANCH"
+            BASE=$(git merge-base FETCH_HEAD HEAD)
+            echo "Manual run: clang-tidy checks the files changed since $BASE, the merge base with $DEFAULT_BRANCH."
+          fi
           git cat-file -e "$BASE" 2>/dev/null || git fetch -q origin "$BASE"
           python3 tools/tidy/tidy_changed.py --base "$BASE" --jobs 4 --sarif tidy.sarif
 

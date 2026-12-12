@@ -343,7 +343,7 @@ def section(experiment: dict, series: list[Sample], root: Path | None) -> list[s
     found = changes(series, experiment["charts"], root)
     out.append(f"<h3>Where the results changed ({len(found)})</h3>")
     out.append('<p class="dim">A change lies somewhere in the range of commits between two measured '
-               "ones: CI measures only a push to main whose run was not cancelled by the next push.</p>")
+               "ones: CI measures every push to main whose build ran; a docs-only push is not measured.</p>")
     if not found:
         out.append('<p class="dim">Every measured commit gave the same results.</p>')
     out += [change_html(change) for change in found[:CHANGES_SHOWN]]
