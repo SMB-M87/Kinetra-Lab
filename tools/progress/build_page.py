@@ -315,7 +315,7 @@ ul.versions { padding-left: 20px; }
 
 
 def render(title_version: str | None, made: list[Card], shown: list[Clip], earlier: list[Version],
-           commit: str, now: dt.datetime, coverage: bool = False) -> str:
+           commit: str, now: dt.datetime, coverage: bool = False, bench: bool = False) -> str:
     e = html.escape
     since = f"since {title_version}" if title_version else "so far"
     out = [
@@ -339,6 +339,8 @@ def render(title_version: str | None, made: list[Card], shown: list[Clip], earli
         f'<a href="https://github.com/{LAB_REPO}/releases">Downloads</a>'
         # Only when site.yml put main's report at /coverage/, so the link is never dead.
         + ('<a href="../coverage/">Test coverage</a>' if coverage else "")
+        # Only when site.yml built the experiment history at /bench/.
+        + ('<a href="../bench/">Experiment results</a>' if bench else "")
         + f'<a href="https://github.com/{LAB_REPO}">Kinetra-Lab</a>'
         f'<a href="https://github.com/{KINETRA_REPO}">Kinetra</a></nav>',
         "</header>",
@@ -377,9 +379,10 @@ def render(title_version: str | None, made: list[Card], shown: list[Clip], earli
 
 
 def build(root: Path, out: Path, fetch: Fetch = gh_pull, now: dt.datetime | None = None,
-          coverage: bool = False) -> Path:
+          coverage: bool = False, bench: bool = False) -> Path:
     """Writes index.html and clips/ into `out` (both replaced) and returns the page's path.
-    `coverage` links the coverage report, which the site then has at /coverage/."""
+    `coverage` links the coverage report, which the site then has at /coverage/, and `bench`
+    the experiment history at /bench/."""
     tags = versions(root)
     last = tags[0] if tags else None
     made = cards(all_merges(root, last), fetch)
@@ -393,7 +396,7 @@ def build(root: Path, out: Path, fetch: Fetch = gh_pull, now: dt.datetime | None
     for clip in shown:
         shutil.copyfile(root / clip.path, out / "clips" / clip.name)
     page = out / "index.html"
-    page.write_text(render(last, made, shown, earlier, commit, now, coverage), encoding="utf-8")
+    page.write_text(render(last, made, shown, earlier, commit, now, coverage, bench), encoding="utf-8")
     return page
 
 
@@ -404,8 +407,10 @@ def main(argv: list[str] | None = None) -> int:
                         help="the Lab checkout (default: this one)")
     parser.add_argument("--coverage", action="store_true",
                         help="link the coverage report that the site has at /coverage/")
+    parser.add_argument("--bench", action="store_true",
+                        help="link the experiment history that the site has at /bench/")
     args = parser.parse_args(argv)
-    page = build(args.root.resolve(), args.out, coverage=args.coverage)
+    page = build(args.root.resolve(), args.out, coverage=args.coverage, bench=args.bench)
     print(page)
     return 0
 
