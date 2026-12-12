@@ -637,8 +637,8 @@ void hold_school(const evo::Course &course, std::uint32_t first_seed, int classe
 void hold_hunter(std::uint32_t seed, const std::string &path) {
     if (!std::ofstream(path, std::ios::app))
         throw std::runtime_error("Cannot write " + path);
-    const auto hunter = evo::school::hunter_founder(
-        seed, HunterSchool::demo, [](const evo::school::Graduation &pupil) {
+    const auto hunter =
+        evo::school::hunter_founder(seed, HunterSchool::demo, [](const evo::school::Graduation &pupil) {
             std::cout << "School: " << pupil.lessons << " lessons from " << pupil.school
                       << " for the hand's hunters, error " << std::fixed << std::setprecision(4)
                       << pupil.report.before << " before and " << pupil.report.after << " after\n";
@@ -1033,12 +1033,12 @@ int main(int argc, char **argv) {
         if (admit_graduates && (!open_world || !keep_world))
             throw std::invalid_argument("--admit-graduates requires --open-world and --save-world FILE");
         if (hunter_file) {
-            if (tournament || school_file || school_exam || keep_world || from_world || open_world || graduates || duel ||
-                load || hunters || hunter_count || seconds || frames || record || report || speed || brain ||
-                keep || keep_every || code || handicap || settle || tools || patches || imitation ||
-                experience || no_bodies || body_drift || temperament_drift || evolve_mutation || observe ||
-                brain_kind || reward || movement || ecology || habitat_given || schools || school_cells ||
-                school_debug_layers || school_boids || classes || exam_seconds)
+            if (tournament || school_file || school_exam || keep_world || from_world || open_world ||
+                graduates || duel || load || hunters || hunter_count || seconds || frames || record ||
+                report || speed || brain || keep || keep_every || code || handicap || settle || tools ||
+                patches || imitation || experience || no_bodies || body_drift || temperament_drift ||
+                evolve_mutation || observe || brain_kind || reward || movement || ecology || habitat_given ||
+                schools || school_cells || school_debug_layers || school_boids || classes || exam_seconds)
                 throw std::invalid_argument("--hold-hunter only takes --seed");
             hold_hunter(seed, *hunter_file);
             return 0;
@@ -1291,7 +1291,7 @@ int main(int argc, char **argv) {
         const auto founders = stored ? stored->founders() : std::span<const evo::Founder>(start.founders);
         auto hunter =
             hand_hunter(founders,
-                        !stored       ? Origin::founded
+                        !stored      ? Origin::founded
                         : open_world ? Origin::release
                                      : Origin::stored,
                         schools != Schools::none, seed,

@@ -72,8 +72,8 @@ TEST_CASE("the release's world keeps a hunter founder that its hand releases a p
     CHECK(world.release_hunters(point, hunter) == pack);
     CHECK(evo::census(world).hunters == hunters + static_cast<std::size_t>(pack));
     CHECK(world.tally().hand_hunters == static_cast<std::uint64_t>(pack));
-    CHECK(std::ranges::none_of(world.founders(),
-                               [](const evo::Founder &founder) { return founder.role == evo::Role::hunter; }));
+    CHECK(std::ranges::none_of(
+        world.founders(), [](const evo::Founder &founder) { return founder.role == evo::Role::hunter; }));
 }
 
 TEST_CASE("the hand lights a cold hearth and a saved world remembers the intervention") {
