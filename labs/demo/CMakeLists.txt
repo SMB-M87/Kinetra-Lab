@@ -56,8 +56,10 @@ if(BUILD_TESTING)
     set_tests_properties(kinetra_demo_bench_smoke PROPERTIES LABELS unit)
 endif()
 if(KINETRA_BUILD_RUNTIME)
-    add_library(kinetra_demo_presentation src/presentation/renderer.cpp src/presentation/session.cpp)
-    # kinetra_lab_storage: the run's store in the guide's memory (kinetra_lab/guide.h).
+    add_library(kinetra_demo_presentation src/presentation/renderer.cpp src/presentation/scene_file.cpp
+        src/presentation/session.cpp)
+    # kinetra_lab_storage: the run's store in the guide's memory (kinetra_lab/guide.h), and the
+    # scene file's envelope (kinetra_lab/scene_file.h).
     target_link_libraries(kinetra_demo_presentation
         PUBLIC kinetra_demo_logic kinetra_lab kinetra_lab_storage Kinetra::Runtime)
 endif()
@@ -66,6 +68,12 @@ if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     # the presentation library, not a window.
     kinetra_add_doctest(kinetra_demo_explain_tests PREFIX kinetra_demo_explain
         SOURCES tests/explain_tests.cpp LIBRARIES kinetra_demo_presentation kinetra_demo_testing)
+    # The scene file (demo/presentation/scene_file.h): every authored scene written, read back
+    # and run as the code's world, the limits as problems, and the README's example file.
+    kinetra_add_doctest(kinetra_demo_scene_file_tests PREFIX kinetra_demo_scene_file
+        SOURCES tests/scene_file_tests.cpp LIBRARIES kinetra_demo_presentation kinetra_demo_testing)
+    target_compile_definitions(kinetra_demo_scene_file_tests PRIVATE
+        KINETRA_DEMO_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME AND KINETRA_TEST_GRAPHICS)
     find_package(SDL2 REQUIRED)
@@ -107,5 +115,19 @@ if(KINETRA_BUILD_RUNTIME)
         "Demo: Invalid frame limit" --frames +5)
     kinetra_lab_add_argument_check(kinetra_demo_arguments:frames-too-many kinetra_demo
         "Demo: Invalid frame limit" --frames 100001)
+    # A scene file that is broken or missing stops kinetra_demo with every problem, before a window.
+    kinetra_lab_add_argument_check(kinetra_demo_arguments:scene-broken kinetra_demo
+        "/data/radius: 0.05 is below 0.2" --scene "${CMAKE_CURRENT_SOURCE_DIR}/tests/data/broken.json")
+    kinetra_lab_add_argument_check(kinetra_demo_arguments:scene-broken-all kinetra_demo
+        "/data/agents/1: \\[30,0\\] is outside" --scene "${CMAKE_CURRENT_SOURCE_DIR}/tests/data/broken.json")
+    kinetra_lab_add_argument_check(kinetra_demo_arguments:scene-missing kinetra_demo
+        "Demo: Cannot read the scene file" --scene "${CMAKE_CURRENT_SOURCE_DIR}/tests/data/none.json")
+    foreach(scene broken none)
+        add_test(NAME kinetra_demo_arguments:scene-${scene}-exit COMMAND ${CMAKE_COMMAND}
+            "-DPROGRAM=$<TARGET_FILE:kinetra_demo>" "-DSCENE=${CMAKE_CURRENT_SOURCE_DIR}/tests/data/${scene}.json"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/scene_exit.cmake")
+        set_tests_properties(kinetra_demo_arguments:scene-${scene}-exit PROPERTIES LABELS unit TIMEOUT 30)
+    endforeach()
     kinetra_lab_add_smoke(demo kinetra_demo)
+    kinetra_lab_add_smoke(demo-scene kinetra_demo --scene "${CMAKE_CURRENT_SOURCE_DIR}/tests/data/two-groups.json")
 endif()
