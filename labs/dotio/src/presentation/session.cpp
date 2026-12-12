@@ -2,12 +2,14 @@
 #include "../cards.h"
 #include "dotio/difficulty.h"
 #include "dotio/presentation/presentation.h"
+#include "dotio/presentation/sound.h"
 #include "dotio/presentation/theme.h"
 #include "kinetra_lab/debug.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
+#include "kinetra_lab/sound.h"
 #include <kinetra/runtime/inspector_layout.h>
 #include <kinetra/simulation/clock.h>
 #include <kinetra/view/modal_pause.h>
@@ -79,12 +81,16 @@ class DotioSession final : public Session {
     kinetra::TickBudget budget_;
     /// The run's accessibility settings, which the CALM MODE row borrows.
     std::shared_ptr<kinetra::Accessibility> accessibility_;
+    /// The run's sound settings, which the SOUND row borrows, the effects queued for render(),
+    /// and what the last frame showed of the world, to tell this frame's moments.
+    kinetra_lab::SoundCues sound_;
+    dotio::SoundMoments moments_;
     // Declared after the application and the settings whose flags it borrows; its toolbar
     // shows the time controls of the application's time.
     kinetra::SettingsOverlay settings_{
         kinetra_lab::with_cards(
             kinetra_lab::settings_rows(application_.statistics, application_.debug, application_.frame_times,
-                                       *accessibility_, sim_controls(),
+                                       *accessibility_, sound_.settings(), sim_controls(),
                                        {"GHOST CLICK  TELEPORT", "SHIFT + RIGHT CLICK  INSPECT"}),
             "dotio"),
         &application_.debug,
@@ -153,6 +159,7 @@ class DotioSession final : public Session {
     DotioSession(std::uint32_t seed, dotio::Difficulty difficulty,
                  std::shared_ptr<kinetra_lab::GuideMemory> guide)
         : application_(seed, difficulty), accessibility_(kinetra_lab::accessibility_of(guide)),
+          sound_(kinetra_lab::sound_of(guide)),
           guide_(ui::CardCatalog{dotio_cards()}, std::move(guide), "dotio.hud.help", "dotio.hud.hints") {
         // Dotio is played: only `?` starts the tour, never the start of a game.
         guide_.start_tour_if_due(false);
@@ -197,6 +204,7 @@ class DotioSession final : public Session {
         const auto entries =
             kinetra::entries_while_visible(menu_, [this] { return application_.debug_entries(); });
         const bool captured = settings_.update_debug(input, camera.viewport, menu_, entries);
+        sound_.click_if(pointer.clicked && (!input.clicked || modal || captured));
         const auto *before = application_.selected_enemy();
         const auto generation = before ? before->generation() : 0;
         kinetra::InspectorInput examination;
@@ -261,6 +269,7 @@ class DotioSession final : public Session {
             application_.advance(elapsed, commands, camera);
             return application_.ticks_run();
         });
+        moments_.observe(application_.simulation(), elapsed, sound_);
         const auto *after = application_.selected_enemy();
         if (before != after || (after && after->generation() != generation))
             inspector_.reset();
@@ -270,8 +279,10 @@ class DotioSession final : public Session {
         ui_frame(pointer, drawn, elapsed, nullptr);
         guide_.remember_shown(pointer);
     }
+    std::span<const kinetra_lab::SoundCues::Cue> sounds() const override { return sound_.pending(); }
     void render(kinetra::Runtime &runtime) override {
         kinetra_lab::apply_accessibility(runtime, *accessibility_, dotio::theme());
+        sound_.flush(runtime);
         application_.frame_rate_setting.apply(runtime.pacer());
         dotio::render(
             runtime, application_, settings_, menu_, &inspector_,
