@@ -55,7 +55,7 @@ enum class DroughtLook : std::uint8_t { frame, wash, quiet };
 inline constexpr DroughtLook drought_look = DroughtLook::frame;
 /// How HUNTERS' preview shows the pack a right click releases (#694, choice U2), the one switch
 /// point of that choice: `figures` draws each hunter of the pack (HandPreview::pack) as a hunter
-/// is drawn, a ring around a dark core, in a row across the preview's ring; `number` writes
+/// is drawn, a ring around a dark core, in a row across the upper half of the preview's ring; `number` writes
 /// the pack's size large in the ring's middle; `hint` names it beside the pointer, "RIGHT
 /// CLICK: 3 HUNTERS". All three draw the ring the pack lands in, in the hunters' rim color.
 /// Provisionally `figures`: the pack reads as creatures before a word is read.

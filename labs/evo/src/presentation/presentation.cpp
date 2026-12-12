@@ -1670,18 +1670,32 @@ void draw_drought_mark(Runtime &runtime, const Application &application, bool pr
     }
 }
 
+/// The top of a line of text at the top right: FIRE's feedback is line 0 and the drought's
+/// countdown follows it. Under the frame-time graph while that shows, which takes the corner.
+float top_right_line(const Application &application, int line) {
+    const float first = application.frame_times ? kinetra::FrameTimeGraph::origin({}).y +
+                                                      kinetra::FrameTimeGraph::total_height + 4
+                                                : 12.f;
+    return first + 12.f * static_cast<float>(line);
+}
+
+/// The line of the drought's countdown at the top right: under FIRE's feedback when that shows.
+float drought_countdown_top(const Application &application) {
+    return top_right_line(application, application.fire_feedback().empty() ? 0 : 1);
+}
+
 /// The running drought's countdown at the top right, under FIRE's feedback when that shows.
 void draw_drought_countdown(Runtime &runtime, const Application &application) {
     const auto text = application.drought_countdown();
     if (text.empty())
         return;
     const float left = runtime.camera.viewport.x - kinetra::drawn_text_width(runtime, text) - 12;
-    const float top = application.fire_feedback().empty() ? 12.f : 24.f;
+    const float top = drought_countdown_top(application);
     kinetra::draw_text(runtime, text, {left, top}, 1, drought_color);
 }
 
 /// HUNTERS' pack in its preview (pack_look): a hunter's ring and core per hunter in a row
-/// across the ring's middle, its size in the middle, or its size in the hint at `hint_at`.
+/// across the ring's upper half, its size in the middle, or its size in the hint at `hint_at`.
 void draw_pack(Runtime &runtime, const Application &application, const HandPreview &preview, Color color,
                Vec2 hint_at) {
     switch (pack_look) {
@@ -1692,7 +1706,8 @@ void draw_pack(Runtime &runtime, const Application &application, const HandPrevi
         for (int hunter = 0; hunter < preview.pack; ++hunter) {
             const float across =
                 (static_cast<float>(hunter) - static_cast<float>(preview.pack - 1) / 2) * spacing;
-            const Vec2 at = preview.center + Vec2{across, 0};
+            // Above the pointer (world Y up), clear of the hint below it.
+            const Vec2 at = preview.center + Vec2{across, 0.45f * preview.radius};
             kinetra::draw_debug_circle(runtime, at, body * hunter_ring, color);
             kinetra::draw_debug_circle(runtime, at, body * hunter_hollow, color);
         }
@@ -2001,7 +2016,7 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
         draw_overlay_legend(runtime, application, *shown);
     if (const auto text = application.fire_feedback(); !text.empty()) {
         const float left = runtime.camera.viewport.x - kinetra::drawn_text_width(runtime, text) - 12;
-        kinetra::draw_text(runtime, text, {left, 12}, 1, flame_core);
+        kinetra::draw_text(runtime, text, {left, top_right_line(application, 0)}, 1, flame_core);
     }
     draw_drought_countdown(runtime, application);
     if (application.frame_times)
@@ -2784,12 +2799,13 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
                   configuration_card(configuration));
     if (const auto text = application.fire_feedback(); !text.empty()) {
         const float width = kinetra::text_width(text);
-        frame.explain({{viewport.x - width - 12, 12}, {width, 8}}, "evo.hand.feedback");
+        frame.explain({{viewport.x - width - 12, top_right_line(application, 0)}, {width, 8}},
+                      "evo.hand.feedback");
     }
     if (const auto text = application.drought_countdown(); !text.empty()) {
         // Where draw_drought_countdown() puts it: under FIRE's feedback when that shows.
         const float width = kinetra::text_width(text);
-        const float top = application.fire_feedback().empty() ? 12.f : 24.f;
+        const float top = drought_countdown_top(application);
         frame.explain({{viewport.x - width - 12, top}, {width, 8}}, "evo.hand.drought_countdown");
     }
     if (application.frame_times)

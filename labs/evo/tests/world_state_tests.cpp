@@ -286,6 +286,25 @@ TEST_CASE("a world the hand gave stone is stored as version 9 with a keyed line 
                   "is not a movement and the ecology flow");
 }
 
+TEST_CASE("a world the hand released hunters into is stored with their count on the line 'hand' (#694)") {
+    const evo::WorldSettings settings;
+    evo::World world(settings, 2, founders(2));
+    std::mt19937 random(7);
+    const evo::Founder pack{evo::Brain::random(random, 0.6f), 1, evo::Role::hunter};
+    REQUIRE(world.release_hunters({0, 0}, pack) == 3);
+    for (int tick = 0; tick < 120; ++tick)
+        world.tick();
+    const auto text = stored(world);
+    REQUIRE(text.starts_with("evo-world 9\n"));
+    CHECK(text.find("\nhand hunters 3\n") != std::string::npos);
+    const auto back = restored(text, settings);
+    CHECK(back.tally().hand_hunters == 3);
+    CHECK(stored(back) == text);
+    // The pack is in the stored creatures; the hand's founder is not among the world's.
+    CHECK(back.founders().size() == world.founders().size());
+    evo::testing::restore_and_compare(world, settings, 30, [](bool same) { REQUIRE(same); });
+}
+
 TEST_CASE("a world in a drought is stored with the ticks it has left, and goes on as it would have (#694)") {
     const evo::WorldSettings settings;
     evo::World world(settings, 2, founders(2));

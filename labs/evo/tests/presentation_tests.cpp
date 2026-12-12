@@ -1983,6 +1983,49 @@ TEST_CASE("a drought started with 4 and a right click draws its countdown, its d
     }
 }
 
+TEST_CASE("HUNTERS picked with 5 draws its ring in the hunters' red, and a right click releases the pack "
+          "(#694)") {
+    kinetra::Runtime runtime("Evo hunters", 1280, 800);
+    runtime.reader().read_back(true);
+    std::mt19937 random(5);
+    const evo::Founder hunter{evo::Brain::random(random, 0.6f), 1, evo::Role::hunter};
+    auto session = evo::create_session(3, wanderers(0), {}, nullptr, hunter);
+    auto &application = session->application();
+    application.time().set_paused(true);
+    kinetra::SyntheticInput input;
+    REQUIRE(runtime.poll(false));
+    const kinetra::Vec2 pointer{640, 420};
+    input.move_to(pointer);
+    session->advance(0, input.next_frame(), runtime.camera);
+    const auto red = runtime.theme().colors.danger;
+    // The hunters' red in a row of the frame, from x0 to x1 in window pixels.
+    const auto drawn_in = [&](float y, float x0, float x1) {
+        const auto &frame = runtime.reader().frame();
+        const float scale = static_cast<float>(frame.width) / runtime.camera.viewport.x;
+        for (float x = x0; x < x1; x += 1.f / scale)
+            if (is_color(frame.pixel(static_cast<int>(x * scale), static_cast<int>(y * scale)), red))
+                return true;
+        return false;
+    };
+    const float ring = application.world().settings().hand_radius * runtime.camera.pixels_per_unit;
+    session->render(runtime);
+    CHECK_FALSE(drawn_in(pointer.y, pointer.x - ring - 3, pointer.x - ring + 3));
+
+    session->advance(0, input.tap(kinetra::Key::five).next_frame(), runtime.camera);
+    REQUIRE(application.hand_tool == evo::HandTool::hunters);
+    session->render(runtime);
+    // The ring's left edge, where the pointer's row crosses it, and the button's fill.
+    CHECK(drawn_in(pointer.y, pointer.x - ring - 3, pointer.x - ring + 3));
+    const auto button = evo::HandToolbar::button(4);
+    CHECK(drawn_in((button.min.y + button.max.y) / 2, button.min.x + 4, button.min.x + 8));
+
+    const auto before = application.world().creatures().size();
+    input.click(kinetra::MouseButton::right);
+    session->advance(0, input.next_frame(), runtime.camera);
+    CHECK(application.world().creatures().size() == before + 3);
+    CHECK(application.world().tally().hand_hunters == 3);
+}
+
 TEST_CASE("Evo clicks for a press its settings toolbar takes, not for one on the world") {
     auto session = evo::create_session(3, wanderers(1));
     kinetra::Camera2D camera;

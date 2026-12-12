@@ -264,6 +264,15 @@ TEST_CASE("the books of a flow meadow balance every tick for ten minutes") {
         CHECK(world.plants()->ledger().imported > arrived);
         world.tick();
         check_books(world);
+        // So are the hand's hunters: their bodies and grains arrive from outside (#694).
+        const auto bodies = world.plants()->ledger().body_imported;
+        const auto grains = world.plants()->ledger().grains_arrived;
+        CHECK(world.release_hunters({0, 0}, world.founders()[1]) > 0);
+        CHECK(world.plants()->ledger().body_imported > bodies);
+        CHECK(world.plants()->ledger().grains_arrived > grains);
+        check_books(world);
+        world.tick();
+        check_books(world);
     }
 }
 
