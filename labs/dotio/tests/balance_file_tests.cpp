@@ -110,6 +110,7 @@ TEST_CASE("Every value out of validate's range is a problem naming its field") {
         {"/settings/movementMultiplier", -1, {"/data/settings/movementMultiplier", "-1 is below 0"}},
         {"/settings/fireIntervalMultiplier", -2, {"/data/settings/fireIntervalMultiplier", "-2 is below 0"}},
         {"/settings/projectileSpeed", 0, {"/data/settings/projectileSpeed", "0 is not above 0"}},
+        {"/settings/projectileSpeed", 1e-50, {"/data/settings/projectileSpeed", "1e-50 is not above 0"}},
         {"/settings/projectileSpeed", -3, {"/data/settings/projectileSpeed", "-3 is below 0"}},
         {"/settings/prediction", -0.1, {"/data/settings/prediction", "-0.1 is below 0"}},
         {"/settings/pursuitCycles", 0, {"/data/settings/pursuitCycles", "0 is below 1"}},

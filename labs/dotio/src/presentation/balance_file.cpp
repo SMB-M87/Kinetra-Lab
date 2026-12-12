@@ -61,7 +61,7 @@ Balance balance_of(const nlohmann::json &data, std::vector<SceneProblem> &proble
     const auto preset_speed = values.projectile_speed;
     values.projectile_speed = static_cast<float>(speed.number(0, unbounded, double(preset_speed)));
     if (values.projectile_speed <= 0) {
-        speed.problem("0 is not above 0");
+        speed.problem(speed.raw()->dump() + " is not above 0");
         values.projectile_speed = preset_speed;
     }
     values.prediction = number(settings, "prediction", 0, unbounded, values.prediction);

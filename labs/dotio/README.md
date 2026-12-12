@@ -211,7 +211,7 @@ A person changes Dotio's balance in a JSON file and runs it without a build: `ki
 | `settings` | `activeSpawnLimit` (enemies at once, at least 0), `spawnRateMultiplier`, `crowdLoadMultiplier`, `spawnSpacing`, `fireIntervalMultiplier` and `prediction` (at least 0), `movementMultiplier` (0 to 4), `projectileSpeed` (above 0), `pursuitCycles` and `enemyHits` (whole numbers, at least 1) | the base's preset value |
 | `tuning` | `wander` (`steering` or `path`), `forces` (`wander`, `attack`, `pursue`, `recover`, `kamikaze`: 0 to 3 each) and `strength` (0 to 4) | the defaults |
 
-The ranges are `dotio::validate`'s ([difficulty.h](include/dotio/difficulty.h)). A file is read whole: every value out of range, every wrong type and every name Dotio does not know is a problem, printed as `<file><where>: <message>` with a JSON pointer (`swarm.json/data/settings/movementMultiplier: 9 is above 4`), and a file with any problem does not run: `kinetra_dotio` exits with 2. `--scene` and `--difficulty` exclude each other, because the file names its base. A round on a person's balance is the session's `own_scene()`, which the end screen (#476) reads so that it does not count for the base's record. The debug menu's reset returns to the base's preset. [swarm.json](tests/data/swarm.json) is an example with every field:
+The ranges are `dotio::validate`'s ([difficulty.h](include/dotio/difficulty.h)). A file is read whole: every value out of range, every wrong type and every name Dotio does not know is a problem, printed as `<file><where>: <message>` with a JSON pointer (`swarm.json/data/settings/movementMultiplier: 9 is above 4`), and a file with any problem does not run: `kinetra_dotio` exits with 2. `--scene` and `--difficulty` exclude each other, because the file names its base. A round on a person's balance is the session's `own_scene()`, which the end screen (#476) reads so that it does not count for the base's record. The debug menu's reset returns to the base's preset. [swarm.json](tests/data/swarm.json) is an example with every field; its shorter form, equal to it:
 
 ```json
 {
@@ -227,7 +227,7 @@ The ranges are `dotio::validate`'s ([difficulty.h](include/dotio/difficulty.h)).
 }
 ```
 
-That shorter form is valid too: what it leaves out takes Hard's preset and the default forces. `balance_file()` writes every field, with each number as its shortest decimal, and every built-in balance written and read back is equal (`balance_file_tests.cpp`).
+What the shorter form leaves out takes Hard's preset and the default forces. `balance_file()` writes every field, with each number as its shortest decimal, and every built-in balance written and read back is equal (`balance_file_tests.cpp`).
 
 ### The record
 
