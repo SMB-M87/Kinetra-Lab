@@ -461,7 +461,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "evo.hand.hunters",
             "Hunters tool",
             "A right click releases a pack of three hunters within 2.5 units of the pointer.",
-            "No new hunter walks in after them: the pack lives while it catches, and dies out when it cannot.",
+            "No more hunters walk in after them: the pack lives while it catches, then dies out.",
             "In MEADOW, pick 5, release a pack, and watch the grazers flee or fall.",
             "labs/evo/docs/cards.md#the-hand",
         },

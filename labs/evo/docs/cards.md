@@ -547,7 +547,7 @@ try: Pick 4, right-click, and watch the food thin out while the countdown runs.
 ```card id=evo.hand.hunters
 title: Hunters tool
 what: A right click releases a pack of three hunters within 2.5 units of the pointer.
-why: No new hunter walks in after them: the pack lives while it catches, and dies out when it cannot.
+why: No more hunters walk in after them: the pack lives while it catches, then dies out.
 try: In MEADOW, pick 5, release a pack, and watch the grazers flee or fall.
 ```
 
