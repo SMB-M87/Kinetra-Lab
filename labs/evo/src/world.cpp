@@ -561,7 +561,7 @@ int World::release_hunters(kinetra::Vec2 center, const Founder &founder) {
         const auto point = hand_point(center, *square, radius, margin);
         if (!point)
             continue;
-        creatures_.push_back(make_founder_creature(founder, true, *point));
+        creatures_.push_back(make_founder_creature(founder, true, point));
         ++released;
     }
     tally_.hand_hunters += static_cast<std::uint64_t>(released);
