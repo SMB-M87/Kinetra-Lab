@@ -439,6 +439,47 @@ TEST_CASE("a grazer that knows fire heads for the fire of its camp while a hunte
     }
 }
 
+TEST_CASE("a grazer by a burning fire is safe from the hand's pack, which catches it in the dark (#694)") {
+    for (unsigned seed = 1; seed <= 3; ++seed) {
+        CAPTURE(seed);
+        // One grazer that rests in its lit camp, as above; no hunter founder, so only the hand
+        // brings hunters, and they smell across the whole meadow.
+        auto settings = settlers(1);
+        settings.rest_cost = 0.004f;
+        settings.smell_ranges = 6;
+        settings.pile_limit = settings.fire_wood;
+        settings.fire_wood_seconds = 1e6f;
+        settings.mutation_chance = 0;
+        const evo::Founder pack{chaser(), 1, evo::Role::hunter};
+        const std::vector<evo::Founder> knowing_fire{
+            {resting_chaser(), 0, evo::Role::grazer, evo::Handicap::none, fire}};
+        evo::World world(settings, seed, knowing_fire);
+        run(world, 60 * 119);
+        REQUIRE(world.creatures().size() == 1);
+        REQUIRE(world.camps().size() == 1);
+        REQUIRE(world.camps()[0].fire);
+        const auto camp = world.camps()[0].center;
+        // The pack lands beside the camp, out of its light.
+        const kinetra::Vec2 beside = camp + kinetra::Vec2{settings.camp_radius + 2 * settings.hand_radius, 0};
+        REQUIRE(world.release_hunters(beside, pack) == settings.hand_hunters);
+        for (int tick = 0; tick < 600; ++tick) {
+            REQUIRE(world.lit(world.creatures()[0].position));
+            world.tick();
+        }
+        CHECK(world.tally().caught == 0);
+
+        // Without fire the same pack catches the same grazer.
+        settings.discovery_chance = 0;
+        const std::vector<evo::Founder> unknowing{{resting_chaser(), 0}};
+        evo::World dark(settings, seed, unknowing);
+        run(dark, 60 * 119);
+        REQUIRE(dark.creatures().size() == 1);
+        REQUIRE(dark.release_hunters(
+                    dark.creatures()[0].position + kinetra::Vec2{2 * settings.hand_radius, 0}, pack) > 0);
+        CHECK(run_until(dark, 120, [&] { return dark.tally().caught == 1; }));
+    }
+}
+
 TEST_CASE("a grazer learns fire in the light of a fire of its tribe, and no other tribe does") {
     // Tribe 0 holds a line that knows fire and one that does not; tribe 1 stands still.
     int strangers_in_light = 0;

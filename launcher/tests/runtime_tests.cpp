@@ -483,10 +483,10 @@ TEST_CASE("Evo starts each launcher configuration with its schooled tribes and i
         CHECK(session->title() == "Evo");
         CHECK_MESSAGE((runtime.camera.position.x == 0 && runtime.camera.position.y == 0),
                       "the start kept the camera of what ran before");
-        // The first start of a seed shows the founders at school, then their world.
+        // The first start of a seed shows the founders at school, then their world. The hunters'
+        // pupil goes with the first, as every habitat's hand releases hunters (#694).
         const bool schooled = dynamic_cast<launcher::SchoolWait *>(session.get()) != nullptr;
-        CHECK(schooled == (row == EvoHabitat::meadow || row == EvoHabitat::meadow_with_hunters ||
-                           row == EvoHabitat::settlers));
+        CHECK(schooled == (row == EvoHabitat::meadow || row == EvoHabitat::settlers));
         if (schooled)
             session->render(runtime);
         auto &world = evo_world(*session, runtime.camera);
@@ -495,6 +495,9 @@ TEST_CASE("Evo starts each launcher configuration with its schooled tribes and i
         // and it goes on from where the release stored it.
         // The settlers are the release film's run, on its seed.
         const bool release = row == EvoHabitat::open_world;
+        // Every habitat's hand has the seed's hunters' pupil for HUNTERS; the release's stored
+        // world goes to no school, so its hand has none.
+        CHECK(application.tool_available(evo::HandTool::hunters) == !release);
         CHECK(application.seed() == (release                       ? evo::open_world_seed
                                      : row == EvoHabitat::settlers ? launcher::evo_settlers_seed
                                                                    : seed));

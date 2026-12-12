@@ -245,7 +245,8 @@ void validate(const WorldSettings &s) {
                         positive(s.turn_rate);
     const bool counts = s.rocks >= 0 && s.food_limit >= 0 && s.food_at_start >= 0 && s.founders >= 0 &&
                         s.hunters >= 0 && s.population_limit >= 0 && s.rescue_below >= 0 &&
-                        s.hunter_rescue_below >= 0 && s.hand_pieces >= 0 && s.hand_stones >= 0;
+                        s.hunter_rescue_below >= 0 && s.hand_pieces >= 0 && s.hand_stones >= 0 &&
+                        s.hand_hunters >= 0;
     const bool energy =
         positive(s.food_energy) && positive(s.birth_energy) && s.breed_energy > s.birth_energy &&
         s.energy_limit >= s.breed_energy && std::isfinite(s.energy_limit) && s.rest_cost >= 0 &&
@@ -486,10 +487,9 @@ void World::open_rift(kinetra::Aabb gate) {
     }
 }
 
-int World::scatter_food(kinetra::Vec2 center) {
+std::optional<kinetra::Aabb> World::hand_square(kinetra::Vec2 center, float radius, float margin) const {
     if (!std::isfinite(center.x) || !std::isfinite(center.y))
-        return 0;
-    const float margin = settings_.food_radius, radius = settings_.hand_radius;
+        return std::nullopt;
     kinetra::Aabb square{center - kinetra::Vec2{radius, radius}, center + kinetra::Vec2{radius, radius}};
     if (!open_) {
         // A walled world has no ground outside its bounds.
@@ -497,28 +497,80 @@ int World::scatter_food(kinetra::Vec2 center) {
         square = {{std::max(square.min.x, inside.min.x), std::max(square.min.y, inside.min.y)},
                   {std::min(square.max.x, inside.max.x), std::min(square.max.y, inside.max.y)}};
         if (square.min.x > square.max.x || square.min.y > square.max.y)
-            return 0;
+            return std::nullopt;
     }
+    return square;
+}
+
+std::optional<kinetra::Vec2> World::hand_point(kinetra::Vec2 center, kinetra::Aabb square, float radius,
+                                               float margin) {
+    for (int attempt = 0; attempt < placement_tries; ++attempt) {
+        const kinetra::Vec2 point{kinetra::uniform_between(placement_, square.min.x, square.max.x),
+                                  kinetra::uniform_between(placement_, square.min.y, square.max.y)};
+        if (kinetra::distance(point, center) > radius)
+            continue;
+        if (open_)
+            explore(kinetra::Aabb{point, point}.expanded({margin, margin}));
+        if (clear(point, margin))
+            return point;
+    }
+    return std::nullopt;
+}
+
+int World::scatter_food(kinetra::Vec2 center) {
+    const float margin = settings_.food_radius, radius = settings_.hand_radius;
+    const auto square = hand_square(center, radius, margin);
+    if (!square)
+        return 0;
     int scattered = 0;
-    for (int piece = 0; piece < settings_.hand_pieces; ++piece)
-        for (int attempt = 0; attempt < placement_tries; ++attempt) {
-            const kinetra::Vec2 point{kinetra::uniform_between(placement_, square.min.x, square.max.x),
-                                      kinetra::uniform_between(placement_, square.min.y, square.max.y)};
-            if (kinetra::distance(point, center) > radius)
-                continue;
-            if (open_)
-                explore(kinetra::Aabb{point, point}.expanded({margin, margin}));
-            if (!clear(point, margin))
-                continue;
-            food_.push_back(point);
-            food_by_hand_.push_back(1);
-            if (plants_)
-                plants_->import_fruit(point);
-            ++scattered;
-            break;
-        }
+    for (int piece = 0; piece < settings_.hand_pieces; ++piece) {
+        const auto point = hand_point(center, *square, radius, margin);
+        if (!point)
+            continue;
+        food_.push_back(*point);
+        food_by_hand_.push_back(1);
+        if (plants_)
+            plants_->import_fruit(*point);
+        ++scattered;
+    }
     tally_.scattered += static_cast<std::uint64_t>(scattered);
     return scattered;
+}
+
+float World::pack_margin(const Founder &founder) const {
+    return settings_.creature_radius * founder.body.size;
+}
+
+int World::pack_size(kinetra::Vec2 center, const Founder &founder) const {
+    if (!hand_square(center, settings_.hand_radius, pack_margin(founder)))
+        return 0;
+    const auto limit = static_cast<std::size_t>(settings_.population_limit);
+    const std::size_t room = creatures_.size() >= limit ? 0 : limit - creatures_.size();
+    const std::size_t ids = std::numeric_limits<std::uint32_t>::max() - next_id_;
+    return static_cast<int>(std::min({static_cast<std::size_t>(settings_.hand_hunters), room, ids}));
+}
+
+int World::release_hunters(kinetra::Vec2 center, const Founder &founder) {
+    if (founder.role != Role::hunter)
+        throw std::invalid_argument("The hand releases hunters only from a hunter founder");
+    // Refuses a mind in a world of reflex brains before anything is drawn.
+    static_cast<void>(kind_of_world(founder.brain));
+    // The same inputs as pack_size(), so the click does what the preview said.
+    const int pack = pack_size(center, founder);
+    const float margin = pack_margin(founder), radius = settings_.hand_radius;
+    const auto square = hand_square(center, radius, margin);
+    if (pack == 0 || !square)
+        return 0;
+    int released = 0;
+    for (int hunter = 0; hunter < pack; ++hunter) {
+        const auto point = hand_point(center, *square, radius, margin);
+        if (!point)
+            continue;
+        creatures_.push_back(make_founder_creature(founder, true, point));
+        ++released;
+    }
+    tally_.hand_hunters += static_cast<std::uint64_t>(released);
+    return released;
 }
 
 bool World::has_founder(Role role) const {
@@ -589,9 +641,9 @@ Creature World::founder_creature(bool mutate, Role role) {
     return make_founder_creature(*chosen, mutate);
 }
 
-Creature World::make_founder_creature(const Founder &founder, bool mutate) {
+Creature World::make_founder_creature(const Founder &founder, bool mutate, std::optional<kinetra::Vec2> at) {
     Creature creature;
-    creature.position = free_point(settings_.creature_radius * founder.body.size);
+    creature.position = at ? *at : free_point(settings_.creature_radius * founder.body.size);
     // It faces the middle of the meadow; straight along +X when it stands there.
     const auto inward = kinetra::normalized(-creature.position);
     creature.facing = inward == kinetra::Vec2{} ? kinetra::Vec2{1, 0} : inward;

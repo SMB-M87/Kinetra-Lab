@@ -143,6 +143,9 @@ struct WorldSettings {
     /// before. The issue's "half the rate for a minute" (#694).
     float drought_seconds{60};
     float drought_factor{0.5f};
+    /// Hunters the hand releases (World::release_hunters): a pack of three, mutated copies of
+    /// the hunter founder the program gives the hand, within `hand_radius` of the point.
+    int hand_hunters{3};
 
     /// Grazers and hunters at the start, each made in turn from the founders of its role
     /// given to the World: mutated copies, or exact ones with `mutate_founders` off, as for a
@@ -457,10 +460,14 @@ struct Tally {
     std::uint64_t hand_stones{};
     /// Droughts the hand started (World::start_drought).
     std::uint64_t droughts{};
+    /// Hunters the hand released (World::release_hunters).
+    std::uint64_t hand_hunters{};
 
     /// Whether a hand touched the world with any tool: what is counted in it is then no longer
     /// the lab's own measurement.
-    bool touched() const { return scattered > 0 || hand_fires > 0 || hand_stones > 0 || droughts > 0; }
+    bool touched() const {
+        return scattered > 0 || hand_fires > 0 || hand_stones > 0 || droughts > 0 || hand_hunters > 0;
+    }
 };
 
 /// A meadow: a walled rectangle with rocks, food that grows, and creatures that sense, decide
@@ -520,6 +527,22 @@ class World {
     std::uint64_t drought_ticks() const { return drought_ticks_; }
     /// drought_ticks() in simulated seconds.
     double drought_left() const { return static_cast<double>(drought_ticks_) * settings_.tick_seconds; }
+    /// Releases a pack of up to `settings.hand_hunters` hunters at free points within
+    /// `settings.hand_radius` of `center`, as scatter_food() places its pieces, from the world's
+    /// own random stream: each a mutated copy of `founder`, which arrives from outside the
+    /// books as a rescued founder does (under Ecology::flow its body and grains are imports).
+    /// Counts them in tally().hand_hunters. `founder` is not added to founders(), so no hunter
+    /// rescue starts from it: the pack lives or dies by itself. Returns how many it placed:
+    /// pack_size(center, founder) at most, fewer where rocks, walls or the bounds leave no room. Throws
+    /// std::invalid_argument for a founder that is no hunter, and as the constructor does for
+    /// a mind in a world of reflex brains.
+    int release_hunters(kinetra::Vec2 center, const Founder &founder);
+    /// How many hunters release_hunters(center, founder) would try to place: `settings.hand_hunters`,
+    /// fewer where the population limit or the supply of creature IDs leaves less room, and
+    /// none for a point that is not finite or where a body of `founder`'s size has no ground
+    /// within reach in a walled world. From the same inputs as release_hunters(), and changes
+    /// nothing, so the hand can show the pack before a click.
+    int pack_size(kinetra::Vec2 center, const Founder &founder) const;
 
     /// Appends living copies of the given founders at the world's usual start positions.
     /// Consumes the same placement stream as initial founders and counts each arrival in
@@ -874,7 +897,18 @@ class World {
     /// Whether a founder of `role` was given.
     bool has_founder(Role role) const;
     Creature founder_creature(bool mutate, Role role);
-    Creature make_founder_creature(const Founder &founder, bool mutate);
+    /// The margin a body of `founder`'s size keeps from walls and bounds, for the hand's pack.
+    float pack_margin(const Founder &founder) const;
+    /// A creature of `founder`, at `at` or else at a free point of the world.
+    Creature make_founder_creature(const Founder &founder, bool mutate, std::optional<kinetra::Vec2> at = {});
+    /// The square within `radius` of the hand's `center` where a disc of `margin` may stand,
+    /// clipped to a walled world's bounds; nullopt where none is left or `center` is not finite.
+    std::optional<kinetra::Aabb> hand_square(kinetra::Vec2 center, float radius, float margin) const;
+    /// A free point within `radius` of `center` in `square` (hand_square()) for a disc of
+    /// `margin`, drawn from the placement stream as scatter_food() draws; nullopt when no try
+    /// found one.
+    std::optional<kinetra::Vec2> hand_point(kinetra::Vec2 center, kinetra::Aabb square, float radius,
+                                            float margin);
     /// `brain` as a brain of the world's kind (Brain::as()); refuses a mind in a world of
     /// reflex brains with std::invalid_argument.
     Brain kind_of_world(const Brain &brain) const;

@@ -32,12 +32,17 @@ class Session : public kinetra_lab::Session {
 /// with it, the tour starts by itself the first time Evo starts in that run; without it, as in
 /// tools and tests, the session keeps a memory of its own and only `?` starts the tour. Either
 /// way the hint strip shows its hints until they are done or closed.
+///
+/// `hunter` is the founder the hand's HUNTERS releases copies of (Application::give_hunter_founder()):
+/// with none, the tool is not offered.
 std::unique_ptr<Session> create_session(std::uint32_t seed, std::vector<Founder> founders,
                                         const WorldSettings &settings = {},
-                                        const std::shared_ptr<kinetra_lab::GuideMemory> &guide = nullptr);
+                                        const std::shared_ptr<kinetra_lab::GuideMemory> &guide = nullptr,
+                                        std::optional<Founder> hunter = std::nullopt);
 /// Creates the same session for `world` as it stands, such as World::restored() gave: it goes
 /// on from the world's tick.
 std::unique_ptr<Session> create_session(World world,
-                                        const std::shared_ptr<kinetra_lab::GuideMemory> &guide = nullptr);
+                                        const std::shared_ptr<kinetra_lab::GuideMemory> &guide = nullptr,
+                                        std::optional<Founder> hunter = std::nullopt);
 
 } // namespace evo

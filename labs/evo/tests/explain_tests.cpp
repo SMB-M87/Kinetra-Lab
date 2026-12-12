@@ -104,7 +104,8 @@ evo::WorldSettings settings_of(evo::Configuration configuration) {
 }
 
 /// A session of `configuration` from random founders, a grazer's and a hunter's, or the stored
-/// open world, with the explain guide over `guide`.
+/// open world, with the explain guide over `guide`; its hand has a hunter founder but in the
+/// stored open world.
 std::unique_ptr<evo::Session> session_of(evo::Configuration configuration,
                                          const std::shared_ptr<kinetra_lab::GuideMemory> &guide) {
     const auto settings = settings_of(configuration);
@@ -113,9 +114,12 @@ std::unique_ptr<evo::Session> session_of(evo::Configuration configuration,
     std::mt19937 random(7);
     std::vector<evo::Founder> founders{{evo::Brain::random(random, 0.6f), 0},
                                        {evo::Brain::random(random, 0.6f), 1}};
+    // The hand's hunter founder, as the launcher gives every habitat one; a founder of the world
+    // too where it has hunters.
+    const evo::Founder hunter{evo::Brain::random(random, 0.6f), 2, evo::Role::hunter};
     if (settings.hunters > 0)
-        founders.push_back({evo::Brain::random(random, 0.6f), 2, evo::Role::hunter});
-    return evo::create_session(7, std::move(founders), settings, guide);
+        founders.push_back(hunter);
+    return evo::create_session(7, std::move(founders), settings, guide, hunter);
 }
 
 /// Every element the last frame of `session` showed without a card of Evo's.
@@ -541,6 +545,7 @@ TEST_CASE("the ? button, the hand's toolbar and the habitat's title keep apart o
             const auto fire = rect_of(*session, "evo.hand.fire");
             const auto stone = rect_of(*session, "evo.hand.stone");
             const auto drought = rect_of(*session, "evo.hand.drought");
+            const auto hunters = rect_of(*session, "evo.hand.hunters");
             const auto title = rect_of(*session, evo::configuration_card(configuration));
             REQUIRE(help.has_value());
             REQUIRE(hand.has_value());
@@ -548,16 +553,86 @@ TEST_CASE("the ? button, the hand's toolbar and the habitat's title keep apart o
             REQUIRE(fire.has_value());
             REQUIRE(stone.has_value());
             REQUIRE(drought.has_value());
+            REQUIRE(hunters.has_value());
             REQUIRE(title.has_value());
             CHECK(help->corner.x + help->size.x <= hand->corner.x);
             CHECK(hand->corner.x + hand->size.x <= food->corner.x);
             CHECK(fire->corner.x + fire->size.x <= stone->corner.x);
             CHECK(stone->corner.x + stone->size.x <= drought->corner.x);
+            CHECK(drought->corner.x + drought->size.x <= hunters->corner.x);
             // The last tool's cell ends before the title starts.
-            CHECK(drought->corner.x + drought->size.x < title->corner.x);
+            CHECK(hunters->corner.x + hunters->size.x < title->corner.x);
             CHECK(title->corner.x + title->size.x <= viewport.x);
-            CHECK_FALSE(overlap(*title, *drought));
+            CHECK_FALSE(overlap(*title, *hunters));
         }
+    }
+}
+
+TEST_CASE("a dimmed HUNTERS says why: the release's stored world has no hunter to release (#694)") {
+    for (const auto configuration : {evo::Configuration::open_world, evo::Configuration::meadow}) {
+        INFO(evo::configuration_card(configuration));
+        auto session = session_of(configuration, quiet_guide());
+        const bool offered = configuration != evo::Configuration::open_world;
+        REQUIRE(session->application().tool_available(evo::HandTool::hunters) == offered);
+        auto camera = window({1280, 800});
+        SyntheticInput input;
+        input.move_to({640, 400});
+        run(*session, input, camera);
+        const auto button = evo::HandToolbar::button(4);
+        const auto shown =
+            offered ? rect_of(*session, "evo.hand.hunters") : rect_of(*session, "evo.hand.hunters_absent");
+        REQUIRE(shown.has_value());
+        CHECK(shown->corner.x == button.min.x);
+        CHECK_FALSE(rect_of(*session, offered ? "evo.hand.hunters_absent" : "evo.hand.hunters").has_value());
+        CHECK(unexplained(*session) == 0);
+        // The touch button 5 says the same.
+        input.touch_tap(1, {640, 400});
+        run(*session, input, camera);
+        REQUIRE(session->device() == kinetra::Device::touch);
+        CHECK(rect_of(*session, "evo.hand.hunters_button").has_value() == offered);
+        if (!offered) {
+            const auto absent = std::ranges::count_if(session->explained().entries(), [](const auto &entry) {
+                return entry.card == "evo.hand.hunters_absent";
+            });
+            CHECK(absent == 2);
+        }
+    }
+    const auto cards = evo::evo_cards();
+    const auto *card = cards.find("evo.hand.hunters_absent");
+    REQUIRE(card != nullptr);
+    CHECK(card->what.find("no hunter to release") != std::string::npos);
+}
+
+TEST_CASE("a running drought's countdown has its card at the top right, under the frame-time graph while "
+          "that shows (#694)") {
+    for (const Vec2 viewport : {Vec2{640, 480}, Vec2{1280, 800}}) {
+        INFO(viewport.x);
+        auto session = session_of(evo::Configuration::meadow, quiet_guide());
+        auto camera = window(viewport);
+        SyntheticInput input;
+        input.move_to(viewport / 2);
+        run(*session, input, camera);
+        CHECK_FALSE(rect_of(*session, "evo.hand.drought_countdown").has_value());
+        evo::Commands drought;
+        drought.pick = evo::HandTool::drought;
+        drought.hand = Vec2{0, 0};
+        session->application().advance(0, drought, camera);
+        REQUIRE(session->application().world().drought_ticks() > 0);
+        run(*session, input, camera);
+        const auto countdown = rect_of(*session, "evo.hand.drought_countdown");
+        REQUIRE(countdown.has_value());
+        CHECK(countdown->corner.x + countdown->size.x <= viewport.x);
+        CHECK(countdown->corner.y < 24);
+        CHECK(unexplained(*session) == 0);
+
+        session->application().frame_times = true;
+        run(*session, input, camera);
+        const auto graph = rect_of(*session, "evo.hud.frame_times");
+        const auto below = rect_of(*session, "evo.hand.drought_countdown");
+        REQUIRE(graph.has_value());
+        REQUIRE(below.has_value());
+        CHECK_FALSE(overlap(*graph, *below));
+        CHECK(below->corner.y >= graph->corner.y + graph->size.y);
     }
 }
 
@@ -1335,7 +1410,7 @@ TEST_CASE("the touch controls have cards, clear the statistics' lines and the hi
                 CHECK_FALSE(shows(*session, panel));
             for (const std::string_view control :
                  {"evo.hud.move_stick", "evo.hand.food_button", "evo.hand.fire_button",
-                  "evo.hand.stone_button", "evo.hand.drought_button"}) {
+                  "evo.hand.stone_button", "evo.hand.drought_button", "evo.hand.hunters_button"}) {
                 INFO(control);
                 const auto shown = rect_of(*session, control);
                 REQUIRE(shown.has_value());
@@ -1515,6 +1590,14 @@ TEST_CASE(
             REQUIRE(shown.has_value());
             CHECK_FALSE(overlap(*shown, layout->bounds));
         }
+        // The stored world offers no HUNTERS: its touch button has the card that says why.
+        std::size_t hunters_buttons = 0;
+        for (const auto &entry : session->explained().entries())
+            if (!entry.world && entry.card == "evo.hand.hunters_absent") {
+                ++hunters_buttons;
+                CHECK_FALSE(overlap(entry.rect, layout->bounds));
+            }
+        CHECK(hunters_buttons == 2);
         // The G button above the stick: the second rectangle with NEXT GROUP's card.
         std::size_t next_buttons = 0;
         for (const auto &entry : session->explained().entries())

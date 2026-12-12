@@ -37,10 +37,10 @@ constexpr std::string_view magic = "evo-world", kind = "world";
 /// plants' random stream last. A world of pieces is written as before.
 /// Version 9 is a world a hand touched with a tool beyond FOOD and FIRE (#694): as 8, with the
 /// line `kinds` for every ecology, pieces too, and after the tally a keyed line `hand` of the
-/// hand's counts above zero, such as `hand stones 4` (each_hand_count()). A later tool adds a
-/// key, not a version; a count whose key is missing reads as zero. A world without those
-/// counts is written as before. The line also holds the one piece of the world's state a
-/// tool leaves: `drought_ticks n`, the ticks a running drought has left, only while one runs.
+/// hand's counts above zero, such as `hand stones 4` or `hand hunters 3` (each_hand_count()). A later tool
+/// adds a key, not a version; a count whose key is missing reads as zero. A world without those counts is
+/// written as before. The line also holds the one piece of the world's state a tool leaves: `drought_ticks
+/// n`, the ticks a running drought has left, only while one runs.
 constexpr int original_version = 2, hand_fire_version = 3, hand_food_version = 4, genes_version = 5,
               mind_version = 6, body_version = 7, flow_version = 8, hand_version = 9;
 /// More of anything than a world holds; a file that claims more is refused before memory is.
@@ -176,9 +176,10 @@ template <class Counts, class Visit> void each_count(Counts &tally, bool with_ha
     auto &[births, starved, aged, eaten, caught, rescued, stones_collected, wedges_crafted, wedges_used,
            useful_wedges, gathered, delivered, tries, found, fires_lit, huts, fields, carts, sown, ripened,
            kilns, smelted, engines, engine_sown, smothered, mines, mined, scattered, hand_fires, hand_stones,
-           droughts] = tally;
+           droughts, hand_hunters] = tally;
     static_cast<void>(hand_stones);
     static_cast<void>(droughts);
+    static_cast<void>(hand_hunters);
     for (auto *count :
          {&births,         &starved,     &aged,          &eaten,     &caught,    &rescued, &stones_collected,
           &wedges_crafted, &wedges_used, &useful_wedges, &gathered,  &delivered, &tries,   &found,
@@ -194,6 +195,7 @@ template <class Counts, class Visit> void each_count(Counts &tally, bool with_ha
 template <class Counts, class Visit> void each_hand_count(Counts &tally, Visit visit) {
     visit(std::string_view("stones"), tally.hand_stones);
     visit(std::string_view("droughts"), tally.droughts);
+    visit(std::string_view("hunters"), tally.hand_hunters);
 }
 
 /// The key of the running drought's ticks on the line `hand`, which is the world's state and

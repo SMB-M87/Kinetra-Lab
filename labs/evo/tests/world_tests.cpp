@@ -903,6 +903,95 @@ TEST_CASE("a hand scatters food around a point, on free ground, and the tally sa
     CHECK(world.tally().scattered == static_cast<std::uint64_t>(placed));
 }
 
+namespace {
+/// A hunter founder of a random brain, as the hand's HUNTERS takes one.
+evo::Founder hand_hunter(std::uint32_t seed) {
+    std::mt19937 random(seed + 100);
+    return {evo::Brain::random(random, 0.6f), 1, evo::Role::hunter};
+}
+
+std::size_t hunters_in(const evo::World &world) {
+    return static_cast<std::size_t>(
+        std::ranges::count(world.creatures(), evo::Role::hunter, &evo::Creature::role));
+}
+} // namespace
+
+TEST_CASE("a hand releases a pack of hunters around a point, on free ground, counted (#694)") {
+    evo::WorldSettings settings;
+    evo::World world(settings, 2, wanderers(2));
+    const auto before = world.creatures().size();
+    CHECK(world.pack_size({0, 0}, hand_hunter(2)) == settings.hand_hunters);
+    CHECK(world.release_hunters({0, 0}, hand_hunter(2)) == settings.hand_hunters);
+    REQUIRE(world.creatures().size() == before + 3);
+    for (std::size_t index = before; index < world.creatures().size(); ++index) {
+        const auto &hunter = world.creatures()[index];
+        CHECK(hunter.role == evo::Role::hunter);
+        CHECK(hunter.tribe == 1);
+        CHECK(kinetra::distance(hunter.position, {0, 0}) <= settings.hand_radius);
+        CHECK(hunter.energy == settings.birth_energy);
+    }
+    CHECK(world.tally().hand_hunters == 3);
+    CHECK(world.tally().rescued == 0);
+    CHECK(world.tally().touched());
+    // The founder stays the hand's: the world's founders are as given.
+    CHECK(world.founders().size() == 1);
+    // Outside a walled meadow there is no ground, and a point that is no point is ignored.
+    CHECK(world.pack_size({500, 500}, hand_hunter(2)) == 0);
+    CHECK(world.release_hunters({500, 500}, hand_hunter(2)) == 0);
+    CHECK(world.release_hunters({std::numeric_limits<float>::quiet_NaN(), 0}, hand_hunter(2)) == 0);
+    CHECK(world.tally().hand_hunters == 3);
+    // Only a hunter founder makes a pack.
+    CHECK_THROWS_AS(world.release_hunters({0, 0}, wanderers(2).front()), std::invalid_argument);
+    // The same touches give the same world.
+    evo::World again(settings, 2, wanderers(2));
+    REQUIRE(again.release_hunters({0, 0}, hand_hunter(2)) == 3);
+    for (int tick = 0; tick < 300; ++tick) {
+        world.tick();
+        again.tick();
+    }
+    CHECK(fingerprint(world) == fingerprint(again));
+
+    // A larger body keeps further from the bounds: just outside the walled meadow, where a body
+    // of size 1 still reaches the ground, the preview's count and the click agree on none.
+    auto large = hand_hunter(2);
+    large.body.size = 1.5f;
+    const float edge = world.bounds().max.x;
+    const kinetra::Vec2 beyond{edge + settings.hand_radius - 1.2f * settings.creature_radius, 0};
+    CHECK(world.pack_size(beyond, hand_hunter(2)) == settings.hand_hunters);
+    CHECK(world.pack_size(beyond, large) == 0);
+    CHECK(world.release_hunters(beyond, large) == 0);
+
+    // The population limit leaves room for fewer.
+    evo::WorldSettings crowded;
+    crowded.population_limit = crowded.founders + 1;
+    evo::World full(crowded, 2, wanderers(2));
+    REQUIRE(full.creatures().size() == static_cast<std::size_t>(crowded.founders));
+    CHECK(full.pack_size({0, 0}, hand_hunter(2)) == 1);
+    CHECK(full.release_hunters({0, 0}, hand_hunter(2)) == 1);
+    CHECK(full.pack_size({0, 0}, hand_hunter(2)) == 0);
+    CHECK(full.release_hunters({0, 0}, hand_hunter(2)) == 0);
+}
+
+TEST_CASE("a pack of the hand dies out by itself: no hunter rescue brings more (#694)") {
+    evo::WorldSettings settings;
+    settings.lifespan = 5;
+    REQUIRE(settings.hunter_rescue_below > 0);
+    evo::World world(settings, 3, wanderers(3));
+    REQUIRE(world.release_hunters({0, 0}, hand_hunter(3)) == 3);
+    REQUIRE(hunters_in(world) == 3);
+    int ticks = 0;
+    while (hunters_in(world) > 0 && ticks < 60 * 10) {
+        world.tick();
+        ++ticks;
+    }
+    REQUIRE(hunters_in(world) == 0);
+    for (int tick = 0; tick < 60 * 30; ++tick) {
+        world.tick();
+        REQUIRE(hunters_in(world) == 0);
+    }
+    CHECK(world.tally().hand_hunters == 3);
+}
+
 TEST_CASE("a scatter goes above the food limit, keeps off the maze's walls, and reaches open land") {
     evo::WorldSettings full;
     full.food_at_start = full.food_limit;
