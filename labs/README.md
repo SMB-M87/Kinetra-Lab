@@ -10,6 +10,7 @@ Applications and experiments built on the public Kinetra APIs. Each lab owns its
   - [Touch controls](#touch-controls)
   - [Its look is its theme](#its-look-is-its-theme)
   - [Determinism](#determinism)
+  - [Sound](#sound)
 - [Build and run](#build-and-run)
 - [Verification](#verification)
 
@@ -103,6 +104,14 @@ The same seed, settings and commands repeat a run exactly, on every platform, an
 
 - **Math from Kinetra.** A lab's logic takes `sin`, `cos`, `exp`, `atan2`, `asin` and every length from Kinetra's `math.h`, never from the standard library (no `std::hypot`): the standard functions differ between Linux and Windows ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-golden-tests-on-windows#problem)). Drawing code, which no fingerprint reads, may use the standard ones.
 - **Draws from the seed.** Every random draw of the logic comes from the seed: Kinetra's `random.h` (Evo) or a seeded `std::mt19937` (Demo, Dotio). The logic reads no `std::rand`, `std::random_device`, clock or address; `std::random_device` only picks a seed when none is given.
+
+### Sound
+
+The labs play Kinetra's procedural effects (`kinetra::sounds::`, through `Runtime::audio()`) at their moments, from presentation code only: a session watches what its application did in a frame and plays an effect in render(), so the simulation never knows about sound, and a run with sound reaches the same state as one without ([#828](https://github.com/SMB-M87/Kinetra-Lab/issues/828)).
+
+- **One setting for the run.** `kinetra::SoundSettings` (sound on, volume 0.3) lives in the guide's memory like the accessibility settings, so the launcher shares one value with every lab, and the SOUND row of every settings panel (`kinetra::sound_row()`, after CALM MODE) switches it everywhere.
+- **The moments.** Every lab plays `click()` for a click its interface takes: the settings toolbar and panel, the debug menu, and the guide's `?` button, hints and tour card. Dotio also plays `hit()`, `pickup()`, `death()` and `warning()`; its README's "Sound" lists when.
+- **Captures stay silent.** The capture tool runs SDL's `dummy` audio driver, so a capture on a machine with speakers plays nothing; captures and the release video carry no sound.
 
 ## Build and run
 
