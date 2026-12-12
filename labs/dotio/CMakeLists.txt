@@ -39,6 +39,9 @@ if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_dotio_tests PREFIX kinetra_dotio
         SOURCES tests/dotio_tests.cpp tests/passing_tests.cpp tests/pursuit_search_tests.cpp
         LIBRARIES kinetra_dotio_testing nlohmann_json::nlohmann_json)
+    # Dotio's record: which round beats it. Headless, like the rest of the logic's suites.
+    kinetra_add_doctest(kinetra_dotio_record_tests PREFIX kinetra_dotio_record
+        SOURCES tests/record_tests.cpp LIBRARIES kinetra_dotio_logic)
     # Metamorphic relations on authored arenas: turned, moved and relabeled arenas give the same
     # arrivals and passing within a tolerance.
     kinetra_add_doctest(kinetra_dotio_metamorphic_tests PREFIX kinetra_dotio_metamorphic
@@ -92,10 +95,9 @@ if(KINETRA_BUILD_RUNTIME)
         PUBLIC kinetra_dotio_logic kinetra_lab kinetra_lab_storage Kinetra::Runtime)
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
-    # Dotio's record: the rule that a round beats it (logic) and its file (presentation), with a
-    # store in memory, without a window.
-    kinetra_add_doctest(kinetra_dotio_record_tests PREFIX kinetra_dotio_record
-        SOURCES tests/record_tests.cpp LIBRARIES kinetra_dotio_presentation)
+    # The file of Dotio's record (presentation), with a store in memory, without a window.
+    kinetra_add_doctest(kinetra_dotio_record_file_tests PREFIX kinetra_dotio_record_file
+        SOURCES tests/record_file_tests.cpp LIBRARIES kinetra_dotio_presentation)
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     # The explain cards (README, "On screen"): nothing on screen without a card, every AI state's

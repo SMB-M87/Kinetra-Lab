@@ -6,6 +6,7 @@
 #include <fstream>
 #include <ios>
 #include <iterator>
+#include <limits>
 #include <stdexcept>
 #include <system_error>
 #include <utility>
@@ -43,6 +44,10 @@ std::optional<Header> header_of(const nlohmann::json &document) {
     if (format == document.end() || !format->is_string() || version == document.end() ||
         !version->is_number_integer())
         return std::nullopt;
+    // A version past what int64 holds is unsigned in nlohmann: newer than any build.
+    if (version->is_number_unsigned() &&
+        version->get<std::uint64_t>() > std::numeric_limits<std::int64_t>::max())
+        return Header{format->get<std::string>(), std::numeric_limits<std::int64_t>::max()};
     return Header{format->get<std::string>(), version->get<std::int64_t>()};
 }
 
@@ -107,7 +112,10 @@ FolderStore::FolderStore(fs::path root) : root_(std::move(root)) {
 std::optional<std::string> FolderStore::load(const std::string &name) const {
     const auto path = root_ / fs::path(name);
     std::error_code error;
-    if (!fs::is_regular_file(path, error))
+    const auto status = fs::status(path, error);
+    if (error && error != std::errc::no_such_file_or_directory && error != std::errc::not_a_directory)
+        throw failure("Cannot read", path, error);
+    if (!fs::is_regular_file(status))
         return std::nullopt;
     std::ifstream in(path, std::ios::binary);
     if (!in)
@@ -133,13 +141,9 @@ void FolderStore::save(const std::string &name, std::string_view text) {
         if (!out)
             throw failure("Cannot write", temporary, std::make_error_code(std::errc::io_error));
     }
+    // Replaces an existing file by the standard ([fs.op.rename]); on a failure the old file
+    // stays whole, and only the temporary goes.
     fs::rename(temporary, path, error);
-    if (error) {
-        // A platform whose rename does not replace an existing file: remove it first.
-        std::error_code ignored;
-        fs::remove(path, ignored);
-        fs::rename(temporary, path, error);
-    }
     if (error) {
         std::error_code ignored;
         fs::remove(temporary, ignored);
@@ -160,7 +164,8 @@ std::vector<StoreEntry> FolderStore::list() const {
     std::error_code error;
     if (!fs::is_directory(root_, error))
         return result;
-    for (auto it = fs::recursive_directory_iterator(root_, error);
+    for (auto it =
+             fs::recursive_directory_iterator(root_, fs::directory_options::skip_permission_denied, error);
          !error && it != fs::recursive_directory_iterator(); it.increment(error)) {
         std::error_code ignored;
         if (!it->is_regular_file(ignored))
@@ -220,9 +225,13 @@ void Document::set_aside(Store &store, std::string_view name) {
 
 bool Document::write(Store &store, std::string_view name, const nlohmann::json &data) const {
     if (const auto text = store.read(name)) {
-        const auto header = header_of(nlohmann::json::parse(*text, nullptr, false));
+        const auto document = nlohmann::json::parse(*text, nullptr, false);
+        const auto header = header_of(document);
         if (header && header->format == format_ && header->version > version())
             return false;
+        // An entry that read() would set aside keeps its evidence here too.
+        if (!header || header->format != format_ || header->version < 1 || !document.contains("data"))
+            set_aside(store, name);
     }
     nlohmann::ordered_json document;
     document["format"] = format_;

@@ -24,8 +24,11 @@ using kinetra_lab::Store;
 using kinetra_lab::StoreEntry;
 
 /// A fresh, empty folder under the system's temporary one, removed again at the end of a case.
+/// Its name ends in a clock reading, so two runs at once do not remove each other's folders.
 struct TemporaryFolder {
-    explicit TemporaryFolder(const std::string &name) : path(fs::temp_directory_path() / name) {
+    explicit TemporaryFolder(const std::string &name)
+        : path(fs::temp_directory_path() /
+               (name + "-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()))) {
         fs::remove_all(path);
     }
     ~TemporaryFolder() {
@@ -131,6 +134,31 @@ TEST_CASE("a folder store keeps each entry as a file, and a left-over .tmp never
     CHECK(FolderStore(folder.path).read("dotio/record.json") == "new");
 }
 
+TEST_CASE("a folder store's failed write keeps the old entry and leaves no .tmp") {
+    const TemporaryFolder folder("kinetra_lab_storage_failed_write");
+    FolderStore store(folder.path);
+    // A folder where the entry's file belongs: the rename over it fails.
+    put_file(folder.path / "record.json" / "inside.txt", "kept");
+    CHECK_THROWS_AS(store.write("record.json", "new"), std::runtime_error);
+    CHECK(file_text(folder.path / "record.json" / "inside.txt") == "kept");
+    CHECK(!fs::exists(folder.path / "record.json.tmp"));
+}
+
+TEST_CASE("a folder store reads a missing entry as none, and an entry it cannot examine as an error") {
+    const TemporaryFolder folder("kinetra_lab_storage_read_errors");
+    FolderStore store(folder.path);
+    // A file where a folder of the name belongs: no such entry.
+    put_file(folder.path / "dotio", "a file");
+    CHECK(!store.read("dotio/record.json"));
+    // A link to itself cannot be examined: an error, never "no entry" that a write then replaces.
+    std::error_code error;
+    fs::create_symlink("loop.json", folder.path / "loop.json", error);
+    if (!error) {
+        CHECK_THROWS_AS((void)store.read("loop.json"), std::runtime_error);
+        CHECK_THROWS_AS((void)test_format().read(store, "loop.json", nullptr), std::runtime_error);
+    }
+}
+
 TEST_CASE("a document survives a write and a read in the current version") {
     const TemporaryFolder folder("kinetra_lab_storage_document");
     const auto format = test_format();
@@ -178,6 +206,23 @@ TEST_CASE("a newer document gives the fallback and is never overwritten") {
     CHECK(!format.write(store, "test.json", result.data));
     CHECK(store.read("test.json") == newer);
     CHECK(store.entries().size() == 1);
+}
+
+TEST_CASE("a version past what a signed 64-bit number holds is newer, not unreadable") {
+    MemoryStore store;
+    const std::string huge = R"({"format": "lab.test", "version": 18446744073709551615, "data": {}})";
+    store.write("test.json", huge);
+    CHECK(test_format().read(store, "test.json", nullptr).status == Document::Read::newer);
+    CHECK(!test_format().write(store, "test.json", {{"title", "x"}}));
+    CHECK(store.read("test.json") == huge);
+}
+
+TEST_CASE("a write without a read before it sets an unreadable entry aside too") {
+    MemoryStore store;
+    store.write("test.json", "not json");
+    CHECK(test_format().write(store, "test.json", {{"title", "new"}}));
+    CHECK(store.read("test.json.unreadable") == "not json");
+    CHECK(test_format().read(store, "test.json", nullptr).data == nlohmann::json{{"title", "new"}});
 }
 
 TEST_CASE("an unreadable document is set aside, the latest one kept, and the fallback returned") {

@@ -69,8 +69,11 @@ class MemoryStore final : public Store {
 };
 
 /// A store in a folder: entry `a/b.json` is the file `<root>/a/b.json`. A write goes to
-/// `<name>.tmp` first, is flushed, and then renamed over `<name>`, so a crash mid-write leaves
-/// the old file whole; a left-over `.tmp` file is never read or listed. The folder is made at
+/// `<name>.tmp` first, is flushed, and then renamed over `<name>`, so a crash or a failed write
+/// leaves the old file whole (no fsync: a power loss may still lose the latest write); a
+/// left-over `.tmp` file is never read or listed. Two programs writing one entry at once share
+/// its `.tmp`, so the last rename wins. A read whose file exists but cannot be examined
+/// throws, rather than reading as no entry. The folder is made at
 /// the first write; files whose names are no valid entry names are not listed.
 class FolderStore final : public Store {
   public:
@@ -130,7 +133,8 @@ class Document {
     /// The data of entry `name` in the current version, or `fallback` with the reason.
     [[nodiscard]] Result read(Store &store, std::string_view name, nlohmann::json fallback) const;
     /// Stores `data` as entry `name` in the current version, unless the entry holds this format
-    /// in a newer version; returns whether it wrote.
+    /// in a newer version; returns whether it wrote. An entry `read` would set aside is set
+    /// aside first, so a write without a read before it keeps the evidence too.
     bool write(Store &store, std::string_view name, const nlohmann::json &data) const;
     /// Renames entry `name` to `<name>.unreadable`, replacing an earlier one: what `read` does
     /// with an entry it cannot read, and what a caller does whose data does not decode.

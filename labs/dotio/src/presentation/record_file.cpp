@@ -3,6 +3,8 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -14,10 +16,22 @@ constexpr std::array<Difficulty, 3> difficulties{Difficulty::easy, Difficulty::m
 constexpr std::array<const char *, 3> difficulty_keys{"easy", "medium", "hard"};
 
 float non_negative(const nlohmann::json &record, const char *field) {
-    const auto value = record.at(field).get<float>();
+    const auto &number = record.at(field);
+    if (!number.is_number())
+        throw std::invalid_argument(std::string("A Dotio record's ") + field + " is a number");
+    const auto value = number.get<float>();
     if (!std::isfinite(value) || value < 0)
         throw std::invalid_argument(std::string("A Dotio record needs a finite, non-negative ") + field);
     return value;
+}
+
+bool valid_date(const std::string &text) {
+    if (text.size() != 10 || text[4] != '-' || text[7] != '-')
+        return false;
+    for (const std::size_t i : {0u, 1u, 2u, 3u, 5u, 6u, 8u, 9u})
+        if (text[i] < '0' || text[i] > '9')
+            return false;
+    return true;
 }
 
 } // namespace
@@ -46,13 +60,18 @@ RecordBook record_book(const nlohmann::json &data) {
         const auto found = data.find(difficulty_keys[i]);
         if (found == data.end())
             continue;
-        const auto kills = found->at("kills").get<int>();
-        if (kills < 0)
-            throw std::invalid_argument("A Dotio record needs non-negative kills");
+        const auto &kill_count = found->at("kills");
+        if (!kill_count.is_number_integer() || kill_count.get<std::int64_t>() < 0 ||
+            kill_count.get<std::int64_t>() > std::numeric_limits<int>::max())
+            throw std::invalid_argument("A Dotio record needs a whole, non-negative number of kills");
+        const auto kills = kill_count.get<int>();
+        const auto &date = found->at("date");
+        if (!date.is_string() || !valid_date(date.get<std::string>()))
+            throw std::invalid_argument("A Dotio record's date is YYYY-MM-DD");
         book.set(difficulties[i], Record{.seconds_survived = non_negative(*found, "seconds_survived"),
                                          .kills = kills,
                                          .highest_bolt_speed = non_negative(*found, "highest_bolt_speed"),
-                                         .date = found->at("date").get<std::string>()});
+                                         .date = date.get<std::string>()});
     }
     return book;
 }

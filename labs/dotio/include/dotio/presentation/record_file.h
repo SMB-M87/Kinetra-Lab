@@ -23,7 +23,8 @@ inline constexpr std::string_view record_entry = "dotio/record.json";
 /// The record book as the `data` of its format.
 [[nodiscard]] nlohmann::json record_data(const RecordBook &book);
 /// The record book in `data`. Throws nlohmann::json::exception or std::invalid_argument for data
-/// that is no record book: a missing or mistyped field, or a negative or nonfinite number.
+/// that is no record book: a missing or mistyped field (kills not a whole number, a date not
+/// `YYYY-MM-DD`), or a negative or nonfinite number.
 [[nodiscard]] RecordBook record_book(const nlohmann::json &data);
 
 /// A record book read from a store, and what the read found.
