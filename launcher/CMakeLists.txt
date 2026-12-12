@@ -11,7 +11,7 @@ if(KINETRA_LAB_BUILD_RUNTIME)
             -P "${CMAKE_CURRENT_SOURCE_DIR}/EmbedPreviews.cmake"
         DEPENDS EmbedPreviews.cmake previews/demo.rgba previews/dotio.rgba previews/i4sim.rgba previews/evo.rgba
         VERBATIM)
-    add_library(kinetra_sessions src/applications.cpp src/alone.cpp src/notice.cpp src/school_wait.cpp "${preview_header}")
+    add_library(kinetra_sessions src/applications.cpp src/alone.cpp src/my_data.cpp src/notice.cpp src/school_wait.cpp "${preview_header}")
     target_include_directories(kinetra_sessions PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
     target_include_directories(kinetra_sessions PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
     target_link_libraries(kinetra_sessions

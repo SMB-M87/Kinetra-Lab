@@ -6,6 +6,7 @@
 #include <kinetra/runtime/session.h>
 
 #include <string>
+#include <string_view>
 
 namespace launcher {
 
@@ -33,5 +34,11 @@ class Notice : public kinetra::Session {
     std::string title_, text_, window_;
     bool leaving_{false};
 };
+
+/// Draws a notice's panel in the middle of the window, in the runtime's theme: `title` as its
+/// heading, `text` wrapped to it (a line break starts a new line), and `footer`, the keys that
+/// leave it, small below. Notice and the sessions that wait like one (ImportWait) draw with it.
+void draw_notice(kinetra::Runtime &runtime, const std::string &title, const std::string &text,
+                 std::string_view footer);
 
 } // namespace launcher

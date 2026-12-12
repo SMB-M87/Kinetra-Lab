@@ -159,6 +159,8 @@ int main(int argc, char **argv) {
         // Browser storage is no file a text editor opens: MY SCENES and SAVE AS FILE wait for a page
         // that uploads and downloads one (#502, step 6).
         options.scene_files = false;
+        // The page's storage is no folder a person copies: MY DATA exports and imports a file.
+        options.page_files = kinetra_lab::page_files();
 #endif
         auto registrations = launcher::applications(options);
         std::optional<kinetra::LaunchSelection> initial;

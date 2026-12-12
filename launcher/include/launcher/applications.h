@@ -125,6 +125,10 @@ struct Options {
     /// page can upload and download a scene file (#502, step 6): browser storage is no file a
     /// text editor opens.
     bool scene_files{true};
+    /// The web page's download, file picker and reload (kinetra_lab::page_files()): with them MY
+    /// DATA offers EXPORT and IMPORT of `store`; null (the desktop, captures and tests) gives it
+    /// one row that names the data folder (my_data.h, #475 step 5).
+    std::shared_ptr<kinetra_lab::PageFiles> page_files{};
 };
 
 /// Lab's launcher keys: no menu action and no Escape shutdown. Sessions leave through their
@@ -133,7 +137,8 @@ struct Options {
 /// window's close button.
 inline const kinetra::LauncherBindings bindings{.menu_action = false, .escape_closes_menu = false};
 
-/// Registrations of the bundled applications, indexed by Variant. Each factory resets the
+/// Registrations of the bundled applications, indexed by Variant, then MY DATA (my_data.h), the
+/// row for what the launcher keeps between runs. Each lab's factory resets the
 /// camera to the application's initial view before creating the session.
 ///
 /// Evo's founders go to school before its first meadow shows: a pupil of Demo's, of Dotio's
