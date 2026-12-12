@@ -24,15 +24,20 @@ if(BUILD_TESTING)
         SOURCES shared/tests/shared_tests.cpp LIBRARIES kinetra_lab nlohmann_json::nlohmann_json)
 endif()
 # What a program keeps between runs (kinetra_lab/storage.h): stores of named text entries and
-# versioned JSON documents on them. A library of its own, so file I/O and JSON stay out of
-# kinetra_lab, which logic links: only presentation targets and composition roots link it.
+# versioned JSON documents on them; and scene files a person edits (kinetra_lab/scene_file.h).
+# A library of its own, so file I/O and JSON stay out of kinetra_lab, which logic links: only
+# presentation targets and composition roots link it.
 # kinetra_lab/guide.h holds the run's store (GuideMemory::store), so every target that
 # includes the guide links it too.
-add_library(kinetra_lab_storage STATIC shared/src/storage.cpp shared/src/storage_web.cpp)
+add_library(kinetra_lab_storage STATIC shared/src/storage.cpp shared/src/storage_web.cpp
+    shared/src/scene_file.cpp)
 target_link_libraries(kinetra_lab_storage PUBLIC kinetra_lab nlohmann_json::nlohmann_json)
 if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_lab_storage_tests PREFIX kinetra_lab_storage
         SOURCES shared/tests/storage_tests.cpp LIBRARIES kinetra_lab_storage)
+    # Scene files (kinetra_lab/scene_file.h): the envelope, strict fields and a person's scenes.
+    kinetra_add_doctest(kinetra_lab_scene_file_tests PREFIX kinetra_lab_scene_file
+        SOURCES shared/tests/scene_file_tests.cpp LIBRARIES kinetra_lab_storage)
 endif()
 # The web build's page of the storage check (tools/web/web_store.mjs): the run's store keeps an
 # entry in the browser's localStorage across a reload. Built by the `web` preset, not packaged.
