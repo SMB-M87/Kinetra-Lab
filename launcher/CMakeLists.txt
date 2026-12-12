@@ -44,7 +44,7 @@ if(KINETRA_LAB_BUILD_RUNTIME)
             PASS_REGULAR_EXPRESSION "World seed: 4294967295\n.*120 frames")
     endif()
     # A run with --data memory writes nothing into a person's data folder: under a fresh home
-    # folder, which holds the data folder of every platform, it leaves that folder empty.
+    # folder, which holds the data folder of every platform, it makes none.
     if(BUILD_TESTING AND KINETRA_TEST_GRAPHICS)
         add_test(NAME kinetra_smoke:launcher-data-memory COMMAND ${CMAKE_COMMAND}
             "-DLAUNCHER=$<TARGET_FILE:kinetra>" "-DHOME_DIR=${CMAKE_CURRENT_BINARY_DIR}/memory-smoke-home"

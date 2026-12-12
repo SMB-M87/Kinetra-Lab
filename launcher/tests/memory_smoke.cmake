@@ -1,7 +1,8 @@
-# Runs the launcher with `--data memory` under a fresh, empty home folder, and fails unless it
-# draws its frames and leaves that folder empty: a run that keeps nothing writes nothing into a
-# person's data folder (kinetra_lab::run_store). HOME, XDG_DATA_HOME and APPDATA all point into
-# the folder, so the data folder of every platform is inside it.
+# Runs the launcher with `--data memory` under a fresh home folder, and fails unless it draws its
+# frames and makes no data folder there: a run that keeps nothing writes nothing into a person's
+# saved data (kinetra_lab::run_store). HOME, XDG_DATA_HOME and APPDATA all point into the folder,
+# so the data folder of every platform (kinetra_lab::data_folder) would be inside it. Only the
+# data folders are checked: a graphics driver may keep its own cache under HOME.
 file(REMOVE_RECURSE "${HOME_DIR}")
 file(MAKE_DIRECTORY "${HOME_DIR}")
 set(ENV{HOME} "${HOME_DIR}")
@@ -12,8 +13,9 @@ execute_process(COMMAND "${LAUNCHER}" --variant dotio --seed 42 --data memory --
 if(NOT code EQUAL 0 OR NOT output MATCHES "120 frames")
     message(FATAL_ERROR "kinetra --data memory exited with ${code}:\n${output}${error}")
 endif()
-file(GLOB_RECURSE written LIST_DIRECTORIES true "${HOME_DIR}/*")
-if(written)
-    message(FATAL_ERROR "kinetra --data memory wrote into the home folder: ${written}")
-endif()
+foreach(folder "${HOME_DIR}/data" "${HOME_DIR}/AppData" "${HOME_DIR}/.local/share/kinetra-lab")
+    if(EXISTS "${folder}")
+        message(FATAL_ERROR "kinetra --data memory made the data folder ${folder}")
+    endif()
+endforeach()
 file(REMOVE_RECURSE "${HOME_DIR}")
