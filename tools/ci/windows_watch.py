@@ -47,13 +47,15 @@ def windows_state(jobs: list[dict]) -> str:
 
 
 def failures(jobs: list[dict]) -> list[tuple[str, str]]:
-    """Each failed entry with the first step that failed in it."""
+    """Each failed entry with the last step that failed in it: the one that failed the job. An
+    earlier failed step is one with continue-on-error, such as the first setup of MSYS2 that a
+    stalled mirror failed and its retry repaired, and must not be named as the cause."""
     out = []
     for j in windows_jobs(jobs):
         if j.get("conclusion") not in ("failure", "timed_out"):
             continue
         steps = [s.get("name", "") for s in j.get("steps") or [] if s.get("conclusion") == "failure"]
-        out.append((j["name"], steps[0] if steps else "(no step named)"))
+        out.append((j["name"], steps[-1] if steps else "(no step named)"))
     return out
 
 
@@ -99,8 +101,9 @@ def issue_body(repo: str, run: int, sha: str, failed: list[tuple[str, str]],
         "",
         "A pull request runs only `windows (CLANG64)`; `main` runs both entries. Repair it in the "
         "next pull request: reproduce with the label `windows` on it, which runs both entries "
-        f"([docs/windows.md]({server}/{repo}/blob/main/docs/windows.md#continuous-integration)). The setup step "
-        "is retried once, so a failed setup is a mirror that stalled twice: rerun the failed jobs.",
+        f"([docs/windows.md]({server}/{repo}/blob/main/docs/windows.md#continuous-integration)). The setup of "
+        "MSYS2 is retried once, so a failure in the step \"MSYS2 again after a stalled mirror\" is a mirror "
+        "that stalled twice: rerun the failed jobs.",
         "",
         "This issue closes itself at the next green Windows run of `main`; later red runs add "
         "nothing to it. Opened by `windows-watch` in `.github/workflows/after-ci.yml`.",
@@ -130,13 +133,24 @@ def jobs_of(api: Api, repo: str, run: int) -> list[dict]:
     return api(f"repos/{repo}/actions/runs/{run}/jobs?per_page=100&filter=latest")["jobs"]
 
 
-def last_green(api: Api, repo: str, run: int) -> str | None:
-    """The head commit of the newest earlier run of main whose Windows entries all passed."""
+def runs_of_main(api: Api, repo: str) -> list[dict]:
+    """The newest completed CI runs of pushes to main, newest first: room for LOOKBACK runs
+    before this one and for the runs that completed after it."""
     runs = api(f"repos/{repo}/actions/workflows/{WORKFLOW}/runs"
-               f"?branch=main&event=push&status=completed&per_page={LOOKBACK}")["workflow_runs"]
-    for r in sorted(runs, key=lambda r: r["id"], reverse=True):
-        if r["id"] >= run:
-            continue
+               f"?branch=main&event=push&status=completed&per_page={LOOKBACK + 20}")["workflow_runs"]
+    return sorted(runs, key=lambda r: r["id"], reverse=True)
+
+
+def newer_decides(api: Api, repo: str, runs: list[dict], run: int) -> bool:
+    """Whether a newer run of main has a Windows state of its own. Then this run, a rerun of an
+    older one, decides nothing: main's head is what the issue is about."""
+    return any(windows_state(jobs_of(api, repo, r["id"])) != "none" for r in runs if r["id"] > run)
+
+
+def last_green(api: Api, repo: str, runs: list[dict], run: int) -> str | None:
+    """The head commit of the newest earlier run of main whose Windows entries all passed,
+    among the LOOKBACK runs before this one."""
+    for r in [r for r in runs if r["id"] < run][:LOOKBACK]:
         if windows_state(jobs_of(api, repo, r["id"])) == "green":
             return r["head_sha"]
     return None
@@ -147,9 +161,13 @@ def watch(api: Api, repo: str, run: int, sha: str, log: Callable[[str], None] = 
     state = windows_state(jobs)
     issue = open_issue(api, repo)
     action = decide(state, issue)
+    runs = runs_of_main(api, repo) if action else []
+    if action and newer_decides(api, repo, runs, run):
+        log(f"Windows on {sha[:7]}: {state}, but a newer run of main decides; nothing to do")
+        return None
     log(f"Windows on {sha[:7]}: {state}; open issue: {issue or 'none'}; action: {action or 'none'}")
     if action == "open":
-        green = last_green(api, repo, run)
+        green = last_green(api, repo, runs, run)
         pulls = []
         if green:
             compare = api(f"repos/{repo}/compare/{green}...{sha}")

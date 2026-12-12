@@ -108,6 +108,11 @@ jobs:
       && github.event.workflow_run.head_repository.full_name == github.repository }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    # One at a time, none replaced: two runs at once could each open an issue, and a waiting
+    # run that a newer one replaced would skip a decision.
+    concurrency:
+      group: windows-watch
+      cancel-in-progress: false
     # Its only write is issues; the reads are the run's jobs, main's earlier runs and the
     # range of commits between them.
     permissions:

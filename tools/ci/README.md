@@ -38,9 +38,9 @@ flowchart LR
 
 *Takeaway:* one red run opens one issue; later red runs add nothing, and the next green run closes it.
 
-The [After CI](../../.github/workflows/after-ci.yml) workflow's job `windows-watch` runs it after every completed CI run of a push to `main`. The issue names the failed entries and the first failing step of each, and the range of commits since the last green Windows run of `main` (searched among the last 30 runs), with the pull requests merged in it. That range can hold several merges, because a merge cancels the run of the merge before it.
+The [After CI](../../.github/workflows/after-ci.yml) workflow's job `windows-watch` runs it after every completed CI run of a push to `main`, one at a time. A run decides only when no newer run of `main` has a Windows result of its own: a rerun of an older run neither closes the issue while `main`'s head is red nor opens one while it is green. The issue names the failed entries and the step that failed each (the last failed step: an earlier one is the first setup attempt, which `continue-on-error` lets the retry repair), and the range of commits since the last green Windows run of `main` (searched among the last 30 runs), with the pull requests merged in it. That range can hold several merges, because a merge cancels the run of the merge before it.
 
-The setup of MSYS2 in CI is tried twice, since its mirrors stall now and then (four runs on 2026-12-11), so a failed setup step in the issue means a mirror stalled twice: rerunning the failed jobs is the repair.
+The setup of MSYS2 in CI is tried twice, 10 minutes each within the job's 45, since its mirrors stall now and then (four runs on 2026-12-11), so the step "MSYS2 again after a stalled mirror" in the issue means a mirror stalled twice: rerunning the failed jobs is the repair.
 
 ## Who repairs a break
 
@@ -54,6 +54,7 @@ The issue carries the label `now`, so the orchestrator sees it at its next check
 | Who finds a break of `main` | This watch, one issue at a time | A red run of `main` was seen by chance before |
 | Permissions | `issues: write`, with `contents: read` and `actions: read` for the reads | Its only write is the issue |
 | No second issue | A red run while the issue is open writes nothing | The range in the issue already starts at the last green run |
+| Only main's newest decision counts | A run with a newer run of `main` that has a Windows result decides nothing | A rerun of an older run would otherwise close the issue while `main`'s head is red (review of #882) |
 
 ## Changing this tool
 
@@ -61,7 +62,7 @@ The script needs only Python's standard library and `gh`. Keep the title `TITLE`
 
 ## Tests
 
-`tests/test_windows_watch.py` runs the watch against recorded job lists through a stub of `gh api` that records the writes: a red run opens one issue with the range and the pull requests, a red run with an open issue writes nothing, a green run closes it, a cancelled or docs-only run writes nothing, and a stalled setup counts as red. CTest runs it as `kinetra_ci_windows_watch` on Linux.
+`tests/test_windows_watch.py` runs the watch against recorded job lists through a stub of `gh api` that records the writes: a red run opens one issue with the range and the pull requests, a red run with an open issue writes nothing, a green run closes it, a cancelled or docs-only run writes nothing, a setup that stalled twice counts as red and is named, a break after a repaired first setup names the break, and a rerun of an older run decides nothing. CTest runs it as `kinetra_ci_windows_watch` on Linux.
 
 ```bash
 python3 -B -m unittest discover -s tools/ci/tests
