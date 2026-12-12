@@ -15,6 +15,11 @@
 # - Two runs that append at once each retry on a refused push, with the other's point fetched;
 #   no concurrency group, whose waiting run a newer one would replace and so lose a point.
 # - site runs also when bench-data failed or found no point: the coverage report still comes.
+# - windows-watch (#504) turns a red Windows run of main into one issue, "Windows red on main",
+#   and closes it at the next green one: a pull request runs only CI's CLANG64 entry, so a
+#   break that only UCRT64 shows is found here. It writes only issues, reads the run's jobs and
+#   main's earlier runs through the API, and runs the script from main, nothing from the run.
+#   See tools/ci/README.md.
 name: After CI
 
 on:
@@ -95,6 +100,32 @@ jobs:
           done
           echo "::error title=Experiment point not appended::Five pushes to bench-data were refused. If a ruleset limits creating or updating branches, allow bench-data for GitHub Actions. See tools/bench/history/README.md."
           exit 1
+
+  windows-watch:
+    if: >-
+      ${{ github.event.workflow_run.event == 'push'
+      && github.event.workflow_run.head_branch == 'main'
+      && github.event.workflow_run.head_repository.full_name == github.repository }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # Its only write is issues; the reads are the run's jobs, main's earlier runs and the
+    # range of commits between them.
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          sparse-checkout: tools/ci
+
+      - name: Open or close the issue "Windows red on main"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.workflow_run.id }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: python3 -B tools/ci/windows_watch.py --repo "$GITHUB_REPOSITORY" --run "$RUN" --sha "$HEAD_SHA"
 
   site:
     needs: bench-data
