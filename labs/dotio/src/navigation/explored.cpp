@@ -17,7 +17,8 @@ int district_of(int cell) {
 
 /// The bit of absolute cell (row, column) inside its district.
 std::size_t bit_of(int row, int column) {
-    return std::size_t((row - district_of(row) * size) * size + (column - district_of(column) * size));
+    const int index = (row - district_of(row) * size) * size + (column - district_of(column) * size);
+    return static_cast<std::size_t>(index);
 }
 
 } // namespace
@@ -38,9 +39,12 @@ void ExploredMap::mark(CellRange range, const WallOf &wall) {
             auto &district = found->second;
             if (added)
                 for (int row = 0; row < size; ++row)
-                    for (int column = 0; column < size; ++column)
-                        district.walls[std::size_t(row * size + column)] =
-                            wall(district_row * size + row, district_column * size + column);
+                    for (int column = 0; column < size; ++column) {
+                        const int absolute_row = district_row * size + row,
+                                  absolute_column = district_column * size + column;
+                        district.walls[bit_of(absolute_row, absolute_column)] =
+                            wall(absolute_row, absolute_column);
+                    }
             const int first_row = std::max(range.first_row, district_row * size),
                       last_row = std::min(range.last_row, district_row * size + size - 1),
                       first_column = std::max(range.first_column, district_column * size),
