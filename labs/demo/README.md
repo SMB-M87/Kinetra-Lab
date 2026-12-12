@@ -61,6 +61,8 @@ DEMO in the launcher opens its page of two sections: LEARN lists the scenes from
 
 From Maze on every scenario is a **showcase**, whose script repeats the motion without input ([showcases](#showcases)).
 
+Every scene but Terrain is data: a [`SceneLayout`](include/demo/world/scene_layout.h) of walls, the player's start, the agents' homes and their script, which the simulation builds inside the frame of the field ([scenes as data](#scenes-as-data)).
+
 ## Controls
 
 | Input | Behavior |
@@ -254,6 +256,10 @@ Navigation is Kinetra's [planner](../../external/Kinetra/docs/engine/navigation.
 ### Showcases
 
 From Maze on every scenario is a **showcase**: a [`Showcase`](include/demo/world/showcase.h) script sends its agents on, so the motion repeats without input, and its agents hold where their travel ends instead of wandering. A script is one of three classes in a `std::variant` ([showcase_scripts.h](include/demo/world/showcase_scripts.h)): `ShuttleScript` (each agent cycles its stops, turning together or alone), `RoamScript` (seeded random points of an area) and `FollowScript` (slots beside lures that travel closed loops). A user's command takes an agent from the script until it holds at that goal; a group that turns together does not wait for it.
+
+### Scenes as data
+
+A scene other than Terrain is a value, `demo::SceneLayout` ([scene_layout.h](include/demo/world/scene_layout.h), #502): its walls (`Wall::box` or `Wall::circle`), the player's start, the agents' homes and radius, whether GRAVITY's props fall, and an optional `ScriptPlan`, a `std::variant` of `ShuttlePlan` (stops, turn, pause), `RoamPlan` (area, pause) and `FollowPlan` (lures, slots, rotate): the arguments of `Showcase::shuttle`, `roam` and `follow`, as data. `builtin_layout(scenario)` gives a built-in scene's layout, the same for every seed: the maze, the sampled loops and the follow scenes' homes at their first slots are computed there, so the layout holds explicit points. The simulation builds the frame and the layout inside it, and `build_showcase(plan, agents, seed)` the script; a roam's points come from the run's seed, not from the layout. A scene file (#502) is another value of the same type.
 
 ### Passing and rules in seconds
 

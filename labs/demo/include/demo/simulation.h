@@ -8,6 +8,7 @@
 #include "demo/world/passing_adapter.h"
 #include "demo/world/player_walker.h"
 #include "demo/world/population.h"
+#include "demo/world/scene_layout.h"
 #include "demo/world/selection.h"
 #include "demo/world/showcase.h"
 #include "demo/world/showcase_runner.h"
@@ -329,8 +330,10 @@ class Simulation {
     /// A tick's context of `dt` on the simulation's parts, with the player's input `control`
     /// and the avoidance model `reciprocal_avoidance`.
     TickContext tick_context(float dt, const PlayerControl &control, bool reciprocal_avoidance);
-    /// Builds the fixed layout selected at construction.
-    void arrange_scenario(std::uint32_t seed);
+    /// Builds the frame of the authored field and `layout` inside it: its walls, the player at
+    /// its start, an agent at each home and the showcase of its script, whose roam points come
+    /// from `seed`.
+    void arrange_layout(const SceneLayout &layout, std::uint32_t seed);
     /// Adds the player and the six passive props after the initial agents.
     void add_player_and_props();
     /// Removes the movers outside `retained`, except the player, and their agents, after
