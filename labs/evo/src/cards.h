@@ -6,7 +6,7 @@
 
 namespace evo {
 
-/// The 134 explain cards of these docs, sorted by id.
+/// The 136 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog evo_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -434,9 +434,25 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "labs/evo/docs/cards.md#the-hand",
         },
         kinetra::ui::ExplainCard{
+            "evo.hand.stone",
+            "Stone tool",
+            "A right click gives the camp under it four stones; dimmed in a world without camps.",
+            "A hearth, a hut and a kiln wait for stone; the hand shows what a camp does with it.",
+            "In MEADOW WITH CAMPS, pick 3 and right-click a camp's ring.",
+            "labs/evo/docs/cards.md#the-hand",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.hand.stone_button",
+            "Stone button",
+            "Picks STONE, as 3 does; hold it and tap a camp to give it stone.",
+            "STONE works only in a settling world; elsewhere the button does nothing.",
+            "In MEADOW WITH CAMPS, hold it and tap a camp.",
+            "labs/evo/docs/cards.md#the-hand",
+        },
+        kinetra::ui::ExplainCard{
             "evo.hand.toolbar",
             "Hand",
-            "The hand's tools: pick one with 1 or 2 or a click, use it with a right click.",
+            "The hand's tools: pick one with its digit key or a click, use it with a right click.",
             "The hand changes the world while you watch it, also when it is paused.",
             "Pick FOOD and right-click the ground.",
             "labs/evo/docs/cards.md#the-hand",

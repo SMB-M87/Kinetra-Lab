@@ -135,6 +135,9 @@ struct WorldSettings {
     /// of food, within `hand_radius` of the point.
     int hand_pieces{12};
     float hand_radius{2.5f};
+    /// Pieces of stone the hand gives a camp (World::give_stone): four, a kiln's
+    /// `kiln_stone`, the largest single need, or a hearth and change.
+    int hand_stones{4};
 
     /// Grazers and hunters at the start, each made in turn from the founders of its role
     /// given to the World: mutated copies, or exact ones with `mutate_founders` off, as for a
@@ -445,6 +448,12 @@ struct Tally {
     std::uint64_t scattered{};
     /// Camp fires lit by the hand. These also count in fires_lit.
     std::uint64_t hand_fires{};
+    /// Pieces of stone the hand gave camps (World::give_stone).
+    std::uint64_t hand_stones{};
+
+    /// Whether a hand touched the world with any tool: what is counted in it is then no longer
+    /// the lab's own measurement.
+    bool touched() const { return scattered > 0 || hand_fires > 0 || hand_stones > 0; }
 };
 
 /// A meadow: a walled rectangle with rocks, food that grows, and creatures that sense, decide
@@ -485,6 +494,15 @@ class World {
     /// The camp whose cold hearth light_camp_fire(point) would light, or nullptr where it
     /// would return false. Changes nothing, so the hand can show it before a click (#628).
     const Camp *hearth_to_light(kinetra::Vec2 point) const;
+    /// Gives `settings.hand_stones` pieces of stone to the stock of the camp under this world
+    /// point, the nearest within the camp radius, and counts them in tally().hand_stones; above
+    /// what the camp asks for too. Returns false where there is no such camp, the world does
+    /// not settle, or the point is not finite. Stone is no energy, so under Ecology::flow there
+    /// is nothing to book.
+    bool give_stone(kinetra::Vec2 point);
+    /// The camp give_stone(point) would give stone to, or nullptr where it would return false.
+    /// Changes nothing, so the hand can show it before a click.
+    const Camp *camp_for_stone(kinetra::Vec2 point) const;
 
     /// Appends living copies of the given founders at the world's usual start positions.
     /// Consumes the same placement stream as initial founders and counts each arrival in

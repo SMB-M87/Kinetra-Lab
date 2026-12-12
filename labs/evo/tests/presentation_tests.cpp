@@ -20,6 +20,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <optional>
 #include <random>
 #include <sstream>
@@ -1151,6 +1152,29 @@ TEST_CASE("the hand's toolbar is drawn on the settings row right of the time con
     // FOOD that started left of its cell, would fill them.
     for (const float x : {evo::HandToolbar::button(0).min.x - 1, evo::HandToolbar::button(0).min.x + 1})
         CHECK_FALSE(is_color(screen_pixel(Vec2{x, 12}), kinetra::overlay::button_color));
+    // With narrow cells an unselected FIRE shows its orange swatch beside its digit.
+    if (!evo::HandToolbar::named_cells) {
+        session->advance(0, input.tap(kinetra::Key::one).next_frame(), runtime.camera);
+        session->render(runtime);
+        const auto cell = evo::HandToolbar::button(1);
+        bool orange = false;
+        for (float x = cell.min.x + 3; x < cell.max.x - 3; x += 1) {
+            const auto pixel = screen_pixel(Vec2{x, 12});
+            orange = orange || (pixel[0] > 200 && pixel[2] < 60);
+        }
+        CHECK(orange);
+    }
+    // The selected STONE is filled grey, as loose stone is drawn; the row ends after its cell,
+    // dark before the habitat's title.
+    session->advance(0, input.tap(kinetra::Key::three).next_frame(), runtime.camera);
+    REQUIRE(application.hand_tool == evo::HandTool::stone);
+    session->render(runtime);
+    const auto stone = screen_pixel(inside(evo::HandToolbar::button(2).min.x));
+    CHECK(stone[0] > 150);
+    CHECK(stone[2] > 150);
+    CHECK(std::abs(static_cast<int>(stone[0]) - static_cast<int>(stone[2])) < 30);
+    CHECK_FALSE(is_color(screen_pixel(Vec2{evo::HandToolbar::bounds().max.x + 2, 12}),
+                         kinetra::overlay::button_color));
 }
 
 TEST_CASE("a creature is drawn in its hue with its pattern, its tribe as a rim (#650)") {
