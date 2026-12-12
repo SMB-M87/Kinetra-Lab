@@ -37,6 +37,11 @@ if(KINETRA_LAB_BUILD_RUNTIME)
     kinetra_lab_add_smoke(launcher-i4sim kinetra --variant i4sim --seed 42)
     # Evo's founders go to school first, which a Release build does in about two seconds.
     kinetra_lab_add_smoke(launcher-evo kinetra --variant evo --seed 42)
+    # A scene file of each lab, started by the launcher (#502).
+    kinetra_lab_add_smoke(launcher-scene-demo kinetra --scene
+        "${CMAKE_CURRENT_SOURCE_DIR}/../labs/demo/tests/data/two-groups.json" --seed 42)
+    kinetra_lab_add_smoke(launcher-scene-dotio kinetra --scene
+        "${CMAKE_CURRENT_SOURCE_DIR}/../labs/dotio/tests/data/swarm.json" --seed 42)
     # A given --seed is the world seed of the run: printed, then 120 frames drawn.
     kinetra_lab_add_smoke(launcher-seed kinetra --variant dotio --seed 4294967295)
     if(TEST kinetra_smoke:launcher-seed)
@@ -71,6 +76,30 @@ if(KINETRA_LAB_BUILD_RUNTIME)
             "Kinetra: Argument outside supported range" --frames abc)
         kinetra_lab_add_argument_check(kinetra_launcher:agents-too-many kinetra
             "Kinetra: Argument outside supported range" --agents 301)
+        # A scene file (--scene, #502) starts the lab its format names; a broken one prints every
+        # problem and exits with 2 before a window, as kinetra_demo and kinetra_dotio do.
+        set(demo_scenes ${CMAKE_CURRENT_SOURCE_DIR}/../labs/demo/tests/data)
+        set(dotio_scenes ${CMAKE_CURRENT_SOURCE_DIR}/../labs/dotio/tests/data)
+        kinetra_lab_add_argument_check(kinetra_launcher:scene-demo-broken kinetra
+            "broken[.]json/data/radius: 0.05 is below 0.2" --scene ${demo_scenes}/broken.json)
+        kinetra_lab_add_argument_check(kinetra_launcher:scene-dotio-broken kinetra
+            "broken[.]json/data/settings/movementMultiplier: 9 is above 4.*warp: is not a known"
+            --scene ${dotio_scenes}/broken.json)
+        kinetra_lab_add_argument_check(kinetra_launcher:scene-missing kinetra
+            "absent[.]json: could not be read" --scene ${demo_scenes}/absent.json)
+        kinetra_lab_add_argument_check(kinetra_launcher:scene-and-variant kinetra
+            "Kinetra: --scene starts the lab its file names" --variant dotio --scene ${dotio_scenes}/swarm.json)
+        foreach(case "demo-broken:${demo_scenes}/broken.json" "dotio-broken:${dotio_scenes}/broken.json"
+                "missing:${demo_scenes}/absent.json")
+            string(FIND "${case}" ":" colon)
+            string(SUBSTRING "${case}" 0 ${colon} name)
+            math(EXPR colon "${colon} + 1")
+            string(SUBSTRING "${case}" ${colon} -1 scene)
+            add_test(NAME kinetra_launcher:scene-${name}-exit COMMAND ${CMAKE_COMMAND}
+                "-DPROGRAM=$<TARGET_FILE:kinetra>" "-DSCENE=${scene}"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/../labs/demo/tests/scene_exit.cmake")
+            set_tests_properties(kinetra_launcher:scene-${name}-exit PROPERTIES LABELS unit TIMEOUT 30)
+        endforeach()
     endif()
     if(BUILD_TESTING AND KINETRA_TEST_GRAPHICS)
         find_package(SDL2 REQUIRED)
