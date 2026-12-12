@@ -591,7 +591,7 @@ TEST_CASE("a --data folder outside ASCII, in UTF-8 as the command line gives it,
     const std::vector<std::string> names{"Zo\u00eb", "Zo\u00eb \u0396\u03c9\u03ae \u6771\u4eac"};
     const std::vector<std::u8string> wide{u8"Zo\u00eb", u8"Zo\u00eb \u0396\u03c9\u03ae \u6771\u4eac"};
     for (std::size_t i = 0; i < names.size(); ++i) {
-        CHECK(kinetra_lab::utf8_path(names[i]) == fs::path(wide[i]));
+        CHECK(kinetra_lab::utf8_path(names[i]).u8string() == wide[i]);
         CHECK(kinetra_lab::utf8_text(kinetra_lab::utf8_path(names[i]).u8string()) == names[i]);
 
         // --data: the run's store writes into the folder of that name.
@@ -600,7 +600,8 @@ TEST_CASE("a --data folder outside ASCII, in UTF-8 as the command line gives it,
         const auto run = kinetra_lab::run_store(kinetra_lab::utf8_text(data.u8string()));
         const auto *store = dynamic_cast<FolderStore *>(run.get());
         REQUIRE(store != nullptr);
-        CHECK(store->root() == data);
+        // As UTF-8: doctest prints a path with string(), which throws outside the code page on libc++.
+        CHECK(store->root().u8string() == data.u8string());
         CHECK(run->write("settings.json", "{}"));
         CHECK(file_text(data / "settings.json") == "{}");
     }
