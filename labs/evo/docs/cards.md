@@ -553,8 +553,8 @@ try: In MEADOW, pick 5, release a pack, and watch the grazers flee or fall.
 
 ```card id=evo.hand.hunters_absent
 title: Hunters tool, dimmed
-what: Dimmed here: this world has no hunter to release. Its founders went to no school for one.
-why: The hand releases copies of a hunter that went to school; the release's stored world has none.
+what: Dimmed here: this world has no hunter to release. It was stored without a hunter founder.
+why: The hand releases copies of the world's hunter founder, or of one the program schooled.
 try: Open a MEADOW from the launcher: there, 5 releases a pack of three hunters.
 ```
 

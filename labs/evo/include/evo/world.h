@@ -533,15 +533,16 @@ class World {
     /// books as a rescued founder does (under Ecology::flow its body and grains are imports).
     /// Counts them in tally().hand_hunters. `founder` is not added to founders(), so no hunter
     /// rescue starts from it: the pack lives or dies by itself. Returns how many it placed:
-    /// pack_size(center) at most, fewer where rocks, walls or the bounds leave no room. Throws
+    /// pack_size(center, founder) at most, fewer where rocks, walls or the bounds leave no room. Throws
     /// std::invalid_argument for a founder that is no hunter, and as the constructor does for
     /// a mind in a world of reflex brains.
     int release_hunters(kinetra::Vec2 center, const Founder &founder);
-    /// How many hunters release_hunters(center) would try to place: `settings.hand_hunters`,
+    /// How many hunters release_hunters(center, founder) would try to place: `settings.hand_hunters`,
     /// fewer where the population limit or the supply of creature IDs leaves less room, and
-    /// none for a point that is not finite or lies outside a walled world. Changes nothing, so
-    /// the hand can show the pack before a click.
-    int pack_size(kinetra::Vec2 center) const;
+    /// none for a point that is not finite or where a body of `founder`'s size has no ground
+    /// within reach in a walled world. From the same inputs as release_hunters(), and changes
+    /// nothing, so the hand can show the pack before a click.
+    int pack_size(kinetra::Vec2 center, const Founder &founder) const;
 
     /// Appends living copies of the given founders at the world's usual start positions.
     /// Consumes the same placement stream as initial founders and counts each arrival in
@@ -896,6 +897,8 @@ class World {
     /// Whether a founder of `role` was given.
     bool has_founder(Role role) const;
     Creature founder_creature(bool mutate, Role role);
+    /// The margin a body of `founder`'s size keeps from walls and bounds, for the hand's pack.
+    float pack_margin(const Founder &founder) const;
     /// A creature of `founder`, at `at` or else at a free point of the world.
     Creature make_founder_creature(const Founder &founder, bool mutate, std::optional<kinetra::Vec2> at = {});
     /// The square within `radius` of the hand's `center` where a disc of `margin` may stand,

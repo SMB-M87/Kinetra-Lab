@@ -920,7 +920,7 @@ TEST_CASE("a hand releases a pack of hunters around a point, on free ground, cou
     evo::WorldSettings settings;
     evo::World world(settings, 2, wanderers(2));
     const auto before = world.creatures().size();
-    CHECK(world.pack_size({0, 0}) == settings.hand_hunters);
+    CHECK(world.pack_size({0, 0}, hand_hunter(2)) == settings.hand_hunters);
     CHECK(world.release_hunters({0, 0}, hand_hunter(2)) == settings.hand_hunters);
     REQUIRE(world.creatures().size() == before + 3);
     for (std::size_t index = before; index < world.creatures().size(); ++index) {
@@ -936,7 +936,7 @@ TEST_CASE("a hand releases a pack of hunters around a point, on free ground, cou
     // The founder stays the hand's: the world's founders are as given.
     CHECK(world.founders().size() == 1);
     // Outside a walled meadow there is no ground, and a point that is no point is ignored.
-    CHECK(world.pack_size({500, 500}) == 0);
+    CHECK(world.pack_size({500, 500}, hand_hunter(2)) == 0);
     CHECK(world.release_hunters({500, 500}, hand_hunter(2)) == 0);
     CHECK(world.release_hunters({std::numeric_limits<float>::quiet_NaN(), 0}, hand_hunter(2)) == 0);
     CHECK(world.tally().hand_hunters == 3);
@@ -951,14 +951,24 @@ TEST_CASE("a hand releases a pack of hunters around a point, on free ground, cou
     }
     CHECK(fingerprint(world) == fingerprint(again));
 
+    // A larger body keeps further from the bounds: just outside the walled meadow, where a body
+    // of size 1 still reaches the ground, the preview's count and the click agree on none.
+    auto large = hand_hunter(2);
+    large.body.size = 1.5f;
+    const float edge = world.bounds().max.x;
+    const kinetra::Vec2 beyond{edge + settings.hand_radius - 1.2f * settings.creature_radius, 0};
+    CHECK(world.pack_size(beyond, hand_hunter(2)) == settings.hand_hunters);
+    CHECK(world.pack_size(beyond, large) == 0);
+    CHECK(world.release_hunters(beyond, large) == 0);
+
     // The population limit leaves room for fewer.
     evo::WorldSettings crowded;
     crowded.population_limit = crowded.founders + 1;
     evo::World full(crowded, 2, wanderers(2));
     REQUIRE(full.creatures().size() == static_cast<std::size_t>(crowded.founders));
-    CHECK(full.pack_size({0, 0}) == 1);
+    CHECK(full.pack_size({0, 0}, hand_hunter(2)) == 1);
     CHECK(full.release_hunters({0, 0}, hand_hunter(2)) == 1);
-    CHECK(full.pack_size({0, 0}) == 0);
+    CHECK(full.pack_size({0, 0}, hand_hunter(2)) == 0);
     CHECK(full.release_hunters({0, 0}, hand_hunter(2)) == 0);
 }
 

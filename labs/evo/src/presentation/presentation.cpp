@@ -2822,10 +2822,15 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
                                            "evo.hand.drought_button", "evo.hand.hunters_button",
                                            "evo.hud.next_group"};
         const auto states = controls->states();
+        // HUNTERS' button where the world does not offer it says why, as its toolbar cell does.
+        constexpr std::size_t hunters_button = 5;
+        static_assert(std::string_view(control_cards[hunters_button]) == "evo.hand.hunters_button");
+        const bool hunters_offered = application.tool_available(HandTool::hunters);
         for (std::size_t i = 0; i < states.size() && i < control_cards.size(); ++i)
             frame.explain({states[i].center - Vec2{states[i].radius, states[i].radius},
                            Vec2{2 * states[i].radius, 2 * states[i].radius}},
-                          control_cards[i]);
+                          i == hunters_button && !hunters_offered ? "evo.hand.hunters_absent"
+                                                                  : control_cards[i]);
     }
     if (menu.visible)
         menu.explain(frame, viewport, application.debug_entries(), "evo.menu.panel");

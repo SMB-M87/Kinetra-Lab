@@ -468,8 +468,8 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.hand.hunters_absent",
             "Hunters tool, dimmed",
-            "Dimmed here: this world has no hunter to release. Its founders went to no school for one.",
-            "The hand releases copies of a hunter that went to school; the release's stored world has none.",
+            "Dimmed here: this world has no hunter to release. It was stored without a hunter founder.",
+            "The hand releases copies of the world's hunter founder, or of one the program schooled.",
             "Open a MEADOW from the launcher: there, 5 releases a pack of three hunters.",
             "labs/evo/docs/cards.md#the-hand",
         },

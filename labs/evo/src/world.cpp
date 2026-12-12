@@ -537,8 +537,12 @@ int World::scatter_food(kinetra::Vec2 center) {
     return scattered;
 }
 
-int World::pack_size(kinetra::Vec2 center) const {
-    if (!hand_square(center, settings_.hand_radius, settings_.creature_radius))
+float World::pack_margin(const Founder &founder) const {
+    return settings_.creature_radius * founder.body.size;
+}
+
+int World::pack_size(kinetra::Vec2 center, const Founder &founder) const {
+    if (!hand_square(center, settings_.hand_radius, pack_margin(founder)))
         return 0;
     const auto limit = static_cast<std::size_t>(settings_.population_limit);
     const std::size_t room = creatures_.size() >= limit ? 0 : limit - creatures_.size();
@@ -551,8 +555,9 @@ int World::release_hunters(kinetra::Vec2 center, const Founder &founder) {
         throw std::invalid_argument("The hand releases hunters only from a hunter founder");
     // Refuses a mind in a world of reflex brains before anything is drawn.
     static_cast<void>(kind_of_world(founder.brain));
-    const int pack = pack_size(center);
-    const float margin = settings_.creature_radius * founder.body.size, radius = settings_.hand_radius;
+    // The same inputs as pack_size(), so the click does what the preview said.
+    const int pack = pack_size(center, founder);
+    const float margin = pack_margin(founder), radius = settings_.hand_radius;
     const auto square = hand_square(center, radius, margin);
     if (pack == 0 || !square)
         return 0;

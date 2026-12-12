@@ -585,6 +585,17 @@ TEST_CASE("a dimmed HUNTERS says why: the release's stored world has no hunter t
         CHECK(shown->corner.x == button.min.x);
         CHECK_FALSE(rect_of(*session, offered ? "evo.hand.hunters_absent" : "evo.hand.hunters").has_value());
         CHECK(unexplained(*session) == 0);
+        // The touch button 5 says the same.
+        input.touch_tap(1, {640, 400});
+        run(*session, input, camera);
+        REQUIRE(session->device() == kinetra::Device::touch);
+        CHECK(rect_of(*session, "evo.hand.hunters_button").has_value() == offered);
+        if (!offered) {
+            const auto absent = std::ranges::count_if(session->explained().entries(), [](const auto &entry) {
+                return entry.card == "evo.hand.hunters_absent";
+            });
+            CHECK(absent == 2);
+        }
     }
     const auto cards = evo::evo_cards();
     const auto *card = cards.find("evo.hand.hunters_absent");
@@ -1573,12 +1584,20 @@ TEST_CASE(
         CHECK(rect_of(*session, "evo.hud.map") == map);
         for (const std::string_view control :
              {"evo.hud.move_stick", "evo.hand.food_button", "evo.hand.fire_button", "evo.hand.stone_button",
-              "evo.hand.drought_button", "evo.hand.hunters_button"}) {
+              "evo.hand.drought_button"}) {
             INFO(control);
             const auto shown = rect_of(*session, control);
             REQUIRE(shown.has_value());
             CHECK_FALSE(overlap(*shown, layout->bounds));
         }
+        // The stored world offers no HUNTERS: its touch button has the card that says why.
+        std::size_t hunters_buttons = 0;
+        for (const auto &entry : session->explained().entries())
+            if (!entry.world && entry.card == "evo.hand.hunters_absent") {
+                ++hunters_buttons;
+                CHECK_FALSE(overlap(entry.rect, layout->bounds));
+            }
+        CHECK(hunters_buttons == 2);
         // The G button above the stick: the second rectangle with NEXT GROUP's card.
         std::size_t next_buttons = 0;
         for (const auto &entry : session->explained().entries())

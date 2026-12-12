@@ -560,7 +560,7 @@ HandPreview Application::hand_preview(kinetra::Vec2 point) const {
             return {point, 0, false, "A DROUGHT RUNS"};
         return {point, 0, true, "RIGHT CLICK: DROUGHT"};
     case HandTool::hunters:
-        if (const int pack = world_.pack_size(point); pack > 0)
+        if (const int pack = hunter_founder_ ? world_.pack_size(point, *hunter_founder_) : 0; pack > 0)
             return {point, settings.hand_radius, true, "RIGHT CLICK: HUNTERS", pack};
         return {point, settings.hand_radius / 2, false, "NO ROOM HERE"};
     }
