@@ -537,6 +537,13 @@ why: A hearth, a hut and a kiln wait for stone; the hand shows what a camp does 
 try: In MEADOW WITH CAMPS, pick 3 and right-click a camp's ring.
 ```
 
+```card id=evo.hand.drought
+title: Drought tool
+what: A right click anywhere halves the wild growth for a minute, the whole world over.
+why: Sown fields ripen as before: a drought shows what a camp's fields are worth.
+try: Pick 4, right-click, and watch the food thin out while the countdown runs.
+```
+
 ```card id=evo.hand.food_button
 title: Food button
 what: Picks FOOD, as 1 does; hold it and tap the ground to scatter food there.
@@ -556,6 +563,20 @@ title: Stone button
 what: Picks STONE, as 3 does; hold it and tap a camp to give it stone.
 why: STONE works only in a settling world; elsewhere the button does nothing.
 try: In MEADOW WITH CAMPS, hold it and tap a camp.
+```
+
+```card id=evo.hand.drought_button
+title: Drought button
+what: Picks DROUGHT, as 4 does; hold it and tap anywhere to start a drought.
+why: One drought runs at a time; while it runs a tap does nothing.
+try: Hold it and tap the ground, then watch the countdown at the top right.
+```
+
+```card id=evo.hand.drought_countdown
+title: Drought
+what: The seconds left of the drought the hand started.
+why: Until it ends the wild food grows at half its rate; fields grow as before.
+try: Watch the food count in the census while it runs.
 ```
 
 ```card id=evo.hand.feedback

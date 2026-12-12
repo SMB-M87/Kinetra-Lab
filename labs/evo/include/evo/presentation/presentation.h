@@ -27,12 +27,13 @@ namespace evo {
 /// Evo's own actions, beyond the Lab's move, which pans the free camera, and the Lab's time
 /// keys, which the session reads itself (kinetra_lab::read_time_keys()).
 enum class PlayAction {
-    /// 1, 2 and 3, or the tool buttons on a touch screen: pick FOOD, FIRE or STONE (the
+    /// 1 to 4, or the tool buttons on a touch screen: pick FOOD, FIRE, STONE or DROUGHT (the
     /// digit of hand_tools' index, tool_keys). A tap on the meadow while a finger holds a tool
     /// button uses that tool there, as a right click does.
     food,
     fire,
     stone,
+    drought,
     /// G, or the `G` button above the move stick on a touch screen: center the camera on the
     /// next group of creatures, largest first (Commands::next_cluster, #631).
     next_cluster,
@@ -45,8 +46,8 @@ PlayAction tool_action(HandTool tool);
 /// keys of PlayAction, written out so they do not follow Kinetra's defaults.
 const kinetra::Bindings<PlayAction> &bindings();
 /// Evo's on-screen controls for touch: the move stick bottom left, which pans; bottom right
-/// FOOD `1` in the corner, FIRE `2` above it and STONE `3` above that; NEXT GROUP `G` above the
-/// stick. The pause is
+/// FOOD `1` in the corner, FIRE `2` above it, STONE `3` above that and DROUGHT `4` on top; NEXT
+/// GROUP `G` above the stick. The pause is
 /// the toolbar's (kinetra::SettingsOverlay). explain_screen() gives the controls their cards
 /// in this order: keep the two the same.
 kinetra::ui::TouchControls<PlayAction> touch_controls();

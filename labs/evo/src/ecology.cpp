@@ -294,6 +294,12 @@ void Plants::return_fruit(kinetra::Vec2 point) {
     ledger_.soil += fruit_grains_;
 }
 
+void Plants::set_wild_growth(double factor) {
+    if (!(factor >= 0 && factor <= 1))
+        throw std::invalid_argument("A wild growth factor lies within [0, 1]");
+    wild_growth_ = factor;
+}
+
 void Plants::set_marks(const std::vector<PlantMark> &marks) {
     if (marks == marks_)
         return;
@@ -478,8 +484,9 @@ void Plants::update_cell(PlantBlock &block, std::size_t index, const Fits &fits)
     soil -= lost;
     ledger_.soil -= lost;
     ledger_.lost_grains += lost;
-    // A sown field grows faster, and faster again by its engine.
-    double tended = 1;
+    // A sown field grows faster, and faster again by its engine; a drought slows only the
+    // wild plants.
+    double tended = wild_growth_;
     if ((marks & PlantMark::sown) != 0)
         tended = static_cast<double>(flow_.field_growth) * ((marks & PlantMark::engine) != 0 ? 2.0 : 1.0);
     // Growth takes no more grains than the soil holds: the plants after it make at most

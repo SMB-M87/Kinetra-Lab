@@ -6,7 +6,7 @@
 
 namespace evo {
 
-/// The 136 explain cards of these docs, sorted by id.
+/// The 139 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog evo_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -392,6 +392,30 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "With nothing to flee, a tribe climbs the ladder of crafts, from fire to kilns and an engine.",
             "Watch the chronicle above the graph: each craft a tribe finds is listed with its second.",
             "labs/evo/docs/cards.md#the-worlds",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.hand.drought",
+            "Drought tool",
+            "A right click anywhere halves the wild growth for a minute, the whole world over.",
+            "Sown fields ripen as before: a drought shows what a camp's fields are worth.",
+            "Pick 4, right-click, and watch the food thin out while the countdown runs.",
+            "labs/evo/docs/cards.md#the-hand",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.hand.drought_button",
+            "Drought button",
+            "Picks DROUGHT, as 4 does; hold it and tap anywhere to start a drought.",
+            "One drought runs at a time; while it runs a tap does nothing.",
+            "Hold it and tap the ground, then watch the countdown at the top right.",
+            "labs/evo/docs/cards.md#the-hand",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.hand.drought_countdown",
+            "Drought",
+            "The seconds left of the drought the hand started.",
+            "Until it ends the wild food grows at half its rate; fields grow as before.",
+            "Watch the food count in the census while it runs.",
+            "labs/evo/docs/cards.md#the-hand",
         },
         kinetra::ui::ExplainCard{
             "evo.hand.feedback",
