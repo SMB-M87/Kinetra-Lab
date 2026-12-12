@@ -54,9 +54,10 @@ if(BUILD_TESTING)
     target_include_directories(kinetra_evo_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 endif()
 # Schools the founders and shows their meadow in a window, or runs it without one
-# (--seconds) and prints its census; without the runtime only the latter.
+# (--seconds) and prints its census; without the runtime only the latter. kinetra_lab_storage:
+# the command line and its paths in UTF-8 (#925).
 add_executable(kinetra_evo src/main.cpp)
-target_link_libraries(kinetra_evo PRIVATE kinetra_evo_school kinetra_lab)
+target_link_libraries(kinetra_evo PRIVATE kinetra_evo_school kinetra_lab kinetra_lab_storage)
 kinetra_i4sim_bundle_blueprints(kinetra_evo)
 # Holds the school of every habitat again and replaces the stored records, which the next
 # build compiles in. No build runs it: it is for a change of the rules a school is held

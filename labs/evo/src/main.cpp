@@ -12,6 +12,7 @@
 #include "evo/trials.h"
 #include "evo/world.h"
 #include "kinetra_lab/arguments.h"
+#include "kinetra_lab/storage.h"
 #ifdef EVO_RUNTIME
 #include "evo/presentation/recording.h"
 #include "evo/presentation/session.h"
@@ -385,7 +386,7 @@ struct Start {
 /// A stored generation as the start of a run: its brains as founders, and settings that put
 /// each of them in the meadow once, exactly as stored.
 Start loaded(const std::string &path) {
-    std::ifstream file(path);
+    std::ifstream file(kinetra_lab::utf8_path(path));
     if (!file)
         throw std::runtime_error("Cannot read " + path);
     const auto snapshot = evo::read(file);
@@ -416,7 +417,7 @@ void save(const evo::World &world, std::uint32_t seed, const std::filesystem::pa
     evo::write(file, evo::snapshot(world, seed));
     file.flush();
     if (!file)
-        throw std::runtime_error("Cannot write " + path.string());
+        throw std::runtime_error("Cannot write " + kinetra_lab::utf8_text(path.u8string()));
 }
 
 /// Step of gradient descent toward a better fed neighbor with --imitation: of 0.01 to 0.3,
@@ -428,7 +429,7 @@ constexpr float imitation_rate = 0.03f;
 std::string code_text(const std::string &given) {
     if (given.starts_with("EVO"))
         return given;
-    std::ifstream file(given);
+    std::ifstream file(kinetra_lab::utf8_path(given));
     if (!file)
         throw std::runtime_error("Cannot read " + given + ": give a creature code or a file that holds one");
     return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
@@ -591,7 +592,7 @@ void hold_school(const evo::Course &course, std::uint32_t first_seed, int classe
                  const evo::school::Watching &watching, const std::string &path) {
     // A school takes minutes: refuse a path that cannot be written before any class, and
     // leave a record that is there as it is until the new one is whole.
-    if (!std::ofstream(path, std::ios::app))
+    if (!std::ofstream(kinetra_lab::utf8_path(path), std::ios::app))
         throw std::runtime_error("Cannot write " + path);
     std::cout << "School of the " << evo::habitat_name(course.habitat)
               << (course.habitat == evo::Habitat::open ? " world: " : ": ") << classes << " classes of "
@@ -630,7 +631,7 @@ void hold_school(const evo::Course &course, std::uint32_t first_seed, int classe
               << " duels against the pupils they began as, with " << totals.level << " level and "
               << totals.lost << " lost, and ate " << totals.eaten << " pieces of food where those pupils ate "
               << totals.pupil_eaten << '\n';
-    std::ofstream file(path);
+    std::ofstream file(kinetra_lab::utf8_path(path));
     evo::write(file, record);
     file.flush();
     if (!file)
@@ -642,7 +643,7 @@ void hold_school(const evo::Course &course, std::uint32_t first_seed, int classe
 /// hand gets it, and writes its creature code to `path`, replacing a code that was there: the
 /// hunter founder stored with the release's open world (evo::stored_open_world_hunter()).
 void hold_hunter(std::uint32_t seed, const std::string &path) {
-    if (!std::ofstream(path, std::ios::app))
+    if (!std::ofstream(kinetra_lab::utf8_path(path), std::ios::app))
         throw std::runtime_error("Cannot write " + path);
     const auto hunter =
         evo::school::hunter_founder(seed, HunterSchool::demo, [](const evo::school::Graduation &pupil) {
@@ -650,7 +651,7 @@ void hold_hunter(std::uint32_t seed, const std::string &path) {
                       << " for the hand's hunters, error " << std::fixed << std::setprecision(4)
                       << pupil.report.before << " before and " << pupil.report.after << " after\n";
         });
-    std::ofstream file(path);
+    std::ofstream file(kinetra_lab::utf8_path(path));
     file << evo::encode(hunter.brain, hunter.role, hunter.body, hunter.temperament, hunter.mutation) << '\n';
     file.flush();
     if (!file)
@@ -772,7 +773,7 @@ evo::World print_run(evo::World world, std::uint64_t seconds, std::uint64_t repo
                      const std::optional<std::string> &observe, TribeNames tribes) {
     std::optional<evo::Observatory> observatory;
     if (observe)
-        observatory.emplace(*observe, world, tribes);
+        observatory.emplace(kinetra_lab::utf8_path(*observe), world, tribes);
     print_heading(tribes);
     print_census(world, tribes);
     // A census, and a stored generation, each time the simulated seconds pass the next
@@ -799,7 +800,7 @@ evo::World print_run(evo::World world, std::uint64_t seconds, std::uint64_t repo
             next_report += report;
         }
         if (keep && (world.seconds() >= begin + static_cast<double>(next_keep) || last)) {
-            save(world, world.seed(), *keep, last ? seconds : next_keep);
+            save(world, world.seed(), kinetra_lab::utf8_path(*keep), last ? seconds : next_keep);
             next_keep += keep_every;
             ++kept;
         }
@@ -835,7 +836,7 @@ template <class Adjust> evo::World restored_world(std::istream &file, Adjust adj
 
 /// Writes `world` whole to `path`.
 void save_world(const evo::World &world, const std::string &path) {
-    std::ofstream file(path);
+    std::ofstream file(kinetra_lab::utf8_path(path));
     world.store(file);
     file.flush();
     if (!file)
@@ -846,6 +847,8 @@ void save_world(const evo::World &world, const std::string &path) {
 
 int main(int argc, char **argv) {
     try {
+        // UTF-8 on every platform: the narrow argv holds the code page on Windows (#925).
+        const auto arguments = kinetra_lab::utf8_arguments(argc, argv);
         std::uint32_t seed = 1;
         bool seed_given = false, habitat_given = false;
         std::optional<std::string> keep_world, from_world;
@@ -880,87 +883,89 @@ int main(int argc, char **argv) {
         // The run's store (kinetra_lab::run_store); only the windowed session reads it, with the
         // run's saved settings.
         [[maybe_unused]] std::optional<std::string> data;
-        for (int i = 1; i < argc; ++i) {
-            const std::string option = argv[i];
-            if (option == "--seed" && i + 1 < argc) {
-                seed = kinetra_lab::number_argument<std::uint32_t>(argv[++i], "Invalid seed");
+        for (std::size_t i = 1; i < arguments.size(); ++i) {
+            const std::string option = arguments[i];
+            if (option == "--seed" && i + 1 < arguments.size()) {
+                seed = kinetra_lab::number_argument<std::uint32_t>(arguments[++i], "Invalid seed");
                 seed_given = true;
-            } else if (option == "--save-world" && i + 1 < argc)
-                keep_world = argv[++i];
-            else if (option == "--load-world" && i + 1 < argc)
-                from_world = argv[++i];
+            } else if (option == "--save-world" && i + 1 < arguments.size())
+                keep_world = arguments[++i];
+            else if (option == "--load-world" && i + 1 < arguments.size())
+                from_world = arguments[++i];
             else if (option == "--open-world")
                 open_world = true;
             else if (option == "--admit-graduates")
                 admit_graduates = true;
-            else if (option == "--seconds" && i + 1 < argc)
-                seconds =
-                    kinetra_lab::number_argument<std::uint64_t>(argv[++i], "Invalid seconds", 1, 10'000'000);
-            else if (option == "--report" && i + 1 < argc)
-                report = kinetra_lab::number_argument<std::uint64_t>(argv[++i], "Invalid report interval", 1,
-                                                                     10'000'000);
-            else if (option == "--frames" && i + 1 < argc)
-                frames = kinetra_lab::number_argument<int>(argv[++i], "Invalid frame count", 1);
-            else if (option == "--record" && i + 1 < argc)
-                record = argv[++i];
-            else if (option == "--data" && i + 1 < argc)
-                data = argv[++i];
-            else if (option == "--speed" && i + 1 < argc)
-                speed = kinetra_lab::number_argument<int>(argv[++i], "Invalid speed", 1, 1000);
-            else if (option == "--load" && i + 1 < argc)
-                load = argv[++i];
-            else if (option == "--save" && i + 1 < argc)
-                keep = argv[++i];
-            else if (option == "--observe" && i + 1 < argc)
-                observe = argv[++i];
-            else if (option == "--save-every" && i + 1 < argc)
-                keep_every = kinetra_lab::number_argument<std::uint64_t>(argv[++i], "Invalid save interval",
-                                                                         1, 10'000'000);
+            else if (option == "--seconds" && i + 1 < arguments.size())
+                seconds = kinetra_lab::number_argument<std::uint64_t>(arguments[++i], "Invalid seconds", 1,
+                                                                      10'000'000);
+            else if (option == "--report" && i + 1 < arguments.size())
+                report = kinetra_lab::number_argument<std::uint64_t>(
+                    arguments[++i], "Invalid report interval", 1, 10'000'000);
+            else if (option == "--frames" && i + 1 < arguments.size())
+                frames = kinetra_lab::number_argument<int>(arguments[++i], "Invalid frame count", 1);
+            else if (option == "--record" && i + 1 < arguments.size())
+                record = arguments[++i];
+            else if (option == "--data" && i + 1 < arguments.size())
+                data = arguments[++i];
+            else if (option == "--speed" && i + 1 < arguments.size())
+                speed = kinetra_lab::number_argument<int>(arguments[++i], "Invalid speed", 1, 1000);
+            else if (option == "--load" && i + 1 < arguments.size())
+                load = arguments[++i];
+            else if (option == "--save" && i + 1 < arguments.size())
+                keep = arguments[++i];
+            else if (option == "--observe" && i + 1 < arguments.size())
+                observe = arguments[++i];
+            else if (option == "--save-every" && i + 1 < arguments.size())
+                keep_every = kinetra_lab::number_argument<std::uint64_t>(
+                    arguments[++i], "Invalid save interval", 1, 10'000'000);
             else if (option == "--stored-schools")
                 stored_schools = true;
             else if (option == "--speed-table")
                 speed_table = true;
             else if (option == "--graduates")
                 graduates = true;
-            else if (option == "--hold-school" && i + 1 < argc)
-                school_file = argv[++i];
-            else if (option == "--hold-hunter" && i + 1 < argc)
-                hunter_file = argv[++i];
-            else if (option == "--classes" && i + 1 < argc)
-                classes = kinetra_lab::number_argument<int>(argv[++i], "Invalid number of classes", 1, 1000);
-            else if (option == "--exam-seconds" && i + 1 < argc)
-                exam_seconds = kinetra_lab::number_argument<std::uint64_t>(argv[++i], "Invalid exam seconds",
-                                                                           1, 10'000'000);
+            else if (option == "--hold-school" && i + 1 < arguments.size())
+                school_file = arguments[++i];
+            else if (option == "--hold-hunter" && i + 1 < arguments.size())
+                hunter_file = arguments[++i];
+            else if (option == "--classes" && i + 1 < arguments.size())
+                classes =
+                    kinetra_lab::number_argument<int>(arguments[++i], "Invalid number of classes", 1, 1000);
+            else if (option == "--exam-seconds" && i + 1 < arguments.size())
+                exam_seconds = kinetra_lab::number_argument<std::uint64_t>(
+                    arguments[++i], "Invalid exam seconds", 1, 10'000'000);
             else if (option == "--brain")
                 brain = true;
             else if (option == "--unschooled" && !schools)
                 schools = Schools::none;
-            else if (option == "--school" && i + 1 < argc && !schools)
-                schools = schools_of(argv[++i]);
-            else if (option == "--school-cells" && i + 1 < argc)
+            else if (option == "--school" && i + 1 < arguments.size() && !schools)
+                schools = schools_of(arguments[++i]);
+            else if (option == "--school-cells" && i + 1 < arguments.size())
                 school_cells = kinetra_lab::number_argument<std::size_t>(
-                    argv[++i], "Invalid number of school cells", 1, evo::school::most_cells);
+                    arguments[++i], "Invalid number of school cells", 1, evo::school::most_cells);
             else if (option == "--school-debug-layers")
                 school_debug_layers = true;
             else if (option == "--school-boids")
                 school_boids = true;
-            else if (option == "--school-exam" && i + 1 < argc)
+            else if (option == "--school-exam" && i + 1 < arguments.size())
                 school_exam = kinetra_lab::number_argument<std::uint32_t>(
-                    argv[++i], "Invalid exam seed count", 1, max_exam_seeds);
-            else if (option == "--hunters" && i + 1 < argc)
-                hunters = hunter_school_of(argv[++i]);
-            else if (option == "--hunter-count" && i + 1 < argc)
-                hunter_count = kinetra_lab::number_argument<int>(argv[++i], "Invalid hunter count", 1, 1000);
-            else if (option == "--habitat" && i + 1 < argc) {
-                habitat = habitat_of(argv[++i]);
+                    arguments[++i], "Invalid exam seed count", 1, max_exam_seeds);
+            else if (option == "--hunters" && i + 1 < arguments.size())
+                hunters = hunter_school_of(arguments[++i]);
+            else if (option == "--hunter-count" && i + 1 < arguments.size())
+                hunter_count =
+                    kinetra_lab::number_argument<int>(arguments[++i], "Invalid hunter count", 1, 1000);
+            else if (option == "--habitat" && i + 1 < arguments.size()) {
+                habitat = habitat_of(arguments[++i]);
                 habitat_given = true;
-            } else if (option == "--duel" && i + 2 < argc) {
-                duel = {argv[i + 1], argv[i + 2]};
+            } else if (option == "--duel" && i + 2 < arguments.size()) {
+                duel = {arguments[i + 1], arguments[i + 2]};
                 i += 2;
             } else if (option == "--tournament" && !tournament) {
                 tournament.emplace();
-                while (i + 1 < argc && !std::string_view(argv[i + 1]).starts_with("--"))
-                    tournament->emplace_back(argv[++i]);
+                while (i + 1 < arguments.size() && !std::string_view(arguments[i + 1]).starts_with("--"))
+                    tournament->emplace_back(arguments[++i]);
             } else if (option == "--code")
                 code = true;
             else if (option == "--imitation")
@@ -975,41 +980,43 @@ int main(int argc, char **argv) {
                 patches = true;
             else if (option == "--settle")
                 settle = true;
-            else if (option == "--crafts" && i + 1 < argc)
-                crafts = kinetra_lab::number_argument<int>(argv[++i], "Invalid number of crafts", 1,
+            else if (option == "--crafts" && i + 1 < arguments.size())
+                crafts = kinetra_lab::number_argument<int>(arguments[++i], "Invalid number of crafts", 1,
                                                            static_cast<int>(evo::craft_count));
-            else if (option == "--diligence" && i + 1 < argc)
-                diligence = kinetra_lab::number_argument<float>(argv[++i], "Invalid diligence", 0.f, 1.f);
-            else if (option == "--drift" && i + 1 < argc)
-                drift = kinetra_lab::number_argument<float>(argv[++i], "Invalid drift", 0.f, 1.f);
-            else if (option == "--body-drift" && i + 1 < argc)
-                body_drift = kinetra_lab::number_argument<float>(argv[++i], "Invalid body drift", 0.f, 1.f);
-            else if (option == "--temperament-drift" && i + 1 < argc)
-                temperament_drift =
-                    kinetra_lab::number_argument<float>(argv[++i], "Invalid temperament drift", 0.f, 1.f);
-            else if (option == "--reward" && i + 1 < argc)
-                reward = kinetra_lab::number_argument<float>(argv[++i], "Invalid reward rate", 0.f, 1.f);
+            else if (option == "--diligence" && i + 1 < arguments.size())
+                diligence =
+                    kinetra_lab::number_argument<float>(arguments[++i], "Invalid diligence", 0.f, 1.f);
+            else if (option == "--drift" && i + 1 < arguments.size())
+                drift = kinetra_lab::number_argument<float>(arguments[++i], "Invalid drift", 0.f, 1.f);
+            else if (option == "--body-drift" && i + 1 < arguments.size())
+                body_drift =
+                    kinetra_lab::number_argument<float>(arguments[++i], "Invalid body drift", 0.f, 1.f);
+            else if (option == "--temperament-drift" && i + 1 < arguments.size())
+                temperament_drift = kinetra_lab::number_argument<float>(
+                    arguments[++i], "Invalid temperament drift", 0.f, 1.f);
+            else if (option == "--reward" && i + 1 < arguments.size())
+                reward = kinetra_lab::number_argument<float>(arguments[++i], "Invalid reward rate", 0.f, 1.f);
             else if (option == "--evolve-mutation")
                 evolve_mutation = true;
-            else if (option == "--brain-kind" && i + 1 < argc) {
-                brain_kind = evo::brain_kind_named(argv[++i]);
+            else if (option == "--brain-kind" && i + 1 < arguments.size()) {
+                brain_kind = evo::brain_kind_named(arguments[++i]);
                 if (!brain_kind)
                     throw std::invalid_argument("Invalid brain kind: pass reflex or mind");
-            } else if (option == "--movement" && i + 1 < argc) {
-                movement = evo::movement_named(argv[++i]);
+            } else if (option == "--movement" && i + 1 < arguments.size()) {
+                movement = evo::movement_named(arguments[++i]);
                 if (!movement)
                     throw std::invalid_argument("Invalid movement: pass glide or body");
-            } else if (option == "--ecology" && i + 1 < argc) {
-                ecology = evo::ecology_named(argv[++i]);
+            } else if (option == "--ecology" && i + 1 < arguments.size()) {
+                ecology = evo::ecology_named(arguments[++i]);
                 if (!ecology)
                     throw std::invalid_argument("Invalid ecology: pass pieces or flow");
-            } else if (option == "--handicap" && i + 1 < argc)
-                handicap = handicap_of(argv[++i]);
+            } else if (option == "--handicap" && i + 1 < arguments.size())
+                handicap = handicap_of(arguments[++i]);
             else
                 throw std::invalid_argument(usage);
         }
         if (stored_schools) {
-            if (argc != 2)
+            if (arguments.size() != 2)
                 throw std::invalid_argument("--stored-schools takes no other option");
             print_stored_schools();
             return 0;
@@ -1019,7 +1026,7 @@ int main(int argc, char **argv) {
             // every other option would change what it times.
             const int given = 2 + (seed_given ? 2 : 0) + (seconds ? 2 : 0) + (brain_kind ? 2 : 0) +
                               (reward ? 2 : 0) + (movement ? 2 : 0) + (ecology ? 2 : 0);
-            if (argc != given)
+            if (arguments.size() != static_cast<std::size_t>(given))
                 throw std::invalid_argument(
                     "--speed-table takes only --seed, --seconds, --brain-kind, --reward, "
                     "--movement and --ecology");
@@ -1183,7 +1190,7 @@ int main(int argc, char **argv) {
         Start start;
         if (from_world || open_world) {
             if (from_world) {
-                std::ifstream file(*from_world);
+                std::ifstream file(kinetra_lab::utf8_path(*from_world));
                 if (!file)
                     throw std::runtime_error("Cannot read " + *from_world);
                 stored = restored_world(file, lives_on);
@@ -1307,7 +1314,7 @@ int main(int argc, char **argv) {
             stored ? evo::create_session(std::move(*stored), guide, std::move(hunter))
                    : evo::create_session(seed, start.founders, start.settings, guide, std::move(hunter));
         if (record) {
-            std::ofstream file(*record, std::ios::binary);
+            std::ofstream file(kinetra_lab::utf8_path(*record), std::ios::binary);
             if (!file)
                 throw std::runtime_error("Cannot write " + *record);
             evo::Recording recording;

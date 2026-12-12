@@ -21,12 +21,13 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 namespace {
 
-int argument(const char *value, int minimum, int maximum) {
+int argument(std::string_view value, int minimum, int maximum) {
     return kinetra_lab::number_argument<int>(value, "Argument outside supported range", minimum, maximum);
 }
 
@@ -42,7 +43,7 @@ constexpr int broken_scene = 2;
 /// Reads the scene file at `path` into `options` by its format, Demo's scene or Dotio's balance;
 /// or prints why it cannot play, every problem as `<path><where>: <message>`, and returns false.
 bool read_scene_file(const std::string &path, launcher::Options &options) {
-    std::ifstream file(path, std::ios::binary);
+    std::ifstream file(kinetra_lab::utf8_path(path), std::ios::binary);
     if (!file) {
         std::cerr << path << ": could not be read\n";
         return false;
@@ -80,6 +81,8 @@ bool read_scene_file(const std::string &path, launcher::Options &options) {
 
 int main(int argc, char **argv) {
     try {
+        // UTF-8 on every platform: the narrow argv holds the code page on Windows (#925).
+        const auto arguments = kinetra_lab::utf8_arguments(argc, argv);
         launcher::Options options{demo::default_agent_count, 0, dotio::default_difficulty};
         int frame_limit = 0;
         std::optional<launcher::Variant> initial_variant;
@@ -88,10 +91,10 @@ int main(int argc, char **argv) {
         std::optional<std::string> data;
         std::optional<std::string> scene;
         bool difficulty_given = false;
-        for (int i = 1; i < argc; ++i) {
-            const std::string option = argv[i];
-            if (option == "--variant" && i + 1 < argc) {
-                const std::string value = argv[++i];
+        for (std::size_t i = 1; i < arguments.size(); ++i) {
+            const std::string option = arguments[i];
+            if (option == "--variant" && i + 1 < arguments.size()) {
+                const std::string value = arguments[++i];
                 if (value == "demo")
                     initial_variant = launcher::Variant::demo;
                 else if (value == "dotio")
@@ -102,21 +105,21 @@ int main(int argc, char **argv) {
                     initial_variant = launcher::Variant::evo;
                 else
                     throw std::invalid_argument("Variant must be demo, dotio, i4sim or evo");
-            } else if (option == "--difficulty" && i + 1 < argc) {
-                options.dotio_difficulty = dotio::difficulty_index(argv[++i]);
+            } else if (option == "--difficulty" && i + 1 < arguments.size()) {
+                options.dotio_difficulty = dotio::difficulty_index(arguments[++i]);
                 difficulty_given = true;
-            } else if (option == "--scenario" && i + 1 < argc)
-                demo_scenario = demo::parse_scenario(argv[++i]);
-            else if (option == "--agents" && i + 1 < argc)
-                options.agents = argument(argv[++i], 0, 300);
-            else if (option == "--seed" && i + 1 < argc)
-                seed = seed_argument(argv[++i]);
-            else if (option == "--frames" && i + 1 < argc)
-                frame_limit = argument(argv[++i], 1, 100000);
-            else if (option == "--data" && i + 1 < argc)
-                data = argv[++i];
-            else if (option == "--scene" && i + 1 < argc)
-                scene = argv[++i];
+            } else if (option == "--scenario" && i + 1 < arguments.size())
+                demo_scenario = demo::parse_scenario(arguments[++i]);
+            else if (option == "--agents" && i + 1 < arguments.size())
+                options.agents = argument(arguments[++i], 0, 300);
+            else if (option == "--seed" && i + 1 < arguments.size())
+                seed = seed_argument(arguments[++i]);
+            else if (option == "--frames" && i + 1 < arguments.size())
+                frame_limit = argument(arguments[++i], 1, 100000);
+            else if (option == "--data" && i + 1 < arguments.size())
+                data = arguments[++i];
+            else if (option == "--scene" && i + 1 < arguments.size())
+                scene = arguments[++i];
             else
                 throw std::invalid_argument(
                     "Usage: kinetra [--variant demo|dotio|i4sim|evo] [--difficulty "

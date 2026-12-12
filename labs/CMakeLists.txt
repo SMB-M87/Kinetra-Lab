@@ -33,6 +33,10 @@ endif()
 add_library(kinetra_lab_storage STATIC shared/src/storage.cpp shared/src/storage_web.cpp
     shared/src/scene_file.cpp shared/src/saved_settings.cpp)
 target_link_libraries(kinetra_lab_storage PUBLIC kinetra_lab nlohmann_json::nlohmann_json)
+# utf8_arguments() splits the wide command line with CommandLineToArgvW on Windows.
+if(WIN32)
+    target_link_libraries(kinetra_lab_storage PRIVATE shell32)
+endif()
 if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_lab_storage_tests PREFIX kinetra_lab_storage
         SOURCES shared/tests/storage_tests.cpp LIBRARIES kinetra_lab_storage)
