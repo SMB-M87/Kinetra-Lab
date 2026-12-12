@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstddef>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -495,6 +496,9 @@ TEST_CASE("the data folder is APPDATA's on Windows and XDG's elsewhere, with HOM
     using kinetra_lab::data_folder;
     CHECK(data_folder(true, environment({{"APPDATA", "C:/Users/a/AppData/Roaming"}, {"HOME", "/home/a"}})) ==
           fs::path("C:/Users/a/AppData/Roaming") / "Kinetra-Lab");
+    // A value is UTF-8, on Windows too, where a narrow path would mean the code page (#920).
+    CHECK(data_folder(true, environment({{"APPDATA", "C:/Users/Zo\u00eb/AppData/Roaming"}}))
+              .generic_u8string() == u8"C:/Users/Zo\u00eb/AppData/Roaming/Kinetra-Lab");
     CHECK(data_folder(true, environment({{"HOME", "/home/a"}})).empty());
     CHECK(data_folder(true, environment({{"APPDATA", ""}})).empty());
 
@@ -510,6 +514,48 @@ TEST_CASE("the data folder is APPDATA's on Windows and XDG's elsewhere, with HOM
     CHECK(data_folder(false, environment({{"HOME", ""}})).empty());
     CHECK(data_folder(false, environment({})).empty());
 }
+
+#ifdef _WIN32
+namespace {
+/// APPDATA set to `value` for the length of a case, and the old value (or none) back at its end.
+/// Wide, so the value reaches the environment whatever the code page holds.
+struct ScopedAppData {
+    explicit ScopedAppData(const std::wstring &value) {
+        if (const wchar_t *old = _wgetenv(L"APPDATA"))
+            previous = old;
+        static_cast<void>(_wputenv_s(L"APPDATA", value.c_str()));
+    }
+    ~ScopedAppData() { static_cast<void>(_wputenv_s(L"APPDATA", previous ? previous->c_str() : L"")); }
+    ScopedAppData(const ScopedAppData &) = delete;
+    ScopedAppData &operator=(const ScopedAppData &) = delete;
+
+    std::optional<std::wstring> previous;
+};
+} // namespace
+
+TEST_CASE("on Windows a user name outside ASCII keeps its data folder, in the code page and outside it") {
+    // ë is in every Western code page; Greek and Japanese are outside code page 1252, the one of
+    // the CI runners. The narrow getenv gives such a character as `?` (#920).
+    for (const std::wstring &user :
+         {std::wstring(L"Zo\u00eb"), std::wstring(L"Zo\u00eb \u0396\u03c9\u03ae \u6771\u4eac")}) {
+        const TemporaryFolder folder("kinetra-lab-app-data");
+        const auto app_data = folder.path / user / L"AppData" / L"Roaming";
+        const ScopedAppData scoped(app_data.wstring());
+
+        const auto here = kinetra_lab::data_folder();
+        CHECK(here == app_data / L"Kinetra-Lab");
+        // Through the run's store, as the launcher's first start writes its settings.
+        const auto run = kinetra_lab::run_store(std::nullopt);
+        const auto *store = dynamic_cast<FolderStore *>(run.get());
+        REQUIRE(store != nullptr);
+        CHECK(store->root() == app_data / L"Kinetra-Lab");
+        CHECK(run->write("settings.json", "{\"zo\u00eb\": 1}"));
+        CHECK(run->read("settings.json") == "{\"zo\u00eb\": 1}");
+        CHECK(file_text(app_data / L"Kinetra-Lab" / L"settings.json") == "{\"zo\u00eb\": 1}");
+        CHECK(run->entries() == std::vector<StoreEntry>{{"settings.json", 11}});
+    }
+}
+#endif
 
 TEST_CASE(
     "the run's store is memory for --data memory and a folder for --data DIR, or else the data folder") {
