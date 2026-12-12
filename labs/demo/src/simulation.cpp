@@ -9,20 +9,34 @@
 
 namespace demo {
 using namespace kinetra;
-Simulation::Simulation(int count, std::uint32_t seed, Scenario scenario, float length_scale)
-    : length_scale_(length_scale), bodies_(length_scale), scenario_(scenario), streamer_(seed, length_scale),
-      walker_(length_scale), population_(length_scale) {
+namespace {
+void require_length_scale(float length_scale) {
     if (!std::isfinite(length_scale) || !(length_scale > 0))
         throw std::invalid_argument("The length scale must be finite and positive");
+}
+} // namespace
+
+Simulation::Simulation(int count, std::uint32_t seed, Scenario scenario, float length_scale)
+    : length_scale_(length_scale), bodies_(length_scale), scenario_(scenario),
+      name_(scenario_label(scenario)), streamer_(seed, length_scale), walker_(length_scale),
+      population_(length_scale) {
+    require_length_scale(length_scale);
     if (count < 0 || count > 300)
         throw std::invalid_argument("Initial agent count must be 0..300");
-    if (scenario_ != Scenario::terrain) {
-        arrange_layout(builtin_layout(scenario_), seed);
+    if (scenario != Scenario::terrain) {
+        arrange_layout(builtin_layout(scenario), seed);
         return;
     }
     population_.populate_initial(count, seed, bodies_);
     // No terrain yet: the first stream() loads it.
     add_player_and_props();
+}
+
+Simulation::Simulation(const SceneLayout &layout, std::uint32_t seed, std::string name, float length_scale)
+    : length_scale_(length_scale), bodies_(length_scale), name_(std::move(name)),
+      streamer_(seed, length_scale), walker_(length_scale), population_(length_scale) {
+    require_length_scale(length_scale);
+    arrange_layout(layout, seed);
 }
 
 void Simulation::add_player_and_props() {

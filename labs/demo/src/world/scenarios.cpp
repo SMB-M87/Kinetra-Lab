@@ -364,6 +364,10 @@ SceneLayout builtin_layout(Scenario scenario) {
 }
 
 void Simulation::arrange_layout(const SceneLayout &layout, std::uint32_t seed) {
+    // The script first: a plan that does not fit the homes throws before anything is built.
+    std::optional<Showcase> showcase;
+    if (layout.script)
+        showcase.emplace(build_showcase(*layout.script, layout.homes.size(), seed));
     // The frame lies outside the playable rectangle, leaving its full width for routing.
     std::vector walls{
         box_body({0, -14.5f}, {23, 0.5f}, Motion::fixed), box_body({0, 14.5f}, {23, 0.5f}, Motion::fixed),
@@ -391,7 +395,7 @@ void Simulation::arrange_layout(const SceneLayout &layout, std::uint32_t seed) {
     population_.wake(scenario_area, bodies_);
     // The showcase sends the agents on their first legs at once, even before the first
     // camera update.
-    if (layout.script)
-        set_showcase(build_showcase(*layout.script, layout.homes.size(), seed));
+    if (showcase)
+        set_showcase(std::move(*showcase));
 }
 } // namespace demo

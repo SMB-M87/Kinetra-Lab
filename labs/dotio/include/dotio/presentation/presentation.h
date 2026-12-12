@@ -4,11 +4,13 @@
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/runtime/ui/frame.h>
+#include <kinetra/runtime/ui/minimap.h>
 #include <kinetra/runtime/ui/touch_controls.h>
 #include <kinetra/view/ui/layout.h>
 
 #include <array>
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -41,6 +43,8 @@ enum class Action {
     /// Shoot a bolt where the player aims: the left mouse button, or the FIRE stick while it
     /// points.
     fire,
+    /// Open or close the large map (#489): M.
+    map,
     count
 };
 using Actions = kinetra::Actions<Action>;
@@ -90,6 +94,80 @@ void render(kinetra::Runtime &runtime, Application &application, const kinetra::
             const std::function<void(const kinetra::Camera2D &)> &on_top = {},
             const kinetra::ui::TouchControls<Action> *controls = nullptr);
 
+/// Where the minimap shows (#489): a small map of the cells around the camera in the top right
+/// corner, always; a large map of everything explored in this life, opened with M or a press on
+/// the small map; or both.
+enum class MapPlacement { corner, large, corner_and_large };
+/// Which enemies the minimap shows: none, those the camera shows, or every simulated one.
+enum class MapEnemies { none, on_screen, simulated };
+/// How the minimap shows what was seen: walls and floor in two shades over the dark unseen
+/// cells; the same, with the cells out of the player's view dimmed; or the walls in the maze's own
+/// colors (wall_color) over black floor.
+enum class MapFog { dark, fading, maze_colors };
+/// What the minimap shows and where: the user's picks from the mockups of #489.
+struct MapStyle {
+    MapPlacement placement{};
+    MapEnemies enemies{};
+    MapFog fog{};
+};
+/// The minimap Dotio plays with. One line per pick, each the switch for it; the values are the
+/// advised ones from the mockups, kept until the user picks (#489).
+inline constexpr MapStyle map_style{
+    .placement = MapPlacement::corner_and_large,
+    .enemies = MapEnemies::on_screen,
+    .fog = MapFog::dark,
+};
+/// Where the minimap's panels go in a window of `viewport` logical pixels.
+struct MapLayout {
+    /// The small map's panel and the map in it, top right; none where the style has no small
+    /// map, while the large map is open, and while the inspector shows, which takes that corner.
+    /// Below the frame-time graph while FRAME TIMES shows it.
+    std::optional<kinetra::ui::Rect> corner{};
+    kinetra::ui::Rect corner_map{};
+    /// The large map's panel and the map in it, in the middle of the window, while it is open.
+    std::optional<kinetra::ui::Rect> large{};
+    kinetra::ui::Rect large_map{};
+};
+/// The layout of the minimap for `application` in `viewport`, with its large map open or not
+/// (Application::large_map) and the inspector showing or not, at `theme`'s sizes and
+/// DebugMenu::scale().
+MapLayout map_layout(const Application &application, const kinetra::ui::Theme &theme, kinetra::Vec2 viewport,
+                     bool inspecting, const MapStyle &style = map_style);
+/// What a map shows, in world units, as the UI kit's minimap takes it: the explored cells of
+/// this life (Application::explored()) as runs of wall and floor, the enemies the style shows in
+/// the color of their state, the player last, and the camera's view.
+struct MapContent {
+    kinetra::Aabb world{};
+    std::vector<kinetra::ui::MinimapArea> areas;
+    std::vector<kinetra::ui::MinimapMark> marks;
+    std::optional<kinetra::Aabb> camera;
+    /// The kit's view over these vectors; valid while this content lives and is not changed.
+    kinetra::ui::MinimapView view() const { return {world, areas, marks, camera}; }
+};
+/// The content of the small map (`large` false): corner_columns x corner_rows cells around
+/// `camera`'s center; or of the large map: every explored cell and the camera's view. `camera`
+/// is the one render() draws with.
+MapContent map_content(Application &application, const kinetra::ui::Theme &theme,
+                       const kinetra::Camera2D &camera, bool large, const MapStyle &style = map_style);
+/// Cells the small map shows across and down: about two windows of 1920 x 1080.
+inline constexpr int corner_columns = 40, corner_rows = 28;
+/// What the pointer did to the minimap this frame.
+struct MapPress {
+    /// A press on the small map, or anywhere while the large map is open: open or close it.
+    bool toggle{};
+    /// Whether the press lay on a map's panel or the large map was open, so the world does not
+    /// take it as a shot.
+    bool taken{};
+};
+/// The minimap's answer to `input` (the session's, before the world's) with `camera` as render()
+/// draws and `theme` as the runtime has it; `state` is the session's, so a press held across
+/// frames stays one press.
+MapPress press_map(Application &application, const kinetra::ui::Theme &theme, const kinetra::Input &input,
+                   const kinetra::Camera2D &camera, bool inspecting, kinetra::ui::FrameState &state,
+                   const MapStyle &style = map_style);
+/// Draws the minimap where map_layout() puts it, the large one over a dimmed world.
+void draw_map(kinetra::Runtime &runtime, Application &application, bool inspecting,
+              const MapStyle &style = map_style);
 /// Where render() draws the HUD in a window of `viewport` logical pixels, with text as wide as
 /// `width` measures it at scale 1: the HEALTH, MANA and BULLET SPEED bars, and the statistics'
 /// rows while STATISTICS is on (the population row in Debug Mode only).

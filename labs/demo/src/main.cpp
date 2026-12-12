@@ -1,4 +1,5 @@
 #include "demo/application.h"
+#include "demo/presentation/scene_file.h"
 #include "demo/presentation/session.h"
 #include "demo/world/inspector.h"
 #include "demo/zoom.h"
@@ -10,12 +11,15 @@
 
 #include <cstddef>
 #include <cstdlib>
+#include <fstream>
 #include <iostream>
 #include <memory>
 #include <optional>
 #include <random>
+#include <sstream>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace {
 void trace_agent(demo::Scenario scenario, std::uint32_t seed, std::uint64_t ticks,
@@ -40,6 +44,28 @@ void trace_agent(demo::Scenario scenario, std::uint32_t seed, std::uint64_t tick
                                           application.systems_off());
     }
 }
+/// The exit code of a scene file that cannot be read or has problems.
+constexpr int broken_scene = 2;
+
+/// Reads the scene file at `path`, or prints why it cannot play and returns none.
+std::optional<demo::SceneFile> scene_from(const std::string &path) {
+    std::ifstream in(path, std::ios::binary);
+    std::ostringstream text;
+    if (in)
+        text << in.rdbuf();
+    if (!in) {
+        std::cerr << "Demo: Cannot read the scene file " << path << '\n';
+        return std::nullopt;
+    }
+    auto file = demo::read_scene(text.str());
+    if (file.playable())
+        return file;
+    std::cerr << "Demo: " << path << " has " << file.problems.size()
+              << (file.problems.size() == 1 ? " problem:\n" : " problems:\n");
+    for (const auto &problem : file.problems)
+        std::cerr << "  " << kinetra_lab::describe(problem) << '\n';
+    return std::nullopt;
+}
 } // namespace
 
 int main(int argc, char **argv) {
@@ -49,6 +75,7 @@ int main(int argc, char **argv) {
         std::optional<std::uint32_t> seed;
         std::optional<std::string> inspect;
         std::optional<std::string> data;
+        std::optional<std::string> scene;
         auto scenario = demo::Scenario::terrain;
         using kinetra_lab::inspector_argument;
         for (int i = 1; i < argc; ++i) {
@@ -68,11 +95,22 @@ int main(int argc, char **argv) {
                 scenario = demo::parse_scenario(value);
             else if (option == "--data")
                 data = std::string(value);
+            else if (option == "--scene")
+                scene = std::string(value);
             else
                 throw std::invalid_argument("Usage: kinetra_demo [--seed N] [--scenario "
                                             "terrain|gravity|maze|doorway|corridor|crossing|"
-                                            "circle|bottleneck|chaos|fleet|swarm] [--data DIR|memory] "
-                                            "[--frames N | --ticks N --inspect X,Y]");
+                                            "circle|bottleneck|chaos|fleet|swarm|rally | --scene FILE] "
+                                            "[--data DIR|memory] [--frames N | --ticks N --inspect X,Y]");
+        }
+        // A scene file is read before anything opens, so a broken one stops here with every problem.
+        std::optional<demo::SceneFile> file;
+        if (scene) {
+            if (inspect || ticks)
+                throw std::invalid_argument("--inspect runs a --scenario, not a --scene file");
+            file = scene_from(*scene);
+            if (!file)
+                return broken_scene;
         }
         if (inspect || ticks) {
             if (!inspect || ticks == 0 || !seed || frames)
@@ -94,9 +132,10 @@ int main(int argc, char **argv) {
                                         .demo_scenario = static_cast<std::size_t>(scenario),
                                         .guide = kinetra_lab::guide_memory(store, "demo"),
                                         .store = store};
-        launcher::run_alone(runtime, launcher::Variant::demo, options,
-                            demo::create_session(demo::default_agent_count, chosen, scenario, options.guide),
-                            frames);
+        auto session = file
+                           ? demo::create_session(chosen, file->layout, file->name, options.guide)
+                           : demo::create_session(demo::default_agent_count, chosen, scenario, options.guide);
+        launcher::run_alone(runtime, launcher::Variant::demo, options, std::move(session), frames);
     } catch (const std::exception &error) {
         std::cerr << "Demo: " << error.what() << '\n';
         return EXIT_FAILURE;
