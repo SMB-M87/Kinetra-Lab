@@ -235,6 +235,18 @@ TEST_CASE("a web store keeps entry a/b as the page's key kinetra-lab/a/b and lea
     CHECK_THROWS_AS(WebStore{nullptr}, std::invalid_argument);
 }
 
+TEST_CASE("a web store keeps any UTF-8 text, NULs included, and refuses other bytes") {
+    const auto store = web_store(std::make_shared<FakePageStorage::Keys>());
+    const std::string text = std::string("a\0b \xc3\xbc \xe2\x9c\x93 \xf0\x9f\x8e\xb2", 15);
+    CHECK(store->write("text.txt", text));
+    CHECK(store->read("text.txt") == text);
+    for (const std::string bytes : {"\xff", "\xc3", "\xc0\xaf", "\xe0\x80\xaf", "\xed\xa0\x80",
+                                    "\xf4\x90\x80\x80", "\xf8\x88\x80\x80\x80", "a\x80"}) {
+        CHECK_THROWS_AS(store->write("text.txt", bytes), std::invalid_argument);
+        CHECK(store->read("text.txt") == text);
+    }
+}
+
 TEST_CASE("a full web store refuses a write without throwing and keeps the old entry") {
     const auto keys = std::make_shared<FakePageStorage::Keys>();
     // Room for the key kinetra-lab/test.json (21 characters) and 40 characters of text.

@@ -1,13 +1,13 @@
 #include "kinetra_lab/storage.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <stdexcept>
+#include <string_view>
 #include <utility>
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten/em_js.h>
-
-#include <cstddef>
 #endif
 
 namespace kinetra_lab {
@@ -15,6 +15,49 @@ namespace {
 
 std::string key_of(const std::string &name) {
     return std::string(WebStore::key_prefix) + name;
+}
+
+/// Whether `text` is well-formed UTF-8 (RFC 3629): no overlong form, no surrogate, nothing past
+/// U+10FFFF, no sequence cut short. Only such text crosses to a JavaScript string and back
+/// byte for byte.
+bool valid_utf8(std::string_view text) {
+    std::size_t i = 0;
+    while (i < text.size()) {
+        const auto lead = static_cast<unsigned char>(text[i]);
+        std::size_t length = 0;
+        unsigned char low = 0x80;
+        unsigned char high = 0xbf;
+        if (lead < 0x80) {
+            ++i;
+            continue;
+        }
+        if (lead >= 0xc2 && lead <= 0xdf) {
+            length = 2;
+        } else if (lead >= 0xe0 && lead <= 0xef) {
+            length = 3;
+            if (lead == 0xe0)
+                low = 0xa0; // overlong
+            if (lead == 0xed)
+                high = 0x9f; // surrogates
+        } else if (lead >= 0xf0 && lead <= 0xf4) {
+            length = 4;
+            if (lead == 0xf0)
+                low = 0x90; // overlong
+            if (lead == 0xf4)
+                high = 0x8f; // past U+10FFFF
+        } else {
+            return false;
+        }
+        if (text.size() - i < length)
+            return false;
+        for (std::size_t k = 1; k < length; ++k) {
+            const auto next = static_cast<unsigned char>(text[i + k]);
+            if (next < (k == 1 ? low : 0x80) || next > (k == 1 ? high : 0xbf))
+                return false;
+        }
+        i += length;
+    }
+    return true;
 }
 
 } // namespace
@@ -29,6 +72,8 @@ std::optional<std::string> WebStore::load(const std::string &name) const {
 }
 
 bool WebStore::save(const std::string &name, std::string_view text) {
+    if (!valid_utf8(text))
+        throw std::invalid_argument("A web store keeps only UTF-8 text: " + name);
     return storage_->set(key_of(name), text);
 }
 
@@ -88,7 +133,7 @@ EM_JS(void, kinetra_lab_storage_value_copy, (const char *key, char *out, int cap
 
 EM_JS(int, kinetra_lab_storage_set, (const char *key, const char *value, int size), {
     try {
-        localStorage.setItem(UTF8ToString(key), UTF8ToString(value, size));
+        localStorage.setItem(UTF8ToString(key), UTF8ToString(value, size, true));
         return 1;
     } catch (e) {
         return 0;
@@ -146,7 +191,7 @@ class LocalStorage final : public PageStorage {
         });
     }
     bool set(const std::string &key, std::string_view value) override {
-        // UTF8ToString reads `size` bytes and stops early only at a NUL, which text has none of.
+        // UTF8ToString reads all `size` bytes, NULs too (its ignoreNul); save checked the UTF-8.
         return kinetra_lab_storage_set(key.c_str(), value.data(), static_cast<int>(value.size())) != 0;
     }
     void remove(const std::string &key) override { kinetra_lab_storage_remove(key.c_str()); }

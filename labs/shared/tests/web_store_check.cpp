@@ -16,12 +16,20 @@ namespace {
 using kinetra_lab::Document;
 
 constexpr const char *entry = "check/document.json";
+constexpr const char *text_entry = "check/text.txt";
 constexpr std::size_t chunk = std::size_t{256} << 10;
 
 /// The check's format, with text outside ASCII so UTF-8 crosses to the browser and back.
 const Document &check_format() {
     static const Document format("lab.store-check");
     return format;
+}
+
+/// Raw text with a NUL and characters of two, three and four bytes, which must come back byte
+/// for byte.
+const std::string &check_text() {
+    static const std::string text("a\0b \xc3\xbc \xe2\x9c\x93 \xf0\x9f\x8e\xb2", 15);
+    return text;
 }
 
 const nlohmann::json &check_data() {
@@ -35,9 +43,9 @@ int fail(const std::string &why) {
 }
 
 int write(kinetra_lab::Store &store) {
-    if (!check_format().write(store, entry, check_data()))
-        return fail("the document was not written");
-    std::printf("store check: wrote %s\n", entry);
+    if (!check_format().write(store, entry, check_data()) || !store.write(text_entry, check_text()))
+        return fail("the entries were not written");
+    std::printf("store check: wrote %s and %s\n", entry, text_entry);
     return 0;
 }
 
@@ -57,10 +65,14 @@ int read(kinetra_lab::Store &store) {
     const auto result = check_format().read(store, entry, nullptr);
     if (result.status != Document::Read::read || result.data != check_data())
         return fail("the document did not come back: " + result.data.dump());
-    std::printf("store check: read %s\n", entry);
+    if (store.read(text_entry) != check_text())
+        return fail("the text did not come back byte for byte");
+    std::printf("store check: read %s and %s\n", entry, text_entry);
     const auto entries = store.entries();
-    if (entries.size() != 1 || entries.front().name != entry)
-        return fail("the store lists other entries than its document");
+    if (entries.size() != 2 || entries[0].name != entry ||
+        entries[1] != kinetra_lab::StoreEntry{text_entry, 15})
+        return fail("the store lists other entries than its two");
+    store.remove(text_entry);
 
     // A full storage refuses a write without throwing, and the entry keeps its text.
     const auto bytes = room(store);
