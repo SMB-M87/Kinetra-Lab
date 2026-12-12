@@ -368,6 +368,95 @@ TEST_CASE("the guide writes the settings file once per change: CALM MODE, SOUND,
     CHECK(next->hints.gone == std::vector<std::string>{"first"});
 }
 
+TEST_CASE("a setting left out of the run's set is neither taken from the file nor written") {
+    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    kinetra_lab::Settings file{.calm = true, .sound_on = false, .volume = 0.5f};
+    file.guides["t"] = kinetra_lab::GuideSettings{.tour_due = false, .hints_gone = {"first"}};
+    REQUIRE(kinetra_lab::save_settings(*store, file));
+    using kinetra_lab::SavedSetting;
+    const auto run = [&store](SavedSetting left_out) {
+        return std::make_shared<kinetra_lab::RunSettings>(store,
+                                                          kinetra_lab::saved_settings.without(left_out));
+    };
+    kinetra::SyntheticInput input;
+
+    SUBCASE("calm mode") {
+        const auto settings = run(SavedSetting::calm_mode);
+        CHECK_FALSE(settings->accessibility()->calm);
+        Fixture fixture(kinetra_lab::lab_memory(settings, "t"));
+        settings->accessibility()->calm = true;
+        fixture.frame(input.next_frame());
+        CHECK(settings->writes() == 0);
+    }
+    SUBCASE("sound") {
+        const auto settings = run(SavedSetting::sound);
+        CHECK(settings->sound()->on);
+        Fixture fixture(kinetra_lab::lab_memory(settings, "t"));
+        settings->sound()->on = false;
+        fixture.frame(input.next_frame());
+        CHECK(settings->writes() == 0);
+    }
+    SUBCASE("the tour seen") {
+        const auto settings = run(SavedSetting::tour_seen);
+        Fixture fixture(kinetra_lab::lab_memory(settings, "t"));
+        CHECK(fixture.memory->tour_due);
+        fixture.guide.start_tour_if_due(true);
+        fixture.frame(input.next_frame());
+        CHECK(settings->writes() == 0);
+    }
+    SUBCASE("the hints gone") {
+        const auto settings = run(SavedSetting::hints_gone);
+        Fixture fixture(kinetra_lab::lab_memory(settings, "t"));
+        CHECK(fixture.memory->hints.gone.empty());
+        fixture.first_done = true;
+        fixture.frame(input.next_frame());
+        CHECK(fixture.memory->hints.gone == std::vector<std::string>{"first"});
+        CHECK(settings->writes() == 0);
+    }
+}
+
+TEST_CASE("two runs over one store keep each other's tours and hints; CALM MODE is the last writer's") {
+    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    const auto first = std::make_shared<kinetra_lab::RunSettings>(store);
+    const auto second = std::make_shared<kinetra_lab::RunSettings>(store);
+    Fixture demo(kinetra_lab::lab_memory(first, "demo"));
+    Fixture dotio(kinetra_lab::lab_memory(second, "dotio"));
+    kinetra::SyntheticInput input;
+
+    // The second run sees Dotio's tour; then the first turns CALM MODE on, from its old reading.
+    dotio.guide.start_tour_if_due(true);
+    dotio.frame(input.next_frame());
+    CHECK(second->writes() == 1);
+    first->accessibility()->calm = true;
+    demo.first_done = true;
+    demo.frame(input.next_frame());
+    CHECK(first->writes() == 1);
+
+    const kinetra_lab::RunSettings next(store);
+    CHECK(next.accessibility()->calm);
+    CHECK_FALSE(next.guide("dotio").tour_due);
+    CHECK(next.guide("demo").hints_gone == std::vector<std::string>{"first"});
+    // The merge does not count as a change of its own: an unchanged frame writes nothing.
+    demo.frame(input.next_frame());
+    dotio.frame(input.next_frame());
+    CHECK(first->writes() == 1);
+    CHECK(second->writes() == 1);
+}
+
+TEST_CASE("a newer build's settings file is kept, and a refused write is not tried again") {
+    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    const std::string newer = R"({"format":"kinetra-lab.settings","version":2,"data":{}})";
+    REQUIRE(store->write(kinetra_lab::settings_entry, newer));
+    const auto settings = std::make_shared<kinetra_lab::RunSettings>(store);
+    CHECK(settings->status() == kinetra_lab::Document::Read::newer);
+    Fixture fixture(kinetra_lab::lab_memory(settings, "t"));
+    settings->accessibility()->calm = true;
+    CHECK_FALSE(settings->keep(*fixture.memory));
+    CHECK_FALSE(settings->keep(*fixture.memory));
+    CHECK(settings->writes() == 0);
+    CHECK(store->read(kinetra_lab::settings_entry) == newer);
+}
+
 TEST_CASE("a memory without run settings writes nothing") {
     Fixture fixture;
     kinetra::SyntheticInput input;

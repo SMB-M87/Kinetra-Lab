@@ -9,6 +9,7 @@
 #include <doctest/doctest.h>
 
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -28,11 +29,16 @@ std::string file_of(const std::string &data, int version = 1) {
 
 } // namespace
 
-TEST_CASE("the list names the settings of decision O3, and only those are saved") {
-    CHECK(kinetra_lab::saved_settings.size() == 5);
+TEST_CASE("the list names the settings of decision O3") {
+    CHECK(kinetra_lab::saved_settings ==
+          kinetra_lab::SavedSet{SavedSetting::calm_mode, SavedSetting::sound, SavedSetting::tour_seen,
+                                SavedSetting::hints_gone, SavedSetting::dotio_difficulty});
     for (const auto setting : {SavedSetting::calm_mode, SavedSetting::sound, SavedSetting::tour_seen,
-                               SavedSetting::hints_gone, SavedSetting::dotio_difficulty})
+                               SavedSetting::hints_gone, SavedSetting::dotio_difficulty}) {
         CHECK(kinetra_lab::saved(setting));
+        CHECK_FALSE(kinetra_lab::saved_settings.without(setting).has(setting));
+    }
+    CHECK_FALSE(kinetra_lab::SavedSet{}.has(SavedSetting::calm_mode));
     CHECK(kinetra_lab::settings_format().format() == "kinetra-lab.settings");
     CHECK(kinetra_lab::settings_format().version() == 1);
 }
@@ -102,4 +108,56 @@ TEST_CASE("a newer build's settings file gives the fallback and is never written
     CHECK(loaded.settings == defaults);
     CHECK_FALSE(kinetra_lab::save_settings(store, Settings{.calm = true}));
     CHECK(store.read(kinetra_lab::settings_entry) == newer);
+}
+
+TEST_CASE("a setting left out of the set is neither written nor read") {
+    Settings settings{.calm = true, .sound_on = false, .volume = 0.5f};
+    settings.guides["demo"] = GuideSettings{.tour_due = false, .hints_gone = {"move"}};
+    // A file that holds every setting, as a build that saves them all wrote it.
+    kinetra_lab::MemoryStore store;
+    REQUIRE(kinetra_lab::save_settings(store, settings));
+
+    SUBCASE("calm mode") {
+        const auto which = kinetra_lab::saved_settings.without(SavedSetting::calm_mode);
+        CHECK_FALSE(kinetra_lab::settings_data(settings, which).contains("calm_mode"));
+        const auto loaded = kinetra_lab::load_settings(store, defaults, which).settings;
+        CHECK_FALSE(loaded.calm);
+        CHECK_FALSE(loaded.sound_on);
+    }
+    SUBCASE("sound") {
+        const auto which = kinetra_lab::saved_settings.without(SavedSetting::sound);
+        CHECK_FALSE(kinetra_lab::settings_data(settings, which).contains("sound"));
+        const auto loaded = kinetra_lab::load_settings(store, defaults, which).settings;
+        CHECK(loaded.sound_on);
+        CHECK(loaded.volume == defaults.volume);
+        CHECK(loaded.calm);
+    }
+    SUBCASE("the tour seen") {
+        const auto which = kinetra_lab::saved_settings.without(SavedSetting::tour_seen);
+        CHECK_FALSE(kinetra_lab::settings_data(settings, which)["guides"]["demo"].contains("tour_seen"));
+        const auto loaded = kinetra_lab::load_settings(store, defaults, which).settings;
+        CHECK(loaded.guides.at("demo").tour_due);
+        CHECK(loaded.guides.at("demo").hints_gone == std::vector<std::string>{"move"});
+    }
+    SUBCASE("the hints gone") {
+        const auto which = kinetra_lab::saved_settings.without(SavedSetting::hints_gone);
+        CHECK_FALSE(kinetra_lab::settings_data(settings, which)["guides"]["demo"].contains("hints_gone"));
+        const auto loaded = kinetra_lab::load_settings(store, defaults, which).settings;
+        CHECK(loaded.guides.at("demo").hints_gone.empty());
+        CHECK_FALSE(loaded.guides.at("demo").tour_due);
+    }
+    SUBCASE("every one") {
+        const kinetra_lab::SavedSet none;
+        CHECK(kinetra_lab::settings_data(settings, none).empty());
+        CHECK(kinetra_lab::load_settings(store, defaults, none).settings == defaults);
+    }
+}
+
+TEST_CASE("two guides' progress merges: a tour seen in either is seen, the hints gone are joined") {
+    const GuideSettings mine{.tour_due = true, .hints_gone = {"move", "zoom"}};
+    const GuideSettings theirs{.tour_due = false, .hints_gone = {"zoom", "aim"}};
+    const auto both = kinetra_lab::merged(mine, theirs);
+    CHECK_FALSE(both.tour_due);
+    CHECK(both.hints_gone == std::vector<std::string>{"move", "zoom", "aim"});
+    CHECK(kinetra_lab::merged(GuideSettings{}, GuideSettings{}) == GuideSettings{});
 }

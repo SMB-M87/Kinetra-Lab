@@ -337,9 +337,10 @@ std::unique_ptr<Session> create_session(std::uint32_t seed, std::size_t difficul
                                         std::shared_ptr<kinetra_lab::GuideMemory> guide) {
     if (difficulty >= dotio::difficulty_presets.size())
         throw std::invalid_argument("Unsupported Dotio difficulty");
-    // The difficulty last started, which the next run starts with (settings_file.h).
-    if (guide)
-        save_difficulty(*guide->store, difficulty);
+    // The difficulty last started, which the next run starts with (settings_file.h): only in a
+    // run that keeps its settings (GuideMemory::settings), never a test's own memory.
+    if (guide && guide->settings)
+        save_difficulty(*guide->store, difficulty, guide->settings->which());
     return std::make_unique<DotioSession>(seed, dotio::Balance(static_cast<dotio::Difficulty>(difficulty)),
                                           false, std::move(guide));
 }

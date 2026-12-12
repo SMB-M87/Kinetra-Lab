@@ -86,8 +86,8 @@ struct Options {
     std::size_t dotio_difficulty{};
     /// Default Demo scenario, an index into demo::scenario_labels().
     std::size_t demo_scenario{};
-    /// The helper memory (skipped tour, gone hints) of every start of Demo, Dotio and i4sim,
-    /// for a lab started alone, whose first session the executable built with it (alone.h).
+    /// The helper memory (skipped tour, gone hints) of every start of the lab, for a lab
+    /// started alone, whose first session the executable built with it (alone.h).
     /// Null gives each of them a memory of its own for the run, as the launcher does, all
     /// sharing the run's settings (`settings`): CALM MODE and SOUND hold in every lab.
     std::shared_ptr<kinetra_lab::GuideMemory> guide{};

@@ -237,7 +237,7 @@ The record is kept in a Lab store ([storage.h](../shared/include/kinetra_lab/sto
 
 ### Saved difficulty
 
-[settings_file.h](include/dotio/presentation/settings_file.h) keeps the difficulty last started, while `kinetra_lab::saved_settings` names it ([saved settings](../README.md#saved-settings)): `create_session()` at a difficulty saves it in the run's store, and `kinetra` and `kinetra_dotio` start Dotio at it when no `--difficulty` is given. The entry is `dotio/settings.json`, format `dotio.settings` version 1, its `data` holding `difficulty` (`easy`, `medium` or `hard`); it is written only when the difficulty changes. A file that does not decode is set aside and the default, MEDIUM, is used; a newer build's file is kept untouched. A session from a balance file (`--scene`) saves nothing.
+[settings_file.h](include/dotio/presentation/settings_file.h) keeps the difficulty last started, while `kinetra_lab::saved_settings` names it ([saved settings](../README.md#saved-settings)): `create_session()` at a difficulty saves it in the run's store when the run keeps its settings (`GuideMemory::settings`), and `kinetra` and `kinetra_dotio` start Dotio at it when no `--difficulty` is given. The entry is `dotio/settings.json`, format `dotio.settings` version 1, its `data` holding `difficulty` (`easy`, `medium` or `hard`); it is written only when the difficulty changes. A file that does not decode is set aside and the default, MEDIUM, is used; a newer build's file is kept untouched. A session from a balance file (`--scene`) saves nothing.
 
 ### Sound
 

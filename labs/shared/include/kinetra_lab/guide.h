@@ -23,6 +23,7 @@
 #include <kinetra/view/ui/explain.h>
 #include <kinetra/view/ui/layout.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <functional>
 #include <memory>
@@ -69,16 +70,22 @@ struct GuideMemory {
 /// each that every lab of the run shares, and each lab's tour and hints. Reads the settings
 /// file of the run's store once, at construction, and writes it again when one of them changed,
 /// which the guide of every lab checks after each frame (Guide::frame calls keep()).
+///
+/// Two runs over one store (a `kinetra` window and a `kinetra_dotio` beside it, two tabs of the
+/// web page) keep each other's tours and hints: progress only moves forward, so a write merges
+/// the guides in the file into its own (kinetra_lab::merged). CALM MODE and SOUND are the last
+/// writer's.
 class RunSettings {
   public:
-    /// The settings of `store`'s settings file, or Kinetra's defaults (calm mode off, sound on
-    /// at volume 0.3) where it has none; a MemoryStore of its own when `store` is null.
-    explicit RunSettings(std::shared_ptr<Store> store)
-        : store_(store ? std::move(store) : std::make_shared<MemoryStore>()) {
+    /// The settings in `which` (saved_settings) of `store`'s settings file, or Kinetra's
+    /// defaults (calm mode off, sound on at volume 0.3) where it has none; a MemoryStore of its
+    /// own when `store` is null. Only the settings in `which` are read and written.
+    explicit RunSettings(std::shared_ptr<Store> store, SavedSet which = saved_settings)
+        : store_(store ? std::move(store) : std::make_shared<MemoryStore>()), which_(which) {
         const kinetra::SoundSettings sound;
         const Settings defaults{
             .calm = kinetra::Accessibility{}.calm, .sound_on = sound.on, .volume = sound.volume};
-        auto loaded = load_settings(*store_, defaults);
+        auto loaded = load_settings(*store_, defaults, which_);
         kept_ = std::move(loaded.settings);
         status_ = loaded.status;
         accessibility_->calm = kept_.calm;
@@ -91,6 +98,8 @@ class RunSettings {
     const std::shared_ptr<kinetra::SoundSettings> &sound() const { return sound_; }
     /// The run's store.
     const std::shared_ptr<Store> &store() const { return store_; }
+    /// The settings this run reads and writes.
+    SavedSet which() const { return which_; }
     /// What reading the settings file found.
     Document::Read status() const { return status_; }
     /// What `lab`'s guide kept as of the last read or write: its defaults when the file has
@@ -100,34 +109,49 @@ class RunSettings {
         const auto found = kept_.guides.find(lab);
         return found == kept_.guides.end() ? none : found->second;
     }
-    /// How often keep() wrote the file, for tests.
+    /// How often keep() wrote the file; a write the store refused does not count. For tests.
     int writes() const { return writes_; }
 
-    /// Writes the settings file when CALM MODE, SOUND, or the tour or hints of `memory`'s lab
-    /// differ from what it holds, counting only the settings saved_settings names; returns
-    /// whether it wrote. A file of a newer build, or a store without room, is left as it is,
-    /// and the change counts as kept, so a refused write is not tried again every frame.
+    /// Writes the settings file when CALM MODE or SOUND differ from what it holds, or `memory`'s
+    /// lab has progress it lacks (a tour seen, a hint gone), counting only the settings in
+    /// which(); returns whether it wrote. A file of a newer build, or a store without room, is
+    /// left as it is, and the change counts as kept, so a refused write is not tried again
+    /// every frame.
     bool keep(const GuideMemory &memory) {
         // Compared in place every frame, so an unchanged frame allocates nothing.
         const GuideSettings &was = guide(memory.lab);
-        const bool same = (!saved(SavedSetting::calm_mode) || accessibility_->calm == kept_.calm) &&
-                          (!saved(SavedSetting::sound) ||
-                           (sound_->on == kept_.sound_on && sound_->volume == kept_.volume)) &&
-                          (!saved(SavedSetting::tour_seen) || memory.tour_due == was.tour_due) &&
-                          (!saved(SavedSetting::hints_gone) || memory.hints.gone == was.hints_gone);
-        if (same)
+        const auto new_hint = [&was](const std::string &id) {
+            return std::find(was.hints_gone.begin(), was.hints_gone.end(), id) == was.hints_gone.end();
+        };
+        const bool changed = (which_.has(SavedSetting::calm_mode) && accessibility_->calm != kept_.calm) ||
+                             (which_.has(SavedSetting::sound) &&
+                              (sound_->on != kept_.sound_on || sound_->volume != kept_.volume)) ||
+                             (which_.has(SavedSetting::tour_seen) && !memory.tour_due && was.tour_due) ||
+                             (which_.has(SavedSetting::hints_gone) &&
+                              std::any_of(memory.hints.gone.begin(), memory.hints.gone.end(), new_hint));
+        if (!changed)
             return false;
-        kept_.calm = accessibility_->calm;
-        kept_.sound_on = sound_->on;
-        kept_.volume = sound_->volume;
-        kept_.guides[memory.lab] =
-            GuideSettings{.tour_due = memory.tour_due, .hints_gone = memory.hints.gone};
+        Settings next = kept_;
+        next.calm = accessibility_->calm;
+        next.sound_on = sound_->on;
+        next.volume = sound_->volume;
+        next.guides[memory.lab] =
+            merged(next.guides[memory.lab],
+                   GuideSettings{.tour_due = memory.tour_due, .hints_gone = memory.hints.gone});
+        // Another run over the same store may have saved progress since this one read it.
+        const auto on_disk = load_settings(*store_, next, which_);
+        for (const auto &[lab, guide] : on_disk.settings.guides)
+            next.guides[lab] = merged(next.guides[lab], guide);
+        kept_ = std::move(next);
+        if (!save_settings(*store_, kept_, which_))
+            return false;
         ++writes_;
-        return save_settings(*store_, kept_);
+        return true;
     }
 
   private:
     std::shared_ptr<Store> store_;
+    SavedSet which_;
     std::shared_ptr<kinetra::Accessibility> accessibility_{std::make_shared<kinetra::Accessibility>()};
     std::shared_ptr<kinetra::SoundSettings> sound_{std::make_shared<kinetra::SoundSettings>()};
     Settings kept_{};
@@ -145,8 +169,8 @@ inline std::shared_ptr<GuideMemory> lab_memory(const std::shared_ptr<RunSettings
     memory->sound = settings->sound();
     memory->store = settings->store();
     const GuideSettings &kept = settings->guide(lab);
-    memory->tour_due = !saved(SavedSetting::tour_seen) || kept.tour_due;
-    if (saved(SavedSetting::hints_gone))
+    memory->tour_due = !settings->which().has(SavedSetting::tour_seen) || kept.tour_due;
+    if (settings->which().has(SavedSetting::hints_gone))
         memory->hints.gone = kept.hints_gone;
     memory->settings = settings;
     memory->lab = std::move(lab);

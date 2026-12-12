@@ -27,6 +27,8 @@ Loaded load(kinetra_lab::Store &store) {
     if (result.status == kinetra_lab::Document::Read::unreadable)
         return {std::nullopt, true};
     try {
+        if (!result.data.is_object())
+            throw std::invalid_argument("Dotio's settings are an object");
         const auto found = result.data.find("difficulty");
         if (found == result.data.end())
             return {};
@@ -47,16 +49,16 @@ const kinetra_lab::Document &settings_format() {
     return format;
 }
 
-std::optional<std::size_t> saved_difficulty(kinetra_lab::Store &store) {
-    if (!kinetra_lab::saved(kinetra_lab::SavedSetting::dotio_difficulty))
+std::optional<std::size_t> saved_difficulty(kinetra_lab::Store &store, kinetra_lab::SavedSet which) {
+    if (!which.has(kinetra_lab::SavedSetting::dotio_difficulty))
         return std::nullopt;
     return load(store).difficulty;
 }
 
-bool save_difficulty(kinetra_lab::Store &store, std::size_t difficulty) {
+bool save_difficulty(kinetra_lab::Store &store, std::size_t difficulty, kinetra_lab::SavedSet which) {
     if (difficulty >= difficulty_keys.size())
         throw std::invalid_argument("Unsupported Dotio difficulty");
-    if (!kinetra_lab::saved(kinetra_lab::SavedSetting::dotio_difficulty))
+    if (!which.has(kinetra_lab::SavedSetting::dotio_difficulty))
         return false;
     const auto loaded = load(store);
     if (loaded.difficulty == difficulty)
