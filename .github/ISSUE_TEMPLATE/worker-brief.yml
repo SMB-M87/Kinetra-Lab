@@ -1,5 +1,5 @@
 name: Worker task
-description: One task for one worker session, one pull request: what the orchestrator's one-line brief points to.
+description: "One task for one worker session, one pull request: what the orchestrator's one-line brief points to."
 body:
   - type: markdown
     attributes:
