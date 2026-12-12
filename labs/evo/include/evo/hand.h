@@ -67,8 +67,8 @@ std::string_view hand_tool_label(HandTool tool);
 /// true is (a), a cell of 60 pixels per tool with its digit and name, so the habitat's title
 /// moves right of the last one; false is (b), a narrow cell per tool with its digit and a
 /// swatch of the tool's color, the name in the preview's hint beside the pointer (FOOD, the
-/// first tool, has none: its green ring is its hint). Provisionally
-/// (b): with (a) four tools already push the title past the launcher's smallest window.
+/// first tool, has none: its green ring is its hint). (b), the user's pick of 2026-12-12:
+/// with (a) four tools already push the title past the launcher's smallest window.
 struct HandToolbar {
     static constexpr bool named_cells = false;
     static constexpr float left = 224, height = 24, inset = 3, label_width = 44,

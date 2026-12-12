@@ -49,8 +49,8 @@ PlayAction tool_action(HandTool tool);
 /// DROUGHT is selected and ready, wider while a drought runs; `wash` tints the whole view in
 /// it, lightly as the preview and more while one runs; `quiet` marks the world not at all, so
 /// only the hint, the button's draining bar and the countdown tell. All three keep the
-/// countdown at the top right (Application::drought_countdown()) and the bar. Provisionally
-/// `frame`: it says "everywhere" without covering the plants a viewer watches dry out.
+/// countdown at the top right (Application::drought_countdown()) and the bar. `frame`,
+/// the user's pick of 2026-12-12: it says "everywhere" without covering the plants a viewer watches dry out.
 enum class DroughtLook : std::uint8_t { frame, wash, quiet };
 inline constexpr DroughtLook drought_look = DroughtLook::frame;
 /// How HUNTERS' preview shows the pack a right click releases (#694, choice U2), the one switch
@@ -58,7 +58,7 @@ inline constexpr DroughtLook drought_look = DroughtLook::frame;
 /// is drawn, a ring around a dark core, in a row across the upper half of the preview's ring; `number` writes
 /// the pack's size large in the ring's middle; `hint` names it beside the pointer, "RIGHT
 /// CLICK: 3 HUNTERS". All three draw the ring the pack lands in, in the hunters' rim color.
-/// Provisionally `figures`: the pack reads as creatures before a word is read.
+/// `figures`, the user's pick of 2026-12-12: the pack reads as creatures before a word is read.
 enum class PackLook : std::uint8_t { figures, number, hint };
 inline constexpr PackLook pack_look = PackLook::figures;
 /// Evo's bindings: the Lab's move (WASD or the arrow keys, kinetra_lab::bindings()) and the
