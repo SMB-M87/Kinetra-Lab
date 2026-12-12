@@ -14,7 +14,7 @@ namespace {
 using kinetra_lab::name_cards;
 using kinetra_lab::RowCard;
 
-// The card of every row (labs/dotio/README.md, "On screen"), per section: a label is unique
+// The card of every row (labs/dotio/docs/cards.md, "The debug menu"), per section: a label is unique
 // only within its section.
 constexpr RowCard simulation_cards[]{{"RUNNING", "dotio.menu.running"},
                                      {"SINGLE TICK", "dotio.menu.single_tick"},

@@ -53,7 +53,7 @@ inline std::vector<kinetra::SettingsRow> settings_rows(bool &statistics, bool &d
 
 /// `rows` with each row of settings_rows() given the explain card `<lab>.settings.<label>`,
 /// its label in lower case with `_` for spaces, such as `demo.settings.debug_mode`: every lab
-/// names these cards alike in its README's "On screen".
+/// names these cards alike on its cards page (labs/<lab>/docs/cards.md, "The settings panel").
 inline std::vector<kinetra::SettingsRow> with_cards(std::vector<kinetra::SettingsRow> rows,
                                                     std::string_view lab) {
     for (auto &row : rows)

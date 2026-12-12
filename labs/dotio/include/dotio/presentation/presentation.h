@@ -197,13 +197,13 @@ HudLayout hud_layout(Application &application, kinetra::Vec2 viewport,
                      const std::function<float(std::string_view)> &width,
                      const kinetra::ui::TouchControls<Action> *controls = nullptr);
 
-/// The card of `enemy`'s AI state (labs/dotio/README.md, "AI states").
+/// The card of `enemy`'s AI state (labs/dotio/docs/cards.md, "AI states").
 std::string_view state_card(const Enemy &enemy);
 /// Registers with `frame`, for explain mode, what render() draws for the same arguments with
 /// `camera` (the camera moved by drawn_camera_shift()), in its drawing order: the walls in
 /// view, the crates, the enemies by their state, the arrows, the bolts and the player, the
 /// HUD, the debug menu, the inspector, the frame-time graph and the settings panel or its
-/// toolbar, each with its card from labs/dotio/README.md ("On screen"). Draws nothing. The HUD
+/// toolbar, each with its card from labs/dotio/docs/cards.md. Draws nothing. The HUD
 /// is where render() draws it beside `controls`.
 void explain_screen(kinetra::ui::Frame &frame, Application &application,
                     const kinetra::SettingsOverlay &settings, const kinetra::DebugMenu &menu,

@@ -97,7 +97,7 @@ float hud_top(kinetra::Vec2 viewport, const Simulation &simulation, const HudCon
 
 /// Registers with `frame`, for explain mode, what draw_hud() shows for the same content in a
 /// viewport of `viewport` logical pixels: each counter of the statistics lines as its own
-/// element (labs/i4sim/README.md, "The HUD"), the message, the producer inspection and the
+/// element (labs/i4sim/docs/cards.md, "The HUD"), the message, the producer inspection and the
 /// description.
 void explain_hud(kinetra::ui::Frame &frame, kinetra::Vec2 viewport, const Simulation &simulation,
                  const HudContent &content);

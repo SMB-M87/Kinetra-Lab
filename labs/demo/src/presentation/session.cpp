@@ -81,7 +81,7 @@ class DemoSession final : public Session {
     kinetra::ModalPause pause_;
     kinetra::RateCounter fps_, ups_;
     kinetra::TickBudget budget_;
-    // Explain mode, the tour, the hints and the `?` button (labs/demo/README.md, "On screen").
+    // Explain mode, the tour, the hints and the `?` button (labs/demo/docs/cards.md).
     kinetra_lab::Guide guide_;
     // Whether the wheel has turned this run, for the zoom hint.
     bool zoomed_{};

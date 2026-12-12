@@ -56,7 +56,7 @@ std::vector<SettingsRow> settings_panel_rows(bool &statistics, bool &debug, bool
         "i4sim");
 }
 
-/// What the settings panel's widgets explain (labs/i4sim/README.md, "The settings panel").
+/// What the settings panel's widgets explain (labs/i4sim/docs/cards.md, "The settings panel").
 const SettingsCards settings_cards =
     kinetra_lab::with_time_cards({.panel = "i4sim.settings.panel",
                                   .settings_button = "i4sim.settings.settings_button",
@@ -66,7 +66,7 @@ const SettingsCards settings_cards =
                                   .exit = "i4sim.settings.exit"},
                                  "i4sim");
 
-/// The tour's steps (labs/i4sim/README.md, "On screen"): the card each outlines, the section of
+/// The tour's steps (labs/i4sim/docs/cards.md): the card each outlines, the section of
 /// the debug menu it opens, the layer rows it switches on there, and its own text instead of
 /// the card's, when it has one.
 struct TourStop {
@@ -490,7 +490,7 @@ class FactorySession final : public kinetra_lab::Session {
         &debug_,
         {"BLUEPRINTS", SessionRequest::configurations},
         &controller_.time()};
-    // Explain mode, the tour, the hints and the `?` button (labs/i4sim/README.md, "On screen").
+    // Explain mode, the tour, the hints and the `?` button (labs/i4sim/docs/cards.md).
     kinetra_lab::Guide guide_;
     // Whether the tour was offered to the first blueprint that runs.
     bool tour_checked_{};

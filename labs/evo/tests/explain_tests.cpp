@@ -1,4 +1,4 @@
-// Window-free tests of Evo's explain cards (labs/evo/README.md, "On screen"): every world the
+// Window-free tests of Evo's explain cards (labs/evo/docs/cards.md): every world the
 // launcher starts, with the statistics, every layer and the debug menu open, and with the settings
 // panel open, shows nothing without a card and names its configuration's card; the `?` button,
 // the hand's toolbar and the habitat's title keep apart on the top row; the tour starts by itself
@@ -104,13 +104,13 @@ evo::WorldSettings settings_of(evo::Configuration configuration) {
 }
 
 /// A session of `configuration` from random founders, a grazer's and a hunter's, or the stored
-/// open world, with the explain guide over `guide`; its hand has a hunter founder but in the
-/// stored open world.
+/// open world, with the explain guide over `guide`; its hand has a hunter founder, in the stored
+/// open world the one stored with it (#910), as the launcher gives them.
 std::unique_ptr<evo::Session> session_of(evo::Configuration configuration,
                                          const std::shared_ptr<kinetra_lab::GuideMemory> &guide) {
     const auto settings = settings_of(configuration);
     if (configuration == evo::Configuration::open_world)
-        return evo::create_session(evo::stored_open_world(settings), guide);
+        return evo::create_session(evo::stored_open_world(settings), guide, evo::stored_open_world_hunter());
     std::mt19937 random(7);
     std::vector<evo::Founder> founders{{evo::Brain::random(random, 0.6f), 0},
                                        {evo::Brain::random(random, 0.6f), 1}};
@@ -568,11 +568,15 @@ TEST_CASE("the ? button, the hand's toolbar and the habitat's title keep apart o
     }
 }
 
-TEST_CASE("a dimmed HUNTERS says why: the release's stored world has no hunter to release (#694)") {
-    for (const auto configuration : {evo::Configuration::open_world, evo::Configuration::meadow}) {
-        INFO(evo::configuration_card(configuration));
-        auto session = session_of(configuration, quiet_guide());
-        const bool offered = configuration != evo::Configuration::open_world;
+TEST_CASE("a dimmed HUNTERS says why: a stored world without a hunter founder has no hunter to release; "
+          "the release's world has the one stored with it (#694, #910)") {
+    for (const bool offered : {false, true}) {
+        INFO(offered);
+        // The release's stored world as `kinetra_evo --load-world` opens a world stored without a
+        // hunter founder, and as the launcher opens it.
+        const auto settings = settings_of(evo::Configuration::open_world);
+        auto session = offered ? session_of(evo::Configuration::open_world, quiet_guide())
+                               : evo::create_session(evo::stored_open_world(settings), quiet_guide());
         REQUIRE(session->application().tool_available(evo::HandTool::hunters) == offered);
         auto camera = window({1280, 800});
         SyntheticInput input;
@@ -1584,20 +1588,12 @@ TEST_CASE(
         CHECK(rect_of(*session, "evo.hud.map") == map);
         for (const std::string_view control :
              {"evo.hud.move_stick", "evo.hand.food_button", "evo.hand.fire_button", "evo.hand.stone_button",
-              "evo.hand.drought_button"}) {
+              "evo.hand.drought_button", "evo.hand.hunters_button"}) {
             INFO(control);
             const auto shown = rect_of(*session, control);
             REQUIRE(shown.has_value());
             CHECK_FALSE(overlap(*shown, layout->bounds));
         }
-        // The stored world offers no HUNTERS: its touch button has the card that says why.
-        std::size_t hunters_buttons = 0;
-        for (const auto &entry : session->explained().entries())
-            if (!entry.world && entry.card == "evo.hand.hunters_absent") {
-                ++hunters_buttons;
-                CHECK_FALSE(overlap(entry.rect, layout->bounds));
-            }
-        CHECK(hunters_buttons == 2);
         // The G button above the stick: the second rectangle with NEXT GROUP's card.
         std::size_t next_buttons = 0;
         for (const auto &entry : session->explained().entries())

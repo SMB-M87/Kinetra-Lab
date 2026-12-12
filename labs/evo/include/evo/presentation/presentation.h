@@ -422,7 +422,7 @@ struct LiveObject {
 std::string live_values(const Application &application, const LiveObject &object);
 
 /// Registers with `frame` what render() draws for `application` through `camera`, in the same
-/// order, each with its explain card (labs/evo/README.md, "On screen"): the ground with the
+/// order, each with its explain card (labs/evo/docs/cards.md): the ground with the
 /// card of the world's configuration, what lies on it, the creatures, the statistics as
 /// `controls` place them, the hand's toolbar unless `settings` shows or a name is typed
 /// (`naming`), the habitat's title, the frame times, the touch controls while they show, the

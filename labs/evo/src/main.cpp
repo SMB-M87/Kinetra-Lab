@@ -60,6 +60,7 @@ constexpr const char *usage =
     "       kinetra_evo --hold-school FILE [--habitat meadow|maze|rift|open] [--seed N] [--classes N] "
     "[--seconds N] [--exam-seconds N] [--school demo|dotio|i4sim|all | --unschooled] [--school-cells N] "
     "[--school-boids]\n"
+    "       kinetra_evo --hold-hunter FILE [--seed N]\n"
     "       kinetra_evo --school-exam N [--seed N] [--school demo|dotio|i4sim|all] [--school-cells N] "
     "[--school-boids] [--school-debug-layers] [--brain-kind reflex|mind]\n"
     "       kinetra_evo --stored-schools\n"
@@ -332,20 +333,32 @@ std::vector<evo::Founder> graduates_for(std::uint32_t seed, std::optional<Hunter
 }
 
 #ifdef EVO_RUNTIME
+/// Where a run in a window starts from, for the hand's hunter (hand_hunter()).
+enum class Origin { founded, release, stored };
+
 /// The founder the hand's HUNTERS releases copies of in a window (#694): the run's own hunter
 /// founder among `founders` where it has one; for a founded run without one the hunters' pupil
 /// of Demo for `seed`, as `--hunters demo` makes it (`schooled`), or a random hunter where the
-/// run has no schools; for a stored world without one none, so its hand has no HUNTERS. The
-/// pupil goes to school before the window opens, as long as a grazer pupil does, and prints
-/// its school as founders_for() does.
-std::optional<evo::Founder> hand_hunter(std::span<const evo::Founder> founders, bool stored, bool schooled,
+/// run has no schools; for the release's open world the hunter stored with it
+/// (evo::stored_open_world_hunter(), #910); for another stored world without one none, so its
+/// hand has no HUNTERS. The pupil goes to school before the window opens, as long as a grazer
+/// pupil does, and prints its school as founders_for() does.
+std::optional<evo::Founder> hand_hunter(std::span<const evo::Founder> founders, Origin origin, bool schooled,
                                         std::uint32_t seed, evo::BrainKind kind,
                                         const evo::school::Watching &watching) {
     const auto own = std::ranges::find(founders, evo::Role::hunter, &evo::Founder::role);
     if (own != founders.end())
         return *own;
-    if (stored)
+    // Say where the hand's hunter comes from, as the founded runs below do: the smoke runs of
+    // the stored worlds read it (#910).
+    if (origin == Origin::release) {
+        std::cout << "Hand: HUNTERS releases the hunter stored with the release's world\n";
+        return evo::stored_open_world_hunter();
+    }
+    if (origin == Origin::stored) {
+        std::cout << "Hand: no HUNTERS, this world was stored without a hunter founder\n";
         return std::nullopt;
+    }
     // Demo's pupil takes as long as one grazer pupil: say so, as founders_for() does.
     if (!schooled) {
         std::cout << "Hand: HUNTERS releases hunters of a random brain\n";
@@ -407,7 +420,8 @@ void save(const evo::World &world, std::uint32_t seed, const std::filesystem::pa
 }
 
 /// Step of gradient descent toward a better fed neighbor with --imitation: of 0.01 to 0.3,
-/// 0.03 let random brains eat the most (README).
+/// 0.03 let random brains eat the most (labs/evo/findings.md, "Imitation within a lifetime";
+/// labs/evo/docs/minds.md).
 constexpr float imitation_rate = 0.03f;
 
 /// The text of a creature code given as itself, or as the path of a file that holds it.
@@ -624,6 +638,26 @@ void hold_school(const evo::Course &course, std::uint32_t first_seed, int classe
     std::cout << "Wrote " << record.graduates.size() << " graduates to " << path << '\n';
 }
 
+/// Sends the hunters' pupil of Demo for `seed` to school, of reflex brains, as the launcher's
+/// hand gets it, and writes its creature code to `path`, replacing a code that was there: the
+/// hunter founder stored with the release's open world (evo::stored_open_world_hunter()).
+void hold_hunter(std::uint32_t seed, const std::string &path) {
+    if (!std::ofstream(path, std::ios::app))
+        throw std::runtime_error("Cannot write " + path);
+    const auto hunter =
+        evo::school::hunter_founder(seed, HunterSchool::demo, [](const evo::school::Graduation &pupil) {
+            std::cout << "School: " << pupil.lessons << " lessons from " << pupil.school
+                      << " for the hand's hunters, error " << std::fixed << std::setprecision(4)
+                      << pupil.report.before << " before and " << pupil.report.after << " after\n";
+        });
+    std::ofstream file(path);
+    file << evo::encode(hunter.brain, hunter.role, hunter.body, hunter.temperament, hunter.mutation) << '\n';
+    file.flush();
+    if (!file)
+        throw std::runtime_error("Cannot write " + path);
+    std::cout << "Wrote the hunter of seed " << seed << " to " << path << '\n';
+}
+
 /// Prints the schools of this release, a line per habitat: its graduates and what their exams
 /// came to together.
 void print_stored_schools() {
@@ -835,7 +869,7 @@ int main(int argc, char **argv) {
         auto habitat = evo::Habitat::meadow;
         std::optional<std::string> record;
         std::optional<int> speed;
-        std::optional<std::string> load, keep, school_file, observe;
+        std::optional<std::string> load, keep, school_file, hunter_file, observe;
         std::optional<int> classes;
         std::optional<std::size_t> school_cells;
         bool school_debug_layers = false, school_boids = false;
@@ -890,6 +924,8 @@ int main(int argc, char **argv) {
                 graduates = true;
             else if (option == "--hold-school" && i + 1 < argc)
                 school_file = argv[++i];
+            else if (option == "--hold-hunter" && i + 1 < argc)
+                hunter_file = argv[++i];
             else if (option == "--classes" && i + 1 < argc)
                 classes = kinetra_lab::number_argument<int>(argv[++i], "Invalid number of classes", 1, 1000);
             else if (option == "--exam-seconds" && i + 1 < argc)
@@ -1003,6 +1039,17 @@ int main(int argc, char **argv) {
             throw std::invalid_argument("--crafts, --diligence and --drift are for --settle");
         if (admit_graduates && (!open_world || !keep_world))
             throw std::invalid_argument("--admit-graduates requires --open-world and --save-world FILE");
+        if (hunter_file) {
+            if (tournament || school_file || school_exam || keep_world || from_world || open_world ||
+                graduates || duel || load || hunters || hunter_count || seconds || frames || record ||
+                report || speed || brain || keep || keep_every || code || handicap || settle || tools ||
+                patches || imitation || experience || no_bodies || body_drift || temperament_drift ||
+                evolve_mutation || observe || brain_kind || reward || movement || ecology || habitat_given ||
+                schools || school_cells || school_debug_layers || school_boids || classes || exam_seconds)
+                throw std::invalid_argument("--hold-hunter only takes --seed");
+            hold_hunter(seed, *hunter_file);
+            return 0;
+        }
         if (tournament) {
             if (keep_world || from_world || open_world || graduates || duel || load || schools || hunters ||
                 hunter_count || frames || record || report || speed || brain || keep || keep_every || code ||
@@ -1250,7 +1297,11 @@ int main(int argc, char **argv) {
         kinetra::Runtime runtime("Evo");
         const auto founders = stored ? stored->founders() : std::span<const evo::Founder>(start.founders);
         auto hunter =
-            hand_hunter(founders, stored.has_value(), schools != Schools::none, seed,
+            hand_hunter(founders,
+                        !stored      ? Origin::founded
+                        : open_world ? Origin::release
+                                     : Origin::stored,
+                        schools != Schools::none, seed,
                         stored ? stored->settings().brain_kind : start.settings.brain_kind, watching);
         auto session =
             stored ? evo::create_session(std::move(*stored), guide, std::move(hunter))

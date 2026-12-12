@@ -120,9 +120,9 @@ std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t inde
     settings.settling = start.settling;
     settings.experience_rate = start.tools ? evo::experience_learning_rate : 0.f;
     // The world of the release is compiled in, so it starts without a school and goes on
-    // from where the release stored it; so its hand has no hunter founder, and no HUNTERS.
+    // from where the release stored it; its hand releases the hunter stored with it (#910).
     if (start.release)
-        return evo::create_session(evo::stored_open_world(settings), guide);
+        return evo::create_session(evo::stored_open_world(settings), guide, evo::stored_open_world_hunter());
     // A habitat founded here moves as the program's founded worlds do (#713); the stored world
     // above keeps the movement it was stored with.
     settings.movement = evo::default_movement;
