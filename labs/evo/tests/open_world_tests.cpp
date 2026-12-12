@@ -1,6 +1,7 @@
 #include "evo/code.h"
 #include "evo/graduates.h"
 #include "evo/open_world.h"
+#include "evo/school/dotio_teacher.h"
 #include "test_worlds.h"
 
 #include <doctest/doctest.h>
@@ -56,7 +57,7 @@ TEST_CASE("the release's world keeps a hunter founder that its hand releases a p
           "starts from it (#910)") {
     const auto hunter = evo::stored_open_world_hunter();
     CHECK(hunter.role == evo::Role::hunter);
-    CHECK(hunter.tribe == 0);
+    CHECK(hunter.tribe == evo::school::demo_tribe);
     // The file is a code as encode() writes it: nothing in it was changed by hand.
     CHECK(evo::encode(hunter.brain, hunter.role, hunter.body, hunter.temperament, hunter.mutation) + '\n' ==
           std::string(evo::stored_open_world_hunter_text()));

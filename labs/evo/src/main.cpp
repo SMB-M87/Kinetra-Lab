@@ -349,10 +349,16 @@ std::optional<evo::Founder> hand_hunter(std::span<const evo::Founder> founders, 
     const auto own = std::ranges::find(founders, evo::Role::hunter, &evo::Founder::role);
     if (own != founders.end())
         return *own;
-    if (origin == Origin::release)
+    // Say where the hand's hunter comes from, as the founded runs below do: the smoke runs of
+    // the stored worlds read it (#910).
+    if (origin == Origin::release) {
+        std::cout << "Hand: HUNTERS releases the hunter stored with the release's world\n";
         return evo::stored_open_world_hunter();
-    if (origin == Origin::stored)
+    }
+    if (origin == Origin::stored) {
+        std::cout << "Hand: no HUNTERS, this world was stored without a hunter founder\n";
         return std::nullopt;
+    }
     // Demo's pupil takes as long as one grazer pupil: say so, as founders_for() does.
     if (!schooled) {
         std::cout << "Hand: HUNTERS releases hunters of a random brain\n";
