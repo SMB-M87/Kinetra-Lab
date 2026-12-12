@@ -9,6 +9,7 @@
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -21,12 +22,21 @@ using kinetra_lab::SceneFields;
 using kinetra_lab::SceneProblem;
 using kinetra_lab::StoreEntry;
 
+/// A list of one migration, built with `emplace_back`. An initializer list would copy the
+/// `std::function` out of a temporary, and GCC 16.2 at -O3 then warns that a stateless lambda's
+/// storage "may be used uninitialized" (SMB-M87/Kinetra-Lab#906).
+std::vector<Document::Migration> only(auto migration) {
+    std::vector<Document::Migration> migrations;
+    migrations.emplace_back(std::move(migration));
+    return migrations;
+}
+
 /// One migration: version 1 kept speeds as `pace`, version 2 calls it `speed`.
-const std::vector<Document::Migration> renamed{[](nlohmann::json data) {
+const std::vector<Document::Migration> renamed = only([](nlohmann::json data) {
     data["speed"] = data.at("pace");
     data.erase("pace");
     return data;
-}};
+});
 
 /// The problems of reading `data` with a small reader of every kind of field.
 std::vector<SceneProblem> problems_of(const nlohmann::json &data) {
@@ -114,7 +124,7 @@ TEST_CASE("A failed migration is a problem at the data") {
 }
 
 TEST_CASE("A migration that leaves no object is a problem at the data") {
-    const std::vector<Document::Migration> flattens{[](const nlohmann::json &) { return nlohmann::json(3); }};
+    const auto flattens = only([](const nlohmann::json &) { return nlohmann::json(3); });
     const auto scene =
         decode_scene(encode_scene("demo.scene", 1, "Old", "", {{"pace", 2}}), "demo.scene", flattens);
     CHECK(scene.status == Document::Read::unreadable);
