@@ -46,7 +46,7 @@ It is not a collision-free crowd simulation: steering and navigation use conserv
 
 ## Scenarios
 
-DEMO in the launcher opens its page of two sections: LEARN lists the scenes from Gravity on, each built around one mechanism, and PLAY holds Terrain ([the menu](../../docs/media/launcher-demo-scenarios.png)); SCENARIOS in the settings panel returns to the running scene's section. `--scenario <name>` (lowercase) starts one directly, with either executable; Terrain is the default. `--scene <file>` starts a [scene file](#scene-files). `--data DIR|memory` sets where the run keeps its saved data ([saved data](../README.md#saved-data)).
+DEMO in the launcher opens its page of two sections: LEARN lists the scenes from Gravity on, each built around one mechanism, and PLAY holds Terrain ([the menu](../../docs/media/launcher-demo-scenarios.png)); SCENARIOS in the settings panel returns to the running scene's section. `--scenario <name>` (lowercase) starts one directly, with either executable; Terrain is the default. `kinetra_demo --scene <file>` starts a [scene file](#scene-files). `--data DIR|memory` sets where the run keeps its saved data ([saved data](../README.md#saved-data)).
 
 | Scenario | What to try |
 | --- | --- |
@@ -100,11 +100,11 @@ The file is [tests/data/two-groups.json](tests/data/two-groups.json). The envelo
 | `player` | The player's start | Inside the field; default `[-20, -12]` |
 | `radius` | Every agent's radius | 0.2 to 2; default 0.55 |
 | `props` | GRAVITY's ramps and falling shapes, which fall without Debug Mode | Default `false` |
-| `walls` | `{"box": [x, y], "half": [w, h]}` or `{"circle": [x, y], "radius": r}` | At most 200; centers inside the field |
+| `walls` | `{"box": [x, y], "half": [w, h]}` or `{"circle": [x, y], "radius": r}` | At most 200; centers inside the field; `half` 0.01 to 44 by 28, `radius` 0.01 to 28 |
 | `script` | None leaves the agents to the player, or one of: | |
 | `shuttle` | `stops`: per agent, the points it cycles through; `turn`: `together` or `alone`; `pause` at each stop in seconds | One list per agent, two or more points each, inside the field; pause 0 to 60 |
-| `roam` | `area`: `[[x0, y0], [x1, y1]]`, where agents travel to seeded random points; `pause` | Lower left corner first, inside the field |
-| `follow` | `lures`: `{"loop": [[x, y], …], "speed": v, "start": d}`, closed loops lures travel; `slots`: per agent `{"lure": i, "offset": [x, y]}`; `rotate`: whether slots turn with their lure | One slot per agent; loops of some length; speed above 0, at most 30 |
+| `roam` | `area`: `[[x0, y0], [x1, y1]]`, where agents travel to seeded random points; `pause` | Lower left corner first, inside the field; pause 0 to 60 |
+| `follow` | `lures`: `{"loop": [[x, y], …], "speed": v, "start": d}`, closed loops lures travel; `slots`: per agent `{"lure": i, "offset": [x, y]}`; `rotate`: whether slots turn with their lure | One slot per agent; loops of some length; speed above 0, at most 30; `start` 0 to 10000 |
 
 An unknown or misspelt field is a problem rather than silently its default. In code, `demo::read_scene(text)` ([scene_file.h](include/demo/presentation/scene_file.h)) gives the name, summary, layout and problems, and `demo::scene_json(layout, name, summary)` writes a layout, a built-in's too (`builtin_layout()`), as a file that reads back to the same world bit for bit. `Simulation(layout, seed, name)` and `create_session(seed, layout, name, guide)` build and run one; its `scenario()` is none and its `name()` shows in the title and the HUD.
 
@@ -203,7 +203,7 @@ classDiagram
 | `debug/` | Layers, choices, menu, trails |
 | `frame/` | Snapshots |
 | `input/` | Commands and the window-free key mapping |
-| `presentation/` | Drawing, the inspector and the theme (`kinetra_demo_presentation`) |
+| `presentation/` | Drawing, the inspector, the theme, the session and the scene file (`kinetra_demo_presentation`) |
 | The top | `application.h`, `simulation.h`, `scenario.h` and `zoom.h` |
 | `tests/` | The suites and their helpers ([test guide](tests/README.md)) |
 | `experiments/` | The experiments of `kinetra_bench` ([experiments](tests/README.md#experiments)) |

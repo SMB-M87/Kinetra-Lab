@@ -122,6 +122,12 @@ if(KINETRA_BUILD_RUNTIME)
         "/data/agents/1: \\[30,0\\] is outside" --scene "${CMAKE_CURRENT_SOURCE_DIR}/tests/data/broken.json")
     kinetra_lab_add_argument_check(kinetra_demo_arguments:scene-missing kinetra_demo
         "Demo: Cannot read the scene file" --scene "${CMAKE_CURRENT_SOURCE_DIR}/tests/data/none.json")
+    foreach(scene broken none)
+        add_test(NAME kinetra_demo_arguments:scene-${scene}-exit COMMAND ${CMAKE_COMMAND}
+            "-DPROGRAM=$<TARGET_FILE:kinetra_demo>" "-DSCENE=${CMAKE_CURRENT_SOURCE_DIR}/tests/data/${scene}.json"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/scene_exit.cmake")
+        set_tests_properties(kinetra_demo_arguments:scene-${scene}-exit PROPERTIES LABELS unit TIMEOUT 30)
+    endforeach()
     kinetra_lab_add_smoke(demo kinetra_demo)
     kinetra_lab_add_smoke(demo-scene kinetra_demo --scene "${CMAKE_CURRENT_SOURCE_DIR}/tests/data/two-groups.json")
 endif()
