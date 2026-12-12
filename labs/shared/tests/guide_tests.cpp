@@ -273,3 +273,24 @@ TEST_CASE("a guide memory holds the run's sound, on at volume 0.3, and a session
     CHECK(alone != memory->sound);
     CHECK(alone->on);
 }
+
+TEST_CASE(
+    "a guide memory holds a MemoryStore unless given the run's, and a session without one gets its own") {
+    const auto memory = std::make_shared<GuideMemory>();
+    REQUIRE(memory->store);
+    CHECK(dynamic_cast<kinetra_lab::MemoryStore *>(memory->store.get()) != nullptr);
+    CHECK(kinetra_lab::store_of(memory) == memory->store);
+    const auto alone = kinetra_lab::store_of(nullptr);
+    REQUIRE(alone);
+    CHECK(alone != memory->store);
+    CHECK(dynamic_cast<kinetra_lab::MemoryStore *>(alone.get()) != nullptr);
+
+    const std::shared_ptr<kinetra_lab::Store> run = std::make_shared<kinetra_lab::MemoryStore>();
+    const auto given = kinetra_lab::guide_memory(run);
+    CHECK(given->store == run);
+    CHECK(given->tour_due);
+    // Never null: without a store, a memory keeps one of its own.
+    const auto without = kinetra_lab::guide_memory(nullptr);
+    REQUIRE(without->store);
+    CHECK(dynamic_cast<kinetra_lab::MemoryStore *>(without->store.get()) != nullptr);
+}

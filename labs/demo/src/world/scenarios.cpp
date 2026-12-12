@@ -1,4 +1,5 @@
 #include "demo/simulation.h"
+#include "demo/world/scene_layout.h"
 
 #include <array>
 #include <cmath>
@@ -46,20 +47,10 @@ void add_gravity_props(std::vector<Body> &movers, std::vector<Body> &walls) {
     }
 }
 
-/// What one authored scenario places besides the frame: walls, the player, the agents'
-/// homes and size, and the script that moves them.
-struct Layout {
-    std::vector<Body> walls;
-    Vec2 player{-20, -12};
-    std::vector<Vec2> homes;
-    float radius{0.55f};
-    std::optional<Showcase> showcase;
-};
-
 /// Two stops per agent: its home and the home mirrored by `mirror`. Mirrors swap the rows of a
 /// group, so the agent in front, which arrives first, holds at the far end, out of the way.
 template <typename Mirror>
-std::vector<std::vector<Vec2>> there_and_back(const Layout &layout, Mirror mirror) {
+std::vector<std::vector<Vec2>> there_and_back(const SceneLayout &layout, Mirror mirror) {
     std::vector<std::vector<Vec2>> stops;
     for (const auto home : layout.homes)
         stops.push_back({home, mirror(home)});
@@ -77,7 +68,7 @@ Vec2 maze_center(int column, int row) {
 /// A labyrinth from a constant seed, so the layout stays fixed: a depth-first maze, which
 /// links every cell by one path, plus openings that add loops, so agents meet from both
 /// sides and a blocked corridor has a way around. Walls in one line merge into one box.
-Layout maze() {
+SceneLayout maze() {
     // east[c][r]: wall between (c, r) and (c + 1, r); north[c][r]: between (c, r) and (c, r + 1).
     std::array<std::array<bool, maze_rows>, maze_columns> east{}, north{}, visited{};
     // The maze counts columns and rows in `int`: a neighbor step may leave the grid before its
@@ -123,12 +114,12 @@ Layout maze() {
             ++opened;
         }
     }
-    Layout layout;
+    SceneLayout layout;
     const auto line = [&](Vec2 from, Vec2 to) {
         // Each run of walls overlaps its neighbors' thickness, so corners close.
         const Vec2 center = (from + to) * 0.5f;
         const Vec2 half{std::abs(to.x - from.x) / 2 + maze_wall, std::abs(to.y - from.y) / 2 + maze_wall};
-        layout.walls.push_back(box_body(center, half, Motion::fixed));
+        layout.walls.push_back(Wall::box(center, half));
     };
     for (int c = 0; c + 1 < maze_columns; ++c)
         for (int r = 0; r < maze_rows;) {
@@ -166,112 +157,109 @@ Layout maze() {
         layout.homes.push_back(from);
         stops.push_back({from, to});
     }
-    layout.showcase = Showcase::shuttle(std::move(stops), Turn::alone, 1);
+    layout.script = ShuttlePlan{std::move(stops), Turn::alone, 1};
     return layout;
 }
 
-Layout doorway() {
-    Layout layout;
+SceneLayout doorway() {
+    SceneLayout layout;
     layout.player = {-17, -9};
-    layout.walls = {box_body({0, -8.5f}, {0.7f, 5.5f}, Motion::fixed),
-                    box_body({0, 8.5f}, {0.7f, 5.5f}, Motion::fixed)};
+    layout.walls = {Wall::box({0, -8.5f}, {0.7f, 5.5f}), Wall::box({0, 8.5f}, {0.7f, 5.5f})};
     for (const float side : {-1.f, 1.f})
         for (int row = 0; row < 3; ++row)
             layout.homes.push_back({side * (9.f + 2.f * float(row)), 1.8f * float(row - 1)});
-    layout.showcase = Showcase::shuttle(
+    layout.script = ShuttlePlan{
         there_and_back(layout,
                        [](Vec2 home) { return Vec2{std::copysign(22 - std::abs(home.x), -home.x), home.y}; }),
-        Turn::together, 2);
+        Turn::together, 2};
     return layout;
 }
 
 /// Two groups of six swap ends through a corridor 7 units wide and 28 long.
-Layout corridor() {
-    Layout layout;
-    layout.walls = {box_body({0, 9}, {14, 5.5f}, Motion::fixed),
-                    box_body({0, -9}, {14, 5.5f}, Motion::fixed)};
+SceneLayout corridor() {
+    SceneLayout layout;
+    layout.walls = {Wall::box({0, 9}, {14, 5.5f}), Wall::box({0, -9}, {14, 5.5f})};
     for (const float side : {-1.f, 1.f})
         for (const float x : {17.f, 20.f})
             for (const float y : {-2.4f, 0.f, 2.4f})
                 layout.homes.push_back({side * x, y});
-    layout.showcase = Showcase::shuttle(
+    layout.script = ShuttlePlan{
         there_and_back(layout,
                        [](Vec2 home) { return Vec2{std::copysign(37 - std::abs(home.x), -home.x), home.y}; }),
-        Turn::together, 2);
+        Turn::together, 2};
     return layout;
 }
 
 /// Two streets 9 units wide cross between four blocks; one group per street drives across.
-Layout crossing() {
-    Layout layout;
+SceneLayout crossing() {
+    SceneLayout layout;
     layout.player = {-21, -13};
     for (const float x : {-1.f, 1.f})
         for (const float y : {-1.f, 1.f})
-            layout.walls.push_back(box_body({x * 12.25f, y * 8.25f}, {7.75f, 3.75f}, Motion::fixed));
+            layout.walls.push_back(Wall::box({x * 12.25f, y * 8.25f}, {7.75f, 3.75f}));
     for (const float x : {-19.f, -16.f})
         for (const float y : {-2.5f, 0.f, 2.5f})
             layout.homes.push_back({x, y});
     for (const float y : {-12.f, -9.f})
         for (const float x : {-2.5f, 0.f, 2.5f})
             layout.homes.push_back({x, y});
-    layout.showcase = Showcase::shuttle(there_and_back(layout,
-                                                       [](Vec2 home) {
-                                                           return home.y < -6 ? Vec2{home.x, 21 + home.y}
-                                                                              : Vec2{35 + home.x, home.y};
-                                                       }),
-                                        Turn::together, 2);
+    layout.script = ShuttlePlan{there_and_back(layout,
+                                               [](Vec2 home) {
+                                                   return home.y < -6 ? Vec2{home.x, 21 + home.y}
+                                                                      : Vec2{35 + home.x, home.y};
+                                               }),
+                                Turn::together, 2};
     return layout;
 }
 
 /// Sixteen agents on a circle each cross to the opposite point, so all meet in the middle.
-Layout circle() {
-    Layout layout;
+SceneLayout circle() {
+    SceneLayout layout;
     constexpr int agents = 16;
     for (int i = 0; i < agents; ++i)
         layout.homes.push_back(kinetra::rotated({11, 0}, 6.283185307f * float(i) / agents));
-    layout.showcase =
-        Showcase::shuttle(there_and_back(layout, [](Vec2 home) { return home * -1.f; }), Turn::together, 2);
+    layout.script =
+        ShuttlePlan{there_and_back(layout, [](Vec2 home) { return home * -1.f; }), Turn::together, 2};
     return layout;
 }
 
 /// Sixteen agents leave a room through one exit 2.4 units wide, and come back.
-Layout bottleneck() {
-    Layout layout;
+SceneLayout bottleneck() {
+    SceneLayout layout;
     layout.radius = 0.45f;
-    layout.walls = {box_body({-6, -7.6f}, {0.5f, 6.4f}, Motion::fixed),
-                    box_body({-6, 7.6f}, {0.5f, 6.4f}, Motion::fixed)};
+    layout.walls = {Wall::box({-6, -7.6f}, {0.5f, 6.4f}), Wall::box({-6, 7.6f}, {0.5f, 6.4f})};
     for (const float x : {-19.f, -16.5f, -14.f, -11.5f})
         for (const float y : {-4.5f, -1.5f, 1.5f, 4.5f})
             layout.homes.push_back({x, y});
-    layout.showcase = Showcase::shuttle(
-        there_and_back(layout, [](Vec2 home) { return Vec2{home.x + 27, home.y}; }), Turn::together, 2);
+    layout.script = ShuttlePlan{there_and_back(layout, [](Vec2 home) { return Vec2{home.x + 27, home.y}; }),
+                                Turn::together, 2};
     return layout;
 }
 
 /// Forty agents travel to random points between five pillars, each on its own.
-Layout chaos(std::uint32_t seed) {
-    Layout layout;
+SceneLayout chaos() {
+    SceneLayout layout;
     layout.player = {-20.5f, -12.8f};
     layout.radius = 0.45f;
     for (const Vec2 position : {Vec2{-8, 6}, Vec2{8, -6}, Vec2{0, 2}, Vec2{-12, -2}, Vec2{12, 2}})
-        layout.walls.push_back(circle_body(position, 1.2f, Motion::fixed));
+        layout.walls.push_back(Wall::circle(position, 1.2f));
     for (int column = 0; column < 8; ++column)
         for (int row = 0; row < 5; ++row)
             layout.homes.push_back({-14 + 4 * float(column), -8 + 4 * float(row)});
-    layout.showcase = Showcase::roam(layout.homes.size(), {{-19, -11}, {19, 11}}, 0.5f, seed);
+    layout.script = RoamPlan{{{-19, -11}, {19, 11}}, 0.5f};
     return layout;
 }
 
 /// Forty agents cross between six pillars to one rally point and back home (#247, step 11):
 /// each holds a slot of its own in a block around the point, so the crowd shares one
 /// destination, the case Demo's flow fields are for.
-Layout rally() {
-    Layout layout;
+SceneLayout rally() {
+    SceneLayout layout;
     layout.player = {-20.5f, -12.8f};
     layout.radius = 0.45f;
     for (const Vec2 position :
          {Vec2{-3, -7}, Vec2{-3, 0}, Vec2{-3, 7}, Vec2{4, -3.5f}, Vec2{4, 3.5f}, Vec2{4, 10}})
-        layout.walls.push_back(circle_body(position, 1.2f, Motion::fixed));
+        layout.walls.push_back(Wall::circle(position, 1.2f));
     // Agent i's home and slot lie in the same column and row of their blocks.
     std::vector<std::vector<Vec2>> stops;
     for (int column = 0; column < 8; ++column)
@@ -279,7 +267,7 @@ Layout rally() {
             layout.homes.push_back({-19 + 1.6f * float(column), -4 + 2 * float(row)});
             stops.push_back({layout.homes.back(), {9 + 1.6f * float(column), -4 + 2 * float(row)}});
         }
-    layout.showcase = Showcase::shuttle(std::move(stops), Turn::together, 2);
+    layout.script = ShuttlePlan{std::move(stops), Turn::together, 2};
     return layout;
 }
 
@@ -291,16 +279,17 @@ template <typename Curve> std::vector<Vec2> sampled(Curve point, int count, floa
     return loop;
 }
 
-/// Places the agents where a follow script first sends them.
-void home_at_slots(Layout &layout, std::size_t agents) {
+/// Places the agents where the layout's follow script first sends them.
+void home_at_slots(SceneLayout &layout, std::size_t agents) {
+    const auto showcase = build_showcase(*layout.script, agents, 0);
     for (std::size_t i = 0; i < agents; ++i)
-        layout.homes.push_back(layout.showcase->slot_target(i));
+        layout.homes.push_back(showcase.slot_target(i));
 }
 
 /// Two arrow formations of six travel one oval in opposite directions, meet head-on twice
 /// per lap and pass two pillars on the way.
-Layout fleet() {
-    Layout layout;
+SceneLayout fleet() {
+    SceneLayout layout;
     const auto oval = sampled([](float t) { return Vec2{15 * kinetra::cos(t), 7.5f * kinetra::sin(t)}; }, 48);
     auto reversed = std::vector(oval.rbegin(), oval.rend());
     const Lure first{oval, 2.5f, 0};
@@ -308,24 +297,23 @@ Layout fleet() {
     Lure second{std::move(reversed), 2.5f, 0};
     second.start = kinetra::loop_length(second.loop) / 2;
     for (const auto angle : {0.785398f, 3.926991f})
-        layout.walls.push_back(
-            circle_body({15 * kinetra::cos(angle), 7.5f * kinetra::sin(angle)}, 1, Motion::fixed));
+        layout.walls.push_back(Wall::circle({15 * kinetra::cos(angle), 7.5f * kinetra::sin(angle)}, 1));
     const std::array<Vec2, 6> arrow{Vec2{0, 0},        Vec2{-1.8f, 1.6f}, Vec2{-1.8f, -1.6f},
                                     Vec2{-3.6f, 3.2f}, Vec2{-3.6f, 0},    Vec2{-3.6f, -3.2f}};
     std::vector<Slot> slots;
     for (std::size_t lure = 0; lure < 2; ++lure)
         for (const auto offset : arrow)
             slots.push_back({lure, offset});
-    layout.showcase = Showcase::follow({first, second}, std::move(slots), true);
+    layout.script = FollowPlan{{first, second}, std::move(slots), true};
     home_at_slots(layout, 12);
     return layout;
 }
 
 /// Thirty agents swarm around one lure on a figure eight, whose crossing holds a pillar.
-Layout swarm() {
-    Layout layout;
+SceneLayout swarm() {
+    SceneLayout layout;
     layout.radius = 0.45f;
-    layout.walls.push_back(circle_body({0, 0}, 1.5f, Motion::fixed));
+    layout.walls.push_back(Wall::circle({0, 0}, 1.5f));
     // Starting a quarter turn in puts the lure at the right end of the eight, clear of the pillar.
     const auto eight =
         sampled([](float t) { return Vec2{15 * kinetra::sin(t), 8 * kinetra::sin(2 * t)}; }, 64, 1.5707963f);
@@ -334,16 +322,19 @@ Layout swarm() {
     for (int i = 0; i < agents; ++i)
         // A sunflower spiral packs the slots evenly, about 1.06 units apart.
         slots.push_back({0, kinetra::rotated({0.6f * std::sqrt(float(i)), 0}, 2.3999632f * float(i))});
-    layout.showcase = Showcase::follow({Lure{eight, 3, 0}}, std::move(slots), false);
+    layout.script = FollowPlan{{Lure{eight, 3, 0}}, std::move(slots), false};
     home_at_slots(layout, agents);
     return layout;
 }
 
-Layout layout_of(Scenario scenario, std::uint32_t seed) {
+} // namespace
+
+SceneLayout builtin_layout(Scenario scenario) {
     switch (scenario) {
     case Scenario::gravity: {
-        Layout layout;
+        SceneLayout layout;
         layout.player = {-17, -9};
+        layout.props = true;
         return layout;
     }
     case Scenario::maze:
@@ -359,7 +350,7 @@ Layout layout_of(Scenario scenario, std::uint32_t seed) {
     case Scenario::bottleneck:
         return bottleneck();
     case Scenario::chaos:
-        return chaos(seed);
+        return chaos();
     case Scenario::fleet:
         return fleet();
     case Scenario::swarm:
@@ -371,17 +362,18 @@ Layout layout_of(Scenario scenario, std::uint32_t seed) {
     }
     throw std::invalid_argument("Unknown fixed Demo scenario");
 }
-} // namespace
 
-void Simulation::arrange_scenario(std::uint32_t seed) {
-    auto layout = layout_of(scenario_, seed);
+void Simulation::arrange_layout(const SceneLayout &layout, std::uint32_t seed) {
     // The frame lies outside the playable rectangle, leaving its full width for routing.
     std::vector walls{
         box_body({0, -14.5f}, {23, 0.5f}, Motion::fixed), box_body({0, 14.5f}, {23, 0.5f}, Motion::fixed),
         box_body({-22.5f, 0}, {0.5f, 14}, Motion::fixed), box_body({22.5f, 0}, {0.5f, 14}, Motion::fixed)};
-    walls.insert(walls.end(), layout.walls.begin(), layout.walls.end());
+    for (const auto &wall : layout.walls)
+        walls.push_back(wall.shape == Wall::Shape::box
+                            ? box_body(wall.center, wall.half_size, Motion::fixed)
+                            : circle_body(wall.center, wall.radius, Motion::fixed));
     std::vector movers{player_at(layout.player)};
-    if (scenario_ == Scenario::gravity)
+    if (layout.props)
         add_gravity_props(movers, walls);
     const std::size_t first_agent = movers.size();
     for (const auto home : layout.homes) {
@@ -399,7 +391,7 @@ void Simulation::arrange_scenario(std::uint32_t seed) {
     population_.wake(scenario_area, bodies_);
     // The showcase sends the agents on their first legs at once, even before the first
     // camera update.
-    if (layout.showcase)
-        set_showcase(std::move(*layout.showcase));
+    if (layout.script)
+        set_showcase(build_showcase(*layout.script, layout.homes.size(), seed));
 }
 } // namespace demo

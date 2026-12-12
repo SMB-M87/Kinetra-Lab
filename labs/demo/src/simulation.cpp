@@ -17,7 +17,7 @@ Simulation::Simulation(int count, std::uint32_t seed, Scenario scenario, float l
     if (count < 0 || count > 300)
         throw std::invalid_argument("Initial agent count must be 0..300");
     if (scenario_ != Scenario::terrain) {
-        arrange_scenario(seed);
+        arrange_layout(builtin_layout(scenario_), seed);
         return;
     }
     population_.populate_initial(count, seed, bodies_);

@@ -62,6 +62,7 @@ The session opens on the **blueprint screen**, the catalog that CMake copies to 
 | `--ticks N`, `--seed N` | Batch mode: run up to N ticks (at most 100,000,000, or until the time cap) with this workload seed (default 42) |
 | `--output DIR`, `--inspect MOVER` | Batch mode: write `summary.json`; write the inspector of one mover as one JSON object per tick |
 | `--run`, `--ups N`, `--frames N` | Graphical: start every blueprint running, at N ticks per second (1 to 1,000,000); stop after N frames |
+| `--data DIR`, `--data memory` | Graphical: keep the run's saved data in `DIR`, or nothing; omit for the data folder ([saved data](../README.md#saved-data)) |
 
 ## Controls
 

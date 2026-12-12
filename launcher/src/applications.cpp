@@ -223,7 +223,7 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
     std::vector<kinetra::ApplicationRegistration> result;
     // A lab's helper memory for the run: the one in the options, or a fresh one of its own that
     // shares the run's one accessibility value and one sound value, so CALM MODE and SOUND hold
-    // in every lab.
+    // in every lab, and the run's one store.
     const auto accessibility = std::make_shared<kinetra::Accessibility>();
     const auto sound = std::make_shared<kinetra::SoundSettings>();
     const auto memory = [&options, &accessibility, &sound] {
@@ -232,6 +232,8 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
         auto fresh = std::make_shared<kinetra_lab::GuideMemory>();
         fresh->accessibility = accessibility;
         fresh->sound = sound;
+        if (options.store)
+            fresh->store = options.store;
         return fresh;
     };
     kinetra::LaunchChoice demo{

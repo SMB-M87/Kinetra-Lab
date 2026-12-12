@@ -1,17 +1,23 @@
 // Window-free tests for what a Lab program keeps between runs (kinetra_lab/storage.h): entry
 // names, the memory and folder stores, the atomic write, and the versioned documents with their
-// migrations, newer entries and unreadable ones.
+// migrations, newer entries and unreadable ones; the data folder and the run's store.
 #include "kinetra_lab/storage.h"
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <chrono>
+#include <cstddef>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -22,6 +28,7 @@ using kinetra_lab::FolderStore;
 using kinetra_lab::MemoryStore;
 using kinetra_lab::Store;
 using kinetra_lab::StoreEntry;
+using kinetra_lab::WebStore;
 
 /// A fresh, empty folder under the system's temporary one, removed again at the end of a case.
 /// Its name ends in a clock reading, so two runs at once do not remove each other's folders.
@@ -62,11 +69,58 @@ std::string stored(const std::string &format, int version, const nlohmann::json 
     return nlohmann::json{{"format", format}, {"version", version}, {"data", data}}.dump();
 }
 
-/// The same cases run over every store: one in memory and one in a folder.
+/// A page's storage as a browser keeps it: keys and values, with room for `room` characters of
+/// keys and values together (a browser counts its quota so). The test keeps `keys` to look in.
+class FakePageStorage final : public kinetra_lab::PageStorage {
+  public:
+    using Keys = std::map<std::string, std::string>;
+
+    explicit FakePageStorage(std::shared_ptr<Keys> keys, std::size_t room = 1 << 20)
+        : keys_(std::move(keys)), room_(room) {}
+
+    std::optional<std::string> get(const std::string &key) const override {
+        const auto found = keys_->find(key);
+        if (found == keys_->end())
+            return std::nullopt;
+        return found->second;
+    }
+    bool set(const std::string &key, std::string_view value) override {
+        std::size_t used = key.size() + value.size();
+        for (const auto &[other, text] : *keys_)
+            if (other != key)
+                used += other.size() + text.size();
+        if (used > room_)
+            return false;
+        (*keys_)[key] = std::string(value);
+        return true;
+    }
+    void remove(const std::string &key) override { keys_->erase(key); }
+    std::vector<std::string> keys() const override {
+        std::vector<std::string> result;
+        for (const auto &[key, text] : *keys_)
+            result.push_back(key);
+        // A browser lists keys in no particular order.
+        std::ranges::reverse(result);
+        return result;
+    }
+
+  private:
+    std::shared_ptr<Keys> keys_;
+    std::size_t room_;
+};
+
+/// A web store over a fake page storage of `room` characters, whose keys the test sees.
+std::unique_ptr<WebStore> web_store(const std::shared_ptr<FakePageStorage::Keys> &keys,
+                                    std::size_t room = 1 << 20) {
+    return std::make_unique<WebStore>(std::make_unique<FakePageStorage>(keys, room));
+}
+
+/// The same cases run over every store: one in memory, one in a folder and one in a page.
 std::vector<std::unique_ptr<Store>> stores(const TemporaryFolder &folder) {
     std::vector<std::unique_ptr<Store>> result;
     result.push_back(std::make_unique<MemoryStore>());
     result.push_back(std::make_unique<FolderStore>(folder.path));
+    result.push_back(web_store(std::make_shared<FakePageStorage::Keys>()));
     return result;
 }
 
@@ -157,6 +211,59 @@ TEST_CASE("a folder store reads a missing entry as none, and an entry it cannot 
         CHECK_THROWS_AS((void)store.read("loop.json"), std::runtime_error);
         CHECK_THROWS_AS((void)test_format().read(store, "loop.json", nullptr), std::runtime_error);
     }
+}
+
+TEST_CASE("a web store keeps entry a/b as the page's key kinetra-lab/a/b and leaves other keys alone") {
+    const auto keys = std::make_shared<FakePageStorage::Keys>(FakePageStorage::Keys{
+        {"other-app", "theirs"},
+        {"kinetra-lab", "no entry"},
+        {"kinetra-labs/a", "no entry"},
+        {"kinetra-lab/Bad Name", "no entry"},
+        {"kinetra-lab/a/b.tmp", "no entry"},
+    });
+    const auto before = *keys;
+    const auto store = web_store(keys);
+    CHECK(store->entries().empty());
+    CHECK(store->write("dotio/record.json", "{\"best\": 1}"));
+    CHECK(keys->at("kinetra-lab/dotio/record.json") == "{\"best\": 1}");
+    (*keys)["kinetra-lab/settings.json"] = "{}";
+    CHECK(store->read("settings.json") == "{}");
+    CHECK(store->entries() == std::vector<StoreEntry>{{"dotio/record.json", 11}, {"settings.json", 2}});
+    store->remove("dotio/record.json");
+    store->remove("settings.json");
+    CHECK(*keys == before);
+    CHECK_THROWS_AS(WebStore{nullptr}, std::invalid_argument);
+}
+
+TEST_CASE("a web store keeps any UTF-8 text, NULs included, and refuses other bytes") {
+    const auto store = web_store(std::make_shared<FakePageStorage::Keys>());
+    const std::string text = std::string("a\0b \xc3\xbc \xe2\x9c\x93 \xf0\x9f\x8e\xb2", 15);
+    CHECK(store->write("text.txt", text));
+    CHECK(store->read("text.txt") == text);
+    for (const std::string bytes : {"\xff", "\xc3", "\xc0\xaf", "\xe0\x80\xaf", "\xed\xa0\x80",
+                                    "\xf4\x90\x80\x80", "\xf8\x88\x80\x80\x80", "a\x80"}) {
+        CHECK_THROWS_AS(store->write("text.txt", bytes), std::invalid_argument);
+        CHECK(store->read("text.txt") == text);
+    }
+}
+
+TEST_CASE("a full web store refuses a write without throwing and keeps the old entry") {
+    const auto keys = std::make_shared<FakePageStorage::Keys>();
+    // Room for the key kinetra-lab/test.json (21 characters) and 40 characters of text.
+    const auto store = web_store(keys, 61);
+    CHECK(store->write("test.json", "old"));
+    CHECK(!store->write("test.json", std::string(41, 'x')));
+    CHECK(store->read("test.json") == "old");
+    CHECK(store->write("test.json", std::string(40, 'x')));
+
+    // A document's write says so too, and an unreadable entry without room to be set aside
+    // stays where it is.
+    store->write("test.json", "not json");
+    CHECK(!test_format().write(*store, "test.json", {{"title", std::string(60, 'x')}}));
+    CHECK(store->read("test.json") == "not json");
+    CHECK(!store->read("test.json.unreadable"));
+    CHECK(test_format().read(*store, "test.json", nullptr).status == Document::Read::unreadable);
+    CHECK(store->read("test.json") == "not json");
 }
 
 TEST_CASE("a document survives a write and a read in the current version") {
@@ -263,4 +370,64 @@ TEST_CASE("a date is the UTC day of a time") {
     CHECK(kinetra_lab::iso_date(sys_days{2026y / December / 12d}) == "2026-12-12");
     CHECK(kinetra_lab::iso_date(sys_days{2027y / January / 3d} + 23h + 59min) == "2027-01-03");
     CHECK(kinetra_lab::iso_date(system_clock::time_point{}) == "1970-01-01");
+}
+
+namespace {
+/// An environment of exactly `variables`, as data_folder reads one.
+kinetra_lab::EnvironmentVariable environment(std::map<std::string, std::string> variables) {
+    return [variables = std::move(variables)](const char *name) -> std::optional<std::string> {
+        const auto found = variables.find(name);
+        if (found == variables.end())
+            return std::nullopt;
+        return found->second;
+    };
+}
+} // namespace
+
+TEST_CASE("the data folder is APPDATA's on Windows and XDG's elsewhere, with HOME's as the fallback") {
+    using kinetra_lab::data_folder;
+    CHECK(data_folder(true, environment({{"APPDATA", "C:/Users/a/AppData/Roaming"}, {"HOME", "/home/a"}})) ==
+          fs::path("C:/Users/a/AppData/Roaming") / "Kinetra-Lab");
+    CHECK(data_folder(true, environment({{"HOME", "/home/a"}})).empty());
+    CHECK(data_folder(true, environment({{"APPDATA", ""}})).empty());
+
+    CHECK(data_folder(false, environment({{"XDG_DATA_HOME", "/data"}, {"HOME", "/home/a"}})) ==
+          fs::path("/data") / "kinetra-lab");
+    CHECK(data_folder(false, environment({{"HOME", "/home/a"}, {"APPDATA", "C:/x"}})) ==
+          fs::path("/home/a") / ".local" / "share" / "kinetra-lab");
+    // An empty or relative XDG_DATA_HOME is ignored, as the XDG rule says.
+    CHECK(data_folder(false, environment({{"XDG_DATA_HOME", ""}, {"HOME", "/home/a"}})) ==
+          fs::path("/home/a") / ".local" / "share" / "kinetra-lab");
+    CHECK(data_folder(false, environment({{"XDG_DATA_HOME", "data"}, {"HOME", "/home/a"}})) ==
+          fs::path("/home/a") / ".local" / "share" / "kinetra-lab");
+    CHECK(data_folder(false, environment({{"HOME", ""}})).empty());
+    CHECK(data_folder(false, environment({})).empty());
+}
+
+TEST_CASE(
+    "the run's store is memory for --data memory and a folder for --data DIR, or else the data folder") {
+    const auto memory = kinetra_lab::run_store(std::string(kinetra_lab::memory_data));
+    CHECK(dynamic_cast<MemoryStore *>(memory.get()) != nullptr);
+
+    const TemporaryFolder folder("kinetra-lab-run-store");
+    const auto given = kinetra_lab::run_store(folder.path.string());
+    const auto *store = dynamic_cast<FolderStore *>(given.get());
+    REQUIRE(store != nullptr);
+    CHECK(store->root() == folder.path);
+    // Nothing is made before the first write.
+    CHECK_FALSE(fs::exists(folder.path));
+
+    // An empty value, such as an unset variable in a script, never means the data folder.
+    CHECK_THROWS_AS(static_cast<void>(kinetra_lab::run_store(std::string())), std::invalid_argument);
+
+    // Without --data: a folder store in this machine's data folder, or memory when it has none.
+    // Never written to here, so a person's data stays as it is.
+    const auto run = kinetra_lab::run_store(std::nullopt);
+    if (const auto here = kinetra_lab::data_folder(); here.empty()) {
+        CHECK(dynamic_cast<MemoryStore *>(run.get()) != nullptr);
+    } else {
+        const auto *home = dynamic_cast<FolderStore *>(run.get());
+        REQUIRE(home != nullptr);
+        CHECK(home->root() == here);
+    }
 }

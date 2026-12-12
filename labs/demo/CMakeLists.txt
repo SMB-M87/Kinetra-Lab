@@ -1,6 +1,6 @@
 add_library(kinetra_demo_logic
     src/application.cpp src/debug/choices.cpp src/debug/menu.cpp src/debug/trails.cpp src/frame/snapshots.cpp src/input/mapping.cpp src/scenario.cpp src/simulation.cpp
-    src/world/agent.cpp src/world/body_store.cpp src/world/inspector.cpp src/world/passing_adapter.cpp src/world/player_walker.cpp src/world/population.cpp src/world/scenarios.cpp src/world/selection.cpp src/world/showcase.cpp src/world/showcase_legs.cpp src/world/showcase_runner.cpp src/world/showcase_scripts.cpp
+    src/world/agent.cpp src/world/body_store.cpp src/world/inspector.cpp src/world/passing_adapter.cpp src/world/player_walker.cpp src/world/population.cpp src/world/scenarios.cpp src/world/scene_layout.cpp src/world/selection.cpp src/world/showcase.cpp src/world/showcase_legs.cpp src/world/showcase_runner.cpp src/world/showcase_scripts.cpp
     src/world/terrain.cpp src/world/terrain_streamer.cpp src/world/tick.cpp src/world/flow_fields.cpp
     src/world/tuning.cpp)
 target_include_directories(kinetra_demo_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -57,8 +57,9 @@ if(BUILD_TESTING)
 endif()
 if(KINETRA_BUILD_RUNTIME)
     add_library(kinetra_demo_presentation src/presentation/renderer.cpp src/presentation/session.cpp)
+    # kinetra_lab_storage: the run's store in the guide's memory (kinetra_lab/guide.h).
     target_link_libraries(kinetra_demo_presentation
-        PUBLIC kinetra_demo_logic kinetra_lab Kinetra::Runtime)
+        PUBLIC kinetra_demo_logic kinetra_lab kinetra_lab_storage Kinetra::Runtime)
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     # The explain cards (README, "On screen"): every scene shows nothing without a card. Needs
