@@ -134,6 +134,9 @@ kinetra_lab_add_argument_check(kinetra_evo_arguments:speed-without-record kinetr
     "^--speed and --brain are for --record" --speed 4)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:save-without-seconds kinetra_evo
     "^--save DIR is for a run without a window" --save generations)
+# --save into a folder named outside ASCII stores the generation there, without a window (#925).
+kinetra_lab_add_non_ascii_folder(kinetra_evo_arguments:save-non-ascii kinetra_evo --save evo-seed4-2s.evo OFF
+    --unschooled --seed 4 --seconds 2)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:load-missing kinetra_evo
     "^Cannot read no-such-file.evo" --load no-such-file.evo --seconds 5)
 if(BUILD_TESTING)

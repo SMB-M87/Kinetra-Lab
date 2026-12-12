@@ -90,6 +90,9 @@ if(KINETRA_BUILD_RUNTIME)
 endif()
 # Window-free, and in the headless build too: a text that is no number, and a number above
 # what its option takes, each stop kinetra_i4sim with their own words.
+# A blueprint in a folder named outside ASCII is read and runs without a window (#925).
+kinetra_lab_add_non_ascii_file(kinetra_i4sim_arguments:blueprint-non-ascii kinetra_i4sim --blueprint
+    ${CMAKE_CURRENT_SOURCE_DIR}/blueprints/showcase/corridor-passing.json 0 "i4sim: 3 ticks" --ticks 3)
 kinetra_lab_add_argument_check(kinetra_i4sim_arguments:frames-text kinetra_i4sim
     "i4sim: Invalid numeric argument" --frames abc)
 kinetra_lab_add_argument_check(kinetra_i4sim_arguments:seed-trailing kinetra_i4sim
