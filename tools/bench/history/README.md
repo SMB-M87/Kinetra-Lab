@@ -13,7 +13,7 @@ The results of the [experiment harness](../README.md) per commit of `main`, char
 - [Changing this tool](#changing-this-tool)
 - [Tests](#tests)
 
-[Experiment harness](../README.md) · [Progress page](../../progress/README.md) · [CI](../../../.github/workflows/ci.yml) · [Site workflow](../../../.github/workflows/site.yml)
+[Experiment harness](../README.md) · [Progress page](../../progress/README.md) · [CI](../../../.github/workflows/ci.yml) · [After CI](../../../.github/workflows/after-ci.yml) · [Site workflow](../../../.github/workflows/site.yml)
 
 ## How a point gets there
 
@@ -21,17 +21,17 @@ The results of the [experiment harness](../README.md) per commit of `main`, char
 flowchart LR
     Push["push to main"] --> Bench["ci.yml: job bench<br/>(read-only token)"]
     Bench -->|"standard.json of each lab,<br/>record_point.py"| Artifact["artifact bench-point"]
-    Artifact --> Data["site.yml: job bench-data<br/>(CI's workflow_run, contents: write)"]
+    Artifact --> Data["after-ci.yml: job bench-data<br/>(CI's workflow_run, contents: write)"]
     Data -->|"append_point.py checks it"| Branch["branch bench-data:<br/>results.jsonl"]
-    Branch --> Site["site.yml: job site<br/>(only when Pages is on)"]
+    Branch --> Site["after-ci.yml calls site.yml<br/>(publishes only when Pages is on)"]
     Site -->|"build_page.py"| Page["/bench/"]
 ```
 
 *Takeaway:* the job that runs the built code has a read-only token; the job that may write runs nothing from it and appends only a point it checked field by field.
 
 - **`bench`** in [ci.yml](../../../.github/workflows/ci.yml) runs on a push to `main` and on a manual run, never on a pull request, and like `linux` not for a docs-only push, which changes no result. It builds `kinetra_bench` with the `headless` preset (Release), runs every experiment of [charts.json](charts.json) with all of the runner's threads, and uploads `record_point.py`'s point as the artifact `bench-point`. It reports and never gates: it is no part of `checks`, and `continue-on-error` keeps a failed or slow measurement from turning `main` red.
-- **`bench-data`** in [site.yml](../../../.github/workflows/site.yml) runs when CI's run completes, only for a run of a push to `main` in this repository (the rule of the coverage report, [#530](https://github.com/SMB-M87/Kinetra-Lab/issues/530)), whether Pages is on or not, so the history starts at the merge. It downloads only the artifact `bench-point`, into a new empty folder, reads only its `point.json`, and runs `append_point.py` from `main`, which checks every field, refuses a point of another commit than the run's, and writes the line anew. It commits to `bench-data` and pushes; a push refused because another run appended first is retried with that point fetched, up to five times.
-- **`site`** builds `/bench/` from `bench-data`'s `results.jsonl` and links it from `/progress/` (*Experiment results*); without the branch, the site has neither. It runs after `bench-data`, so a deploy shows the point just appended.
+- **`bench-data`** in [after-ci.yml](../../../.github/workflows/after-ci.yml) runs when CI's run completes, only for a run of a push to `main` in this repository (the rule of the coverage report, [#530](https://github.com/SMB-M87/Kinetra-Lab/issues/530)), whether Pages is on or not, so the history starts at the merge. It downloads only the artifact `bench-point`, into a new empty folder, reads only its `point.json`, and runs `append_point.py` from `main`, which checks every field, refuses a point of another commit than the run's, and writes the line anew. It commits to `bench-data` and pushes; a push refused because another run appended first is retried with that point fetched, up to five times.
+- **`site.yml`** builds `/bench/` from `bench-data`'s `results.jsonl` and links it from `/progress/` (*Experiment results*); without the branch, the site has neither. `after-ci.yml` calls it after `bench-data`, also when that failed, so a deploy shows the point just appended. `site.yml` itself never writes: `release.yml` calls it with `contents: read`, and GitHub refuses a called workflow whose jobs ask for more than the caller grants, whatever their `if`.
 - **No point** for a commit whose CI run the next push cancelled, a docs-only push, or a failed measurement: the page then names the range of commits between two points ([reading the page](#reading-the-page)).
 - **The first point** makes the branch, with a README, and shares no history with `main`. If a ruleset limits creating or updating branches, the job fails with that hint: allow `bench-data` for GitHub Actions.
 
@@ -83,7 +83,7 @@ To read the real history: `git fetch origin bench-data && git show FETCH_HEAD:re
 | --- | --- | --- |
 | 2026-12-11 | The three standard experiments, seeded scores charted, wall time only as a noisy trend (decided by the orchestrator, #531's first open question) | Seeded scores move only where behavior changed; the standard set is already maintained, with recordings |
 | 2026-12-11 | No comment on a pull request at a step (decided by the orchestrator, #531's second open question) | A behavior change on `main` is usually intended and judged in its pull request; means cannot give the paired verdict, so a comment would be noise |
-| 2026-12-11 | Measure in CI with a read-only token; append in `site.yml` with the write token, running nothing from the artifact | The rule of #874 and #879: only a CI run of a push to `main` in this repository delivers |
+| 2026-12-11 | Measure in CI with a read-only token; append in `after-ci.yml` with the write token, running nothing from the artifact, then call `site.yml` | The rule of #874 and #879: only a CI run of a push to `main` in this repository delivers; first planned in `site.yml`, which `release.yml` calls with `contents: read` (review of #881) |
 | 2026-12-11 | A data branch, one JSON line per point, every result column kept | One file to append and read; later charts need no rerun |
 | 2026-12-11 | A sparkline per variant and metric, on its own scale, no scripts, the look of `/progress/` | One shared scale let one variant far off the others flatten every step of the rest |
 

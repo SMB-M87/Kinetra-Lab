@@ -123,5 +123,5 @@ These hold without change, because they are what lets a next session, or someone
 | Verification by impact | [tools/verify](../tools/verify/), [table](../tools/verify/impact.md) | [tool tests](../tools/verify/tests/) | [verification tool](../tools/verify/README.md) |
 | Mathematics check | [tools/math_check](../tools/math_check/), [allowlist](../tools/math_check/allowlist.txt) | [tool tests](../tools/math_check/tests/) | [mathematics check](../tools/math_check/README.md) |
 | clang-tidy on changed files | [tools/tidy](../tools/tidy/), [.clang-tidy](../.clang-tidy) | [tool tests](../tools/tidy/tests/) | [clang-tidy tool](../tools/tidy/README.md) |
-| Experiment history on Pages | [tools/bench/history](../tools/bench/history/), CI's `bench` job, [site.yml](../.github/workflows/site.yml)'s `bench-data` job | [history tests](../tools/bench/history/tests/) | [experiment history](../tools/bench/history/README.md) |
+| Experiment history on Pages | [tools/bench/history](../tools/bench/history/), CI's `bench` job, [after-ci.yml](../.github/workflows/after-ci.yml)'s `bench-data` job | [history tests](../tools/bench/history/tests/) | [experiment history](../tools/bench/history/README.md) |
 | Coverage report | [tools/coverage](../tools/coverage/) | [tool tests](../tools/coverage/tests/) | [coverage tool](../tools/coverage/README.md) |

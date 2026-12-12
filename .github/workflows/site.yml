@@ -1,11 +1,16 @@
 # Publishes the whole GitHub Pages site: the newest version's web page of the launcher at the
 # root, the progress page at /progress/ (SMB-M87/Kinetra-Lab#503), main's coverage report at
 # /coverage/ (SMB-M87/Kinetra-Lab#530) and the experiment history at /bench/
-# (SMB-M87/Kinetra-Lab#531), whose points the bench-data job appends to the branch bench-data. Pages holds one site and every deploy replaces all of it,
-# so this is the only workflow that deploys: on every push to main, which refreshes the progress
-# page within minutes of a merge; when CI's run of that push completes, which brings its coverage
-# report and its experiment point about 20 minutes later; and from release.yml after a version attached its web page,
+# (SMB-M87/Kinetra-Lab#531). Pages holds one site and every deploy replaces all of it, so this
+# is the only workflow that deploys: on every push to main, which refreshes the progress page
+# within minutes of a merge; from after-ci.yml when CI's run of that push completes, about 20
+# minutes later, which brings its coverage report and, appended to the branch bench-data just
+# before, its experiment point; and from release.yml after a version attached its web page,
 # which brings the new game. See tools/progress/README.md.
+#
+# This workflow needs no write access to the repository: release.yml calls it with contents:
+# read, and GitHub refuses a called workflow whose jobs ask for more than the caller grants.
+# The one job that writes, bench-data, lives in after-ci.yml.
 #
 # - The game comes from Kinetra-Lab-web.zip of the newest non-draft release that has it (release.yml
 #   attaches it to each version), so a push never rebuilds it. Without such a release, the run
@@ -29,13 +34,10 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # From release.yml after a version attached its web page, and from after-ci.yml when CI's run
+  # of a push to main completed, which made main's coverage report and experiment point; the
+  # switch job's if lets only such a run of CI through.
   workflow_call:
-  # CI's run of a push to main made main's coverage report; the switch job's if lets only such a
-  # run through.
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
-    branches: [main]
 
 permissions:
   contents: read
@@ -72,88 +74,9 @@ jobs:
             echo "::notice title=Site not published::GitHub Pages is not on with the source \"GitHub Actions\" (now: $source), so nothing is published. See tools/release/README.md#the-web-page."
           fi
 
-  # The experiment history (tools/bench/history, SMB-M87/Kinetra-Lab#531): appends the point that
-  # CI's bench job measured to the branch bench-data, whether Pages is on or not, so the history
-  # starts at the merge. Only on CI's workflow_run, and only for a run of a push to main in this
-  # repository. The point is data from another job: only the one named artifact is downloaded,
-  # into a new, empty folder, and only its one JSON file is read; append_point.py from main checks
-  # every field and writes the line anew, and nothing from the artifact runs. Two runs that
-  # append at once each retry on a refused push, with the other's point fetched; no concurrency
-  # group, whose waiting run a newer one would replace and so lose a point.
-  bench-data:
-    if: >-
-      ${{ github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push'
-      && github.event.workflow_run.head_branch == 'main'
-      && github.event.workflow_run.head_repository.full_name == github.repository }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: write
-      # The run's artifact.
-      actions: read
-    env:
-      GH_TOKEN: ${{ github.token }}
-      RUN: ${{ github.event.workflow_run.id }}
-      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: main
-
-      - name: Download the run's point
-        id: point
-        run: |
-          found="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/artifacts?name=bench-point" \
-            --jq '[.artifacts[] | select(.expired | not)] | length')"
-          if (( found == 0 )); then
-            echo "::notice title=No experiment point::CI run $RUN of ${HEAD_SHA::7} has no bench-point: a docs-only push, a run cancelled by the next push, or a failed measurement (see its bench job). The history gets no point for it."
-            exit 0
-          fi
-          dir="$RUNNER_TEMP/point"
-          mkdir "$dir"
-          gh run download "$RUN" --repo "$GITHUB_REPOSITORY" --name bench-point --dir "$dir"
-          test -f "$dir/point.json" && test ! -L "$dir/point.json"
-          echo "file=$dir/point.json" >> "$GITHUB_OUTPUT"
-
-      - name: Append it to the branch bench-data
-        if: ${{ steps.point.outputs.file != '' }}
-        env:
-          POINT: ${{ steps.point.outputs.file }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          data="$RUNNER_TEMP/data"
-          for attempt in 1 2 3 4 5; do
-            rm -rf "$data"
-            git worktree prune
-            if git ls-remote --exit-code --heads origin bench-data > /dev/null; then
-              git fetch --quiet origin bench-data
-              git worktree add --quiet --detach "$data" FETCH_HEAD
-            else
-              # The first point: a branch that shares no history with main. Should it exist
-              # after all, the push below is refused and the next attempt fetches it.
-              git worktree add --quiet --orphan -b "bench-data-$attempt" "$data"
-            fi
-            python3 -B tools/bench/history/append_point.py --point "$POINT" --commit "$HEAD_SHA" --data "$data"
-            git -C "$data" add results.jsonl README.md
-            if git -C "$data" diff --cached --quiet; then
-              exit 0
-            fi
-            git -C "$data" commit --quiet -m "bench: the point of ${HEAD_SHA::7}, CI run $RUN"
-            if git -C "$data" push --quiet origin HEAD:refs/heads/bench-data; then
-              echo "Experiment history: the point of ${HEAD_SHA::7} appended to bench-data" >> "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
-            sleep $((attempt * 5))
-          done
-          echo "::error title=Experiment point not appended::Five pushes to bench-data were refused. If a ruleset limits creating or updating branches, allow bench-data for GitHub Actions. See tools/bench/history/README.md."
-          exit 1
-
   site:
-    # After bench-data, so the page draws the point just appended; bench-data is skipped on a
-    # push, so !cancelled() lets this job run then too.
-    needs: [switch, bench-data]
-    if: ${{ !cancelled() && needs.switch.outputs.on == 'true' }}
+    needs: switch
+    if: ${{ needs.switch.outputs.on == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
