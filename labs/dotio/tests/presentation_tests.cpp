@@ -1282,11 +1282,12 @@ bool same_effect(const kinetra::SoundEffect &a, const kinetra::SoundEffect &b) {
     return true;
 }
 
-/// The cues one observe() of `moments` queues for `world` after `elapsed` frame seconds.
+/// The cues one observe() of `moments` queues for `world` after a frame of `elapsed` seconds
+/// that ran `ticks` ticks.
 std::vector<kinetra_lab::SoundCues::Cue> moments_of(dotio::SoundMoments &moments, dotio::Simulation &world,
-                                                    double elapsed = 1.0 / 60.0) {
+                                                    double elapsed = 1.0 / 60.0, std::uint64_t ticks = 1) {
     kinetra_lab::SoundCues cues(std::make_shared<kinetra::SoundSettings>());
-    moments.observe(world, elapsed, cues);
+    moments.observe(world, ticks, elapsed, cues);
     return {cues.pending().begin(), cues.pending().end()};
 }
 
@@ -1361,6 +1362,38 @@ TEST_CASE("Dotio's sound moments: a hit, a catch, a death and a new kamikaze eac
     cues = moments_of(moments, world, 1.0);
     REQUIRE_MESSAGE(cues.size() == 1, "after 2 s a new hunter beeps again");
     CHECK(same_effect(cues[0].effect, kinetra::sounds::warning()));
+
+    // A kamikaze that froze outside the active area and comes back is no new hunter.
+    enemies[0].frozen = true;
+    CHECK(moments_of(moments, world, 3.0).empty());
+    enemies[0].frozen = false;
+    CHECK_MESSAGE(moments_of(moments, world, 3.0).empty(), "an unfrozen kamikaze beeps not");
+}
+
+TEST_CASE("Dotio's sound moments expect a frame's regeneration at a high UPS") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    auto &player = world.get_player();
+    dotio::SoundMoments moments;
+    player.health = 50.0f;
+    player.mana = 20.0f;
+    CHECK(moments_of(moments, world).empty());
+    // 3000 UPS at 60 FPS: 50 ticks a frame regenerate 0.5 health and 5 mana.
+    constexpr std::uint64_t ticks = 50;
+    player.health += 0.01f * ticks;
+    player.mana += 0.1f * ticks;
+    CHECK_MESSAGE(moments_of(moments, world, 1.0 / 60.0, ticks).empty(), "regeneration alone is no catch");
+    // 60 000 UPS: 1000 ticks regenerate 10 health, as much as an arrow takes.
+    player.mana = 30.0f;
+    CHECK(moments_of(moments, world).empty());
+    auto cues = moments_of(moments, world, 1.0 / 60.0, 1000);
+    REQUIRE_MESSAGE(cues.size() == 1, "an arrow that regeneration made up for is still a hit");
+    CHECK(same_effect(cues[0].effect, kinetra::sounds::hit()));
+    // A full bar stays full: no hit for the regeneration it did not get.
+    player.health = player.max_health;
+    player.mana = player.max_mana;
+    moments_of(moments, world); // the refill, as a catch would
+    CHECK(moments_of(moments, world, 1.0 / 60.0, 1000).empty());
 }
 
 TEST_CASE("Dotio clicks for a click its settings toolbar takes, not for a shot") {
@@ -1380,6 +1413,17 @@ TEST_CASE("Dotio clicks for a click its settings toolbar takes, not for a shot")
     CHECK(same_effect(session->sounds()[0].effect, kinetra::sounds::click()));
     session->render(runtime);
     CHECK_MESSAGE(session->sounds().empty(), "render() played the queue");
+    // A tap on the open panel's RESUME closes it: a tap is a press too, though it sets no click.
+    const auto mirror = settings_for(session->application());
+    const auto resume = mirror.screen_point(runtime.camera.viewport,
+                                            {kinetra::SettingsOverlay::resume_x, mirror.actions_y() + 3});
+    session->advance(0, input.touch_tap(1, resume).next_frame(), runtime.camera);
+    REQUIRE_MESSAGE(session->sounds().size() == 1, "a tap the panel takes clicks");
+    CHECK(same_effect(session->sounds()[0].effect, kinetra::sounds::click()));
+    session->render(runtime);
+    CHECK(session->sounds().empty());
+    session->advance(0, input.touch_tap(1, {900, 500}).next_frame(), runtime.camera);
+    CHECK_MESSAGE(session->sounds().empty(), "a tap on the world plays nothing");
 }
 
 TEST_CASE("Dotio reaches the same states with sound on, with sound off, and never drawn") {

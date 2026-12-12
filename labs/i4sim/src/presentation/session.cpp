@@ -158,7 +158,7 @@ class FactorySession final : public kinetra_lab::Session {
         lift_hints(camera.viewport);
         // The `?` button, the hint strip and the tour's card take the press where they lie.
         const Input input = guide_.world_input(pointer, camera.viewport, settings_.visible());
-        sound_.click_if(pointer.clicked && !input.clicked);
+        sound_.click_if(kinetra_lab::pointer_pressed(pointer) && !kinetra_lab::pointer_pressed(input));
         advance_factory(elapsed, input, camera);
         // A restart that failed to replay its scene closed the blueprint.
         if (!controller_.loaded())
@@ -230,7 +230,7 @@ class FactorySession final : public kinetra_lab::Session {
         const auto entries =
             kinetra::entries_while_visible(menu_, [this] { return controller_.menu(layer_color); });
         const bool captured = settings_.update_debug(input, camera.viewport, menu_, entries);
-        sound_.click_if(input.clicked && (modal || captured));
+        sound_.click_if(kinetra_lab::pointer_pressed(input) && (modal || captured));
         // While a number is typed into the menu, the keys are the menu's. Behind the settings
         // panel the factory gets nothing but the pointer where it is: an empty frame's pointer
         // at the origin would read as a mouse move and hide the touch controls.

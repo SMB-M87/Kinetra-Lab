@@ -11,6 +11,7 @@
 #include "i4sim/presentation/session.h"
 #include "i4sim/presentation/theme.h"
 #include "i4sim/testing/showcase.h"
+#include "kinetra_lab/guide.h"
 #include "kinetra_lab/route.h"
 
 #include "kinetra_lab/session.h"
@@ -23,6 +24,7 @@
 #include <kinetra/runtime/launcher.h>
 #include <kinetra/runtime/overlay_style.h>
 #include <kinetra/runtime/settings_view.h>
+#include <kinetra/runtime/sound.h>
 #include <kinetra/view/synthetic_input.h>
 
 #include <SDL2/SDL.h>
@@ -1391,4 +1393,31 @@ TEST_CASE("while the touch controls show, the HUD lies between them and a messag
         CHECK(message.left == doctest::Approx(room_left + hud::margin));
         CHECK(message.left + message.width * message.scale == doctest::Approx(room_right - hud::margin));
     }
+}
+
+TEST_CASE("i4sim clicks for a press its settings toolbar takes, not for one on the world") {
+    auto session = i4sim::create_session(42, i4sim::default_blueprint_directory(),
+                                         i4sim::test::showcase_blueprint("corridor-passing"));
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    kinetra::SyntheticInput input;
+    session->advance(0, input.next_frame(), camera);
+    session->advance(0, input.move_to({900, 500}).click().next_frame(), camera);
+    CHECK_MESSAGE(session->sounds().empty(), "a click on the world plays nothing");
+    const kinetra::Vec2 settings{kinetra::SettingsOverlay::settings_button_right / 2,
+                                 kinetra::SettingsOverlay::toolbar_height / 2};
+    session->advance(0, input.move_to(settings).click().next_frame(), camera);
+    REQUIRE(session->sounds().size() == 1);
+    CHECK(session->sounds()[0].effect.count == kinetra::sounds::click().count);
+    CHECK(session->sounds()[0].effect.tones[0].start_hz == kinetra::sounds::click().tones[0].start_hz);
+
+    // The `?` button is the guide's: the session hears it on another line.
+    auto guided = i4sim::create_session(42, i4sim::default_blueprint_directory(),
+                                        i4sim::test::showcase_blueprint("corridor-passing"));
+    kinetra::SyntheticInput guide_input;
+    guided->advance(0, guide_input.next_frame(), camera);
+    guided->advance(0, guide_input.move_to(kinetra_lab::Guide::help_rect().center()).click().next_frame(),
+                    camera);
+    REQUIRE_MESSAGE(guided->sounds().size() == 1, "a press the guide takes clicks");
+    CHECK(guided->sounds()[0].effect.tones[0].start_hz == kinetra::sounds::click().tones[0].start_hz);
 }

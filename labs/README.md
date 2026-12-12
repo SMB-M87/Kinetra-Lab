@@ -110,8 +110,8 @@ The same seed, settings and commands repeat a run exactly, on every platform, an
 The labs play Kinetra's procedural effects (`kinetra::sounds::`, through `Runtime::audio()`) at their moments, from presentation code only: a session watches what its application did in a frame and plays an effect in render(), so the simulation never knows about sound, and a run with sound reaches the same state as one without ([#828](https://github.com/SMB-M87/Kinetra-Lab/issues/828)).
 
 - **One setting for the run.** `kinetra::SoundSettings` (sound on, volume 0.3) lives in the guide's memory like the accessibility settings, so the launcher shares one value with every lab, and the SOUND row of every settings panel (`kinetra::sound_row()`, after CALM MODE) switches it everywhere.
-- **The moments.** Every lab plays `click()` for a click its interface takes: the settings toolbar and panel, the debug menu, and the guide's `?` button, hints and tour card. Dotio also plays `hit()`, `pickup()`, `death()` and `warning()`; its README's "Sound" lists when.
-- **Captures stay silent.** The capture tool runs SDL's `dummy` audio driver, so a capture on a machine with speakers plays nothing; captures and the release video carry no sound.
+- **The moments.** Every lab plays `click()` for a click or tap its interface takes: the settings toolbar and panel, the debug menu, and the guide's `?` button, hints and tour card (`kinetra_lab::pointer_pressed()`). i4sim's blueprint screen and the inspectors play nothing yet. Dotio also plays `hit()`, `pickup()`, `death()` and `warning()`; its README's "Sound" lists when.
+- **Captures and tests stay silent.** The capture tool and the graphics test presets (`software-gl` in `CMakePresets.json`) run SDL's `dummy` audio driver, so neither plays on a machine with speakers; captures and the release video carry no sound.
 
 ## Build and run
 

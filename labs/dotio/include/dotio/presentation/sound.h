@@ -11,6 +11,7 @@
 
 #include <kinetra/runtime/sound.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 
@@ -19,34 +20,42 @@ namespace dotio {
 /// What the session saw of its world in the last frame, to tell this frame's moments.
 class SoundMoments {
   public:
-    /// Health lost in one frame that counts as a hit: an arrow takes 10, a kamikaze 30, while
-    /// regeneration only adds.
+    /// Health and mana the player regenerates per tick (Player::health, Player::mana); a frame
+    /// that runs many ticks, at a high UPS, expects that much more.
+    static constexpr float health_regeneration = 0.01f, mana_regeneration = 0.1f;
+    /// Health below the frame's expected value that counts as a hit: an arrow takes 10, a
+    /// kamikaze 30.
     static constexpr float hit_loss = 1.0f;
-    /// Mana gained in one frame that counts as a catch (+20, +40 from a recovering enemy), even
-    /// with a shot's 10 spent in the same frame; regeneration adds 0.1 per update.
+    /// Mana above the frame's expected value that counts as a catch (+20, +40 from a recovering
+    /// enemy), even with a shot's 10 spent in the same frame.
     static constexpr float catch_gain = 5.0f;
     /// Frame seconds after a warning before the next can sound, so a swarm does not beep on.
     static constexpr double warning_gap = 2.0;
 
-    /// Compares `simulation` with the last call and queues on `cues`: death() when the world
-    /// reset (the player died), else hit() when health fell and pickup() at 0.8 when mana jumped;
-    /// and warning() at 0.8 when more simulated enemies are kamikaze than before, at most once per
-    /// warning_gap of `elapsed` frame seconds. The first call only looks. Reads, never writes.
-    void observe(Simulation &simulation, double elapsed, kinetra_lab::SoundCues &cues) {
+    /// Compares `simulation`, after a frame that ran `ticks` ticks, with the last call and queues
+    /// on `cues`: death() when the world reset (the player died), else hit() when health is
+    /// below what `ticks` of regeneration leave and pickup() at 0.8 when mana is above it; and
+    /// warning() at 0.8 when more enemies are kamikaze than before, frozen ones included so that
+    /// one coming back into the active area beeps not, at most once per warning_gap of
+    /// `elapsed` frame seconds. The first call only looks. Reads, never writes.
+    void observe(Simulation &simulation, std::uint64_t ticks, double elapsed, kinetra_lab::SoundCues &cues) {
         const Player &player = simulation.get_player();
         const std::uint64_t resets = simulation.reset_count();
         std::size_t kamikazes = 0;
         for (const Enemy &enemy : simulation.get_enemies())
-            if (enemy.is_active && !enemy.frozen && enemy.is<Kamikaze>())
+            if (enemy.is_active && enemy.is<Kamikaze>())
                 ++kamikazes;
         since_warning_ += elapsed;
         if (seen_) {
             if (resets != resets_) {
                 cues.play(kinetra::sounds::death());
             } else {
-                if (player.health < health_ - hit_loss)
+                const auto regenerated = [ticks](float before, float rate, float most) {
+                    return std::min(before + rate * static_cast<float>(ticks), most);
+                };
+                if (player.health < regenerated(health_, health_regeneration, player.max_health) - hit_loss)
                     cues.play(kinetra::sounds::hit());
-                if (player.mana > mana_ + catch_gain)
+                if (player.mana > regenerated(mana_, mana_regeneration, player.max_mana) + catch_gain)
                     cues.play(kinetra::sounds::pickup(), 0.8f);
             }
             if (kamikazes > kamikazes_ && since_warning_ >= warning_gap) {

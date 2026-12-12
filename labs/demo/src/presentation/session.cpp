@@ -206,7 +206,8 @@ class DemoSession final : public Session {
         const bool modal = settings_.update(input, camera);
         const auto entries = menu_rows();
         const bool captured = settings_.update_debug(input, camera.viewport, menu_, entries);
-        sound_.click_if(pointer.clicked && (!input.clicked || modal || captured));
+        sound_.click_if(kinetra_lab::pointer_pressed(pointer) &&
+                        (!kinetra_lab::pointer_pressed(input) || modal || captured));
         const auto before = application_.simulation().selection().home();
         kinetra::InspectorInput examination;
         if (before && !modal && !captured)

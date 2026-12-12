@@ -331,7 +331,8 @@ class EvoSession final : public Session {
                 kinetra::entries_while_visible(menu_, [this] { return application_.debug_entries(); });
             captured = settings_.update_debug(input, camera.viewport, menu_, entries);
         }
-        sound_.click_if(pointer.clicked && (!input.clicked || modal || captured));
+        sound_.click_if(kinetra_lab::pointer_pressed(pointer) &&
+                        (!kinetra_lab::pointer_pressed(input) || modal || captured));
         // While a name is typed or a number into the menu, the keys are theirs. Behind the
         // settings panel the world gets nothing but the pointer where it is: an empty frame's
         // pointer at the origin would read as a mouse move and hide the touch controls.

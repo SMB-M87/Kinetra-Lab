@@ -432,7 +432,7 @@ TEST_CASE("a number argument refuses every other text with the caller's message"
     }
 }
 
-TEST_CASE("sound cues queue clicks the interface took and keep the last eight") {
+TEST_CASE("sound cues queue clicks the interface took and keep as many as the mixer sounds") {
     auto settings = std::make_shared<kinetra::SoundSettings>();
     kinetra_lab::SoundCues cues(settings);
     CHECK(&cues.settings() == settings.get());
@@ -444,9 +444,11 @@ TEST_CASE("sound cues queue clicks the interface took and keep the last eight") 
     CHECK(cues.pending()[0].effect.count == kinetra::sounds::click().count);
     CHECK(cues.pending()[0].effect.tones[0].start_hz == kinetra::sounds::click().tones[0].start_hz);
     CHECK(cues.pending()[0].gain == 1.0f);
-    for (int i = 0; i < 10; ++i)
-        cues.play(kinetra::sounds::hit(), 0.1f * static_cast<float>(i));
-    REQUIRE(cues.pending().size() == kinetra_lab::SoundCues::capacity);
-    CHECK_MESSAGE(cues.pending().front().gain == doctest::Approx(0.2f), "the oldest cues went first");
-    CHECK(cues.pending().back().gain == doctest::Approx(0.9f));
+    constexpr std::size_t capacity = kinetra_lab::SoundCues::capacity;
+    CHECK(capacity == kinetra::SoundMixer::max_voices);
+    for (std::size_t i = 0; i < capacity + 2; ++i)
+        cues.play(kinetra::sounds::hit(), 0.01f * static_cast<float>(i));
+    REQUIRE(cues.pending().size() == capacity);
+    CHECK_MESSAGE(cues.pending().front().gain == doctest::Approx(0.02f), "the oldest cues went first");
+    CHECK(cues.pending().back().gain == doctest::Approx(0.01f * static_cast<float>(capacity + 1)));
 }

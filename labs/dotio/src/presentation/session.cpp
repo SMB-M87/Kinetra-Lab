@@ -204,7 +204,8 @@ class DotioSession final : public Session {
         const auto entries =
             kinetra::entries_while_visible(menu_, [this] { return application_.debug_entries(); });
         const bool captured = settings_.update_debug(input, camera.viewport, menu_, entries);
-        sound_.click_if(pointer.clicked && (!input.clicked || modal || captured));
+        sound_.click_if(kinetra_lab::pointer_pressed(pointer) &&
+                        (!kinetra_lab::pointer_pressed(input) || modal || captured));
         const auto *before = application_.selected_enemy();
         const auto generation = before ? before->generation() : 0;
         kinetra::InspectorInput examination;
@@ -269,7 +270,7 @@ class DotioSession final : public Session {
             application_.advance(elapsed, commands, camera);
             return application_.ticks_run();
         });
-        moments_.observe(application_.simulation(), elapsed, sound_);
+        moments_.observe(application_.simulation(), application_.ticks_run(), elapsed, sound_);
         const auto *after = application_.selected_enemy();
         if (before != after || (after && after->generation() != generation))
             inspector_.reset();

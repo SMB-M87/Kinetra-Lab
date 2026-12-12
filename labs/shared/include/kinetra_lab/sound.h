@@ -8,6 +8,8 @@
 #include <kinetra/runtime/audio.h>
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/sound.h>
+#include <kinetra/view/actions.h>
+#include <kinetra/view/input.h>
 
 #include <array>
 #include <cstddef>
@@ -17,14 +19,21 @@
 
 namespace kinetra_lab {
 
+/// Whether `input` starts a press of the pointer as the UI kit's widgets read it: a click or a
+/// touch tap (kinetra::ui_actions(), Actions::point). Kinetra turns no tap into a click, so a
+/// session asks this, not Input::clicked, whether the interface may have taken a press.
+inline bool pointer_pressed(const kinetra::Input &input) {
+    return kinetra::ui_actions(input).point.started;
+}
+
 /// The effects a session queued since its last render(), and the run's sound settings that
 /// render() applies. Keeps the run's settings by pointer (GuideMemory::sound in
 /// kinetra_lab/guide.h), so the SOUND row of any lab switches every lab.
 class SoundCues {
   public:
-    /// The most cues one frame keeps; a further one drops the oldest. Kinetra's mixer sounds
-    /// as many effects at once (kinetra::SoundMixer::max_voices).
-    static constexpr std::size_t capacity = 8;
+    /// The most cues one frame keeps, as many as Kinetra's mixer sounds at once; a further one
+    /// drops the oldest.
+    static constexpr std::size_t capacity = kinetra::SoundMixer::max_voices;
 
     /// One queued effect and its gain (0 to 1), on top of the effect's own volume and the
     /// master volume of the settings.
@@ -49,9 +58,9 @@ class SoundCues {
         cues_[count_++] = Cue{effect, gain};
     }
 
-    /// Queues kinetra::sounds::click() when `taken`: for a frame where the pointer clicked and
-    /// the lab's interface took the click (the guide, the settings toolbar or panel, the debug
-    /// menu), never for a click on the world.
+    /// Queues kinetra::sounds::click() when `taken`: for a frame where the pointer pressed
+    /// (pointer_pressed()) and the lab's interface took the press (the guide, the settings
+    /// toolbar or panel, the debug menu), never for a press on the world.
     void click_if(bool taken) {
         if (taken)
             play(kinetra::sounds::click());
