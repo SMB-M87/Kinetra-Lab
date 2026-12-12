@@ -222,13 +222,16 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
         std::make_shared<const RgbaImage>(preview_width, preview_height, detail::evo_preview);
     std::vector<kinetra::ApplicationRegistration> result;
     // A lab's helper memory for the run: the one in the options, or a fresh one of its own that
-    // shares the run's one accessibility value, so CALM MODE holds in every lab.
+    // shares the run's one accessibility value and one sound value, so CALM MODE and SOUND hold
+    // in every lab.
     const auto accessibility = std::make_shared<kinetra::Accessibility>();
-    const auto memory = [&options, &accessibility] {
+    const auto sound = std::make_shared<kinetra::SoundSettings>();
+    const auto memory = [&options, &accessibility, &sound] {
         if (options.guide)
             return options.guide;
         auto fresh = std::make_shared<kinetra_lab::GuideMemory>();
         fresh->accessibility = accessibility;
+        fresh->sound = sound;
         return fresh;
     };
     kinetra::LaunchChoice demo{
