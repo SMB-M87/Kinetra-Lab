@@ -152,7 +152,7 @@ std::string statistics_text(const Application &application, const FrameOverlays 
                       [](const auto &agent) { return agent.active(); });
     const auto layout = simulation.scenario() == Scenario::terrain
                             ? "CHUNKS " + std::to_string(simulation.streamer().terrain().chunks().size())
-                            : std::string(scenario_label(simulation.scenario()));
+                            : simulation.name();
     auto text =
         "FPS " + std::to_string(int(overlays.fps)) + " AGENTS " + std::to_string(active) + "/" +
         std::to_string(simulation.population().agents().size()) + " " + layout +
@@ -552,7 +552,7 @@ std::string status_text(const Application &application, const Layers &layers) {
     const auto &simulation = application.simulation();
     const bool streamed = simulation.scenario() == Scenario::terrain;
     const auto layout = streamed ? std::to_string(simulation.streamer().terrain().chunks().size()) + " chunks"
-                                 : std::string(scenario_label(simulation.scenario()));
+                                 : simulation.name();
     const auto camera =
         simulation.following() ? (streamed ? "camera FOLLOW" : "camera FIXED") : "camera FREE";
     return std::to_string(simulation.population().agents().size()) + " agents | " +

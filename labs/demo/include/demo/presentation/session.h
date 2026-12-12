@@ -1,9 +1,11 @@
 #pragma once
 #include "demo/scenario.h"
+#include "demo/world/scene_layout.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/session.h"
 #include <cstdint>
 #include <memory>
+#include <string>
 
 namespace demo {
 /// Initial agents of a Demo started without an --agents option.
@@ -30,5 +32,10 @@ using GuideMemory = kinetra_lab::GuideMemory;
 /// and uses `seed` for terrain and population. The caller sets the camera's initial zoom.
 /// The session reads and updates `guide`, a fresh one when none is given.
 std::unique_ptr<Session> create_session(int count, std::uint32_t seed, Scenario scenario = Scenario::terrain,
+                                        std::shared_ptr<GuideMemory> guide = {});
+/// Creates a Demo session for a scene file's `layout` (demo::read_scene()), shown as `name`
+/// in the title and the HUD; a roam script draws its points from `seed`. Throws what
+/// Simulation's constructor of a layout throws.
+std::unique_ptr<Session> create_session(std::uint32_t seed, const SceneLayout &layout, std::string name,
                                         std::shared_ptr<GuideMemory> guide = {});
 } // namespace demo
