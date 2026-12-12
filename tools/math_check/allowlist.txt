@@ -32,12 +32,14 @@ current labs/dotio/src/navigation/grid.cpp random 7
 current labs/dotio/src/presentation/presentation.cpp raster 6
 current labs/dotio/src/presentation/presentation.cpp trig 3
 current labs/dotio/src/simulation.cpp raster 1
+exception labs/evo/src/application.cpp raster 1 rounds the seconds a drought has left up for its countdown, no position to a cell (#694)
 exception labs/evo/src/crowd.cpp raster 1 rounds a count scaled for the speed table, no position to a cell (#649)
 exception labs/evo/src/crowd.cpp root 1 a side grows with the square root of the area of the speed table's world, no geometry (#649)
 exception labs/evo/src/ecology.cpp pi 1 the phase of the star's day as the angle kinetra::sin takes, no geometry (#653)
 exception labs/evo/src/observatory.cpp root 1 the standard deviation of a tribe's sizes in an observation file, a statistic written out, no geometry (#644)
 exception labs/evo/src/presentation/presentation.cpp root 1 the flows panel's band height by the square root of a ratio of energies, a drawing scale and no geometry (#653)
 exception labs/evo/src/genes.cpp root 2 Kleiber's powers of a body's size and the fourth root of its elongation as square roots, no geometry (#650)
+exception labs/evo/src/world.cpp raster 1 rounds a drought's seconds to whole ticks, no position to a cell (#694)
 exception labs/evo/src/school/dotio_teacher.cpp raster 1 rounds a scaled count of enemies for a variation of the school, no position to a cell (#633)
 current labs/i4sim/src/control/blueprint_session.cpp raster 1
 current labs/i4sim/src/control/controller_menu.cpp raster 2

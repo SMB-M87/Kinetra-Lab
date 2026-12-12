@@ -286,6 +286,35 @@ TEST_CASE("a world the hand gave stone is stored as version 9 with a keyed line 
                   "is not a movement and the ecology flow");
 }
 
+TEST_CASE("a world in a drought is stored with the ticks it has left, and goes on as it would have (#694)") {
+    const evo::WorldSettings settings;
+    evo::World world(settings, 2, founders(2));
+    REQUIRE(world.start_drought());
+    for (int tick = 0; tick < 600; ++tick)
+        world.tick();
+    REQUIRE(world.drought_ticks() == 3000);
+    const auto text = stored(world);
+    REQUIRE(text.starts_with("evo-world 9\n"));
+    CHECK(text.find("\nkinds glide pieces\n") != std::string::npos);
+    CHECK(text.find("\nhand droughts 1 drought_ticks 3000\n") != std::string::npos);
+    const auto back = restored(text, settings);
+    CHECK(back.drought_ticks() == 3000);
+    CHECK(back.tally().droughts == 1);
+    CHECK(stored(back) == text);
+    // Through the drought's end and on: the restored world grows as the stored one would have.
+    evo::testing::restore_and_compare(world, settings, 70, [](bool same) { REQUIRE(same); });
+    CHECK(world.drought_ticks() == 0);
+    // After its end only the count is kept.
+    CHECK(stored(world).find("\nhand droughts 1\n") != std::string::npos);
+
+    // A drought on the line without a count of droughts no hand started is refused.
+    check_refused(changed(text, "\nhand droughts 1 drought_ticks 3000\n", "\nhand drought_ticks 3000\n"),
+                  "holds a drought that no hand started");
+    check_refused(changed(text, "\nhand droughts 1 drought_ticks 3000\n",
+                          "\nhand droughts 1 drought_ticks 3000 drought_ticks 3000\n"),
+                  "names 'drought_ticks' twice");
+}
+
 TEST_CASE("a world whose bodies drift is stored as version 5, keeps them, and goes on (#650)") {
     evo::WorldSettings settings;
     settings.hunters = 4;

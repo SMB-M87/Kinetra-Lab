@@ -624,6 +624,54 @@ TEST_CASE("a sown field's cells grow twice as fast, and with an engine four time
           doctest::Approx(4).epsilon(0.001));
 }
 
+TEST_CASE("a drought scales the wild plants' growth and leaves a sown field's as it was (#694)") {
+    evo::FlowSettings flow;
+    flow.plants_at_start = 1;
+    flow.weathering = 0;
+    const auto grown = [&](std::uint8_t bits, double factor) {
+        auto plants = layer(flow, 1);
+        plants.set_marks({{{0, 0}, 1, bits}});
+        plants.set_wild_growth(factor);
+        // One second at noon, a quarter of the day in.
+        grow(plants, std::uint64_t{60} * ticks_per_second, 1);
+        return static_cast<double>(plants.ledger().light);
+    };
+    const double wild = grown(0, 1);
+    REQUIRE(wild > 0);
+    CHECK(grown(0, 0.5) / wild == doctest::Approx(0.5).epsilon(0.001));
+    CHECK(grown(evo::PlantMark::field, 0.5) / wild == doctest::Approx(0.5).epsilon(0.001));
+    const auto sown = evo::PlantMark::field | evo::PlantMark::sown;
+    CHECK(grown(sown, 0.5) == grown(sown, 1));
+    auto plants = layer(flow, 1);
+    CHECK_THROWS_AS(plants.set_wild_growth(-0.1), std::invalid_argument);
+    CHECK_THROWS_AS(plants.set_wild_growth(1.1), std::invalid_argument);
+}
+
+TEST_CASE("a drought in a flow meadow slows the plants' growth for its minute, and the books balance") {
+    const auto settings = flow_meadow();
+    evo::World dry(settings, 2, wanderers(2)), wet(settings, 2, wanderers(2));
+    REQUIRE(dry.start_drought());
+    const auto grown = [](evo::World &world, int seconds) {
+        const auto before = world.plants()->ledger().light;
+        for (int tick = 0; tick < seconds * ticks_per_second; ++tick) {
+            world.tick();
+            check_books(world);
+        }
+        return static_cast<double>(world.plants()->ledger().light - before);
+    };
+    // In the first second every cell grows once from the same plants: half as much.
+    const double wet_first = grown(wet, 1), dry_first = grown(dry, 1);
+    REQUIRE(wet_first > 0);
+    CHECK(dry_first / wet_first == doctest::Approx(0.5).epsilon(0.02));
+    // Over the minute thinner plants are less crowded and make up part of it (logistic growth).
+    const double wet_rest = grown(wet, 59), dry_rest = grown(dry, 59);
+    CHECK(dry_rest / wet_rest < 0.9);
+    CHECK(dry.drought_ticks() == 0);
+    // After it the plants grow at their full rate again, and more while they fill up.
+    const double wet_after = grown(wet, 60), dry_after = grown(dry, 60);
+    CHECK(dry_after / wet_after > 0.95);
+}
+
 TEST_CASE("smoke stops fruit except on a field, and takes soil grains to the lost") {
     evo::FlowSettings flow;
     flow.fruit_rate = 1;
