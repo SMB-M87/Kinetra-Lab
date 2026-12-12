@@ -2,6 +2,7 @@
 #include "../cards.h"
 #include "dotio/difficulty.h"
 #include "dotio/presentation/presentation.h"
+#include "dotio/presentation/settings_file.h"
 #include "dotio/presentation/sound.h"
 #include "dotio/presentation/theme.h"
 #include "kinetra_lab/debug.h"
@@ -336,6 +337,9 @@ std::unique_ptr<Session> create_session(std::uint32_t seed, std::size_t difficul
                                         std::shared_ptr<kinetra_lab::GuideMemory> guide) {
     if (difficulty >= dotio::difficulty_presets.size())
         throw std::invalid_argument("Unsupported Dotio difficulty");
+    // The difficulty last started, which the next run starts with (settings_file.h).
+    if (guide)
+        save_difficulty(*guide->store, difficulty);
     return std::make_unique<DotioSession>(seed, dotio::Balance(static_cast<dotio::Difficulty>(difficulty)),
                                           false, std::move(guide));
 }

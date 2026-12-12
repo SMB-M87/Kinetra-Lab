@@ -6,6 +6,7 @@
 // the world gets under them, and what the launcher remembers across a run's sessions.
 
 #include "kinetra_lab/input.h"
+#include "kinetra_lab/saved_settings.h"
 #include "kinetra_lab/storage.h"
 
 #include <kinetra/runtime/debug_menu.h>
@@ -27,15 +28,18 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 namespace kinetra_lab {
 
+class RunSettings;
+
 /// What the guide remembers across the sessions of one launcher run, kept by the launcher per
 /// application and handed to each of its sessions: a skipped tour or a gone hint stays gone in
-/// every scene of that application. Kept for the run only, until SMB-M87/Kinetra-Lab#475 can
-/// store it.
+/// every scene of that application. A memory of a run a person started also keeps them between
+/// runs, with CALM MODE and SOUND (`settings`, kinetra_lab/saved_settings.h).
 struct GuideMemory {
     /// Whether the tour still starts by itself where the application asks for it: until it has
     /// started once, or ended (Skip or DONE) after `?` started it.
@@ -53,7 +57,101 @@ struct GuideMemory {
     /// one store of its data folder here (run_store); captures, benchmarks and tests keep this
     /// MemoryStore, so a person's saved data never changes them. Never null.
     std::shared_ptr<Store> store{std::make_shared<MemoryStore>()};
+    /// The run's saved settings, which the guide hands this memory to after every frame
+    /// (RunSettings::keep), or null for a memory whose settings last only the run (a test).
+    std::shared_ptr<RunSettings> settings{};
+    /// The lab this memory is for, by its name in the settings file (`demo`, `dotio`, `i4sim`,
+    /// `evo`); empty without `settings`.
+    std::string lab{};
 };
+
+/// The run's saved settings (kinetra_lab/saved_settings.h): CALM MODE and SOUND, one value of
+/// each that every lab of the run shares, and each lab's tour and hints. Reads the settings
+/// file of the run's store once, at construction, and writes it again when one of them changed,
+/// which the guide of every lab checks after each frame (Guide::frame calls keep()).
+class RunSettings {
+  public:
+    /// The settings of `store`'s settings file, or Kinetra's defaults (calm mode off, sound on
+    /// at volume 0.3) where it has none; a MemoryStore of its own when `store` is null.
+    explicit RunSettings(std::shared_ptr<Store> store)
+        : store_(store ? std::move(store) : std::make_shared<MemoryStore>()) {
+        const kinetra::SoundSettings sound;
+        const Settings defaults{
+            .calm = kinetra::Accessibility{}.calm, .sound_on = sound.on, .volume = sound.volume};
+        auto loaded = load_settings(*store_, defaults);
+        kept_ = std::move(loaded.settings);
+        status_ = loaded.status;
+        accessibility_->calm = kept_.calm;
+        *sound_ = kinetra::SoundSettings{.on = kept_.sound_on, .volume = kept_.volume};
+    }
+
+    /// The run's one accessibility value (CALM MODE).
+    const std::shared_ptr<kinetra::Accessibility> &accessibility() const { return accessibility_; }
+    /// The run's one sound value (SOUND).
+    const std::shared_ptr<kinetra::SoundSettings> &sound() const { return sound_; }
+    /// The run's store.
+    const std::shared_ptr<Store> &store() const { return store_; }
+    /// What reading the settings file found.
+    Document::Read status() const { return status_; }
+    /// What `lab`'s guide kept as of the last read or write: its defaults when the file has
+    /// none for it.
+    const GuideSettings &guide(std::string_view lab) const {
+        static const GuideSettings none;
+        const auto found = kept_.guides.find(lab);
+        return found == kept_.guides.end() ? none : found->second;
+    }
+    /// How often keep() wrote the file, for tests.
+    int writes() const { return writes_; }
+
+    /// Writes the settings file when CALM MODE, SOUND, or the tour or hints of `memory`'s lab
+    /// differ from what it holds, counting only the settings saved_settings names; returns
+    /// whether it wrote. A file of a newer build, or a store without room, is left as it is,
+    /// and the change counts as kept, so a refused write is not tried again every frame.
+    bool keep(const GuideMemory &memory) {
+        // Compared in place every frame, so an unchanged frame allocates nothing.
+        const GuideSettings &was = guide(memory.lab);
+        const bool same = (!saved(SavedSetting::calm_mode) || accessibility_->calm == kept_.calm) &&
+                          (!saved(SavedSetting::sound) ||
+                           (sound_->on == kept_.sound_on && sound_->volume == kept_.volume)) &&
+                          (!saved(SavedSetting::tour_seen) || memory.tour_due == was.tour_due) &&
+                          (!saved(SavedSetting::hints_gone) || memory.hints.gone == was.hints_gone);
+        if (same)
+            return false;
+        kept_.calm = accessibility_->calm;
+        kept_.sound_on = sound_->on;
+        kept_.volume = sound_->volume;
+        kept_.guides[memory.lab] =
+            GuideSettings{.tour_due = memory.tour_due, .hints_gone = memory.hints.gone};
+        ++writes_;
+        return save_settings(*store_, kept_);
+    }
+
+  private:
+    std::shared_ptr<Store> store_;
+    std::shared_ptr<kinetra::Accessibility> accessibility_{std::make_shared<kinetra::Accessibility>()};
+    std::shared_ptr<kinetra::SoundSettings> sound_{std::make_shared<kinetra::SoundSettings>()};
+    Settings kept_{};
+    Document::Read status_{Document::Read::fresh};
+    int writes_{};
+};
+
+/// A helper memory for `lab` in the run of `settings`: it shares the run's accessibility,
+/// sound and store, starts with what the settings file kept of `lab`'s tour and hints, and
+/// writes them back (GuideMemory::settings). `settings` must not be null.
+inline std::shared_ptr<GuideMemory> lab_memory(const std::shared_ptr<RunSettings> &settings,
+                                               std::string lab) {
+    auto memory = std::make_shared<GuideMemory>();
+    memory->accessibility = settings->accessibility();
+    memory->sound = settings->sound();
+    memory->store = settings->store();
+    const GuideSettings &kept = settings->guide(lab);
+    memory->tour_due = !saved(SavedSetting::tour_seen) || kept.tour_due;
+    if (saved(SavedSetting::hints_gone))
+        memory->hints.gone = kept.hints_gone;
+    memory->settings = settings;
+    memory->lab = std::move(lab);
+    return memory;
+}
 
 /// The accessibility settings in `memory`, or a value of its own for a session started
 /// without a memory (a test). A session keeps the pointer: its CALM MODE row borrows the flag.
@@ -73,13 +171,10 @@ inline std::shared_ptr<Store> store_of(const std::shared_ptr<GuideMemory> &memor
     return memory ? memory->store : std::make_shared<MemoryStore>();
 }
 
-/// A helper memory of its own whose store is `store` (a MemoryStore of its own when `store` is
-/// null): the one memory a lab started alone shares across its starts.
-inline std::shared_ptr<GuideMemory> guide_memory(std::shared_ptr<Store> store) {
-    auto memory = std::make_shared<GuideMemory>();
-    if (store)
-        memory->store = std::move(store);
-    return memory;
+/// The one memory a lab started alone shares across its starts: lab_memory() for `lab` in
+/// the run's settings read from `store` (a MemoryStore of its own when `store` is null).
+inline std::shared_ptr<GuideMemory> guide_memory(std::shared_ptr<Store> store, std::string lab) {
+    return lab_memory(std::make_shared<RunSettings>(std::move(store)), std::move(lab));
 }
 
 /// `input` without its presses and button holds: for the world under the `?` button and the
@@ -171,7 +266,8 @@ class Guide {
     /// what the session shows, then the `?` button, the hints (not while `modal`), the tour and
     /// explain mode, in the kit's order. Draws with `runtime`, or nothing without one. A tour
     /// that ends, by Skip or DONE, no longer starts by itself this run; Skip ends the whole
-    /// helper, so the hints go with it.
+    /// helper, so the hints go with it. Last, the memory's run settings keep what changed
+    /// (RunSettings::keep): a toggle of CALM MODE or SOUND, a tour seen, a hint gone.
     ///
     /// `live`, when given, gives the card of a world object with what it holds now, such as a
     /// creature's energy: called with the top-most entry under the pointer and its index, while
@@ -214,6 +310,8 @@ class Guide {
         const auto shown = kinetra::ui::explain_mode(frame, explain_, *catalog, camera, elapsed);
         shown_ = shown.card ? std::optional{*shown.card} : std::nullopt;
         explained_ = frame.explained();
+        if (memory_->settings)
+            memory_->settings->keep(*memory_);
     }
 
     /// Remembers `pointer` without its presses, its buttons still held, for render()'s frame().

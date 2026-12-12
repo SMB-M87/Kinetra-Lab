@@ -50,6 +50,11 @@ if(KINETRA_LAB_BUILD_RUNTIME)
             "-DLAUNCHER=$<TARGET_FILE:kinetra>" "-DHOME_DIR=${CMAKE_CURRENT_BINARY_DIR}/memory-smoke-home"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/memory_smoke.cmake")
         set_tests_properties(kinetra_smoke:launcher-data-memory PROPERTIES LABELS "graphics;unit" TIMEOUT 120)
+        # Two runs over one data folder: Dotio's last difficulty outlives the first (#475).
+        add_test(NAME kinetra_smoke:launcher-restart COMMAND ${CMAKE_COMMAND}
+            "-DLAUNCHER=$<TARGET_FILE:kinetra>" "-DDATA_DIR=${CMAKE_CURRENT_BINARY_DIR}/restart-smoke-data"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/restart_smoke.cmake")
+        set_tests_properties(kinetra_smoke:launcher-restart PROPERTIES LABELS "graphics;unit" TIMEOUT 120)
     endif()
     if(BUILD_TESTING)
         # Window-free: a seed outside 0..4294967295 stops kinetra before it opens a window.

@@ -81,17 +81,18 @@ int main(int argc, char **argv) {
             trace_agent(scenario, *seed, ticks, *inspect);
             return 0;
         }
+        // The run's store, made before the window opens, so a refused `--data` opens none.
+        const auto store = kinetra_lab::run_store(data);
         kinetra::Runtime runtime("Demo");
         runtime.camera.pixels_per_unit = demo::initial_zoom;
         const auto chosen = seed ? *seed : std::random_device{}();
         std::cout << "World seed: " << chosen << '\n';
         // Alone, SCENARIOS opens Demo's own page instead of ending the program. Every start of
-        // the run shares one helper memory, as in the launcher, with the run's store.
-        const auto store = kinetra_lab::run_store(data);
+        // the run shares one helper memory, as in the launcher, with the run's store and settings.
         const launcher::Options options{.agents = demo::default_agent_count,
                                         .seed = chosen,
                                         .demo_scenario = static_cast<std::size_t>(scenario),
-                                        .guide = kinetra_lab::guide_memory(store),
+                                        .guide = kinetra_lab::guide_memory(store, "demo"),
                                         .store = store};
         launcher::run_alone(runtime, launcher::Variant::demo, options,
                             demo::create_session(demo::default_agent_count, chosen, scenario, options.guide),

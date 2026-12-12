@@ -125,16 +125,17 @@ int main(int argc, char **argv) {
             return 0;
         }
 #ifdef I4SIM_RUNTIME
+        // The run's store, made before the window opens, so a refused `--data` opens none.
+        const auto store = kinetra_lab::run_store(data);
         kinetra::Runtime runtime("i4sim");
         runtime.camera.pixels_per_unit = i4sim::initial_zoom;
         // Alone, the blueprint screen's LAUNCHER, Escape and M show a menu with i4sim as its only
         // entry instead of ending the program; the settings panel's BLUEPRINTS stays in i4sim. A
         // start from that menu opens the bundled blueprints, as the launcher's does. Every start of
         // the run shares one helper memory, as in the launcher: a skipped tour stays skipped. Its
-        // store is the run's.
-        const auto store = kinetra_lab::run_store(data);
+        // store and settings are the run's.
         const launcher::Options options{
-            .seed = seed, .guide = kinetra_lab::guide_memory(store), .store = store};
+            .seed = seed, .guide = kinetra_lab::guide_memory(store, "i4sim"), .store = store};
         launcher::run_alone(runtime, launcher::Variant::i4sim, options,
                             i4sim::create_session(seed, directory, blueprint, running, ups, options.guide),
                             frames);

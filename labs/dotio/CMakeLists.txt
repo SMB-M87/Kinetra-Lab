@@ -89,8 +89,8 @@ if(BUILD_TESTING)
 endif()
 if(KINETRA_BUILD_RUNTIME)
     add_library(kinetra_dotio_presentation src/presentation/balance_file.cpp src/presentation/presentation.cpp
-        src/presentation/record_file.cpp src/presentation/session.cpp)
-    # kinetra_lab_storage: the files of Dotio's record and balance (dotio/presentation/).
+        src/presentation/record_file.cpp src/presentation/session.cpp src/presentation/settings_file.cpp)
+    # kinetra_lab_storage: the files of Dotio's record, balance and settings (dotio/presentation/).
     target_link_libraries(kinetra_dotio_presentation
         PUBLIC kinetra_dotio_logic kinetra_lab kinetra_lab_storage Kinetra::Runtime)
 endif()
@@ -98,6 +98,9 @@ if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     # The file of Dotio's record (presentation), with a store in memory, without a window.
     kinetra_add_doctest(kinetra_dotio_record_file_tests PREFIX kinetra_dotio_record_file
         SOURCES tests/record_file_tests.cpp LIBRARIES kinetra_dotio_presentation)
+    # Dotio's saved difficulty (dotio/presentation/settings_file.h).
+    kinetra_add_doctest(kinetra_dotio_settings_file_tests PREFIX kinetra_dotio_settings_file
+        SOURCES tests/settings_file_tests.cpp LIBRARIES kinetra_dotio_presentation)
     # Dotio's balance as a scene file a person edits (dotio/presentation/balance_file.h).
     kinetra_add_doctest(kinetra_dotio_balance_file_tests PREFIX kinetra_dotio_balance_file
         SOURCES tests/balance_file_tests.cpp LIBRARIES kinetra_dotio_presentation)

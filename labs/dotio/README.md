@@ -235,6 +235,10 @@ What the shorter form leaves out takes Hard's preset and the default forces. `ba
 
 The record is kept in a Lab store ([storage.h](../shared/include/kinetra_lab/storage.h)) by [record_file.h](include/dotio/presentation/record_file.h), in presentation, so logic stays without JSON and files: the entry `dotio/record.json`, format `dotio.record` version 1, its `data` an object per difficulty with a record (`easy`, `medium`, `hard`), each with `seconds_survived`, `kills`, `highest_bolt_speed` and `date`. A file that does not decode is set aside as `dotio/record.json.unreadable` and the book starts empty; a newer build's file is kept untouched, and the book is then not saved this run.
 
+### Saved difficulty
+
+[settings_file.h](include/dotio/presentation/settings_file.h) keeps the difficulty last started, while `kinetra_lab::saved_settings` names it ([saved settings](../README.md#saved-settings)): `create_session()` at a difficulty saves it in the run's store, and `kinetra` and `kinetra_dotio` start Dotio at it when no `--difficulty` is given. The entry is `dotio/settings.json`, format `dotio.settings` version 1, its `data` holding `difficulty` (`easy`, `medium` or `hard`); it is written only when the difficulty changes. A file that does not decode is set aside and the default, MEDIUM, is used; a newer build's file is kept untouched. A session from a balance file (`--scene`) saves nothing.
+
 ### Sound
 
 The session plays Kinetra's effects (`kinetra::sounds::`) from presentation code only: after the ticks of a frame, [`SoundMoments`](include/dotio/presentation/sound.h) compares the world with the frame before and queues an effect, which render() plays ([labs](../README.md#sound), [#828](https://github.com/SMB-M87/Kinetra-Lab/issues/828)). Decided by the orchestrator on 2026-12-12:

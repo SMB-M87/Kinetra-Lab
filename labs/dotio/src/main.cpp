@@ -1,6 +1,7 @@
 #include "dotio/application.h"
 #include "dotio/presentation/balance_file.h"
 #include "dotio/presentation/session.h"
+#include "dotio/presentation/settings_file.h"
 #include "dotio/zoom.h"
 #include "kinetra_lab/arguments.h"
 #include "kinetra_lab/inspector_trace.h"
@@ -109,17 +110,21 @@ int main(int argc, char **argv) {
             trace_enemy(*seed, balance, ticks, *inspect);
             return 0;
         }
+        // The run's store, made before the window opens, so a refused `--data` opens none.
+        const auto store = kinetra_lab::run_store(data);
+        // Without `--difficulty`, the difficulty last started (dotio/presentation/settings_file.h).
+        if (!difficulty_given && !scene)
+            difficulty = dotio::saved_difficulty(*store).value_or(difficulty);
         kinetra::Runtime runtime("Dotio");
         runtime.camera.pixels_per_unit = dotio::initial_zoom;
         // The same seed replays the same world and enemies; print it so a run can be repeated.
         const auto chosen = seed ? *seed : std::random_device{}();
         std::cout << "Simulation seed: " << chosen << '\n';
         // Alone, DIFFICULTY opens Dotio's own page instead of ending the program. Every start of
-        // the run shares one helper memory, as in the launcher, with the run's store.
-        const auto store = kinetra_lab::run_store(data);
+        // the run shares one helper memory, as in the launcher, with the run's store and settings.
         const launcher::Options options{.seed = chosen,
                                         .dotio_difficulty = difficulty,
-                                        .guide = kinetra_lab::guide_memory(store),
+                                        .guide = kinetra_lab::guide_memory(store, "dotio"),
                                         .store = store};
         launcher::run_alone(runtime, launcher::Variant::dotio, options,
                             scene ? dotio::create_session(chosen, balance, true, options.guide)
