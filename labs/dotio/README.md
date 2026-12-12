@@ -272,6 +272,7 @@ ctest --preset graphics -R '^kinetra_dotio_graphics:'
 - With FORCES, PATHS and AIDS on, the debug menu is 29 rows and runs past a 720-pixel window and over the HUD bars.
 - AIDS has no real SENSING range: enemies sense by contact only. SEPARATION is drawn at true length, which can reach far past the ring.
 - A failed shelter search still costs about 8 ms once per cell change of the cornered enemy or the player ([performance](../../docs/performance.md#dotio)).
+- The large map draws one box per run of wall or floor in a row: a very long life is thousands of boxes a frame while it shows; merging runs down the columns, as Evo's map does for its squares, would cut that.
 - `GridEntry` keeps three aliases; `Enemy` keeps three independent flags (`line_of_sight`, `debug`, `frozen`), which are no lifecycle.
 
 ## Provenance
