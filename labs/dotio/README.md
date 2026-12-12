@@ -39,6 +39,7 @@ The logic (`kinetra_dotio_logic`) is headless and builds without the runtime; th
 | Fear | An enemy's caution, about 2 to 10: the distance it keeps when attacking and how far it runs to a shelter |
 | Shelter | A cell out of the player's sight that a recovering enemy runs to (`plan_shelter`) |
 | Activity, retention | The rectangles around the player inside which enemies are simulated, and outside which they are retired |
+| Explored map | The cells the player has seen in this life, one bit and the wall per cell by district (`ExploredMap`, `Application::explored()`); what the minimap shows |
 | Pool | Fixed slots for 666 enemies, 666 arrows and 20 bolts (`TrackerData`); slots are reused, never reallocated |
 
 ## Start
@@ -58,6 +59,7 @@ The bundled launcher asks for Easy, Medium or Hard ([difficulty page](../../docs
 | Space, T, V, and the toolbar's time buttons | Pause and play, run one update, and slow motion (1, 1/2, 1/4, 1/8 of the UPS): the [time controls](../../docs/launcher-overlays.md#time-controls) every lab shares, held in `Application::time()`. Everything slows, the player too: a held key acts on each update that runs, a stepped one included |
 | DEBUG / Shift+Ctrl | Open the debug menu, which switches Debug Mode on |
 | Wheel, ZOOM row | Zoom in Debug Mode: 2.5–50 px/unit, 25–50 outside it |
+| M, click or tap on the small map | Open the large map of this life, which holds the world; M or any click closes it ([minimap](#the-minimap)) |
 | Touch: left stick | Move the player |
 | Touch: FIRE stick | Aim along the stick and shoot while it points |
 
@@ -69,6 +71,7 @@ SETTINGS and DEBUG open the [settings panel](../../docs/launcher-overlays.md#set
 
 Everything Dotio draws has an explain card, as in every lab ([explain cards](../README.md#explain-cards)): the `?` button at the right of the toolbar turns explain mode on. Dotio's card blocks are on its [cards page](docs/cards.md), compiled into [cards.h](src/cards.h). A test plays each difficulty with every layer and section on and requires that nothing on screen lacks a card (`kinetra_dotio_explain_tests`).
 
+- **The minimap.** A small map top right shows the cells around the camera as far as they were seen in this life, the enemies on screen and the player; M or a press on it opens the large map of every cell seen since the last death ([the minimap](#the-minimap)).
 - **The tour.** A press on `?` also starts the tour: AI STATES, PATHS, the pursuit search, FORCES with AIDS, ACTIVE AGENTS, SPAWNING, HIDING HITS and an enemy inspected, each step opening its section of the debug menu and switching its layers on. Dotio is played, so the tour never starts by itself, and the world pauses while it shows, as behind the settings panel; Skip or DONE runs it on as it was.
 - **The hints.** The hint strip at the bottom left, above the bars, shows one thing to try at a time from the first start, moving and shooting first, and goes once it is done or closed; it hides while the debug menu shows, whose lowest rows it would cover; Skip in the tour ends the hints too.
 - **Memory.** What the tour and the hints remember lives in the launcher's `GuideMemory` for Dotio ([shared Lab code](../README.md#shared-lab-code)), so a new difficulty keeps it.
@@ -101,11 +104,11 @@ flowchart LR
 | top level | `Application`, `Simulation`, difficulty presets and the zoom limits |
 | `entities/` | Player, enemies, arrows, bolts, crates and their physics; `Neighbors`, the broad phase of enemy separation |
 | `ai/` | The five state types and `EnemyStates`, steering wander, fuzzy rules, `EnemyPassing`, the pursuit search (`PursuitPlanner`) and the pool `Tracker` |
-| `navigation/` | The grid, `plan_route`, `plan_shelter`, `PassWithin` and grid cells |
+| `navigation/` | The grid, `plan_route`, `plan_shelter`, `PassWithin`, grid cells and the `ExploredMap` |
 | `frame/` | `GameTick`, and the snapshots drawing blends between ticks |
 | `debug/` | The layers, the menu rows and the AIDS trails |
 | top level: `record.h` | The record: the best round per difficulty (`RecordBook`) and when a round (`RoundNumbers`) beats it |
-| `presentation/` | Session and drawing, the record's file (`record_file.h`), the balance file (`balance_file.h`), and what explain mode registers (`explain_screen`) with the guide's tour and hints; needs `Kinetra::Runtime` |
+| `presentation/` | Session and drawing, the minimap (`map.cpp`), the record's file (`record_file.h`), the balance file (`balance_file.h`), and what explain mode registers (`explain_screen`) with the guide's tour and hints; needs `Kinetra::Runtime` |
 | `src/cards.h` | The explain cards, generated from its [cards page](docs/cards.md) |
 
 ## How it works
@@ -121,6 +124,28 @@ flowchart LR
 The 155×155-cell window shifts by 16 cells when the player leaves its middle; actors, camera, projectiles and crates rebase together and routes are dropped. `Grid::set_cell` rewrites only the entering strips, and the planner follows every written cell. Enemies simulate inside the activity rectangle (0.9× the largest debug view) and are retired outside retention (1.25×); spawns stay outside 1.1× the largest normal view. These follow the viewport and the fixed zoom limits, never the current zoom or Ghost. Crates are dynamic bodies that actors push and projectiles hit; there is no world save.
 
 Spawn placement widens from 1.75× the normal view to the activity rectangle over 300 simulated seconds; pause freezes it and death resets it. Fuzzy Sugeno rules over nearby enemies only (full within 500 legacy pixels, none beyond 1,200) blend 1, 0.25 or 0 spawns per second, which the difficulty scales; there are no catch-up bursts, and at most one spawn per update.
+
+### The minimap
+
+Dotio's minimap (#489) is the UI kit's `kinetra::ui::minimap` (`runtime/ui/minimap.h`), which Evo's open world also uses (#631); Dotio supplies the cells, the fog and the dots ([map.cpp](src/presentation/map.cpp)).
+
+```mermaid
+flowchart LR
+    Advance["Application::advance"] -->|"the player's normal view"| Explored["ExploredMap: a bit and a wall per cell, by district"]
+    Explored -->|"runs of wall and floor"| Content["map_content: areas, dots, camera"]
+    Style["map_style: placement, enemies, fog"] --> Content
+    Content --> Kit["kinetra::ui::minimap"]
+    Session["Session: press_map, M"] -->|"large_map"| Advance
+```
+
+*Takeaway:* the map remembers only what was seen, and draws it without asking the maze generator again; what it shows and where is one constant.
+
+- **What counts as seen.** Every `advance()` marks the cells of the player's normal view: the window's size around the player at the outermost zoom of play, rounded out to whole cells (`Application::explored_half`), whatever the zoom or the Ghost camera. The terrain is a function of the seed and a cell's absolute position, so a seen cell never changes: the shuffle of a district happens once, when it is generated, and the same cell comes back the same.
+- **How much is kept.** Every cell seen since the last death, in absolute cells, so streaming does not move them: per 32 x 32 district one bit for seen and one for the wall, 256 bytes, allocated when its first cell is seen. A death forgets them; a new world starts with a new `Application`.
+- **The style.** `dotio::map_style` holds the three picks of the mockups, one line each: where the map shows (`MapPlacement`: the small map, the large one on M, or both), which enemies show (`MapEnemies`: none, those on screen, or every simulated one) and the fog (`MapFog`: dark, fading for cells out of view, or the maze's own colors). The values are the advised ones until the user picks (#489).
+- **The small map** shows `corner_columns` x `corner_rows` cells (40 x 28) around the camera, top right below the toolbar, below the frame-time graph while it shows; it gives way to the inspector, which takes that corner. In a small window it takes at most 40% of the width and 35% of the height.
+- **The large map** shows every cell seen in this life and the camera's view, in 80% of the window over the darkened world. While it shows the world waits, as behind the settings panel (`kinetra::ModalPause`), so a world the player paused stays paused after it; M or any press closes it, and no press on a map reaches the world as a shot.
+- **The dots.** Enemies in the color of their [AI state](#ai-states), 2.5 panel pixels; the player last, in the player's color, 3.5. The camera's view is the kit's accent outline.
 
 ### AI states
 
@@ -265,6 +290,7 @@ A bolt's kill plays nothing: with the fire button held it would drown the rest. 
 - **Tuning within limits.** `settings()` and `enemy_tuning()` are not checked when written; the debug rows stay inside `dotio::validate`.
 - **Headless logic.** `kinetra_dotio_logic` includes no runtime header, and links no storage: the record's rule is logic, its file presentation.
 - **The record's format is a contract.** A change to the fields of `dotio.record` adds a version with its migration to `record_format()`; a saved record is never dropped silently.
+- **The map only reads.** `ExploredMap` and the minimap read the world and change nothing in it, so the fingerprint and the recordings do not see them; only the large map holds time, through the session, as the settings panel does.
 
 ## Changing this module
 
@@ -272,6 +298,7 @@ A bolt's kill plays nothing: with the fire button held it would drown the rest. 
 - **Add a random decision.** Draw from the stream of its purpose, or a new stream with its own tag, through Kinetra's random.h; never a standard distribution.
 - **Change how the maze is carved.** Edit `Grid::terrain_cell` with raw generator bits only. Every draw it adds or reorders changes every seed's terrain: `a seed carves its recorded terrain` shows it first; record the new values, check that the characterization's seeds still form passing events, and refresh Dotio's captures.
 - **Add an AI state.** A state type with its `traits` (label, color, force in `EnemyTuning`) in `EnemyStates`, its `execute()` and `decide()`, members for one visit and `Memory` for what outlives it; its name in the suites' helpers (`AiState`, `name()`, `enter()`, `fingerprint_code()`) and a transition test.
+- **Change what the minimap shows.** The user's picks are `dotio::map_style` in [presentation.h](include/dotio/presentation/presentation.h), one line each; every option is drawn and tested in [map_tests.cpp](tests/map_tests.cpp), so a pick changes that line alone. A new option adds its case there.
 - **Tune a difficulty.** Change the preset, keep it inside `validate`, and update the tests that compare presets.
 - **Pitfall:** a constructor parameter with a member's name assigns the parameter to itself (`velocity = velocity`); name parameters differently.
 
@@ -295,6 +322,7 @@ ctest --preset graphics -R '^kinetra_dotio_graphics:'
 - With FORCES, PATHS and AIDS on, the debug menu is 29 rows and runs past a 720-pixel window and over the HUD bars.
 - AIDS has no real SENSING range: enemies sense by contact only. SEPARATION is drawn at true length, which can reach far past the ring.
 - A failed shelter search still costs about 8 ms once per cell change of the cornered enemy or the player ([performance](../../docs/performance.md#dotio)).
+- The large map draws one box per run of wall or floor in a row: a very long life is thousands of boxes a frame while it shows; merging runs down the columns, as Evo's map does for its squares, would cut that.
 - `GridEntry` keeps three aliases; `Enemy` keeps three independent flags (`line_of_sight`, `debug`, `frozen`), which are no lifecycle.
 
 ## Provenance
