@@ -876,7 +876,7 @@ try: Watch a tribe's dots turn as food runs out.
 
 ```card id=evo.settings.panel
 title: Settings
-what: The lab's settings: statistics, Debug Mode, frame times, calm mode, sound, the controls and HABITATS.
+what: The lab's settings: statistics, Debug Mode, frame times, calm mode, sound, controls, HABITATS.
 why: The world waits while this panel is open.
 try: Turn STATISTICS off and on.
 ```
