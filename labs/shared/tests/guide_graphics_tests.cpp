@@ -1,8 +1,11 @@
 // Tests of the shared guide (kinetra_lab/guide.h) with a window: the guide draws in the theme the
 // Runtime holds (Runtime::theme()), the theme a lab sets with Runtime::set_theme().
+// Sound cues (kinetra_lab/sound.h) hand the run's settings to the Runtime's audio.
 #include "kinetra_lab/guide.h"
+#include "kinetra_lab/sound.h"
 
 #include <kinetra/runtime/engine.h>
+#include <kinetra/runtime/sound.h>
 #include <kinetra/view/camera.h>
 #include <kinetra/view/input.h>
 
@@ -46,4 +49,21 @@ TEST_CASE("the guide lays out and draws in the runtime's theme, and keeps it in 
                   "a frame with a runtime is in the runtime's theme");
     CHECK_MESSAGE(radii[1] == theme.metrics.corner_radius,
                   "a frame without a runtime keeps the theme of the last drawn one");
+}
+
+TEST_CASE("sound cues apply the run's settings to the Runtime's audio and empty their queue") {
+    kinetra::Runtime runtime("Kinetra sound cues", 320, 240);
+    const auto settings = std::make_shared<kinetra::SoundSettings>();
+    kinetra_lab::SoundCues cues(settings);
+    cues.click_if(true);
+    cues.flush(runtime);
+    CHECK(cues.pending().empty());
+    CHECK(runtime.audio().settings().on);
+    CHECK(runtime.audio().settings().volume == doctest::Approx(0.3f));
+    // The SOUND row switches the shared value; the next render applies it.
+    settings->on = false;
+    cues.click_if(true);
+    cues.flush(runtime);
+    CHECK_FALSE(runtime.audio().settings().on);
+    CHECK(cues.pending().empty());
 }

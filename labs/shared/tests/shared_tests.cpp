@@ -10,9 +10,11 @@
 #include "kinetra_lab/inspector_trace.h"
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
+#include "kinetra_lab/sound.h"
 
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/settings_view.h>
+#include <kinetra/runtime/sound.h>
 #include <kinetra/simulation/pipeline.h>
 #include <kinetra/view/synthetic_input.h>
 
@@ -21,6 +23,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <span>
 #include <sstream>
 #include <stdexcept>
@@ -168,23 +171,25 @@ TEST_CASE("the shared actions keep Kinetra's pointer, pan and zoom") {
 TEST_CASE("the settings rows come in Lab's order without a zoom row") {
     bool statistics{}, debug{}, frame_times{};
     kinetra::Accessibility accessibility;
-    const auto rows =
-        kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, {"MOVE"}, {"TELEPORT"});
-    REQUIRE(rows.size() == 6);
+    kinetra::SoundSettings sound;
+    const auto rows = kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound,
+                                                 {"MOVE"}, {"TELEPORT"});
+    REQUIRE(rows.size() == 7);
     const std::pair<const char *, bool *> toggles[]{{"STATISTICS", &statistics},
                                                     {"DEBUG MODE", &debug},
                                                     {"FRAME TIMES", &frame_times},
-                                                    {"CALM MODE", &accessibility.calm}};
-    for (std::size_t i = 0; i < 4; ++i) {
+                                                    {"CALM MODE", &accessibility.calm},
+                                                    {"SOUND", &sound.on}};
+    for (std::size_t i = 0; i < 5; ++i) {
         const auto *toggle = std::get_if<kinetra::ToggleRow>(&rows[i]);
         REQUIRE(toggle);
         CHECK(toggle->label == toggles[i].first);
         CHECK(toggle->value == toggles[i].second);
     }
-    const auto &sim = std::get<kinetra::HelpSection>(rows[4]);
+    const auto &sim = std::get<kinetra::HelpSection>(rows[5]);
     CHECK(sim.label == "SIM CONTROLS");
     CHECK(sim.lines == std::vector<std::string>{"MOVE"});
-    const auto &controls = std::get<kinetra::HelpSection>(rows[5]);
+    const auto &controls = std::get<kinetra::HelpSection>(rows[6]);
     CHECK(controls.label == "DEBUG CONTROLS");
     const std::vector<std::string> expected{kinetra_lab::debug_menu_help, kinetra_lab::wheel_zoom_help,
                                             "TELEPORT"};
@@ -196,8 +201,9 @@ TEST_CASE("a settings row is found by its label, in the order of settings_rows")
     CHECK(kinetra_lab::settings_row("DEBUG MODE") == 1);
     CHECK(kinetra_lab::settings_row("FRAME TIMES") == 2);
     CHECK(kinetra_lab::settings_row("CALM MODE") == 3);
-    CHECK(kinetra_lab::settings_row("SIM CONTROLS") == 4);
-    CHECK(kinetra_lab::settings_row("DEBUG CONTROLS") == 5);
+    CHECK(kinetra_lab::settings_row("SOUND") == 4);
+    CHECK(kinetra_lab::settings_row("SIM CONTROLS") == 5);
+    CHECK(kinetra_lab::settings_row("DEBUG CONTROLS") == 6);
     try {
         kinetra_lab::settings_row("ZOOM");
         FAIL("a missing settings label was found");
@@ -424,4 +430,25 @@ TEST_CASE("a number argument refuses every other text with the caller's message"
         CHECK(message_of([&] { number_argument<int>(text, "Invalid frame limit", 1, 100000); }) ==
               "Invalid frame limit");
     }
+}
+
+TEST_CASE("sound cues queue clicks the interface took and keep as many as the mixer sounds") {
+    auto settings = std::make_shared<kinetra::SoundSettings>();
+    kinetra_lab::SoundCues cues(settings);
+    CHECK(&cues.settings() == settings.get());
+    CHECK(cues.pending().empty());
+    cues.click_if(false);
+    CHECK_MESSAGE(cues.pending().empty(), "a click on the world plays nothing");
+    cues.click_if(true);
+    REQUIRE(cues.pending().size() == 1);
+    CHECK(cues.pending()[0].effect.count == kinetra::sounds::click().count);
+    CHECK(cues.pending()[0].effect.tones[0].start_hz == kinetra::sounds::click().tones[0].start_hz);
+    CHECK(cues.pending()[0].gain == 1.0f);
+    constexpr std::size_t capacity = kinetra_lab::SoundCues::capacity;
+    CHECK(capacity == kinetra::SoundMixer::max_voices);
+    for (std::size_t i = 0; i < capacity + 2; ++i)
+        cues.play(kinetra::sounds::hit(), 0.01f * static_cast<float>(i));
+    REQUIRE(cues.pending().size() == capacity);
+    CHECK_MESSAGE(cues.pending().front().gain == doctest::Approx(0.02f), "the oldest cues went first");
+    CHECK(cues.pending().back().gain == doctest::Approx(0.01f * static_cast<float>(capacity + 1)));
 }

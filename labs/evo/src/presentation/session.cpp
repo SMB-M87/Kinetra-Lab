@@ -9,6 +9,7 @@
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/settings.h"
+#include "kinetra_lab/sound.h"
 
 #include <kinetra/simulation/clock.h>
 #include <kinetra/view/modal_pause.h>
@@ -32,7 +33,9 @@ class EvoSession final : public Session {
     // Declared after the application whose flags and time it borrows.
     /// The run's accessibility settings, which the CALM MODE row borrows.
     std::shared_ptr<kinetra::Accessibility> accessibility_;
-    kinetra::SettingsOverlay settings_{make_settings(application_, *accessibility_)};
+    /// The run's sound settings, which the SOUND row borrows, and the clicks queued for render().
+    kinetra_lab::SoundCues sound_;
+    kinetra::SettingsOverlay settings_{make_settings(application_, *accessibility_, sound_.settings())};
     kinetra::ModalPause pause_;
     kinetra::DebugMenu menu_;
     std::optional<std::string> name_draft_;
@@ -298,12 +301,13 @@ class EvoSession final : public Session {
     EvoSession(std::uint32_t seed, std::vector<Founder> founders, const WorldSettings &settings,
                const std::shared_ptr<kinetra_lab::GuideMemory> &guide)
         : application_(seed, std::move(founders), settings),
-          accessibility_(kinetra_lab::accessibility_of(guide)),
+          accessibility_(kinetra_lab::accessibility_of(guide)), sound_(kinetra_lab::sound_of(guide)),
           guide_(ui::CardCatalog{evo_cards()}, guide, "evo.hud.help", "evo.hud.hints") {
         start_guide(guide != nullptr);
     }
     EvoSession(World world, const std::shared_ptr<kinetra_lab::GuideMemory> &guide)
         : application_(std::move(world)), accessibility_(kinetra_lab::accessibility_of(guide)),
+          sound_(kinetra_lab::sound_of(guide)),
           guide_(ui::CardCatalog{evo_cards()}, guide, "evo.hud.help", "evo.hud.hints") {
         start_guide(guide != nullptr);
     }
@@ -327,6 +331,8 @@ class EvoSession final : public Session {
                 kinetra::entries_while_visible(menu_, [this] { return application_.debug_entries(); });
             captured = settings_.update_debug(input, camera.viewport, menu_, entries);
         }
+        sound_.click_if(kinetra_lab::pointer_pressed(pointer) &&
+                        (!kinetra_lab::pointer_pressed(input) || modal || captured));
         // While a name is typed or a number into the menu, the keys are theirs. Behind the
         // settings panel the world gets nothing but the pointer where it is: an empty frame's
         // pointer at the origin would read as a mouse move and hide the touch controls.
@@ -366,8 +372,10 @@ class EvoSession final : public Session {
         ui_frame(pointer, camera, elapsed, nullptr);
         guide_.remember_shown(pointer);
     }
+    std::span<const kinetra_lab::SoundCues::Cue> sounds() const override { return sound_.pending(); }
     void render(kinetra::Runtime &runtime) override {
         kinetra_lab::apply_accessibility(runtime, *accessibility_, evo::theme());
+        sound_.flush(runtime);
         application_.frame_rate_setting.apply(runtime.pacer());
         theme_ = runtime.theme();
         const auto name_draft = name_draft_ ? std::optional<std::string_view>{*name_draft_} : std::nullopt;

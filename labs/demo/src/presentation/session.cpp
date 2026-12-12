@@ -12,6 +12,7 @@
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
+#include "kinetra_lab/sound.h"
 #include <kinetra/runtime/inspector_layout.h>
 #include <kinetra/simulation/clock.h>
 #include <kinetra/view/modal_pause.h>
@@ -65,11 +66,14 @@ class DemoSession final : public Session {
     bool debug_{true}, statistics_{true}, frame_times_{};
     /// The run's accessibility settings, which the CALM MODE row borrows.
     std::shared_ptr<kinetra::Accessibility> accessibility_;
+    // The run's sound settings, which the SOUND row borrows, and the clicks queued for render().
+    kinetra_lab::SoundCues sound_;
     // Declared after the flags and the application it borrows; its toolbar shows the time
     // controls of the application's time.
     kinetra::SettingsOverlay settings_{
         kinetra_lab::with_cards(kinetra_lab::settings_rows(statistics_, debug_, frame_times_, *accessibility_,
-                                                           sim_controls(), {"GHOST CLICK  TELEPORT"}),
+                                                           sound_.settings(), sim_controls(),
+                                                           {"GHOST CLICK  TELEPORT"}),
                                 "demo"),
         &debug_,
         {"SCENARIOS", kinetra::SessionRequest::configurations},
@@ -150,6 +154,7 @@ class DemoSession final : public Session {
   public:
     DemoSession(int count, std::uint32_t seed, Scenario scenario, std::shared_ptr<GuideMemory> guide)
         : application_(count, seed, scenario), accessibility_(kinetra_lab::accessibility_of(guide)),
+          sound_(kinetra_lab::sound_of(guide)),
           guide_(ui::CardCatalog{demo_cards()}, std::move(guide), "demo.hud.help", "demo.hud.hints") {
         // The tour starts by itself in Learn's first scene, once per run; after that, and
         // elsewhere, the `?` button starts it.
@@ -201,6 +206,8 @@ class DemoSession final : public Session {
         const bool modal = settings_.update(input, camera);
         const auto entries = menu_rows();
         const bool captured = settings_.update_debug(input, camera.viewport, menu_, entries);
+        sound_.click_if(kinetra_lab::pointer_pressed(pointer) &&
+                        (!kinetra_lab::pointer_pressed(input) || modal || captured));
         const auto before = application_.simulation().selection().home();
         kinetra::InspectorInput examination;
         if (before && !modal && !captured)
@@ -250,8 +257,10 @@ class DemoSession final : public Session {
         ui_frame(pointer, drawn, elapsed, &frame_time_stand_in_, nullptr);
         guide_.remember_shown(pointer);
     }
+    std::span<const kinetra_lab::SoundCues::Cue> sounds() const override { return sound_.pending(); }
     void render(kinetra::Runtime &runtime) override {
         kinetra_lab::apply_accessibility(runtime, *accessibility_, demo::theme());
+        sound_.flush(runtime);
         choices_.frame_rate.apply(runtime.pacer());
         const auto entries = menu_rows();
         const auto snapshot = settings_.visible() ? std::nullopt : inspection();
