@@ -1,7 +1,4 @@
 #include "capture/tour/tour.h"
-
-#include "demo/presentation/session.h"
-#include "dotio/presentation/session.h"
 #include "launcher/school_wait.h"
 
 #include <kinetra/runtime/debug_menu.h>
@@ -82,10 +79,6 @@ constexpr std::pair<Key, std::string_view> keycaps[]{
     {Key::g, "G"},         {Key::f, "F"},          {Key::m, "M"},        {Key::up, "UP"},
     {Key::down, "DOWN"},   {Key::left, "LEFT"},    {Key::right, "RIGHT"}};
 
-launcher::Options tour_options() {
-    return {demo::default_agent_count, capture_seed, dotio::default_difficulty};
-}
-
 std::size_t index(Key key) {
     return static_cast<std::size_t>(key);
 }
@@ -131,7 +124,7 @@ struct Tour::PanelMirror {
 };
 
 Tour::Tour(kinetra::Runtime &runtime, FrameSink sink, std::uint32_t seed)
-    : runtime_(runtime), sink_(std::move(sink)), host_(launcher::applications(tour_options())),
+    : runtime_(runtime), sink_(std::move(sink)), host_(launcher::applications(capture_options())),
       menu_(host_.choices()), random_(seed), pointer_(runtime.camera.viewport * 0.5f + Vec2{260, 200}),
       scene_(static_cast<int>(runtime.camera.viewport.x), static_cast<int>(runtime.camera.viewport.y)),
       canvas_(scene_) {

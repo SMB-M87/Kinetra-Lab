@@ -91,6 +91,11 @@ struct Options {
     /// Null gives each of them a memory of its own for the run, as the launcher does, all
     /// sharing one accessibility value (GuideMemory::accessibility): CALM MODE holds in every lab.
     std::shared_ptr<kinetra_lab::GuideMemory> guide{};
+    /// The run's store, put into the memory of every lab (GuideMemory::store) where `guide` is
+    /// null; a given `guide` keeps its own. A MemoryStore unless the program a person started
+    /// sets the store of its data folder (kinetra_lab::run_store): captures and tests keep this
+    /// one, so a person's saved data never changes them. Never null.
+    std::shared_ptr<kinetra_lab::Store> store{std::make_shared<kinetra_lab::MemoryStore>()};
 };
 
 /// Lab's launcher keys: no menu action and no Escape shutdown. Sessions leave through their

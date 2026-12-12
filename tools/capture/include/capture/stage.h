@@ -182,6 +182,10 @@ class Stage {
     kinetra::ColorVision vision_{kinetra::ColorVision::normal};
 };
 
+/// The launcher's options of every capture and of the tour: capture_seed, and a MemoryStore
+/// for the run's store, so a person's saved data never changes a picture.
+launcher::Options capture_options();
+
 /// The applications' menu entries as the bundled launcher builds them, for the launcher
 /// pages.
 std::vector<kinetra::LaunchChoice> launcher_choices();

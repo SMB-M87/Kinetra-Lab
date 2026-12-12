@@ -10,6 +10,7 @@
 #include <kinetra/view/time_control.h>
 #include <kinetra/view/trail.h>
 
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -28,6 +29,9 @@ class Application {
     /// Throws std::invalid_argument for another count, and std::runtime_error when the
     /// agents cannot all be placed clear of each other and of terrain.
     Application(int agent_count, std::uint32_t seed, Scenario scenario = Scenario::terrain);
+    /// A scene file's `layout`, shown as `name` (Simulation's constructor of a layout). With
+    /// GRAVITY's props, gravity is chosen and the shapes fall without Debug Mode, as in Gravity.
+    Application(std::uint32_t seed, const SceneLayout &layout, std::string name);
     /// Applies one frame of intent, then runs the fixed ticks that `elapsed` seconds are
     /// worth at `commands.ups` times time()'s speed, at most `commands.tick_limit`; none while
     /// time() is paused, except one for its queued step. Throws std::invalid_argument, before
@@ -91,6 +95,8 @@ class Application {
     kinetra::RunClock run_{double(real_time_ups)};
     kinetra::TimeControl time_;
     bool gravity_{};
+    /// Whether chosen gravity acts without Debug Mode: in Gravity and a scene file with its props.
+    bool falls_alone_{};
     ActionResult last_action_{};
     /// Every world body's pose before and after the last tick; presentation only.
     TickSnapshots snapshots_;
