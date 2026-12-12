@@ -1,0 +1,219 @@
+// Window-free tests for what a Lab program keeps between runs (kinetra_lab/storage.h): entry
+// names, the memory and folder stores, the atomic write, and the versioned documents with their
+// migrations, newer entries and unreadable ones.
+#include "kinetra_lab/storage.h"
+
+#include <doctest/doctest.h>
+
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+
+namespace fs = std::filesystem;
+using kinetra_lab::Document;
+using kinetra_lab::FolderStore;
+using kinetra_lab::MemoryStore;
+using kinetra_lab::Store;
+using kinetra_lab::StoreEntry;
+
+/// A fresh, empty folder under the system's temporary one, removed again at the end of a case.
+struct TemporaryFolder {
+    explicit TemporaryFolder(const std::string &name) : path(fs::temp_directory_path() / name) {
+        fs::remove_all(path);
+    }
+    ~TemporaryFolder() {
+        std::error_code ignored;
+        fs::remove_all(path, ignored);
+    }
+    TemporaryFolder(const TemporaryFolder &) = delete;
+    TemporaryFolder &operator=(const TemporaryFolder &) = delete;
+
+    fs::path path;
+};
+
+std::string file_text(const fs::path &path) {
+    std::ifstream in(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+void put_file(const fs::path &path, const std::string &text) {
+    fs::create_directories(path.parent_path());
+    std::ofstream(path, std::ios::binary) << text;
+}
+
+/// A test format at version 2: version 1 kept `{"name": …}`, version 2 keeps `{"title": …}`.
+Document test_format() {
+    return Document("lab.test", {[](nlohmann::json data) {
+                        return nlohmann::json{{"title", data.at("name").get<std::string>()}};
+                    }});
+}
+
+std::string stored(const std::string &format, int version, const nlohmann::json &data) {
+    return nlohmann::json{{"format", format}, {"version", version}, {"data", data}}.dump();
+}
+
+/// The same cases run over every store: one in memory and one in a folder.
+std::vector<std::unique_ptr<Store>> stores(const TemporaryFolder &folder) {
+    std::vector<std::unique_ptr<Store>> result;
+    result.push_back(std::make_unique<MemoryStore>());
+    result.push_back(std::make_unique<FolderStore>(folder.path));
+    return result;
+}
+
+} // namespace
+
+TEST_CASE("entry names are relative paths of lower-case letters, digits, dots, dashes and underscores") {
+    CHECK(kinetra_lab::valid_entry_name("dotio/record.json"));
+    CHECK(kinetra_lab::valid_entry_name("settings.json"));
+    CHECK(kinetra_lab::valid_entry_name("evo/worlds/world-1_a.txt"));
+    CHECK(kinetra_lab::valid_entry_name("dotio/record.json.unreadable"));
+    for (const char *name : {"", "/settings.json", "../settings.json", "dotio/../settings.json", "./a", "a//b",
+                             "a/", "Settings.json", "a b", "a\\b", "C:/a", "a/record.json.tmp", "a?"})
+        CHECK_MESSAGE(!kinetra_lab::valid_entry_name(name), name);
+}
+
+TEST_CASE("every store refuses an invalid name before it touches anything") {
+    const TemporaryFolder folder("kinetra_lab_storage_names");
+    for (const auto &store : stores(folder)) {
+        CHECK_THROWS_AS(store->write("../outside.json", "x"), std::invalid_argument);
+        CHECK_THROWS_AS((void)store->read("/etc/passwd"), std::invalid_argument);
+        CHECK_THROWS_AS(store->remove("a/../b"), std::invalid_argument);
+        CHECK(store->entries().empty());
+    }
+    CHECK(!fs::exists(folder.path));
+    CHECK(!fs::exists(folder.path.parent_path() / "outside.json"));
+}
+
+TEST_CASE("every store writes, reads, lists and removes entries") {
+    const TemporaryFolder folder("kinetra_lab_storage_entries");
+    for (const auto &store : stores(folder)) {
+        CHECK(!store->read("dotio/record.json"));
+        store->write("settings.json", "{}");
+        store->write("dotio/record.json", "first");
+        store->write("dotio/record.json", "second");
+        CHECK(store->read("dotio/record.json") == "second");
+        CHECK(store->entries() == std::vector<StoreEntry>{{"dotio/record.json", 6}, {"settings.json", 2}});
+        store->remove("dotio/record.json");
+        store->remove("dotio/record.json");
+        CHECK(!store->read("dotio/record.json"));
+        CHECK(store->entries() == std::vector<StoreEntry>{{"settings.json", 2}});
+    }
+}
+
+TEST_CASE("a folder store keeps each entry as a file, and a left-over .tmp never shadows it") {
+    const TemporaryFolder folder("kinetra_lab_storage_folder");
+    FolderStore store(folder.path);
+    CHECK(store.root() == folder.path);
+    store.write("dotio/record.json", "kept");
+    CHECK(file_text(folder.path / "dotio" / "record.json") == "kept");
+    CHECK(!fs::exists(folder.path / "dotio" / "record.json.tmp"));
+
+    // A write that a crash cut off leaves its .tmp beside the whole old file.
+    put_file(folder.path / "dotio" / "record.json.tmp", "cut o");
+    CHECK(store.read("dotio/record.json") == "kept");
+    CHECK(store.entries() == std::vector<StoreEntry>{{"dotio/record.json", 4}});
+    // The next write replaces both.
+    store.write("dotio/record.json", "new");
+    CHECK(store.read("dotio/record.json") == "new");
+    CHECK(!fs::exists(folder.path / "dotio" / "record.json.tmp"));
+
+    // A file whose name is no entry name is neither listed nor touched.
+    put_file(folder.path / "Notes.TXT", "mine");
+    CHECK(store.entries() == std::vector<StoreEntry>{{"dotio/record.json", 3}});
+    // A second store over the same folder reads what the first wrote.
+    CHECK(FolderStore(folder.path).read("dotio/record.json") == "new");
+}
+
+TEST_CASE("a document survives a write and a read in the current version") {
+    const TemporaryFolder folder("kinetra_lab_storage_document");
+    const auto format = test_format();
+    CHECK(format.format() == "lab.test");
+    CHECK(format.version() == 2);
+    const nlohmann::json data{{"title", "a"}, {"scores", {1, 2, 3}}};
+    for (const auto &store : stores(folder)) {
+        const auto fresh = format.read(*store, "test.json", {{"title", "default"}});
+        CHECK(fresh.status == Document::Read::fresh);
+        CHECK(fresh.data == nlohmann::json{{"title", "default"}});
+
+        CHECK(format.write(*store, "test.json", data));
+        const auto text = store->read("test.json");
+        REQUIRE(text);
+        CHECK(text->starts_with("{\n  \"format\": \"lab.test\",\n  \"version\": 2,\n  \"data\": "));
+        const auto result = format.read(*store, "test.json", nullptr);
+        CHECK(result.status == Document::Read::read);
+        CHECK(result.data == data);
+    }
+}
+
+TEST_CASE("an older document is migrated on read and written back in the current version") {
+    MemoryStore store;
+    const auto format = test_format();
+    store.write("test.json", stored("lab.test", 1, {{"name", "old"}}));
+    const auto result = format.read(store, "test.json", nullptr);
+    CHECK(result.status == Document::Read::migrated);
+    CHECK(result.data == nlohmann::json{{"title", "old"}});
+    // Reading alone leaves the entry as it was; the next write stores version 2.
+    CHECK(store.read("test.json") == stored("lab.test", 1, {{"name", "old"}}));
+    CHECK(format.write(store, "test.json", result.data));
+    const auto again = format.read(store, "test.json", nullptr);
+    CHECK(again.status == Document::Read::read);
+    CHECK(again.data == nlohmann::json{{"title", "old"}});
+}
+
+TEST_CASE("a newer document gives the fallback and is never overwritten") {
+    MemoryStore store;
+    const auto format = test_format();
+    const auto newer = stored("lab.test", 3, {{"title", "from a newer build"}, {"colour", "red"}});
+    store.write("test.json", newer);
+    const auto result = format.read(store, "test.json", {{"title", "default"}});
+    CHECK(result.status == Document::Read::newer);
+    CHECK(result.data == nlohmann::json{{"title", "default"}});
+    CHECK(!format.write(store, "test.json", result.data));
+    CHECK(store.read("test.json") == newer);
+    CHECK(store.entries().size() == 1);
+}
+
+TEST_CASE("an unreadable document is set aside, the latest one kept, and the fallback returned") {
+    const TemporaryFolder folder("kinetra_lab_storage_unreadable");
+    const auto format = test_format();
+    for (const auto &store : stores(folder)) {
+        store->write("test.json", R"({"format": "lab.test", "vers)");
+        const auto truncated = format.read(*store, "test.json", {{"title", "default"}});
+        CHECK(truncated.status == Document::Read::unreadable);
+        CHECK(truncated.data == nlohmann::json{{"title", "default"}});
+        CHECK(!store->read("test.json"));
+        CHECK(store->read("test.json.unreadable") == R"({"format": "lab.test", "vers)");
+
+        // Another format: set aside too, replacing the earlier unreadable entry.
+        const auto other = stored("lab.other", 1, {{"title", "x"}});
+        store->write("test.json", other);
+        CHECK(format.read(*store, "test.json", nullptr).status == Document::Read::unreadable);
+        CHECK(store->read("test.json.unreadable") == other);
+        CHECK(store->entries() == std::vector<StoreEntry>{{"test.json.unreadable", other.size()}});
+
+        // A header without data, a version below 1 and a migration that fails are unreadable.
+        for (const auto &text : {std::string(R"({"format": "lab.test", "version": 2})"), stored("lab.test", 0, {}),
+                                 stored("lab.test", 1, {{"no name", 1}}), std::string("[]")}) {
+            store->write("test.json", text);
+            CHECK_MESSAGE(format.read(*store, "test.json", nullptr).status == Document::Read::unreadable, text);
+            CHECK(store->read("test.json.unreadable") == text);
+        }
+        // After it was set aside, the next write stores the current version.
+        CHECK(format.write(*store, "test.json", {{"title", "new"}}));
+        CHECK(format.read(*store, "test.json", nullptr).status == Document::Read::read);
+    }
+}
+
+TEST_CASE("a date is the UTC day of a time") {
+    using namespace std::chrono;
+    CHECK(kinetra_lab::iso_date(sys_days{2026y / December / 12d}) == "2026-12-12");
+    CHECK(kinetra_lab::iso_date(sys_days{2027y / January / 3d} + 23h + 59min) == "2027-01-03");
+    CHECK(kinetra_lab::iso_date(system_clock::time_point{}) == "1970-01-01");
+}

@@ -1,0 +1,223 @@
+#include "kinetra_lab/storage.h"
+
+#include <algorithm>
+#include <cstdint>
+#include <cstdio>
+#include <fstream>
+#include <ios>
+#include <iterator>
+#include <stdexcept>
+#include <system_error>
+#include <utility>
+
+namespace kinetra_lab {
+namespace {
+
+namespace fs = std::filesystem;
+
+bool entry_character(char c) {
+    return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-';
+}
+
+const std::string &checked(const std::string &name) {
+    if (!valid_entry_name(name))
+        throw std::invalid_argument("Invalid store entry name: " + name);
+    return name;
+}
+
+std::runtime_error failure(const std::string &what, const fs::path &path, const std::error_code &error) {
+    return std::runtime_error(what + " " + path.generic_string() + ": " + error.message());
+}
+
+/// The header of a stored document: its format and version, when it has both.
+struct Header {
+    std::string format;
+    std::int64_t version{};
+};
+
+std::optional<Header> header_of(const nlohmann::json &document) {
+    if (!document.is_object())
+        return std::nullopt;
+    const auto format = document.find("format");
+    const auto version = document.find("version");
+    if (format == document.end() || !format->is_string() || version == document.end() ||
+        !version->is_number_integer())
+        return std::nullopt;
+    return Header{format->get<std::string>(), version->get<std::int64_t>()};
+}
+
+} // namespace
+
+bool valid_entry_name(std::string_view name) {
+    if (name.empty() || name.ends_with(".tmp"))
+        return false;
+    std::size_t start = 0;
+    while (true) {
+        const auto end = name.find('/', start);
+        const auto segment = name.substr(start, end == std::string_view::npos ? end : end - start);
+        if (segment.empty() || segment == "." || segment == "..")
+            return false;
+        for (const char c : segment)
+            if (!entry_character(c))
+                return false;
+        if (end == std::string_view::npos)
+            return true;
+        start = end + 1;
+    }
+}
+
+std::optional<std::string> Store::read(std::string_view name) const { return load(checked(std::string(name))); }
+
+void Store::write(std::string_view name, std::string_view text) { save(checked(std::string(name)), text); }
+
+void Store::remove(std::string_view name) { erase(checked(std::string(name))); }
+
+std::optional<std::string> MemoryStore::load(const std::string &name) const {
+    const auto found = entries_.find(name);
+    if (found == entries_.end())
+        return std::nullopt;
+    return found->second;
+}
+
+void MemoryStore::save(const std::string &name, std::string_view text) { entries_[name] = std::string(text); }
+
+void MemoryStore::erase(const std::string &name) { entries_.erase(name); }
+
+std::vector<StoreEntry> MemoryStore::list() const {
+    std::vector<StoreEntry> result;
+    result.reserve(entries_.size());
+    for (const auto &[name, text] : entries_)
+        result.push_back({name, text.size()});
+    return result;
+}
+
+FolderStore::FolderStore(fs::path root) : root_(std::move(root)) {}
+
+std::optional<std::string> FolderStore::load(const std::string &name) const {
+    const auto path = root_ / fs::path(name);
+    std::error_code error;
+    if (!fs::is_regular_file(path, error))
+        return std::nullopt;
+    std::ifstream in(path, std::ios::binary);
+    if (!in)
+        throw failure("Cannot open", path, std::make_error_code(std::errc::io_error));
+    std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    if (in.bad())
+        throw failure("Cannot read", path, std::make_error_code(std::errc::io_error));
+    return text;
+}
+
+void FolderStore::save(const std::string &name, std::string_view text) {
+    const auto path = root_ / fs::path(name);
+    std::error_code error;
+    fs::create_directories(path.parent_path(), error);
+    if (error)
+        throw failure("Cannot make the folder of", path, error);
+    auto temporary = path;
+    temporary += ".tmp";
+    {
+        std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
+        out.write(text.data(), static_cast<std::streamsize>(text.size()));
+        out.flush();
+        if (!out)
+            throw failure("Cannot write", temporary, std::make_error_code(std::errc::io_error));
+    }
+    fs::rename(temporary, path, error);
+    if (error) {
+        // A platform whose rename does not replace an existing file: remove it first.
+        std::error_code ignored;
+        fs::remove(path, ignored);
+        fs::rename(temporary, path, error);
+    }
+    if (error) {
+        std::error_code ignored;
+        fs::remove(temporary, ignored);
+        throw failure("Cannot replace", path, error);
+    }
+}
+
+void FolderStore::erase(const std::string &name) {
+    const auto path = root_ / fs::path(name);
+    std::error_code error;
+    fs::remove(path, error);
+    if (error)
+        throw failure("Cannot remove", path, error);
+}
+
+std::vector<StoreEntry> FolderStore::list() const {
+    std::vector<StoreEntry> result;
+    std::error_code error;
+    if (!fs::is_directory(root_, error))
+        return result;
+    for (auto it = fs::recursive_directory_iterator(root_, error); !error && it != fs::recursive_directory_iterator();
+         it.increment(error)) {
+        std::error_code ignored;
+        if (!it->is_regular_file(ignored))
+            continue;
+        auto name = it->path().lexically_relative(root_).generic_string();
+        if (!valid_entry_name(name))
+            continue;
+        const auto size = it->file_size(ignored);
+        if (ignored)
+            continue;
+        result.push_back({std::move(name), static_cast<std::size_t>(size)});
+    }
+    if (error)
+        throw failure("Cannot list", root_, error);
+    std::ranges::sort(result, {}, &StoreEntry::name);
+    return result;
+}
+
+Document::Document(std::string format, std::vector<Migration> migrations)
+    : format_(std::move(format)), migrations_(std::move(migrations)) {}
+
+int Document::version() const { return static_cast<int>(migrations_.size()) + 1; }
+
+Document::Result Document::read(Store &store, std::string_view name, nlohmann::json fallback) const {
+    const auto text = store.read(name);
+    if (!text)
+        return {std::move(fallback), Read::fresh};
+    const auto set_aside = [&] {
+        store.write(std::string(name) + ".unreadable", *text);
+        store.remove(name);
+        return Result{std::move(fallback), Read::unreadable};
+    };
+    auto document = nlohmann::json::parse(*text, nullptr, false);
+    const auto header = header_of(document);
+    if (!header || header->format != format_ || header->version < 1 || !document.contains("data"))
+        return set_aside();
+    if (header->version > version())
+        return {std::move(fallback), Read::newer};
+    auto data = std::move(document["data"]);
+    try {
+        for (auto from = static_cast<std::size_t>(header->version) - 1; from < migrations_.size(); ++from)
+            data = migrations_[from](std::move(data));
+    } catch (const std::exception &) {
+        return set_aside();
+    }
+    return {std::move(data), header->version == version() ? Read::read : Read::migrated};
+}
+
+bool Document::write(Store &store, std::string_view name, const nlohmann::json &data) const {
+    if (const auto text = store.read(name)) {
+        const auto header = header_of(nlohmann::json::parse(*text, nullptr, false));
+        if (header && header->format == format_ && header->version > version())
+            return false;
+    }
+    nlohmann::ordered_json document;
+    document["format"] = format_;
+    document["version"] = version();
+    document["data"] = nlohmann::ordered_json(data);
+    store.write(name, document.dump(2) + "\n");
+    return true;
+}
+
+std::string iso_date(std::chrono::system_clock::time_point time) {
+    const std::chrono::year_month_day day{std::chrono::floor<std::chrono::days>(time)};
+    char text[16]{};
+    std::snprintf(text, sizeof text, "%04d-%02u-%02u", static_cast<int>(day.year()), static_cast<unsigned>(day.month()),
+                  static_cast<unsigned>(day.day()));
+    return text;
+}
+
+} // namespace kinetra_lab
