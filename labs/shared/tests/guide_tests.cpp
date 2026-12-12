@@ -15,6 +15,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -33,13 +34,14 @@ ui::CardCatalog test_cards() {
 
 /// A guide over the test catalog with two hints, each done when its flag is set.
 struct Fixture {
-    std::shared_ptr<GuideMemory> memory = std::make_shared<GuideMemory>();
+    std::shared_ptr<GuideMemory> memory;
     bool first_done{}, second_done{};
     int entered_one{}, entered_two{};
-    Guide guide{test_cards(), memory, "t.help", "t.hints"};
+    Guide guide;
     kinetra::Camera2D camera{};
 
-    Fixture() {
+    explicit Fixture(std::shared_ptr<GuideMemory> given = std::make_shared<GuideMemory>())
+        : memory(std::move(given)), guide(test_cards(), memory, "t.help", "t.hints") {
         guide.set_hints({{.id = "first",
                           .keys_and_mouse = "Do the first",
                           .touch = {},
@@ -286,11 +288,180 @@ TEST_CASE(
     CHECK(dynamic_cast<kinetra_lab::MemoryStore *>(alone.get()) != nullptr);
 
     const std::shared_ptr<kinetra_lab::Store> run = std::make_shared<kinetra_lab::MemoryStore>();
-    const auto given = kinetra_lab::guide_memory(run);
+    const auto given = kinetra_lab::guide_memory(run, "demo");
     CHECK(given->store == run);
     CHECK(given->tour_due);
+    CHECK(given->lab == "demo");
+    REQUIRE(given->settings);
+    CHECK(given->settings->store() == run);
     // Never null: without a store, a memory keeps one of its own.
-    const auto without = kinetra_lab::guide_memory(nullptr);
+    const auto without = kinetra_lab::guide_memory(nullptr, "demo");
     REQUIRE(without->store);
     CHECK(dynamic_cast<kinetra_lab::MemoryStore *>(without->store.get()) != nullptr);
+}
+
+TEST_CASE("the run's settings start from the settings file, and every lab's memory shares them") {
+    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    kinetra_lab::Settings file{.calm = true, .sound_on = false, .volume = 0.5f};
+    file.guides["demo"] = kinetra_lab::GuideSettings{.tour_due = false, .hints_gone = {"first"}};
+    REQUIRE(kinetra_lab::save_settings(*store, file));
+
+    const auto settings = std::make_shared<kinetra_lab::RunSettings>(store);
+    CHECK(settings->status() == kinetra_lab::Document::Read::read);
+    CHECK(settings->accessibility()->calm);
+    CHECK_FALSE(settings->sound()->on);
+    CHECK(settings->sound()->volume == doctest::Approx(0.5));
+    const auto demo = kinetra_lab::lab_memory(settings, "demo");
+    const auto dotio = kinetra_lab::lab_memory(settings, "dotio");
+    CHECK(demo->accessibility == settings->accessibility());
+    CHECK(dotio->accessibility == settings->accessibility());
+    CHECK(demo->sound == dotio->sound);
+    CHECK(demo->store == store);
+    CHECK_FALSE(demo->tour_due);
+    CHECK(demo->hints.gone == std::vector<std::string>{"first"});
+    CHECK(dotio->tour_due);
+    CHECK(dotio->hints.gone.empty());
+
+    // Without a file: Kinetra's defaults.
+    const kinetra_lab::RunSettings fresh(std::make_shared<kinetra_lab::MemoryStore>());
+    CHECK(fresh.status() == kinetra_lab::Document::Read::fresh);
+    CHECK_FALSE(fresh.accessibility()->calm);
+    CHECK(fresh.sound()->on);
+    CHECK(fresh.sound()->volume == doctest::Approx(kinetra::SoundSettings{}.volume));
+}
+
+TEST_CASE("the guide writes the settings file once per change: CALM MODE, SOUND, a hint gone, the tour") {
+    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    const auto settings = std::make_shared<kinetra_lab::RunSettings>(store);
+    Fixture fixture(kinetra_lab::lab_memory(settings, "t"));
+    kinetra::SyntheticInput input;
+    fixture.frame(input.next_frame());
+    CHECK(settings->writes() == 0);
+    CHECK_FALSE(store->read(kinetra_lab::settings_entry));
+
+    settings->accessibility()->calm = true;
+    fixture.frame(input.next_frame());
+    fixture.frame(input.next_frame());
+    CHECK(settings->writes() == 1);
+    CHECK(kinetra_lab::RunSettings(store).accessibility()->calm);
+
+    settings->sound()->on = false;
+    fixture.frame(input.next_frame());
+    fixture.frame(input.next_frame());
+    CHECK(settings->writes() == 2);
+    CHECK_FALSE(kinetra_lab::RunSettings(store).sound()->on);
+
+    fixture.first_done = true;
+    fixture.frame(input.next_frame());
+    fixture.frame(input.next_frame());
+    CHECK(settings->writes() == 3);
+    CHECK(kinetra_lab::RunSettings(store).guide("t").hints_gone == std::vector<std::string>{"first"});
+
+    fixture.guide.start_tour_if_due(true);
+    fixture.frame(input.next_frame());
+    fixture.frame(input.next_frame());
+    CHECK(settings->writes() == 4);
+    CHECK_FALSE(kinetra_lab::RunSettings(store).guide("t").tour_due);
+    // A memory of the next run starts where this one ended.
+    const auto next = kinetra_lab::guide_memory(store, "t");
+    CHECK_FALSE(next->tour_due);
+    CHECK(next->hints.gone == std::vector<std::string>{"first"});
+}
+
+TEST_CASE("a setting left out of the run's set is neither taken from the file nor written") {
+    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    kinetra_lab::Settings file{.calm = true, .sound_on = false, .volume = 0.5f};
+    file.guides["t"] = kinetra_lab::GuideSettings{.tour_due = false, .hints_gone = {"first"}};
+    REQUIRE(kinetra_lab::save_settings(*store, file));
+    using kinetra_lab::SavedSetting;
+    const auto run = [&store](SavedSetting left_out) {
+        return std::make_shared<kinetra_lab::RunSettings>(store,
+                                                          kinetra_lab::saved_settings.without(left_out));
+    };
+    kinetra::SyntheticInput input;
+
+    SUBCASE("calm mode") {
+        const auto settings = run(SavedSetting::calm_mode);
+        CHECK_FALSE(settings->accessibility()->calm);
+        Fixture fixture(kinetra_lab::lab_memory(settings, "t"));
+        settings->accessibility()->calm = true;
+        fixture.frame(input.next_frame());
+        CHECK(settings->writes() == 0);
+    }
+    SUBCASE("sound") {
+        const auto settings = run(SavedSetting::sound);
+        CHECK(settings->sound()->on);
+        Fixture fixture(kinetra_lab::lab_memory(settings, "t"));
+        settings->sound()->on = false;
+        fixture.frame(input.next_frame());
+        CHECK(settings->writes() == 0);
+    }
+    SUBCASE("the tour seen") {
+        const auto settings = run(SavedSetting::tour_seen);
+        Fixture fixture(kinetra_lab::lab_memory(settings, "t"));
+        CHECK(fixture.memory->tour_due);
+        fixture.guide.start_tour_if_due(true);
+        fixture.frame(input.next_frame());
+        CHECK(settings->writes() == 0);
+    }
+    SUBCASE("the hints gone") {
+        const auto settings = run(SavedSetting::hints_gone);
+        Fixture fixture(kinetra_lab::lab_memory(settings, "t"));
+        CHECK(fixture.memory->hints.gone.empty());
+        fixture.first_done = true;
+        fixture.frame(input.next_frame());
+        CHECK(fixture.memory->hints.gone == std::vector<std::string>{"first"});
+        CHECK(settings->writes() == 0);
+    }
+}
+
+TEST_CASE("two runs over one store keep each other's tours and hints; CALM MODE is the last writer's") {
+    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    const auto first = std::make_shared<kinetra_lab::RunSettings>(store);
+    const auto second = std::make_shared<kinetra_lab::RunSettings>(store);
+    Fixture demo(kinetra_lab::lab_memory(first, "demo"));
+    Fixture dotio(kinetra_lab::lab_memory(second, "dotio"));
+    kinetra::SyntheticInput input;
+
+    // The second run sees Dotio's tour; then the first turns CALM MODE on, from its old reading.
+    dotio.guide.start_tour_if_due(true);
+    dotio.frame(input.next_frame());
+    CHECK(second->writes() == 1);
+    first->accessibility()->calm = true;
+    demo.first_done = true;
+    demo.frame(input.next_frame());
+    CHECK(first->writes() == 1);
+
+    const kinetra_lab::RunSettings next(store);
+    CHECK(next.accessibility()->calm);
+    CHECK_FALSE(next.guide("dotio").tour_due);
+    CHECK(next.guide("demo").hints_gone == std::vector<std::string>{"first"});
+    // The merge does not count as a change of its own: an unchanged frame writes nothing.
+    demo.frame(input.next_frame());
+    dotio.frame(input.next_frame());
+    CHECK(first->writes() == 1);
+    CHECK(second->writes() == 1);
+}
+
+TEST_CASE("a newer build's settings file is kept, and a refused write is not tried again") {
+    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    const std::string newer = R"({"format":"kinetra-lab.settings","version":2,"data":{}})";
+    REQUIRE(store->write(kinetra_lab::settings_entry, newer));
+    const auto settings = std::make_shared<kinetra_lab::RunSettings>(store);
+    CHECK(settings->status() == kinetra_lab::Document::Read::newer);
+    Fixture fixture(kinetra_lab::lab_memory(settings, "t"));
+    settings->accessibility()->calm = true;
+    CHECK_FALSE(settings->keep(*fixture.memory));
+    CHECK_FALSE(settings->keep(*fixture.memory));
+    CHECK(settings->writes() == 0);
+    CHECK(store->read(kinetra_lab::settings_entry) == newer);
+}
+
+TEST_CASE("a memory without run settings writes nothing") {
+    Fixture fixture;
+    kinetra::SyntheticInput input;
+    fixture.memory->accessibility->calm = true;
+    fixture.first_done = true;
+    fixture.frame(input.next_frame());
+    CHECK(fixture.memory->store->entries().empty());
 }
