@@ -224,20 +224,16 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
     static const auto evo_preview =
         std::make_shared<const RgbaImage>(preview_width, preview_height, detail::evo_preview);
     std::vector<kinetra::ApplicationRegistration> result;
-    // A lab's helper memory for the run: the one in the options, or a fresh one of its own that
-    // shares the run's one accessibility value and one sound value, so CALM MODE and SOUND hold
-    // in every lab, and the run's one store.
-    const auto accessibility = std::make_shared<kinetra::Accessibility>();
-    const auto sound = std::make_shared<kinetra::SoundSettings>();
-    const auto memory = [&options, &accessibility, &sound] {
+    // A lab's helper memory for the run: the one in the options, or one for the lab in the
+    // run's saved settings, which share one accessibility value, one sound value and the run's
+    // one store, so CALM MODE and SOUND hold in every lab and outlive the run.
+    auto settings = options.settings;
+    const auto memory = [&options, &settings](std::string lab) {
         if (options.guide)
             return options.guide;
-        auto fresh = std::make_shared<kinetra_lab::GuideMemory>();
-        fresh->accessibility = accessibility;
-        fresh->sound = sound;
-        if (options.store)
-            fresh->store = options.store;
-        return fresh;
+        if (!settings)
+            settings = std::make_shared<kinetra_lab::RunSettings>(options.store);
+        return kinetra_lab::lab_memory(settings, std::move(lab));
     };
     kinetra::LaunchChoice demo{
         "DEMO", "Explore physics, navigation and crowd steering in twelve scenarios and showcases.",
@@ -246,8 +242,8 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
     result.push_back(
         {std::move(demo),
          // One helper memory for the run: a skipped tour or a gone hint stays gone in every scene.
-         [options, guide = memory()](kinetra::Camera2D &camera,
-                                     std::size_t index) -> std::unique_ptr<kinetra::Session> {
+         [options, guide = memory("demo")](kinetra::Camera2D &camera,
+                                           std::size_t index) -> std::unique_ptr<kinetra::Session> {
              reset(camera, demo::initial_zoom);
              return demo::create_session(options.agents, options.seed, demo::scenario_at(index), guide);
          },
@@ -258,7 +254,7 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
     dotio.entries = dotio_entries();
     result.push_back({std::move(dotio),
                       // One helper memory for the run, as Demo's: a gone hint stays gone at every difficulty.
-                      [options, guide = memory()](kinetra::Camera2D &camera, std::size_t difficulty)
+                      [options, guide = memory("dotio")](kinetra::Camera2D &camera, std::size_t difficulty)
                           -> std::unique_ptr<kinetra::Session> {
                           reset(camera, dotio::initial_zoom);
                           return dotio::create_session(options.seed, difficulty, guide);
@@ -270,8 +266,8 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
                        0,
                        i4sim_preview},
                       // One helper memory for the run, as Demo's: a skipped tour stays skipped.
-                      [options, guide = memory()](kinetra::Camera2D &camera,
-                                                  std::size_t) -> std::unique_ptr<kinetra::Session> {
+                      [options, guide = memory("i4sim")](kinetra::Camera2D &camera,
+                                                         std::size_t) -> std::unique_ptr<kinetra::Session> {
                           reset(camera, i4sim::initial_zoom);
                           return i4sim::create_session(options.seed, i4sim::default_blueprint_directory(),
                                                        std::nullopt, false, 200, guide);
@@ -286,7 +282,7 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
     evo.sections = evo_sections();
     result.push_back(
         {std::move(evo),
-         [options, kept = std::make_shared<std::map<std::uint32_t, EvoFounders>>(), guide = memory()](
+         [options, kept = std::make_shared<std::map<std::uint32_t, EvoFounders>>(), guide = memory("evo")](
              kinetra::Camera2D &camera, std::size_t habitat) -> std::unique_ptr<kinetra::Session> {
              // Evo fits its camera to the meadow on its first frame.
              camera.position = {};

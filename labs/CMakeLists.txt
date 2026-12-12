@@ -29,12 +29,16 @@ endif()
 # presentation targets and composition roots link it.
 # kinetra_lab/guide.h holds the run's store (GuideMemory::store), so every target that
 # includes the guide links it too.
+# kinetra_lab/saved_settings.h: the settings file of the run's settings (SMB-M87/Kinetra-Lab#475).
 add_library(kinetra_lab_storage STATIC shared/src/storage.cpp shared/src/storage_web.cpp
-    shared/src/scene_file.cpp)
+    shared/src/scene_file.cpp shared/src/saved_settings.cpp)
 target_link_libraries(kinetra_lab_storage PUBLIC kinetra_lab nlohmann_json::nlohmann_json)
 if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_lab_storage_tests PREFIX kinetra_lab_storage
         SOURCES shared/tests/storage_tests.cpp LIBRARIES kinetra_lab_storage)
+    # The settings file (kinetra_lab/saved_settings.h): what it saves, round trip, broken files.
+    kinetra_add_doctest(kinetra_lab_saved_settings_tests PREFIX kinetra_lab_saved_settings
+        SOURCES shared/tests/saved_settings_tests.cpp LIBRARIES kinetra_lab_storage)
     # Scene files (kinetra_lab/scene_file.h): the envelope, strict fields and a person's scenes.
     kinetra_add_doctest(kinetra_lab_scene_file_tests PREFIX kinetra_lab_scene_file
         SOURCES shared/tests/scene_file_tests.cpp LIBRARIES kinetra_lab_storage)

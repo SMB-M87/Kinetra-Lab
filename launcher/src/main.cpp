@@ -1,6 +1,8 @@
 #include "demo/presentation/session.h"
 #include "dotio/presentation/session.h"
+#include "dotio/presentation/settings_file.h"
 #include "kinetra_lab/arguments.h"
+#include "kinetra_lab/guide.h"
 #include "kinetra_lab/storage.h"
 #include "launcher/applications.h"
 #include <cstdint>
@@ -8,6 +10,7 @@
 #include <iostream>
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/launcher.h>
+#include <memory>
 #include <optional>
 #include <random>
 #include <stdexcept>
@@ -34,6 +37,7 @@ int main(int argc, char **argv) {
         std::optional<demo::Scenario> demo_scenario;
         std::optional<std::uint32_t> seed;
         std::optional<std::string> data;
+        bool difficulty_given = false;
         for (int i = 1; i < argc; ++i) {
             const std::string option = argv[i];
             if (option == "--variant" && i + 1 < argc) {
@@ -48,9 +52,10 @@ int main(int argc, char **argv) {
                     initial_variant = launcher::Variant::evo;
                 else
                     throw std::invalid_argument("Variant must be demo, dotio, i4sim or evo");
-            } else if (option == "--difficulty" && i + 1 < argc)
+            } else if (option == "--difficulty" && i + 1 < argc) {
                 options.dotio_difficulty = dotio::difficulty_index(argv[++i]);
-            else if (option == "--scenario" && i + 1 < argc)
+                difficulty_given = true;
+            } else if (option == "--scenario" && i + 1 < argc)
                 demo_scenario = demo::parse_scenario(argv[++i]);
             else if (option == "--agents" && i + 1 < argc)
                 options.agents = argument(argv[++i], 0, 300);
@@ -75,7 +80,15 @@ int main(int argc, char **argv) {
         }
         // One store for the run, which every lab's memory shares (GuideMemory::store).
         options.store = kinetra_lab::run_store(data);
+        // The run's saved settings, which every lab shares; without `--difficulty`, Dotio starts
+        // at the difficulty last started (dotio/presentation/settings_file.h).
+        options.settings = std::make_shared<kinetra_lab::RunSettings>(options.store);
+        if (!difficulty_given)
+            options.dotio_difficulty =
+                dotio::saved_difficulty(*options.store).value_or(options.dotio_difficulty);
         kinetra::Runtime runtime{std::string(kinetra::launcher_window_title)};
+        // The menu's clicks sound as the saved SOUND says before any lab applies it.
+        runtime.audio().apply(*options.settings->sound());
         // The same seed starts every application with the same world; print it so a run can
         // be repeated with --seed.
         options.seed = seed ? *seed : std::random_device{}();

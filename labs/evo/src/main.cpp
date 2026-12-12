@@ -843,7 +843,8 @@ int main(int argc, char **argv) {
         std::optional<std::uint64_t> exam_seconds;
         std::optional<std::uint32_t> school_exam;
         std::optional<std::uint64_t> keep_every;
-        // The run's store (kinetra_lab::run_store); only the windowed session reads it.
+        // The run's store (kinetra_lab::run_store); only the windowed session reads it, with the
+        // run's saved settings.
         [[maybe_unused]] std::optional<std::string> data;
         for (int i = 1; i < argc; ++i) {
             const std::string option = argv[i];
@@ -1241,14 +1242,19 @@ int main(int argc, char **argv) {
             return 0;
         }
 #ifdef EVO_RUNTIME
+        // The run's store and saved settings, made before the window opens, so a refused
+        // `--data` opens none. A recording keeps no memory, so what it films never depends on
+        // a person's settings; the windowed run shares one with every later start.
+        const auto store = kinetra_lab::run_store(data);
+        const auto guide = record ? nullptr : kinetra_lab::guide_memory(store, "evo");
         kinetra::Runtime runtime("Evo");
         const auto founders = stored ? stored->founders() : std::span<const evo::Founder>(start.founders);
         auto hunter =
             hand_hunter(founders, stored.has_value(), schools != Schools::none, seed,
                         stored ? stored->settings().brain_kind : start.settings.brain_kind, watching);
         auto session =
-            stored ? evo::create_session(std::move(*stored), nullptr, std::move(hunter))
-                   : evo::create_session(seed, start.founders, start.settings, nullptr, std::move(hunter));
+            stored ? evo::create_session(std::move(*stored), guide, std::move(hunter))
+                   : evo::create_session(seed, start.founders, start.settings, guide, std::move(hunter));
         if (record) {
             std::ofstream file(*record, std::ios::binary);
             if (!file)
@@ -1268,10 +1274,9 @@ int main(int argc, char **argv) {
         // Alone, HABITATS opens Evo's own page instead of ending the program, with the launcher's
         // first habitat selected whatever --habitat or a loaded world started. A habitat started
         // there takes --seed (1 by default), not a loaded world's seed, and sends its founders to
-        // school as the launcher does, with the run's store in its memory.
-        launcher::run_alone(runtime, launcher::Variant::evo,
-                            {.seed = seed, .store = kinetra_lab::run_store(data)}, std::move(session),
-                            frames);
+        // school as the launcher does, with the run's store and settings in its memory.
+        launcher::run_alone(runtime, launcher::Variant::evo, {.seed = seed, .guide = guide, .store = store},
+                            std::move(session), frames);
 #endif
     } catch (const std::exception &error) {
         std::cerr << error.what() << '\n';
