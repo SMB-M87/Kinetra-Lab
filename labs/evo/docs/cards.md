@@ -318,7 +318,7 @@ try: Watch one tribe's bar take over over a few minutes.
 
 ```card id=evo.hud.tribe
 title: Tribe
-what: A living tribe: its color, the school its founders came from, and its grazers alive.
+what: A tribe, its grazers alive. OPEN WORLD: meadow orange, maze sky blue, rift green, open yellow.
 why: The bar is its share of all the living; a tribe whose bar grows out-breeds the rest.
 try: Drop food near a small tribe and watch whether its bar grows.
 ```

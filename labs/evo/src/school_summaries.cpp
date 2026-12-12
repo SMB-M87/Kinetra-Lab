@@ -18,7 +18,7 @@ std::string counted(std::uint64_t value) {
 
 /// The tribe a school's creatures carry, by its number and its color in the presentation.
 std::string tribe(std::size_t number) {
-    static constexpr std::array<std::string_view, 4> colors{"red", "blue", "gold", "purple"};
+    static constexpr std::array<std::string_view, 4> colors{"orange", "sky blue", "green", "yellow"};
     return "tribe " + std::to_string(number) + ", " + std::string(colors[number]);
 }
 

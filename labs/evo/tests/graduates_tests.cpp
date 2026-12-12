@@ -349,7 +349,7 @@ TEST_CASE("a habitat's report counts its exam from the stored school") {
     CAPTURE(text);
     CHECK(text.find("won " + std::to_string(totals.won) + " of " + std::to_string(totals.duels())) !=
           std::string::npos);
-    CHECK(text.find("tribe 1, blue") != std::string::npos);
+    CHECK(text.find("tribe 1, sky blue") != std::string::npos);
     CHECK(text.find(std::to_string(maze.course.class_seconds / 60) + " simulated minutes") !=
           std::string::npos);
 }
