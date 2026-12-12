@@ -629,7 +629,8 @@ std::pair<std::string, std::string> free_scene_entry(const kinetra_lab::Store &s
 
 std::string scene_place(const kinetra_lab::Store &store, const std::string &entry) {
     if (const auto *folder = dynamic_cast<const kinetra_lab::FolderStore *>(&store))
-        return (folder->root() / std::filesystem::path(entry)).make_preferred().string();
+        return kinetra_lab::utf8_text(
+            (folder->root() / std::filesystem::path(entry)).make_preferred().u8string());
     if (dynamic_cast<const kinetra_lab::MemoryStore *>(&store))
         return entry + " in this run's memory, gone when the program ends";
     return entry + " in the browser's storage";

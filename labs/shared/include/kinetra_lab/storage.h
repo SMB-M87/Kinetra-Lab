@@ -294,6 +294,11 @@ struct ImportResult {
 /// write for another reason than room.
 ImportResult import_bundle(Store &store, std::string_view text);
 
+/// The UTF-8 text of `units` (a path's u8string() or generic_u8string()) as std::string, for a path
+/// shown or written as text. path::string() gives the code page on Windows, and libc++ throws on a
+/// character outside it (#920).
+[[nodiscard]] std::string utf8_text(std::u8string_view units);
+
 /// A variable of the environment: its value in UTF-8, or nothing when it is unset.
 using EnvironmentVariable = std::function<std::optional<std::string>(const char *name)>;
 

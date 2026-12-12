@@ -44,7 +44,7 @@ std::string folder_text(const kinetra_lab::Store &store) {
 
 std::string data_place(const kinetra_lab::Store &store) {
     if (const auto *folder = dynamic_cast<const kinetra_lab::FolderStore *>(&store))
-        return folder->root().lexically_normal().make_preferred().string();
+        return kinetra_lab::utf8_text(folder->root().lexically_normal().make_preferred().u8string());
     if (dynamic_cast<const kinetra_lab::MemoryStore *>(&store))
         return "this run's memory only, gone when the program ends (started with --data memory, or no data "
                "folder found)";

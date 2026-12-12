@@ -38,14 +38,6 @@ fs::path utf8_path(std::string_view text) {
     return fs::path(units);
 }
 
-/// The UTF-8 text of `units`, as std::string. path::string() gives the code page on Windows and
-/// fails on a character outside it.
-std::string utf8_text(std::u8string_view units) {
-    std::string text(units.size(), '\0');
-    std::ranges::transform(units, text.begin(), [](char8_t c) { return static_cast<char>(c); });
-    return text;
-}
-
 std::runtime_error failure(const std::string &what, const fs::path &path, const std::error_code &error) {
     return std::runtime_error(what + " " + utf8_text(path.generic_u8string()) + ": " + error.message());
 }
@@ -397,6 +389,12 @@ ImportResult import_bundle(Store &store, std::string_view text) {
     if (!result.skipped.empty())
         result.message += " Left out " + entries_text(result.skipped.size()) + " this build cannot keep.";
     return result;
+}
+
+std::string utf8_text(std::u8string_view units) {
+    std::string text(units.size(), '\0');
+    std::ranges::transform(units, text.begin(), [](char8_t c) { return static_cast<char>(c); });
+    return text;
 }
 
 fs::path data_folder(bool windows, const EnvironmentVariable &variable) {

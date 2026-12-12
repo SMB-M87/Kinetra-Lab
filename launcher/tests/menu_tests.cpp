@@ -645,6 +645,14 @@ TEST_CASE("names that share a slug never share a file") {
           std::string::npos);
 }
 
+TEST_CASE("a data folder outside ASCII shows as UTF-8 in MY DATA and MY SCENES") {
+    // A user name outside the code page: path::string() throws on it on Windows with libc++ (#920).
+    const kinetra_lab::FolderStore store(std::filesystem::path(u8"Zo\u00eb \u6771\u4eac") / "Kinetra-Lab");
+    CHECK(launcher::data_place(store).find("Zo\u00eb \u6771\u4eac") != std::string::npos);
+    CHECK(launcher::scene_place(store, "demo/scenes/maze-1.json").find("Zo\u00eb \u6771\u4eac") !=
+          std::string::npos);
+}
+
 TEST_CASE("a run on a memory store, as a capture's, lists no scene of a person") {
     const auto registrations = launcher::applications({0, 42, 0});
     for (const auto *rows : {&demo_build(registrations), &dotio_page(registrations)}) {
