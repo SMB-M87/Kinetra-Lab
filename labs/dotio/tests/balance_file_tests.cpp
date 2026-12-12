@@ -1,6 +1,7 @@
 // Dotio's balance as a scene file (dotio/presentation/balance_file.h): every built-in balance
 // round-trips unchanged, every limit of dotio::validate() is a problem naming its field, an unknown
 // name is a problem, and a missing field takes its base difficulty's value. Without a window.
+#include "dotio/application.h"
 #include "dotio/presentation/balance_file.h"
 #include "dotio/presentation/session.h"
 
