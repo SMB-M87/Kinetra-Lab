@@ -113,6 +113,17 @@ TEST_CASE("A failed migration is a problem at the data") {
     CHECK(scene.problems[0].message.starts_with("could not be updated from version 1: "));
 }
 
+TEST_CASE("A migration that leaves no object is a problem at the data") {
+    const std::vector<Document::Migration> flattens{[](const nlohmann::json &) { return nlohmann::json(3); }};
+    const auto scene =
+        decode_scene(encode_scene("demo.scene", 1, "Old", "", {{"pace", 2}}), "demo.scene", flattens);
+    CHECK(scene.status == Document::Read::unreadable);
+    CHECK(scene.data.is_null());
+    CHECK(scene.problems ==
+          std::vector<SceneProblem>{
+              {"/data", "is a number after the update from version 1, expected an object"}});
+}
+
 TEST_CASE("Broken JSON is one problem with its line and column") {
     const auto scene = decode_scene("{\n  \"format\": \"demo.scene\",\n  \"version\": }", "demo.scene");
     CHECK(scene.status == Document::Read::unreadable);
@@ -324,6 +335,14 @@ TEST_CASE("A person's scenes of one lab are listed by name, with their problems"
         CHECK(checked[1].problems.size() == 1);
         CHECK(checked[2].problems ==
               std::vector<SceneProblem>{{"/name", "is missing"}, {"/data/walls", "2 is above 1"}});
+    }
+    SUBCASE("with a check that throws") {
+        const auto checked = kinetra_lab::user_scenes(
+            store, "demo", "demo.scene", {},
+            [](const nlohmann::json &, std::vector<SceneProblem> &) { throw std::logic_error("no walls"); });
+        REQUIRE(checked.size() == 3);
+        CHECK(checked[0].problems == std::vector<SceneProblem>{{"/data", "could not be checked: no walls"}});
+        CHECK(checked[1].problems.size() == 1);
     }
     CHECK(kinetra_lab::user_scenes(store, "evo", "evo.world").empty());
 }

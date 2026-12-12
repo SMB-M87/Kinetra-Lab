@@ -43,7 +43,7 @@ The logic (`kinetra_dotio_logic`) is headless and builds without the runtime; th
 
 ## Start
 
-The bundled launcher asks for Easy, Medium or Hard ([difficulty page](../../docs/media/launcher-difficulty.png)); DIFFICULTY in the settings panel returns there. `--variant dotio --difficulty hard` skips the menu. `kinetra_dotio` accepts `--difficulty`, `--frames`, `--seed N` and `--data DIR|memory` (where the run keeps its saved data, [saved data](../README.md#saved-data)); both executables print the seed they play, and the same seed and input give the same game.
+The bundled launcher asks for Easy, Medium or Hard ([difficulty page](../../docs/media/launcher-difficulty.png)); DIFFICULTY in the settings panel returns there. `--variant dotio --difficulty hard` skips the menu. `kinetra_dotio` accepts `--difficulty`, `--scene FILE` (a [balance file](#the-balance-file) instead of a difficulty), `--frames`, `--seed N` and `--data DIR|memory` (where the run keeps its saved data, [saved data](../README.md#saved-data)); both executables print the seed they play, and the same seed and input give the same game.
 
 `kinetra_dotio --seed N --ticks N --inspect SLOT-GENERATION` writes the inspector of one enemy (title ENEMY 0-1 → `--inspect 0-1`) as one JSON record per update, without a window.
 
@@ -105,7 +105,7 @@ flowchart LR
 | `frame/` | `GameTick`, and the snapshots drawing blends between ticks |
 | `debug/` | The layers, the menu rows and the AIDS trails |
 | top level: `record.h` | The record: the best round per difficulty (`RecordBook`) and when a round (`RoundNumbers`) beats it |
-| `presentation/` | Session and drawing, the record's file (`record_file.h`), and what explain mode registers (`explain_screen`) with the guide's tour and hints; needs `Kinetra::Runtime` |
+| `presentation/` | Session and drawing, the record's file (`record_file.h`), the balance file (`balance_file.h`), and what explain mode registers (`explain_screen`) with the guide's tour and hints; needs `Kinetra::Runtime` |
 | `src/cards.h` | The explain cards, generated from its [cards page](docs/cards.md) |
 
 ## How it works
@@ -200,6 +200,34 @@ At level 0 the planner does nothing and keeps no state, so a game plays bit for 
 Enemies carry ten arrows. The player's health and mana regenerate, shooting costs mana, and kills raise bolt speed up to the original 100-kill cap. Bolts sweep against each enemy's movement and their visible radius; the earliest hit among walls, crates and enemies takes the bolt.
 
 The [presets](include/dotio/difficulty.h) vary hits to kill, spawn admission, rate, spacing and load, enemy speed, shot interval, arrow speed, predictive lead and pursuit cycles; player abilities, the maze and spawn exclusion are shared. A world starts from a copy of its preset, which the debug menu changes while it runs.
+
+### The balance file
+
+A person changes Dotio's balance in a JSON file and runs it without a build: `kinetra_dotio --scene swarm.json`. [balance_file.h](include/dotio/presentation/balance_file.h) reads and writes it in presentation, in the envelope every lab's scene files share ([scene_file.h](../shared/include/kinetra_lab/scene_file.h)): format `dotio.balance`, version 1. Its `data` holds three things, each optional:
+
+| Field | Values | Absent |
+| --- | --- | --- |
+| `base` | `easy`, `medium` or `hard`: the difficulty the round belongs to | `medium` |
+| `settings` | `activeSpawnLimit` (enemies at once, at least 0), `spawnRateMultiplier`, `crowdLoadMultiplier`, `spawnSpacing`, `fireIntervalMultiplier` and `prediction` (at least 0), `movementMultiplier` (0 to 4), `projectileSpeed` (above 0), `pursuitCycles` and `enemyHits` (whole numbers, at least 1) | the base's preset value |
+| `tuning` | `wander` (`steering` or `path`), `forces` (`wander`, `attack`, `pursue`, `recover`, `kamikaze`: 0 to 3 each) and `strength` (0 to 4) | the defaults |
+
+The ranges are `dotio::validate`'s ([difficulty.h](include/dotio/difficulty.h)). A file is read whole: every value out of range, every wrong type and every name Dotio does not know is a problem, printed as `<file><where>: <message>` with a JSON pointer (`swarm.json/data/settings/movementMultiplier: 9 is above 4`), and a file with any problem does not run: `kinetra_dotio` exits with 2. `--scene` and `--difficulty` exclude each other, because the file names its base. A round on a person's balance is the session's `own_scene()`, which the end screen (#476) reads so that it does not count for the base's record. The debug menu's reset returns to the base's preset. [swarm.json](tests/data/swarm.json) is an example with every field; its shorter form, equal to it:
+
+```json
+{
+  "format": "dotio.balance",
+  "version": 1,
+  "name": "Swarm",
+  "summary": "Hard's world with 30 enemies at once that fall to one hit and move a little faster",
+  "data": {
+    "base": "hard",
+    "settings": {"activeSpawnLimit": 30, "enemyHits": 1, "movementMultiplier": 1.3},
+    "tuning": {"forces": {"attack": 0.85, "wander": 0.75}, "strength": 0, "wander": "steering"}
+  }
+}
+```
+
+What the shorter form leaves out takes Hard's preset and the default forces. `balance_file()` writes every field, with each number as its shortest decimal, and every built-in balance written and read back is equal (`balance_file_tests.cpp`).
 
 ### The record
 

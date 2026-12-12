@@ -78,6 +78,8 @@ std::vector<std::string> sim_controls() {
 
 class DotioSession final : public Session {
     dotio::Application application_;
+    /// Whether the balance is a person's own (Session::own_scene).
+    bool own_scene_;
     kinetra::TickBudget budget_;
     /// The run's accessibility settings, which the CALM MODE row borrows.
     std::shared_ptr<kinetra::Accessibility> accessibility_;
@@ -156,10 +158,10 @@ class DotioSession final : public Session {
     }
 
   public:
-    DotioSession(std::uint32_t seed, dotio::Difficulty difficulty,
+    DotioSession(std::uint32_t seed, const dotio::Balance &balance, bool own_scene,
                  std::shared_ptr<kinetra_lab::GuideMemory> guide)
-        : application_(seed, difficulty), accessibility_(kinetra_lab::accessibility_of(guide)),
-          sound_(kinetra_lab::sound_of(guide)),
+        : application_(seed, balance), own_scene_(own_scene),
+          accessibility_(kinetra_lab::accessibility_of(guide)), sound_(kinetra_lab::sound_of(guide)),
           guide_(ui::CardCatalog{dotio_cards()}, std::move(guide), "dotio.hud.help", "dotio.hud.hints") {
         // Dotio is played: only `?` starts the tour, never the start of a game.
         guide_.start_tour_if_due(false);
@@ -301,6 +303,7 @@ class DotioSession final : public Session {
         return kinetra::debug_row_labels(application_.debug_entries());
     }
     Application &application() override { return application_; }
+    bool own_scene() const override { return own_scene_; }
     const ui::ExplainRegistry &explained() const override { return guide_.explained(); }
     const ui::CardCatalog &cards() const override { return guide_.cards(); }
     kinetra::Device device() const override { return guide_.device(); }
@@ -333,6 +336,13 @@ std::unique_ptr<Session> create_session(std::uint32_t seed, std::size_t difficul
                                         std::shared_ptr<kinetra_lab::GuideMemory> guide) {
     if (difficulty >= dotio::difficulty_presets.size())
         throw std::invalid_argument("Unsupported Dotio difficulty");
-    return std::make_unique<DotioSession>(seed, static_cast<dotio::Difficulty>(difficulty), std::move(guide));
+    return std::make_unique<DotioSession>(seed, dotio::Balance(static_cast<dotio::Difficulty>(difficulty)),
+                                          false, std::move(guide));
+}
+std::unique_ptr<Session> create_session(std::uint32_t seed, const Balance &balance, bool own_scene,
+                                        std::shared_ptr<kinetra_lab::GuideMemory> guide) {
+    dotio::validate(balance.settings);
+    dotio::validate(balance.tuning);
+    return std::make_unique<DotioSession>(seed, balance, own_scene, std::move(guide));
 }
 } // namespace dotio

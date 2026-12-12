@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <exception>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 
@@ -357,6 +358,11 @@ DecodedScene decode_scene(std::string_view text, std::string_view format,
             return scene;
         }
     }
+    if (!values.is_object()) {
+        data.problem("is " + kind_of(values) + " after the update from version " + std::to_string(*version) +
+                     ", expected an object");
+        return scene;
+    }
     scene.data = std::move(values);
     scene.status = *version == current ? Document::Read::read : Document::Read::migrated;
     return scene;
@@ -411,19 +417,28 @@ std::vector<UserScene> user_scenes(const Store &store, std::string_view lab, std
         UserScene scene;
         scene.entry = name;
         const auto stem = name.substr(folder.size(), name.size() - folder.size() - extension.size());
+        std::optional<std::string> text;
         try {
-            const auto text = store.read(name);
-            if (!text)
-                continue;
+            text = store.read(name);
+        } catch (const std::runtime_error &error) {
+            scene.problems.push_back({"", std::string("could not be read: ") + error.what()});
+        }
+        if (text) {
             auto decoded = decode_scene(*text, format, migrations);
             if (check &&
-                (decoded.status == Document::Read::read || decoded.status == Document::Read::migrated))
-                check(decoded.data, decoded.problems);
+                (decoded.status == Document::Read::read || decoded.status == Document::Read::migrated)) {
+                try {
+                    check(decoded.data, decoded.problems);
+                } catch (const std::exception &error) {
+                    decoded.problems.push_back(
+                        {"/data", std::string("could not be checked: ") + error.what()});
+                }
+            }
             scene.name = std::move(decoded.name);
             scene.summary = std::move(decoded.summary);
             scene.problems = std::move(decoded.problems);
-        } catch (const std::runtime_error &error) {
-            scene.problems.push_back({"", std::string("could not be read: ") + error.what()});
+        } else if (scene.problems.empty()) {
+            continue;
         }
         if (scene.name.empty())
             scene.name = stem;

@@ -124,7 +124,8 @@ struct DecodedScene {
     /// `migrated`.
     nlohmann::json data;
     /// `read`, `migrated`, `newer` (a newer build's file: no data) or `unreadable` (no JSON, not
-    /// this format, no data object, or a failed migration); never `fresh`.
+    /// this format, no data object, or a failed migration or one that leaves no object); never
+    /// `fresh`.
     Document::Read status{Document::Read::unreadable};
     /// Every problem of the envelope. The lab's own reader adds those of `data`; a scene plays
     /// only when the list ends up empty.
@@ -178,8 +179,8 @@ using SceneCheck = std::function<void(const nlohmann::json &data, std::vector<Sc
 /// A person's scenes of lab `lab` in `store`: every entry `<lab>/scenes/<file>.json` (not in a
 /// folder below it; set-aside `.unreadable` entries do not end in `.json`), decoded as format
 /// `format` with `migrations`, and the data of each readable one checked by `check` when given.
-/// Sorted by name, then entry. An entry the store cannot read is listed with that problem. Only
-/// reads the store.
+/// Sorted by name, then entry. An entry the store cannot read is listed with that problem, and a
+/// `check` that throws is a problem at `/data`. Only reads the store.
 [[nodiscard]] std::vector<UserScene> user_scenes(const Store &store, std::string_view lab,
                                                  std::string_view format,
                                                  const std::vector<Document::Migration> &migrations = {},
