@@ -31,7 +31,7 @@ std::optional<dotio::Balance> read_scene(const std::string &path) {
         std::cerr << path << problem.where << ": " << problem.message << '\n';
     if (!decoded.playable())
         return std::nullopt;
-    return std::move(decoded.balance);
+    return decoded.balance;
 }
 
 void trace_enemy(std::uint32_t seed, const dotio::Balance &balance, std::uint64_t ticks,

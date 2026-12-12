@@ -114,7 +114,7 @@ TEST_CASE("A failed migration is a problem at the data") {
 }
 
 TEST_CASE("A migration that leaves no object is a problem at the data") {
-    const std::vector<Document::Migration> flattens{[](nlohmann::json) { return nlohmann::json(3); }};
+    const std::vector<Document::Migration> flattens{[](const nlohmann::json &) { return nlohmann::json(3); }};
     const auto scene =
         decode_scene(encode_scene("demo.scene", 1, "Old", "", {{"pace", 2}}), "demo.scene", flattens);
     CHECK(scene.status == Document::Read::unreadable);
