@@ -256,9 +256,10 @@ jobs:
           # tools/cloud_setup.sh installs in a cloud session too, plus git for the checkout and
           # the submodule: the headless part here, the entry's own packages from the matrix
           # (SDL2 and OpenGL for a build with the applications, venv for clang-format and gcovr,
-          # Clang for the fuzzer and clang-tidy).
+          # Clang for the fuzzer and clang-tidy), and python3-yaml for check_docs.py's parse of the
+          # issue forms.
           case "${{ matrix.check }}" in
-            build) extra="libsdl2-dev libgl-dev libegl-dev libgl1-mesa-dri libegl-mesa0 python3-venv" ;;
+            build) extra="libsdl2-dev libgl-dev libegl-dev libgl1-mesa-dri libegl-mesa0 python3-venv python3-yaml" ;;
             fuzz) extra="clang libclang-rt-18-dev" ;;
             coverage) extra="python3-venv" ;;
             clang-tidy) extra="clang clang-tidy python3 libsdl2-dev libgl-dev libegl-dev zlib1g-dev" ;;
@@ -332,7 +333,9 @@ jobs:
         if: matrix.check == 'build'
         timeout-minutes: 5
         run: |
-          python3 -m venv "$RUNNER_TEMP/clang-format"
+          # Its bin/ goes on PATH, so later steps run this venv's python3: with the system's site
+          # packages it still sees python3-yaml, which check_docs.py needs for the issue forms.
+          python3 -m venv --system-site-packages "$RUNNER_TEMP/clang-format"
           "$RUNNER_TEMP/clang-format/bin/python" -m pip install --only-binary=:all: "clang-format==$CLANG_FORMAT_VERSION"
           echo "$RUNNER_TEMP/clang-format/bin" >> "$GITHUB_PATH"
 
