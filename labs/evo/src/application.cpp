@@ -357,15 +357,29 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
     }
     if (commands.select)
         select(*commands.select);
-    if (commands.pick && (*commands.pick != HandTool::fire || fire_available()))
+    if (commands.pick && tool_available(*commands.pick))
         hand_tool = *commands.pick;
     if (hand_tool != HandTool::fire)
         fire_lit_by_hand_.reset();
     if (commands.hand) {
-        if (hand_tool == HandTool::fire)
-            fire_lit_by_hand_ = world_.light_camp_fire(*commands.hand);
-        else
+        switch (hand_tool) {
+        case HandTool::food:
             world_.scatter_food(*commands.hand);
+            break;
+        case HandTool::fire:
+            fire_lit_by_hand_ = world_.light_camp_fire(*commands.hand);
+            break;
+        case HandTool::stone:
+            world_.give_stone(*commands.hand);
+            break;
+        case HandTool::drought:
+            world_.start_drought();
+            break;
+        case HandTool::hunters:
+            if (hunter_founder_)
+                world_.release_hunters(*commands.hand, *hunter_founder_);
+            break;
+        }
     }
     if (commands.toggle_camera_lock && selected_)
         camera_locked_ = !camera_locked_;
@@ -490,22 +504,80 @@ std::string Application::status() const {
            (world_.tally().scattered > 0 ? " scattered " + std::to_string(world_.tally().scattered) : "") +
            (world_.tally().hand_fires > 0 ? " fires by hand " + std::to_string(world_.tally().hand_fires)
                                           : "") +
+           (world_.tally().hand_stones > 0 ? " stones by hand " + std::to_string(world_.tally().hand_stones)
+                                           : "") +
+           (world_.tally().droughts > 0 ? " droughts " + std::to_string(world_.tally().droughts) : "") +
+           (world_.tally().hand_hunters > 0
+                ? " hunters by hand " + std::to_string(world_.tally().hand_hunters)
+                : "") +
            (time_.paused() ? " paused" : "");
 }
 
+void Application::give_hunter_founder(Founder founder) {
+    if (founder.role != Role::hunter)
+        throw std::invalid_argument("The hand's hunter founder must be a hunter");
+    if (founder.brain.kind() == BrainKind::mind && world_.settings().brain_kind == BrainKind::reflex)
+        throw std::invalid_argument("A mind cannot found a world of reflex brains: pass --brain-kind mind");
+    hunter_founder_ = std::move(founder);
+}
+
+bool Application::tool_available(HandTool tool) const {
+    switch (tool) {
+    case HandTool::food:
+    case HandTool::drought:
+        return true;
+    case HandTool::fire:
+    case HandTool::stone:
+        return world_.settings().settling;
+    case HandTool::hunters:
+        return hunter_founder_.has_value();
+    }
+    return false;
+}
+
+HandToolFlags Application::available_tools() const {
+    HandToolFlags available{};
+    for (std::size_t index = 0; index < hand_tools.size(); ++index)
+        available[index] = tool_available(hand_tools[index]);
+    return available;
+}
+
 HandPreview Application::hand_preview(kinetra::Vec2 point) const {
-    if (hand_tool == HandTool::food)
-        return {point, world_.settings().hand_radius, true, {}};
-    if (const auto *camp = world_.hearth_to_light(point))
-        return {camp->center, world_.settings().camp_radius, true, "RIGHT CLICK: LIGHT FIRE"};
-    return {point, world_.settings().hand_radius / 2, false, "NO COLD HEARTH HERE"};
+    const auto &settings = world_.settings();
+    switch (hand_tool) {
+    case HandTool::food:
+        break;
+    case HandTool::fire:
+        if (const auto *camp = world_.hearth_to_light(point))
+            return {camp->center, settings.camp_radius, true, "RIGHT CLICK: LIGHT FIRE"};
+        return {point, settings.hand_radius / 2, false, "NO COLD HEARTH HERE"};
+    case HandTool::stone:
+        if (const auto *camp = world_.camp_for_stone(point))
+            return {camp->center, settings.camp_radius, true, "RIGHT CLICK: GIVE STONE"};
+        return {point, settings.hand_radius / 2, false, "NO CAMP HERE"};
+    case HandTool::drought:
+        if (world_.drought_ticks() > 0)
+            return {point, 0, false, "A DROUGHT RUNS"};
+        return {point, 0, true, "RIGHT CLICK: DROUGHT"};
+    case HandTool::hunters:
+        if (const int pack = hunter_founder_ ? world_.pack_size(point, *hunter_founder_) : 0; pack > 0)
+            return {point, settings.hand_radius, true, "RIGHT CLICK: HUNTERS", pack};
+        return {point, settings.hand_radius / 2, false, "NO ROOM HERE"};
+    }
+    return {point, settings.hand_radius, true, {}};
 }
 
 std::string Application::touched() const {
     const auto &tally = world_.tally();
+    if (!tally.touched())
+        return {};
     std::string text;
     for (const auto tool : hand_tools) {
-        const auto used = tool == HandTool::fire ? tally.hand_fires : tally.scattered;
+        const auto used = tool == HandTool::fire      ? tally.hand_fires
+                          : tool == HandTool::stone   ? tally.hand_stones
+                          : tool == HandTool::drought ? tally.droughts
+                          : tool == HandTool::hunters ? tally.hand_hunters
+                                                      : tally.scattered;
         if (used == 0)
             continue;
         text += text.empty() ? "TOUCHED BY HAND: " : "  ";
@@ -518,6 +590,18 @@ std::string_view Application::fire_feedback() const {
     if (!fire_lit_by_hand_)
         return {};
     return *fire_lit_by_hand_ ? "FIRE LIT" : "FIND A COLD HEARTH";
+}
+
+std::string Application::drought_countdown() const {
+    const auto ticks = world_.drought_ticks();
+    if (ticks == 0)
+        return {};
+    const auto per_second = static_cast<std::uint64_t>(ticks_per_second(world_.settings()));
+    // A tick of a whole number of them to the second counts whole seconds; any other, its own.
+    // Rounded up without ticks + per_second - 1, which wraps near the largest count.
+    const auto seconds = per_second > 0 ? ticks / per_second + (ticks % per_second != 0 ? 1U : 0U)
+                                        : static_cast<std::uint64_t>(std::ceil(world_.drought_left()));
+    return "DROUGHT " + std::to_string(seconds) + " S";
 }
 
 } // namespace evo

@@ -507,15 +507,28 @@ void World::settle(Creature &creature) {
         use_camp(store, creature);
 }
 
-const Camp *World::hearth_to_light(kinetra::Vec2 point) const {
+const Camp *World::camp_for_stone(kinetra::Vec2 point) const {
     if (!settings_.settling || !kinetra::finite(point))
         return nullptr;
     const auto distance = [&](const Camp &camp) { return kinetra::distance(camp.center, point); };
     const auto nearest = std::ranges::min_element(camps_, {}, distance);
-    if (nearest == camps_.end() || distance(*nearest) > settings_.camp_radius || !nearest->hearth ||
-        nearest->fire)
+    if (nearest == camps_.end() || distance(*nearest) > settings_.camp_radius)
         return nullptr;
     return &*nearest;
+}
+
+const Camp *World::hearth_to_light(kinetra::Vec2 point) const {
+    const auto *camp = camp_for_stone(point);
+    return camp && camp->hearth && !camp->fire ? camp : nullptr;
+}
+
+bool World::give_stone(kinetra::Vec2 point) {
+    const auto *camp = camp_for_stone(point);
+    if (!camp)
+        return false;
+    camps_[static_cast<std::size_t>(camp - camps_.data())].stock[stone] += settings_.hand_stones;
+    tally_.hand_stones += static_cast<std::uint64_t>(settings_.hand_stones);
+    return true;
 }
 
 bool World::light_camp_fire(kinetra::Vec2 point) {

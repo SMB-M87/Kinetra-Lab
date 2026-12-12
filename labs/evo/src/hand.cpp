@@ -3,7 +3,19 @@
 namespace evo {
 
 std::string_view hand_tool_label(HandTool tool) {
-    return tool == HandTool::fire ? "FIRE" : "FOOD";
+    switch (tool) {
+    case HandTool::food:
+        return "FOOD";
+    case HandTool::fire:
+        return "FIRE";
+    case HandTool::stone:
+        return "STONE";
+    case HandTool::drought:
+        return "DROUGHT";
+    case HandTool::hunters:
+        return "HUNTERS";
+    }
+    return "FOOD";
 }
 
 kinetra::Aabb HandToolbar::label() {
@@ -19,22 +31,23 @@ kinetra::Aabb HandToolbar::bounds() {
     return {label().min, button(hand_tools.size() - 1).max};
 }
 
-std::optional<HandTool> picked_tool(const std::array<bool, hand_tools.size()> &started, bool clicked,
-                                    kinetra::Vec2 pointer, bool fire_available) {
+std::optional<HandTool> picked_tool(const HandToolFlags &started, bool clicked, kinetra::Vec2 pointer,
+                                    const HandToolFlags &available) {
     const kinetra::Aabb point{pointer, pointer};
     for (std::size_t index = 0; index < hand_tools.size(); ++index) {
-        const auto tool = hand_tools[index];
-        if (tool == HandTool::fire && !fire_available)
+        if (!available[index])
             continue;
         if (started[index] || (clicked && HandToolbar::button(index).overlaps(point)))
-            return tool;
+            return hand_tools[index];
     }
     return std::nullopt;
 }
 
-std::optional<HandTool> picked_tool(const kinetra::Input &input, bool fire_available) {
-    return picked_tool({input.hit(kinetra::Key::one), input.hit(kinetra::Key::two)}, input.clicked,
-                       input.mouse, fire_available);
+std::optional<HandTool> picked_tool(const kinetra::Input &input, const HandToolFlags &available) {
+    HandToolFlags started{};
+    for (std::size_t index = 0; index < hand_tools.size(); ++index)
+        started[index] = input.hit(tool_keys[index]);
+    return picked_tool(started, input.clicked, input.mouse, available);
 }
 
 bool over_toolbar(kinetra::Vec2 screen_point) {

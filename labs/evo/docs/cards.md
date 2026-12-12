@@ -511,7 +511,7 @@ The hand's toolbar is on the top row, right of `?`.
 
 ```card id=evo.hand.toolbar
 title: Hand
-what: The hand's tools: pick one with 1 or 2 or a click, use it with a right click.
+what: The hand's tools: pick one with its digit key or a click, use it with a right click.
 why: The hand changes the world while you watch it, also when it is paused.
 try: Pick FOOD and right-click the ground.
 ```
@@ -530,6 +530,34 @@ why: The hand gives the first fuel; after that the camp burns its own wood.
 try: In MEADOW WITH CAMPS, pick 2 and right-click a camp's hearth.
 ```
 
+```card id=evo.hand.stone
+title: Stone tool
+what: A right click gives the camp under it four stones; dimmed in a world without camps.
+why: A hearth, a hut and a kiln wait for stone; the hand shows what a camp does with it.
+try: In MEADOW WITH CAMPS, pick 3 and right-click a camp's ring.
+```
+
+```card id=evo.hand.drought
+title: Drought tool
+what: A right click anywhere halves the wild growth for a minute, the whole world over.
+why: Sown fields ripen as before: a drought shows what a camp's fields are worth.
+try: Pick 4, right-click, and watch the food thin out while the countdown runs.
+```
+
+```card id=evo.hand.hunters
+title: Hunters tool
+what: A right click releases a pack of three hunters within 2.5 units of the pointer.
+why: No more hunters walk in after them: the pack lives while it catches, then dies out.
+try: In MEADOW, pick 5, release a pack, and watch the grazers flee or fall.
+```
+
+```card id=evo.hand.hunters_absent
+title: Hunters tool, dimmed
+what: Dimmed here: this world has no hunter to release. It was stored without a hunter founder.
+why: The hand releases copies of the world's hunter founder, or of one the program schooled.
+try: Open a MEADOW from the launcher: there, 5 releases a pack of three hunters.
+```
+
 ```card id=evo.hand.food_button
 title: Food button
 what: Picks FOOD, as 1 does; hold it and tap the ground to scatter food there.
@@ -542,6 +570,34 @@ title: Fire button
 what: Picks FIRE, as 2 does; hold it and tap a cold hearth to light it.
 why: FIRE works only in a settling world; elsewhere the button does nothing.
 try: In MEADOW WITH CAMPS, hold it and tap a camp's hearth.
+```
+
+```card id=evo.hand.stone_button
+title: Stone button
+what: Picks STONE, as 3 does; hold it and tap a camp to give it stone.
+why: STONE works only in a settling world; elsewhere the button does nothing.
+try: In MEADOW WITH CAMPS, hold it and tap a camp.
+```
+
+```card id=evo.hand.drought_button
+title: Drought button
+what: Picks DROUGHT, as 4 does; hold it and tap anywhere to start a drought.
+why: One drought runs at a time; while it runs a tap does nothing.
+try: Hold it and tap the ground, then watch the countdown at the top right.
+```
+
+```card id=evo.hand.hunters_button
+title: Hunters button
+what: Picks HUNTERS, as 5 does; hold it and tap the ground to release a pack there.
+why: A grazer in the light of a fire or by a hut is safe from the pack.
+try: Hold it and tap near a group of grazers.
+```
+
+```card id=evo.hand.drought_countdown
+title: Drought
+what: The seconds left of the drought the hand started.
+why: Until it ends the wild food grows at half its rate; fields grow as before.
+try: Watch the food count in the census while it runs.
 ```
 
 ```card id=evo.hand.feedback

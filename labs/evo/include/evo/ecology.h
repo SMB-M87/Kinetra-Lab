@@ -309,6 +309,10 @@ class Plants {
     /// Marks the cells of `marks` for this tick (PlantMark), clearing the marks of the call
     /// before; a list equal to the one before changes nothing.
     void set_marks(const std::vector<PlantMark> &marks);
+    /// Scales the gross growth of the wild plants, those of a cell not sown
+    /// (PlantMark::sown), by `factor` from the next update() on: a drought (#694). One by
+    /// default and after a drought. Throws std::invalid_argument outside [0, 1].
+    void set_wild_growth(double factor);
     /// Books `quanta` a creature at a field of `center` and `radius` sows: they go into the
     /// plants of the field's cells of ground (whose centers lie within the radius, else the
     /// cell of the center), in equal shares with the rest to the first. Returns the quanta
@@ -422,6 +426,8 @@ class Plants {
     /// The marks of the last set_marks() and the cells they marked.
     std::vector<PlantMark> marks_;
     std::vector<Place> marked_;
+    /// The factor of set_wild_growth().
+    double wild_growth_{1};
     /// The grains every cell of ground weathers in this tick's second.
     std::int32_t weathering_{};
     std::uint64_t sleeps_{}, wakes_{};
