@@ -28,13 +28,14 @@ namespace evo {
 /// Evo's own actions, beyond the Lab's move, which pans the free camera, and the Lab's time
 /// keys, which the session reads itself (kinetra_lab::read_time_keys()).
 enum class PlayAction {
-    /// 1 to 4, or the tool buttons on a touch screen: pick FOOD, FIRE, STONE or DROUGHT (the
-    /// digit of hand_tools' index, tool_keys). A tap on the meadow while a finger holds a tool
-    /// button uses that tool there, as a right click does.
+    /// 1 to 5, or the tool buttons on a touch screen: pick FOOD, FIRE, STONE, DROUGHT or
+    /// HUNTERS (the digit of hand_tools' index, tool_keys). A tap on the meadow while a finger
+    /// holds a tool button uses that tool there, as a right click does.
     food,
     fire,
     stone,
     drought,
+    hunters,
     /// G, or the `G` button above the move stick on a touch screen: center the camera on the
     /// next group of creatures, largest first (Commands::next_cluster, #631).
     next_cluster,
@@ -52,14 +53,21 @@ PlayAction tool_action(HandTool tool);
 /// `frame`: it says "everywhere" without covering the plants a viewer watches dry out.
 enum class DroughtLook : std::uint8_t { frame, wash, quiet };
 inline constexpr DroughtLook drought_look = DroughtLook::frame;
+/// How HUNTERS' preview shows the pack a right click releases (#694, choice U2), the one switch
+/// point of that choice: `figures` draws each hunter of the pack (HandPreview::pack) as a hunter
+/// is drawn, a ring around a dark core, in a row across the preview's ring; `number` writes
+/// the pack's size large in the ring's middle; `hint` names it beside the pointer, "RIGHT
+/// CLICK: 3 HUNTERS". All three draw the ring the pack lands in, in the hunters' rim color.
+/// Provisionally `figures`: the pack reads as creatures before a word is read.
+enum class PackLook : std::uint8_t { figures, number, hint };
+inline constexpr PackLook pack_look = PackLook::figures;
 /// Evo's bindings: the Lab's move (WASD or the arrow keys, kinetra_lab::bindings()) and the
 /// keys of PlayAction, written out so they do not follow Kinetra's defaults.
 const kinetra::Bindings<PlayAction> &bindings();
 /// Evo's on-screen controls for touch: the move stick bottom left, which pans; bottom right
-/// FOOD `1` in the corner, FIRE `2` above it, STONE `3` above that and DROUGHT `4` on top; NEXT
-/// GROUP `G` above the stick. The pause is
-/// the toolbar's (kinetra::SettingsOverlay). explain_screen() gives the controls their cards
-/// in this order: keep the two the same.
+/// FOOD `1` in the corner, then upward FIRE `2`, STONE `3`, DROUGHT `4` and HUNTERS `5` on
+/// top; NEXT GROUP `G` above the stick. The pause is the toolbar's (kinetra::SettingsOverlay).
+/// explain_screen() gives the controls their cards in this order: keep the two the same.
 kinetra::ui::TouchControls<PlayAction> touch_controls();
 
 /// The body color of a creature of `tribe` at full energy; one hue per tribe, the default

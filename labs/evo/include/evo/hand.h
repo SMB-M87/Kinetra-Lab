@@ -27,11 +27,14 @@ enum class HandTool : std::uint8_t {
     /// Starts a drought over the whole world, wherever the click is (World::start_drought), in
     /// every world; nothing while one runs.
     drought,
+    /// Releases a pack of hunters around the point (World::release_hunters), where the program
+    /// gave the hand a hunter founder.
+    hunters,
 };
 
 /// The tools in toolbar order; the key of the tool at index i is the digit i + 1.
-inline constexpr std::array<HandTool, 4> hand_tools{HandTool::food, HandTool::fire, HandTool::stone,
-                                                    HandTool::drought};
+inline constexpr std::array<HandTool, 5> hand_tools{HandTool::food, HandTool::fire, HandTool::stone,
+                                                    HandTool::drought, HandTool::hunters};
 
 /// One flag per tool of hand_tools, in its order: which tools a world offers, or which tools'
 /// keys or touch buttons started this frame.
@@ -44,7 +47,8 @@ inline constexpr std::array<kinetra::Key, 6> tool_keys{kinetra::Key::one,   kine
                                                        kinetra::Key::five,  kinetra::Key::six};
 static_assert(hand_tools.size() <= tool_keys.size(), "every tool has a digit key");
 
-/// The tool's name on its button and in the touched counter: FOOD, FIRE, STONE or DROUGHT.
+/// The tool's name on its button and in the touched counter: FOOD, FIRE, STONE, DROUGHT or
+/// HUNTERS.
 std::string_view hand_tool_label(HandTool tool);
 
 /// The toolbar's place and size in screen pixels (Y down): on the row of the settings
@@ -101,10 +105,14 @@ struct HandPreview {
     kinetra::Vec2 center{};
     float radius{};
     /// Whether a right click there would act: false for FIRE away from a cold hearth, for
-    /// STONE away from a camp, and for DROUGHT while one runs.
+    /// STONE away from a camp, for DROUGHT while one runs, and for HUNTERS where no hunter
+    /// fits (World::pack_size()).
     bool ready{};
     /// The text beside the ring; empty for FOOD, whose green ring is the hint.
     std::string_view hint{};
+    /// The hunters a right click would release (HUNTERS' pack, World::pack_size()); zero for
+    /// every other tool.
+    int pack{};
 };
 
 } // namespace evo

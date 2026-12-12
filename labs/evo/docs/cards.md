@@ -544,6 +544,13 @@ why: Sown fields ripen as before: a drought shows what a camp's fields are worth
 try: Pick 4, right-click, and watch the food thin out while the countdown runs.
 ```
 
+```card id=evo.hand.hunters
+title: Hunters tool
+what: A right click releases a pack of three hunters within 2.5 units of the pointer.
+why: No new hunter walks in after them: the pack lives while it catches, and dies out when it cannot.
+try: In MEADOW, pick 5, release a pack, and watch the grazers flee or fall.
+```
+
 ```card id=evo.hand.food_button
 title: Food button
 what: Picks FOOD, as 1 does; hold it and tap the ground to scatter food there.
@@ -570,6 +577,13 @@ title: Drought button
 what: Picks DROUGHT, as 4 does; hold it and tap anywhere to start a drought.
 why: One drought runs at a time; while it runs a tap does nothing.
 try: Hold it and tap the ground, then watch the countdown at the top right.
+```
+
+```card id=evo.hand.hunters_button
+title: Hunters button
+what: Picks HUNTERS, as 5 does; hold it and tap the ground to release a pack there.
+why: A grazer in the light of a fire or by a hut is safe from the pack.
+try: Hold it and tap near a group of grazers.
 ```
 
 ```card id=evo.hand.drought_countdown

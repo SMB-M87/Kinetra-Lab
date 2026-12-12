@@ -6,7 +6,7 @@
 
 namespace evo {
 
-/// The 140 explain cards of these docs, sorted by id.
+/// The 142 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog evo_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -455,6 +455,22 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Picks FOOD, as 1 does; hold it and tap the ground to scatter food there.",
             "A tap alone follows a creature; the held button makes the touch the hand's.",
             "Hold it and tap far from everyone, then watch who finds the food.",
+            "labs/evo/docs/cards.md#the-hand",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.hand.hunters",
+            "Hunters tool",
+            "A right click releases a pack of three hunters within 2.5 units of the pointer.",
+            "No new hunter walks in after them: the pack lives while it catches, and dies out when it cannot.",
+            "In MEADOW, pick 5, release a pack, and watch the grazers flee or fall.",
+            "labs/evo/docs/cards.md#the-hand",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.hand.hunters_button",
+            "Hunters button",
+            "Picks HUNTERS, as 5 does; hold it and tap the ground to release a pack there.",
+            "A grazer in the light of a fire or by a hut is safe from the pack.",
+            "Hold it and tap near a group of grazers.",
             "labs/evo/docs/cards.md#the-hand",
         },
         kinetra::ui::ExplainCard{

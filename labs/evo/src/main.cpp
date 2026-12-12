@@ -331,6 +331,24 @@ std::vector<evo::Founder> graduates_for(std::uint32_t seed, std::optional<Hunter
     return founders;
 }
 
+#ifdef EVO_RUNTIME
+/// The founder the hand's HUNTERS releases copies of in a window (#694): the run's own hunter
+/// founder among `founders` where it has one; for a founded run without one the hunters' pupil
+/// of Demo for `seed`, as `--hunters demo` makes it (`schooled`), or a random hunter where the
+/// run has no schools; for a stored world without one none, so its hand has no HUNTERS.
+std::optional<evo::Founder> hand_hunter(std::span<const evo::Founder> founders, bool stored, bool schooled,
+                                        std::uint32_t seed, evo::BrainKind kind,
+                                        const evo::school::Watching &watching) {
+    const auto own = std::ranges::find(founders, evo::Role::hunter, &evo::Founder::role);
+    if (own != founders.end())
+        return *own;
+    if (stored)
+        return std::nullopt;
+    return evo::school::hunter_founder(seed, schooled ? HunterSchool::demo : HunterSchool::random, {}, kind,
+                                       watching);
+}
+#endif
+
 /// What a run starts from: its founders, and the settings of its meadow.
 struct Start {
     std::vector<evo::Founder> founders;
@@ -1206,8 +1224,13 @@ int main(int argc, char **argv) {
         }
 #ifdef EVO_RUNTIME
         kinetra::Runtime runtime("Evo");
-        auto session = stored ? evo::create_session(std::move(*stored))
-                              : evo::create_session(seed, start.founders, start.settings);
+        const auto founders = stored ? stored->founders() : std::span<const evo::Founder>(start.founders);
+        auto hunter =
+            hand_hunter(founders, stored.has_value(), schools != Schools::none, seed,
+                        stored ? stored->settings().brain_kind : start.settings.brain_kind, watching);
+        auto session =
+            stored ? evo::create_session(std::move(*stored), nullptr, std::move(hunter))
+                   : evo::create_session(seed, start.founders, start.settings, nullptr, std::move(hunter));
         if (record) {
             std::ofstream file(*record, std::ios::binary);
             if (!file)

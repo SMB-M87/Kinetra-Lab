@@ -136,8 +136,17 @@ class Application {
     bool statistics{true}, debug{}, frame_times{};
     /// The hand's selected tool, which a right click uses; FOOD until another is picked.
     HandTool hand_tool{HandTool::food};
+    /// Gives the hand the hunter founder its HUNTERS releases copies of (World::release_hunters),
+    /// apart from the world's founders, so no hunter rescue starts from it (#694). Each
+    /// program that opens a window gives the one it makes for its seed; a restart keeps it.
+    /// Throws std::invalid_argument for a founder that is no hunter, and as World does for a
+    /// mind in a world of reflex brains.
+    void give_hunter_founder(Founder founder);
+    /// The hunter founder give_hunter_founder() gave; nullopt when none was given.
+    const std::optional<Founder> &hunter_founder() const { return hunter_founder_; }
     /// Whether the world offers `tool`: FIRE and STONE in a settling world, which has camps
-    /// and hearths; FOOD and DROUGHT everywhere.
+    /// and hearths; HUNTERS where a hunter founder was given (give_hunter_founder()); FOOD and
+    /// DROUGHT everywhere.
     bool tool_available(HandTool tool) const;
     /// tool_available() for each tool of hand_tools, in its order, as picked_tool() takes it.
     HandToolFlags available_tools() const;
@@ -145,7 +154,9 @@ class Application {
     /// ring the food scatters in, for FIRE the camp whose cold hearth a click would light, or
     /// a small ring and "NO COLD HEARTH HERE" where it would light none, for STONE the camp a
     /// click would give stone to, or a small ring and "NO CAMP HERE", for DROUGHT no ring, as
-    /// it has no target, and "RIGHT CLICK: DROUGHT", or "A DROUGHT RUNS" while one does.
+    /// it has no target, and "RIGHT CLICK: DROUGHT", or "A DROUGHT RUNS" while one does, for
+    /// HUNTERS the ring the pack lands in with its size (World::pack_size()) and "RIGHT CLICK:
+    /// HUNTERS", or a small ring and "NO ROOM HERE" where no hunter fits.
     HandPreview hand_preview(kinetra::Vec2 point) const;
     /// The last fire attempt's result for the HUD, FIRE LIT or FIND A COLD HEARTH, while FIRE
     /// stays selected; empty before an attempt.
@@ -154,8 +165,8 @@ class Application {
     /// "DROUGHT 42 S" with the seconds left rounded up; empty while none runs.
     std::string drought_countdown() const;
     /// The statistics' touched counter, naming each tool of the hand as its button does, such
-    /// as "TOUCHED BY HAND: FOOD 12  FIRE 1  STONE 4  DROUGHT 1"; a tool not used is left
-    /// out, and an untouched run gives an empty string.
+    /// as "TOUCHED BY HAND: FOOD 12  FIRE 1  STONE 4  DROUGHT 1  HUNTERS 3"; a tool not used
+    /// is left out, and an untouched run gives an empty string.
     std::string touched() const;
     std::uint64_t ups{real_time_ups};
     std::uint64_t tick_limit{std::numeric_limits<std::uint64_t>::max()};
@@ -257,6 +268,8 @@ class Application {
   private:
     std::uint32_t seed_;
     std::vector<Founder> founders_;
+    /// The hand's hunter founder (give_hunter_founder()).
+    std::optional<Founder> hunter_founder_;
     WorldSettings settings_;
     /// The world a session of a standing world began with; restart() goes back to it.
     std::optional<World> began_;
