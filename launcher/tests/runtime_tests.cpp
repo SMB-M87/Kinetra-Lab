@@ -318,7 +318,7 @@ TEST_CASE("settings pause toggle and navigate in demo and dotio") {
         session->advance(0, settings_key(input), runtime.camera);
         CHECK_MESSAGE(paused(*session), "settings did not pause");
         session->render(runtime);
-        PanelLayout layout(variant == Variant::dotio ? 6 : 8, runtime.camera.viewport);
+        PanelLayout layout(variant == Variant::dotio ? 7 : 8, runtime.camera.viewport);
         const float zoom_in_panel = runtime.camera.pixels_per_unit;
         session->advance(0, input.scroll(2).next_frame(), runtime.camera);
         CHECK_MESSAGE(runtime.camera.pixels_per_unit == zoom_in_panel, "the wheel zoomed behind the panel");
@@ -341,7 +341,7 @@ TEST_CASE("settings pause toggle and navigate in demo and dotio") {
         session->advance(0, input.tap(Key::m).next_frame(), runtime.camera);
         CHECK_MESSAGE(session->request() == SessionRequest::none, "M returns to the menu");
         session->advance(0, settings_key(input), runtime.camera);
-        PanelLayout reopened(variant == Variant::dotio ? 6 : 8, runtime.camera.viewport);
+        PanelLayout reopened(variant == Variant::dotio ? 7 : 8, runtime.camera.viewport);
         session->advance(0, reopened.click_action(input, SettingsOverlay::exit_x), runtime.camera);
         CHECK_MESSAGE(session->request() == SessionRequest::exit, "settings EXIT did not ask for exit");
         session->advance(0, reopened.click_action(input, SettingsOverlay::leave_x), runtime.camera);

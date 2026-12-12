@@ -119,6 +119,9 @@ class Application {
     /// STATISTICS and FRAME TIMES, the toggles of the settings panel: the statistics line and
     /// the frame-time graph. They show outside Debug Mode too.
     bool statistics{}, frame_times{};
+    /// Whether the large map is open (#489, dotio::map_style): M or a press on the small map
+    /// opens it, M or any press closes it, and the session holds the world while it shows.
+    bool large_map{};
     /// The inspector's check LOCKED, for the session: while it is on, the camera is centered
     /// on the selected enemy, unless the ghost camera is on (camera_target()).
     bool camera_locked{};

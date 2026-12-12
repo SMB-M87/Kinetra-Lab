@@ -85,7 +85,8 @@ if(BUILD_TESTING)
         PASS_REGULAR_EXPRESSION "Every run equals the recording")
 endif()
 if(KINETRA_BUILD_RUNTIME)
-    add_library(kinetra_dotio_presentation src/presentation/presentation.cpp src/presentation/session.cpp)
+    add_library(kinetra_dotio_presentation src/presentation/map.cpp src/presentation/presentation.cpp
+                                           src/presentation/session.cpp)
     target_link_libraries(kinetra_dotio_presentation PUBLIC kinetra_dotio_logic kinetra_lab Kinetra::Runtime)
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
@@ -93,7 +94,7 @@ if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     # card, the tour and its pause, and the debug menu's cards. Needs the presentation library,
     # not a window.
     kinetra_add_doctest(kinetra_dotio_explain_tests PREFIX kinetra_dotio_explain
-        SOURCES tests/explain_tests.cpp LIBRARIES kinetra_dotio_presentation)
+        SOURCES tests/explain_tests.cpp tests/map_tests.cpp LIBRARIES kinetra_dotio_presentation)
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME AND KINETRA_TEST_GRAPHICS)
     kinetra_add_doctest(kinetra_dotio_presentation_tests PREFIX kinetra_dotio_graphics

@@ -1,0 +1,254 @@
+// Window-free tests of Dotio's minimap (#489): where its panels sit, what each style shows, and
+// what a press, M and a click do through the session.
+#include "dotio/application.h"
+#include "dotio/presentation/presentation.h"
+#include "dotio/presentation/session.h"
+#include "dotio/presentation/theme.h"
+
+#include <kinetra/runtime/settings_view.h>
+#include <kinetra/view/synthetic_input.h>
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <cstddef>
+#include <optional>
+#include <string_view>
+
+namespace {
+using dotio::MapEnemies;
+using dotio::MapFog;
+using dotio::MapPlacement;
+using dotio::MapStyle;
+using kinetra::Key;
+using kinetra::SyntheticInput;
+using kinetra::Vec2;
+
+/// Where the pointer rests between clicks: over the world, away from the panels.
+constexpr Vec2 rest{600, 500};
+
+kinetra::Camera2D window(Vec2 viewport = {1280, 800}) {
+    kinetra::Camera2D camera;
+    camera.viewport = viewport;
+    camera.pixels_per_unit = dotio::initial_zoom;
+    return camera;
+}
+
+void run(kinetra_lab::Session &session, SyntheticInput &input, kinetra::Camera2D &camera, int frames = 3) {
+    for (int frame = 0; frame < frames; ++frame)
+        session.advance(1.0 / 60, input.next_frame(), camera);
+}
+
+/// The rectangle of the first screen element with `card` in the last frame of `session`.
+std::optional<kinetra::ui::Rect> rect_of(const kinetra_lab::Session &session, std::string_view card) {
+    for (const auto &entry : session.explained().entries())
+        if (!entry.world && entry.card == card)
+            return entry.rect;
+    return std::nullopt;
+}
+
+bool overlap(const kinetra::ui::Rect &a, const kinetra::ui::Rect &b) {
+    return a.corner.x < b.corner.x + b.size.x && b.corner.x < a.corner.x + a.size.x &&
+           a.corner.y < b.corner.y + b.size.y && b.corner.y < a.corner.y + a.size.y;
+}
+
+bool inside(const kinetra::ui::Rect &rect, Vec2 viewport) {
+    return rect.corner.x >= 0 && rect.corner.y >= 0 && rect.corner.x + rect.size.x <= viewport.x &&
+           rect.corner.y + rect.size.y <= viewport.y;
+}
+
+/// One frame of `application` alone with `camera`.
+void frame(dotio::Application &application, kinetra::Camera2D &camera) {
+    application.advance(dotio::Application::tick_seconds, {}, camera);
+}
+
+bool same(kinetra::Color a, kinetra::Color b) {
+    return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
+}
+
+} // namespace
+
+TEST_CASE("the small map sits top right below the toolbar, clear of the HUD and the touch sticks") {
+    for (const Vec2 viewport : {Vec2{1280, 800}, Vec2{844, 390}, Vec2{360, 640}}) {
+        INFO(viewport.x);
+        auto session = dotio::create_session(42, dotio::default_difficulty);
+        auto &application = session->application();
+        application.statistics = true;
+        auto camera = window(viewport);
+        SyntheticInput input;
+        input.move_to({viewport.x / 2, viewport.y / 2});
+        run(*session, input, camera);
+        // Touch shows the sticks and moves the bars between them.
+        input.touch_tap(1, {viewport.x / 2, viewport.y / 2});
+        run(*session, input, camera);
+        const auto map = rect_of(*session, "dotio.hud.map");
+        REQUIRE(map.has_value());
+        CHECK(inside(*map, viewport));
+        CHECK(map->corner.y >= kinetra::SettingsOverlay::toolbar_height);
+        CHECK(map->corner.x + map->size.x > viewport.x * 0.9f);
+        for (const std::string_view other :
+             {"dotio.hud.health", "dotio.hud.mana", "dotio.hud.bullet_speed", "dotio.hud.rates",
+              "dotio.hud.population", "dotio.hud.move_stick", "dotio.hud.fire_stick", "dotio.hud.hints",
+              "dotio.settings.settings_button", "dotio.settings.debug_button", "dotio.settings.pause_button",
+              "dotio.settings.step_button", "dotio.settings.speed_button", "dotio.hud.help"}) {
+            INFO(other);
+            if (const auto shown = rect_of(*session, other))
+                CHECK_FALSE(overlap(*map, *shown));
+        }
+    }
+}
+
+TEST_CASE("the small map goes below the frame-time graph and gives way to the inspector") {
+    dotio::Application application(42);
+    const auto theme = dotio::theme();
+    const Vec2 viewport{1280, 800};
+    const auto plain = dotio::map_layout(application, theme, viewport, false);
+    REQUIRE(plain.corner.has_value());
+    CHECK_FALSE(plain.large.has_value());
+    application.frame_times = true;
+    const auto graphed = dotio::map_layout(application, theme, viewport, false);
+    REQUIRE(graphed.corner.has_value());
+    CHECK(graphed.corner->corner.y > plain.corner->corner.y);
+    CHECK_FALSE(dotio::map_layout(application, theme, viewport, true).corner.has_value());
+
+    // The large map, open, takes the middle of the window and hides the small one.
+    application.large_map = true;
+    const auto open = dotio::map_layout(application, theme, viewport, false);
+    CHECK_FALSE(open.corner.has_value());
+    REQUIRE(open.large.has_value());
+    CHECK(inside(*open.large, viewport));
+    CHECK(open.large->center().x == doctest::Approx(viewport.x / 2));
+    CHECK(open.large->center().y == doctest::Approx(viewport.y / 2));
+    CHECK(inside(open.large_map, viewport));
+
+    // Each placement keeps to its own panels.
+    const MapStyle corner_only{MapPlacement::corner, MapEnemies::none, MapFog::dark};
+    const MapStyle large_only{MapPlacement::large, MapEnemies::none, MapFog::dark};
+    CHECK(dotio::map_layout(application, theme, viewport, false, corner_only).corner.has_value());
+    CHECK_FALSE(dotio::map_layout(application, theme, viewport, false, corner_only).large.has_value());
+    CHECK(dotio::map_layout(application, theme, viewport, false, large_only).large.has_value());
+    application.large_map = false;
+    CHECK_FALSE(dotio::map_layout(application, theme, viewport, false, large_only).corner.has_value());
+}
+
+TEST_CASE("a click on the small map opens the large map, which holds the world, and M or a click closes it") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &application = session->application();
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    run(*session, input, camera);
+    auto &player = application.simulation().get_player();
+    const auto map = rect_of(*session, "dotio.hud.map");
+    REQUIRE(map.has_value());
+
+    player.cooldown = 0;
+    player.mana = player.max_mana;
+    input.move_to(map->center()).click();
+    run(*session, input, camera, 1);
+    input.move_to(rest);
+    run(*session, input, camera);
+    CHECK(application.large_map);
+    CHECK(application.paused());
+    CHECK_MESSAGE(player.cooldown == 0, "the click on the map must not shoot");
+    CHECK(rect_of(*session, "dotio.hud.large_map").has_value());
+    CHECK_FALSE(rect_of(*session, "dotio.hud.map").has_value());
+
+    input.tap(Key::m);
+    run(*session, input, camera);
+    CHECK_FALSE(application.large_map);
+    CHECK_FALSE(application.paused());
+
+    input.tap(Key::m);
+    run(*session, input, camera);
+    REQUIRE(application.large_map);
+    input.move_to(rest).click();
+    run(*session, input, camera, 1);
+    CHECK_FALSE(application.large_map);
+    CHECK_MESSAGE(player.cooldown == 0, "the click that closes the map must not shoot");
+    run(*session, input, camera);
+    CHECK_FALSE(application.paused());
+
+    // A world paused by the player stays paused after the map.
+    application.time().set_paused(true);
+    input.tap(Key::m);
+    run(*session, input, camera);
+    input.tap(Key::m);
+    run(*session, input, camera);
+    CHECK(application.paused());
+}
+
+TEST_CASE("the map shows the explored cells in the style's fog, the style's enemies and the player last") {
+    dotio::Application application(42);
+    auto camera = window({1920, 1080});
+    frame(application, camera);
+    auto &world = application.simulation();
+    const auto theme = dotio::theme();
+    const auto player = world.get_player().body.position;
+    // One enemy beside the player, on screen, and one far out of view.
+    world.add_enemy(player + Vec2{300, 0}, player, 5);
+    world.add_enemy(player + Vec2{5000, 0}, player, 5);
+    std::size_t active = 0;
+    for (const auto &enemy : world.get_enemies())
+        active += enemy.is_active ? std::size_t{1} : std::size_t{0};
+    REQUIRE(active >= 2);
+
+    const MapStyle dark{MapPlacement::corner_and_large, MapEnemies::none, MapFog::dark};
+    const auto small = dotio::map_content(application, theme, camera, false, dark);
+    // corner_columns x corner_rows cells around the camera, at 4 world units a cell.
+    CHECK(small.world.max.x - small.world.min.x == doctest::Approx(dotio::corner_columns * 4.f));
+    CHECK(small.world.max.y - small.world.min.y == doctest::Approx(dotio::corner_rows * 4.f));
+    CHECK(small.world.center().x == doctest::Approx(camera.position.x));
+    REQUIRE(small.camera.has_value());
+    REQUIRE_FALSE(small.areas.empty());
+    std::size_t floors = 0, walls = 0;
+    for (const auto &area : small.areas) {
+        floors += same(area.color, theme.colors.text) ? std::size_t{1} : std::size_t{0};
+        walls += same(area.color, theme.colors.border) ? std::size_t{1} : std::size_t{0};
+    }
+    CHECK(floors > 0);
+    CHECK(walls > 0);
+    CHECK(floors + walls == small.areas.size());
+    REQUIRE(small.marks.size() == 1);
+    CHECK(same(small.marks.back().color, dotio::player_color));
+
+    const MapStyle on_screen{MapPlacement::corner_and_large, MapEnemies::on_screen, MapFog::dark};
+    const auto near = dotio::map_content(application, theme, camera, false, on_screen);
+    const auto has_mark = [](const dotio::MapContent &content, Vec2 at) {
+        return std::ranges::any_of(content.marks, [at](const auto &mark) {
+            return mark.at.x == doctest::Approx(at.x) && mark.at.y == doctest::Approx(at.y);
+        });
+    };
+    CHECK(has_mark(near, dotio::to_world(player + Vec2{300, 0})));
+    CHECK_FALSE(has_mark(near, dotio::to_world(player + Vec2{5000, 0})));
+    CHECK(same(near.marks.back().color, dotio::player_color));
+    const MapStyle simulated{MapPlacement::corner_and_large, MapEnemies::simulated, MapFog::dark};
+    const auto all = dotio::map_content(application, theme, camera, true, simulated);
+    CHECK(all.marks.size() == active + 1);
+    CHECK(has_mark(all, dotio::to_world(player + Vec2{5000, 0})));
+
+    // The maze's colors: black floor, walls in wall_color.
+    const MapStyle maze{MapPlacement::corner_and_large, MapEnemies::none, MapFog::maze_colors};
+    std::size_t black = 0;
+    for (const auto &area : dotio::map_content(application, theme, camera, false, maze).areas)
+        black += same(area.color, kinetra::Color{0, 0, 0}) ? std::size_t{1} : std::size_t{0};
+    CHECK(black == floors);
+
+    // Fading: cells seen before, out of the player's view now, dim.
+    const MapStyle fading{MapPlacement::corner_and_large, MapEnemies::none, MapFog::fading};
+    const auto now = dotio::map_content(application, theme, camera, true, fading);
+    CHECK(std::ranges::none_of(now.areas,
+                               [&](const auto &area) { return same(area.color, theme.colors.dim); }));
+    world.get_player().body.position = player + Vec2{3000, 0};
+    frame(application, camera);
+    const auto later = dotio::map_content(application, theme, camera, true, fading);
+    CHECK(std::ranges::any_of(later.areas,
+                              [&](const auto &area) { return same(area.color, theme.colors.dim); }));
+    CHECK(std::ranges::any_of(later.areas,
+                              [&](const auto &area) { return same(area.color, theme.colors.text); }));
+    // The large map holds every explored cell and the camera's view.
+    REQUIRE(later.camera.has_value());
+    CHECK(later.world.min.x <= later.camera->min.x);
+    CHECK(later.world.max.x >= later.camera->max.x);
+    CHECK(later.world.max.x - later.world.min.x > 3000.f / 25);
+}

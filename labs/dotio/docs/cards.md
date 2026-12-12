@@ -664,7 +664,7 @@ try: Start again with the seed it printed.
 
 ## The rest of the screen
 
-The bars, the statistics, the touch sticks, the frame-time graph, the inspector, the `?` button and the hint strip.
+The bars, the statistics, the touch sticks, the minimap, the frame-time graph, the inspector, the `?` button and the hint strip.
 
 ```card id=dotio.hud.health
 title: Health
@@ -713,6 +713,20 @@ title: Fire stick
 what: Aims along the way you point it and fires while it points.
 why: A bolt costs mana, so holding it down drains the MANA bar.
 try: Walk with the left stick while you fire to the side.
+```
+
+```card id=dotio.hud.map
+title: Map
+what: The maze around you as far as you have seen it in this life; unseen cells stay dark.
+why: The maze has no end and no landmarks, so the way back is easy to lose.
+try: Press M or click the map to see everything you explored.
+```
+
+```card id=dotio.hud.large_map
+title: Map of this life
+what: Every cell you have seen since your last death; the world waits while it shows.
+why: A long trip leaves the small map behind; this one shows the whole way back.
+try: Press M or click anywhere to play on.
 ```
 
 ```card id=dotio.hud.frame_times
