@@ -46,7 +46,7 @@ It is not a collision-free crowd simulation: steering and navigation use conserv
 
 ## Scenarios
 
-DEMO in the launcher opens its page of two sections: LEARN lists the scenes from Gravity on, each built around one mechanism, and PLAY holds Terrain ([the menu](../../docs/media/launcher-demo-scenarios.png)); SCENARIOS in the settings panel returns to the running scene's section. `--scenario <name>` (lowercase) starts one directly, with either executable; Terrain is the default. `kinetra_demo --scene <file>` starts a [scene file](#scene-files). `--data DIR|memory` sets where the run keeps its saved data ([saved data](../README.md#saved-data)).
+DEMO in the launcher opens its page of three sections: LEARN lists the scenes from Gravity on, each built around one mechanism, PLAY holds Terrain, and BUILD holds MY SCENES, a person's [scene files](#scene-files), and SAVE AS FILE, which writes a built-in scene as one ([the menu](../../docs/media/launcher-demo-scenarios.png)); SCENARIOS in the settings panel returns to the running scene's section. `--scenario <name>` (lowercase) starts one directly, with either executable; Terrain is the default. `kinetra_demo --scene <file>` starts a [scene file](#scene-files). `--data DIR|memory` sets where the run keeps its saved data ([saved data](../README.md#saved-data)).
 
 | Scenario | What to try |
 | --- | --- |
@@ -66,7 +66,7 @@ Every scene but Terrain is data: a [`SceneLayout`](include/demo/world/scene_layo
 
 ## Scene files
 
-A scene is also a file a person edits and runs without a build (#502): `kinetra_demo --scene <file>` plays it. A file with problems does not open a window: the program prints every problem, each with its place in the file as a JSON pointer, and exits with 2.
+A scene is also a file a person edits and runs without a build (#502): `kinetra_demo --scene <file>` or `kinetra --scene <file>` plays it, and the launcher's BUILD page lists a person's files under MY SCENES and writes a built-in as one with SAVE AS FILE ([Your own scenes](../../docs/scenes.md), the person's guide). A file with problems does not open a window: the program prints every problem, each with its place in the file as a JSON pointer, and exits with 2.
 
 ```json
 {

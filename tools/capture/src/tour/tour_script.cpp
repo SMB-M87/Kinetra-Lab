@@ -48,8 +48,9 @@ using kinetra::Vec2;
 constexpr std::size_t demo_sim_lines = 4, demo_debug_lines = 3, dotio_sim_lines = 3, dotio_debug_lines = 3,
                       i4sim_sim_lines = 5, i4sim_debug_lines = 5, evo_sim_lines = 5, evo_debug_lines = 2;
 /// Rows of the launcher's menu, of Dotio's difficulty page and of Evo's pages.
-constexpr std::size_t launcher_rows = 4, difficulty_rows = 3, evo_page_rows = launcher::evo_page_rows,
-                      play_rows = launcher::evo_habitat_count, school_rows = launcher::evo_school_rows;
+constexpr std::size_t launcher_rows = 4, difficulty_rows = launcher::dotio_page_rows,
+                      evo_page_rows = launcher::evo_page_rows, play_rows = launcher::evo_habitat_count,
+                      school_rows = launcher::evo_school_rows;
 /// The launcher's rows, from the top.
 constexpr std::size_t demo_row = 0, dotio_row = 1, i4sim_row = 2, evo_row = 3;
 /// The two showcase scenes and the floor the tour loads, as file names in the catalog.

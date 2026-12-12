@@ -1,5 +1,8 @@
 #pragma once
+#include "demo/presentation/scene_file.h"
 #include "demo/scenario.h"
+#include "dotio/difficulty.h"
+#include "dotio/presentation/balance_file.h"
 #include "kinetra_lab/guide.h"
 #include <array>
 #include <cstddef>
@@ -8,6 +11,9 @@
 
 #include <kinetra/runtime/launcher.h>
 #include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 /// Composition of the bundled `kinetra` launcher: which applications it offers, in which
@@ -38,8 +44,8 @@ inline constexpr auto evo_habitat_count = static_cast<std::size_t>(EvoHabitat::s
 /// The seed the settlers start on: the release film's (SMB-M87/Kinetra-Lab#636).
 inline constexpr std::uint32_t evo_settlers_seed = 1;
 /// The rows of Evo's configuration page, as Demo's: LEARN reports where its creatures learned,
-/// a row per school, and starts nothing; PLAY starts its worlds. BUILD stays hidden until a lab
-/// has an editor.
+/// a row per school, and starts nothing; PLAY starts its worlds. BUILD stays hidden until Evo
+/// has scenes of a person's own.
 enum class EvoPage { learn, play };
 /// Number of rows of Evo's configuration page.
 inline constexpr auto evo_page_rows = static_cast<std::size_t>(EvoPage::play) + 1;
@@ -60,10 +66,20 @@ constexpr std::size_t evo_play_row(EvoHabitat habitat) {
     return row;
 }
 /// The rows of Demo's configuration page, in order: LEARN lists the scenes from Gravity on, each
-/// built around one mechanism; PLAY holds Terrain. BUILD stays hidden until a lab has an editor.
-enum class DemoPage { learn, play };
+/// built around one mechanism; PLAY holds Terrain; BUILD holds a person's scene files (MY SCENES)
+/// and SAVE AS FILE, which writes a built-in scene as one (#502).
+enum class DemoPage { learn, play, build };
 /// Number of rows of Demo's configuration page.
-inline constexpr auto demo_page_rows = static_cast<std::size_t>(DemoPage::play) + 1;
+inline constexpr auto demo_page_rows = static_cast<std::size_t>(DemoPage::build) + 1;
+/// The rows of a lab's MY SCENES or SAVE AS FILE page, or of BUILD, that lead somewhere: Demo's
+/// BUILD page, and Dotio's page after its difficulties.
+inline constexpr const char *my_scenes_row = "MY SCENES";
+inline constexpr const char *save_as_file_row = "SAVE AS FILE";
+/// Number of rows of Dotio's configuration page: a row per difficulty, then MY SCENES and
+/// SAVE AS FILE.
+inline constexpr std::size_t dotio_page_rows = dotio::difficulty_presets.size() + 2;
+/// The most problems a broken scene's preview card lists before "and n more".
+inline constexpr std::size_t listed_problems = 5;
 /// Where a Demo scene is listed: the row of its section on Demo's page, and its row on the
 /// section's page of `rows` rows.
 struct DemoRow {
@@ -100,6 +116,15 @@ struct Options {
     /// lab's memory shares where `guide` is null. Null reads them from `store` in applications();
     /// the launcher reads them itself first, to give its menu's clicks the saved SOUND.
     std::shared_ptr<kinetra_lab::RunSettings> settings{};
+    /// A scene file read from disk to start at once (`kinetra --scene FILE`), playable: Demo's or
+    /// Dotio's, at most one of the two. It is a configuration of its lab that no row lists
+    /// (scene_selection()).
+    std::optional<demo::SceneFile> demo_file{};
+    std::optional<dotio::DecodedBalance> dotio_file{};
+    /// Whether Demo and Dotio list MY SCENES and SAVE AS FILE. The web page sets it false until a
+    /// page can upload and download a scene file (#502, step 6): browser storage is no file a
+    /// text editor opens.
+    bool scene_files{true};
 };
 
 /// Lab's launcher keys: no menu action and no Escape shutdown. Sessions leave through their
@@ -117,11 +142,32 @@ inline const kinetra::LauncherBindings bindings{.menu_action = false, .escape_cl
 /// in which the window stands still. The registrations keep the founders, which follow from
 /// the seed alone, so a later start of Evo on the same seed from the same registrations is
 /// immediate; the settlers, on a seed of their own, go to school once more.
+///
+/// Demo and Dotio list a person's scene files of `store` (kinetra_lab::user_scenes(): Demo's
+/// `demo/scenes/*.json`, Dotio's `dotio/scenes/*.json`) under MY SCENES, read when this is
+/// called: a playable one starts from the file as it is then, a broken one only shows its
+/// problems. Their configurations go on after the built-ins: one per playable scene, then one
+/// per SAVE AS FILE row, then the scene file of the options, if any.
 std::vector<kinetra::ApplicationRegistration> applications(const Options &options);
+
+/// The name and store entry under which SAVE AS FILE writes the built-in `label` of lab `lab`:
+/// `label` and kinetra_lab::scene_entry(), or, when `store` holds that entry already, `label 2`,
+/// `label 3` and so on until the entry is free, so a person's file is never written over: the
+/// entry of `label n` is the label's slug, shortened when needed, then `-n`, so it always ends.
+/// Throws what reading `store` throws.
+std::pair<std::string, std::string> free_scene_entry(const kinetra_lab::Store &store, std::string_view lab,
+                                                     const std::string &label);
+/// Where entry `entry` of `store` is, in words for a person: the file's path in a data folder,
+/// or that a memory store keeps it until the program ends.
+std::string scene_place(const kinetra_lab::Store &store, const std::string &entry);
 
 /// The selection that starts `variant` directly with its configured scenario or difficulty;
 /// Evo with its first habitat, the meadow without hunters, whose PLAY page its settings panel
 /// returns to.
 kinetra::LaunchSelection selection(Variant variant, const Options &options);
+/// The selection that starts the scene file of `options` (Options::demo_file or ::dotio_file)
+/// in `registrations`, those of applications(options); throws std::invalid_argument without one.
+kinetra::LaunchSelection scene_selection(const Options &options,
+                                         const std::vector<kinetra::ApplicationRegistration> &registrations);
 
 } // namespace launcher

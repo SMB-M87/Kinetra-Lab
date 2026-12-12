@@ -3,29 +3,38 @@
 // and default, Evo's pages of habitats and schools, hover and keyboard selection, and picking at resized
 // viewports, and a restart over one data folder. Only Demo's and Dotio's sessions are created; Evo's, whose
 // founders go to school first, start in runtime_tests.cpp.
+#include "demo/presentation/scene_file.h"
 #include "demo/presentation/session.h"
 #include "demo/presentation/theme.h"
+#include "demo/world/scene_layout.h"
+#include "dotio/presentation/balance_file.h"
 #include "dotio/presentation/session.h"
 #include "dotio/presentation/settings_file.h"
 #include "dotio/presentation/theme.h"
 #include "evo/configuration.h"
 #include "evo/presentation/theme.h"
 #include "i4sim/presentation/theme.h"
+#include "kinetra_lab/scene_file.h"
+#include "kinetra_lab/storage.h"
 #include "launcher/alone.h"
 #include "launcher/applications.h"
+#include "launcher/notice.h"
 
 #include <kinetra/view/color_vision.h>
 #include <kinetra/view/synthetic_input.h>
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstddef>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <vector>
 
@@ -115,7 +124,10 @@ TEST_CASE("every bundled application has its own still and description") {
 TEST_CASE("dotio offers its difficulties with the configured default") {
     const auto registrations = launcher::applications({0, 42, 2});
     const auto &dotio_choice = registrations[dotio_row].choice;
-    CHECK(dotio_choice.configurations == std::vector<std::string>{"EASY", "MEDIUM", "HARD"});
+    // The difficulties, then SAVE AS FILE of each (#502); the run's memory store holds no scene.
+    CHECK(dotio_choice.configurations == std::vector<std::string>{"EASY", "MEDIUM", "HARD",
+                                                                  "SAVE AS FILE EASY", "SAVE AS FILE MEDIUM",
+                                                                  "SAVE AS FILE HARD"});
     CHECK(dotio_choice.default_configuration == 2);
     CHECK(launcher::selection(Variant::dotio, {0, 42, 2}).configuration == 2);
     CHECK(launcher::selection(Variant::demo, {0, 42, 2}).configuration == 0);
@@ -221,11 +233,14 @@ TEST_CASE("every row of Demo's, Dotio's and Evo's pages says in a line where it 
                 has_text(row, has_text);
         }
     const auto &dotio_rows = registrations[dotio_row].choice.entries;
-    REQUIRE(dotio_rows.size() == registrations[dotio_row].choice.configurations.size());
-    for (std::size_t difficulty = 0; difficulty < dotio_rows.size(); ++difficulty) {
-        CHECK(dotio_rows[difficulty].configuration == difficulty);
-        has_text(dotio_rows[difficulty], has_text);
+    REQUIRE(dotio_rows.size() == launcher::dotio_page_rows);
+    for (std::size_t row = 0; row < dotio_rows.size(); ++row) {
+        if (row < dotio::difficulty_names().size())
+            CHECK(dotio_rows[row].configuration == row);
+        has_text(dotio_rows[row], has_text);
     }
+    CHECK(dotio_rows[dotio_rows.size() - 2].name == launcher::my_scenes_row);
+    CHECK(dotio_rows.back().name == launcher::save_as_file_row);
     CHECK_MESSAGE(dotio_rows[0].text != dotio_rows[2].text, "EASY and HARD say the same");
 }
 
@@ -240,14 +255,18 @@ TEST_CASE("Demo offers its twelve scenarios and starts the selected scene") {
     const launcher::Options options{0, 42, 0, 2};
     const auto registrations = launcher::applications(options);
     const auto &registration = registrations[demo_row];
-    CHECK(registration.choice.configurations ==
+    const auto builtins = demo::scenario_labels().size();
+    REQUIRE(registration.choice.configurations.size() > builtins);
+    CHECK(std::vector<std::string>(registration.choice.configurations.begin(),
+                                   registration.choice.configurations.begin() +
+                                       static_cast<std::ptrdiff_t>(builtins)) ==
           std::vector<std::string>{"TERRAIN", "GRAVITY", "MAZE", "DOORWAY", "CORRIDOR", "CROSSING", "CIRCLE",
                                    "BOTTLENECK", "CHAOS", "FLEET", "SWARM", "RALLY"});
     CHECK(registration.choice.default_configuration == 2);
     const auto selection = launcher::selection(Variant::demo, options);
     CHECK(selection.configuration == 2);
     kinetra::Camera2D camera;
-    for (std::size_t index = 0; index < registration.choice.configurations.size(); ++index) {
+    for (std::size_t index = 0; index < builtins; ++index) {
         auto session = registration.create(camera, index);
         kinetra::SyntheticInput input;
         session->advance(0, input.next_frame(), camera);
@@ -262,9 +281,10 @@ TEST_CASE("Demo offers its twelve scenarios and starts the selected scene") {
 TEST_CASE("Demo's page has LEARN with the scenes and PLAY with Terrain") {
     const auto registrations = launcher::applications({0, 42, 0, 0});
     const auto &choice = registrations[demo_row].choice;
-    REQUIRE(choice.sections.size() == 2);
+    REQUIRE(choice.sections.size() == launcher::demo_page_rows);
     CHECK(choice.sections[0].kind == kinetra::LaunchSectionKind::learn);
     CHECK(choice.sections[1].kind == kinetra::LaunchSectionKind::play);
+    CHECK(choice.sections[2].kind == kinetra::LaunchSectionKind::build);
 
     const kinetra::Vec2 viewport{1280, 800};
     auto menu = lab_menu();
@@ -455,4 +475,317 @@ TEST_CASE("a restart keeps CALM MODE, SOUND and Dotio's last difficulty") {
     }
     std::error_code ignored;
     fs::remove_all(folder, ignored);
+}
+
+namespace {
+/// A Demo scene file with more problems than a preview card lists: eight unknown names.
+constexpr const char *broken_demo =
+    R"({"format": "demo.scene", "version": 1, "name": "Broken", "data": {"a": 1, "b": 1, "c": 1, "d": 1,)"
+    R"( "e": 1, "f": 1, "g": 1, "h": 1}})";
+/// A Dotio balance file with a value out of range and an unknown name.
+constexpr const char *broken_dotio =
+    R"({"format": "dotio.balance", "version": 1, "name": "Broken", "data": {"settings": {"enemyHits": -1},)"
+    R"( "nope": 1}})";
+
+/// The row named `name` of `rows`, or none.
+const kinetra::LaunchEntry *row_named(const std::vector<kinetra::LaunchEntry> &rows,
+                                      const std::string &name) {
+    const auto row =
+        std::find_if(rows.begin(), rows.end(), [&](const auto &entry) { return entry.name == name; });
+    return row == rows.end() ? nullptr : &*row;
+}
+/// Demo's BUILD rows (MY SCENES, SAVE AS FILE) and Dotio's rows in `registrations`.
+const std::vector<kinetra::LaunchEntry> &
+demo_build(const std::vector<kinetra::ApplicationRegistration> &registrations) {
+    return registrations[demo_row]
+        .choice.sections.at(static_cast<std::size_t>(launcher::DemoPage::build))
+        .entries;
+}
+const std::vector<kinetra::LaunchEntry> &
+dotio_page(const std::vector<kinetra::ApplicationRegistration> &registrations) {
+    return registrations[dotio_row].choice.entries;
+}
+/// The notice that confirming configuration `index` of `registration` shows, or null for another session.
+std::unique_ptr<kinetra::Session> start(const kinetra::ApplicationRegistration &registration,
+                                        std::size_t index) {
+    kinetra::Camera2D camera;
+    auto session = registration.create(camera, index);
+    kinetra::SyntheticInput input;
+    session->advance(0, input.next_frame(), camera);
+    return session;
+}
+const launcher::Notice *notice(const std::unique_ptr<kinetra::Session> &session) {
+    return dynamic_cast<const launcher::Notice *>(session.get());
+}
+} // namespace
+
+TEST_CASE("MY SCENES lists a person's scenes of Demo and Dotio, a broken one with its problems") {
+    launcher::Options options{0, 42, 0};
+    auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    options.store = store;
+    (void)store->write(
+        "demo/scenes/corridor.json",
+        demo::scene_json(demo::builtin_layout(demo::Scenario::corridor), "My corridor", "Narrower."));
+    (void)store->write("demo/scenes/broken.json", broken_demo);
+    (void)store->write("dotio/scenes/hard.json",
+                       dotio::balance_file(dotio::Balance(dotio::Difficulty::hard), "My hard"));
+    (void)store->write("dotio/scenes/broken.json", broken_dotio);
+    const auto registrations = launcher::applications(options);
+
+    for (const auto *rows : {&demo_build(registrations), &dotio_page(registrations)}) {
+        const auto *mine = row_named(*rows, launcher::my_scenes_row);
+        REQUIRE(mine);
+        CHECK(mine->text.find("2, 1 with problems") != std::string::npos);
+        REQUIRE(mine->entries.size() == 2);
+        // Sorted by name: the broken one informs, the good one starts.
+        const auto &broken = mine->entries[0];
+        CHECK(broken.name == "BROKEN");
+        CHECK_FALSE(broken.configuration);
+        CHECK(broken.text.find("Cannot start") == 0);
+        const auto &good = mine->entries[1];
+        REQUIRE(good.configuration);
+        CHECK(good.name.empty());
+    }
+    const auto &demo_mine = row_named(demo_build(registrations), launcher::my_scenes_row)->entries;
+    CHECK(demo_mine[0].text.find("is not a known field") != std::string::npos);
+    CHECK(demo_mine[0].text.find(" more") != std::string::npos);
+    CHECK(demo_mine[1].text.find("Narrower.\nFile: demo/scenes/corridor.json") == 0);
+    const auto &dotio_mine = row_named(dotio_page(registrations), launcher::my_scenes_row)->entries;
+    CHECK(dotio_mine[0].text.find("/data/settings/enemyHits") != std::string::npos);
+    CHECK(dotio_mine[0].text.find("/data/nope") != std::string::npos);
+
+    // The good ones start their lab from the file, named after it.
+    const auto demo_index = *demo_mine[1].configuration;
+    CHECK(registrations[demo_row].choice.configurations.at(demo_index) == "MY CORRIDOR");
+    const auto demo_session = start(registrations[demo_row], demo_index);
+    CHECK_FALSE(notice(demo_session));
+    CHECK(demo_session->title().find("My corridor") != std::string::npos);
+    const auto dotio_index = *dotio_mine[1].configuration;
+    CHECK(registrations[dotio_row].choice.configurations.at(dotio_index) == "MY HARD");
+    const auto dotio_session = start(registrations[dotio_row], dotio_index);
+    REQUIRE_FALSE(notice(dotio_session));
+    // A person's balance counts for no record (#502, O3).
+    CHECK(dynamic_cast<dotio::Session &>(*dotio_session).own_scene());
+
+    // A file removed after the launcher listed it says so instead of starting.
+    store->remove("dotio/scenes/hard.json");
+    const auto gone = start(registrations[dotio_row], dotio_index);
+    REQUIRE(notice(gone));
+    CHECK(notice(gone)->text().find("no longer exists") != std::string::npos);
+    // A file broken after the launcher listed it says so instead of starting.
+    (void)store->write("demo/scenes/corridor.json", broken_demo);
+    const auto changed = start(registrations[demo_row], demo_index);
+    REQUIRE(notice(changed));
+    CHECK(notice(changed)->heading() == "CANNOT START");
+    CHECK(notice(changed)->text().find(" more") != std::string::npos);
+}
+
+TEST_CASE("SAVE AS FILE writes a built-in into the store and never over a file") {
+    launcher::Options options{0, 42, 0};
+    auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    options.store = store;
+    // A person's own file already holds CORRIDOR's entry.
+    (void)store->write("demo/scenes/corridor.json", "my own text");
+    const auto registrations = launcher::applications(options);
+    const auto *save = row_named(demo_build(registrations), launcher::save_as_file_row);
+    REQUIRE(save);
+    // Every authored scene, Terrain having no fixed layout.
+    CHECK(save->entries.size() == demo::scenario_labels().size() - 1);
+    const auto *corridor = row_named(save->entries, "CORRIDOR");
+    REQUIRE((corridor && corridor->configuration));
+    const auto first = start(registrations[demo_row], *corridor->configuration);
+    REQUIRE(notice(first));
+    CHECK(notice(first)->heading() == "SAVED AS FILE");
+    CHECK(notice(first)->text().find("demo/scenes/corridor-2.json") != std::string::npos);
+    CHECK(store->read("demo/scenes/corridor.json") == "my own text");
+    const auto saved = demo::read_scene(store->read("demo/scenes/corridor-2.json").value_or(""));
+    CHECK(saved.playable());
+    CHECK(saved.name == "CORRIDOR 2");
+    // Once more: the next free number.
+    (void)start(registrations[demo_row], *corridor->configuration);
+    CHECK(store->read("demo/scenes/corridor-3.json"));
+
+    const auto *hard =
+        row_named(row_named(dotio_page(registrations), launcher::save_as_file_row)->entries, "HARD");
+    REQUIRE((hard && hard->configuration));
+    (void)start(registrations[dotio_row], *hard->configuration);
+    const auto balance = dotio::read_balance(store->read("dotio/scenes/hard.json").value_or(""));
+    REQUIRE(balance.playable());
+    const dotio::Balance preset(dotio::Difficulty::hard);
+    CHECK(balance.balance.difficulty == preset.difficulty);
+    CHECK(balance.balance.settings == preset.settings);
+    CHECK(balance.balance.tuning == preset.tuning);
+    // Each start of SAVE AS FILE ends in its notice, which a key leaves for the lab's page.
+    auto back = start(registrations[dotio_row], *hard->configuration);
+    CHECK(back->request() == kinetra::SessionRequest::none);
+    kinetra::SyntheticInput input;
+    kinetra::Camera2D camera;
+    back->advance(0, input.tap(kinetra::Key::enter).next_frame(), camera);
+    CHECK(back->request() == kinetra::SessionRequest::configurations);
+    CHECK(store->read("dotio/scenes/hard-2.json"));
+}
+
+TEST_CASE("names that share a slug never share a file") {
+    kinetra_lab::MemoryStore store;
+    CHECK(launcher::free_scene_entry(store, "demo", "Maze #1") ==
+          std::pair<std::string, std::string>{"Maze #1", "demo/scenes/maze-1.json"});
+    (void)store.write("demo/scenes/maze-1.json", "{}");
+    CHECK(launcher::free_scene_entry(store, "demo", "Maze 1") ==
+          std::pair<std::string, std::string>{"Maze 1 2", "demo/scenes/maze-1-2.json"});
+    CHECK(launcher::scene_place(store, "demo/scenes/maze-1.json").find("in this run's memory") !=
+          std::string::npos);
+}
+
+TEST_CASE("a run on a memory store, as a capture's, lists no scene of a person") {
+    const auto registrations = launcher::applications({0, 42, 0});
+    for (const auto *rows : {&demo_build(registrations), &dotio_page(registrations)}) {
+        const auto *mine = row_named(*rows, launcher::my_scenes_row);
+        REQUIRE(mine);
+        CHECK(mine->entries.empty());
+        CHECK_FALSE(mine->configuration);
+        CHECK(mine->text.find("No scene files yet") == 0);
+    }
+}
+
+TEST_CASE("a scene file given to the launcher starts its lab") {
+    launcher::Options options{0, 42, 0};
+    CHECK_THROWS_AS(launcher::scene_selection(options, launcher::applications(options)),
+                    std::invalid_argument);
+    options.demo_file =
+        demo::read_scene(demo::scene_json(demo::builtin_layout(demo::Scenario::maze), "Mine", ""));
+    REQUIRE(options.demo_file->playable());
+    auto registrations = launcher::applications(options);
+    auto selection = launcher::scene_selection(options, registrations);
+    CHECK(selection.application == demo_row);
+    CHECK(registrations[demo_row].choice.configurations.at(selection.configuration) == "MINE");
+    CHECK(start(registrations[demo_row], selection.configuration)->title().find("Mine") != std::string::npos);
+
+    options.demo_file.reset();
+    options.dotio_file =
+        dotio::read_balance(dotio::balance_file(dotio::Balance(dotio::Difficulty::easy), "Calm"));
+    registrations = launcher::applications(options);
+    selection = launcher::scene_selection(options, registrations);
+    CHECK(selection.application == dotio_row);
+    const auto session = start(registrations[dotio_row], selection.configuration);
+    CHECK(dynamic_cast<dotio::Session &>(*session).own_scene());
+}
+
+TEST_CASE("a scene saved in one run is listed in the next") {
+    // Two runs of the launcher over one data folder, as `kinetra --data DIR` twice.
+    namespace fs = std::filesystem;
+    const fs::path folder =
+        fs::temp_directory_path() /
+        ("kinetra-scenes-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::remove_all(folder);
+    {
+        launcher::Options first{0, 42, 0};
+        first.store = std::make_shared<kinetra_lab::FolderStore>(folder);
+        const auto registrations = launcher::applications(first);
+        const auto *corridor =
+            row_named(row_named(demo_build(registrations), launcher::save_as_file_row)->entries, "CORRIDOR");
+        REQUIRE(corridor);
+        const auto saved = start(registrations[demo_row], *corridor->configuration);
+        REQUIRE(notice(saved));
+        // The notice names the file in the data folder.
+        CHECK(notice(saved)->text().find(
+                  (folder / "demo" / "scenes" / "corridor.json").make_preferred().string()) !=
+              std::string::npos);
+    }
+    {
+        launcher::Options second{0, 42, 0};
+        second.store = std::make_shared<kinetra_lab::FolderStore>(folder);
+        const auto registrations = launcher::applications(second);
+        const auto *mine = row_named(demo_build(registrations), launcher::my_scenes_row);
+        REQUIRE((mine && mine->entries.size() == 1));
+        REQUIRE(mine->entries[0].configuration);
+        CHECK(registrations[demo_row].choice.configurations.at(*mine->entries[0].configuration) ==
+              "CORRIDOR");
+        CHECK_FALSE(notice(start(registrations[demo_row], *mine->entries[0].configuration)));
+    }
+    std::error_code ignored;
+    fs::remove_all(folder, ignored);
+}
+
+namespace {
+/// A data folder that cannot be listed, read or written, as a read-only or vanished one: each
+/// of its operations throws, as a FolderStore's does, once its switch is on.
+class FailingStore final : public kinetra_lab::Store {
+  public:
+    kinetra_lab::MemoryStore kept;
+    bool fail_list{}, fail_read{}, fail_write{};
+
+  private:
+    std::optional<std::string> load(const std::string &name) const override {
+        if (fail_read)
+            throw std::runtime_error("Cannot read " + name);
+        return kept.read(name);
+    }
+    bool save(const std::string &name, std::string_view text) override {
+        if (fail_write)
+            throw std::runtime_error("Cannot write " + name);
+        return kept.write(name, text);
+    }
+    void erase(const std::string &name) override { kept.remove(name); }
+    std::vector<kinetra_lab::StoreEntry> list() const override {
+        if (fail_list)
+            throw std::runtime_error("Cannot list the folder");
+        return kept.entries();
+    }
+};
+} // namespace
+
+TEST_CASE("a data folder that fails gives a notice or a row that informs, never an ended launcher") {
+    auto store = std::make_shared<FailingStore>();
+    (void)store->kept.write("demo/scenes/corridor.json",
+                            demo::scene_json(demo::builtin_layout(demo::Scenario::corridor), "Mine", ""));
+    launcher::Options options{0, 42, 0};
+    options.store = store;
+
+    store->fail_list = true;
+    const auto unlisted = launcher::applications(options);
+    const auto *mine = row_named(demo_build(unlisted), launcher::my_scenes_row);
+    REQUIRE(mine);
+    CHECK(mine->entries.empty());
+    CHECK(mine->text.find("Cannot list your scene files") == 0);
+    CHECK(mine->text.find("Cannot list the folder") != std::string::npos);
+    store->fail_list = false;
+
+    const auto registrations = launcher::applications(options);
+    const auto &listed = row_named(demo_build(registrations), launcher::my_scenes_row)->entries;
+    REQUIRE((listed.size() == 1 && listed[0].configuration));
+    store->fail_read = true;
+    const auto unread = start(registrations[demo_row], *listed[0].configuration);
+    REQUIRE(notice(unread));
+    CHECK(notice(unread)->heading() == "CANNOT START");
+    CHECK(notice(unread)->text().find("Cannot read demo/scenes/corridor.json") != std::string::npos);
+    store->fail_read = false;
+
+    store->fail_write = true;
+    const auto *hard =
+        row_named(row_named(dotio_page(registrations), launcher::save_as_file_row)->entries, "HARD");
+    REQUIRE((hard && hard->configuration));
+    const auto unsaved = start(registrations[dotio_row], *hard->configuration);
+    REQUIRE(notice(unsaved));
+    CHECK(notice(unsaved)->heading() == "NOT SAVED");
+    CHECK(notice(unsaved)->text().find("Cannot write dotio/scenes/hard.json") != std::string::npos);
+}
+
+TEST_CASE("without scene files, as on the web, Demo and Dotio have no BUILD rows") {
+    launcher::Options options{0, 42, 0};
+    options.scene_files = false;
+    const auto registrations = launcher::applications(options);
+    CHECK(registrations[demo_row].choice.sections.size() == launcher::demo_page_rows - 1);
+    CHECK(registrations[demo_row].choice.configurations.size() == demo::scenario_labels().size());
+    CHECK(dotio_page(registrations).size() == dotio::difficulty_names().size());
+    CHECK(registrations[dotio_row].choice.configurations == dotio::difficulty_names());
+}
+
+TEST_CASE("a label whose slug is already the longest still finds a free entry") {
+    kinetra_lab::MemoryStore store;
+    const std::string label(60, 'a');
+    const auto longest = std::string(kinetra_lab::scene_slug_longest, 'a');
+    (void)store.write("demo/scenes/" + longest + ".json", "{}");
+    const auto [name, entry] = launcher::free_scene_entry(store, "demo", label);
+    CHECK(name == label + " 2");
+    CHECK(entry == "demo/scenes/" + longest.substr(0, kinetra_lab::scene_slug_longest - 2) + "-2.json");
 }

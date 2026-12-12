@@ -70,6 +70,7 @@ Planning, reviews, releases and how agents and the user share the work. A newcom
 
 - [Labs](../labs/README.md), [Demo](../labs/demo/README.md), [Dotio](../labs/dotio/README.md), [i4sim](../labs/i4sim/README.md) and [Evo](../labs/evo/README.md).
 - [Launcher](../launcher/README.md).
+- [Your own scenes](scenes.md): change a Demo scene or a Dotio balance in a text editor and run it, with SAVE AS FILE, MY SCENES and `--scene`.
 - [Build and verification](../README.md#tests-and-resources).
 - [Screenshots, clips and videos](media/README.md) used by the project overview, and the [capture tool](../tools/capture/README.md) that generates them.
 - [Windows release](../tools/release/README.md): the ready-to-run zip and how CI publishes it; [the version process](releases/README.md#the-version-process): when a version is made, and what its release holds.

@@ -44,7 +44,7 @@ The logic (`kinetra_dotio_logic`) is headless and builds without the runtime; th
 
 ## Start
 
-The bundled launcher asks for Easy, Medium or Hard ([difficulty page](../../docs/media/launcher-difficulty.png)); DIFFICULTY in the settings panel returns there. `--variant dotio --difficulty hard` skips the menu. `kinetra_dotio` accepts `--difficulty`, `--scene FILE` (a [balance file](#the-balance-file) instead of a difficulty), `--frames`, `--seed N` and `--data DIR|memory` (where the run keeps its saved data, [saved data](../README.md#saved-data)); both executables print the seed they play, and the same seed and input give the same game.
+The bundled launcher asks for Easy, Medium or Hard, then offers MY SCENES, a person's [balance files](#the-balance-file), and SAVE AS FILE, which writes a difficulty as one ([difficulty page](../../docs/media/launcher-difficulty.png)); DIFFICULTY in the settings panel returns there. `--variant dotio --difficulty hard` skips the menu. `kinetra_dotio` accepts `--difficulty`, `--scene FILE` (a [balance file](#the-balance-file) instead of a difficulty), `--frames`, `--seed N` and `--data DIR|memory` (where the run keeps its saved data, [saved data](../README.md#saved-data)); both executables print the seed they play, and the same seed and input give the same game.
 
 `kinetra_dotio --seed N --ticks N --inspect SLOT-GENERATION` writes the inspector of one enemy (title ENEMY 0-1 → `--inspect 0-1`) as one JSON record per update, without a window.
 
@@ -228,7 +228,7 @@ The [presets](include/dotio/difficulty.h) vary hits to kill, spawn admission, ra
 
 ### The balance file
 
-A person changes Dotio's balance in a JSON file and runs it without a build: `kinetra_dotio --scene swarm.json`. [balance_file.h](include/dotio/presentation/balance_file.h) reads and writes it in presentation, in the envelope every lab's scene files share ([scene_file.h](../shared/include/kinetra_lab/scene_file.h)): format `dotio.balance`, version 1. Its `data` holds three things, each optional:
+A person changes Dotio's balance in a JSON file and runs it without a build: `kinetra_dotio --scene swarm.json`, or `kinetra --scene swarm.json`; the launcher lists a person's files under MY SCENES and writes a difficulty as one with SAVE AS FILE ([Your own scenes](../../docs/scenes.md), the person's guide). [balance_file.h](include/dotio/presentation/balance_file.h) reads and writes it in presentation, in the envelope every lab's scene files share ([scene_file.h](../shared/include/kinetra_lab/scene_file.h)): format `dotio.balance`, version 1. Its `data` holds three things, each optional:
 
 | Field | Values | Absent |
 | --- | --- | --- |

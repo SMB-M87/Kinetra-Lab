@@ -1,7 +1,10 @@
 #include "launcher/applications.h"
+#include "demo/presentation/scene_file.h"
 #include "demo/presentation/session.h"
 #include "demo/presentation/theme.h"
+#include "demo/world/scene_layout.h"
 #include "demo/zoom.h"
+#include "dotio/presentation/balance_file.h"
 #include "dotio/presentation/session.h"
 #include "dotio/presentation/theme.h"
 #include "dotio/zoom.h"
@@ -13,17 +16,24 @@
 #include "evo/school_summaries.h"
 #include "i4sim/presentation/session.h"
 #include "i4sim/presentation/theme.h"
+#include "kinetra_lab/scene_file.h"
+#include "kinetra_lab/storage.h"
+#include "launcher/notice.h"
 #include "launcher/school_wait.h"
 #include "preview_pixels.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <functional>
 #include <iterator>
 #include <map>
 #include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -200,6 +210,192 @@ std::vector<kinetra::LaunchSection> demo_sections() {
                                 .text = std::string(demo::scenario_summary(demo::scenario_at(scene)))});
     return {std::move(learn), std::move(play)};
 }
+/// Demo's segment of the store: its scene files are `demo/scenes/<slug>.json`.
+constexpr std::string_view demo_lab = "demo";
+
+/// What a configuration of Demo or Dotio past its built-ins starts (#502).
+struct SceneStart {
+    enum class Kind {
+        /// A person's scene file, read again from the store when it starts.
+        mine,
+        /// SAVE AS FILE of a built-in: writes it into the store and says where.
+        save,
+        /// The scene file of the options (`kinetra --scene FILE`).
+        file,
+    } kind{};
+    /// `mine`: the scene's store entry.
+    std::string entry{};
+    /// `save`: the built-in configuration it writes, and its label.
+    std::size_t builtin{};
+    std::string label{};
+};
+
+/// A built-in that SAVE AS FILE can write: its configuration and label.
+struct Saveable {
+    std::size_t configuration{};
+    std::string label, summary;
+};
+
+/// A lab's configurations past its built-ins, and the rows that list them on its page.
+struct SceneRows {
+    /// Names of the configurations past the built-ins, and what each starts, in step.
+    std::vector<std::string> configurations;
+    std::vector<SceneStart> starts;
+    /// MY SCENES (a page of the person's scenes, or a row that informs when there are none) and
+    /// SAVE AS FILE (a page of the built-ins).
+    kinetra::LaunchEntry mine, save;
+};
+
+/// `text` in capitals (ASCII letters), as every row of the launcher is.
+std::string capitals(std::string text) {
+    std::transform(text.begin(), text.end(), text.begin(), [](char letter) {
+        return letter >= 'a' && letter <= 'z' ? static_cast<char>(letter - 'a' + 'A') : letter;
+    });
+    return text;
+}
+
+/// The lines of `problems`, at most listed_problems, then how many more there are.
+std::string problem_lines(const std::vector<kinetra_lab::SceneProblem> &problems) {
+    std::string text;
+    const auto shown = std::min(problems.size(), listed_problems);
+    for (std::size_t problem = 0; problem < shown; ++problem)
+        text += "\n" + kinetra_lab::describe(problems[problem]);
+    if (problems.size() > shown)
+        text += "\nand " + std::to_string(problems.size() - shown) + " more";
+    return text;
+}
+
+/// The rows of `scenes`, a person's scene files of lab `lab` in `store`, and SAVE AS FILE of
+/// `saveable`, for a lab whose first `builtins` configurations are its built-ins; with `file`,
+/// the scene file of the options, named `file_name`, is the last configuration. A non-empty
+/// `unlisted` is why the store could not list the scenes, which MY SCENES then says.
+SceneRows scene_rows(const kinetra_lab::Store &store, std::string_view lab,
+                     const std::vector<kinetra_lab::UserScene> &scenes, const std::string &unlisted,
+                     std::size_t builtins, const std::vector<Saveable> &saveable,
+                     const std::optional<std::string> &file_name) {
+    SceneRows rows;
+    const auto folder = scene_place(store, std::string(lab) + "/scenes");
+    std::size_t broken = 0;
+    for (const auto &scene : scenes) {
+        const auto name = capitals(scene.name);
+        const auto place = "\nFile: " + scene_place(store, scene.entry);
+        if (!scene.problems.empty()) {
+            ++broken;
+            // Listed but not started: a row that informs, with the file's problems.
+            rows.mine.entries.push_back({.name = name,
+                                         .text = "Cannot start: fix the file and start the launcher again." +
+                                                 place + problem_lines(scene.problems)});
+            continue;
+        }
+        rows.mine.entries.push_back(
+            {.configuration = builtins + rows.starts.size(),
+             .text = (scene.summary.empty() ? std::string("Your scene.") : scene.summary) + place});
+        rows.configurations.push_back(name);
+        rows.starts.push_back({.kind = SceneStart::Kind::mine, .entry = scene.entry});
+    }
+    rows.mine.name = my_scenes_row;
+    if (!unlisted.empty())
+        rows.mine.text = "Cannot list your scene files in " + folder + ": " + unlisted;
+    else if (scenes.empty())
+        rows.mine.text = "No scene files yet in " + folder +
+                         ". SAVE AS FILE writes a built-in as one, to change in a text editor; the launcher "
+                         "lists it here when it starts. A file of your own is listed when its name has only "
+                         "lowercase letters, digits, '.', '_' and '-', and ends in .json.";
+    else
+        rows.mine.text = "Opens your scene files in " + folder + ": " + std::to_string(scenes.size()) +
+                         (broken == 0 ? std::string() : ", " + std::to_string(broken) + " with problems") +
+                         ".";
+    rows.save.name = save_as_file_row;
+    rows.save.text = "Opens the built-ins to write one as a scene file in " + folder +
+                     ", to change in a text editor; it never writes over a file.";
+    for (const auto &builtin : saveable) {
+        rows.save.entries.push_back(
+            {.name = builtin.label,
+             .configuration = builtins + rows.starts.size(),
+             .text = "Writes " + builtin.label + " as a scene file in " + folder +
+                     ", named after it, with a number added when that name is taken. " + builtin.summary});
+        rows.configurations.push_back(save_as_file_row + std::string(" ") + builtin.label);
+        rows.starts.push_back(
+            {.kind = SceneStart::Kind::save, .builtin = builtin.configuration, .label = builtin.label});
+    }
+    if (file_name) {
+        rows.configurations.push_back(capitals(*file_name));
+        rows.starts.push_back({.kind = SceneStart::Kind::file});
+    }
+    return rows;
+}
+
+/// Writes the scene file `text(name)` of built-in `label` into `store` under a free entry of
+/// lab `lab`, and says where; or that the store had no room. `window` titles the notice.
+std::unique_ptr<kinetra::Session> save_scene(kinetra_lab::Store &store, std::string_view lab,
+                                             const std::string &label,
+                                             const std::function<std::string(const std::string &)> &text,
+                                             const std::string &window) {
+    // A data folder that cannot be read or written throws: a notice says so, and the launcher
+    // goes on.
+    std::string name, entry;
+    try {
+        std::tie(name, entry) = free_scene_entry(store, lab, label);
+        if (!store.write(entry, text(name)))
+            return std::make_unique<Notice>("NOT SAVED",
+                                            "There is no room to write " + label + " as " +
+                                                scene_place(store, entry) + "; nothing changed.",
+                                            window);
+    } catch (const std::runtime_error &error) {
+        return std::make_unique<Notice>("NOT SAVED", label + " could not be written: " + error.what(),
+                                        window);
+    }
+    return std::make_unique<Notice>("SAVED AS FILE",
+                                    label + " is now the scene file\n" + scene_place(store, entry) +
+                                        "\nChange it in a text editor. The launcher lists it under " +
+                                        my_scenes_row +
+                                        " when it starts again, and a file with problems shows them there.",
+                                    window);
+}
+
+/// Reads entry `entry` of `store` into `text`; or, when it no longer exists or cannot be read,
+/// returns the notice that says so, titled `window`.
+std::unique_ptr<kinetra::Session> read_scene_text(const kinetra_lab::Store &store, const std::string &entry,
+                                                  std::string &text, const std::string &window) {
+    std::optional<std::string> read;
+    try {
+        read = store.read(entry);
+    } catch (const std::runtime_error &error) {
+        return std::make_unique<Notice>(
+            "CANNOT START",
+            "The scene file " + scene_place(store, entry) + " could not be read: " + error.what(), window);
+    }
+    if (!read)
+        return std::make_unique<Notice>(
+            "CANNOT START", "The scene file " + scene_place(store, entry) + " no longer exists.", window);
+    text = std::move(*read);
+    return nullptr;
+}
+
+/// A person's scenes of lab `lab` in `store` (kinetra_lab::user_scenes()); none, with why in
+/// `unlisted`, when the store cannot list its entries.
+std::vector<kinetra_lab::UserScene>
+listed_scenes(const kinetra_lab::Store &store, std::string_view lab, std::string_view format,
+              const std::vector<kinetra_lab::Document::Migration> &migrations,
+              const kinetra_lab::SceneCheck &check, std::string &unlisted) {
+    try {
+        return kinetra_lab::user_scenes(store, lab, format, migrations, check);
+    } catch (const std::runtime_error &error) {
+        unlisted = error.what();
+        return {};
+    }
+}
+
+/// What a person's scene file that no longer reads well says when its row is confirmed.
+std::unique_ptr<kinetra::Session> cannot_start(const kinetra_lab::Store &store, const std::string &entry,
+                                               const std::vector<kinetra_lab::SceneProblem> &problems,
+                                               const std::string &window) {
+    return std::make_unique<Notice>("CANNOT START",
+                                    "The scene file " + scene_place(store, entry) +
+                                        " changed since the launcher started:" + problem_lines(problems),
+                                    window);
+}
+
 /// Dotio's configuration page: a row per difficulty that starts it and says in a line what it
 /// leads to.
 std::vector<kinetra::LaunchEntry> dotio_entries() {
@@ -235,31 +431,136 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
             settings = std::make_shared<kinetra_lab::RunSettings>(options.store);
         return kinetra_lab::lab_memory(settings, std::move(lab));
     };
+    const auto &run_store = *options.store;
+    // Demo: the built-ins, then a person's scenes and SAVE AS FILE on BUILD (#502).
+    const auto demo_labels = demo::scenario_labels();
+    std::vector<Saveable> demo_saveable;
+    for (std::size_t scene = 0; scene < demo_labels.size(); ++scene)
+        if (demo::scenario_at(scene) != demo::Scenario::terrain)
+            demo_saveable.push_back(
+                {scene, demo_labels[scene], std::string(demo::scenario_summary(demo::scenario_at(scene)))});
+    // Off on the web until a page can upload and download a file (Options::scene_files).
+    std::string demo_unlisted;
+    const auto demo_scenes = options.scene_files ? listed_scenes(run_store, demo_lab, demo::scene_format, {},
+                                                                 demo::read_scene_data, demo_unlisted)
+                                                 : std::vector<kinetra_lab::UserScene>{};
+    if (!options.scene_files)
+        demo_saveable.clear();
+    auto demo_rows =
+        scene_rows(run_store, demo_lab, demo_scenes, demo_unlisted, demo_labels.size(), demo_saveable,
+                   options.demo_file ? std::optional<std::string>(options.demo_file->name) : std::nullopt);
     kinetra::LaunchChoice demo{
         "DEMO", "Explore physics, navigation and crowd steering in twelve scenarios and showcases.",
-        demo::scenario_labels(), options.demo_scenario, demo_preview};
+        demo_labels, options.demo_scenario, demo_preview};
+    demo.configurations.insert(demo.configurations.end(), demo_rows.configurations.begin(),
+                               demo_rows.configurations.end());
     demo.sections = demo_sections();
+    if (options.scene_files)
+        demo.sections.push_back({.kind = kinetra::LaunchSectionKind::build,
+                                 .entries = {std::move(demo_rows.mine), std::move(demo_rows.save)},
+                                 .text =
+                                     "Opens your own scenes: scene files you change in a text editor, made "
+                                     "from a built-in with SAVE AS FILE."});
     result.push_back(
         {std::move(demo),
          // One helper memory for the run: a skipped tour or a gone hint stays gone in every scene.
-         [options, guide = memory("demo")](kinetra::Camera2D &camera,
-                                           std::size_t index) -> std::unique_ptr<kinetra::Session> {
+         [options, guide = memory("demo"), builtins = demo_labels.size(),
+          starts = std::move(demo_rows.starts)](kinetra::Camera2D &camera,
+                                                std::size_t index) -> std::unique_ptr<kinetra::Session> {
              reset(camera, demo::initial_zoom);
-             return demo::create_session(options.agents, options.seed, demo::scenario_at(index), guide);
+             if (index < builtins)
+                 return demo::create_session(options.agents, options.seed, demo::scenario_at(index), guide);
+             const auto &start = starts.at(index - builtins);
+             auto &store = *options.store;
+             switch (start.kind) {
+             case SceneStart::Kind::mine: {
+                 std::string text;
+                 if (auto failed = read_scene_text(store, start.entry, text, "Demo"))
+                     return failed;
+                 const auto file = demo::read_scene(text);
+                 if (!file.playable())
+                     return cannot_start(store, start.entry, file.problems, "Demo");
+                 return demo::create_session(options.seed, file.layout, file.name, guide);
+             }
+             case SceneStart::Kind::save: {
+                 const auto scenario = demo::scenario_at(start.builtin);
+                 return save_scene(
+                     store, demo_lab, start.label,
+                     [scenario](const std::string &name) {
+                         return demo::scene_json(demo::builtin_layout(scenario), name,
+                                                 demo::scenario_summary(scenario));
+                     },
+                     "Demo");
+             }
+             case SceneStart::Kind::file:
+                 return demo::create_session(options.seed, options.demo_file->layout, options.demo_file->name,
+                                             guide);
+             }
+             throw std::logic_error("Demo has no start of that kind");
          },
          demo::theme()});
+    // Dotio: the difficulties, then MY SCENES and SAVE AS FILE (#502).
+    const auto difficulties = dotio::difficulty_names();
+    const auto summaries = dotio::difficulty_summaries();
+    std::vector<Saveable> dotio_saveable;
+    for (std::size_t difficulty = 0; difficulty < difficulties.size(); ++difficulty)
+        dotio_saveable.push_back({difficulty, difficulties[difficulty], summaries[difficulty]});
+    std::string dotio_unlisted;
+    const auto dotio_scenes =
+        options.scene_files ? listed_scenes(run_store, dotio::scene_lab, dotio::balance_format,
+                                            dotio::balance_migrations(), dotio::check_balance, dotio_unlisted)
+                            : std::vector<kinetra_lab::UserScene>{};
+    if (!options.scene_files)
+        dotio_saveable.clear();
+    auto dotio_rows = scene_rows(
+        run_store, dotio::scene_lab, dotio_scenes, dotio_unlisted, difficulties.size(), dotio_saveable,
+        options.dotio_file ? std::optional<std::string>(options.dotio_file->name) : std::nullopt);
     kinetra::LaunchChoice dotio{
         "DOTIO", "Move, aim and shoot to survive waves of enemies that pursue you and seek cover.",
-        dotio::difficulty_names(), options.dotio_difficulty, dotio_preview};
+        difficulties, options.dotio_difficulty, dotio_preview};
+    dotio.configurations.insert(dotio.configurations.end(), dotio_rows.configurations.begin(),
+                                dotio_rows.configurations.end());
     dotio.entries = dotio_entries();
-    result.push_back({std::move(dotio),
-                      // One helper memory for the run, as Demo's: a gone hint stays gone at every difficulty.
-                      [options, guide = memory("dotio")](kinetra::Camera2D &camera, std::size_t difficulty)
-                          -> std::unique_ptr<kinetra::Session> {
-                          reset(camera, dotio::initial_zoom);
-                          return dotio::create_session(options.seed, difficulty, guide);
-                      },
-                      dotio::theme()});
+    if (options.scene_files) {
+        dotio.entries.push_back(std::move(dotio_rows.mine));
+        dotio.entries.push_back(std::move(dotio_rows.save));
+    }
+    result.push_back(
+        {std::move(dotio),
+         // One helper memory for the run, as Demo's: a gone hint stays gone at every difficulty.
+         [options, guide = memory("dotio"), builtins = difficulties.size(),
+          starts = std::move(dotio_rows.starts)](kinetra::Camera2D &camera,
+                                                 std::size_t index) -> std::unique_ptr<kinetra::Session> {
+             reset(camera, dotio::initial_zoom);
+             if (index < builtins)
+                 return dotio::create_session(options.seed, index, guide);
+             const auto &start = starts.at(index - builtins);
+             auto &store = *options.store;
+             switch (start.kind) {
+             case SceneStart::Kind::mine: {
+                 std::string text;
+                 if (auto failed = read_scene_text(store, start.entry, text, "Dotio"))
+                     return failed;
+                 const auto file = dotio::read_balance(text);
+                 if (!file.playable())
+                     return cannot_start(store, start.entry, file.problems, "Dotio");
+                 // A person's balance: its rounds count for no record (#502, O3).
+                 return dotio::create_session(options.seed, file.balance, true, guide);
+             }
+             case SceneStart::Kind::save: {
+                 const dotio::Balance balance(static_cast<dotio::Difficulty>(start.builtin));
+                 return save_scene(
+                     store, dotio::scene_lab, start.label,
+                     [balance, summary = dotio::difficulty_summaries().at(start.builtin)](
+                         const std::string &name) { return dotio::balance_file(balance, name, summary); },
+                     "Dotio");
+             }
+             case SceneStart::Kind::file:
+                 return dotio::create_session(options.seed, options.dotio_file->balance, true, guide);
+             }
+             throw std::logic_error("Dotio has no start of that kind");
+         },
+         dotio::theme()});
     result.push_back({{"I4SIM",
                        "Watch mobile robots carry products through a factory and compare traffic policies.",
                        {},
@@ -307,6 +608,31 @@ DemoRow demo_scene_row(demo::Scenario scenario) {
     return demo_scene_row(static_cast<std::size_t>(scenario));
 }
 
+std::pair<std::string, std::string> free_scene_entry(const kinetra_lab::Store &store, std::string_view lab,
+                                                     const std::string &label) {
+    auto name = label;
+    auto entry = kinetra_lab::scene_entry(lab, name);
+    // Different names can share a slug (`Maze #1`, `Maze 1`): what decides is the entry. The
+    // number goes on the label's slug, shortened so that `-<number>` always fits.
+    const auto slug = kinetra_lab::scene_slug(label);
+    for (int number = 2; store.read(entry); ++number) {
+        const auto suffix = "-" + std::to_string(number);
+        name = label + " " + std::to_string(number);
+        entry = kinetra_lab::scene_entry(
+            lab,
+            slug.substr(0, std::min(slug.size(), kinetra_lab::scene_slug_longest - suffix.size())) + suffix);
+    }
+    return {std::move(name), std::move(entry)};
+}
+
+std::string scene_place(const kinetra_lab::Store &store, const std::string &entry) {
+    if (const auto *folder = dynamic_cast<const kinetra_lab::FolderStore *>(&store))
+        return (folder->root() / std::filesystem::path(entry)).make_preferred().string();
+    if (dynamic_cast<const kinetra_lab::MemoryStore *>(&store))
+        return entry + " in this run's memory, gone when the program ends";
+    return entry + " in the browser's storage";
+}
+
 kinetra::LaunchSelection selection(Variant variant, const Options &options) {
     const auto application = static_cast<std::size_t>(variant);
     switch (variant) {
@@ -319,5 +645,13 @@ kinetra::LaunchSelection selection(Variant variant, const Options &options) {
         return {application, 0};
     }
     return {application, 0};
+}
+kinetra::LaunchSelection scene_selection(const Options &options,
+                                         const std::vector<kinetra::ApplicationRegistration> &registrations) {
+    // The file's configuration is the last of its lab's (scene_rows()).
+    if (!options.demo_file && !options.dotio_file)
+        throw std::invalid_argument("The options hold no scene file to start");
+    const auto application = static_cast<std::size_t>(options.demo_file ? Variant::demo : Variant::dotio);
+    return {application, registrations.at(application).choice.configurations.size() - 1};
 }
 } // namespace launcher
