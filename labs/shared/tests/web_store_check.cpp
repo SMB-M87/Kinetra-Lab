@@ -8,8 +8,12 @@
 // through the file picker, checks both entries came back, and removes them.
 #include "kinetra_lab/storage.h"
 
+// Only a web build has the page's files and main loop; a native build (clang-tidy) reads the
+// steps that need neither.
+#ifdef __EMSCRIPTEN__
 #include <emscripten/em_js.h>
 #include <emscripten/emscripten.h>
+#endif
 
 #include <cstddef>
 #include <cstdio>
@@ -56,6 +60,7 @@ int write(kinetra_lab::Store &store) {
     return 0;
 }
 
+#ifdef __EMSCRIPTEN__
 /// Whether both entries hold what write() wrote.
 bool written(kinetra_lab::Store &store) {
     return check_format().read(store, entry, nullptr).data == check_data() &&
@@ -120,6 +125,8 @@ void import_frame(void *state) {
     finish(0);
 }
 
+#endif
+
 /// Fills the storage with entries of `chunk` bytes until a write is refused, and returns how
 /// many bytes went in; removes them again.
 std::size_t room(kinetra_lab::Store &store) {
@@ -173,6 +180,7 @@ int main(int argc, char **argv) {
             status = write(*store);
         else if (step == "read")
             status = read(*store);
+#ifdef __EMSCRIPTEN__
         else if (step == "export")
             status = export_step(*store);
         else if (step == "import") {
@@ -180,7 +188,9 @@ int main(int argc, char **argv) {
             static Import import{store};
             emscripten_set_main_loop_arg(import_frame, &import, 0, false);
             return 0;
-        } else
+        }
+#endif
+        else
             return fail("unknown step '" + step + "'");
     } catch (const std::exception &error) {
         return fail(std::string("threw: ") + error.what());
