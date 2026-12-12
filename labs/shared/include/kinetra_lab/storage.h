@@ -117,8 +117,10 @@ class PageStorage {
 
 /// A store in a web page's storage (the browser's `localStorage`, about 5 MB per site): entry
 /// `a/b.json` is the key `kinetra-lab/a/b.json`, so other keys of the page are never read,
-/// listed or changed. A write to a full storage returns false and leaves the old entry. Its
-/// text is UTF-8 without NUL characters, as JSON is; a size is in bytes of UTF-8.
+/// listed or changed. A write to a full storage returns false and leaves the old entry. It
+/// keeps only well-formed UTF-8 text (NUL characters included), which crosses to the browser's
+/// strings and back byte for byte: a write of other bytes throws std::invalid_argument and
+/// changes nothing, so binary data needs an encoding first. A size is in bytes of UTF-8.
 class WebStore final : public Store {
   public:
     /// What every key of an entry starts with.
@@ -191,7 +193,7 @@ class Document {
     /// Renames entry `name` to `<name>.unreadable`, replacing an earlier one: what `read` does
     /// with an entry it cannot read, and what a caller does whose data does not decode. False
     /// when the store has no room for the copy: the entry then stays as it is.
-    static bool set_aside(Store &store, std::string_view name);
+    [[nodiscard]] static bool set_aside(Store &store, std::string_view name);
 
   private:
     std::string format_;
