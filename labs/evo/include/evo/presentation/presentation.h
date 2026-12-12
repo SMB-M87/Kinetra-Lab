@@ -5,6 +5,7 @@
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/settings_view.h>
+#include <kinetra/runtime/sound.h>
 #include <kinetra/runtime/ui/frame.h>
 #include <kinetra/runtime/ui/minimap.h>
 #include <kinetra/runtime/ui/touch_controls.h>
@@ -376,9 +377,10 @@ MapPress press_map(const Application &application, const kinetra::Input &input,
                    kinetra::ui::FrameState &state);
 
 /// Builds the Evo settings panel, borrowing flags and the run's time (Application::time(), for
-/// the toolbar's time controls) from `application` and the run's `accessibility` (its CALM MODE
-/// row) for its lifetime.
-kinetra::SettingsOverlay make_settings(Application &application, kinetra::Accessibility &accessibility);
+/// the toolbar's time controls) from `application` and the run's `accessibility` and `sound` (its
+/// CALM MODE and SOUND rows) for its lifetime.
+kinetra::SettingsOverlay make_settings(Application &application, kinetra::Accessibility &accessibility,
+                                       kinetra::SoundSettings &sound);
 
 /// Draws one frame of `application`: the meadow and everything in it, the selected
 /// creature's senses and brain, the overlays and their legend while Application::debug is on,

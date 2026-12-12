@@ -10,6 +10,7 @@ Applications and experiments built on the public Kinetra APIs. Each lab owns its
   - [Touch controls](#touch-controls)
   - [Its look is its theme](#its-look-is-its-theme)
   - [Determinism](#determinism)
+  - [Sound](#sound)
 - [Build and run](#build-and-run)
 - [Verification](#verification)
 
@@ -41,7 +42,7 @@ flowchart TD
 
 ## Shared Lab code
 
-Code shared between applications stays application-neutral ([Lab boundaries](../.agents/README.md#lab-boundaries)). [shared/include/kinetra_lab](shared/include/kinetra_lab/) is target `kinetra_lab`, header-only; include a header as `"kinetra_lab/input.h"`.
+Code shared between applications stays application-neutral ([Lab boundaries](../.agents/README.md#lab-boundaries)). [shared/include/kinetra_lab](shared/include/kinetra_lab/) is target `kinetra_lab`, header-only, except `storage.h`, whose target is the static library `kinetra_lab_storage` (`shared/src/storage.cpp`), which only presentation targets and composition roots link; include a header as `"kinetra_lab/input.h"`.
 
 | Helper | Header | Purpose |
 | --- | --- | --- |
@@ -52,6 +53,7 @@ Code shared between applications stays application-neutral ([Lab boundaries](../
 | `Guide`, `GuideMemory`, `Guide::LiveCard` | [guide.h](shared/include/kinetra_lab/guide.h) | Runs Kinetra's UI kit for a session: the `?` button right of the toolbar's time controls, the hint strip, the tour and explain mode ([explain cards](#explain-cards)). Every lab uses it; its tests are `kinetra_lab_guide_tests` |
 | `draw_route`, `route_line_pixels` | [route.h](shared/include/kinetra_lab/route.h) | A route of a PATHS layer at the one route width. Needs no window |
 | `number_argument` | [arguments.h](shared/include/kinetra_lab/arguments.h) | Reads a number from the command line for every executable: the whole text or nothing, with the program's own message. Needs no window |
+| `Store`, `MemoryStore`, `FolderStore`, `Document`, `iso_date` | [storage.h](shared/include/kinetra_lab/storage.h) | What a program keeps between runs: named text entries with checked names, in memory or in a folder with an atomic write, and versioned JSON documents with migrations, which keep a newer build's entry and set an unreadable one aside. Target `kinetra_lab_storage`, not header-only; its tests are `kinetra_lab_storage_tests`. Needs no window |
 | `write_inspector_tick` | [inspector_trace.h](shared/include/kinetra_lab/inspector_trace.h) | One JSON record per tick for `--inspect`, with null groups for an agent absent at that tick |
 
 The mechanisms behind these helpers are Kinetra's since 2026-11-30 ([engine or application](../external/Kinetra/docs/conventions.md#engine-or-application)): `without_keys`, `ModalPause`, `ZoomControl`, `debug_layer`, `DebugFolds::sections` and `DebugFolds::choices`, `entries_while_visible`, `timed_ticks`, `ScopedCameraShift`, `polyline_within`, `draw_debug_arrow_within`, `draw_debug_line_within` and the inspector's layout (`inspector_area`, `draw_inspector`). Each application's FPS row is Kinetra's `FrameRateSetting`. The settings rows, back paths and generic debug-menu rows are described in [launcher and overlays](../docs/launcher-overlays.md#settings-policy).
@@ -103,6 +105,14 @@ The same seed, settings and commands repeat a run exactly, on every platform, an
 
 - **Math from Kinetra.** A lab's logic takes `sin`, `cos`, `exp`, `atan2`, `asin` and every length from Kinetra's `math.h`, never from the standard library (no `std::hypot`): the standard functions differ between Linux and Windows ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-golden-tests-on-windows#problem)). Drawing code, which no fingerprint reads, may use the standard ones.
 - **Draws from the seed.** Every random draw of the logic comes from the seed: Kinetra's `random.h` (Evo) or a seeded `std::mt19937` (Demo, Dotio). The logic reads no `std::rand`, `std::random_device`, clock or address; `std::random_device` only picks a seed when none is given.
+
+### Sound
+
+The labs play Kinetra's procedural effects (`kinetra::sounds::`, through `Runtime::audio()`) at their moments, from presentation code only: a session watches what its application did in a frame and plays an effect in render(), so the simulation never knows about sound, and a run with sound reaches the same state as one without ([#828](https://github.com/SMB-M87/Kinetra-Lab/issues/828)).
+
+- **One setting for the run.** `kinetra::SoundSettings` (sound on, volume 0.3) lives in the guide's memory like the accessibility settings, so the launcher shares one value with every lab, and the SOUND row of every settings panel (`kinetra::sound_row()`, after CALM MODE) switches it everywhere.
+- **The moments.** Every lab plays `click()` for a click or tap its interface takes: the settings toolbar and panel, the debug menu, and the guide's `?` button, hints and tour card (`kinetra_lab::pointer_pressed()`). i4sim's blueprint screen and the inspectors play nothing yet. Dotio also plays `hit()`, `pickup()`, `death()` and `warning()`; its README's "Sound" lists when.
+- **Captures and tests stay silent.** The capture tool and the graphics test presets (`software-gl` in `CMakePresets.json`) run SDL's `dummy` audio driver, so neither plays on a machine with speakers; captures and the release video carry no sound.
 
 ## Build and run
 
