@@ -1,3 +1,4 @@
 # Data that is compiled in as text and compared byte for byte: the same on every platform.
 labs/evo/schools/*.school text eol=lf
 labs/evo/worlds/*.world text eol=lf
+labs/evo/worlds/*.hunter text eol=lf

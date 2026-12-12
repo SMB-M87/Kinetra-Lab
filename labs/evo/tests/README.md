@@ -266,6 +266,7 @@ Where each area is tested, before the cases one by one.
 - **Other rules**: it lives on under rules it is given.
 - **Admission**: release admission cases check depleted and extinct tribes, a full population, deterministic arrivals and a round trip through the saved world.
 - **A cold hearth**: the release world tests light a cold hearth, restore the saved intervention and confirm the world can run on.
+- **The world's hunter**: the hunter stored with the release's world is a hunter whose file is byte for byte its code, and a pack of it lands beside a grazer without becoming a founder of the world (#910).
 - **The hand's food**: it stays where no creature comes in the open world, even when the food is at its limit.
 - **Today's bodies**: the stored open world and the stored schools (`graduates_tests.cpp`) read with today's bodies and are written byte for byte as stored.
 
@@ -287,7 +288,7 @@ Where each area is tested, before the cases one by one.
 - **Picking**: a tool's digit and a left click in its cell, its inset edge included, pick it, FIRE and STONE only where offered, while a right click on a button and a click beside the toolbar pick none.
 - **Outside a settling world**: FOOD scatters, and FIRE and STONE are refused.
 - **DROUGHT**: offered in every world; its preview has no ring and is ready anywhere; a click starts one drought, counted, with the countdown DROUGHT 60 S, after which the preview says A DROUGHT RUNS and a click changes nothing; the countdown rounds up and goes when the drought ends.
-- **HUNTERS**: offered only once the hand was given a hunter founder, which must be a hunter; its preview is the ring the pack lands in with its size, or NO ROOM HERE outside the meadow; a click releases three, counted as HUNTERS 3, with no hunter founder added to the world; a restart keeps the hand's founder. Where it is dimmed, in the release's stored world, its button has the card that says why (`evo.hand.hunters_absent`), and where it is offered the tool's own card. The drought's countdown has its card at the top right, below the frame-time graph while that shows (`explain_tests.cpp`).
+- **HUNTERS**: offered only once the hand was given a hunter founder, which must be a hunter; its preview is the ring the pack lands in with its size, or NO ROOM HERE outside the meadow; a click releases three, counted as HUNTERS 3, with no hunter founder added to the world; a restart keeps the hand's founder. Where it is dimmed, in a stored world without a hunter founder (`--load-world`), its button has the card that says why (`evo.hand.hunters_absent`), and where it is offered, as in the release's world with the hunter stored beside it (#910), the tool's own card. The drought's countdown has its card at the top right, below the frame-time graph while that shows (`explain_tests.cpp`).
 - **STONE**: the preview names the camp a click would give to, and NO CAMP HERE elsewhere, where a click changes nothing; a click gives the camp four pieces, and the touched counter and the status name them.
 - **FIRE's preview**: in the release's world FIRE's preview names the camp a click would light without changing the stored world, the click lights it, the preview then finds none, and FOOD scatters again.
 - **Counter**: the touched counter names each tool.
@@ -350,6 +351,7 @@ Where each area is tested, before the cases one by one.
 - **`kinetra_evo_duel`**: it prints a creature's code and duels it, once as text and once from a file, against itself.
 - **`kinetra_smoke:evo`**: it runs the window for 120 frames.
 - **`kinetra_smoke:evo-record`**: it films six simulated seconds into the build directory.
+- **`kinetra_smoke:evo-open-world-hunter`** and **`kinetra_smoke:evo-load-world-no-hunter`**: the release's world in a window gives the hand the hunter stored with it, and the same file loaded as any stored world gives none (#910).
 - **The launcher's row**: it is tested with the launcher ([its tests](../../../launcher/README.md#tests)): all nine configurations, HABITATS, the same meadow as this program's recipe gives, and the settlers as `--seed 1 --settle`.
 
 Not covered: how well a whole curriculum teaches, and how evolution goes over long runs; both are watched, not asserted.

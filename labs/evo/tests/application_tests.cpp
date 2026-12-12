@@ -548,7 +548,8 @@ TEST_CASE("the hand uses its selected tool: FOOD everywhere, FIRE only in a sett
     CHECK(settling.touched().empty());
     settling.advance(0, {}, camera);
     settling.time().set_paused(true);
-    // The stored world was given no hunter founder for the hand: no HUNTERS.
+    // The stored world alone gives the hand no hunter founder: no HUNTERS until its program gives
+    // the one stored with it (#910).
     REQUIRE(settling.available_tools() == evo::HandToolFlags{true, true, true, true, false});
     const auto &world = settling.world();
     const auto cold =

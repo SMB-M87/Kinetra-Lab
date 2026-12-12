@@ -1,5 +1,5 @@
-// Written by labs/evo/CMakeLists.txt from labs/evo/worlds/open.world: change that file, not
-// this one.
+// Written by labs/evo/CMakeLists.txt from labs/evo/worlds/open.world and open.hunter: change
+// those files, not this one.
 #include "evo/open_world.h"
 
 #include <string>
@@ -19,5 +19,7 @@ std::string_view stored_open_world_text() {
     }();
     return text;
 }
+
+std::string_view stored_open_world_hunter_text() { return R"hunter(@EVO_STORED_OPEN_HUNTER@)hunter"; }
 
 } // namespace evo
