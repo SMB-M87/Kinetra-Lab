@@ -149,6 +149,42 @@ class WebStore final : public Store {
 [[nodiscard]] std::unique_ptr<PageStorage> local_storage();
 #endif
 
+/// One file in and out of a web page, as the web build's EXPORT and IMPORT use it
+/// (SMB-M87/Kinetra-Lab#475, step 5): a download, and an upload that the browser's file picker
+/// delivers frames later. `page_files()` in a web build, a fake in a test.
+class PageFiles {
+  public:
+    /// What became of the last choose().
+    enum class Choice {
+        /// The picker is open, or the file is still being read.
+        waiting,
+        /// The person closed the picker without a file, or the file could not be read.
+        cancelled,
+        /// The file's text is ready.
+        chosen,
+    };
+
+    PageFiles() = default;
+    PageFiles(const PageFiles &) = delete;
+    PageFiles &operator=(const PageFiles &) = delete;
+    virtual ~PageFiles() = default;
+
+    /// Hands `text` to the browser as a download named `file_name`; false when the page cannot.
+    virtual bool download(std::string_view file_name, std::string_view text) = 0;
+    /// Opens the browser's file picker for one file, forgetting an earlier choice. A browser
+    /// opens it only shortly after a click or a key, so call it in the frame of one.
+    virtual void choose() = 0;
+    /// Where the last choose() stands; with `chosen`, `text` holds the file's text.
+    [[nodiscard]] virtual Choice chosen(std::string &text) = 0;
+    /// Loads the page again, so the program starts over and reads its store anew.
+    virtual void restart() = 0;
+};
+
+#ifdef __EMSCRIPTEN__
+/// This page's download, file picker and reload. Only in a web build.
+[[nodiscard]] std::unique_ptr<PageFiles> page_files();
+#endif
+
 /// A versioned JSON format kept in one entry: `{"format": <format>, "version": <n>, "data": …}`.
 ///
 /// Its current version is one more than the number of its migrations; migration `i` turns the

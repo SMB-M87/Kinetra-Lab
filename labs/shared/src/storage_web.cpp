@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <optional>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -166,12 +168,105 @@ class LocalStorage final : public PageStorage {
     }
 };
 
+// The page's file picker hands its file over through globalThis.kinetraLabUpload: state 0
+// while waiting, 1 when cancelled or unreadable, 2 with the file's text.
+// clang-format off
+EM_JS(int, kinetra_lab_files_download, (const char *name, const char *text, int size), {
+    try {
+        const blob = new Blob([UTF8ToString(text, size, true)], {type: "application/json"});
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = UTF8ToString(name);
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+        return 1;
+    } catch (e) {
+        return 0;
+    }
+});
+
+EM_JS(void, kinetra_lab_files_choose, (), {
+    const upload = {state: 0, text: ""};
+    globalThis.kinetraLabUpload = upload;
+    try {
+        const input = document.createElement("input");
+        input.type = "file";
+        input.accept = ".json,application/json";
+        input.addEventListener("change", () => {
+            const file = input.files && input.files[0];
+            if (!file) {
+                upload.state = 1;
+                return;
+            }
+            file.text().then((text) => {
+                upload.text = text;
+                upload.state = 2;
+            }, () => {
+                upload.state = 1;
+            });
+        });
+        input.addEventListener("cancel", () => {
+            upload.state = 1;
+        });
+        input.click();
+    } catch (e) {
+        upload.state = 1;
+    }
+});
+
+EM_JS(int, kinetra_lab_files_state, (), {
+    const upload = globalThis.kinetraLabUpload;
+    return upload ? upload.state : 1;
+});
+
+EM_JS(int, kinetra_lab_files_size, (), {
+    const upload = globalThis.kinetraLabUpload;
+    return upload && upload.state === 2 ? lengthBytesUTF8(upload.text) : -1;
+});
+
+EM_JS(void, kinetra_lab_files_copy, (char *out, int capacity), {
+    const upload = globalThis.kinetraLabUpload;
+    stringToUTF8(upload ? upload.text : "", out, capacity);
+});
+
+EM_JS(void, kinetra_lab_files_restart, (), {
+    location.reload();
+});
+// clang-format on
+
+class BrowserFiles final : public PageFiles {
+  public:
+    bool download(std::string_view file_name, std::string_view text) override {
+        const std::string name(file_name);
+        return kinetra_lab_files_download(name.c_str(), text.data(), static_cast<int>(text.size())) != 0;
+    }
+    void choose() override { kinetra_lab_files_choose(); }
+    Choice chosen(std::string &text) override {
+        const int state = kinetra_lab_files_state();
+        if (state == 0)
+            return Choice::waiting;
+        auto file = state == 2 ? fetched(kinetra_lab_files_size(), kinetra_lab_files_copy) : std::nullopt;
+        if (!file)
+            return Choice::cancelled;
+        text = std::move(*file);
+        return Choice::chosen;
+    }
+    void restart() override { kinetra_lab_files_restart(); }
+};
+
 } // namespace
 
 std::unique_ptr<PageStorage> local_storage() {
     if (kinetra_lab_storage_available() == 0)
         return nullptr;
     return std::make_unique<LocalStorage>();
+}
+
+std::unique_ptr<PageFiles> page_files() {
+    return std::make_unique<BrowserFiles>();
 }
 #endif
 
