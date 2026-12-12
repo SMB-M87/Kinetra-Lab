@@ -563,7 +563,7 @@ TEST_CASE(
     CHECK(dynamic_cast<MemoryStore *>(memory.get()) != nullptr);
 
     const TemporaryFolder folder("kinetra-lab-run-store");
-    const auto given = kinetra_lab::run_store(folder.path.string());
+    const auto given = kinetra_lab::run_store(kinetra_lab::utf8_text(folder.path.u8string()));
     const auto *store = dynamic_cast<FolderStore *>(given.get());
     REQUIRE(store != nullptr);
     CHECK(store->root() == folder.path);
@@ -584,3 +584,22 @@ TEST_CASE(
         CHECK(home->root() == here);
     }
 }
+
+TEST_CASE("a --data folder outside ASCII, in UTF-8 as the command line gives it, gets the files (#925)") {
+    // e with diaeresis is in every Western code page; Greek and Japanese are outside code page 1252,
+    // the one of the CI runners, where the narrow argv and a narrow path give them as `?`.
+    const std::vector<std::string> names{"Zo\u00eb", "Zo\u00eb \u0396\u03c9\u03ae \u6771\u4eac"};
+    const std::vector<std::u8string> wide{u8"Zo\u00eb", u8"Zo\u00eb \u0396\u03c9\u03ae \u6771\u4eac"};
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        // --data: the run's store writes into the folder of that name.
+        const TemporaryFolder folder("kinetra-lab-run-store-utf8");
+        const auto data = folder.path / fs::path(wide[i]) / "data";
+        const auto run = kinetra_lab::run_store(kinetra_lab::utf8_text(data.u8string()));
+        const auto *store = dynamic_cast<FolderStore *>(run.get());
+        REQUIRE(store != nullptr);
+        CHECK(store->root() == data);
+        CHECK(run->write("settings.json", "{}"));
+        CHECK(file_text(data / "settings.json") == "{}");
+    }
+}
+

@@ -71,6 +71,32 @@ function(kinetra_lab_add_argument_check name target expected)
             LABELS unit TIMEOUT 30 PASS_REGULAR_EXPRESSION "${expected}")
     endif()
 endfunction()
+# Registers the CTest entry `<name>`: `<target> <args> --scene FILE` with a copy of `scene` in
+# folders named outside ASCII, which passes when each run exits with `code` and its output holds
+# `expected`, so the program read the file (labs/shared/tests/non_ascii_arguments.cmake, #925).
+# The arguments must stop the program before it opens a window.
+function(kinetra_lab_add_non_ascii_scene name target scene code expected)
+    if(BUILD_TESTING)
+        string(MAKE_C_IDENTIFIER "${name}" work)
+        add_test(NAME ${name} COMMAND ${CMAKE_COMMAND} "-DPROGRAM=$<TARGET_FILE:${target}>"
+            "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/non-ascii/${work}" "-DSCENE=${scene}" "-DCODE=${code}"
+            "-DEXPECTED=${expected}" "-DARGS=${ARGN}"
+            -P "${KinetraLab_SOURCE_DIR}/labs/shared/tests/non_ascii_arguments.cmake")
+        set_tests_properties(${name} PROPERTIES LABELS unit TIMEOUT 60)
+    endif()
+endfunction()
+# The same for `--data DIR`: `<target> <args> --data DIR` with DIR in a folder named outside
+# ASCII passes when it exits with 0 and leaves `data_file` in DIR. With a window, so a no-op
+# unless graphics tests are on.
+function(kinetra_lab_add_non_ascii_data name target data_file)
+    if(BUILD_TESTING AND KINETRA_LAB_BUILD_RUNTIME AND KINETRA_TEST_GRAPHICS)
+        string(MAKE_C_IDENTIFIER "${name}" work)
+        add_test(NAME ${name} COMMAND ${CMAKE_COMMAND} "-DPROGRAM=$<TARGET_FILE:${target}>"
+            "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/non-ascii/${work}" "-DDATA_FILE=${data_file}"
+            "-DARGS=${ARGN}" -P "${KinetraLab_SOURCE_DIR}/labs/shared/tests/non_ascii_arguments.cmake")
+        set_tests_properties(${name} PROPERTIES LABELS "graphics;unit" TIMEOUT 120)
+    endif()
+endfunction()
 # Application CMake uses this local switch for its existing presentation targets.
 set(KINETRA_BUILD_RUNTIME ${KINETRA_LAB_BUILD_RUNTIME})
 add_subdirectory(labs)

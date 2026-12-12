@@ -60,6 +60,9 @@ if(KINETRA_LAB_BUILD_RUNTIME)
             "-DLAUNCHER=$<TARGET_FILE:kinetra>" "-DDATA_DIR=${CMAKE_CURRENT_BINARY_DIR}/restart-smoke-data"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/restart_smoke.cmake")
         set_tests_properties(kinetra_smoke:launcher-restart PROPERTIES LABELS "graphics;unit" TIMEOUT 120)
+        # A data folder named outside ASCII gets Dotio's last difficulty (#925).
+        kinetra_lab_add_non_ascii_data(kinetra_smoke:launcher-data-non-ascii kinetra dotio/settings.json
+            --variant dotio --difficulty hard --seed 42 --frames 30)
     endif()
     if(BUILD_TESTING)
         # Window-free: a seed outside 0..4294967295 stops kinetra before it opens a window.
@@ -89,6 +92,11 @@ if(KINETRA_LAB_BUILD_RUNTIME)
             "absent[.]json: could not be read" --scene ${demo_scenes}/absent.json)
         kinetra_lab_add_argument_check(kinetra_launcher:scene-and-variant kinetra
             "Kinetra: --scene starts the lab its file names" --variant dotio --scene ${dotio_scenes}/swarm.json)
+        # A scene file in a folder named outside ASCII is read, not missing, for either lab (#925).
+        kinetra_lab_add_non_ascii_scene(kinetra_launcher:scene-demo-non-ascii kinetra
+            ${demo_scenes}/broken.json 2 "broken[.]json/data/radius: 0.05 is below 0.2")
+        kinetra_lab_add_non_ascii_scene(kinetra_launcher:scene-dotio-non-ascii kinetra
+            ${dotio_scenes}/broken.json 2 "broken[.]json/data/settings/movementMultiplier: 9 is above 4")
         foreach(case "demo-broken:${demo_scenes}/broken.json" "dotio-broken:${dotio_scenes}/broken.json"
                 "missing:${demo_scenes}/absent.json")
             string(FIND "${case}" ":" colon)

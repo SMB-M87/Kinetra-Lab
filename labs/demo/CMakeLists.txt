@@ -122,6 +122,9 @@ if(KINETRA_BUILD_RUNTIME)
         "/data/agents/1: \\[30,0\\] is outside" --scene "${CMAKE_CURRENT_SOURCE_DIR}/tests/data/broken.json")
     kinetra_lab_add_argument_check(kinetra_demo_arguments:scene-missing kinetra_demo
         "Demo: Cannot read the scene file" --scene "${CMAKE_CURRENT_SOURCE_DIR}/tests/data/none.json")
+    # The same broken file in a folder named outside ASCII is read, not missing (#925).
+    kinetra_lab_add_non_ascii_scene(kinetra_demo_arguments:scene-non-ascii kinetra_demo
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/data/broken.json" 2 "/data/radius: 0.05 is below 0.2")
     foreach(scene broken none)
         add_test(NAME kinetra_demo_arguments:scene-${scene}-exit COMMAND ${CMAKE_COMMAND}
             "-DPROGRAM=$<TARGET_FILE:kinetra_demo>" "-DSCENE=${CMAKE_CURRENT_SOURCE_DIR}/tests/data/${scene}.json"

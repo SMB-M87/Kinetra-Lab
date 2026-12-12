@@ -162,6 +162,13 @@ if(KINETRA_BUILD_RUNTIME)
     kinetra_lab_add_argument_check(kinetra_dotio_arguments:scene-good kinetra_dotio
         "HITS LEFT.,.value.:.1.*MOVEMENT MULTIPLIER.,.value.:.1[.]3"
         --scene ${dotio_scenes}/swarm.json --seed 42 --ticks 90 --inspect 0-1)
+    # The same file in a folder named outside ASCII is read and applied (#925).
+    kinetra_lab_add_non_ascii_scene(kinetra_dotio_arguments:scene-non-ascii kinetra_dotio
+        ${dotio_scenes}/swarm.json 0 "HITS LEFT.,.value.:.1.*MOVEMENT MULTIPLIER.,.value.:.1[.]3"
+        --seed 42 --ticks 90 --inspect 0-1)
     kinetra_lab_add_smoke(dotio kinetra_dotio --difficulty medium --seed 42)
+    # A data folder named outside ASCII gets the last difficulty (#925).
+    kinetra_lab_add_non_ascii_data(kinetra_smoke:dotio-data-non-ascii kinetra_dotio dotio/settings.json
+        --difficulty hard --seed 42 --frames 30)
     kinetra_lab_add_smoke(dotio-scene kinetra_dotio --scene ${dotio_scenes}/swarm.json --seed 42)
 endif()
