@@ -6,7 +6,7 @@
 
 namespace evo {
 
-/// The 142 explain cards of these docs, sorted by id.
+/// The 143 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog evo_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -463,6 +463,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A right click releases a pack of three hunters within 2.5 units of the pointer.",
             "No new hunter walks in after them: the pack lives while it catches, and dies out when it cannot.",
             "In MEADOW, pick 5, release a pack, and watch the grazers flee or fall.",
+            "labs/evo/docs/cards.md#the-hand",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.hand.hunters_absent",
+            "Hunters tool, dimmed",
+            "Dimmed here: this world has no hunter to release. Its founders went to no school for one.",
+            "The hand releases copies of a hunter that went to school; the release's stored world has none.",
+            "Open a MEADOW from the launcher: there, 5 releases a pack of three hunters.",
             "labs/evo/docs/cards.md#the-hand",
         },
         kinetra::ui::ExplainCard{

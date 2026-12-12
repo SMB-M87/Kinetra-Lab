@@ -1563,8 +1563,9 @@ Color hand_tool_color(const kinetra::ui::Theme &theme, HandTool tool) {
     return food_color;
 }
 
-/// The explain card of a tool's toolbar button.
-const char *hand_tool_card(HandTool tool) {
+/// The explain card of a tool's toolbar button; HUNTERS where the world does not offer it has
+/// a card of its own that says why it is dimmed.
+const char *hand_tool_card(HandTool tool, bool offered) {
     switch (tool) {
     case HandTool::food:
         break;
@@ -1575,7 +1576,7 @@ const char *hand_tool_card(HandTool tool) {
     case HandTool::drought:
         return "evo.hand.drought";
     case HandTool::hunters:
-        return "evo.hand.hunters";
+        return offered ? "evo.hand.hunters" : "evo.hand.hunters_absent";
     }
     return "evo.hand.food";
 }
@@ -2793,7 +2794,8 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     if (!settings.visible() && !naming) {
         frame.explain(rect_of(HandToolbar::label()), "evo.hand.toolbar");
         for (std::size_t index = 0; index < hand_tools.size(); ++index)
-            frame.explain(rect_of(HandToolbar::button(index)), hand_tool_card(hand_tools[index]));
+            frame.explain(rect_of(HandToolbar::button(index)),
+                          hand_tool_card(hand_tools[index], application.tool_available(hand_tools[index])));
     }
     frame.explain(rect_of(habitat_title(viewport, configuration_label(configuration))),
                   configuration_card(configuration));

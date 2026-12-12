@@ -568,6 +568,30 @@ TEST_CASE("the ? button, the hand's toolbar and the habitat's title keep apart o
     }
 }
 
+TEST_CASE("a dimmed HUNTERS says why: the release's stored world has no hunter to release (#694)") {
+    for (const auto configuration : {evo::Configuration::open_world, evo::Configuration::meadow}) {
+        INFO(evo::configuration_card(configuration));
+        auto session = session_of(configuration, quiet_guide());
+        const bool offered = configuration != evo::Configuration::open_world;
+        REQUIRE(session->application().tool_available(evo::HandTool::hunters) == offered);
+        auto camera = window({1280, 800});
+        SyntheticInput input;
+        input.move_to({640, 400});
+        run(*session, input, camera);
+        const auto button = evo::HandToolbar::button(4);
+        const auto shown =
+            offered ? rect_of(*session, "evo.hand.hunters") : rect_of(*session, "evo.hand.hunters_absent");
+        REQUIRE(shown.has_value());
+        CHECK(shown->corner.x == button.min.x);
+        CHECK_FALSE(rect_of(*session, offered ? "evo.hand.hunters_absent" : "evo.hand.hunters").has_value());
+        CHECK(unexplained(*session) == 0);
+    }
+    const auto cards = evo::evo_cards();
+    const auto *card = cards.find("evo.hand.hunters_absent");
+    REQUIRE(card != nullptr);
+    CHECK(card->what.find("no hunter to release") != std::string::npos);
+}
+
 TEST_CASE("a running drought's countdown has its card at the top right, under the frame-time graph while "
           "that shows (#694)") {
     for (const Vec2 viewport : {Vec2{640, 480}, Vec2{1280, 800}}) {

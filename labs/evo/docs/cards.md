@@ -551,6 +551,13 @@ why: No new hunter walks in after them: the pack lives while it catches, and die
 try: In MEADOW, pick 5, release a pack, and watch the grazers flee or fall.
 ```
 
+```card id=evo.hand.hunters_absent
+title: Hunters tool, dimmed
+what: Dimmed here: this world has no hunter to release. Its founders went to no school for one.
+why: The hand releases copies of a hunter that went to school; the release's stored world has none.
+try: Open a MEADOW from the launcher: there, 5 releases a pack of three hunters.
+```
+
 ```card id=evo.hand.food_button
 title: Food button
 what: Picks FOOD, as 1 does; hold it and tap the ground to scatter food there.
