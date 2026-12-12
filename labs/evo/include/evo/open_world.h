@@ -18,6 +18,19 @@ std::string_view stored_open_world_text();
 /// Throws as World::restored() does when `rules` are invalid.
 World stored_open_world(const WorldSettings &rules = {});
 
+/// The creature code of the hunter founder stored with the open world of this release
+/// (evo/code.h), compiled in from `labs/evo/worlds/open.hunter` (#910).
+std::string_view stored_open_world_hunter_text();
+
+/// The hunter founder stored with the open world of this release: the hand's HUNTERS releases
+/// copies of it there (Application::give_hunter_founder()), so that world needs no school at
+/// its start. It is the hunters' pupil of Demo for `open_world_seed`, of reflex brains, as
+/// `kinetra_evo --seed 4 --hold-hunter FILE` stores it, and keeps Demo's tribe; a code keeps
+/// its brain to within half a scale step per gene (evo::decode). It is no founder of the
+/// stored world, so no hunter rescue starts from it. Throws std::runtime_error when the
+/// stored code is damaged or holds no hunter.
+Founder stored_open_world_hunter();
+
 /// Tops up each school to eight living grazers before a release stores its advanced world.
 /// Takes graduates in stored class order, cycling if needed. Returns the number that walked
 /// in. Throws std::runtime_error if a school in need has no graduates or the world cannot

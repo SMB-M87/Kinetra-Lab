@@ -266,6 +266,7 @@ Where each area is tested, before the cases one by one.
 - **Other rules**: it lives on under rules it is given.
 - **Admission**: release admission cases check depleted and extinct tribes, a full population, deterministic arrivals and a round trip through the saved world.
 - **A cold hearth**: the release world tests light a cold hearth, restore the saved intervention and confirm the world can run on.
+- **The world's hunter**: the hunter stored with the release's world is a hunter whose file is byte for byte its code, and a pack of it lands beside a grazer without becoming a founder of the world (#910).
 - **The hand's food**: it stays where no creature comes in the open world, even when the food is at its limit.
 - **Today's bodies**: the stored open world and the stored schools (`graduates_tests.cpp`) read with today's bodies and are written byte for byte as stored.
 

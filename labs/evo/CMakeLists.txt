@@ -21,6 +21,9 @@ while(evo_open_world_at LESS evo_open_world_length)
     math(EXPR evo_open_world_at "${evo_open_world_at} + 60000")
 endwhile()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS worlds/open.world)
+# With it, the creature code of the hunter founder its hand releases copies of (#910).
+file(READ worlds/open.hunter EVO_STORED_OPEN_HUNTER)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS worlds/open.hunter)
 configure_file(src/stored_open_world_text.cpp.in stored_open_world_text.cpp @ONLY)
 add_library(kinetra_evo_logic src/application.cpp src/archive.cpp src/clusters.cpp src/hand.cpp src/brain.cpp src/code.cpp src/configuration.cpp src/crafting.cpp src/crowd.cpp src/ecology.cpp src/genes.cpp src/graduates.cpp src/lessons.cpp src/observatory.cpp src/open_terrain.cpp src/open_world.cpp src/overlays.cpp src/random_state.cpp src/school_summaries.cpp src/senses.cpp src/settling.cpp src/stored_schools.cpp src/trials.cpp src/world.cpp src/world_state.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/stored_open_world_text.cpp ${CMAKE_CURRENT_BINARY_DIR}/stored_school_texts.cpp)
@@ -71,6 +74,11 @@ add_custom_target(kinetra_evo_hold_schools ${evo_hold_schools} USES_TERMINAL VER
 set(evo_open_world ${CMAKE_CURRENT_SOURCE_DIR}/worlds/open.world)
 add_custom_target(kinetra_evo_found_open_world
     COMMAND kinetra_evo --graduates --habitat open --settle --seed 4 --seconds 600 --save-world ${evo_open_world}
+    USES_TERMINAL VERBATIM)
+# Stores the hunter founder of the open world's hand again: the hunters' pupil of Demo for the
+# world's seed, of a few Release build seconds. A release runs it when Demo's school changes.
+add_custom_target(kinetra_evo_hold_open_hunter
+    COMMAND kinetra_evo --seed 4 --hold-hunter ${CMAKE_CURRENT_SOURCE_DIR}/worlds/open.hunter
     USES_TERMINAL VERBATIM)
 add_custom_target(kinetra_evo_advance_open_world
     COMMAND kinetra_evo --open-world --seconds 600 --admit-graduates --save-world ${evo_open_world}
@@ -236,6 +244,8 @@ kinetra_lab_add_argument_check(kinetra_evo_arguments:classes-alone kinetra_evo
 kinetra_lab_add_argument_check(kinetra_evo_arguments:hold-school-and-hunters kinetra_evo
     "^--hold-school only takes --habitat, --seed, --classes, --seconds, --exam-seconds, --school-cells, --school-boids and --school or --unschooled"
     --hold-school maze.school --hunters random)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:hold-hunter-and-world kinetra_evo
+    "^--hold-hunter only takes --seed" --hold-hunter open.hunter --open-world)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:classes-zero kinetra_evo
     "^Invalid number of classes" --hold-school maze.school --classes 0)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:hunters-unknown kinetra_evo

@@ -1,3 +1,4 @@
+#include "evo/code.h"
 #include "evo/graduates.h"
 #include "evo/open_world.h"
 #include "test_worlds.h"
@@ -49,6 +50,30 @@ TEST_CASE("the stored open world is the settling world of the graduates, where e
     std::ostringstream again;
     world.store(again);
     CHECK(again.str() == std::string(evo::stored_open_world_text()));
+}
+
+TEST_CASE("the release's world keeps a hunter founder that its hand releases a pack of, and no rescue "
+          "starts from it (#910)") {
+    const auto hunter = evo::stored_open_world_hunter();
+    CHECK(hunter.role == evo::Role::hunter);
+    CHECK(hunter.tribe == 0);
+    // The file is a code as encode() writes it: nothing in it was changed by hand.
+    CHECK(evo::encode(hunter.brain, hunter.role, hunter.body, hunter.temperament, hunter.mutation) + '\n' ==
+          std::string(evo::stored_open_world_hunter_text()));
+
+    auto world = evo::stored_open_world();
+    // A pack lands beside a living grazer, where there is ground.
+    const auto grazer = std::ranges::find(world.creatures(), evo::Role::grazer, &evo::Creature::role);
+    REQUIRE(grazer != world.creatures().end());
+    const auto point = grazer->position;
+    const auto pack = world.pack_size(point, hunter);
+    CHECK(pack == world.settings().hand_hunters);
+    const auto hunters = evo::census(world).hunters;
+    CHECK(world.release_hunters(point, hunter) == pack);
+    CHECK(evo::census(world).hunters == hunters + static_cast<std::size_t>(pack));
+    CHECK(world.tally().hand_hunters == static_cast<std::uint64_t>(pack));
+    CHECK(std::ranges::none_of(world.founders(),
+                               [](const evo::Founder &founder) { return founder.role == evo::Role::hunter; }));
 }
 
 TEST_CASE("the hand lights a cold hearth and a saved world remembers the intervention") {

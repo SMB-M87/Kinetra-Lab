@@ -496,8 +496,10 @@ TEST_CASE("Evo starts each launcher configuration with its schooled tribes and i
         // The settlers are the release film's run, on its seed.
         const bool release = row == EvoHabitat::open_world;
         // Every habitat's hand has the seed's hunters' pupil for HUNTERS; the release's stored
-        // world goes to no school, so its hand has none.
-        CHECK(application.tool_available(evo::HandTool::hunters) == !release);
+        // world goes to no school, and its hand has the hunter stored with it (#910).
+        CHECK(application.tool_available(evo::HandTool::hunters));
+        if (release)
+            CHECK(application.hunter_founder()->brain.genome() == evo::stored_open_world_hunter().brain.genome());
         CHECK(application.seed() == (release                       ? evo::open_world_seed
                                      : row == EvoHabitat::settlers ? launcher::evo_settlers_seed
                                                                    : seed));

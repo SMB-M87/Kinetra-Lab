@@ -1,8 +1,10 @@
 #include "evo/open_world.h"
 
+#include "evo/code.h"
 #include "evo/graduates.h"
 
 #include <array>
+#include <cstdint>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -13,6 +15,25 @@ namespace evo {
 World stored_open_world(const WorldSettings &rules) {
     std::istringstream text{std::string(stored_open_world_text())};
     return World::restored(text, rules);
+}
+
+Founder stored_open_world_hunter() {
+    Decoded decoded;
+    try {
+        decoded = decode(stored_open_world_hunter_text());
+    } catch (const std::invalid_argument &error) {
+        throw std::runtime_error(std::string("The release's stored hunter is damaged: ") + error.what());
+    }
+    if (decoded.role != Role::hunter)
+        throw std::runtime_error("The release's stored hunter holds a grazer");
+    // Demo's tribe, which the hunters' pupil of Demo has (school::hunter_founder()); a code
+    // keeps no tribe.
+    constexpr std::uint8_t demo_tribe = 0;
+    Founder founder{std::move(decoded.brain), demo_tribe, Role::hunter};
+    founder.body = decoded.body;
+    founder.temperament = decoded.temperament;
+    founder.mutation = decoded.mutation;
+    return founder;
 }
 
 std::size_t admit_release_graduates(World &world) {
