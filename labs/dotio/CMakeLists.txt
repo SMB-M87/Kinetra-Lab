@@ -88,9 +88,9 @@ if(BUILD_TESTING)
         PASS_REGULAR_EXPRESSION "Every run equals the recording")
 endif()
 if(KINETRA_BUILD_RUNTIME)
-    add_library(kinetra_dotio_presentation src/presentation/presentation.cpp src/presentation/record_file.cpp
-        src/presentation/session.cpp)
-    # kinetra_lab_storage: the file of Dotio's record (dotio/presentation/record_file.h).
+    add_library(kinetra_dotio_presentation src/presentation/balance_file.cpp src/presentation/presentation.cpp
+        src/presentation/record_file.cpp src/presentation/session.cpp)
+    # kinetra_lab_storage: the files of Dotio's record and balance (dotio/presentation/).
     target_link_libraries(kinetra_dotio_presentation
         PUBLIC kinetra_dotio_logic kinetra_lab kinetra_lab_storage Kinetra::Runtime)
 endif()
@@ -98,6 +98,9 @@ if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     # The file of Dotio's record (presentation), with a store in memory, without a window.
     kinetra_add_doctest(kinetra_dotio_record_file_tests PREFIX kinetra_dotio_record_file
         SOURCES tests/record_file_tests.cpp LIBRARIES kinetra_dotio_presentation)
+    # Dotio's balance as a scene file a person edits (dotio/presentation/balance_file.h).
+    kinetra_add_doctest(kinetra_dotio_balance_file_tests PREFIX kinetra_dotio_balance_file
+        SOURCES tests/balance_file_tests.cpp LIBRARIES kinetra_dotio_presentation)
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     # The explain cards (README, "On screen"): nothing on screen without a card, every AI state's
@@ -139,5 +142,18 @@ if(KINETRA_BUILD_RUNTIME)
     # std::stoull wrapped this one around to seed 1.
     kinetra_lab_add_argument_check(kinetra_dotio_arguments:seed-negative kinetra_dotio
         "^Invalid seed" --seed -18446744073709551615)
+    # A balance file (--scene): a broken one prints every problem and exits with 2, a good one
+    # runs, through the inspector trace without a window and in the smoke with one.
+    set(dotio_scenes ${CMAKE_CURRENT_SOURCE_DIR}/tests/data)
+    kinetra_lab_add_argument_check(kinetra_dotio_arguments:scene-broken kinetra_dotio
+        "broken[.]json/data/settings/movementMultiplier: 9 is above 4.*strength: 7 is above 4.*warp: is not a known"
+        --scene ${dotio_scenes}/broken.json)
+    kinetra_lab_add_argument_check(kinetra_dotio_arguments:scene-missing kinetra_dotio
+        "absent[.]json: could not be read" --scene ${dotio_scenes}/absent.json)
+    kinetra_lab_add_argument_check(kinetra_dotio_arguments:scene-and-difficulty kinetra_dotio
+        "exclude each other" --scene ${dotio_scenes}/swarm.json --difficulty hard)
+    kinetra_lab_add_argument_check(kinetra_dotio_arguments:scene-good kinetra_dotio
+        "ENEMY 0-1" --scene ${dotio_scenes}/swarm.json --seed 42 --ticks 3 --inspect 0-1)
     kinetra_lab_add_smoke(dotio kinetra_dotio --difficulty medium --seed 42)
+    kinetra_lab_add_smoke(dotio-scene kinetra_dotio --scene ${dotio_scenes}/swarm.json --seed 42)
 endif()

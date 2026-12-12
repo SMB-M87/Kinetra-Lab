@@ -1,0 +1,16 @@
+{
+  "format": "dotio.balance",
+  "version": 1,
+  "name": "Broken",
+  "summary": "Three mistakes, for the command-line check: all three are printed",
+  "data": {
+    "base": "easy",
+    "settings": {
+      "movementMultiplier": 9
+    },
+    "tuning": {
+      "strength": 7
+    },
+    "warp": true
+  }
+}

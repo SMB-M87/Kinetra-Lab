@@ -359,8 +359,8 @@ DecodedScene decode_scene(std::string_view text, std::string_view format,
         }
     }
     if (!values.is_object()) {
-        data.problem("is " + kind_of(values) + " after the update from version " +
-                     std::to_string(*version) + ", expected an object");
+        data.problem("is " + kind_of(values) + " after the update from version " + std::to_string(*version) +
+                     ", expected an object");
         return scene;
     }
     scene.data = std::move(values);
@@ -430,7 +430,8 @@ std::vector<UserScene> user_scenes(const Store &store, std::string_view lab, std
                 try {
                     check(decoded.data, decoded.problems);
                 } catch (const std::exception &error) {
-                    decoded.problems.push_back({"/data", std::string("could not be checked: ") + error.what()});
+                    decoded.problems.push_back(
+                        {"/data", std::string("could not be checked: ") + error.what()});
                 }
             }
             scene.name = std::move(decoded.name);

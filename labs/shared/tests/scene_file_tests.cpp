@@ -119,8 +119,9 @@ TEST_CASE("A migration that leaves no object is a problem at the data") {
         decode_scene(encode_scene("demo.scene", 1, "Old", "", {{"pace", 2}}), "demo.scene", flattens);
     CHECK(scene.status == Document::Read::unreadable);
     CHECK(scene.data.is_null());
-    CHECK(scene.problems == std::vector<SceneProblem>{
-                                {"/data", "is a number after the update from version 1, expected an object"}});
+    CHECK(scene.problems ==
+          std::vector<SceneProblem>{
+              {"/data", "is a number after the update from version 1, expected an object"}});
 }
 
 TEST_CASE("Broken JSON is one problem with its line and column") {

@@ -181,6 +181,12 @@ class Application {
     explicit Application(std::uint32_t seed, dotio::Difficulty difficulty = dotio::Difficulty::medium) {
         simulation_->initialize(seed, difficulty);
     }
+    /// A world for `seed` that runs with `balance`: its difficulty's world, then its settings and
+    /// enemy tuning, unchecked (see dotio::validate). The debug menu's reset restores the preset.
+    Application(std::uint32_t seed, const dotio::Balance &balance) : Application(seed, balance.difficulty) {
+        simulation_->settings() = balance.settings;
+        simulation_->enemy_tuning() = balance.tuning;
+    }
 
     struct AgentCounts {
         int loaded{}, active{};
