@@ -13,6 +13,7 @@
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
+#include "kinetra_lab/sound.h"
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/frame_time_graph.h>
 #include <kinetra/runtime/hud_text.h>
@@ -41,7 +42,8 @@ namespace ui = kinetra::ui;
 /// The settings panel's rows, with their i4sim cards. SIM CONTROLS lists i4sim's own keys,
 /// then the time keys every lab shares.
 std::vector<SettingsRow> settings_panel_rows(bool &statistics, bool &debug, bool &frame_times,
-                                             kinetra::Accessibility &accessibility) {
+                                             kinetra::Accessibility &accessibility,
+                                             kinetra::SoundSettings &sound) {
     std::vector<std::string> sim_controls{"WASD / ARROWS  MOVE", "CLICK SELECT / RIGHT BLOCK",
                                           "SHIFT + RIGHT CLICK  INSPECT", "SHIFT CLICK FREE MOVER GOAL",
                                           "R  RESET"};
@@ -49,7 +51,7 @@ std::vector<SettingsRow> settings_panel_rows(bool &statistics, bool &debug, bool
                         kinetra_lab::time_controls_help.end());
     return kinetra_lab::with_cards(
         kinetra_lab::settings_rows(
-            statistics, debug, frame_times, accessibility, sim_controls,
+            statistics, debug, frame_times, accessibility, sound, sim_controls,
             {"1 - 6  TOGGLE LAYERS", "Q / E  HALVE / DOUBLE UPS", "G WORKLOAD / F FIT"}),
         "i4sim");
 }
@@ -102,7 +104,7 @@ class FactorySession final : public kinetra_lab::Session {
                    const std::optional<std::filesystem::path> &initial, bool running, unsigned ups,
                    std::shared_ptr<kinetra_lab::GuideMemory> guide)
         : controller_(seed, running, ups), screen_(directory),
-          accessibility_(kinetra_lab::accessibility_of(guide)),
+          accessibility_(kinetra_lab::accessibility_of(guide)), sound_(kinetra_lab::sound_of(guide)),
           guide_(ui::CardCatalog{i4sim_cards()}, std::move(guide), "i4sim.hud.help", "i4sim.hud.hints") {
         refresh_catalog();
         if (initial)
@@ -156,6 +158,7 @@ class FactorySession final : public kinetra_lab::Session {
         lift_hints(camera.viewport);
         // The `?` button, the hint strip and the tour's card take the press where they lie.
         const Input input = guide_.world_input(pointer, camera.viewport, settings_.visible());
+        sound_.click_if(pointer.clicked && !input.clicked);
         advance_factory(elapsed, input, camera);
         // A restart that failed to replay its scene closed the blueprint.
         if (!controller_.loaded())
@@ -171,8 +174,10 @@ class FactorySession final : public kinetra_lab::Session {
         guide_.remember_shown(pointer);
     }
 
+    std::span<const kinetra_lab::SoundCues::Cue> sounds() const override { return sound_.pending(); }
     void render(Runtime &runtime) override {
         kinetra_lab::apply_accessibility(runtime, *accessibility_, i4sim::theme());
+        sound_.flush(runtime);
         controller_.frame_rate().apply(runtime.pacer());
         if (!controller_.loaded()) {
             screen_.draw(runtime, controller_.message());
@@ -225,6 +230,7 @@ class FactorySession final : public kinetra_lab::Session {
         const auto entries =
             kinetra::entries_while_visible(menu_, [this] { return controller_.menu(layer_color); });
         const bool captured = settings_.update_debug(input, camera.viewport, menu_, entries);
+        sound_.click_if(input.clicked && (modal || captured));
         // While a number is typed into the menu, the keys are the menu's. Behind the settings
         // panel the factory gets nothing but the pointer where it is: an empty frame's pointer
         // at the origin would read as a mouse move and hide the touch controls.
@@ -475,9 +481,11 @@ class FactorySession final : public kinetra_lab::Session {
     bool start_lit_{};
     /// The run's accessibility settings, which the CALM MODE row borrows.
     std::shared_ptr<kinetra::Accessibility> accessibility_;
+    /// The run's sound settings, which the SOUND row borrows, and the clicks queued for render().
+    kinetra_lab::SoundCues sound_;
     // Declared after the flags and the controller it borrows; its toolbar shows the time
     // controls of the controller's time, which outlives every blueprint.
-    SettingsOverlay settings_{settings_panel_rows(statistics_, debug_, frame_times_, *accessibility_),
+    SettingsOverlay settings_{settings_panel_rows(statistics_, debug_, frame_times_, *accessibility_, sound_.settings()),
                               &debug_,
                               {"BLUEPRINTS", SessionRequest::configurations},
                               &controller_.time()};

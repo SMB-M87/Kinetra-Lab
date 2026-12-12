@@ -944,6 +944,13 @@ why: Flicker and flashes can cause discomfort or seizures; the creatures still m
 try: Turn it on and watch a camp's fire.
 ```
 
+```card id=evo.settings.sound
+title: Sound
+what: Plays short sound effects, at a low volume.
+why: Clicks sound when a button takes them; the creatures live the same either way.
+try: Turn it off, then open another lab: it stays off for the run.
+```
+
 ```card id=evo.settings.sim_controls
 title: Controls
 what: The keys and clicks of Evo: follow, pick and use the hand, pan, and the time keys of every lab.

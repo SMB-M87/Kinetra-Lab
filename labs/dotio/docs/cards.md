@@ -627,6 +627,13 @@ why: Flashes and fast motion can cause discomfort or seizures; the enemies still
 try: Turn it on, then open another lab: it stays on for the run.
 ```
 
+```card id=dotio.settings.sound
+title: Sound
+what: Plays short sound effects, at a low volume.
+why: Hits, catches, deaths and a kamikaze's warning sound too; the game runs the same either way.
+try: Turn it off, then open another lab: it stays off for the run.
+```
+
 ```card id=dotio.settings.sim_controls
 title: Sim controls
 what: The keys and clicks that move you and shoot.

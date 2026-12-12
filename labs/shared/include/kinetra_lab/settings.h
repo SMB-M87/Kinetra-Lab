@@ -2,6 +2,7 @@
 
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/settings_view.h>
+#include <kinetra/runtime/sound.h>
 #include <kinetra/view/accessibility.h>
 #include <kinetra/view/ui/theme.h>
 
@@ -24,19 +25,20 @@ inline const std::vector<std::string> time_controls_help = {"SPACE  PAUSE / PLAY
                                                             "V  SLOW MOTION"};
 
 /// The settings rows every Lab application shows, in Lab's order: STATISTICS, DEBUG MODE,
-/// FRAME TIMES, CALM MODE, SIM CONTROLS and DEBUG CONTROLS. The frame rate is the FPS row of
-/// the debug menu (kinetra::FrameRateSetting). CALM MODE is Kinetra's row
-/// (kinetra::calm_mode_row()) over the run's `accessibility`, which the launcher shares with
-/// every lab (GuideMemory::accessibility in kinetra_lab/guide.h).
+/// FRAME TIMES, CALM MODE, SOUND, SIM CONTROLS and DEBUG CONTROLS. The frame rate is the FPS row of
+/// the debug menu (kinetra::FrameRateSetting). CALM MODE and SOUND are Kinetra's rows
+/// (kinetra::calm_mode_row(), kinetra::sound_row()) over the run's `accessibility` and `sound`,
+/// which the launcher shares with every lab (GuideMemory in kinetra_lab/guide.h).
 ///
-/// The three flags and `accessibility` are borrowed by the rows and must outlive the overlay
-/// built from them.
+/// The three flags, `accessibility` and `sound` are borrowed by the rows and must outlive the
+/// overlay built from them.
 /// While `frame_times` is set, the session draws kinetra::draw_frame_times over its frame. The help lines are
 /// the application's own controls; DEBUG CONTROLS starts with debug_menu_help and
 /// wheel_zoom_help. Zoom is not a setting: every application's debug menu has a ZOOM row
 /// (kinetra_lab/debug.h).
 inline std::vector<kinetra::SettingsRow> settings_rows(bool &statistics, bool &debug, bool &frame_times,
                                                        kinetra::Accessibility &accessibility,
+                                                       kinetra::SoundSettings &sound,
                                                        std::vector<std::string> sim_controls,
                                                        std::vector<std::string> debug_controls) {
     debug_controls.insert(debug_controls.begin(), {debug_menu_help, wheel_zoom_help});
@@ -44,6 +46,7 @@ inline std::vector<kinetra::SettingsRow> settings_rows(bool &statistics, bool &d
             kinetra::ToggleRow{"DEBUG MODE", &debug},
             kinetra::ToggleRow{"FRAME TIMES", &frame_times},
             kinetra::calm_mode_row(accessibility),
+            kinetra::sound_row(sound),
             kinetra::HelpSection{"SIM CONTROLS", std::move(sim_controls)},
             kinetra::HelpSection{"DEBUG CONTROLS", std::move(debug_controls)}};
 }
@@ -80,12 +83,13 @@ inline kinetra::SettingsCards with_time_cards(kinetra::SettingsCards cards, std:
 
 /// Index of the row labelled `label` among the rows of settings_rows(), for a test or a tool
 /// that clicks a settings row by its label ("STATISTICS", "DEBUG MODE", "FRAME TIMES",
-/// "CALM MODE", "SIM CONTROLS", "DEBUG CONTROLS") instead of by a number kept up to date by hand. Throws
+/// "CALM MODE", "SOUND", "SIM CONTROLS", "DEBUG CONTROLS") instead of by a number kept up to date by hand. Throws
 /// std::runtime_error that names the label when no row has it.
 inline std::size_t settings_row(std::string_view label) {
     bool statistics{}, debug{}, frame_times{};
     kinetra::Accessibility accessibility;
-    const auto rows = settings_rows(statistics, debug, frame_times, accessibility, {}, {});
+    kinetra::SoundSettings sound;
+    const auto rows = settings_rows(statistics, debug, frame_times, accessibility, sound, {}, {});
     for (std::size_t index = 0; index < rows.size(); ++index) {
         const bool found = std::visit(
             [label](const auto &row) {
