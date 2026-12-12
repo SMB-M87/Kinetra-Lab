@@ -30,8 +30,24 @@ const std::string &checked(const std::string &name) {
     return name;
 }
 
+/// The path of UTF-8 `text`. A narrow string means the code page on Windows (#920), so the path
+/// is built from char8_t.
+fs::path utf8_path(std::string_view text) {
+    std::u8string units(text.size(), u8'\0');
+    std::ranges::transform(text, units.begin(), [](char c) { return static_cast<char8_t>(c); });
+    return fs::path(units);
+}
+
+/// The UTF-8 text of `units`, as std::string. path::string() gives the code page on Windows and
+/// fails on a character outside it.
+std::string utf8_text(std::u8string_view units) {
+    std::string text(units.size(), '\0');
+    std::ranges::transform(units, text.begin(), [](char8_t c) { return static_cast<char>(c); });
+    return text;
+}
+
 std::runtime_error failure(const std::string &what, const fs::path &path, const std::error_code &error) {
-    return std::runtime_error(what + " " + path.generic_string() + ": " + error.message());
+    return std::runtime_error(what + " " + utf8_text(path.generic_u8string()) + ": " + error.message());
 }
 
 /// The header of a stored document: its format and version, when it has both.
@@ -216,7 +232,7 @@ std::vector<StoreEntry> FolderStore::list() const {
         std::error_code ignored;
         if (!it->is_regular_file(ignored))
             continue;
-        auto name = it->path().lexically_relative(root_).generic_string();
+        auto name = utf8_text(it->path().lexically_relative(root_).generic_u8string());
         if (!valid_entry_name(name))
             continue;
         const auto size = it->file_size(ignored);
@@ -393,28 +409,36 @@ fs::path data_folder(bool windows, const EnvironmentVariable &variable) {
     };
     if (windows) {
         const auto app_data = named("APPDATA");
-        return app_data ? fs::path(*app_data) / "Kinetra-Lab" : fs::path{};
+        return app_data ? utf8_path(*app_data) / "Kinetra-Lab" : fs::path{};
     }
     // The XDG rule: a relative XDG_DATA_HOME is ignored. Absolute means POSIX's leading slash,
     // whatever platform the rule is read on.
     if (const auto data_home = named("XDG_DATA_HOME"); data_home && data_home->front() == '/')
-        return fs::path(*data_home) / "kinetra-lab";
+        return utf8_path(*data_home) / "kinetra-lab";
     const auto home = named("HOME");
-    return home ? fs::path(*home) / ".local" / "share" / "kinetra-lab" : fs::path{};
+    return home ? utf8_path(*home) / ".local" / "share" / "kinetra-lab" : fs::path{};
 }
 
 fs::path data_folder() {
 #ifdef _WIN32
-    constexpr bool windows = true;
+    // Read wide: the narrow getenv gives the code page, where a character outside it is `?` (#920).
+    return data_folder(true, [](const char *name) -> std::optional<std::string> {
+        const std::string_view narrow(name);
+        std::wstring wide(narrow.size(), L'\0');
+        std::ranges::transform(narrow, wide.begin(), [](char c) { return static_cast<wchar_t>(c); });
+        const wchar_t *value = _wgetenv(wide.c_str());
+        if (!value)
+            return std::nullopt;
+        return utf8_text(fs::path(value).u8string());
+    });
 #else
-    constexpr bool windows = false;
-#endif
-    return data_folder(windows, [](const char *name) -> std::optional<std::string> {
+    return data_folder(false, [](const char *name) -> std::optional<std::string> {
         const char *value = std::getenv(name);
         if (!value)
             return std::nullopt;
         return std::string(value);
     });
+#endif
 }
 
 std::shared_ptr<Store> run_store(const std::optional<std::string> &data) {

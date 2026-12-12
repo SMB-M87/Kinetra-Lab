@@ -294,7 +294,7 @@ struct ImportResult {
 /// write for another reason than room.
 ImportResult import_bundle(Store &store, std::string_view text);
 
-/// A variable of the environment: its value, or nothing when it is unset.
+/// A variable of the environment: its value in UTF-8, or nothing when it is unset.
 using EnvironmentVariable = std::function<std::optional<std::string>(const char *name)>;
 
 /// Where a person's saved data lives on this computer, by the variables of its environment:
@@ -302,7 +302,8 @@ using EnvironmentVariable = std::function<std::optional<std::string>(const char 
 /// `$HOME/.local/share/kinetra-lab` when XDG_DATA_HOME is unset, empty or not an absolute path
 /// (the XDG rule). Empty when no variable names a folder. Only reads `variable`.
 [[nodiscard]] std::filesystem::path data_folder(bool windows, const EnvironmentVariable &variable);
-/// The data folder of this program: this build's platform and its environment (std::getenv).
+/// The data folder of this program: this build's platform and its environment (std::getenv;
+/// on Windows _wgetenv, so a user name outside the code page keeps its folder).
 [[nodiscard]] std::filesystem::path data_folder();
 
 /// The value of `--data` that keeps nothing: the run's store is then a MemoryStore.

@@ -496,6 +496,9 @@ TEST_CASE("the data folder is APPDATA's on Windows and XDG's elsewhere, with HOM
     using kinetra_lab::data_folder;
     CHECK(data_folder(true, environment({{"APPDATA", "C:/Users/a/AppData/Roaming"}, {"HOME", "/home/a"}})) ==
           fs::path("C:/Users/a/AppData/Roaming") / "Kinetra-Lab");
+    // A value is UTF-8, on Windows too, where a narrow path would mean the code page (#920).
+    CHECK(data_folder(true, environment({{"APPDATA", "C:/Users/Zo\u00eb/AppData/Roaming"}}))
+              .generic_u8string() == u8"C:/Users/Zo\u00eb/AppData/Roaming/Kinetra-Lab");
     CHECK(data_folder(true, environment({{"HOME", "/home/a"}})).empty());
     CHECK(data_folder(true, environment({{"APPDATA", ""}})).empty());
 
