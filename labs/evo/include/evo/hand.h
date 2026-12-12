@@ -40,9 +40,6 @@ inline constexpr std::array<kinetra::Key, 6> tool_keys{kinetra::Key::one,   kine
                                                        kinetra::Key::five,  kinetra::Key::six};
 static_assert(hand_tools.size() <= tool_keys.size(), "every tool has a digit key");
 
-/// The index of `tool` in hand_tools.
-std::size_t hand_tool_index(HandTool tool);
-
 /// The tool's name on its button and in the touched counter: FOOD, FIRE or STONE.
 std::string_view hand_tool_label(HandTool tool);
 
@@ -61,7 +58,8 @@ std::string_view hand_tool_label(HandTool tool);
 /// Where the row grows as tools are added (#694, choice U1) is decided by `named_cells` alone:
 /// true is (a), a cell of 60 pixels per tool with its digit and name, so the habitat's title
 /// moves right of the last one; false is (b), a narrow cell per tool with its digit and a
-/// swatch of the tool's color, the name in the preview's hint beside the pointer. Provisionally
+/// swatch of the tool's color, the name in the preview's hint beside the pointer (FOOD, the
+/// first tool, has none: its green ring is its hint). Provisionally
 /// (b): with (a) four tools already push the title past the launcher's smallest window.
 struct HandToolbar {
     static constexpr bool named_cells = false;
@@ -100,8 +98,7 @@ struct HandPreview {
     /// Whether a right click there would act: false for FIRE away from a cold hearth, and for
     /// STONE away from a camp.
     bool ready{};
-    /// The text beside the ring; for FOOD empty while the toolbar names its tools
-    /// (HandToolbar::named_cells).
+    /// The text beside the ring; empty for FOOD, whose green ring is the hint.
     std::string_view hint{};
 };
 

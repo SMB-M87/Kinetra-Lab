@@ -45,8 +45,8 @@ PlayAction tool_action(HandTool tool);
 /// keys of PlayAction, written out so they do not follow Kinetra's defaults.
 const kinetra::Bindings<PlayAction> &bindings();
 /// Evo's on-screen controls for touch: the move stick bottom left, which pans; bottom right
-/// FOOD `1` in the corner, FIRE `2` above it and STONE `3` above that; NEXT GROUP `G` above
-/// the stick. The pause is
+/// FOOD `1` in the corner, FIRE `2` above it and STONE `3` above that; NEXT GROUP `G` above the
+/// stick. The pause is
 /// the toolbar's (kinetra::SettingsOverlay). explain_screen() gives the controls their cards
 /// in this order: keep the two the same.
 kinetra::ui::TouchControls<PlayAction> touch_controls();

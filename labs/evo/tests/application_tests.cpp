@@ -434,8 +434,6 @@ TEST_CASE("the hand's toolbar sits on the settings row right of the time control
     CHECK(evo::hand_tool_label(evo::HandTool::fire) == "FIRE");
     CHECK(evo::hand_tool_label(evo::HandTool::stone) == "STONE");
     // The digit keys follow the toolbar's order.
-    for (std::size_t index = 0; index < evo::hand_tools.size(); ++index)
-        CHECK(evo::hand_tool_index(evo::hand_tools[index]) == index);
     CHECK(evo::tool_keys[2] == kinetra::Key::three);
 }
 
@@ -519,7 +517,7 @@ TEST_CASE("the hand uses its selected tool: FOOD everywhere, FIRE only in a sett
     CHECK(food.center == kinetra::Vec2{2, 1});
     CHECK(food.radius == meadow.world().settings().hand_radius);
     CHECK(food.ready);
-    CHECK(food.hint == (evo::HandToolbar::named_cells ? "" : "RIGHT CLICK: DROP FOOD"));
+    CHECK(food.hint.empty());
     CHECK(meadow.touched() == "TOUCHED BY HAND: FOOD " + std::to_string(meadow.world().tally().scattered));
 
     evo::Application settling(evo::stored_open_world());

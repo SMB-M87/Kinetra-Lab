@@ -527,7 +527,7 @@ HandPreview Application::hand_preview(kinetra::Vec2 point) const {
             return {camp->center, settings.camp_radius, true, "RIGHT CLICK: GIVE STONE"};
         return {point, settings.hand_radius / 2, false, "NO CAMP HERE"};
     }
-    return {point, settings.hand_radius, true, HandToolbar::named_cells ? "" : "RIGHT CLICK: DROP FOOD"};
+    return {point, settings.hand_radius, true, {}};
 }
 
 std::string Application::touched() const {

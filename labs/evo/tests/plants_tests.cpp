@@ -745,6 +745,26 @@ TEST_CASE("a flow meadow stored mid-life goes on tick for tick as it would have,
     check_books(world);
 }
 
+TEST_CASE("a flow world the hand gave stone is stored as version 9 and goes on as it would have (#694)") {
+    const auto settings = flow_open();
+    evo::World world(settings, 1, wanderers(1));
+    for (int tick = 0; tick < 300 * ticks_per_second && world.camps().empty(); ++tick)
+        world.tick();
+    REQUIRE_FALSE(world.camps().empty());
+    REQUIRE(world.give_stone(world.camps().front().center));
+    const auto text = stored(world);
+    CHECK(text.starts_with("evo-world 9\n"));
+    CHECK(text.find("\nkinds glide flow\n") != std::string::npos);
+    CHECK(text.find("\nhand stones 4\n") != std::string::npos);
+    std::istringstream in(text);
+    const auto restored = evo::World::restored(in, settings);
+    CHECK(restored.settings().ecology == evo::Ecology::flow);
+    CHECK(restored.tally().hand_stones == 4);
+    check_books(restored);
+    evo::testing::restore_and_compare(world, settings, 30, [](bool same) { REQUIRE(same); });
+    check_books(world);
+}
+
 TEST_CASE("a settling open world of flow stored mid-life with sleeping squares goes on as it would have") {
     const auto settings = flow_open();
     evo::World world(settings, 1, wanderers(1));

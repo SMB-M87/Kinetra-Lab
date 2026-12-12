@@ -1,12 +1,6 @@
 #include "evo/hand.h"
 
-#include <algorithm>
-
 namespace evo {
-
-std::size_t hand_tool_index(HandTool tool) {
-    return static_cast<std::size_t>(std::ranges::find(hand_tools, tool) - hand_tools.begin());
-}
 
 std::string_view hand_tool_label(HandTool tool) {
     switch (tool) {
