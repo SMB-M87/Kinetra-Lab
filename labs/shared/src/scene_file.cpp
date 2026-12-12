@@ -25,9 +25,18 @@ std::string pointer_token(std::string_view name) {
     return token;
 }
 
+/// Whether `value` is finite and has no fraction: a JSON number a person meant as a whole one.
+bool whole(double value) {
+    // Every double from 2^53 up is whole; below, casting to an integer drops only a fraction.
+    constexpr double every_one_whole = 9007199254740992.0;
+    if (!std::isfinite(value) || std::abs(value) >= every_one_whole)
+        return std::isfinite(value);
+    return static_cast<double>(static_cast<std::int64_t>(value)) == value;
+}
+
 /// A bound as a person reads it: whole numbers without a fraction, others in their shortest form.
 std::string shown(double value) {
-    if (std::isfinite(value) && std::trunc(value) == value && std::abs(value) < 1e15)
+    if (whole(value) && std::abs(value) < 1e15)
         return std::to_string(static_cast<std::int64_t>(value));
     return nlohmann::json(value).dump();
 }
@@ -114,7 +123,7 @@ int SceneValue::integer(int low, int high, int fallback) const {
     }
     // Compared as a double: exact for every int, and a value past int64 is still above `high`.
     const auto value = value_->get<double>();
-    if (!std::isfinite(value) || std::trunc(value) != value) {
+    if (!whole(value)) {
         problem(value_->dump() + " is not a whole number");
         return fallback;
     }

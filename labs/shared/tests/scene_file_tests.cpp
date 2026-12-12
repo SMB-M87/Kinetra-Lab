@@ -14,7 +14,6 @@
 namespace {
 
 using kinetra_lab::decode_scene;
-using kinetra_lab::DecodedScene;
 using kinetra_lab::Document;
 using kinetra_lab::encode_scene;
 using kinetra_lab::MemoryStore;
@@ -39,7 +38,7 @@ std::vector<SceneProblem> problems_of(const nlohmann::json &data) {
     (void)fields.text("label", 8, "");
     (void)fields.choice("mode", {"shuttle", "roam"}, 0);
     (void)fields.vec2("home", {{-22, -14}, {22, 14}}, {});
-    for (auto agent : fields.array("agents", 0, 3)) {
+    for (const auto &agent : fields.array("agents", 0, 3)) {
         auto values = agent.object();
         (void)values.number("radius", 0.2, 2.0, 0.5);
         (void)values.array("stops", 1, 8);
