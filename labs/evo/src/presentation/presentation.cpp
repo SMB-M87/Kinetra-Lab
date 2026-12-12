@@ -1642,16 +1642,6 @@ bool pointer_on_world(Runtime &runtime, bool brain_shown) {
            !(brain_shown && brain_panel(runtime.camera.viewport).bounds.overlaps(pointer));
 }
 
-/// How a drought shows over the whole world (#694, choice U2), the one switch point of that
-/// choice: `frame` draws a band of the drought's color along the window's edges, thin while
-/// DROUGHT is selected and ready, wider while a drought runs; `wash` tints the whole view in
-/// it, lightly as the preview and more while one runs; `quiet` marks the world not at all, so
-/// only the hint, the button's draining bar and the countdown tell. All three keep the
-/// countdown at the top right (Application::drought_countdown()) and the bar. Provisionally
-/// `frame`: it says "everywhere" without covering the plants a viewer watches dry out.
-enum class DroughtLook : std::uint8_t { frame, wash, quiet };
-constexpr DroughtLook drought_look = DroughtLook::frame;
-
 /// The drought's mark over the whole view (drought_look): the preview while DROUGHT is
 /// selected and a click would start one (`preview`), and the running drought. Screen space, so
 /// it reads the same in every habitat, the open world's too.

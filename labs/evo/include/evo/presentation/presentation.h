@@ -42,6 +42,15 @@ enum class PlayAction {
 using PlayActions = kinetra::Actions<PlayAction>;
 /// The action that picks `tool`.
 PlayAction tool_action(HandTool tool);
+/// How a drought shows over the whole world (#694, choice U2), the one switch point of that
+/// choice: `frame` draws a band of the drought's color along the window's edges, thin while
+/// DROUGHT is selected and ready, wider while a drought runs; `wash` tints the whole view in
+/// it, lightly as the preview and more while one runs; `quiet` marks the world not at all, so
+/// only the hint, the button's draining bar and the countdown tell. All three keep the
+/// countdown at the top right (Application::drought_countdown()) and the bar. Provisionally
+/// `frame`: it says "everywhere" without covering the plants a viewer watches dry out.
+enum class DroughtLook : std::uint8_t { frame, wash, quiet };
+inline constexpr DroughtLook drought_look = DroughtLook::frame;
 /// Evo's bindings: the Lab's move (WASD or the arrow keys, kinetra_lab::bindings()) and the
 /// keys of PlayAction, written out so they do not follow Kinetra's defaults.
 const kinetra::Bindings<PlayAction> &bindings();
