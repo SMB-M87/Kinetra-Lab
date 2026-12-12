@@ -155,7 +155,7 @@ TEST_CASE("A file with several problems lists them all, and the envelope's too")
     const auto decoded = dotio::read_balance(
         kinetra_lab::encode_scene(dotio::balance_format, dotio::balance_version, "", "", data));
     CHECK_FALSE(decoded.playable());
-    CHECK(decoded.problems == std::vector<SceneProblem>{{"/name", "is missing"},
+    CHECK(decoded.problems == std::vector<SceneProblem>{{"/name", "is empty"},
                                                         {"/data/settings/movementMultiplier", "9 is above 4"},
                                                         {"/data/tuning/strength", "7 is above 4"},
                                                         {"/data/warp", "is not a known field"}});
