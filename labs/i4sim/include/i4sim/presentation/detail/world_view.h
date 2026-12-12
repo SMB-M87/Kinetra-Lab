@@ -108,7 +108,7 @@ void draw_world(kinetra::Runtime &runtime, const Simulation &simulation, const V
 
 /// Registers with `frame`, for explain mode, the bodies draw_world() draws, in its order and
 /// where it draws them: the floor, its forbidden cells, each producer with its processing
-/// place, and each mover with the card of who chose its goal (labs/i4sim/README.md, "The
+/// place, and each mover with the card of who chose its goal (labs/i4sim/docs/cards.md, "The
 /// objects"). The debug layers are explained by their rows in the debug menu.
 void explain_world(kinetra::ui::Frame &frame, const Simulation &simulation);
 

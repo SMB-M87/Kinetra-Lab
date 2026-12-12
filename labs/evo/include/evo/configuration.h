@@ -48,7 +48,7 @@ Configuration configuration_of(const WorldSettings &settings);
 std::string_view configuration_label(Configuration configuration);
 /// The id of the explain card of `configuration`, `evo.habitat.<name>`, such as
 /// `evo.habitat.maze_with_hunters`: what the world is, what it tests and what to watch for
-/// (labs/evo/README.md, "On screen").
+/// (labs/evo/docs/cards.md, "The worlds").
 std::string_view configuration_card(Configuration configuration);
 /// The explain card of `configuration` (configuration_card()), as the launcher shows it on the
 /// row that starts the world. Throws std::logic_error when the docs lack it.

@@ -449,7 +449,7 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
 }
 
 namespace {
-/// The cards of the debug menu's rows (labs/evo/README.md, "On screen"), by section.
+/// The cards of the debug menu's rows (labs/evo/docs/cards.md, "The debug menu"), by section.
 constexpr kinetra_lab::RowCard simulation_cards[]{
     {"RUNNING", "evo.menu.running"}, {"SINGLE TICK", "evo.menu.single_tick"}, {"UPS", "evo.menu.ups"},
     {"FPS", "evo.menu.fps"},         {"RESTART", "evo.menu.restart"},         {"ZOOM", "evo.menu.zoom"},

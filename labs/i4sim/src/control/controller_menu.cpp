@@ -89,7 +89,7 @@ constexpr std::pair<std::string_view, Layer> layer_rows[]{{"GRID", Layer::grid},
                                                           {"DETECTION", Layer::detection},
                                                           {"CONTACT SHAPES", Layer::contact_shapes}};
 
-/// The explain card of each row (labs/i4sim/README.md, "On screen"), per section.
+/// The explain card of each row (labs/i4sim/docs/cards.md, "The debug menu"), per section.
 using kinetra_lab::RowCard;
 constexpr RowCard simulation_cards[]{{"RUNNING", "i4sim.menu.running"},
                                      {"SINGLE TICK", "i4sim.menu.single_tick"},

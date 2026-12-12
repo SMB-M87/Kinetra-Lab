@@ -43,7 +43,7 @@ class EvoSession final : public Session {
     kinetra::Vec2 view_center_{};
     /// Whether the next advance() brings the oldest camp into view, for the tour.
     bool look_at_camp_{};
-    // Explain mode, the tour, the hints and the `?` button (labs/evo/README.md, "On screen").
+    // Explain mode, the tour, the hints and the `?` button (labs/evo/docs/cards.md).
     kinetra_lab::Guide guide_;
     /// The creatures and camps the last frame registered, for their cards' live values.
     std::vector<LiveObject> live_;

@@ -88,7 +88,7 @@ kinetra::Vec2 drawn_camera_shift(const Application &application);
 /// and `overlays` with `camera`, in its drawing order: the bodies in view (terrain, then the
 /// movers: the player, agents and props), the statistics line, the touch controls while they
 /// show, the debug menu, the inspector, the frame-time graph and the settings panel or its
-/// toolbar, each with its card from labs/demo/README.md ("On screen"). Draws nothing.
+/// toolbar, each with its card from labs/demo/docs/cards.md. Draws nothing.
 void explain_screen(kinetra::ui::Frame &frame, const Application &application, const FrameOverlays &overlays,
                     const kinetra::Camera2D &camera);
 /// State summary for DemoSession::status(): agents, pause, chunks, camera, whether `layers`

@@ -420,7 +420,8 @@ void save(const evo::World &world, std::uint32_t seed, const std::filesystem::pa
 }
 
 /// Step of gradient descent toward a better fed neighbor with --imitation: of 0.01 to 0.3,
-/// 0.03 let random brains eat the most (README).
+/// 0.03 let random brains eat the most (labs/evo/findings.md, "Imitation within a lifetime";
+/// labs/evo/docs/minds.md).
 constexpr float imitation_rate = 0.03f;
 
 /// The text of a creature code given as itself, or as the path of a file that holds it.
