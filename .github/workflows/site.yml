@@ -180,7 +180,7 @@ jobs:
           ${{ steps.bench.outputs.built == 'true' && '--bench' || '' }}
 
       # The artifact deploy-pages publishes; without a game, the site to look at.
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: site
           retention-days: 14
@@ -188,4 +188,4 @@ jobs:
       - name: Publish the site
         id: deploy
         if: ${{ steps.game.outputs.tag != '' }}
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
