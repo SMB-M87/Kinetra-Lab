@@ -4,6 +4,7 @@
 #include "demo/presentation/session.h"
 #include "dotio/presentation/session.h"
 #include "dotio/zoom.h"
+#include "evo/presentation/session.h"
 #include "i4sim/presentation/session.h"
 #include "launcher/school_wait.h"
 #include <algorithm>
@@ -97,6 +98,13 @@ const kinetra::ui::ExplainRegistry &Stage::explained() const {
     if (!running)
         throw std::logic_error("Scene " + scene_ + " asked for what a Lab session explains while none runs");
     return running->explained();
+}
+
+evo::Application &Stage::evo() {
+    auto *running = dynamic_cast<evo::Session *>(session_.get());
+    if (!running)
+        throw std::logic_error("Scene " + scene_ + " asked for Evo's application while Evo does not run");
+    return running->application();
 }
 
 dotio::Application &Stage::dotio() {

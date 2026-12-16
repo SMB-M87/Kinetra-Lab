@@ -10,6 +10,7 @@
 
 #include "demo/application.h"
 #include "demo/presentation/session.h"
+#include "dotio/presentation/presentation.h"
 #include "dotio/presentation/session.h"
 #include "evo/application.h"
 #include "evo/presentation/session.h"
@@ -17,6 +18,7 @@
 #include "evo/school/i4sim_teacher.h"
 #include "i4sim/blueprint/blueprint.h"
 #include "i4sim/simulation/view.h"
+#include "kinetra_lab/settings.h"
 #include "launcher/applications.h"
 
 #include <kinetra/runtime/debug_menu.h>
@@ -43,10 +45,17 @@ using kinetra::Key;
 using kinetra::SettingsOverlay;
 using kinetra::Vec2;
 
-/// Help lines of each application's SIM CONTROLS and DEBUG CONTROLS sections (the latter
-/// with the two lines every application shares), which place the rows of an open panel.
-constexpr std::size_t demo_sim_lines = 4, demo_debug_lines = 3, dotio_sim_lines = 3, dotio_debug_lines = 3,
-                      i4sim_sim_lines = 5, i4sim_debug_lines = 5, evo_sim_lines = 5, evo_debug_lines = 2;
+/// Help lines of each application's SIM CONTROLS and DEBUG CONTROLS sections, which place the
+/// rows of an open panel: SIM CONTROLS ends with the time keys every application shares
+/// (kinetra_lab::time_controls_help), DEBUG CONTROLS with the two lines every one shares. The
+/// panel stands in the middle of the window, so a wrong count moves every row of an open section
+/// and the next click misses (the demo part's LAYERS click found SIM CONTROLS still open).
+const std::size_t time_lines = kinetra_lab::time_controls_help.size();
+const std::size_t demo_sim_lines = 5 + time_lines, demo_debug_lines = 3,
+                  dotio_sim_lines =
+                      3 + (dotio::map_style.placement != dotio::MapPlacement::corner ? 1 : 0) + time_lines,
+                  dotio_debug_lines = 4, i4sim_sim_lines = 5 + time_lines, i4sim_debug_lines = 5,
+                  evo_sim_lines = 5 + time_lines, evo_debug_lines = 2;
 /// Rows of the launcher's menu (the four labs and MY DATA), of Dotio's difficulty page and of
 /// Evo's pages.
 constexpr std::size_t launcher_rows = 5, difficulty_rows = launcher::dotio_page_rows,
