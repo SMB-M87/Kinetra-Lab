@@ -402,26 +402,38 @@ class FactorySession final : public kinetra_lab::Session {
         screen_explained_ = frame.explained();
         guide_registered_ = false;
     }
-    /// Shows what tour stop `stop` is about: its section of the debug menu, its layers, or the
-    /// inspector of the first mover.
+    /// Shows what tour stop `stop` is about: while the debug mode is on, its section of the
+    /// debug menu and its layers, which the guide takes back when the step ends; or the
+    /// inspector of the first mover. With the debug mode off, the tour never switches the debug
+    /// mode or its layers (#935).
     void show(const TourStop &stop) {
         if (!controller_.loaded())
             return;
-        if (!stop.section.empty()) {
-            debug_ = true;
+        if (debug_ && !stop.section.empty()) {
+            guide_.keep_undo(
+                [this, visible = menu_.visible, section = kinetra_lab::open_section(controller_.menu())] {
+                    menu_.visible = visible;
+                    kinetra_lab::open_section(controller_.menu(), section);
+                });
             menu_.visible = true;
-            for (const auto &row : controller_.menu())
-                if (row.depth == 0 && row.label == stop.section && !(row.active && row.active())) {
-                    row.action();
-                    break;
-                }
+            kinetra_lab::open_section(controller_.menu(), stop.section);
         }
-        // A part's row lists only once its layer is on, so each is looked up anew.
-        for (const auto layer : stop.layers)
+        // A part's row lists only once its layer is on, so each is looked up anew, and switched
+        // off again by its row when the step ends.
+        for (const auto layer : debug_ ? stop.layers : std::vector<std::string_view>{})
             for (const auto &row : controller_.menu())
                 if (row.depth > 0 && row.label == layer) {
-                    if (row.active && !row.active())
+                    if (row.active && !row.active()) {
                         row.action();
+                        guide_.keep_undo([this, layer] {
+                            for (const auto &shown : controller_.menu())
+                                if (shown.depth > 0 && shown.label == layer) {
+                                    if (shown.active && shown.active())
+                                        shown.action();
+                                    break;
+                                }
+                        });
+                    }
                     break;
                 }
         if (stop.card == "i4sim.inspector.panel" && !controller_.simulation().fleet().movers.empty() &&

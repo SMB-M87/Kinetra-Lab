@@ -2,7 +2,8 @@
 // difficulty, with every layer on, each section of the debug menu open, an enemy inspected, the
 // ghost camera and the settings panel open, shows nothing without a card; a seeded run shows
 // every AI state's card; the tour starts only from `?`, pauses the world while it shows and
-// runs it on at its end and at Skip; every row of the debug menu has a card.
+// runs it on at its end and at Skip, and leaves the debug mode and its layers as it found them;
+// every row of the debug menu has a card.
 #include "../src/cards.h"
 #include "dotio/application.h"
 #include "dotio/debug/menu.h"
@@ -356,25 +357,61 @@ TEST_CASE("the tour starts only from ?, pauses the world and runs it on at its e
     CHECK(application.ticks_run() == 0);
     CHECK(application.paused());
     CHECK(count_shown(*session, tour[0]) >= 2);
+    // With the debug mode off, no step switches it or a layer on (#935).
+    REQUIRE_FALSE(application.debug);
+    const auto layers = application.layers;
     for (const auto card : tour) {
         INFO(card);
         CHECK(count_shown(*session, card) >= 2);
         CHECK(unexplained(*session) == 0);
         CHECK(application.paused());
         CHECK(application.ticks_run() == 0);
-        if (card == "dotio.layer.paths")
-            CHECK(application.layers.shows(dotio::Layer::pursue_paths));
-        if (card == "dotio.menu.strength")
-            CHECK(shows(*session, "dotio.menu.move_speed"));
-        if (card == "dotio.menu.spawning")
-            CHECK(shows(*session, "dotio.menu.active_limit"));
+        CHECK_FALSE(application.debug);
+        CHECK(application.layers == layers);
+        CHECK_FALSE(shows(*session, "dotio.menu.move_speed"));
         press_tour(*session, input, camera, card, 2);
     }
     // DONE ended the tour and the world runs on.
     CHECK(count_shown(*session, tour[0]) <= 1);
+    CHECK_FALSE(application.debug);
+    CHECK(application.layers == layers);
     CHECK_FALSE(application.paused());
     run(*session, input, camera);
     CHECK(application.ticks_run() > 0);
+}
+
+TEST_CASE("in the debug mode a tour step shows its section and layers, and takes them back when it ends") {
+    const auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+    auto session = dotio::create_session(42, dotio::default_difficulty, guide);
+    auto &application = session->application();
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    application.debug = true;
+    run(*session, input, camera);
+    const auto layers = application.layers;
+    REQUIRE_FALSE(layers.shows(dotio::Layer::pursue_paths));
+    REQUIRE_FALSE(shows(*session, "dotio.menu.move_speed"));
+    input.move_to(help_button).click();
+    run(*session, input, camera, 1);
+    input.move_to(rest);
+    run(*session, input, camera);
+    for (const auto card : tour) {
+        INFO(card);
+        CHECK(count_shown(*session, card) >= 2);
+        CHECK(application.debug);
+        // Each step shows only its own: the step before took its layers and section back.
+        CHECK(application.layers.shows(dotio::Layer::pursue_paths) == (card == "dotio.layer.paths"));
+        CHECK(shows(*session, "dotio.menu.move_speed") == (card == "dotio.menu.strength"));
+        if (card == "dotio.menu.spawning")
+            CHECK(shows(*session, "dotio.menu.active_limit"));
+        press_tour(*session, input, camera, card, 2);
+    }
+    // DONE took the last step's changes back: the layers and the closed menu are as before.
+    CHECK(count_shown(*session, tour[0]) <= 1);
+    CHECK(application.debug);
+    CHECK(application.layers == layers);
+    CHECK(count_shown(*session, "dotio.layer.hiding_hits") == 0);
 }
 
 TEST_CASE("Skip ends the tour and the hints and runs a paused-by-tour world on") {

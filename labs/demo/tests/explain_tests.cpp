@@ -1,9 +1,11 @@
 // Window-free tests of Demo's explain cards (labs/demo/docs/cards.md): every scene,
-// with its debug menu, inspector and settings panel, shows nothing without a card, and the
-// tour starts by itself only in Learn's first scene.
+// with its debug menu, inspector and settings panel, shows nothing without a card, the
+// tour starts by itself only in Learn's first scene, and it leaves the debug mode off.
 #include "demo/application.h"
 #include "demo/presentation/session.h"
 #include "demo/testing/scenes.h"
+
+#include "kinetra_lab/settings.h"
 
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/runtime/ui/explain_mode.h>
@@ -147,6 +149,55 @@ TEST_CASE("every scene shows nothing without an explain card") {
         REQUIRE(shows(*session, "demo.settings.panel"));
         CHECK(unexplained(*session) == 0);
     }
+}
+
+TEST_CASE("with the debug mode off, the tour switches neither it nor a layer on") {
+    // #935: the LAYERS steps turned the debug mode and their layers on without the menu.
+    auto session =
+        demo::create_session(8, 42, demo::Scenario::doorway, std::make_shared<demo::GuideMemory>());
+    auto camera = demo::testing::session_camera();
+    SyntheticInput input;
+    run(*session, input, camera);
+    const auto paths_drawn = [&session] { return session->status().find("| paths ON") != std::string::npos; };
+    REQUIRE(paths_drawn());
+    // DEBUG MODE off in the settings panel, found through a panel with the same Lab rows.
+    bool statistics{}, debug{}, frame_times{};
+    kinetra::Accessibility accessibility;
+    kinetra::SoundSettings sound;
+    const kinetra::SettingsOverlay mirror(
+        kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound, {"LINE"}, {"LINE"}));
+    input.tap(Key::control);
+    run(*session, input, camera, 1);
+    input.move_to(mirror.row_point(camera.viewport, kinetra_lab::settings_row("DEBUG MODE"))).click();
+    run(*session, input, camera, 1);
+    input.tap(Key::control);
+    run(*session, input, camera, 1);
+    input.move_to({0, 0});
+    run(*session, input, camera);
+    REQUIRE_FALSE(paths_drawn());
+    REQUIRE_FALSE(shows(*session, "demo.settings.debug_button"));
+
+    input.move_to(help_button).click();
+    run(*session, input, camera, 1);
+    input.move_to({0, 0});
+    run(*session, input, camera);
+    std::size_t steps = 0;
+    for (const auto *card :
+         {"demo.layer.velocity", "demo.layer.forces", "demo.layer.aids", "demo.layer.paths",
+          "demo.layer.collision_shapes", "demo.layer.active_agents", "demo.layer.home_range"}) {
+        INFO(card);
+        REQUIRE(count_shown(*session, card) > 1);
+        CHECK_FALSE(paths_drawn());
+        CHECK_FALSE(shows(*session, "demo.settings.debug_button"));
+        CHECK_FALSE(shows(*session, "demo.menu.panel"));
+        next_step(*session, input, camera, card);
+        ++steps;
+    }
+    CHECK(steps == 7);
+    // DONE ended the tour, with the debug mode still off.
+    CHECK(count_shown(*session, "demo.layer.home_range") <= 1);
+    CHECK_FALSE(paths_drawn());
+    CHECK_FALSE(shows(*session, "demo.menu.panel"));
 }
 
 TEST_CASE("the tour starts by itself in Gravity and shows the layers") {
