@@ -174,7 +174,7 @@ class FactoryController {
     kinetra::TimeControl &time() { return blueprint_.time(); }
     const kinetra::TimeControl &time() const { return blueprint_.time(); }
     /// The rows of the debug menu, in display order: the headings SIMULATION, LAYERS, MOTION
-    /// and TRAFFIC, each followed by its rows while it is open, then, below a rule, ZOOM
+    /// and TRAFFIC, each followed by its rows while it is open; SIMULATION ends with ZOOM
     /// and FRAME SCENE. At most one section is open; SIMULATION is open at the
     /// start. A click on a heading opens that section and closes the other, or closes it
     /// when it was open (kinetra::DebugFolds). PROFILE and PLANNER open a list of their

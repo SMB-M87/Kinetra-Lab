@@ -95,7 +95,9 @@ constexpr RowCard simulation_cards[]{{"RUNNING", "i4sim.menu.running"},
                                      {"SINGLE TICK", "i4sim.menu.single_tick"},
                                      {"UPS", "i4sim.menu.ups"},
                                      {"FPS", "i4sim.menu.fps"},
-                                     {"WORKLOAD", "i4sim.menu.workload"}};
+                                     {"WORKLOAD", "i4sim.menu.workload"},
+                                     {"ZOOM", "i4sim.menu.zoom"},
+                                     {"FRAME SCENE", "i4sim.menu.frame_scene"}};
 constexpr RowCard layer_cards[]{{"GRID", "i4sim.layer.grid"},
                                 {"HEATMAP", "i4sim.layer.heatmap"},
                                 {"PATHS", "i4sim.layer.paths"},
@@ -137,7 +139,6 @@ constexpr RowCard traffic_cards[]{{"CORRIDOR TRAFFIC", "i4sim.menu.corridor_traf
                                   {"RIGHT OF WAY", "i4sim.menu.right_of_way"}};
 constexpr RowCard system_cards[]{{"PREPARE ROUTES", "i4sim.menu.prepare_routes"},
                                  {"RESOLVE CONTACTS", "i4sim.menu.resolve_contacts"}};
-constexpr RowCard bottom_cards[]{{"ZOOM", "i4sim.menu.zoom"}, {"FRAME SCENE", "i4sim.menu.frame_scene"}};
 } // namespace
 
 ControllerMenu::ControllerMenu(BlueprintSession &blueprint, ViewControl &view)
@@ -160,6 +161,8 @@ void ControllerMenu::add_simulation_entries(std::vector<kinetra::DebugEntry> &en
          .kind = kinetra::DebugEntryKind::check,
          .active = [this] { return blueprint_.simulation().workload(); },
          .depth = 1});
+    entries.push_back(kinetra_lab::zoom_entry(view_.zoom()));
+    entries.push_back({.label = "FRAME SCENE", .action = [this] { view_.frame_scene(); }, .depth = 1});
     kinetra_lab::name_cards(entries, first, simulation_cards);
 }
 
@@ -293,10 +296,6 @@ std::vector<kinetra::DebugEntry> ControllerMenu::entries(const LayerColors &colo
          {"TRAFFIC", [this](auto &rows) { add_traffic_entries(rows); }, "i4sim.menu.traffic"},
          {std::string(kinetra_lab::systems_section), [this](auto &rows) { add_system_entries(rows); },
           "i4sim.menu.systems"}});
-    const auto first = entries.size();
-    entries.push_back(kinetra_lab::zoom_entry(view_.zoom()));
-    entries.push_back({.label = "FRAME SCENE", .action = [this] { view_.frame_scene(); }});
-    kinetra_lab::name_cards(entries, first, bottom_cards);
     return entries;
 }
 } // namespace i4sim

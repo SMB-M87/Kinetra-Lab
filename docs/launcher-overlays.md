@@ -111,11 +111,11 @@ Every application builds its rows in its logic layer, as `kinetra::DebugEntry` v
 
 | Part | Content |
 | --- | --- |
-| SIMULATION | RUNNING, SINGLE TICK, UPS and FPS ([tick and frame rates](#tick-and-frame-rates) above) and the application's own switches |
+| SIMULATION | RUNNING, SINGLE TICK, UPS and FPS ([tick and frame rates](#tick-and-frame-rates) above), the application's own switches, then ZOOM and the view commands: GHOST CAMERA in Demo and Dotio, FRAME SCENE in i4sim |
 | LAYERS | What Debug Mode draws, each row with the color it is drawn in |
 | Tuning sections | Values the simulation reads while it runs: MOTION and AGENTS in Demo, ENEMIES and SPAWNING in Dotio, MOTION and TRAFFIC in i4sim |
 | SYSTEMS | The last section, in Demo, Dotio and i4sim: a check per system of the application's tick pipeline (`kinetra::Pipeline`) that may be switched off, in tick order, all on at the start. A system whose behavior a setting already switches has no row: the setting is its switch. See [switching systems off](#switching-systems-off) |
-| Below the rule | ZOOM, then the application's commands: GHOST CAMERA and RESET PARAMETERS in Demo and Dotio, FRAME SCENE in i4sim. The way back to the application's own choice of variant is the settings panel's first button, not a row |
+| Below the rule | RESET PARAMETERS, in Demo and Dotio (i4sim's is a row of MOTION). The way back to the application's own choice of variant is the settings panel's first button, not a row |
 
 One section is open at a time (`kinetra::DebugFolds`). The rows of each application are listed with its cards or in its README: [Demo](../labs/demo/docs/cards.md#the-debug-menu), [Dotio](../labs/dotio/docs/cards.md#the-debug-menu), [i4sim](../labs/i4sim/docs/cards.md#the-debug-menu), [Evo](../labs/evo/docs/cards.md#the-debug-menu).
 
@@ -128,7 +128,7 @@ Switching a system of a tick off is a debug function, never a setting: only the 
 
 RESET PARAMETERS switches every system of the list on again (`kinetra_lab::enable_systems`), those without a row included, so after a reset the run names no system off.
 
-**Zoom** is a debug tool. The ZOOM row (`kinetra::ZoomControl` in [zoom_control.h](../external/Kinetra/include/kinetra/view/zoom_control.h), with Lab's label and rule from `kinetra_lab::zoom_entry` in [kinetra_lab/debug.h](../labs/shared/include/kinetra_lab/debug.h)) and the wheel both zoom through `kinetra::zoom` with the application's limits; the wheel only in Debug Mode and not over a panel. Leaving Debug Mode clamps the zoom to the normal range.
+**Zoom** is a debug tool. The ZOOM row (`kinetra::ZoomControl` in [zoom_control.h](../external/Kinetra/include/kinetra/view/zoom_control.h), with Lab's label and depth from `kinetra_lab::zoom_entry` in [kinetra_lab/debug.h](../labs/shared/include/kinetra_lab/debug.h)) and the wheel both zoom through `kinetra::zoom` with the application's limits; the wheel only in Debug Mode and not over a panel. Leaving Debug Mode clamps the zoom to the normal range.
 
 ## Tests
 

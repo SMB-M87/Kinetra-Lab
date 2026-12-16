@@ -392,6 +392,7 @@ void demo_part(Tour &tour) {
 
     tour.caption("ZOOM IS A DEBUG TOOL: ITS ROW, AND THE WHEEL");
     tour.say("Zoom out, with its row or the wheel, to watch the whole crowd on its way.");
+    tour.click_row("SIMULATION");
     tour.step_row("ZOOM", false, 5);
     tour.wait(0.8);
     tour.move_to(at(tour, .60f, .50f));
@@ -611,6 +612,7 @@ void dotio_part(Tour &tour) {
     click_rows(tour, {"VELOCITY", "FORCES", "PATHS", "WANDER", "PURSUE", "KAMIKAZE", "RECOVERY",
                       "COLLISION SHAPES", "ACTIVE AGENTS", "AI STATES", "HIDING HITS"});
     tour.caption("ZOOMED OUT: WANDER, ATTACK, PURSUE, RECOVER AND KAMIKAZE");
+    tour.click_row("SIMULATION");
     tour.step_row("ZOOM", false, 9);
     tour.say("Each enemy carries the name of its state: it wanders, attacks, pursues, runs for "
              "shelter to reload, or, with one hit left, charges as a kamikaze.");
@@ -858,6 +860,7 @@ void i4sim_part(Tour &tour) {
     tour.hold({Key::s}, 0.8);
     tour.wait(2.0);
     tour.caption("FRAME SCENE FITS THE FLOOR IN THE WINDOW AGAIN");
+    tour.click_row("SIMULATION");
     tour.click_row("FRAME SCENE");
     tour.wait(1.6);
     tour.toggle_debug_menu();
