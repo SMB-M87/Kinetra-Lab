@@ -29,9 +29,10 @@ std::string file_of(const std::string &data, int version = 1) {
 } // namespace
 
 TEST_CASE("the list names the settings of decision O3") {
-    CHECK(kinetra_lab::saved_settings ==
-          kinetra_lab::SavedSet{SavedSetting::calm_mode, SavedSetting::sound, SavedSetting::dotio_difficulty});
-    for (const auto setting : {SavedSetting::calm_mode, SavedSetting::sound, SavedSetting::dotio_difficulty}) {
+    CHECK(kinetra_lab::saved_settings == kinetra_lab::SavedSet{SavedSetting::calm_mode, SavedSetting::sound,
+                                                               SavedSetting::dotio_difficulty});
+    for (const auto setting :
+         {SavedSetting::calm_mode, SavedSetting::sound, SavedSetting::dotio_difficulty}) {
         CHECK(kinetra_lab::saved(setting));
         CHECK_FALSE(kinetra_lab::saved_settings.without(setting).has(setting));
     }
@@ -69,14 +70,15 @@ TEST_CASE("no file, or a file without a value, keeps the fallback's") {
     CHECK(partial.settings.calm == defaults.calm);
 }
 
-TEST_CASE("an earlier build's guides, its tours and hints, are ignored, even ones that would not decode (#938)") {
+TEST_CASE(
+    "an earlier build's guides, its tours and hints, are ignored, even ones that would not decode (#938)") {
     for (const std::string guides : {R"({"demo":{"tour_seen":true,"hints_gone":["move","zoom"]}})",
                                      R"({"demo":{"hints_gone":[1]}})", R"([])"}) {
         CAPTURE(guides);
         kinetra_lab::MemoryStore store;
-        REQUIRE(store.write(kinetra_lab::settings_entry,
-                            file_of(R"({"calm_mode":true,"sound":{"on":false,"volume":0.5},"guides":)" + guides +
-                                    "}")));
+        REQUIRE(store.write(
+            kinetra_lab::settings_entry,
+            file_of(R"({"calm_mode":true,"sound":{"on":false,"volume":0.5},"guides":)" + guides + "}")));
         const auto loaded = kinetra_lab::load_settings(store, defaults);
         CHECK(loaded.status == Document::Read::read);
         CHECK(loaded.settings == Settings{.calm = true, .sound_on = false, .volume = 0.5f});
@@ -89,8 +91,8 @@ TEST_CASE("an earlier build's guides, its tours and hints, are ignored, even one
 }
 
 TEST_CASE("a settings file that does not decode gives the fallback and is set aside") {
-    for (const std::string data : {R"({"calm_mode":"yes"})", R"({"sound":{"volume":2}})",
-                                   R"({"sound":{"on":1}})", R"([])"}) {
+    for (const std::string data :
+         {R"({"calm_mode":"yes"})", R"({"sound":{"volume":2}})", R"({"sound":{"on":1}})", R"([])"}) {
         CAPTURE(data);
         kinetra_lab::MemoryStore store;
         REQUIRE(store.write(kinetra_lab::settings_entry, file_of(data)));

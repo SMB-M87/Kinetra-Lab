@@ -131,7 +131,8 @@ TEST_CASE("the blueprint screen shows nothing without an explain card") {
 }
 
 TEST_CASE("a running blueprint shows nothing without an explain card") {
-    auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", true, 200, std::make_shared<kinetra_lab::GuideMemory>());
+    auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", true, 200,
+                                         std::make_shared<kinetra_lab::GuideMemory>());
     auto camera = window();
     SyntheticInput input;
     input.move_to({640, 790});
@@ -327,7 +328,8 @@ TEST_CASE("the touch controls have cards and keep clear of the HUD's text") {
 
 TEST_CASE(
     "the move stick pans, the toolbar's pause button pauses on a tap, and the restart button restarts") {
-    auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", true, 200, std::make_shared<kinetra_lab::GuideMemory>());
+    auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", true, 200,
+                                         std::make_shared<kinetra_lab::GuideMemory>());
     auto camera = window();
     SyntheticInput input;
     input.move_to({640, 30});
@@ -374,7 +376,8 @@ TEST_CASE(
 }
 
 TEST_CASE("a tap on the debug menu or the inspector reaches nothing, and a tap beside them selects") {
-    auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", false, 200, std::make_shared<kinetra_lab::GuideMemory>());
+    auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", false, 200,
+                                         std::make_shared<kinetra_lab::GuideMemory>());
     auto camera = window();
     SyntheticInput input;
     input.move_to({640, 790});

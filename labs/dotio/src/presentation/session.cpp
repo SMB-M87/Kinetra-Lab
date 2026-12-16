@@ -79,6 +79,7 @@ class DotioSession final : public Session {
             explain_screen(frame, application_, settings_, menu_, &inspector_, camera, &controls_);
         });
     }
+
   public:
     DotioSession(std::uint32_t seed, const dotio::Balance &balance, bool own_scene,
                  std::shared_ptr<kinetra_lab::GuideMemory> guide)

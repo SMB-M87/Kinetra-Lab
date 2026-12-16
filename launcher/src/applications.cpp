@@ -462,44 +462,44 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
                                  .text =
                                      "Opens your own scenes: scene files you change in a text editor, made "
                                      "from a built-in with SAVE AS FILE."});
-    result.push_back(
-        {std::move(demo),
-         // One helper memory for the run: CALM MODE and SOUND hold in every scene.
-         [options, guide = memory("demo"), builtins = demo_labels.size(),
-          starts = std::move(demo_rows.starts)](kinetra::Camera2D &camera,
-                                                std::size_t index) -> std::unique_ptr<kinetra::Session> {
-             reset(camera, demo::initial_zoom);
-             if (index < builtins)
-                 return demo::create_session(options.agents, options.seed, demo::scenario_at(index), guide);
-             const auto &start = starts.at(index - builtins);
-             auto &store = *options.store;
-             switch (start.kind) {
-             case SceneStart::Kind::mine: {
-                 std::string text;
-                 if (auto failed = read_scene_text(store, start.entry, text, "Demo"))
-                     return failed;
-                 const auto file = demo::read_scene(text);
-                 if (!file.playable())
-                     return cannot_start(store, start.entry, file.problems, "Demo");
-                 return demo::create_session(options.seed, file.layout, file.name, guide);
-             }
-             case SceneStart::Kind::save: {
-                 const auto scenario = demo::scenario_at(start.builtin);
-                 return save_scene(
-                     store, demo_lab, start.label,
-                     [scenario](const std::string &name) {
-                         return demo::scene_json(demo::builtin_layout(scenario), name,
-                                                 demo::scenario_summary(scenario));
-                     },
-                     "Demo");
-             }
-             case SceneStart::Kind::file:
-                 return demo::create_session(options.seed, options.demo_file->layout, options.demo_file->name,
-                                             guide);
-             }
-             throw std::logic_error("Demo has no start of that kind");
-         },
-         demo::theme()});
+    result.push_back({std::move(demo),
+                      // One helper memory for the run: CALM MODE and SOUND hold in every scene.
+                      [options, guide = memory("demo"), builtins = demo_labels.size(),
+                       starts = std::move(demo_rows.starts)](
+                          kinetra::Camera2D &camera, std::size_t index) -> std::unique_ptr<kinetra::Session> {
+                          reset(camera, demo::initial_zoom);
+                          if (index < builtins)
+                              return demo::create_session(options.agents, options.seed,
+                                                          demo::scenario_at(index), guide);
+                          const auto &start = starts.at(index - builtins);
+                          auto &store = *options.store;
+                          switch (start.kind) {
+                          case SceneStart::Kind::mine: {
+                              std::string text;
+                              if (auto failed = read_scene_text(store, start.entry, text, "Demo"))
+                                  return failed;
+                              const auto file = demo::read_scene(text);
+                              if (!file.playable())
+                                  return cannot_start(store, start.entry, file.problems, "Demo");
+                              return demo::create_session(options.seed, file.layout, file.name, guide);
+                          }
+                          case SceneStart::Kind::save: {
+                              const auto scenario = demo::scenario_at(start.builtin);
+                              return save_scene(
+                                  store, demo_lab, start.label,
+                                  [scenario](const std::string &name) {
+                                      return demo::scene_json(demo::builtin_layout(scenario), name,
+                                                              demo::scenario_summary(scenario));
+                                  },
+                                  "Demo");
+                          }
+                          case SceneStart::Kind::file:
+                              return demo::create_session(options.seed, options.demo_file->layout,
+                                                          options.demo_file->name, guide);
+                          }
+                          throw std::logic_error("Demo has no start of that kind");
+                      },
+                      demo::theme()});
     // Dotio: the difficulties, then MY SCENES and SAVE AS FILE (#502).
     const auto difficulties = dotio::difficulty_names();
     const auto summaries = dotio::difficulty_summaries();

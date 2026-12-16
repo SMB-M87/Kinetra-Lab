@@ -542,8 +542,10 @@ TEST_CASE("a dimmed HUNTERS says why: a stored world without a hunter founder ha
         // The release's stored world as `kinetra_evo --load-world` opens a world stored without a
         // hunter founder, and as the launcher opens it.
         const auto settings = settings_of(evo::Configuration::open_world);
-        auto session = offered ? session_of(evo::Configuration::open_world, std::make_shared<kinetra_lab::GuideMemory>())
-                               : evo::create_session(evo::stored_open_world(settings), std::make_shared<kinetra_lab::GuideMemory>());
+        auto session =
+            offered ? session_of(evo::Configuration::open_world, std::make_shared<kinetra_lab::GuideMemory>())
+                    : evo::create_session(evo::stored_open_world(settings),
+                                          std::make_shared<kinetra_lab::GuideMemory>());
         REQUIRE(session->application().tool_available(evo::HandTool::hunters) == offered);
         auto camera = window({1280, 800});
         SyntheticInput input;
@@ -607,11 +609,12 @@ TEST_CASE("a running drought's countdown has its card at the top right, under th
     }
 }
 
-TEST_CASE("a first start shows neither a tour nor a hint strip, with the launcher's memory or without (#938)") {
+TEST_CASE(
+    "a first start shows neither a tour nor a hint strip, with the launcher's memory or without (#938)") {
     for (const bool launched : {true, false}) {
         INFO(launched);
-        auto session =
-            session_of(evo::Configuration::maze, launched ? std::make_shared<kinetra_lab::GuideMemory>() : nullptr);
+        auto session = session_of(evo::Configuration::maze,
+                                  launched ? std::make_shared<kinetra_lab::GuideMemory>() : nullptr);
         auto &application = session->application();
         auto camera = window();
         SyntheticInput input;
@@ -636,7 +639,8 @@ TEST_CASE("a first start shows neither a tour nor a hint strip, with the launche
 }
 
 TEST_CASE("a followed creature, its brain and each layer on it show nothing without an explain card") {
-    auto session = session_of(evo::Configuration::meadow_with_hunters, std::make_shared<kinetra_lab::GuideMemory>());
+    auto session =
+        session_of(evo::Configuration::meadow_with_hunters, std::make_shared<kinetra_lab::GuideMemory>());
     auto &application = session->application();
     const auto &world = application.world();
     auto camera = window();
@@ -810,7 +814,8 @@ TEST_CASE("a followed creature's reach keeps its card over a patch of food") {
     settings.food_patches = 4;
     std::mt19937 random(7);
     std::vector<evo::Founder> founders{{evo::Brain::random(random, 0.6f), 0}};
-    auto session = evo::create_session(7, std::move(founders), settings, std::make_shared<kinetra_lab::GuideMemory>());
+    auto session =
+        evo::create_session(7, std::move(founders), settings, std::make_shared<kinetra_lab::GuideMemory>());
     auto &application = session->application();
     const auto &world = application.world();
     auto camera = window();
@@ -1028,7 +1033,8 @@ TEST_CASE("a camp with every craft, a grazer that carries and the open world's s
 
 TEST_CASE("a rift grazer's stones and wedge keep their card above its body") {
     const auto settings = settings_of(evo::Configuration::rift_with_tools);
-    const auto plain = session_of(evo::Configuration::rift_with_tools, std::make_shared<kinetra_lab::GuideMemory>());
+    const auto plain =
+        session_of(evo::Configuration::rift_with_tools, std::make_shared<kinetra_lab::GuideMemory>());
     const auto &before = plain->application().world();
     const float unit = settings.creature_radius;
     // A grazer clear of the others, of food and of rocks.
@@ -1073,7 +1079,8 @@ TEST_CASE("a rift grazer's stones and wedge keep their card above its body") {
         }
         REQUIRE(found);
         std::istringstream stored(edited);
-        auto session = evo::create_session(evo::World::restored(stored, settings), std::make_shared<kinetra_lab::GuideMemory>());
+        auto session = evo::create_session(evo::World::restored(stored, settings),
+                                           std::make_shared<kinetra_lab::GuideMemory>());
         auto &application = session->application();
         const auto &world = application.world();
         const auto carrier =
@@ -1104,7 +1111,8 @@ TEST_CASE("a mind's brain panel shows its attention, and its surprise while rewa
     settings.reward_rate = 0.05f;
     std::mt19937 random(7);
     std::vector<evo::Founder> founders{{evo::Brain::random(random, 0.6f, evo::BrainKind::mind), 0}};
-    auto session = evo::create_session(7, std::move(founders), settings, std::make_shared<kinetra_lab::GuideMemory>());
+    auto session =
+        evo::create_session(7, std::move(founders), settings, std::make_shared<kinetra_lab::GuideMemory>());
     auto &application = session->application();
     auto camera = window();
     SyntheticInput input;
@@ -1311,7 +1319,8 @@ TEST_CASE(
     "camera (#631)") {
     for (const Vec2 viewport : {Vec2{1280, 800}, Vec2{844, 390}}) {
         INFO(viewport.x);
-        auto session = session_of(evo::Configuration::open_world, std::make_shared<kinetra_lab::GuideMemory>());
+        auto session =
+            session_of(evo::Configuration::open_world, std::make_shared<kinetra_lab::GuideMemory>());
         auto camera = window(viewport);
         SyntheticInput input;
         input.move_to(viewport / 2);

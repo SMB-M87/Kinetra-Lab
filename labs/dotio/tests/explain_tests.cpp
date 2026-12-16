@@ -177,7 +177,8 @@ TEST_CASE("each difficulty shows nothing without an explain card") {
 }
 
 TEST_CASE("a first start shows neither a tour nor a hint strip, and the world runs (#938)") {
-    auto session = dotio::create_session(42, dotio::default_difficulty, std::make_shared<kinetra_lab::GuideMemory>());
+    auto session =
+        dotio::create_session(42, dotio::default_difficulty, std::make_shared<kinetra_lab::GuideMemory>());
     auto &application = session->application();
     auto camera = window();
     SyntheticInput input;

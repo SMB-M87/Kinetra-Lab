@@ -105,10 +105,11 @@ class DemoSession final : public Session {
         const auto entries = menu_rows();
         const auto snapshot = settings_.visible() ? std::nullopt : inspection();
         guide_.frame(input, camera, elapsed, runtime, settings_.visible(), [&](ui::Frame &frame) {
-                         explain_screen(frame, application_,
-                                        overlays(entries, snapshot ? &*snapshot : nullptr, times), camera);
-                     });
+            explain_screen(frame, application_, overlays(entries, snapshot ? &*snapshot : nullptr, times),
+                           camera);
+        });
     }
+
   public:
     /// A session of the application that `make` builds: a built-in scene's or a scene file's.
     template <class Make>
