@@ -252,7 +252,7 @@ inline constexpr float census_width = 236;
 /// The top, in screen pixels, of what the statistics take at the bottom of `viewport`: the census
 /// panel above their highest line (statistics_lines()), the population graph and the flows panel; the bottom
 /// of the viewport while Application::statistics is off. While `controls` show, only the
-/// statistics' lines, between them (statistics_place()). The hint strip keeps above it.
+/// statistics' lines, between them (statistics_place()).
 float statistics_top(const Application &application, kinetra::Vec2 viewport,
                      const kinetra::ui::TouchControls<PlayAction> *controls = nullptr);
 
@@ -323,8 +323,8 @@ std::vector<kinetra::ui::LegendRow> overlay_legend_rows(const Application &appli
 /// kinetra::ui::legend() lays them out, and never less than 160.
 float overlay_legend_width(const kinetra::ui::Theme &theme, std::span<const kinetra::ui::LegendRow> rows);
 /// Where the overlays' legend of `rows` lies in `viewport`, in screen pixels: at the left edge
-/// below the top row, as wide as overlay_legend_width() says, its bottom above the hint strip,
-/// which keeps above the statistics (statistics_top()); rows that do not fit are left out.
+/// below the top row, as wide as overlay_legend_width() says, its bottom above the statistics
+/// (statistics_top()); rows that do not fit are left out.
 kinetra::ui::Rect overlay_legend_rect(const Application &application, const kinetra::ui::Theme &theme,
                                       kinetra::Vec2 viewport, std::span<const kinetra::ui::LegendRow> rows);
 /// Gives a press of `input` on the overlays' legend to it: folds or opens the legend, or hides or
@@ -397,7 +397,7 @@ kinetra::SettingsOverlay make_settings(Application &application, kinetra::Access
 /// frame times, the debug menu and the settings panel. `name_draft`, when present, is the text
 /// being entered in the selected creature's name field. While `explaining` (explain mode is
 /// on) the hand's tool shows no ring under the pointer. `on_top`, when given, draws last, over
-/// everything, with the camera the frame drew with: the guide's `?`, hints, tour and cards.
+/// everything, with the camera the frame drew with: the guide's `?` and cards.
 /// `controls`, when given, draw over the world and the statistics, under the menu and the
 /// settings panel, while touch shows them (kinetra::ui::TouchControls::shown()); the
 /// statistics' lines then sit in the bottom middle between them (statistics_place()), and the

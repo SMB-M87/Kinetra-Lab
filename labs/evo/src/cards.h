@@ -6,7 +6,7 @@
 
 namespace evo {
 
-/// The 143 explain cards of these docs, sorted by id.
+/// The 142 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog evo_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -588,17 +588,9 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.hud.help",
             "Help",
-            "The ? button: explain mode and the tour.",
+            "The ? button: explain mode.",
             "Everything on screen has a card like this one.",
             "Rest the pointer on a creature, a line of statistics or a button.",
-            "labs/evo/docs/cards.md#the-statistics",
-        },
-        kinetra::ui::ExplainCard{
-            "evo.hud.hints",
-            "Hints",
-            "One thing to try at a time, until it is done or closed.",
-            "A first look at Evo takes a few steps; the hints name them.",
-            "Close a hint with its x.",
             "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
