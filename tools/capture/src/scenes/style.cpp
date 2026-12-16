@@ -376,7 +376,7 @@ void i4sim_explain(Stage &stage) {
 
 /// Explain mode in a Dotio game, for the release video: enemies close in, the debug shortcut
 /// switches Debug Mode on, and `?` turns explain mode on, with the kit's border around the
-/// window and `?` beside the pointer, while the game runs on; then the pointer rests on an
+/// window and `?` beside the pointer, and Space pauses the game; then the pointer rests on an
 /// enemy, on the HEALTH bar and on `?` itself, and each shows its card.
 void dotio_explain(Stage &stage) {
     stage.start_dotio();
@@ -400,7 +400,9 @@ void dotio_explain(Stage &stage) {
     stage.toggle_debug_menu();
     const kinetra::Vec2 help{kinetra::SettingsOverlay::time_controls_right + 12, 12};
     stage.click(help);
-    // A frame in explain mode, so what it registers is current.
+    // Space pauses the game, as the tour did before #938, so the enemy stays where the pointer
+    // rests; a frame in explain mode, so what it registers is current.
+    stage.press(kinetra::Key::space);
     stage.wait(0.1);
     const auto enemy = explained_at(stage, "dotio.state.");
     const auto health = explained_at(stage, "dotio.hud.health");

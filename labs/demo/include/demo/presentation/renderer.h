@@ -51,8 +51,8 @@ struct FrameOverlays {
     /// overlays, while touch shows them (kinetra::ui::TouchControls::shown()); the statistics
     /// line then sits in the bottom middle, between them.
     const kinetra::ui::TouchControls<Action> *controls{};
-    /// Drawn last, over everything, before the frame ends: the explain mode, tour, hints and
-    /// `?` button of the session. Gets the camera the world was drawn with.
+    /// Drawn last, over everything, before the frame ends: explain mode and the `?` button of
+    /// the session. Gets the camera the world was drawn with.
     std::function<void(const kinetra::Camera2D &)> on_top{};
 };
 

@@ -219,8 +219,8 @@ class Application {
     /// starts at zero and follows the distance between its drawn positions from frame to frame.
     std::optional<float> gait_phase(std::uint32_t id) const;
     /// The run's time: the pause, a queued single tick and the slow-motion speed, which the
-    /// time keys, the toolbar's buttons, the debug menu's RUNNING and SINGLE TICK rows, the
-    /// settings panel's pause all write. The next advance() reads it; restart()
+    /// time keys, the toolbar's buttons, the debug menu's RUNNING and SINGLE TICK rows and
+    /// the settings panel's pause all write. The next advance() reads it; restart()
     /// keeps it.
     kinetra::TimeControl &time() { return time_; }
     const kinetra::TimeControl &time() const { return time_; }

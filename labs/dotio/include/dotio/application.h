@@ -171,7 +171,7 @@ class Application {
     double slowest_decision() const { return slowest_decision_; }
     /// The run's time: the pause, a queued single tick and the slow-motion speed, which the
     /// time keys, the toolbar's buttons, the debug menu's RUNNING and SINGLE TICK rows, the
-    /// settings panel's pause and the tour all write. The next advance() reads it.
+    /// and the settings panel's pause all write. The next advance() reads it.
     kinetra::TimeControl &time() { return time_; }
     const kinetra::TimeControl &time() const { return time_; }
     /// Whether the world is paused; a paused world still streams and follows the camera.

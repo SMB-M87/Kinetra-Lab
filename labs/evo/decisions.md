@@ -249,7 +249,7 @@ How the version's batch settled the options v0.3.0 added; the numbers are in [th
 
 ## Window and explain
 
-What the window draws, the brain and flows panels, the hand's toolbar, explain mode and the tour; see [what the window draws](reference.md#what-the-window-draws) and the [cards](docs/cards.md).
+What the window draws, the brain and flows panels, the hand's toolbar, explain mode; see [what the window draws](reference.md#what-the-window-draws) and the [cards](docs/cards.md).
 
 | Decision | Why |
 | --- | --- |

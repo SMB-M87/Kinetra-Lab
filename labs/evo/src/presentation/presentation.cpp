@@ -1857,7 +1857,9 @@ kinetra::ui::Rect overlay_legend_rect(const Application &application, const kine
     const kinetra::ui::Frame frame(none, theme, scale, state);
     const kinetra::ui::LegendState legend{application.legend_open};
     const float top = map_clear_top(application, theme, viewport);
-    const float bottom = statistics_top(application, viewport) - 6;
+    // As far up as the hint strip stood before #938 (34 pixels and its 22 scaled ones), so the
+    // legend's place stays as it was and clear of the bottom-left touch controls' reach then.
+    const float bottom = std::min(statistics_top(application, viewport), viewport.y - 34 - 22 * scale) - 6;
     const float height = std::min(kinetra::ui::legend_height(frame, rows.size(), legend), bottom - top);
     return {{kinetra::hud::margin, top}, {overlay_legend_width(theme, rows) * scale, std::max(0.f, height)}};
 }

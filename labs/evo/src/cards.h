@@ -1053,8 +1053,8 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "evo.settings.exit",
             "Exit",
             "Leaves Evo for the launcher's list of labs.",
-            "The launcher remembers the tour and the hints for this run.",
-            "Come back and the hints you finished stay gone.",
+            "The launcher keeps CALM MODE and SOUND for this run, in every lab.",
+            "Turn CALM MODE on, leave, and start another lab.",
             "labs/evo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{

@@ -121,7 +121,7 @@ if(KINETRA_LAB_FUZZ_TARGETS)
     endif()
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
-    # The explain cards (README, "On screen"): nothing on screen without a card, the tour and
+    # The explain cards (README, "On screen"): nothing on screen without a card, no tour and
     # the debug menu's cards. Needs the presentation library, not a window.
     kinetra_add_doctest(kinetra_i4sim_explain_tests PREFIX kinetra_i4sim_explain
         SOURCES tests/explain_tests.cpp LIBRARIES kinetra_i4sim_presentation kinetra_i4sim_testing)

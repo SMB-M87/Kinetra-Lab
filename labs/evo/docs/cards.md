@@ -1031,6 +1031,6 @@ try: Press it, or Escape.
 ```card id=evo.settings.exit
 title: Exit
 what: Leaves Evo for the launcher's list of labs.
-why: The launcher remembers the tour and the hints for this run.
-try: Come back and the hints you finished stay gone.
+why: The launcher keeps CALM MODE and SOUND for this run, in every lab.
+try: Turn CALM MODE on, leave, and start another lab.
 ```
