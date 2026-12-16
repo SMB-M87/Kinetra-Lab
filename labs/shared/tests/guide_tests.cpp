@@ -171,6 +171,47 @@ TEST_CASE("Skip ends the tour and the hints with it, for the whole run") {
     CHECK_FALSE(fixture.shows("t.hints"));
 }
 
+TEST_CASE("a step's view changes are taken back, latest first, at the next step and at the tour's end") {
+    // #935: what a step switches on lasts only while that step shows.
+    Fixture fixture;
+    std::vector<std::string> undone;
+    fixture.guide.set_steps({{.card = "t.step.one",
+                              .text = {},
+                              .on_enter =
+                                  [&] {
+                                      fixture.guide.keep_undo([&] { undone.emplace_back("one, first"); });
+                                      fixture.guide.keep_undo([&] { undone.emplace_back("one, second"); });
+                                  }},
+                             {.card = "t.step.two", .text = {}, .on_enter = [&] {
+                                  fixture.guide.keep_undo([&] { undone.emplace_back("two"); });
+                              }}});
+    const auto press = [&](std::size_t from_end) {
+        std::vector<kinetra::Vec2> step;
+        for (const auto &entry : fixture.guide.explained().entries())
+            if (!entry.world && (entry.card == "t.step.one" || entry.card == "t.step.two"))
+                step.push_back(entry.rect.center());
+        REQUIRE(step.size() >= from_end);
+        fixture.frame(click_at(step[step.size() - from_end]));
+        fixture.frame({});
+    };
+    fixture.guide.start_tour_if_due(true);
+    fixture.frame({});
+    CHECK(undone.empty());
+    press(2); // Next
+    CHECK(undone == std::vector<std::string>{"one, second", "one, first"});
+    press(1); // Skip
+    CHECK_FALSE(fixture.guide.touring());
+    CHECK(undone == std::vector<std::string>{"one, second", "one, first", "two"});
+    // `?` starts the tour again from its first step; `?` again ends it and takes it back.
+    undone.clear();
+    fixture.frame(click_at(Guide::help_rect().center()));
+    fixture.frame({});
+    REQUIRE(fixture.guide.touring());
+    fixture.frame(click_at(Guide::help_rect().center()));
+    CHECK_FALSE(fixture.guide.touring());
+    CHECK(undone == std::vector<std::string>{"one, second", "one, first"});
+}
+
 TEST_CASE("the shown input keeps held buttons and drops presses") {
     Fixture fixture;
     const auto input = click_at({10, 20}, true);

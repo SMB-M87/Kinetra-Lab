@@ -139,16 +139,22 @@ class DemoSession final : public Session {
                            camera);
         });
     }
-    /// Opens the LAYERS section of the debug menu and shows the menu, for a tour step.
-    void show_layers() {
-        debug_ = true;
+    /// Shows the debug menu with its LAYERS section open and `layer` on, for a tour step, while
+    /// the debug mode is on; the guide takes it all back when the step ends. With the debug mode
+    /// off, the step changes nothing: the tour never switches the debug mode or its layers (#935).
+    void show_layer(Layer layer) {
+        if (!debug_)
+            return;
+        const auto rows = demo::debug_menu(application_, choices_);
+        guide_.keep_undo([this, visible = menu_.visible, layers = choices_.layers,
+                          section = kinetra_lab::open_section(rows)] {
+            menu_.visible = visible;
+            choices_.layers = layers;
+            kinetra_lab::open_section(demo::debug_menu(application_, choices_), section);
+        });
         menu_.visible = true;
-        if (!choices_.folds.section_open("LAYERS"))
-            for (const auto &row : demo::debug_menu(application_, choices_))
-                if (row.label == "LAYERS" && row.depth == 0) {
-                    row.action();
-                    break;
-                }
+        kinetra_lab::open_section(rows, "LAYERS");
+        choices_.layers.select(layer);
     }
 
   public:
@@ -167,8 +173,7 @@ class DemoSession final : public Session {
         for (const auto &[layer, card] : tour_layers)
             if (agents || bodies_tour_layer(layer))
                 steps.push_back({.card = std::string(card), .text = {}, .on_enter = [this, layer] {
-                                     show_layers();
-                                     choices_.layers.select(layer);
+                                     show_layer(layer);
                                  }});
         guide_.set_steps(std::move(steps));
         guide_.set_hints({

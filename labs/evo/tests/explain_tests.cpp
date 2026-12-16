@@ -719,20 +719,26 @@ TEST_CASE(
     CHECK_FALSE(application.time().step_pending());
     const std::string_view tour[]{"evo.habitat.maze", "evo.hud.census",   "evo.hand.food",
                                   "evo.brain.panel",  "evo.layer.senses", "evo.settings.settings_button"};
+    // With the debug mode off, the SENSES step switches neither it nor the layer on (#935).
+    REQUIRE_FALSE(application.debug);
+    REQUIRE_FALSE(application.layers.senses);
     for (const auto card : tour) {
         INFO(card);
         CHECK(count_shown(*session, card) >= 2);
         CHECK(unexplained(*session) == 0);
         CHECK(application.time().paused());
         CHECK(application.ticks_run() == 0);
+        CHECK_FALSE(application.debug);
+        CHECK_FALSE(application.layers.senses);
         press_tour(*session, input, camera, card, 2);
     }
-    // DONE ended the tour and the world runs on, following the grazer the tour chose with SENSES on.
+    // DONE ended the tour and the world runs on, following the grazer the tour chose.
     CHECK(count_shown(*session, tour[0]) <= 1);
     REQUIRE(application.selected() != nullptr);
     CHECK(application.selected()->role == evo::Role::grazer);
     CHECK(application.camera_locked());
-    CHECK(application.layers.senses);
+    CHECK_FALSE(application.debug);
+    CHECK_FALSE(application.layers.senses);
     CHECK_FALSE(application.time().paused());
     run(*session, input, camera);
     CHECK(application.ticks_run() > 0);
@@ -747,6 +753,32 @@ TEST_CASE(
     run(*next, input, camera);
     CHECK(count_shown(*next, "evo.habitat.meadow") >= 2);
     CHECK(next->application().time().paused());
+}
+
+TEST_CASE("in the debug mode the SENSES step switches the layer on for that step only") {
+    const auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+    auto session = session_of(evo::Configuration::maze, guide);
+    auto &application = session->application();
+    application.debug = true;
+    REQUIRE_FALSE(application.layers.senses);
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    run(*session, input, camera);
+    for (const std::string_view card :
+         {"evo.habitat.maze", "evo.hud.census", "evo.hand.food", "evo.brain.panel"})
+        press_tour(*session, input, camera, card, 2);
+    CHECK(count_shown(*session, "evo.layer.senses") >= 2);
+    CHECK(application.layers.senses);
+    press_tour(*session, input, camera, "evo.layer.senses", 2);
+    CHECK_FALSE_MESSAGE(application.layers.senses, "the next step took SENSES back");
+    CHECK(application.debug);
+    // Back enters SENSES again, and Skip, ending the tour, takes it back.
+    press_tour(*session, input, camera, "evo.settings.settings_button", 3);
+    CHECK(application.layers.senses);
+    press_tour(*session, input, camera, "evo.layer.senses", 1);
+    CHECK_FALSE(application.layers.senses);
+    CHECK(application.debug);
 }
 
 TEST_CASE("Skip ends the tour and the hints, and a world paused before it stays paused") {

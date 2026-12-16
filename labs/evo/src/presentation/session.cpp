@@ -130,8 +130,14 @@ class EvoSession final : public Session {
         steps.push_back({.card = "evo.layer.senses",
                          .text = "SENSES, a debug layer: how far each creature senses. Nothing outside its "
                                  "circle reaches its brain.",
+                         // Only while the debug mode is on, and only for this step: the tour never
+                         // switches the debug mode or its layers (#935).
                          .on_enter = [this] {
-                             application_.debug = true;
+                             if (!application_.debug)
+                                 return;
+                             guide_.keep_undo([this, senses = application_.layers.senses] {
+                                 application_.layers.senses = senses;
+                             });
                              application_.layers.senses = true;
                          }});
         steps.push_back({.card = "evo.settings.settings_button",

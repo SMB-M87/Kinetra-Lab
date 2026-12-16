@@ -133,19 +133,25 @@ class DotioSession final : public Session {
             explain_screen(frame, application_, settings_, menu_, &inspector_, camera, &controls_);
         });
     }
-    /// What a tour step shows: Debug Mode with the menu, its section open and its layers on,
-    /// and for the inspector's step the enemy nearest the player inspected.
+    /// What a tour step shows: while the debug mode is on, the menu with its section open and
+    /// its layers on, which the guide takes back when the step ends; and for the inspector's
+    /// step the enemy nearest the player inspected. With the debug mode off, the tour never
+    /// switches the debug mode or its layers (#935).
     void show(const TourStop &stop) {
-        application_.debug = true;
-        menu_.visible = true;
-        if (!stop.section.empty() && !application_.folds.section_open(std::string(stop.section)))
-            for (const auto &row : application_.debug_entries())
-                if (row.label == stop.section && row.depth == 0) {
-                    row.action();
-                    break;
-                }
-        for (const auto layer : stop.layers)
-            application_.layers.select(layer);
+        if (application_.debug) {
+            const auto rows = application_.debug_entries();
+            guide_.keep_undo([this, visible = menu_.visible, layers = application_.layers,
+                              section = kinetra_lab::open_section(rows)] {
+                menu_.visible = visible;
+                application_.layers = layers;
+                kinetra_lab::open_section(application_.debug_entries(), section);
+            });
+            menu_.visible = true;
+            if (!stop.section.empty())
+                kinetra_lab::open_section(rows, stop.section);
+            for (const auto layer : stop.layers)
+                application_.layers.select(layer);
+        }
         if (stop.inspect && !application_.selected_enemy()) {
             const auto &player = application_.simulation().get_player().body.position;
             const Enemy *nearest = nullptr;

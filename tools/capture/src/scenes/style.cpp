@@ -374,9 +374,10 @@ void i4sim_explain(Stage &stage) {
     });
 }
 
-/// Explain mode in a Dotio game, for the release video: enemies close in, `?` turns explain
-/// mode on and starts the tour, which pauses the game and whose first step switches AI STATES
-/// on; then the pointer rests on an enemy, on the HEALTH bar and on `?` itself, and each shows
+/// Explain mode in a Dotio game, for the release video: enemies close in, the debug shortcut
+/// switches Debug Mode on, and `?` turns explain mode on and starts the tour, which pauses the
+/// game and whose first step switches AI STATES on (a tour step never switches Debug Mode on
+/// itself, #935); then the pointer rests on an enemy, on the HEALTH bar and on `?` itself, and each shows
 /// its card.
 void dotio_explain(Stage &stage) {
     stage.start_dotio();
@@ -397,6 +398,7 @@ void dotio_explain(Stage &stage) {
     };
     for (int second = 0; second < 120 && !enemy_in_view(); ++second)
         stage.wait(1.0);
+    stage.toggle_debug_menu();
     const kinetra::Vec2 help{kinetra::SettingsOverlay::time_controls_right + 12, 12};
     stage.click(help);
     // A frame of the paused world, so the step's open menu is registered.

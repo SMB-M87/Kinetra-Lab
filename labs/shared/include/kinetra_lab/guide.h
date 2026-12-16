@@ -256,7 +256,20 @@ class Guide {
 
     /// The tour's steps and the hints, in the order they show. Their callbacks may borrow the
     /// session, which outlives its guide's use of them.
-    void set_steps(std::vector<kinetra::ui::TourStep> steps) { steps_ = std::move(steps); }
+    void set_steps(std::vector<kinetra::ui::TourStep> steps) {
+        for (auto &step : steps)
+            step.on_enter = [this, enter = std::move(step.on_enter)] {
+                take_back();
+                if (enter)
+                    enter();
+            };
+        steps_ = std::move(steps);
+    }
+    /// Records how to take back a change that a step's on_enter makes to the view, such as a
+    /// debug layer it switches on. The guide takes the changes back, latest first, before it
+    /// enters the next step and when the tour ends, so a step's changes last only while that
+    /// step shows (#935).
+    void keep_undo(std::function<void()> undo) { undo_.push_back(std::move(undo)); }
     void set_hints(std::vector<kinetra::ui::Hint> hints) { hints_ = std::move(hints); }
     /// Starts the tour when `here` and it is still due this run; it is then no longer due.
     void start_tour_if_due(bool here) {
@@ -305,12 +318,15 @@ class Guide {
         actions_ = actions(input, actions_);
         kinetra::ui::Frame frame(input, theme_, kinetra::DebugMenu::scale(camera.viewport), state_, runtime);
         frame.cover(tour_.card);
+        const bool touring = tour_.running;
         screen(frame);
         kinetra::ui::help_button(frame, help_rect(), explain_, tour_, help_card_);
         if (!modal)
             kinetra::ui::hints(frame, hint_rect(camera.viewport, hint_lift_), hints_, memory_->hints,
                                kinetra::ui::hint_device(actions_.device), hints_card_);
         const auto action = kinetra::ui::tour(frame, steps_, tour_, catalog_, camera);
+        if (touring && !tour_.running)
+            take_back();
         if (action == kinetra::ui::TourAction::skip || action == kinetra::ui::TourAction::finish)
             memory_->tour_due = false;
         if (action == kinetra::ui::TourAction::skip)
@@ -361,6 +377,15 @@ class Guide {
     bool touring() const { return tour_.running; }
 
   private:
+    /// Takes back the shown step's view changes, latest first.
+    void take_back() {
+        while (!undo_.empty()) {
+            const auto undo = std::move(undo_.back());
+            undo_.pop_back();
+            undo();
+        }
+    }
+
     kinetra::ui::CardCatalog catalog_;
     std::optional<kinetra::ui::ExplainCard> shown_;
     std::shared_ptr<GuideMemory> memory_;
@@ -378,6 +403,8 @@ class Guide {
     kinetra::ui::ExplainModeState explain_;
     kinetra::ui::TourState tour_;
     std::vector<kinetra::ui::TourStep> steps_;
+    // How to take back the shown step's view changes, in the order they were made (keep_undo()).
+    std::vector<std::function<void()>> undo_;
     std::vector<kinetra::ui::Hint> hints_;
     kinetra::Input shown_input_;
     kinetra::ui::ExplainRegistry explained_;

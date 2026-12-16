@@ -1,10 +1,12 @@
 // Window-free tests of i4sim's explain cards (labs/i4sim/docs/cards.md): the
 // blueprint screen and a running blueprint, with every layer, section and traffic policy on,
 // a mover and a producer inspected and the settings panel open, show nothing without a card;
-// the tour starts once the first blueprint runs and shows what each step is about.
+// the tour starts once the first blueprint runs, shows what each step is about, and leaves the
+// debug mode as it found it.
 #include "../src/cards.h"
 #include "i4sim/controller.h"
 #include "i4sim/presentation/session.h"
+#include "kinetra_lab/settings.h"
 
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/view/synthetic_input.h>
@@ -319,13 +321,52 @@ TEST_CASE("the tour starts once the first blueprint runs and shows what each ste
             CHECK(shows(*session, "i4sim.menu.junction_traffic"));
         next_step(*session, input, camera, step.card);
     }
-    // DONE ended the tour.
+    // DONE ended the tour and took the last step's view back: the debug menu is closed again.
     CHECK(count_shown(*session, "i4sim.hud.contacts") <= 1);
+    CHECK_FALSE(shows(*session, "i4sim.menu.panel"));
 
     // The run's next i4sim session does not start it again.
     auto again = i4sim::create_session(42, catalog, catalog / "3840x2400.json", true, 200, guide);
     run(*again, input, camera);
     CHECK(count_shown(*again, tour[0].card) == 0);
+}
+
+TEST_CASE("with the debug mode off, the tour switches neither it nor its menu on") {
+    // #935: the LAYERS steps turned the debug mode and their layers on.
+    auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", false, 200,
+                                         std::make_shared<kinetra_lab::GuideMemory>());
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to({640, 790});
+    run(*session, input, camera);
+    REQUIRE(shows(*session, "i4sim.settings.debug_button"));
+    // DEBUG MODE off in the settings panel, found through a panel with the same Lab rows.
+    bool statistics{}, debug{}, frame_times{};
+    kinetra::Accessibility accessibility;
+    kinetra::SoundSettings sound;
+    const kinetra::SettingsOverlay mirror(
+        kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound, {"LINE"}, {"LINE"}));
+    input.tap(Key::control);
+    run(*session, input, camera, 1);
+    input.move_to(mirror.row_point(camera.viewport, kinetra_lab::settings_row("DEBUG MODE"))).click();
+    run(*session, input, camera, 1);
+    input.tap(Key::control);
+    run(*session, input, camera, 1);
+    input.move_to({640, 790});
+    run(*session, input, camera);
+    REQUIRE_FALSE(shows(*session, "i4sim.settings.debug_button"));
+
+    input.tap(Key::space);
+    run(*session, input, camera);
+    for (const auto &step : tour) {
+        INFO(step.card);
+        REQUIRE(count_shown(*session, step.card) > 1);
+        CHECK_FALSE(shows(*session, "i4sim.settings.debug_button"));
+        CHECK_FALSE(shows(*session, "i4sim.menu.panel"));
+        next_step(*session, input, camera, step.card);
+    }
+    CHECK(count_shown(*session, "i4sim.hud.contacts") <= 1);
+    CHECK_FALSE(shows(*session, "i4sim.settings.debug_button"));
 }
 
 TEST_CASE("Skip in the tour ends the hints, and ? starts the tour again") {
