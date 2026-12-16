@@ -464,7 +464,7 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
                                      "from a built-in with SAVE AS FILE."});
     result.push_back(
         {std::move(demo),
-         // One helper memory for the run: a skipped tour or a gone hint stays gone in every scene.
+         // One helper memory for the run: CALM MODE and SOUND hold in every scene.
          [options, guide = memory("demo"), builtins = demo_labels.size(),
           starts = std::move(demo_rows.starts)](kinetra::Camera2D &camera,
                                                 std::size_t index) -> std::unique_ptr<kinetra::Session> {
@@ -528,7 +528,7 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
     }
     result.push_back(
         {std::move(dotio),
-         // One helper memory for the run, as Demo's: a gone hint stays gone at every difficulty.
+         // One helper memory for the run, as Demo's.
          [options, guide = memory("dotio"), builtins = difficulties.size(),
           starts = std::move(dotio_rows.starts)](kinetra::Camera2D &camera,
                                                  std::size_t index) -> std::unique_ptr<kinetra::Session> {
@@ -567,7 +567,7 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
                        {},
                        0,
                        i4sim_preview},
-                      // One helper memory for the run, as Demo's: a skipped tour stays skipped.
+                      // One helper memory for the run, as Demo's.
                       [options, guide = memory("i4sim")](kinetra::Camera2D &camera,
                                                          std::size_t) -> std::unique_ptr<kinetra::Session> {
                           reset(camera, i4sim::initial_zoom);

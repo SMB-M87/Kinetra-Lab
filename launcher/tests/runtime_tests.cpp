@@ -937,19 +937,21 @@ TEST_CASE("a lab started alone is the only entry of its menu, and starts fresh f
 
 TEST_CASE("every start of a lab started alone shares the executable's helper memory") {
     // The first session is the executable's, built with the memory it puts in the options; a
-    // later start from the lab's menu must use the same one, or a skipped tour comes back.
+    // later start from the lab's menu must use the same one, or its CALM MODE and SOUND differ.
     Runtime runtime("Alone guide", 160, 120);
     const auto guide = std::make_shared<kinetra_lab::GuideMemory>();
     const launcher::Options options{.seed = 42,
                                     .dotio_difficulty = dotio::default_difficulty,
                                     .demo_scenario = static_cast<std::size_t>(demo::Scenario::terrain),
                                     .guide = guide};
-    // Terrain starts no tour, so the tour is still due when the lab leaves for its menu.
     auto alone =
         launcher::alone(Variant::demo, options, demo::create_session(0, 42, demo::Scenario::terrain, guide));
-    alone[0].create(runtime.camera, options.demo_scenario);
-    REQUIRE(guide->tour_due);
-    // Gravity starts Demo's tour when it is due, which it then no longer is.
-    alone[0].create(runtime.camera, static_cast<std::size_t>(demo::Scenario::gravity));
-    CHECK_MESSAGE(!guide->tour_due, "a later start has a helper memory of its own");
+    // Each session keeps the memory it was started with: a start that holds the executable's
+    // one adds a holder of it.
+    const auto first = alone[0].create(runtime.camera, options.demo_scenario);
+    REQUIRE(first);
+    const auto held = guide.use_count();
+    const auto later = alone[0].create(runtime.camera, static_cast<std::size_t>(demo::Scenario::gravity));
+    REQUIRE(later);
+    CHECK_MESSAGE(guide.use_count() == held + 1, "a later start has a helper memory of its own");
 }

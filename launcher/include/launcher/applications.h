@@ -102,8 +102,8 @@ struct Options {
     std::size_t dotio_difficulty{};
     /// Default Demo scenario, an index into demo::scenario_labels().
     std::size_t demo_scenario{};
-    /// The helper memory (skipped tour, gone hints) of every start of the lab, for a lab
-    /// started alone, whose first session the executable built with it (alone.h).
+    /// The helper memory (the run's CALM MODE, SOUND and store) of every start of the lab, for a
+    /// lab started alone, whose first session the executable built with it (alone.h).
     /// Null gives each of them a memory of its own for the run, as the launcher does, all
     /// sharing the run's settings (`settings`): CALM MODE and SOUND hold in every lab.
     std::shared_ptr<kinetra_lab::GuideMemory> guide{};
@@ -112,7 +112,7 @@ struct Options {
     /// sets the store of its data folder (kinetra_lab::run_store): captures and tests keep this
     /// one, so a person's saved data never changes them. Never null.
     std::shared_ptr<kinetra_lab::Store> store{std::make_shared<kinetra_lab::MemoryStore>()};
-    /// The run's saved settings (CALM MODE, SOUND, and each lab's tour and hints), which every
+    /// The run's saved settings (CALM MODE and SOUND), which every
     /// lab's memory shares where `guide` is null. Null reads them from `store` in applications();
     /// the launcher reads them itself first, to give its menu's clicks the saved SOUND.
     std::shared_ptr<kinetra_lab::RunSettings> settings{};
