@@ -74,7 +74,7 @@ class RunSettings {
         const Settings defaults{
             .calm = kinetra::Accessibility{}.calm, .sound_on = sound.on, .volume = sound.volume};
         auto loaded = load_settings(*store_, defaults, which_);
-        kept_ = std::move(loaded.settings);
+        kept_ = loaded.settings;
         status_ = loaded.status;
         accessibility_->calm = kept_.calm;
         *sound_ = kinetra::SoundSettings{.on = kept_.sound_on, .volume = kept_.volume};
