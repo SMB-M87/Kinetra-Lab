@@ -29,9 +29,8 @@ class Session : public kinetra_lab::Session {
 /// Throws as evo::World does.
 ///
 /// `guide` is what the explain guide remembers across the launcher's run (kinetra_lab::GuideMemory):
-/// with it, the tour starts by itself the first time Evo starts in that run; without it, as in
-/// tools and tests, the session keeps a memory of its own and only `?` starts the tour. Either
-/// way the hint strip shows its hints until they are done or closed.
+/// the run's CALM MODE, SOUND and store; without it, as in tools and tests, the session keeps a
+/// memory of its own.
 ///
 /// `hunter` is the founder the hand's HUNTERS releases copies of (Application::give_hunter_founder()):
 /// with none, the tool is not offered.

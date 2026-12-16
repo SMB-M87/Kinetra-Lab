@@ -438,44 +438,44 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
         demo.entries.push_back(std::move(demo_rows.mine));
         demo.entries.push_back(std::move(demo_rows.save));
     }
-    result.push_back(
-        {std::move(demo),
-         // One helper memory for the run: a skipped tour or a gone hint stays gone in every scene.
-         [options, guide = memory("demo"), builtins = demo_labels.size(),
-          starts = std::move(demo_rows.starts)](kinetra::Camera2D &camera,
-                                                std::size_t index) -> std::unique_ptr<kinetra::Session> {
-             reset(camera, demo::initial_zoom);
-             if (index < builtins)
-                 return demo::create_session(options.agents, options.seed, demo::scenario_at(index), guide);
-             const auto &start = starts.at(index - builtins);
-             auto &store = *options.store;
-             switch (start.kind) {
-             case SceneStart::Kind::mine: {
-                 std::string text;
-                 if (auto failed = read_scene_text(store, start.entry, text, "Demo"))
-                     return failed;
-                 const auto file = demo::read_scene(text);
-                 if (!file.playable())
-                     return cannot_start(store, start.entry, file.problems, "Demo");
-                 return demo::create_session(options.seed, file.layout, file.name, guide);
-             }
-             case SceneStart::Kind::save: {
-                 const auto scenario = demo::scenario_at(start.builtin);
-                 return save_scene(
-                     store, demo_lab, start.label,
-                     [scenario](const std::string &name) {
-                         return demo::scene_json(demo::builtin_layout(scenario), name,
-                                                 demo::scenario_summary(scenario));
-                     },
-                     "Demo");
-             }
-             case SceneStart::Kind::file:
-                 return demo::create_session(options.seed, options.demo_file->layout, options.demo_file->name,
-                                             guide);
-             }
-             throw std::logic_error("Demo has no start of that kind");
-         },
-         demo::theme()});
+    result.push_back({std::move(demo),
+                      // One helper memory for the run: CALM MODE and SOUND hold in every scene.
+                      [options, guide = memory("demo"), builtins = demo_labels.size(),
+                       starts = std::move(demo_rows.starts)](
+                          kinetra::Camera2D &camera, std::size_t index) -> std::unique_ptr<kinetra::Session> {
+                          reset(camera, demo::initial_zoom);
+                          if (index < builtins)
+                              return demo::create_session(options.agents, options.seed,
+                                                          demo::scenario_at(index), guide);
+                          const auto &start = starts.at(index - builtins);
+                          auto &store = *options.store;
+                          switch (start.kind) {
+                          case SceneStart::Kind::mine: {
+                              std::string text;
+                              if (auto failed = read_scene_text(store, start.entry, text, "Demo"))
+                                  return failed;
+                              const auto file = demo::read_scene(text);
+                              if (!file.playable())
+                                  return cannot_start(store, start.entry, file.problems, "Demo");
+                              return demo::create_session(options.seed, file.layout, file.name, guide);
+                          }
+                          case SceneStart::Kind::save: {
+                              const auto scenario = demo::scenario_at(start.builtin);
+                              return save_scene(
+                                  store, demo_lab, start.label,
+                                  [scenario](const std::string &name) {
+                                      return demo::scene_json(demo::builtin_layout(scenario), name,
+                                                              demo::scenario_summary(scenario));
+                                  },
+                                  "Demo");
+                          }
+                          case SceneStart::Kind::file:
+                              return demo::create_session(options.seed, options.demo_file->layout,
+                                                          options.demo_file->name, guide);
+                          }
+                          throw std::logic_error("Demo has no start of that kind");
+                      },
+                      demo::theme()});
     // Dotio: the difficulties, then MY SCENES and SAVE AS FILE (#502).
     const auto difficulties = dotio::difficulty_names();
     const auto summaries = dotio::difficulty_summaries();
@@ -504,7 +504,7 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
     }
     result.push_back(
         {std::move(dotio),
-         // One helper memory for the run, as Demo's: a gone hint stays gone at every difficulty.
+         // One helper memory for the run, as Demo's.
          [options, guide = memory("dotio"), builtins = difficulties.size(),
           starts = std::move(dotio_rows.starts)](kinetra::Camera2D &camera,
                                                  std::size_t index) -> std::unique_ptr<kinetra::Session> {
@@ -562,7 +562,7 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
     if (i4sim.entries.empty())
         i4sim.configurations.clear();
     result.push_back({std::move(i4sim),
-                      // One helper memory for the run, as Demo's: a skipped tour stays skipped.
+                      // One helper memory for the run, as Demo's.
                       [options, guide = memory("i4sim"), files = std::move(i4sim_files)](
                           kinetra::Camera2D &camera, std::size_t index) -> std::unique_ptr<kinetra::Session> {
                           reset(camera, i4sim::initial_zoom);

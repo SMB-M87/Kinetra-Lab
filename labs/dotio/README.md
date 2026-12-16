@@ -72,9 +72,8 @@ SETTINGS and DEBUG open the [settings panel](../../docs/launcher-overlays.md#set
 Everything Dotio draws has an explain card, as in every lab ([explain cards](../README.md#explain-cards)): the `?` button at the right of the toolbar turns explain mode on. Dotio's card blocks are on its [cards page](docs/cards.md), compiled into [cards.h](src/cards.h). A test plays each difficulty with every layer and section on and requires that nothing on screen lacks a card (`kinetra_dotio_explain_tests`).
 
 - **The minimap.** A small map top right shows the cells around the camera as far as they were seen in this life, the enemies on screen and the player; M or a press on it opens the large map of every cell seen since the last death ([the minimap](#the-minimap)).
-- **The tour.** A press on `?` also starts the tour: AI STATES, PATHS, the pursuit search, FORCES with AIDS, ACTIVE AGENTS, SPAWNING, HIDING HITS and an enemy inspected, each step opening its section of the debug menu and switching its layers on while Debug Mode is on, until the next step or the tour's end takes them back; with Debug Mode off a step only shows its card (#935). Dotio is played, so the tour never starts by itself, and the world pauses while it shows, as behind the settings panel; Skip or DONE runs it on as it was.
-- **The hints.** The hint strip at the bottom left, above the bars, shows one thing to try at a time from the first start, moving and shooting first, and goes once it is done or closed; it hides while the debug menu shows, whose lowest rows it would cover; Skip in the tour ends the hints too.
-- **Memory.** What the tour and the hints remember lives in the launcher's `GuideMemory` for Dotio ([shared Lab code](../README.md#shared-lab-code)), so a new difficulty keeps it.
+- **Explain mode.** While `?` is lit, Kinetra's kit draws a thin border around the window and a small `?` beside the pointer; the game keeps running. Nothing starts by itself at a first start, and no strip of hints shows (#938).
+- **Memory.** The run's CALM MODE, SOUND and store live in the launcher's `GuideMemory` for Dotio ([shared Lab code](../README.md#shared-lab-code)), so a new difficulty keeps them.
 
 What an enemy's color and glyph say is in [AI states](#ai-states).
 
@@ -108,7 +107,7 @@ flowchart LR
 | `frame/` | `GameTick`, and the snapshots drawing blends between ticks |
 | `debug/` | The layers, the menu rows and the AIDS trails |
 | top level: `record.h` | The record: the best round per difficulty (`RecordBook`) and when a round (`RoundNumbers`) beats it |
-| `presentation/` | Session and drawing, the minimap (`map.cpp`), the record's file (`record_file.h`), the balance file (`balance_file.h`), and what explain mode registers (`explain_screen`) with the guide's tour and hints; needs `Kinetra::Runtime` |
+| `presentation/` | Session and drawing, the minimap (`map.cpp`), the record's file (`record_file.h`), the balance file (`balance_file.h`), and what explain mode registers (`explain_screen`) with the guide; needs `Kinetra::Runtime` |
 | `src/cards.h` | The explain cards, generated from its [cards page](docs/cards.md) |
 
 ## How it works

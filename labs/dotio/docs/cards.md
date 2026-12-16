@@ -671,7 +671,7 @@ try: Start again with the seed it printed.
 
 ## The rest of the screen
 
-The bars, the statistics, the touch sticks, the minimap, the frame-time graph, the inspector, the `?` button and the hint strip.
+The bars, the statistics, the touch sticks, the minimap, the frame-time graph, the inspector and the `?` button.
 
 ```card id=dotio.hud.health
 title: Health
@@ -745,16 +745,9 @@ try: Raise STRENGTH in a crowd and look for spikes.
 
 ```card id=dotio.hud.help
 title: Help
-what: Turns explain mode on or off, and starts the tour.
-why: The tour pauses the game while it shows; explain mode only reads the pointer.
+what: Turns explain mode on or off.
+why: Explain mode only reads the pointer, so the game keeps running while it is on.
 try: Rest the pointer on an enemy for a moment.
-```
-
-```card id=dotio.hud.hints
-title: Hints
-what: One thing to try at a time; it goes once you did it.
-why: A hint reads what you did, so it never repeats what you already know.
-try: Do what it says and see the next one.
 ```
 
 ```card id=dotio.inspector.panel

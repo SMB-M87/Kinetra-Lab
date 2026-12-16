@@ -24,6 +24,9 @@ class Application;
 namespace dotio {
 class Application;
 }
+namespace evo {
+class Application;
+}
 
 namespace capture {
 /// Seed of every captured session, so a refresh shows the same worlds.
@@ -80,8 +83,12 @@ class Stage {
     /// The application of the running Demo session, for reading between steps; valid until
     /// the next start. Throws std::logic_error when Demo does not run.
     const demo::Application &demo() const;
+    /// The application of the running Evo session, for a script that brings a place of its
+    /// world into view; valid until the next start. Throws std::logic_error when Evo does not
+    /// run.
+    evo::Application &evo();
     /// Starts i4sim with the blueprint file `blueprint` from the bundled catalog, paused, at
-    /// i4sim_updates_per_second, without the tour that starts by itself once it runs.
+    /// i4sim_updates_per_second.
     /// `blueprint` is relative to the catalog directory.
     void start_i4sim(std::string_view blueprint);
     /// What the Lab session's last frame registered for explain mode, such as i4sim's after

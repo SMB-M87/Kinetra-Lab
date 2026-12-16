@@ -77,7 +77,7 @@ try: Press F to fit the floor, then zoom in on a junction.
 
 The two statistics lines at the bottom show the run's totals and its motion settings; a counter of a policy shows only while the policy is on.
 
-While the on-screen controls show, all the HUD's text moves from the bottom left to the bottom middle, between them, scaled down where it would not fit (in a narrow portrait window the statistics get small: there is no lower bound, as the lines would otherwise run under the controls), and the hint strip stays above them; a long message starts at the left of that room and wraps at its right. Debug Mode, the debug menu, the layers and the inspector stay mouse and keyboard; a finger that lands on the debug menu or the inspector reaches neither the floor nor a touch control below the panel, and a tap beside them plays as anywhere else. The blueprint screen reads Kinetra's overlay actions: back (Escape) or menu (M) leaves, and on its error page confirm (Enter or Space) retries.
+While the on-screen controls show, all the HUD's text moves from the bottom left to the bottom middle, between them, scaled down where it would not fit (in a narrow portrait window the statistics get small: there is no lower bound, as the lines would otherwise run under the controls); a long message starts at the left of that room and wraps at its right. Debug Mode, the debug menu, the layers and the inspector stay mouse and keyboard; a finger that lands on the debug menu or the inspector reaches neither the floor nor a touch control below the panel, and a tap beside them plays as anywhere else. The blueprint screen reads Kinetra's overlay actions: back (Escape) or menu (M) leaves, and on its error page confirm (Enter or Space) retries.
 
 ```card id=i4sim.hud.time
 title: Time
@@ -779,16 +779,9 @@ try: Restart after switching a traffic policy on, and compare the waits.
 
 ```card id=i4sim.hud.help
 title: Help
-what: Turns explain mode on or off, and starts the tour again.
+what: Turns explain mode on or off.
 why: Explain mode only reads the pointer, so the factory keeps running while it is on.
 try: Rest the pointer on a mover for a moment.
-```
-
-```card id=i4sim.hud.hints
-title: Hints
-what: One thing to try at a time; it goes once you did it.
-why: A hint reads what you did, so it never repeats what you already know.
-try: Do what it says and see the next one.
 ```
 
 ```card id=i4sim.hud.frame_times

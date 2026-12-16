@@ -6,7 +6,7 @@
 
 namespace demo {
 
-/// The 81 explain cards of these docs, sorted by id.
+/// The 80 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog demo_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -20,17 +20,9 @@ inline kinetra::ui::CardCatalog demo_cards() {
         kinetra::ui::ExplainCard{
             "demo.hud.help",
             "Help",
-            "Turns explain mode on or off, and starts the tour again.",
+            "Turns explain mode on or off.",
             "Explain mode only reads the pointer, so the scene keeps running while it is on.",
             "Rest the pointer on an agent for a moment.",
-            "labs/demo/docs/cards.md#the-rest-of-the-screen",
-        },
-        kinetra::ui::ExplainCard{
-            "demo.hud.hints",
-            "Hints",
-            "One thing to try at a time; it goes once you did it.",
-            "A hint reads what you did, so it never repeats what you already know.",
-            "Do what it says and see the next one.",
             "labs/demo/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{

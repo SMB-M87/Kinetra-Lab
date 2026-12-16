@@ -541,7 +541,7 @@ try: Start the same scene with the same seed and see it repeat.
 
 ## The rest of the screen
 
-The statistics line, the touch controls, the frame-time graph, the inspector, the `?` button and the hint strip.
+The statistics line, the touch controls, the frame-time graph, the inspector and the `?` button.
 
 ```card id=demo.hud.statistics
 title: Statistics line
@@ -580,16 +580,9 @@ try: Zoom far out in Terrain and look for spikes.
 
 ```card id=demo.hud.help
 title: Help
-what: Turns explain mode on or off, and starts the tour again.
+what: Turns explain mode on or off.
 why: Explain mode only reads the pointer, so the scene keeps running while it is on.
 try: Rest the pointer on an agent for a moment.
-```
-
-```card id=demo.hud.hints
-title: Hints
-what: One thing to try at a time; it goes once you did it.
-why: A hint reads what you did, so it never repeats what you already know.
-try: Do what it says and see the next one.
 ```
 
 ```card id=demo.inspector.panel
