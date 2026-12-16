@@ -510,16 +510,15 @@ kinetra::MenuLayout Tour::menu_layout(std::size_t cards) const {
     return in_menu() ? menu_.layout(viewport()) : kinetra::MenuLayout(viewport(), cards);
 }
 
-void Tour::click_menu_card(std::size_t slot, std::size_t cards) {
-    // A card's overlay is wider than its card and stays while the pointer is on it, so a pointer
-    // that travels across a neighbour reaches the target under the neighbour's overlay, and its
-    // click would start the neighbour. From the window's edge above or below the card, past
-    // every overlay, the pointer comes onto the target first.
-    const Vec2 target = menu_layout(cards).card(slot).center();
+void Tour::click_menu_point(Vec2 target, std::optional<std::size_t> card) {
+    // A card's overlay is wider than its card, stays while the pointer is on it and takes a
+    // click before the cards and page arrows below it. A pointer that travels across a card
+    // reaches its target under that card's overlay, so it comes from the window's edge above or
+    // below the target instead, past every overlay.
     const Vec2 edge{target.x, target.y < viewport().y / 2 ? 1.f : viewport().y - 1};
     const auto covered = [&] {
-        const auto shown = menu_.overlay_card();
-        return shown && *shown != menu_.page() * kinetra::MenuLayout::page_size + slot;
+        const auto overlay = menu_.overlay(viewport());
+        return overlay && overlay->panel.contains(target) && menu_.overlay_card() != card;
     };
     // i4sim's blueprint screen shows no overlay to the tour: always from the edge there.
     if (!in_menu())
@@ -529,15 +528,21 @@ void Tour::click_menu_card(std::size_t slot, std::size_t cards) {
         move_to(edge);
         move_to(target);
         if (covered())
-            throw std::runtime_error("The tour cannot reach a card from under another card's overlay");
+            throw std::runtime_error("The tour cannot reach a point of the menu from under a card's overlay");
     }
     pause(0.1, 0.22);
     click();
 }
 
+void Tour::click_menu_card(std::size_t slot, std::size_t cards) {
+    click_menu_point(menu_layout(cards).card(slot).center(),
+                     in_menu() ? std::optional(menu_.page() * kinetra::MenuLayout::page_size + slot)
+                               : std::nullopt);
+}
+
 void Tour::click_menu_page(bool forward, std::size_t cards) {
     const auto layout = menu_layout(cards);
-    click_at((forward ? layout.next_page : layout.previous_page).center());
+    click_menu_point((forward ? layout.next_page : layout.previous_page).center(), std::nullopt);
 }
 
 void Tour::click_listed_card(std::size_t card, std::size_t cards) {
@@ -560,8 +565,9 @@ void Tour::click_menu_button(kinetra::FooterButton button, std::size_t cards) {
     if (in_menu() && !menu_.shows(button))
         throw std::runtime_error("The menu page shows no such button");
     const auto layout = menu_layout(cards);
-    click_at(
-        (button == kinetra::FooterButton::launcher ? layout.launcher_button : layout.exit_button).center());
+    click_menu_point(
+        (button == kinetra::FooterButton::launcher ? layout.launcher_button : layout.exit_button).center(),
+        std::nullopt);
 }
 
 void Tour::toggle_debug_menu() {

@@ -71,8 +71,11 @@ void start_demo(Tour &tour, demo::Scenario scenario) {
     tour.wait(0.2);
     const auto *running = tour.in_menu() ? nullptr : dynamic_cast<demo::Session *>(&tour.session());
     if (!running || running->application().simulation().scenario() != scenario)
-        throw std::runtime_error("The clip did not start Demo " +
-                                 std::string(demo::scenario_label(scenario)));
+        throw std::runtime_error(
+            "The clip did not start Demo " + std::string(demo::scenario_label(scenario)) + " but " +
+            (tour.in_menu()
+                 ? "stayed in the menu at " + std::string(tour.menu().row_name(tour.menu().selected()))
+                 : tour.session().title()));
 }
 
 /// Throws std::runtime_error with `what` unless Demo has an agent selected (`selected`) or

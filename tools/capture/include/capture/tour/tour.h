@@ -211,6 +211,9 @@ class Tour {
     void click_settings_action(float x);
 
   private:
+    /// Clicks `target` of the menu that shows, card `card` of its list or no card: from the
+    /// window's edge when a card's overlay other than `card`'s covers it.
+    void click_menu_point(kinetra::Vec2 target, std::optional<std::size_t> card);
     /// A ring that spreads from a click.
     struct Ring {
         kinetra::Vec2 center;
