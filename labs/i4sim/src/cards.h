@@ -38,7 +38,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Scene description",
             "What the showcase scene shows.",
             "A showcase scene is a small blueprint with its own setup that plays and repeats.",
-            "Open BLUEPRINTS and pick another scene under SHOWCASE.",
+            "Open BLUEPRINTS and pick another scene: the showcase scenes are the first cards.",
             "labs/i4sim/docs/cards.md#the-hud",
         },
         kinetra::ui::ExplainCard{
@@ -774,7 +774,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Blueprints",
             "Back to the blueprint screen, to load another blueprint or scene.",
             "A blueprint is the whole factory, so another one starts a new simulation.",
-            "Pick a scene under SHOWCASE.",
+            "Pick a showcase scene, one of the first cards.",
             "labs/i4sim/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{

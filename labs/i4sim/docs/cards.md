@@ -209,7 +209,7 @@ try: Right-click a busy producer to block it and watch the movers reroute.
 title: Scene description
 what: What the showcase scene shows.
 why: A showcase scene is a small blueprint with its own setup that plays and repeats.
-try: Open BLUEPRINTS and pick another scene under SHOWCASE.
+try: Open BLUEPRINTS and pick another scene: the showcase scenes are the first cards.
 ```
 
 ```card id=i4sim.hud.run
@@ -745,7 +745,7 @@ try: Press 3 to switch PATHS.
 title: Blueprints
 what: Back to the blueprint screen, to load another blueprint or scene.
 why: A blueprint is the whole factory, so another one starts a new simulation.
-try: Pick a scene under SHOWCASE.
+try: Pick a showcase scene, one of the first cards.
 ```
 
 ```card id=i4sim.settings.resume

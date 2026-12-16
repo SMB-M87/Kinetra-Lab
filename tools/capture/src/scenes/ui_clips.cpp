@@ -124,10 +124,24 @@ void ui_launcher(Stage &stage) {
         }
         tour.click();
         tour.wait(0.5);
+        // Demo's page opens on Terrain's card, the last: `<` to the first page, then the pointer
+        // over its first scenes.
         const auto demo_cards = demo::scenario_labels().size();
+        constexpr auto page_size = kinetra::MenuLayout::page_size;
+        while (tour.menu().page() != 0) {
+            tour.click_menu_page(false, demo_cards);
+            tour.pause(0.3, 0.45);
+        }
         const auto scenes = tour.menu_layout(demo_cards);
         for (const auto scenario : {demo::Scenario::gravity, demo::Scenario::maze}) {
-            tour.move_to(scenes.card(launcher::demo_card(scenario)).center());
+            const auto card = launcher::demo_card(scenario);
+            // From the window's top edge, past the overlay of the card hovered before.
+            const auto point = scenes.card(card % page_size).center();
+            tour.move_to({point.x, 1});
+            tour.move_to(point);
+            if (tour.menu().row_name(tour.menu().selected()) != demo::scenario_label(scenario))
+                throw std::runtime_error("The clip's pointer is not on " +
+                                         std::string(demo::scenario_label(scenario)));
             tour.pause(0.3, 0.45);
         }
         tour.click_listed_card(launcher::demo_card(demo::Scenario::doorway), demo_cards);
