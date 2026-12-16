@@ -806,13 +806,6 @@ why: It loads paused behind RUN, so you can set layers and policies first.
 try: Load 3840x2400 and press RUN.
 ```
 
-```card id=i4sim.screen.showcase
-title: Showcase
-what: The page of showcase scenes: small blueprints with their own setup.
-why: A scene sets its policies and goals itself and repeats, to show one mechanism.
-try: Open it and pick corridor-passing.
-```
-
 ```card id=i4sim.screen.scene
 title: Showcase scene
 what: A small blueprint whose scenario plays and repeats as soon as it loads.

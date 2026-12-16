@@ -166,17 +166,23 @@ class Tour {
     kinetra_lab::Session &session();
     kinetra::Vec2 viewport() const { return runtime_.camera.viewport; }
     const kinetra::Camera2D &camera() const { return runtime_.camera; }
-    /// Current launcher layout in the launcher, or the layout of `rows` blueprint rows
-    /// while i4sim is running.
-    kinetra::MenuLayout menu_layout(std::size_t rows) const;
-    /// Clicks row `row` of a kinetra::LaunchMenu page that lists `rows` rows: the launcher's
-    /// own menu, its configuration page, or i4sim's blueprint screen.
-    void click_menu_page_row(std::size_t row, std::size_t rows);
-    /// Clicks `button` below the menu page that shows, which lists `rows` rows: the
-    /// launcher's own page, or, while i4sim runs, either page of its blueprint screen, whose
-    /// LAUNCHER shows on every page. Throws std::runtime_error when the page does not show
-    /// the button, or when a session runs that is not on i4sim's blueprint screen.
-    void click_menu_footer(kinetra::FooterButton button, std::size_t rows);
+    /// Current launcher layout in the launcher, or the layout of `cards` cards of i4sim's
+    /// blueprint screen while i4sim runs.
+    kinetra::MenuLayout menu_layout(std::size_t cards) const;
+    /// Clicks the card in slot `slot` of the kinetra::LaunchMenu page that shows, of a list of
+    /// `cards` cards: the launcher's own list, a configuration page, or i4sim's blueprint screen.
+    void click_menu_card(std::size_t slot, std::size_t cards);
+    /// Clicks the page arrow `>` (`forward`) or `<` beside the shelf of a list of `cards` cards.
+    void click_menu_page(bool forward, std::size_t cards);
+    /// Clicks card `card` of the launcher's page that shows, a list of `cards` cards of which a
+    /// page holds kinetra::MenuLayout::page_size: first `>` or `<` until the card's page shows,
+    /// as a person does. Throws std::logic_error outside the launcher's menu.
+    void click_listed_card(std::size_t card, std::size_t cards);
+    /// Clicks `button` in the top bar of the menu page that shows, of a list of `cards` cards:
+    /// the launcher's own page, or, while i4sim runs, its blueprint screen, whose LAUNCHER shows
+    /// on every page. Throws std::runtime_error when the page does not show the button, or when
+    /// a session runs that is not on i4sim's blueprint screen.
+    void click_menu_button(kinetra::FooterButton button, std::size_t cards);
 
     // The debug menu of the running session.
 

@@ -180,22 +180,11 @@ void click_in_settings(kinetra_lab::Session &session, SyntheticInput &input, Cam
     session.advance(0, click_at(input, point), camera);
 }
 
-/// Window position of `button` in the footer of the blueprint screen for the default
-/// catalog, on its blueprint list or on its SHOWCASE page, located through a menu with the
-/// same rows.
-Vec2 blueprint_footer(Vec2 viewport, FooterButton button, bool showcase_page) {
-    const auto directory = i4sim::default_blueprint_directory();
-    std::vector<LaunchChoice> rows{
-        {"SHOWCASE", "",
-         std::vector<std::string>(i4sim::discover_blueprints(directory / "showcase").size(), "S"), 0}};
-    for (std::size_t i = 0; i < i4sim::discover_blueprints(directory).size(); ++i)
-        rows.push_back({"BLUEPRINT", "", {}, 0});
-    LaunchMenu mirror(rows, "", LauncherButton::every_page);
-    if (showcase_page)
-        mirror.show_configurations({0, 0});
-    const auto x = mirror.footer_x(button);
-    REQUIRE(x);
-    return mirror.layout(viewport).footer_center(*x);
+/// Window position of `button` in the top bar of the blueprint screen for the default catalog,
+/// located through the layout of a menu with as many cards.
+Vec2 blueprint_button(Vec2 viewport, FooterButton button) {
+    const MenuLayout layout(viewport, i4sim::catalog_cards(i4sim::default_blueprint_directory()).size());
+    return (button == FooterButton::launcher ? layout.launcher_button : layout.exit_button).center();
 }
 
 /// Whether `pixel` shows `color`, within 25 of 255 per channel.
@@ -236,13 +225,10 @@ TEST_CASE("a load error shows in a panel over the blueprint menu that its X clos
     const std::string prefix = "Loadscreen | ";
     REQUIRE(session->status().starts_with(prefix));
     const auto message = session->status().substr(prefix.size());
-    // The blueprint menu: a SHOWCASE row, then one row per blueprint, without previews.
-    const auto rows = i4sim::discover_blueprints(i4sim::default_blueprint_directory()).size() + 1;
-    const auto footer = MenuLayout(camera.viewport, rows).footer_bounds();
-    CHECK_FALSE(error_panel::lines(message, camera.viewport, footer).empty());
+    // The blueprint menu keeps no region clear of its panel (kinetra::LaunchMenu::draw()).
+    CHECK_FALSE(error_panel::lines(message, camera.viewport).empty());
 
-    const auto panel = error_panel::bounds(message, camera.viewport, footer);
-    CHECK_MESSAGE(panel.max.y <= footer.min.y, "a load error leaves LAUNCHER and EXIT free");
+    const auto panel = error_panel::bounds(message, camera.viewport);
     // Only a click off the X: no control lies below the panel's center, so this checks that
     // the message stays. Kinetra's launcher tests cover the panel's capture.
     session->advance(0, click_at(input, {(panel.min.x + panel.max.x) / 2, (panel.min.y + panel.max.y) / 2}),
@@ -297,39 +283,27 @@ TEST_CASE("BLUEPRINTS in the settings panel closes the blueprint, and the next o
     CHECK(session->status() == "Loadscreen");
     CHECK(session->request() == SessionRequest::none);
 
-    session->advance(0, input.tap(Key::enter).next_frame(), camera); // the SHOWCASE page
-    session->advance(0, input.tap(Key::enter).next_frame(), camera); // its first scene
+    session->advance(0, input.tap(Key::enter).next_frame(), camera); // the first scene
     session->advance(0, input.next_frame(), camera);
     session->advance(0, input.next_frame(), camera);
     CHECK_MESSAGE(!session->status().starts_with("Loadscreen"), "the request closed the next blueprint too");
     CHECK(session->request() == SessionRequest::none);
 }
 
-TEST_CASE("LAUNCHER on both pages of the blueprint screen leaves for the launcher") {
+TEST_CASE("LAUNCHER and EXIT of the blueprint screen leave for the launcher and end the program") {
     Camera2D camera;
     camera.viewport = {1280, 800};
-    for (const bool showcase_page : {false, true}) {
-        CAPTURE(showcase_page);
-        auto session = i4sim::create_session(42, i4sim::default_blueprint_directory());
-        SyntheticInput input;
-        session->advance(0, input.next_frame(), camera);
-        REQUIRE(session->status() == "Loadscreen");
-        if (showcase_page)
-            session->advance(0, input.tap(Key::enter).next_frame(), camera);
-        session->advance(
-            0, click_at(input, blueprint_footer(camera.viewport, FooterButton::launcher, showcase_page)),
-            camera);
-        CHECK(session->request() == SessionRequest::menu);
-        auto exit = i4sim::create_session(42, i4sim::default_blueprint_directory());
-        SyntheticInput exit_input;
-        exit->advance(0, exit_input.next_frame(), camera);
-        if (showcase_page)
-            exit->advance(0, exit_input.tap(Key::enter).next_frame(), camera);
-        exit->advance(
-            0, click_at(exit_input, blueprint_footer(camera.viewport, FooterButton::exit, showcase_page)),
-            camera);
-        CHECK(exit->request() == SessionRequest::exit);
-    }
+    auto session = i4sim::create_session(42, i4sim::default_blueprint_directory());
+    SyntheticInput input;
+    session->advance(0, input.next_frame(), camera);
+    REQUIRE(session->status() == "Loadscreen");
+    session->advance(0, click_at(input, blueprint_button(camera.viewport, FooterButton::launcher)), camera);
+    CHECK(session->request() == SessionRequest::menu);
+    auto exit = i4sim::create_session(42, i4sim::default_blueprint_directory());
+    SyntheticInput exit_input;
+    exit->advance(0, exit_input.next_frame(), camera);
+    exit->advance(0, click_at(exit_input, blueprint_button(camera.viewport, FooterButton::exit)), camera);
+    CHECK(exit->request() == SessionRequest::exit);
 }
 
 TEST_CASE("the mover inspector and debug pause work together") {
@@ -631,9 +605,8 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     session->advance(0, input.next_frame(), runtime.camera);
     CHECK_MESSAGE(session->status() == "Loadscreen", "BLUEPRINTS did not return to the blueprint screen");
     session->render(runtime);
-    session->advance(
-        0, click_at(input, blueprint_footer(runtime.camera.viewport, FooterButton::launcher, false)),
-        runtime.camera);
+    session->advance(0, click_at(input, blueprint_button(runtime.camera.viewport, FooterButton::launcher)),
+                     runtime.camera);
     CHECK_MESSAGE(session->request() == SessionRequest::menu, "Cannot return to launcher");
     session = i4sim::create_session(42, i4sim::default_blueprint_directory(),
                                     i4sim::default_blueprint_directory() / "missing.json");

@@ -6,7 +6,7 @@
 
 namespace i4sim {
 
-/// The 112 explain cards of these docs, sorted by id.
+/// The 111 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog i4sim_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -767,14 +767,6 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "A small blueprint whose scenario plays and repeats as soon as it loads.",
             "Its description on the HUD says what to watch.",
             "Load it and read the line above the statistics.",
-            "labs/i4sim/docs/cards.md#the-rest-of-the-screen",
-        },
-        kinetra::ui::ExplainCard{
-            "i4sim.screen.showcase",
-            "Showcase",
-            "The page of showcase scenes: small blueprints with their own setup.",
-            "A scene sets its policies and goals itself and repeats, to show one mechanism.",
-            "Open it and pick corridor-passing.",
             "labs/i4sim/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{

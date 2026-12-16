@@ -506,29 +506,41 @@ void Tour::listen() {
         frame();
 }
 
-kinetra::MenuLayout Tour::menu_layout(std::size_t rows) const {
-    return in_menu() ? menu_.layout(viewport()) : kinetra::MenuLayout(viewport(), rows);
+kinetra::MenuLayout Tour::menu_layout(std::size_t cards) const {
+    return in_menu() ? menu_.layout(viewport()) : kinetra::MenuLayout(viewport(), cards);
 }
 
-void Tour::click_menu_page_row(std::size_t row, std::size_t rows) {
-    click_at(menu_layout(rows).row_center(row));
+void Tour::click_menu_card(std::size_t slot, std::size_t cards) {
+    click_at(menu_layout(cards).card(slot).center());
 }
 
-void Tour::click_menu_footer(kinetra::FooterButton button, std::size_t rows) {
+void Tour::click_menu_page(bool forward, std::size_t cards) {
+    const auto layout = menu_layout(cards);
+    click_at((forward ? layout.next_page : layout.previous_page).center());
+}
+
+void Tour::click_listed_card(std::size_t card, std::size_t cards) {
+    if (!in_menu())
+        throw std::logic_error("The tour turns the pages of the launcher's menu only");
+    constexpr auto page_size = kinetra::MenuLayout::page_size;
+    while (menu_.page() != card / page_size) {
+        click_menu_page(card / page_size > menu_.page(), cards);
+        pause(0.3, 0.5);
+    }
+    click_menu_card(card % page_size, cards);
+}
+
+void Tour::click_menu_button(kinetra::FooterButton button, std::size_t cards) {
     if (!in_menu() && !session().status().starts_with("Loadscreen"))
-        throw std::runtime_error("The tour clicked a menu footer while a session runs outside i4sim's "
+        throw std::runtime_error("The tour clicked a menu button while a session runs outside i4sim's "
                                  "blueprint screen: " +
                                  session().title() + ", under the caption \"" + shown_caption_ + "\"");
-    // i4sim's blueprint screen is a menu with LAUNCHER on every page; a menu with as many
-    // rows puts its footer where i4sim's is.
-    const auto x = in_menu()
-                       ? menu_.footer_x(button)
-                       : kinetra::LaunchMenu(std::vector<kinetra::LaunchChoice>(rows, {"ROW", "", {}, 0}), "",
-                                             kinetra::LauncherButton::every_page)
-                             .footer_x(button);
-    if (!x)
-        throw std::runtime_error("The menu page shows no such footer button");
-    click_at(menu_layout(rows).footer_center(*x));
+    // i4sim's blueprint screen is a menu with LAUNCHER on every page.
+    if (in_menu() && !menu_.shows(button))
+        throw std::runtime_error("The menu page shows no such button");
+    const auto layout = menu_layout(cards);
+    click_at(
+        (button == kinetra::FooterButton::launcher ? layout.launcher_button : layout.exit_button).center());
 }
 
 void Tour::toggle_debug_menu() {
