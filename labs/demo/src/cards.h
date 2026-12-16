@@ -596,9 +596,9 @@ inline kinetra::ui::CardCatalog demo_cards() {
         kinetra::ui::ExplainCard{
             "demo.settings.scenarios",
             "Scenarios",
-            "Back to the launcher's page of scenes, in this scene's section.",
-            "Each scene is built around one mechanism; the list says which.",
-            "Pick the next scene in LEARN.",
+            "Back to the launcher's page of scenes, at this scene's card.",
+            "Each scene is built around one mechanism; its card says which.",
+            "Pick the next scene's card.",
             "labs/demo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{

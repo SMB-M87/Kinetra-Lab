@@ -9,6 +9,7 @@
 #include "evo/open_world.h"
 #include "evo/presentation/session.h"
 #include "evo/school/founders.h"
+#include "i4sim/blueprint/blueprint.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
@@ -48,6 +49,12 @@ namespace {
 using launcher::Variant;
 
 /// Creates the session of `variant` exactly as the launcher does, including the camera reset.
+/// Number of showcase scenes, the first cards of i4sim's blueprint screen.
+std::size_t showcase_scenes() {
+    const auto cards = i4sim::catalog_cards(i4sim::default_blueprint_directory());
+    return static_cast<std::size_t>(
+        std::count_if(cards.begin(), cards.end(), [](const auto &card) { return card.showcase; }));
+}
 std::unique_ptr<Session> start(Variant variant, Camera2D &camera,
                                std::size_t difficulty = dotio::default_difficulty) {
     const launcher::Options options{0, 42, difficulty};
@@ -246,8 +253,9 @@ TEST_CASE("demo and i4sim start with their default debug layers on") {
         auto session = start(variant, runtime.camera);
         SyntheticInput input;
         if (variant == Variant::i4sim) {
-            // The first row is SHOWCASE; the first blueprint is the next one.
-            session->advance(0, input.tap(Key::down).next_frame(), runtime.camera);
+            // The showcase scenes come first; the first blueprint is the card after them.
+            for (std::size_t scene = 0; scene < showcase_scenes(); ++scene)
+                session->advance(0, input.tap(Key::right).next_frame(), runtime.camera);
             session->advance(0, input.tap(Key::enter).next_frame(), runtime.camera);
         }
         session->advance(0, debug_keys(input), runtime.camera);
@@ -415,12 +423,24 @@ TEST_CASE("every launch creates a clean session with its own camera") {
     session->render(runtime);
     CHECK_MESSAGE(status(*session).find("Loadscreen") != std::string::npos,
                   "i4sim skipped its blueprint screen");
-    // Past SHOWCASE to the first blueprint, and choose it.
-    session->advance(0, input.tap(Key::down).next_frame(), runtime.camera);
+    // Past the showcase scenes to the first blueprint, and choose it.
+    for (std::size_t scene = 0; scene < showcase_scenes(); ++scene)
+        session->advance(0, input.tap(Key::right).next_frame(), runtime.camera);
     session->advance(0, input.tap(Key::enter).next_frame(), runtime.camera);
     session->render(runtime);
     CHECK_MESSAGE(paused(*session), "the factory blueprint did not start paused");
     session.reset();
+    {
+        // A card of i4sim's page starts its scene without the blueprint screen.
+        const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
+        const auto &i4sim_lab = registrations.at(std::size_t(Variant::i4sim));
+        REQUIRE(i4sim_lab.choice.entries.size() > 1);
+        session = i4sim_lab.create(runtime.camera, *i4sim_lab.choice.entries.front().configuration);
+        session->advance(0, input.next_frame(), runtime.camera);
+        CHECK_MESSAGE(status(*session).find("RUNNING") != std::string::npos,
+                      "the card of i4sim's first scene did not load it running");
+        session.reset();
+    }
     session = start(Variant::demo, runtime.camera);
     CHECK_MESSAGE((runtime.camera.pixels_per_unit == 17 && !paused(*session)),
                   "factory state leaked into Demo");
@@ -793,7 +813,9 @@ TEST_CASE("every session reports the rows of its debug menu") {
         session->advance(0, input.next_frame(), runtime.camera);
         if (variant == Variant::i4sim) {
             CHECK_MESSAGE(lab_session.debug_rows().empty(), "the blueprint screen has no debug menu");
-            session->advance(0, input.tap(Key::down).next_frame(), runtime.camera);
+            // Past the showcase scenes to the first blueprint.
+            for (std::size_t scene = 0; scene < showcase_scenes(); ++scene)
+                session->advance(0, input.tap(Key::right).next_frame(), runtime.camera);
             session->advance(0, input.tap(Key::enter).next_frame(), runtime.camera);
         }
         // The rows are there whether the menu shows or not, with SIMULATION open at the start.

@@ -520,9 +520,9 @@ try: Open it and try the ghost camera.
 
 ```card id=demo.settings.scenarios
 title: Scenarios
-what: Back to the launcher's page of scenes, in this scene's section.
-why: Each scene is built around one mechanism; the list says which.
-try: Pick the next scene in LEARN.
+what: Back to the launcher's page of scenes, at this scene's card.
+why: Each scene is built around one mechanism; its card says which.
+try: Pick the next scene's card.
 ```
 
 ```card id=demo.settings.resume

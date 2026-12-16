@@ -119,14 +119,16 @@ TEST_CASE("the blueprint screen shows nothing without an explain card") {
     auto camera = window();
     SyntheticInput input;
     run(*session, input, camera);
-    CHECK(shows(*session, "i4sim.screen.showcase"));
-    CHECK(shows(*session, "i4sim.screen.blueprint"));
+    // The first page: showcase scenes, which come first.
+    CHECK(shows(*session, "i4sim.screen.scene"));
     CHECK(shows(*session, "i4sim.screen.launcher"));
     CHECK(shows(*session, "i4sim.screen.exit"));
     CHECK(unexplained(*session) == 0);
-    // The SHOWCASE page lists the scenes.
-    click_card(*session, input, camera, "i4sim.screen.showcase");
-    CHECK(shows(*session, "i4sim.screen.scene"));
+    // Left from the first card wraps to the last page, of blueprints.
+    input.tap(Key::left);
+    run(*session, input, camera);
+    CHECK(shows(*session, "i4sim.screen.blueprint"));
+    CHECK_FALSE(shows(*session, "i4sim.screen.scene"));
     CHECK(unexplained(*session) == 0);
 }
 

@@ -1,6 +1,6 @@
 // Window-free tests of the bundled launcher's registrations (launcher/include/applications.h)
-// through kinetra::LaunchMenu: names and order, each lab's look, Demo's LEARN and PLAY, Dotio's difficulties
-// and default, Evo's pages of habitats and schools, hover and keyboard selection, and picking at resized
+// through kinetra::LaunchMenu: names and order, each lab's look, a card per scene, difficulty, blueprint and
+// world on the labs' pages, Dotio's default, hover and keyboard selection, a newcomer's clicks at resized
 // viewports, and a restart over one data folder. Only Demo's and Dotio's sessions are created; Evo's, whose
 // founders go to school first, start in runtime_tests.cpp.
 #include "demo/presentation/scene_file.h"
@@ -13,6 +13,7 @@
 #include "dotio/presentation/theme.h"
 #include "evo/configuration.h"
 #include "evo/presentation/theme.h"
+#include "i4sim/blueprint/blueprint.h"
 #include "i4sim/presentation/theme.h"
 #include "kinetra_lab/scene_file.h"
 #include "kinetra_lab/storage.h"
@@ -41,7 +42,6 @@
 #include <vector>
 
 namespace {
-using launcher::EvoPage;
 using launcher::Variant;
 
 kinetra::LaunchMenu lab_menu(std::size_t dotio_difficulty = dotio::default_difficulty) {
@@ -57,6 +57,24 @@ kinetra::Input click_at(kinetra::SyntheticInput &input, kinetra::Vec2 point) {
 constexpr std::size_t dotio_row = static_cast<std::size_t>(Variant::dotio);
 constexpr std::size_t demo_row = static_cast<std::size_t>(Variant::demo);
 constexpr std::size_t evo_row = static_cast<std::size_t>(Variant::evo);
+constexpr std::size_t i4sim_row = static_cast<std::size_t>(Variant::i4sim);
+/// The center of card `slot` of the menu's page in `viewport`.
+kinetra::Vec2 card_point(const kinetra::LaunchMenu &menu, kinetra::Vec2 viewport, std::size_t slot) {
+    return menu.layout(viewport).card(slot).center();
+}
+/// Clicks card `card` of the menu's page list, as a newcomer does: first `>` or `<` until its
+/// page shows, then the card.
+std::optional<kinetra::LaunchSelection> pick(kinetra::LaunchMenu &menu, kinetra::SyntheticInput &input,
+                                             kinetra::Vec2 viewport, std::size_t card) {
+    const auto page = card / kinetra::MenuLayout::page_size;
+    for (int turns = 0; menu.page() != page && turns < 8; ++turns) {
+        const auto layout = menu.layout(viewport);
+        menu.update(click_at(input, (menu.page() < page ? layout.next_page : layout.previous_page).center()),
+                    viewport);
+    }
+    return menu.update(click_at(input, card_point(menu, viewport, card % kinetra::MenuLayout::page_size)),
+                       viewport);
+}
 bool same(kinetra::Color first, kinetra::Color second) {
     return first.r == second.r && first.g == second.g && first.b == second.b && first.a == second.a;
 }
@@ -133,10 +151,8 @@ TEST_CASE("every bundled application has its own still and description") {
 TEST_CASE("dotio offers its difficulties with the configured default") {
     const auto registrations = launcher::applications({0, 42, 2});
     const auto &dotio_choice = registrations[dotio_row].choice;
-    // The difficulties, then SAVE AS FILE of each (#502); the run's memory store holds no scene.
-    CHECK(dotio_choice.configurations == std::vector<std::string>{"EASY", "MEDIUM", "HARD",
-                                                                  "SAVE AS FILE EASY", "SAVE AS FILE MEDIUM",
-                                                                  "SAVE AS FILE HARD"});
+    // The difficulties alone: the launcher lists no scene files (Options::scene_files).
+    CHECK(dotio_choice.configurations == std::vector<std::string>{"EASY", "MEDIUM", "HARD"});
     CHECK(dotio_choice.default_configuration == 2);
     CHECK(launcher::selection(Variant::dotio, {0, 42, 2}).configuration == 2);
     CHECK(launcher::selection(Variant::demo, {0, 42, 2}).configuration == 0);
@@ -165,92 +181,82 @@ TEST_CASE("Evo offers its habitats in order and starts with the meadow") {
     CHECK(selection.configuration == std::size_t(EvoHabitat::meadow));
 }
 
-TEST_CASE("Evo's page opens LEARN with its schools and PLAY with its worlds") {
+TEST_CASE("Evo's page is a card per world, the open world and the camps first") {
     const kinetra::Vec2 viewport{1280, 800};
     auto menu = lab_menu();
     menu.show_configurations({evo_row, std::size_t(launcher::EvoHabitat::open_world)});
-    REQUIRE(menu.depth() == 2);
-    CHECK(menu.page_title() == "PLAY");
+    REQUIRE(menu.depth() == 1);
+    CHECK(menu.page_title() == "EVO");
     REQUIRE(menu.row_count() == launcher::evo_habitat_count);
     CHECK(menu.row_name(menu.selected()) == "OPEN WORLD");
-
-    INFO("PLAY has the open world and the camps first, MEADOW WITH CAMPS on the first page");
-    for (std::size_t row = 0; row < launcher::evo_play_rows.size(); ++row)
-        CHECK(launcher::evo_play_row(launcher::evo_play_rows[row]) == row);
+    for (std::size_t card = 0; card < launcher::evo_cards.size(); ++card)
+        CHECK(launcher::evo_card(launcher::evo_cards[card]) == card);
     CHECK(menu.row_name(0) == "OPEN WORLD");
     CHECK(menu.row_name(1) == "SETTLERS");
     CHECK(menu.row_name(2) == "MEADOW WITH CAMPS");
-    CHECK(launcher::evo_play_row(launcher::EvoHabitat::meadow_with_camps) < kinetra::MenuLayout::page_size);
+    CHECK(launcher::evo_card(launcher::EvoHabitat::meadow_with_camps) < kinetra::MenuLayout::page_size);
     menu.show_configurations({evo_row, std::size_t(launcher::EvoHabitat::maze_with_hunters)});
     CHECK(menu.row_name(menu.selected()) == "MAZE WITH HUNTERS");
-
-    INFO("the configuration page has LEARN and PLAY");
     kinetra::SyntheticInput keys;
     menu.update(keys.tap(kinetra::Key::m).next_frame(), viewport);
-    REQUIRE(menu.depth() == 1);
-    REQUIRE(menu.row_count() == launcher::evo_page_rows);
-    CHECK(menu.row_name(std::size_t(EvoPage::learn)) == "LEARN");
-    CHECK(menu.row_name(std::size_t(EvoPage::play)) == "PLAY");
-
-    INFO("LEARN shows a report beside its rows and starts nothing");
-    menu.update(keys.tap(kinetra::Key::up).next_frame(), viewport);
-    CHECK_FALSE(menu.update(keys.tap(kinetra::Key::enter).next_frame(), viewport));
-    REQUIRE(menu.page_title() == "LEARN");
-    CHECK(menu.row_count() == launcher::evo_school_rows);
-    CHECK(menu.layout(viewport).preview_origin);
-    for (std::size_t school = 0; school < launcher::evo_school_rows; ++school) {
-        CAPTURE(menu.row_name(menu.selected()));
-        CHECK_FALSE(menu.row_text(menu.selected()).empty());
-        CHECK_FALSE(menu.update(keys.tap(kinetra::Key::enter).next_frame(), viewport));
-        CHECK(menu.depth() == 2);
-        menu.update(keys.tap(kinetra::Key::down).next_frame(), viewport);
-    }
+    CHECK_MESSAGE(menu.depth() == 0, "M did not return to the list: Evo's page has none below it");
 }
 
-TEST_CASE("each of Evo's worlds shows its explain card on its row, and the settlers the film's run") {
+TEST_CASE("each of Evo's worlds shows its explain card on its card, and the settlers the film's run") {
     const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
-    const auto &sections = registrations[evo_row].choice.sections;
-    REQUIRE(sections.size() == launcher::evo_page_rows);
-    const auto &play = sections[std::size_t(EvoPage::play)].entries;
-    REQUIRE(play.size() == launcher::evo_habitat_count);
-    for (std::size_t row = 0; row < play.size(); ++row) {
-        const auto habitat = launcher::evo_play_rows[row];
-        CAPTURE(row);
-        REQUIRE(play[row].configuration == std::size_t(habitat));
-        const auto card = evo::configuration_explain_card(static_cast<evo::Configuration>(habitat));
-        CHECK(play[row].text.find(card.what) != std::string::npos);
-        CHECK(play[row].text.find(card.try_this) != std::string::npos);
+    const auto &cards = registrations[evo_row].choice.entries;
+    REQUIRE(cards.size() == launcher::evo_habitat_count);
+    for (std::size_t card = 0; card < cards.size(); ++card) {
+        const auto habitat = launcher::evo_cards[card];
+        CAPTURE(card);
+        REQUIRE(cards[card].configuration == std::size_t(habitat));
+        CHECK(cards[card].entries.empty());
+        const auto explain = evo::configuration_explain_card(static_cast<evo::Configuration>(habitat));
+        CHECK(cards[card].text.find(explain.what) != std::string::npos);
+        CHECK(cards[card].text.find(explain.try_this) != std::string::npos);
     }
-    const auto &settlers = play[launcher::evo_play_row(launcher::EvoHabitat::settlers)].text;
+    const auto &settlers = cards[launcher::evo_card(launcher::EvoHabitat::settlers)].text;
     CHECK(settlers.find("Seed 1") != std::string::npos);
     CHECK(settlers.find("first fire") != std::string::npos);
 }
 
-TEST_CASE("every row of Demo's, Dotio's and Evo's pages says in a line where it leads") {
+TEST_CASE("every card of Demo's, Dotio's, i4sim's and Evo's pages starts a configuration and says what") {
     const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
-    const auto has_text = [](const kinetra::LaunchEntry &entry, const auto &self) -> void {
-        CAPTURE(entry.name);
-        CHECK_FALSE(entry.text.empty());
-        for (const auto &row : entry.entries)
-            self(row, self);
-    };
-    for (const auto app : {demo_row, evo_row})
-        for (const auto &section : registrations[app].choice.sections) {
-            CAPTURE(kinetra::section_name(section.kind));
-            CHECK_FALSE(section.text.empty());
-            for (const auto &row : section.entries)
-                has_text(row, has_text);
+    for (const auto app : {demo_row, dotio_row, i4sim_row, evo_row}) {
+        const auto &choice = registrations[app].choice;
+        CAPTURE(choice.name);
+        REQUIRE_FALSE(choice.entries.empty());
+        for (const auto &card : choice.entries) {
+            CAPTURE(card.name);
+            CHECK_FALSE(card.text.empty());
+            CHECK(card.entries.empty());
+            REQUIRE(card.configuration);
+            CHECK(*card.configuration < choice.configurations.size());
         }
-    const auto &dotio_rows = registrations[dotio_row].choice.entries;
-    REQUIRE(dotio_rows.size() == launcher::dotio_page_rows);
-    for (std::size_t row = 0; row < dotio_rows.size(); ++row) {
-        if (row < dotio::difficulty_names().size())
-            CHECK(dotio_rows[row].configuration == row);
-        has_text(dotio_rows[row], has_text);
     }
-    CHECK(dotio_rows[dotio_rows.size() - 2].name == launcher::my_scenes_row);
-    CHECK(dotio_rows.back().name == launcher::save_as_file_row);
-    CHECK_MESSAGE(dotio_rows[0].text != dotio_rows[2].text, "EASY and HARD say the same");
+    const auto &dotio_cards = registrations[dotio_row].choice.entries;
+    REQUIRE(dotio_cards.size() == dotio::difficulty_names().size());
+    for (std::size_t card = 0; card < dotio_cards.size(); ++card)
+        CHECK(dotio_cards[card].configuration == card);
+    CHECK_MESSAGE(dotio_cards[0].text != dotio_cards[2].text, "EASY and HARD say the same");
+}
+
+TEST_CASE("i4sim's page is a card per showcase scene, then per blueprint, the screen's own cards") {
+    const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
+    const auto &choice = registrations[i4sim_row].choice;
+    const auto catalog = i4sim::catalog_cards(i4sim::default_blueprint_directory());
+    REQUIRE(catalog.size() == 11);
+    CHECK(std::count_if(catalog.begin(), catalog.end(), [](const auto &card) { return card.showcase; }) == 6);
+    CHECK(catalog.front().showcase);
+    REQUIRE(choice.configurations.size() == catalog.size() + 1);
+    REQUIRE(choice.entries.size() == catalog.size());
+    for (std::size_t card = 0; card < catalog.size(); ++card) {
+        CAPTURE(card);
+        CHECK(choice.entries[card].configuration == card + 1);
+        CHECK(choice.configurations[card + 1] == catalog[card].name);
+    }
+    INFO("configuration 0, on no card, opens the blueprint screen, as `kinetra --i4sim` does");
+    CHECK(launcher::selection(Variant::i4sim, {0, 42, 0}).configuration == 0);
 }
 
 TEST_CASE("difficulty names parse and unknown names are rejected") {
@@ -265,7 +271,7 @@ TEST_CASE("Demo offers its twelve scenarios and starts the selected scene") {
     const auto registrations = launcher::applications(options);
     const auto &registration = registrations[demo_row];
     const auto builtins = demo::scenario_labels().size();
-    REQUIRE(registration.choice.configurations.size() > builtins);
+    REQUIRE(registration.choice.configurations.size() == builtins);
     CHECK(std::vector<std::string>(registration.choice.configurations.begin(),
                                    registration.choice.configurations.begin() +
                                        static_cast<std::ptrdiff_t>(builtins)) ==
@@ -287,78 +293,61 @@ TEST_CASE("Demo offers its twelve scenarios and starts the selected scene") {
     CHECK_THROWS_AS(demo::parse_scenario("impossible"), std::invalid_argument);
 }
 
-TEST_CASE("Demo's page has LEARN with the scenes and PLAY with Terrain") {
-    const auto registrations = launcher::applications({0, 42, 0, 0});
-    const auto &choice = registrations[demo_row].choice;
-    REQUIRE(choice.sections.size() == launcher::demo_page_rows);
-    CHECK(choice.sections[0].kind == kinetra::LaunchSectionKind::learn);
-    CHECK(choice.sections[1].kind == kinetra::LaunchSectionKind::play);
-    CHECK(choice.sections[2].kind == kinetra::LaunchSectionKind::build);
-
+TEST_CASE("Demo's page is a card per scene, from Gravity on, Terrain last") {
     const kinetra::Vec2 viewport{1280, 800};
     auto menu = lab_menu();
     kinetra::SyntheticInput keys;
     const auto press = [&](kinetra::Key key) { return menu.update(keys.tap(key).next_frame(), viewport); };
-    menu.show_configurations({demo_row, 0});
-    REQUIRE(menu.depth() == 2);
-    CHECK(menu.page_title() == "PLAY");
-    REQUIRE(menu.row_count() == 1);
-    CHECK(menu.row_name(0) == "TERRAIN");
-    const auto terrain = press(kinetra::Key::enter);
-    REQUIRE(terrain);
-    CHECK((terrain->application == demo_row && terrain->configuration == 0));
-
     menu.show_configurations({demo_row, 2});
-    REQUIRE(menu.page_title() == "LEARN");
+    REQUIRE(menu.depth() == 1);
+    CHECK(menu.page_title() == "DEMO");
     std::vector<std::string> scenes;
     for (std::size_t row = 0; row < menu.row_count(); ++row)
         scenes.emplace_back(menu.row_name(row));
     CHECK(scenes == std::vector<std::string>{"GRAVITY", "MAZE", "DOORWAY", "CORRIDOR", "CROSSING", "CIRCLE",
-                                             "BOTTLENECK", "CHAOS", "FLEET", "SWARM", "RALLY"});
+                                             "BOTTLENECK", "CHAOS", "FLEET", "SWARM", "RALLY", "TERRAIN"});
     CHECK(menu.row_name(menu.selected()) == "MAZE");
+    CHECK(menu.layout(viewport).pages == 3);
     CHECK_FALSE(press(kinetra::Key::m));
-    REQUIRE(menu.depth() == 1);
-    CHECK((menu.row_count() == launcher::demo_page_rows && menu.row_name(0) == "LEARN" &&
-           menu.row_name(1) == "PLAY"));
+    CHECK(menu.depth() == 0);
 
-    // demo_scene_row() names the rows the menu shows, for the capture tool's clips and tour.
-    const auto terrain_row = launcher::demo_scene_row(0);
-    CHECK((terrain_row.section == launcher::DemoPage::play && terrain_row.row == 0 && terrain_row.rows == 1));
-    const auto rally = launcher::demo_scene_row(scenes.size());
-    CHECK((rally.section == launcher::DemoPage::learn && rally.row == scenes.size() - 1 &&
-           rally.rows == scenes.size()));
-    CHECK_THROWS_AS(launcher::demo_scene_row(scenes.size() + 1), std::out_of_range);
+    // demo_card() names the cards the menu shows, for the capture tool's clips and tour.
+    CHECK(launcher::demo_card(demo::Scenario::terrain) == scenes.size() - 1);
+    CHECK(launcher::demo_card(demo::Scenario::gravity) == 0);
+    CHECK(launcher::demo_card(scenes.size() - 1) == scenes.size() - 2);
+    CHECK_THROWS_AS(launcher::demo_card(scenes.size()), std::out_of_range);
 }
 
 TEST_CASE("hover preselects and keyboard selection survives a resting pointer") {
     auto menu = lab_menu();
     const kinetra::Vec2 viewport{1280, 800};
     kinetra::SyntheticInput input;
-    input.move_to(menu.layout(viewport).row_center(dotio_row));
+    input.move_to(card_point(menu, viewport, dotio_row));
     CHECK_MESSAGE(
         (!menu.update(input.next_frame(), viewport) && menu.selected() == dotio_row && !menu.configuring()),
         "hover must preselect Dotio without launching");
-    CHECK_MESSAGE((!menu.update(input.tap(kinetra::Key::up).next_frame(), viewport) && menu.selected() == 0),
-                  "keyboard navigation must override a resting pointer");
+    CHECK_MESSAGE(
+        (!menu.update(input.tap(kinetra::Key::left).next_frame(), viewport) && menu.selected() == 0),
+        "keyboard navigation must override a resting pointer");
     CHECK_MESSAGE((!menu.update(input.next_frame(), viewport) && menu.selected() == 0),
                   "a resting pointer must preserve the keyboard selection");
-    menu.update(input.move_to(menu.layout(viewport).row_center(0)).next_frame(), viewport);
+    menu.update(input.move_to(card_point(menu, viewport, 0)).next_frame(), viewport);
     CHECK_MESSAGE(
-        (!menu.update(input.move_to(menu.layout(viewport).row_center(dotio_row)).next_frame(), viewport) &&
+        (!menu.update(input.move_to(card_point(menu, viewport, dotio_row)).next_frame(), viewport) &&
          menu.selected() == dotio_row),
         "moving back over Dotio must restore the hover selection");
 }
 
-TEST_CASE("dotio opens its difficulty screen at the default and confirms a choice") {
+TEST_CASE("dotio opens its difficulty page at the default and confirms a choice") {
     auto menu = lab_menu();
     const kinetra::Vec2 viewport{1280, 800};
     kinetra::SyntheticInput input;
-    menu.update(input.tap(kinetra::Key::down).next_frame(), viewport);
+    menu.update(input.tap(kinetra::Key::right).next_frame(), viewport);
     REQUIRE(menu.selected() == dotio_row);
     CHECK(!menu.update(input.tap(kinetra::Key::enter).next_frame(), viewport));
     CHECK_MESSAGE((menu.configuring() && menu.configuration() == dotio::default_difficulty),
-                  "Dotio did not open its Medium-default difficulty screen");
-    menu.update(input.tap(kinetra::Key::down).next_frame(), viewport);
+                  "Dotio did not open its Medium-default difficulty page");
+    menu.update(input.tap(kinetra::Key::right).next_frame(), viewport);
     CHECK(menu.configuration() == 2);
     const auto confirmed = menu.update(input.tap(kinetra::Key::enter).next_frame(), viewport);
     REQUIRE(confirmed);
@@ -367,87 +356,43 @@ TEST_CASE("dotio opens its difficulty screen at the default and confirms a choic
     CHECK_FALSE(menu.configuring());
 }
 
-TEST_CASE("cancel leaves the difficulty screen") {
+TEST_CASE("M leaves the difficulty page") {
     auto menu = lab_menu();
     const kinetra::Vec2 viewport{1280, 800};
     kinetra::SyntheticInput input;
-    menu.update(input.tap(kinetra::Key::down).next_frame(), viewport);
+    menu.update(input.tap(kinetra::Key::right).next_frame(), viewport);
     menu.update(input.tap(kinetra::Key::enter).next_frame(), viewport);
     REQUIRE(menu.configuring());
     CHECK(!menu.update(input.tap(kinetra::Key::m).next_frame(), viewport));
     CHECK_FALSE(menu.configuring());
 }
 
-TEST_CASE("picking works at resized viewports") {
+TEST_CASE("a newcomer picks every card with the mouse, at resized viewports") {
     for (const auto viewport : {kinetra::Vec2{1280, 800}, kinetra::Vec2{200, 150}, kinetra::Vec2{360, 620}}) {
         CAPTURE(viewport.x);
-        for (std::size_t scenario = 0; scenario < demo::scenario_labels().size(); ++scenario) {
-            CAPTURE(scenario);
-            auto menu = lab_menu();
-            kinetra::SyntheticInput input;
-            CHECK((!menu.update(click_at(input, menu.layout(viewport).row_center(demo_row)), viewport) &&
-                   menu.configuring()));
-            // Terrain is PLAY's one row; the other scenes are LEARN's rows, on pages that NEXT turns.
-            const bool terrain = demo::scenario_at(scenario) == demo::Scenario::terrain;
-            CHECK_FALSE(
-                menu.update(click_at(input, menu.layout(viewport).row_center(terrain ? 1 : 0)), viewport));
-            REQUIRE(menu.depth() == 2);
-            const auto row = terrain ? 0 : scenario - 1;
-            const auto page_size = kinetra::MenuLayout::page_size;
-            if (row >= page_size)
-                CHECK_FALSE(menu.update(click_at(input, menu.layout(viewport).footer_center(
-                                                            *menu.footer_x(kinetra::FooterButton::next))),
-                                        viewport));
-            const auto picked =
-                menu.update(click_at(input, menu.layout(viewport).row_center(row % page_size)), viewport);
-            CHECK((picked && picked->application == demo_row && picked->configuration == scenario));
+        CAPTURE(viewport.y);
+        const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
+        for (const auto app : {demo_row, dotio_row, i4sim_row, evo_row}) {
+            const auto &cards = registrations[app].choice.entries;
+            for (std::size_t card = 0; card < cards.size(); ++card) {
+                CAPTURE(app);
+                CAPTURE(card);
+                auto menu = lab_menu();
+                kinetra::SyntheticInput input;
+                CHECK_MESSAGE((!pick(menu, input, viewport, app) && menu.configuring()),
+                              "a click on a lab skipped its page");
+                const auto picked = pick(menu, input, viewport, card);
+                CHECK_MESSAGE((picked && picked->application == app &&
+                               picked->configuration == cards[card].configuration),
+                              "the click missed the card");
+            }
         }
-        {
-            auto menu = lab_menu();
-            kinetra::SyntheticInput input;
-            const auto picked = menu.update(
-                click_at(input, menu.layout(viewport).row_center(std::size_t(Variant::i4sim))), viewport);
-            CHECK((picked && picked->application == std::size_t(Variant::i4sim)));
-        }
-        for (std::size_t habitat = 0; habitat < launcher::evo_habitat_count; ++habitat) {
-            CAPTURE(habitat);
-            auto menu = lab_menu();
-            kinetra::SyntheticInput input;
-            CHECK_MESSAGE(
-                (!menu.update(click_at(input, menu.layout(viewport).row_center(evo_row)), viewport) &&
-                 menu.configuring()),
-                "a click on Evo skipped its configuration page");
-            // Every world is a row of PLAY, in evo_play_rows' order.
-            CHECK_MESSAGE(
-                (!menu.update(click_at(input, menu.layout(viewport).row_center(std::size_t(EvoPage::play))),
-                              viewport) &&
-                 menu.depth() == 2),
-                "PLAY did not open its page");
-            const auto row = launcher::evo_play_row(static_cast<launcher::EvoHabitat>(habitat));
-            // NEXT goes to the remaining habitats.
-            const auto page_size = kinetra::MenuLayout::page_size;
-            if (row >= page_size)
-                CHECK_FALSE(menu.update(click_at(input, menu.layout(viewport).footer_center(
-                                                            *menu.footer_x(kinetra::FooterButton::next))),
-                                        viewport));
-            const auto picked =
-                menu.update(click_at(input, menu.layout(viewport).row_center(row % page_size)), viewport);
-            CHECK_MESSAGE((picked && picked->application == evo_row && picked->configuration == habitat),
-                          "resized habitat picking missed");
-        }
-        for (std::size_t difficulty = 0; difficulty < 3; ++difficulty) {
-            CAPTURE(difficulty);
-            auto menu = lab_menu();
-            kinetra::SyntheticInput input;
-            CHECK_MESSAGE(
-                (!menu.update(click_at(input, menu.layout(viewport).row_center(dotio_row)), viewport) &&
-                 menu.configuring()),
-                "Dotio click skipped difficulty");
-            const auto picked =
-                menu.update(click_at(input, menu.layout(viewport).row_center(difficulty)), viewport);
-            CHECK_MESSAGE((picked && picked->application == dotio_row && picked->configuration == difficulty),
-                          "resized difficulty picking missed");
-        }
+        auto menu = lab_menu();
+        kinetra::SyntheticInput input;
+        pick(menu, input, viewport, evo_row);
+        REQUIRE(menu.configuring());
+        menu.update(click_at(input, menu.layout(viewport).launcher_button.center()), viewport);
+        CHECK_MESSAGE(!menu.configuring(), "LAUNCHER did not return to the list");
     }
 }
 
@@ -503,12 +448,11 @@ const kinetra::LaunchEntry *row_named(const std::vector<kinetra::LaunchEntry> &r
         std::find_if(rows.begin(), rows.end(), [&](const auto &entry) { return entry.name == name; });
     return row == rows.end() ? nullptr : &*row;
 }
-/// Demo's BUILD rows (MY SCENES, SAVE AS FILE) and Dotio's rows in `registrations`.
+/// Demo's cards in `registrations`, which end with MY SCENES and SAVE AS FILE when the options list
+/// scene files.
 const std::vector<kinetra::LaunchEntry> &
 demo_build(const std::vector<kinetra::ApplicationRegistration> &registrations) {
-    return registrations[demo_row]
-        .choice.sections.at(static_cast<std::size_t>(launcher::DemoPage::build))
-        .entries;
+    return registrations[demo_row].choice.entries;
 }
 const std::vector<kinetra::LaunchEntry> &
 dotio_page(const std::vector<kinetra::ApplicationRegistration> &registrations) {
@@ -530,6 +474,7 @@ const launcher::Notice *notice(const std::unique_ptr<kinetra::Session> &session)
 
 TEST_CASE("MY SCENES lists a person's scenes of Demo and Dotio, a broken one with its problems") {
     launcher::Options options{0, 42, 0};
+    options.scene_files = true;
     auto store = std::make_shared<kinetra_lab::MemoryStore>();
     options.store = store;
     (void)store->write(
@@ -591,6 +536,7 @@ TEST_CASE("MY SCENES lists a person's scenes of Demo and Dotio, a broken one wit
 
 TEST_CASE("SAVE AS FILE writes a built-in into the store and never over a file") {
     launcher::Options options{0, 42, 0};
+    options.scene_files = true;
     auto store = std::make_shared<kinetra_lab::MemoryStore>();
     options.store = store;
     // A person's own file already holds CORRIDOR's entry.
@@ -654,7 +600,9 @@ TEST_CASE("a data folder outside ASCII shows as UTF-8 in MY DATA and MY SCENES")
 }
 
 TEST_CASE("a run on a memory store, as a capture's, lists no scene of a person") {
-    const auto registrations = launcher::applications({0, 42, 0});
+    launcher::Options options{0, 42, 0};
+    options.scene_files = true;
+    const auto registrations = launcher::applications(options);
     for (const auto *rows : {&demo_build(registrations), &dotio_page(registrations)}) {
         const auto *mine = row_named(*rows, launcher::my_scenes_row);
         REQUIRE(mine);
@@ -696,6 +644,7 @@ TEST_CASE("a scene saved in one run is listed in the next") {
     fs::remove_all(folder);
     {
         launcher::Options first{0, 42, 0};
+        first.scene_files = true;
         first.store = std::make_shared<kinetra_lab::FolderStore>(folder);
         const auto registrations = launcher::applications(first);
         const auto *corridor =
@@ -710,6 +659,7 @@ TEST_CASE("a scene saved in one run is listed in the next") {
     }
     {
         launcher::Options second{0, 42, 0};
+        second.scene_files = true;
         second.store = std::make_shared<kinetra_lab::FolderStore>(folder);
         const auto registrations = launcher::applications(second);
         const auto *mine = row_named(demo_build(registrations), launcher::my_scenes_row);
@@ -756,6 +706,7 @@ TEST_CASE("a data folder that fails gives a notice or a row that informs, never 
     (void)store->kept.write("demo/scenes/corridor.json",
                             demo::scene_json(demo::builtin_layout(demo::Scenario::corridor), "Mine", ""));
     launcher::Options options{0, 42, 0};
+    options.scene_files = true;
     options.store = store;
 
     store->fail_list = true;
@@ -787,11 +738,11 @@ TEST_CASE("a data folder that fails gives a notice or a row that informs, never 
     CHECK(notice(unsaved)->text().find("Cannot write dotio/scenes/hard.json") != std::string::npos);
 }
 
-TEST_CASE("without scene files, as on the web, Demo and Dotio have no BUILD rows") {
-    launcher::Options options{0, 42, 0};
-    options.scene_files = false;
+TEST_CASE("without scene files, the launcher's default, Demo and Dotio list their built-ins alone") {
+    const launcher::Options options{0, 42, 0};
+    CHECK_FALSE(options.scene_files);
     const auto registrations = launcher::applications(options);
-    CHECK(registrations[demo_row].choice.sections.size() == launcher::demo_page_rows - 1);
+    CHECK(demo_build(registrations).size() == demo::scenario_labels().size());
     CHECK(registrations[demo_row].choice.configurations.size() == demo::scenario_labels().size());
     CHECK(dotio_page(registrations).size() == dotio::difficulty_names().size());
     CHECK(registrations[dotio_row].choice.configurations == dotio::difficulty_names());

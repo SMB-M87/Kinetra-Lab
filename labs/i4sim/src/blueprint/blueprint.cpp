@@ -279,6 +279,19 @@ std::vector<std::filesystem::path> discover_blueprints(const std::filesystem::pa
     std::sort(result.begin(), result.end());
     return result;
 }
+std::vector<CatalogCard> catalog_cards(const std::filesystem::path &directory) {
+    std::vector<CatalogCard> cards;
+    const auto showcase = directory / "showcase";
+    if (std::filesystem::is_directory(showcase))
+        for (auto &file : discover_blueprints(showcase))
+            cards.push_back(
+                {file, file.stem().string(),
+                 "A scene with its own setup: movers that pass, cross or make way in a few seconds.", true});
+    for (auto &file : discover_blueprints(directory))
+        cards.push_back({file, file.stem().string(),
+                         "A factory floor from a JSON blueprint: movers carry products between producers."});
+    return cards;
+}
 std::filesystem::path default_blueprint_directory() {
 #ifdef __EMSCRIPTEN__
     // A web page has no executable on disk: the build embeds the catalog at this path of

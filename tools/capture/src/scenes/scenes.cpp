@@ -104,16 +104,16 @@ Vec2 at(const Stage &stage, float x, float y) {
 
 // Launcher pages.
 
-/// The launcher's menu after `rows`: each the number of Down presses from the top of a page
-/// and then Enter, from the application list down, so {3, 1} is Evo's PLAY page.
-void launcher_menu(Stage &stage, std::initializer_list<std::size_t> rows = {}) {
+/// The launcher's menu after `cards`: each the card that Right focuses and Enter starts, from
+/// the application list down, so {3} is Evo's page of worlds.
+void launcher_menu(Stage &stage, std::initializer_list<std::size_t> cards = {}) {
     kinetra::LaunchMenu menu(launcher_choices());
     kinetra::SyntheticInput input;
     input.move_to(stage.viewport() - Vec2{2, 2});
     menu.update(input.next_frame(), stage.viewport());
-    for (const auto row : rows) {
-        while (menu.selected() != row)
-            menu.update(input.tap(Key::down).next_frame(), stage.viewport());
+    for (const auto card : cards) {
+        while (menu.selected() != card)
+            menu.update(input.tap(Key::right).next_frame(), stage.viewport());
         menu.update(input.tap(Key::enter).next_frame(), stage.viewport());
     }
     menu.draw(stage.runtime());
@@ -139,14 +139,6 @@ void launcher_difficulty(Stage &stage) {
 
 void launcher_evo(Stage &stage) {
     launcher_menu(stage, {row(Variant::evo)});
-}
-
-void launcher_evo_play(Stage &stage) {
-    launcher_menu(stage, {row(Variant::evo), static_cast<std::size_t>(launcher::EvoPage::play)});
-}
-
-void launcher_evo_learn(Stage &stage) {
-    launcher_menu(stage, {row(Variant::evo), static_cast<std::size_t>(launcher::EvoPage::learn)});
 }
 
 // Demo: starts in Debug Mode with its default layers on; the normal view turns it off.
@@ -735,8 +727,6 @@ const std::vector<Scene> &scenes() {
             shot("launcher-demo-scenarios", launcher_demo_scenarios),
             shot("launcher-difficulty", launcher_difficulty),
             shot("launcher-evo", launcher_evo),
-            shot("launcher-evo-play", launcher_evo_play),
-            shot("launcher-evo-learn", launcher_evo_learn),
             shot("demo", demo),
             shot("demo-debug", demo_debug),
             shot("demo-aids", demo_aids),

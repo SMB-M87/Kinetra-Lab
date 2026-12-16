@@ -29,7 +29,7 @@ flowchart LR
 *Takeaway:* the launcher only decides which applications exist, in which order and with which camera; each application owns its session.
 
 - [applications.cpp](../launcher/src/applications.cpp) registers Demo, Dotio, i4sim and Evo in `launcher::Variant` order. Each factory resets the camera to the origin at the application's initial zoom (`demo::initial_zoom`, `dotio::initial_zoom`, `i4sim::initial_zoom`) and creates a fresh session; Evo's resets the position only, because its session fits the camera to the habitat on its first frame.
-- Demo and Dotio supply their configuration names through `demo::scenario_labels()` and `dotio::difficulty_names()`. The launcher passes the selected index to the application's factory. The launcher defines Evo's nine habitats in `launcher::EvoHabitat`; its LEARN and PLAY rows are described in [Evo's run it](../labs/evo/README.md#run-it). Its factory sends the founders to school at the first start and keeps them ([launcher](../launcher/README.md#how-it-works)).
+- Demo and Dotio supply their configuration names through `demo::scenario_labels()` and `dotio::difficulty_names()`. The launcher passes the selected index to the application's factory. The launcher defines Evo's nine habitats in `launcher::EvoHabitat`; its worlds' cards are described in [Evo's run it](../labs/evo/README.md#run-it). Its factory sends the founders to school at the first start and keeps them ([launcher](../launcher/README.md#how-it-works)).
 - `--variant` starts an application directly through `launcher::selection()`. `--scenario` selects a Demo layout and `--difficulty` a Dotio difficulty.
 - The application list shows an embedded screenshot and a short description for the highlighted lab. The pointer and arrow keys use the same selection.
 - Dotio's world is a singleton. `SessionHost` destroys the old session before the factory creates the next one, so two Dotio worlds never coexist.
@@ -44,7 +44,7 @@ A direct executable (`kinetra_demo`, `kinetra_dotio`, `kinetra_i4sim`, `kinetra_
 
 | Action | In the launcher | In a direct executable |
 | --- | --- | --- |
-| Settings SCENARIOS (Demo) or DIFFICULTY (Dotio) (`SessionRequest::configurations`), in place of Kinetra's default LAUNCHER | Back to the page that lists the running configuration, with it selected: Dotio's configuration page, or Demo's LEARN or PLAY. On a configuration page LAUNCHER or M returns to the application list; on Demo's LEARN or PLAY, BACK or M returns to Demo's page first | The same; LAUNCHER leads to an application list with the lab as its only entry |
+| Settings SCENARIOS (Demo) or DIFFICULTY (Dotio) (`SessionRequest::configurations`), in place of Kinetra's default LAUNCHER | Back to the page that lists the running configuration, with it selected: Dotio's or Demo's configuration page, a page of cards. On a configuration page LAUNCHER or M returns to the application list | The same; LAUNCHER leads to an application list with the lab as its only entry |
 | Settings BLUEPRINTS (i4sim, `SessionRequest::configurations` that the session serves itself) | Back to i4sim's blueprint screen | The same |
 | Settings HABITATS (Evo, `SessionRequest::configurations`) | Back to Evo's PLAY page, with the running world selected | Evo's own page |
 | Settings EXIT (`SessionRequest::exit`) | Ends the program | Ends the program |

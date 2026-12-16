@@ -43,54 +43,31 @@ enum class EvoHabitat {
 inline constexpr auto evo_habitat_count = static_cast<std::size_t>(EvoHabitat::settlers) + 1;
 /// The seed the settlers start on: the release film's (SMB-M87/Kinetra-Lab#636).
 inline constexpr std::uint32_t evo_settlers_seed = 1;
-/// The rows of Evo's configuration page, as Demo's: LEARN reports where its creatures learned,
-/// a row per school, and starts nothing; PLAY starts its worlds. BUILD stays hidden until Evo
-/// has scenes of a person's own.
-enum class EvoPage { learn, play };
-/// Number of rows of Evo's configuration page.
-inline constexpr auto evo_page_rows = static_cast<std::size_t>(EvoPage::play) + 1;
-/// Number of rows of Evo's LEARN page: the three labs' schools and the four habitats'
-/// (evo::school_summaries()). A row shows its report and starts nothing.
-inline constexpr std::size_t evo_school_rows = 7;
-/// Evo's PLAY page, in order: the open world and the two worlds of camps first, where the
-/// release's story is, then the meadow, maze and rift with their variants.
-inline constexpr std::array<EvoHabitat, evo_habitat_count> evo_play_rows{
+/// Evo's configuration page, a card per world, in order: the open world and the two worlds of
+/// camps first, where the release's story is, then the meadow, maze and rift with their variants.
+inline constexpr std::array<EvoHabitat, evo_habitat_count> evo_cards{
     EvoHabitat::open_world,          EvoHabitat::settlers, EvoHabitat::meadow_with_camps, EvoHabitat::meadow,
     EvoHabitat::meadow_with_hunters, EvoHabitat::maze,     EvoHabitat::maze_with_hunters, EvoHabitat::rift,
     EvoHabitat::rift_with_tools};
-/// The row of `habitat` on Evo's PLAY page.
-constexpr std::size_t evo_play_row(EvoHabitat habitat) {
-    std::size_t row = 0;
-    while (evo_play_rows.at(row) != habitat)
-        ++row;
-    return row;
+/// The card of `habitat` on Evo's configuration page.
+constexpr std::size_t evo_card(EvoHabitat habitat) {
+    std::size_t card = 0;
+    while (evo_cards.at(card) != habitat)
+        ++card;
+    return card;
 }
-/// The rows of Demo's configuration page, in order: LEARN lists the scenes from Gravity on, each
-/// built around one mechanism; PLAY holds Terrain; BUILD holds a person's scene files (MY SCENES)
-/// and SAVE AS FILE, which writes a built-in scene as one (#502).
-enum class DemoPage { learn, play, build };
-/// Number of rows of Demo's configuration page.
-inline constexpr auto demo_page_rows = static_cast<std::size_t>(DemoPage::build) + 1;
-/// The rows of a lab's MY SCENES or SAVE AS FILE page, or of BUILD, that lead somewhere: Demo's
-/// BUILD page, and Dotio's page after its difficulties.
+/// The cards of a lab's MY SCENES or SAVE AS FILE page, which follow the built-ins on Demo's and
+/// Dotio's pages when Options::scene_files lists them.
 inline constexpr const char *my_scenes_row = "MY SCENES";
 inline constexpr const char *save_as_file_row = "SAVE AS FILE";
-/// Number of rows of Dotio's configuration page: a row per difficulty, then MY SCENES and
-/// SAVE AS FILE.
-inline constexpr std::size_t dotio_page_rows = dotio::difficulty_presets.size() + 2;
 /// The most problems a broken scene's preview card lists before "and n more".
 inline constexpr std::size_t listed_problems = 5;
-/// Where a Demo scene is listed: the row of its section on Demo's page, and its row on the
-/// section's page of `rows` rows.
-struct DemoRow {
-    DemoPage section{};
-    std::size_t row{}, rows{};
-};
-/// The row of Demo's scene `scenario`, an index into demo::scenario_labels(); throws
+/// The card of Demo's scene `scenario`, an index into demo::scenario_labels(), on Demo's page:
+/// the scenes from Gravity on, each built around one mechanism, then Terrain. Throws
 /// std::out_of_range when Demo has no such scene.
-DemoRow demo_scene_row(std::size_t scenario);
-/// The row of Demo's scene `scenario`.
-DemoRow demo_scene_row(demo::Scenario scenario);
+std::size_t demo_card(std::size_t scenario);
+/// The card of Demo's scene `scenario`.
+std::size_t demo_card(demo::Scenario scenario);
 
 /// Choices that apply to every launch of one program run.
 struct Options {
@@ -121,10 +98,10 @@ struct Options {
     /// (scene_selection()).
     std::optional<demo::SceneFile> demo_file{};
     std::optional<dotio::DecodedBalance> dotio_file{};
-    /// Whether Demo and Dotio list MY SCENES and SAVE AS FILE. The web page sets it false until a
-    /// page can upload and download a scene file (#502, step 6): browser storage is no file a
-    /// text editor opens.
-    bool scene_files{true};
+    /// Whether Demo's and Dotio's pages end with MY SCENES and SAVE AS FILE. Off: the launcher's
+    /// pages hold the built-ins alone until the `+` card brings a person's scenes back (#919, #502
+    /// step 6); the scene files of the code and `--scene` stay.
+    bool scene_files{};
     /// The web page's download, file picker and reload (kinetra_lab::page_files()): with them MY
     /// DATA offers EXPORT and IMPORT of `store`; null (the desktop, captures and tests) gives it
     /// one row that names the data folder (my_data.h, #475 step 5).
@@ -133,8 +110,7 @@ struct Options {
 
 /// Lab's launcher keys: no menu action and no Escape shutdown. Sessions leave through their
 /// settings panel (SCENARIOS, DIFFICULTY or BLUEPRINTS, and EXIT), the LAUNCHER button of
-/// the page that leads to (after BACK from a page below it, such as Demo's LEARN), and the
-/// window's close button.
+/// the top bar's LAUNCHER, and the window's close button.
 inline const kinetra::LauncherBindings bindings{.menu_action = false, .escape_closes_menu = false};
 
 /// Registrations of the bundled applications, indexed by Variant, then MY DATA (my_data.h), the
@@ -148,11 +124,11 @@ inline const kinetra::LauncherBindings bindings{.menu_action = false, .escape_cl
 /// the seed alone, so a later start of Evo on the same seed from the same registrations is
 /// immediate; the settlers, on a seed of their own, go to school once more.
 ///
-/// Demo and Dotio list a person's scene files of `store` (kinetra_lab::user_scenes(): Demo's
-/// `demo/scenes/*.json`, Dotio's `dotio/scenes/*.json`) under MY SCENES, read when this is
-/// called: a playable one starts from the file as it is then, a broken one only shows its
-/// problems. Their configurations go on after the built-ins: one per playable scene, then one
-/// per SAVE AS FILE row, then the scene file of the options, if any.
+/// With Options::scene_files, Demo and Dotio list a person's scene files of `store`
+/// (kinetra_lab::user_scenes(): Demo's `demo/scenes/*.json`, Dotio's `dotio/scenes/*.json`) under
+/// MY SCENES, read when this is called: a playable one starts from the file as it is then, a broken one only
+/// shows its problems. Their configurations go on after the built-ins: one per playable scene, then one per
+/// SAVE AS FILE row, then the scene file of the options, if any.
 std::vector<kinetra::ApplicationRegistration> applications(const Options &options);
 
 /// The name and store entry under which SAVE AS FILE writes the built-in `label` of lab `lab`:
@@ -167,8 +143,7 @@ std::pair<std::string, std::string> free_scene_entry(const kinetra_lab::Store &s
 std::string scene_place(const kinetra_lab::Store &store, const std::string &entry);
 
 /// The selection that starts `variant` directly with its configured scenario or difficulty;
-/// Evo with its first habitat, the meadow without hunters, whose PLAY page its settings panel
-/// returns to.
+/// Evo with its first habitat, the meadow without hunters; i4sim with its blueprint screen.
 kinetra::LaunchSelection selection(Variant variant, const Options &options);
 /// The selection that starts the scene file of `options` (Options::demo_file or ::dotio_file)
 /// in `registrations`, those of applications(options); throws std::invalid_argument without one.
