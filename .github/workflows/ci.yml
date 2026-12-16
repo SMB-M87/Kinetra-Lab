@@ -632,7 +632,8 @@ jobs:
       # like any download: on 2026-12-11 four runs failed so (#504). Package names carry the
       # environment's prefix, so each entry installs its own toolchain's builds; zlib is named
       # so kinetra_capture is never skipped, and Mesa supplies the software OpenGL. A failed
-      # setup is tried once more in the next step; keep the two steps' inputs the same.
+      # setup is tried once more in the next step; keep the two steps' inputs the same, apart
+      # from the retry's location.
       - name: MSYS2
         id: msys2
         uses: msys2/setup-msys2@v2
@@ -652,11 +653,15 @@ jobs:
             ${{ env.PACKAGE_PREFIX }}-zlib
             ${{ env.PACKAGE_PREFIX }}-mesa
 
+      # The first try leaves its half-done install in $RUNNER_TEMP/msys64, and setup-msys2
+      # refuses to install where one exists, so the retry installs next to it in a folder of
+      # its own; the msys2 shell then runs the retry's install (SMB-M87/Kinetra-Lab#957).
       - name: MSYS2 again after a stalled mirror
         if: steps.msys2.outcome == 'failure'
         uses: msys2/setup-msys2@v2
         timeout-minutes: 10
         with:
+          location: ${{ runner.temp }}/msys2-again
           msystem: ${{ matrix.msystem }}
           update: true
           install: >-
