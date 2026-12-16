@@ -180,6 +180,13 @@ void click_in_settings(kinetra_lab::Session &session, SyntheticInput &input, Cam
     session.advance(0, click_at(input, point), camera);
 }
 
+/// Number of showcase scenes, the first cards of the blueprint screen.
+std::size_t showcase_scenes() {
+    const auto cards = i4sim::catalog_cards(i4sim::default_blueprint_directory());
+    return static_cast<std::size_t>(
+        std::count_if(cards.begin(), cards.end(), [](const auto &card) { return card.showcase; }));
+}
+
 /// Window position of `button` in the top bar of the blueprint screen for the default catalog,
 /// located through the layout of a menu with as many cards.
 Vec2 blueprint_button(Vec2 viewport, FooterButton button) {
@@ -235,7 +242,7 @@ TEST_CASE("a load error shows in a panel over the blueprint menu that its X clos
                      camera);
     CHECK_MESSAGE(session->status() == prefix + message, "a click on the text keeps the message");
 
-    const auto close = error_panel::close_bounds(message, camera.viewport, footer);
+    const auto close = error_panel::close_bounds(message, camera.viewport);
     session->advance(0, click_at(input, (close.min + close.max) / 2), camera);
     CHECK(session->status() == "Loadscreen");
     std::filesystem::remove_all(directory);
@@ -396,7 +403,8 @@ TEST_CASE("a SYSTEMS row switches a motion system off, and the summary names it 
     auto session = i4sim::create_session();
     SyntheticInput input;
     session->advance(0, input.next_frame(), runtime.camera);
-    session->advance(0, input.tap(Key::down).next_frame(), runtime.camera); // the first blueprint
+    for (std::size_t scene = 0; scene < showcase_scenes(); ++scene) // past the scenes to the first blueprint
+        session->advance(0, input.tap(Key::right).next_frame(), runtime.camera);
     session->advance(0, input.tap(Key::enter).next_frame(), runtime.camera);
     const auto ordinary = session->status();
     REQUIRE(ordinary.ends_with("PAUSED"));
@@ -432,7 +440,8 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     const auto choose = [&] { return tap(Key::enter); };
     const auto run = [&] { return tap(Key::space); };
     const auto debug_menu = [&] { return input.tap(Key::shift).tap(Key::control).next_frame(); };
-    session->advance(0, tap(Key::down), runtime.camera); // past SHOWCASE to the first blueprint
+    for (std::size_t scene = 0; scene < showcase_scenes(); ++scene) // past the scenes to the first blueprint
+        session->advance(0, tap(Key::right), runtime.camera);
     session->advance(0, choose(), runtime.camera);
     session->render(runtime);
     CHECK_MESSAGE(session->status().find("PAUSED") != std::string::npos,
@@ -786,19 +795,14 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     }
     CHECK_MESSAGE((passing_pixels > 20 && glGetError() == GL_NO_ERROR),
                   "Actual predictive passing rendering failed");
-    // Showcase: the first loadscreen row opens a page of scenes that load with their setup. The
-    // tour, which would start once the scene plays, already went: R must give the first picture.
+    // Showcase: the first loadscreen cards are scenes that load with their setup. The tour, which
+    // would start once the scene plays, already went: R must give the first picture.
     auto toured = std::make_shared<kinetra_lab::GuideMemory>();
     toured->tour_due = false;
     session = i4sim::create_session(42, i4sim::default_blueprint_directory(), std::nullopt, false, 200,
                                     std::move(toured));
     input = SyntheticInput{};
-    session->advance(0, choose(), runtime.camera);
-    CHECK_MESSAGE(session->status() == "Loadscreen", "SHOWCASE loaded a blueprint instead of its scenes");
-    session->advance(0, tap(Key::escape), runtime.camera);
-    CHECK_MESSAGE((session->status() == "Loadscreen" && session->request() == SessionRequest::none),
-                  "Escape on the SHOWCASE page left i4sim instead of returning to the list");
-    session->advance(0, choose(), runtime.camera); // SHOWCASE is still highlighted
+    session->advance(0, input.next_frame(), runtime.camera);
     session->render(runtime);
     session->advance(0, choose(), runtime.camera); // first scene, alphabetically corridor-passing
     CHECK_MESSAGE(session->status() == "Single-lane corridor | RUNNING",
@@ -843,8 +847,8 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     // at tick 2600, so around tick 3000 they move again; without a restart they stand still.
     session = i4sim::create_session();
     input = SyntheticInput{};
-    session->advance(0, choose(), runtime.camera);
-    session->advance(0, tap(Key::down), runtime.camera);
+    session->advance(0, input.next_frame(), runtime.camera);
+    session->advance(0, tap(Key::right), runtime.camera);
     session->advance(0, choose(), runtime.camera);
     REQUIRE_MESSAGE(session->status() == "Corridor retreat recovery | RUNNING",
                     "Restarting scene did not load");

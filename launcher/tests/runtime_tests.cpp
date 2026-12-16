@@ -9,6 +9,7 @@
 #include "evo/open_world.h"
 #include "evo/presentation/session.h"
 #include "evo/school/founders.h"
+#include "i4sim/blueprint/blueprint.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
@@ -413,12 +414,25 @@ TEST_CASE("every launch creates a clean session with its own camera") {
     session->render(runtime);
     CHECK_MESSAGE(status(*session).find("Loadscreen") != std::string::npos,
                   "i4sim skipped its blueprint screen");
-    // Past SHOWCASE to the first blueprint, and choose it.
-    session->advance(0, input.tap(Key::down).next_frame(), runtime.camera);
+    // Past the showcase scenes to the first blueprint, and choose it.
+    for (const auto &card : i4sim::catalog_cards(i4sim::default_blueprint_directory()))
+        if (card.showcase)
+            session->advance(0, input.tap(Key::right).next_frame(), runtime.camera);
     session->advance(0, input.tap(Key::enter).next_frame(), runtime.camera);
     session->render(runtime);
     CHECK_MESSAGE(paused(*session), "the factory blueprint did not start paused");
     session.reset();
+    {
+        // A card of i4sim's page starts its scene without the blueprint screen.
+        const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
+        const auto &i4sim_lab = registrations.at(std::size_t(Variant::i4sim));
+        REQUIRE(i4sim_lab.choice.entries.size() > 1);
+        session = i4sim_lab.create(runtime.camera, *i4sim_lab.choice.entries.front().configuration);
+        session->advance(0, input.next_frame(), runtime.camera);
+        CHECK_MESSAGE(status(*session).find("RUNNING") != std::string::npos,
+                      "the card of i4sim's first scene did not load it running");
+        session.reset();
+    }
     session = start(Variant::demo, runtime.camera);
     CHECK_MESSAGE((runtime.camera.pixels_per_unit == 17 && !paused(*session)),
                   "factory state leaked into Demo");
