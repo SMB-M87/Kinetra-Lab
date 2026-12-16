@@ -59,7 +59,7 @@ Not every merge is a release.
 - **At most one a day.** What a day merged goes into one version, so a text and a video have something to explain.
 - **Two milestones at most**, without a date: the version in the making (the sprint) and the one after it, such as `v0.3.0`, with the same name in Lab and in Kinetra for Kinetra's part. A description names the version's sentence, its tracks and, for the version in the making, the order. Everything further ahead is backlog without a milestone, and a closed milestone is a released version; the [Kinetra roadmap](https://github.com/users/SMB-M87/projects/8) board shows the sprint, the backlog and the release log ([planning by version](../../external/Kinetra/docs/github.md#planning-by-version)).
 - **The user decides** that a state becomes a version, and approves its videos and its text before the tag. An agent proposes a version when the rule above is met and prepares it by the steps below. It never tags on its own ([Git rules](../../external/Kinetra/.agents/README.md#git)): the user sets the tag, or tells an agent to in so many words after watching the draft's tour.
-- **Numbering** (the user's scheme of 2026-12-09). A sprint's [previews](#previews) count up from `.1`, one per milestone of work, and the sprint ends in the next `.0`; after `vX.Y.0` the next sprint's first preview is `vX.Y.1`. There is no separate repair release: a fix to `vX.Y.0` ships in that first preview. After `v0.9.x` comes `v1.0.0`; there is no `v0.10.0`. Every tag is new, never a moved one.
+- **Numbering** (the user's scheme of 2026-12-09). A sprint's [previews](#previews) count up from `.1`, one each time the user publishes one, and the sprint ends in the next `.0`; after `vX.Y.0` the next sprint's first preview is `vX.Y.1`. There is no separate repair release: a fix to `vX.Y.0` ships in that first preview. After `v0.9.x` comes `v1.0.0`; there is no `v0.10.0`. Every tag is new, never a moved one.
 
   ```text
   v0.2.0 → v0.2.1 → v0.2.2 → … → v0.2.7 → v0.3.0 → v0.3.1 → … → v0.9.x → v1.0.0
@@ -69,14 +69,16 @@ Not every merge is a release.
 
 ### Previews
 
-Between two versions, each finished milestone of work ends in a public **preview**: `v0.2.1`, `v0.2.2`, … on the way to `v0.3.0`, each the newest state as a whole, not a patch on the one before (the user's decision of 2026-12-09, [#699](https://github.com/SMB-M87/Kinetra-Lab/issues/699)). Only `vX.Y.0` is official. A preview exists to be tried and roasted before the version's tour is made, so the course can change while it is still cheap.
+Between two versions come public **previews**: `v0.2.1`, `v0.2.2`, … on the way to `v0.3.0`, each the newest state as a whole, not a patch on the one before (the user's decision of 2026-12-09, [#699](https://github.com/SMB-M87/Kinetra-Lab/issues/699)). Only `vX.Y.0` is official. A preview exists to be tried and roasted before the version's tour is made, so the course can change while it is still cheap.
+
+- **The user decides when** a preview is published for review (set by the user on 2026-12-16, [#932](https://github.com/SMB-M87/Kinetra-Lab/issues/932); the orchestrator's side is [SMB-M87/Kinetra#395](https://github.com/SMB-M87/Kinetra/issues/395)). An orchestrator may propose one at any time and tags only after the user's go on that proposal. A finished milestone publishes nothing by itself, and the sprint does not wait for the user's review of a preview.
 
 ```mermaid
 flowchart LR
-    M["a milestone of work is done"] --> Yes{"the user's yes, each time"}
+    M["an orchestrator proposes a preview, at any time"] --> Yes{"the user's go, each time"}
     Yes --> Tag["tag v0.2.x"] --> Pre["release.yml: a pre-release, with zip, text and discussion"]
     Pre --> Review["/release-review and the user's roast, in its discussion"]
-    Review --> Next["issues; the next milestone"]
+    Review --> Next["issues, while the sprint goes on"]
 ```
 
 - **The tag** needs the user's yes each time, since a tag is public and cannot be taken back. Before the user sets it, the tagged commit holds `docs/releases/<tag>.md`: a clear title and what changed since the previous version, the release's text (the user's decision of 2026-12-11, [#772](https://github.com/SMB-M87/Kinetra-Lab/issues/772)). The [overview](#versions) gets its row, marked unofficial.
