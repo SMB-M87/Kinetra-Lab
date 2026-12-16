@@ -147,7 +147,7 @@ Only versions (`v*`, previews too) get notes: since 2026-12-05 there is no pre-r
 
 ### Previews
 
-What a preview is and why: [previews](../../docs/releases/README.md#previews). The workflows tell a preview apart by its patch number:
+What a preview is and why, and that the user decides when one is published: [previews](../../docs/releases/README.md#previews). The workflows tell a preview apart by its patch number:
 
 - **`release.yml` marks it a pre-release** when the patch number is not 0: GitHub then labels it *Pre-release* and keeps `releases/latest`, the download in the README, on the newest official version.
 - **No videos.** A preview has no tour or shorts; the version's tour shows everything since the version before. The [Tour](../../.github/workflows/tour.yml) and [Shorts](../../.github/workflows/shorts.yml) workflows skip a tag whose patch number is not 0, as `release.yml` tells previews apart, with a notice *Preview, no video* in the run.
