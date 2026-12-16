@@ -397,12 +397,11 @@ The debug menu ([Controls](../README.md#controls)) has one section open at a tim
 
 | Section | Rows |
 | --- | --- |
-| SIMULATION | RUNNING, SINGLE TICK, UPS, FPS, WORKLOAD |
+| SIMULATION | RUNNING, SINGLE TICK, UPS, FPS, WORKLOAD, ZOOM, FRAME SCENE |
 | LAYERS | GRID, HEATMAP, PATHS, VELOCITY, FORCES, AIDS, BORDERS, DETECTION, CONTACT SHAPES, each with its parts below it while on; arrows are a share of SPEED or FORCE |
 | MOTION | PROFILE, PLANNER (HEAT A*, A*, OFF), RECOVERY, SAFETY STOP, SPEED, FORCE, HORIZON, STEP, RESET PARAMETERS |
 | TRAFFIC | CORRIDOR, JUNCTION and PARKING TRAFFIC, PREDICTIVE PASS, MAKE WAY, DEPARTURE CHECK, RIGHT OF WAY |
 | SYSTEMS | PREPARE ROUTES, RESOLVE CONTACTS: the [motion systems](../README.md#a-motion-tick) that may be switched off, a debug function |
-| Below the sections | ZOOM, FRAME SCENE |
 
 ```card id=i4sim.menu.panel
 title: Debug menu
@@ -413,7 +412,7 @@ try: Open TRAFFIC and switch one policy on at a time.
 
 ```card id=i4sim.menu.simulation
 title: Simulation
-what: The rows that run time: RUNNING, SINGLE TICK, UPS, FPS and WORKLOAD.
+what: Time and view rows: RUNNING, SINGLE TICK, UPS, FPS, WORKLOAD, ZOOM, FRAME SCENE.
 why: The simulation steps in fixed ticks, so slowing it down shows the same run.
 try: Pause, then press SINGLE TICK a few times.
 ```

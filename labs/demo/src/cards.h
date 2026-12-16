@@ -412,7 +412,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
         kinetra::ui::ExplainCard{
             "demo.menu.simulation",
             "Simulation",
-            "The rows that run time: RUNNING, SINGLE TICK, UPS, FPS and GRAVITY.",
+            "Time and view rows: RUNNING, SINGLE TICK, UPS, FPS, GRAVITY, ZOOM, GHOST CAMERA.",
             "The simulation steps in fixed ticks, so slowing it down shows the same motion.",
             "Pause, then press SINGLE TICK a few times.",
             "labs/demo/docs/cards.md#the-debug-menu",

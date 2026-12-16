@@ -17,10 +17,10 @@ using kinetra::DebugEntryKind;
 using kinetra_lab::name_cards;
 using kinetra_lab::RowCard;
 
-constexpr RowCard simulation_cards[]{{"RUNNING", "demo.menu.running"},
-                                     {"SINGLE TICK", "demo.menu.single_tick"},
-                                     {"UPS", "demo.menu.ups"},
-                                     {"FPS", "demo.menu.fps"}};
+constexpr RowCard simulation_cards[]{
+    {"RUNNING", "demo.menu.running"}, {"SINGLE TICK", "demo.menu.single_tick"},
+    {"UPS", "demo.menu.ups"},         {"FPS", "demo.menu.fps"},
+    {"ZOOM", "demo.menu.zoom"},       {"GHOST CAMERA", "demo.menu.ghost_camera"}};
 
 constexpr RowCard layer_cards[]{
     {"VELOCITY", "demo.layer.velocity"},
@@ -60,9 +60,7 @@ constexpr RowCard system_cards[]{{"SHOWCASE RUNNER", "demo.menu.showcase_runner"
                                  {"STEER PLAYER", "demo.menu.steer_player"},
                                  {"STEP WORLD", "demo.menu.step_world"}};
 
-constexpr RowCard bottom_cards[]{{"ZOOM", "demo.menu.zoom"},
-                                 {"GHOST CAMERA", "demo.menu.ghost_camera"},
-                                 {"RESET PARAMETERS", "demo.menu.reset_parameters"}};
+constexpr RowCard bottom_cards[]{{"RESET PARAMETERS", "demo.menu.reset_parameters"}};
 
 const char *avoidance_name(bool reciprocal) {
     return reciprocal ? "RECIPROCAL" : "LEGACY";
@@ -107,6 +105,8 @@ void add_simulation_entries(Application &application, DebugChoices &choices,
                        .active = [&application] { return application.gravity(); },
                        .depth = 1,
                        .card = "demo.menu.gravity"});
+    entries.push_back(kinetra_lab::zoom_entry(choices.zoom));
+    entries.push_back(kinetra::debug_check("GHOST CAMERA", choices.ghost));
     name_cards(entries, first, simulation_cards);
 }
 
@@ -198,11 +198,9 @@ std::vector<DebugEntry> debug_menu(Application &application, DebugChoices &choic
           },
           "demo.menu.systems"}});
     const auto first = entries.size();
-    entries.push_back(kinetra_lab::zoom_entry(choices.zoom));
-    auto ghost = kinetra::debug_check("GHOST CAMERA", choices.ghost, 0);
-    entries.push_back(std::move(ghost));
     entries.push_back({.label = "RESET PARAMETERS",
-                       .action = [&application, &choices] { reset_parameters(application, choices); }});
+                       .action = [&application, &choices] { reset_parameters(application, choices); },
+                       .rule_above = true});
     name_cards(entries, first, bottom_cards);
     return entries;
 }

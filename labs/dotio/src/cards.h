@@ -540,7 +540,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.menu.simulation",
             "Simulation",
-            "The rows that run time: RUNNING, SINGLE TICK, UPS, FPS and INVULNERABLE.",
+            "Time and view rows: RUNNING, SINGLE TICK, UPS, FPS, INVULNERABLE, ZOOM, GHOST CAMERA.",
             "The game steps in fixed updates, so slowing it down plays the same game.",
             "Pause, then press SINGLE TICK a few times.",
             "labs/dotio/docs/cards.md#the-debug-menu",
