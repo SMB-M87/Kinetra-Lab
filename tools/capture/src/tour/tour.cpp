@@ -511,7 +511,28 @@ kinetra::MenuLayout Tour::menu_layout(std::size_t cards) const {
 }
 
 void Tour::click_menu_card(std::size_t slot, std::size_t cards) {
-    click_at(menu_layout(cards).card(slot).center());
+    // A card's overlay is wider than its card and stays while the pointer is on it, so a pointer
+    // that travels across a neighbour reaches the target under the neighbour's overlay, and its
+    // click would start the neighbour. From the window's edge above or below the card, past
+    // every overlay, the pointer comes onto the target first.
+    const Vec2 target = menu_layout(cards).card(slot).center();
+    const Vec2 edge{target.x, target.y < viewport().y / 2 ? 1.f : viewport().y - 1};
+    const auto covered = [&] {
+        const auto shown = menu_.overlay_card();
+        return shown && *shown != menu_.page() * kinetra::MenuLayout::page_size + slot;
+    };
+    // i4sim's blueprint screen shows no overlay to the tour: always from the edge there.
+    if (!in_menu())
+        move_to(edge);
+    move_to(target);
+    if (in_menu() && covered()) {
+        move_to(edge);
+        move_to(target);
+        if (covered())
+            throw std::runtime_error("The tour cannot reach a card from under another card's overlay");
+    }
+    pause(0.1, 0.22);
+    click();
 }
 
 void Tour::click_menu_page(bool forward, std::size_t cards) {

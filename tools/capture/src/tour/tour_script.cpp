@@ -184,6 +184,9 @@ void demo_part(Tour &tour) {
     tour.caption("A CARD PER SCENE: TERRAIN IS THE LAST");
     tour.listen();
     tour.click_listed_card(launcher::demo_card(demo::Scenario::terrain), demo_cards());
+    if (tour.in_menu() || tour.session().title() != "Demo")
+        throw std::runtime_error("The tour clicked Terrain's card and started " +
+                                 (tour.in_menu() ? std::string("nothing") : tour.session().title()));
 
     tour.chapter("Demo: a world that walks",
                  "Terrain, Demo's sandbox: an endless world made from a seed, a player that "
