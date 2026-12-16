@@ -1,11 +1,9 @@
 #include "kinetra_lab/saved_settings.h"
 
-#include <algorithm>
 #include <cmath>
 #include <exception>
 #include <stdexcept>
 #include <string>
-#include <utility>
 
 namespace kinetra_lab {
 namespace {
@@ -14,26 +12,6 @@ bool boolean(const nlohmann::json &value, const char *field) {
     if (!value.is_boolean())
         throw std::invalid_argument(std::string("The settings' ") + field + " is true or false");
     return value.get<bool>();
-}
-
-GuideSettings guide_from(const nlohmann::json &data, const std::string &lab, SavedSet which) {
-    if (!data.is_object())
-        throw std::invalid_argument("The settings of " + lab + "'s guide are an object");
-    GuideSettings guide;
-    if (which.has(SavedSetting::tour_seen))
-        if (const auto found = data.find("tour_seen"); found != data.end())
-            guide.tour_due = !boolean(*found, "tour_seen");
-    if (which.has(SavedSetting::hints_gone))
-        if (const auto found = data.find("hints_gone"); found != data.end()) {
-            if (!found->is_array())
-                throw std::invalid_argument("The settings' hints_gone is a list of hint ids");
-            for (const auto &id : *found) {
-                if (!id.is_string())
-                    throw std::invalid_argument("The settings' hints_gone is a list of hint ids");
-                guide.hints_gone.push_back(id.get<std::string>());
-            }
-        }
-    return guide;
 }
 
 } // namespace
@@ -49,18 +27,6 @@ nlohmann::json settings_data(const Settings &settings, SavedSet which) {
         data["calm_mode"] = settings.calm;
     if (which.has(SavedSetting::sound))
         data["sound"] = {{"on", settings.sound_on}, {"volume", settings.volume}};
-    auto guides = nlohmann::json::object();
-    for (const auto &[lab, guide] : settings.guides) {
-        auto each = nlohmann::json::object();
-        if (which.has(SavedSetting::tour_seen) && !guide.tour_due)
-            each["tour_seen"] = true;
-        if (which.has(SavedSetting::hints_gone) && !guide.hints_gone.empty())
-            each["hints_gone"] = guide.hints_gone;
-        if (!each.empty())
-            guides[lab] = std::move(each);
-    }
-    if (!guides.empty())
-        data["guides"] = std::move(guides);
     return data;
 }
 
@@ -85,22 +51,7 @@ Settings settings_from(const nlohmann::json &data, Settings fallback, SavedSet w
                 fallback.volume = value;
             }
         }
-    if (which.has(SavedSetting::tour_seen) || which.has(SavedSetting::hints_gone))
-        if (const auto found = data.find("guides"); found != data.end()) {
-            if (!found->is_object())
-                throw std::invalid_argument("The settings' guides are an object");
-            for (const auto &[lab, guide] : found->items())
-                fallback.guides[lab] = guide_from(guide, lab, which);
-        }
     return fallback;
-}
-
-GuideSettings merged(GuideSettings guide, const GuideSettings &other) {
-    guide.tour_due = guide.tour_due && other.tour_due;
-    for (const auto &id : other.hints_gone)
-        if (std::ranges::find(guide.hints_gone, id) == guide.hints_gone.end())
-            guide.hints_gone.push_back(id);
-    return guide;
 }
 
 LoadedSettings load_settings(Store &store, const Settings &fallback, SavedSet which) {

@@ -1,20 +1,19 @@
 // The settings file of a run (kinetra_lab/saved_settings.h): the list of what is saved, a round
-// trip through a store, a guide at its defaults left out, missing values kept from the fallback,
-// broken files set aside and a newer build's file kept. When the guide writes it is tested with
+// trip through a store, missing values kept from the fallback, an earlier build's guides
+// ignored, broken files set aside and a newer build's file kept. When the guide writes it is tested with
 // the guide, in guide_tests.cpp; a restart through files, in the launcher's menu_tests.cpp.
 #include "kinetra_lab/saved_settings.h"
 
 #include "kinetra_lab/storage.h"
 
 #include <doctest/doctest.h>
+#include <nlohmann/json.hpp>
 
 #include <string>
-#include <vector>
 
 namespace {
 
 using kinetra_lab::Document;
-using kinetra_lab::GuideSettings;
 using kinetra_lab::SavedSetting;
 using kinetra_lab::Settings;
 
@@ -31,10 +30,8 @@ std::string file_of(const std::string &data, int version = 1) {
 
 TEST_CASE("the list names the settings of decision O3") {
     CHECK(kinetra_lab::saved_settings ==
-          kinetra_lab::SavedSet{SavedSetting::calm_mode, SavedSetting::sound, SavedSetting::tour_seen,
-                                SavedSetting::hints_gone, SavedSetting::dotio_difficulty});
-    for (const auto setting : {SavedSetting::calm_mode, SavedSetting::sound, SavedSetting::tour_seen,
-                               SavedSetting::hints_gone, SavedSetting::dotio_difficulty}) {
+          kinetra_lab::SavedSet{SavedSetting::calm_mode, SavedSetting::sound, SavedSetting::dotio_difficulty});
+    for (const auto setting : {SavedSetting::calm_mode, SavedSetting::sound, SavedSetting::dotio_difficulty}) {
         CHECK(kinetra_lab::saved(setting));
         CHECK_FALSE(kinetra_lab::saved_settings.without(setting).has(setting));
     }
@@ -43,24 +40,18 @@ TEST_CASE("the list names the settings of decision O3") {
     CHECK(kinetra_lab::settings_format().version() == 1);
 }
 
-TEST_CASE("the settings survive a write and a read, and a guide at its defaults is left out") {
+TEST_CASE("the settings survive a write and a read") {
     kinetra_lab::MemoryStore store;
     Settings settings{.calm = true, .sound_on = false, .volume = 0.5f};
-    settings.guides["demo"] = GuideSettings{.tour_due = false, .hints_gone = {"move", "zoom"}};
-    settings.guides["dotio"] = GuideSettings{.tour_due = true, .hints_gone = {"aim"}};
-    settings.guides["i4sim"] = GuideSettings{};
     REQUIRE(kinetra_lab::save_settings(store, settings));
 
     const auto data = kinetra_lab::settings_data(settings);
     CHECK(data["calm_mode"] == true);
     CHECK(data["sound"]["on"] == false);
-    CHECK(data["guides"]["demo"]["tour_seen"] == true);
-    CHECK_FALSE(data["guides"]["dotio"].contains("tour_seen"));
-    CHECK_FALSE(data["guides"].contains("i4sim"));
+    CHECK(data.size() == 2);
 
     const auto loaded = kinetra_lab::load_settings(store, defaults);
     CHECK(loaded.status == Document::Read::read);
-    settings.guides.erase("i4sim");
     CHECK(loaded.settings == settings);
 }
 
@@ -78,9 +69,28 @@ TEST_CASE("no file, or a file without a value, keeps the fallback's") {
     CHECK(partial.settings.calm == defaults.calm);
 }
 
+TEST_CASE("an earlier build's guides, its tours and hints, are ignored, even ones that would not decode (#938)") {
+    for (const std::string guides : {R"({"demo":{"tour_seen":true,"hints_gone":["move","zoom"]}})",
+                                     R"({"demo":{"hints_gone":[1]}})", R"([])"}) {
+        CAPTURE(guides);
+        kinetra_lab::MemoryStore store;
+        REQUIRE(store.write(kinetra_lab::settings_entry,
+                            file_of(R"({"calm_mode":true,"sound":{"on":false,"volume":0.5},"guides":)" + guides +
+                                    "}")));
+        const auto loaded = kinetra_lab::load_settings(store, defaults);
+        CHECK(loaded.status == Document::Read::read);
+        CHECK(loaded.settings == Settings{.calm = true, .sound_on = false, .volume = 0.5f});
+        // The next write keeps the format's version and leaves the guides out.
+        REQUIRE(kinetra_lab::save_settings(store, loaded.settings));
+        const auto written = nlohmann::json::parse(*store.read(kinetra_lab::settings_entry));
+        CHECK(written.at("version") == 1);
+        CHECK_FALSE(written.at("data").contains("guides"));
+    }
+}
+
 TEST_CASE("a settings file that does not decode gives the fallback and is set aside") {
     for (const std::string data : {R"({"calm_mode":"yes"})", R"({"sound":{"volume":2}})",
-                                   R"({"guides":{"demo":{"hints_gone":[1]}}})", R"([])"}) {
+                                   R"({"sound":{"on":1}})", R"([])"}) {
         CAPTURE(data);
         kinetra_lab::MemoryStore store;
         REQUIRE(store.write(kinetra_lab::settings_entry, file_of(data)));
@@ -112,7 +122,6 @@ TEST_CASE("a newer build's settings file gives the fallback and is never written
 
 TEST_CASE("a setting left out of the set is neither written nor read") {
     Settings settings{.calm = true, .sound_on = false, .volume = 0.5f};
-    settings.guides["demo"] = GuideSettings{.tour_due = false, .hints_gone = {"move"}};
     // A file that holds every setting, as a build that saves them all wrote it.
     kinetra_lab::MemoryStore store;
     REQUIRE(kinetra_lab::save_settings(store, settings));
@@ -132,32 +141,9 @@ TEST_CASE("a setting left out of the set is neither written nor read") {
         CHECK(loaded.volume == defaults.volume);
         CHECK(loaded.calm);
     }
-    SUBCASE("the tour seen") {
-        const auto which = kinetra_lab::saved_settings.without(SavedSetting::tour_seen);
-        CHECK_FALSE(kinetra_lab::settings_data(settings, which)["guides"]["demo"].contains("tour_seen"));
-        const auto loaded = kinetra_lab::load_settings(store, defaults, which).settings;
-        CHECK(loaded.guides.at("demo").tour_due);
-        CHECK(loaded.guides.at("demo").hints_gone == std::vector<std::string>{"move"});
-    }
-    SUBCASE("the hints gone") {
-        const auto which = kinetra_lab::saved_settings.without(SavedSetting::hints_gone);
-        CHECK_FALSE(kinetra_lab::settings_data(settings, which)["guides"]["demo"].contains("hints_gone"));
-        const auto loaded = kinetra_lab::load_settings(store, defaults, which).settings;
-        CHECK(loaded.guides.at("demo").hints_gone.empty());
-        CHECK_FALSE(loaded.guides.at("demo").tour_due);
-    }
     SUBCASE("every one") {
         const kinetra_lab::SavedSet none;
         CHECK(kinetra_lab::settings_data(settings, none).empty());
         CHECK(kinetra_lab::load_settings(store, defaults, none).settings == defaults);
     }
-}
-
-TEST_CASE("two guides' progress merges: a tour seen in either is seen, the hints gone are joined") {
-    const GuideSettings mine{.tour_due = true, .hints_gone = {"move", "zoom"}};
-    const GuideSettings theirs{.tour_due = false, .hints_gone = {"zoom", "aim"}};
-    const auto both = kinetra_lab::merged(mine, theirs);
-    CHECK_FALSE(both.tour_due);
-    CHECK(both.hints_gone == std::vector<std::string>{"move", "zoom", "aim"});
-    CHECK(kinetra_lab::merged(GuideSettings{}, GuideSettings{}) == GuideSettings{});
 }
