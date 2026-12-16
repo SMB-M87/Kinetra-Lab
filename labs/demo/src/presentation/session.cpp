@@ -134,10 +134,11 @@ class DemoSession final : public Session {
             std::max(kinetra_lab::Guide::default_hint_lift, camera.viewport.y - controls_top + 4));
         const auto entries = menu_rows();
         const auto snapshot = settings_.visible() ? std::nullopt : inspection();
-        guide_.frame(input, camera, elapsed, runtime, settings_.visible(), [&](ui::Frame &frame) {
-            explain_screen(frame, application_, overlays(entries, snapshot ? &*snapshot : nullptr, times),
-                           camera);
-        });
+        guide_.frame(input, camera, elapsed, runtime, settings_.visible(), settings_.visible(),
+                     [&](ui::Frame &frame) {
+                         explain_screen(frame, application_,
+                                        overlays(entries, snapshot ? &*snapshot : nullptr, times), camera);
+                     });
     }
     /// Opens the LAYERS section of the debug menu and shows the menu, for a tour step.
     void show_layers() {

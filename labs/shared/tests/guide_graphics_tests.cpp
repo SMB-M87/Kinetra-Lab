@@ -41,9 +41,9 @@ TEST_CASE("the guide lays out and draws in the runtime's theme, and keeps it in 
     std::vector<float> radii; // the corner radius of every frame the guide hands its screen
     const auto screen = [&](ui::Frame &frame) { radii.push_back(frame.theme().metrics.corner_radius); };
     runtime.begin({0, 0, 0, 1});
-    guide.frame({}, runtime.camera, 1.0 / 60, &runtime, false, screen);
+    guide.frame({}, runtime.camera, 1.0 / 60, &runtime, false, false, screen);
     runtime.end();
-    guide.frame({}, runtime.camera, 1.0 / 60, nullptr, false, screen);
+    guide.frame({}, runtime.camera, 1.0 / 60, nullptr, false, false, screen);
     REQUIRE(radii.size() == 2);
     CHECK_MESSAGE(radii[0] == theme.metrics.corner_radius,
                   "a frame with a runtime is in the runtime's theme");

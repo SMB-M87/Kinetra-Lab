@@ -346,7 +346,7 @@ class FactorySession final : public kinetra_lab::Session {
         lift_hints(camera.viewport);
         const auto entries =
             kinetra::entries_while_visible(menu_, [this] { return controller_.menu(layer_color); });
-        guide_.frame(input, camera, elapsed, runtime, settings_.visible(),
+        guide_.frame(input, camera, elapsed, runtime, settings_.visible(), settings_.visible(),
                      [&](ui::Frame &frame) { explain_screen(frame, entries, camera.viewport); });
     }
     /// Keeps the hint strip above every line the HUD draws this frame: the message, the producer

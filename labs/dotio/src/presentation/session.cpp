@@ -129,9 +129,10 @@ class DotioSession final : public Session {
                              [](std::string_view text) { return hud_text_width(text); }, &controls_)
                              .top;
         guide_.set_hint_lift(std::max(kinetra_lab::Guide::default_hint_lift, camera.viewport.y - top + 4));
-        guide_.frame(input, camera, elapsed, runtime, hints_hidden(), [&](ui::Frame &frame) {
-            explain_screen(frame, application_, settings_, menu_, &inspector_, camera, &controls_);
-        });
+        guide_.frame(
+            input, camera, elapsed, runtime, hints_hidden(), settings_.visible(), [&](ui::Frame &frame) {
+                explain_screen(frame, application_, settings_, menu_, &inspector_, camera, &controls_);
+            });
     }
     /// What a tour step shows: Debug Mode with the menu, its section open and its layers on,
     /// and for the inspector's step the enemy nearest the player inspected.

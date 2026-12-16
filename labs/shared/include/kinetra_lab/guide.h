@@ -287,7 +287,8 @@ class Guide {
     }
 
     /// One frame of the kit over `input`: covers last frame's tour card, lets `screen` register
-    /// what the session shows, then the `?` button, the hints (not while `modal`), the tour and
+    /// what the session shows, then the `?` button (not while `panel`, the settings panel, is
+    /// open: it hides with the rest of the toolbar), the hints (not while `modal`), the tour and
     /// explain mode, in the kit's order. Draws with `runtime`, or nothing without one. A tour
     /// that ends, by Skip or DONE, no longer starts by itself this run; Skip ends the whole
     /// helper, so the hints go with it. Last, the memory's run settings keep what changed
@@ -298,15 +299,16 @@ class Guide {
     /// explain mode is on, it returns that card or nothing. Its id is a card of the catalog,
     /// which it replaces for this frame only.
     void frame(const kinetra::Input &input, const kinetra::Camera2D &camera, double elapsed,
-               kinetra::Runtime *runtime, bool modal, const std::function<void(kinetra::ui::Frame &)> &screen,
-               const LiveCard &live = {}) {
+               kinetra::Runtime *runtime, bool modal, bool panel,
+               const std::function<void(kinetra::ui::Frame &)> &screen, const LiveCard &live = {}) {
         if (runtime)
             theme_ = runtime->theme();
         actions_ = actions(input, actions_);
         kinetra::ui::Frame frame(input, theme_, kinetra::DebugMenu::scale(camera.viewport), state_, runtime);
         frame.cover(tour_.card);
         screen(frame);
-        kinetra::ui::help_button(frame, help_rect(), explain_, tour_, help_card_);
+        if (!panel)
+            kinetra::ui::help_button(frame, help_rect(), explain_, tour_, help_card_);
         if (!modal)
             kinetra::ui::hints(frame, hint_rect(camera.viewport, hint_lift_), hints_, memory_->hints,
                                kinetra::ui::hint_device(actions_.device), hints_card_);

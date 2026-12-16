@@ -76,7 +76,7 @@ class EvoSession final : public Session {
         guide_.set_hint_lift(std::max(kinetra_lab::Guide::default_hint_lift, camera.viewport.y - top + 4));
         live_.clear();
         guide_.frame(
-            input, camera, elapsed, runtime, hints_hidden(),
+            input, camera, elapsed, runtime, hints_hidden(), settings_.visible(),
             [&](ui::Frame &frame) {
                 explain_screen(frame, application_, settings_, menu_, camera, name_draft_.has_value(), &live_,
                                &controls_);
