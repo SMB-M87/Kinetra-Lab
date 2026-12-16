@@ -478,6 +478,8 @@ TEST_CASE("every world shows nothing without an explain card, and names its conf
         CHECK(shows(*session, "evo.settings.panel"));
         CHECK(shows(*session, "evo.settings.habitats"));
         CHECK_FALSE(shows(*session, "evo.hand.toolbar"));
+        // The `?` button hides with the toolbar while the panel is open (#936).
+        CHECK_FALSE(shows(*session, "evo.hud.help"));
         CHECK(unexplained(*session) == 0);
     }
 }

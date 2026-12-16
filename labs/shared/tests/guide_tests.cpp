@@ -53,8 +53,9 @@ struct Fixture {
                          {.card = "t.step.two", .text = {}, .on_enter = [this] { ++entered_two; }}});
     }
     /// One frame over `input` whose screen registers one widget with card t.world.
-    void frame(const kinetra::Input &input, bool modal = false, double elapsed = 1.0 / 60) {
-        guide.frame(input, camera, elapsed, nullptr, modal,
+    void frame(const kinetra::Input &input, bool modal = false, double elapsed = 1.0 / 60,
+               bool panel = false) {
+        guide.frame(input, camera, elapsed, nullptr, modal, panel,
                     [](ui::Frame &frame) { frame.explain({{400, 300}, {40, 40}}, "t.world"); });
     }
     bool shows(std::string_view card) const {
@@ -130,6 +131,21 @@ TEST_CASE("the `?` button turns explain mode on, and the frame registers the scr
     // A modal frame hides the strip.
     fixture.frame({}, true);
     CHECK_FALSE(fixture.shows("t.hints"));
+    CHECK(fixture.shows("t.help"));
+}
+
+TEST_CASE("the `?` button hides with the toolbar while the settings panel is open (#936)") {
+    Fixture fixture;
+    fixture.frame({}, true, 1.0 / 60, true);
+    CHECK_FALSE(fixture.shows("t.help"));
+    // A click where the button was does nothing: the panel holds that place.
+    fixture.frame(click_at(Guide::help_rect().center()), true, 1.0 / 60, true);
+    CHECK_FALSE(fixture.guide.explaining());
+    // Nor does the guide keep that place from the panel: the press passes on.
+    const auto viewport = fixture.camera.viewport;
+    CHECK(fixture.guide.world_input(click_at(Guide::help_rect().center()), viewport, true, true).clicked);
+    // Closed again, the button is back.
+    fixture.frame({});
     CHECK(fixture.shows("t.help"));
 }
 
@@ -262,7 +278,7 @@ TEST_CASE("a live card replaces its catalog card for the element under the point
     };
     for (int frame = 0; frame < 40; ++frame)
         fixture.guide.frame(
-            input.next_frame(), fixture.camera, 1.0 / 60, nullptr, false,
+            input.next_frame(), fixture.camera, 1.0 / 60, nullptr, false, false,
             [](ui::Frame &screen) { screen.explain({{400, 300}, {40, 40}}, "t.world"); }, live);
     CHECK(asked == 40);
     REQUIRE(fixture.guide.shown());
@@ -288,7 +304,7 @@ TEST_CASE("a live card is looked up where a finger touches, as the kit's explain
     };
     for (int frame = 0; frame < 40; ++frame)
         fixture.guide.frame(
-            input.next_frame(), fixture.camera, 1.0 / 60, nullptr, false,
+            input.next_frame(), fixture.camera, 1.0 / 60, nullptr, false, false,
             [](ui::Frame &screen) { screen.explain({{400, 300}, {40, 40}}, "t.world"); }, live);
     CHECK(asked == 40);
     REQUIRE(fixture.guide.shown());

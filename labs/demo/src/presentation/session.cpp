@@ -134,10 +134,11 @@ class DemoSession final : public Session {
             std::max(kinetra_lab::Guide::default_hint_lift, camera.viewport.y - controls_top + 4));
         const auto entries = menu_rows();
         const auto snapshot = settings_.visible() ? std::nullopt : inspection();
-        guide_.frame(input, camera, elapsed, runtime, settings_.visible(), [&](ui::Frame &frame) {
-            explain_screen(frame, application_, overlays(entries, snapshot ? &*snapshot : nullptr, times),
-                           camera);
-        });
+        guide_.frame(input, camera, elapsed, runtime, settings_.visible(), settings_.visible(),
+                     [&](ui::Frame &frame) {
+                         explain_screen(frame, application_,
+                                        overlays(entries, snapshot ? &*snapshot : nullptr, times), camera);
+                     });
     }
     /// Shows the debug menu with its LAYERS section open and `layer` on, for a tour step, while
     /// the debug mode is on; the guide takes it all back when the step ends. With the debug mode
@@ -203,7 +204,8 @@ class DemoSession final : public Session {
     DemoSession &operator=(const DemoSession &) = delete;
     void advance(double elapsed, const kinetra::Input &pointer, kinetra::Camera2D &camera) override {
         // The `?` button, the hint strip and the tour's card take the press where they lie.
-        const kinetra::Input input = guide_.world_input(pointer, camera.viewport, settings_.visible());
+        const kinetra::Input input =
+            guide_.world_input(pointer, camera.viewport, settings_.visible(), settings_.visible());
         // A wheel over the open settings panel zooms nothing.
         fps_.count();
         fps_.advance(elapsed);

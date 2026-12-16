@@ -147,6 +147,8 @@ TEST_CASE("every scene shows nothing without an explain card") {
         input.tap(Key::control);
         run(*session, input, camera);
         REQUIRE(shows(*session, "demo.settings.panel"));
+        // The `?` button hides with the toolbar while the panel is open (#936).
+        CHECK_FALSE(shows(*session, "demo.hud.help"));
         CHECK(unexplained(*session) == 0);
     }
 }

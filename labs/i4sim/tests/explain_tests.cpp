@@ -247,6 +247,8 @@ TEST_CASE("a running blueprint shows nothing without an explain card") {
     input.move_to({640, 790}).tap(Key::control);
     run(*session, input, camera);
     REQUIRE(shows(*session, "i4sim.settings.panel"));
+    // The `?` button hides with the toolbar while the panel is open (#936).
+    CHECK_FALSE(shows(*session, "i4sim.hud.help"));
     CHECK(shows(*session, "i4sim.settings.statistics"));
     CHECK(unexplained(*session) == 0);
 }

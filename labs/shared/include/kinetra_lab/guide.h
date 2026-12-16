@@ -278,29 +278,34 @@ class Guide {
             memory_->tour_due = false;
     }
 
-    /// `pointer` for everything under the guide. A press on `?`, or on the current hint while
-    /// not `modal` (an open settings panel hides the strip), is the guide's: the rest gets the
+    /// `pointer` for everything under the guide. A press on `?` while not `panel` (the open
+    /// settings panel hides it, as frame() does), or on the current hint while not `modal` (an
+    /// open settings panel hides the strip), is the guide's: the rest gets the
     /// input without it, because the strip can lie over the debug menu's lowest rows, which a
     /// press there must not reach unseen. Otherwise the tour's card of last frame keeps its
     /// presses (ui::beside_tour). A finger that went down on any of the three is the guide's
     /// too: the rest gets the input without it, so its tap reaches no Actions::point. The
     /// wheel always passes.
-    kinetra::Input world_input(const kinetra::Input &pointer, kinetra::Vec2 viewport, bool modal) const {
+    kinetra::Input world_input(const kinetra::Input &pointer, kinetra::Vec2 viewport, bool modal,
+                               bool panel = false) const {
         const bool hint = !modal && kinetra::ui::current_hint(hints_, memory_->hints);
+        const bool help = !panel;
         const auto guide_holds = [&](kinetra::Vec2 at) {
-            return help_rect().contains(at) || (hint && hint_rect(viewport, hint_lift_).contains(at)) ||
+            return (help && help_rect().contains(at)) ||
+                   (hint && hint_rect(viewport, hint_lift_).contains(at)) ||
                    (tour_.running && tour_.card.contains(at));
         };
         kinetra::Input input = pointer;
         std::erase_if(input.fingers,
                       [&](const kinetra::Finger &finger) { return guide_holds(finger.start); });
-        const bool guided = help_rect().contains(pointer.mouse) ||
+        const bool guided = (help && help_rect().contains(pointer.mouse)) ||
                             (hint && hint_rect(viewport, hint_lift_).contains(pointer.mouse));
         return guided ? without_presses(input) : kinetra::ui::beside_tour(tour_, input);
     }
 
     /// One frame of the kit over `input`: covers last frame's tour card, lets `screen` register
-    /// what the session shows, then the `?` button, the hints (not while `modal`), the tour and
+    /// what the session shows, then the `?` button (not while `panel`, the settings panel, is
+    /// open: it hides with the rest of the toolbar), the hints (not while `modal`), the tour and
     /// explain mode, in the kit's order. Draws with `runtime`, or nothing without one. A tour
     /// that ends, by Skip or DONE, no longer starts by itself this run; Skip ends the whole
     /// helper, so the hints go with it. Last, the memory's run settings keep what changed
@@ -311,8 +316,8 @@ class Guide {
     /// explain mode is on, it returns that card or nothing. Its id is a card of the catalog,
     /// which it replaces for this frame only.
     void frame(const kinetra::Input &input, const kinetra::Camera2D &camera, double elapsed,
-               kinetra::Runtime *runtime, bool modal, const std::function<void(kinetra::ui::Frame &)> &screen,
-               const LiveCard &live = {}) {
+               kinetra::Runtime *runtime, bool modal, bool panel,
+               const std::function<void(kinetra::ui::Frame &)> &screen, const LiveCard &live = {}) {
         if (runtime)
             theme_ = runtime->theme();
         actions_ = actions(input, actions_);
@@ -320,7 +325,8 @@ class Guide {
         frame.cover(tour_.card);
         const bool touring = tour_.running;
         screen(frame);
-        kinetra::ui::help_button(frame, help_rect(), explain_, tour_, help_card_);
+        if (!panel)
+            kinetra::ui::help_button(frame, help_rect(), explain_, tour_, help_card_);
         if (!modal)
             kinetra::ui::hints(frame, hint_rect(camera.viewport, hint_lift_), hints_, memory_->hints,
                                kinetra::ui::hint_device(actions_.device), hints_card_);

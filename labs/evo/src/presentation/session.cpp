@@ -76,7 +76,7 @@ class EvoSession final : public Session {
         guide_.set_hint_lift(std::max(kinetra_lab::Guide::default_hint_lift, camera.viewport.y - top + 4));
         live_.clear();
         guide_.frame(
-            input, camera, elapsed, runtime, hints_hidden(),
+            input, camera, elapsed, runtime, hints_hidden(), settings_.visible(),
             [&](ui::Frame &frame) {
                 explain_screen(frame, application_, settings_, menu_, camera, name_draft_.has_value(), &live_,
                                &controls_);
@@ -328,7 +328,8 @@ class EvoSession final : public Session {
 
     void advance(double elapsed, const kinetra::Input &pointer, kinetra::Camera2D &camera) override {
         // The `?` button, the hint strip and the tour's card take the press where they lie.
-        const kinetra::Input input = guide_.world_input(pointer, camera.viewport, hints_hidden());
+        const kinetra::Input input =
+            guide_.world_input(pointer, camera.viewport, hints_hidden(), settings_.visible());
         Commands commands;
         if (name_draft_ && !application_.selected())
             name_draft_.reset();
