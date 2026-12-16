@@ -84,6 +84,7 @@ python3 external/Kinetra/tools/make_cards.py --root . --out labs/<lab>/src/cards
 
 How the guide behaves:
 
+- **Nothing unasked.** The guide shows nothing the user did not ask for: no dialog, no tour and no strip of tips. Help is the `?` button alone, and while it is on, the screen says so at once without words ([#938](https://github.com/SMB-M87/Kinetra-Lab/issues/938), decided with the user on 2026-12-16): a new help aid is a card behind `?`, never a pop-up.
 - **The card.** A card holds static text. A card about a decision names the inspector row that holds its deciding value, because the inspector shows the values the simulation decided with in the last tick, so the explanation stays true when the code changes.
 - **Live cards.** A session may hand `Guide::frame` a `LiveCard`, which gives the card of the world object under the pointer with its values of the moment, as Evo's creatures and camps do. `Guide::shown()` is the card explain mode showed last.
 - **Rows and settings.** Each row and setting names its card alike in every lab: `name_cards` gives a debug-menu section's rows the cards of their labels, and `with_cards` gives each settings row the card `<lab>.settings.<label>`.
