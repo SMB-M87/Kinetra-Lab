@@ -144,9 +144,9 @@ class Application {
     /// The rows of the debug menu in display order: the headings SIMULATION, LAYERS, ENEMIES,
     /// SPAWNING and SYSTEMS, each followed by its rows while it is open, then, below a rule,
     /// RESET PARAMETERS; SIMULATION ends with ZOOM and GHOST CAMERA. At most one section is
-    /// open; SIMULATION is at the start. PATHS lists its four parts only while it is on. SYSTEMS has a check
-    /// per system of game_systems with a row, in tick order, which switches it off and on. DIFFICULTY is the
-    /// settings panel's, not a row here.
+    /// open; SIMULATION is at the start. PATHS lists its four parts only while it is on.
+    /// SYSTEMS has a check per system of game_systems with a row, in tick order, which
+    /// switches it off and on. DIFFICULTY is the settings panel's, not a row here.
     ///
     /// The tuning rows change the world's balance (dotio::Simulation::settings) and its enemy
     /// tuning in place, within tuning_step; RESET PARAMETERS restores both and the UPS, and switches every

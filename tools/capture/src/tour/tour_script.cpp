@@ -603,6 +603,7 @@ void dotio_part(Tour &tour) {
     click_rows(tour, {"VELOCITY", "FORCES", "PATHS", "WANDER", "PURSUE", "KAMIKAZE", "RECOVERY",
                       "COLLISION SHAPES", "ACTIVE AGENTS", "AI STATES", "HIDING HITS"});
     tour.caption("ZOOMED OUT: WANDER, ATTACK, PURSUE, RECOVER AND KAMIKAZE");
+    tour.click_row("SIMULATION");
     tour.step_row("ZOOM", false, 9);
     tour.say("Each enemy carries the name of its state: it wanders, attacks, pursues, runs for "
              "shelter to reload, or, with one hit left, charges as a kamikaze.");
