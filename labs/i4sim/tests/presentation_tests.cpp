@@ -813,12 +813,10 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     }
     CHECK_MESSAGE((passing_pixels > 20 && glGetError() == GL_NO_ERROR),
                   "Actual predictive passing rendering failed");
-    // Showcase: the first loadscreen row opens a page of scenes that load with their setup. The
-    // tour, which would start once the scene plays, already went: R must give the first picture.
-    auto toured = std::make_shared<kinetra_lab::GuideMemory>();
-    toured->tour_due = false;
+    // Showcase: the first loadscreen row opens a page of scenes that load with their setup; R
+    // must give the first picture.
     session = i4sim::create_session(42, i4sim::default_blueprint_directory(), std::nullopt, false, 200,
-                                    std::move(toured));
+                                    std::make_shared<kinetra_lab::GuideMemory>());
     input = SyntheticInput{};
     session->advance(0, choose(), runtime.camera);
     CHECK_MESSAGE(session->status() == "Loadscreen", "SHOWCASE loaded a blueprint instead of its scenes");

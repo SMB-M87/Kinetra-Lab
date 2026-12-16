@@ -6,7 +6,7 @@
 
 namespace i4sim {
 
-/// The 112 explain cards of these docs, sorted by id.
+/// The 111 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog i4sim_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -76,17 +76,9 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
         kinetra::ui::ExplainCard{
             "i4sim.hud.help",
             "Help",
-            "Turns explain mode on or off, and starts the tour again.",
+            "Turns explain mode on or off.",
             "Explain mode only reads the pointer, so the factory keeps running while it is on.",
             "Rest the pointer on a mover for a moment.",
-            "labs/i4sim/docs/cards.md#the-rest-of-the-screen",
-        },
-        kinetra::ui::ExplainCard{
-            "i4sim.hud.hints",
-            "Hints",
-            "One thing to try at a time; it goes once you did it.",
-            "A hint reads what you did, so it never repeats what you already know.",
-            "Do what it says and see the next one.",
             "labs/i4sim/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
