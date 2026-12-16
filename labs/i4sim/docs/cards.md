@@ -412,7 +412,7 @@ try: Open TRAFFIC and switch one policy on at a time.
 
 ```card id=i4sim.menu.simulation
 title: Simulation
-what: The rows that run time and the view: RUNNING, SINGLE TICK, UPS, FPS, WORKLOAD, ZOOM, FRAME SCENE.
+what: Time and view rows: RUNNING, SINGLE TICK, UPS, FPS, WORKLOAD, ZOOM, FRAME SCENE.
 why: The simulation steps in fixed ticks, so slowing it down shows the same run.
 try: Pause, then press SINGLE TICK a few times.
 ```

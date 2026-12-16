@@ -268,7 +268,7 @@ try: Open LAYERS and switch one layer on at a time.
 
 ```card id=dotio.menu.simulation
 title: Simulation
-what: The rows that run time and the view: RUNNING, SINGLE TICK, UPS, FPS, INVULNERABLE, ZOOM, GHOST CAMERA.
+what: Time and view rows: RUNNING, SINGLE TICK, UPS, FPS, INVULNERABLE, ZOOM, GHOST CAMERA.
 why: The game steps in fixed updates, so slowing it down plays the same game.
 try: Pause, then press SINGLE TICK a few times.
 ```

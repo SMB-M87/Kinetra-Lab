@@ -194,7 +194,7 @@ try: Open LAYERS and switch one layer on at a time.
 
 ```card id=demo.menu.simulation
 title: Simulation
-what: The rows that run time and the view: RUNNING, SINGLE TICK, UPS, FPS, GRAVITY, ZOOM, GHOST CAMERA.
+what: Time and view rows: RUNNING, SINGLE TICK, UPS, FPS, GRAVITY, ZOOM, GHOST CAMERA.
 why: The simulation steps in fixed ticks, so slowing it down shows the same motion.
 try: Pause, then press SINGLE TICK a few times.
 ```
