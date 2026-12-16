@@ -65,11 +65,10 @@ struct PanelState {
 };
 
 /// The RUN button that a blueprint shows while it awaits its start
-/// (FactoryController::awaiting_start()): a box in screen pixels, 200 by 40, centered across
-/// `viewport` 30 pixels from its top, below the toolbar, and narrower when the viewport
-/// leaves less than 16 pixels on each side. It stays off the middle of the floor, where
-/// movers are selected and given goals before the start: the fitted floor starts below it
-/// in a viewport at least 320 pixels high, and covers its band in a lower one.
+/// (FactoryController::awaiting_start()): a box in screen pixels, 200 by 40, centered in
+/// `viewport` both across and down, and narrower when the viewport leaves less than 16 pixels
+/// on each side. It covers the middle of the fitted floor; a click or tap on it only starts,
+/// and reaches no mover below it.
 kinetra::Aabb start_button(Vec2 viewport);
 
 /// The operator's message for a refused manual goal, such as "GOAL REJECTED: MOVER HELD":

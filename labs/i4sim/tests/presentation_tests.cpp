@@ -466,6 +466,19 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     // The RUN button: its outline in i4sim's accent (its theme) on the left edge of its box, until a
     // click on it starts the blueprint.
     const auto button = i4sim::start_button(runtime.camera.viewport);
+    // Pans the camera until none of the world `points` lies under the RUN button, which sits
+    // in the middle of the screen, so that clicks on them select and give goals.
+    const auto clear_of_run_button = [&](std::initializer_list<Vec2> points) {
+        const auto under_button = [&] {
+            return std::ranges::any_of(points, [&](Vec2 point) {
+                const auto at = runtime.camera.world_to_screen(point);
+                return button.overlaps({at, at});
+            });
+        };
+        for (int step = 0; step < 20 && under_button(); ++step)
+            runtime.camera.position.y += 20 / runtime.camera.pixels_per_unit;
+        REQUIRE_FALSE(under_button());
+    };
     const auto button_outline = [&] {
         session->render(runtime);
         const auto pixel =
@@ -659,6 +672,7 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     click_row("JUNCTION TRAFFIC");
     session->advance(0, debug_menu(), runtime.camera);
     session->advance(0, tap(Key::g), runtime.camera);
+    clear_of_run_button({Vec2{300, -700}, Vec2{700, -300}, Vec2{1100, -700}, Vec2{700, -1100}});
     for (int i = 0; i < 2; ++i) {
         session->advance(
             0, click_at(input, runtime.camera.world_to_screen(i == 0 ? Vec2{300, -700} : Vec2{700, -300})),
@@ -697,6 +711,7 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     click_row("CORRIDOR TRAFFIC");
     session->advance(0, debug_menu(), runtime.camera);
     session->advance(0, tap(Key::g), runtime.camera);
+    clear_of_run_button({Vec2{300, -700}, Vec2{1900, -700}});
     for (int i = 0; i < 2; ++i) {
         session->advance(
             0, click_at(input, runtime.camera.world_to_screen(i == 0 ? Vec2{300, -700} : Vec2{1900, -700})),
@@ -736,6 +751,7 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     click_row("CORRIDOR TRAFFIC");
     session->advance(0, debug_menu(), runtime.camera);
     session->advance(0, tap(Key::g), runtime.camera);
+    clear_of_run_button({Vec2{1000, -700}, Vec2{1200, -700}, Vec2{1900, -700}, Vec2{300, -700}});
     for (int i = 0; i < 2; ++i) {
         session->advance(
             0, click_at(input, runtime.camera.world_to_screen(i == 0 ? Vec2{1000, -700} : Vec2{1200, -700})),
@@ -1378,6 +1394,11 @@ TEST_CASE("while the touch controls show, the HUD lies between them and a messag
         REQUIRE(controls.shown());
         const auto stick = controls.states()[0], pause = controls.states()[1];
         const float room_left = stick.center.x + stick.radius, room_right = pause.center.x - pause.radius;
+        // The RUN button, in the middle of the screen, leaves both controls free.
+        const auto run = i4sim::start_button(viewport);
+        for (const auto &control : {stick, pause})
+            CHECK_FALSE(run.overlaps({control.center - Vec2{control.radius, control.radius},
+                                      control.center + Vec2{control.radius, control.radius}}));
         const auto touch = i4sim::hud_place(viewport, simulation, content);
         CHECK(touch.left >= room_left);
         CHECK(touch.left + touch.width * touch.scale <= room_right + 0.01f);

@@ -100,7 +100,7 @@ void click_card(kinetra_lab::Session &session, SyntheticInput &input, kinetra::C
 }
 
 /// Where on screen the first world object with a card starting with `prefix` lies, away from
-/// the debug menu on the left; none when there is none.
+/// the debug menu on the left and the RUN button; none when there is none.
 std::optional<Vec2> world_point(const kinetra_lab::Session &session, const kinetra::Camera2D &camera,
                                 std::string_view prefix) {
     const auto &registry = session.explained();
@@ -112,8 +112,10 @@ std::optional<Vec2> world_point(const kinetra_lab::Session &session, const kinet
         for (const auto point : points)
             sum = sum + point;
         const auto screen = camera.world_to_screen(sum / float(points.size()));
+        // Not under the RUN button in the middle of the screen, which takes a click itself.
         if (screen.x > 500 && screen.x < camera.viewport.x - 20 && screen.y > 60 &&
-            screen.y < camera.viewport.y - 120)
+            screen.y < camera.viewport.y - 120 &&
+            !i4sim::start_button(camera.viewport).overlaps({screen, screen}))
             return screen;
     }
     return std::nullopt;

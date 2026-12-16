@@ -240,27 +240,26 @@ TEST_CASE("space pauses and resumes through the run's time; p no longer pauses")
                   "a frame without the key changes nothing");
 }
 
-TEST_CASE("the run button is centered below the toolbar and fits a narrow viewport") {
+TEST_CASE("the run button is centered in the screen and fits a narrow viewport") {
     const auto box = i4sim::start_button({1280, 800});
     CHECK(box.min.x == 540);
     CHECK(box.max.x == 740);
-    CHECK(box.min.y == 30);
-    CHECK(box.max.y == 70);
+    CHECK(box.min.y == 380);
+    CHECK(box.max.y == 420);
     const auto narrow = i4sim::start_button({200, 300});
     CHECK(narrow.min.x == 16);
     CHECK(narrow.max.x == 184);
+    CHECK(narrow.min.y == 130);
     CHECK(narrow.max.y - narrow.min.y == 40);
-}
-
-TEST_CASE("the run button leaves the fitted floor free") {
-    FactoryController controller(42, false, 200);
-    for (const Vec2 viewport : {Vec2{640, 480}, Vec2{1280, 800}, Vec2{1920, 1080}}) {
-        REQUIRE(controller.load(factory)); // A load asks for a fit.
-        Camera2D camera;
-        camera.viewport = viewport;
-        controller.update_camera(camera);
-        const float floor_top = camera.world_to_screen({0, 0}).y;
-        CHECK(i4sim::start_button(viewport).max.y < floor_top);
+    // At the layout tests' sizes, landscape and portrait phones included, the box's center is the
+    // viewport's.
+    for (const Vec2 viewport : {Vec2{640, 480}, Vec2{1280, 800}, Vec2{1920, 1080}, Vec2{844, 390},
+                                Vec2{390, 844}, Vec2{640, 400}}) {
+        CAPTURE(viewport.x);
+        CAPTURE(viewport.y);
+        const auto centered = i4sim::start_button(viewport);
+        CHECK(centered.center().x == doctest::Approx(viewport.x / 2));
+        CHECK(centered.center().y == doctest::Approx(viewport.y / 2));
     }
 }
 
