@@ -9,7 +9,6 @@
 #include "dotio/difficulty.h"
 #include "dotio/presentation/session.h"
 
-#include <kinetra/runtime/settings_view.h>
 #include <kinetra/view/synthetic_input.h>
 #include <kinetra/view/ui/explain.h>
 
@@ -27,8 +26,6 @@ namespace {
 using kinetra::SyntheticInput;
 using kinetra::Vec2;
 
-/// The center of the `?` button, right of the toolbar's time controls.
-constexpr Vec2 help_button{kinetra::SettingsOverlay::time_controls_right + 12, 12};
 /// Where the pointer rests between clicks: over the world, away from the panels.
 constexpr Vec2 rest{900, 300};
 
