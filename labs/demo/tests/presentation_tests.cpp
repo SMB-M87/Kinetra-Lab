@@ -71,7 +71,6 @@ TEST_CASE("Demo inspector coexists with group goals, Ghost teleport and debug pa
     REQUIRE(application.last_action() == demo::ActionResult::teleported);
     REQUIRE(scene.selection().home());
     const auto player = scene.bodies().world().body(scene.bodies().player()).position;
-    row("SIMULATION");
     row("RUNNING");
     CHECK(application.paused());
     click({1260, 20});
