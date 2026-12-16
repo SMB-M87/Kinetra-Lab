@@ -105,7 +105,8 @@ void explain_hud(kinetra::ui::Frame &frame, kinetra::Vec2 viewport, const Simula
 void explain_start_button(kinetra::ui::Frame &frame, kinetra::Aabb box);
 
 /// Draws the RUN button in `box`, screen pixels from start_button(), inside a frame that
-/// the caller began: a panel with a play mark, RUN and CLICK OR SPACE in one row, in the
-/// accent color when `lit` because the pointer is over it.
+/// the caller began: a panel with a play mark, RUN and CLICK OR SPACE in one row centered in
+/// the box (the hint left out when the box is too narrow for it), in the accent color when
+/// `lit` because the pointer is over it.
 void draw_start_button(kinetra::Runtime &runtime, kinetra::Aabb box, bool lit);
 } // namespace i4sim

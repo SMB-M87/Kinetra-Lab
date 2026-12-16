@@ -1378,6 +1378,11 @@ TEST_CASE("while the touch controls show, the HUD lies between them and a messag
         REQUIRE(controls.shown());
         const auto stick = controls.states()[0], pause = controls.states()[1];
         const float room_left = stick.center.x + stick.radius, room_right = pause.center.x - pause.radius;
+        // The RUN button, in the middle of the screen, leaves both controls free.
+        const auto run = i4sim::start_button(viewport);
+        for (const auto &control : {stick, pause})
+            CHECK_FALSE(run.overlaps({control.center - Vec2{control.radius, control.radius},
+                                      control.center + Vec2{control.radius, control.radius}}));
         const auto touch = i4sim::hud_place(viewport, simulation, content);
         CHECK(touch.left >= room_left);
         CHECK(touch.left + touch.width * touch.scale <= room_right + 0.01f);

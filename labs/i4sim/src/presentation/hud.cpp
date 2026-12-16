@@ -273,21 +273,27 @@ void draw_start_button(Runtime &runtime, Aabb box, bool lit) {
     draw_rectangle(runtime, box.min, size, lit ? colors.accent : colors.surface);
     draw_outline(runtime, box.min, size, 2, lit ? colors.bright : colors.accent);
     const Color mark = lit ? colors.surface : colors.bright;
+    // The row: the play mark (14 pixels wide), 8 pixels, RUN at scale 2 and, when the box has
+    // room for it with 14 pixels on each side, 12 pixels and the hint at scale 1; a box narrowed
+    // for a small viewport shows the mark and RUN alone. The row is centered in the box.
+    constexpr std::string_view hint = "CLICK OR SPACE";
+    constexpr float mark_width = 14, run_gap = 8, hint_gap = 12, inset = 14;
+    const float run_width = mark_width + run_gap + 2 * text_width("RUN");
+    const float full_width = run_width + hint_gap + text_width(hint);
+    const bool with_hint = full_width + 2 * inset <= size.x;
+    const float left = box.min.x + (size.x - (with_hint ? full_width : run_width)) / 2;
     // The play mark: a triangle 16 pixels high, pointing right.
-    const Vec2 tip = box.min + Vec2{28, size.y / 2};
+    const Vec2 tip{left + mark_width, box.min.y + size.y / 2};
     const std::array corners{runtime.camera.screen_to_world(tip + Vec2{-14, -8}),
                              runtime.camera.screen_to_world(tip),
                              runtime.camera.screen_to_world(tip + Vec2{-14, 8})};
     runtime.renderer().polygon(corners, mark);
     // RUN at scale 2 (14 pixels high) and the hint at scale 1 beside it, both centered on the
     // mark.
-    draw_text(runtime, "RUN", snapped(box.min + Vec2{36, size.y / 2 - 7}), 2, mark);
-    // The hint starts 12 pixels after RUN and ends about 30 inside the full width; a box
-    // narrowed for a small viewport shows RUN alone.
-    constexpr std::string_view hint = "CLICK OR SPACE";
-    const float hint_left = 36 + 2 * text_width("RUN") + 12;
-    if (hint_left + text_width(hint) <= size.x)
-        draw_text(runtime, hint, snapped(box.min + Vec2{hint_left, size.y / 2 - 3.5f}), 1,
+    const float run_left = left + mark_width + run_gap;
+    draw_text(runtime, "RUN", snapped(Vec2{run_left, tip.y - 7}), 2, mark);
+    if (with_hint)
+        draw_text(runtime, hint, snapped(Vec2{left + run_width + hint_gap, tip.y - 3.5f}), 1,
                   lit ? colors.surface : colors.text);
 }
 } // namespace i4sim
