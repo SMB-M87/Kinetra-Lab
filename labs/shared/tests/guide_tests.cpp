@@ -179,11 +179,11 @@ TEST_CASE("a step's view changes are taken back, latest first, at the next step 
                               .text = {},
                               .on_enter =
                                   [&] {
-                                      fixture.guide.keep_undo([&] { undone.push_back("one, first"); });
-                                      fixture.guide.keep_undo([&] { undone.push_back("one, second"); });
+                                      fixture.guide.keep_undo([&] { undone.emplace_back("one, first"); });
+                                      fixture.guide.keep_undo([&] { undone.emplace_back("one, second"); });
                                   }},
                              {.card = "t.step.two", .text = {}, .on_enter = [&] {
-                                  fixture.guide.keep_undo([&] { undone.push_back("two"); });
+                                  fixture.guide.keep_undo([&] { undone.emplace_back("two"); });
                               }}});
     const auto press = [&](std::size_t from_end) {
         std::vector<kinetra::Vec2> step;
