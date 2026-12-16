@@ -6,7 +6,7 @@
 
 namespace i4sim {
 
-/// The 111 explain cards of these docs, sorted by id.
+/// The 110 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog i4sim_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
