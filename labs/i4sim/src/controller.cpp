@@ -13,8 +13,7 @@ using kinetra::Camera2D;
 using kinetra::Input;
 using kinetra::Key;
 
-/// Size of the RUN button in screen pixels, the margin it keeps from the viewport's sides, and
-/// its top: below the 24-pixel toolbar, in the band the camera fit keeps free above the floor.
+/// Size of the RUN button in screen pixels, and the margin it keeps from the viewport's sides.
 constexpr Vec2 start_button_size{200, 40};
 constexpr float start_button_margin = 16;
 
