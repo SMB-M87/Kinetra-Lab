@@ -204,7 +204,8 @@ class DotioSession final : public Session {
     DotioSession &operator=(const DotioSession &) = delete;
     void advance(double elapsed, const kinetra::Input &pointer, kinetra::Camera2D &camera) override {
         // The `?` button, the hint strip and the tour's card take the press where they lie.
-        const kinetra::Input input = guide_.world_input(pointer, camera.viewport, hints_hidden());
+        const kinetra::Input input =
+            guide_.world_input(pointer, camera.viewport, hints_hidden(), settings_.visible());
         const bool was_ghost = application_.ghost;
         // The panels come first: an open settings panel takes the whole frame, and the debug
         // menu takes the pointer while it is over the menu.

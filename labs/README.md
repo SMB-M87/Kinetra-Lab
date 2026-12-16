@@ -88,6 +88,7 @@ How the guide behaves:
 - **Live cards.** A session may hand `Guide::frame` a `LiveCard`, which gives the card of the world object under the pointer with its values of the moment, as Evo's creatures and camps do. `Guide::shown()` is the card explain mode showed last.
 - **Rows and settings.** Each row and setting names its card alike in every lab: `name_cards` gives a debug-menu section's rows the cards of their labels, and `with_cards` gives each settings row the card `<lab>.settings.<label>`.
 - **Who gets the press.** The guide decides which input the world gets under it: a press on `?`, on the current hint or on the tour's card is the guide's.
+- **The settings panel.** While it is open, the `?` button hides with the rest of the toolbar (`panel` in `Guide::frame` and `world_input`), and the hint strip waits (`modal`). Explain mode switched on before the panel opens stays on over it.
 - **The hint strip** at the bottom left shows the words for the device the user acted with last (Kinetra's `ui::hint_device`: touch words after a finger, keys and mouse otherwise).
 - **Memory.** `GuideMemory` is what the launcher keeps per application for a run, so a skipped tour or a gone hint stays gone in every scene.
 - **Frame order.** The session calls `Guide::frame` from `advance` without a runtime, where presses act, and again from `render` over `shown_input()`, where it only draws.

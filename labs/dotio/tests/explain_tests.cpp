@@ -205,6 +205,8 @@ TEST_CASE("each difficulty shows nothing without an explain card") {
         click_card(*session, input, camera, "dotio.settings.settings_button");
         CHECK(shows(*session, "dotio.settings.panel"));
         CHECK(shows(*session, "dotio.settings.difficulty"));
+        // The `?` button hides with the toolbar while the panel is open (#936).
+        CHECK_FALSE(shows(*session, "dotio.hud.help"));
         CHECK(unexplained(*session) == 0);
     }
 }

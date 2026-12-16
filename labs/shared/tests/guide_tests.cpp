@@ -141,6 +141,9 @@ TEST_CASE("the `?` button hides with the toolbar while the settings panel is ope
     // A click where the button was does nothing: the panel holds that place.
     fixture.frame(click_at(Guide::help_rect().center()), true, 1.0 / 60, true);
     CHECK_FALSE(fixture.guide.explaining());
+    // Nor does the guide keep that place from the panel: the press passes on.
+    const auto viewport = fixture.camera.viewport;
+    CHECK(fixture.guide.world_input(click_at(Guide::help_rect().center()), viewport, true, true).clicked);
     // Closed again, the button is back.
     fixture.frame({});
     CHECK(fixture.shows("t.help"));

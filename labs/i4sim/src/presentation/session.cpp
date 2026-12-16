@@ -157,7 +157,8 @@ class FactorySession final : public kinetra_lab::Session {
         }
         lift_hints(camera.viewport);
         // The `?` button, the hint strip and the tour's card take the press where they lie.
-        const Input input = guide_.world_input(pointer, camera.viewport, settings_.visible());
+        const Input input =
+            guide_.world_input(pointer, camera.viewport, settings_.visible(), settings_.visible());
         sound_.click_if(kinetra_lab::pointer_pressed(pointer) && !kinetra_lab::pointer_pressed(input));
         advance_factory(elapsed, input, camera);
         // A restart that failed to replay its scene closed the blueprint.

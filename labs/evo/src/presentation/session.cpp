@@ -322,7 +322,8 @@ class EvoSession final : public Session {
 
     void advance(double elapsed, const kinetra::Input &pointer, kinetra::Camera2D &camera) override {
         // The `?` button, the hint strip and the tour's card take the press where they lie.
-        const kinetra::Input input = guide_.world_input(pointer, camera.viewport, hints_hidden());
+        const kinetra::Input input =
+            guide_.world_input(pointer, camera.viewport, hints_hidden(), settings_.visible());
         Commands commands;
         if (name_draft_ && !application_.selected())
             name_draft_.reset();
