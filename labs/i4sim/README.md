@@ -54,7 +54,7 @@ Every build needs nlohmann JSON (3.11+); the graphical session also SDL2 and Ope
 ./build/kinetra_i4sim --blueprint labs/i4sim/blueprints/3840x2400.json --ticks 1000000 --seed 42 --output /tmp/i4sim-results
 ```
 
-The session opens on the **blueprint screen**, the catalog that CMake copies to `i4sim-blueprints/` beside each executable; a blueprint loads paused behind a RUN button in the middle of the screen. Its SHOWCASE page lists the [showcase scenes](blueprints/README.md#showcase-scenes), small blueprints whose `scenario` section makes them play and repeat as soon as they load. Batch mode needs no window and builds with `KINETRA_LAB_BUILD_RUNTIME=OFF`.
+The session opens on the **blueprint screen**, the catalog that CMake copies to `i4sim-blueprints/` beside each executable; a blueprint loads paused behind a RUN button in the middle of the screen. It is a page of cards, the same as i4sim's page in the launcher (`i4sim::catalog_cards()`): first the [showcase scenes](blueprints/README.md#showcase-scenes), small blueprints whose `scenario` section makes them play and repeat as soon as they load, then the blueprints. Batch mode needs no window and builds with `KINETRA_LAB_BUILD_RUNTIME=OFF`.
 
 | Option | Effect |
 | --- | --- |

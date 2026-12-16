@@ -47,12 +47,11 @@ using kinetra::Vec2;
 /// with the two lines every application shares), which place the rows of an open panel.
 constexpr std::size_t demo_sim_lines = 4, demo_debug_lines = 3, dotio_sim_lines = 3, dotio_debug_lines = 3,
                       i4sim_sim_lines = 5, i4sim_debug_lines = 5, evo_sim_lines = 5, evo_debug_lines = 2;
-/// Rows of the launcher's menu (the four labs and MY DATA), of Dotio's difficulty page and of
-/// Evo's pages.
-constexpr std::size_t launcher_rows = 5, difficulty_rows = launcher::dotio_page_rows,
-                      evo_page_rows = launcher::evo_page_rows, play_rows = launcher::evo_habitat_count,
-                      school_rows = launcher::evo_school_rows;
-/// The launcher's rows, from the top.
+/// Cards of the launcher's list (the four labs and MY DATA), of Dotio's difficulty page, of
+/// Demo's page of scenes and of Evo's page of worlds.
+constexpr std::size_t launcher_cards = 5, difficulty_cards = dotio::difficulty_presets.size(),
+                      evo_cards = launcher::evo_habitat_count;
+/// The launcher's cards, from the first.
 constexpr std::size_t demo_row = 0, dotio_row = 1, i4sim_row = 2, evo_row = 3;
 /// The two showcase scenes and the floor the tour loads, as file names in the catalog.
 constexpr std::string_view showcase_scene = "h-crossing.json", yield_scene = "make-way.json",
@@ -131,22 +130,13 @@ void demo_walk_click(Tour &tour, std::initializer_list<Vec2> fractions) {
 // A chapter starts in plain language; what is for programmers is a chapter of its own, marked.
 // The voice's text spells numbers and names out as they are spoken ("i four sim", "A star").
 
-/// Clicks row `row` of the launcher page that shows, a list of `rows` rows of which a screen
-/// holds kinetra::MenuLayout::page_size: first NEXT or PREVIOUS until the row is on screen.
-void click_listed_row(Tour &tour, std::size_t row, std::size_t rows) {
-    constexpr auto screen = kinetra::MenuLayout::page_size;
-    while (tour.menu().selected() / screen != row / screen) {
-        tour.click_menu_footer(row / screen > tour.menu().selected() / screen
-                                   ? kinetra::FooterButton::next
-                                   : kinetra::FooterButton::previous,
-                               rows);
-        tour.pause(0.3, 0.5);
-    }
-    tour.click_menu_page_row(row % screen, rows);
+/// Cards of Demo's page: a card per scene.
+std::size_t demo_cards() {
+    return demo::scenario_labels().size();
 }
 
-/// Opens the settings panel of a Demo session and leaves through SCENARIOS, to the page of the
-/// scene's section.
+/// Opens the settings panel of a Demo session and leaves through SCENARIOS, to Demo's page at the
+/// scene's card.
 void demo_to_scenarios(Tour &tour) {
     tour.open_settings(demo_sim_lines, demo_debug_lines);
     tour.pause(0.4, 0.6);
@@ -164,9 +154,9 @@ void opening_part(Tour &tour) {
     tour.caption("FOUR APPLICATIONS IN ONE LAUNCHER");
     tour.say("A crowd demo, a survival game, a factory simulation, and Evo, in which creatures learn "
              "and evolve. All four start from this launcher.");
-    const auto layout = tour.menu_layout(launcher_rows);
+    const auto layout = tour.menu_layout(launcher_cards);
     for (const std::size_t row : {demo_row, dotio_row, i4sim_row, evo_row}) {
-        tour.move_to(layout.row_center(row) + Vec2{60, 4});
+        tour.move_to(layout.card(row).center());
         tour.pause(0.8, 1.0);
     }
     tour.say("In about fifteen minutes you see all four, the tools that let you look inside them while "
@@ -179,7 +169,7 @@ void opening_part(Tour &tour) {
     tour.say("Everything starts in the launcher. It lists the applications, each with a picture and "
              "a line about what it is.");
     for (const std::size_t row : {dotio_row, demo_row}) {
-        tour.move_to(layout.row_center(row) + Vec2{60, 4});
+        tour.move_to(layout.card(row).center());
         tour.pause(1.2, 1.5);
     }
     tour.listen();
@@ -189,17 +179,17 @@ void opening_part(Tour &tour) {
 
 void demo_part(Tour &tour) {
     tour.caption("DEMO: TERRAIN, NAVIGATION, STEERING AND PHYSICS");
-    tour.say("We start with Demo, and the first of its scenarios, Terrain.");
-    tour.click_menu_page_row(demo_row, launcher_rows);
-    tour.caption("LEARN FROM ITS SCENES, OR PLAY IN TERRAIN");
+    tour.say("We start with Demo, and its sandbox, Terrain.");
+    tour.click_menu_card(demo_row, launcher_cards);
+    tour.caption("A CARD PER SCENE: TERRAIN IS THE LAST");
     tour.listen();
-    const auto terrain = launcher::demo_scene_row(demo::Scenario::terrain);
-    tour.click_menu_page_row(static_cast<std::size_t>(terrain.section), launcher::demo_page_rows);
-    tour.pause(0.4, 0.6);
-    tour.click_menu_page_row(terrain.row, terrain.rows);
+    tour.click_listed_card(launcher::demo_card(demo::Scenario::terrain), demo_cards());
+    if (tour.in_menu() || tour.session().title() != "Demo")
+        throw std::runtime_error("The tour clicked Terrain's card and started " +
+                                 (tour.in_menu() ? std::string("nothing") : tour.session().title()));
 
     tour.chapter("Demo: a world that walks",
-                 "Terrain, Demo's first scenario: an endless world made from a seed, a player that "
+                 "Terrain, Demo's sandbox: an endless world made from a seed, a player that "
                  "walks to a click, and a crowd of agents that wander around their homes.");
     tour.caption("TERRAIN: AN ENDLESS WORLD MADE FROM A SEED");
     tour.say("Demo shows what the engine can do. This is Terrain: an endless world of obstacles, "
@@ -424,14 +414,11 @@ void demo_part(Tour &tour) {
     tour.click_setting("DEBUG CONTROLS");
     tour.wait(1.8);
     tour.click_setting("DEBUG CONTROLS");
-    tour.caption("SCENARIOS RETURNS TO THE SCENE'S PAGE, BACK AND LAUNCHER TO THE MENU");
+    tour.caption("SCENARIOS RETURNS TO THE SCENE'S PAGE, LAUNCHER TO THE MENU");
     tour.pause(0.5, 0.8);
     tour.click_settings_action(SettingsOverlay::leave_x);
     tour.wait(0.9);
-    tour.click_menu_footer(kinetra::FooterButton::launcher,
-                           launcher::demo_scene_row(demo::Scenario::terrain).rows);
-    tour.pause(0.4, 0.6);
-    tour.click_menu_footer(kinetra::FooterButton::launcher, launcher::demo_page_rows);
+    tour.click_menu_button(kinetra::FooterButton::launcher, demo_cards());
     tour.wait(0.9);
     tour.listen();
 }
@@ -472,14 +459,14 @@ constexpr ScenarioStop scenario_stops[]{
     {"RALLY", "RALLY: FORTY AGENTS CROSS TO A BLOCK OF PLACES AND BACK",
      "Rally. Forty agents cross between the pillars to a block of places, and go back home.", 7.5}};
 
-/// Where Demo's scenario `label` is listed. Throws std::runtime_error when Demo has no such
-/// scenario.
-launcher::DemoRow scenario_row(std::string_view label) {
+/// The card of Demo's scenario `label` on Demo's page. Throws std::runtime_error when Demo has
+/// no such scenario.
+std::size_t scenario_card(std::string_view label) {
     const auto labels = demo::scenario_labels();
     const auto found = std::ranges::find(labels, label);
     if (found == labels.end())
         throw std::runtime_error("Demo has no scenario " + std::string(label));
-    return launcher::demo_scene_row(static_cast<std::size_t>(found - labels.begin()));
+    return launcher::demo_card(static_cast<std::size_t>(found - labels.begin()));
 }
 
 /// Wheel notches that bring a scenario's arena from the size a session starts at to most of the
@@ -487,11 +474,9 @@ launcher::DemoRow scenario_row(std::string_view label) {
 constexpr int scenario_zoom = 4;
 
 void scenarios_part(Tour &tour) {
-    const auto learn = launcher::demo_scene_row(demo::Scenario::gravity);
     tour.caption("DEMO HAS TWELVE SCENARIOS");
-    tour.click_menu_page_row(demo_row, launcher_rows);
+    tour.click_menu_card(demo_row, launcher_cards);
     tour.pause(0.4, 0.6);
-    tour.click_menu_page_row(static_cast<std::size_t>(learn.section), launcher::demo_page_rows);
     tour.chapter("Demo: eleven more scenarios",
                  "Gravity, Maze, Doorway, Corridor, Crossing, Circle, Bottleneck, Chaos, Fleet, "
                  "Swarm and Rally: each shows one mechanism from its start and repeats on its own.");
@@ -499,7 +484,7 @@ void scenarios_part(Tour &tour) {
              "on their own.");
     tour.listen();
     for (const auto &stop : scenario_stops) {
-        click_listed_row(tour, scenario_row(stop.label).row, learn.rows);
+        tour.click_listed_card(scenario_card(stop.label), demo_cards());
         tour.caption(std::string(stop.caption));
         tour.say(std::string(stop.line));
         tour.scroll(scenario_zoom);
@@ -507,9 +492,7 @@ void scenarios_part(Tour &tour) {
         tour.listen();
         demo_to_scenarios(tour);
     }
-    tour.click_menu_footer(kinetra::FooterButton::launcher, learn.rows);
-    tour.pause(0.4, 0.6);
-    tour.click_menu_footer(kinetra::FooterButton::launcher, launcher::demo_page_rows);
+    tour.click_menu_button(kinetra::FooterButton::launcher, demo_cards());
     tour.wait(0.9);
 }
 
@@ -568,14 +551,14 @@ void dotio_fight_through(Tour &tour, double seconds, bool roam) {
 void dotio_part(Tour &tour) {
     tour.caption("DOTIO: A SURVIVAL GAME AND AI EXPERIMENT");
     tour.say("The second world is a game, Dotio.");
-    tour.click_menu_page_row(dotio_row, launcher_rows);
+    tour.click_menu_card(dotio_row, launcher_cards);
     tour.pause(0.6, 0.9);
-    const auto difficulties = tour.menu_layout(difficulty_rows);
-    tour.move_to(difficulties.row_center(0) + Vec2{50, 2});
+    const auto difficulties = tour.menu_layout(difficulty_cards);
+    tour.move_to(difficulties.card(0).center());
     tour.pause(0.3, 0.5);
-    tour.move_to(difficulties.row_center(2) + Vec2{50, 2});
+    tour.move_to(difficulties.card(2).center());
     tour.pause(0.3, 0.5);
-    tour.click_menu_page_row(1, difficulty_rows);
+    tour.click_menu_card(1, difficulty_cards);
 
     tour.chapter("Dotio: a survival game",
                  "You walk a seeded, endless maze and shoot at the enemies that come for you, on "
@@ -668,21 +651,33 @@ void dotio_part(Tour &tour) {
     tour.pause(0.5, 0.8);
     tour.click_settings_action(SettingsOverlay::leave_x);
     tour.wait(0.9);
-    tour.click_menu_footer(kinetra::FooterButton::launcher, difficulty_rows);
+    tour.click_menu_button(kinetra::FooterButton::launcher, difficulty_cards);
     tour.wait(0.9);
 }
 
 // i4sim.
 
-/// Row of `file` on a page that lists `files` after `rows_before` other rows. Throws
-/// std::runtime_error when the catalog has no such file.
-std::size_t row_of(const std::vector<std::filesystem::path> &files, std::string_view file,
-                   std::size_t rows_before) {
-    const auto found = std::find_if(files.begin(), files.end(),
-                                    [&](const auto &path) { return path.filename().string() == file; });
-    if (found == files.end())
+/// The card of `file` among i4sim's catalog `cards`, on the launcher's page of i4sim and on its
+/// blueprint screen alike. Throws std::runtime_error when the catalog has no such file.
+std::size_t card_of(const std::vector<i4sim::CatalogCard> &cards, std::string_view file) {
+    const auto found = std::find_if(cards.begin(), cards.end(),
+                                    [&](const auto &card) { return card.path.filename().string() == file; });
+    if (found == cards.end())
         throw std::runtime_error("The i4sim catalog has no " + std::string(file));
-    return rows_before + static_cast<std::size_t>(found - files.begin());
+    return static_cast<std::size_t>(found - cards.begin());
+}
+
+/// Clicks card `card` of i4sim's blueprint screen, which shows page `page` of its `cards` cards:
+/// first `>` until the card's page shows. The screen keeps the page of the card it last loaded.
+void click_catalog_card(Tour &tour, std::size_t card, std::size_t cards, std::size_t page) {
+    constexpr auto page_size = kinetra::MenuLayout::page_size;
+    if (card / page_size < page)
+        throw std::logic_error("The tour turns i4sim's blueprint screen forward only");
+    for (; page < card / page_size; ++page) {
+        tour.click_menu_page(true, cards);
+        tour.pause(0.3, 0.5);
+    }
+    tour.click_menu_card(card % page_size, cards);
 }
 
 /// Plays until the showcase scene `scene`, which loaded at tour frame `loaded`, has run one whole
@@ -704,23 +699,23 @@ void i4sim_to_catalog(Tour &tour) {
 
 void i4sim_part(Tour &tour) {
     const auto directory = i4sim::default_blueprint_directory();
-    const auto floors = i4sim::discover_blueprints(directory);
-    const auto scenes = i4sim::discover_blueprints(directory / "showcase");
-    // The loadscreen lists SHOWCASE first, then the floors.
-    const std::size_t catalog_rows = floors.size() + 1;
+    // The launcher's page of i4sim and its blueprint screen show the same cards: the showcase
+    // scenes first, then the floors.
+    const auto catalog = i4sim::catalog_cards(directory);
+    const std::size_t cards = catalog.size(), crossing = card_of(catalog, showcase_scene),
+                      yield = card_of(catalog, yield_scene), floor = card_of(catalog, floor_blueprint);
+    constexpr auto page_size = kinetra::MenuLayout::page_size;
 
     tour.caption("I4SIM: A FACTORY FLOOR WITH MOVERS AND PRODUCERS");
     tour.say("The third world is a factory, i four sim.");
-    tour.click_menu_page_row(i4sim_row, launcher_rows);
+    tour.click_menu_card(i4sim_row, launcher_cards);
     tour.wait(1.4);
     tour.chapter("i4sim: a factory floor",
                  "Movers carry products between the stations of a floor read from a blueprint. Two "
                  "showcase scenes, then a floor of 29 movers and 18 producers, inspected and started.");
     tour.caption("SHOWCASE: SMALL SCENES WITH THEIR OWN SETUP");
     tour.say("Its showcase scenes are small floors that each show one rule at work.");
-    tour.click_menu_page_row(0, catalog_rows);
-    tour.pause(0.7, 1.0);
-    tour.click_menu_page_row(row_of(scenes, showcase_scene, 0), scenes.size());
+    tour.click_listed_card(crossing, cards);
     // A scene loads running.
     const long crossing_loaded = tour.frames();
     tour.wait(1.2);
@@ -728,19 +723,18 @@ void i4sim_part(Tour &tour) {
     tour.term("MOVER: A VEHICLE THAT CARRIES PRODUCTS ACROSS THE FLOOR");
     tour.say("Here four movers, the vehicles of the factory, swap corners. Nobody planned a route: "
              "they steer around each other and along the walls.");
-    finish_showcase_cycle(tour, directory / "showcase" / showcase_scene, crossing_loaded);
+    finish_showcase_cycle(tour, catalog[crossing].path, crossing_loaded);
     tour.listen();
     tour.caption("BLUEPRINTS IN THE SETTINGS RETURNS TO THE CATALOG");
     i4sim_to_catalog(tour);
-    tour.click_menu_page_row(0, catalog_rows);
-    tour.pause(0.7, 1.0);
-    tour.click_menu_page_row(row_of(scenes, yield_scene, 0), scenes.size());
+    // The blueprint screen opens on its first page.
+    click_catalog_card(tour, yield, cards, 0);
     const long yield_loaded = tour.frames();
     tour.wait(1.0);
     tour.caption("MAKE WAY: A PARKED MOVER YIELDS AND PARKS AGAIN");
     tour.say("In this one a parked mover stands in the only lane. The simulation notices that the "
              "other one is stuck, and the parked mover makes way, then parks again.");
-    finish_showcase_cycle(tour, directory / "showcase" / yield_scene, yield_loaded);
+    finish_showcase_cycle(tour, catalog[yield].path, yield_loaded);
     tour.listen();
     i4sim_to_catalog(tour);
 
@@ -749,7 +743,7 @@ void i4sim_part(Tour &tour) {
     tour.say("A real floor is read from a blueprint: a file that lists its size, its movers and its "
              "producers, the stations that work on a product. This floor has twenty-nine movers and "
              "eighteen producers.");
-    tour.click_menu_page_row(row_of(floors, floor_blueprint, 1), catalog_rows);
+    click_catalog_card(tour, floor, cards, yield / page_size);
     tour.wait(1.2);
     // The floor's MOTION and SIMULATION rows come later; BLUEPRINTS is no longer in the debug
     // menu, so the menu is opened here.
@@ -873,23 +867,18 @@ void i4sim_part(Tour &tour) {
     tour.pause(0.5, 0.8);
     tour.click_settings_action(SettingsOverlay::leave_x);
     tour.wait(1.0);
-    tour.click_menu_footer(kinetra::FooterButton::launcher, catalog_rows);
+    tour.click_menu_button(kinetra::FooterButton::launcher, cards);
     tour.wait(1.0);
     tour.caption("");
 }
 
 // Evo.
 
-/// The worlds of Evo that the tour starts or points at, as rows of its PLAY page.
-constexpr auto evo_meadow = launcher::evo_play_row(launcher::EvoHabitat::meadow),
-               evo_hunted_maze = launcher::evo_play_row(launcher::EvoHabitat::maze_with_hunters),
-               evo_camps = launcher::evo_play_row(launcher::EvoHabitat::meadow_with_camps),
-               evo_settlers = launcher::evo_play_row(launcher::EvoHabitat::settlers);
-constexpr auto evo_play_section = static_cast<std::size_t>(launcher::EvoPage::play),
-               evo_learn_section = static_cast<std::size_t>(launcher::EvoPage::learn);
-/// Rows of Evo's LEARN page the pointer rests on: Demo's school, and the meadow's
-/// (evo::school_summaries()).
-constexpr std::size_t evo_lab_school_row = 0, evo_habitat_school_row = 3;
+/// The worlds of Evo that the tour starts or points at, as cards of its page.
+constexpr auto evo_meadow = launcher::evo_card(launcher::EvoHabitat::meadow),
+               evo_hunted_maze = launcher::evo_card(launcher::EvoHabitat::maze_with_hunters),
+               evo_camps = launcher::evo_card(launcher::EvoHabitat::meadow_with_camps),
+               evo_settlers = launcher::evo_card(launcher::EvoHabitat::settlers);
 /// Clicks on UPS's [+] that make a meadow run eight times as fast, each doubling it.
 constexpr int evo_fast = 3;
 /// One click more, sixteen times as fast: seven minutes of a settling meadow in half a minute.
@@ -1022,17 +1011,15 @@ void evo_to_habitats(Tour &tour) {
 void evo_part(Tour &tour) {
     tour.caption("EVO: CREATURES THAT LEARN FROM THE OTHER THREE, THEN EVOLVE");
     tour.say("The fourth world is Evo.");
-    tour.click_menu_page_row(evo_row, launcher_rows);
+    tour.click_menu_card(evo_row, launcher_cards);
     tour.pause(0.6, 0.9);
-    // Evo's page: LEARN and PLAY; PLAY has its worlds, the film's settlers among the first.
-    tour.click_menu_page_row(evo_play_section, evo_page_rows);
-    tour.pause(0.5, 0.8);
-    const auto worlds = tour.menu_layout(play_rows);
-    tour.move_to(worlds.row_center(evo_settlers) + Vec2{50, 2});
+    // Evo's page: a card per world, the film's settlers among the first.
+    const auto worlds = tour.menu_layout(evo_cards);
+    tour.move_to(worlds.card(evo_settlers % kinetra::MenuLayout::page_size).center());
     tour.pause(0.3, 0.5);
     // The graph of the meadow that starts takes the corner the chapter's name is in.
     tour.keep_corner_free(evo_graph_room);
-    click_listed_row(tour, evo_meadow, play_rows);
+    tour.click_listed_card(evo_meadow, evo_cards);
 
     tour.chapter("Evo: creatures that learn, then evolve",
                  "Creatures with a small neural network as their brain go to school with the AI of Demo, "
@@ -1115,7 +1102,7 @@ void evo_part(Tour &tour) {
     require_evo_brain(tour, subject, "after the line about school");
     tour.caption("HABITATS IN THE SETTINGS LEADS TO EVO'S OTHER HABITATS");
     evo_to_habitats(tour);
-    click_listed_row(tour, evo_hunted_maze, play_rows);
+    tour.click_listed_card(evo_hunted_maze, evo_cards);
 
     tour.chapter(
         "Evo: hunters, calls and duels",
@@ -1149,7 +1136,7 @@ void evo_part(Tour &tour) {
     tour.listen();
     tour.caption("HABITATS, THEN THE FIRST PAGE: A MEADOW WITH CAMPS");
     evo_to_habitats(tour);
-    click_listed_row(tour, evo_camps, play_rows);
+    tour.click_listed_card(evo_camps, evo_cards);
 
     tour.chapter("Evo: camps, fire and a village",
                  "Grazers carry wood and stone to camps and find fire, then huts, fields and carts. "
@@ -1204,25 +1191,9 @@ void evo_part(Tour &tour) {
              "children. Nobody wrote that rule. Evolution found it.");
     tour.term("DILIGENCE: A CHILD GETS ITS PARENT'S WITH A SMALL RANDOM CHANGE");
     tour.listen();
-    tour.caption("HABITATS, BACK, AND LEARN: WHERE EVO'S CREATURES LEARNED");
+    tour.caption("HABITATS, THEN THE LAUNCHER");
     evo_to_habitats(tour);
-    tour.click_menu_footer(kinetra::FooterButton::launcher, play_rows);
-    tour.pause(0.5, 0.8);
-    tour.click_menu_page_row(evo_learn_section, evo_page_rows);
-    if (!tour.in_menu() || tour.menu().page_title() != "LEARN")
-        throw std::runtime_error("BACK and LEARN did not open Evo's page of schools");
-    tour.say("Under learn, Evo shows where its creatures learned: from the other three labs, and "
-             "in each habitat, whose best creatures found the open world.");
-    const auto schools = tour.menu_layout(school_rows);
-    for (const auto school : {evo_lab_school_row, evo_habitat_school_row}) {
-        tour.move_to(schools.row_center(school) + Vec2{40, 2});
-        tour.pause(2.4, 3.0);
-    }
-    tour.listen();
-    tour.caption("BACK, THEN THE LAUNCHER");
-    tour.click_menu_footer(kinetra::FooterButton::launcher, school_rows);
-    tour.pause(0.4, 0.6);
-    tour.click_menu_footer(kinetra::FooterButton::launcher, evo_page_rows);
+    tour.click_menu_button(kinetra::FooterButton::launcher, evo_cards);
     tour.wait(0.9);
     tour.caption("");
     tour.keep_corner_free(0);
@@ -1269,9 +1240,7 @@ void closing_part(Tour &tour) {
              "Windows download that needs no installation.");
     tour.wait(2.0);
     tour.say("Thank you for watching.");
-    tour.move_to(
-        tour.menu_layout(launcher_rows).footer_center(*tour.menu().footer_x(kinetra::FooterButton::exit)) +
-        Vec2{0, 2});
+    tour.move_to(tour.menu_layout(launcher_cards).exit_button.center());
     tour.listen();
     tour.pause(0.5, 0.8);
     tour.click();

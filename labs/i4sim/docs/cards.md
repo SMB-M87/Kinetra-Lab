@@ -209,7 +209,7 @@ try: Right-click a busy producer to block it and watch the movers reroute.
 title: Scene description
 what: What the showcase scene shows.
 why: A showcase scene is a small blueprint with its own setup that plays and repeats.
-try: Open BLUEPRINTS and pick another scene under SHOWCASE.
+try: Open BLUEPRINTS and pick another scene: the showcase scenes are the first cards.
 ```
 
 ```card id=i4sim.hud.run
@@ -744,7 +744,7 @@ try: Press 3 to switch PATHS.
 title: Blueprints
 what: Back to the blueprint screen, to load another blueprint or scene.
 why: A blueprint is the whole factory, so another one starts a new simulation.
-try: Pick a scene under SHOWCASE.
+try: Pick a showcase scene, one of the first cards.
 ```
 
 ```card id=i4sim.settings.resume
@@ -803,13 +803,6 @@ title: Blueprint
 what: A factory layout: floor, grid, movers, producers and forbidden zones.
 why: It loads paused behind RUN, so you can set layers and policies first.
 try: Load 3840x2400 and press RUN.
-```
-
-```card id=i4sim.screen.showcase
-title: Showcase
-what: The page of showcase scenes: small blueprints with their own setup.
-why: A scene sets its policies and goals itself and repeats, to show one mechanism.
-try: Open it and pick corridor-passing.
 ```
 
 ```card id=i4sim.screen.scene

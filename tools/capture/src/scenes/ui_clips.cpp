@@ -28,8 +28,8 @@ namespace {
 using kinetra::SettingsOverlay;
 using kinetra::Vec2;
 
-/// Rows of the launcher's menu: DEMO, DOTIO, I4SIM, EVO and MY DATA.
-constexpr std::size_t launcher_rows = 5;
+/// Cards of the launcher's list: DEMO, DOTIO, I4SIM, EVO and MY DATA.
+constexpr std::size_t launcher_cards = 5;
 /// Help lines of Demo's SIM CONTROLS and DEBUG CONTROLS sections, the latter with the two
 /// lines every application shares; they place the rows of an open settings panel.
 constexpr std::size_t demo_sim_lines = 4, demo_debug_lines = 3;
@@ -62,19 +62,20 @@ void record_ui_clip(Stage &stage, const std::function<void(Tour &, ClipRecorder 
                                  " recorded fewer than two frames");
 }
 
-/// Goes through the launcher to Demo's `scenario`, as a person would: DEMO, the scene's section,
-/// then the scene on its page. Throws std::runtime_error when a menu page, another application
+/// Goes through the launcher to Demo's `scenario`, as a person would: DEMO, then the scene's card
+/// on its page. Throws std::runtime_error when a menu page, another application
 /// or another scenario runs instead.
 void start_demo(Tour &tour, demo::Scenario scenario) {
-    const auto scene = launcher::demo_scene_row(scenario);
-    tour.click_menu_page_row(0, launcher_rows);
-    tour.click_menu_page_row(static_cast<std::size_t>(scene.section), launcher::demo_page_rows);
-    tour.click_menu_page_row(scene.row, scene.rows);
+    tour.click_menu_card(0, launcher_cards);
+    tour.click_listed_card(launcher::demo_card(scenario), demo::scenario_labels().size());
     tour.wait(0.2);
     const auto *running = tour.in_menu() ? nullptr : dynamic_cast<demo::Session *>(&tour.session());
     if (!running || running->application().simulation().scenario() != scenario)
-        throw std::runtime_error("The clip did not start Demo " +
-                                 std::string(demo::scenario_label(scenario)));
+        throw std::runtime_error(
+            "The clip did not start Demo " + std::string(demo::scenario_label(scenario)) + " but " +
+            (tour.in_menu()
+                 ? "stayed in the menu at " + std::string(tour.menu().row_name(tour.menu().selected()))
+                 : tour.session().title()));
 }
 
 /// Throws std::runtime_error with `what` unless Demo has an agent selected (`selected`) or
@@ -115,25 +116,38 @@ void ui_launcher(Stage &stage) {
         recorder.start();
         tour.wait(0.5);
         // Hover preselects an entry without starting it.
-        const auto menu = tour.menu_layout(launcher_rows);
-        for (const std::size_t row : {std::size_t{3}, std::size_t{2}, std::size_t{1}, std::size_t{0}}) {
-            tour.move_to(menu.row_center(row) + Vec2{40, 3});
+        // Hover shows a card's overlay without starting it.
+        const auto menu = tour.menu_layout(launcher_cards);
+        for (const std::size_t card : {std::size_t{3}, std::size_t{2}, std::size_t{1}, std::size_t{0}}) {
+            tour.move_to(menu.card(card).center());
             tour.pause(0.3, 0.45);
         }
         tour.click();
         tour.wait(0.5);
-        const auto doorway = launcher::demo_scene_row(demo::Scenario::doorway);
-        tour.click_menu_page_row(static_cast<std::size_t>(doorway.section), launcher::demo_page_rows);
-        tour.wait(0.5);
-        const auto scenes = tour.menu_layout(doorway.rows);
-        for (const auto scenario : {demo::Scenario::gravity, demo::Scenario::maze}) {
-            tour.move_to(scenes.row_center(launcher::demo_scene_row(scenario).row) + Vec2{40, 3});
+        // Demo's page opens on Terrain's card, the last: `<` to the first page, then the pointer
+        // over its first scenes.
+        const auto demo_cards = demo::scenario_labels().size();
+        constexpr auto page_size = kinetra::MenuLayout::page_size;
+        while (tour.menu().page() != 0) {
+            tour.click_menu_page(false, demo_cards);
             tour.pause(0.3, 0.45);
         }
-        tour.click_menu_page_row(doorway.row, doorway.rows);
+        const auto scenes = tour.menu_layout(demo_cards);
+        for (const auto scenario : {demo::Scenario::gravity, demo::Scenario::maze}) {
+            const auto card = launcher::demo_card(scenario);
+            // From the window's top edge, past the overlay of the card hovered before.
+            const auto point = scenes.card(card % page_size).center();
+            tour.move_to({point.x, 1});
+            tour.move_to(point);
+            if (tour.menu().row_name(tour.menu().selected()) != demo::scenario_label(scenario))
+                throw std::runtime_error("The clip's pointer is not on " +
+                                         std::string(demo::scenario_label(scenario)));
+            tour.pause(0.3, 0.45);
+        }
+        tour.click_listed_card(launcher::demo_card(demo::Scenario::doorway), demo_cards);
         tour.wait(1.6);
-        // SCENARIOS in the settings panel returns to LEARN, DOORWAY selected; the page's BACK
-        // returns to Demo's page, and its LAUNCHER to the list.
+        // SCENARIOS in the settings panel returns to Demo's page, DOORWAY selected; the page's
+        // LAUNCHER returns to the list.
         tour.open_settings(demo_sim_lines, demo_debug_lines);
         tour.pause(0.4, 0.6);
         tour.click_settings_action(SettingsOverlay::leave_x);
@@ -142,9 +156,7 @@ void ui_launcher(Stage &stage) {
             page.row_name(page.selected()) != demo::scenario_label(demo::Scenario::doorway))
             throw std::runtime_error("SCENARIOS did not return to Demo's page with DOORWAY selected");
         tour.wait(1.0);
-        tour.click_menu_footer(kinetra::FooterButton::launcher, doorway.rows);
-        tour.pause(0.4, 0.6);
-        tour.click_menu_footer(kinetra::FooterButton::launcher, launcher::demo_page_rows);
+        tour.click_menu_button(kinetra::FooterButton::launcher, demo_cards);
         if (!tour.in_menu() || page.configuring())
             throw std::runtime_error("LAUNCHER did not return to the launcher's list");
         tour.wait(1.0);
