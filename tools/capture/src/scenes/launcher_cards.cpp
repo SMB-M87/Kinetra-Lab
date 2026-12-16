@@ -256,8 +256,9 @@ Rect grid(kinetra::Runtime &runtime, const Theme &theme, const std::vector<CardD
     const float height = card_height(width, summary);
     Rect lit_rect{};
     for (std::size_t i = 0; i < count && first + i < cards.size(); ++i) {
-        const Rect rect{corner + Vec2{static_cast<float>(i % columns) * (width + gap),
-                                      static_cast<float>(i / columns) * (height + gap)},
+        const std::size_t row = i / columns, column = i % columns;
+        const Rect rect{corner + Vec2{static_cast<float>(column) * (width + gap),
+                                      static_cast<float>(row) * (height + gap)},
                         {width, height}};
         card(runtime, theme, rect, cards[first + i], first + i == lit, summary);
         if (first + i == lit)
