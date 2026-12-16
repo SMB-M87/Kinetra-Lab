@@ -266,6 +266,8 @@ TEST_CASE("demo and i4sim start with their default debug layers on") {
                                   (row.label == "VELOCITY" || row.label == "PATHS"),
                               "a debug layer did not start as the Demo's defaults say");
             }
+            session->advance(0, menu_click(input, runtime, *session, "SIMULATION"), runtime.camera);
+            session->render(runtime);
             CHECK_MESSAGE(!checked(runtime, *session, "GHOST CAMERA"), "Demo started with the ghost camera");
             // The statistics line's start, on HUD line 1.
             const Vec2 statistics{hud::margin, hud::line_top(runtime.camera.viewport, 1)};
@@ -673,7 +675,8 @@ TEST_CASE("the debug shortcut opens the menu in dotio and demo and its rows reac
             CHECK_MESSAGE(checked(runtime, index, row.depth) == (row.label != "AIDS"),
                           "a Dotio layer row is not as clicked");
         }
-        // Below the sections, ZOOM with its [-] button.
+        // ZOOM, a row of SIMULATION, with its [-] button.
+        session->advance(0, menu_click(input, runtime, *session, "SIMULATION"), runtime.camera);
         const float zoom = runtime.camera.pixels_per_unit;
         session->advance(0,
                          menu_click(input, runtime, *session, "ZOOM",
@@ -682,7 +685,7 @@ TEST_CASE("the debug shortcut opens the menu in dotio and demo and its rows reac
         CHECK_MESSAGE(runtime.camera.pixels_per_unit < zoom, "the ZOOM row did not zoom out");
         session->advance(0, menu_click(input, runtime, *session, "GHOST CAMERA"), runtime.camera);
         CHECK_MESSAGE(status(*session).find("GHOST") != std::string::npos, "GHOST CAMERA did not detach");
-        // SYSTEMS opens its rows and closes LAYERS.
+        // SYSTEMS opens its rows and closes SIMULATION.
         CHECK(status(*session).find("systems off") == std::string::npos);
         session->advance(0, menu_click(input, runtime, *session, "SYSTEMS"), runtime.camera);
         session->advance(0, menu_click(input, runtime, *session, "MOVE ENEMIES"), runtime.camera);
@@ -795,11 +798,12 @@ TEST_CASE("every session reports the rows of its debug menu") {
         }
         // The rows are there whether the menu shows or not, with SIMULATION open at the start.
         auto rows = lab_session.debug_rows();
-        REQUIRE(rows.size() > 6);
+        REQUIRE(rows.size() > 8);
         CHECK((rows[0].label == "SIMULATION" && rows[0].depth == 0));
         CHECK((rows[1].label == "RUNNING" && rows[1].depth == 1));
         CHECK((rows[3].label == "UPS" && rows[4].label == "FPS"));
-        CHECK(rows[6].label == "LAYERS");
+        CHECK((rows[6].label == "ZOOM" && rows[6].depth == 1));
+        CHECK(rows[8].label == "LAYERS");
         // A click on a heading changes them: LAYERS opens and SIMULATION closes.
         session->advance(0, debug_keys(input), runtime.camera);
         session->advance(0, menu_click(input, runtime, *session, "LAYERS"), runtime.camera);

@@ -604,7 +604,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
         kinetra::ui::ExplainCard{
             "i4sim.menu.simulation",
             "Simulation",
-            "The rows that run time: RUNNING, SINGLE TICK, UPS, FPS and WORKLOAD.",
+            "The rows that run time and the view: RUNNING, SINGLE TICK, UPS, FPS, WORKLOAD, ZOOM, FRAME SCENE.",
             "The simulation steps in fixed ticks, so slowing it down shows the same run.",
             "Pause, then press SINGLE TICK a few times.",
             "labs/i4sim/docs/cards.md#the-debug-menu",

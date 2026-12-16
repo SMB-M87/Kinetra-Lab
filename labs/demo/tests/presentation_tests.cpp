@@ -65,6 +65,7 @@ TEST_CASE("Demo inspector coexists with group goals, Ghost teleport and debug pa
     click(camera.world_to_screen({0, 0}));
     CHECK(application.last_action() == demo::ActionResult::agent_goals_set);
     CHECK(scene.selection().home());
+    row("SIMULATION");
     row("GHOST CAMERA");
     click(camera.world_to_screen({0, 0}));
     REQUIRE(application.last_action() == demo::ActionResult::teleported);

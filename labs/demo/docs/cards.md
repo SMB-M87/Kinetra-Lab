@@ -173,12 +173,12 @@ The debug menu ([`debug_menu`](../include/demo/debug/menu.h), over [`DebugChoice
 
 | Section | Rows |
 | --- | --- |
-| SIMULATION | RUNNING, SINGLE TICK, UPS (120 is real time), FPS, GRAVITY |
+| SIMULATION | RUNNING, SINGLE TICK, UPS (120 is real time), FPS, GRAVITY, ZOOM, GHOST CAMERA |
 | LAYERS | VELOCITY, FORCES (SEEK, AVOIDANCE, SEPARATION, RESULT), AIDS (ENCOUNTER, WANTED, TRAIL, SENSING, ALL BODIES), PATHS, COLLISION SHAPES, ACTIVE AGENTS, HOME RANGE, SHOWCASE |
 | MOTION | AVOIDANCE (RECIPROCAL or LEGACY), MAX SPEED, ACCELERATION, RESPONSE, CLEARANCE, then HORIZON and PASSING BIAS, or LOOKAHEAD, SEPARATION and SEP WEIGHT |
 | AGENTS | WANDER (STEERING or ROUTE), HOME RANGE, WANDER REACH, WANDER JITTER, CLICK SETS GOAL, PASSING |
 | SYSTEMS | SHOWCASE RUNNER, STEER AGENTS, STEER PLAYER, STEP WORLD; all start on |
-| Below the rule | ZOOM, GHOST CAMERA, RESET PARAMETERS |
+| Below the rule | RESET PARAMETERS |
 
 MOTION and AGENTS change the simulation's [`Tuning`](../include/demo/world/tuning.h) between ticks, within `tuning_step`. Arrows are a share of MAX SPEED or ACCELERATION and scale with the world ([debug arrows](../../../docs/architecture.md#debug-arrows)). FORCES and AIDS are recorded only while shown, change no motion, and show at once when chosen while paused: the simulation keeps what the last tick's steering read (`SteeringInputs`), and Kinetra's [`RefillDiagnostics`](../../../external/Kinetra/src/simulation/README.md#diagnostics-of-a-paused-simulation) with Demo's `ReplaySteering` refills them bit for bit ([screenshot](../../../docs/media/demo-aids.png)).
 
@@ -194,7 +194,7 @@ try: Open LAYERS and switch one layer on at a time.
 
 ```card id=demo.menu.simulation
 title: Simulation
-what: The rows that run time: RUNNING, SINGLE TICK, UPS, FPS and GRAVITY.
+what: The rows that run time and the view: RUNNING, SINGLE TICK, UPS, FPS, GRAVITY, ZOOM, GHOST CAMERA.
 why: The simulation steps in fixed ticks, so slowing it down shows the same motion.
 try: Pause, then press SINGLE TICK a few times.
 ```
