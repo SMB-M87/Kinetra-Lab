@@ -269,7 +269,6 @@ TEST_CASE("Dotio's HUD bars sit between the touch sticks while they show, bottom
             CHECK(std::abs(bar.center().x - viewport.x / 2) < 0.5f);
         }
         CHECK(touch.bars[2].corner.y + touch.bars[2].size.y < viewport.y);
-        CHECK_MESSAGE(touch.top <= move.center.y - move.radius, "the hint strip must clear the move stick");
     }
 }
 

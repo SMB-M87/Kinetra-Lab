@@ -88,7 +88,7 @@ TEST_CASE("the small map sits top right below the toolbar, clear of the HUD and 
         CHECK(map->corner.x + map->size.x > viewport.x * 0.9f);
         for (const std::string_view other :
              {"dotio.hud.health", "dotio.hud.mana", "dotio.hud.bullet_speed", "dotio.hud.rates",
-              "dotio.hud.population", "dotio.hud.move_stick", "dotio.hud.fire_stick", "dotio.hud.hints",
+              "dotio.hud.population", "dotio.hud.move_stick", "dotio.hud.fire_stick",
               "dotio.settings.settings_button", "dotio.settings.debug_button", "dotio.settings.pause_button",
               "dotio.settings.step_button", "dotio.settings.speed_button", "dotio.hud.help"}) {
             INFO(other);
