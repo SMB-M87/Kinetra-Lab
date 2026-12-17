@@ -788,7 +788,8 @@ class Saves {
     /// Stores `world` whole, and says where.
     void world(const evo::World &world) const {
         const auto name = checked(evo::saves::save_world(*store_, world, stamp_), "the world");
-        std::cout << "Stored the world at tick " << world.ticks() << " as " << name << " in " << where() << '\n';
+        std::cout << "Stored the world at tick " << world.ticks() << " as " << name << " in " << where()
+                  << '\n';
     }
     /// The store, as a person finds it: its folder, or that it keeps nothing past the run.
     [[nodiscard]] std::string where() const {
@@ -854,7 +855,8 @@ evo::World print_run(evo::World world, std::uint64_t seconds, std::uint64_t repo
         }
     }
     if (keep)
-        std::cout << "Stored " << kept << " generations in " << (keep->empty() ? saves.where() : *keep) << '\n';
+        std::cout << "Stored " << kept << " generations in " << (keep->empty() ? saves.where() : *keep)
+                  << '\n';
     if (observatory) {
         observatory->close(world);
         std::cout << "Observed " << observatory->observations() << " times in " << *observe << '\n';
@@ -1165,7 +1167,8 @@ int main(int argc, char **argv) {
         if (seconds && frames)
             throw std::invalid_argument("--frames is for the window and --seconds for a run without one");
         if (keep_world && (!seconds || record))
-            throw std::invalid_argument("--save-world [FILE] is for a run without a window: pass --seconds N");
+            throw std::invalid_argument(
+                "--save-world [FILE] is for a run without a window: pass --seconds N");
         if (keep_world && (duel || load))
             throw std::invalid_argument("--save-world stores a world that lives by the lab's own rules, so "
                                         "not one of --duel or --load");
@@ -1327,10 +1330,10 @@ int main(int argc, char **argv) {
                                                         founder.tribe >= lab_schools.size();
                                              })
                        : graduates;
-            auto world =
-                print_run(stored ? std::move(*stored) : evo::World(start.settings, seed, start.founders),
-                          *seconds, report.value_or(default_report), keep, keep_every.value_or(default_keep),
-                          observe, of_graduates ? TribeNames{habitat_schools} : TribeNames{lab_schools}, saves);
+            auto world = print_run(
+                stored ? std::move(*stored) : evo::World(start.settings, seed, start.founders), *seconds,
+                report.value_or(default_report), keep, keep_every.value_or(default_keep), observe,
+                of_graduates ? TribeNames{habitat_schools} : TribeNames{lab_schools}, saves);
             if (duel)
                 print_verdict(world, start);
             if (admit_graduates) {

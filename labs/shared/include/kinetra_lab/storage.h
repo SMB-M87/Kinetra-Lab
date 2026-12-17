@@ -375,7 +375,9 @@ inline constexpr std::size_t dotio_replays_kept = 10;
 inline constexpr std::size_t dotio_replay_bytes = 200 * megabyte;
 inline constexpr std::size_t dotio_web_replay_bytes = 2 * megabyte;
 /// Evo's saved generations and worlds, under `evo/`.
-[[nodiscard]] inline Budget evo() { return {"evo/", evo_bytes, 0, {}}; }
+[[nodiscard]] inline Budget evo() {
+    return {"evo/", evo_bytes, 0, {}};
+}
 /// Dotio's replays under `dotio/replays/`, with `pinned` (its best per difficulty) kept.
 [[nodiscard]] inline Budget dotio_replays(bool web, std::vector<std::string> pinned = {}) {
     return {"dotio/replays/", web ? dotio_web_replay_bytes : dotio_replay_bytes, dotio_replays_kept,

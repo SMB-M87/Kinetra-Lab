@@ -17,7 +17,8 @@ namespace evo::saves {
 /// The entry of a generation of seed `seed` at `seconds` of a run started at `stamp`
 /// (kinetra_lab::time_stamp): `evo/generations/<stamp>-seed<seed>-<seconds>s.evo`, the seconds
 /// padded so that a run's generations sort by age.
-[[nodiscard]] std::string generation_name(const std::string &stamp, std::uint32_t seed, std::uint64_t seconds);
+[[nodiscard]] std::string generation_name(const std::string &stamp, std::uint32_t seed,
+                                          std::uint64_t seconds);
 /// The entry of a world stored at tick `ticks` of a run started at `stamp`:
 /// `evo/worlds/<stamp>-tick<ticks>.world`.
 [[nodiscard]] std::string world_name(const std::string &stamp, std::uint64_t ticks);
