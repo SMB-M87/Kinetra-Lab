@@ -9,11 +9,13 @@
 #include "dotio/difficulty.h"
 #include "dotio/presentation/session.h"
 
+#include <kinetra/runtime/settings_view.h>
 #include <kinetra/view/synthetic_input.h>
 #include <kinetra/view/ui/explain.h>
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <memory>
 #include <optional>
@@ -112,6 +114,35 @@ bool overlap(const kinetra::ui::Rect &a, const kinetra::ui::Rect &b) {
            a.corner.y < b.corner.y + b.size.y && b.corner.y < a.corner.y + a.size.y;
 }
 
+/// The screen elements of the last frame of `session` on the toolbar's row from its left edge
+/// to where the DEBUG cell ends, left to right (#939).
+std::vector<kinetra::ui::ExplainEntry> toolbar(const kinetra_lab::Session &session) {
+    using Overlay = kinetra::SettingsOverlay;
+    std::vector<kinetra::ui::ExplainEntry> cells;
+    for (const auto &entry : session.explained().entries())
+        if (!entry.world && entry.rect.corner.y < Overlay::toolbar_height &&
+            entry.rect.corner.x < Overlay::debug_button_right)
+            cells.push_back(entry);
+    std::ranges::sort(cells, {}, [](const kinetra::ui::ExplainEntry &entry) { return entry.rect.corner.x; });
+    return cells;
+}
+
+/// Checks that the toolbar of the last frame of `session` (toolbar()) holds the buttons with
+/// `cards`, in that order, side by side and none past the DEBUG cell (#939).
+void check_toolbar(const kinetra_lab::Session &session, const std::vector<std::string> &cards) {
+    const auto cells = toolbar(session);
+    std::string shown, expected;
+    for (const auto &cell : cells)
+        shown += cell.card + " ";
+    for (const auto &card : cards)
+        expected += card + " ";
+    CHECK(shown == expected);
+    for (std::size_t index = 1; index < cells.size(); ++index)
+        CHECK(cells[index - 1].rect.corner.x + cells[index - 1].rect.size.x <= cells[index].rect.corner.x);
+    if (!cells.empty())
+        CHECK(cells.back().rect.corner.x + cells.back().rect.size.x <=
+              kinetra::SettingsOverlay::debug_button_right);
+}
 } // namespace
 
 TEST_CASE("each difficulty shows nothing without an explain card") {
@@ -302,4 +333,65 @@ TEST_CASE("every row of the debug menu has an explain card") {
                 row.action();
             }
     }
+}
+
+TEST_CASE("Dotio's toolbar holds SETTINGS and ?, and DEBUG beside ? in debug mode only (#939)") {
+    auto session = dotio::create_session(42, 0, std::make_shared<kinetra_lab::GuideMemory>());
+    auto &application = session->application();
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    run(*session, input, camera);
+    const std::vector<std::string> two{"dotio.settings.settings_button", "dotio.hud.help"},
+        three{"dotio.settings.settings_button", "dotio.hud.help", "dotio.settings.debug_button"};
+    {
+        INFO("Dotio starts without debug mode: two buttons");
+        REQUIRE_FALSE(application.debug);
+        check_toolbar(*session, two);
+    }
+    application.debug = true;
+    run(*session, input, camera, 1);
+    {
+        INFO("debug mode on: three buttons");
+        check_toolbar(*session, three);
+        CHECK(unexplained(*session) == 0);
+    }
+}
+
+TEST_CASE("Space, T and V change nothing in Dotio's time with debug mode off, and hold it with debug mode "
+          "on (#939)") {
+    auto session = dotio::create_session(42, 0, std::make_shared<kinetra_lab::GuideMemory>());
+    auto &application = session->application();
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    run(*session, input, camera);
+    auto &time = application.time();
+    REQUIRE_FALSE(application.debug);
+    REQUIRE_FALSE(time.paused());
+
+    INFO("debug mode off: no key reaches the time");
+    for (const kinetra::Key key : {kinetra::Key::space, kinetra::Key::t, kinetra::Key::v}) {
+        CAPTURE(static_cast<int>(key));
+        input.tap(key);
+        run(*session, input, camera, 1);
+        CHECK_FALSE(time.paused());
+        CHECK_FALSE(time.step_pending());
+        CHECK(time.speed() == 1.0);
+    }
+
+    INFO("debug mode on: the same keys pause, step and slow down");
+    application.debug = true;
+    input.tap(kinetra::Key::space);
+    run(*session, input, camera, 1);
+    CHECK(time.paused());
+    input.tap(kinetra::Key::v);
+    run(*session, input, camera, 1);
+    CHECK(time.speed() == 0.5);
+    input.tap(kinetra::Key::space);
+    run(*session, input, camera, 1);
+    CHECK_FALSE(time.paused());
+    input.tap(kinetra::Key::t);
+    run(*session, input, camera, 1);
+    CHECK_MESSAGE(time.paused(), "one tick leaves the run paused");
 }

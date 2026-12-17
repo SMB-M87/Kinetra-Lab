@@ -324,6 +324,46 @@ bool same_state(const i4sim::Simulation &a, const i4sim::Simulation &b) {
     return true;
 }
 
+TEST_CASE("with debug mode off Space, T and V change nothing in the run's time, paused or running (#939)") {
+    FactoryController controller(42, false, 200);
+    REQUIRE(controller.load(factory));
+    auto camera = camera_for(controller);
+    SyntheticInput input;
+    const PanelState off{.debug_mode = false};
+    const auto keys = [&] {
+        for (const Key key : {Key::space, Key::t, Key::v})
+            frame(controller, camera, input.tap(key), 0, off);
+    };
+    INFO("awaiting the start: the keys do not start the run");
+    keys();
+    CHECK(controller.awaiting_start());
+    CHECK(controller.time().paused());
+    CHECK(controller.simulation().ticks() == 0);
+
+    INFO("running: none pauses, steps or slows it");
+    frame(controller, camera, input.tap(Key::space));
+    REQUIRE_FALSE(controller.time().paused());
+    keys();
+    CHECK_FALSE(controller.time().paused());
+    CHECK_FALSE(controller.time().step_pending());
+    CHECK(controller.time().speed() == 1);
+    frame(controller, camera, input, 0.1, off);
+    CHECK_MESSAGE(controller.simulation().ticks() == 20, "the run keeps 200 updates per second");
+
+    INFO("paused: none plays it or runs a tick");
+    frame(controller, camera, input.tap(Key::space));
+    REQUIRE(controller.time().paused());
+    keys();
+    frame(controller, camera, input, 1, off);
+    CHECK(controller.time().paused());
+    CHECK(controller.simulation().ticks() == 20);
+    CHECK(controller.time().speed() == 1);
+
+    INFO("debug mode on again: T runs one tick");
+    frame(controller, camera, input.tap(Key::t), 1);
+    CHECK(controller.simulation().ticks() == 21);
+}
+
 TEST_CASE("T runs exactly one tick and leaves the blueprint paused") {
     FactoryController controller(42, false, 200);
     REQUIRE(controller.load(factory));

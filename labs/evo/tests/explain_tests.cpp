@@ -359,6 +359,36 @@ std::string_view top_at(const kinetra_lab::Session &session, const kinetra::Came
     const auto *top = kinetra::ui::explained_at(session.explained(), camera.world_to_screen(at), camera);
     return top ? std::string_view{top->card} : std::string_view{};
 }
+
+/// The screen elements of the last frame of `session` on the toolbar's row from its left edge
+/// to where the DEBUG cell ends, left to right (#939).
+std::vector<kinetra::ui::ExplainEntry> toolbar(const kinetra_lab::Session &session) {
+    using Overlay = kinetra::SettingsOverlay;
+    std::vector<kinetra::ui::ExplainEntry> cells;
+    for (const auto &entry : session.explained().entries())
+        if (!entry.world && entry.rect.corner.y < Overlay::toolbar_height &&
+            entry.rect.corner.x < Overlay::debug_button_right)
+            cells.push_back(entry);
+    std::ranges::sort(cells, {}, [](const kinetra::ui::ExplainEntry &entry) { return entry.rect.corner.x; });
+    return cells;
+}
+
+/// Checks that the toolbar of the last frame of `session` (toolbar()) holds the buttons with
+/// `cards`, in that order, side by side and none past the DEBUG cell (#939).
+void check_toolbar(const kinetra_lab::Session &session, const std::vector<std::string> &cards) {
+    const auto cells = toolbar(session);
+    std::string shown, expected;
+    for (const auto &cell : cells)
+        shown += cell.card + " ";
+    for (const auto &card : cards)
+        expected += card + " ";
+    CHECK(shown == expected);
+    for (std::size_t index = 1; index < cells.size(); ++index)
+        CHECK(cells[index - 1].rect.corner.x + cells[index - 1].rect.size.x <= cells[index].rect.corner.x);
+    if (!cells.empty())
+        CHECK(cells.back().rect.corner.x + cells.back().rect.size.x <=
+              kinetra::SettingsOverlay::debug_button_right);
+}
 } // namespace
 
 TEST_CASE("the launcher's configurations are named, and a mix is named by the nearest") {
@@ -1396,4 +1426,45 @@ TEST_CASE("a walled world has no map, and its overlays' legend keeps its place")
     CHECK_FALSE(evo::map_layout(session->application(), kinetra::ui::default_theme(), camera.viewport));
     CHECK(evo::map_clear_top(session->application(), kinetra::ui::default_theme(), camera.viewport) ==
           evo::flows_panel_clear_top);
+}
+
+TEST_CASE("Evo's toolbar holds SETTINGS and ?, DEBUG beside ? in debug mode only, and the hand's row starts "
+          "right of them (#939)") {
+    // The launcher's smallest window, and a large one.
+    for (const Vec2 viewport : {Vec2{640, 480}, Vec2{1280, 800}}) {
+        INFO(viewport.x);
+        auto session =
+            session_of(evo::Configuration::meadow_with_camps, std::make_shared<kinetra_lab::GuideMemory>());
+        auto &application = session->application();
+        auto camera = window(viewport);
+        SyntheticInput input;
+        input.move_to({viewport.x / 2, viewport.y / 2});
+        run(*session, input, camera);
+        const std::vector<std::string> two{"evo.settings.settings_button", "evo.hud.help"},
+            three{"evo.settings.settings_button", "evo.hud.help", "evo.settings.debug_button"};
+        // The hand's row, whose first cell is its HAND label, starts right of every toolbar button.
+        const auto check_hand = [&] {
+            const auto hand = rect_of(*session, "evo.hand.toolbar");
+            REQUIRE(hand.has_value());
+            for (const auto &cell : toolbar(*session)) {
+                INFO(cell.card);
+                CHECK(cell.rect.corner.x + cell.rect.size.x <= hand->corner.x);
+                CHECK_FALSE(overlap(cell.rect, *hand));
+            }
+        };
+        {
+            INFO("Evo starts without debug mode: two buttons");
+            REQUIRE_FALSE(application.debug);
+            check_toolbar(*session, two);
+            check_hand();
+        }
+        application.debug = true;
+        run(*session, input, camera, 1);
+        {
+            INFO("debug mode on: three buttons, DEBUG left of the hand's row");
+            check_toolbar(*session, three);
+            check_hand();
+            CHECK(unexplained(*session) == 0);
+        }
+    }
 }

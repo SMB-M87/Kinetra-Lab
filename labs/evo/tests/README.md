@@ -472,7 +472,7 @@ Not covered: what the crafts, industry and diligence are worth, which is [measur
 
 - **When**: nothing lacks a card at the start, with the statistics, every layer, the frame times and the debug menu's LAYERS open, and with the settings panel open.
 - **The configuration**: its name and card for the launcher's settings and a mix of options.
-- **The top row**: the `?` button, the hand's toolbar and the habitat's title apart on the top row in the launcher's smallest window and a large one.
+- **The top row**: the `?` button, the hand's toolbar and the habitat's title apart on the top row in the launcher's smallest window and a large one; the toolbar holds SETTINGS and `?`, DEBUG beside `?` in debug mode only, and the hand's row starts right of all three ([issue 939](https://github.com/SMB-M87/Kinetra-Lab/issues/939)).
 - **A first start**: with the launcher's memory or without, no tour and no hint strip; `?` leaves the world running and follows no creature (#938).
 - **Followed creatures**: a followed grazer and hunter with their brain panel, ring, reach and goal.
 - **Debug layers**: each on its own and all together, under which a creature keeps its own card.
@@ -488,7 +488,7 @@ Not covered: what the crafts, industry and diligence are worth, which is [measur
 - **The debug menu**: a card for every row.
 - **Overlays**: with OVERLAYS open and every overlay on, their cells, lines and legend.
 - **Play by touch, cards**: in three windows and two worlds the touch controls have cards, keep clear of the statistics' lines, rest the census panel, the population graph and the flows panel, and go at a key.
-- **Play by touch, controls**: the move stick pans, the toolbar's pause button pauses and resumes on a tap, a tap drops food only while a finger holds the FOOD button, and a tap on `?` is the guide's and leaves the followed creature.
+- **Play by touch, controls**: the move stick pans, a tap drops food only while a finger holds the FOOD button, and a tap on `?` is the guide's and leaves the followed creature.
 - **Time keys**: Space pauses and RUNNING goes off, T runs exactly one tick and stays paused, V halves the speed, and Space runs the meadow again.
 - **The open world's map, cards**: in a large and a phone-landscape window, its panel and NEXT GROUP have cards.
 - **The map's place**: it sits under the top bar, clear of the brain panel and of every touch control, the `G` button above the stick among them, and stays put when touch shows.
