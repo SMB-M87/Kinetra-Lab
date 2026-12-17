@@ -190,12 +190,12 @@ class Guide {
     Guide(const Guide &) = delete;
     Guide &operator=(const Guide &) = delete;
 
-    /// The `?` button: right of the toolbar's time controls (whether they show or not), in the
-    /// toolbar's own size.
+    /// The `?` button: in the toolbar's help cell, right of SETTINGS and left of DEBUG
+    /// (kinetra::SettingsOverlay::help_button_right), in the toolbar's own size.
     static constexpr kinetra::ui::Rect help_rect() {
         using Overlay = kinetra::SettingsOverlay;
         const float side = Overlay::toolbar_height - 2 * Overlay::toolbar_inset;
-        return {{Overlay::time_controls_right + Overlay::toolbar_inset, Overlay::toolbar_inset},
+        return {{Overlay::settings_button_right + Overlay::toolbar_inset, Overlay::toolbar_inset},
                 {side, side}};
     }
 

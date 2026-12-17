@@ -29,8 +29,8 @@ using kinetra::MouseButton;
 using kinetra::SyntheticInput;
 using kinetra::Vec2;
 
-/// The center of the `?` button, right of the toolbar's time controls.
-constexpr Vec2 help_button{kinetra::SettingsOverlay::time_controls_right + 12, 12};
+/// The center of the `?` button, in the toolbar's help cell right of SETTINGS.
+constexpr Vec2 help_button{kinetra::SettingsOverlay::settings_button_right + 12, 12};
 
 const std::filesystem::path catalog{KINETRA_I4SIM_BLUEPRINT_SOURCE_DIR};
 
@@ -328,8 +328,7 @@ TEST_CASE("the touch controls have cards and keep clear of the HUD's text") {
     }
 }
 
-TEST_CASE(
-    "the move stick pans, the toolbar's pause button pauses on a tap, and the restart button restarts") {
+TEST_CASE("the move stick pans, and the restart button restarts") {
     auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", true, 200,
                                          std::make_shared<kinetra_lab::GuideMemory>());
     auto camera = window();
@@ -338,11 +337,8 @@ TEST_CASE(
     input.touch_tap(1, {640, 30});
     run(*session, input, camera);
     const auto stick = rect_of(*session, "i4sim.hud.move_stick");
-    // The touch path to pausing is the toolbar's time controls, as in every lab.
-    const auto pause = rect_of(*session, "i4sim.settings.pause_button");
     const auto restart = rect_of(*session, "i4sim.hud.restart_button");
     REQUIRE(stick.has_value());
-    REQUIRE(pause.has_value());
     REQUIRE(restart.has_value());
     const auto press = [&](Vec2 at) {
         input.touch_down(2, at);
@@ -363,11 +359,8 @@ TEST_CASE(
         CHECK_MESSAGE(camera.position.x > start.x, "the stick pushed right must pan right");
         CHECK(session->device() == kinetra::Device::touch);
     }
-    SUBCASE("the toolbar's pause button pauses and resumes on a tap") {
-        press(pause->center());
-        CHECK(session->status().ends_with("| PAUSED"));
-        press(pause->center());
-        CHECK(session->status().ends_with("| RUNNING"));
+    SUBCASE("the toolbar holds no pause button") {
+        CHECK_FALSE(rect_of(*session, "i4sim.settings.pause_button").has_value());
     }
     SUBCASE("the restart button restarts the blueprint, which awaits its start") {
         run(*session, input, camera, 30);

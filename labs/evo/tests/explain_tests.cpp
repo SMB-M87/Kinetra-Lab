@@ -39,8 +39,8 @@ namespace {
 using kinetra::SyntheticInput;
 using kinetra::Vec2;
 
-/// The center of the `?` button, right of the toolbar's time controls.
-constexpr Vec2 help_button{kinetra::SettingsOverlay::time_controls_right + 12, 12};
+/// The center of the `?` button, in the toolbar's help cell right of SETTINGS.
+constexpr Vec2 help_button{kinetra::SettingsOverlay::settings_button_right + 12, 12};
 /// Where the pointer rests between clicks: over the world, away from the panels.
 constexpr Vec2 rest{640, 400};
 
@@ -1199,8 +1199,7 @@ TEST_CASE("the touch controls have cards, clear the statistics' lines, and rest 
     }
 }
 
-TEST_CASE(
-    "the move stick pans, the toolbar's pause button pauses, and a held tool button makes a tap the hand's") {
+TEST_CASE("the move stick pans, and a held tool button makes a tap the hand's") {
     auto session = session_of(evo::Configuration::meadow, std::make_shared<kinetra_lab::GuideMemory>());
     auto camera = window();
     SyntheticInput input;
@@ -1208,10 +1207,8 @@ TEST_CASE(
     input.touch_tap(1, rest);
     run(*session, input, camera);
     const auto stick = rect_of(*session, "evo.hud.move_stick");
-    const auto pause = rect_of(*session, "evo.settings.pause_button");
     const auto food = rect_of(*session, "evo.hand.food_button");
     REQUIRE(stick.has_value());
-    REQUIRE(pause.has_value());
     REQUIRE(food.has_value());
     auto &application = session->application();
     application.clear_selection();
@@ -1226,19 +1223,6 @@ TEST_CASE(
         run(*session, input, camera, 1);
         CHECK_MESSAGE(camera.position.x > start.x, "the stick pushed right must pan right");
         CHECK(session->device() == kinetra::Device::touch);
-    }
-    SUBCASE("a tap on the toolbar's pause button pauses and resumes") {
-        const bool paused = application.time().paused();
-        const auto press = [&] {
-            input.touch_down(2, pause->center());
-            run(*session, input, camera, 1);
-            input.touch_up(2);
-            run(*session, input, camera, 1);
-        };
-        press();
-        CHECK(application.time().paused() != paused);
-        press();
-        CHECK(application.time().paused() == paused);
     }
     SUBCASE("a tap drops food only while a finger holds the FOOD button") {
         input.touch_tap(2, rest);
@@ -1255,7 +1239,9 @@ TEST_CASE(
     }
 }
 
-TEST_CASE("Space, T and V, the Lab's time keys, pause, step and slow the meadow, as RUNNING shows") {
+TEST_CASE(
+    "Space, T and V, the Lab's time keys, pause, step and slow the meadow in debug mode only, as RUNNING "
+    "shows (#939)") {
     auto session = session_of(evo::Configuration::meadow, std::make_shared<kinetra_lab::GuideMemory>());
     auto camera = window();
     SyntheticInput input;
@@ -1272,6 +1258,16 @@ TEST_CASE("Space, T and V, the Lab's time keys, pause, step and slow the meadow,
     };
     CHECK(running());
 
+    INFO("with debug mode off, which is Evo's start, the keys change nothing");
+    REQUIRE_FALSE(application.debug);
+    for (const kinetra::Key key : {kinetra::Key::space, kinetra::Key::t, kinetra::Key::v}) {
+        input.tap(key);
+        run(*session, input, camera, 1);
+    }
+    CHECK_FALSE(application.time().paused());
+    CHECK(application.time().speed() == 1.0);
+
+    application.debug = true;
     input.tap(kinetra::Key::space);
     run(*session, input, camera, 1);
     CHECK(application.time().paused());

@@ -46,16 +46,15 @@ using kinetra::SettingsOverlay;
 using kinetra::Vec2;
 
 /// Help lines of each application's SIM CONTROLS and DEBUG CONTROLS sections, which place the
-/// rows of an open panel: SIM CONTROLS ends with the time keys every application shares
-/// (kinetra_lab::time_controls_help), DEBUG CONTROLS with the two lines every one shares. The
+/// rows of an open panel: DEBUG CONTROLS starts with the two lines every application shares and
+/// the time keys (kinetra_lab::time_controls_help), which act in debug mode only. The
 /// panel stands in the middle of the window, so a wrong count moves every row of an open section
 /// and the next click misses (the demo part's LAYERS click found SIM CONTROLS still open).
 const std::size_t time_lines = kinetra_lab::time_controls_help.size();
-const std::size_t demo_sim_lines = 5 + time_lines, demo_debug_lines = 3,
-                  dotio_sim_lines =
-                      3 + (dotio::map_style.placement != dotio::MapPlacement::corner ? 1 : 0) + time_lines,
-                  dotio_debug_lines = 4, i4sim_sim_lines = 5 + time_lines, i4sim_debug_lines = 5,
-                  evo_sim_lines = 5 + time_lines, evo_debug_lines = 2;
+const std::size_t demo_sim_lines = 5, demo_debug_lines = 3 + time_lines,
+                  dotio_sim_lines = 3 + (dotio::map_style.placement != dotio::MapPlacement::corner ? 1 : 0),
+                  dotio_debug_lines = 4 + time_lines, i4sim_sim_lines = 5, i4sim_debug_lines = 5 + time_lines,
+                  evo_sim_lines = 5, evo_debug_lines = 2 + time_lines;
 /// Cards of the launcher's list (the four labs and MY DATA), of Dotio's difficulty page, of
 /// Demo's page of scenes and of Evo's page of worlds.
 constexpr std::size_t launcher_cards = 5, difficulty_cards = dotio::difficulty_presets.size(),

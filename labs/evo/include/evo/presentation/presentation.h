@@ -384,9 +384,8 @@ MapPress press_map(const Application &application, const kinetra::Input &input,
                    const kinetra::Camera2D &camera, const kinetra::ui::Theme &theme,
                    kinetra::ui::FrameState &state);
 
-/// Builds the Evo settings panel, borrowing flags and the run's time (Application::time(), for
-/// the toolbar's time controls) from `application` and the run's `accessibility` and `sound` (its
-/// CALM MODE and SOUND rows) for its lifetime.
+/// Builds the Evo settings panel, borrowing flags from `application` and the run's `accessibility` and
+/// `sound` (its CALM MODE and SOUND rows) for its lifetime.
 kinetra::SettingsOverlay make_settings(Application &application, kinetra::Accessibility &accessibility,
                                        kinetra::SoundSettings &sound);
 

@@ -115,32 +115,32 @@ TEST_CASE("the time keys pause, step one tick and cycle the speed of a TimeContr
     kinetra::TimeControl time;
     kinetra::SyntheticInput synthetic;
     synthetic.press(Key::space);
-    kinetra_lab::read_time_keys(synthetic.next_frame(), time);
+    kinetra_lab::read_time_keys(synthetic.next_frame(), time, true);
     CHECK(time.paused());
     // A held key acts once, in the frame it goes down.
-    kinetra_lab::read_time_keys(synthetic.next_frame(), time);
+    kinetra_lab::read_time_keys(synthetic.next_frame(), time, true);
     CHECK_MESSAGE(time.paused(), "a held Space toggled again");
     synthetic.release(Key::space);
-    kinetra_lab::read_time_keys(synthetic.next_frame(), time);
+    kinetra_lab::read_time_keys(synthetic.next_frame(), time, true);
     CHECK(time.mode() == RunMode::paused);
 
     synthetic.press(Key::t);
-    kinetra_lab::read_time_keys(synthetic.next_frame(), time);
+    kinetra_lab::read_time_keys(synthetic.next_frame(), time, true);
     CHECK(time.mode() == RunMode::single_tick);
     CHECK(time.mode() == RunMode::paused);
     synthetic.release(Key::t);
 
     synthetic.press(Key::space);
-    kinetra_lab::read_time_keys(synthetic.next_frame(), time);
+    kinetra_lab::read_time_keys(synthetic.next_frame(), time, true);
     CHECK(time.mode() == RunMode::running);
     synthetic.release(Key::space);
 
     // V halves the speed down to 1/8 and then goes back to the base rate.
     for (const double speed : {0.5, 0.25, 0.125, 1.0}) {
         synthetic.press(Key::v);
-        kinetra_lab::read_time_keys(synthetic.next_frame(), time);
+        kinetra_lab::read_time_keys(synthetic.next_frame(), time, true);
         synthetic.release(Key::v);
-        kinetra_lab::read_time_keys(synthetic.next_frame(), time);
+        kinetra_lab::read_time_keys(synthetic.next_frame(), time, true);
         CHECK(time.speed() == speed);
     }
     CHECK(time.rate(120) == 120);
@@ -148,7 +148,7 @@ TEST_CASE("the time keys pause, step one tick and cycle the speed of a TimeContr
     // Space and T in one frame: the step still runs one tick, from a paused run.
     synthetic.press(Key::space);
     synthetic.press(Key::t);
-    kinetra_lab::read_time_keys(synthetic.next_frame(), time);
+    kinetra_lab::read_time_keys(synthetic.next_frame(), time, true);
     CHECK(time.mode() == RunMode::single_tick);
     CHECK(time.paused());
 }
@@ -191,8 +191,10 @@ TEST_CASE("the settings rows come in Lab's order without a zoom row") {
     CHECK(sim.lines == std::vector<std::string>{"MOVE"});
     const auto &controls = std::get<kinetra::HelpSection>(rows[6]);
     CHECK(controls.label == "DEBUG CONTROLS");
-    const std::vector<std::string> expected{kinetra_lab::debug_menu_help, kinetra_lab::wheel_zoom_help,
-                                            "TELEPORT"};
+    std::vector<std::string> expected{kinetra_lab::debug_menu_help, kinetra_lab::wheel_zoom_help};
+    expected.insert(expected.end(), kinetra_lab::time_controls_help.begin(),
+                    kinetra_lab::time_controls_help.end());
+    expected.emplace_back("TELEPORT");
     CHECK_MESSAGE(controls.lines == expected, "the shared lines come before the application's");
 }
 
@@ -314,12 +316,32 @@ TEST_CASE("the run rows over a TimeControl write the state that the keys and but
     CHECK(time.mode() == kinetra::RunMode::paused);
 }
 
-TEST_CASE("the time controls' cards are named alike in every lab, and keep the others") {
-    const auto cards = kinetra_lab::with_time_cards({.panel = "lab.settings.panel"}, "lab");
-    CHECK(cards.panel == "lab.settings.panel");
-    CHECK(cards.pause_button == "lab.settings.pause_button");
-    CHECK(cards.step_button == "lab.settings.step_button");
-    CHECK(cards.speed_button == "lab.settings.speed_button");
+TEST_CASE("the time keys act in debug mode only, and are listed under DEBUG CONTROLS (#939)") {
+    kinetra::TimeControl time;
+    kinetra::SyntheticInput synthetic;
+    for (const kinetra::Key key : {kinetra::Key::space, kinetra::Key::t, kinetra::Key::v}) {
+        synthetic.tap(key);
+        kinetra_lab::read_time_keys(synthetic.next_frame(), time, false);
+    }
+    CHECK_FALSE(time.paused());
+    CHECK_FALSE(time.step_pending());
+    CHECK(time.speed() == 1.0);
+
+    bool statistics{}, debug{}, frame_times{};
+    kinetra::Accessibility accessibility;
+    kinetra::SoundSettings sound;
+    const auto rows =
+        kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound, {"SIM"}, {"OWN"});
+    const auto section = [&](std::string_view label) {
+        const std::size_t index = kinetra_lab::settings_row(label);
+        return std::get<kinetra::HelpSection>(rows[index]).lines;
+    };
+    CHECK(section("SIM CONTROLS") == std::vector<std::string>{"SIM"});
+    std::vector<std::string> debug_lines{kinetra_lab::debug_menu_help, kinetra_lab::wheel_zoom_help};
+    debug_lines.insert(debug_lines.end(), kinetra_lab::time_controls_help.begin(),
+                       kinetra_lab::time_controls_help.end());
+    debug_lines.emplace_back("OWN");
+    CHECK(section("DEBUG CONTROLS") == debug_lines);
 }
 
 namespace {

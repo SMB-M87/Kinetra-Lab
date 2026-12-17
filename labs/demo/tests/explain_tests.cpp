@@ -22,8 +22,8 @@ namespace {
 using kinetra::Key;
 using kinetra::SyntheticInput;
 
-/// The center of the `?` button, right of the toolbar's time controls.
-constexpr kinetra::Vec2 help_button{kinetra::SettingsOverlay::time_controls_right + 12, 12};
+/// The center of the `?` button, in the toolbar's help cell right of SETTINGS.
+constexpr kinetra::Vec2 help_button{kinetra::SettingsOverlay::settings_button_right + 12, 12};
 
 /// Every element the last frame of `session` showed without a card of Demo's.
 std::size_t unexplained(const demo::Session &session) {
@@ -89,7 +89,7 @@ TEST_CASE("every scene shows nothing without an explain card") {
     }
 }
 
-TEST_CASE("Space, T and V and the toolbar's buttons by click and tap hold Demo's time, and are explained") {
+TEST_CASE("Space, T and V hold Demo's time in debug mode only, and the toolbar has no time buttons (#939)") {
     using Overlay = kinetra::SettingsOverlay;
     auto session = demo::create_session(8, 42, demo::Scenario::terrain);
     auto camera = demo::testing::session_camera();
@@ -99,9 +99,10 @@ TEST_CASE("Space, T and V and the toolbar's buttons by click and tap hold Demo's
     REQUIRE_FALSE(paused());
     for (const std::string_view card :
          {"demo.settings.pause_button", "demo.settings.step_button", "demo.settings.speed_button"})
-        CHECK_MESSAGE(shows(*session, card), card);
+        CHECK_FALSE_MESSAGE(shows(*session, card), card);
     CHECK(unexplained(*session) == 0);
 
+    INFO("Demo starts in debug mode: the keys hold the time");
     input.tap(Key::space);
     run(*session, input, camera, 1);
     CHECK(paused());
@@ -114,21 +115,31 @@ TEST_CASE("Space, T and V and the toolbar's buttons by click and tap hold Demo's
     input.tap(Key::v);
     run(*session, input, camera, 1);
     CHECK(session->status().find("PAUSED 1/2x |") != std::string::npos);
+    input.tap(Key::space);
+    run(*session, input, camera, 1);
+    REQUIRE_FALSE(paused());
 
-    constexpr float y = Overlay::toolbar_height / 2;
-    const kinetra::Vec2 pause{(Overlay::debug_button_right + Overlay::pause_button_right) / 2, y},
-        speed{(Overlay::step_button_right + Overlay::time_controls_right) / 2, y};
-    input.move_to(pause).click();
+    INFO("with DEBUG MODE switched off in the settings panel, the keys change nothing");
+    // A panel with the same rows lays them out where the session's panel does.
+    bool statistics{}, debug{}, frame_times{};
+    kinetra::Accessibility accessibility;
+    kinetra::SoundSettings sound;
+    const Overlay mirror(
+        kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound, {}, {}), &debug);
+    input.tap(Key::control);
     run(*session, input, camera, 1);
-    CHECK_MESSAGE(!paused(), "a click on the toolbar's pause button plays");
-    input.touch_tap(1, speed);
+    input.move_to(mirror.row_point(camera.viewport, kinetra_lab::settings_row("DEBUG MODE"))).click();
     run(*session, input, camera, 1);
-    CHECK_MESSAGE(session->status().find("running 1/4x |") != std::string::npos, "a tap slows down");
-    input.touch_tap(1, pause);
+    input.tap(Key::control);
     run(*session, input, camera, 1);
-    CHECK_MESSAGE(paused(), "a tap on the pause button pauses");
-    CHECK_MESSAGE(session->status().find(" walking") == std::string::npos,
-                  "a press on a time control reached the world");
+    const std::string status = session->status();
+    for (const Key key : {Key::space, Key::t, Key::v}) {
+        input.tap(key);
+        run(*session, input, camera, 1);
+    }
+    CHECK_FALSE(paused());
+    CHECK_MESSAGE(session->status().find("1/2x") != std::string::npos, "V left the speed at 1/2");
+    CHECK(status.find("1/2x") != std::string::npos);
 }
 
 TEST_CASE("a first start shows neither a tour nor a hint strip, in Learn's first scene or elsewhere (#938)") {

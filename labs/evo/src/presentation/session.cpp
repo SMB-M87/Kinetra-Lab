@@ -215,10 +215,10 @@ class EvoSession final : public Session {
         actions_ = controls_.read(played, bindings(), actions_, camera.viewport);
         if (!naming && !modal)
             commands = play_input(actions_, input, camera, captured);
-        // Space, T and V hold the run's time, as the toolbar's buttons do; then the world waits
+        // Space, T and V hold the run's time in debug mode; then the world waits
         // behind the settings panel and while a name is typed.
         auto &time = application_.time();
-        kinetra_lab::read_time_keys(played, time);
+        kinetra_lab::read_time_keys(played, time, application_.debug);
         if (const bool paused = pause_.update(settings_.visible() || name_draft_.has_value(), time.paused());
             paused != time.paused())
             time.set_paused(paused);
