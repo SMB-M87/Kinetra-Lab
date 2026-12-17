@@ -13,6 +13,7 @@
 #include "capture/scenes/showcase.h"
 #include "capture/scenes/style.h"
 #include "capture/stage.h"
+#include "capture/stills.h"
 #include "capture/tour/canvas.h"
 #include "capture/tour/clip_recorder.h"
 #include "capture/tour/narration.h"
@@ -282,21 +283,21 @@ TEST_CASE("the scenes are the expected list, each once") {
                                                  "ui-debug-layers"});
 }
 
-TEST_CASE("a launcher preview is a screenshot at a whole multiple of the launcher's still") {
-    // capture_media.sh scales each preview down to the 480 x 270 still that EmbedPreviews.cmake
-    // embeds; a whole factor keeps every still pixel an average of the same number of pixels.
-    int previews = 0;
-    for (const auto &scene : capture::scenes()) {
-        if (!scene.name.ends_with("-preview"))
-            continue;
-        CAPTURE(scene.name);
-        ++previews;
-        CHECK(scene.kind == capture::SceneKind::screenshot);
-        CHECK(scene.gallery == capture::Gallery::lab);
-        CHECK(scene.width % 480 == 0);
-        CHECK(scene.width / 480 * 270 == scene.height);
+TEST_CASE("kinetra_capture --stills renders a committed still for every card of the lab pages") {
+    const auto cards = capture::still_cards();
+    std::set<std::string> names;
+    std::set<launcher::Variant> labs;
+    for (const auto &card : cards) {
+        CAPTURE(card.name);
+        CHECK(names.insert(card.name).second);
+        labs.insert(card.variant);
+        CHECK(std::filesystem::is_regular_file(std::filesystem::path(KINETRA_LAB_SOURCE_DIR) / "launcher" /
+                                               "previews" / (card.name + ".png")));
     }
-    CHECK(previews == 4);
+    CHECK(labs.size() == 4);
+    CHECK_THROWS_AS(
+        capture::write_stills(std::filesystem::temp_directory_path(), std::vector<std::string>{"no-card"}),
+        std::invalid_argument);
 }
 
 TEST_CASE("the shorts' clips come in pairs, each named for its showcase and the rule on or off") {

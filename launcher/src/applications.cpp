@@ -20,7 +20,7 @@
 #include "launcher/my_data.h"
 #include "launcher/notice.h"
 #include "launcher/school_wait.h"
-#include "preview_pixels.h"
+#include "launcher/stills.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -33,6 +33,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -377,6 +378,25 @@ std::unique_ptr<kinetra::Session> cannot_start(const kinetra_lab::Store &store, 
 
 /// Dotio's configuration page: a row per difficulty that starts it and says in a line what it
 /// leads to.
+/// Gives each card of `entries` that starts a configuration of `choice` the still of that
+/// configuration in lab `lab` (launcher/stills.h), pages' cards included; a card without a
+/// still keeps an empty picture slot.
+void attach_stills(const kinetra::LaunchChoice &choice, std::string_view lab,
+                   std::vector<kinetra::LaunchEntry> &entries) {
+    for (auto &entry : entries) {
+        if (entry.configuration)
+            entry.preview = still(still_name(lab, choice.configurations.at(*entry.configuration)));
+        attach_stills(choice, lab, entry.entries);
+    }
+}
+
+/// Gives `choice` its stills: the card on the application list that of its configuration
+/// `label`, and the cards of its pages theirs (attach_stills() above).
+void attach_stills(kinetra::LaunchChoice &choice, std::string_view lab, std::string_view label) {
+    choice.preview = still(still_name(lab, label));
+    attach_stills(choice, lab, choice.entries);
+}
+
 std::vector<kinetra::LaunchEntry> dotio_entries() {
     std::vector<kinetra::LaunchEntry> rows;
     auto summaries = dotio::difficulty_summaries();
@@ -387,17 +407,6 @@ std::vector<kinetra::LaunchEntry> dotio_entries() {
 } // namespace
 
 std::vector<kinetra::ApplicationRegistration> applications(const Options &options) {
-    using detail::preview_height;
-    using detail::preview_width;
-    using kinetra::RgbaImage;
-    static const auto demo_preview =
-        std::make_shared<const RgbaImage>(preview_width, preview_height, detail::demo_preview);
-    static const auto dotio_preview =
-        std::make_shared<const RgbaImage>(preview_width, preview_height, detail::dotio_preview);
-    static const auto i4sim_preview =
-        std::make_shared<const RgbaImage>(preview_width, preview_height, detail::i4sim_preview);
-    static const auto evo_preview =
-        std::make_shared<const RgbaImage>(preview_width, preview_height, detail::evo_preview);
     std::vector<kinetra::ApplicationRegistration> result;
     // A lab's helper memory for the run: the one in the options, or one for the lab in the
     // run's saved settings, which share one accessibility value, one sound value and the run's
@@ -430,10 +439,12 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
                    options.demo_file ? std::optional<std::string>(options.demo_file->name) : std::nullopt);
     kinetra::LaunchChoice demo{
         "DEMO", "Explore physics, navigation and crowd steering in twelve scenarios and showcases.",
-        demo_labels, options.demo_scenario, demo_preview};
+        demo_labels, options.demo_scenario};
     demo.configurations.insert(demo.configurations.end(), demo_rows.configurations.begin(),
                                demo_rows.configurations.end());
     demo.entries = demo_entries();
+    // The application list shows Doorway's still, where two groups squeeze past each other.
+    attach_stills(demo, "demo", "DOORWAY");
     if (options.scene_files) {
         demo.entries.push_back(std::move(demo_rows.mine));
         demo.entries.push_back(std::move(demo_rows.save));
@@ -494,10 +505,11 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
         options.dotio_file ? std::optional<std::string>(options.dotio_file->name) : std::nullopt);
     kinetra::LaunchChoice dotio{
         "DOTIO", "Move, aim and shoot to survive waves of enemies that pursue you and seek cover.",
-        difficulties, options.dotio_difficulty, dotio_preview};
+        difficulties, options.dotio_difficulty};
     dotio.configurations.insert(dotio.configurations.end(), dotio_rows.configurations.begin(),
                                 dotio_rows.configurations.end());
     dotio.entries = dotio_entries();
+    attach_stills(dotio, "dotio", difficulties.at(dotio::default_difficulty));
     if (options.scene_files) {
         dotio.entries.push_back(std::move(dotio_rows.mine));
         dotio.entries.push_back(std::move(dotio_rows.save));
@@ -544,8 +556,7 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
         "I4SIM",
         "Watch mobile robots carry products through a factory and compare traffic policies.",
         {"BLUEPRINTS"},
-        0,
-        i4sim_preview};
+        0};
     std::vector<std::filesystem::path> i4sim_files;
     try {
         for (auto &card : i4sim::catalog_cards(i4sim::default_blueprint_directory())) {
@@ -561,6 +572,8 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
     }
     if (i4sim.entries.empty())
         i4sim.configurations.clear();
+    // The application list shows the small original floor, calm and sharp at a card's size.
+    attach_stills(i4sim, "i4sim", "1680x960+");
     result.push_back({std::move(i4sim),
                       // One helper memory for the run, as Demo's.
                       [options, guide = memory("i4sim"), files = std::move(i4sim_files)](
@@ -578,8 +591,9 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
         habitats.emplace_back(start.label);
     kinetra::LaunchChoice evo{
         "EVO", "Watch creatures with a neural network learn from the other labs and then evolve.",
-        std::move(habitats), 0, evo_preview};
+        std::move(habitats), 0};
     evo.entries = evo_entries();
+    attach_stills(evo, "evo", "MEADOW");
     result.push_back(
         {std::move(evo),
          [options, kept = std::make_shared<std::map<std::uint32_t, EvoFounders>>(), guide = memory("evo")](

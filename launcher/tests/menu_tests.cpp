@@ -21,6 +21,8 @@
 #include "launcher/applications.h"
 #include "launcher/my_data.h"
 #include "launcher/notice.h"
+#include "launcher/png_reader.h"
+#include "launcher/stills.h"
 
 #include <kinetra/view/color_vision.h>
 #include <kinetra/view/synthetic_input.h>
@@ -31,7 +33,10 @@
 #include <array>
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -125,6 +130,97 @@ TEST_CASE("a lab started alone keeps its look") {
     REQUIRE(registrations.size() == 1);
     REQUIRE(registrations[0].theme);
     CHECK(registrations[0].theme->font == kinetra::ui::FontStyle::pixel);
+}
+
+namespace {
+/// The bytes of the committed still `name` (launcher/previews).
+std::vector<std::uint8_t> committed_still(std::string_view name) {
+    std::ifstream file(std::filesystem::path(KINETRA_LAB_PREVIEWS) / (std::string(name) + ".png"),
+                       std::ios::binary);
+    REQUIRE(file);
+    return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+}
+} // namespace
+
+TEST_CASE("the launcher reads a committed still") {
+    const auto png = launcher::read_png(committed_still("demo-doorway"));
+    REQUIRE(png.width == 480);
+    REQUIRE(png.height == 270);
+    REQUIRE(png.rgba.size() == std::size_t{480} * 270 * 4);
+    const auto pixel = [&png](std::size_t x, std::size_t y) {
+        const auto *at = png.rgba.data() + (((y * 480) + x) * 4);
+        return std::array<int, 4>{at[0], at[1], at[2], at[3]};
+    };
+    // Demo's background, the arena's outer wall left of the middle and its middle wall above
+    // the doorway; an RGB still is opaque.
+    CHECK(pixel(0, 0) == std::array{9, 11, 18, 255});
+    CHECK(pixel(44, 135) == std::array{43, 52, 67, 255});
+    CHECK(pixel(240, 10) == std::array{76, 92, 115, 255});
+}
+
+TEST_CASE("the launcher refuses a broken still") {
+    auto bytes = committed_still("demo-doorway");
+    SUBCASE("no signature") {
+        bytes[1] = 'Q';
+    }
+    SUBCASE("a chunk's CRC") {
+        // A byte of IHDR's width.
+        bytes[18] ^= 1;
+    }
+    SUBCASE("the image data") {
+        // A byte in the middle of the file, inside IDAT.
+        bytes[bytes.size() / 2] ^= 0x10;
+    }
+    SUBCASE("cut short") {
+        bytes.resize(bytes.size() / 2);
+    }
+    CHECK_THROWS_AS(launcher::read_png(bytes), std::invalid_argument);
+}
+
+TEST_CASE("a still's name is the lab and the card's words") {
+    CHECK(launcher::still_name("evo", "MEADOW WITH HUNTERS") == "evo-meadow-with-hunters");
+    CHECK(launcher::still_name("i4sim", "corridor-passing") == "i4sim-corridor-passing");
+    CHECK(launcher::still_name("i4sim", "1680x960+") == "i4sim-1680x960-plus");
+    CHECK(launcher::still_name("i4sim", "1680x960-") == "i4sim-1680x960-minus");
+    CHECK(launcher::still_name("demo", " Two  groups! ") == "demo-two-groups");
+}
+
+namespace {
+/// Adds the still names of the cards of `entries` that start a configuration of `choice`,
+/// pages' cards included, and checks that each shows its still at the still's size.
+void check_card_stills(const kinetra::LaunchChoice &choice, std::string_view lab,
+                       const std::vector<kinetra::LaunchEntry> &entries, std::vector<std::string> &names) {
+    for (const auto &entry : entries) {
+        if (entry.configuration) {
+            const auto name = launcher::still_name(lab, choice.configurations.at(*entry.configuration));
+            CAPTURE(name);
+            REQUIRE(entry.preview);
+            CHECK(entry.preview == launcher::still(name));
+            CHECK(entry.preview->width() == 480);
+            CHECK(entry.preview->height() == 270);
+            names.push_back(name);
+        }
+        check_card_stills(choice, lab, entry.entries, names);
+    }
+}
+} // namespace
+
+TEST_CASE("every card of a lab's pages shows its own still, and every still has a card") {
+    const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
+    constexpr std::array<std::string_view, 4> labs{"demo", "dotio", "i4sim", "evo"};
+    std::vector<std::string> names;
+    for (std::size_t lab = 0; lab < labs.size(); ++lab) {
+        const auto &choice = registrations.at(lab).choice;
+        CAPTURE(choice.name);
+        const auto before = names.size();
+        check_card_stills(choice, labs[lab], choice.entries, names);
+        // i4sim's catalog is bundled beside the test.
+        CHECK(names.size() > before);
+    }
+    std::sort(names.begin(), names.end());
+    CHECK(std::adjacent_find(names.begin(), names.end()) == names.end());
+    const auto embedded = launcher::still_names();
+    CHECK(std::vector<std::string>(embedded.begin(), embedded.end()) == names);
 }
 
 TEST_CASE("every bundled application has its own still and description") {

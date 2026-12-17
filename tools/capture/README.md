@@ -24,6 +24,7 @@ cmake --preset graphics
 cmake --build --preset graphics --target kinetra_capture
 tools/capture/capture_media.sh                # all scenes, into docs/media and external/Kinetra/docs/media
 tools/capture/capture_media.sh build-graphics dotio dotio-clip   # only these
+tools/capture/capture_stills.sh               # the launcher's card stills, into launcher/previews
 tools/capture/setup_voice.sh                  # once: the tour's voice (model and package) into .docs/voice
 tools/capture/capture_tour.sh                 # the tour video with its voice and upload texts into .docs/, its thumbnail into docs/media
 tools/capture/capture_tour.sh --silent        # a trial of the picture alone
@@ -38,7 +39,7 @@ It changes nothing an application or the launcher does: it calls the same `Sessi
 | --- | --- |
 | Scene | One capture with a name (its file name in `docs/media`), a kind, a window size and a script |
 | Screenshot, clip | A scene that writes `<scene>.png` (1920 × 1080, launcher previews 960 × 540), or numbered frames at 960 × 540 that the script turns into `<scene>.gif` |
-| Launcher preview | A screenshot the script scales by a whole factor to a lab's 480 × 270 still in the launcher |
+| Launcher still | A card's 480 × 270 picture in the launcher: `kinetra_capture --stills` (`stills.h`) starts the card's configuration at seed 42, runs it a few seconds and keeps the middle of the frame, where no UI of the lab sits, at half size; `capture_stills.sh` writes them into [launcher/previews](../../launcher/previews/) |
 | Gallery | Lab's `docs/media` or Kinetra's `external/Kinetra/docs/media`; Kinetra's scenes go into the `kinetra/` subdirectory of the output. A third, *shorts*, has no folder: its clips (`short-*-clip`, `scenes/shorts.h`) are only for the [shorts](shorts/README.md), rendered by name and never by `capture_media.sh`. A fourth, *study*, has no folder in the output either: its screenshots (`study-*`) are the frames of Evo's [UI study](../../labs/evo/docs/ui-study.md), stored next to it in `labs/evo/docs/ui-study/` and also rendered only by name. A fifth, *style*, has no folder either: its screenshot `style-calm` (`scenes/style.h`) draws one screen of Kinetra's UI kit in the Calm look, the user's pick from three mockups (#701, #745), its clips `demo-explain-clip`, `i4sim-explain-clip` and `dotio-explain-clip` show explain mode in Demo's Doorway, on i4sim's 3840x2400 floor and in a Dotio game for the release video, and its screenshots `evo-explain-brain` the card of Evo's brain panel on a followed grazer and `evo-explain-camp` the card of a camp in Evo's open world, the oldest, brought into view (#643), and the mockup `dotio-enemy-states`, Dotio's five enemy states in their palette alone, with a glyph and with an outline pattern (#501), and the mockups of a look per lab (#482): `lab-accents-a`, `-b` and `-c`, Calm with each lab's accent in three sets (the user picked B), and `lab-extras`, Dotio in the pixel font and i4sim tight, all rendered only by name |
 | Step, clip frame | One `advance` by 1/60 s, as one frame of a 60 Hz display; a clip frame is four steps, so clips play at 15 frames per second |
 | Stage | The driver of one session: steps, keys, clicks on overlay rows, frames written |
@@ -86,7 +87,7 @@ flowchart LR
 
 *Takeaway:* the tour script is the one place that says what is shown and what is said; picture, voice and description all take their times from the frames it played.
 
-`include/capture/` holds what both topics use (`stage.h`, `png.h`, `dotio_player.h`); `scenes/` the scene scripts, the tour clips and the i4sim measurements; `tour/` the tour, its narration, canvas, pointer paths and clip recorder; `src/` mirrors them. `capture_media.sh` runs the tool into a temporary directory, makes the GIFs and copies both galleries; `capture_tour.sh` pipes the tour into ffmpeg, adds the voice of `tour_voice.py`, and writes `.docs/kinetra-lab-tour.mp4` with the texts of `tour_text.py` next to it, in a folder Git ignores; `setup_voice.sh` fetches what the voice needs; `tour_thumbnail.sh` makes `docs/media/kinetra-lab-tour-thumbnail.png`.
+`include/capture/` holds what both topics use (`stage.h`, `png.h`, `dotio_player.h`), and `stills.h` the launcher's stills; `scenes/` the scene scripts, the tour clips and the i4sim measurements; `tour/` the tour, its narration, canvas, pointer paths and clip recorder; `src/` mirrors them. `capture_media.sh` runs the tool into a temporary directory, makes the GIFs and copies both galleries; `capture_tour.sh` pipes the tour into ffmpeg, adds the voice of `tour_voice.py`, and writes `.docs/kinetra-lab-tour.mp4` with the texts of `tour_text.py` next to it, in a folder Git ignores; `setup_voice.sh` fetches what the voice needs; `tour_thumbnail.sh` makes `docs/media/kinetra-lab-tour-thumbnail.png`.
 
 ## How it works
 
@@ -171,7 +172,7 @@ flowchart LR
 
 ## Changing this module
 
-The script converts the four `*-preview.png` screenshots to the 480 × 270 stills in [launcher/previews](../../launcher/previews/); with `launcher` or `ui-launcher` requested, it rebuilds the tool after refreshing the stills, so `capture_media.sh build-graphics demo-preview launcher ui-launcher` updates a still and both launcher captures together. A new still size changes `EmbedPreviews.cmake`, `capture_media.sh` and the size checks of `kinetra_capture_tests` and `kinetra_menu_tests`.
+`capture_stills.sh` renders the launcher's stills into [launcher/previews](../../launcher/previews/), every card's or the named ones (`capture_stills.sh build-graphics demo-gravity`), and rebuilds the tool, so `capture_media.sh build-graphics launcher ui-launcher` then records the launcher with them. A new card gets its still from the next run, and `kinetra_menu_tests` fails until it has one; a lab's framing (how large a window, the camera's scale, how many seconds) is `framing()` in `src/stills.cpp`. A new still size changes `stills.h` and the size checks of `kinetra_menu_tests`.
 
 | To | Change | Test with |
 | --- | --- | --- |

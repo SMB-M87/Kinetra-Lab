@@ -2,9 +2,8 @@
 # Refreshes docs/media: renders every screenshot and clip with kinetra_capture, turns the
 # clips into looping GIFs with ffmpeg and copies the results into docs/media, and the
 # shared-UI clips of Kinetra's README into external/Kinetra/docs/media.
-# Refreshes the launcher's embedded stills from the lab scenes they come from (demo-preview,
-# dotio-preview, i4sim-preview, evo-preview) and rebuilds the capture tool before recording the
-# launcher.
+# Rebuilds the capture tool before recording the launcher, so it shows the stills that
+# capture_stills.sh refreshed.
 #
 # Usage: tools/capture/capture_media.sh [build-directory] [scene...]
 #   build-directory  a configured build with the runtime, relative to the current directory
@@ -54,21 +53,8 @@ else
     fi
 fi
 
-# Each lab's launcher still and the preview scene it is scaled down from.
-for still_scene in demo:demo-preview dotio:dotio-preview i4sim:i4sim-preview evo:evo-preview; do
-    lab=${still_scene%%:*}
-    scene=${still_scene#*:}
-    [[ -f $work/$scene.png ]] || continue
-    ffmpeg -loglevel error -y -i "$work/$scene.png" -vf scale=480:270:flags=area \
-        -frames:v 1 -c:v rawvideo -threads:v 1 -pix_fmt rgba -f rawvideo "$work/$lab.rgba"
-    still="$repository/launcher/previews/$lab.rgba"
-    if ! cmp -s "$work/$lab.rgba" "$still"; then
-        cp "$work/$lab.rgba" "$still"
-    fi
-done
-
 if ((${#launcher_scenes[@]})); then
-    # Even a launcher-only refresh can follow an earlier change to an embedded still.
+    # A launcher refresh can follow a change to an embedded still (capture_stills.sh).
     cmake --build "$build" --target kinetra_capture
     # The default capture may already have frames with the old images. Render the clip
     # into an empty directory so it cannot inherit frames from that first pass.

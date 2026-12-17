@@ -1,19 +1,25 @@
 if(KINETRA_LAB_BUILD_RUNTIME)
-    if(BUILD_TESTING)
-        # Window-free: builds the registrations but never creates a session.
-        kinetra_add_doctest(kinetra_menu_tests PREFIX kinetra_menu
-            SOURCES tests/menu_tests.cpp LIBRARIES kinetra_sessions)
-    endif()
+    # The cards' stills (previews/*.png, tools/capture/capture_stills.sh), embedded as bytes.
     set(preview_dir "${CMAKE_CURRENT_SOURCE_DIR}/previews")
-    set(preview_header "${CMAKE_CURRENT_BINARY_DIR}/preview_pixels.h")
+    set(preview_header "${CMAKE_CURRENT_BINARY_DIR}/still_files.h")
+    file(GLOB preview_files CONFIGURE_DEPENDS "${preview_dir}/*.png")
     add_custom_command(OUTPUT "${preview_header}"
         COMMAND "${CMAKE_COMMAND}" "-Dinput_dir=${preview_dir}" "-Doutput=${preview_header}"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/EmbedPreviews.cmake"
-        DEPENDS EmbedPreviews.cmake previews/demo.rgba previews/dotio.rgba previews/i4sim.rgba previews/evo.rgba
+        DEPENDS EmbedPreviews.cmake ${preview_files}
         VERBATIM)
-    add_library(kinetra_sessions src/applications.cpp src/alone.cpp src/my_data.cpp src/notice.cpp src/school_wait.cpp "${preview_header}")
+    add_library(kinetra_sessions src/applications.cpp src/alone.cpp src/my_data.cpp src/notice.cpp src/school_wait.cpp
+        src/png_reader.cpp src/stills.cpp "${preview_header}")
     target_include_directories(kinetra_sessions PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
     target_include_directories(kinetra_sessions PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+    if(BUILD_TESTING)
+        # Window-free: builds the registrations but never creates a session. It reads the
+        # committed stills, and i4sim's catalog beside it gives i4sim's page its cards.
+        kinetra_add_doctest(kinetra_menu_tests PREFIX kinetra_menu
+            SOURCES tests/menu_tests.cpp LIBRARIES kinetra_sessions)
+        target_compile_definitions(kinetra_menu_tests PRIVATE KINETRA_LAB_PREVIEWS="${preview_dir}")
+        kinetra_i4sim_bundle_blueprints(kinetra_menu_tests)
+    endif()
     target_link_libraries(kinetra_sessions
         PUBLIC kinetra_demo_presentation kinetra_dotio_presentation kinetra_i4sim_presentation
             kinetra_evo_presentation kinetra_evo_school Kinetra::Launcher)
