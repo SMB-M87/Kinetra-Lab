@@ -381,6 +381,12 @@ TEST_CASE("the PNG reader joins the image data of several IDAT chunks and skips 
     CHECK(png.rgba == pixels);
 }
 
+TEST_CASE("the PNG reader skips a truecolor image's suggested palette") {
+    CHECK(launcher::read_png(file({ihdr(1, 1), chunk("PLTE", {1, 2, 3}), chunk("IDAT", stored({0, 7, 8, 9})),
+                                   chunk("IEND", {})}))
+              .rgba == Bytes{7, 8, 9, 255});
+}
+
 TEST_CASE("the PNG reader reads a 1 x 1 image and the largest side") {
     CHECK(launcher::read_png(rgb_file(1, 1, stored({0, 200, 100, 50}))).rgba == Bytes{200, 100, 50, 255});
     CHECK(launcher::read_png(file({ihdr(1, 1, 6), chunk("IDAT", stored({2, 1, 2, 3, 0})), chunk("IEND", {})}))

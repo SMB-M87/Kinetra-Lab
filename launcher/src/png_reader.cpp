@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace launcher {
 namespace {
@@ -329,6 +330,8 @@ DecodedPng read_png(std::span<const std::uint8_t> bytes) {
             data.insert(data.end(), chunk.begin(), chunk.end());
         } else if (type == "IEND") {
             end = true;
+        } else if (type == "PLTE") {
+            // A truecolor image may suggest a palette for screens with few colors: not needed.
         } else if ((type[0] & 0x20) == 0) {
             fail("the file has a critical chunk " + std::string(type) + " that is not read");
         }

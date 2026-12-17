@@ -376,8 +376,6 @@ std::unique_ptr<kinetra::Session> cannot_start(const kinetra_lab::Store &store, 
                                     window);
 }
 
-/// Dotio's configuration page: a row per difficulty that starts it and says in a line what it
-/// leads to.
 /// Gives each card of `entries` that starts a configuration of `choice` the still of that
 /// configuration in lab `lab` (launcher/stills.h), pages' cards included; a card without a
 /// still keeps an empty picture slot.
@@ -397,6 +395,8 @@ void attach_stills(kinetra::LaunchChoice &choice, std::string_view lab, std::str
     attach_stills(choice, lab, choice.entries);
 }
 
+/// Dotio's configuration page: a row per difficulty that starts it and says in a line what it
+/// leads to.
 std::vector<kinetra::LaunchEntry> dotio_entries() {
     std::vector<kinetra::LaunchEntry> rows;
     auto summaries = dotio::difficulty_summaries();
