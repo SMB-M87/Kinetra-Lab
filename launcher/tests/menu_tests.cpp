@@ -1078,3 +1078,112 @@ TEST_CASE("a preview's memory is silent and shares nothing it could change") {
     CHECK(preview->sound != run->sound);
     CHECK(preview->sound->volume == run->sound->volume);
 }
+
+namespace {
+/// Every card of `registrations` that plays in the overlay, played through kinetra::SessionHost as
+/// the launcher's menu does, for `frames` frames of 1/60 s each.
+std::size_t play_every_preview(std::vector<kinetra::ApplicationRegistration> registrations, int frames) {
+    std::vector<kinetra::LaunchSelection> cards;
+    for (std::size_t application = 0; application < registrations.size(); ++application)
+        for (std::size_t index = 0; index < registrations[application].choice.configurations.size(); ++index)
+            cards.push_back({application, index});
+    kinetra::SessionHost host(std::move(registrations));
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 720};
+    std::size_t played = 0;
+    for (const auto &card : cards) {
+        host.preview(card, 1.0 / 60.0, camera);
+        if (!host.preview_session())
+            continue;
+        ++played;
+        for (int frame = 0; frame < frames; ++frame)
+            host.preview(card, 1.0 / 60.0, camera);
+        REQUIRE(host.preview_session());
+    }
+    host.preview(std::nullopt, 0, camera);
+    CHECK_FALSE(host.preview_session());
+    return played;
+}
+} // namespace
+
+TEST_CASE("previews that play for seconds in the menu leave the run's store and settings alone") {
+    // Four seconds per card through the host, as a person resting the pointer on one, after the
+    // menu went over every card: a few frames of a session made by hand are not that.
+    launcher::Options options{0, 42, 0};
+    options.scene_files = true;
+    options.settings = std::make_shared<kinetra_lab::RunSettings>(options.store);
+    const auto before = options.store->entries();
+    const auto played = play_every_preview(launcher::applications(options), 240);
+    CHECK(played == demo::scenario_labels().size() + dotio::difficulty_names().size() +
+                        launcher::applications(options)[i4sim_row].choice.configurations.size() - 1);
+    CHECK(options.store->entries() == before);
+    CHECK(options.settings->writes() == 0);
+}
+
+TEST_CASE("a scene file given to the launcher keeps its still in the overlay") {
+    // `kinetra --scene FILE`: a person's own scene, as MY SCENES' are, so it does not play.
+    launcher::Options options{0, 42, 0};
+    options.demo_file =
+        demo::read_scene(demo::scene_json(demo::builtin_layout(demo::Scenario::maze), "Mine", ""));
+    auto registrations = launcher::applications(options);
+    auto selection = launcher::scene_selection(options, registrations);
+    kinetra::Camera2D camera;
+    CHECK_FALSE(registrations[demo_row].preview(camera, selection.configuration));
+
+    options.demo_file.reset();
+    options.dotio_file =
+        dotio::read_balance(dotio::balance_file(dotio::Balance(dotio::Difficulty::easy), "Calm"));
+    registrations = launcher::applications(options);
+    selection = launcher::scene_selection(options, registrations);
+    CHECK_FALSE(registrations[dotio_row].preview(camera, selection.configuration));
+}
+
+TEST_CASE("a lab started alone previews its cards without handing out its first session or saving") {
+    // `kinetra_dotio`: the executable built the first session with the run's memory, which keeps
+    // its settings; the menu's overlay must neither take that session nor write the difficulty.
+    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    auto guide = kinetra_lab::guide_memory(store, "dotio");
+    launcher::Options options{0, 42, dotio::default_difficulty};
+    options.guide = guide;
+    auto first = dotio::create_session(42, dotio::default_difficulty, guide);
+    const auto *first_address = first.get();
+    const auto before = store->entries();
+    auto registrations = launcher::alone(Variant::dotio, options, std::move(first));
+    REQUIRE(registrations.size() == 1);
+    kinetra::SessionHost host(std::move(registrations));
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 720};
+    const std::size_t other = dotio::default_difficulty == 0 ? 1 : 0;
+    for (const std::size_t difficulty : {dotio::default_difficulty, other}) {
+        const kinetra::LaunchSelection card{0, difficulty};
+        for (int frame = 0; frame < 120; ++frame)
+            host.preview(card, 1.0 / 60.0, camera);
+        REQUIRE(host.preview_session());
+        CHECK(host.preview_session() != first_address);
+    }
+    CHECK(store->entries() == before);
+    CHECK(guide->settings->writes() == 0);
+    host.start({0, dotio::default_difficulty}, camera);
+    CHECK(host.session() == first_address);
+    CHECK_FALSE(host.preview_session());
+}
+
+TEST_CASE("an i4sim blueprint still starts after its card played in the overlay") {
+    // The preview and the start share the blueprint files: previewing must not use them up.
+    auto registrations = launcher::applications({0, 42, 0});
+    const auto cards = registrations[i4sim_row].choice.configurations.size();
+    REQUIRE(cards > 1);
+    kinetra::SessionHost host(std::move(registrations));
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 720};
+    for (std::size_t index = 1; index < cards; ++index)
+        host.preview(kinetra::LaunchSelection{i4sim_row, index}, 1.0 / 60.0, camera);
+    host.preview(kinetra::LaunchSelection{i4sim_row, 0}, 1.0 / 60.0, camera);
+    CHECK_FALSE(host.preview_session());
+    for (std::size_t index = 0; index < cards; ++index) {
+        CAPTURE(index);
+        host.start({i4sim_row, index}, camera);
+        REQUIRE(host.session());
+        host.return_to_menu();
+    }
+}
