@@ -60,18 +60,18 @@ The project's README shows real application captures. `kinetra_capture` renders 
 
 ## Which captures a change makes stale
 
-The capture script scales `demo-preview`, `dotio-preview`, `i4sim-preview` and `evo-preview` down to the launcher's stills. If the requested scenes include `launcher` or `ui-launcher`, it rebuilds the capture tool after updating the stills and records those scenes with the new images.
+The launcher's card stills come from `tools/capture/capture_stills.sh`, not from these scenes; a change to a lab's look also makes them stale. If the requested scenes include `launcher` or `ui-launcher`, the capture script rebuilds the capture tool first, so those scenes show the stills as they are now.
 
 Captures are refreshed only when the user asks ([Lab's rule](../../.agents/README.md#documentation-in-lab)), not by every change that alters what they show. A [version](../releases/README.md#making-a-version) is such a moment: its second step refreshes what the changes since the version before made stale. Then refresh the captures of every row the change touches and commit no other: a refresh on another machine can change a few pixels of a GIF without a reason, through another Mesa or ffmpeg. The shared-UI GIFs of Kinetra's README have their own [table](../../external/Kinetra/docs/media/README.md#which-gifs-a-change-makes-stale).
 
 | A change to | Makes stale |
 | --- | --- |
-| Demo (`labs/demo/`): its scene, drawing, rows or tuning | `demo`, `demo-debug`, `demo-aids`, `demo-preview` with `launcher`, `demo-clip`, `demo-debug-clip`, and the `demo-<scenario>-clip` of each scenario it changes (Gravity to Swarm); its scenario list also `launcher-demo-scenarios` |
-| Dotio (`labs/dotio/`) | `dotio`, `dotio-preview` with `launcher`, `dotio-debug`, `dotio-settings`, `dotio-aids`, `dotio-clip`, `dotio-debug-clip`; its difficulties also `launcher-difficulty` |
-| i4sim (`labs/i4sim/`, its blueprints) | `i4sim`, `i4sim-debug`, `i4sim-aids`, `i4sim-preview` with `launcher`, `i4sim-clip`, `i4sim-debug-clip`; a showcase blueprint its `i4sim-showcase-*-clip`; a change to how every mover moves, such as steering or the motion step, all six showcase clips |
+| Demo (`labs/demo/`): its scene, drawing, rows or tuning | `demo`, `demo-debug`, `demo-aids`, `demo-preview`, its card stills (`capture_stills.sh`) with `launcher`, `demo-clip`, `demo-debug-clip`, and the `demo-<scenario>-clip` of each scenario it changes (Gravity to Swarm); its scenario list also `launcher-demo-scenarios` |
+| Dotio (`labs/dotio/`) | `dotio`, `dotio-preview`, its card stills (`capture_stills.sh`) with `launcher`, `dotio-debug`, `dotio-settings`, `dotio-aids`, `dotio-clip`, `dotio-debug-clip`; its difficulties also `launcher-difficulty` |
+| i4sim (`labs/i4sim/`, its blueprints) | `i4sim`, `i4sim-debug`, `i4sim-aids`, `i4sim-preview`, its card stills (`capture_stills.sh`) with `launcher`, `i4sim-clip`, `i4sim-debug-clip`; a showcase blueprint its `i4sim-showcase-*-clip`; a change to how every mover moves, such as steering or the motion step, all six showcase clips |
 | Evo's maze | `evo-maze-clip`, `evo-brain-clip` |
 | Evo's brain inspector | `evo-brain-clip` |
-| Evo's schools, world or drawing | `evo-meadow-clip`, `evo-maze-clip`, `evo-brain-clip`, `evo-hunters-clip`, `evo-camps-clip` when they show the change; `evo-preview` with `launcher` |
+| Evo's schools, world or drawing | `evo-meadow-clip`, `evo-maze-clip`, `evo-brain-clip`, `evo-hunters-clip`, `evo-camps-clip` when they show the change; `evo-preview`, its card stills (`capture_stills.sh`) with `launcher` |
 | Evo's hunters or calls | `evo-hunters-clip`, `evo-camps-clip` |
 | Evo's settling: material, camps, crafts, diligence | `evo-camps-clip` |
 | The launcher's registrations (`launcher/`) | `launcher`, `launcher-demo-scenarios`, `launcher-difficulty`, `launcher-evo`, `launcher-evo-play`, `launcher-evo-learn` |
