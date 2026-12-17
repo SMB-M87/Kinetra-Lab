@@ -461,9 +461,9 @@ int i4sim_busy_start() {
     return busiest_window_start(driving, long_clip_steps, steps_per_second);
 }
 
-/// Loads `blueprint` paused and chooses its motion settings. The settings are rows of the
-/// debug menu, which only Debug Mode shows, so the normal view turns Debug Mode off after
-/// them.
+/// Loads `blueprint` paused and chooses its motion settings, in Debug Mode: the settings are
+/// rows of the debug menu, which only Debug Mode shows. The normal view turns Debug Mode off
+/// later, in i4sim_run(), after Space, which acts in Debug Mode only (#939).
 void i4sim_load(Stage &stage, std::string_view blueprint, I4simView view) {
     stage.start_i4sim(blueprint);
     stage.toggle_debug_menu();
@@ -474,15 +474,24 @@ void i4sim_load(Stage &stage, std::string_view blueprint, I4simView view) {
     else
         stage.toggle_debug_menu();
     stage.point_at(stage.viewport() - Vec2{2, 2});
+}
+
+/// Starts the loaded floor with Space while Debug Mode is still on, as Space is a debug control
+/// (#939), then turns Debug Mode off for the normal view. Throws std::runtime_error when the
+/// floor does not run: a scripted key that a session ignores fails silently otherwise.
+void i4sim_run(Stage &stage, I4simView view) {
+    stage.press(Key::space);
     if (view == I4simView::normal)
         stage.toggle_setting("DEBUG MODE");
+    if (const std::string status = stage.status(); !status.ends_with("| RUNNING"))
+        throw std::runtime_error("i4sim's floor does not run after Space: " + status);
 }
 
 /// Loads the captured blueprint with its motion settings and runs it to `into` steps into
 /// its busiest stretch.
 void i4sim_start(Stage &stage, I4simView view, int into) {
     i4sim_load(stage, i4sim_capture_blueprint, view);
-    stage.press(Key::space);
+    i4sim_run(stage, view);
     stage.steps(i4sim_busy_start() + into);
 }
 
@@ -538,9 +547,8 @@ int i4sim_preview_start() {
 void i4sim_preview(Stage &stage) {
     i4sim_load(stage, i4sim_preview_blueprint, I4simView::debug);
     stage.scroll(i4sim_preview_zoom_in);
-    stage.toggle_setting("DEBUG MODE");
     stage.toggle_setting("STATISTICS");
-    stage.press(Key::space);
+    i4sim_run(stage, I4simView::normal);
     stage.steps(i4sim_preview_start());
     stage.shot();
 }

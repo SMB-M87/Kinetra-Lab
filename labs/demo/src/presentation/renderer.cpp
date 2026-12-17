@@ -523,15 +523,13 @@ void explain_screen(kinetra::ui::Frame &frame, const Application &application, c
                 "demo.hud.frame_times");
     }
     if (overlays.settings)
-        overlays.settings->explain(
-            frame, viewport,
-            kinetra_lab::with_time_cards({.panel = "demo.settings.panel",
-                                          .settings_button = "demo.settings.settings_button",
-                                          .debug_button = "demo.settings.debug_button",
-                                          .leave = "demo.settings.scenarios",
-                                          .resume = "demo.settings.resume",
-                                          .exit = "demo.settings.exit"},
-                                         "demo"));
+        overlays.settings->explain(frame, viewport,
+                                   kinetra::SettingsCards{.panel = "demo.settings.panel",
+                                                          .settings_button = "demo.settings.settings_button",
+                                                          .debug_button = "demo.settings.debug_button",
+                                                          .leave = "demo.settings.scenarios",
+                                                          .resume = "demo.settings.resume",
+                                                          .exit = "demo.settings.exit"});
 }
 
 namespace {

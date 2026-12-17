@@ -683,13 +683,12 @@ void explain_screen(ui::Frame &frame, Application &application, const SettingsOv
              Vec2{kinetra::FrameTimeGraph::width + 8, kinetra::FrameTimeGraph::total_height} * scale},
             "dotio.hud.frame_times");
     settings.explain(frame, viewport,
-                     kinetra_lab::with_time_cards({.panel = "dotio.settings.panel",
-                                                   .settings_button = "dotio.settings.settings_button",
-                                                   .debug_button = "dotio.settings.debug_button",
-                                                   .leave = "dotio.settings.difficulty",
-                                                   .resume = "dotio.settings.resume",
-                                                   .exit = "dotio.settings.exit"},
-                                                  "dotio"));
+                     kinetra::SettingsCards{.panel = "dotio.settings.panel",
+                                            .settings_button = "dotio.settings.settings_button",
+                                            .debug_button = "dotio.settings.debug_button",
+                                            .leave = "dotio.settings.difficulty",
+                                            .resume = "dotio.settings.resume",
+                                            .exit = "dotio.settings.exit"});
 }
 
 namespace {

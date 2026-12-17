@@ -29,8 +29,8 @@ using kinetra::MouseButton;
 using kinetra::SyntheticInput;
 using kinetra::Vec2;
 
-/// The center of the `?` button, right of the toolbar's time controls.
-constexpr Vec2 help_button{kinetra::SettingsOverlay::time_controls_right + 12, 12};
+/// The center of the `?` button, in the toolbar's help cell right of SETTINGS.
+constexpr Vec2 help_button{kinetra::SettingsOverlay::settings_button_right + 12, 12};
 
 const std::filesystem::path catalog{KINETRA_I4SIM_BLUEPRINT_SOURCE_DIR};
 
@@ -112,6 +112,55 @@ std::optional<Vec2> world_point(const kinetra_lab::Session &session, const kinet
     return std::nullopt;
 }
 
+/// The screen elements of the last frame of `session` on the toolbar's row from its left edge
+/// to where the DEBUG cell ends, left to right (#939).
+std::vector<kinetra::ui::ExplainEntry> toolbar(const kinetra_lab::Session &session) {
+    using Overlay = kinetra::SettingsOverlay;
+    std::vector<kinetra::ui::ExplainEntry> cells;
+    for (const auto &entry : session.explained().entries())
+        if (!entry.world && entry.rect.corner.y < Overlay::toolbar_height &&
+            entry.rect.corner.x < Overlay::debug_button_right)
+            cells.push_back(entry);
+    std::ranges::sort(cells, {}, [](const kinetra::ui::ExplainEntry &entry) { return entry.rect.corner.x; });
+    return cells;
+}
+
+/// Checks that the toolbar of the last frame of `session` (toolbar()) holds the buttons with
+/// `cards`, in that order, side by side and none past the DEBUG cell (#939).
+void check_toolbar(const kinetra_lab::Session &session, const std::vector<std::string> &cards) {
+    const auto cells = toolbar(session);
+    std::string shown, expected;
+    for (const auto &cell : cells)
+        shown += cell.card + " ";
+    for (const auto &card : cards)
+        expected += card + " ";
+    CHECK(shown == expected);
+    for (std::size_t index = 1; index < cells.size(); ++index)
+        CHECK(cells[index - 1].rect.corner.x + cells[index - 1].rect.size.x <= cells[index].rect.corner.x);
+    if (!cells.empty())
+        CHECK(cells.back().rect.corner.x + cells.back().rect.size.x <=
+              kinetra::SettingsOverlay::debug_button_right);
+}
+
+/// Switches DEBUG MODE in the settings panel of `session`, which Control opens and closes, and
+/// rests the pointer at `rest`.
+void toggle_debug_mode(kinetra_lab::Session &session, SyntheticInput &input, kinetra::Camera2D &camera,
+                       kinetra::Vec2 rest) {
+    // A panel with the same rows lays them out where the session's panel does.
+    bool statistics{}, debug{}, frame_times{};
+    kinetra::Accessibility accessibility;
+    kinetra::SoundSettings sound;
+    const kinetra::SettingsOverlay mirror(
+        kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound, {}, {}), &debug);
+    input.tap(kinetra::Key::control);
+    run(session, input, camera, 1);
+    input.move_to(mirror.row_point(camera.viewport, kinetra_lab::settings_row("DEBUG MODE"))).click();
+    run(session, input, camera, 1);
+    input.tap(kinetra::Key::control);
+    run(session, input, camera, 1);
+    input.move_to(rest);
+    run(session, input, camera, 1);
+}
 } // namespace
 
 TEST_CASE("the blueprint screen shows nothing without an explain card") {
@@ -328,8 +377,7 @@ TEST_CASE("the touch controls have cards and keep clear of the HUD's text") {
     }
 }
 
-TEST_CASE(
-    "the move stick pans, the toolbar's pause button pauses on a tap, and the restart button restarts") {
+TEST_CASE("the move stick pans, and the restart button restarts") {
     auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", true, 200,
                                          std::make_shared<kinetra_lab::GuideMemory>());
     auto camera = window();
@@ -338,11 +386,8 @@ TEST_CASE(
     input.touch_tap(1, {640, 30});
     run(*session, input, camera);
     const auto stick = rect_of(*session, "i4sim.hud.move_stick");
-    // The touch path to pausing is the toolbar's time controls, as in every lab.
-    const auto pause = rect_of(*session, "i4sim.settings.pause_button");
     const auto restart = rect_of(*session, "i4sim.hud.restart_button");
     REQUIRE(stick.has_value());
-    REQUIRE(pause.has_value());
     REQUIRE(restart.has_value());
     const auto press = [&](Vec2 at) {
         input.touch_down(2, at);
@@ -363,11 +408,8 @@ TEST_CASE(
         CHECK_MESSAGE(camera.position.x > start.x, "the stick pushed right must pan right");
         CHECK(session->device() == kinetra::Device::touch);
     }
-    SUBCASE("the toolbar's pause button pauses and resumes on a tap") {
-        press(pause->center());
-        CHECK(session->status().ends_with("| PAUSED"));
-        press(pause->center());
-        CHECK(session->status().ends_with("| RUNNING"));
+    SUBCASE("the toolbar holds no pause button") {
+        CHECK_FALSE(rect_of(*session, "i4sim.settings.pause_button").has_value());
     }
     SUBCASE("the restart button restarts the blueprint, which awaits its start") {
         run(*session, input, camera, 30);
@@ -433,4 +475,62 @@ TEST_CASE("a tap on the debug menu or the inspector reaches nothing, and a tap b
     tap_producer_at(inspector->center());
     CHECK_FALSE_MESSAGE(shows(*session, "i4sim.hud.producer"), "a tap on the inspector must not select");
     CHECK(shows(*session, "i4sim.inspector.panel"));
+}
+
+TEST_CASE("i4sim's toolbar holds SETTINGS and ?, and DEBUG beside ? in debug mode only (#939)") {
+    auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", true, 200,
+                                         std::make_shared<kinetra_lab::GuideMemory>());
+    auto camera = window();
+    constexpr Vec2 rest{640, 790};
+    SyntheticInput input;
+    input.move_to(rest);
+    run(*session, input, camera);
+    const std::vector<std::string> two{"i4sim.settings.settings_button", "i4sim.hud.help"},
+        three{"i4sim.settings.settings_button", "i4sim.hud.help", "i4sim.settings.debug_button"};
+    {
+        INFO("i4sim starts in debug mode: three buttons");
+        check_toolbar(*session, three);
+    }
+    toggle_debug_mode(*session, input, camera, rest);
+    {
+        INFO("DEBUG MODE off: two buttons");
+        check_toolbar(*session, two);
+        CHECK(unexplained(*session) == 0);
+    }
+}
+
+TEST_CASE("Space and T change nothing in a running blueprint with DEBUG MODE off, and hold it with it on "
+          "(#939)") {
+    auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", true, 200,
+                                         std::make_shared<kinetra_lab::GuideMemory>());
+    auto camera = window();
+    constexpr Vec2 rest{640, 790};
+    SyntheticInput input;
+    input.move_to(rest);
+    run(*session, input, camera);
+    REQUIRE(session->status().ends_with("| RUNNING"));
+
+    INFO("i4sim starts in debug mode: Space pauses and plays");
+    input.tap(Key::space);
+    run(*session, input, camera, 1);
+    CHECK(session->status().ends_with("| PAUSED"));
+    input.tap(Key::space);
+    run(*session, input, camera, 1);
+    REQUIRE(session->status().ends_with("| RUNNING"));
+
+    INFO("DEBUG MODE off: neither Space, nor T, nor V pauses the run");
+    toggle_debug_mode(*session, input, camera, rest);
+    REQUIRE(session->status().ends_with("| RUNNING"));
+    for (const Key key : {Key::space, Key::t, Key::v}) {
+        CAPTURE(static_cast<int>(key));
+        input.tap(key);
+        run(*session, input, camera, 1);
+        CHECK(session->status().ends_with("| RUNNING"));
+    }
+
+    INFO("DEBUG MODE on again: T pauses after one tick");
+    toggle_debug_mode(*session, input, camera, rest);
+    input.tap(Key::t);
+    run(*session, input, camera, 1);
+    CHECK(session->status().ends_with("| PAUSED"));
 }

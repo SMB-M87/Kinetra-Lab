@@ -89,8 +89,7 @@ TEST_CASE("the small map sits top right below the toolbar, clear of the HUD and 
         for (const std::string_view other :
              {"dotio.hud.health", "dotio.hud.mana", "dotio.hud.bullet_speed", "dotio.hud.rates",
               "dotio.hud.population", "dotio.hud.move_stick", "dotio.hud.fire_stick",
-              "dotio.settings.settings_button", "dotio.settings.debug_button", "dotio.settings.pause_button",
-              "dotio.settings.step_button", "dotio.settings.speed_button", "dotio.hud.help"}) {
+              "dotio.settings.settings_button", "dotio.settings.debug_button", "dotio.hud.help"}) {
             INFO(other);
             if (const auto shown = rect_of(*session, other))
                 CHECK_FALSE(overlap(*map, *shown));

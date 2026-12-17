@@ -1,5 +1,6 @@
 # Runs kinetra_capture for one screenshot and five clips, and checks the files: an i4sim
-# clip, whose script sets motion settings through the debug menu; the Dotio debug clip, whose
+# clip, whose script sets motion settings through the debug menu and starts the floor with
+# Space before it turns Debug Mode off (the tool stops when the floor does not run); the Dotio debug clip, whose
 # player is scripted against the session's world; a showcase clip, whose blueprint lies in a
 # subdirectory of the catalog and whose length is measured; and the shared-UI clips of the
 # settings panel and of the launcher, which a tour plays through the launcher into Kinetra's
@@ -11,7 +12,7 @@
 # Called by CTest as: cmake -DTOOL=<kinetra_capture> -DOUTPUT=<directory> -P smoke.cmake
 file(REMOVE_RECURSE "${OUTPUT}")
 set(showcase i4sim-showcase-junction-crossing-clip)
-set(clips i4sim-debug-clip dotio-debug-clip ${showcase})
+set(clips i4sim-clip dotio-debug-clip ${showcase})
 execute_process(COMMAND "${TOOL}" "${OUTPUT}" launcher ${clips} ui-settings ui-launcher RESULT_VARIABLE result)
 if(NOT result EQUAL 0)
     message(FATAL_ERROR "kinetra_capture failed with ${result}")

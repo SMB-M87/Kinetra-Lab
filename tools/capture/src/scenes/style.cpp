@@ -291,8 +291,8 @@ void demo_explain(Stage &stage) {
     stage.start(launcher::Variant::demo, static_cast<std::size_t>(demo::Scenario::doorway));
     stage.wait(1.0);
     stage.toggle_debug_menu();
-    // The `?` button of Demo's session, right of the toolbar's time controls.
-    const kinetra::Vec2 help{kinetra::SettingsOverlay::time_controls_right + 12, 12};
+    // The `?` button of Demo's session, in the toolbar's help cell right of SETTINGS.
+    const kinetra::Vec2 help{kinetra::SettingsOverlay::settings_button_right + 12, 12};
     stage.click(help);
     const auto &scene = stage.demo().simulation();
     const auto &camera = stage.runtime().camera;
@@ -358,7 +358,7 @@ void i4sim_explain(Stage &stage) {
     stage.start_i4sim("3840x2400.json");
     stage.press(kinetra::Key::space);
     stage.wait(2.0);
-    const kinetra::Vec2 help{kinetra::SettingsOverlay::time_controls_right + 12, 12};
+    const kinetra::Vec2 help{kinetra::SettingsOverlay::settings_button_right + 12, 12};
     stage.click(help);
     stage.record(3 * explain_rest_frames, [&](int frame) {
         switch (frame / explain_rest_frames) {
@@ -398,7 +398,7 @@ void dotio_explain(Stage &stage) {
     for (int second = 0; second < 120 && !enemy_in_view(); ++second)
         stage.wait(1.0);
     stage.toggle_debug_menu();
-    const kinetra::Vec2 help{kinetra::SettingsOverlay::time_controls_right + 12, 12};
+    const kinetra::Vec2 help{kinetra::SettingsOverlay::settings_button_right + 12, 12};
     stage.click(help);
     // Space pauses the game, as the tour did before #938, so the enemy stays where the pointer
     // rests; a frame in explain mode, so what it registers is current.
@@ -425,7 +425,7 @@ void dotio_explain(Stage &stage) {
 void evo_explain_brain(Stage &stage) {
     stage.start(launcher::Variant::evo, static_cast<std::size_t>(launcher::EvoHabitat::meadow_with_hunters));
     stage.wait(5.0);
-    const kinetra::Vec2 help{kinetra::SettingsOverlay::time_controls_right + 12, 12};
+    const kinetra::Vec2 help{kinetra::SettingsOverlay::settings_button_right + 12, 12};
     stage.click(help);
     stage.wait(0.2);
     stage.click(explained_at(stage, "evo.object.grazer"));
@@ -448,7 +448,7 @@ void evo_explain_brain(Stage &stage) {
 void evo_explain_camp(Stage &stage) {
     stage.start(launcher::Variant::evo, static_cast<std::size_t>(launcher::EvoHabitat::open_world));
     stage.wait(2.0);
-    const kinetra::Vec2 help{kinetra::SettingsOverlay::time_controls_right + 12, 12};
+    const kinetra::Vec2 help{kinetra::SettingsOverlay::settings_button_right + 12, 12};
     stage.click(help);
     stage.wait(0.2);
     const auto &camps = stage.evo().world().camps();
@@ -460,8 +460,9 @@ void evo_explain_camp(Stage &stage) {
     for (int notch = 0; notch < 6; ++notch)
         stage.scroll(1);
     stage.wait(0.2);
-    // Paused, so no creature walks under the pointer while the card waits to show.
-    stage.press(kinetra::Key::space);
+    // Paused, so no creature walks under the pointer while the card waits to show. Through the
+    // run's time, as Space acts in Debug Mode only (#939) and Evo starts without it.
+    stage.evo().time().set_paused(true);
     // The camp nearest the middle of the window: the oldest, brought into view above.
     const auto middle = stage.viewport() * 0.5f;
     std::optional<kinetra::Vec2> camp;

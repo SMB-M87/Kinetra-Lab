@@ -19,8 +19,8 @@ namespace kinetra_lab {
 /// Help lines that every Lab application shows under DEBUG CONTROLS before its own.
 inline const std::string debug_menu_help = "SHIFT + CTRL  DEBUG MENU";
 inline const std::string wheel_zoom_help = "WHEEL  ZOOM";
-/// Help lines of the time keys (LabAction in kinetra_lab/input.h), which a lab that reads them
-/// adds to its SIM CONTROLS.
+/// Help lines of the time keys (LabAction in kinetra_lab/input.h), which act in debug mode only:
+/// settings_rows() lists them under DEBUG CONTROLS.
 inline const std::vector<std::string> time_controls_help = {"SPACE  PAUSE / PLAY", "T  ONE TICK",
                                                             "V  SLOW MOTION"};
 
@@ -33,14 +33,15 @@ inline const std::vector<std::string> time_controls_help = {"SPACE  PAUSE / PLAY
 /// The three flags, `accessibility` and `sound` are borrowed by the rows and must outlive the
 /// overlay built from them.
 /// While `frame_times` is set, the session draws kinetra::draw_frame_times over its frame. The help lines are
-/// the application's own controls; DEBUG CONTROLS starts with debug_menu_help and
-/// wheel_zoom_help. Zoom is not a setting: every application's debug menu has a ZOOM row
-/// (kinetra_lab/debug.h).
+/// the application's own controls; DEBUG CONTROLS starts with debug_menu_help,
+/// wheel_zoom_help and time_controls_help. Zoom is not a setting: every application's debug menu has a ZOOM
+/// row (kinetra_lab/debug.h).
 inline std::vector<kinetra::SettingsRow> settings_rows(bool &statistics, bool &debug, bool &frame_times,
                                                        kinetra::Accessibility &accessibility,
                                                        kinetra::SoundSettings &sound,
                                                        std::vector<std::string> sim_controls,
                                                        std::vector<std::string> debug_controls) {
+    debug_controls.insert(debug_controls.begin(), time_controls_help.begin(), time_controls_help.end());
     debug_controls.insert(debug_controls.begin(), {debug_menu_help, wheel_zoom_help});
     return {kinetra::ToggleRow{"STATISTICS", &statistics},
             kinetra::ToggleRow{"DEBUG MODE", &debug},
@@ -68,17 +69,6 @@ inline std::vector<kinetra::SettingsRow> with_cards(std::vector<kinetra::Setting
             },
             row);
     return rows;
-}
-
-/// `cards` with the explain cards of the toolbar's time controls (kinetra::SettingsOverlay given
-/// the lab's kinetra::TimeControl) named alike in every lab: `<lab>.settings.pause_button`,
-/// `<lab>.settings.step_button` and `<lab>.settings.speed_button`.
-inline kinetra::SettingsCards with_time_cards(kinetra::SettingsCards cards, std::string_view lab) {
-    const std::string prefix = std::string(lab) + ".settings.";
-    cards.pause_button = prefix + "pause_button";
-    cards.step_button = prefix + "step_button";
-    cards.speed_button = prefix + "speed_button";
-    return cards;
 }
 
 /// Index of the row labelled `label` among the rows of settings_rows(), for a test or a tool
