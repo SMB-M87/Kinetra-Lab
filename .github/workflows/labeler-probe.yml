@@ -5,6 +5,12 @@ name: Labeler probe
 on:
   push:
     branches: [fix/967-labeler]
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+concurrency:
+  group: labeler-probe-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -19,4 +25,4 @@ jobs:
     steps:
       - uses: actions/labeler@v7
         with:
-          pr-number: 966
+          pr-number: ${{ github.event.pull_request.number || 966 }}
