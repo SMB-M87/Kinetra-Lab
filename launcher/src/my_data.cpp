@@ -141,7 +141,7 @@ kinetra_lab::ImportResult import_file(kinetra_lab::Store &store, std::string_vie
     };
     constexpr std::array scene_labs{SceneLab{demo::scene_format, "demo", "Demo"},
                                     SceneLab{dotio::balance_format, dotio::scene_lab, "Dotio"}};
-    const auto *scene = std::ranges::find(scene_labs, format, &SceneLab::format);
+    const auto scene = std::ranges::find(scene_labs, format, &SceneLab::format);
     if (scene == scene_labs.end()) {
         if (format == kinetra_lab::export_format)
             return kinetra_lab::import_bundle(store, text);
