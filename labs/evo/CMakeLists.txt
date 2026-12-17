@@ -136,7 +136,7 @@ kinetra_lab_add_argument_check(kinetra_evo_arguments:frames-and-seconds kinetra_
 kinetra_lab_add_argument_check(kinetra_evo_arguments:speed-without-record kinetra_evo
     "^--speed and --brain are for --record" --speed 4)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:save-without-seconds kinetra_evo
-    "^--save DIR is for a run without a window" --save generations)
+    "^--save \\[DIR\\] is for a run without a window" --save generations)
 # --save into a folder named outside ASCII stores the generation there, without a window (#925).
 kinetra_lab_add_non_ascii_folder(kinetra_evo_arguments:save-non-ascii kinetra_evo --save evo-seed4-2s.evo OFF
     --unschooled --seed 4 --seconds 2)
@@ -231,7 +231,7 @@ kinetra_lab_add_argument_check(kinetra_evo_arguments:hold-school-debug-layers ki
 kinetra_lab_add_argument_check(kinetra_evo_arguments:school-cells-out-of-range kinetra_evo
     "^Invalid number of school cells" --school-cells 9)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:save-world-without-seconds kinetra_evo
-    "^--save-world FILE is for a run without a window" --save-world open.world)
+    "^--save-world \\[FILE\\] is for a run without a window" --save-world open.world)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:save-world-of-a-duel kinetra_evo
     "^--save-world stores a world that lives by the lab's own rules" --duel a b --seconds 5 --save-world duel.world)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:load-world-missing kinetra_evo
