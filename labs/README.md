@@ -84,13 +84,13 @@ python3 external/Kinetra/tools/make_cards.py --root . --out labs/<lab>/src/cards
 
 How the guide behaves:
 
+- **Nothing unasked.** The guide shows nothing the user did not ask for: no dialog, no tour and no strip of tips. Help is the `?` button alone, and while it is on, the screen says so at once without words ([#938](https://github.com/SMB-M87/Kinetra-Lab/issues/938), decided with the user on 2026-12-16): a new help aid is a card behind `?`, never a pop-up.
 - **The card.** A card holds static text. A card about a decision names the inspector row that holds its deciding value, because the inspector shows the values the simulation decided with in the last tick, so the explanation stays true when the code changes.
 - **Live cards.** A session may hand `Guide::frame` a `LiveCard`, which gives the card of the world object under the pointer with its values of the moment, as Evo's creatures and camps do. `Guide::shown()` is the card explain mode showed last.
 - **Rows and settings.** Each row and setting names its card alike in every lab: `name_cards` gives a debug-menu section's rows the cards of their labels, and `with_cards` gives each settings row the card `<lab>.settings.<label>`.
 - **Who gets the press.** The guide decides which input the world gets under it: a press or a finger that went down on `?` is the guide's (`Guide::world_input`).
 - **The settings panel.** While it is open, the `?` button hides with the rest of the toolbar (`panel` in `Guide::frame` and `world_input`). Explain mode switched on before the panel opens stays on over it.
 - **The indicator.** While explain mode is on, Kinetra's `explain_mode()` draws a thin border in the theme's accent around the window and a small `?` beside the pointer (not after a finger); Lab only switches it with `ui::help_button`.
-- **No tour, no hints.** Nothing starts by itself at a first start and no strip of hints shows: `?` and the cards are the whole guide (#938).
 - **Memory.** `GuideMemory` is what the launcher keeps per application for a run: the run's CALM MODE, SOUND and store, shared by every scene.
 - **Frame order.** The session calls `Guide::frame` from `advance` without a runtime, where presses act, and again from `render` over `shown_input()`, where it only draws.
 - **No card missing.** `Session::explained()` and `cards()` let one test require that nothing on screen lacks a card.
