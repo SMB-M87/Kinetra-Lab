@@ -23,14 +23,12 @@
 #include <kinetra/simulation/clock.h>
 #include <kinetra/view/timing.h>
 
-#include <algorithm>
 #include <cstddef>
 #include <functional>
 #include <memory>
 #include <optional>
 #include <span>
 #include <string>
-#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -66,35 +64,6 @@ const SettingsCards settings_cards =
                                   .exit = "i4sim.settings.exit"},
                                  "i4sim");
 
-/// The tour's steps (labs/i4sim/docs/cards.md): the card each outlines, the section of
-/// the debug menu it opens, the layer rows it switches on there, and its own text instead of
-/// the card's, when it has one.
-struct TourStop {
-    std::string_view card, section;
-    std::vector<std::string_view> layers;
-    std::string_view text{};
-};
-const std::vector<TourStop> &tour_stops() {
-    static const std::vector<TourStop> stops{
-        // The floor stays in view whatever covers a mover.
-        {"i4sim.object.floor",
-         {},
-         {},
-         "Movers carry products between the producers, then park. The tour shows how they plan, steer and "
-         "give way."},
-        {"i4sim.layer.paths", "LAYERS", {"PATHS", "ROUTES"}},
-        {"i4sim.layer.heatmap", "LAYERS", {"HEATMAP"}},
-        {"i4sim.layer.forces", "LAYERS", {"VELOCITY", "FORCES"}},
-        {"i4sim.layer.aids", "LAYERS", {"AIDS"}},
-        {"i4sim.layer.borders", "LAYERS", {"BORDERS", "TRAFFIC ZONES"}},
-        {"i4sim.menu.traffic", "TRAFFIC", {}},
-        {"i4sim.menu.predictive_pass", "TRAFFIC", {}},
-        {"i4sim.inspector.panel", {}, {}},
-        {"i4sim.hud.contacts", {}, {}},
-    };
-    return stops;
-}
-
 /// The graphical i4sim session: it orders a frame and owns the panels. What a frame decides
 /// is the controller's; what it shows is drawn by the blueprint screen, the world view and
 /// the HUD.
@@ -105,42 +74,10 @@ class FactorySession final : public kinetra_lab::Session {
                    std::shared_ptr<kinetra_lab::GuideMemory> guide)
         : controller_(seed, running, ups), screen_(directory),
           accessibility_(kinetra_lab::accessibility_of(guide)), sound_(kinetra_lab::sound_of(guide)),
-          guide_(ui::CardCatalog{i4sim_cards()}, std::move(guide), "i4sim.hud.help", "i4sim.hud.hints") {
+          guide_(ui::CardCatalog{i4sim_cards()}, std::move(guide), "i4sim.hud.help") {
         refresh_catalog();
         if (initial)
             controller_.load(*initial);
-        // Not before the first blueprint runs (advance()), or after `?`.
-        guide_.start_tour_if_due(false);
-        std::vector<ui::TourStep> steps;
-        for (const auto &stop : tour_stops())
-            steps.push_back({.card = std::string(stop.card),
-                             .text = std::string(stop.text),
-                             .on_enter = [this, &stop] { show(stop); }});
-        guide_.set_steps(std::move(steps));
-        guide_.set_hints({
-            {.id = "explain",
-             .keys_and_mouse = "Press ? and rest the pointer on anything",
-             .touch = "Tap ? and hold on anything",
-             .done = [this] { return guide_.explaining(); }},
-            {.id = "select",
-             .keys_and_mouse = "Click a mover to inspect it",
-             .touch = "Tap a mover to inspect it",
-             .done = [this] { return controller_.loaded() && controller_.selected_mover().has_value(); }},
-            {.id = "debug",
-             .keys_and_mouse = "Press DEBUG to see the layers",
-             .touch = "Tap DEBUG to see the layers",
-             .done = [this] { return menu_.visible; }},
-            {.id = "traffic",
-             .keys_and_mouse = "Switch a TRAFFIC policy on and watch the waits",
-             .touch = "Switch a TRAFFIC policy on and watch the waits",
-             .done =
-                 [this] {
-                     if (!controller_.loaded())
-                         return false;
-                     const auto &motion = controller_.simulation().motion_settings();
-                     return motion.junction_traffic || motion.corridor_traffic || motion.parking_traffic;
-                 }},
-        });
     }
     FactorySession(const FactorySession &) = delete;
     FactorySession &operator=(const FactorySession &) = delete;
@@ -155,21 +92,13 @@ class FactorySession final : public kinetra_lab::Session {
             }
             return;
         }
-        lift_hints(camera.viewport);
-        // The `?` button, the hint strip and the tour's card take the press where they lie.
-        const Input input =
-            guide_.world_input(pointer, camera.viewport, settings_.visible(), settings_.visible());
+        // The `?` button takes the press where it lies.
+        const Input input = guide_.world_input(pointer, settings_.visible());
         sound_.click_if(kinetra_lab::pointer_pressed(pointer) && !kinetra_lab::pointer_pressed(input));
         advance_factory(elapsed, input, camera);
         // A restart that failed to replay its scene closed the blueprint.
         if (!controller_.loaded())
             return;
-        // The tour starts by itself once the first blueprint runs, once per launcher run.
-        if (!tour_checked_ && !controller_.awaiting_start()) {
-            tour_checked_ = true;
-            if (!guide_.touring())
-                guide_.start_tour_if_due(true);
-        }
         ui_frame(pointer, camera, elapsed, nullptr);
         guide_registered_ = true;
         guide_.remember_shown(pointer);
@@ -344,24 +273,10 @@ class FactorySession final : public kinetra_lab::Session {
     /// The frame of the UI kit over `input`: what this frame shows, registered for explain
     /// mode, then the guide. Draws with `runtime`, or nothing without one.
     void ui_frame(const Input &input, const Camera2D &camera, double elapsed, Runtime *runtime) {
-        lift_hints(camera.viewport);
         const auto entries =
             kinetra::entries_while_visible(menu_, [this] { return controller_.menu(layer_color); });
-        guide_.frame(input, camera, elapsed, runtime, settings_.visible(), settings_.visible(),
+        guide_.frame(input, camera, elapsed, runtime, settings_.visible(),
                      [&](ui::Frame &frame) { explain_screen(frame, entries, camera.viewport); });
-    }
-    /// Keeps the hint strip above every line the HUD draws this frame: the message, the producer
-    /// inspection and the description come and go above the statistics. While the touch
-    /// controls show, it also keeps above those under it.
-    void lift_hints(Vec2 viewport) {
-        float top = hud_top(viewport, controller_.simulation(), hud_content());
-        // The controls under the strip's width: the move stick, not the buttons at the right.
-        const float strip_right = kinetra_lab::Guide::hint_rect(viewport).right();
-        if (controls_.shown())
-            for (const auto &state : controls_.states())
-                if (state.center.x - state.radius < strip_right)
-                    top = std::min(top, state.center.y - state.radius);
-        guide_.set_hint_lift(std::max(kinetra_lab::Guide::default_hint_lift, viewport.y - top + 4));
     }
     /// Registers what render() draws over a loaded blueprint, in its order.
     void explain_screen(ui::Frame &frame, std::span<const DebugEntry> entries, Vec2 viewport) const {
@@ -403,47 +318,6 @@ class FactorySession final : public kinetra_lab::Session {
         screen_explained_ = frame.explained();
         guide_registered_ = false;
     }
-    /// Shows what tour stop `stop` is about: while the debug mode is on, its section of the
-    /// debug menu and its layers, which the guide takes back when the step ends; or the
-    /// inspector of the first mover. With the debug mode off, the tour never switches the debug
-    /// mode or its layers (#935).
-    void show(const TourStop &stop) {
-        if (!controller_.loaded())
-            return;
-        if (debug_ && !stop.section.empty()) {
-            guide_.keep_undo(
-                [this, visible = menu_.visible, section = kinetra_lab::open_section(controller_.menu())] {
-                    menu_.visible = visible;
-                    kinetra_lab::open_section(controller_.menu(), section);
-                });
-            menu_.visible = true;
-            kinetra_lab::open_section(controller_.menu(), stop.section);
-        }
-        // A part's row lists only once its layer is on, so each is looked up anew, and switched
-        // off again by its row when the step ends.
-        for (const auto layer : debug_ ? stop.layers : std::vector<std::string_view>{})
-            for (const auto &row : controller_.menu())
-                if (row.depth > 0 && row.label == layer) {
-                    if (row.active && !row.active()) {
-                        row.action();
-                        guide_.keep_undo([this, layer] {
-                            for (const auto &shown : controller_.menu())
-                                if (shown.depth > 0 && shown.label == layer) {
-                                    if (shown.active && shown.active())
-                                        shown.action();
-                                    break;
-                                }
-                        });
-                    }
-                    break;
-                }
-        if (stop.card == "i4sim.inspector.panel" && !controller_.simulation().fleet().movers.empty() &&
-            !controller_.selected_mover())
-            controller_.select_mover(0);
-        if (stop.card == "i4sim.hud.contacts")
-            statistics_ = true;
-    }
-
     void refresh_catalog() {
         try {
             screen_.refresh();
@@ -503,10 +377,8 @@ class FactorySession final : public kinetra_lab::Session {
         &debug_,
         {"BLUEPRINTS", SessionRequest::configurations},
         &controller_.time()};
-    // Explain mode, the tour, the hints and the `?` button (labs/i4sim/docs/cards.md).
+    // Explain mode and the `?` button (labs/i4sim/docs/cards.md).
     kinetra_lab::Guide guide_;
-    // Whether the tour was offered to the first blueprint that runs.
-    bool tour_checked_{};
     // The blueprint screen's registry, and the frame state and theme its frame borrows.
     ui::Theme theme_{i4sim::theme()};
     ui::FrameState screen_state_;

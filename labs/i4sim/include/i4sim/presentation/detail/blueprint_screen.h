@@ -1,5 +1,7 @@
 #pragma once
 // The screen an i4sim session shows while no blueprint is loaded: the catalog as a menu.
+#include "i4sim/blueprint/blueprint.h"
+
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/launcher.h>
 
@@ -13,8 +15,7 @@ namespace i4sim {
 /// What the blueprint screen asks its session to do after a frame of input.
 enum class ScreenAction {
     none,
-    /// LAUNCHER was clicked, on either page, or Escape or M outside the SHOWCASE page: leave
-    /// i4sim for the launcher.
+    /// LAUNCHER was clicked, or Escape or M pressed: leave i4sim for the launcher.
     leave,
     /// EXIT was clicked: end the program.
     exit,
@@ -32,10 +33,10 @@ struct ScreenEvent {
     std::filesystem::path blueprint;
 };
 
-/// The blueprint catalog as a paged menu: when its `showcase/` subdirectory holds scenes,
-/// a first row SHOWCASE whose second page lists them, then one row per JSON file in the
-/// catalog directory. Reuses kinetra::LaunchMenu for layout, paging and picking, with a
-/// LAUNCHER button on both pages (kinetra::LauncherButton::every_page) beside EXIT.
+/// The blueprint catalog as one page of cards (i4sim::catalog_cards()): the scenes of its
+/// `showcase/` subdirectory, then one card per JSON file in the catalog directory, as the
+/// launcher's page of i4sim shows them. Reuses kinetra::LaunchMenu for layout, paging and
+/// picking, with a LAUNCHER button (kinetra::LauncherButton::every_page) beside EXIT.
 ///
 /// A new screen has no catalog until refresh() succeeds. Without one it draws a load-error
 /// screen and waits for Enter.
@@ -50,8 +51,7 @@ class BlueprintScreen {
     void refresh();
     /// Whether a catalog is listed.
     bool available() const { return menu_ != nullptr; }
-    /// Applies one frame of input; `viewport` in logical window pixels. On the SHOWCASE
-    /// page, Escape and M return to the blueprint list instead of leaving. `message` is the
+    /// Applies one frame of input; `viewport` in logical window pixels. `message` is the
     /// one draw() shows: over the menu its error panel takes the pointer first, and its close
     /// button gives ScreenAction::dismiss.
     ScreenEvent update(const kinetra::Input &input, kinetra::Vec2 viewport, std::string_view message = {});
@@ -60,7 +60,7 @@ class BlueprintScreen {
     /// with `message` on its bottom lines (kinetra::hud::draw_error()). Both show the message
     /// in the HUD error style, wrapped to the window width.
     void draw(kinetra::Runtime &runtime, std::string_view message) const;
-    /// Registers with `frame`, for explain mode, the rows of the page draw() shows and its
+    /// Registers with `frame`, for explain mode, the cards of the page draw() shows and its
     /// LAUNCHER and EXIT buttons (labs/i4sim/docs/cards.md, "The rest of the screen"); nothing
     /// without a catalog.
     void explain(kinetra::ui::Frame &frame, kinetra::Vec2 viewport) const;
@@ -69,8 +69,8 @@ class BlueprintScreen {
     std::vector<kinetra::LaunchChoice> choices() const;
 
     std::filesystem::path directory_;
-    /// Top-level blueprints and the scenes of the showcase subdirectory, each sorted by name.
-    std::vector<std::filesystem::path> files_, showcase_files_;
+    /// The catalog's cards, showcase scenes first.
+    std::vector<CatalogCard> cards_;
     std::unique_ptr<kinetra::LaunchMenu> menu_;
 };
 } // namespace i4sim

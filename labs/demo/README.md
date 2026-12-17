@@ -133,21 +133,8 @@ SETTINGS and DEBUG open the [settings panel](../../docs/launcher-overlays.md#set
 
 Everything Demo draws has an explain card, as in every lab ([explain cards](../README.md#explain-cards)): the `?` button at the right of the toolbar turns explain mode on. Demo's card blocks are on its [cards page](docs/cards.md), compiled into [cards.h](src/cards.h). A test runs every scene a few frames and requires that nothing on screen lacks a card (`kinetra_demo_explain_tests`).
 
-- **The tour.** A press on `?` also starts the tour again: one step per layer group but SHOWCASE, which only the showcase scenes draw, each opening the LAYERS section of the debug menu and switching that layer on while Debug Mode is on; the next step and the tour's end take it back. With Debug Mode off a step only shows its card: the tour never switches Debug Mode or a layer on (#935). A scene without agents, such as Gravity, tours only VELOCITY and COLLISION SHAPES, the layers it has something to show in. The tour starts by itself in Learn's first scene, Gravity, once per run. Its card stands beside the row it outlines, so the rows a step names stay in view.
-- **The hints.** The hint strip at the bottom left shows one thing to try at a time, moving the player first, and goes once it is done or closed; Skip in the tour ends the hints too.
-- **Memory.** Each scene starts a new session, so what the tour and the hints remember lives in a `GuideMemory` ([shared Lab code](../README.md#explain-cards)) that the launcher keeps for the run and hands to every Demo session: a skipped tour or a gone hint stays gone in every scene. It is not kept across restarts yet, until saved user data lands (#475).
-
-```mermaid
-flowchart LR
-    Start[A scene starts] --> First{"Gravity, and no tour<br/>yet this run?"}
-    First -->|yes| Tour["The tour: a step<br/>per layer group"]
-    Press["? pressed"] --> Tour
-    Tour -->|Skip| Gone["Tour and hints<br/>gone for the run"]
-    Start --> Hint["Hint strip: the first hint<br/>not yet gone"]
-    Hint -->|"done or closed"| Next[The next hint]
-```
-
-*Takeaway:* the tour and the hints each show once per run, not once per scene, because the launcher keeps their memory across Demo's sessions.
+- **Explain mode.** While `?` is lit, Kinetra's kit draws a thin border around the window and a small `?` beside the pointer; nothing starts by itself at a first start, and no strip of hints shows (#938).
+- **Memory.** Each scene starts a new session, so the run's CALM MODE, SOUND and store live in a `GuideMemory` ([shared Lab code](../README.md#explain-cards)) that the launcher keeps for the run and hands to every Demo session.
 
 
 ## Structure
@@ -213,9 +200,9 @@ classDiagram
 
 ### A frame
 
-The `?` button, the hint strip and the tour's card of last frame keep their presses from the rest (`ui::beside_tour`); the hint strip waits while the settings panel is open, and the `?` button hides with the toolbar. The UI kit's frame uses the camera `render` draws with (`drawn_camera_shift`), so explain mode sees the drawn screen. The settings panel and debug menu take the input first (an open panel pauses through `kinetra::ModalPause`); `DebugChoices::apply` completes the frame's commands with what the menu decided. The time keys and the toolbar's time buttons act on the application's `kinetra::TimeControl` (`Application::time()`), as the RUNNING and SINGLE TICK rows do. `Application::advance` then applies toggles and zoom, streams, resolves a click against this frame's camera, streams again, and runs the ticks the clock owes at the UPS rate times the slow-motion speed. Everything that changes the simulation happens before its ticks, in a fixed order. The clock consumes time even while paused, so resuming never replays it.
+The `?` button keeps its presses from the rest (`Guide::world_input`), and hides with the toolbar while the settings panel is open. The UI kit's frame uses the camera `render` draws with (`drawn_camera_shift`), so explain mode sees the drawn screen. The settings panel and debug menu take the input first (an open panel pauses through `kinetra::ModalPause`); `DebugChoices::apply` completes the frame's commands with what the menu decided. The time keys and the toolbar's time buttons act on the application's `kinetra::TimeControl` (`Application::time()`), as the RUNNING and SINGLE TICK rows do. `Application::advance` then applies toggles and zoom, streams, resolves a click against this frame's camera, streams again, and runs the ticks the clock owes at the UPS rate times the slow-motion speed. Everything that changes the simulation happens before its ticks, in a fixed order. The clock consumes time even while paused, so resuming never replays it.
 
-Drawing blends each body's pose before and after the last tick (`TickSnapshots`, `Application::presented_pose`); a teleported or moved body shows its exact state, and after a pause or a change of UPS the blend starts from the current poses. Last come the UI kit's parts, in its order: `explain_screen` registers every body in view and every overlay with its card, then the `?` button, the hints, the tour and explain mode. They act on the frame's presses at the end of `advance`, and `render` draws them again over everything without the presses. The renderer draws movers in mover order and terrain in loaded order, never in the world's order, which removals shuffle ([drawing between ticks](../../docs/architecture.md#drawing-between-ticks)).
+Drawing blends each body's pose before and after the last tick (`TickSnapshots`, `Application::presented_pose`); a teleported or moved body shows its exact state, and after a pause or a change of UPS the blend starts from the current poses. Last come the UI kit's parts, in its order: `explain_screen` registers every body in view and every overlay with its card, then the `?` button and explain mode. They act on the frame's presses at the end of `advance`, and `render` draws them again over everything without the presses. The renderer draws movers in mover order and terrain in loaded order, never in the world's order, which removals shuffle ([drawing between ticks](../../docs/architecture.md#drawing-between-ticks)).
 
 ### Streaming
 

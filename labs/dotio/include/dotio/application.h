@@ -143,10 +143,10 @@ class Application {
     kinetra::RateCounter frame_rate, update_rate, decision_rate;
     /// The rows of the debug menu in display order: the headings SIMULATION, LAYERS, ENEMIES,
     /// SPAWNING and SYSTEMS, each followed by its rows while it is open, then, below a rule,
-    /// ZOOM, GHOST CAMERA and RESET PARAMETERS. At most one section is open; SIMULATION is at
-    /// the start. PATHS lists its four parts only while it is on. SYSTEMS has a check per
-    /// system of game_systems with a row, in tick order, which switches it off and on.
-    /// DIFFICULTY is the settings panel's, not a row here.
+    /// RESET PARAMETERS; SIMULATION ends with ZOOM and GHOST CAMERA. At most one section is
+    /// open; SIMULATION is at the start. PATHS lists its four parts only while it is on.
+    /// SYSTEMS has a check per system of game_systems with a row, in tick order, which
+    /// switches it off and on. DIFFICULTY is the settings panel's, not a row here.
     ///
     /// The tuning rows change the world's balance (dotio::Simulation::settings) and its enemy
     /// tuning in place, within tuning_step; RESET PARAMETERS restores both and the UPS, and switches every
@@ -171,7 +171,7 @@ class Application {
     double slowest_decision() const { return slowest_decision_; }
     /// The run's time: the pause, a queued single tick and the slow-motion speed, which the
     /// time keys, the toolbar's buttons, the debug menu's RUNNING and SINGLE TICK rows, the
-    /// settings panel's pause and the tour all write. The next advance() reads it.
+    /// and the settings panel's pause all write. The next advance() reads it.
     kinetra::TimeControl &time() { return time_; }
     const kinetra::TimeControl &time() const { return time_; }
     /// Whether the world is paused; a paused world still streams and follows the camera.

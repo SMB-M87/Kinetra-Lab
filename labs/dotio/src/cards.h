@@ -6,7 +6,7 @@
 
 namespace dotio {
 
-/// The 104 explain cards of these docs, sorted by id.
+/// The 103 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog dotio_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -44,17 +44,9 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.hud.help",
             "Help",
-            "Turns explain mode on or off, and starts the tour.",
-            "The tour pauses the game while it shows; explain mode only reads the pointer.",
+            "Turns explain mode on or off.",
+            "Explain mode only reads the pointer, so the game keeps running while it is on.",
             "Rest the pointer on an enemy for a moment.",
-            "labs/dotio/docs/cards.md#the-rest-of-the-screen",
-        },
-        kinetra::ui::ExplainCard{
-            "dotio.hud.hints",
-            "Hints",
-            "One thing to try at a time; it goes once you did it.",
-            "A hint reads what you did, so it never repeats what you already know.",
-            "Do what it says and see the next one.",
             "labs/dotio/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
@@ -540,7 +532,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.menu.simulation",
             "Simulation",
-            "The rows that run time: RUNNING, SINGLE TICK, UPS, FPS and INVULNERABLE.",
+            "Time and view rows: RUNNING, SINGLE TICK, UPS, FPS, INVULNERABLE, ZOOM, GHOST CAMERA.",
             "The game steps in fixed updates, so slowing it down plays the same game.",
             "Pause, then press SINGLE TICK a few times.",
             "labs/dotio/docs/cards.md#the-debug-menu",

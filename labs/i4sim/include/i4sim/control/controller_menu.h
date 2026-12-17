@@ -33,7 +33,7 @@ class ControllerMenu {
     ControllerMenu &operator=(const ControllerMenu &) = delete;
 
     /// The rows of the debug menu, in display order: the headings SIMULATION, LAYERS, MOTION,
-    /// TRAFFIC and SYSTEMS, each followed by its rows while it is open, then, below a rule, ZOOM
+    /// TRAFFIC and SYSTEMS, each followed by its rows while it is open; SIMULATION ends with ZOOM
     /// and FRAME SCENE. SYSTEMS holds a check per motion system with a row in
     /// `detail::motion_systems`, in tick order, on while it runs, a debug function. At most one
     /// section is open; SIMULATION is open at the start. A click on a heading opens that section

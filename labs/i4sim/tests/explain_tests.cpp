@@ -1,8 +1,7 @@
 // Window-free tests of i4sim's explain cards (labs/i4sim/docs/cards.md): the
 // blueprint screen and a running blueprint, with every layer, section and traffic policy on,
 // a mover and a producer inspected and the settings panel open, show nothing without a card;
-// the tour starts once the first blueprint runs, shows what each step is about, and leaves the
-// debug mode as it found it.
+// a first start shows neither a tour nor a hint strip.
 #include "../src/cards.h"
 #include "i4sim/controller.h"
 #include "i4sim/presentation/session.h"
@@ -41,14 +40,6 @@ kinetra::Camera2D window() {
     return camera;
 }
 
-/// A guide memory whose tour and hints already went, so neither covers what a test clicks.
-std::shared_ptr<kinetra_lab::GuideMemory> quiet_guide() {
-    auto guide = std::make_shared<kinetra_lab::GuideMemory>();
-    guide->tour_due = false;
-    guide->hints.gone = {"explain", "select", "debug", "traffic"};
-    return guide;
-}
-
 /// Every element the last frame of `session` showed without a card of i4sim's.
 std::size_t unexplained(const kinetra_lab::Session &session) {
     const auto missing = kinetra::ui::unexplained(session.explained(), session.cards());
@@ -59,7 +50,7 @@ std::size_t unexplained(const kinetra_lab::Session &session) {
 }
 
 /// How many screen elements, not world objects, of the last frame of `session` carry `card`:
-/// a debug menu row has one, a tour step on that card adds its card and buttons.
+/// a debug menu row has one.
 std::size_t count_shown(const kinetra_lab::Session &session, std::string_view card) {
     std::size_t count = 0;
     for (const auto &entry : session.explained().entries())
@@ -121,33 +112,6 @@ std::optional<Vec2> world_point(const kinetra_lab::Session &session, const kinet
     return std::nullopt;
 }
 
-/// Presses Next on the tour step on `card`: the element registered just before Skip, the last
-/// one with that card.
-void next_step(kinetra_lab::Session &session, SyntheticInput &input, kinetra::Camera2D &camera,
-               std::string_view card) {
-    std::vector<Vec2> step;
-    for (const auto &entry : session.explained().entries())
-        if (!entry.world && entry.card == card)
-            step.push_back(entry.rect.center());
-    INFO(card);
-    REQUIRE(step.size() >= 2);
-    input.move_to(step[step.size() - 2]).click();
-    run(session, input, camera, 1);
-    input.move_to({640, 790});
-    run(session, input, camera, 1);
-}
-
-/// The tour's steps, as the session lists them, and how many screen elements each shows with
-/// its card besides the tour's own: the row, counter or panel it outlines.
-struct Step {
-    std::string_view card;
-    std::size_t outlined;
-};
-constexpr Step tour[]{{"i4sim.object.floor", 0},    {"i4sim.layer.paths", 1},
-                      {"i4sim.layer.heatmap", 1},   {"i4sim.layer.forces", 1},
-                      {"i4sim.layer.aids", 1},      {"i4sim.layer.borders", 1},
-                      {"i4sim.menu.traffic", 1},    {"i4sim.menu.predictive_pass", 1},
-                      {"i4sim.inspector.panel", 1}, {"i4sim.hud.contacts", 1}};
 } // namespace
 
 TEST_CASE("the blueprint screen shows nothing without an explain card") {
@@ -155,19 +119,22 @@ TEST_CASE("the blueprint screen shows nothing without an explain card") {
     auto camera = window();
     SyntheticInput input;
     run(*session, input, camera);
-    CHECK(shows(*session, "i4sim.screen.showcase"));
-    CHECK(shows(*session, "i4sim.screen.blueprint"));
+    // The first page: showcase scenes, which come first.
+    CHECK(shows(*session, "i4sim.screen.scene"));
     CHECK(shows(*session, "i4sim.screen.launcher"));
     CHECK(shows(*session, "i4sim.screen.exit"));
     CHECK(unexplained(*session) == 0);
-    // The SHOWCASE page lists the scenes.
-    click_card(*session, input, camera, "i4sim.screen.showcase");
-    CHECK(shows(*session, "i4sim.screen.scene"));
+    // Left from the first card wraps to the last page, of blueprints.
+    input.tap(Key::left);
+    run(*session, input, camera);
+    CHECK(shows(*session, "i4sim.screen.blueprint"));
+    CHECK_FALSE(shows(*session, "i4sim.screen.scene"));
     CHECK(unexplained(*session) == 0);
 }
 
 TEST_CASE("a running blueprint shows nothing without an explain card") {
-    auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", true, 200, quiet_guide());
+    auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", true, 200,
+                                         std::make_shared<kinetra_lab::GuideMemory>());
     auto camera = window();
     SyntheticInput input;
     input.move_to({640, 790});
@@ -265,139 +232,31 @@ bool overlap(const kinetra::ui::Rect &a, const kinetra::ui::Rect &b) {
     return a.left() < b.right() && b.left() < a.right() && a.top() < b.bottom() && b.top() < a.bottom();
 }
 
-TEST_CASE("the hint strip stays clear of every HUD line") {
-    // Each blueprint with its tour gone and its hints still showing, in a large and a small
-    // window: a scene's description, and a producer inspected on a factory floor.
-    for (const auto &[blueprint, line] :
-         {std::pair{catalog / "showcase" / "corridor-passing.json", "i4sim.hud.description"},
-          std::pair{catalog / "3840x2400.json", "i4sim.hud.producer"}})
-        for (const Vec2 viewport : {Vec2{1280, 800}, Vec2{640, 400}}) {
-            const std::string where = std::string(line) + " at " + std::to_string(int(viewport.x));
-            INFO(where);
-            auto guide = std::make_shared<kinetra_lab::GuideMemory>();
-            guide->tour_due = false;
-            auto session = i4sim::create_session(42, catalog, blueprint, true, 200, guide);
-            kinetra::Camera2D camera;
-            camera.viewport = viewport;
-            SyntheticInput input;
-            input.move_to({viewport.x / 2, 30});
-            run(*session, input, camera);
-            if (const auto producer = world_point(*session, camera, "i4sim.object.producer")) {
-                input.move_to(*producer).click(MouseButton::right);
-                run(*session, input, camera);
-                input.move_to({viewport.x / 2, 30});
-                run(*session, input, camera);
-            }
-            const auto hints = rect_of(*session, "i4sim.hud.hints");
-            const auto shown = rect_of(*session, line);
-            REQUIRE(hints.has_value());
-            REQUIRE(shown.has_value());
-            CHECK_FALSE(overlap(*hints, *shown));
-            for (const std::string_view statistics : {"i4sim.hud.time", "i4sim.hud.running"})
-                if (const auto counter = rect_of(*session, statistics))
-                    CHECK_FALSE(overlap(*hints, *counter));
-        }
-}
-
-TEST_CASE("the tour starts once the first blueprint runs and shows what each step is about") {
+TEST_CASE("a first start shows neither a tour nor a hint strip once the blueprint runs (#938)") {
     const auto guide = std::make_shared<kinetra_lab::GuideMemory>();
     auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", false, 200, guide);
     auto camera = window();
     SyntheticInput input;
     input.move_to({640, 790});
     run(*session, input, camera);
-    // Paused behind RUN: no tour yet.
-    CHECK(shows(*session, "i4sim.hud.run"));
-    CHECK(count_shown(*session, tour[0].card) == 0);
-    CHECK(guide->tour_due);
+    REQUIRE(shows(*session, "i4sim.hud.run"));
     input.tap(Key::space);
-    run(*session, input, camera);
-    CHECK_FALSE(guide->tour_due);
-    for (const auto &step : tour) {
-        INFO(step.card);
-        CHECK(count_shown(*session, step.card) > step.outlined);
-        CHECK(unexplained(*session) == 0);
-        if (step.card == "i4sim.layer.paths")
-            CHECK(shows(*session, "i4sim.layer.routes"));
-        if (step.card == "i4sim.layer.borders")
-            CHECK(shows(*session, "i4sim.layer.traffic_zones"));
-        if (step.card == "i4sim.menu.traffic")
-            CHECK(shows(*session, "i4sim.menu.junction_traffic"));
-        next_step(*session, input, camera, step.card);
-    }
-    // DONE ended the tour and took the last step's view back: the debug menu is closed again.
-    CHECK(count_shown(*session, "i4sim.hud.contacts") <= 1);
-    CHECK_FALSE(shows(*session, "i4sim.menu.panel"));
-
-    // The run's next i4sim session does not start it again.
-    auto again = i4sim::create_session(42, catalog, catalog / "3840x2400.json", true, 200, guide);
-    run(*again, input, camera);
-    CHECK(count_shown(*again, tour[0].card) == 0);
-}
-
-TEST_CASE("with the debug mode off, the tour switches neither it nor its menu on") {
-    // #935: the LAYERS steps turned the debug mode and their layers on.
-    auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", false, 200,
-                                         std::make_shared<kinetra_lab::GuideMemory>());
-    auto camera = window();
-    SyntheticInput input;
-    input.move_to({640, 790});
-    run(*session, input, camera);
-    REQUIRE(shows(*session, "i4sim.settings.debug_button"));
-    // DEBUG MODE off in the settings panel, found through a panel with the same Lab rows.
-    bool statistics{}, debug{}, frame_times{};
-    kinetra::Accessibility accessibility;
-    kinetra::SoundSettings sound;
-    const kinetra::SettingsOverlay mirror(
-        kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound, {"LINE"}, {"LINE"}));
-    input.tap(Key::control);
-    run(*session, input, camera, 1);
-    input.move_to(mirror.row_point(camera.viewport, kinetra_lab::settings_row("DEBUG MODE"))).click();
-    run(*session, input, camera, 1);
-    input.tap(Key::control);
-    run(*session, input, camera, 1);
-    input.move_to({640, 790});
-    run(*session, input, camera);
-    REQUIRE_FALSE(shows(*session, "i4sim.settings.debug_button"));
-
-    input.tap(Key::space);
-    run(*session, input, camera);
-    for (const auto &step : tour) {
-        INFO(step.card);
-        REQUIRE(count_shown(*session, step.card) > 1);
-        CHECK_FALSE(shows(*session, "i4sim.settings.debug_button"));
-        CHECK_FALSE(shows(*session, "i4sim.menu.panel"));
-        next_step(*session, input, camera, step.card);
-    }
-    CHECK(count_shown(*session, "i4sim.hud.contacts") <= 1);
-    CHECK_FALSE(shows(*session, "i4sim.settings.debug_button"));
-}
-
-TEST_CASE("Skip in the tour ends the hints, and ? starts the tour again") {
-    const auto guide = std::make_shared<kinetra_lab::GuideMemory>();
-    auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", true, 200, guide);
-    auto camera = window();
-    SyntheticInput input;
-    input.move_to({640, 790});
-    run(*session, input, camera);
-    REQUIRE(count_shown(*session, tour[0].card) >= 2);
-    CHECK(shows(*session, "i4sim.hud.hints"));
-    // Skip is the last element registered with the step's card.
-    Vec2 skip{};
-    for (const auto &entry : session->explained().entries())
-        if (!entry.world && entry.card == tour[0].card)
-            skip = entry.rect.center();
-    input.move_to(skip).click();
-    run(*session, input, camera, 1);
-    input.move_to({640, 790});
-    run(*session, input, camera);
-    CHECK(count_shown(*session, tour[0].card) == 0);
+    run(*session, input, camera, 30);
+    CHECK_FALSE(shows(*session, "i4sim.hud.run"));
+    CHECK(shows(*session, "i4sim.hud.help"));
     CHECK_FALSE(shows(*session, "i4sim.hud.hints"));
+    CHECK(count_shown(*session, "i4sim.object.floor") == 0);
+    CHECK_FALSE(shows(*session, "i4sim.menu.panel"));
+    CHECK(unexplained(*session) == 0);
+    // `?` turns explain mode on and starts nothing else.
     input.move_to(help_button).click();
     run(*session, input, camera, 1);
     input.move_to({640, 790});
     run(*session, input, camera);
-    CHECK(count_shown(*session, tour[0].card) >= 2);
+    // At most the card explain mode shows, never a tour's step with its buttons.
+    CHECK(count_shown(*session, "i4sim.object.floor") <= 1);
+    CHECK_FALSE(shows(*session, "i4sim.menu.panel"));
+    CHECK(unexplained(*session) == 0);
 }
 
 TEST_CASE("every row of the debug menu has an explain card") {
@@ -429,14 +288,12 @@ TEST_CASE("every row of the debug menu has an explain card") {
     }
 }
 
-TEST_CASE("the touch controls have cards and keep clear of the HUD's text and the hint strip") {
+TEST_CASE("the touch controls have cards and keep clear of the HUD's text") {
     // A large, a phone-landscape and a portrait window, with a scene's description.
     for (const Vec2 viewport : {Vec2{1280, 800}, Vec2{844, 390}, Vec2{390, 844}}) {
         INFO(viewport.x);
-        auto guide = std::make_shared<kinetra_lab::GuideMemory>();
-        guide->tour_due = false;
         auto session = i4sim::create_session(42, catalog, catalog / "showcase" / "corridor-passing.json",
-                                             true, 200, guide);
+                                             true, 200, std::make_shared<kinetra_lab::GuideMemory>());
         kinetra::Camera2D camera;
         camera.viewport = viewport;
         SyntheticInput input;
@@ -449,8 +306,7 @@ TEST_CASE("the touch controls have cards and keep clear of the HUD's text and th
         run(*session, input, camera);
         CHECK(session->device() == kinetra::Device::touch);
         CHECK(unexplained(*session) == 0);
-        const std::string_view text[]{"i4sim.hud.time", "i4sim.hud.running", "i4sim.hud.description",
-                                      "i4sim.hud.hints"};
+        const std::string_view text[]{"i4sim.hud.time", "i4sim.hud.running", "i4sim.hud.description"};
         for (const std::string_view control : {"i4sim.hud.move_stick", "i4sim.hud.restart_button"}) {
             INFO(control);
             const auto shown = rect_of(*session, control);
@@ -459,18 +315,12 @@ TEST_CASE("the touch controls have cards and keep clear of the HUD's text and th
                 if (!entry.world && std::ranges::find(text, entry.card) != std::end(text)) {
                     INFO(entry.card);
                     CHECK_FALSE(overlap(*shown, entry.rect));
-                    // The HUD's own text stays on screen; the hint strip is the guide's.
-                    if (entry.card != "i4sim.hud.hints") {
-                        CHECK(entry.rect.corner.x >= 0);
-                        CHECK(entry.rect.corner.x + entry.rect.size.x <= viewport.x);
-                    }
+                    // The HUD's own text stays on screen.
+                    CHECK(entry.rect.corner.x >= 0);
+                    CHECK(entry.rect.corner.x + entry.rect.size.x <= viewport.x);
                 }
         }
-        const auto hints = rect_of(*session, "i4sim.hud.hints");
-        const auto description = rect_of(*session, "i4sim.hud.description");
-        REQUIRE(hints.has_value());
-        REQUIRE(description.has_value());
-        CHECK_FALSE(overlap(*hints, *description));
+        REQUIRE(rect_of(*session, "i4sim.hud.description").has_value());
         // A key hides them again.
         input.tap(Key::w);
         run(*session, input, camera);
@@ -480,7 +330,8 @@ TEST_CASE("the touch controls have cards and keep clear of the HUD's text and th
 
 TEST_CASE(
     "the move stick pans, the toolbar's pause button pauses on a tap, and the restart button restarts") {
-    auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", true, 200, quiet_guide());
+    auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", true, 200,
+                                         std::make_shared<kinetra_lab::GuideMemory>());
     auto camera = window();
     SyntheticInput input;
     input.move_to({640, 30});
@@ -527,7 +378,8 @@ TEST_CASE(
 }
 
 TEST_CASE("a tap on the debug menu or the inspector reaches nothing, and a tap beside them selects") {
-    auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", false, 200, quiet_guide());
+    auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", false, 200,
+                                         std::make_shared<kinetra_lab::GuideMemory>());
     auto camera = window();
     SyntheticInput input;
     input.move_to({640, 790});

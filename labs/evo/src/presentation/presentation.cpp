@@ -1856,10 +1856,10 @@ kinetra::ui::Rect overlay_legend_rect(const Application &application, const kine
     kinetra::ui::FrameState state;
     const kinetra::ui::Frame frame(none, theme, scale, state);
     const kinetra::ui::LegendState legend{application.legend_open};
-    const float lift = std::max(kinetra_lab::Guide::default_hint_lift,
-                                viewport.y - statistics_top(application, viewport) + 4);
     const float top = map_clear_top(application, theme, viewport);
-    const float bottom = kinetra_lab::Guide::hint_rect(viewport, lift).corner.y - 6;
+    // As far up as the hint strip stood before #938 (34 pixels and its 22 scaled ones), so the
+    // legend's place stays as it was and clear of the bottom-left touch controls' reach then.
+    const float bottom = std::min(statistics_top(application, viewport), viewport.y - 34 - 22 * scale) - 6;
     const float height = std::min(kinetra::ui::legend_height(frame, rows.size(), legend), bottom - top);
     return {{kinetra::hud::margin, top}, {overlay_legend_width(theme, rows) * scale, std::max(0.f, height)}};
 }
@@ -2043,7 +2043,7 @@ constexpr float line_reach = 3;
 /// What the debug layers and the selection draw this frame, as explain mode registers it.
 struct Overlays {
     /// The creatures draw_debug_layers() draws a velocity, senses or goal for, the selected one
-    /// first, so the tour outlines its circle.
+    /// first.
     std::vector<const Creature *> drawn;
     /// The creatures draw_call_listeners() links to the selected caller.
     std::vector<const Creature *> listeners;

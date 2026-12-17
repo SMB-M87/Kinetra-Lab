@@ -473,9 +473,7 @@ Not covered: what the crafts, industry and diligence are worth, which is [measur
 - **When**: nothing lacks a card at the start, with the statistics, every layer, the frame times and the debug menu's LAYERS open, and with the settings panel open.
 - **The configuration**: its name and card for the launcher's settings and a mix of options.
 - **The top row**: the `?` button, the hand's toolbar and the habitat's title apart on the top row in the launcher's smallest window and a large one.
-- **The hint strip**: above the statistics and the population graph, and hidden while the debug menu shows.
-- **The hand's hint**: going once food is dropped.
-- **The tour**: it starts by itself only with the launcher's memory, pauses the world through its steps, where Space, T, V and the toolbar's one-tick button run no tick, and runs it on at DONE and Skip, does not start again in the run's next world, and leaves a grazer followed with SENSES on.
+- **A first start**: with the launcher's memory or without, no tour and no hint strip; `?` leaves the world running and follows no creature (#938).
 - **Followed creatures**: a followed grazer and hunter with their brain panel, ring, reach and goal.
 - **Debug layers**: each on its own and all together, under which a creature keeps its own card.
 - **Inside outlines**: food inside a followed creature's SENSES circle and reach, and a rock inside TERRAIN's outline, keeping theirs.
@@ -483,17 +481,14 @@ Not covered: what the crafts, industry and diligence are worth, which is [measur
 - **A caller**: with its listeners and HEARD BY.
 - **A name**: and the line while one is typed.
 - **A mind**: its attention, and its surprise while rewarded.
-- **The creature's hint**: going at the first selection.
 - **A camp with every craft**: made by editing a camp and a grazer of the stored open world rather than by a long run, where each ground (smoke, firelight, the camp's ring, a hut's shelter, a field) keeps its card over the ground beneath it and each piece (pile, hearth, fire, huts, kiln, mine, engine, carts) its own over its ground.
 - **A grazer's spark, cart and load**: keeping their cards over and beside its body.
 - **A shaded square**: of the open world, keeping its card over the open ground, and a rock on one its own.
-- **The tour's camp step**: in a settling world, bringing the oldest camp into view.
-- **The FIRE hint**: going once the hand lights a cold hearth, and showing only in a settling world, after the hand's hint and before HABITATS.
 - **A rift grazer**: its stones and wedge keeping their card above its body, given by editing its line of the stored world.
 - **The debug menu**: a card for every row.
 - **Overlays**: with OVERLAYS open and every overlay on, their cells, lines and legend.
-- **Play by touch, cards**: in three windows and two worlds the touch controls have cards, keep clear of the statistics' lines and the hint strip, rest the census panel, the population graph and the flows panel, and go at a key.
-- **Play by touch, controls**: the move stick pans, the toolbar's pause button pauses and resumes on a tap, a tap drops food only while a finger holds the FOOD button, and a tap on `?` or the hint is the guide's and leaves the followed creature.
+- **Play by touch, cards**: in three windows and two worlds the touch controls have cards, keep clear of the statistics' lines, rest the census panel, the population graph and the flows panel, and go at a key.
+- **Play by touch, controls**: the move stick pans, the toolbar's pause button pauses and resumes on a tap, a tap drops food only while a finger holds the FOOD button, and a tap on `?` is the guide's and leaves the followed creature.
 - **Time keys**: Space pauses and RUNNING goes off, T runs exactly one tick and stays paused, V halves the speed, and Space runs the meadow again.
 - **The open world's map, cards**: in a large and a phone-landscape window, its panel and NEXT GROUP have cards.
 - **The map's place**: it sits under the top bar, clear of the brain panel and of every touch control, the `G` button above the stick among them, and stays put when touch shows.

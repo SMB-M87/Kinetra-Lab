@@ -34,36 +34,10 @@ inline void name_cards(std::vector<kinetra::DebugEntry> &entries, std::size_t fi
                 row->card = named.card;
 }
 
-/// The label of the open section among a debug menu's `rows`: its heading, at depth 0, is
-/// active (kinetra::DebugFolds::section); empty when no section is open.
-inline std::string open_section(std::span<const kinetra::DebugEntry> rows) {
-    for (const auto &row : rows)
-        if (row.depth == 0 && row.kind == kinetra::DebugEntryKind::group && row.active && row.active())
-            return row.label;
-    return {};
-}
-
-/// Makes section `label` the open one among `rows` by a click on its heading, at depth 0, or
-/// closes the open section for an empty `label`. A section with no heading among `rows` stays
-/// as it is.
-inline void open_section(std::span<const kinetra::DebugEntry> rows, std::string_view label) {
-    const std::string open = open_section(rows);
-    if (open == label)
-        return;
-    for (const auto &row : rows)
-        if (row.depth == 0 && row.kind == kinetra::DebugEntryKind::group &&
-            row.label == (label.empty() ? std::string_view(open) : label) && row.action) {
-            row.action();
-            return;
-        }
-}
-
 /// The ZOOM row of every Lab application's debug menu, over `zoom`, which the row borrows:
-/// at depth 0, below a rule (kinetra::ZoomControl::entry).
+/// a row of SIMULATION, at depth 1 (kinetra::ZoomControl::entry).
 inline kinetra::DebugEntry zoom_entry(kinetra::ZoomControl &zoom) {
-    auto row = zoom.entry("ZOOM");
-    row.rule_above = true;
-    return row;
+    return zoom.entry("ZOOM", 1);
 }
 
 /// Slowest and fastest UPS of every Lab application's UPS row, in ticks per wall-clock

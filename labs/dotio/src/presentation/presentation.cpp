@@ -534,7 +534,7 @@ HudLayout hud_layout(Application &application, Vec2 viewport,
     const float window_scale = std::min({2.f, viewport.x / 270, viewport.y / 240});
     hud.scale = window_scale;
     // Beside the touch controls, the bars go between the sticks: from the inner edge of the
-    // left corner's controls to that of the right corner's, and the hint strip above them all.
+    // left corner's controls to that of the right corner's.
     const bool touch = controls && controls->shown();
     float left = 0, right = viewport.x, controls_top = viewport.y;
     if (touch) {
@@ -552,7 +552,6 @@ HudLayout hud_layout(Application &application, Vec2 viewport,
         const float x = touch ? (left + right) / 2 - 92 * hud.scale : 8 * hud.scale;
         hud.bars[i] = {{x, y - 7 * hud.scale}, Vec2{184, 14} * hud.scale};
     }
-    hud.top = std::min(hud.bars[0].corner.y, controls_top);
     if (!application.statistics)
         return hud;
     hud.rates = "FPS " + std::to_string(int(application.frame_rate.rate())) + " UPS " +
@@ -578,7 +577,6 @@ HudLayout hud_layout(Application &application, Vec2 viewport,
         const float scale = hud.statistics_scale;
         origin = {viewport.x - (width(text) + 9) * scale, y};
         rect = {origin - Vec2{2, 2} * scale, Vec2{width(text) + 4, 11} * scale};
-        hud.top = std::min(hud.top, rect.corner.y);
     };
     if (!hud.population.empty())
         row(hud.population, baseline - 12 * hud.statistics_scale, hud.population_origin, hud.population_rect);

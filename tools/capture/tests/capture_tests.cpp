@@ -239,8 +239,6 @@ TEST_CASE("the scenes are the expected list, each once") {
                                                  "launcher-demo-scenarios",
                                                  "launcher-difficulty",
                                                  "launcher-evo",
-                                                 "launcher-evo-play",
-                                                 "launcher-evo-learn",
                                                  "demo",
                                                  "demo-debug",
                                                  "demo-aids",

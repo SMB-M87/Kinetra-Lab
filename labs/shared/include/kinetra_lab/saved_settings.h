@@ -9,12 +9,8 @@
 
 #include <nlohmann/json.hpp>
 
-#include <functional>
 #include <initializer_list>
-#include <map>
-#include <string>
 #include <string_view>
-#include <vector>
 
 namespace kinetra_lab {
 
@@ -24,12 +20,6 @@ enum class SavedSetting {
     calm_mode,
     /// SOUND: whether it plays and its volume (kinetra::SoundSettings), shared like CALM MODE.
     sound,
-    /// Per lab, whether its tour has started once and so no longer starts by itself
-    /// (GuideMemory::tour_due).
-    tour_seen,
-    /// Per lab, the hints that went: done, dismissed, or skipped with the tour
-    /// (GuideMemory::hints).
-    hints_gone,
     /// Dotio's last difficulty, in Dotio's own file (dotio/presentation/settings_file.h).
     dotio_difficulty,
 };
@@ -65,7 +55,6 @@ class SavedSet {
 /// STATISTICS, DEBUG MODE, FRAME TIMES, the debug menu's overlay rows and its cheats (Dotio's
 /// INVULNERABLE).
 inline constexpr SavedSet saved_settings{SavedSetting::calm_mode, SavedSetting::sound,
-                                         SavedSetting::tour_seen, SavedSetting::hints_gone,
                                          SavedSetting::dotio_difficulty};
 
 /// Whether `setting` is in saved_settings.
@@ -76,16 +65,6 @@ constexpr bool saved(SavedSetting setting) {
 /// The entry of the run's shared settings in the run's store.
 inline constexpr std::string_view settings_entry = "settings.json";
 
-/// What the settings file keeps of one lab's guide.
-struct GuideSettings {
-    /// Whether the lab's tour still starts by itself (GuideMemory::tour_due).
-    bool tour_due{true};
-    /// The ids of the lab's hints that went, in the order they went.
-    std::vector<std::string> hints_gone{};
-
-    bool operator==(const GuideSettings &) const = default;
-};
-
 /// What the settings file holds. Its sound values have no defaults of their own: a reader
 /// passes Kinetra's (RunSettings in kinetra_lab/guide.h), so the defaults live in one place.
 struct Settings {
@@ -95,30 +74,26 @@ struct Settings {
     bool sound_on{};
     /// The master volume, 0 to 1.
     float volume{};
-    /// Each lab's guide by the lab's name (`demo`, `dotio`, `i4sim`, `evo`).
-    std::map<std::string, GuideSettings, std::less<>> guides{};
 
     bool operator==(const Settings &) const = default;
 };
 
-/// The format of the settings file: `kinetra-lab.settings`, version 1.
+/// The format of the settings file: `kinetra-lab.settings`, version 1. A file written before
+/// SMB-M87/Kinetra-Lab#938 may hold each lab's `guides` (its tour and hints): reading ignores
+/// them, and the next write leaves them out.
 [[nodiscard]] const Document &settings_format();
 
 /// The data of the settings file for `settings`: only the settings in `which` (saved_settings),
-/// so a setting left out of it is not written. A lab's guide at its defaults is left out.
+/// so a setting left out of it is not written.
 [[nodiscard]] nlohmann::json settings_data(const Settings &settings, SavedSet which = saved_settings);
 
 /// `fallback` with what `data` holds of the settings in `which` (saved_settings); a setting the
-/// data lacks, or one not in `which`, keeps the fallback's value. Throws std::invalid_argument
+/// data lacks, or one not in `which`, keeps the fallback's value, and a field it does not know
+/// (an old file's `guides`) is ignored. Throws std::invalid_argument
 /// when `data` is not an object or a value it holds has the wrong type or range (a volume
 /// outside 0 to 1).
 [[nodiscard]] Settings settings_from(const nlohmann::json &data, Settings fallback,
                                      SavedSet which = saved_settings);
-
-/// `guide` with the progress of `other`: a tour seen in either is seen, and the hints gone in
-/// `other` but not in `guide` are added after its own. Progress only moves forward, so two runs
-/// over one store keep each other's.
-[[nodiscard]] GuideSettings merged(GuideSettings guide, const GuideSettings &other);
 
 /// The settings file's settings and what reading it found.
 struct LoadedSettings {

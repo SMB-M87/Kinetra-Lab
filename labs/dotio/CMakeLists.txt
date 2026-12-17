@@ -109,7 +109,7 @@ if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     # The explain cards (README, "On screen"): nothing on screen without a card, every AI state's
-    # card, the tour and its pause, and the debug menu's cards. Needs the presentation library,
+    # card, a first start without a tour, and the debug menu's cards. Needs the presentation library,
     # not a window.
     kinetra_add_doctest(kinetra_dotio_explain_tests PREFIX kinetra_dotio_explain
         SOURCES tests/explain_tests.cpp tests/map_tests.cpp LIBRARIES kinetra_dotio_presentation)

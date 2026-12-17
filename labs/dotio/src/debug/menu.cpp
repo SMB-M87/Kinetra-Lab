@@ -20,7 +20,9 @@ constexpr RowCard simulation_cards[]{{"RUNNING", "dotio.menu.running"},
                                      {"SINGLE TICK", "dotio.menu.single_tick"},
                                      {"UPS", "dotio.menu.ups"},
                                      {"FPS", "dotio.menu.fps"},
-                                     {"INVULNERABLE", "dotio.menu.invulnerable"}};
+                                     {"INVULNERABLE", "dotio.menu.invulnerable"},
+                                     {"ZOOM", "dotio.menu.zoom"},
+                                     {"GHOST CAMERA", "dotio.menu.ghost_camera"}};
 constexpr RowCard layer_cards[]{{"VELOCITY", "dotio.layer.velocity"},
                                 {"FORCES", "dotio.layer.forces"},
                                 {"STATE", "dotio.layer.state"},
@@ -69,9 +71,7 @@ constexpr RowCard system_cards[]{{"MOVE PLAYER", "dotio.menu.move_player"},
                                  {"MOVE BOLTS", "dotio.menu.move_bolts"},
                                  {"MOVE ARROWS", "dotio.menu.move_arrows"},
                                  {"CLAMP PLAYER", "dotio.menu.clamp_player"}};
-constexpr RowCard bottom_cards[]{{"ZOOM", "dotio.menu.zoom"},
-                                 {"GHOST CAMERA", "dotio.menu.ghost_camera"},
-                                 {"RESET PARAMETERS", "dotio.menu.reset_parameters"}};
+constexpr RowCard bottom_cards[]{{"RESET PARAMETERS", "dotio.menu.reset_parameters"}};
 
 void add_simulation_entries(Application &application, std::vector<kinetra::DebugEntry> &entries) {
     const auto first = entries.size();
@@ -79,6 +79,8 @@ void add_simulation_entries(Application &application, std::vector<kinetra::Debug
     entries.push_back(kinetra_lab::ups_entry(application.ups));
     entries.push_back(application.frame_rate_setting.entry());
     entries.push_back(kinetra::debug_check("INVULNERABLE", application.invulnerable));
+    entries.push_back(kinetra_lab::zoom_entry(application.zoom));
+    entries.push_back(kinetra::debug_check("GHOST CAMERA", application.ghost));
     name_cards(entries, first, simulation_cards);
 }
 
@@ -191,14 +193,15 @@ std::vector<kinetra::DebugEntry> debug_menu(Application &application) {
                    },
                    "dotio.menu.systems"}});
     const auto first = entries.size();
-    entries.push_back(kinetra_lab::zoom_entry(application.zoom));
-    entries.push_back(kinetra::debug_check("GHOST CAMERA", application.ghost, 0));
-    entries.push_back({.label = "RESET PARAMETERS", .action = [&application] {
-                           application.simulation().reset_tuning();
-                           application.simulation().set_passing(false);
-                           application.ups = Application::real_time_ups;
-                           kinetra_lab::enable_systems(application.game_tick(), game_systems);
-                       }});
+    entries.push_back({.label = "RESET PARAMETERS",
+                       .action =
+                           [&application] {
+                               application.simulation().reset_tuning();
+                               application.simulation().set_passing(false);
+                               application.ups = Application::real_time_ups;
+                               kinetra_lab::enable_systems(application.game_tick(), game_systems);
+                           },
+                       .rule_above = true});
     name_cards(entries, first, bottom_cards);
     return entries;
 }

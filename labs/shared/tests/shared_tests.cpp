@@ -262,12 +262,12 @@ TEST_CASE("debug_row_point is the placed menu's row point, and refuses a row bel
     }
 }
 
-TEST_CASE("Lab's zoom row is ZOOM at depth 0 below a rule, over the engine's zoom control") {
+TEST_CASE("Lab's zoom row is ZOOM, a row of SIMULATION at depth 1, over the engine's zoom control") {
     kinetra::ZoomControl zoom;
     auto row = kinetra_lab::zoom_entry(zoom);
     CHECK(row.label == "ZOOM");
-    CHECK(row.depth == 0);
-    CHECK(row.rule_above);
+    CHECK(row.depth == 1);
+    CHECK_FALSE(row.rule_above);
     row.increase();
     CHECK_MESSAGE(zoom.take_steps() == 1, "the row's buttons reach the control it was made for");
 }

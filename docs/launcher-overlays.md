@@ -29,7 +29,7 @@ flowchart LR
 *Takeaway:* the launcher only decides which applications exist, in which order and with which camera; each application owns its session.
 
 - [applications.cpp](../launcher/src/applications.cpp) registers Demo, Dotio, i4sim and Evo in `launcher::Variant` order. Each factory resets the camera to the origin at the application's initial zoom (`demo::initial_zoom`, `dotio::initial_zoom`, `i4sim::initial_zoom`) and creates a fresh session; Evo's resets the position only, because its session fits the camera to the habitat on its first frame.
-- Demo and Dotio supply their configuration names through `demo::scenario_labels()` and `dotio::difficulty_names()`. The launcher passes the selected index to the application's factory. The launcher defines Evo's nine habitats in `launcher::EvoHabitat`; its LEARN and PLAY rows are described in [Evo's run it](../labs/evo/README.md#run-it). Its factory sends the founders to school at the first start and keeps them ([launcher](../launcher/README.md#how-it-works)).
+- Demo and Dotio supply their configuration names through `demo::scenario_labels()` and `dotio::difficulty_names()`. The launcher passes the selected index to the application's factory. The launcher defines Evo's nine habitats in `launcher::EvoHabitat`; its worlds' cards are described in [Evo's run it](../labs/evo/README.md#run-it). Its factory sends the founders to school at the first start and keeps them ([launcher](../launcher/README.md#how-it-works)).
 - `--variant` starts an application directly through `launcher::selection()`. `--scenario` selects a Demo layout and `--difficulty` a Dotio difficulty.
 - The application list shows an embedded screenshot and a short description for the highlighted lab. The pointer and arrow keys use the same selection.
 - Dotio's world is a singleton. `SessionHost` destroys the old session before the factory creates the next one, so two Dotio worlds never coexist.
@@ -44,7 +44,7 @@ A direct executable (`kinetra_demo`, `kinetra_dotio`, `kinetra_i4sim`, `kinetra_
 
 | Action | In the launcher | In a direct executable |
 | --- | --- | --- |
-| Settings SCENARIOS (Demo) or DIFFICULTY (Dotio) (`SessionRequest::configurations`), in place of Kinetra's default LAUNCHER | Back to the page that lists the running configuration, with it selected: Dotio's configuration page, or Demo's LEARN or PLAY. On a configuration page LAUNCHER or M returns to the application list; on Demo's LEARN or PLAY, BACK or M returns to Demo's page first | The same; LAUNCHER leads to an application list with the lab as its only entry |
+| Settings SCENARIOS (Demo) or DIFFICULTY (Dotio) (`SessionRequest::configurations`), in place of Kinetra's default LAUNCHER | Back to the page that lists the running configuration, with it selected: Dotio's or Demo's configuration page, a page of cards. On a configuration page LAUNCHER or M returns to the application list | The same; LAUNCHER leads to an application list with the lab as its only entry |
 | Settings BLUEPRINTS (i4sim, `SessionRequest::configurations` that the session serves itself) | Back to i4sim's blueprint screen | The same |
 | Settings HABITATS (Evo, `SessionRequest::configurations`) | Back to Evo's PLAY page, with the running world selected | Evo's own page |
 | Settings EXIT (`SessionRequest::exit`) | Ends the program | Ends the program |
@@ -111,11 +111,11 @@ Every application builds its rows in its logic layer, as `kinetra::DebugEntry` v
 
 | Part | Content |
 | --- | --- |
-| SIMULATION | RUNNING, SINGLE TICK, UPS and FPS ([tick and frame rates](#tick-and-frame-rates) above) and the application's own switches |
+| SIMULATION | RUNNING, SINGLE TICK, UPS and FPS ([tick and frame rates](#tick-and-frame-rates) above), the application's own switches, then ZOOM and the view commands: GHOST CAMERA in Demo and Dotio, FRAME SCENE in i4sim |
 | LAYERS | What Debug Mode draws, each row with the color it is drawn in |
 | Tuning sections | Values the simulation reads while it runs: MOTION and AGENTS in Demo, ENEMIES and SPAWNING in Dotio, MOTION and TRAFFIC in i4sim |
 | SYSTEMS | The last section, in Demo, Dotio and i4sim: a check per system of the application's tick pipeline (`kinetra::Pipeline`) that may be switched off, in tick order, all on at the start. A system whose behavior a setting already switches has no row: the setting is its switch. See [switching systems off](#switching-systems-off) |
-| Below the rule | ZOOM, then the application's commands: GHOST CAMERA and RESET PARAMETERS in Demo and Dotio, FRAME SCENE in i4sim. The way back to the application's own choice of variant is the settings panel's first button, not a row |
+| Below the rule | RESET PARAMETERS, in Demo and Dotio (i4sim's is a row of MOTION). The way back to the application's own choice of variant is the settings panel's first button, not a row |
 
 One section is open at a time (`kinetra::DebugFolds`). The rows of each application are listed with its cards or in its README: [Demo](../labs/demo/docs/cards.md#the-debug-menu), [Dotio](../labs/dotio/docs/cards.md#the-debug-menu), [i4sim](../labs/i4sim/docs/cards.md#the-debug-menu), [Evo](../labs/evo/docs/cards.md#the-debug-menu).
 
@@ -128,7 +128,7 @@ Switching a system of a tick off is a debug function, never a setting: only the 
 
 RESET PARAMETERS switches every system of the list on again (`kinetra_lab::enable_systems`), those without a row included, so after a reset the run names no system off.
 
-**Zoom** is a debug tool. The ZOOM row (`kinetra::ZoomControl` in [zoom_control.h](../external/Kinetra/include/kinetra/view/zoom_control.h), with Lab's label and rule from `kinetra_lab::zoom_entry` in [kinetra_lab/debug.h](../labs/shared/include/kinetra_lab/debug.h)) and the wheel both zoom through `kinetra::zoom` with the application's limits; the wheel only in Debug Mode and not over a panel. Leaving Debug Mode clamps the zoom to the normal range.
+**Zoom** is a debug tool. The ZOOM row (`kinetra::ZoomControl` in [zoom_control.h](../external/Kinetra/include/kinetra/view/zoom_control.h), with Lab's label and depth from `kinetra_lab::zoom_entry` in [kinetra_lab/debug.h](../labs/shared/include/kinetra_lab/debug.h)) and the wheel both zoom through `kinetra::zoom` with the application's limits; the wheel only in Debug Mode and not over a panel. Leaving Debug Mode clamps the zoom to the normal range.
 
 ## Tests
 

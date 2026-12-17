@@ -213,17 +213,6 @@ void draw_hud(Runtime &runtime, const Simulation &simulation, const HudContent &
         draw_line(runtime, place, content.description, lines.description, runtime.theme().colors.value);
 }
 
-float hud_top(Vec2 viewport, const Simulation &simulation, const HudContent &content) {
-    const auto place = hud_place(viewport, simulation, content);
-    const int message_count = int(message_lines(place, content.message).size());
-    const auto lines = hud_lines(message_count);
-    const int highest = !content.description.empty() ? lines.description
-                        : content.selected_producer  ? lines.inspection
-                        : message_count > 0          ? lines.message + message_count - 1
-                                                     : statistics_lines;
-    return place.line_top(viewport, highest);
-}
-
 void explain_hud(kinetra::ui::Frame &frame, Vec2 viewport, const Simulation &simulation,
                  const HudContent &content) {
     const auto place = hud_place(viewport, simulation, content);

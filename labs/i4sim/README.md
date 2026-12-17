@@ -54,7 +54,7 @@ Every build needs nlohmann JSON (3.11+); the graphical session also SDL2 and Ope
 ./build/kinetra_i4sim --blueprint labs/i4sim/blueprints/3840x2400.json --ticks 1000000 --seed 42 --output /tmp/i4sim-results
 ```
 
-The session opens on the **blueprint screen**, the catalog that CMake copies to `i4sim-blueprints/` beside each executable; a blueprint loads paused behind a RUN button in the middle of the screen. Its SHOWCASE page lists the [showcase scenes](blueprints/README.md#showcase-scenes), small blueprints whose `scenario` section makes them play and repeat as soon as they load. Batch mode needs no window and builds with `KINETRA_LAB_BUILD_RUNTIME=OFF`.
+The session opens on the **blueprint screen**, the catalog that CMake copies to `i4sim-blueprints/` beside each executable; a blueprint loads paused behind a RUN button in the middle of the screen. It is a page of cards, the same as i4sim's page in the launcher (`i4sim::catalog_cards()`): first the [showcase scenes](blueprints/README.md#showcase-scenes), small blueprints whose `scenario` section makes them play and repeat as soon as they load, then the blueprints. Batch mode needs no window and builds with `KINETRA_LAB_BUILD_RUNTIME=OFF`.
 
 | Option | Effect |
 | --- | --- |
@@ -93,9 +93,8 @@ A setting or goal the simulation rejects shows its reason as a red message and c
 
 Everything i4sim draws over a loaded blueprint has an explain card, as in every lab ([explain cards](../README.md#explain-cards)): the `?` button at the right of the toolbar turns explain mode on. i4sim's card blocks are on its [cards page](docs/cards.md), compiled into [cards.h](src/cards.h). A test loads blueprints with every layer, section and policy on and requires that nothing on screen lacks a card (`kinetra_i4sim_explain_tests`).
 
-- **The tour.** A press on `?` also starts the tour again: the factory, then one step per mechanism, each opening the section of the debug menu it is about and switching on what it shows; a step touches the debug menu and its layers only while Debug Mode is on, and the next step and the tour's end take them back (#935). The tour starts by itself the first time a blueprint runs, once per launcher run.
-- **The hints.** The hint strip at the bottom left shows one thing to try at a time and goes once it is done or closed; Skip in the tour ends the hints too.
-- **Memory.** What the tour and the hints remember lives in the `GuideMemory` that the launcher keeps for the run ([shared Lab code](../README.md#shared-lab-code)), so a skipped tour stays skipped across blueprints.
+- **Explain mode.** While `?` is lit, Kinetra's kit draws a thin border around the window and a small `?` beside the pointer; the factory keeps running. Nothing starts by itself when a blueprint first runs, and no strip of hints shows (#938).
+- **Memory.** The run's CALM MODE, SOUND and store live in the `GuideMemory` that the launcher keeps for the run ([shared Lab code](../README.md#shared-lab-code)), so they hold across blueprints.
 - **The blueprint screen** registers its rows and buttons too, but Kinetra's launch menu draws a whole frame of its own, so the `?` button and the cards do not show there yet.
 - **The inspector and AIDS.** The inspector shows the selected mover's state, route, forces, passing plan and stall diagnosis; LOCKED keeps the camera on it. The AIDS layer shows what its steering took into account in the last tick ([`MoverAids`](include/i4sim/simulation/motion_aids.h), [screenshot](../../docs/media/i4sim-aids.png)).
 - **Colors.** Every set of colors that carries meaning stays apart for every color vision ([colors](docs/cards.md#colors)).
