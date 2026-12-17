@@ -480,6 +480,65 @@ TEST_CASE("a date is the UTC day of a time") {
     CHECK(kinetra_lab::iso_date(system_clock::time_point{}) == "1970-01-01");
 }
 
+TEST_CASE("a time stamp is the UTC second of a time, valid in an entry name") {
+    using namespace std::chrono;
+    const auto stamp = kinetra_lab::time_stamp(sys_days{2026y / December / 17d} + 23h + 45min + 7s + 900ms);
+    CHECK(stamp == "20261217-234507");
+    CHECK(kinetra_lab::valid_entry_name("evo/worlds/" + stamp + ".world"));
+    CHECK(kinetra_lab::time_stamp(system_clock::time_point{}) == "19700101-000000");
+}
+
+namespace {
+/// The names of `store`'s entries, sorted.
+std::vector<std::string> names(const kinetra_lab::Store &store) {
+    std::vector<std::string> result;
+    for (const auto &entry : store.entries())
+        result.push_back(entry.name);
+    return result;
+}
+} // namespace
+
+TEST_CASE("a budget removes its family's oldest entries first, never a pinned one or another family's") {
+    kinetra_lab::MemoryStore store;
+    store.write("dotio/record.json", std::string(100, 'r'));
+    for (const auto *name : {"r/1", "r/2", "r/3", "r/4"})
+        store.write(name, std::string(10, 'x'));
+    // Too many: keep 3 of them.
+    CHECK(kinetra_lab::trim(store, {"r/", 1000, 3, {}}) == std::vector<std::string>{"r/1"});
+    // Too large: 30 bytes in 25, with the oldest pinned.
+    CHECK(kinetra_lab::trim(store, {"r/", 25, 0, {"r/2"}}) == std::vector<std::string>{"r/3"});
+    CHECK(names(store) == std::vector<std::string>{"dotio/record.json", "r/2", "r/4"});
+    // Within the budget: nothing goes.
+    CHECK(kinetra_lab::trim(store, {"r/", 20, 2, {}}).empty());
+    // Only pinned ones and the spared one left: they stay, though the family is too large.
+    CHECK(kinetra_lab::trim(store, {"r/", 5, 0, {"r/2"}}, "r/4").empty());
+    CHECK(names(store).size() == 3);
+}
+
+TEST_CASE("a write within a budget makes room for itself and refuses what can never fit") {
+    kinetra_lab::MemoryStore store;
+    const kinetra_lab::Budget budget{"evo/", 25, 0, {}};
+    CHECK(kinetra_lab::write_within(store, budget, "evo/a", std::string(10, 'a')));
+    CHECK(kinetra_lab::write_within(store, budget, "evo/b", std::string(10, 'b')));
+    CHECK(kinetra_lab::write_within(store, budget, "evo/c", std::string(10, 'c')));
+    CHECK(names(store) == std::vector<std::string>{"evo/b", "evo/c"});
+    // The newest is spared even where it is not last by name.
+    CHECK(kinetra_lab::write_within(store, budget, "evo/0", std::string(20, '0')));
+    CHECK(names(store) == std::vector<std::string>{"evo/0"});
+    CHECK_FALSE(kinetra_lab::write_within(store, budget, "evo/d", std::string(26, 'd')));
+    CHECK(names(store) == std::vector<std::string>{"evo/0"});
+    CHECK_THROWS_AS(kinetra_lab::write_within(store, budget, "dotio/x", "x"), std::invalid_argument);
+}
+
+TEST_CASE("the large entries' budgets are O4's advice") {
+    using namespace kinetra_lab::budgets;
+    CHECK(evo().prefix == "evo/");
+    CHECK(evo().bytes == 200 * megabyte);
+    CHECK(dotio_replays(true).bytes == 2 * megabyte);
+    CHECK(dotio_replays(false, {"dotio/replays/best-hard"}).keep == 10);
+    CHECK(dotio_replays(false, {"dotio/replays/best-hard"}).pinned.size() == 1);
+}
+
 namespace {
 /// An environment of exactly `variables`, as data_folder reads one.
 kinetra_lab::EnvironmentVariable environment(std::map<std::string, std::string> variables) {

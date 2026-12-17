@@ -4,6 +4,7 @@
 #include "evo/lessons.h"
 #include "evo/observatory.h"
 #include "evo/open_world.h"
+#include "evo/saves.h"
 #include "evo/school/curricula.h"
 #include "evo/school/dotio_teacher.h"
 #include "evo/school/founders.h"
@@ -28,6 +29,7 @@
 #include <iomanip>
 #include <iostream>
 #include <iterator>
+#include <memory>
 #include <optional>
 #include <random>
 #include <span>
@@ -54,7 +56,7 @@ constexpr const char *usage =
     "deaf|mute] "
     "[--frames N | --seconds N "
     "[--report N] | --record FILE.gif "
-    "[--seconds N] [--speed N] [--brain]] [--load FILE] [--save DIR [--save-every N]] [--observe DIR] "
+    "[--seconds N] [--speed N] [--brain]] [--load FILE] [--save [DIR] [--save-every N]] [--observe DIR] "
     "[--code] [--data DIR|memory]\n"
     "       kinetra_evo --tournament CODE CODE CODE [CODE ...] --seconds N "
     "[--seed N] [--habitat meadow|maze|rift|open] [--imitation] [--experience] [--tools] [--patches]\n"
@@ -67,13 +69,15 @@ constexpr const char *usage =
     "       kinetra_evo --stored-schools\n"
     "       kinetra_evo --speed-table [--seed N] [--seconds N] [--brain-kind reflex|mind [--reward X]] "
     "[--movement glide|body] [--ecology pieces|flow]\n"
-    "       kinetra_evo --load-world FILE | --open-world [--seconds N [--report N] [--save-world FILE] "
+    "       kinetra_evo --load-world FILE | --open-world [--seconds N [--report N] [--save-world [FILE]] "
     "[--observe DIR] | "
     "--frames N | --record FILE.gif] [--imitation] [--experience] [--no-bodies] [--body-drift X] "
     "[--temperament-drift X] [--evolve-mutation] [--brain-kind reflex|mind] [--reward X] "
     "[--movement glide|body] [--ecology pieces|flow]\n"
-    "       kinetra_evo --open-world --seconds N --save-world FILE --admit-graduates\n"
-    "       and with --seconds N: [--save-world FILE]";
+    "       kinetra_evo --open-world --seconds N --save-world [FILE] --admit-graduates\n"
+    "       and with --seconds N: [--save-world [FILE]]\n"
+    "       --save and --save-world without a directory or file keep it in the run's store (--data), "
+    "under evo/, within 200 MB, the oldest removed first";
 
 /// The columns of the census around those of its tribes, each as wide as its heading needs.
 constexpr std::array<std::string_view, 2> first_columns{"seconds", "creatures"};
@@ -405,6 +409,11 @@ Start loaded(const std::string &path) {
     std::cout << "Loaded " << snapshot.creatures.size() << " creatures of seed " << snapshot.seed
               << " at tick " << snapshot.tick << " from " << path << '\n';
     return start;
+}
+
+/// Whether the option at `i` is followed by its value: an argument that is no option itself.
+bool has_value(const std::vector<std::string> &arguments, std::size_t i) {
+    return i + 1 < arguments.size() && !arguments[i + 1].starts_with("--");
 }
 
 /// Writes the creatures of `world` into `directory` as evo-seed<seed>-<seconds>s.evo.
@@ -764,13 +773,49 @@ void print_code(const evo::World &world) {
               << evo::encode(best->brain, best->role, best->body, best->temperament, best->mutation) << '\n';
 }
 
+/// Where `--save` and `--save-world` keep what they store when given no directory or file: the
+/// run's store (`--data`), opened only then, with the time stamp of the run's start.
+class Saves {
+  public:
+    Saves(const std::optional<std::string> &data, bool needed)
+        : store_(needed ? kinetra_lab::run_store(data) : nullptr),
+          stamp_(kinetra_lab::time_stamp(std::chrono::system_clock::now())) {}
+
+    /// Stores the creatures of `world` as the generation at `seconds`.
+    void generation(const evo::World &world, std::uint64_t seconds) const {
+        checked(evo::saves::save_generation(*store_, world, stamp_, seconds), "a generation");
+    }
+    /// Stores `world` whole, and says where.
+    void world(const evo::World &world) const {
+        const auto name = checked(evo::saves::save_world(*store_, world, stamp_), "the world");
+        std::cout << "Stored the world at tick " << world.ticks() << " as " << name << " in " << where() << '\n';
+    }
+    /// The store, as a person finds it: its folder, or that it keeps nothing past the run.
+    [[nodiscard]] std::string where() const {
+        if (const auto *folder = dynamic_cast<const kinetra_lab::FolderStore *>(store_.get()))
+            return kinetra_lab::utf8_text(folder->root().u8string());
+        return "the run's store";
+    }
+
+  private:
+    static std::string checked(std::string name, const char *what) {
+        if (name.empty())
+            throw std::runtime_error("No room for " + std::string(what) + " in the run's store");
+        return name;
+    }
+
+    std::shared_ptr<kinetra_lab::Store> store_;
+    std::string stamp_;
+};
+
 /// Runs a meadow without a window for `seconds` simulated seconds and prints its census
 /// every `report` of them; with a directory in `keep`, stores the generation there every
-/// `keep_every` simulated seconds and at the end; with a directory in `observe`, writes what
-/// happens there (evo::Observatory). Returns the meadow as it ends.
+/// `keep_every` simulated seconds and at the end, or in `saves` when `keep` is empty
+/// (evo::saves); with a directory in `observe`, writes what happens there (evo::Observatory).
+/// Returns the meadow as it ends.
 evo::World print_run(evo::World world, std::uint64_t seconds, std::uint64_t report,
                      const std::optional<std::string> &keep, std::uint64_t keep_every,
-                     const std::optional<std::string> &observe, TribeNames tribes) {
+                     const std::optional<std::string> &observe, TribeNames tribes, const Saves &saves) {
     std::optional<evo::Observatory> observatory;
     if (observe)
         observatory.emplace(kinetra_lab::utf8_path(*observe), world, tribes);
@@ -800,13 +845,16 @@ evo::World print_run(evo::World world, std::uint64_t seconds, std::uint64_t repo
             next_report += report;
         }
         if (keep && (world.seconds() >= begin + static_cast<double>(next_keep) || last)) {
-            save(world, world.seed(), kinetra_lab::utf8_path(*keep), last ? seconds : next_keep);
+            if (keep->empty())
+                saves.generation(world, last ? seconds : next_keep);
+            else
+                save(world, world.seed(), kinetra_lab::utf8_path(*keep), last ? seconds : next_keep);
             next_keep += keep_every;
             ++kept;
         }
     }
     if (keep)
-        std::cout << "Stored " << kept << " generations in " << *keep << '\n';
+        std::cout << "Stored " << kept << " generations in " << (keep->empty() ? saves.where() : *keep) << '\n';
     if (observatory) {
         observatory->close(world);
         std::cout << "Observed " << observatory->observations() << " times in " << *observe << '\n';
@@ -881,15 +929,15 @@ int main(int argc, char **argv) {
         std::optional<std::uint32_t> school_exam;
         std::optional<std::uint64_t> keep_every;
         // The run's store (kinetra_lab::run_store); only the windowed session reads it, with the
-        // run's saved settings.
-        [[maybe_unused]] std::optional<std::string> data;
+        // run's saved settings, and a run without one that saves without a directory or file.
+        std::optional<std::string> data;
         for (std::size_t i = 1; i < arguments.size(); ++i) {
             const std::string &option = arguments[i];
             if (option == "--seed" && i + 1 < arguments.size()) {
                 seed = kinetra_lab::number_argument<std::uint32_t>(arguments[++i], "Invalid seed");
                 seed_given = true;
-            } else if (option == "--save-world" && i + 1 < arguments.size())
-                keep_world = arguments[++i];
+            } else if (option == "--save-world")
+                keep_world = has_value(arguments, i) ? arguments[++i] : std::string{};
             else if (option == "--load-world" && i + 1 < arguments.size())
                 from_world = arguments[++i];
             else if (option == "--open-world")
@@ -912,8 +960,8 @@ int main(int argc, char **argv) {
                 speed = kinetra_lab::number_argument<int>(arguments[++i], "Invalid speed", 1, 1000);
             else if (option == "--load" && i + 1 < arguments.size())
                 load = arguments[++i];
-            else if (option == "--save" && i + 1 < arguments.size())
-                keep = arguments[++i];
+            else if (option == "--save")
+                keep = has_value(arguments, i) ? arguments[++i] : std::string{};
             else if (option == "--observe" && i + 1 < arguments.size())
                 observe = arguments[++i];
             else if (option == "--save-every" && i + 1 < arguments.size())
@@ -1117,7 +1165,7 @@ int main(int argc, char **argv) {
         if (seconds && frames)
             throw std::invalid_argument("--frames is for the window and --seconds for a run without one");
         if (keep_world && (!seconds || record))
-            throw std::invalid_argument("--save-world FILE is for a run without a window: pass --seconds N");
+            throw std::invalid_argument("--save-world [FILE] is for a run without a window: pass --seconds N");
         if (keep_world && (duel || load))
             throw std::invalid_argument("--save-world stores a world that lives by the lab's own rules, so "
                                         "not one of --duel or --load");
@@ -1140,9 +1188,9 @@ int main(int argc, char **argv) {
         if (record && (frames || report))
             throw std::invalid_argument("--record takes --seconds, --speed and --brain only");
         if (keep_every && !keep)
-            throw std::invalid_argument("--save-every is for --save DIR");
+            throw std::invalid_argument("--save-every is for --save [DIR]");
         if (keep && (!seconds || record))
-            throw std::invalid_argument("--save DIR is for a run without a window: pass --seconds N");
+            throw std::invalid_argument("--save [DIR] is for a run without a window: pass --seconds N");
         if (observe && (!seconds || record))
             throw std::invalid_argument("--observe DIR is for a run without a window: pass --seconds N");
         if (graduates && (schools || load || duel))
@@ -1269,6 +1317,7 @@ int main(int argc, char **argv) {
                 std::cout << "Settling: wood and stone appear, and grazers carry them to camps\n";
         }
         if (seconds && !record) {
+            const Saves saves(data, (keep && keep->empty()) || (keep_world && keep_world->empty()));
             // A world of graduates has a tribe per habitat's school, one more than the labs'
             // schools give; a stored world is told by the tribes of its founders.
             const bool of_graduates =
@@ -1281,7 +1330,7 @@ int main(int argc, char **argv) {
             auto world =
                 print_run(stored ? std::move(*stored) : evo::World(start.settings, seed, start.founders),
                           *seconds, report.value_or(default_report), keep, keep_every.value_or(default_keep),
-                          observe, of_graduates ? TribeNames{habitat_schools} : TribeNames{lab_schools});
+                          observe, of_graduates ? TribeNames{habitat_schools} : TribeNames{lab_schools}, saves);
             if (duel)
                 print_verdict(world, start);
             if (admit_graduates) {
@@ -1291,7 +1340,9 @@ int main(int argc, char **argv) {
             }
             if (code)
                 print_code(world);
-            if (keep_world)
+            if (keep_world && keep_world->empty())
+                saves.world(world);
+            else if (keep_world)
                 save_world(world, *keep_world);
             return 0;
         }
