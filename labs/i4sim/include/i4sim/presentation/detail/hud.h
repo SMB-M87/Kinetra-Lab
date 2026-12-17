@@ -89,12 +89,6 @@ HudLines hud_lines(int message_lines);
 /// Reads the simulation only. Throws std::out_of_range for a selected index outside its list.
 void draw_hud(kinetra::Runtime &runtime, const Simulation &simulation, const HudContent &content);
 
-/// Top of the highest line draw_hud() draws for `content` in a viewport of `viewport` logical
-/// pixels, in screen pixels: the description, else the producer inspection, else the message,
-/// else the two statistics lines, which keep their place even when hidden. What lies above it,
-/// such as the hint strip, covers no HUD text.
-float hud_top(kinetra::Vec2 viewport, const Simulation &simulation, const HudContent &content);
-
 /// Registers with `frame`, for explain mode, what draw_hud() shows for the same content in a
 /// viewport of `viewport` logical pixels: each counter of the statistics lines as its own
 /// element (labs/i4sim/docs/cards.md, "The HUD"), the message, the producer inspection and the
@@ -105,7 +99,8 @@ void explain_hud(kinetra::ui::Frame &frame, kinetra::Vec2 viewport, const Simula
 void explain_start_button(kinetra::ui::Frame &frame, kinetra::Aabb box);
 
 /// Draws the RUN button in `box`, screen pixels from start_button(), inside a frame that
-/// the caller began: a panel with a play mark, RUN and CLICK OR SPACE in one row, in the
-/// accent color when `lit` because the pointer is over it.
+/// the caller began: a panel with a play mark, RUN and CLICK OR SPACE in one row centered in
+/// the box (the hint left out when the box is too narrow for it), in the accent color when
+/// `lit` because the pointer is over it.
 void draw_start_button(kinetra::Runtime &runtime, kinetra::Aabb box, bool lit);
 } // namespace i4sim

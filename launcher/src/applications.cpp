@@ -13,7 +13,6 @@
 #include "evo/presentation/session.h"
 #include "evo/presentation/theme.h"
 #include "evo/school/founders.h"
-#include "evo/school_summaries.h"
 #include "i4sim/presentation/session.h"
 #include "i4sim/presentation/theme.h"
 #include "kinetra_lab/scene_file.h"
@@ -21,7 +20,7 @@
 #include "launcher/my_data.h"
 #include "launcher/notice.h"
 #include "launcher/school_wait.h"
-#include "preview_pixels.h"
+#include "launcher/stills.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -34,6 +33,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -170,46 +170,25 @@ std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t inde
             return found();
         });
 }
-/// Evo's configuration page, in EvoPage's order: LEARN, where its creatures learned, a report
-/// per school; and PLAY, its worlds in evo_play_rows' order.
-std::vector<kinetra::LaunchSection> evo_sections() {
-    using kinetra::LaunchSectionKind;
-    kinetra::LaunchSection learn{
-        .kind = LaunchSectionKind::learn,
-        .text = "Opens how Evo's creatures learn: each founder went to school with the AI of Demo, Dotio "
-                "or i4sim, or in a habitat of its own, before it was born. A report per school; starts "
-                "nothing."};
-    for (auto &report : evo::school_summaries())
-        learn.entries.push_back({.name = std::move(report.name), .text = std::move(report.text)});
-    if (learn.entries.size() != evo_school_rows)
-        throw std::logic_error("Evo's LEARN page has " + std::to_string(learn.entries.size()) +
-                               " rows, and evo_school_rows says " + std::to_string(evo_school_rows));
-    kinetra::LaunchSection play{
-        .kind = LaunchSectionKind::play,
-        .text = "Opens Evo's worlds: the open world of the release, the settlers of the film, and habitats "
-                "that each test one thing, such as hunters, a maze or a gate to break."};
-    for (const auto habitat : evo_play_rows) {
+/// Evo's configuration page: a card per world, in evo_cards' order.
+std::vector<kinetra::LaunchEntry> evo_entries() {
+    std::vector<kinetra::LaunchEntry> cards;
+    for (const auto habitat : evo_cards) {
         const auto index = static_cast<std::size_t>(habitat);
-        play.entries.push_back({.configuration = index, .text = evo_world_text(index)});
+        cards.push_back({.configuration = index, .text = evo_world_text(index)});
     }
-    return {std::move(learn), std::move(play)};
+    return cards;
 }
-/// Demo's configuration page, in DemoPage's order: LEARN, the scenes that each show one thing of
-/// the engine, from Gravity on; and PLAY, Terrain's streamed sandbox.
-std::vector<kinetra::LaunchSection> demo_sections() {
-    using kinetra::LaunchSectionKind;
-    kinetra::LaunchSection learn{
-        .kind = LaunchSectionKind::learn,
-        .text = "Opens the scenes that each show one thing of the engine, from gravity and contacts to "
-                "crowds and showcases."};
-    kinetra::LaunchSection play{
-        .kind = LaunchSectionKind::play,
-        .text = "Opens Terrain, a seeded world to roam that streams in as you explore it."};
+/// Demo's configuration page: a card per scene, those that each show one thing of the engine
+/// from Gravity on, then Terrain's streamed sandbox.
+std::vector<kinetra::LaunchEntry> demo_entries() {
+    std::vector<kinetra::LaunchEntry> cards, terrain;
     for (std::size_t scene = 0; scene < demo::scenario_labels().size(); ++scene)
-        (demo::scenario_at(scene) == demo::Scenario::terrain ? play : learn)
-            .entries.push_back({.configuration = scene,
-                                .text = std::string(demo::scenario_summary(demo::scenario_at(scene)))});
-    return {std::move(learn), std::move(play)};
+        (demo::scenario_at(scene) == demo::Scenario::terrain ? terrain : cards)
+            .push_back({.configuration = scene,
+                        .text = std::string(demo::scenario_summary(demo::scenario_at(scene)))});
+    cards.insert(cards.end(), terrain.begin(), terrain.end());
+    return cards;
 }
 /// Demo's segment of the store: its scene files are `demo/scenes/<slug>.json`.
 constexpr std::string_view demo_lab = "demo";
@@ -397,6 +376,25 @@ std::unique_ptr<kinetra::Session> cannot_start(const kinetra_lab::Store &store, 
                                     window);
 }
 
+/// Gives each card of `entries` that starts a configuration of `choice` the still of that
+/// configuration in lab `lab` (launcher/stills.h), pages' cards included; a card without a
+/// still keeps an empty picture slot.
+void attach_stills(const kinetra::LaunchChoice &choice, std::string_view lab,
+                   std::vector<kinetra::LaunchEntry> &entries) {
+    for (auto &entry : entries) {
+        if (entry.configuration)
+            entry.preview = still(still_name(lab, choice.configurations.at(*entry.configuration)));
+        attach_stills(choice, lab, entry.entries);
+    }
+}
+
+/// Gives `choice` its stills: the card on the application list that of its configuration
+/// `label`, and the cards of its pages theirs (attach_stills() above).
+void attach_stills(kinetra::LaunchChoice &choice, std::string_view lab, std::string_view label) {
+    choice.preview = still(still_name(lab, label));
+    attach_stills(choice, lab, choice.entries);
+}
+
 /// Dotio's configuration page: a row per difficulty that starts it and says in a line what it
 /// leads to.
 std::vector<kinetra::LaunchEntry> dotio_entries() {
@@ -409,17 +407,6 @@ std::vector<kinetra::LaunchEntry> dotio_entries() {
 } // namespace
 
 std::vector<kinetra::ApplicationRegistration> applications(const Options &options) {
-    using detail::preview_height;
-    using detail::preview_width;
-    using kinetra::RgbaImage;
-    static const auto demo_preview =
-        std::make_shared<const RgbaImage>(preview_width, preview_height, detail::demo_preview);
-    static const auto dotio_preview =
-        std::make_shared<const RgbaImage>(preview_width, preview_height, detail::dotio_preview);
-    static const auto i4sim_preview =
-        std::make_shared<const RgbaImage>(preview_width, preview_height, detail::i4sim_preview);
-    static const auto evo_preview =
-        std::make_shared<const RgbaImage>(preview_width, preview_height, detail::evo_preview);
     std::vector<kinetra::ApplicationRegistration> result;
     // A lab's helper memory for the run: the one in the options, or one for the lab in the
     // run's saved settings, which share one accessibility value, one sound value and the run's
@@ -433,14 +420,14 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
         return kinetra_lab::lab_memory(settings, std::move(lab));
     };
     const auto &run_store = *options.store;
-    // Demo: the built-ins, then a person's scenes and SAVE AS FILE on BUILD (#502).
+    // Demo: the built-ins, then a person's scenes and SAVE AS FILE when listed (#502).
     const auto demo_labels = demo::scenario_labels();
     std::vector<Saveable> demo_saveable;
     for (std::size_t scene = 0; scene < demo_labels.size(); ++scene)
         if (demo::scenario_at(scene) != demo::Scenario::terrain)
             demo_saveable.push_back(
                 {scene, demo_labels[scene], std::string(demo::scenario_summary(demo::scenario_at(scene)))});
-    // Off on the web until a page can upload and download a file (Options::scene_files).
+    // Off until the `+` card (Options::scene_files).
     std::string demo_unlisted;
     const auto demo_scenes = options.scene_files ? listed_scenes(run_store, demo_lab, demo::scene_format, {},
                                                                  demo::read_scene_data, demo_unlisted)
@@ -452,54 +439,54 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
                    options.demo_file ? std::optional<std::string>(options.demo_file->name) : std::nullopt);
     kinetra::LaunchChoice demo{
         "DEMO", "Explore physics, navigation and crowd steering in twelve scenarios and showcases.",
-        demo_labels, options.demo_scenario, demo_preview};
+        demo_labels, options.demo_scenario};
     demo.configurations.insert(demo.configurations.end(), demo_rows.configurations.begin(),
                                demo_rows.configurations.end());
-    demo.sections = demo_sections();
-    if (options.scene_files)
-        demo.sections.push_back({.kind = kinetra::LaunchSectionKind::build,
-                                 .entries = {std::move(demo_rows.mine), std::move(demo_rows.save)},
-                                 .text =
-                                     "Opens your own scenes: scene files you change in a text editor, made "
-                                     "from a built-in with SAVE AS FILE."});
-    result.push_back(
-        {std::move(demo),
-         // One helper memory for the run: a skipped tour or a gone hint stays gone in every scene.
-         [options, guide = memory("demo"), builtins = demo_labels.size(),
-          starts = std::move(demo_rows.starts)](kinetra::Camera2D &camera,
-                                                std::size_t index) -> std::unique_ptr<kinetra::Session> {
-             reset(camera, demo::initial_zoom);
-             if (index < builtins)
-                 return demo::create_session(options.agents, options.seed, demo::scenario_at(index), guide);
-             const auto &start = starts.at(index - builtins);
-             auto &store = *options.store;
-             switch (start.kind) {
-             case SceneStart::Kind::mine: {
-                 std::string text;
-                 if (auto failed = read_scene_text(store, start.entry, text, "Demo"))
-                     return failed;
-                 const auto file = demo::read_scene(text);
-                 if (!file.playable())
-                     return cannot_start(store, start.entry, file.problems, "Demo");
-                 return demo::create_session(options.seed, file.layout, file.name, guide);
-             }
-             case SceneStart::Kind::save: {
-                 const auto scenario = demo::scenario_at(start.builtin);
-                 return save_scene(
-                     store, demo_lab, start.label,
-                     [scenario](const std::string &name) {
-                         return demo::scene_json(demo::builtin_layout(scenario), name,
-                                                 demo::scenario_summary(scenario));
-                     },
-                     "Demo");
-             }
-             case SceneStart::Kind::file:
-                 return demo::create_session(options.seed, options.demo_file->layout, options.demo_file->name,
-                                             guide);
-             }
-             throw std::logic_error("Demo has no start of that kind");
-         },
-         demo::theme()});
+    demo.entries = demo_entries();
+    // The application list shows Doorway's still, where two groups squeeze past each other.
+    attach_stills(demo, "demo", "DOORWAY");
+    if (options.scene_files) {
+        demo.entries.push_back(std::move(demo_rows.mine));
+        demo.entries.push_back(std::move(demo_rows.save));
+    }
+    result.push_back({std::move(demo),
+                      // One helper memory for the run: CALM MODE and SOUND hold in every scene.
+                      [options, guide = memory("demo"), builtins = demo_labels.size(),
+                       starts = std::move(demo_rows.starts)](
+                          kinetra::Camera2D &camera, std::size_t index) -> std::unique_ptr<kinetra::Session> {
+                          reset(camera, demo::initial_zoom);
+                          if (index < builtins)
+                              return demo::create_session(options.agents, options.seed,
+                                                          demo::scenario_at(index), guide);
+                          const auto &start = starts.at(index - builtins);
+                          auto &store = *options.store;
+                          switch (start.kind) {
+                          case SceneStart::Kind::mine: {
+                              std::string text;
+                              if (auto failed = read_scene_text(store, start.entry, text, "Demo"))
+                                  return failed;
+                              const auto file = demo::read_scene(text);
+                              if (!file.playable())
+                                  return cannot_start(store, start.entry, file.problems, "Demo");
+                              return demo::create_session(options.seed, file.layout, file.name, guide);
+                          }
+                          case SceneStart::Kind::save: {
+                              const auto scenario = demo::scenario_at(start.builtin);
+                              return save_scene(
+                                  store, demo_lab, start.label,
+                                  [scenario](const std::string &name) {
+                                      return demo::scene_json(demo::builtin_layout(scenario), name,
+                                                              demo::scenario_summary(scenario));
+                                  },
+                                  "Demo");
+                          }
+                          case SceneStart::Kind::file:
+                              return demo::create_session(options.seed, options.demo_file->layout,
+                                                          options.demo_file->name, guide);
+                          }
+                          throw std::logic_error("Demo has no start of that kind");
+                      },
+                      demo::theme()});
     // Dotio: the difficulties, then MY SCENES and SAVE AS FILE (#502).
     const auto difficulties = dotio::difficulty_names();
     const auto summaries = dotio::difficulty_summaries();
@@ -518,17 +505,18 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
         options.dotio_file ? std::optional<std::string>(options.dotio_file->name) : std::nullopt);
     kinetra::LaunchChoice dotio{
         "DOTIO", "Move, aim and shoot to survive waves of enemies that pursue you and seek cover.",
-        difficulties, options.dotio_difficulty, dotio_preview};
+        difficulties, options.dotio_difficulty};
     dotio.configurations.insert(dotio.configurations.end(), dotio_rows.configurations.begin(),
                                 dotio_rows.configurations.end());
     dotio.entries = dotio_entries();
+    attach_stills(dotio, "dotio", difficulties.at(dotio::default_difficulty));
     if (options.scene_files) {
         dotio.entries.push_back(std::move(dotio_rows.mine));
         dotio.entries.push_back(std::move(dotio_rows.save));
     }
     result.push_back(
         {std::move(dotio),
-         // One helper memory for the run, as Demo's: a gone hint stays gone at every difficulty.
+         // One helper memory for the run, as Demo's.
          [options, guide = memory("dotio"), builtins = difficulties.size(),
           starts = std::move(dotio_rows.starts)](kinetra::Camera2D &camera,
                                                  std::size_t index) -> std::unique_ptr<kinetra::Session> {
@@ -562,17 +550,40 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
              throw std::logic_error("Dotio has no start of that kind");
          },
          dotio::theme()});
-    result.push_back({{"I4SIM",
-                       "Watch mobile robots carry products through a factory and compare traffic policies.",
-                       {},
-                       0,
-                       i4sim_preview},
-                      // One helper memory for the run, as Demo's: a skipped tour stays skipped.
-                      [options, guide = memory("i4sim")](kinetra::Camera2D &camera,
-                                                         std::size_t) -> std::unique_ptr<kinetra::Session> {
+    // i4sim: configuration 0, which no card shows, opens its blueprint screen; then a card per
+    // showcase scene and blueprint of its catalog, the cards that screen shows.
+    kinetra::LaunchChoice i4sim{
+        "I4SIM",
+        "Watch mobile robots carry products through a factory and compare traffic policies.",
+        {"BLUEPRINTS"},
+        0};
+    std::vector<std::filesystem::path> i4sim_files;
+    try {
+        for (auto &card : i4sim::catalog_cards(i4sim::default_blueprint_directory())) {
+            i4sim.entries.push_back({.configuration = i4sim.configurations.size(), .text = card.text});
+            i4sim.configurations.push_back(std::move(card.name));
+            i4sim_files.push_back(std::move(card.path));
+        }
+    } catch (const std::exception &) {
+        // No catalog: the card starts the blueprint screen, which shows why.
+        i4sim.entries.clear();
+        i4sim.configurations.resize(1);
+        i4sim_files.clear();
+    }
+    if (i4sim.entries.empty())
+        i4sim.configurations.clear();
+    // The application list shows the small original floor, calm and sharp at a card's size.
+    attach_stills(i4sim, "i4sim", "1680x960+");
+    result.push_back({std::move(i4sim),
+                      // One helper memory for the run, as Demo's.
+                      [options, guide = memory("i4sim"), files = std::move(i4sim_files)](
+                          kinetra::Camera2D &camera, std::size_t index) -> std::unique_ptr<kinetra::Session> {
                           reset(camera, i4sim::initial_zoom);
+                          std::optional<std::filesystem::path> blueprint;
+                          if (index > 0)
+                              blueprint = files.at(index - 1);
                           return i4sim::create_session(options.seed, i4sim::default_blueprint_directory(),
-                                                       std::nullopt, false, 200, guide);
+                                                       blueprint, false, 200, guide);
                       },
                       i4sim::theme()});
     std::vector<std::string> habitats;
@@ -580,8 +591,9 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
         habitats.emplace_back(start.label);
     kinetra::LaunchChoice evo{
         "EVO", "Watch creatures with a neural network learn from the other labs and then evolve.",
-        std::move(habitats), 0, evo_preview};
-    evo.sections = evo_sections();
+        std::move(habitats), 0};
+    evo.entries = evo_entries();
+    attach_stills(evo, "evo", "MEADOW");
     result.push_back(
         {std::move(evo),
          [options, kept = std::make_shared<std::map<std::uint32_t, EvoFounders>>(), guide = memory("evo")](
@@ -595,19 +607,16 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
     return result;
 }
 
-DemoRow demo_scene_row(std::size_t scenario) {
-    const auto sections = demo_sections();
-    for (std::size_t section = 0; section < sections.size(); ++section) {
-        const auto &entries = sections[section].entries;
-        for (std::size_t row = 0; row < entries.size(); ++row)
-            if (entries[row].configuration == scenario)
-                return {static_cast<DemoPage>(section), row, entries.size()};
-    }
+std::size_t demo_card(std::size_t scenario) {
+    const auto cards = demo_entries();
+    for (std::size_t card = 0; card < cards.size(); ++card)
+        if (cards[card].configuration == scenario)
+            return card;
     throw std::out_of_range("Demo has no scene " + std::to_string(scenario));
 }
 
-DemoRow demo_scene_row(demo::Scenario scenario) {
-    return demo_scene_row(static_cast<std::size_t>(scenario));
+std::size_t demo_card(demo::Scenario scenario) {
+    return demo_card(static_cast<std::size_t>(scenario));
 }
 
 std::pair<std::string, std::string> free_scene_entry(const kinetra_lab::Store &store, std::string_view lab,

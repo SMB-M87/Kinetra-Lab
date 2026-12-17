@@ -56,7 +56,7 @@ The bundled launcher asks for Easy, Medium or Hard, then offers MY SCENES, a per
 | Hold left click | Aim and shoot; in Ghost, teleport the player |
 | Shift+right-click | Inspect the enemy under the pointer; LOCKED keeps the camera on it (Ghost wins) |
 | SETTINGS / Ctrl | Open the settings panel and pause |
-| Space, T, V, and the toolbar's time buttons | Pause and play, run one update, and slow motion (1, 1/2, 1/4, 1/8 of the UPS): the [time controls](../../docs/launcher-overlays.md#time-controls) every lab shares, held in `Application::time()`. Everything slows, the player too: a held key acts on each update that runs, a stepped one included |
+| Space, T, V, in debug mode | Pause and play, run one update, and slow motion (1, 1/2, 1/4, 1/8 of the UPS): the [time controls](../../docs/launcher-overlays.md#time-controls) every lab shares, held in `Application::time()`. Everything slows, the player too: a held key acts on each update that runs, a stepped one included |
 | DEBUG / Shift+Ctrl | Open the debug menu, which switches Debug Mode on |
 | Wheel, ZOOM row | Zoom in Debug Mode: 2.5–50 px/unit, 25–50 outside it |
 | M, click or tap on the small map | Open the large map of this life, which holds the world; M or any click closes it ([minimap](#the-minimap)) |
@@ -72,9 +72,8 @@ SETTINGS and DEBUG open the [settings panel](../../docs/launcher-overlays.md#set
 Everything Dotio draws has an explain card, as in every lab ([explain cards](../README.md#explain-cards)): the `?` button at the right of the toolbar turns explain mode on. Dotio's card blocks are on its [cards page](docs/cards.md), compiled into [cards.h](src/cards.h). A test plays each difficulty with every layer and section on and requires that nothing on screen lacks a card (`kinetra_dotio_explain_tests`).
 
 - **The minimap.** A small map top right shows the cells around the camera as far as they were seen in this life, the enemies on screen and the player; M or a press on it opens the large map of every cell seen since the last death ([the minimap](#the-minimap)).
-- **The tour.** A press on `?` also starts the tour: AI STATES, PATHS, the pursuit search, FORCES with AIDS, ACTIVE AGENTS, SPAWNING, HIDING HITS and an enemy inspected, each step opening its section of the debug menu and switching its layers on. Dotio is played, so the tour never starts by itself, and the world pauses while it shows, as behind the settings panel; Skip or DONE runs it on as it was.
-- **The hints.** The hint strip at the bottom left, above the bars, shows one thing to try at a time from the first start, moving and shooting first, and goes once it is done or closed; it hides while the debug menu shows, whose lowest rows it would cover; Skip in the tour ends the hints too.
-- **Memory.** What the tour and the hints remember lives in the launcher's `GuideMemory` for Dotio ([shared Lab code](../README.md#shared-lab-code)), so a new difficulty keeps it.
+- **Explain mode.** While `?` is lit, Kinetra's kit draws a thin border around the window and a small `?` beside the pointer; the game keeps running. Nothing starts by itself at a first start, and no strip of hints shows (#938).
+- **Memory.** The run's CALM MODE, SOUND and store live in the launcher's `GuideMemory` for Dotio ([shared Lab code](../README.md#shared-lab-code)), so a new difficulty keeps them.
 
 What an enemy's color and glyph say is in [AI states](#ai-states).
 
@@ -108,14 +107,14 @@ flowchart LR
 | `frame/` | `GameTick`, and the snapshots drawing blends between ticks |
 | `debug/` | The layers, the menu rows and the AIDS trails |
 | top level: `record.h` | The record: the best round per difficulty (`RecordBook`) and when a round (`RoundNumbers`) beats it |
-| `presentation/` | Session and drawing, the minimap (`map.cpp`), the record's file (`record_file.h`), the balance file (`balance_file.h`), and what explain mode registers (`explain_screen`) with the guide's tour and hints; needs `Kinetra::Runtime` |
+| `presentation/` | Session and drawing, the minimap (`map.cpp`), the record's file (`record_file.h`), the balance file (`balance_file.h`), and what explain mode registers (`explain_screen`) with the guide; needs `Kinetra::Runtime` |
 | `src/cards.h` | The explain cards, generated from its [cards page](docs/cards.md) |
 
 ## How it works
 
 ### A frame and its ticks
 
-`Application::advance` turns elapsed time into updates with a `kinetra::RunClock` at the UPS rate times the slow-motion speed of its `kinetra::TimeControl` (`Application::time()`, which the time keys, the toolbar's buttons, the RUNNING and SINGLE TICK rows and the settings panel's pause share), at most `tick_limit` per frame. The frame's commands are read every frame and applied on each update it runs, so at 1/4 the player moves at 1/4 and a slowed run reaches exactly the states of a run at full speed. One update is one run of `GameTick` ([tick.h](include/dotio/frame/tick.h)), a `kinetra::Pipeline` whose type list is the order: `MovePlayer`, `StreamWindow`, `ConstrainPlayer`, `ShootBolt`, `Every<3, Decide>`, `PassEnemies`, `MoveEnemies`, `MoveCrates`, `MoveBolts`, `MoveArrows`, `ClampPlayer`. Movement runs every update and decisions every third, on one thread, so a run depends only on its seed and commands. Drawing blends the positions before and after the last update (`PresentedPositions`), except after a respawn, and starts from the current positions after a pause or a change of UPS ([drawing between ticks](../../docs/architecture.md#drawing-between-ticks)).
+`Application::advance` turns elapsed time into updates with a `kinetra::RunClock` at the UPS rate times the slow-motion speed of its `kinetra::TimeControl` (`Application::time()`, which the time keys in debug mode, the RUNNING and SINGLE TICK rows and the settings panel's pause share), at most `tick_limit` per frame. The frame's commands are read every frame and applied on each update it runs, so at 1/4 the player moves at 1/4 and a slowed run reaches exactly the states of a run at full speed. One update is one run of `GameTick` ([tick.h](include/dotio/frame/tick.h)), a `kinetra::Pipeline` whose type list is the order: `MovePlayer`, `StreamWindow`, `ConstrainPlayer`, `ShootBolt`, `Every<3, Decide>`, `PassEnemies`, `MoveEnemies`, `MoveCrates`, `MoveBolts`, `MoveArrows`, `ClampPlayer`. Movement runs every update and decisions every third, on one thread, so a run depends only on its seed and commands. Drawing blends the positions before and after the last update (`PresentedPositions`), except after a respawn, and starts from the current positions after a pause or a change of UPS ([drawing between ticks](../../docs/architecture.md#drawing-between-ticks)).
 
 ### Residency and population
 

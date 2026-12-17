@@ -22,7 +22,7 @@ using kinetra_lab::GuideMemory;
 /// A catalog with the cards the guide names.
 ui::CardCatalog test_cards() {
     std::vector<ui::ExplainCard> cards;
-    for (const char *id : {"t.help", "t.hints"})
+    for (const char *id : {"t.help"})
         cards.push_back(
             {.id = id, .title = id, .what = "What it is.", .why = {}, .try_this = {}, .source = {}});
     return ui::CardCatalog{std::move(cards)};
@@ -37,7 +37,7 @@ TEST_CASE("the guide lays out and draws in the runtime's theme, and keeps it in 
     theme.colors.surface = {0.2f, 0.6f, 0.2f, 1};
     REQUIRE(theme.metrics.corner_radius != ui::default_theme().metrics.corner_radius);
     runtime.set_theme(theme);
-    Guide guide{test_cards(), std::make_shared<GuideMemory>(), "t.help", "t.hints"};
+    Guide guide{test_cards(), std::make_shared<GuideMemory>(), "t.help"};
     std::vector<float> radii; // the corner radius of every frame the guide hands its screen
     const auto screen = [&](ui::Frame &frame) { radii.push_back(frame.theme().metrics.corner_radius); };
     runtime.begin({0, 0, 0, 1});

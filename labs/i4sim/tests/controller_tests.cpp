@@ -240,27 +240,26 @@ TEST_CASE("space pauses and resumes through the run's time; p no longer pauses")
                   "a frame without the key changes nothing");
 }
 
-TEST_CASE("the run button is centered below the toolbar and fits a narrow viewport") {
+TEST_CASE("the run button is centered in the screen and fits a narrow viewport") {
     const auto box = i4sim::start_button({1280, 800});
     CHECK(box.min.x == 540);
     CHECK(box.max.x == 740);
-    CHECK(box.min.y == 30);
-    CHECK(box.max.y == 70);
+    CHECK(box.min.y == 380);
+    CHECK(box.max.y == 420);
     const auto narrow = i4sim::start_button({200, 300});
     CHECK(narrow.min.x == 16);
     CHECK(narrow.max.x == 184);
+    CHECK(narrow.min.y == 130);
     CHECK(narrow.max.y - narrow.min.y == 40);
-}
-
-TEST_CASE("the run button leaves the fitted floor free") {
-    FactoryController controller(42, false, 200);
-    for (const Vec2 viewport : {Vec2{640, 480}, Vec2{1280, 800}, Vec2{1920, 1080}}) {
-        REQUIRE(controller.load(factory)); // A load asks for a fit.
-        Camera2D camera;
-        camera.viewport = viewport;
-        controller.update_camera(camera);
-        const float floor_top = camera.world_to_screen({0, 0}).y;
-        CHECK(i4sim::start_button(viewport).max.y < floor_top);
+    // At the layout tests' sizes, landscape and portrait phones included, the box's center is the
+    // viewport's.
+    for (const Vec2 viewport : {Vec2{640, 480}, Vec2{1280, 800}, Vec2{1920, 1080}, Vec2{844, 390},
+                                Vec2{390, 844}, Vec2{640, 400}}) {
+        CAPTURE(viewport.x);
+        CAPTURE(viewport.y);
+        const auto centered = i4sim::start_button(viewport);
+        CHECK(centered.center().x == doctest::Approx(viewport.x / 2));
+        CHECK(centered.center().y == doctest::Approx(viewport.y / 2));
     }
 }
 
@@ -323,6 +322,46 @@ bool same_state(const i4sim::Simulation &a, const i4sim::Simulation &b) {
             return false;
     }
     return true;
+}
+
+TEST_CASE("with debug mode off Space, T and V change nothing in the run's time, paused or running (#939)") {
+    FactoryController controller(42, false, 200);
+    REQUIRE(controller.load(factory));
+    auto camera = camera_for(controller);
+    SyntheticInput input;
+    const PanelState off{.debug_mode = false};
+    const auto keys = [&] {
+        for (const Key key : {Key::space, Key::t, Key::v})
+            frame(controller, camera, input.tap(key), 0, off);
+    };
+    INFO("awaiting the start: the keys do not start the run");
+    keys();
+    CHECK(controller.awaiting_start());
+    CHECK(controller.time().paused());
+    CHECK(controller.simulation().ticks() == 0);
+
+    INFO("running: none pauses, steps or slows it");
+    frame(controller, camera, input.tap(Key::space));
+    REQUIRE_FALSE(controller.time().paused());
+    keys();
+    CHECK_FALSE(controller.time().paused());
+    CHECK_FALSE(controller.time().step_pending());
+    CHECK(controller.time().speed() == 1);
+    frame(controller, camera, input, 0.1, off);
+    CHECK_MESSAGE(controller.simulation().ticks() == 20, "the run keeps 200 updates per second");
+
+    INFO("paused: none plays it or runs a tick");
+    frame(controller, camera, input.tap(Key::space));
+    REQUIRE(controller.time().paused());
+    keys();
+    frame(controller, camera, input, 1, off);
+    CHECK(controller.time().paused());
+    CHECK(controller.simulation().ticks() == 20);
+    CHECK(controller.time().speed() == 1);
+
+    INFO("debug mode on again: T runs one tick");
+    frame(controller, camera, input.tap(Key::t), 1);
+    CHECK(controller.simulation().ticks() == 21);
 }
 
 TEST_CASE("T runs exactly one tick and leaves the blueprint paused") {
@@ -1011,60 +1050,40 @@ TEST_CASE("the menu starts with the simulation section open") {
     FactoryController controller(42, false, 200);
     REQUIRE(controller.load(factory));
     CHECK(labels(controller) == std::vector<std::string>{"SIMULATION", "RUNNING", "SINGLE TICK", "UPS", "FPS",
-                                                         "WORKLOAD", "LAYERS", "MOTION", "TRAFFIC", "SYSTEMS",
-                                                         "ZOOM", "FRAME SCENE"});
+                                                         "WORKLOAD", "ZOOM", "FRAME SCENE", "LAYERS",
+                                                         "MOTION", "TRAFFIC", "SYSTEMS"});
     const auto menu = controller.menu();
     CHECK((menu[0].kind == kinetra::DebugEntryKind::group && menu[0].active() && menu[0].depth == 0));
-    CHECK_FALSE(menu[6].active());
+    CHECK_FALSE(menu[8].active());
     CHECK(menu[1].depth == 1);
-    CHECK_MESSAGE((menu[10].label == "ZOOM" && menu[10].depth == 0 && menu[10].rule_above),
-                  "a rule sets the commands apart from the sections");
-    CHECK_MESSAGE(menu[11].depth == 0, "FRAME SCENE stays outside the sections");
+    CHECK_MESSAGE((menu[6].label == "ZOOM" && menu[6].depth == 1 && !menu[6].rule_above),
+                  "ZOOM is a row of SIMULATION");
+    CHECK_MESSAGE((menu[7].label == "FRAME SCENE" && menu[7].depth == 1), "so is FRAME SCENE");
 }
 
 TEST_CASE("a section heading opens its rows and closes the open section") {
     FactoryController controller(42, false, 200);
     REQUIRE(controller.load(factory));
     choose(controller, "TRAFFIC");
-    CHECK(labels(controller) ==
-          std::vector<std::string>{"SIMULATION", "LAYERS", "MOTION", "TRAFFIC", "CORRIDOR TRAFFIC",
-                                   "JUNCTION TRAFFIC", "PARKING TRAFFIC", "PREDICTIVE PASS", "MAKE WAY",
-                                   "DEPARTURE CHECK", "RIGHT OF WAY", "SYSTEMS", "ZOOM", "FRAME SCENE"});
-    choose(controller, "TRAFFIC");
     CHECK(labels(controller) == std::vector<std::string>{"SIMULATION", "LAYERS", "MOTION", "TRAFFIC",
-                                                         "SYSTEMS", "ZOOM", "FRAME SCENE"});
+                                                         "CORRIDOR TRAFFIC", "JUNCTION TRAFFIC",
+                                                         "PARKING TRAFFIC", "PREDICTIVE PASS", "MAKE WAY",
+                                                         "DEPARTURE CHECK", "RIGHT OF WAY", "SYSTEMS"});
+    choose(controller, "TRAFFIC");
+    CHECK(labels(controller) ==
+          std::vector<std::string>{"SIMULATION", "LAYERS", "MOTION", "TRAFFIC", "SYSTEMS"});
 }
 
 TEST_CASE("the layers section lists every layer as a check box, each with its parts") {
     FactoryController controller(42, false, 200);
     REQUIRE(controller.load(factory));
     open_section(controller, "LAYERS");
-    CHECK(labels(controller) == std::vector<std::string>{"SIMULATION",
-                                                         "LAYERS",
-                                                         "GRID",
-                                                         "HEATMAP",
-                                                         "PATHS",
-                                                         "ROUTES",
-                                                         "RETREAT TARGETS",
-                                                         "PASSING TARGETS",
-                                                         "VELOCITY",
-                                                         "FORCES",
-                                                         "SEEK",
-                                                         "COLLISION",
-                                                         "BORDER",
-                                                         "PREDICTIVE",
-                                                         "RESULT",
-                                                         "AIDS",
-                                                         "BORDERS",
-                                                         "WALLS",
-                                                         "TRAFFIC ZONES",
-                                                         "DETECTION",
-                                                         "CONTACT SHAPES",
-                                                         "MOTION",
-                                                         "TRAFFIC",
-                                                         "SYSTEMS",
-                                                         "ZOOM",
-                                                         "FRAME SCENE"});
+    CHECK(labels(controller) ==
+          std::vector<std::string>{
+              "SIMULATION",      "LAYERS",          "GRID",           "HEATMAP", "PATHS",   "ROUTES",
+              "RETREAT TARGETS", "PASSING TARGETS", "VELOCITY",       "FORCES",  "SEEK",    "COLLISION",
+              "BORDER",          "PREDICTIVE",      "RESULT",         "AIDS",    "BORDERS", "WALLS",
+              "TRAFFIC ZONES",   "DETECTION",       "CONTACT SHAPES", "MOTION",  "TRAFFIC", "SYSTEMS"});
     // VELOCITY is a layer of its own, as in Demo and Dotio; RESULT is a part of FORCES.
     const auto velocity = entry(controller, "VELOCITY");
     CHECK((velocity.kind == kinetra::DebugEntryKind::check && velocity.depth == 1));
@@ -1170,7 +1189,7 @@ TEST_CASE("the motion section lists the profile, the planner and the parameters"
     CHECK(labels(controller) == std::vector<std::string>{"SIMULATION", "LAYERS", "MOTION", "PROFILE",
                                                          "PLANNER", "RECOVERY", "SAFETY STOP", "SPEED",
                                                          "FORCE", "HORIZON", "STEP", "RESET PARAMETERS",
-                                                         "TRAFFIC", "SYSTEMS", "ZOOM", "FRAME SCENE"});
+                                                         "TRAFFIC", "SYSTEMS"});
     CHECK_MESSAGE(!entry(controller, "SPEED").action, "a number row changes only with its buttons");
 }
 
@@ -1204,6 +1223,7 @@ TEST_CASE("the layer entries are check boxes on the layers") {
     choose(controller, "CONTACT SHAPES");
     CHECK_FALSE(layers.selected(Layer::contact_shapes));
     CHECK_FALSE(entry(controller, "CONTACT SHAPES").active());
+    open_section(controller, "SIMULATION");
     CHECK_MESSAGE(entry(controller, "FRAME SCENE").kind == kinetra::DebugEntryKind::button,
                   "a command is a button, not a check box");
 }
@@ -1252,7 +1272,7 @@ TEST_CASE("the profile list shows the four profiles and closes on a choice") {
     CHECK(controller.simulation().motion_settings().profile == i4sim::SteeringProfile::reciprocal);
     CHECK(entry(controller, "PROFILE").value() == "RECIPROCAL");
     CHECK_MESSAGE(!entry(controller, "PROFILE").active(), "choosing a value closes the list");
-    CHECK(labels(controller).size() == 16);
+    CHECK(labels(controller).size() == 14);
 }
 
 TEST_CASE("choosing the current value only closes the list") {
@@ -1448,8 +1468,7 @@ TEST_CASE("the systems section switches each motion system that may be off, in t
     REQUIRE(controller.load(factory));
     open_section(controller, "SYSTEMS");
     CHECK(labels(controller) == std::vector<std::string>{"SIMULATION", "LAYERS", "MOTION", "TRAFFIC",
-                                                         "SYSTEMS", "PREPARE ROUTES", "RESOLVE CONTACTS",
-                                                         "ZOOM", "FRAME SCENE"});
+                                                         "SYSTEMS", "PREPARE ROUTES", "RESOLVE CONTACTS"});
     for (const auto *label : {"PREPARE ROUTES", "RESOLVE CONTACTS"}) {
         CAPTURE(label);
         const auto row = entry(controller, label);
@@ -1818,6 +1837,7 @@ TEST_CASE("a ControllerMenu's rows change the session and the view it was built 
     row("GRID").action();
     CHECK_FALSE(view.layers().selected(Layer::grid));
     view.toggle_camera_lock();
+    row("SIMULATION").action();
     row("FRAME SCENE").action();
     CHECK_FALSE(view.camera_locked());
     row("MOTION").action();

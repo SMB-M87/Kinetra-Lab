@@ -18,10 +18,8 @@
 #include <kinetra/view/modal_pause.h>
 #include <kinetra/view/timing.h>
 
-#include <algorithm>
 #include <memory>
 #include <string>
-#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -29,29 +27,12 @@ namespace demo {
 namespace {
 namespace ui = kinetra::ui;
 
-/// The tour's steps, one per layer group but SHOWCASE (only the showcase scenes draw it), in
-/// the order of the LAYERS rows. A scene without agents keeps only the groups that draw over any moving body
-/// (bodies_tour_layer()).
-constexpr std::pair<Layer, std::string_view> tour_layers[]{
-    {Layer::velocity, "demo.layer.velocity"},
-    {Layer::forces, "demo.layer.forces"},
-    {Layer::aids, "demo.layer.aids"},
-    {Layer::paths, "demo.layer.paths"},
-    {Layer::collision_shapes, "demo.layer.collision_shapes"},
-    {Layer::active_agents, "demo.layer.active_agents"},
-    {Layer::home_range, "demo.layer.home_range"},
-};
-/// Whether `layer` shows something in a scene without agents, such as Gravity: the others draw
-/// steering, paths and home ranges, which only agents have.
-constexpr bool bodies_tour_layer(Layer layer) {
-    return layer == Layer::velocity || layer == Layer::collision_shapes;
-}
-/// The SIM CONTROLS lines of Demo's settings panel: its own keys, then the shared time keys.
+/// The SIM CONTROLS lines of Demo's settings panel: its own keys. The shared time keys are
+/// debug controls (kinetra_lab::settings_rows()).
 std::vector<std::string> sim_controls() {
     std::vector<std::string> lines{"WASD / ARROWS  MOVE", "CLICK  WALK / SELECT / GOAL",
                                    "SHIFT + CLICK  WALK", "Q / E  ROTATE PLAYER",
                                    "SHIFT + LEFT / RIGHT  ROTATE"};
-    lines.insert(lines.end(), kinetra_lab::time_controls_help.begin(), kinetra_lab::time_controls_help.end());
     return lines;
 }
 /// The graphical Demo session: it orders a frame and owns the panels. What the debug menu
@@ -68,25 +49,19 @@ class DemoSession final : public Session {
     std::shared_ptr<kinetra::Accessibility> accessibility_;
     // The run's sound settings, which the SOUND row borrows, and the clicks queued for render().
     kinetra_lab::SoundCues sound_;
-    // Declared after the flags and the application it borrows; its toolbar shows the time
-    // controls of the application's time.
+    // Declared after the flags it borrows.
     kinetra::SettingsOverlay settings_{
         kinetra_lab::with_cards(kinetra_lab::settings_rows(statistics_, debug_, frame_times_, *accessibility_,
                                                            sound_.settings(), sim_controls(),
                                                            {"GHOST CLICK  TELEPORT"}),
                                 "demo"),
         &debug_,
-        {"SCENARIOS", kinetra::SessionRequest::configurations},
-        &application_.time()};
+        {"SCENARIOS", kinetra::SessionRequest::configurations}};
     kinetra::ModalPause pause_;
     kinetra::RateCounter fps_, ups_;
     kinetra::TickBudget budget_;
-    // Explain mode, the tour, the hints and the `?` button (labs/demo/docs/cards.md).
+    // Explain mode and the `?` button (labs/demo/docs/cards.md).
     kinetra_lab::Guide guide_;
-    // Whether the wheel has turned this run, for the zoom hint.
-    bool zoomed_{};
-    // Whether the player was moved or sent walking this run, for the move hint.
-    bool moved_{};
     // advance() has no runtime, so explain_screen() is told by this stand-in that the graph shows.
     kinetra::FrameTimes frame_time_stand_in_;
     // The on-screen controls, and the actions of the frame before, which they and the pan
@@ -122,33 +97,15 @@ class DemoSession final : public Session {
                 .controls = &controls_};
     }
     /// The frame of the UI kit over `input`: what this frame shows, registered for explain mode,
-    /// then the guide. Draws with `runtime`, or nothing without one. The hint strip stays above
-    /// the touch controls while they show.
+    /// then the guide. Draws with `runtime`, or nothing without one.
     void ui_frame(const kinetra::Input &input, const kinetra::Camera2D &camera, double elapsed,
                   const kinetra::FrameTimes *times, kinetra::Runtime *runtime) {
-        float controls_top = camera.viewport.y;
-        if (controls_.shown())
-            for (const auto &state : controls_.states())
-                controls_top = std::min(controls_top, state.center.y - state.radius);
-        guide_.set_hint_lift(
-            std::max(kinetra_lab::Guide::default_hint_lift, camera.viewport.y - controls_top + 4));
         const auto entries = menu_rows();
         const auto snapshot = settings_.visible() ? std::nullopt : inspection();
         guide_.frame(input, camera, elapsed, runtime, settings_.visible(), [&](ui::Frame &frame) {
             explain_screen(frame, application_, overlays(entries, snapshot ? &*snapshot : nullptr, times),
                            camera);
         });
-    }
-    /// Opens the LAYERS section of the debug menu and shows the menu, for a tour step.
-    void show_layers() {
-        debug_ = true;
-        menu_.visible = true;
-        if (!choices_.folds.section_open("LAYERS"))
-            for (const auto &row : demo::debug_menu(application_, choices_))
-                if (row.label == "LAYERS" && row.depth == 0) {
-                    row.action();
-                    break;
-                }
     }
 
   public:
@@ -157,48 +114,12 @@ class DemoSession final : public Session {
     DemoSession(Make make, std::shared_ptr<GuideMemory> guide)
         : application_(make()), accessibility_(kinetra_lab::accessibility_of(guide)),
           sound_(kinetra_lab::sound_of(guide)),
-          guide_(ui::CardCatalog{demo_cards()}, std::move(guide), "demo.hud.help", "demo.hud.hints") {
-        // The tour starts by itself in Learn's first scene, once per run; after that, and
-        // elsewhere, the `?` button starts it.
-        guide_.start_tour_if_due(application_.simulation().scenario() == Scenario::gravity);
-        // Steps about agents ask for what a scene without agents cannot show (#752).
-        const bool agents = !application_.simulation().population().agents().empty();
-        std::vector<ui::TourStep> steps;
-        for (const auto &[layer, card] : tour_layers)
-            if (agents || bodies_tour_layer(layer))
-                steps.push_back({.card = std::string(card), .text = {}, .on_enter = [this, layer] {
-                                     show_layers();
-                                     choices_.layers.select(layer);
-                                 }});
-        guide_.set_steps(std::move(steps));
-        guide_.set_hints({
-            {.id = "move",
-             .keys_and_mouse = "Move with WASD, or click the ground to walk there",
-             .touch = "Move with the left stick, or tap the ground to walk there",
-             .done = [this] { return moved_; }},
-            {.id = "explain",
-             .keys_and_mouse = "Press ? and rest the pointer on anything",
-             .touch = "Tap ? and hold on anything",
-             .done = [this] { return guide_.explaining(); }},
-            {.id = "select",
-             .keys_and_mouse = "Click an agent to inspect it",
-             .touch = "Tap an agent to inspect it",
-             .done = [this] { return application_.simulation().selection().home().has_value(); }},
-            {.id = "debug",
-             .keys_and_mouse = "Press DEBUG to see the layers",
-             .touch = "Tap DEBUG to see the layers",
-             .done = [this] { return menu_.visible; }},
-            {.id = "zoom",
-             .keys_and_mouse = "Turn the wheel to zoom",
-             .touch = "Pinch to zoom",
-             .done = [this] { return zoomed_; }},
-        });
-    }
+          guide_(ui::CardCatalog{demo_cards()}, std::move(guide), "demo.hud.help") {}
     DemoSession(const DemoSession &) = delete;
     DemoSession &operator=(const DemoSession &) = delete;
     void advance(double elapsed, const kinetra::Input &pointer, kinetra::Camera2D &camera) override {
-        // The `?` button, the hint strip and the tour's card take the press where they lie.
-        const kinetra::Input input = guide_.world_input(pointer, camera.viewport, settings_.visible());
+        // The `?` button takes the press where it lies.
+        const kinetra::Input input = guide_.world_input(pointer, settings_.visible());
         // A wheel over the open settings panel zooms nothing.
         fps_.count();
         fps_.advance(elapsed);
@@ -227,20 +148,13 @@ class DemoSession final : public Session {
                                                               : input;
         actions_ = controls_.read(played, demo::bindings(), actions_, camera.viewport);
         auto commands = demo::read_commands(actions_);
-        // Space, T and V hold the run's time, as the toolbar's buttons do; then the panel's
-        // pause, which keeps the scene still while the panel is open.
+        // Space, T and V hold the run's time in debug mode; then the panel's pause, which keeps
+        // the scene still while the panel is open.
         auto &time = application_.time();
-        kinetra_lab::read_time_keys(played, time);
+        kinetra_lab::read_time_keys(played, time, debug_);
         if (const bool paused = pause_.update(settings_.visible(), time.paused()); paused != time.paused())
             time.set_paused(paused);
-        // The wheel's notches and a pinch's steps; none behind the settings panel.
-        zoomed_ = zoomed_ || (actions_.zoom != 0 && !settings_.visible());
         choices_.apply(commands, debug_, captured || examination.captured, actions_.zoom);
-        // Keys that move the player or a click that still walks it after the
-        // menu and the inspector took theirs, for the move hint.
-        moved_ = moved_ || commands.player.direction.x != 0 || commands.player.direction.y != 0 ||
-                 (commands.pointer && (commands.pointer->action == PointerAction::walk ||
-                                       commands.pointer->action == PointerAction::walk_player));
         if (examination.close)
             commands.pointer = PointerCommand{PointerAction::clear_selection, input.mouse};
         commands.toggle_lock = examination.toggle_lock;

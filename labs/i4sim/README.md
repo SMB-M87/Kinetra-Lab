@@ -54,7 +54,7 @@ Every build needs nlohmann JSON (3.11+); the graphical session also SDL2 and Ope
 ./build/kinetra_i4sim --blueprint labs/i4sim/blueprints/3840x2400.json --ticks 1000000 --seed 42 --output /tmp/i4sim-results
 ```
 
-The session opens on the **blueprint screen**, the catalog that CMake copies to `i4sim-blueprints/` beside each executable; a blueprint loads paused behind a RUN button. Its SHOWCASE page lists the [showcase scenes](blueprints/README.md#showcase-scenes), small blueprints whose `scenario` section makes them play and repeat as soon as they load. Batch mode needs no window and builds with `KINETRA_LAB_BUILD_RUNTIME=OFF`.
+The session opens on the **blueprint screen**, the catalog that CMake copies to `i4sim-blueprints/` beside each executable; a blueprint loads paused behind a RUN button in the middle of the screen. It is a page of cards, the same as i4sim's page in the launcher (`i4sim::catalog_cards()`): first the [showcase scenes](blueprints/README.md#showcase-scenes), small blueprints whose `scenario` section makes them play and repeat as soon as they load, then the blueprints. Batch mode needs no window and builds with `KINETRA_LAB_BUILD_RUNTIME=OFF`.
 
 | Option | Effect |
 | --- | --- |
@@ -69,7 +69,7 @@ The session opens on the **blueprint screen**, the catalog that CMake copies to 
 | Input | Action |
 | --- | --- |
 | R, G | Restart with the same seed and settings; toggle the workload |
-| Space, T, V, and the toolbar's time buttons | Pause and run, run one tick, and slow motion (1, 1/2, 1/4, 1/8 of the UPS): the [time controls](../../docs/launcher-overlays.md#time-controls) every lab shares, held in `FactoryController::time()`. Space also ends the wait for RUN |
+| Space, T, V, in debug mode | Pause and run, run one tick, and slow motion (1, 1/2, 1/4, 1/8 of the UPS): the [time controls](../../docs/launcher-overlays.md#time-controls) every lab shares, held in `FactoryController::time()`. Space also ends the wait for RUN |
 | Q / E | Halve / double the ticks per second, i4sim's own fast-forward; slow motion is a factor on it |
 | 1–6 | Toggle the Grid, Heatmap, Paths, Forces, Borders and Detection layers (Debug Mode) |
 | WASD / arrows, wheel or pinch, F | Pan, zoom (Debug Mode), fit the floor |
@@ -80,7 +80,7 @@ The session opens on the **blueprint screen**, the catalog that CMake copies to 
 | SETTINGS / Ctrl | Open the settings panel, with BLUEPRINTS back to the blueprint screen; the simulation pauses |
 | DEBUG / Shift+Ctrl | Open the debug menu, which switches Debug Mode on |
 | Touch: left stick | Pan |
-| Touch: `R` button, the toolbar's time buttons | Restart; pause, one tick and slow motion as their keys |
+| Touch: `R` button | Restart |
 | Touch: tap | As a left click: inspect, or press RUN |
 
 i4sim reads its actions through its own bindings (`i4sim::bindings()`: the Lab's move, and the keys above, written out) and its on-screen controls (`i4sim::touch_controls()`), which show and hide as in every lab ([touch controls](../README.md#touch-controls)); while they show, all the HUD's text moves between them ([the HUD](docs/cards.md#the-hud) says how).
@@ -93,9 +93,8 @@ A setting or goal the simulation rejects shows its reason as a red message and c
 
 Everything i4sim draws over a loaded blueprint has an explain card, as in every lab ([explain cards](../README.md#explain-cards)): the `?` button at the right of the toolbar turns explain mode on. i4sim's card blocks are on its [cards page](docs/cards.md), compiled into [cards.h](src/cards.h). A test loads blueprints with every layer, section and policy on and requires that nothing on screen lacks a card (`kinetra_i4sim_explain_tests`).
 
-- **The tour.** A press on `?` also starts the tour again: the factory, then one step per mechanism, each opening the section of the debug menu it is about and switching on what it shows. The tour starts by itself the first time a blueprint runs, once per launcher run.
-- **The hints.** The hint strip at the bottom left shows one thing to try at a time and goes once it is done or closed; Skip in the tour ends the hints too.
-- **Memory.** What the tour and the hints remember lives in the `GuideMemory` that the launcher keeps for the run ([shared Lab code](../README.md#shared-lab-code)), so a skipped tour stays skipped across blueprints.
+- **Explain mode.** While `?` is lit, Kinetra's kit draws a thin border around the window and a small `?` beside the pointer; the factory keeps running. Nothing starts by itself when a blueprint first runs, and no strip of hints shows (#938).
+- **Memory.** The run's CALM MODE, SOUND and store live in the `GuideMemory` that the launcher keeps for the run ([shared Lab code](../README.md#shared-lab-code)), so they hold across blueprints.
 - **The blueprint screen** registers its rows and buttons too, but Kinetra's launch menu draws a whole frame of its own, so the `?` button and the cards do not show there yet.
 - **The inspector and AIDS.** The inspector shows the selected mover's state, route, forces, passing plan and stall diagnosis; LOCKED keeps the camera on it. The AIDS layer shows what its steering took into account in the last tick ([`MoverAids`](include/i4sim/simulation/motion_aids.h), [screenshot](../../docs/media/i4sim-aids.png)).
 - **Colors.** Every set of colors that carries meaning stays apart for every color vision ([colors](docs/cards.md#colors)).
@@ -153,7 +152,7 @@ Folders follow the [topic layout](../../external/Kinetra/docs/conventions.md#dir
 
 ### A frame of the session
 
-`begin_frame` closes a blueprint after BLUEPRINTS and ages the message; the settings panel and debug menu see the input next (an open panel suspends the simulation and ends the frame); the time keys and the toolbar's time buttons act on the run's `kinetra::TimeControl`, as the RUNNING and SINGLE TICK rows do; `handle_input` maps what is left to commands and runs the ticks the time allows, at the UPS times its slow-motion speed; `render` updates the camera and draws.
+`begin_frame` closes a blueprint after BLUEPRINTS and ages the message; the settings panel and debug menu see the input next (an open panel suspends the simulation and ends the frame); the time keys (in debug mode) act on the run's `kinetra::TimeControl`, as the RUNNING and SINGLE TICK rows do; `handle_input` maps what is left to commands and runs the ticks the time allows, at the UPS times its slow-motion speed; `render` updates the camera and draws.
 
 - **Why a headless controller.** Keys, clicks, messages and the camera fit are rules, tested from a `kinetra::SyntheticInput` in [controller_tests.cpp](tests/controller_tests.cpp).
 - **Three parts.** `BlueprintSession` owns the simulation and its scenario (load, close, restart, replay, RUN, rate, step, message) and the run's time (`time()`: pause, one tick, slow motion), which outlives every blueprint so the toolbar can borrow it, and which the simulation's `RunState` follows each frame; `ViewControl` the view's choices, reading the simulation without commanding it; `ControllerMenu` the rows over both. A selection indexes its simulation, so it is forgotten whenever `BlueprintSession` replaces or closes it.

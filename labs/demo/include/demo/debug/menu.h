@@ -23,9 +23,9 @@ inline constexpr kinetra::DebugStep max_speed{0.5f, 16, 1.25f, true}, max_accele
 
 /// The rows of the Demo's debug menu in display order, over `choices` and `application`: the
 /// headings SIMULATION, LAYERS, MOTION, AGENTS and SYSTEMS, each followed by its rows while it
-/// is open (DebugChoices::folds), then, below a rule, ZOOM, GHOST CAMERA and RESET PARAMETERS.
-/// At most one section is open; SIMULATION is at the start. SCENARIOS is the settings panel's,
-/// not a row here.
+/// is open (DebugChoices::folds), then, below a rule, RESET PARAMETERS. SIMULATION ends with
+/// ZOOM and GHOST CAMERA. At most one section is open; SIMULATION is at the start. SCENARIOS
+/// is the settings panel's, not a row here.
 ///
 /// SIMULATION holds RUNNING, SINGLE TICK, UPS, FPS and GRAVITY (Application::gravity). LAYERS
 /// switches DebugChoices::layers; a layer lists its parts while it is on, and SEPARATION only

@@ -6,7 +6,7 @@
 
 namespace demo {
 
-/// The 81 explain cards of these docs, sorted by id.
+/// The 77 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog demo_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -20,17 +20,9 @@ inline kinetra::ui::CardCatalog demo_cards() {
         kinetra::ui::ExplainCard{
             "demo.hud.help",
             "Help",
-            "Turns explain mode on or off, and starts the tour again.",
+            "Turns explain mode on or off.",
             "Explain mode only reads the pointer, so the scene keeps running while it is on.",
             "Rest the pointer on an agent for a moment.",
-            "labs/demo/docs/cards.md#the-rest-of-the-screen",
-        },
-        kinetra::ui::ExplainCard{
-            "demo.hud.hints",
-            "Hints",
-            "One thing to try at a time; it goes once you did it.",
-            "A hint reads what you did, so it never repeats what you already know.",
-            "Do what it says and see the next one.",
             "labs/demo/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
@@ -412,7 +404,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
         kinetra::ui::ExplainCard{
             "demo.menu.simulation",
             "Simulation",
-            "The rows that run time: RUNNING, SINGLE TICK, UPS, FPS and GRAVITY.",
+            "Time and view rows: RUNNING, SINGLE TICK, UPS, FPS, GRAVITY, ZOOM, GHOST CAMERA.",
             "The simulation steps in fixed ticks, so slowing it down shows the same motion.",
             "Pause, then press SINGLE TICK a few times.",
             "labs/demo/docs/cards.md#the-debug-menu",
@@ -586,14 +578,6 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "labs/demo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
-            "demo.settings.pause_button",
-            "Pause and play",
-            "Pauses the scene, or plays it on; Space does the same.",
-            "A pause stops the ticks, not the drawing: pan, zoom and the inspector keep working.",
-            "Pause, select an agent and read its inspector at rest.",
-            "labs/demo/docs/cards.md#the-settings-panel",
-        },
-        kinetra::ui::ExplainCard{
             "demo.settings.resume",
             "Resume",
             "Closes the panel and runs on.",
@@ -604,9 +588,9 @@ inline kinetra::ui::CardCatalog demo_cards() {
         kinetra::ui::ExplainCard{
             "demo.settings.scenarios",
             "Scenarios",
-            "Back to the launcher's page of scenes, in this scene's section.",
-            "Each scene is built around one mechanism; the list says which.",
-            "Pick the next scene in LEARN.",
+            "Back to the launcher's page of scenes, at this scene's card.",
+            "Each scene is built around one mechanism; its card says which.",
+            "Pick the next scene's card.",
             "labs/demo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
@@ -634,27 +618,11 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "labs/demo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
-            "demo.settings.speed_button",
-            "Slow motion",
-            "The scene's speed: 1, 1/2, 1/4 and 1/8 of the UPS, and from 1/8 back to 1; V does the same.",
-            "Each tick stays as long, so a slowed run reaches exactly the states of a run at full speed.",
-            "Slow to 1/4x and watch two agents pass each other.",
-            "labs/demo/docs/cards.md#the-settings-panel",
-        },
-        kinetra::ui::ExplainCard{
             "demo.settings.statistics",
             "Statistics",
             "Shows or hides the statistics line at the bottom.",
             "The line costs nothing to keep; hide it for a clean picture.",
             "Turn it off for a screenshot.",
-            "labs/demo/docs/cards.md#the-settings-panel",
-        },
-        kinetra::ui::ExplainCard{
-            "demo.settings.step_button",
-            "One tick",
-            "Runs exactly one tick and leaves the scene paused; T does the same.",
-            "One tick shows what a single step of the steering and the physics changes.",
-            "Pause with the AIDS layer on and step a few ticks.",
             "labs/demo/docs/cards.md#the-settings-panel",
         },
     });

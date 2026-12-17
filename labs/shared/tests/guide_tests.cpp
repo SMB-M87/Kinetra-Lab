@@ -1,7 +1,6 @@
 // Window-free tests of the shared guide (kinetra_lab/guide.h): which input the world gets under
-// the `?` button, the hint strip and the tour card, what the launcher's memory keeps across a
-// run's sessions, the kit's frame order, and which device's words a hint shows. Demo's explain
-// tests cover the guide inside a lab.
+// the `?` button, what the launcher's memory keeps across a run's sessions, the kit's frame
+// order, and which device acted last. Demo's explain tests cover the guide inside a lab.
 #include "kinetra_lab/guide.h"
 
 #include <kinetra/view/camera.h>
@@ -9,6 +8,7 @@
 #include <kinetra/view/synthetic_input.h>
 
 #include <doctest/doctest.h>
+#include <nlohmann/json.hpp>
 
 #include <cstddef>
 #include <memory>
@@ -26,35 +26,23 @@ using kinetra_lab::GuideMemory;
 /// A catalog with a card for every id the tests register.
 ui::CardCatalog test_cards() {
     std::vector<ui::ExplainCard> cards;
-    for (const char *id : {"t.help", "t.hints", "t.world", "t.step.one", "t.step.two"})
+    for (const char *id : {"t.help", "t.world"})
         cards.push_back(
             {.id = id, .title = id, .what = "What it is.", .why = {}, .try_this = {}, .source = {}});
     return ui::CardCatalog{std::move(cards)};
 }
 
-/// A guide over the test catalog with two hints, each done when its flag is set.
+/// A guide over the test catalog.
 struct Fixture {
     std::shared_ptr<GuideMemory> memory;
-    bool first_done{}, second_done{};
-    int entered_one{}, entered_two{};
     Guide guide;
     kinetra::Camera2D camera{};
 
     explicit Fixture(std::shared_ptr<GuideMemory> given = std::make_shared<GuideMemory>())
-        : memory(std::move(given)), guide(test_cards(), memory, "t.help", "t.hints") {
-        guide.set_hints({{.id = "first",
-                          .keys_and_mouse = "Do the first",
-                          .touch = {},
-                          .done = [this] { return first_done; }},
-                         {.id = "second", .keys_and_mouse = "Do the second", .touch = {}, .done = [this] {
-                              return second_done;
-                          }}});
-        guide.set_steps({{.card = "t.step.one", .text = {}, .on_enter = [this] { ++entered_one; }},
-                         {.card = "t.step.two", .text = {}, .on_enter = [this] { ++entered_two; }}});
-    }
+        : memory(std::move(given)), guide(test_cards(), memory, "t.help") {}
     /// One frame over `input` whose screen registers one widget with card t.world.
-    void frame(const kinetra::Input &input, bool modal = false, double elapsed = 1.0 / 60) {
-        guide.frame(input, camera, elapsed, nullptr, modal,
+    void frame(const kinetra::Input &input, bool panel = false, double elapsed = 1.0 / 60) {
+        guide.frame(input, camera, elapsed, nullptr, panel,
                     [](ui::Frame &frame) { frame.explain({{400, 300}, {40, 40}}, "t.world"); });
     }
     bool shows(std::string_view card) const {
@@ -78,97 +66,65 @@ kinetra::Input click_at(kinetra::Vec2 point, bool right = false, float notches =
 }
 } // namespace
 
-TEST_CASE("a press on the `?` button or on the current hint is the guide's, elsewhere the world's") {
+TEST_CASE("a press on the `?` button is the guide's, elsewhere the world's") {
     Fixture fixture;
-    const auto viewport = fixture.camera.viewport;
-    CHECK_FALSE(fixture.guide.world_input(click_at(Guide::help_rect().center()), viewport, false).clicked);
-    CHECK_FALSE(
-        fixture.guide.world_input(click_at(Guide::hint_rect(viewport).center()), viewport, false).clicked);
-    // An open settings panel hides the strip, so the press there is the panel's.
-    CHECK(fixture.guide.world_input(click_at(Guide::hint_rect(viewport).center()), viewport, true).clicked);
-    CHECK(fixture.guide.world_input(click_at({600, 400}), viewport, false).clicked);
+    CHECK_FALSE(fixture.guide.world_input(click_at(Guide::help_rect().center())).clicked);
+    CHECK(fixture.guide.world_input(click_at({600, 400})).clicked);
     // The wheel passes even over the button.
     const auto wheel = click_at(Guide::help_rect().center(), false, 1);
-    CHECK(fixture.guide.world_input(wheel, viewport, false).wheel == 1);
+    CHECK(fixture.guide.world_input(wheel).wheel == 1);
 }
 
-TEST_CASE("a tap on the `?` button or on the current hint is the guide's, elsewhere the world's") {
+TEST_CASE("a tap on the `?` button is the guide's, elsewhere the world's") {
     Fixture fixture;
-    const auto viewport = fixture.camera.viewport;
-    const auto tapped = [&](kinetra::Vec2 at, bool modal = false) {
+    const auto tapped = [&](kinetra::Vec2 at) {
         kinetra::SyntheticInput input;
         input.move_to({600, 400}).next_frame();
-        const auto actions = kinetra_lab::actions(
-            fixture.guide.world_input(input.touch_tap(1, at).next_frame(), viewport, modal));
+        const auto actions =
+            kinetra_lab::actions(fixture.guide.world_input(input.touch_tap(1, at).next_frame()));
         return actions.point.started;
     };
     CHECK_FALSE(tapped(Guide::help_rect().center()));
-    CHECK_FALSE(tapped(Guide::hint_rect(viewport).center()));
-    CHECK(tapped(Guide::hint_rect(viewport).center(), true));
     CHECK(tapped({600, 400}));
 }
 
-TEST_CASE("once every hint went, the strip's place belongs to the world again") {
-    Fixture fixture;
-    fixture.first_done = fixture.second_done = true;
-    fixture.frame({});
-    const auto viewport = fixture.camera.viewport;
-    CHECK(fixture.guide.world_input(click_at(Guide::hint_rect(viewport).center()), viewport, false).clicked);
-    CHECK(fixture.memory->hints.gone == std::vector<std::string>{"first", "second"});
-}
-
-TEST_CASE("the `?` button turns explain mode on, and the frame registers the screen, button and strip") {
+TEST_CASE("the `?` button turns explain mode on, and the frame registers the screen and the button") {
     Fixture fixture;
     fixture.frame({});
     CHECK_FALSE(fixture.guide.explaining());
     CHECK(fixture.shows("t.world"));
     CHECK(fixture.shows("t.help"));
-    CHECK(fixture.shows("t.hints"));
     CHECK(ui::unexplained(fixture.guide.explained(), fixture.guide.cards()).empty());
     fixture.frame(click_at(Guide::help_rect().center()));
     CHECK(fixture.guide.explaining());
-    // A modal frame hides the strip.
+    fixture.frame(click_at(Guide::help_rect().center()));
+    CHECK_FALSE(fixture.guide.explaining());
+}
+
+TEST_CASE("the guide shows no tour and no hint strip, and a press anywhere but `?` is the world's (#938)") {
+    Fixture fixture;
+    // A first start: a memory that never saw this lab.
+    for (int i = 0; i < 3; ++i)
+        fixture.frame({});
+    CHECK(fixture.guide.explained().entries().size() == 2);
+    CHECK_FALSE(fixture.guide.explaining());
+    CHECK(fixture.guide.shown() == std::nullopt);
+    // Where the hint strip was, at the bottom left, the world gets the press.
+    CHECK(fixture.guide.world_input(click_at({60, fixture.camera.viewport.y - 45})).clicked);
+}
+
+TEST_CASE("the `?` button hides with the toolbar while the settings panel is open (#936)") {
+    Fixture fixture;
     fixture.frame({}, true);
-    CHECK_FALSE(fixture.shows("t.hints"));
+    CHECK_FALSE(fixture.shows("t.help"));
+    // A click where the button was does nothing: the panel holds that place.
+    fixture.frame(click_at(Guide::help_rect().center()), true);
+    CHECK_FALSE(fixture.guide.explaining());
+    // Nor does the guide keep that place from the panel: the press passes on.
+    CHECK(fixture.guide.world_input(click_at(Guide::help_rect().center()), true).clicked);
+    // Closed again, the button is back.
+    fixture.frame({});
     CHECK(fixture.shows("t.help"));
-}
-
-TEST_CASE("the tour starts by itself once per memory, wherever the application asks") {
-    Fixture fixture;
-    fixture.guide.start_tour_if_due(false);
-    CHECK_FALSE(fixture.guide.touring());
-    CHECK(fixture.memory->tour_due);
-    fixture.guide.start_tour_if_due(true);
-    CHECK(fixture.guide.touring());
-    CHECK_FALSE(fixture.memory->tour_due);
-    fixture.frame({});
-    CHECK(fixture.entered_one == 1);
-    CHECK(fixture.shows("t.step.one"));
-    // The next session of the run, with the same memory, starts without the tour.
-    Guide next{test_cards(), fixture.memory, "t.help", "t.hints"};
-    next.start_tour_if_due(true);
-    CHECK_FALSE(next.touring());
-}
-
-TEST_CASE("Skip ends the tour and the hints with it, for the whole run") {
-    Fixture fixture;
-    fixture.guide.start_tour_if_due(true);
-    fixture.frame({});
-    // The tour registers its buttons last, Skip after Next.
-    const ui::ExplainEntry *skip = nullptr;
-    for (const auto &entry : fixture.guide.explained().entries())
-        if (!entry.world && entry.card == "t.step.one")
-            skip = &entry;
-    REQUIRE(skip != nullptr);
-    const auto press = click_at(skip->rect.center());
-    // The tour card keeps its press from the world (ui::beside_tour).
-    CHECK_FALSE(fixture.guide.world_input(press, fixture.camera.viewport, false).clicked);
-    fixture.frame(press);
-    CHECK_FALSE(fixture.guide.touring());
-    CHECK(fixture.entered_two == 0);
-    CHECK(fixture.memory->hints.gone == std::vector<std::string>{"first", "second"});
-    fixture.frame({});
-    CHECK_FALSE(fixture.shows("t.hints"));
 }
 
 TEST_CASE("the shown input keeps held buttons and drops presses") {
@@ -181,13 +137,6 @@ TEST_CASE("the shown input keeps held buttons and drops presses") {
     CHECK_FALSE(shown.right_clicked);
     CHECK(shown.mouse_down);
     CHECK(shown.right_mouse_down);
-}
-
-TEST_CASE("a hint shows the words for keys and mouse, and touch words after a finger") {
-    for (const kinetra::Device device :
-         {kinetra::Device::none, kinetra::Device::keyboard, kinetra::Device::mouse})
-        CHECK(ui::hint_device(device) == ui::InputDevice::keys_and_mouse);
-    CHECK(ui::hint_device(kinetra::Device::touch) == ui::InputDevice::touch);
 }
 
 TEST_CASE("the guide's device is the latest event's, a pointer move included") {
@@ -290,7 +239,6 @@ TEST_CASE(
     const std::shared_ptr<kinetra_lab::Store> run = std::make_shared<kinetra_lab::MemoryStore>();
     const auto given = kinetra_lab::guide_memory(run, "demo");
     CHECK(given->store == run);
-    CHECK(given->tour_due);
     CHECK(given->lab == "demo");
     REQUIRE(given->settings);
     CHECK(given->settings->store() == run);
@@ -303,7 +251,6 @@ TEST_CASE(
 TEST_CASE("the run's settings start from the settings file, and every lab's memory shares them") {
     const auto store = std::make_shared<kinetra_lab::MemoryStore>();
     kinetra_lab::Settings file{.calm = true, .sound_on = false, .volume = 0.5f};
-    file.guides["demo"] = kinetra_lab::GuideSettings{.tour_due = false, .hints_gone = {"first"}};
     REQUIRE(kinetra_lab::save_settings(*store, file));
 
     const auto settings = std::make_shared<kinetra_lab::RunSettings>(store);
@@ -317,10 +264,6 @@ TEST_CASE("the run's settings start from the settings file, and every lab's memo
     CHECK(dotio->accessibility == settings->accessibility());
     CHECK(demo->sound == dotio->sound);
     CHECK(demo->store == store);
-    CHECK_FALSE(demo->tour_due);
-    CHECK(demo->hints.gone == std::vector<std::string>{"first"});
-    CHECK(dotio->tour_due);
-    CHECK(dotio->hints.gone.empty());
 
     // Without a file: Kinetra's defaults.
     const kinetra_lab::RunSettings fresh(std::make_shared<kinetra_lab::MemoryStore>());
@@ -330,7 +273,7 @@ TEST_CASE("the run's settings start from the settings file, and every lab's memo
     CHECK(fresh.sound()->volume == doctest::Approx(kinetra::SoundSettings{}.volume));
 }
 
-TEST_CASE("the guide writes the settings file once per change: CALM MODE, SOUND, a hint gone, the tour") {
+TEST_CASE("the guide writes the settings file once per change: CALM MODE and SOUND") {
     const auto store = std::make_shared<kinetra_lab::MemoryStore>();
     const auto settings = std::make_shared<kinetra_lab::RunSettings>(store);
     Fixture fixture(kinetra_lab::lab_memory(settings, "t"));
@@ -350,28 +293,42 @@ TEST_CASE("the guide writes the settings file once per change: CALM MODE, SOUND,
     fixture.frame(input.next_frame());
     CHECK(settings->writes() == 2);
     CHECK_FALSE(kinetra_lab::RunSettings(store).sound()->on);
+    // An unchanged frame writes nothing.
+    fixture.frame(input.next_frame());
+    CHECK(settings->writes() == 2);
+}
 
-    fixture.first_done = true;
-    fixture.frame(input.next_frame());
-    fixture.frame(input.next_frame());
-    CHECK(settings->writes() == 3);
-    CHECK(kinetra_lab::RunSettings(store).guide("t").hints_gone == std::vector<std::string>{"first"});
+TEST_CASE("an earlier build's settings file with each lab's tour and hints reads, and the next write drops "
+          "them (#938)") {
+    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    const std::string old =
+        R"({"format":"kinetra-lab.settings","version":1,"data":{"calm_mode":true,"sound":{"on":false,)"
+        R"("volume":0.5},"guides":{"demo":{"tour_seen":true,"hints_gone":["drag"]}}}})";
+    REQUIRE(store->write(kinetra_lab::settings_entry, old));
+    const auto settings = std::make_shared<kinetra_lab::RunSettings>(store);
+    CHECK(settings->status() == kinetra_lab::Document::Read::read);
+    CHECK(settings->accessibility()->calm);
+    CHECK_FALSE(settings->sound()->on);
+    CHECK(settings->sound()->volume == doctest::Approx(0.5));
 
-    fixture.guide.start_tour_if_due(true);
+    Fixture fixture(kinetra_lab::lab_memory(settings, "demo"));
+    kinetra::SyntheticInput input;
     fixture.frame(input.next_frame());
+    CHECK_MESSAGE(settings->writes() == 0, "an old file is not rewritten for its guides alone");
+    settings->accessibility()->calm = false;
     fixture.frame(input.next_frame());
-    CHECK(settings->writes() == 4);
-    CHECK_FALSE(kinetra_lab::RunSettings(store).guide("t").tour_due);
-    // A memory of the next run starts where this one ended.
-    const auto next = kinetra_lab::guide_memory(store, "t");
-    CHECK_FALSE(next->tour_due);
-    CHECK(next->hints.gone == std::vector<std::string>{"first"});
+    CHECK(settings->writes() == 1);
+    const auto written = store->read(kinetra_lab::settings_entry);
+    REQUIRE(written);
+    const auto data = nlohmann::json::parse(*written);
+    CHECK(data.at("version") == 1);
+    CHECK_FALSE(data.at("data").contains("guides"));
+    CHECK_FALSE(kinetra_lab::RunSettings(store).accessibility()->calm);
 }
 
 TEST_CASE("a setting left out of the run's set is neither taken from the file nor written") {
     const auto store = std::make_shared<kinetra_lab::MemoryStore>();
     kinetra_lab::Settings file{.calm = true, .sound_on = false, .volume = 0.5f};
-    file.guides["t"] = kinetra_lab::GuideSettings{.tour_due = false, .hints_gone = {"first"}};
     REQUIRE(kinetra_lab::save_settings(*store, file));
     using kinetra_lab::SavedSetting;
     const auto run = [&store](SavedSetting left_out) {
@@ -396,51 +353,6 @@ TEST_CASE("a setting left out of the run's set is neither taken from the file no
         fixture.frame(input.next_frame());
         CHECK(settings->writes() == 0);
     }
-    SUBCASE("the tour seen") {
-        const auto settings = run(SavedSetting::tour_seen);
-        Fixture fixture(kinetra_lab::lab_memory(settings, "t"));
-        CHECK(fixture.memory->tour_due);
-        fixture.guide.start_tour_if_due(true);
-        fixture.frame(input.next_frame());
-        CHECK(settings->writes() == 0);
-    }
-    SUBCASE("the hints gone") {
-        const auto settings = run(SavedSetting::hints_gone);
-        Fixture fixture(kinetra_lab::lab_memory(settings, "t"));
-        CHECK(fixture.memory->hints.gone.empty());
-        fixture.first_done = true;
-        fixture.frame(input.next_frame());
-        CHECK(fixture.memory->hints.gone == std::vector<std::string>{"first"});
-        CHECK(settings->writes() == 0);
-    }
-}
-
-TEST_CASE("two runs over one store keep each other's tours and hints; CALM MODE is the last writer's") {
-    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
-    const auto first = std::make_shared<kinetra_lab::RunSettings>(store);
-    const auto second = std::make_shared<kinetra_lab::RunSettings>(store);
-    Fixture demo(kinetra_lab::lab_memory(first, "demo"));
-    Fixture dotio(kinetra_lab::lab_memory(second, "dotio"));
-    kinetra::SyntheticInput input;
-
-    // The second run sees Dotio's tour; then the first turns CALM MODE on, from its old reading.
-    dotio.guide.start_tour_if_due(true);
-    dotio.frame(input.next_frame());
-    CHECK(second->writes() == 1);
-    first->accessibility()->calm = true;
-    demo.first_done = true;
-    demo.frame(input.next_frame());
-    CHECK(first->writes() == 1);
-
-    const kinetra_lab::RunSettings next(store);
-    CHECK(next.accessibility()->calm);
-    CHECK_FALSE(next.guide("dotio").tour_due);
-    CHECK(next.guide("demo").hints_gone == std::vector<std::string>{"first"});
-    // The merge does not count as a change of its own: an unchanged frame writes nothing.
-    demo.frame(input.next_frame());
-    dotio.frame(input.next_frame());
-    CHECK(first->writes() == 1);
-    CHECK(second->writes() == 1);
 }
 
 TEST_CASE("a newer build's settings file is kept, and a refused write is not tried again") {
@@ -451,8 +363,8 @@ TEST_CASE("a newer build's settings file is kept, and a refused write is not tri
     CHECK(settings->status() == kinetra_lab::Document::Read::newer);
     Fixture fixture(kinetra_lab::lab_memory(settings, "t"));
     settings->accessibility()->calm = true;
-    CHECK_FALSE(settings->keep(*fixture.memory));
-    CHECK_FALSE(settings->keep(*fixture.memory));
+    CHECK_FALSE(settings->keep());
+    CHECK_FALSE(settings->keep());
     CHECK(settings->writes() == 0);
     CHECK(store->read(kinetra_lab::settings_entry) == newer);
 }
@@ -461,7 +373,6 @@ TEST_CASE("a memory without run settings writes nothing") {
     Fixture fixture;
     kinetra::SyntheticInput input;
     fixture.memory->accessibility->calm = true;
-    fixture.first_done = true;
     fixture.frame(input.next_frame());
     CHECK(fixture.memory->store->entries().empty());
 }

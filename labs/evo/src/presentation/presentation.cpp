@@ -1534,9 +1534,8 @@ namespace {
 
 // The logic layer may not include the runtime's settings_view.h, so HandToolbar keeps its own
 // numbers; here, where both are visible, they are held to the settings overlay's row (#714).
-static_assert(HandToolbar::left ==
-                  kinetra::SettingsOverlay::time_controls_right + kinetra::SettingsOverlay::toolbar_height,
-              "the hand's toolbar starts right of the square cell of the guide's ? button");
+static_assert(HandToolbar::left == kinetra::SettingsOverlay::debug_button_right,
+              "the hand's toolbar starts right of the DEBUG cell, where the overlay's row ends");
 static_assert(kinetra_lab::Guide::help_rect().corner.x + kinetra_lab::Guide::help_rect().size.x <=
                   HandToolbar::left,
               "the guide's ? button ends before the hand's toolbar starts");
@@ -1856,10 +1855,10 @@ kinetra::ui::Rect overlay_legend_rect(const Application &application, const kine
     kinetra::ui::FrameState state;
     const kinetra::ui::Frame frame(none, theme, scale, state);
     const kinetra::ui::LegendState legend{application.legend_open};
-    const float lift = std::max(kinetra_lab::Guide::default_hint_lift,
-                                viewport.y - statistics_top(application, viewport) + 4);
     const float top = map_clear_top(application, theme, viewport);
-    const float bottom = kinetra_lab::Guide::hint_rect(viewport, lift).corner.y - 6;
+    // As far up as the hint strip stood before #938 (34 pixels and its 22 scaled ones), so the
+    // legend's place stays as it was and clear of the bottom-left touch controls' reach then.
+    const float bottom = std::min(statistics_top(application, viewport), viewport.y - 34 - 22 * scale) - 6;
     const float height = std::min(kinetra::ui::legend_height(frame, rows.size(), legend), bottom - top);
     return {{kinetra::hud::margin, top}, {overlay_legend_width(theme, rows) * scale, std::max(0.f, height)}};
 }
@@ -1948,19 +1947,16 @@ void draw_chronicle(Runtime &runtime, const Application &application, bool brain
 
 kinetra::SettingsOverlay make_settings(Application &application, kinetra::Accessibility &accessibility,
                                        kinetra::SoundSettings &sound) {
-    // SIM CONTROLS lists Evo's own keys, then the time keys every lab shares.
+    // SIM CONTROLS lists Evo's own keys; the time keys every lab shares are debug controls.
     std::vector<std::string> sim_controls{"CLICK  FOLLOW A CREATURE", "1 / 2  PICK HAND TOOL",
                                           "RIGHT CLICK  USE HAND TOOL", "WASD / ARROWS  FREE CAMERA",
                                           "G  NEXT GROUP"};
-    sim_controls.insert(sim_controls.end(), kinetra_lab::time_controls_help.begin(),
-                        kinetra_lab::time_controls_help.end());
     auto rows = kinetra_lab::with_cards(kinetra_lab::settings_rows(application.statistics, application.debug,
                                                                    application.frame_times, accessibility,
                                                                    sound, sim_controls, {}),
                                         "evo");
     return kinetra::SettingsOverlay(std::move(rows), &application.debug,
-                                    {"HABITATS", kinetra::SessionRequest::configurations},
-                                    &application.time());
+                                    {"HABITATS", kinetra::SessionRequest::configurations});
 }
 
 void render(Runtime &runtime, Application &application, const kinetra::SettingsOverlay &settings,
@@ -2043,7 +2039,7 @@ constexpr float line_reach = 3;
 /// What the debug layers and the selection draw this frame, as explain mode registers it.
 struct Overlays {
     /// The creatures draw_debug_layers() draws a velocity, senses or goal for, the selected one
-    /// first, so the tour outlines its circle.
+    /// first.
     std::vector<const Creature *> drawn;
     /// The creatures draw_call_listeners() links to the selected caller.
     std::vector<const Creature *> listeners;
@@ -2835,13 +2831,12 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     if (menu.visible)
         menu.explain(frame, viewport, application.debug_entries(), "evo.menu.panel");
     settings.explain(frame, viewport,
-                     kinetra_lab::with_time_cards({.panel = "evo.settings.panel",
-                                                   .settings_button = "evo.settings.settings_button",
-                                                   .debug_button = "evo.settings.debug_button",
-                                                   .leave = "evo.settings.habitats",
-                                                   .resume = "evo.settings.resume",
-                                                   .exit = "evo.settings.exit"},
-                                                  "evo"));
+                     kinetra::SettingsCards{.panel = "evo.settings.panel",
+                                            .settings_button = "evo.settings.settings_button",
+                                            .debug_button = "evo.settings.debug_button",
+                                            .leave = "evo.settings.habitats",
+                                            .resume = "evo.settings.resume",
+                                            .exit = "evo.settings.exit"});
 }
 
 } // namespace evo

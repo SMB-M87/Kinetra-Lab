@@ -6,7 +6,7 @@
 
 namespace dotio {
 
-/// The 104 explain cards of these docs, sorted by id.
+/// The 100 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog dotio_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -44,17 +44,9 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.hud.help",
             "Help",
-            "Turns explain mode on or off, and starts the tour.",
-            "The tour pauses the game while it shows; explain mode only reads the pointer.",
+            "Turns explain mode on or off.",
+            "Explain mode only reads the pointer, so the game keeps running while it is on.",
             "Rest the pointer on an enemy for a moment.",
-            "labs/dotio/docs/cards.md#the-rest-of-the-screen",
-        },
-        kinetra::ui::ExplainCard{
-            "dotio.hud.hints",
-            "Hints",
-            "One thing to try at a time; it goes once you did it.",
-            "A hint reads what you did, so it never repeats what you already know.",
-            "Do what it says and see the next one.",
             "labs/dotio/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
@@ -540,7 +532,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.menu.simulation",
             "Simulation",
-            "The rows that run time: RUNNING, SINGLE TICK, UPS, FPS and INVULNERABLE.",
+            "Time and view rows: RUNNING, SINGLE TICK, UPS, FPS, INVULNERABLE, ZOOM, GHOST CAMERA.",
             "The game steps in fixed updates, so slowing it down plays the same game.",
             "Pause, then press SINGLE TICK a few times.",
             "labs/dotio/docs/cards.md#the-debug-menu",
@@ -738,14 +730,6 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "labs/dotio/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
-            "dotio.settings.pause_button",
-            "Pause and play",
-            "Pauses the game, or plays it on; Space does the same.",
-            "A pause stops the ticks, not the drawing: pan, zoom and the inspector keep working.",
-            "Pause in a fight and read an enemy's inspector at rest.",
-            "labs/dotio/docs/cards.md#the-settings-panel",
-        },
-        kinetra::ui::ExplainCard{
             "dotio.settings.resume",
             "Resume",
             "Closes the panel and plays on.",
@@ -778,27 +762,11 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "labs/dotio/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
-            "dotio.settings.speed_button",
-            "Slow motion",
-            "The game's speed: 1, 1/2, 1/4 and 1/8 of the UPS, and from 1/8 back to 1; V does the same.",
-            "Everything slows, you too: each update stays as long, so a slowed fight is the same fight.",
-            "Slow to 1/4x and dodge an arrow you could not dodge at full speed.",
-            "labs/dotio/docs/cards.md#the-settings-panel",
-        },
-        kinetra::ui::ExplainCard{
             "dotio.settings.statistics",
             "Statistics",
             "Shows or hides the rates at the bottom right.",
             "The rates count what costs time, so a slow frame can be traced.",
             "Turn it on in a large fight.",
-            "labs/dotio/docs/cards.md#the-settings-panel",
-        },
-        kinetra::ui::ExplainCard{
-            "dotio.settings.step_button",
-            "One tick",
-            "Runs exactly one update and leaves the game paused; T does the same.",
-            "A held key acts on the stepped update, so one tick shows what a single move does.",
-            "Hold D, press T a few times and watch the arrows close in.",
             "labs/dotio/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{

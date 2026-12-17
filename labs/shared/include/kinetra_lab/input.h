@@ -12,8 +12,9 @@ namespace kinetra_lab {
 
 /// The actions every lab shares, beyond those Kinetra defines (move, point, pan, zoom and its
 /// overlay actions): an action every lab needs goes here, before `count`, with its keys in
-/// bindings(). The time actions act on the lab's kinetra::TimeControl (apply_time_actions()); a
-/// touch screen has the toolbar's buttons for them instead (kinetra::SettingsOverlay).
+/// bindings(). The time actions act on the lab's kinetra::TimeControl (apply_time_actions()),
+/// in debug mode only (read_time_keys()): they are debug controls, with no toolbar buttons
+/// (SMB-M87/Kinetra-Lab#939).
 enum class LabAction {
     /// Space: pauses a running simulation and resumes a paused one.
     pause,
@@ -65,10 +66,12 @@ inline void apply_time_actions(const Actions &actions, kinetra::TimeControl &tim
         time.cycle_speed();
 }
 
-/// Applies the time keys of the frame `input` (bindings()) to `time`. Pass the input the lab's
-/// own keys see: none behind the open settings panel, none while the debug menu takes typed keys.
-inline void read_time_keys(const kinetra::Input &input, kinetra::TimeControl &time) {
-    apply_time_actions(actions(input), time);
+/// Applies the time keys of the frame `input` (bindings()) to `time` while `debug`, the lab's
+/// debug mode, is on; with it off they change nothing. Pass the input the lab's own keys see:
+/// none behind the open settings panel, none while the debug menu takes typed keys.
+inline void read_time_keys(const kinetra::Input &input, kinetra::TimeControl &time, bool debug) {
+    if (debug)
+        apply_time_actions(actions(input), time);
 }
 
 /// Movement direction, the `move` action of bindings(): x is right minus left, y is up minus

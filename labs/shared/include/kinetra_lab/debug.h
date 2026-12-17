@@ -35,11 +35,9 @@ inline void name_cards(std::vector<kinetra::DebugEntry> &entries, std::size_t fi
 }
 
 /// The ZOOM row of every Lab application's debug menu, over `zoom`, which the row borrows:
-/// at depth 0, below a rule (kinetra::ZoomControl::entry).
+/// a row of SIMULATION, at depth 1 (kinetra::ZoomControl::entry).
 inline kinetra::DebugEntry zoom_entry(kinetra::ZoomControl &zoom) {
-    auto row = zoom.entry("ZOOM");
-    row.rule_above = true;
-    return row;
+    return zoom.entry("ZOOM", 1);
 }
 
 /// Slowest and fastest UPS of every Lab application's UPS row, in ticks per wall-clock

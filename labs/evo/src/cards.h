@@ -6,7 +6,7 @@
 
 namespace evo {
 
-/// The 143 explain cards of these docs, sorted by id.
+/// The 139 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog evo_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -588,17 +588,9 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.hud.help",
             "Help",
-            "The ? button: explain mode and the tour.",
+            "The ? button: explain mode.",
             "Everything on screen has a card like this one.",
             "Rest the pointer on a creature, a line of statistics or a button.",
-            "labs/evo/docs/cards.md#the-statistics",
-        },
-        kinetra::ui::ExplainCard{
-            "evo.hud.hints",
-            "Hints",
-            "One thing to try at a time, until it is done or closed.",
-            "A first look at Evo takes a few steps; the hints name them.",
-            "Close a hint with its x.",
             "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
@@ -756,7 +748,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.menu.running",
             "Running",
-            "Whether the world runs; off pauses it, as Space and the toolbar's pause button do.",
+            "Whether the world runs; off pauses it, as Space does in debug mode.",
             "A pause stops the ticks, not the drawing: you can still zoom, select and use the hand.",
             "Pause, then press SINGLE TICK a few times.",
             "labs/evo/docs/cards.md#the-debug-menu",
@@ -1061,8 +1053,8 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "evo.settings.exit",
             "Exit",
             "Leaves Evo for the launcher's list of labs.",
-            "The launcher remembers the tour and the hints for this run.",
-            "Come back and the hints you finished stay gone.",
+            "The launcher keeps CALM MODE and SOUND for this run, in every lab.",
+            "Turn CALM MODE on, leave, and start another lab.",
             "labs/evo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
@@ -1087,14 +1079,6 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The lab's settings: statistics, Debug Mode, frame times, calm mode, sound, controls, HABITATS.",
             "The world waits while this panel is open.",
             "Turn STATISTICS off and on.",
-            "labs/evo/docs/cards.md#the-settings-panel",
-        },
-        kinetra::ui::ExplainCard{
-            "evo.settings.pause_button",
-            "Pause and play",
-            "Pauses the world, or runs it on; Space does the same.",
-            "A paused world still takes the hand, so food and fire can be placed with care.",
-            "Pause, hold 1 and tap the ground, then resume and watch who comes.",
             "labs/evo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
@@ -1130,27 +1114,11 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "labs/evo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
-            "evo.settings.speed_button",
-            "Slow motion",
-            "The world's speed: 1, 1/2, 1/4 and 1/8 of the UPS, and from 1/8 back to 1; V does the same.",
-            "Each tick stays as long, so a slowed run reaches exactly the states of a run at full speed.",
-            "Slow to 1/4x and watch a hunter close in on a grazer.",
-            "labs/evo/docs/cards.md#the-settings-panel",
-        },
-        kinetra::ui::ExplainCard{
             "evo.settings.statistics",
             "Statistics",
             "Shows the statistics at the bottom left and the population graph at the bottom right.",
             "The numbers tell what the eye misses: births, deaths, tribes.",
             "Turn it on and watch the tribes' counts.",
-            "labs/evo/docs/cards.md#the-settings-panel",
-        },
-        kinetra::ui::ExplainCard{
-            "evo.settings.step_button",
-            "One tick",
-            "Runs exactly one tick and leaves the world paused; T does the same.",
-            "A tick is one step of every rule: sense, decide, move, eat, breed.",
-            "Follow a creature, pause, and step it until it turns toward food.",
             "labs/evo/docs/cards.md#the-settings-panel",
         },
     });

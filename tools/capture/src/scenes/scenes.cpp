@@ -105,16 +105,16 @@ Vec2 at(const Stage &stage, float x, float y) {
 
 // Launcher pages.
 
-/// The launcher's menu after `rows`: each the number of Down presses from the top of a page
-/// and then Enter, from the application list down, so {3, 1} is Evo's PLAY page.
-void launcher_menu(Stage &stage, std::initializer_list<std::size_t> rows = {}) {
+/// The launcher's menu after `cards`: each the card that Right focuses and Enter starts, from
+/// the application list down, so {3} is Evo's page of worlds.
+void launcher_menu(Stage &stage, std::initializer_list<std::size_t> cards = {}) {
     kinetra::LaunchMenu menu(launcher_choices());
     kinetra::SyntheticInput input;
     input.move_to(stage.viewport() - Vec2{2, 2});
     menu.update(input.next_frame(), stage.viewport());
-    for (const auto row : rows) {
-        while (menu.selected() != row)
-            menu.update(input.tap(Key::down).next_frame(), stage.viewport());
+    for (const auto card : cards) {
+        while (menu.selected() != card)
+            menu.update(input.tap(Key::right).next_frame(), stage.viewport());
         menu.update(input.tap(Key::enter).next_frame(), stage.viewport());
     }
     menu.draw(stage.runtime());
@@ -140,14 +140,6 @@ void launcher_difficulty(Stage &stage) {
 
 void launcher_evo(Stage &stage) {
     launcher_menu(stage, {row(Variant::evo)});
-}
-
-void launcher_evo_play(Stage &stage) {
-    launcher_menu(stage, {row(Variant::evo), static_cast<std::size_t>(launcher::EvoPage::play)});
-}
-
-void launcher_evo_learn(Stage &stage) {
-    launcher_menu(stage, {row(Variant::evo), static_cast<std::size_t>(launcher::EvoPage::learn)});
 }
 
 // Demo: starts in Debug Mode with its default layers on; the normal view turns it off.
@@ -470,9 +462,9 @@ int i4sim_busy_start() {
     return busiest_window_start(driving, long_clip_steps, steps_per_second);
 }
 
-/// Loads `blueprint` paused and chooses its motion settings. The settings are rows of the
-/// debug menu, which only Debug Mode shows, so the normal view turns Debug Mode off after
-/// them.
+/// Loads `blueprint` paused and chooses its motion settings, in Debug Mode: the settings are
+/// rows of the debug menu, which only Debug Mode shows. The normal view turns Debug Mode off
+/// later, in i4sim_run(), after Space, which acts in Debug Mode only (#939).
 void i4sim_load(Stage &stage, std::string_view blueprint, I4simView view) {
     stage.start_i4sim(blueprint);
     stage.toggle_debug_menu();
@@ -483,15 +475,24 @@ void i4sim_load(Stage &stage, std::string_view blueprint, I4simView view) {
     else
         stage.toggle_debug_menu();
     stage.point_at(stage.viewport() - Vec2{2, 2});
+}
+
+/// Starts the loaded floor with Space while Debug Mode is still on, as Space is a debug control
+/// (#939), then turns Debug Mode off for the normal view. Throws std::runtime_error when the
+/// floor does not run: a scripted key that a session ignores fails silently otherwise.
+void i4sim_run(Stage &stage, I4simView view) {
+    stage.press(Key::space);
     if (view == I4simView::normal)
         stage.toggle_setting("DEBUG MODE");
+    if (const std::string status = stage.status(); !status.ends_with("| RUNNING"))
+        throw std::runtime_error("i4sim's floor does not run after Space: " + status);
 }
 
 /// Loads the captured blueprint with its motion settings and runs it to `into` steps into
 /// its busiest stretch.
 void i4sim_start(Stage &stage, I4simView view, int into) {
     i4sim_load(stage, i4sim_capture_blueprint, view);
-    stage.press(Key::space);
+    i4sim_run(stage, view);
     stage.steps(i4sim_busy_start() + into);
 }
 
@@ -547,9 +548,8 @@ int i4sim_preview_start() {
 void i4sim_preview(Stage &stage) {
     i4sim_load(stage, i4sim_preview_blueprint, I4simView::debug);
     stage.scroll(i4sim_preview_zoom_in);
-    stage.toggle_setting("DEBUG MODE");
     stage.toggle_setting("STATISTICS");
-    stage.press(Key::space);
+    i4sim_run(stage, I4simView::normal);
     stage.steps(i4sim_preview_start());
     stage.shot();
 }
@@ -736,8 +736,6 @@ const std::vector<Scene> &scenes() {
             shot("launcher-demo-scenarios", launcher_demo_scenarios),
             shot("launcher-difficulty", launcher_difficulty),
             shot("launcher-evo", launcher_evo),
-            shot("launcher-evo-play", launcher_evo_play),
-            shot("launcher-evo-learn", launcher_evo_learn),
             shot("demo", demo),
             shot("demo-debug", demo_debug),
             shot("demo-aids", demo_aids),

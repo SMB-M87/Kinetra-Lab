@@ -115,7 +115,7 @@ if(KINETRA_BUILD_RUNTIME)
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     # The explain cards (README, "On screen"): nothing on screen without a card in any world, the
-    # tour and its pause, the hints and the debug menu's cards. Needs the presentation library,
+    # first start without a tour or hints, and the debug menu's cards. Needs the presentation library,
     # not a window.
     kinetra_add_doctest(kinetra_evo_explain_tests PREFIX kinetra_evo_explain
         SOURCES tests/explain_tests.cpp LIBRARIES kinetra_evo_presentation)

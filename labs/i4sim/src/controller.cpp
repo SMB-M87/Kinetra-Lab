@@ -13,10 +13,9 @@ using kinetra::Camera2D;
 using kinetra::Input;
 using kinetra::Key;
 
-/// Size of the RUN button in screen pixels, the margin it keeps from the viewport's sides, and
-/// its top: below the 24-pixel toolbar, in the band the camera fit keeps free above the floor.
+/// Size of the RUN button in screen pixels, and the margin it keeps from the viewport's sides.
 constexpr Vec2 start_button_size{200, 40};
-constexpr float start_button_margin = 16, start_button_top = 30;
+constexpr float start_button_margin = 16;
 
 } // namespace
 
@@ -60,8 +59,9 @@ std::string goal_rejection_message(GoalRejection rejection) {
 
 kinetra::Aabb start_button(Vec2 viewport) {
     const float width = std::max(0.f, std::min(start_button_size.x, viewport.x - 2 * start_button_margin));
-    const Vec2 corner{(viewport.x - width) / 2, start_button_top};
-    return {corner, corner + Vec2{width, start_button_size.y}};
+    const Vec2 size{width, start_button_size.y};
+    const Vec2 corner = (viewport - size) / 2;
+    return {corner, corner + size};
 }
 
 FactoryController::FactoryController(std::uint32_t seed, bool running, unsigned updates_per_second)
@@ -178,7 +178,7 @@ void FactoryController::handle_input(double elapsed, const Input &input, Camera2
     // The overload below rejects the same values, but only after the time keys were applied.
     if (!std::isfinite(elapsed) || elapsed < 0)
         throw std::invalid_argument("Frame time must be finite and not negative");
-    kinetra_lab::read_time_keys(input, time());
+    kinetra_lab::read_time_keys(input, time(), panels.debug_mode);
     handle_input(elapsed, kinetra::read_actions(input, bindings()), camera, panels);
 }
 

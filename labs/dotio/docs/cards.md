@@ -248,12 +248,12 @@ The debug menu (`Application::debug_entries()`, tested without a window) has one
 
 | Section | Rows |
 | --- | --- |
-| SIMULATION | RUNNING, SINGLE TICK, UPS (60 is real time), FPS, INVULNERABLE |
+| SIMULATION | RUNNING, SINGLE TICK, UPS (60 is real time), FPS, INVULNERABLE, ZOOM, GHOST CAMERA |
 | LAYERS | VELOCITY, FORCES, AIDS, PATHS (each with its parts while on), COLLISION SHAPES, ACTIVE AGENTS, AI STATES, HIDING HITS; all start off |
 | ENEMIES | WANDER (STEERING or PATH), MOVE SPEED, FIRE INTERVAL, ARROW SPEED, PREDICTION, PURSUIT CYCLES, HITS, each state's FORCE, STRENGTH (0 to 2, the [pursuit search](../README.md#pursuit-search)'s level), PASSING |
 | SPAWNING | ACTIVE LIMIT, SPAWN RATE, CROWD LOAD, SPACING |
 | SYSTEMS | MOVE PLAYER, STREAM WINDOW, CONSTRAIN PLAYER, SHOOT BOLT, DECIDE, MOVE ENEMIES, MOVE CRATES, MOVE BOLTS, MOVE ARROWS, CLAMP PLAYER; all start on |
-| Below the rule | ZOOM, GHOST CAMERA, RESET PARAMETERS |
+| Below the rule | RESET PARAMETERS |
 
 ENEMIES and SPAWNING change the running world's copy of its [difficulty preset](../README.md#combat-and-difficulty) at once (HITS only for later spawns), within the limits the world can run with (`tuning_step`). Arrows are a share of each body's top speed or steering limit and scale with the world ([debug arrows](../../../docs/architecture.md#debug-arrows)); FORCES splits an enemy's change of velocity into STATE, PASSING, SEPARATION and RESULT. AIDS shows what an enemy's last update recorded: its passing partner, wanted velocity, trail and the cells its separation searched ([screenshot](../../../docs/media/dotio-aids.png)). Recording changes no motion. Debug Mode also colors each enemy by its AI state.
 
@@ -268,7 +268,7 @@ try: Open LAYERS and switch one layer on at a time.
 
 ```card id=dotio.menu.simulation
 title: Simulation
-what: The rows that run time: RUNNING, SINGLE TICK, UPS, FPS and INVULNERABLE.
+what: Time and view rows: RUNNING, SINGLE TICK, UPS, FPS, INVULNERABLE, ZOOM, GHOST CAMERA.
 why: The game steps in fixed updates, so slowing it down plays the same game.
 try: Pause, then press SINGLE TICK a few times.
 ```
@@ -578,27 +578,6 @@ why: The menu belongs to Debug Mode, which also draws the layers and the state c
 try: Open it and see the enemies take their state's color.
 ```
 
-```card id=dotio.settings.pause_button
-title: Pause and play
-what: Pauses the game, or plays it on; Space does the same.
-why: A pause stops the ticks, not the drawing: pan, zoom and the inspector keep working.
-try: Pause in a fight and read an enemy's inspector at rest.
-```
-
-```card id=dotio.settings.step_button
-title: One tick
-what: Runs exactly one update and leaves the game paused; T does the same.
-why: A held key acts on the stepped update, so one tick shows what a single move does.
-try: Hold D, press T a few times and watch the arrows close in.
-```
-
-```card id=dotio.settings.speed_button
-title: Slow motion
-what: The game's speed: 1, 1/2, 1/4 and 1/8 of the UPS, and from 1/8 back to 1; V does the same.
-why: Everything slows, you too: each update stays as long, so a slowed fight is the same fight.
-try: Slow to 1/4x and dodge an arrow you could not dodge at full speed.
-```
-
 ```card id=dotio.settings.statistics
 title: Statistics
 what: Shows or hides the rates at the bottom right.
@@ -671,7 +650,7 @@ try: Start again with the seed it printed.
 
 ## The rest of the screen
 
-The bars, the statistics, the touch sticks, the minimap, the frame-time graph, the inspector, the `?` button and the hint strip.
+The bars, the statistics, the touch sticks, the minimap, the frame-time graph, the inspector and the `?` button.
 
 ```card id=dotio.hud.health
 title: Health
@@ -745,16 +724,9 @@ try: Raise STRENGTH in a crowd and look for spikes.
 
 ```card id=dotio.hud.help
 title: Help
-what: Turns explain mode on or off, and starts the tour.
-why: The tour pauses the game while it shows; explain mode only reads the pointer.
+what: Turns explain mode on or off.
+why: Explain mode only reads the pointer, so the game keeps running while it is on.
 try: Rest the pointer on an enemy for a moment.
-```
-
-```card id=dotio.hud.hints
-title: Hints
-what: One thing to try at a time; it goes once you did it.
-why: A hint reads what you did, so it never repeats what you already know.
-try: Do what it says and see the next one.
 ```
 
 ```card id=dotio.inspector.panel

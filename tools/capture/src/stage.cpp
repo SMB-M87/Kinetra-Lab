@@ -4,6 +4,7 @@
 #include "demo/presentation/session.h"
 #include "dotio/presentation/session.h"
 #include "dotio/zoom.h"
+#include "evo/presentation/session.h"
 #include "i4sim/presentation/session.h"
 #include "launcher/school_wait.h"
 #include <algorithm>
@@ -61,13 +62,7 @@ void Stage::start(launcher::Variant variant, std::optional<std::size_t> configur
     // Release the old session first: Dotio's world is a singleton.
     session_.reset();
     dotio_ = nullptr;
-    auto options = capture_options();
-    if (variant == launcher::Variant::evo) {
-        // A capture shows the world, not the tour that starts by itself at Evo's first start
-        // with the launcher's memory; `?` still starts it.
-        options.guide = std::make_shared<kinetra_lab::GuideMemory>();
-        options.guide->tour_due = false;
-    }
+    const auto options = capture_options();
     auto registrations = launcher::applications(options);
     const auto selection = launcher::selection(variant, options);
     // Evo's founders go to school on a thread; the capture waits for their world, so its
@@ -105,6 +100,20 @@ const kinetra::ui::ExplainRegistry &Stage::explained() const {
     return running->explained();
 }
 
+std::string Stage::status() {
+    auto *running = dynamic_cast<kinetra_lab::Session *>(session_.get());
+    if (!running)
+        throw std::logic_error("Scene " + scene_ + " asked for a Lab session's status while none runs");
+    return running->status();
+}
+
+evo::Application &Stage::evo() {
+    auto *running = dynamic_cast<evo::Session *>(session_.get());
+    if (!running)
+        throw std::logic_error("Scene " + scene_ + " asked for Evo's application while Evo does not run");
+    return running->application();
+}
+
 dotio::Application &Stage::dotio() {
     if (!dotio_)
         throw std::logic_error("Scene " + scene_ + " asked for Dotio's application without start_dotio()");
@@ -117,12 +126,8 @@ void Stage::start_i4sim(std::string_view blueprint) {
     runtime_.camera.position = {};
     runtime_.camera.pixels_per_unit = i4sim::initial_zoom;
     const auto directory = i4sim::default_blueprint_directory();
-    // A capture shows the scene, not the tour that starts by itself once a blueprint runs; `?`
-    // still starts it (i4sim-explain-clip).
-    auto guide = std::make_shared<kinetra_lab::GuideMemory>();
-    guide->tour_due = false;
     session_ = i4sim::create_session(capture_seed, directory, directory / std::string(blueprint), false,
-                                     i4sim_updates_per_second, std::move(guide));
+                                     i4sim_updates_per_second, std::make_shared<kinetra_lab::GuideMemory>());
     run_every_due_tick(session_.get());
 }
 

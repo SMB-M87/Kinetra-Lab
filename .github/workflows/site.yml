@@ -92,9 +92,10 @@ jobs:
       cancel-in-progress: false
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}progress/
+      url: ${{ steps.deploy.outputs.page_url || steps.redeploy.outputs.page_url }}progress/
     env:
       GH_TOKEN: ${{ github.token }}
+      PAGES_ARTIFACT: github-pages-${{ github.run_attempt }}
     steps:
       # The page lists the merges since the last version tag and the clips by their last
       # change: the whole history and the tags, of Lab and of the Kinetra submodule, but
@@ -179,13 +180,38 @@ jobs:
           ${{ steps.coverage.outputs.found == 'true' && '--coverage' || '' }}
           ${{ steps.bench.outputs.built == 'true' && '--bench' || '' }}
 
-      # The artifact deploy-pages publishes; without a game, the site to look at.
-      - uses: actions/upload-pages-artifact@v4
+      # The artifact deploy-pages publishes; without a game, the site to look at. Named per
+      # attempt: deploy-pages lists every artifact of the run by name and refuses two, so with
+      # one name a re-run always failed on the first attempt's artifact (SMB-M87/Kinetra-Lab#957).
+      - uses: actions/upload-pages-artifact@v5
         with:
+          name: ${{ env.PAGES_ARTIFACT }}
           path: site
           retention-days: 14
 
+      # deploy-pages lists the run's artifacts once, without retrying, about half a second
+      # after the upload finalized, and the list can lag behind: on 2026-12-16 it found none in
+      # about half the day's runs, with upload-pages-artifact and deploy-pages at v4 and v5 alike
+      # (SMB-M87/Kinetra-Lab#957). So a failed publish waits and is tried once more. It fails
+      # in that lookup before it makes a deployment, so the second try starts clean; a failure
+      # of the second try fails the job.
       - name: Publish the site
         id: deploy
         if: ${{ steps.game.outputs.tag != '' }}
-        uses: actions/deploy-pages@v4
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+        with:
+          artifact_name: ${{ env.PAGES_ARTIFACT }}
+
+      - name: Wait for the artifact list
+        if: ${{ steps.deploy.outcome == 'failure' }}
+        run: |
+          echo "::warning title=Site published on the second try::deploy-pages failed once, most often because the run's artifact list did not show $PAGES_ARTIFACT yet; trying again in 30 seconds (SMB-M87/Kinetra-Lab#957)."
+          sleep 30
+
+      - name: Publish the site again
+        id: redeploy
+        if: ${{ steps.deploy.outcome == 'failure' }}
+        uses: actions/deploy-pages@v5
+        with:
+          artifact_name: ${{ env.PAGES_ARTIFACT }}

@@ -65,11 +65,10 @@ struct PanelState {
 };
 
 /// The RUN button that a blueprint shows while it awaits its start
-/// (FactoryController::awaiting_start()): a box in screen pixels, 200 by 40, centered across
-/// `viewport` 30 pixels from its top, below the toolbar, and narrower when the viewport
-/// leaves less than 16 pixels on each side. It stays off the middle of the floor, where
-/// movers are selected and given goals before the start: the fitted floor starts below it
-/// in a viewport at least 320 pixels high, and covers its band in a lower one.
+/// (FactoryController::awaiting_start()): a box in screen pixels, 200 by 40, centered in
+/// `viewport` both across and down, and narrower when the viewport leaves less than 16 pixels
+/// on each side. It covers the middle of the fitted floor; a click or tap on it only starts,
+/// and reaches no mover below it.
 kinetra::Aabb start_button(Vec2 viewport);
 
 /// The operator's message for a refused manual goal, such as "GOAL REJECTED: MOVER HELD":
@@ -131,9 +130,6 @@ class FactoryController {
     std::optional<std::size_t> selected_mover() const { return view_.selected_mover(); }
     /// Close the inspector and forget the mover targeted by the next Shift+click.
     void clear_selected_mover() { view_.clear_selected_mover(); }
-    /// Inspects mover `index` without holding it, as Shift + right click does: the tour's step
-    /// about the inspector.
-    void select_mover(std::size_t index) { view_.select_mover(index); }
     /// The inspector's check LOCKED, for the session: while it is on and a mover is selected,
     /// each frame centers the camera on where that mover is drawn. Panning by hand, F and
     /// FRAME SCENE clear it.
@@ -169,13 +165,13 @@ class FactoryController {
     /// panel closes (kinetra::ModalPause). Call once per frame.
     void suspend(bool open) { blueprint_.suspend(open); }
     /// The run's time: the pause, a queued single tick and the slow-motion speed (a factor on
-    /// the UPS), which the shared time keys, the toolbar's time buttons, the debug menu's
+    /// the UPS), which the shared time keys (in debug mode), the debug menu's
     /// RUNNING and SINGLE TICK rows, the RUN button and suspend() write. Every loaded
     /// simulation follows it at the next handle_input(). It outlives every loaded blueprint.
     kinetra::TimeControl &time() { return blueprint_.time(); }
     const kinetra::TimeControl &time() const { return blueprint_.time(); }
     /// The rows of the debug menu, in display order: the headings SIMULATION, LAYERS, MOTION
-    /// and TRAFFIC, each followed by its rows while it is open, then, below a rule, ZOOM
+    /// and TRAFFIC, each followed by its rows while it is open; SIMULATION ends with ZOOM
     /// and FRAME SCENE. At most one section is open; SIMULATION is open at the
     /// start. A click on a heading opens that section and closes the other, or closes it
     /// when it was open (kinetra::DebugFolds). PROFILE and PLANNER open a list of their
@@ -218,7 +214,7 @@ class FactoryController {
                       PanelState panels);
     /// handle_input() over the actions of `input` alone, read through bindings(), after the
     /// shared time keys of `input` (Space, T and V: kinetra_lab::read_time_keys()) acted on
-    /// time().
+    /// time() while `panels.debug_mode` is on.
     void handle_input(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera,
                       PanelState panels);
     /// Fits the camera to the floor when a fit is pending: after a load and after the

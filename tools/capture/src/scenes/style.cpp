@@ -3,6 +3,7 @@
 #include "demo/application.h"
 #include "demo/scenario.h"
 #include "dotio/ai/state.h"
+#include "evo/application.h"
 #include "launcher/applications.h"
 
 #include <kinetra/runtime/engine.h>
@@ -283,15 +284,15 @@ Theme calm_theme() {
 /// time for the card to come up after explain_delay and to be read.
 constexpr int explain_rest_frames = 30;
 
-/// Explain mode in Doorway, for the release video: `?` turns it on and starts the tour, whose
-/// first step outlines VELOCITY in the debug menu; then the pointer rests on an agent, on the
-/// SETTINGS button, on the statistics line and on `?` itself, and each shows its card.
+/// Explain mode in Doorway, for the release video: `?` turns it on, and the kit marks it with a
+/// border around the window and a `?` beside the pointer; then the pointer rests on an agent, on
+/// the SETTINGS button, on the statistics line and on `?` itself, and each shows its card.
 void demo_explain(Stage &stage) {
     stage.start(launcher::Variant::demo, static_cast<std::size_t>(demo::Scenario::doorway));
     stage.wait(1.0);
     stage.toggle_debug_menu();
-    // The `?` button of Demo's session, right of the toolbar's time controls.
-    const kinetra::Vec2 help{kinetra::SettingsOverlay::time_controls_right + 12, 12};
+    // The `?` button of Demo's session, in the toolbar's help cell right of SETTINGS.
+    const kinetra::Vec2 help{kinetra::SettingsOverlay::settings_button_right + 12, 12};
     stage.click(help);
     const auto &scene = stage.demo().simulation();
     const auto &camera = stage.runtime().camera;
@@ -351,14 +352,13 @@ kinetra::Vec2 explained_at(Stage &stage, std::string_view card) {
 }
 
 /// Explain mode on i4sim's 3840x2400 floor, for the release video: the floor runs, `?` turns
-/// explain mode on and starts the tour, whose first step outlines the floor; then the pointer
-/// rests on a mover, on a producer and on `?` itself, and each shows its card. The step's card
-/// lies over the HUD below the floor, so the clip leaves the counters out.
+/// explain mode on, with the kit's border around the window and `?` beside the pointer; then
+/// the pointer rests on a mover, on a producer and on `?` itself, and each shows its card.
 void i4sim_explain(Stage &stage) {
     stage.start_i4sim("3840x2400.json");
     stage.press(kinetra::Key::space);
     stage.wait(2.0);
-    const kinetra::Vec2 help{kinetra::SettingsOverlay::time_controls_right + 12, 12};
+    const kinetra::Vec2 help{kinetra::SettingsOverlay::settings_button_right + 12, 12};
     stage.click(help);
     stage.record(3 * explain_rest_frames, [&](int frame) {
         switch (frame / explain_rest_frames) {
@@ -374,14 +374,14 @@ void i4sim_explain(Stage &stage) {
     });
 }
 
-/// Explain mode in a Dotio game, for the release video: enemies close in, `?` turns explain
-/// mode on and starts the tour, which pauses the game and whose first step switches AI STATES
-/// on; then the pointer rests on an enemy, on the HEALTH bar and on `?` itself, and each shows
-/// its card.
+/// Explain mode in a Dotio game, for the release video: enemies close in, the debug shortcut
+/// switches Debug Mode on, and `?` turns explain mode on, with the kit's border around the
+/// window and `?` beside the pointer, and Space pauses the game; then the pointer rests on an
+/// enemy, on the HEALTH bar and on `?` itself, and each shows its card.
 void dotio_explain(Stage &stage) {
     stage.start_dotio();
-    // The camera finds the player first; then until an enemy has come into view right of where
-    // the tour opens the debug menu: spawns stay out of view, then wander in.
+    // The camera finds the player first; then until an enemy has come into view right of the
+    // debug menu: spawns stay out of view, then wander in.
     stage.wait(2.0);
     const auto enemy_in_view = [&stage] {
         const auto viewport = stage.viewport();
@@ -397,9 +397,12 @@ void dotio_explain(Stage &stage) {
     };
     for (int second = 0; second < 120 && !enemy_in_view(); ++second)
         stage.wait(1.0);
-    const kinetra::Vec2 help{kinetra::SettingsOverlay::time_controls_right + 12, 12};
+    stage.toggle_debug_menu();
+    const kinetra::Vec2 help{kinetra::SettingsOverlay::settings_button_right + 12, 12};
     stage.click(help);
-    // A frame of the paused world, so the step's open menu is registered.
+    // Space pauses the game, as the tour did before #938, so the enemy stays where the pointer
+    // rests; a frame in explain mode, so what it registers is current.
+    stage.press(kinetra::Key::space);
     stage.wait(0.1);
     const auto enemy = explained_at(stage, "dotio.state.");
     const auto health = explained_at(stage, "dotio.hud.health");
@@ -417,23 +420,13 @@ void dotio_explain(Stage &stage) {
     });
 }
 
-/// Explain mode on Evo's brain panel (#643): `?` turns explain mode on and starts the tour,
-/// which Skip ends; a click follows a grazer, and the pointer rests on the panel's NB rows,
-/// whose card shows beside it.
+/// Explain mode on Evo's brain panel (#643): `?` turns explain mode on; a click follows a
+/// grazer, and the pointer rests on the panel's NB rows, whose card shows beside it.
 void evo_explain_brain(Stage &stage) {
     stage.start(launcher::Variant::evo, static_cast<std::size_t>(launcher::EvoHabitat::meadow_with_hunters));
     stage.wait(5.0);
-    const kinetra::Vec2 help{kinetra::SettingsOverlay::time_controls_right + 12, 12};
+    const kinetra::Vec2 help{kinetra::SettingsOverlay::settings_button_right + 12, 12};
     stage.click(help);
-    stage.wait(0.2);
-    // The tour's last button on its first step, the habitat's card, is Skip.
-    std::optional<kinetra::Vec2> skip;
-    for (const auto &entry : stage.explained().entries())
-        if (!entry.world && entry.card == "evo.habitat.meadow_with_hunters")
-            skip = entry.rect.center();
-    if (!skip)
-        throw std::runtime_error("Scene evo-explain-brain found no tour to skip");
-    stage.click(*skip);
     stage.wait(0.2);
     stage.click(explained_at(stage, "evo.object.grazer"));
     stage.wait(1.0);
@@ -449,42 +442,28 @@ void evo_explain_brain(Stage &stage) {
     stage.shot();
 }
 
-/// The centers of the screen elements the tour's step on `card` registered: Next is the one
-/// before last, Skip the last.
-std::vector<kinetra::Vec2> tour_buttons(Stage &stage, std::string_view card) {
-    std::vector<kinetra::Vec2> step;
-    for (const auto &entry : stage.explained().entries())
-        if (!entry.world && entry.card == card)
-            step.push_back(entry.rect.center());
-    if (step.size() < 2)
-        throw std::runtime_error("Scene evo-explain-camp found no tour step on " + std::string(card));
-    return step;
-}
-
-/// Explain mode on a camp of Evo's open world (#643): `?` starts the tour, whose Next buttons
-/// lead to the step that brings the oldest camp into view, which Skip ends; the view zooms in,
-/// the world pauses, and the pointer rests on the middle of the camp nearest the window's,
-/// whose card shows beside it.
+/// Explain mode on a camp of Evo's open world (#643): `?` turns explain mode on, the camera
+/// centers on the oldest camp and zooms in, and the pointer rests on the camp's ground, whose
+/// card shows.
 void evo_explain_camp(Stage &stage) {
     stage.start(launcher::Variant::evo, static_cast<std::size_t>(launcher::EvoHabitat::open_world));
     stage.wait(2.0);
-    const kinetra::Vec2 help{kinetra::SettingsOverlay::time_controls_right + 12, 12};
+    const kinetra::Vec2 help{kinetra::SettingsOverlay::settings_button_right + 12, 12};
     stage.click(help);
     stage.wait(0.2);
-    for (const std::string_view card : {"evo.habitat.open_world", "evo.hud.census", "evo.hand.food"}) {
-        const auto step = tour_buttons(stage, card);
-        stage.click(step[step.size() - 2]);
-        stage.wait(0.2);
-    }
-    stage.click(tour_buttons(stage, "evo.camp.ground").back());
+    const auto &camps = stage.evo().world().camps();
+    if (camps.empty())
+        throw std::runtime_error("Scene evo-explain-camp found no camp");
+    stage.runtime().camera.position = camps.front().center;
     stage.wait(0.2);
     stage.point_at(stage.viewport() * 0.5f);
     for (int notch = 0; notch < 6; ++notch)
         stage.scroll(1);
     stage.wait(0.2);
-    // Paused, so no creature walks under the pointer while the card waits to show.
-    stage.press(kinetra::Key::space);
-    // The camp nearest the middle of the window: the one the tour brought into view.
+    // Paused, so no creature walks under the pointer while the card waits to show. Through the
+    // run's time, as Space acts in Debug Mode only (#939) and Evo starts without it.
+    stage.evo().time().set_paused(true);
+    // The camp nearest the middle of the window: the oldest, brought into view above.
     const auto middle = stage.viewport() * 0.5f;
     std::optional<kinetra::Vec2> camp;
     for (const auto &entry : stage.explained().entries())

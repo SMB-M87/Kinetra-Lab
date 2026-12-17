@@ -36,7 +36,7 @@ endif()
 
 # A composition root, like the launcher: the scenes start sessions through
 # launcher::applications.
-add_library(kinetra_capture_core STATIC src/dotio_player.cpp src/png.cpp src/stage.cpp
+add_library(kinetra_capture_core STATIC src/dotio_player.cpp src/png.cpp src/stage.cpp src/stills.cpp
     src/scenes/busy_stretch.cpp src/scenes/launcher_cards.cpp src/scenes/scenes.cpp src/scenes/shorts.cpp src/scenes/showcase.cpp src/scenes/style.cpp src/scenes/ui_clips.cpp
     src/tour/canvas.cpp src/tour/clip_recorder.cpp src/tour/narration.cpp src/tour/pointer_path.cpp
     src/tour/tour.cpp src/tour/tour_script.cpp)
@@ -65,6 +65,8 @@ if(BUILD_TESTING)
         SOURCES tests/capture_tests.cpp LIBRARIES kinetra_capture_core)
     # The scene-list case checks the committed files and the gallery in the source tree.
     target_compile_definitions(kinetra_capture_tests PRIVATE KINETRA_LAB_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+    # The stills case lists i4sim's cards from the catalog beside the test.
+    kinetra_i4sim_bundle_blueprints(kinetra_capture_tests)
     if(KINETRA_TEST_GRAPHICS)
         # Renders one screenshot and four clips end to end, one of them for Kinetra's README,
         # so the scripts keep working.

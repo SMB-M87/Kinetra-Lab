@@ -23,9 +23,9 @@ class Session : public kinetra_lab::Session {
     virtual const Application &application() const = 0;
 };
 
-/// What the first-start helper (the tour and the hints) remembers across the sessions of one
-/// run: each scene starts a new session, so the launcher keeps this and hands it to every
-/// session. The tour starts by itself in Learn's first scene while it is due.
+/// What the guide remembers across the sessions of one run (the run's CALM MODE, SOUND and
+/// store): each scene starts a new session, so the launcher keeps this and hands it to every
+/// session.
 using GuideMemory = kinetra_lab::GuideMemory;
 
 /// Creates a Demo session for `scenario`. The streamed terrain starts with `count` agents

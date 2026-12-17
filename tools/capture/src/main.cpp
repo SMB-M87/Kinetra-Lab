@@ -1,6 +1,7 @@
 // kinetra_capture: renders the screenshots and clip frames of docs/media. See README.md.
 #include "capture/scenes/scenes.h"
 #include "capture/stage.h"
+#include "capture/stills.h"
 #include "capture/tour/narration.h"
 #include "capture/tour/tour.h"
 
@@ -129,7 +130,8 @@ int main(int argc, char **argv) {
             << "Usage: kinetra_capture [--color-vision <protan | deutan | tritan>] <output-directory> "
                "[scene...]\n"
                "       kinetra_capture --tour <file | -> [--transcript <file>] [--frames <n>] [part...]\n"
-               "       kinetra_capture --tour-format\nScenes:";
+               "       kinetra_capture --tour-format\n"
+               "       kinetra_capture --stills <output-directory> [still...]\nScenes:";
         for (const auto &scene : capture::scenes())
             std::cerr << ' ' << scene.name;
         std::cerr << "\nTour parts:";
@@ -163,6 +165,12 @@ int main(int argc, char **argv) {
             // Standard output may carry the frames, so the report goes to standard error.
             std::cerr << "kinetra_capture: tour of " << frames << " frames, "
                       << frames / capture::tour_frames_per_second << " s\n";
+            return EXIT_SUCCESS;
+        }
+        if (mode == "--stills") {
+            if (argc < 3)
+                throw std::invalid_argument("--stills needs an output directory");
+            capture::write_stills(argv[2], std::vector<std::string>(argv + 3, argv + argc));
             return EXIT_SUCCESS;
         }
         // --color-vision writes every picture as that deficiency sees it.

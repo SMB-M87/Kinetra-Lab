@@ -1,6 +1,6 @@
 # Evo cards
 
-The explain cards of everything Evo draws, as `card` blocks: Kinetra's [make_cards.py](../../../external/Kinetra/tools/README.md#make_cardspy) compiles them into [cards.h](../src/cards.h) ([how](../../README.md#explain-cards)). Each world's card is its law and each object's card the rule it follows, so a rule that changes in [how it works](../README.md#how-it-works) changes its card too. How the guide behaves on screen, the live values a card starts with, the tour and the hints, is in [Evo's guide](../README.md#what-you-see).
+The explain cards of everything Evo draws, as `card` blocks: Kinetra's [make_cards.py](../../../external/Kinetra/tools/README.md#make_cardspy) compiles them into [cards.h](../src/cards.h) ([how](../../README.md#explain-cards)). Each world's card is its law and each object's card the rule it follows, so a rule that changes in [how it works](../README.md#how-it-works) changes its card too. How the guide behaves on screen and the live values a card starts with is in [Evo's guide](../README.md#what-you-see).
 
 ## Table of contents
 
@@ -493,16 +493,9 @@ try: Follow a creature, then push the stick to let it go.
 
 ```card id=evo.hud.help
 title: Help
-what: The ? button: explain mode and the tour.
+what: The ? button: explain mode.
 why: Everything on screen has a card like this one.
 try: Rest the pointer on a creature, a line of statistics or a button.
-```
-
-```card id=evo.hud.hints
-title: Hints
-what: One thing to try at a time, until it is done or closed.
-why: A first look at Evo takes a few steps; the hints name them.
-try: Close a hint with its x.
 ```
 
 ## The hand
@@ -609,7 +602,7 @@ try: Point at a camp's ring before you right-click.
 
 ## A creature up close
 
-A click on a creature follows it: a ring marks it, its senses' reach and its goal are drawn around it, and its brain works in the panel at the right. Explain mode registers these drawings and the debug layers so that everything keeps its own card: the circles, which it counts as filled, and TERRAIN's outline of a rock, a rim just outside it, over the ground's areas (beyond the rift, the patches) and beneath the food, rocks and walls on them; the lines, and TERRAIN's outlines of walls and squares as their edges, over the ground and beneath the creatures' bodies. The hint "Click a creature to see its brain" goes at the first selection, the tour's included.
+A click on a creature follows it: a ring marks it, its senses' reach and its goal are drawn around it, and its brain works in the panel at the right. Explain mode registers these drawings and the debug layers so that everything keeps its own card: the circles, which it counts as filled, and TERRAIN's outline of a rock, a rim just outside it, over the ground's areas (beyond the rift, the patches) and beneath the food, rocks and walls on them; the lines, and TERRAIN's outlines of walls and squares as their edges, over the ground and beneath the creatures' bodies.
 
 ```card id=evo.object.selection
 title: Selected creature
@@ -797,7 +790,7 @@ try: Open LAYERS and switch one layer on at a time.
 
 ```card id=evo.menu.running
 title: Running
-what: Whether the world runs; off pauses it, as Space and the toolbar's pause button do.
+what: Whether the world runs; off pauses it, as Space does in debug mode.
 why: A pause stops the ticks, not the drawing: you can still zoom, select and use the hand.
 try: Pause, then press SINGLE TICK a few times.
 ```
@@ -951,27 +944,6 @@ why: The debug menu runs time and shows the layers.
 try: Open it and press SINGLE TICK while paused.
 ```
 
-```card id=evo.settings.pause_button
-title: Pause and play
-what: Pauses the world, or runs it on; Space does the same.
-why: A paused world still takes the hand, so food and fire can be placed with care.
-try: Pause, hold 1 and tap the ground, then resume and watch who comes.
-```
-
-```card id=evo.settings.step_button
-title: One tick
-what: Runs exactly one tick and leaves the world paused; T does the same.
-why: A tick is one step of every rule: sense, decide, move, eat, breed.
-try: Follow a creature, pause, and step it until it turns toward food.
-```
-
-```card id=evo.settings.speed_button
-title: Slow motion
-what: The world's speed: 1, 1/2, 1/4 and 1/8 of the UPS, and from 1/8 back to 1; V does the same.
-why: Each tick stays as long, so a slowed run reaches exactly the states of a run at full speed.
-try: Slow to 1/4x and watch a hunter close in on a grazer.
-```
-
 ```card id=evo.settings.statistics
 title: Statistics
 what: Shows the statistics at the bottom left and the population graph at the bottom right.
@@ -1038,6 +1010,6 @@ try: Press it, or Escape.
 ```card id=evo.settings.exit
 title: Exit
 what: Leaves Evo for the launcher's list of labs.
-why: The launcher remembers the tour and the hints for this run.
-try: Come back and the hints you finished stay gone.
+why: The launcher keeps CALM MODE and SOUND for this run, in every lab.
+try: Turn CALM MODE on, leave, and start another lab.
 ```

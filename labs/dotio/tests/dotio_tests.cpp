@@ -1220,17 +1220,19 @@ kinetra::DebugEntry menu_row(dotio::Application &application, std::string_view l
 }
 } // namespace
 
-TEST_CASE("the debug menu starts with the simulation section and ends with zoom ghost camera and reset") {
+TEST_CASE(
+    "the debug menu starts with the simulation section, zoom and ghost camera in it, and ends with reset") {
     dotio::Application application(42);
     CHECK(menu_labels(application) == std::vector<std::string>{"SIMULATION", "RUNNING", "SINGLE TICK", "UPS",
-                                                               "FPS", "INVULNERABLE", "LAYERS", "ENEMIES",
-                                                               "SPAWNING", "SYSTEMS", "ZOOM", "GHOST CAMERA",
+                                                               "FPS", "INVULNERABLE", "ZOOM", "GHOST CAMERA",
+                                                               "LAYERS", "ENEMIES", "SPAWNING", "SYSTEMS",
                                                                "RESET PARAMETERS"});
     const auto ghost = menu_row(application, "GHOST CAMERA");
-    CHECK((ghost.kind == kinetra::DebugEntryKind::check && ghost.depth == 0 && !ghost.active()));
+    CHECK((ghost.kind == kinetra::DebugEntryKind::check && ghost.depth == 1 && !ghost.active()));
     ghost.action();
     CHECK(application.ghost);
-    CHECK_MESSAGE(menu_row(application, "ZOOM").rule_above, "a rule sets the commands apart");
+    CHECK(menu_row(application, "ZOOM").depth == 1);
+    CHECK_MESSAGE(menu_row(application, "RESET PARAMETERS").rule_above, "a rule sets RESET PARAMETERS apart");
     open_map(application.simulation().grid());
 }
 
@@ -1298,7 +1300,7 @@ TEST_CASE("the layers section lists paths with unchecked parts in their state co
     CHECK(menu_labels(application) ==
           std::vector<std::string>{"SIMULATION", "LAYERS", "VELOCITY", "FORCES", "AIDS", "PATHS",
                                    "COLLISION SHAPES", "ACTIVE AGENTS", "AI STATES", "HIDING HITS", "ENEMIES",
-                                   "SPAWNING", "SYSTEMS", "ZOOM", "GHOST CAMERA", "RESET PARAMETERS"});
+                                   "SPAWNING", "SYSTEMS", "RESET PARAMETERS"});
     // FORCES is drawn in the colors of its parts, so its own row has none; the parts are listed
     // while it is on, each on and with its color.
     const auto forces = menu_row(application, "FORCES");
@@ -1360,18 +1362,17 @@ TEST_CASE("the enemies and spawning sections change the world's balance within t
     const auto preset = world.difficulty_settings();
     menu_row(application, "ENEMIES").action();
     CHECK(menu_labels(application) ==
-          std::vector<std::string>{
-              "SIMULATION",    "LAYERS",          "ENEMIES",      "WANDER",         "MOVE SPEED",
-              "FIRE INTERVAL", "ARROW SPEED",     "PREDICTION",   "PURSUIT CYCLES", "HITS",
-              "WANDER FORCE",  "ATTACK FORCE",    "PURSUE FORCE", "RECOVER FORCE",  "KAMIKAZE FORCE",
-              "STRENGTH",      "PASSING",         "SPAWNING",     "SYSTEMS",        "ZOOM",
-              "GHOST CAMERA",  "RESET PARAMETERS"});
+          std::vector<std::string>{"SIMULATION",     "LAYERS",        "ENEMIES",        "WANDER",
+                                   "MOVE SPEED",     "FIRE INTERVAL", "ARROW SPEED",    "PREDICTION",
+                                   "PURSUIT CYCLES", "HITS",          "WANDER FORCE",   "ATTACK FORCE",
+                                   "PURSUE FORCE",   "RECOVER FORCE", "KAMIKAZE FORCE", "STRENGTH",
+                                   "PASSING",        "SPAWNING",      "SYSTEMS",        "RESET PARAMETERS"});
     CHECK(menu_row(application, "WANDER").value() == "STEERING");
     menu_row(application, "WANDER").action();
     menu_row(application, "PATH").action();
     CHECK(world.enemy_tuning().wander == dotio::WanderMode::path);
     CHECK(menu_row(application, "WANDER").value() == "PATH");
-    CHECK_MESSAGE(menu_labels(application).size() == 22, "choosing a value closes the list");
+    CHECK_MESSAGE(menu_labels(application).size() == 20, "choosing a value closes the list");
     const auto passing = menu_row(application, "PASSING");
     CHECK((passing.kind == kinetra::DebugEntryKind::check && passing.depth == 1 && !passing.active()));
     passing.action();
@@ -2518,7 +2519,7 @@ TEST_CASE("the systems section lists every system that may be switched off in ti
         CHECK(row.label == expected[index]);
         CHECK((row.kind == kinetra::DebugEntryKind::check && row.depth == 1 && row.active()));
     }
-    CHECK(heading[std::ptrdiff_t(expected.size()) + 1].label == "ZOOM");
+    CHECK(heading[std::ptrdiff_t(expected.size()) + 1].label == "RESET PARAMETERS");
     CHECK(application.game_tick().all_enabled());
     CHECK(application.systems_off().empty());
 }

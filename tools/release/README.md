@@ -21,7 +21,7 @@
 - Earlier versions: the [releases](https://github.com/SMB-M87/Kinetra-Lab/releases) tagged `v*`.
 - `main` between two versions is not published. [Build the zip locally](#build-the-zip-locally), or take the artifact `Kinetra-Lab-windows-x64` of the newest [*Release* run on `main`](https://github.com/SMB-M87/Kinetra-Lab/actions/workflows/release.yml?query=branch%3Amain), which needs a GitHub login and is kept for a limited time (90 days by GitHub's default).
 
-Unzip, then start `kinetra.exe`. Windows 10 or later with an OpenGL 3.3 driver is enough. The executables are not signed, so SmartScreen may ask for confirmation (*More info*, *Run anyway*).
+Unzip, then start `kinetra.exe`. Windows 10 or later with an OpenGL 3.3 driver is enough. `kinetra.exe` is not signed, so SmartScreen may ask for confirmation (*More info*, *Run anyway*).
 
 ## Check a download
 
@@ -31,24 +31,20 @@ Every zip the [release workflow](../../.github/workflows/release.yml) builds, a 
 gh attestation verify Kinetra-Lab-windows-x64.zip --repo SMB-M87/Kinetra-Lab
 ```
 
-It prints the workflow and the commit, and fails when the zip differs by one byte from any zip this repository's workflows attested. The repository's [attestations page](https://github.com/SMB-M87/Kinetra-Lab/attestations) lists them all. A zip built before [issue 529](https://github.com/SMB-M87/Kinetra-Lab/issues/529) has no attestation; the executables inside stay unsigned, so this replaces no code signing for SmartScreen.
+It prints the workflow and the commit, and fails when the zip differs by one byte from any zip this repository's workflows attested. The repository's [attestations page](https://github.com/SMB-M87/Kinetra-Lab/attestations) lists them all. A zip built before [issue 529](https://github.com/SMB-M87/Kinetra-Lab/issues/529) has no attestation; the executable inside stays unsigned, so this replaces no code signing for SmartScreen.
 
 ## What the zip contains
 
 ```text
 Kinetra-Lab-windows-x64/
-├── kinetra.exe            # bundled launcher
-├── kinetra_demo.exe       # standalone applications
-├── kinetra_dotio.exe
-├── kinetra_i4sim.exe
-├── kinetra_evo.exe
+├── kinetra.exe            # the launcher, which starts every lab
 ├── SDL2.dll
 ├── i4sim-blueprints/      # read next to the executable by i4sim, and by Evo's i4sim school
 ├── licenses/              # Kinetra-Lab, Kinetra, SDL2, nlohmann_json
 └── README.txt             # how to start, and the commit it was built from
 ```
 
-The executables link the GCC runtime statically ([toolchain](../../docs/windows.md#how-it-works)), so they import only Windows system libraries and `SDL2.dll`. The workflow checks that list before packaging.
+The standalone lab executables (`kinetra_demo.exe`, `kinetra_dotio.exe`, `kinetra_i4sim.exe`, `kinetra_evo.exe`) are still built and checked by the workflow, but stay out of the zip: the launcher starts every lab ([issue 934](https://github.com/SMB-M87/Kinetra-Lab/issues/934)). The executables link the GCC runtime statically ([toolchain](../../docs/windows.md#how-it-works)), so they import only Windows system libraries and `SDL2.dll`. The workflow checks that list before packaging.
 
 ## How it is published
 
@@ -111,7 +107,7 @@ A version is a tag whose release holds the zip, a text on what it adds, and a di
 | Part of the release | Published by | What it is |
 | --- | --- | --- |
 | The text | [release_text.sh](release_text.sh), from `docs/releases/<version>.md` | What is new and why, in plain language first, then for programmers; the version's pull requests are folded below it, grouped ([release notes](#release-notes)) |
-| `Kinetra-Lab-windows-x64.zip` | [release.yml](../../.github/workflows/release.yml) | The launcher and the applications for Windows, built from the tagged commit |
+| `Kinetra-Lab-windows-x64.zip` | [release.yml](../../.github/workflows/release.yml) | The launcher for Windows, which starts every lab, built from the tagged commit |
 | The discussion | release.yml, with Kinetra's [discussion.py](https://github.com/SMB-M87/Kinetra/blob/main/tools/README.md#discussionpy) | A discussion in *Announcements* that the release's page links, where anyone can react to the version, and where an agent posts its review of it. It holds the release's text; a text too long for a discussion gets one with the text without its list of pull requests, and a link to the release ([issue 585](https://github.com/SMB-M87/Kinetra-Lab/issues/585)) |
 
 | Part of the draft *Video vX.Y.Z* | Written by | What it is |
@@ -191,7 +187,7 @@ python3 -m http.server -d dist/web    # then http://localhost:8000/
 
 ## Changing this tool
 
-- A new application executable goes into `executables` in `package_windows.sh`, into the workflow's build targets, and into the tree above. On the web only the launcher is built; a new lab reaches the page through it, and into the runs of `web_smoke.mjs`.
+- A new lab reaches the zip through the launcher; its standalone executable goes into the workflow's build targets, so the import check covers it, but not into `executables` in `package_windows.sh`. On the web only the launcher is built; a new lab reaches the page through it, and into the runs of `web_smoke.mjs`.
 - A new file of the site goes into `package_web.sh`, into the `files` that `web/sw.js` caches, and into `download_size.sh`.
 - A new runtime file that the applications read must be copied next to the executables, like `i4sim-blueprints/`.
 - `README-windows.txt` becomes `README.txt` in the zip, with `@COMMIT@` replaced and Windows line endings.

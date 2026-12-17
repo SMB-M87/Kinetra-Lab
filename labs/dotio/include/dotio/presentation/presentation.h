@@ -181,8 +181,6 @@ struct HudLayout {
     kinetra::Vec2 rates_origin{}, population_origin{};
     /// The rectangles around the rows' text, for explain mode.
     kinetra::ui::Rect rates_rect{}, population_rect{};
-    /// The top of the highest line of the HUD, for the hint strip to stay above.
-    float top{};
 };
 /// Width of `text` in the HUD's font at scale 1, in screen pixels, without a window: Dotio's
 /// theme (dotio::theme(), the pixel font). The `width` hud_layout() measures with where no
@@ -190,9 +188,8 @@ struct HudLayout {
 float hud_text_width(std::string_view text);
 /// While `controls` show (kinetra::ui::TouchControls::shown()), the bars sit in the bottom
 /// middle between the sticks, scaled down where the window leaves too little room, the
-/// statistics stand above the FIRE stick at the window's scale, and `top` clears the controls,
-/// so the hint strip stays above the move stick. Keyboard and mouse
-/// players see the bars bottom left.
+/// statistics stand above the FIRE stick at the window's scale. Keyboard and mouse players see
+/// the bars bottom left.
 HudLayout hud_layout(Application &application, kinetra::Vec2 viewport,
                      const std::function<float(std::string_view)> &width,
                      const kinetra::ui::TouchControls<Action> *controls = nullptr);

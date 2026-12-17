@@ -120,6 +120,18 @@ Blueprint load_blueprint(const std::filesystem::path &path);
 /// searched. The extension matches without regard to case. Throws
 /// std::filesystem::filesystem_error when the directory cannot be read.
 std::vector<std::filesystem::path> discover_blueprints(const std::filesystem::path &directory);
+/// A card of i4sim's catalog: a file to load, the card's name (the file's stem), what it says, and
+/// whether it is a showcase scene.
+struct CatalogCard {
+    std::filesystem::path path;
+    std::string name, text;
+    bool showcase{};
+};
+/// The cards of the catalog in `directory`: the showcase scenes of its `showcase` subdirectory
+/// first, what a new viewer should see first, then the blueprints directly in it, each group in
+/// discover_blueprints()' order. Throws what discover_blueprints() throws; empty for a catalog
+/// without files.
+std::vector<CatalogCard> catalog_cards(const std::filesystem::path &directory);
 /// The `i4sim-blueprints` directory beside the running executable, where CMake copies
 /// the bundled catalog. Linux resolves the executable through /proc/self/exe, Windows
 /// through GetModuleFileNameW. A web build returns `/i4sim-blueprints`, where the catalog

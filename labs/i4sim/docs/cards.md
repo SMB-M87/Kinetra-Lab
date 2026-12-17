@@ -77,7 +77,7 @@ try: Press F to fit the floor, then zoom in on a junction.
 
 The two statistics lines at the bottom show the run's totals and its motion settings; a counter of a policy shows only while the policy is on.
 
-While the on-screen controls show, all the HUD's text moves from the bottom left to the bottom middle, between them, scaled down where it would not fit (in a narrow portrait window the statistics get small: there is no lower bound, as the lines would otherwise run under the controls), and the hint strip stays above them; a long message starts at the left of that room and wraps at its right. Debug Mode, the debug menu, the layers and the inspector stay mouse and keyboard; a finger that lands on the debug menu or the inspector reaches neither the floor nor a touch control below the panel, and a tap beside them plays as anywhere else. The blueprint screen reads Kinetra's overlay actions: back (Escape) or menu (M) leaves, and on its error page confirm (Enter or Space) retries.
+While the on-screen controls show, all the HUD's text moves from the bottom left to the bottom middle, between them, scaled down where it would not fit (in a narrow portrait window the statistics get small: there is no lower bound, as the lines would otherwise run under the controls); a long message starts at the left of that room and wraps at its right. Debug Mode, the debug menu, the layers and the inspector stay mouse and keyboard; a finger that lands on the debug menu or the inspector reaches neither the floor nor a touch control below the panel, and a tap beside them plays as anywhere else. The blueprint screen reads Kinetra's overlay actions: back (Escape) or menu (M) leaves, and on its error page confirm (Enter or Space) retries.
 
 ```card id=i4sim.hud.time
 title: Time
@@ -209,7 +209,7 @@ try: Right-click a busy producer to block it and watch the movers reroute.
 title: Scene description
 what: What the showcase scene shows.
 why: A showcase scene is a small blueprint with its own setup that plays and repeats.
-try: Open BLUEPRINTS and pick another scene under SHOWCASE.
+try: Open BLUEPRINTS and pick another scene: the showcase scenes are the first cards.
 ```
 
 ```card id=i4sim.hud.run
@@ -397,12 +397,11 @@ The debug menu ([Controls](../README.md#controls)) has one section open at a tim
 
 | Section | Rows |
 | --- | --- |
-| SIMULATION | RUNNING, SINGLE TICK, UPS, FPS, WORKLOAD |
+| SIMULATION | RUNNING, SINGLE TICK, UPS, FPS, WORKLOAD, ZOOM, FRAME SCENE |
 | LAYERS | GRID, HEATMAP, PATHS, VELOCITY, FORCES, AIDS, BORDERS, DETECTION, CONTACT SHAPES, each with its parts below it while on; arrows are a share of SPEED or FORCE |
 | MOTION | PROFILE, PLANNER (HEAT A*, A*, OFF), RECOVERY, SAFETY STOP, SPEED, FORCE, HORIZON, STEP, RESET PARAMETERS |
 | TRAFFIC | CORRIDOR, JUNCTION and PARKING TRAFFIC, PREDICTIVE PASS, MAKE WAY, DEPARTURE CHECK, RIGHT OF WAY |
 | SYSTEMS | PREPARE ROUTES, RESOLVE CONTACTS: the [motion systems](../README.md#a-motion-tick) that may be switched off, a debug function |
-| Below the sections | ZOOM, FRAME SCENE |
 
 ```card id=i4sim.menu.panel
 title: Debug menu
@@ -413,7 +412,7 @@ try: Open TRAFFIC and switch one policy on at a time.
 
 ```card id=i4sim.menu.simulation
 title: Simulation
-what: The rows that run time: RUNNING, SINGLE TICK, UPS, FPS and WORKLOAD.
+what: Time and view rows: RUNNING, SINGLE TICK, UPS, FPS, WORKLOAD, ZOOM, FRAME SCENE.
 why: The simulation steps in fixed ticks, so slowing it down shows the same run.
 try: Pause, then press SINGLE TICK a few times.
 ```
@@ -671,27 +670,6 @@ why: The menu changes the view and the settings, never the blueprint.
 try: Open it and switch a layer on.
 ```
 
-```card id=i4sim.settings.pause_button
-title: Pause and play
-what: Pauses the factory, or runs it on; Space does the same.
-why: A pause stops the ticks, not the drawing: you can still tap movers to inspect them.
-try: Pause, tap a mover, and read its state.
-```
-
-```card id=i4sim.settings.step_button
-title: One tick
-what: Runs exactly one tick and leaves the factory paused; T does the same.
-why: One tick shows what a single step of the traffic rules and the motion changes.
-try: Pause where two movers meet and step until one gives way.
-```
-
-```card id=i4sim.settings.speed_button
-title: Slow motion
-what: The factory's speed: 1, 1/2, 1/4 and 1/8 of the UPS, and from 1/8 back to 1; V does the same.
-why: Each tick stays as long, so a slowed run reaches exactly the states of a run at full speed.
-try: Slow to 1/4x and watch a mover give way at a junction.
-```
-
 ```card id=i4sim.settings.statistics
 title: Statistics
 what: Shows or hides the two HUD lines at the bottom.
@@ -745,7 +723,7 @@ try: Press 3 to switch PATHS.
 title: Blueprints
 what: Back to the blueprint screen, to load another blueprint or scene.
 why: A blueprint is the whole factory, so another one starts a new simulation.
-try: Pick a scene under SHOWCASE.
+try: Pick a showcase scene, one of the first cards.
 ```
 
 ```card id=i4sim.settings.resume
@@ -780,16 +758,9 @@ try: Restart after switching a traffic policy on, and compare the waits.
 
 ```card id=i4sim.hud.help
 title: Help
-what: Turns explain mode on or off, and starts the tour again.
+what: Turns explain mode on or off.
 why: Explain mode only reads the pointer, so the factory keeps running while it is on.
 try: Rest the pointer on a mover for a moment.
-```
-
-```card id=i4sim.hud.hints
-title: Hints
-what: One thing to try at a time; it goes once you did it.
-why: A hint reads what you did, so it never repeats what you already know.
-try: Do what it says and see the next one.
 ```
 
 ```card id=i4sim.hud.frame_times
@@ -804,13 +775,6 @@ title: Blueprint
 what: A factory layout: floor, grid, movers, producers and forbidden zones.
 why: It loads paused behind RUN, so you can set layers and policies first.
 try: Load 3840x2400 and press RUN.
-```
-
-```card id=i4sim.screen.showcase
-title: Showcase
-what: The page of showcase scenes: small blueprints with their own setup.
-why: A scene sets its policies and goals itself and repeats, to show one mechanism.
-try: Open it and pick corridor-passing.
 ```
 
 ```card id=i4sim.screen.scene

@@ -135,8 +135,8 @@ int main(int argc, char **argv) {
         // Alone, the blueprint screen's LAUNCHER, Escape and M show a menu with i4sim as its only
         // entry instead of ending the program; the settings panel's BLUEPRINTS stays in i4sim. A
         // start from that menu opens the bundled blueprints, as the launcher's does. Every start of
-        // the run shares one helper memory, as in the launcher: a skipped tour stays skipped. Its
-        // store and settings are the run's.
+        // the run shares one helper memory, as in the launcher. Its store and settings are the
+        // run's.
         const launcher::Options options{
             .seed = seed, .guide = kinetra_lab::guide_memory(store, "i4sim"), .store = store};
         launcher::run_alone(runtime, launcher::Variant::i4sim, options,
