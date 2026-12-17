@@ -94,6 +94,9 @@ class Stage {
     /// What the Lab session's last frame registered for explain mode, such as i4sim's after
     /// start_i4sim(). Throws std::logic_error when no Lab session runs.
     const kinetra::ui::ExplainRegistry &explained() const;
+    /// The Lab session's status line (kinetra_lab::Session::status()), such as i4sim's
+    /// `... | RUNNING`. Throws std::logic_error when no Lab session runs.
+    std::string status();
 
     /// Releases what a frame script holds and advances the session one step.
     void step();

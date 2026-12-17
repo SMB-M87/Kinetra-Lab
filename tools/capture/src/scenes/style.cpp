@@ -460,8 +460,9 @@ void evo_explain_camp(Stage &stage) {
     for (int notch = 0; notch < 6; ++notch)
         stage.scroll(1);
     stage.wait(0.2);
-    // Paused, so no creature walks under the pointer while the card waits to show.
-    stage.press(kinetra::Key::space);
+    // Paused, so no creature walks under the pointer while the card waits to show. Through the
+    // run's time, as Space acts in Debug Mode only (#939) and Evo starts without it.
+    stage.evo().time().set_paused(true);
     // The camp nearest the middle of the window: the oldest, brought into view above.
     const auto middle = stage.viewport() * 0.5f;
     std::optional<kinetra::Vec2> camp;

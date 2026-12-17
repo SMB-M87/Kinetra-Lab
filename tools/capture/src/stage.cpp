@@ -100,6 +100,13 @@ const kinetra::ui::ExplainRegistry &Stage::explained() const {
     return running->explained();
 }
 
+std::string Stage::status() {
+    auto *running = dynamic_cast<kinetra_lab::Session *>(session_.get());
+    if (!running)
+        throw std::logic_error("Scene " + scene_ + " asked for a Lab session's status while none runs");
+    return running->status();
+}
+
 evo::Application &Stage::evo() {
     auto *running = dynamic_cast<evo::Session *>(session_.get());
     if (!running)

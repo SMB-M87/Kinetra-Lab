@@ -65,10 +65,10 @@ Each session owns a `kinetra::SettingsOverlay` built by `kinetra_lab::settings_r
 
 | Application | Zoom limits (pixels per unit) | Sim controls lines |
 | --- | --- | --- |
-| Demo | 17–100, 5–100 in Debug Mode | 8 |
-| Dotio | 25–50, 2.5–50 in Debug Mode | 3 |
-| i4sim | 0.005–10 (pixels per millimeter) | 4 |
-| Evo | From half the zoom that fits the habitat to 120 | 6 |
+| Demo | 17–100, 5–100 in Debug Mode | 5 |
+| Dotio | 25–50, 2.5–50 in Debug Mode | 4 |
+| i4sim | 0.005–10 (pixels per millimeter) | 5 |
+| Evo | From half the zoom that fits the habitat to 120 | 5 |
 
 While the panel is open:
 - the application is paused by `kinetra::ModalPause`, which restores the earlier pause state on close (the application may have been paused before);
