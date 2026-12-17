@@ -91,7 +91,6 @@ How the guide behaves:
 - **Who gets the press.** The guide decides which input the world gets under it: a press or a finger that went down on `?` is the guide's (`Guide::world_input`).
 - **The settings panel.** While it is open, the `?` button hides with the rest of the toolbar (`panel` in `Guide::frame` and `world_input`). Explain mode switched on before the panel opens stays on over it.
 - **The indicator.** While explain mode is on, Kinetra's `explain_mode()` draws a thin border in the theme's accent around the window and a small `?` beside the pointer (not after a finger); Lab only switches it with `ui::help_button`.
-- **No tour, no hints.** Nothing starts by itself at a first start and no strip of hints shows: `?` and the cards are the whole guide (#938).
 - **Memory.** `GuideMemory` is what the launcher keeps per application for a run: the run's CALM MODE, SOUND and store, shared by every scene.
 - **Frame order.** The session calls `Guide::frame` from `advance` without a runtime, where presses act, and again from `render` over `shown_input()`, where it only draws.
 - **No card missing.** `Session::explained()` and `cards()` let one test require that nothing on screen lacks a card.
