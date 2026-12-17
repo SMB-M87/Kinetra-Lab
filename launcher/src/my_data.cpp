@@ -2,8 +2,15 @@
 
 #include "launcher/notice.h"
 
+#include "demo/presentation/scene_file.h"
+#include "dotio/presentation/balance_file.h"
+
+#include <nlohmann/json.hpp>
+
 #include <kinetra/view/input.h>
 
+#include <algorithm>
+#include <array>
 #include <cstdio>
 #include <filesystem>
 #include <stdexcept>
@@ -71,7 +78,8 @@ kinetra::ApplicationRegistration my_data(const Options &options) {
             {.configuration = my_data_import,
              .text = "Opens a file of EXPORT, " + std::string(kinetra_lab::export_entry) +
                      ", from your computer. What it holds replaces what this browser keeps under the same "
-                     "names; the rest stays. The page then starts again with it."}};
+                     "names; the rest stays. The page then starts again with it. A scene file of Demo or "
+                     "Dotio, such as a friend's, is added to that lab's scenes."}};
     } else {
         choice.description = "Where the launcher keeps your settings, Dotio's records and your scene files "
                              "between runs.";
@@ -119,6 +127,48 @@ std::unique_ptr<kinetra::Session> export_data(const kinetra_lab::Store &store,
     return std::make_unique<Notice>("EXPORTED", std::move(text), window());
 }
 
+kinetra_lab::ImportResult import_file(kinetra_lab::Store &store, std::string_view text) {
+    const auto document = nlohmann::json::parse(text, nullptr, false);
+    const auto format = [&document]() -> std::string {
+        if (!document.is_object())
+            return {};
+        const auto found = document.find("format");
+        return found != document.end() && found->is_string() ? found->get<std::string>() : std::string();
+    }();
+    // The labs whose scene files IMPORT takes, by their envelope's format.
+    struct SceneLab {
+        std::string_view format, lab, title;
+    };
+    constexpr std::array scene_labs{SceneLab{demo::scene_format, "demo", "Demo"},
+                                    SceneLab{dotio::balance_format, dotio::scene_lab, "Dotio"}};
+    const auto *scene = std::ranges::find(scene_labs, format, &SceneLab::format);
+    if (scene == scene_labs.end()) {
+        if (format == kinetra_lab::export_format)
+            return kinetra_lab::import_bundle(store, text);
+        kinetra_lab::ImportResult refused;
+        refused.message =
+            "This is neither a Kinetra-Lab export nor a scene file of Demo or Dotio: nothing was "
+            "imported.";
+        return refused;
+    }
+    const auto found = document.find("name");
+    const auto label =
+        found != document.end() && found->is_string() && !found->get_ref<const std::string &>().empty()
+            ? found->get<std::string>()
+            : std::string("Scene");
+    const auto [name, entry] = free_scene_entry(store, scene->lab, label);
+    kinetra_lab::ImportResult result;
+    if (!store.write(entry, text)) {
+        result.full.push_back(entry);
+        result.message = "This browser has no room for the scene " + name + ": nothing was imported.";
+        return result;
+    }
+    result.status = kinetra_lab::ImportResult::Status::imported;
+    result.added.push_back(entry);
+    result.message = "Imported " + std::string(scene->title) + "'s scene " + name + " as " + entry + ".";
+    return result;
+}
+
 ImportWait::ImportWait(std::shared_ptr<kinetra_lab::Store> store,
                        std::shared_ptr<kinetra_lab::PageFiles> files)
     : store_(std::move(store)), files_(std::move(files)) {
@@ -141,7 +191,7 @@ void ImportWait::advance(double, const kinetra::Input &input, kinetra::Camera2D 
             return;
         case kinetra_lab::PageFiles::Choice::chosen:
             try {
-                result_ = kinetra_lab::import_bundle(*store_, text);
+                result_ = import_file(*store_, text);
             } catch (const std::exception &error) {
                 kinetra_lab::ImportResult failed;
                 failed.message = std::string("Could not keep the file in this browser: ") + error.what();
@@ -172,7 +222,7 @@ std::string ImportWait::text() const {
     if (!result_)
         return "Choose " + std::string(kinetra_lab::export_entry) +
                " in the browser's window. What it holds replaces what this browser keeps under the same "
-               "names.";
+               "names. A scene file of Demo or Dotio is added to that lab's scenes.";
     return result_->message + (restarts() ? "\nThe page starts again to use it." : "");
 }
 

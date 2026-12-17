@@ -159,10 +159,8 @@ int main(int argc, char **argv) {
         options.seed = seed ? *seed : std::random_device{}();
         std::cout << "World seed: " << options.seed << '\n';
 #ifdef __EMSCRIPTEN__
-        // Browser storage is no file a text editor opens: MY SCENES and SAVE AS FILE wait for a page
-        // that uploads and downloads one (#502, step 6).
-        options.scene_files = false;
-        // The page's storage is no folder a person copies: MY DATA exports and imports a file.
+        // The page's storage is no folder a person copies: MY DATA exports and imports a file, and
+        // IMPORT takes a scene file of Demo or Dotio into that lab's scenes (#502, step 6).
         options.page_files = kinetra_lab::page_files();
 #endif
         auto registrations = launcher::applications(options);
