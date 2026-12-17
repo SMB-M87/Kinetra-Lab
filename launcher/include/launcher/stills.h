@@ -10,9 +10,9 @@
 namespace launcher {
 /// The name of the still of the card that starts configuration `label` of the lab `lab`
 /// ("demo", "dotio", "i4sim" or "evo"): the file `launcher/previews/<name>.png`. Both in lower
-/// case: the words of each, its runs of ASCII letters and digits, joined by '-'. A '+' or '-'
-/// that only other signs follow is the word "plus" or "minus", so i4sim's two small floors
-/// differ: ("evo", "MEADOW WITH HUNTERS") gives "evo-meadow-with-hunters", ("i4sim",
+/// case: the words of each, its runs of ASCII letters and digits, joined by '-'. The first '+'
+/// or '-' among the signs that end a label is the word "plus" or "minus", so i4sim's two small
+/// floors differ: ("evo", "MEADOW WITH HUNTERS") gives "evo-meadow-with-hunters", ("i4sim",
 /// "corridor-passing") "i4sim-corridor-passing" and ("i4sim", "1680x960+") "i4sim-1680x960-plus".
 std::string still_name(std::string_view lab, std::string_view label);
 

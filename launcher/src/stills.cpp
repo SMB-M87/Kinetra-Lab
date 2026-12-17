@@ -34,11 +34,13 @@ std::string still_name(std::string_view lab, std::string_view label) {
                 at = end;
                 continue;
             }
-            // A sign that ends the label is a word: i4sim's "1680x960+" and "1680x960-" differ.
-            if (std::all_of(part.begin() + static_cast<std::ptrdiff_t>(at), part.end(),
-                            [](char c) { return !letter_or_digit(c); })) {
-                if (part[at] == '+' || part[at] == '-')
-                    add_word(part[at] == '+' ? "plus" : "minus");
+            // The first '+' or '-' among the signs that end the label is a word: i4sim's
+            // "1680x960+" and "1680x960-" differ.
+            const auto rest = part.substr(at);
+            if (std::none_of(rest.begin(), rest.end(), letter_or_digit)) {
+                const auto sign = rest.find_first_of("+-");
+                if (sign != std::string_view::npos)
+                    add_word(rest[sign] == '+' ? "plus" : "minus");
                 break;
             }
             ++at;

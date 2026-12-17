@@ -182,6 +182,9 @@ TEST_CASE("a still's name is the lab and the card's words") {
     CHECK(launcher::still_name("i4sim", "corridor-passing") == "i4sim-corridor-passing");
     CHECK(launcher::still_name("i4sim", "1680x960+") == "i4sim-1680x960-plus");
     CHECK(launcher::still_name("i4sim", "1680x960-") == "i4sim-1680x960-minus");
+    // A space before the closing sign, or after it, keeps the sign a word.
+    CHECK(launcher::still_name("i4sim", "1680x960 +") == "i4sim-1680x960-plus");
+    CHECK(launcher::still_name("i4sim", "a - ") == "i4sim-a-minus");
     CHECK(launcher::still_name("demo", " Two  groups! ") == "demo-two-groups");
 }
 
