@@ -790,7 +790,7 @@ try: Open LAYERS and switch one layer on at a time.
 
 ```card id=evo.menu.running
 title: Running
-what: Whether the world runs; off pauses it, as Space and the toolbar's pause button do.
+what: Whether the world runs; off pauses it, as Space does in debug mode.
 why: A pause stops the ticks, not the drawing: you can still zoom, select and use the hand.
 try: Pause, then press SINGLE TICK a few times.
 ```
@@ -942,27 +942,6 @@ title: Debug button
 what: Opens the debug menu, in Debug Mode; Shift+Ctrl does too.
 why: The debug menu runs time and shows the layers.
 try: Open it and press SINGLE TICK while paused.
-```
-
-```card id=evo.settings.pause_button
-title: Pause and play
-what: Pauses the world, or runs it on; Space does the same.
-why: A paused world still takes the hand, so food and fire can be placed with care.
-try: Pause, hold 1 and tap the ground, then resume and watch who comes.
-```
-
-```card id=evo.settings.step_button
-title: One tick
-what: Runs exactly one tick and leaves the world paused; T does the same.
-why: A tick is one step of every rule: sense, decide, move, eat, breed.
-try: Follow a creature, pause, and step it until it turns toward food.
-```
-
-```card id=evo.settings.speed_button
-title: Slow motion
-what: The world's speed: 1, 1/2, 1/4 and 1/8 of the UPS, and from 1/8 back to 1; V does the same.
-why: Each tick stays as long, so a slowed run reaches exactly the states of a run at full speed.
-try: Slow to 1/4x and watch a hunter close in on a grazer.
 ```
 
 ```card id=evo.settings.statistics

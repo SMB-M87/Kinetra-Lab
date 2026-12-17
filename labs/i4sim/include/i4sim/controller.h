@@ -165,7 +165,7 @@ class FactoryController {
     /// panel closes (kinetra::ModalPause). Call once per frame.
     void suspend(bool open) { blueprint_.suspend(open); }
     /// The run's time: the pause, a queued single tick and the slow-motion speed (a factor on
-    /// the UPS), which the shared time keys, the toolbar's time buttons, the debug menu's
+    /// the UPS), which the shared time keys (in debug mode), the debug menu's
     /// RUNNING and SINGLE TICK rows, the RUN button and suspend() write. Every loaded
     /// simulation follows it at the next handle_input(). It outlives every loaded blueprint.
     kinetra::TimeControl &time() { return blueprint_.time(); }
@@ -214,7 +214,7 @@ class FactoryController {
                       PanelState panels);
     /// handle_input() over the actions of `input` alone, read through bindings(), after the
     /// shared time keys of `input` (Space, T and V: kinetra_lab::read_time_keys()) acted on
-    /// time().
+    /// time() while `panels.debug_mode` is on.
     void handle_input(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera,
                       PanelState panels);
     /// Fits the camera to the floor when a fit is pending: after a load and after the

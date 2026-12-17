@@ -26,12 +26,12 @@ namespace dotio {
 namespace {
 namespace ui = kinetra::ui;
 
-/// The SIM CONTROLS lines of Dotio's settings panel: its own keys, then the shared time keys.
+/// The SIM CONTROLS lines of Dotio's settings panel: its own keys. The shared time keys are
+/// debug controls (kinetra_lab::settings_rows()).
 std::vector<std::string> sim_controls() {
     std::vector<std::string> lines{"WASD / ARROWS  MOVE", "HOLD CLICK  SHOOT", "MOUSE  AIM"};
     if (dotio::map_style.placement != dotio::MapPlacement::corner)
         lines.emplace_back("M  MAP");
-    lines.insert(lines.end(), kinetra_lab::time_controls_help.begin(), kinetra_lab::time_controls_help.end());
     return lines;
 }
 
@@ -46,8 +46,7 @@ class DotioSession final : public Session {
     /// and what the last frame showed of the world, to tell this frame's moments.
     kinetra_lab::SoundCues sound_;
     dotio::SoundMoments moments_;
-    // Declared after the application and the settings whose flags it borrows; its toolbar
-    // shows the time controls of the application's time.
+    // Declared after the application and the settings whose flags it borrows.
     kinetra::SettingsOverlay settings_{
         kinetra_lab::with_cards(
             kinetra_lab::settings_rows(application_.statistics, application_.debug, application_.frame_times,
@@ -55,8 +54,7 @@ class DotioSession final : public Session {
                                        {"GHOST CLICK  TELEPORT", "SHIFT + RIGHT CLICK  INSPECT"}),
             "dotio"),
         &application_.debug,
-        {"DIFFICULTY", kinetra::SessionRequest::configurations},
-        &application_.time()};
+        {"DIFFICULTY", kinetra::SessionRequest::configurations}};
     kinetra::ModalPause pause_;
     /// The debug panel; the application supplies its rows.
     kinetra::DebugMenu menu_;
@@ -149,18 +147,18 @@ class DotioSession final : public Session {
             actions_, played, camera, dotio::to_world(application_.simulation().get_player().body.position));
         commands.zoom_steps =
             application_.debug && !modal && !captured && !examination.captured ? input.wheel : 0;
-        // Space, T and V hold the run's time, as the toolbar's buttons do; then the world waits
-        // behind the settings panel and while the large map shows. The large map takes no time
-        // keys, and drops a tick the toolbar queued behind it: resuming drops a queued tick, and
+        // Space, T and V hold the run's time in debug mode; then the world waits behind the
+        // settings panel and while the large map shows. The large map takes no time keys, and
+        // drops a tick the debug menu queued behind it: resuming drops a queued tick, and
         // the pause comes straight back, so the world shows no tick it did not run.
         auto &time = application_.time();
         if (!application_.large_map)
-            kinetra_lab::read_time_keys(played, time);
+            kinetra_lab::read_time_keys(played, time, application_.debug);
         if (const bool paused = pause_.update(settings_.visible() || application_.large_map, time.paused());
             paused != time.paused())
             time.set_paused(paused);
-        // The large map holds the world against the toolbar's time buttons too, which the
-        // settings overlay applies before this: ModalPause pauses only on the frame it opens.
+        // The large map holds the world against the debug menu's RUNNING row too: ModalPause
+        // pauses only on the frame it opens.
         if (application_.large_map && !time.paused())
             time.set_paused(true);
         if (application_.large_map && time.step_pending()) {

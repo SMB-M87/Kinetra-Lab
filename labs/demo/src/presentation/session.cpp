@@ -27,12 +27,12 @@ namespace demo {
 namespace {
 namespace ui = kinetra::ui;
 
-/// The SIM CONTROLS lines of Demo's settings panel: its own keys, then the shared time keys.
+/// The SIM CONTROLS lines of Demo's settings panel: its own keys. The shared time keys are
+/// debug controls (kinetra_lab::settings_rows()).
 std::vector<std::string> sim_controls() {
     std::vector<std::string> lines{"WASD / ARROWS  MOVE", "CLICK  WALK / SELECT / GOAL",
                                    "SHIFT + CLICK  WALK", "Q / E  ROTATE PLAYER",
                                    "SHIFT + LEFT / RIGHT  ROTATE"};
-    lines.insert(lines.end(), kinetra_lab::time_controls_help.begin(), kinetra_lab::time_controls_help.end());
     return lines;
 }
 /// The graphical Demo session: it orders a frame and owns the panels. What the debug menu
@@ -49,16 +49,14 @@ class DemoSession final : public Session {
     std::shared_ptr<kinetra::Accessibility> accessibility_;
     // The run's sound settings, which the SOUND row borrows, and the clicks queued for render().
     kinetra_lab::SoundCues sound_;
-    // Declared after the flags and the application it borrows; its toolbar shows the time
-    // controls of the application's time.
+    // Declared after the flags it borrows.
     kinetra::SettingsOverlay settings_{
         kinetra_lab::with_cards(kinetra_lab::settings_rows(statistics_, debug_, frame_times_, *accessibility_,
                                                            sound_.settings(), sim_controls(),
                                                            {"GHOST CLICK  TELEPORT"}),
                                 "demo"),
         &debug_,
-        {"SCENARIOS", kinetra::SessionRequest::configurations},
-        &application_.time()};
+        {"SCENARIOS", kinetra::SessionRequest::configurations}};
     kinetra::ModalPause pause_;
     kinetra::RateCounter fps_, ups_;
     kinetra::TickBudget budget_;
@@ -150,10 +148,10 @@ class DemoSession final : public Session {
                                                               : input;
         actions_ = controls_.read(played, demo::bindings(), actions_, camera.viewport);
         auto commands = demo::read_commands(actions_);
-        // Space, T and V hold the run's time, as the toolbar's buttons do; then the panel's
-        // pause, which keeps the scene still while the panel is open.
+        // Space, T and V hold the run's time in debug mode; then the panel's pause, which keeps
+        // the scene still while the panel is open.
         auto &time = application_.time();
-        kinetra_lab::read_time_keys(played, time);
+        kinetra_lab::read_time_keys(played, time, debug_);
         if (const bool paused = pause_.update(settings_.visible(), time.paused()); paused != time.paused())
             time.set_paused(paused);
         choices_.apply(commands, debug_, captured || examination.captured, actions_.zoom);

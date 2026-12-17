@@ -178,7 +178,7 @@ void FactoryController::handle_input(double elapsed, const Input &input, Camera2
     // The overload below rejects the same values, but only after the time keys were applied.
     if (!std::isfinite(elapsed) || elapsed < 0)
         throw std::invalid_argument("Frame time must be finite and not negative");
-    kinetra_lab::read_time_keys(input, time());
+    kinetra_lab::read_time_keys(input, time(), panels.debug_mode);
     handle_input(elapsed, kinetra::read_actions(input, bindings()), camera, panels);
 }
 

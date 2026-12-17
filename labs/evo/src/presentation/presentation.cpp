@@ -1534,9 +1534,8 @@ namespace {
 
 // The logic layer may not include the runtime's settings_view.h, so HandToolbar keeps its own
 // numbers; here, where both are visible, they are held to the settings overlay's row (#714).
-static_assert(HandToolbar::left ==
-                  kinetra::SettingsOverlay::time_controls_right + kinetra::SettingsOverlay::toolbar_height,
-              "the hand's toolbar starts right of the square cell of the guide's ? button");
+static_assert(HandToolbar::left == kinetra::SettingsOverlay::debug_button_right,
+              "the hand's toolbar starts right of the DEBUG cell, where the overlay's row ends");
 static_assert(kinetra_lab::Guide::help_rect().corner.x + kinetra_lab::Guide::help_rect().size.x <=
                   HandToolbar::left,
               "the guide's ? button ends before the hand's toolbar starts");
@@ -1948,19 +1947,16 @@ void draw_chronicle(Runtime &runtime, const Application &application, bool brain
 
 kinetra::SettingsOverlay make_settings(Application &application, kinetra::Accessibility &accessibility,
                                        kinetra::SoundSettings &sound) {
-    // SIM CONTROLS lists Evo's own keys, then the time keys every lab shares.
+    // SIM CONTROLS lists Evo's own keys; the time keys every lab shares are debug controls.
     std::vector<std::string> sim_controls{"CLICK  FOLLOW A CREATURE", "1 / 2  PICK HAND TOOL",
                                           "RIGHT CLICK  USE HAND TOOL", "WASD / ARROWS  FREE CAMERA",
                                           "G  NEXT GROUP"};
-    sim_controls.insert(sim_controls.end(), kinetra_lab::time_controls_help.begin(),
-                        kinetra_lab::time_controls_help.end());
     auto rows = kinetra_lab::with_cards(kinetra_lab::settings_rows(application.statistics, application.debug,
                                                                    application.frame_times, accessibility,
                                                                    sound, sim_controls, {}),
                                         "evo");
     return kinetra::SettingsOverlay(std::move(rows), &application.debug,
-                                    {"HABITATS", kinetra::SessionRequest::configurations},
-                                    &application.time());
+                                    {"HABITATS", kinetra::SessionRequest::configurations});
 }
 
 void render(Runtime &runtime, Application &application, const kinetra::SettingsOverlay &settings,
@@ -2835,13 +2831,12 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     if (menu.visible)
         menu.explain(frame, viewport, application.debug_entries(), "evo.menu.panel");
     settings.explain(frame, viewport,
-                     kinetra_lab::with_time_cards({.panel = "evo.settings.panel",
-                                                   .settings_button = "evo.settings.settings_button",
-                                                   .debug_button = "evo.settings.debug_button",
-                                                   .leave = "evo.settings.habitats",
-                                                   .resume = "evo.settings.resume",
-                                                   .exit = "evo.settings.exit"},
-                                                  "evo"));
+                     kinetra::SettingsCards{.panel = "evo.settings.panel",
+                                            .settings_button = "evo.settings.settings_button",
+                                            .debug_button = "evo.settings.debug_button",
+                                            .leave = "evo.settings.habitats",
+                                            .resume = "evo.settings.resume",
+                                            .exit = "evo.settings.exit"});
 }
 
 } // namespace evo

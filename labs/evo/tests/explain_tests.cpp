@@ -39,8 +39,8 @@ namespace {
 using kinetra::SyntheticInput;
 using kinetra::Vec2;
 
-/// The center of the `?` button, right of the toolbar's time controls.
-constexpr Vec2 help_button{kinetra::SettingsOverlay::time_controls_right + 12, 12};
+/// The center of the `?` button, in the toolbar's help cell right of SETTINGS.
+constexpr Vec2 help_button{kinetra::SettingsOverlay::settings_button_right + 12, 12};
 /// Where the pointer rests between clicks: over the world, away from the panels.
 constexpr Vec2 rest{640, 400};
 
@@ -358,6 +358,36 @@ std::pair<evo::World, CraftedCamp> crafted_world(const evo::WorldSettings &setti
 std::string_view top_at(const kinetra_lab::Session &session, const kinetra::Camera2D &camera, Vec2 at) {
     const auto *top = kinetra::ui::explained_at(session.explained(), camera.world_to_screen(at), camera);
     return top ? std::string_view{top->card} : std::string_view{};
+}
+
+/// The screen elements of the last frame of `session` on the toolbar's row from its left edge
+/// to where the DEBUG cell ends, left to right (#939).
+std::vector<kinetra::ui::ExplainEntry> toolbar(const kinetra_lab::Session &session) {
+    using Overlay = kinetra::SettingsOverlay;
+    std::vector<kinetra::ui::ExplainEntry> cells;
+    for (const auto &entry : session.explained().entries())
+        if (!entry.world && entry.rect.corner.y < Overlay::toolbar_height &&
+            entry.rect.corner.x < Overlay::debug_button_right)
+            cells.push_back(entry);
+    std::ranges::sort(cells, {}, [](const kinetra::ui::ExplainEntry &entry) { return entry.rect.corner.x; });
+    return cells;
+}
+
+/// Checks that the toolbar of the last frame of `session` (toolbar()) holds the buttons with
+/// `cards`, in that order, side by side and none past the DEBUG cell (#939).
+void check_toolbar(const kinetra_lab::Session &session, const std::vector<std::string> &cards) {
+    const auto cells = toolbar(session);
+    std::string shown, expected;
+    for (const auto &cell : cells)
+        shown += cell.card + " ";
+    for (const auto &card : cards)
+        expected += card + " ";
+    CHECK(shown == expected);
+    for (std::size_t index = 1; index < cells.size(); ++index)
+        CHECK(cells[index - 1].rect.corner.x + cells[index - 1].rect.size.x <= cells[index].rect.corner.x);
+    if (!cells.empty())
+        CHECK(cells.back().rect.corner.x + cells.back().rect.size.x <=
+              kinetra::SettingsOverlay::debug_button_right);
 }
 } // namespace
 
@@ -1199,8 +1229,7 @@ TEST_CASE("the touch controls have cards, clear the statistics' lines, and rest 
     }
 }
 
-TEST_CASE(
-    "the move stick pans, the toolbar's pause button pauses, and a held tool button makes a tap the hand's") {
+TEST_CASE("the move stick pans, and a held tool button makes a tap the hand's") {
     auto session = session_of(evo::Configuration::meadow, std::make_shared<kinetra_lab::GuideMemory>());
     auto camera = window();
     SyntheticInput input;
@@ -1208,10 +1237,8 @@ TEST_CASE(
     input.touch_tap(1, rest);
     run(*session, input, camera);
     const auto stick = rect_of(*session, "evo.hud.move_stick");
-    const auto pause = rect_of(*session, "evo.settings.pause_button");
     const auto food = rect_of(*session, "evo.hand.food_button");
     REQUIRE(stick.has_value());
-    REQUIRE(pause.has_value());
     REQUIRE(food.has_value());
     auto &application = session->application();
     application.clear_selection();
@@ -1226,19 +1253,6 @@ TEST_CASE(
         run(*session, input, camera, 1);
         CHECK_MESSAGE(camera.position.x > start.x, "the stick pushed right must pan right");
         CHECK(session->device() == kinetra::Device::touch);
-    }
-    SUBCASE("a tap on the toolbar's pause button pauses and resumes") {
-        const bool paused = application.time().paused();
-        const auto press = [&] {
-            input.touch_down(2, pause->center());
-            run(*session, input, camera, 1);
-            input.touch_up(2);
-            run(*session, input, camera, 1);
-        };
-        press();
-        CHECK(application.time().paused() != paused);
-        press();
-        CHECK(application.time().paused() == paused);
     }
     SUBCASE("a tap drops food only while a finger holds the FOOD button") {
         input.touch_tap(2, rest);
@@ -1255,7 +1269,9 @@ TEST_CASE(
     }
 }
 
-TEST_CASE("Space, T and V, the Lab's time keys, pause, step and slow the meadow, as RUNNING shows") {
+TEST_CASE(
+    "Space, T and V, the Lab's time keys, pause, step and slow the meadow in debug mode only, as RUNNING "
+    "shows (#939)") {
     auto session = session_of(evo::Configuration::meadow, std::make_shared<kinetra_lab::GuideMemory>());
     auto camera = window();
     SyntheticInput input;
@@ -1272,6 +1288,16 @@ TEST_CASE("Space, T and V, the Lab's time keys, pause, step and slow the meadow,
     };
     CHECK(running());
 
+    INFO("with debug mode off, which is Evo's start, the keys change nothing");
+    REQUIRE_FALSE(application.debug);
+    for (const kinetra::Key key : {kinetra::Key::space, kinetra::Key::t, kinetra::Key::v}) {
+        input.tap(key);
+        run(*session, input, camera, 1);
+    }
+    CHECK_FALSE(application.time().paused());
+    CHECK(application.time().speed() == 1.0);
+
+    application.debug = true;
     input.tap(kinetra::Key::space);
     run(*session, input, camera, 1);
     CHECK(application.time().paused());
@@ -1400,4 +1426,45 @@ TEST_CASE("a walled world has no map, and its overlays' legend keeps its place")
     CHECK_FALSE(evo::map_layout(session->application(), kinetra::ui::default_theme(), camera.viewport));
     CHECK(evo::map_clear_top(session->application(), kinetra::ui::default_theme(), camera.viewport) ==
           evo::flows_panel_clear_top);
+}
+
+TEST_CASE("Evo's toolbar holds SETTINGS and ?, DEBUG beside ? in debug mode only, and the hand's row starts "
+          "right of them (#939)") {
+    // The launcher's smallest window, and a large one.
+    for (const Vec2 viewport : {Vec2{640, 480}, Vec2{1280, 800}}) {
+        INFO(viewport.x);
+        auto session =
+            session_of(evo::Configuration::meadow_with_camps, std::make_shared<kinetra_lab::GuideMemory>());
+        auto &application = session->application();
+        auto camera = window(viewport);
+        SyntheticInput input;
+        input.move_to({viewport.x / 2, viewport.y / 2});
+        run(*session, input, camera);
+        const std::vector<std::string> two{"evo.settings.settings_button", "evo.hud.help"},
+            three{"evo.settings.settings_button", "evo.hud.help", "evo.settings.debug_button"};
+        // The hand's row, whose first cell is its HAND label, starts right of every toolbar button.
+        const auto check_hand = [&] {
+            const auto hand = rect_of(*session, "evo.hand.toolbar");
+            REQUIRE(hand.has_value());
+            for (const auto &cell : toolbar(*session)) {
+                INFO(cell.card);
+                CHECK(cell.rect.corner.x + cell.rect.size.x <= hand->corner.x);
+                CHECK_FALSE(overlap(cell.rect, *hand));
+            }
+        };
+        {
+            INFO("Evo starts without debug mode: two buttons");
+            REQUIRE_FALSE(application.debug);
+            check_toolbar(*session, two);
+            check_hand();
+        }
+        application.debug = true;
+        run(*session, input, camera, 1);
+        {
+            INFO("debug mode on: three buttons, DEBUG left of the hand's row");
+            check_toolbar(*session, three);
+            check_hand();
+            CHECK(unexplained(*session) == 0);
+        }
+    }
 }

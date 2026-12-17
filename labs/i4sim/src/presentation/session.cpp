@@ -37,16 +37,14 @@ namespace {
 using namespace kinetra;
 namespace ui = kinetra::ui;
 
-/// The settings panel's rows, with their i4sim cards. SIM CONTROLS lists i4sim's own keys,
-/// then the time keys every lab shares.
+/// The settings panel's rows, with their i4sim cards. SIM CONTROLS lists i4sim's own keys;
+/// the time keys every lab shares are debug controls (kinetra_lab::settings_rows()).
 std::vector<SettingsRow> settings_panel_rows(bool &statistics, bool &debug, bool &frame_times,
                                              kinetra::Accessibility &accessibility,
                                              kinetra::SoundSettings &sound) {
     std::vector<std::string> sim_controls{"WASD / ARROWS  MOVE", "CLICK SELECT / RIGHT BLOCK",
                                           "SHIFT + RIGHT CLICK  INSPECT", "SHIFT CLICK FREE MOVER GOAL",
                                           "R  RESET"};
-    sim_controls.insert(sim_controls.end(), kinetra_lab::time_controls_help.begin(),
-                        kinetra_lab::time_controls_help.end());
     return kinetra_lab::with_cards(
         kinetra_lab::settings_rows(
             statistics, debug, frame_times, accessibility, sound, sim_controls,
@@ -56,13 +54,12 @@ std::vector<SettingsRow> settings_panel_rows(bool &statistics, bool &debug, bool
 
 /// What the settings panel's widgets explain (labs/i4sim/docs/cards.md, "The settings panel").
 const SettingsCards settings_cards =
-    kinetra_lab::with_time_cards({.panel = "i4sim.settings.panel",
-                                  .settings_button = "i4sim.settings.settings_button",
-                                  .debug_button = "i4sim.settings.debug_button",
-                                  .leave = "i4sim.settings.blueprints",
-                                  .resume = "i4sim.settings.resume",
-                                  .exit = "i4sim.settings.exit"},
-                                 "i4sim");
+    kinetra::SettingsCards{.panel = "i4sim.settings.panel",
+                           .settings_button = "i4sim.settings.settings_button",
+                           .debug_button = "i4sim.settings.debug_button",
+                           .leave = "i4sim.settings.blueprints",
+                           .resume = "i4sim.settings.resume",
+                           .exit = "i4sim.settings.exit"};
 
 /// The graphical i4sim session: it orders a frame and owns the panels. What a frame decides
 /// is the controller's; what it shows is drawn by the blueprint screen, the world view and
@@ -201,9 +198,8 @@ class FactorySession final : public kinetra_lab::Session {
             return finger.started && on_panel(finger.position);
         });
         actions_ = controls_.read(played, bindings(), actions_, camera.viewport);
-        // Space, T and V hold the run's time, as the toolbar's buttons do; the ticks of
-        // handle_input() follow it.
-        kinetra_lab::read_time_keys(played, controller_.time());
+        // Space, T and V hold the run's time in debug mode; the ticks of handle_input() follow it.
+        kinetra_lab::read_time_keys(played, controller_.time(), debug_);
         // Lit only where a click would reach it: not under the debug menu or the inspector.
         start_lit_ = !captured && !examination.captured &&
                      start_button(camera.viewport).overlaps({input.mouse, input.mouse});
@@ -370,13 +366,11 @@ class FactorySession final : public kinetra_lab::Session {
     std::shared_ptr<kinetra::Accessibility> accessibility_;
     /// The run's sound settings, which the SOUND row borrows, and the clicks queued for render().
     kinetra_lab::SoundCues sound_;
-    // Declared after the flags and the controller it borrows; its toolbar shows the time
-    // controls of the controller's time, which outlives every blueprint.
+    // Declared after the flags it borrows.
     SettingsOverlay settings_{
         settings_panel_rows(statistics_, debug_, frame_times_, *accessibility_, sound_.settings()),
         &debug_,
-        {"BLUEPRINTS", SessionRequest::configurations},
-        &controller_.time()};
+        {"BLUEPRINTS", SessionRequest::configurations}};
     // Explain mode and the `?` button (labs/i4sim/docs/cards.md).
     kinetra_lab::Guide guide_;
     // The blueprint screen's registry, and the frame state and theme its frame borrows.

@@ -52,16 +52,15 @@ static_assert(hand_tools.size() <= tool_keys.size(), "every tool has a digit key
 std::string_view hand_tool_label(HandTool tool);
 
 /// The toolbar's place and size in screen pixels (Y down): on the row of the settings
-/// overlay's SETTINGS and DEBUG buttons and its time controls, right of the explain guide's `?`
-/// button, which sits in a square cell right of where the time controls end
-/// (kinetra_lab::Guide::help_rect), also while DEBUG or the time controls are not shown, so the
-/// tools never move (#643, #728). The row starts with a HAND label, which names
-/// what the buttons are, then a cell per tool, clickable as a whole; a button is drawn `inset`
-/// inside its cell, as SETTINGS and DEBUG are. `height` and `inset` equal
-/// kinetra::SettingsOverlay's public `toolbar_height` and `toolbar_inset`, and `left` is its
-/// `time_controls_right` plus a square cell; logic may not include that runtime header, so the
-/// presentation holds the equalities with static_asserts (src/presentation/presentation.cpp),
-/// and a graphics test reads a drawn frame to hold that the rows do not overlap.
+/// overlay's SETTINGS button, the explain guide's `?` button beside it
+/// (kinetra_lab::Guide::help_rect) and DEBUG, right of where the DEBUG cell ends, also while
+/// DEBUG is not shown, so the tools never move (#643, #728, #939). The row starts with a HAND label, which
+/// names what the buttons are, then a cell per tool, clickable as a whole; a button is drawn `inset` inside
+/// its cell, as SETTINGS and DEBUG are. `height` and `inset` equal kinetra::SettingsOverlay's public
+/// `toolbar_height` and `toolbar_inset`, and `left` is its `debug_button_right`; logic may not include that
+/// runtime header, so the presentation holds the equalities with static_asserts
+/// (src/presentation/presentation.cpp), and a graphics test reads a drawn frame to hold that the rows do not
+/// overlap.
 ///
 /// Where the row grows as tools are added (#694, choice U1) is decided by `named_cells` alone:
 /// true is (a), a cell of 60 pixels per tool with its digit and name, so the habitat's title
@@ -71,7 +70,7 @@ std::string_view hand_tool_label(HandTool tool);
 /// with (a) four tools already push the title past the launcher's smallest window.
 struct HandToolbar {
     static constexpr bool named_cells = false;
-    static constexpr float left = 224, height = 24, inset = 3, label_width = 44,
+    static constexpr float left = 136, height = 24, inset = 3, label_width = 44,
                            cell_width = named_cells ? 60 : 32;
 
     /// Screen rectangle of the HAND label, the row's first cell; a click there picks nothing.

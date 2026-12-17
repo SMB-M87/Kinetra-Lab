@@ -418,18 +418,18 @@ TEST_CASE("the hand scatters food where it is asked, also while paused, and the 
           std::string::npos);
 }
 
-TEST_CASE("the hand's toolbar sits on the settings row right of the time controls and the ? button, its "
-          "HAND label first and a cell per tool, side by side (#628, #643, #728)") {
+TEST_CASE("the hand's toolbar sits on the settings row right of the DEBUG cell, its "
+          "HAND label first and a cell per tool, side by side (#628, #643, #728, #939)") {
     const auto bounds = evo::HandToolbar::bounds();
-    // Right of where the settings overlay's time controls end (Kinetra's time_controls_right),
-    // past the square cell of the explain guide's `?` button.
-    CHECK(bounds.min == kinetra::Vec2{200 + 24, 0});
+    // Right of where the settings overlay's DEBUG cell ends (Kinetra's debug_button_right),
+    // whether DEBUG shows or not; the `?` button sits left of DEBUG.
+    CHECK(bounds.min == kinetra::Vec2{136, 0});
     CHECK(bounds.max.y == 24);
     CHECK(evo::HandToolbar::label().min == bounds.min);
     CHECK(evo::HandToolbar::button(0).min.x == evo::HandToolbar::label().max.x);
-    // Five tools at most end at x 428 (#694, U1), which leaves the habitat's title room in the
+    // Five tools at most end at x 340 (#694, U1), which leaves the habitat's title room in the
     // smallest window Evo is shown in (explain_tests.cpp); the brain panel starts below the row.
-    CHECK(bounds.max.x <= 224 + 44 + 5 * 32);
+    CHECK(bounds.max.x <= 136 + 44 + 5 * 32);
     for (std::size_t index = 0; index < evo::hand_tools.size(); ++index) {
         const auto button = evo::HandToolbar::button(index);
         CHECK(button.max - button.min ==
