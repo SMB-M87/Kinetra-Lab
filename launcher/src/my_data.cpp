@@ -89,7 +89,9 @@ kinetra::ApplicationRegistration my_data(const Options &options) {
                 files->choose();
                 return std::make_unique<ImportWait>(store, files);
             },
-            std::nullopt};
+            std::nullopt,
+            // Its cards act (EXPORT, IMPORT) or inform: none plays in the overlay.
+            [](kinetra::Camera2D &, std::size_t) -> std::unique_ptr<kinetra::Session> { return nullptr; }};
 }
 
 std::unique_ptr<kinetra::Session> export_data(const kinetra_lab::Store &store,

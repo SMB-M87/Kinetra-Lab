@@ -82,7 +82,8 @@ class DotioSession final : public Session {
     DotioSession(std::uint32_t seed, const dotio::Balance &balance, bool own_scene,
                  std::shared_ptr<kinetra_lab::GuideMemory> guide)
         : application_(seed, balance), own_scene_(own_scene),
-          accessibility_(kinetra_lab::accessibility_of(guide)), sound_(kinetra_lab::sound_of(guide)),
+          accessibility_(kinetra_lab::accessibility_of(guide)),
+          sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
           guide_(ui::CardCatalog{dotio_cards()}, std::move(guide), "dotio.hud.help") {}
     DotioSession(const DotioSession &) = delete;
     DotioSession &operator=(const DotioSession &) = delete;

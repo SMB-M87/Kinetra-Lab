@@ -1023,3 +1023,58 @@ TEST_CASE("MY DATA's EXPORT says when there is nothing to export or the browser 
     files->refuse_download = true;
     CHECK(notice(registration.create(camera, launcher::my_data_export))->heading() == "NOT EXPORTED");
 }
+
+TEST_CASE("a preview plays each lab's built-ins on a memory that writes nothing, and Evo keeps its stills") {
+    // A run over a store that remembers its settings, as a person's: a preview must neither become
+    // Dotio's last difficulty nor write a settings file, a scene file or anything else.
+    launcher::Options options{0, 42, 0};
+    options.scene_files = true;
+    options.settings = std::make_shared<kinetra_lab::RunSettings>(options.store);
+    (void)options.store->write(
+        kinetra_lab::scene_entry("demo", "mine"),
+        demo::scene_json(demo::builtin_layout(demo::Scenario::gravity), "Mine", "A person's scene"));
+    const auto before = options.store->entries();
+    const auto registrations = launcher::applications(options);
+    REQUIRE(registrations.size() == evo_row + 2);
+    kinetra::SyntheticInput input;
+    for (std::size_t application = 0; application < registrations.size(); ++application) {
+        const auto &registration = registrations[application];
+        REQUIRE(registration.preview);
+        const auto &configurations = registration.choice.configurations;
+        for (std::size_t index = 0; index < configurations.size(); ++index) {
+            CAPTURE(registration.choice.name);
+            CAPTURE(configurations[index]);
+            kinetra::Camera2D camera;
+            camera.viewport = {640, 360};
+            auto preview = registration.preview(camera, index);
+            // The built-ins of Demo and Dotio and i4sim's blueprints play; a person's scenes, SAVE AS
+            // FILE, i4sim's blueprint screen, Evo's worlds and MY DATA keep the still.
+            const bool plays = (application == demo_row && index < demo::scenario_labels().size()) ||
+                               (application == dotio_row && index < dotio::difficulty_names().size()) ||
+                               (application == i4sim_row && index > 0);
+            REQUIRE(static_cast<bool>(preview) == plays);
+            if (!preview)
+                continue;
+            for (int frame = 0; frame < 3; ++frame)
+                preview->advance(1.0 / 60.0, input.next_frame(), camera);
+        }
+    }
+    CHECK(options.store->entries() == before);
+    CHECK(options.settings->writes() == 0);
+}
+
+TEST_CASE("a preview's memory is silent and shares nothing it could change") {
+    const auto run = kinetra_lab::guide_memory(std::make_shared<kinetra_lab::MemoryStore>(), "demo");
+    const auto preview = kinetra_lab::preview_memory(run);
+    CHECK(preview->silent);
+    CHECK(kinetra_lab::silent_of(preview));
+    CHECK_FALSE(kinetra_lab::silent_of(run));
+    CHECK_FALSE(kinetra_lab::silent_of(nullptr));
+    CHECK(preview->settings == nullptr);
+    CHECK(preview->store != run->store);
+    CHECK(preview->store->entries().empty());
+    // CALM MODE is the run's; SOUND is a copy, which the preview cannot switch for the run.
+    CHECK(preview->accessibility == run->accessibility);
+    CHECK(preview->sound != run->sound);
+    CHECK(preview->sound->volume == run->sound->volume);
+}

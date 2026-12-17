@@ -984,3 +984,30 @@ TEST_CASE("every start of a lab started alone shares the executable's helper mem
     REQUIRE(later);
     CHECK_MESSAGE(guide.use_count() == held + 1, "a later start has a helper memory of its own");
 }
+
+TEST_CASE("a preview renders without touching the run's audio") {
+    Runtime runtime("Launcher preview", 320, 180);
+    runtime.poll(false);
+    // The menu's audio as a person set it, unlike the run's SOUND (on, volume 0.3) the labs carry.
+    runtime.audio().apply({.on = true, .volume = 0.5f});
+    const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
+    SyntheticInput input;
+    for (const auto variant : {Variant::demo, Variant::dotio, Variant::i4sim}) {
+        CAPTURE(static_cast<int>(variant));
+        const auto &registration = registrations.at(static_cast<std::size_t>(variant));
+        auto preview = registration.preview(runtime.camera, 1);
+        REQUIRE(preview);
+        for (int frame = 0; frame < 3; ++frame) {
+            preview->advance(1.0 / 60.0, input.next_frame(), runtime.camera);
+            preview->render(runtime);
+        }
+        CHECK(runtime.audio().settings().volume == 0.5f);
+        CHECK(runtime.audio().error().empty());
+        CHECK_FALSE(runtime.audio().available());
+    }
+    // The session itself applies the run's SOUND, which the check above would catch.
+    auto session = registrations.at(static_cast<std::size_t>(Variant::demo)).create(runtime.camera, 1);
+    session->advance(1.0 / 60.0, input.next_frame(), runtime.camera);
+    session->render(runtime);
+    CHECK(runtime.audio().settings().volume == 0.3f);
+}
