@@ -30,6 +30,7 @@
 #include "i4sim/controller.h"
 #include "i4sim/presentation/session.h"
 #include "i4sim/simulation/simulation.h"
+#include "launcher/png_reader.h"
 
 #include <zlib.h>
 
@@ -167,6 +168,116 @@ TEST_CASE("write_png rejects empty images, wrong sizes and unwritable paths") {
         capture::write_png(std::filesystem::path("/nonexistent-directory") / "x.png", 1, 1, pixel),
         std::runtime_error);
     CHECK_FALSE(std::filesystem::exists(path));
+}
+
+namespace {
+/// RGB pixels of every kind write_png meets: noise, flat runs, repeated rows and gradients,
+/// from one fixed draw so the run is the same every time.
+std::vector<std::uint8_t> mixed_pixels(std::uint32_t width, std::uint32_t height) {
+    std::mt19937 random(42);
+    std::uniform_int_distribution<int> byte(0, 255);
+    std::vector<std::uint8_t> pixels(std::size_t{width} * height * 3);
+    for (std::uint32_t y = 0; y < height; ++y) {
+        for (std::uint32_t x = 0; x < width; ++x) {
+            const std::size_t at = (std::size_t{y} * width + x) * 3;
+            for (std::size_t channel = 0; channel < 3; ++channel) {
+                const int noise = byte(random);
+                // Every fourth row noise, then a flat color, a gradient and the noise row again.
+                pixels[at + channel] = y % 4 == 0   ? std::uint8_t(noise)
+                                       : y % 4 == 1 ? std::uint8_t(40 * channel)
+                                       : y % 4 == 2 ? std::uint8_t((x * 3 + y + channel) % 256)
+                                                    : pixels[at + channel - std::size_t{width} * 3 * 3];
+            }
+        }
+    }
+    return pixels;
+}
+
+/// A PNG file of the RGB image `rgb`, its rows unfiltered, deflated by zlib at `level` with
+/// `strategy`, so the launcher's reader meets zlib's stored, fixed and dynamic blocks.
+std::vector<std::uint8_t> zlib_png(std::uint32_t width, std::uint32_t height,
+                                   const std::vector<std::uint8_t> &rgb, int level, int strategy) {
+    std::vector<std::uint8_t> rows;
+    for (std::uint32_t y = 0; y < height; ++y) {
+        rows.push_back(0);
+        rows.insert(rows.end(), rgb.begin() + long(std::size_t{y} * width * 3),
+                    rgb.begin() + long(std::size_t{y + 1} * width * 3));
+    }
+    z_stream stream{};
+    REQUIRE(deflateInit2(&stream, level, Z_DEFLATED, 15, 8, strategy) == Z_OK);
+    std::vector<std::uint8_t> data(deflateBound(&stream, uLong(rows.size())));
+    stream.next_in = rows.data();
+    stream.avail_in = uInt(rows.size());
+    stream.next_out = data.data();
+    stream.avail_out = uInt(data.size());
+    REQUIRE(deflate(&stream, Z_FINISH) == Z_STREAM_END);
+    data.resize(stream.total_out);
+    deflateEnd(&stream);
+    std::vector<std::uint8_t> file{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'};
+    const auto put = [&file](std::uint32_t value) {
+        for (int shift = 24; shift >= 0; shift -= 8)
+            file.push_back(std::uint8_t(value >> shift));
+    };
+    const auto chunk = [&file, &put](const std::string &type, const std::vector<std::uint8_t> &body) {
+        put(std::uint32_t(body.size()));
+        const auto start = file.size();
+        file.insert(file.end(), type.begin(), type.end());
+        file.insert(file.end(), body.begin(), body.end());
+        put(std::uint32_t(crc32(0, file.data() + start, uInt(file.size() - start))));
+    };
+    std::vector<std::uint8_t> header;
+    header.reserve(13);
+    for (const auto value : {width, height})
+        for (int shift = 24; shift >= 0; shift -= 8)
+            header.push_back(std::uint8_t(value >> shift));
+    header.insert(header.end(), {8, 2, 0, 0, 0});
+    chunk("IHDR", header);
+    chunk("IDAT", data);
+    chunk("IEND", {});
+    return file;
+}
+
+/// `rgb` with an opaque alpha after every pixel, as launcher::read_png returns it.
+std::vector<std::uint8_t> opaque(const std::vector<std::uint8_t> &rgb) {
+    std::vector<std::uint8_t> rgba;
+    for (std::size_t i = 0; i < rgb.size(); i += 3)
+        rgba.insert(rgba.end(), {rgb[i], rgb[i + 1], rgb[i + 2], 255});
+    return rgba;
+}
+} // namespace
+
+TEST_CASE("the launcher reads back what write_png writes, at any size") {
+    for (const auto &[width, height] : std::initializer_list<std::pair<std::uint32_t, std::uint32_t>>{
+             {1, 1}, {1, 9}, {13, 1}, {37, 23}, {480, 270}}) {
+        CAPTURE(width);
+        CAPTURE(height);
+        const auto pixels = mixed_pixels(width, height);
+        const auto path = temporary_file("kinetra-capture-round-trip");
+        capture::write_png(path, width, height, pixels);
+        const auto file = read_file(path);
+        std::filesystem::remove(path);
+        const auto png = launcher::read_png(file);
+        CHECK(png.width == int(width));
+        CHECK(png.height == int(height));
+        CHECK(png.rgba == opaque(pixels));
+    }
+}
+
+TEST_CASE("the launcher inflates every block zlib writes: stored, fixed and dynamic, at every level") {
+    constexpr std::uint32_t width = 160, height = 90;
+    const auto pixels = mixed_pixels(width, height);
+    for (const int level : {0, 1, 6, 9}) {
+        for (const int strategy : {Z_DEFAULT_STRATEGY, Z_FILTERED, Z_HUFFMAN_ONLY, Z_RLE, Z_FIXED}) {
+            CAPTURE(level);
+            CAPTURE(strategy);
+            CHECK(launcher::read_png(zlib_png(width, height, pixels, level, strategy)).rgba ==
+                  opaque(pixels));
+        }
+    }
+    // Over 64 KiB at level 0: more than one stored block.
+    constexpr std::uint32_t wide = 200, tall = 120;
+    const auto large = mixed_pixels(wide, tall);
+    CHECK(launcher::read_png(zlib_png(wide, tall, large, 0, Z_DEFAULT_STRATEGY)).rgba == opaque(large));
 }
 
 /// The text of a file in the Lab source tree, Kinetra's submodule included. A Markdown or `docs/`

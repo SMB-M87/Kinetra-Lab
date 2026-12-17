@@ -16,7 +16,7 @@ if(KINETRA_LAB_BUILD_RUNTIME)
         # Window-free: builds the registrations but never creates a session. It reads the
         # committed stills, and i4sim's catalog beside it gives i4sim's page its cards.
         kinetra_add_doctest(kinetra_menu_tests PREFIX kinetra_menu
-            SOURCES tests/menu_tests.cpp LIBRARIES kinetra_sessions)
+            SOURCES tests/menu_tests.cpp tests/png_reader_tests.cpp LIBRARIES kinetra_sessions)
         target_compile_definitions(kinetra_menu_tests PRIVATE KINETRA_LAB_PREVIEWS="${preview_dir}")
         kinetra_i4sim_bundle_blueprints(kinetra_menu_tests)
     endif()
