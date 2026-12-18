@@ -239,11 +239,12 @@ jobs:
           # the submodule: the headless part here, the entry's own packages from the matrix
           # (SDL2 and OpenGL for a build with the applications, venv for clang-format and gcovr,
           # Clang for the fuzzer and clang-tidy), and python3-yaml for check_docs.py's parse of the
-          # issue forms.
+          # issue forms and for the workflow tests in tools/ci, which ctest runs wherever Python
+          # is installed (a missing PyYAML fails them in CI, SMB-M87/Kinetra-Lab#1026).
           case "${{ matrix.check }}" in
             build) extra="libsdl2-dev libgl-dev libegl-dev libgl1-mesa-dri libegl-mesa0 python3-venv python3-yaml" ;;
             fuzz) extra="clang libclang-rt-18-dev" ;;
-            coverage) extra="python3-venv" ;;
+            coverage) extra="python3-venv python3-yaml" ;;
             clang-tidy) extra="clang clang-tidy python3 libsdl2-dev libgl-dev libegl-dev zlib1g-dev" ;;
             *) extra="" ;;
           esac

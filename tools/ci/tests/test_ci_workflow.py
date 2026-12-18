@@ -13,7 +13,7 @@ from pathlib import Path
 
 try:
     import yaml
-except ImportError:  # The coverage entry runs the unit tests without python3-yaml.
+except ImportError:  # Every Linux entry that runs these tests installs python3-yaml.
     yaml = None
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -102,6 +102,43 @@ class ChecksTests(unittest.TestCase):
 
     def test_a_failed_changes_job_fails_the_gate_even_when_windows_passed(self) -> None:
         self.assertNotEqual(run_checks(changes="failure"), 0)
+
+
+def linux_entry_packages() -> dict[str, set[str]]:
+    """Each Linux matrix entry's packages from the install step's case, the shared ones included."""
+    step = next(s for s in workflow()["jobs"]["linux"]["steps"] if s.get("name") == "Install Ubuntu's packages")
+    shared = re.search(r'^packages="([^"]*)"', step["run"], re.M)
+    if shared is None:
+        raise AssertionError("the install step has no packages= line")
+    base = set(shared.group(1).replace("$extra", "").split())
+    entries = re.findall(r'^\s*([\w*-]+)\) extra="([^"]*)" ;;', step["run"], re.M)
+    return {name: base | set(extra.split()) for name, extra in entries}
+
+
+def packages_of(entry: str) -> set[str]:
+    """The packages one entry installs; an entry the case does not name takes the `*)` branch."""
+    packages = linux_entry_packages()
+    return packages[entry] if entry in packages else packages["*"]
+
+
+@NEEDS_YAML
+class LinuxPackagesTests(unittest.TestCase):
+    def test_every_entry_that_runs_ctest_with_python_has_pyyaml(self) -> None:
+        # ctest registers tools/ci's workflow tests wherever CMake finds Python, and those fail
+        # in CI without PyYAML: the coverage entry turned main red that way (#1026).
+        steps = workflow()["jobs"]["linux"]["steps"]
+        runs_ctest = {
+            check
+            for s in steps
+            if "ctest" in s.get("run", "")
+            for check in re.findall(r"matrix\.check == '([\w-]+)'", s.get("if", ""))
+        }
+        self.assertIn("coverage", runs_ctest)
+        for check in sorted(runs_ctest):
+            with self.subTest(entry=check):
+                has_python = any(p == "python3" or p.startswith("python3-") for p in packages_of(check))
+                if has_python:
+                    self.assertIn("python3-yaml", packages_of(check))
 
 
 if __name__ == "__main__":
