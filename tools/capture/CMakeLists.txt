@@ -37,7 +37,7 @@ endif()
 # A composition root, like the launcher: the scenes start sessions through
 # launcher::applications.
 add_library(kinetra_capture_core STATIC src/dotio_player.cpp src/png.cpp src/stage.cpp src/stills.cpp
-    src/scenes/busy_stretch.cpp src/scenes/scenes.cpp src/scenes/shorts.cpp src/scenes/showcase.cpp src/scenes/style.cpp src/scenes/ui_clips.cpp
+    src/scenes/busy_stretch.cpp src/scenes/launcher_cards.cpp src/scenes/scenes.cpp src/scenes/shorts.cpp src/scenes/showcase.cpp src/scenes/style.cpp src/scenes/ui_clips.cpp
     src/tour/canvas.cpp src/tour/clip_recorder.cpp src/tour/narration.cpp src/tour/pointer_path.cpp
     src/tour/tour.cpp src/tour/tour_script.cpp)
 target_include_directories(kinetra_capture_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -75,6 +75,13 @@ if(BUILD_TESTING)
                 -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/capture-smoke -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/smoke.cmake)
         # Slow: about 20 seconds on Linux and 40 on Windows, so pull requests leave it to main.
         set_tests_properties(kinetra_capture_smoke PROPERTIES LABELS "graphics;unit;slow")
+        # The launcher card mockups (#937), rendered twice by name: 1920 x 1080, the same bytes.
+        # About 6 seconds on Linux, so pull requests run it.
+        add_test(NAME kinetra_capture_launcher_cards
+            COMMAND ${CMAKE_COMMAND} -DTOOL=$<TARGET_FILE:kinetra_capture>
+                -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/capture-launcher-cards
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/launcher_cards.cmake)
+        set_tests_properties(kinetra_capture_launcher_cards PROPERTIES LABELS "graphics;unit")
         # The flash check of calm mode: each lab's first seconds with CALM MODE on, through the
         # stage (#501).
         kinetra_add_doctest(kinetra_capture_flash_tests PREFIX kinetra_capture_flash

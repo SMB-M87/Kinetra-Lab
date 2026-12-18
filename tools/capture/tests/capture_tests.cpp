@@ -502,17 +502,46 @@ TEST_CASE("the style mockups and the labs' explain mode are rendered only by nam
     for (const auto &scene : capture::scenes())
         if (scene.gallery == capture::Gallery::style) {
             const bool still = scene.name == "style-calm" || scene.name == "dotio-enemy-states" ||
-                               scene.name.starts_with("evo-explain-") || scene.name.starts_with("lab-");
+                               scene.name.starts_with("evo-explain-") || scene.name.starts_with("lab-") ||
+                               scene.name.starts_with("launcher-cards-");
             CHECK(scene.kind == (still ? capture::SceneKind::screenshot : capture::SceneKind::clip));
             names.push_back(scene.name);
         }
-    CHECK(names == std::vector<std::string_view>{"style-calm", "demo-explain-clip", "i4sim-explain-clip",
-                                                 "dotio-explain-clip", "evo-explain-brain",
-                                                 "evo-explain-camp", "dotio-enemy-states", "lab-accents-a",
-                                                 "lab-accents-b", "lab-accents-c", "lab-extras"});
+    CHECK(names == std::vector<std::string_view>{
+                       "style-calm", "demo-explain-clip", "i4sim-explain-clip", "dotio-explain-clip",
+                       "evo-explain-brain", "evo-explain-camp", "dotio-enemy-states", "lab-accents-a",
+                       "lab-accents-b", "lab-accents-c", "lab-extras", "launcher-cards-a-labs",
+                       "launcher-cards-a-demo", "launcher-cards-b-labs", "launcher-cards-b-demo",
+                       "launcher-cards-c-labs", "launcher-cards-c-demo"});
     CHECK_FALSE(capture::in_docs_media(capture::Gallery::style));
     // The pick is Kinetra's default_theme() since SMB-M87/Kinetra#317: slightly round corners.
     CHECK(capture::calm_theme().metrics.corner_radius > 0);
+}
+
+TEST_CASE("the launcher card mockups are six 1920 x 1080 screenshots, rendered only by name") {
+    // #937's design record: layouts A, B and C, each as the first page and Demo's page, like the
+    // lab-accents mockups: Gallery::style, never in a docs/media refresh, written to the output itself.
+    const std::vector<std::string> names{"launcher-cards-a-labs", "launcher-cards-a-demo",
+                                         "launcher-cards-b-labs", "launcher-cards-b-demo",
+                                         "launcher-cards-c-labs", "launcher-cards-c-demo"};
+    std::size_t listed = 0;
+    for (const auto &scene : capture::scenes())
+        listed += scene.name.starts_with("launcher-cards-");
+    CHECK(listed == names.size());
+    const auto selected = capture::select_scenes(names);
+    REQUIRE(selected.size() == names.size());
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        CAPTURE(names[i]);
+        CHECK(selected[i]->name == names[i]);
+        CHECK(selected[i]->kind == capture::SceneKind::screenshot);
+        CHECK(selected[i]->width == 1920);
+        CHECK(selected[i]->height == 1080);
+        CHECK(selected[i]->gallery == capture::Gallery::style);
+        CHECK(selected[i]->script != nullptr);
+        CHECK(capture::output_subdirectory(selected[i]->gallery).empty());
+    }
+    for (const auto *scene : capture::select_scenes({}))
+        CHECK_FALSE(scene->name.starts_with("launcher-cards-"));
 }
 
 TEST_CASE("select_scenes picks named scenes in order, all without names, and rejects unknown names") {
