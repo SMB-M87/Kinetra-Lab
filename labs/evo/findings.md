@@ -186,6 +186,40 @@ tools/evo_observe/observe_seeds.py --seeds 1-10 --seconds 600 --output /tmp/pace
 tools/evo_observe/pace.py /tmp/pace
 ```
 
+### A sparse meadow for one line
+
+**The food at the start sets the family's size; the regrowth sets whether it lives.** Measured on 2026-12-18 for [issue 999](https://github.com/SMB-M87/Kinetra-Lab/issues/999), step 2 of [issue 945](https://github.com/SMB-M87/Kinetra-Lab/issues/945), based on a0491bc, in a Release build, with the same world and seeds as above. A world founded with `--one-founder` now starts with 60 pieces of food instead of 160, grows 2 pieces a second instead of 14, and holds at most 160 instead of 260; the default world keeps its food. The aim was the mockup of minute four, a family of eleven around the first fire: the orchestrator read it as 8 to 20 living at minute four on most seeds, with FIRE before the first night and HUT within ten minutes on at least 9 of the 10 seeds and no line dying out before the night. Those ranges are that reading, not the user's numbers.
+
+| Seed | CHILD | CAMP | FIRE | HUT | FIELD | Living at 1 min | Living at 4 min | Living at 10 min | End |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 5 s (gen 1) | 28 s (gen 2) | 87 s (gen 5) | 167 s (gen 7) | 298 s (gen 13) | 17 | 13 | 38 | 38 living, gen 21 |
+| 2 | 17 s (gen 1) | 7 s (gen 0) | 84 s (gen 5) | 283 s (gen 9) | — | 19 | 18 | 15 | 15 living, gen 15 |
+| 3 | 5 s (gen 1) | 9 s (gen 1) | 37 s (gen 3) | 68 s (gen 4) | 177 s (gen 9) | 11 | 8 | 46 | 46 living, gen 22 |
+| 4 | 39 s (gen 1) | 12 s (gen 0) | 76 s (gen 4) | 323 s (gen 10) | — | 7 | 10 | 22 | 22 living, gen 14 |
+| 5 | 4 s (gen 1) | 36 s (gen 2) | 166 s (gen 8) | 549 s (gen 13) | — | 14 | 3 | 5 | 5 living, gen 13 |
+| 6 | 11 s (gen 1) | 10 s (gen 0) | 79 s (gen 4) | 354 s (gen 10) | 565 s (gen 15) | 16 | 16 | 22 | 22 living, gen 15 |
+| 7 | 6 s (gen 1) | 12 s (gen 1) | 74 s (gen 7) | 319 s (gen 14) | 497 s (gen 16) | 16 | 10 | 27 | 27 living, gen 19 |
+| 8 | 21 s (gen 1) | 12 s (gen 0) | 72 s (gen 2) | — | — | 3 | 5 | 14 | 14 living, gen 19 |
+| 9 | 21 s (gen 1) | 14 s (gen 0) | 43 s (gen 2) | 153 s (gen 8) | 192 s (gen 9) | 12 | 13 | 49 | 49 living, gen 18 |
+| 10 | 6 s (gen 1) | 13 s (gen 1) | 150 s (gen 7) | 268 s (gen 9) | 535 s (gen 16) | 14 | 6 | 26 | 26 living, gen 18 |
+
+- **Before and after.** At minute four the line held 162 to 184 grazers before and holds 3 to 18 now (median 10), within 8 to 20 on 7 of the 10 seeds; at ten minutes 5 to 49 instead of 164 to 196. FIRE still burns before the first night on all ten seeds, after 37 to 166 seconds (median 78, was 58), and HUT stands within ten minutes on 9 (median 283 s, was 129 s): seed 8 has fire at 72 s but no hut by 600 s. No line dies out.
+- **Less food everywhere kills the line.** A meadow that starts as sparse as it grows (2 pieces a second, 4 at the start, at most 40) loses the line on 7 of 10 seeds, most before the first night; food in one patch at a random spot (`food_patches` 1, 3 a second) keeps a family of about 30 but lights a fire on only 2 seeds, likely because the family stays at the patch, away from the material. So the founder needs plenty around it at the start, and the line needs a slow regrowth after it.
+- **The regrowth trades size against survival.** With 160 pieces at the start, 4 a second gives 43 to 76 at minute four, 2 a second 18 to 44, and 1.5 a second loses the line on 3 seeds and the hut on 4. Fewer pieces at the start (100, 80, 60) then bring the size at minute four into the range without losing the pace:
+
+| Food a second, at the start, at most | FIRE by 240 s | HUT by 600 s | 8 to 20 at 4 min | Died out |
+| --- | --- | --- | --- | --- |
+| 14, 160, 260 (the default) | 10 | 10 | 0 | 0 |
+| 4, 160, 160 | 10 | 10 | 0 | 0 |
+| 2, 160, 160 | 10 | 10 | 3 | 0 |
+| 2, 100, 160 | 10 | 10 | 3 | 0 |
+| 2, 80, 160 | 9 | 10 | 7 | 0 |
+| **2, 60, 160 (chosen)** | **10** | **9** | **7** | **0** |
+| 1.75, 160, 160 | 10 | 8 | 3 | 1 |
+| 1.5, 160, 160 | 9 | 6 | 4 | 3 |
+
+- **On twenty more seeds it holds, more loosely.** On seeds 11 to 30 the chosen food gives FIRE before the night on 20, HUT on 18, 8 to 20 living at minute four on 12, and one line that dies out (seed 25, at 223 s); 80 pieces at the start gives 8 of 20 in the range and two lines lost, which is why 60 was chosen. The family's size at minute four swings with each seed, from 2 to 25, because a line this small rises and falls with each birth and death: the mockup's eleven is the middle of that swing, not a number a seed can count on.
+
 ## The v0.3.0 batch
 
 **Why a batch.** Every step of v0.3.0 added an option (a brain with memory, bodies that push, energy that flows, genes that drift, two ways to teach) and put off the question "should this be the default?" until one measurement could ask them all under the same conditions. The batch ([issue 644](https://github.com/SMB-M87/Kinetra-Lab/issues/644), measured on 2026-12-09) flips one option at a time against today's release world, then the chosen flips together, and a threshold written down beforehand decides each default ([pull request 693](https://github.com/SMB-M87/Kinetra-Lab/pull/693)).
