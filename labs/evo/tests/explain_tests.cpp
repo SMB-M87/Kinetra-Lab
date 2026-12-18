@@ -1845,6 +1845,39 @@ TEST_CASE("on a phone a drag that starts on the map, the HAND toolbar or the bra
     }
 }
 
+TEST_CASE("on a phone two fingers that place one after the other each place once, and the first, still "
+          "down, places nothing more and pans nothing (#1053)") {
+    PhoneHand phone;
+    constexpr Vec2 second{120, 520};
+    phone.input.touch_down(3, PhoneHand::meadow);
+    phone.frames(PhoneHand::hold_frames);
+    const auto first = phone.scattered();
+    REQUIRE_MESSAGE(first > 0, "the first finger's hold places");
+    phone.input.touch_down(4, second);
+    phone.frames(PhoneHand::hold_frames);
+    const auto both = phone.scattered();
+    REQUIRE_MESSAGE(both > first, "the second finger's hold places");
+    SUBCASE("the first finger rests on") {
+        phone.frames(2 * PhoneHand::hold_frames);
+        CHECK_MESSAGE(phone.scattered() == both, "each finger places once");
+    }
+    SUBCASE("the first finger moves") {
+        const auto start = phone.camera.position;
+        for (int step = 1; step <= 6; ++step) {
+            phone.input.touch_move(3, PhoneHand::meadow + Vec2{10, 10} * static_cast<float>(step));
+            phone.frames(1);
+        }
+        CHECK(phone.camera.position.x == start.x);
+        CHECK(phone.camera.position.y == start.y);
+        CHECK(phone.scattered() == both);
+    }
+    phone.input.touch_up(3);
+    phone.input.touch_up(4);
+    phone.frames(2);
+    CHECK(phone.scattered() == both);
+    CHECK_FALSE(phone.application.chosen());
+}
+
 TEST_CASE("on a phone a finger that lands beside a held tool button places once, also when it then rests "
           "(#1053)") {
     PhoneHand phone;
