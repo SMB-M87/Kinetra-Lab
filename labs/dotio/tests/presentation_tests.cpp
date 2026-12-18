@@ -1433,8 +1433,11 @@ TEST_CASE("Dotio's sound moments expect a frame's regeneration at a high UPS") {
 
 TEST_CASE("Dotio clicks for a click its settings toolbar takes, not for a shot") {
     Runtime runtime("Dotio clicks", 1280, 800);
-    // UI sounds are off by default (SoundSettings::ui, SMB-M87/Kinetra-Lab#946).
-    auto quiet = dotio::create_session(42, dotio::default_difficulty);
+    // UI sounds are on by default since the user chose the felt set (SoundSettings::ui,
+    // SMB-M87/Kinetra-Lab#946); a run that switches them off hears no UI click.
+    auto quiet_memory = std::make_shared<kinetra_lab::GuideMemory>();
+    quiet_memory->sound->ui = false;
+    auto quiet = dotio::create_session(42, dotio::default_difficulty, quiet_memory);
     SyntheticInput quiet_input;
     quiet->advance(0, quiet_input.next_frame(), runtime.camera);
     quiet->advance(0,
@@ -1444,10 +1447,10 @@ TEST_CASE("Dotio clicks for a click its settings toolbar takes, not for a shot")
                        .click()
                        .next_frame(),
                    runtime.camera);
-    CHECK_MESSAGE(quiet->sounds().empty(), "a default start plays no UI click");
+    CHECK_MESSAGE(quiet->sounds().empty(), "UI sounds off play no UI click");
 
     auto memory = std::make_shared<kinetra_lab::GuideMemory>();
-    memory->sound->ui = true;
+    REQUIRE_MESSAGE(memory->sound->ui, "UI sounds are on by default");
     auto session = dotio::create_session(42, dotio::default_difficulty, memory);
     SyntheticInput input;
     session->advance(0, input.next_frame(), runtime.camera);
@@ -1460,7 +1463,7 @@ TEST_CASE("Dotio clicks for a click its settings toolbar takes, not for a shot")
         0, input.move_to({kinetra::SettingsOverlay::settings_button_right / 2, y}).click().next_frame(),
         runtime.camera);
     REQUIRE(session->sounds().size() == 1);
-    CHECK(same_effect(session->sounds()[0].effect, kinetra::sounds::click()));
+    CHECK(same_effect(session->sounds()[0].effect, kinetra::sounds::ui::click()));
     session->render(runtime);
     CHECK_MESSAGE(session->sounds().empty(), "render() played the queue");
     // A tap on the open panel's RESUME closes it: a tap is a press too, though it sets no click.
@@ -1469,7 +1472,7 @@ TEST_CASE("Dotio clicks for a click its settings toolbar takes, not for a shot")
                                             {kinetra::SettingsOverlay::resume_x, mirror.actions_y() + 3});
     session->advance(0, input.touch_tap(1, resume).next_frame(), runtime.camera);
     REQUIRE_MESSAGE(session->sounds().size() == 1, "a tap the panel takes clicks");
-    CHECK(same_effect(session->sounds()[0].effect, kinetra::sounds::click()));
+    CHECK(same_effect(session->sounds()[0].effect, kinetra::sounds::ui::click()));
     session->render(runtime);
     CHECK(session->sounds().empty());
     session->advance(0, input.touch_tap(1, {900, 500}).next_frame(), runtime.camera);
