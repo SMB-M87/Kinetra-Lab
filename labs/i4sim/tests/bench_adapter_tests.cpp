@@ -10,6 +10,7 @@
 #include <doctest/doctest.h>
 
 #include <kinetra/experiment/runner.h>
+#include <kinetra/testing/failure_artifacts.h>
 
 #include <algorithm>
 #include <array>
@@ -365,6 +366,9 @@ TEST_CASE("a run with its log at trace gives the same result, and every event at
     const auto &floor = bench.floors()[runs[0].scenario].blueprint;
     kinetra::Log log(kinetra::LogLevel::trace);
     const auto &ring = log.add_sink<kinetra::RingLogSink>(1000000);
+    kinetra::testing::FailureArtifacts evidence;
+    evidence.seed(runs[0].seed);
+    evidence.log(ring);
     const auto plain =
         run_motion(floor, runs[0].seed, variant.settings,
                    {.ticks = bench.ticks(variant), .keep_events = true, .check_invariants = true});

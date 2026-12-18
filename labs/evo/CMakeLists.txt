@@ -51,7 +51,7 @@ target_include_directories(kinetra_evo_film PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/i
 if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_evo_tests PREFIX kinetra_evo
         SOURCES tests/application_tests.cpp tests/archive_tests.cpp tests/body_tests.cpp tests/brain_tests.cpp tests/clusters_tests.cpp tests/code_tests.cpp tests/crowd_tests.cpp tests/film_tests.cpp tests/graduates_tests.cpp tests/mind_tests.cpp tests/movement_tests.cpp tests/observatory_tests.cpp tests/open_world_tests.cpp tests/overlays_tests.cpp tests/plants_tests.cpp tests/random_state_tests.cpp tests/saves_tests.cpp tests/school_run_tests.cpp tests/school_tests.cpp tests/settling_tests.cpp tests/trials_tests.cpp tests/world_state_tests.cpp tests/world_tests.cpp
-        LIBRARIES kinetra_evo_school kinetra_evo_film kinetra_evo_saves kinetra_lab_testing)
+        LIBRARIES kinetra_evo_school kinetra_evo_film kinetra_evo_saves kinetra_lab_testing Kinetra::TestArtifacts)
     kinetra_i4sim_bundle_blueprints(kinetra_evo_tests)
     # The cases of the random streams' text test a helper of the logic library's own.
     target_include_directories(kinetra_evo_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -100,18 +100,21 @@ if(KINETRA_BUILD_RUNTIME)
     kinetra_lab_add_smoke(evo kinetra_evo --unschooled)
     # A short film of a run, written next to the build's other test output.
     if(BUILD_TESTING AND KINETRA_TEST_GRAPHICS)
+        kinetra_lab_smoke_log(evo-record record_log)
+        kinetra_lab_smoke_log(evo-open-world-hunter hunter_log)
+        kinetra_lab_smoke_log(evo-load-world-no-hunter no_hunter_log)
         add_test(NAME kinetra_smoke:evo-record COMMAND kinetra_evo --unschooled --seconds 6 --speed 4 --brain
-            --record ${CMAKE_CURRENT_BINARY_DIR}/evo-smoke.gif)
+            --record ${CMAKE_CURRENT_BINARY_DIR}/evo-smoke.gif ${record_log})
         set_tests_properties(kinetra_smoke:evo-record PROPERTIES LABELS "graphics;unit" TIMEOUT 120
             PASS_REGULAR_EXPRESSION "Filmed 31 frames")
         # The hand's hunter of a stored world in a window (#910): the release's world gets the
         # hunter stored with it; the same file loaded as any stored world has none to release.
         add_test(NAME kinetra_smoke:evo-open-world-hunter
-            COMMAND kinetra_evo --open-world --data memory --frames 2)
+            COMMAND kinetra_evo --open-world --data memory --frames 2 ${hunter_log})
         set_tests_properties(kinetra_smoke:evo-open-world-hunter PROPERTIES LABELS "graphics;unit" TIMEOUT 120
             PASS_REGULAR_EXPRESSION "Hand: HUNTERS releases the hunter stored with the release's world")
         add_test(NAME kinetra_smoke:evo-load-world-no-hunter
-            COMMAND kinetra_evo --load-world ${CMAKE_CURRENT_SOURCE_DIR}/worlds/open.world --data memory --frames 2)
+            COMMAND kinetra_evo --load-world ${CMAKE_CURRENT_SOURCE_DIR}/worlds/open.world --data memory --frames 2 ${no_hunter_log})
         set_tests_properties(kinetra_smoke:evo-load-world-no-hunter PROPERTIES LABELS "graphics;unit" TIMEOUT 120
             PASS_REGULAR_EXPRESSION "Hand: no HUNTERS, this world was stored without a hunter founder")
     endif()

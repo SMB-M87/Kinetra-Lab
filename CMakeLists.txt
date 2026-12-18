@@ -54,10 +54,24 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 # --frames 120`, as the CTest entry `kinetra_smoke:<name>` with the label `graphics`. It passes
 # when the program starts, draws 120 frames and exits with 0, so the graphics preset and CI
 # start every executable once. `--data memory` keeps the run's store in memory, so a smoke run
-# neither reads nor writes a person's saved data. A no-op unless graphics tests are on.
+# neither reads nor writes a person's saved data. With KINETRA_ARTIFACTS set when CMake
+# configures, as CI sets it (.agents/README.md#verification-in-lab), the run also writes its
+# log with `--log $KINETRA_ARTIFACTS/kinetra_smoke.<name>`, which CI keeps when the job fails.
+# A no-op unless graphics tests are on.
+# Sets `variable` to the `--log` arguments of the smoke run `name` (kinetra_lab_add_smoke), or to
+# nothing when KINETRA_ARTIFACTS is unset or empty; for a smoke run registered with add_test.
+function(kinetra_lab_smoke_log name variable)
+    set(log)
+    if(NOT "$ENV{KINETRA_ARTIFACTS}" STREQUAL "")
+        set(log --log "$ENV{KINETRA_ARTIFACTS}/kinetra_smoke.${name}")
+    endif()
+    set(${variable} ${log} PARENT_SCOPE)
+endfunction()
 function(kinetra_lab_add_smoke name target)
     if(BUILD_TESTING AND KINETRA_LAB_BUILD_RUNTIME AND KINETRA_TEST_GRAPHICS)
-        add_test(NAME kinetra_smoke:${name} COMMAND $<TARGET_FILE:${target}> ${ARGN} --data memory --frames 120)
+        kinetra_lab_smoke_log(${name} log)
+        add_test(NAME kinetra_smoke:${name}
+            COMMAND $<TARGET_FILE:${target}> ${ARGN} --data memory --frames 120 ${log})
         set_tests_properties(kinetra_smoke:${name} PROPERTIES LABELS "graphics;unit" TIMEOUT 120)
     endif()
 endfunction()

@@ -340,6 +340,14 @@ jobs:
           python3 external/Kinetra/tools/check_test_input.py
           launcher/tests labs/demo/tests labs/dotio/tests labs/i4sim/tests labs/shared/tests tools/capture
 
+      # A failed test writes its log ring, seed and run log into $KINETRA_ARTIFACTS/<test>/, and
+      # each smoke run that starts a program directly its log into kinetra_smoke.<name>/ there
+      # (Kinetra's docs/workbench.md, evidence of a failed test); the last step keeps the folder
+      # when the job fails. Set before the first configure, which reads it for the smoke runs.
+      - name: Folder for a failed test's evidence
+        if: matrix.check == 'build'
+        run: echo "KINETRA_ARTIFACTS=$GITHUB_WORKSPACE/failure-evidence" >> "$GITHUB_ENV"
+
       - name: Headless build and test (application logic without SDL2/OpenGL)
         if: matrix.check == 'build'
         run: cmake --workflow --preset headless
@@ -436,6 +444,15 @@ jobs:
         with:
           sarif_file: tidy.sarif
           category: clang-tidy
+
+      - name: Keep a failed test's evidence
+        if: ${{ failure() && matrix.check == 'build' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: failure-evidence-linux
+          path: failure-evidence/
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Compiler cache statistics
         if: ${{ !cancelled() }}
@@ -687,12 +704,25 @@ jobs:
           mkdir -p build-windows-native
           cp "$MINGW_PREFIX/bin/opengl32.dll" build-windows-native/
 
+      # As in "linux"; a Windows path, since the suites are native programs.
+      - name: Folder for a failed test's evidence
+        run: echo "KINETRA_ARTIFACTS=$(cygpath -m "$GITHUB_WORKSPACE")/failure-evidence" >> "$GITHUB_ENV"
+
       - name: Build and test on Windows (engine and Lab warnings as errors, graphics tests and smoke runs with software OpenGL)
         run: cmake --workflow --preset windows-native
 
       - name: Soak and slow tests on Windows (main and manual runs only)
         if: github.event_name != 'pull_request'
         run: ctest --preset windows-native-slow
+
+      - name: Keep a failed test's evidence
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: failure-evidence-windows-${{ matrix.msystem }}
+          path: failure-evidence/
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Compiler cache statistics
         if: ${{ !cancelled() }}

@@ -4,6 +4,7 @@
 #include "test_worlds.h"
 
 #include <doctest/doctest.h>
+#include <kinetra/testing/failure_artifacts.h>
 
 #include <algorithm>
 #include <array>
@@ -175,7 +176,10 @@ TEST_CASE(
     const auto plain = empty_directory("plain"), logged = empty_directory("logged");
     kinetra::Log log(kinetra::LogLevel::trace);
     const auto &ring = log.add_sink<kinetra::RingLogSink>(100000);
+    kinetra::testing::FailureArtifacts evidence;
+    evidence.log(ring);
     const auto one = observed(plain, 70), other = observed(logged, 70, &log);
+    evidence.seed(other.seed());
     for (const auto &file : {"run.json", "tribes.jsonl", "camps.jsonl", "events.jsonl", "lineage.jsonl"}) {
         CAPTURE(file);
         CHECK(text_of(plain / file) == text_of(logged / file));

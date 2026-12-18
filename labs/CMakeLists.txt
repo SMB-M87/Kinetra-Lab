@@ -49,7 +49,7 @@ if(BUILD_TESTING)
         SOURCES shared/tests/scene_file_tests.cpp LIBRARIES kinetra_lab_storage)
     # The run log's options and file (kinetra_lab/run_log.h).
     kinetra_add_doctest(kinetra_lab_run_log_tests PREFIX kinetra_lab_run_log
-        SOURCES shared/tests/run_log_tests.cpp LIBRARIES kinetra_lab_storage)
+        SOURCES shared/tests/run_log_tests.cpp LIBRARIES kinetra_lab_storage Kinetra::TestArtifacts)
 endif()
 # The web build's page of the storage check (tools/web/web_store.mjs): the run's store keeps an
 # entry in the browser's localStorage across a reload. Built by the `web` preset, not packaged.
