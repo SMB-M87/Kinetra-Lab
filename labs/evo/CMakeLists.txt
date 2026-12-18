@@ -405,10 +405,11 @@ if(BUILD_TESTING)
     add_test(NAME kinetra_evo_arguments:patches COMMAND kinetra_evo --unschooled --patches --seconds 1)
     set_tests_properties(kinetra_evo_arguments:patches PROPERTIES LABELS unit TIMEOUT 30
         PASS_REGULAR_EXPRESSION "Food: in 3 patches\n[^\n]*\n +0 +48 +48 +0 +0 +160 ")
-    # One line (#945): one grazer at the start, and none walks in when it is the only one.
+    # One line (#945): one grazer at the start, and none walks in when it is the only one. Its
+    # meadow starts sparse (#999): 60 pieces of food, not 160.
     add_test(NAME kinetra_evo_arguments:one-founder COMMAND kinetra_evo --unschooled --one-founder --seconds 2)
     set_tests_properties(kinetra_evo_arguments:one-founder PROPERTIES LABELS unit TIMEOUT 30
-        PASS_REGULAR_EXPRESSION "Founders: one grazer, no rescue\n.*\n +0 +1 +1 .*\n +2 +[0-9]+ [^\n]* +0 +0 +0 +[0-9]+ +1.00 +1.00\n")
+        PASS_REGULAR_EXPRESSION "Founders: one grazer, no rescue\nFood: 60 pieces at the start, 2 a second, at most 160\n.*\n +0 +1 +1 +0 +0 +60 [^\n]*\n +2 +[0-9]+ [^\n]* +0 +0 +0 +[0-9]+ +1.00 +1.00\n")
     # One line beside hunters (#945): the grazers get no rescue, but hunters that die out
     # still walk in, so the rescued column counts them.
     add_test(NAME kinetra_evo_arguments:one-founder-hunters COMMAND kinetra_evo --unschooled --one-founder
