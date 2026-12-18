@@ -36,10 +36,10 @@ execute_process(COMMAND "${PROGRAM}" ${world} --seconds 30 --save --save-every 1
         --data "${TEST_DIR}/data"
     RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
 if(NOT result EQUAL 0 OR NOT output MATCHES "\nStored 3 generations in [^\n]*data\n"
-        OR NOT output MATCHES "\nStored the world at tick 1800 as evo/worlds/[0-9]+-[0-9]+-tick1800.world in ")
+        OR NOT output MATCHES "\nStored the world at tick 1800 as evo/worlds/[0-9]+-[0-9]+-tick000000001800.world in ")
     message(FATAL_ERROR "The run's store did not keep the world:\n${output}")
 endif()
-file(GLOB stored_worlds "${TEST_DIR}/data/evo/worlds/*-tick1800.world")
+file(GLOB stored_worlds "${TEST_DIR}/data/evo/worlds/*-tick000000001800.world")
 file(GLOB stored_generations "${TEST_DIR}/data/evo/generations/*-seed3-*s.evo")
 list(LENGTH stored_generations generations)
 if(NOT generations EQUAL 3)

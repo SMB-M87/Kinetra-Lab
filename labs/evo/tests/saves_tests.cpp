@@ -30,7 +30,8 @@ TEST_CASE("saved generations and worlds are named under evo/ so that a run's ent
           "evo/generations/20261217-234507-seed7-0000000060s.evo");
     CHECK(evo::saves::generation_name("20261217-234507", 7, 600) >
           evo::saves::generation_name("20261217-234507", 7, 60));
-    CHECK(evo::saves::world_name("20261217-234507", 1200) == "evo/worlds/20261217-234507-tick1200.world");
+    CHECK(evo::saves::world_name("20261217-234507", 1200) ==
+          "evo/worlds/20261217-234507-tick000000001200.world");
     CHECK(kinetra_lab::valid_entry_name(evo::saves::world_name("20261217-234507", 1200)));
 }
 

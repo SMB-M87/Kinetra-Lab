@@ -20,7 +20,8 @@ namespace evo::saves {
 [[nodiscard]] std::string generation_name(const std::string &stamp, std::uint32_t seed,
                                           std::uint64_t seconds);
 /// The entry of a world stored at tick `ticks` of a run started at `stamp`:
-/// `evo/worlds/<stamp>-tick<ticks>.world`.
+/// `evo/worlds/<stamp>-tick<ticks>.world`, the ticks padded to 12 digits. Generations and worlds
+/// share one budget, whose age order is by file name, so both begin it with the stamp.
 [[nodiscard]] std::string world_name(const std::string &stamp, std::uint64_t ticks);
 
 /// Stores the creatures of `world` (evo::snapshot) as generation_name(); the name, or empty

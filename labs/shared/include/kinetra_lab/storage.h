@@ -340,14 +340,16 @@ inline constexpr std::string_view memory_data = "memory";
 /// The UTC day of `time` as `YYYY-MM-DD`, as saved records date their rounds.
 [[nodiscard]] std::string iso_date(std::chrono::system_clock::time_point time);
 /// The UTC second of `time` as `YYYYMMDD-HHMMSS`, valid in an entry name: large entries begin
-/// their names with it, so that their order by name is their order by age (`Budget`).
+/// their file names (the part after the last `/`) with it, so that their order by file name is
+/// their order by age (`Budget`).
 [[nodiscard]] std::string time_stamp(std::chrono::system_clock::time_point time);
 
 /// The room of a family of large entries (replays, saved worlds, recordings): the entries whose
 /// names begin with `prefix` hold `bytes` at most, and `keep` of them at most when it is not 0.
-/// Too much is made room for by removing the oldest first, where the oldest is the first by
-/// name (so such entries begin their names with time_stamp()), and never a name of `pinned`,
-/// which counts toward the room but stays.
+/// Too much is made room for by removing the oldest first, where the oldest is the first by file
+/// name, the part after the last `/` (so such entries begin it with time_stamp()), then by whole
+/// name; so a family may keep its entries in folders, such as Evo's `evo/generations/` and
+/// `evo/worlds/`. Never a name of `pinned`, which counts toward the room but stays.
 struct Budget {
     std::string prefix;
     std::size_t bytes{};

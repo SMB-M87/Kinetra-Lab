@@ -523,7 +523,13 @@ std::vector<std::string> trim(Store &store, const Budget &budget, std::string_vi
             bytes += entry.size;
             family.push_back(std::move(entry));
         }
-    // entries() is sorted by name, so the family runs from oldest to newest.
+    // From oldest to newest: by file name, which begins with its time stamp, then by whole name.
+    const auto file_name = [](const std::string &name) {
+        return std::string_view(name).substr(name.rfind('/') + 1);
+    };
+    std::ranges::stable_sort(family, [&](const StoreEntry &a, const StoreEntry &b) {
+        return file_name(a.name) < file_name(b.name);
+    });
     auto count = family.size();
     std::vector<std::string> removed;
     for (const auto &entry : family) {
