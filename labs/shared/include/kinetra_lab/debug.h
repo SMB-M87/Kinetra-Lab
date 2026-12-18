@@ -84,8 +84,9 @@ inline void add_run_rows(std::vector<kinetra::DebugEntry> &entries, kinetra::Tim
 ///   `<lab>.commands.<label>`;
 /// - a row of a section (depth 1): `<lab>.<section>.<label>`, or `<lab>.menu.<label>` above
 ///   every section;
-/// - a deeper row, such as a list's value or a layer's part: the id of the nearest row above it
-///   at a lower depth, a dot and its label (`demo.motion.avoidance.reciprocal`).
+/// - a deeper row, such as a list's value or a layer's part: the id of the latest row above it
+///   one level up, a dot and its label (`demo.motion.avoidance.reciprocal`); a row with no such
+///   row since the last shallower one (a level skipped) is named as a row of its section.
 ///
 /// An id set before stays, so a row whose label changes with its state sets its own. Call it
 /// after the menu's rows are built and before kinetra::log_swaps(), which copies the ids. Ids

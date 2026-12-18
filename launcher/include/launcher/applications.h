@@ -149,7 +149,8 @@ inline const kinetra::LauncherBindings bindings{.menu_action = false, .escape_cl
 std::vector<kinetra::ApplicationRegistration> applications(const Options &options);
 
 /// Gives `session`, when it is a lab's (kinetra_lab::Session), the run's `log`
-/// (kinetra_lab::Session::attach_log()); nothing for null or another session.
+/// (kinetra_lab::Session::attach_log()), and when it is Evo's SchoolWait, the world it builds
+/// (SchoolWait::attach_log()); nothing for null or another session.
 void attach_log(kinetra::Session *session, kinetra::Log *log);
 
 /// The name and store entry under which SAVE AS FILE writes the built-in `label` of lab `lab`:

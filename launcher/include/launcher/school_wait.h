@@ -9,6 +9,7 @@
 
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/session.h>
+#include <kinetra/simulation/log.h>
 
 #include <functional>
 #include <memory>
@@ -45,6 +46,9 @@ class SchoolWait : public kinetra::Session {
     void finish(kinetra::Camera2D &camera);
     /// The world's session, moved out, once finish() or a frame built it; null before.
     std::unique_ptr<kinetra::Session> release_world() { return std::move(world_); }
+    /// Gives the world's session the run's log (launcher::attach_log()) once the schools built it,
+    /// or at once when it stands; null, the default, logs nothing.
+    void attach_log(kinetra::Log *log);
     /// The world's session once the schools ended; null during the wait.
     kinetra::Session *world() const { return world_.get(); }
     /// The longest the wait shows, in whole seconds, after `seconds` with `graduated` of
@@ -60,6 +64,7 @@ class SchoolWait : public kinetra::Session {
     std::string schools_;
     Found found_;
     std::unique_ptr<kinetra::Session> world_;
+    kinetra::Log *log_{};
     double seconds_{0};
     /// Frames drawn during the wait.
     int frames_{0};

@@ -693,6 +693,9 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
 void attach_log(kinetra::Session *session, kinetra::Log *log) {
     if (auto *lab = dynamic_cast<kinetra_lab::Session *>(session))
         lab->attach_log(log);
+    // Evo's schools build the world later: the wait hands the log on.
+    else if (auto *wait = dynamic_cast<SchoolWait *>(session))
+        wait->attach_log(log);
 }
 
 std::size_t demo_card(std::size_t scenario) {

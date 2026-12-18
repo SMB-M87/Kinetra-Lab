@@ -161,9 +161,14 @@ class FactorySession final : public kinetra_lab::Session {
         events_of_ = &simulation;
         events_tick_ = simulation.ticks();
         if (log->enabled(events_category, kinetra::LogLevel::info)) {
-            log->set_time({simulation.ticks(), log->time().frame});
-            kinetra::write_events(*log, kinetra::LogLevel::info, events_category,
-                                  events.subspan(events_written_), log_entry);
+            // Each at its own tick, as the run without a window writes them tick by tick.
+            const auto frame = log->time().frame;
+            for (const auto &event : events.subspan(events_written_)) {
+                log->set_time({event.tick, frame});
+                kinetra::write_events(*log, kinetra::LogLevel::info, events_category, std::span(&event, 1),
+                                      log_entry);
+            }
+            log->set_time({simulation.ticks(), frame});
         }
         events_written_ = events.size();
     }

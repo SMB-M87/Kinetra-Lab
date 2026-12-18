@@ -1,4 +1,5 @@
 #include "launcher/school_wait.h"
+#include "launcher/applications.h"
 
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/overlay_style.h>
@@ -57,10 +58,17 @@ void SchoolWait::finish(kinetra::Camera2D &camera) {
     found(kinetra::Input{}, camera);
 }
 
+void SchoolWait::attach_log(kinetra::Log *log) {
+    log_ = log;
+    if (world_)
+        launcher::attach_log(world_.get(), log_);
+}
+
 void SchoolWait::found(const kinetra::Input &input, kinetra::Camera2D &camera) {
     auto founders = run_->take();
     run_.reset();
     world_ = found_(std::move(founders));
+    launcher::attach_log(world_.get(), log_);
     // The world's first frame: no time passed in it yet.
     world_->advance(0, input, camera);
 }
