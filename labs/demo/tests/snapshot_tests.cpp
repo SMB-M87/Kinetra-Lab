@@ -175,3 +175,91 @@ TEST_CASE("a demo snapshot refuses what is not one, and a state that does not fi
         unknown += ' ' + word[i];
     CHECK_THROWS_AS(restored(changed("agent", unknown)), std::runtime_error);
 }
+
+// The tester's cases (SMB-M87/Kinetra-Lab#1065): edges the run above, which stores every 60th
+// tick only, does not reach.
+
+namespace {
+
+/// Terrain with every aid on, as the first of scenes().
+Simulation busy_terrain(std::uint32_t seed) {
+    Simulation simulation(120, seed, Scenario::terrain);
+    simulation.set_passing(true);
+    simulation.tuning().paths.flow_fields = true;
+    simulation.tuning().paths.pursuit = true;
+    simulation.tuning().paths.smoothing = kinetra::PathSmoothing::funnel;
+    return simulation;
+}
+
+/// Runs `simulation` and `again` on `frames` frames beside each other from frame `from` and
+/// checks that they end in the same state.
+void run_on_beside(Simulation simulation, Simulation again, int from, int frames, float dt = tick) {
+    for (int i = 1; i <= frames; ++i) {
+        frame(simulation, walk(from + i), dt);
+        frame(again, walk(from + i), dt);
+    }
+    REQUIRE(again.fingerprint() == simulation.fingerprint());
+    REQUIRE(state_of(again) == state_of(simulation));
+}
+
+} // namespace
+
+TEST_CASE("a demo snapshot goes on as the run does on each of a stretch of ticks") {
+    // Every tick of a stretch: what is due every few ticks (a wandering agent's drift, the
+    // showcases' commands) is caught at each phase, not at the 60th tick's only.
+    for (auto &[simulation, dt] : scenes()) {
+        CAPTURE(simulation.name());
+        for (int at = 0; at < 100; ++at)
+            frame(simulation, walk(at), dt);
+        for (int at = 100; at < 108; ++at) {
+            frame(simulation, walk(at), dt);
+            CAPTURE(at);
+            run_on_beside(simulation, restored(snapshot_of(simulation, std::uint64_t(at))), at, 30, dt);
+        }
+    }
+}
+
+TEST_CASE("a demo snapshot keeps a command given since the last tick") {
+    // The agents are sent to a point and the snapshot taken before the next tick runs it.
+    auto simulation = busy_terrain(4);
+    for (int at = 0; at < 90; ++at)
+        frame(simulation, walk(at));
+    const auto before = simulation.fingerprint();
+    simulation.target_agents({8, -6});
+    REQUIRE(simulation.fingerprint() != before);
+    auto again = restored(snapshot_of(simulation, 90));
+    CHECK(again.fingerprint() == simulation.fingerprint());
+    run_on_beside(simulation, again, 90, 120);
+}
+
+TEST_CASE("storing a demo simulation changes nothing in it") {
+    // A simulation stored and fingerprinted on every frame goes on as one that is never stored.
+    auto stored = busy_terrain(6);
+    auto plain = busy_terrain(6);
+    for (int at = 0; at < 300; ++at) {
+        frame(stored, walk(at));
+        frame(plain, walk(at));
+        (void)snapshot_of(stored, std::uint64_t(at));
+    }
+    CHECK(stored.fingerprint() == plain.fingerprint());
+    CHECK(state_of(stored) == state_of(plain));
+}
+
+TEST_CASE("a demo snapshot restored twice gives the same text and the same run") {
+    // Restoring is a fixed point: the snapshot of a restored simulation is the snapshot it came
+    // from, and two simulations restored from it are independent of each other.
+    auto simulation = busy_terrain(8);
+    for (int at = 0; at < 150; ++at)
+        frame(simulation, walk(at));
+    const auto text = snapshot_of(simulation, 150);
+    auto first = restored(text);
+    CHECK(snapshot_of(first, 150) == text);
+    auto second = restored(text);
+    for (int at = 150; at < 200; ++at)
+        frame(first, walk(at));
+    CHECK(snapshot_of(second, 150) == text);
+    run_on_beside(simulation, second, 150, 50);
+    for (int at = 150; at < 200; ++at)
+        frame(simulation, walk(at));
+    CHECK(first.fingerprint() == simulation.fingerprint());
+}
