@@ -1,7 +1,6 @@
 // The service worker of the published site (tools/release/package_web.sh): keeps the page's
-// files in a cache named after the version, so the page runs offline and installs to a home
-// screen. A new version brings a new sw.js, which fills its own cache and drops the old one;
-// an open page gets it at its next load.
+// files in a cache named after the build, so the page runs offline and installs to a home
+// screen. A new build brings a new sw.js, which fills its own cache and drops the old one.
 const cache_name = 'kinetra-lab-@VERSION@';
 const files = ['./', 'index.html', 'kinetra.js', 'kinetra.wasm', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
@@ -21,10 +20,30 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Cache first: the files of one version never change. The query (?arg=...) selects a world,
-// not a file, so it is ignored.
+// Network first, the cache when offline: the site's root shows main's newest merge
+// (SMB-M87/Kinetra-Lab#1013), so a new publication must never be hidden behind an older build
+// in the cache. Asked with no-cache, so the browser's HTTP cache, which Pages fills for ten
+// minutes, revalidates too. A page file that arrives also refreshes the cache, so offline gets
+// the last build seen; the rest of the site (/progress/, /coverage/, ...) passes through
+// uncached. The query (?arg=...) selects a world, not a file, so it is ignored.
+const page_files = new Set(files.map((file) => new URL(file, self.registration.scope).href));
+
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
-  event.respondWith(caches.match(request, { ignoreSearch: true }).then((cached) => cached ?? fetch(request)));
+  const url = new URL(request.url);
+  url.search = '';
+  const page_file = page_files.has(url.href);
+  event.respondWith(
+    // A navigation's Request cannot be copied with options, so the fetch is made from its URL.
+    fetch(request.url, { cache: 'no-cache', credentials: 'same-origin' })
+      .then((response) => {
+        if (page_file && response.ok) {
+          const copy = response.clone();
+          event.waitUntil(caches.open(cache_name).then((cache) => cache.put(url.href, copy)));
+        }
+        return response;
+      })
+      .catch(() => caches.match(request, { ignoreSearch: true }).then((cached) => cached ?? Response.error())),
+  );
 });
