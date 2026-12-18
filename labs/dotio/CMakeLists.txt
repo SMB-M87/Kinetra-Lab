@@ -90,8 +90,9 @@ if(BUILD_TESTING)
         PASS_REGULAR_EXPRESSION "Every run equals the recording")
 endif()
 if(KINETRA_BUILD_RUNTIME)
-    add_library(kinetra_dotio_presentation src/presentation/hud_file.cpp src/presentation/hud_grips.cpp src/presentation/map.cpp
-        src/presentation/presentation.cpp src/presentation/record_file.cpp src/presentation/session.cpp
+    add_library(kinetra_dotio_presentation src/presentation/end_screen.cpp src/presentation/hud_file.cpp
+        src/presentation/hud_grips.cpp src/presentation/map.cpp src/presentation/presentation.cpp
+        src/presentation/record_file.cpp src/presentation/session.cpp
         src/presentation/settings_file.cpp)
     # kinetra_lab_storage: the files of Dotio's record, HUD places and settings (dotio/presentation/).
     target_link_libraries(kinetra_dotio_presentation
@@ -104,6 +105,10 @@ if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     # Dotio's saved difficulty (dotio/presentation/settings_file.h).
     kinetra_add_doctest(kinetra_dotio_settings_file_tests PREFIX kinetra_dotio_settings_file
         SOURCES tests/settings_file_tests.cpp LIBRARIES kinetra_dotio_presentation)
+    # The end of a round without a window (dotio/presentation/end_screen.h): the card, the
+    # slow-down, and Application::run_factor that the slow-down feeds (#476).
+    kinetra_add_doctest(kinetra_dotio_end_screen_tests PREFIX kinetra_dotio_end_screen
+        SOURCES tests/end_screen_tests.cpp LIBRARIES kinetra_dotio_presentation)
     # Dotio's saved HUD places (dotio/presentation/hud_file.h).
     kinetra_add_doctest(kinetra_dotio_hud_file_tests PREFIX kinetra_dotio_hud_file
         SOURCES tests/hud_file_tests.cpp LIBRARIES kinetra_dotio_presentation nlohmann_json::nlohmann_json)

@@ -508,9 +508,9 @@ TEST_CASE("the style mockups, the labs' explain mode and Dotio's HUD grips are r
             names.push_back(scene.name);
         }
     CHECK(names == std::vector<std::string_view>{
-                       "dotio-hud-grips-clip", "style-calm", "demo-explain-clip", "i4sim-explain-clip",
-                       "dotio-explain-clip", "evo-explain-brain", "evo-explain-camp", "dotio-enemy-states",
-                       "lab-accents-a", "lab-accents-b", "lab-accents-c", "lab-extras",
+                       "dotio-end-screen-clip", "dotio-hud-grips-clip", "style-calm", "demo-explain-clip",
+                       "i4sim-explain-clip", "dotio-explain-clip", "evo-explain-brain", "evo-explain-camp",
+                       "dotio-enemy-states", "lab-accents-a", "lab-accents-b", "lab-accents-c", "lab-extras",
                        "launcher-cards-a-labs", "launcher-cards-a-demo", "launcher-cards-b-labs",
                        "launcher-cards-b-demo", "launcher-cards-c-labs", "launcher-cards-c-demo"});
     CHECK_FALSE(capture::in_docs_media(capture::Gallery::style));

@@ -8,7 +8,9 @@
 // (IMPORT of #475, step 5) and must find both entries. A key of another script on the page must
 // stay untouched. Then the scenes check (#919) opens its own page
 // (kinetra_lab_web_scenes_check.html) in the same profile: a load takes a scene file of Demo through
-// MY DATA's IMPORT, and a new load must find it listed under MY SCENES and running.
+// MY DATA's IMPORT, and a new load must find it listed under MY SCENES and running. Last, the
+// same page plays a Dotio round to a NEW RECORD (`record`), and a new load must compare a shorter
+// round with that record (`best`, #476).
 //
 //   node tools/web/web_store.mjs build-web     (from the repository's root, for Demo's example scene)
 //
@@ -99,17 +101,19 @@ const scene_imported = await run('import', async () => {
   await page.evaluate(() => { globalThis.kinetraLabChoose = true; });
 }, 'scenes');
 const scene_listed = scene_imported && (await run('list', async () => {}, 'scenes'));
+const record_kept = (await run('record', async () => {}, 'scenes')) && (await run('best', async () => {}, 'scenes'));
 const kept = (await page.evaluate((key) => localStorage.getItem(key), foreign[0])) === foreign[1];
 const left = await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('kinetra-lab/')));
-const ok = wrote && read && imported && scene_listed && kept && left.length === 0;
+const ok = wrote && read && imported && scene_listed && record_kept && kept && left.length === 0;
 console.log(`${ok ? 'PASS' : 'FAIL'} web store: written, read back after a reload, ${room}` +
   `${imported ? ', exported and imported' : `; export and import failed (download ${download ? 'made' : 'missing'}, ` +
     `file ${named ? 'named kinetra-lab-data.json' : 'misnamed'}, format ${format})`}` +
   `${scene_listed ? ', a scene imported, listed after a reload and run' : `; the scene was ${scene_imported ? 'imported but not listed or not run' : 'not imported'}`}` +
+  `${record_kept ? ", Dotio's record kept across a reload" : "; Dotio's record was not kept across a reload"}` +
   `${kept ? '' : '; another key was changed'}${left.length === 0 ? '' : `; left behind: ${left.join(', ')}`}`);
 
 await browser.close();
 server.close();
 if (process.env.GITHUB_STEP_SUMMARY)
-  await appendFile(process.env.GITHUB_STEP_SUMMARY, `\nWeb store check: ${ok ? 'pass' : 'FAIL'}, ${room}; scenes ${scene_listed ? 'listed and run' : 'FAIL'}.\n`);
+  await appendFile(process.env.GITHUB_STEP_SUMMARY, `\nWeb store check: ${ok ? 'pass' : 'FAIL'}, ${room}; scenes ${scene_listed ? 'listed and run' : 'FAIL'}; record ${record_kept ? 'kept' : 'FAIL'}.\n`);
 process.exit(ok ? 0 : 1);

@@ -16,8 +16,8 @@ class Player final : public PhysicsObject {
   public:
     /// Speed gained per update along a full `heading`, in legacy pixels per update.
     float speed{1.0f};
-    /// Health points: an arrow takes 10, a kamikaze contact 30; at zero the world resets.
-    /// Regenerates 0.01 per update and is clamped to `max_health`.
+    /// Health points: an arrow takes 10, a kamikaze contact 30; at zero the round ends
+    /// (Simulation::end_round). Regenerates 0.01 per update and is clamped to `max_health`.
     float health{100.0f};
     float max_health{100.0f};
     /// Mana points: a shot costs 10. Regenerates 0.1 per update, clamped to `max_mana`.

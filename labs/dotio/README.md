@@ -66,6 +66,7 @@ The bundled launcher's DOTIO card opens a page of four cards, EASY, MEDIUM, HARD
 | SETTINGS → RESET HUD | Put the map and the bars back in their own places, at full opacity, the map unfolded |
 | Touch: left stick | Move the player |
 | Touch: FIRE stick | Aim along the stick and shoot while it points |
+| Space, Enter, click or tap, on the end screen | Start the next round, half a second after the card shows ([the end screen](#the-end-screen)) |
 
 Dotio's bindings (`dotio::bindings()`: the Lab's move, fire on the left mouse button) and its on-screen controls (`dotio::touch_controls()`, the two sticks above) show and hide as in every lab ([touch controls](../README.md#touch-controls)); while the sticks show, the HEALTH, MANA and BULLET SPEED bars sit between them.
 
@@ -76,6 +77,7 @@ SETTINGS and DEBUG open the [settings panel](../../docs/launcher-overlays.md#set
 Everything Dotio draws has an explain card, as in every lab ([explain cards](../README.md#explain-cards)): the `?` button at the right of the toolbar turns explain mode on. Dotio's card blocks are on its [cards page](docs/cards.md), compiled into [cards.h](src/cards.h). A test plays each difficulty with every layer and section on and requires that nothing on screen lacks a card (`kinetra_dotio_explain_tests`).
 
 - **The minimap.** A small map top right shows the cells around the camera as far as they were seen in this life, the enemies on screen and the player; M or a press on it opens the large map of every cell seen since the last death ([the minimap](#the-minimap)).
+- **The end screen.** At a death the world slows to a stop and a card says how the round ended; Space, Enter, a click or a tap starts the next ([the end screen](#the-end-screen)).
 - **Explain mode.** While `?` is lit, Kinetra's kit draws a thin border around the window and a small `?` beside the pointer; the game keeps running. Nothing starts by itself at a first start, and no strip of hints shows (#938).
 - **Memory.** The run's CALM MODE, SOUND and store live in the launcher's `GuideMemory` for Dotio ([shared Lab code](../README.md#shared-lab-code)), so a new difficulty keeps them.
 
@@ -111,7 +113,7 @@ flowchart LR
 | `frame/` | `GameTick`, and the snapshots drawing blends between ticks |
 | `debug/` | The layers, the menu rows and the AIDS trails |
 | top level: `record.h` | The record: the best round per difficulty (`RecordBook`) and when a round (`RoundNumbers`) beats it |
-| `presentation/` | Session and drawing, the minimap (`map.cpp`), the record's file (`record_file.h`), the HUD's places (`hud_file.h`), and what explain mode registers (`explain_screen`) with the guide; needs `Kinetra::Runtime` |
+| `presentation/` | Session and drawing, the minimap (`map.cpp`), the record's file (`record_file.h`), the HUD's places (`hud_file.h`), the end screen's card and slow-down (`end_screen.h`), and what explain mode registers (`explain_screen`) with the guide; needs `Kinetra::Runtime` |
 | `src/cards.h` | The explain cards, generated from its [cards page](docs/cards.md) |
 
 ## How it works
@@ -251,13 +253,35 @@ At health zero an arrow (`Simulation::update_arrows`) or a kamikaze's bump (`Ene
 What follows is the world's `AfterDeath`:
 
 - **`restart`**, the default: `reset()` at once, at the point of the tick where the player died, as before the round's end existed. The bench, Evo's teacher, the captures and the tour play their rounds this way, and the fingerprints hold bit for bit.
-- **`wait`**: the round stays over (`round_over()` returns the `RoundEnd`) until `continue_round()`, which calls `reset()`. Meanwhile the world runs on and the player is inert, the dying ticks: it does not move, shoot, regenerate, take damage or bump, its bolts in flight earn nothing, and `survival_seconds()` stands. Dotio's interactive session will set it with its end screen (#476 step 2b); until then every world restarts.
+- **`wait`**: the round stays over (`round_over()` returns the `RoundEnd`) until `continue_round()`, which calls `reset()`. Meanwhile the world runs on and the player is inert, the dying ticks: it does not move, shoot, regenerate, take damage or bump, its bolts in flight earn nothing, and `survival_seconds()` stands. Dotio's interactive session (`dotio::create_session`: the program, the launcher and the web build) sets it for [the end screen](#the-end-screen); the launcher's previews and the capture tool's stages set `restart` back, because nobody plays them.
 
 `reset_count()` counts the rounds that ended and were followed by a new one, in either mode.
 
+### The end screen
+
+In the session ([session.cpp](src/presentation/session.cpp), [end_screen.h](include/dotio/presentation/end_screen.h)) a death in `wait` goes through three phases, then the next round:
+
+```mermaid
+flowchart LR
+    D["death:<br/>round_over() set"] --> S["slow-down, 1.0 s:<br/>run_factor (1 - t)²"]
+    S --> F["freeze, 0.3 s:<br/>run_factor 0"]
+    F --> E["end screen:<br/>fades in, 0.5 s lock"]
+    E -->|"Space, Enter,<br/>click or tap"| C["continue_round()"]
+```
+
+*Takeaway:* the world plays on through the dying ticks while it slows down, so the hit lands on screen before the card covers it.
+
+- **The slow-down.** Kinetra's `Slowdown` (1.0 s, then a 0.3 s hold) gives `Application::run_factor` each frame, a factor on the real time the world runs for; about a third of a second of the world passes. A factor of zero runs no tick, as a pause. It scales the time, not the tick rate, because a new rate drops the fraction of a tick already accumulated (`kinetra::TickClock::rate`). In calm mode the world freezes at the death and the card shows without a fade.
+- **The card.** `end_screen_of()` fills Kinetra's `ui::end_screen()` from the `RoundEnd`: the cause and its side (`An arrow from the left took your last health.`), four figures (SURVIVED, KILLS, TOP BULLET SPEED in legacy pixels per update, DIFFICULTY), the health of the last 5 seconds and, when the round does not count, why. The session adds its own reasons to `RoundEnd::counts()`: time ran slower than real time (a slower speed or a lower UPS) or was stepped one tick at a time, at any moment of the round; pausing is allowed. The card covers the whole window over the frozen maze, dimmed to about 45 %.
+- **The continue.** After a 0.5 s lock, a fresh press of Space or Enter, or a click or tap anywhere, calls `continue_round()`; a key or button held since before the death does not count. SETTINGS (Ctrl) still opens the settings panel, which holds the slow-down and the lock while open. The continue resumes a paused run and drops a queued single step, so the new round starts at full speed and counts. While the card shows it is the only widget that takes a press: the minimap and the time keys wait.
+- **The record on the card.** When the card is built, once per round, `DotioSession::keep_record()` offers the round to the record book, saves the book when the round became its difficulty's record, and passes the record as it was to `end_screen_of()` (`RecordShown`). The card then compares each figure but the difficulty with that record (`39 s short of 4:21`, `ties 4:21` at the same whole second, `+11 s`, `record 61`) and shows NEW RECORD beside the title for a new record. A save that fails (no room, a newer build's book) adds the note `The new record could not be saved.`; the round still ends.
+- **What counts** (`dotio::counts()`): from the round's start to its death, INVULNERABLE was never on, the balance stayed its difficulty's preset (the logic's `RoundEnd::counts()`), and time ran at full speed, without a single step (the session's `RoundTime`); pausing is allowed. A round that does not count leaves the book as it is, and the card says why.
+- **Whose book.** The session reads the book from the run's store when it starts. A capture's or the tour's memory, which reads no saved settings, gets a store in memory of its own, so its rounds never touch a person's record.
+- **One place.** `DotioSession::continue_round()` ends a round on screen and `keep_record()` is the one place a round's end reaches the record. `Session::end_screen()` returns the card while it shows, for tests and tools.
+
 ### The record
 
-[record.h](include/dotio/record.h) keeps the best round per difficulty. `RecordBook::offer` takes a finished round's numbers (`RoundNumbers`: difficulty, seconds survived, kills, highest bolt speed) and makes it its difficulty's record when it counts and beats the record: a longer time survived, or the same time with more kills; an equal round keeps the old record and its date. The caller decides whether a round counts (cheats or debug settings, Dotio's game over in #476) and passes the day, because logic has no clock.
+[record.h](include/dotio/record.h) keeps the best round per difficulty. `RecordBook::offer` takes a finished round's numbers (`RoundNumbers`: difficulty, seconds survived, kills, highest bolt speed) and makes it its difficulty's record when it counts and beats the record: a longer time survived, or the same time with more kills; an equal round keeps the old record and its date. The caller decides whether a round counts ([what counts](#the-end-screen)) and passes the day, because logic has no clock. Each difficulty has its own record, and the card compares a round only with its own difficulty's.
 
 The record is kept in a Lab store ([storage.h](../shared/include/kinetra_lab/storage.h)) by [record_file.h](include/dotio/presentation/record_file.h), in presentation, so logic stays without JSON and files: the entry `dotio/record.json`, format `dotio.record` version 1, its `data` an object per difficulty with a record (`easy`, `medium`, `hard`, `legendary`), each with `seconds_survived`, `kills`, `highest_bolt_speed` and `date`. A file that does not decode is set aside as `dotio/record.json.unreadable` and the book starts empty; a newer build's file is kept untouched, and the book is then not saved this run.
 
@@ -273,7 +297,7 @@ The session plays Kinetra's effects (`kinetra::sounds::`) from presentation code
 | --- | --- | --- |
 | The player is hit | health fell, with no reset in between | `hit()` |
 | An enemy caught by contact | mana rose by more than 5 in one frame (+20, or +40 from a recovering enemy) | `pickup()` at 0.8 |
-| Death | the world reset (`Simulation::reset_count()`) | `death()` |
+| Death | the round ended (`Simulation::round_over()`), or the world reset in `restart`; the reset of a continue is silent | `death()` |
 | A hunter: an enemy turns kamikaze | more simulated enemies are kamikaze than the frame before; at most once per 2 s | `warning()` at 0.8 |
 | A click the interface takes | the guide, the settings toolbar or panel, the debug menu; only with UI sounds on (`SoundSettings::ui`, off by default, [#946](https://github.com/SMB-M87/Kinetra-Lab/issues/946)) | `click()` |
 

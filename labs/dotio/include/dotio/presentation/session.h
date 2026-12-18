@@ -3,6 +3,7 @@
 #include "kinetra_lab/session.h"
 #include <cstddef>
 #include <cstdint>
+#include <kinetra/runtime/ui/end_screen.h>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -37,6 +38,9 @@ class Session : public kinetra_lab::Session {
     /// For reading between two advance() calls. The session owns the rules: a caller that
     /// changes the application bypasses them.
     virtual Application &application() = 0;
+    /// The end screen while it shows after a death, or null while a round runs or the world
+    /// slows to a stop (#476): what a tool or a test reads of it between two advance() calls.
+    virtual const kinetra::ui::EndScreen *end_screen() const = 0;
 };
 
 /// Creates a Dotio session at the difficulty with index `difficulty`; throws

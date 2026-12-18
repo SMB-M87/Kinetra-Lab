@@ -4,6 +4,7 @@
 #include "demo/presentation/theme.h"
 #include "demo/world/scene_layout.h"
 #include "demo/zoom.h"
+#include "dotio/application.h"
 #include "dotio/presentation/session.h"
 #include "dotio/presentation/theme.h"
 #include "dotio/zoom.h"
@@ -574,7 +575,10 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
                              kinetra::Camera2D &camera,
                              std::size_t index) -> std::unique_ptr<kinetra::Session> {
         reset(camera, dotio::initial_zoom);
-        return dotio::create_session(options.seed, index, guide);
+        auto session = dotio::create_session(options.seed, index, guide);
+        // Nobody plays a preview: its rounds start over at once instead of waiting (#476).
+        session->application().simulation().set_after_death(dotio::AfterDeath::restart);
+        return session;
     };
     result.push_back({std::move(dotio),
                       // One helper memory for the run, as Demo's.

@@ -94,6 +94,14 @@ constexpr int dotio_recovery_wait_seconds = 60;
 /// every edge: it runs for shelter, and from the edge it would leave the clip at once.
 constexpr float dotio_recovery_margin = 0.2f;
 
+/// dotio-end-screen-clip: the player's health after the warm-up, one arrow's worth (an arrow takes
+/// 10), the longest it waits for the death, and the seconds the clip shows before and after it:
+/// 1.3 s of slow-down and freeze, the fade, and the card.
+constexpr float dotio_end_health = 10;
+constexpr int dotio_end_wait_seconds = 60;
+constexpr double dotio_end_lead_seconds = 1.5;
+constexpr double dotio_end_after_seconds = 4;
+
 /// A point at a fraction of the window, for clicks and aiming.
 Vec2 at(const Stage &stage, float x, float y) {
     return {stage.viewport().x * x, stage.viewport().y * y};
@@ -466,6 +474,37 @@ void dotio_debug_clip(Stage &stage) {
     });
 }
 
+/// The end of a Dotio round for the release video (#476, D9): the player walks its square and
+/// shoots as in dotio-clip, with one hit of health left after the warm-up, until an arrow ends
+/// the round in AfterDeath::wait. The clip starts dotio_end_lead_seconds before the death and
+/// shows the slow-down, the freeze and the end screen. The run is played once to find the death,
+/// then again from the start to record: the seed and the script make both runs alike.
+void dotio_end_screen(Stage &stage) {
+    const auto start = [&stage] {
+        dotio_start(stage, false);
+        stage.dotio().simulation().set_after_death(dotio::AfterDeath::wait);
+        auto &player = stage.dotio().simulation().get_player();
+        player.health = std::min(player.health, dotio_end_health);
+    };
+    const auto play = [&stage](int frame) { dotio_play(stage, dotio_warm_up_frames + frame); };
+    const auto over = [&stage] { return stage.dotio().simulation().round_over() != nullptr; };
+    start();
+    const int death = stage.play_until(dotio_end_wait_seconds * clip_fps, play, over);
+    if (!over())
+        throw std::runtime_error("dotio-end-screen-clip: the player did not die within " +
+                                 std::to_string(dotio_end_wait_seconds) + " s");
+    start();
+    const int lead = std::min(death, static_cast<int>(dotio_end_lead_seconds * clip_fps));
+    stage.play(death - lead, play);
+    // After the death the script holds nothing: the player is inert, and the card waits.
+    stage.record(lead + static_cast<int>(dotio_end_after_seconds * clip_fps), [&](int frame) {
+        if (frame < lead)
+            play(death - lead + frame);
+        else
+            stage.hold({});
+    });
+}
+
 // i4sim: the screenshots and clips show the captured blueprint (i4sim_capture_blueprint), with
 // the Reciprocal profile and plain A*, running at the session's own rate. Debug Mode is on at the start.
 
@@ -752,6 +791,8 @@ const std::vector<Scene> &scenes() {
             clip("dotio-clip", dotio_clip),
             clip("dotio-debug-clip", dotio_debug_clip),
             // For the release video only (Gallery::style): rendered by name, never in a README.
+            {"dotio-end-screen-clip", SceneKind::clip, clip_width, clip_height, dotio_end_screen,
+             Gallery::style},
             {"dotio-hud-grips-clip", SceneKind::clip, clip_width, clip_height, dotio_hud_grips,
              Gallery::style},
             shot("i4sim", i4sim),
