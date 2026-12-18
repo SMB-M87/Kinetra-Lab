@@ -994,6 +994,185 @@ TEST_CASE("MY DATA's IMPORT refuses a newer bundle and goes back without startin
     CHECK(wait.request() == kinetra::SessionRequest::configurations);
 }
 
+namespace {
+/// A browser's storage that is full: every write is refused for room.
+class FullStore final : public kinetra_lab::Store {
+  private:
+    std::optional<std::string> load(const std::string &) const override { return std::nullopt; }
+    bool save(const std::string &, std::string_view) override { return false; }
+    void erase(const std::string &) override {}
+    std::vector<kinetra_lab::StoreEntry> list() const override { return {}; }
+};
+} // namespace
+
+TEST_CASE("MY DATA's IMPORT puts a scene file of Demo or Dotio under that lab's scenes (#502, step 6)") {
+    kinetra_lab::MemoryStore store;
+    const auto demo_text =
+        demo::scene_json(demo::builtin_layout(demo::Scenario::corridor), "Big Maze #2", "");
+    auto demo = launcher::import_file(store, demo_text);
+    CHECK(demo.status == kinetra_lab::ImportResult::Status::imported);
+    CHECK(demo.added == std::vector<std::string>{"demo/scenes/big-maze-2.json"});
+    CHECK(demo.message == "Imported Demo's scene Big Maze #2 as demo/scenes/big-maze-2.json. It is kept in "
+                          "this browser; the launcher lists your own scenes in a later version.");
+    CHECK(store.read("demo/scenes/big-maze-2.json") == demo_text);
+    // The same file again never replaces the first: it gets the next free name.
+    const auto again = launcher::import_file(store, demo_text);
+    CHECK(again.added == std::vector<std::string>{"demo/scenes/big-maze-2-2.json"});
+    CHECK(store.read("demo/scenes/big-maze-2.json") == demo_text);
+
+    const auto dotio_text = dotio::balance_file(dotio::Balance(dotio::Difficulty::hard), "Friend's hard");
+    const auto dotio = launcher::import_file(store, dotio_text);
+    CHECK(dotio.added == std::vector<std::string>{"dotio/scenes/friend-s-hard.json"});
+    CHECK(store.read("dotio/scenes/friend-s-hard.json") == dotio_text);
+
+    // Each lab lists what came in as one of the person's scenes, playable.
+    const auto demo_scenes =
+        kinetra_lab::user_scenes(store, "demo", demo::scene_format, {}, demo::read_scene_data);
+    REQUIRE(demo_scenes.size() == 2);
+    CHECK(demo_scenes[0].problems.empty());
+    const auto dotio_scenes = kinetra_lab::user_scenes(store, dotio::scene_lab, dotio::balance_format,
+                                                       dotio::balance_migrations(), dotio::check_balance);
+    REQUIRE(dotio_scenes.size() == 1);
+    CHECK(dotio_scenes[0].problems.empty());
+
+    // A broken scene still lands, so the lab lists it with its problems; a nameless one is "Scene".
+    const auto broken = launcher::import_file(store, R"({"format": "demo.scene", "version": 1, "data": {}})");
+    CHECK(broken.added == std::vector<std::string>{"demo/scenes/scene.json"});
+    // A name of only blanks is no name either.
+    const auto blank = launcher::import_file(
+        store, R"({"format": "demo.scene", "version": 1, "name": "  \t ", "data": {}})");
+    CHECK(blank.added == std::vector<std::string>{"demo/scenes/scene-2.json"});
+    CHECK(blank.message == "Imported Demo's scene Scene 2 as demo/scenes/scene-2.json. It is kept in this "
+                           "browser; the launcher lists your own scenes in a later version.");
+}
+
+TEST_CASE("MY DATA's IMPORT refuses a file of another format, and says when the browser is full") {
+    kinetra_lab::MemoryStore store;
+    for (const auto *text : {R"({"format": "i4sim.blueprint", "version": 1, "name": "Line", "data": {}})",
+                             "not json", "[1, 2]", R"({"format": 3})"}) {
+        CAPTURE(text);
+        const auto refused = launcher::import_file(store, text);
+        CHECK(refused.status == kinetra_lab::ImportResult::Status::unreadable);
+        CHECK(
+            refused.message ==
+            "This is neither a Kinetra-Lab export nor a scene file of Demo or Dotio: nothing was imported.");
+    }
+    CHECK(store.entries().empty());
+
+    FullStore full;
+    const auto none =
+        launcher::import_file(full, dotio::balance_file(dotio::Balance(dotio::Difficulty::easy), "Calm"));
+    CHECK(none.status == kinetra_lab::ImportResult::Status::unreadable);
+    CHECK(none.added.empty());
+    CHECK(none.full == std::vector<std::string>{"dotio/scenes/calm.json"});
+    CHECK(none.message == "This browser has no room for the scene Calm: nothing was imported.");
+}
+
+TEST_CASE("MY DATA's IMPORT of a scene file says what it did and starts the page again") {
+    auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    auto files = std::make_shared<FakeFiles>();
+    auto registration = data_row(store, files);
+    kinetra::Camera2D camera;
+    auto session = registration.create(camera, launcher::my_data_import);
+    auto &wait = dynamic_cast<launcher::ImportWait &>(*session);
+    files->file = dotio::balance_file(dotio::Balance(dotio::Difficulty::hard), "Hard");
+    files->pick = kinetra_lab::PageFiles::Choice::chosen;
+    kinetra::SyntheticInput input;
+    step(wait, input.next_frame());
+    CHECK(wait.heading() == "IMPORTED");
+    CHECK(wait.text() ==
+          "Imported Dotio's scene Hard as dotio/scenes/hard.json. It is kept in this browser; the launcher "
+          "lists your own scenes in a later version.\nThe page starts again to use it.");
+    step(wait, input.tap(kinetra::Key::enter).next_frame());
+    CHECK(files->restarts == 1);
+}
+
+TEST_CASE("MY DATA's IMPORT keeps a scene inside its lab's scenes, whatever its envelope's name says") {
+    kinetra_lab::MemoryStore store;
+    (void)store.write("demo/settings.json", "mine");
+    (void)store.write("demo/scenes/big-maze-2.json", "my own Big Maze 2");
+    const auto scene = [](std::string_view name) {
+        return R"({"format": "demo.scene", "version": 1, "name": )" + std::string(name) + R"(, "data": {}})";
+    };
+    // A name that reads as a path stays a name: the file lands under demo/scenes/, nowhere else.
+    const auto climbing = launcher::import_file(store, scene(R"("../../settings")"));
+    CHECK(climbing.added == std::vector<std::string>{"demo/scenes/settings.json"});
+    CHECK(store.read("demo/settings.json") == "mine");
+    // A person's own file whose name shares the slug is never replaced by a friend's.
+    const auto shared = launcher::import_file(store, scene(R"("Big Maze #2")"));
+    CHECK(shared.added == std::vector<std::string>{"demo/scenes/big-maze-2-2.json"});
+    CHECK(store.read("demo/scenes/big-maze-2.json") == "my own Big Maze 2");
+    // An empty name, or one that is no text, is "Scene" in the message as in the entry.
+    for (const auto *name : {R"("")", "42", "null", R"(["Maze"])"}) {
+        CAPTURE(name);
+        kinetra_lab::MemoryStore fresh;
+        const auto nameless = launcher::import_file(fresh, scene(name));
+        CHECK(nameless.status == kinetra_lab::ImportResult::Status::imported);
+        CHECK(nameless.added == std::vector<std::string>{"demo/scenes/scene.json"});
+        CHECK(nameless.message == "Imported Demo's scene Scene as demo/scenes/scene.json. It is kept in this "
+                                  "browser; the launcher lists your own scenes in a later version.");
+    }
+    // Only the exact format of a lab is taken.
+    for (const auto *format : {"Demo.Scene", "demo.scene ", "dotio.scene"}) {
+        CAPTURE(format);
+        const auto refused = launcher::import_file(store, R"({"format": ")" + std::string(format) +
+                                                              R"(", "version": 1, "name": "X", "data": {}})");
+        CHECK(refused.added.empty());
+    }
+    CHECK(store.entries().size() == 4);
+}
+
+TEST_CASE("MY DATA's IMPORT passes on a store that cannot be written, and the page says so and stays") {
+    FailingStore broken;
+    broken.fail_write = true;
+    const auto text = dotio::balance_file(dotio::Balance(dotio::Difficulty::easy), "Calm");
+    CHECK_THROWS_AS(launcher::import_file(broken, text), std::runtime_error);
+    CHECK(broken.kept.entries().empty());
+
+    auto store = std::make_shared<FailingStore>();
+    store->fail_write = true;
+    auto files = std::make_shared<FakeFiles>();
+    auto registration = data_row(store, files);
+    kinetra::Camera2D camera;
+    auto session = registration.create(camera, launcher::my_data_import);
+    auto &wait = dynamic_cast<launcher::ImportWait &>(*session);
+    files->file = text;
+    files->pick = kinetra_lab::PageFiles::Choice::chosen;
+    kinetra::SyntheticInput input;
+    step(wait, input.next_frame());
+    CHECK(wait.heading() == "NOT IMPORTED");
+    CHECK(wait.text() == "Could not keep the file in this browser: Cannot write dotio/scenes/calm.json");
+    step(wait, input.tap(kinetra::Key::enter).next_frame());
+    CHECK(files->restarts == 0);
+    CHECK(wait.request() == kinetra::SessionRequest::configurations);
+}
+
+TEST_CASE("MY DATA's IMPORT of a refused file or into a full browser does not start the page again") {
+    const std::array<std::pair<std::shared_ptr<kinetra_lab::Store>, std::string>, 2> cases{{
+        {std::make_shared<kinetra_lab::MemoryStore>(),
+         R"({"format": "i4sim.blueprint", "version": 1, "name": "Line", "data": {}})"},
+        {std::make_shared<FullStore>(), dotio::balance_file(dotio::Balance(dotio::Difficulty::easy), "Calm")},
+    }};
+    for (const auto &[store, file] : cases) {
+        CAPTURE(file);
+        auto files = std::make_shared<FakeFiles>();
+        auto registration = data_row(store, files);
+        kinetra::Camera2D camera;
+        auto session = registration.create(camera, launcher::my_data_import);
+        auto &wait = dynamic_cast<launcher::ImportWait &>(*session);
+        files->file = file;
+        files->pick = kinetra_lab::PageFiles::Choice::chosen;
+        kinetra::SyntheticInput input;
+        step(wait, input.next_frame());
+        CHECK(wait.heading() == "NOT IMPORTED");
+        CHECK(wait.text().find("nothing was imported.") != std::string::npos);
+        CHECK(wait.text().find("starts again") == std::string::npos);
+        step(wait, input.tap(kinetra::Key::enter).next_frame());
+        CHECK(files->restarts == 0);
+        CHECK(store->entries().empty());
+    }
+}
+
 TEST_CASE("MY DATA's IMPORT goes back when the picker closes without a file, or on Escape") {
     auto files = std::make_shared<FakeFiles>();
     auto registration = data_row(std::make_shared<kinetra_lab::MemoryStore>(), files);
@@ -1022,4 +1201,168 @@ TEST_CASE("MY DATA's EXPORT says when there is nothing to export or the browser 
     (void)store->write("test/one.txt", "{}");
     files->refuse_download = true;
     CHECK(notice(registration.create(camera, launcher::my_data_export))->heading() == "NOT EXPORTED");
+}
+
+TEST_CASE("a preview plays each lab's built-ins on a memory that writes nothing, and Evo keeps its stills") {
+    // A run over a store that remembers its settings, as a person's: a preview must neither become
+    // Dotio's last difficulty nor write a settings file, a scene file or anything else.
+    launcher::Options options{0, 42, 0};
+    options.scene_files = true;
+    options.settings = std::make_shared<kinetra_lab::RunSettings>(options.store);
+    (void)options.store->write(
+        kinetra_lab::scene_entry("demo", "mine"),
+        demo::scene_json(demo::builtin_layout(demo::Scenario::gravity), "Mine", "A person's scene"));
+    const auto before = options.store->entries();
+    const auto registrations = launcher::applications(options);
+    REQUIRE(registrations.size() == evo_row + 2);
+    kinetra::SyntheticInput input;
+    for (std::size_t application = 0; application < registrations.size(); ++application) {
+        const auto &registration = registrations[application];
+        REQUIRE(registration.preview);
+        const auto &configurations = registration.choice.configurations;
+        for (std::size_t index = 0; index < configurations.size(); ++index) {
+            CAPTURE(registration.choice.name);
+            CAPTURE(configurations[index]);
+            kinetra::Camera2D camera;
+            camera.viewport = {640, 360};
+            auto preview = registration.preview(camera, index);
+            // The built-ins of Demo and Dotio and i4sim's blueprints play; a person's scenes, SAVE AS
+            // FILE, i4sim's blueprint screen, Evo's worlds and MY DATA keep the still.
+            const bool plays = (application == demo_row && index < demo::scenario_labels().size()) ||
+                               (application == dotio_row && index < dotio::difficulty_names().size()) ||
+                               (application == i4sim_row && index > 0);
+            REQUIRE(static_cast<bool>(preview) == plays);
+            if (!preview)
+                continue;
+            for (int frame = 0; frame < 3; ++frame)
+                preview->advance(1.0 / 60.0, input.next_frame(), camera);
+        }
+    }
+    CHECK(options.store->entries() == before);
+    CHECK(options.settings->writes() == 0);
+}
+
+TEST_CASE("a preview's memory is silent and shares nothing it could change") {
+    const auto run = kinetra_lab::guide_memory(std::make_shared<kinetra_lab::MemoryStore>(), "demo");
+    const auto preview = kinetra_lab::preview_memory(run);
+    CHECK(preview->silent);
+    CHECK(kinetra_lab::silent_of(preview));
+    CHECK_FALSE(kinetra_lab::silent_of(run));
+    CHECK_FALSE(kinetra_lab::silent_of(nullptr));
+    CHECK(preview->settings == nullptr);
+    CHECK(preview->store != run->store);
+    CHECK(preview->store->entries().empty());
+    // CALM MODE is the run's; SOUND is a copy, which the preview cannot switch for the run.
+    CHECK(preview->accessibility == run->accessibility);
+    CHECK(preview->sound != run->sound);
+    CHECK(preview->sound->volume == run->sound->volume);
+}
+
+namespace {
+/// Every card of `registrations` that plays in the overlay, played through kinetra::SessionHost as
+/// the launcher's menu does, for `frames` frames of 1/60 s each.
+std::size_t play_every_preview(std::vector<kinetra::ApplicationRegistration> registrations, int frames) {
+    std::vector<kinetra::LaunchSelection> cards;
+    for (std::size_t application = 0; application < registrations.size(); ++application)
+        for (std::size_t index = 0; index < registrations[application].choice.configurations.size(); ++index)
+            cards.push_back({application, index});
+    kinetra::SessionHost host(std::move(registrations));
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 720};
+    std::size_t played = 0;
+    for (const auto &card : cards) {
+        host.preview(card, 1.0 / 60.0, camera);
+        if (!host.preview_session())
+            continue;
+        ++played;
+        for (int frame = 0; frame < frames; ++frame)
+            host.preview(card, 1.0 / 60.0, camera);
+        REQUIRE(host.preview_session());
+    }
+    host.preview(std::nullopt, 0, camera);
+    CHECK_FALSE(host.preview_session());
+    return played;
+}
+} // namespace
+
+TEST_CASE("previews that play for seconds in the menu leave the run's store and settings alone") {
+    // Four seconds per card through the host, as a person resting the pointer on one, after the
+    // menu went over every card: a few frames of a session made by hand are not that.
+    launcher::Options options{0, 42, 0};
+    options.scene_files = true;
+    options.settings = std::make_shared<kinetra_lab::RunSettings>(options.store);
+    const auto before = options.store->entries();
+    const auto played = play_every_preview(launcher::applications(options), 240);
+    CHECK(played == demo::scenario_labels().size() + dotio::difficulty_names().size() +
+                        launcher::applications(options)[i4sim_row].choice.configurations.size() - 1);
+    CHECK(options.store->entries() == before);
+    CHECK(options.settings->writes() == 0);
+}
+
+TEST_CASE("a scene file given to the launcher keeps its still in the overlay") {
+    // `kinetra --scene FILE`: a person's own scene, as MY SCENES' are, so it does not play.
+    launcher::Options options{0, 42, 0};
+    options.demo_file =
+        demo::read_scene(demo::scene_json(demo::builtin_layout(demo::Scenario::maze), "Mine", ""));
+    auto registrations = launcher::applications(options);
+    auto selection = launcher::scene_selection(options, registrations);
+    kinetra::Camera2D camera;
+    CHECK_FALSE(registrations[demo_row].preview(camera, selection.configuration));
+
+    options.demo_file.reset();
+    options.dotio_file =
+        dotio::read_balance(dotio::balance_file(dotio::Balance(dotio::Difficulty::easy), "Calm"));
+    registrations = launcher::applications(options);
+    selection = launcher::scene_selection(options, registrations);
+    CHECK_FALSE(registrations[dotio_row].preview(camera, selection.configuration));
+}
+
+TEST_CASE("a lab started alone previews its cards without handing out its first session or saving") {
+    // `kinetra_dotio`: the executable built the first session with the run's memory, which keeps
+    // its settings; the menu's overlay must neither take that session nor write the difficulty.
+    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    auto guide = kinetra_lab::guide_memory(store, "dotio");
+    launcher::Options options{0, 42, dotio::default_difficulty};
+    options.guide = guide;
+    auto first = dotio::create_session(42, dotio::default_difficulty, guide);
+    const auto *first_address = first.get();
+    const auto before = store->entries();
+    auto registrations = launcher::alone(Variant::dotio, options, std::move(first));
+    REQUIRE(registrations.size() == 1);
+    kinetra::SessionHost host(std::move(registrations));
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 720};
+    const std::size_t other = dotio::default_difficulty == 0 ? 1 : 0;
+    for (const std::size_t difficulty : {dotio::default_difficulty, other}) {
+        const kinetra::LaunchSelection card{0, difficulty};
+        for (int frame = 0; frame < 120; ++frame)
+            host.preview(card, 1.0 / 60.0, camera);
+        REQUIRE(host.preview_session());
+        CHECK(host.preview_session() != first_address);
+    }
+    CHECK(store->entries() == before);
+    CHECK(guide->settings->writes() == 0);
+    host.start({0, dotio::default_difficulty}, camera);
+    CHECK(host.session() == first_address);
+    CHECK_FALSE(host.preview_session());
+}
+
+TEST_CASE("an i4sim blueprint still starts after its card played in the overlay") {
+    // The preview and the start share the blueprint files: previewing must not use them up.
+    auto registrations = launcher::applications({0, 42, 0});
+    const auto cards = registrations[i4sim_row].choice.configurations.size();
+    REQUIRE(cards > 1);
+    kinetra::SessionHost host(std::move(registrations));
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 720};
+    for (std::size_t index = 1; index < cards; ++index)
+        host.preview(kinetra::LaunchSelection{i4sim_row, index}, 1.0 / 60.0, camera);
+    host.preview(kinetra::LaunchSelection{i4sim_row, 0}, 1.0 / 60.0, camera);
+    CHECK_FALSE(host.preview_session());
+    for (std::size_t index = 0; index < cards; ++index) {
+        CAPTURE(index);
+        host.start({i4sim_row, index}, camera);
+        REQUIRE(host.session());
+        host.return_to_menu();
+    }
 }

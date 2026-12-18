@@ -55,6 +55,9 @@ struct GuideMemory {
     /// The lab this memory is for, by its name in the settings file (`demo`, `dotio`, `i4sim`,
     /// `evo`); empty without `settings`.
     std::string lab{};
+    /// Whether the sessions of this memory are silent (SoundCues): a launcher preview's, which
+    /// plays in the menu's card overlay and must not sound or change the run's audio.
+    bool silent{};
 };
 
 /// The run's saved settings (kinetra_lab/saved_settings.h): CALM MODE and SOUND, one value of
@@ -146,6 +149,26 @@ inline std::shared_ptr<kinetra::Accessibility> accessibility_of(const std::share
 /// session started without a memory. A session keeps the pointer: its SOUND row borrows the flag.
 inline std::shared_ptr<kinetra::SoundSettings> sound_of(const std::shared_ptr<GuideMemory> &memory) {
     return memory ? memory->sound : std::make_shared<kinetra::SoundSettings>();
+}
+
+/// Whether `memory` silences its sessions (GuideMemory::silent); false without a memory.
+inline bool silent_of(const std::shared_ptr<GuideMemory> &memory) {
+    return memory && memory->silent;
+}
+
+/// The memory of a launcher preview (kinetra::ApplicationRegistration::preview) of a lab whose
+/// run memory is `run`: the run's CALM MODE, a copy of its SOUND that the preview cannot change,
+/// a MemoryStore of its own, so the preview reads none of the run's data and writes nothing to
+/// it, no saved settings, so it writes no settings file, and silent. A null `run` reads as a
+/// fresh memory.
+inline std::shared_ptr<GuideMemory> preview_memory(const std::shared_ptr<GuideMemory> &run) {
+    auto memory = std::make_shared<GuideMemory>();
+    if (run) {
+        memory->accessibility = run->accessibility;
+        memory->sound = std::make_shared<kinetra::SoundSettings>(*run->sound);
+    }
+    memory->silent = true;
+    return memory;
 }
 
 /// The store in `memory`, or a MemoryStore of its own for a session started without a memory

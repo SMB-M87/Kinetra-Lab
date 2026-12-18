@@ -113,7 +113,7 @@ class DemoSession final : public Session {
     template <class Make>
     DemoSession(Make make, std::shared_ptr<GuideMemory> guide)
         : application_(make()), accessibility_(kinetra_lab::accessibility_of(guide)),
-          sound_(kinetra_lab::sound_of(guide)),
+          sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
           guide_(ui::CardCatalog{demo_cards()}, std::move(guide), "demo.hud.help") {}
     DemoSession(const DemoSession &) = delete;
     DemoSession &operator=(const DemoSession &) = delete;

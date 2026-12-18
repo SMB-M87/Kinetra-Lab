@@ -191,7 +191,7 @@ std::vector<kinetra::LaunchEntry> demo_entries() {
     return cards;
 }
 /// Demo's segment of the store: its scene files are `demo/scenes/<slug>.json`.
-constexpr std::string_view demo_lab = "demo";
+constexpr std::string_view demo_lab = demo::scene_lab;
 
 /// What a configuration of Demo or Dotio past its built-ins starts (#502).
 struct SceneStart {
@@ -449,6 +449,16 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
         demo.entries.push_back(std::move(demo_rows.mine));
         demo.entries.push_back(std::move(demo_rows.save));
     }
+    // The overlay plays a built-in scene silently, on a memory that writes nothing (preview_memory());
+    // a person's scene and SAVE AS FILE keep the still: SAVE AS FILE writes.
+    auto demo_preview =
+        [options, guide = kinetra_lab::preview_memory(memory("demo")), builtins = demo_labels.size()](
+            kinetra::Camera2D &camera, std::size_t index) -> std::unique_ptr<kinetra::Session> {
+        if (index >= builtins)
+            return nullptr;
+        reset(camera, demo::initial_zoom);
+        return demo::create_session(options.agents, options.seed, demo::scenario_at(index), guide);
+    };
     result.push_back({std::move(demo),
                       // One helper memory for the run: CALM MODE and SOUND hold in every scene.
                       [options, guide = memory("demo"), builtins = demo_labels.size(),
@@ -486,7 +496,7 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
                           }
                           throw std::logic_error("Demo has no start of that kind");
                       },
-                      demo::theme()});
+                      demo::theme(), std::move(demo_preview)});
     // Dotio: the difficulties, then MY SCENES and SAVE AS FILE (#502).
     const auto difficulties = dotio::difficulty_names();
     const auto summaries = dotio::difficulty_summaries();
@@ -514,6 +524,16 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
         dotio.entries.push_back(std::move(dotio_rows.mine));
         dotio.entries.push_back(std::move(dotio_rows.save));
     }
+    // As Demo's: a difficulty plays; its memory keeps no settings, so a preview never becomes the
+    // difficulty last started.
+    auto dotio_preview =
+        [options, guide = kinetra_lab::preview_memory(memory("dotio")), builtins = difficulties.size()](
+            kinetra::Camera2D &camera, std::size_t index) -> std::unique_ptr<kinetra::Session> {
+        if (index >= builtins)
+            return nullptr;
+        reset(camera, dotio::initial_zoom);
+        return dotio::create_session(options.seed, index, guide);
+    };
     result.push_back(
         {std::move(dotio),
          // One helper memory for the run, as Demo's.
@@ -549,7 +569,7 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
              }
              throw std::logic_error("Dotio has no start of that kind");
          },
-         dotio::theme()});
+         dotio::theme(), std::move(dotio_preview)});
     // i4sim: configuration 0, which no card shows, opens its blueprint screen; then a card per
     // showcase scene and blueprint of its catalog, the cards that screen shows.
     kinetra::LaunchChoice i4sim{
@@ -574,6 +594,16 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
         i4sim.configurations.clear();
     // The application list shows the small original floor, calm and sharp at a card's size.
     attach_stills(i4sim, "i4sim", "1680x960+");
+    // A card's blueprint plays, running; the blueprint screen keeps its still.
+    auto i4sim_preview = [options, guide = kinetra_lab::preview_memory(memory("i4sim")),
+                          files = i4sim_files](kinetra::Camera2D &camera,
+                                               std::size_t index) -> std::unique_ptr<kinetra::Session> {
+        if (index == 0)
+            return nullptr;
+        reset(camera, i4sim::initial_zoom);
+        return i4sim::create_session(options.seed, i4sim::default_blueprint_directory(), files.at(index - 1),
+                                     true, 200, guide);
+    };
     result.push_back({std::move(i4sim),
                       // One helper memory for the run, as Demo's.
                       [options, guide = memory("i4sim"), files = std::move(i4sim_files)](
@@ -585,7 +615,7 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
                           return i4sim::create_session(options.seed, i4sim::default_blueprint_directory(),
                                                        blueprint, false, 200, guide);
                       },
-                      i4sim::theme()});
+                      i4sim::theme(), std::move(i4sim_preview)});
     std::vector<std::string> habitats;
     for (const auto &start : evo_starts)
         habitats.emplace_back(start.label);
@@ -602,7 +632,9 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
              camera.position = {};
              return start_evo(options.seed, habitat, kept, guide);
          },
-         evo::theme()});
+         evo::theme(),
+         // Evo's worlds keep their stills: their schools take seconds (#945 redesigns Evo).
+         [](kinetra::Camera2D &, std::size_t) -> std::unique_ptr<kinetra::Session> { return nullptr; }});
     result.push_back(my_data(options));
     return result;
 }
