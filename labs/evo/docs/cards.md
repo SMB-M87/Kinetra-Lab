@@ -506,7 +506,7 @@ try: Compare with the tribe's row in the census.
 ```card id=evo.hud.night_clock
 title: Night and day
 what: The clock of a line: four minutes of day, then one of night, moonlit or dark in turn.
-why: By night hunters walk in from the edge, more for a larger family; only a fire's light or a hut keeps them off.
+why: By night hunters come from the edge, more for a big family; only firelight or a hut stops them.
 try: Feed the fire before the clock says NIGHT.
 ```
 

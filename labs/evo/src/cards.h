@@ -677,7 +677,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "evo.hud.night_clock",
             "Night and day",
             "The clock of a line: four minutes of day, then one of night, moonlit or dark in turn.",
-            "By night hunters walk in from the edge, more for a larger family; only a fire's light or a hut keeps them off.",
+            "By night hunters come from the edge, more for a big family; only firelight or a hut stops them.",
             "Feed the fire before the clock says NIGHT.",
             "labs/evo/docs/cards.md#the-statistics",
         },
