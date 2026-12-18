@@ -1903,6 +1903,26 @@ TEST_CASE("the settings panel stays closed under Dotio's end screen, and the loc
     CHECK(session->request() == kinetra::SessionRequest::none);
 }
 
+TEST_CASE("a click or tap on the dimmed SETTINGS button under Dotio's end screen does nothing (#1056)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    auto camera = end_camera();
+    SyntheticInput input;
+    session->advance(end_frame, input.next_frame(), camera);
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+    idle(*session, input, camera, 40);
+    const kinetra::Vec2 settings{kinetra::SettingsOverlay::settings_button_right / 2,
+                                 kinetra::SettingsOverlay::toolbar_height / 2};
+    session->advance(end_frame, input.move_to(settings).click().next_frame(), camera);
+    session->advance(end_frame, input.touch_tap(3, settings).next_frame(), camera);
+    idle(*session, input, camera, 2);
+    CHECK_MESSAGE(world.round_over(), "reaching for the settings does not play again");
+    CHECK(session->request() == kinetra::SessionRequest::none);
+    session->advance(end_frame, input.move_to({640, 700}).click().next_frame(), camera);
+    CHECK_FALSE_MESSAGE(world.round_over(), "a click elsewhere still plays again");
+}
+
 namespace {
 /// Where LAUNCHER lies on the end screen `session` shows, as its headless frame lays it out.
 kinetra::ui::Rect launcher_on(const dotio::Session &session, const kinetra::Camera2D &camera) {

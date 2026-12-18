@@ -201,14 +201,22 @@ class DotioSession final : public Session {
     }
     /// What the end screen may act on this frame: nothing but the pointer's place while the
     /// settings panel is open or the debug menu holds the pointer (keys, fingers and presses are
-    /// theirs), and no keys while the menu takes a typed number.
+    /// theirs), no keys while the menu takes a typed number, and no press on the SETTINGS button.
     kinetra::Input end_screen_input(const kinetra::Input &pointer, bool modal, bool captured) const {
         if (modal || captured) {
             kinetra::Input idle;
             idle.mouse = pointer.mouse;
             return idle;
         }
-        return menu_.keys_captured() ? kinetra::without_keys(pointer) : pointer;
+        // The SETTINGS button stays drawn under the backdrop but opens nothing (#1056): a press
+        // that starts on it is nobody's, so reaching for the settings does not play again.
+        constexpr ui::Rect settings_button{
+            {0, 0},
+            {kinetra::SettingsOverlay::settings_button_right, kinetra::SettingsOverlay::toolbar_height}};
+        kinetra::Input input = menu_.keys_captured() ? kinetra::without_keys(pointer) : pointer;
+        std::erase_if(input.fingers,
+                      [&](const kinetra::Finger &finger) { return settings_button.contains(finger.start); });
+        return settings_button.contains(input.mouse) ? kinetra_lab::without_presses(input) : input;
     }
     /// Takes the end screen's `choice`: PLAY AGAIN starts the seed in the field (a random one for
     /// an empty field) and NEW a random one; an entry that is no seed starts nothing and says so
