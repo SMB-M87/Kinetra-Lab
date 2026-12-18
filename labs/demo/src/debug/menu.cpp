@@ -174,7 +174,7 @@ void add_agent_entries(Application &application, DebugChoices &choices, std::vec
 void reset_parameters(Application &application, DebugChoices &choices) {
     application.tuning() = Tuning{};
     choices.reset_parameters();
-    kinetra_lab::enable_systems(application.tick_pipeline(), tick_systems);
+    kinetra::enable_systems(application.tick_pipeline(), tick_systems);
 }
 } // namespace
 
@@ -190,10 +190,10 @@ std::vector<DebugEntry> debug_menu(Application &application, DebugChoices &choic
           "demo.menu.motion"},
          {"AGENTS", [&application, &choices](auto &rows) { add_agent_entries(application, choices, rows); },
           "demo.menu.agents"},
-         {std::string(kinetra_lab::systems_section),
+         {std::string(kinetra::systems_section),
           [&application](auto &rows) {
               const auto first = rows.size();
-              kinetra_lab::add_system_rows(rows, application.tick_pipeline(), tick_systems);
+              kinetra::add_system_rows(rows, application.tick_pipeline(), tick_systems, "demo.systems");
               name_cards(rows, first, system_cards);
           },
           "demo.menu.systems"}});
@@ -202,6 +202,7 @@ std::vector<DebugEntry> debug_menu(Application &application, DebugChoices &choic
                        .action = [&application, &choices] { reset_parameters(application, choices); },
                        .rule_above = true});
     name_cards(entries, first, bottom_cards);
+    kinetra_lab::name_rows(entries, "demo");
     return entries;
 }
 } // namespace demo

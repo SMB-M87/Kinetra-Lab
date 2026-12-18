@@ -1,7 +1,7 @@
 // Window-free tests for the policy shared by the Lab applications
 // (labs/shared/include/kinetra_lab/): the shared actions and their key binding (input.h), the
-// labels and limits of the debug-menu rows every application shows (debug.h), including the SYSTEMS
-// rows over a tick pipeline, the settings rows (settings.h), numbers from the command line
+// labels and limits of the debug-menu rows every application shows and their ids (debug.h),
+// the session's log of its swaps (session.h), the settings rows (settings.h), numbers from the command line
 // (arguments.h) and the inspector trace's records (inspector_trace.h). The mechanisms these rows
 // and bindings use are Kinetra's and are tested there.
 #include "kinetra_lab/arguments.h"
@@ -15,7 +15,8 @@
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/runtime/sound.h>
-#include <kinetra/simulation/pipeline.h>
+#include <kinetra/simulation/log.h>
+#include <kinetra/view/debug_steer.h>
 #include <kinetra/view/synthetic_input.h>
 
 #include <doctest/doctest.h>
@@ -391,61 +392,81 @@ TEST_CASE("the time keys act in debug mode only, and are listed under DEBUG CONT
     CHECK(section("DEBUG CONTROLS") == debug_lines);
 }
 
-namespace {
-/// A system that counts its runs in the context.
-template <int Id> struct Counted {
-    void run(std::array<int, 3> &runs) { ++runs[Id]; }
-};
-using ThreeSystems = kinetra::Pipeline<std::array<int, 3>, Counted<0>, Counted<1>, Counted<2>>;
-/// The second system has no row: a setting is its switch.
-constexpr std::array<kinetra_lab::SystemSwitch, 3> three_systems{
-    {{"FIRST", 0}, {"SECOND", 1, false}, {"THIRD", 2}}};
-} // namespace
-
-TEST_CASE(
-    "the systems rows switch a pipeline's systems, and the systems off line names them only while off") {
-    ThreeSystems pipeline;
-    std::vector<kinetra::DebugEntry> rows;
-    kinetra_lab::add_system_rows(rows, pipeline, three_systems);
-    REQUIRE(rows.size() == 2);
-    CHECK(kinetra_lab::systems_section == "SYSTEMS");
-    CHECK((rows[0].label == "FIRST" && rows[1].label == "THIRD"));
-    for (const auto &row : rows)
-        CHECK((row.kind == kinetra::DebugEntryKind::check && row.depth == 1 && row.active()));
-    CHECK(kinetra_lab::systems_off(pipeline, three_systems).empty());
-    CHECK(kinetra_lab::systems_off_line({}).empty());
-
-    rows[1].action();
-    CHECK_FALSE(rows[1].active());
-    CHECK_FALSE(pipeline.enabled(2));
-    std::array<int, 3> runs{};
-    pipeline.run(runs);
-    CHECK(runs == std::array<int, 3>{1, 1, 0});
-    // A system without a row is still named when something switched it off, in tick order.
-    pipeline.disable(1);
-    const auto off = kinetra_lab::systems_off(pipeline, three_systems);
-    CHECK(off == std::vector<std::string_view>{"SECOND", "THIRD"});
-    CHECK(kinetra_lab::systems_off_line(off) == "systems off: SECOND, THIRD");
-
-    rows[1].action();
-    CHECK(rows[1].active());
-    CHECK(kinetra_lab::systems_off(pipeline, three_systems) == std::vector<std::string_view>{"SECOND"});
+TEST_CASE("name_rows names every row by its place, keeps an id set before, and the ids are valid") {
+    using kinetra::DebugEntry;
+    using kinetra::DebugEntryKind;
+    std::vector<DebugEntry> rows{
+        {.label = "ABOVE", .depth = 1},
+        {.label = "SIMULATION", .kind = DebugEntryKind::group},
+        {.label = "UPS (1/s)", .depth = 1},
+        {.label = "AVOIDANCE", .kind = DebugEntryKind::group, .depth = 1},
+        {.label = "RECIPROCAL", .kind = DebugEntryKind::choice, .depth = 2},
+        {.label = "PAUSE", .depth = 1, .id = "demo.simulation.running"},
+        {.label = "PART", .depth = 2},
+        {.label = "LAYERS", .kind = DebugEntryKind::group},
+        {.label = "RESET PARAMETERS"},
+    };
+    kinetra_lab::name_rows(rows, "demo");
+    const std::vector<std::string> ids{"demo.menu.above",
+                                       "demo.sections.simulation",
+                                       "demo.simulation.ups_1_s",
+                                       "demo.simulation.avoidance",
+                                       "demo.simulation.avoidance.reciprocal",
+                                       "demo.simulation.running",
+                                       "demo.simulation.running.part",
+                                       "demo.sections.layers",
+                                       "demo.commands.reset_parameters"};
+    REQUIRE(rows.size() == ids.size());
+    for (std::size_t row = 0; row < rows.size(); ++row) {
+        CHECK(rows[row].id == ids[row]);
+        CHECK(kinetra::debug_id_valid(rows[row].id));
+    }
+    // From `first` on only: the rows before keep no id, yet set the section.
+    std::vector<DebugEntry> later{{.label = "MOTION", .kind = DebugEntryKind::group},
+                                  {.label = "SPEED", .depth = 1}};
+    kinetra_lab::name_rows(later, "demo", 1);
+    CHECK(later[0].id.empty());
+    CHECK(later[1].id == "demo.motion.speed");
 }
 
-TEST_CASE("enable_systems switches every listed system on again, those without a row included") {
-    ThreeSystems pipeline;
-    pipeline.disable(0);
-    pipeline.disable(1);
-    pipeline.disable(2);
-    REQUIRE(kinetra_lab::systems_off(pipeline, three_systems).size() == 3);
-    kinetra_lab::enable_systems(pipeline, three_systems);
-    CHECK(pipeline.all_enabled());
-    CHECK(kinetra_lab::systems_off(pipeline, three_systems).empty());
-    // Only the listed systems: a list that names the first alone leaves the others as they are.
-    pipeline.disable(1);
-    pipeline.disable(2);
-    kinetra_lab::enable_systems(pipeline, std::span(three_systems).first(1));
-    CHECK((pipeline.enabled(0) && !pipeline.enabled(1) && !pipeline.enabled(2)));
+namespace {
+/// A lab session with nothing to show, which hands out its log helpers to the test.
+class LoggedSession final : public kinetra_lab::Session {
+  public:
+    using kinetra_lab::Session::log_time;
+    using kinetra_lab::Session::logged;
+    void advance(double, const kinetra::Input &, kinetra::Camera2D &) override {}
+    void render(kinetra::Runtime &) override {}
+    std::string title() override { return "LOGGED"; }
+    std::string status() override { return {}; }
+};
+} // namespace
+
+TEST_CASE("a lab session writes a switch through its menu at the tick and frame of its log time") {
+    kinetra::Log log(kinetra::LogLevel::trace);
+    const auto &ring = log.add_sink<kinetra::RingLogSink>(10);
+    LoggedSession session;
+    bool on = true;
+    std::vector<kinetra::DebugEntry> rows{kinetra::debug_check("SWITCH", on)};
+    rows[0].depth = 1;
+    kinetra_lab::name_rows(rows, "lab");
+    // Without a log the rows stay as they are and nothing is written.
+    session.log_time(3);
+    session.logged(rows).front().action();
+    CHECK_FALSE(on);
+    CHECK(session.log() == nullptr);
+    session.attach_log(&log);
+    CHECK(session.log() == &log);
+    session.log_time(7);
+    auto logged = session.logged(rows);
+    logged.front().action();
+    CHECK(on);
+    REQUIRE(ring.records().size() == 1);
+    const auto &record = ring.records().back();
+    CHECK(record.category == kinetra::swap_category);
+    CHECK(record.time == kinetra::LogTime{7, 1});
+    REQUIRE_FALSE(record.fields.empty());
+    CHECK(record.fields[0] == kinetra::LogField("id", std::string("lab.menu.switch")));
 }
 
 TEST_CASE("an inspector trace record names the systems that are off, and has no such field otherwise") {

@@ -93,7 +93,7 @@ void explain_screen(kinetra::ui::Frame &frame, const Application &application, c
                     const kinetra::Camera2D &camera);
 /// State summary for DemoSession::status(): agents, pause, chunks, camera, whether `layers`
 /// show PATHS, avoidance, the last pointer action and, while a system of the tick is off, the
-/// `systems off` line (kinetra_lab::systems_off_line).
+/// `systems off` line (kinetra::systems_off_line).
 std::string status_text(const Application &application, const Layers &layers);
 
 } // namespace demo

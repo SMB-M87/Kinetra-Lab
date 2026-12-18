@@ -16,7 +16,6 @@
 #include "demo/world/terrain_streamer.h"
 #include "demo/world/tick.h"
 #include "demo/world/tuning.h"
-#include "kinetra_lab/debug.h"
 
 #include <kinetra/simulation/diagnostic_record.h>
 #include <kinetra/simulation/navigation.h>
@@ -25,6 +24,7 @@
 #include <kinetra/simulation/pipeline.h>
 #include <kinetra/simulation/steering.h>
 #include <kinetra/view/camera.h>
+#include <kinetra/view/debug_steer.h>
 
 #include <array>
 #include <cstdint>
@@ -376,7 +376,7 @@ class Simulation {
 /// - STEER AGENTS, STEER PLAYER: off, their bodies coast; PrepareTick takes the last tick's
 ///   acceleration and turn off them, so StepWorld integrates none of a skipped steering.
 /// - STEP WORLD: off, nothing moves.
-inline constexpr std::array<kinetra_lab::SystemSwitch, Simulation::TickPipeline::size> tick_systems{{
+inline constexpr std::array<kinetra::SystemSwitch, Simulation::TickPipeline::size> tick_systems{{
     {"SHOWCASE RUNNER", 0},
     {"PREPARE TICK", 1, false},
     {"NAVIGATE AGENTS", 2, false},

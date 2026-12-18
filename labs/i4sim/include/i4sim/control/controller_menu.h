@@ -53,7 +53,7 @@ class ControllerMenu {
     void add_traffic_entries(std::vector<kinetra::DebugEntry> &entries);
     void add_system_entries(std::vector<kinetra::DebugEntry> &entries);
 
-    /// The switches of the motion tick as kinetra_lab::add_system_rows reads and clicks them.
+    /// The switches of the motion tick as kinetra::add_system_rows reads and clicks them.
     /// It asks the session for its simulation at every read and click, so the rows follow a
     /// restart or a replay that replaced the simulation.
     struct MotionSwitches {

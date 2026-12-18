@@ -29,6 +29,8 @@ namespace ui = kinetra::ui;
 namespace {
 class EvoSession final : public Session {
     evo::Application application_;
+    /// Whether the rift stood open at the last frame, for log_rift(); none before the first.
+    std::optional<bool> rift_open_;
     kinetra::TickBudget budget_;
     // Declared after the application whose flags and time it borrows.
     /// The run's accessibility settings, which the CALM MODE row borrows.
@@ -191,9 +193,24 @@ class EvoSession final : public Session {
     EvoSession(const EvoSession &) = delete;
     EvoSession &operator=(const EvoSession &) = delete;
 
+    /// Writes `evo.world` `rift opened` to the attached log when the world's rift opens, as the
+    /// meadow without a window does, at the world's tick; again after a RESTART whose world opens
+    /// it anew. Not for a stored world whose rift stood open when the session started.
+    void log_rift() {
+        const auto &world = application_.world();
+        const bool open = world.beyond_rift().has_value();
+        if (open && rift_open_ == false && log()) {
+            log()->set_time({world.ticks(), log()->time().frame});
+            log()->info("evo.world", "rift opened",
+                        {{"hits", static_cast<std::uint64_t>(world.rift_hits())},
+                         {"useful_wedges", static_cast<std::uint64_t>(world.tally().useful_wedges)}});
+        }
+        rift_open_ = open;
+    }
     void advance(double elapsed, const kinetra::Input &pointer, kinetra::Camera2D &camera) override {
         // The `?` button takes the press where it lies.
         const kinetra::Input input = guide_.world_input(pointer, settings_.visible());
+        log_time(application_.world().ticks());
         Commands commands;
         if (name_draft_ && !application_.selected())
             name_draft_.reset();
@@ -204,8 +221,8 @@ class EvoSession final : public Session {
         } else {
             // A settings modal takes the frame, and the debug menu takes its own pointer input.
             modal = settings_.update(input, camera);
-            const auto entries =
-                kinetra::entries_while_visible(menu_, [this] { return application_.debug_entries(); });
+            const auto entries = logged(
+                kinetra::entries_while_visible(menu_, [this] { return application_.debug_entries(); }));
             captured = settings_.update_debug(input, camera.viewport, menu_, entries);
         }
         sound_.click_if(kinetra_lab::pointer_pressed(pointer) &&
@@ -233,6 +250,7 @@ class EvoSession final : public Session {
             application_.advance(elapsed, commands, camera);
             return application_.ticks_run();
         });
+        log_rift();
         ui_frame(pointer, camera, elapsed, nullptr);
         guide_.remember_shown(pointer);
     }

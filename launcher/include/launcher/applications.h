@@ -148,6 +148,11 @@ inline const kinetra::LauncherBindings bindings{.menu_action = false, .escape_cl
 /// person's scenes, SAVE AS FILE and i4sim's blueprint screen, which keep their stills.
 std::vector<kinetra::ApplicationRegistration> applications(const Options &options);
 
+/// Gives `session`, when it is a lab's (kinetra_lab::Session), the run's `log`
+/// (kinetra_lab::Session::attach_log()), and when it is Evo's SchoolWait, the world it builds
+/// (SchoolWait::attach_log()); nothing for null or another session.
+void attach_log(kinetra::Session *session, kinetra::Log *log);
+
 /// The name and store entry under which SAVE AS FILE writes the built-in `label` of lab `lab`:
 /// `label` and kinetra_lab::scene_entry(), or, when `store` holds that entry already, `label 2`,
 /// `label 3` and so on until the entry is free, so a person's file is never written over: the

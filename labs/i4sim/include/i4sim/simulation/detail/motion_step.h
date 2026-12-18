@@ -11,9 +11,9 @@
 #include "i4sim/simulation/detail/right_of_way_adapter.h"
 #include "i4sim/simulation/detail/safety_stop.h"
 #include "i4sim/simulation/motion_aids.h"
-#include "kinetra_lab/debug.h"
 
 #include <kinetra/simulation/pipeline.h>
+#include <kinetra/view/debug_steer.h>
 
 #include <array>
 #include <cstddef>
@@ -128,7 +128,7 @@ inline constexpr std::size_t right_of_way = 0, prepare_routes = 1, snapshot = 2,
 /// passing settings are its switches. MOVE MOVERS off would stand the fleet while production
 /// and time run on, and the frame's steering refill would replay an older tick. SAFETY STOP,
 /// a step of MOVE MOVERS, has its setting as its switch too.
-inline constexpr std::array<kinetra_lab::SystemSwitch, MotionPipeline::size> motion_systems{{
+inline constexpr std::array<kinetra::SystemSwitch, MotionPipeline::size> motion_systems{{
     {"RIGHT OF WAY", motion_system::right_of_way, false},
     {"PREPARE ROUTES", motion_system::prepare_routes},
     {"SNAPSHOT BODIES", motion_system::snapshot, false},
@@ -223,7 +223,7 @@ class MotionStep {
     /// The labels of the systems that are off (`motion_systems`), in tick order; empty while
     /// every one runs.
     std::vector<std::string_view> systems_off() const {
-        return kinetra_lab::systems_off(pipeline_, motion_systems);
+        return kinetra::systems_off(pipeline_, motion_systems);
     }
 
     /// Ends every right of way at once, with an event per holder; for turning RIGHT OF WAY off

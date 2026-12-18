@@ -3,17 +3,23 @@
 // a mover and a producer inspected and the settings panel open, show nothing without a card;
 // a first start shows neither a tour nor a hint strip.
 #include "../src/cards.h"
+#include "i4sim/blueprint/blueprint.h"
+#include "i4sim/blueprint/scenario.h"
 #include "i4sim/controller.h"
 #include "i4sim/presentation/session.h"
+#include "i4sim/simulation/event_log_entry.h"
+#include "i4sim/simulation/simulation.h"
 #include "kinetra_lab/settings.h"
 
 #include <kinetra/runtime/settings_view.h>
+#include <kinetra/simulation/log.h>
 #include <kinetra/view/synthetic_input.h>
 #include <kinetra/view/ui/explain.h>
 
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <filesystem>
 #include <iterator>
 #include <memory>
@@ -533,4 +539,47 @@ TEST_CASE("Space and T change nothing in a running blueprint with DEBUG MODE off
     input.tap(Key::t);
     run(*session, input, camera, 1);
     CHECK(session->status().ends_with("| PAUSED"));
+}
+
+TEST_CASE(
+    "a running blueprint in a window writes each event once, at its own tick, as a run without a window "
+    "does (#424)") {
+    // A showcase scene whose movers form passing plans within seconds.
+    const auto blueprint = catalog / "showcase" / "predictive-passing.json";
+    // The run without a window: one tick at a time, every event with the tick it was recorded at.
+    i4sim::Simulation reference(i4sim::load_blueprint(blueprint), 42);
+    if (const auto scenario = i4sim::load_scenario(blueprint))
+        i4sim::apply_scenario(*scenario, reference);
+    reference.updates_per_second(200);
+    reference.record_events(true);
+    reference.run();
+    for (int tick = 0; tick < 3000 && reference.running(); ++tick)
+        reference.tick();
+    const auto expected = reference.event_log().events();
+    REQUIRE_FALSE(expected.empty());
+
+    kinetra::Log log(kinetra::LogLevel::info);
+    const auto &ring = log.add_sink<kinetra::RingLogSink>(100000);
+    auto session = i4sim::create_session(42, catalog, blueprint, true, 200,
+                                         std::make_shared<kinetra_lab::GuideMemory>());
+    session->run_every_due_tick();
+    session->attach_log(&log);
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to({640, 790});
+    // Several ticks per frame at 200 updates a second, about 2000 in all.
+    run(*session, input, camera, 600);
+    std::vector<kinetra::LogRecord> events;
+    for (const auto &record : ring.records())
+        if (record.category == i4sim::events_category)
+            events.push_back(record);
+    REQUIRE_FALSE(events.empty());
+    REQUIRE(events.size() <= expected.size());
+    for (std::size_t at = 0; at < events.size(); ++at) {
+        CAPTURE(at);
+        const auto entry = i4sim::log_entry(expected[at]);
+        CHECK(events[at].message == entry.message);
+        CHECK(events[at].fields == entry.fields);
+        CHECK(events[at].time.tick == expected[at].tick);
+    }
 }

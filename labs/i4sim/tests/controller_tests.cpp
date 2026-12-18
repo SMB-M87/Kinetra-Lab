@@ -3,6 +3,7 @@
 // come from the source tree.
 #include "i4sim/controller.h"
 #include "i4sim/testing/showcase.h"
+#include "kinetra_lab/testing/menu_ids.h"
 
 #include <kinetra/view/synthetic_input.h>
 
@@ -1846,4 +1847,14 @@ TEST_CASE("a ControllerMenu's rows change the session and the view it was built 
     CHECK(session.simulation().motion_settings().speed > speed);
     row("SIMULATION").action();
     CHECK_MESSAGE(row("FPS").set, "the FPS row types into the menu's own setting");
+}
+
+TEST_CASE("every row of every section and list of the debug menu has its own valid id (#424)") {
+    i4sim::FactoryController controller(42, false, 200);
+    REQUIRE(controller.load(factory));
+    const auto found = kinetra_lab::testing::menu_ids([&] { return controller.menu(); });
+    for (const auto &problem : found.problems)
+        FAIL_CHECK(problem);
+    CHECK(found.labels.size() > 40);
+    CHECK(found.labels.contains("i4sim.sections.systems"));
 }

@@ -1,10 +1,10 @@
 #pragma once
 
 #include <kinetra/view/debug_menu.h>
+#include <kinetra/view/debug_steer.h>
 #include <kinetra/view/time_control.h>
 #include <kinetra/view/zoom_control.h>
 
-#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -75,82 +75,46 @@ inline void add_run_rows(std::vector<kinetra::DebugEntry> &entries, kinetra::Tim
     entries.push_back({.label = "SINGLE TICK", .action = [&time] { time.request_step(); }, .depth = 1});
 }
 
-/// The heading of the debug-menu section whose rows switch the systems of an application's
-/// tick pipeline (kinetra::Pipeline) off and on again: a debug function, never a setting.
-inline constexpr std::string_view systems_section = "SYSTEMS";
-
-/// One system of an application's tick pipeline, as its SYSTEMS section and its summaries
-/// name it.
-struct SystemSwitch {
-    /// The row text and the name in the `systems off` line, in capitals.
-    std::string_view label;
-    /// The system's index in the pipeline.
-    std::size_t index{};
-    /// Whether the section has a row for it. False for a system a setting already switches
-    /// (Dotio's PASSING): the setting stays its switch. Such a system is still named in the
-    /// `systems off` line should anything switch it off.
-    bool row{true};
-};
-
-/// A kinetra::Pipeline, or anything with its run-time switches.
-template <class P>
-concept SwitchablePipeline = requires(P &pipeline, const P &read, std::size_t index) {
-    { read.enabled(index) } -> std::convertible_to<bool>;
-    pipeline.enable(index);
-    pipeline.disable(index);
-};
-
-/// Appends a check row at depth 1 per entry of `systems` that has a row, in the given order
-/// (the tick's): on while the system runs, and a click switches it off or on. The rows borrow
-/// `pipeline`. A row for an index outside the pipeline throws std::out_of_range when it is
-/// read or clicked, as kinetra::Pipeline does.
-template <SwitchablePipeline Pipeline>
-void add_system_rows(std::vector<kinetra::DebugEntry> &entries, Pipeline &pipeline,
-                     std::span<const SystemSwitch> systems) {
-    for (const auto &system : systems) {
-        if (!system.row)
-            continue;
-        entries.push_back({.label = std::string(system.label),
-                           .action =
-                               [&pipeline, index = system.index] {
-                                   if (pipeline.enabled(index))
-                                       pipeline.disable(index);
-                                   else
-                                       pipeline.enable(index);
-                               },
-                           .kind = kinetra::DebugEntryKind::check,
-                           .active = [&pipeline, index = system.index] { return pipeline.enabled(index); },
-                           .depth = 1});
+/// Gives every row of `entries` from `first` on that has no id yet (kinetra::DebugEntry::id)
+/// one from its place in the menu of the lab `lab` (`demo`, `dotio`, `i4sim`, `evo`), each part
+/// kinetra::debug_id_part() of a label:
+///
+/// - a section heading (a group at depth 0): `<lab>.sections.<heading>`;
+/// - any other row at depth 0, such as RESET PARAMETERS below the sections:
+///   `<lab>.commands.<label>`;
+/// - a row of a section (depth 1): `<lab>.<section>.<label>`, or `<lab>.menu.<label>` above
+///   every section;
+/// - a deeper row, such as a list's value or a layer's part: the id of the latest row above it
+///   one level up, a dot and its label (`demo.motion.avoidance.reciprocal`); a row with no such
+///   row since the last shallower one (a level skipped) is named as a row of its section.
+///
+/// An id set before stays, so a row whose label changes with its state sets its own. Call it
+/// after the menu's rows are built and before kinetra::log_swaps(), which copies the ids. Ids
+/// stay as stable as the labels they come from; a test over every section and list of a lab
+/// checks that they are unique (kinetra::duplicate_debug_ids).
+inline void name_rows(std::vector<kinetra::DebugEntry> &entries, std::string_view lab,
+                      std::size_t first = 0) {
+    std::string section = "menu";
+    // The ids of the latest row at each depth above the current one, to name deeper rows.
+    std::vector<std::string> above;
+    for (std::size_t at = 0; at < entries.size(); ++at) {
+        auto &row = entries[at];
+        const auto depth = static_cast<std::size_t>(row.depth < 0 ? 0 : row.depth);
+        const auto part = kinetra::debug_id_part(row.label);
+        if (depth == 0)
+            section = row.kind == kinetra::DebugEntryKind::group ? part : "commands";
+        if (at >= first && row.id.empty()) {
+            if (depth == 0)
+                row.id = std::string(lab) +
+                         (row.kind == kinetra::DebugEntryKind::group ? ".sections." : ".commands.") + part;
+            else if (depth == 1 || above.size() < depth || above[depth - 1].empty())
+                row.id = std::string(lab) + "." + section + "." + part;
+            else
+                row.id = above[depth - 1] + "." + part;
+        }
+        above.resize(depth + 1);
+        above[depth] = row.id;
     }
-}
-
-/// The labels of the entries of `systems` whose system is off in `pipeline`, in the given
-/// order; empty while every one runs.
-template <SwitchablePipeline Pipeline>
-std::vector<std::string_view> systems_off(const Pipeline &pipeline, std::span<const SystemSwitch> systems) {
-    std::vector<std::string_view> off;
-    for (const auto &system : systems)
-        if (!pipeline.enabled(system.index))
-            off.push_back(system.label);
-    return off;
-}
-
-/// Switches every system of `systems` on again in `pipeline`, those without a row included:
-/// what RESET PARAMETERS does to the SYSTEMS rows, so a reset run names no system off.
-template <SwitchablePipeline Pipeline>
-void enable_systems(Pipeline &pipeline, std::span<const SystemSwitch> systems) {
-    for (const auto &system : systems)
-        pipeline.enable(system.index);
-}
-
-/// The line a run's summary carries while a system of its tick is off: `systems off: ` and
-/// the labels, separated by `, `. Empty when `off` is, so an ordinary run's summary does not
-/// change.
-inline std::string systems_off_line(std::span<const std::string_view> off) {
-    std::string line;
-    for (const auto label : off)
-        line += (line.empty() ? "systems off: " : ", ") + std::string(label);
-    return line;
 }
 
 /// Index of the first row labelled `label` in `rows`, the rows of a debug menu as

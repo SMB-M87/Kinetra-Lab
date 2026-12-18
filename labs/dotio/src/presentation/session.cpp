@@ -97,6 +97,8 @@ class DotioSession final : public Session {
     std::uint32_t seed_;
     dotio::Balance balance_;
     dotio::Application application_;
+    /// The ticks the session has run, for the log's time.
+    std::uint64_t ticks_{};
     /// The run's store and the settings it keeps, for the HUD's places (hud_file.h), and the
     /// places, read when the session starts.
     std::shared_ptr<kinetra_lab::Store> store_;
@@ -342,13 +344,14 @@ class DotioSession final : public Session {
     void advance(double elapsed, const kinetra::Input &pointer, kinetra::Camera2D &camera) override {
         // The `?` button takes the press where it lies.
         const kinetra::Input input = guide_.world_input(pointer, settings_.visible());
+        log_time(ticks_);
         const bool was_ghost = application_.ghost;
         // The panels come first: an open settings panel takes the whole frame, and the debug
         // menu takes the pointer while it is over the menu.
         // While the seed field takes the keys, the panels and the game get none (Escape ends the edit).
         const bool modal = settings_.update(typing() ? kinetra::without_keys(input) : input, camera);
         const auto entries =
-            kinetra::entries_while_visible(menu_, [this] { return application_.debug_entries(); });
+            logged(kinetra::entries_while_visible(menu_, [this] { return application_.debug_entries(); }));
         const bool captured = settings_.update_debug(typing() ? kinetra::without_keys(input) : input,
                                                      camera.viewport, menu_, entries);
         // The inspector first, where it shows: it draws over the HUD, so a press on it is its
@@ -450,6 +453,7 @@ class DotioSession final : public Session {
             application_.advance(elapsed, commands, camera);
             return application_.ticks_run();
         });
+        ticks_ += application_.ticks_run();
         // A death in this frame's ticks starts the slow-down for the next frame.
         follow_round_end(0, modal);
         moments_.observe(application_.simulation(), application_.ticks_run(), elapsed, sound_);

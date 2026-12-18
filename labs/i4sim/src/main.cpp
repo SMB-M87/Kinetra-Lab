@@ -136,7 +136,7 @@ int main(int argc, char **argv) {
                 if (mover) {
                     const auto snapshot = i4sim::inspect_mover(simulation, *mover);
                     // The command line cannot switch a system off, so the records name none;
-                    // the argument keeps the trace's contract (kinetra_lab::systems_off).
+                    // the argument keeps the trace's contract (kinetra::systems_off).
                     kinetra_lab::write_inspector_tick(std::cout, simulation.ticks(),
                                                       simulation.fleet().movers[*mover].definition.id,
                                                       &snapshot, simulation.systems_off());

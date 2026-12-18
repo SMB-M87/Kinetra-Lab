@@ -243,6 +243,6 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
                     const HudPlaces &places = {});
 /// State summary for DotioSession::status(): difficulty, pause, health, mana, kills, the
 /// debug and ghost modes and, while a system of the game tick is off, the `systems off` line
-/// (kinetra_lab::systems_off_line).
+/// (kinetra::systems_off_line).
 std::string status_text(Application &application);
 } // namespace dotio
