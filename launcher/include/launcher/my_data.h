@@ -27,7 +27,9 @@ namespace launcher {
 inline constexpr std::size_t my_data_export = 0, my_data_import = 1;
 
 /// MY DATA of one run: its rows for the settings panel of every lab (GuideMemory::data_rows), and
-/// the notice a press of one leaves, which WithMyData takes and shows. Made with std::make_shared:
+/// the notice a press of one leaves, which WithMyData takes and shows. One notice waits at a time,
+/// for every lab of the run: the launcher runs one session at a time, and that session's wrapper
+/// takes it in the frame of the press. Made with std::make_shared:
 /// its rows reach it through a weak pointer, and do nothing once it is gone.
 class MyData : public std::enable_shared_from_this<MyData> {
   public:
