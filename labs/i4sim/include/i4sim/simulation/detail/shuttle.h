@@ -4,6 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <kinetra/simulation/state_text.h>
 #include <optional>
 #include <vector>
 
@@ -40,6 +41,12 @@ class Shuttle {
     /// the pause restarts the wait. Returns an empty list otherwise. `movers` must hold every member.
     std::vector<ShuttleLeg> update(const std::vector<Mover> &movers, std::uint64_t tick,
                                    std::uint64_t pause_steps);
+
+    /// What changes while it runs, as lines of state text (kinetra/simulation/state_text.h), and
+    /// back into one built from the same blueprint and settings (Simulation::store()).
+    void store_state(kinetra::StateWriter &out) const;
+    /// `movers` is the fleet's size: a mover index the state names must be below it.
+    void restore_state(kinetra::StateReader &in, std::size_t movers);
 
   private:
     struct Member {

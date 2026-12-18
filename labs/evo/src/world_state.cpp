@@ -4,6 +4,8 @@
 #include "random_state.h"
 #include "record_lines.h"
 
+#include <kinetra/simulation/fingerprint.h>
+
 #include <algorithm>
 #include <bit>
 #include <charconv>
@@ -40,7 +42,9 @@ constexpr std::string_view magic = "evo-world", kind = "world";
 /// hand's counts above zero, such as `hand stones 4` or `hand hunters 3` (each_hand_count()). A later tool
 /// adds a key, not a version; a count whose key is missing reads as zero. A world without those counts is
 /// written as before. The line also holds the one piece of the world's state a tool leaves: `drought_ticks
-/// n`, the ticks a running drought has left, only while one runs.
+/// n`, the ticks a running drought has left, only while one runs; and by night, `night_first n
+/// night_pack m`, tonight's pack (m zero when no room was left for it), so the pack is told from the hunters
+/// the hand released.
 constexpr int original_version = 2, hand_fire_version = 3, hand_food_version = 4, genes_version = 5,
               mind_version = 6, body_version = 7, flow_version = 8, hand_version = 9;
 /// More of anything than a world holds; a file that claims more is refused before memory is.
@@ -176,7 +180,11 @@ template <class Counts, class Visit> void each_count(Counts &tally, bool with_ha
     auto &[births, starved, aged, eaten, caught, rescued, stones_collected, wedges_crafted, wedges_used,
            useful_wedges, gathered, delivered, tries, found, fires_lit, huts, fields, carts, sown, ripened,
            kilns, smelted, engines, engine_sown, smothered, mines, mined, scattered, hand_fires, hand_stones,
-           droughts, hand_hunters] = tally;
+           droughts, hand_hunters, nights, night_hunters] = tally;
+    // The night's counts are not stored (#1048): the night follows from the tick, and its
+    // counts start again with a world that is loaded.
+    static_cast<void>(nights);
+    static_cast<void>(night_hunters);
     static_cast<void>(hand_stones);
     static_cast<void>(droughts);
     static_cast<void>(hand_hunters);
@@ -201,6 +209,11 @@ template <class Counts, class Visit> void each_hand_count(Counts &tally, Visit v
 /// The key of the running drought's ticks on the line `hand`, which is the world's state and
 /// no count of the tally.
 constexpr std::string_view drought_key = "drought_ticks";
+
+/// The keys of tonight's pack on the line `hand`: the id of its first hunter and how many it
+/// has. Written by night in a world the hand touched, an empty pack too, where a hunter the hand
+/// released may be out with it; without them every hunter out by night is the pack's.
+constexpr std::string_view night_first_key = "night_first", night_pack_key = "night_pack";
 
 /// Whether any count of the line `hand` is above zero, so the world needs version 9.
 bool with_hand_counts(const Tally &tally) {
@@ -736,6 +749,7 @@ void World::store(std::ostream &out) const {
     const bool minds = settings_.brain_kind == BrainKind::mind;
     const bool bodies = settings_.movement == Movement::body;
     const bool with_hand = with_hand_counts(tally_) || drought_ticks_ > 0;
+    const bool with_pack = with_hand && night();
     const bool with_genes = with_hand || flow || minds || bodies || !std::ranges::all_of(founders_, plain) ||
                             !std::ranges::all_of(creatures_, plain) ||
                             genome_ != std::mt19937(seed_ + genome_stream);
@@ -794,6 +808,8 @@ void World::store(std::ostream &out) const {
         });
         if (drought_ticks_ > 0)
             hand.word(drought_key).whole(drought_ticks_);
+        if (with_pack)
+            hand.word(night_first_key).whole(night_first_).word(night_pack_key).whole(night_pack_);
     }
     // The open terrain is its seed and the squares revealed; a cell gives its square again.
     const auto cells = open_ ? open_->revealed() : std::vector<kinetra::GridCell>{};
@@ -855,6 +871,14 @@ void World::store(std::ostream &out) const {
     if (flow)
         out << "stream " << random_state::text_of(plants_->state().random) << '\n';
     out << "end\n";
+}
+
+std::uint64_t World::fingerprint() const {
+    std::ostringstream out;
+    store(out);
+    kinetra::Fingerprint hash;
+    hash.add(std::string_view(out.view()));
+    return hash.value();
 }
 
 World World::restored(std::istream &in, const WorldSettings &rules) {
@@ -950,6 +974,7 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
             counts.refuse("exceeds all fires lit");
     }
     std::uint64_t drought_ticks = 0;
+    std::optional<std::uint32_t> night_first, night_pack;
     if (version >= hand_version) {
         Line hand(in, "hand");
         std::vector<std::string> seen;
@@ -959,6 +984,11 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
             bool known = key == drought_key;
             if (known)
                 drought_ticks = hand.whole(most64);
+            if (key == night_first_key || key == night_pack_key) {
+                known = true;
+                (key == night_first_key ? night_first : night_pack) =
+                    static_cast<std::uint32_t>(hand.whole());
+            }
             each_hand_count(tally, [&](std::string_view name, std::uint64_t &count) {
                 if (name != key)
                     return;
@@ -971,6 +1001,8 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
         }
         if (drought_ticks > 0 && tally.droughts == 0)
             hand.refuse("holds a drought that no hand started");
+        if (night_first.has_value() != night_pack.has_value())
+            hand.refuse("names a pack of the night without its first hunter or its size");
     }
     std::vector<kinetra::GridCell> cells(count_of(in, "squares"));
     for (auto &cell : cells) {
@@ -1023,7 +1055,7 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     for (auto &event : chronicle) {
         Line line(in, "e");
         event.tick = line.whole(most64);
-        event.kind = line.as<EventKind>(static_cast<std::uint64_t>(EventKind::camp_left));
+        event.kind = line.as<EventKind>(static_cast<std::uint64_t>(EventKind::died_in_night));
         event.tribe = line.as<std::uint8_t>(255);
         event.craft = line.as<Craft>(255);
         if (std::ranges::find(ladder, event.craft) == ladder.end())
@@ -1110,6 +1142,23 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     world.materials_ = std::move(materials);
     world.camps_ = std::move(camps);
     world.chronicle_ = std::move(chronicle);
+    // Tonight's pack: as the line `hand` names it, or else every hunter out by night.
+    if (night_pack) {
+        if (!world.night() && *night_pack > 0)
+            record::refuse(kind, "has a pack of the night out by day");
+        world.night_first_ = night_first.value_or(0);
+        world.night_pack_ = *night_pack;
+    } else if (world.night()) {
+        std::vector<std::uint32_t> ids;
+        for (const auto &creature : world.creatures_)
+            if (creature.role == Role::hunter)
+                ids.push_back(creature.id);
+        if (!ids.empty()) {
+            const auto [first, last] = std::ranges::minmax(ids);
+            world.night_first_ = first;
+            world.night_pack_ = last - first + 1;
+        }
+    }
     if (plants) {
         if (open) {
             // Every square revealed has its block, and no block lies on a square not revealed.

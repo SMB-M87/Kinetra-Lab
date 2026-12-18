@@ -13,6 +13,7 @@
 #include "i4sim/simulation/motion_aids.h"
 
 #include <kinetra/simulation/pipeline.h>
+#include <kinetra/simulation/state_text.h>
 #include <kinetra/view/debug_steer.h>
 
 #include <array>
@@ -76,6 +77,11 @@ class MoveMovers {
     /// debug function (kinetra::Pipeline): no simulation setting or command does it.
     MoverPipeline &steps() { return steps_; }
     const MoverPipeline &steps() const { return steps_; }
+
+    /// What changes while it runs, as lines of state text (kinetra/simulation/state_text.h), and
+    /// back into one built from the same blueprint and settings (Simulation::store()).
+    void store_state(kinetra::StateWriter &out) const;
+    void restore_state(kinetra::StateReader &in);
 
   private:
     MoverPipeline steps_;
@@ -232,6 +238,11 @@ class MotionStep {
         RightOfWayAdapter &right_of_way = pipeline_.system<motion_system::right_of_way>();
         right_of_way.end(fleet, tick, log);
     }
+
+    /// What changes while it runs, as lines of state text (kinetra/simulation/state_text.h), and
+    /// back into one built from the same blueprint and settings (Simulation::store()).
+    void store_state(kinetra::StateWriter &out) const;
+    void restore_state(kinetra::StateReader &in);
 
   private:
     // Each accessor names its system's type, so a position that no longer holds that system

@@ -425,7 +425,7 @@ std::uint64_t application_fingerprint(const BenchScenario &scenario, const Bench
     kinetra::Camera2D camera;
     camera.viewport = {1280, 800};
     camera.pixels_per_unit = initial_zoom;
-    kinetra_lab::testing::Fingerprint fingerprint;
+    kinetra::Fingerprint fingerprint;
     for (std::uint64_t tick = 0; tick < ticks; ++tick) {
         application->advance(tick_seconds, commands, camera);
         REQUIRE(application->ticks_run() == 1);

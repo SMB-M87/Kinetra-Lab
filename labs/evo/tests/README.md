@@ -238,6 +238,7 @@ Where each area is tested, before the cases one by one.
 
 - **Bit for bit**: a world is run, stored and restored, both run on and are compared whole, bit for bit: a meadow with hunters, a maze with imitation and experience, a meadow of patches with a deaf line, a settling world with camps, know-how and a chronicle, a rift before and after its gate opens, with tools, and a settling open world with terrain a camera revealed.
 - **Other rules**: a world restored under other rules keeps its own shape and takes the rules.
+- **Snapshots** (SMB-M87/Kinetra#426): a world's [snapshot](../../README.md#snapshots) restores and goes on with the same fingerprints; one of another kind, or whose world is not the one stored, is refused; a new world's restores before its first tick and goes on alike.
 - **Damaged files**: fourteen kinds of damaged file are refused with what is wrong.
 - **The hand's food**: a stored world marks it as version 4 and goes on.
 - **STONE's rule** (`open_world_tests.cpp`): the hand gives a camp under the point four pieces, again above what it asks for, nothing away from every camp or at a point that is not finite; the same touches give the same world.

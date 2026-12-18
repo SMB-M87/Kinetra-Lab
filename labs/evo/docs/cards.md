@@ -503,6 +503,34 @@ why: Camps live only as long as their tribe does.
 try: Compare with the tribe's row in the census.
 ```
 
+```card id=evo.hud.night_clock
+title: Night and day
+what: The clock of a line: four minutes of day, then one of night, moonlit or dark in turn.
+why: By night hunters come from the edge, more for a big family; only firelight or a hut stops them.
+try: Feed the fire before the clock says NIGHT.
+```
+
+```card id=evo.chronicle.night_lit
+title: Night with a fire
+what: Night fell while a fire of the tribe burned; hunters walk in from the edge until dawn.
+why: In a fire's light no hunter smells or catches a grazer, so the family sleeps safe by it.
+try: Watch the hunters stop at the edge of the light.
+```
+
+```card id=evo.chronicle.night_dark
+title: Night without a fire
+what: Night fell on a tribe with no fire burning; hunters walk in from the edge until dawn.
+why: Only a fire's light or a hut keeps hunters off: in the dark they catch whom they reach.
+try: Count the family at dawn against nightfall.
+```
+
+```card id=evo.chronicle.died_in_night
+title: Died in the night
+what: A hunter caught the last grazer of the tribe by night.
+why: No fire's light or hut kept the hunters off where the last of the family stood.
+try: Look back in the chronicle for the fire it lacked.
+```
+
 ```card id=evo.hud.mines
 title: Mines
 what: Mines and stone mined; a tribe's pick icon in the census shows it knows mining.

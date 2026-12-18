@@ -116,6 +116,11 @@ struct Blueprint {
 /// 10000 movers and producers each. Throws std::runtime_error with the path and the
 /// validation detail; never partially loads.
 Blueprint load_blueprint(const std::filesystem::path &path);
+/// Throws std::runtime_error unless `blueprint`, already expanded, keeps the limits load_blueprint
+/// checks: the floor, the time cap, the queue limit, the counts, each unit's model, footprint
+/// and unique ID, and each zone inside the floor. For a blueprint that does not come from a
+/// file, such as one read back from a stored state.
+void check_blueprint(const Blueprint &blueprint);
 /// The `.json` files directly in `directory`, sorted by path; subdirectories are not
 /// searched. The extension matches without regard to case. Throws
 /// std::filesystem::filesystem_error when the directory cannot be read.

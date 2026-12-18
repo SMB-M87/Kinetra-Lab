@@ -8,7 +8,7 @@ add_library(kinetra_i4sim_logic src/controller.cpp src/control/blueprint_session
     src/simulation/mover_motion.cpp src/simulation/mover_steering.cpp
     src/simulation/neighbor_query.cpp src/simulation/predictive_passing.cpp
     src/simulation/production.cpp src/simulation/right_of_way_adapter.cpp src/simulation/routing.cpp
-    src/simulation/safety_stop.cpp src/simulation/shuttle.cpp src/simulation/simulation.cpp
+    src/simulation/safety_stop.cpp src/simulation/shuttle.cpp src/simulation/simulation.cpp src/simulation/snapshot.cpp src/simulation/state.cpp
     src/simulation/stall_detector.cpp src/simulation/per_tick_settings.cpp src/simulation/traffic.cpp)
 target_include_directories(kinetra_i4sim_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 # kinetra_lab: the controller uses the headless input policy in kinetra_lab/input.h.
@@ -200,7 +200,8 @@ if(BUILD_TESTING)
         SOURCES tests/bench_adapter_tests.cpp LIBRARIES kinetra_i4sim_bench_adapter Kinetra::TestArtifacts)
     kinetra_i4sim_bundle_blueprints(kinetra_i4sim_bench_adapter_tests)
     kinetra_add_doctest(kinetra_i4sim_tests PREFIX kinetra_i4sim
-        SOURCES tests/simulation_tests.cpp LIBRARIES kinetra_i4sim_testing nlohmann_json::nlohmann_json)
+        SOURCES tests/simulation_tests.cpp tests/snapshot_tests.cpp LIBRARIES kinetra_i4sim_testing
+            nlohmann_json::nlohmann_json)
     kinetra_i4sim_bundle_blueprints(kinetra_i4sim_tests)
     kinetra_add_doctest(kinetra_i4sim_golden_tests PREFIX kinetra_i4sim_golden
         SOURCES tests/golden_tests.cpp LIBRARIES kinetra_i4sim_testing)

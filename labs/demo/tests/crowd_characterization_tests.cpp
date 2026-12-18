@@ -28,7 +28,7 @@
 
 namespace {
 using demo::testing::frame_seconds;
-using kinetra_lab::testing::Fingerprint;
+using kinetra::Fingerprint;
 
 /// One seeded crowd run and the summary line it must reproduce.
 struct Scenario {

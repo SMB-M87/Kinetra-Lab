@@ -138,7 +138,7 @@ inline void require_crowd_invariants(const Simulation &scene, int frame) {
 }
 
 /// Adds the motion of every moving body of `scene` to `fingerprint`, in mover order.
-inline void add_motion(kinetra_lab::testing::Fingerprint &fingerprint, const Simulation &scene) {
+inline void add_motion(kinetra::Fingerprint &fingerprint, const Simulation &scene) {
     for (const auto mover : scene.bodies().movers()) {
         const auto &body = scene.bodies().body(mover);
         fingerprint.add(body.position);

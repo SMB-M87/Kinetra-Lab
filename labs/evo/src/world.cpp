@@ -1,5 +1,7 @@
 #include "evo/world.h"
 
+#include "evo/open_world.h"
+
 #include <kinetra/simulation/clock.h>
 #include <kinetra/simulation/heading_body.h>
 #include <kinetra/simulation/physics.h>
@@ -316,6 +318,14 @@ void validate(const WorldSettings &s) {
         throw std::invalid_argument("Unknown ecology");
     if (s.ecology == Ecology::flow)
         validate_flow(s);
+    if (s.night.on &&
+        !(positive(s.night.day_seconds) && positive(s.night.night_seconds) && s.night.pack >= 0 &&
+          positive(s.night.pack_share) && s.night.pack_share <= 1 && s.night.pack_limit >= 1 &&
+          positive(s.night.edge) && 2 * s.night.edge < std::min(s.half_extents.x, s.half_extents.y) &&
+          s.hunters == 0 && s.hunter_rescue_below == 0 && s.ecology == Ecology::pieces))
+        throw std::invalid_argument(
+            "A night needs a positive day and night, a pack, an edge within the meadow, "
+            "no hunters of the world's own, and food in pieces");
     if (s.food_patches == 0)
         return;
     if (!std::isfinite(s.patch_radius) || s.patch_radius <= s.food_radius || s.patch_pieces < 1)
@@ -345,6 +355,10 @@ World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const 
     // The brains of one world are of one kind: a reflex founder becomes the mind that decides as it does.
     for (auto &founder : founders_)
         founder.brain = kind_of_world(founder.brain);
+    if (settings_.night.on) {
+        night_hunter_ = stored_open_world_hunter();
+        night_hunter_->brain = kind_of_world(night_hunter_->brain);
+    }
     if (!has_founder(Role::grazer) && (settings_.founders > 0 || settings_.rescue_below > 0))
         throw std::invalid_argument("A world with creatures needs a founder");
     if (!has_founder(Role::hunter) && settings_.hunters > 0)
@@ -435,6 +449,10 @@ World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const 
 World::World(const WorldSettings &settings, Restored)
     : settings_(settings), bounds_{-settings.half_extents, settings.half_extents} {
     validate(settings_);
+    if (settings_.night.on) {
+        night_hunter_ = stored_open_world_hunter();
+        night_hunter_->brain = kind_of_world(night_hunter_->brain);
+    }
 }
 
 void World::rebuild_obstacles() {
@@ -1312,7 +1330,9 @@ void World::breed_and_die() {
     for (std::size_t index = 0; index < parents; ++index) {
         // A body breeds, and pays for a child, in proportion to its mass.
         const float mass = scale_of(creatures_[index].body).mass;
-        if (caught_[index] || creatures_[index].energy < settings_.breed_energy * mass ||
+        // A hunter of the night has no children.
+        if (caught_[index] || night_hunter(creatures_[index]) ||
+            creatures_[index].energy < settings_.breed_energy * mass ||
             creatures_.size() >= static_cast<std::size_t>(settings_.population_limit))
             continue;
         // Under flow a child's body needs its grains too, which its parent must hold.
@@ -1610,8 +1630,11 @@ void World::tick() {
         const float rest =
             settings_.rest_cost * scale.kleiber * (lit(creature.position) ? settings_.fire_rest_share : 1);
         const float held = creature.energy;
-        creature.energy -=
-            (rest + settings_.speed_cost * scale.kleiber * share * share + settings_.call_cost * call) * dt;
+        // A hunter of the night pays nothing: it leaves at dawn whatever it caught.
+        if (!night_hunter(creature))
+            creature.energy -=
+                (rest + settings_.speed_cost * scale.kleiber * share * share + settings_.call_cost * call) *
+                dt;
         if (plants_)
             plants_->book_body(held, creature.energy, 0, false, level_of(creature.role));
         creature.age += dt;
@@ -1629,6 +1652,7 @@ void World::tick() {
     if (rift_gate_ && rift_damage() == rift_hits_to_open)
         open_rift(*rift_gate_);
     breed_and_die();
+    tell_night_deaths();
     if (plants_)
         grow_plants();
     else
@@ -1645,6 +1669,121 @@ void World::tick() {
     if (drought_ticks_ > 0)
         --drought_ticks_;
     ++ticks_;
+    turn_night();
+}
+
+bool World::night() const {
+    const auto clock = night_clock();
+    return clock && clock->night;
+}
+
+std::optional<World::NightClock> World::night_clock() const {
+    if (!settings_.night.on)
+        return std::nullopt;
+    const double per_second = 1.0 / static_cast<double>(settings_.tick_seconds);
+    const auto day = kinetra::ticks_in(settings_.night.day_seconds, per_second);
+    const auto whole = day + kinetra::ticks_in(settings_.night.night_seconds, per_second);
+    const auto phase = ticks_ % whole;
+    NightClock clock;
+    clock.night = phase >= day;
+    clock.count = static_cast<int>(ticks_ / whole) + 1;
+    clock.moonlit = clock.night && (static_cast<std::uint64_t>(clock.count) + seed_) % 2 == 0;
+    const auto left = (clock.night ? whole : day) - phase;
+    const auto second = std::max<std::uint64_t>(kinetra::ticks_in(1.0, per_second), 1);
+    clock.seconds_left = static_cast<int>((left + second - 1) / second);
+    return clock;
+}
+
+void World::tell_night_deaths() {
+    if (!night())
+        return;
+    // A tribe whose last grazer a hunter caught in this tick died in the night: told once.
+    for (const auto &death : deaths_) {
+        if (death.cause != Cause::caught || death.role != Role::grazer)
+            continue;
+        const bool lives = std::ranges::any_of(creatures_, [&](const Creature &creature) {
+            return creature.role == Role::grazer && creature.tribe == death.tribe;
+        });
+        const bool told = std::ranges::any_of(chronicle_, [&](const Event &event) {
+            return event.tick == ticks_ && event.kind == EventKind::died_in_night &&
+                   event.tribe == death.tribe;
+        });
+        if (!lives && !told)
+            chronicle_.push_back({ticks_, EventKind::died_in_night, death.tribe});
+    }
+}
+
+void World::turn_night() {
+    if (!settings_.night.on)
+        return;
+    const double per_second = 1.0 / static_cast<double>(settings_.tick_seconds);
+    const auto day = kinetra::ticks_in(settings_.night.day_seconds, per_second);
+    const auto phase = ticks_ % (day + kinetra::ticks_in(settings_.night.night_seconds, per_second));
+    if (phase == 0) {
+        // Dawn: the pack leaves, as a death of its own cause, so an observer sees it go; a hunter
+        // the hand released stays.
+        std::erase_if(creatures_, [&](const Creature &creature) {
+            if (!night_hunter(creature))
+                return false;
+            record_death(creature, Cause::left);
+            return true;
+        });
+        night_first_ = night_pack_ = 0;
+        return;
+    }
+    if (phase != day)
+        return;
+    // Nightfall: each living tribe is told whether a fire of its own burns; then a pack walks
+    // in, each hunter on a side of the meadow it draws, within the edge.
+    ++tally_.nights;
+    std::vector<std::uint8_t> tribes;
+    for (const auto &creature : creatures_)
+        if (creature.role == Role::grazer && std::ranges::find(tribes, creature.tribe) == tribes.end())
+            tribes.push_back(creature.tribe);
+    std::ranges::sort(tribes);
+    for (const auto tribe : tribes) {
+        const bool burning = std::ranges::any_of(
+            camps_, [tribe](const Camp &camp) { return camp.tribe == tribe && camp.fire; });
+        chronicle_.push_back({ticks_, burning ? EventKind::night_lit : EventKind::night_dark, tribe});
+    }
+    // The pack: as set, or one draw for each grazer living, so it grows with the family.
+    int pack = settings_.night.pack;
+    if (pack == 0) {
+        for (const auto &creature : creatures_) {
+            if (creature.role != Role::grazer)
+                continue;
+            const float draw = kinetra::uniform_between(placement_, 0, 1);
+            if (draw < settings_.night.pack_share)
+                ++pack;
+        }
+        pack = std::clamp(pack, 1, settings_.night.pack_limit);
+    }
+    const float margin = settings_.creature_radius * night_hunter_->body.size;
+    night_first_ = next_id_;
+    night_pack_ = 0;
+    for (int hunter = 0; hunter < pack; ++hunter) {
+        if (creatures_.size() >= static_cast<std::size_t>(settings_.population_limit))
+            break;
+        const int side = kinetra::uniform_index(placement_, 4);
+        auto strip = bounds_;
+        const float edge = settings_.night.edge;
+        if (side == 0)
+            strip.max.x = strip.min.x + edge;
+        else if (side == 1)
+            strip.min.x = strip.max.x - edge;
+        else if (side == 2)
+            strip.max.y = strip.min.y + edge;
+        else
+            strip.min.y = strip.max.y - edge;
+        creatures_.push_back(make_founder_creature(*night_hunter_, true, free_point(margin, strip)));
+        ++night_pack_;
+        ++tally_.night_hunters;
+    }
+}
+
+bool World::night_hunter(const Creature &creature) const {
+    return creature.role == Role::hunter && night_pack_ > 0 && creature.id >= night_first_ &&
+           creature.id - night_first_ < night_pack_;
 }
 
 bool World::start_drought() {

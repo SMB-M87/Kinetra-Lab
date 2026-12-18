@@ -71,6 +71,8 @@ bool World::lit(kinetra::Vec2 point) const {
 }
 
 bool World::sheltered(kinetra::Vec2 point) const {
+    if (settings_.night.on && !settings_.night.shelter)
+        return false;
     return std::any_of(camps_.begin(), camps_.end(), [&](const Camp &camp) {
         if (camp.fire && kinetra::distance(camp.center, point) <= settings_.fire_glow)
             return true;

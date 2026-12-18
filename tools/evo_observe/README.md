@@ -14,6 +14,7 @@
   - [What it measures](#what-it-measures)
   - [What it writes](#what-it-writes-1)
 - [The pace of one line](#the-pace-of-one-line)
+  - [The night of one line](#the-night-of-one-line)
 - [Tests](#tests)
 
 ## Use
@@ -127,6 +128,15 @@ tools/evo_observe/pace.py /tmp/pace
 | HUT, FIELD | The first `built` of `building` and of `farming` |
 
 The generation is the line's front at that tick: the highest generation born by then. The chronicle does not name the creature that found a craft, so the finder's own generation may be lower. The line has died out when every grazer that lived, was born or walked in has died.
+
+### The night of one line
+
+`night.py` reads the same seeds, whose world of one founder has the night (or run with `--night unsheltered`) ([issue 1048](https://github.com/SMB-M87/Kinetra-Lab/issues/1048)), and prints per seed when FIRE and HUT came and, per night that fell in the run, whether a fire burned at nightfall, the grazers living at nightfall, those the hunters caught that night and those living at dawn; then on how many seeds FIRE came before the first night and HUT by 600 s, which lines died out and when, and per night the share of the grazers that lived that night, its births counted, that the hunters caught, for the seeds with and without a fire at nightfall. The nights come from `run.json` (`night`, `day_seconds`, `night_seconds`); a hunter that leaves at dawn (`"cause": "left"`) leaves the line's count alone. It runs nothing and uses the standard library only ([findings](../../labs/evo/findings.md#night-and-day-for-one-line)).
+
+```sh
+tools/evo_observe/observe_seeds.py --seeds 1-10 --seconds 600 --output /tmp/night -- --graduates --settle --one-founder
+tools/evo_observe/night.py /tmp/night
+```
 
 ## Tests
 

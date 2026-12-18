@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <kinetra/simulation/state_text.h>
 #include <optional>
 #include <span>
 #include <vector>
@@ -66,6 +67,11 @@ class SafetyStop {
     /// (`MoverStep::infeasible`), whatever cut them: the causes of #245's baseline.
     std::uint64_t border_stop_ticks() const { return border_stop_ticks_; }
     std::uint64_t infeasible_stop_ticks() const { return infeasible_stop_ticks_; }
+
+    /// What changes while it runs, as lines of state text (kinetra/simulation/state_text.h), and
+    /// back into one built from the same blueprint and settings (Simulation::store()).
+    void store_state(kinetra::StateWriter &out) const;
+    void restore_state(kinetra::StateReader &in);
 
   private:
     std::uint64_t stops_{}, stop_ticks_{}, cuts_{}, negligible_cuts_{};

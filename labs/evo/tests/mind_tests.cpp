@@ -63,7 +63,7 @@ std::vector<evo::Founder> wanderers(std::uint32_t seed) {
 /// What a world does, without its genes: where each creature is and goes, what it holds,
 /// sensed and decided, and the food.
 std::uint64_t lived(const evo::World &world) {
-    kinetra_lab::testing::Fingerprint hash;
+    kinetra::Fingerprint hash;
     for (const auto &creature : world.creatures()) {
         hash.add(creature.position);
         hash.add(creature.velocity);
@@ -84,7 +84,7 @@ std::uint64_t lived(const evo::World &world) {
 
 /// lived(), the genes of every brain, every mind's state and the objects it saw.
 std::uint64_t mind_fingerprint(const evo::World &world) {
-    kinetra_lab::testing::Fingerprint hash;
+    kinetra::Fingerprint hash;
     hash.add(lived(world));
     for (const auto &creature : world.creatures()) {
         for (const float gene : creature.brain.genome())
@@ -102,7 +102,7 @@ std::uint64_t mind_fingerprint(const evo::World &world) {
 
 /// mind_fingerprint() and what reward made of every mind: critic, traces, reward and surprise.
 std::uint64_t rewarded_fingerprint(const evo::World &world) {
-    kinetra_lab::testing::Fingerprint hash;
+    kinetra::Fingerprint hash;
     hash.add(mind_fingerprint(world));
     for (const auto &creature : world.creatures()) {
         for (const float number : creature.mind.critic)
