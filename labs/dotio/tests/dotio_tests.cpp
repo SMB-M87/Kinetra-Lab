@@ -468,6 +468,8 @@ int fingerprint_code(AiState state) {
 /// summed over its ticks, so a case can require that each part occurred.
 struct Coverage {
     std::size_t waypoints{}, passing_targets{}, passing_events{}, arrows{}, bolts{}, props{};
+    /// The rounds that ended in the run: Simulation::reset_count() at its end.
+    std::uint64_t resets{};
 };
 
 /// A seeded game at `difficulty` of `seconds` at 60 updates a second with a fixed command sequence: the
@@ -561,6 +563,8 @@ std::uint64_t scripted_run(std::uint32_t seed, int seconds, Coverage *coverage =
             ++coverage->props;
         }
     }
+    if (coverage)
+        coverage->resets = application->simulation().reset_count();
     return hash;
 }
 } // namespace
@@ -933,6 +937,15 @@ TEST_CASE("a game tick runs all its systems and the enemies decide in every thir
 // why in the commit. It holds on every platform CI tests because the logic takes sin, cos,
 // atan2 and asin from kinetra/simulation/math.h, which round the same on every C library in
 // practice (the rare double-rounding exception is described there).
+// Pins a run with many deaths, recorded before the round's end (#476 step 1): the restart mode
+// of Simulation::AfterDeath must end and start rounds exactly as reset() did, tick for tick.
+TEST_CASE("a seeded run with deaths reproduces its recorded characterization in the restart mode") {
+    Coverage coverage;
+    const auto hash = scripted_run(42, 180, &coverage, dotio::Difficulty::hard);
+    CHECK(coverage.resets == 16);
+    CHECK(hash == 0xb4cfe9d66b94bfddull);
+}
+
 TEST_CASE("a seeded game reproduces its recorded fingerprint") {
     CHECK(scripted_run(42, 30) == 0x554d8d0ba828357aull);
     // Slow motion cycled through every speed and back to 1 before the first update leaves no
