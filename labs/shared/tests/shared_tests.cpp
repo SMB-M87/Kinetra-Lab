@@ -496,10 +496,8 @@ TEST_CASE("a number argument refuses every other text with the caller's message"
 
 TEST_CASE("sound cues keep a lab's game cues while its UI sounds are off") {
     // SoundSettings::ui switches only the interface's click (SMB-M87/Kinetra-Lab#946): a game
-    // cue such as Dotio's hit() still queues with UI sounds off. They are on by default since
-    // SMB-M87/Kinetra#463, so the case switches them off first.
+    // cue such as Dotio's hit() still queues with UI sounds switched off.
     auto settings = std::make_shared<kinetra::SoundSettings>();
-    CHECK(settings->ui);
     settings->ui = false;
     kinetra_lab::SoundCues cues(settings);
     cues.click_if(true);
@@ -518,20 +516,16 @@ TEST_CASE("sound cues keep a lab's game cues while its UI sounds are off") {
 
 TEST_CASE("sound cues queue clicks the interface took and keep as many as the mixer sounds") {
     auto settings = std::make_shared<kinetra::SoundSettings>();
-    settings->ui = false;
     kinetra_lab::SoundCues cues(settings);
     CHECK(&cues.settings() == settings.get());
     CHECK(cues.pending().empty());
-    cues.click_if(true);
-    CHECK_MESSAGE(cues.pending().empty(),
-                  "a click plays nothing while UI sounds are off (SoundSettings::ui)");
-    settings->ui = true;
+    REQUIRE_MESSAGE(settings->ui, "UI sounds are on by default (SoundSettings::ui)");
     cues.click_if(false);
     CHECK_MESSAGE(cues.pending().empty(), "a click on the world plays nothing");
     cues.click_if(true);
     REQUIRE(cues.pending().size() == 1);
-    CHECK(cues.pending()[0].effect.count == kinetra::sounds::click().count);
-    CHECK(cues.pending()[0].effect.tones[0].start_hz == kinetra::sounds::click().tones[0].start_hz);
+    CHECK(cues.pending()[0].effect.count == kinetra::sounds::ui::click().count);
+    CHECK(cues.pending()[0].effect.tones[0].start_hz == kinetra::sounds::ui::click().tones[0].start_hz);
     CHECK(cues.pending()[0].gain == 1.0f);
     constexpr std::size_t capacity = kinetra_lab::SoundCues::capacity;
     CHECK(capacity == kinetra::SoundMixer::max_voices);

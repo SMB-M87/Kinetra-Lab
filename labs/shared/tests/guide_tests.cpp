@@ -2,7 +2,9 @@
 // the `?` button, what the launcher's memory keeps across a run's sessions, the kit's frame
 // order, and which device acted last. Demo's explain tests cover the guide inside a lab.
 #include "kinetra_lab/guide.h"
+#include "kinetra_lab/sound.h"
 
+#include <kinetra/runtime/sound.h>
 #include <kinetra/view/camera.h>
 #include <kinetra/view/input.h>
 #include <kinetra/view/synthetic_input.h>
@@ -414,4 +416,74 @@ TEST_CASE("a memory without run settings writes nothing") {
     fixture.memory->accessibility->calm = true;
     fixture.frame(input.next_frame());
     CHECK(fixture.memory->store->entries().empty());
+}
+
+namespace {
+/// Whether `a` and `b` are the same effect, tone by tone and field by field.
+bool same_effect(const kinetra::SoundEffect &a, const kinetra::SoundEffect &b) {
+    if (a.count != b.count)
+        return false;
+    for (std::size_t i = 0; i < a.count; ++i) {
+        const kinetra::Tone &x = a.tones[i];
+        const kinetra::Tone &y = b.tones[i];
+        if (x.wave != y.wave || x.start_hz != y.start_hz || x.end_hz != y.end_hz || x.delay != y.delay ||
+            x.attack != y.attack || x.hold != y.hold || x.release != y.release || x.volume != y.volume ||
+            x.duty != y.duty || x.decay != y.decay || x.filter != y.filter || x.cutoff_hz != y.cutoff_hz ||
+            x.resonance != y.resonance)
+            return false;
+    }
+    return true;
+}
+} // namespace
+
+TEST_CASE("a lab's interface click is the UI kit's felt click, not the palette's chiptune click") {
+    // SMB-M87/Kinetra-Lab#946: the set the user chose by ear (sounds::ui) is what a lab plays.
+    const auto settings =
+        std::make_shared<kinetra_lab::RunSettings>(std::make_shared<kinetra_lab::MemoryStore>());
+    kinetra_lab::SoundCues cues(kinetra_lab::lab_memory(settings, "demo")->sound);
+    cues.click_if(true);
+    REQUIRE(cues.pending().size() == 1);
+    CHECK(same_effect(cues.pending()[0].effect, kinetra::sounds::ui::click()));
+    CHECK_FALSE(same_effect(cues.pending()[0].effect, kinetra::sounds::click()));
+    CHECK(cues.pending()[0].gain == 1.0f);
+}
+
+TEST_CASE("UI sounds are on in a run whose settings file was saved, with sound off or on") {
+    // The settings file keeps SOUND and its volume but no UI switch: a run that reads a file still
+    // gets the default, on (SMB-M87/Kinetra-Lab#946), and its labs click.
+    for (const bool sound_on : {false, true}) {
+        CAPTURE(sound_on);
+        const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+        REQUIRE(kinetra_lab::save_settings(
+            *store, kinetra_lab::Settings{.calm = true, .sound_on = sound_on, .volume = 0.5f}));
+        const auto settings = std::make_shared<kinetra_lab::RunSettings>(store);
+        REQUIRE(settings->status() == kinetra_lab::Document::Read::read);
+        CHECK(settings->sound()->ui);
+        const auto dotio = kinetra_lab::lab_memory(settings, "dotio");
+        CHECK(dotio->sound->ui);
+        kinetra_lab::SoundCues cues(dotio->sound);
+        cues.click_if(true);
+        CHECK(cues.pending().size() == 1);
+    }
+    // A memory without run settings and a fresh run hold the default too.
+    CHECK(GuideMemory{}.sound->ui);
+    CHECK(kinetra_lab::RunSettings(std::make_shared<kinetra_lab::MemoryStore>()).sound()->ui);
+}
+
+TEST_CASE("switching UI sounds off in one lab's run silences the interface click of every lab") {
+    const auto settings =
+        std::make_shared<kinetra_lab::RunSettings>(std::make_shared<kinetra_lab::MemoryStore>());
+    kinetra_lab::SoundCues demo(kinetra_lab::lab_memory(settings, "demo")->sound);
+    kinetra_lab::SoundCues evo(kinetra_lab::lab_memory(settings, "evo")->sound);
+    demo.settings().ui = false;
+    demo.click_if(true);
+    evo.click_if(true);
+    CHECK(demo.pending().empty());
+    CHECK(evo.pending().empty());
+    // Game cues still queue, and the interface clicks again once UI sounds are back on.
+    evo.play(kinetra::sounds::hit());
+    evo.settings().ui = true;
+    demo.click_if(true);
+    CHECK(evo.pending().size() == 1);
+    CHECK(demo.pending().size() == 1);
 }
