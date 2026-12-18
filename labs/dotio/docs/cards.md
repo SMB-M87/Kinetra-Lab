@@ -634,6 +634,13 @@ why: It replaces what this browser keeps under the same names, then the page sta
 try: Import the file you exported elsewhere.
 ```
 
+```card id=dotio.settings.reset_hud
+title: Reset HUD
+what: Puts the map and the bars back in their own places, at full strength, the map unfolded.
+why: A moved or faded HUD stays as you left it in every next game; this undoes all of it at once.
+try: Move the map by its grip, then press RESET HUD.
+```
+
 ```card id=dotio.settings.sim_controls
 title: Sim controls
 what: The keys and clicks that move you and shoot.
@@ -734,6 +741,34 @@ title: Minimize the map
 what: Folds the small map down to its title row, or opens it again; the game remembers it.
 why: The map covers a corner of the maze; folded, it leaves you more to see.
 try: Click - to fold the map, then + or its title to open it.
+```
+
+```card id=dotio.hud.map_opacity
+title: Map strength
+what: Fades the small map to 70 and 40 percent, then back to full; its buttons stay at full strength.
+why: A faded map still shows the way while you see the maze through it.
+try: Click % three times to go through 70, 40 and back to 100 percent.
+```
+
+```card id=dotio.hud.map_grip
+title: Move the map
+what: Drag this grip to put the small map anywhere; it snaps to the edges and the middle, and stays there.
+why: The map sits where it covers the least of your play, in every next game and window size.
+try: Drag the grip to the bottom left; RESET HUD in SETTINGS puts it back.
+```
+
+```card id=dotio.hud.bars_grip
+title: Move the bars
+what: Drag this grip to put health, mana and bullet speed anywhere, as one group; they stay there.
+why: On a phone or a wide screen the bars read best where your eyes already are.
+try: Drag the grip to the top middle; RESET HUD in SETTINGS puts them back.
+```
+
+```card id=dotio.hud.bars_opacity
+title: Bars strength
+what: Fades the bars to 70 and 40 percent, then back to full; the grip and this button stay at full strength.
+why: Faded bars still warn you while the maze shows through them.
+try: Click % under the grip three times to go through 70, 40 and back to 100 percent.
 ```
 
 ```card id=dotio.hud.large_map

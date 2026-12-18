@@ -7,6 +7,7 @@
 #include "dotio/presentation/theme.h"
 
 #include "kinetra_lab/guide.h"
+#include "kinetra_lab/settings.h"
 #include "kinetra_lab/storage.h"
 
 #include <kinetra/runtime/debug_menu.h>
@@ -612,7 +613,9 @@ TEST_CASE(
     const auto again = rect_of(*session, "dotio.hud.map");
     REQUIRE(again.has_value());
     CHECK(again->size.y < map->size.y / 3);
-    CHECK(again->left() == doctest::Approx(map->left()));
+    // Folded against its nearest side edge, in the corner the map was in (D5).
+    CHECK(again->left() == doctest::Approx(kinetra::hud::margin));
+    CHECK(again->bottom() == doctest::Approx(map->bottom()));
 }
 
 TEST_CASE(
@@ -655,4 +658,283 @@ TEST_CASE(
     run(*session, input, camera);
     CHECK_FALSE(application.large_map);
     CHECK(rect_of(*session, "dotio.hud.map")->size.y == doctest::Approx(title->size.y));
+}
+
+// Step 4 of #943 (mockup C): the grips and the buttons in play.
+
+namespace {
+/// Drags the grip with `card` of `session` by `by` with the mouse, a frame per step, then lets
+/// go. Checks on every frame that the press neither shoots nor opens the large map.
+void drag_grip(dotio::Session &session, SyntheticInput &input, kinetra::Camera2D &camera,
+               std::string_view card, Vec2 by) {
+    auto &application = session.application();
+    auto &player = application.simulation().get_player();
+    const auto grip = rect_of(session, card);
+    INFO(card);
+    REQUIRE(grip.has_value());
+    player.cooldown = 0;
+    player.mana = player.max_mana;
+    input.move_to(grip->center()).press_button(kinetra::MouseButton::left);
+    run(session, input, camera, 1);
+    for (int step = 1; step <= 4; ++step) {
+        input.move_to(grip->center() + by * (float(step) / 4));
+        run(session, input, camera, 1);
+        CHECK_FALSE(application.large_map);
+        CHECK_MESSAGE(player.cooldown == 0, "a press on a grip must not shoot");
+    }
+    input.release_button(kinetra::MouseButton::left);
+    run(session, input, camera, 1);
+    input.move_to(rest);
+    run(session, input, camera);
+    CHECK_FALSE(application.large_map);
+    CHECK(player.cooldown == 0);
+}
+} // namespace
+
+TEST_CASE("a drag of the map's and the bars' grips moves them, saves them and a new session shows them (#943)") {
+    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    auto camera = window();
+    auto session =
+        dotio::create_session(42, dotio::default_difficulty, kinetra_lab::guide_memory(store, "dotio"));
+    SyntheticInput input;
+    input.move_to(rest);
+    run(*session, input, camera);
+    const auto map = rect_of(*session, "dotio.hud.map");
+    const auto bars = rect_of(*session, "dotio.hud.health");
+    REQUIRE(map.has_value());
+    REQUIRE(bars.has_value());
+
+    // Down and left into the open: no edge or middle to snap to.
+    drag_grip(*session, input, camera, "dotio.hud.map_grip", {-300, 200});
+    const auto moved_map = rect_of(*session, "dotio.hud.map");
+    REQUIRE(moved_map.has_value());
+    CHECK(moved_map->left() == doctest::Approx(map->left() - 300).epsilon(0.001));
+    CHECK(moved_map->top() == doctest::Approx(map->top() + 200).epsilon(0.001));
+    REQUIRE(dotio::saved_hud(*store).map.placement.has_value());
+
+    drag_grip(*session, input, camera, "dotio.hud.bars_grip", {250, -200});
+    const auto moved_bars = rect_of(*session, "dotio.hud.health");
+    REQUIRE(moved_bars.has_value());
+    CHECK(moved_bars->left() == doctest::Approx(bars->left() + 250).epsilon(0.001));
+    CHECK(moved_bars->top() == doctest::Approx(bars->top() - 200).epsilon(0.001));
+    REQUIRE(dotio::saved_hud(*store).bars.placement.has_value());
+
+    // The issue's Done when: a new session on the same store shows them there.
+    auto again = dotio::create_session(7, dotio::default_difficulty, kinetra_lab::guide_memory(store, "dotio"));
+    run(*again, input, camera);
+    CHECK(rect_of(*again, "dotio.hud.map")->corner.x == doctest::Approx(moved_map->corner.x));
+    CHECK(rect_of(*again, "dotio.hud.map")->corner.y == doctest::Approx(moved_map->corner.y));
+    CHECK(rect_of(*again, "dotio.hud.health")->corner.x == doctest::Approx(moved_bars->corner.x));
+    CHECK(rect_of(*again, "dotio.hud.health")->corner.y == doctest::Approx(moved_bars->corner.y));
+}
+
+TEST_CASE("a click on a grip keeps the automatic place; a finger drags a grip as the mouse does (#943)") {
+    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    auto camera = window();
+    auto session =
+        dotio::create_session(42, dotio::default_difficulty, kinetra_lab::guide_memory(store, "dotio"));
+    auto &player = session->application().simulation().get_player();
+    SyntheticInput input;
+    input.move_to(rest);
+    run(*session, input, camera);
+    drag_grip(*session, input, camera, "dotio.hud.map_grip", {});
+    CHECK_FALSE(dotio::saved_hud(*store).map.placement.has_value());
+    CHECK(store->entries().empty());
+
+    const auto grip = rect_of(*session, "dotio.hud.bars_grip");
+    const auto bars = rect_of(*session, "dotio.hud.health");
+    REQUIRE(grip.has_value());
+    const auto start = player.body.position;
+    input.touch_down(1, grip->center());
+    run(*session, input, camera, 1);
+    input.touch_move(1, grip->center() + Vec2{300, -150});
+    run(*session, input, camera, 2);
+    input.touch_up(1);
+    run(*session, input, camera, 1);
+    CHECK(player.cooldown == 0);
+    CHECK(player.body.position.x == doctest::Approx(start.x));
+    CHECK(player.body.position.y == doctest::Approx(start.y));
+    const auto moved = rect_of(*session, "dotio.hud.health");
+    CHECK(moved->left() == doctest::Approx(bars->left() + 300).epsilon(0.001));
+    CHECK(dotio::saved_hud(*store).bars.placement.has_value());
+}
+
+TEST_CASE("the map's and the bars' opacity buttons step 100, 70, 40, 100 percent and save (#943)") {
+    CHECK(dotio::next_hud_opacity(1) == doctest::Approx(0.7f));
+    CHECK(dotio::next_hud_opacity(0.7f) == doctest::Approx(0.4f));
+    CHECK(dotio::next_hud_opacity(0.4f) == 1);
+    // A saved opacity off the steps still lands on one, never below the least.
+    CHECK(dotio::next_hud_opacity(0.3f) == 1);
+    CHECK(dotio::next_hud_opacity(0.5f) >= dotio::least_hud_opacity);
+
+    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    auto camera = window();
+    auto session =
+        dotio::create_session(42, dotio::default_difficulty, kinetra_lab::guide_memory(store, "dotio"));
+    auto &application = session->application();
+    auto &player = application.simulation().get_player();
+    SyntheticInput input;
+    input.move_to(rest);
+    run(*session, input, camera);
+    for (const auto card : {"dotio.hud.map_opacity", "dotio.hud.bars_opacity"}) {
+        INFO(card);
+        const bool map = std::string_view(card) == "dotio.hud.map_opacity";
+        for (const float expected : {0.7f, 0.4f, 1.f}) {
+            const auto button = rect_of(*session, card);
+            REQUIRE(button.has_value());
+            player.cooldown = 0;
+            input.move_to(button->center()).click();
+            run(*session, input, camera, 1);
+            input.move_to(rest);
+            run(*session, input, camera);
+            const auto saved = dotio::saved_hud(*store);
+            CHECK((map ? saved.map.opacity : saved.bars.opacity) == doctest::Approx(expected));
+            CHECK_FALSE(application.large_map);
+            CHECK(player.cooldown == 0);
+        }
+    }
+}
+
+TEST_CASE("RESET HUD returns the map and the bars to today's layout and saves it (#943)") {
+    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    dotio::HudPlaces places;
+    places.map.placement = kinetra::ui::Placement{kinetra::ui::Anchor::bottom_left, {10, -10}};
+    places.map.opacity = 0.4f;
+    places.map_minimized = true;
+    places.bars.placement = kinetra::ui::Placement{kinetra::ui::Anchor::top, {0, 40}};
+    places.bars.opacity = 0.7f;
+    REQUIRE(dotio::save_hud(*store, places));
+    auto camera = window();
+    const auto today = [&] {
+        auto session = dotio::create_session(42, dotio::default_difficulty);
+        SyntheticInput input;
+        input.move_to(rest);
+        run(*session, input, camera);
+        return std::pair{*rect_of(*session, "dotio.hud.map"), *rect_of(*session, "dotio.hud.health")};
+    }();
+    auto session =
+        dotio::create_session(42, dotio::default_difficulty, kinetra_lab::guide_memory(store, "dotio"));
+    SyntheticInput input;
+    input.move_to(rest);
+    run(*session, input, camera);
+    REQUIRE(rect_of(*session, "dotio.hud.map")->corner != today.first.corner);
+
+    // The panel as the session lays it out: MY DATA has no rows in a test, RESET HUD follows.
+    bool statistics{}, debug{}, frame_times{};
+    kinetra::Accessibility accessibility;
+    kinetra::SoundSettings sound;
+    kinetra::SettingsOverlay mirror(kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound,
+                                                               {}, {}, {kinetra::ActionRow{"RESET HUD", [] {}}}));
+    const auto row = kinetra_lab::settings_row("SIM CONTROLS", dotio::settings_action_rows) - 1;
+    input.tap(Key::control);
+    run(*session, input, camera, 1);
+    SyntheticInput mirrored;
+    mirror.update(mirrored.tap(Key::control).next_frame(), camera);
+    input.move_to(mirror.row_point(camera.viewport, row)).click();
+    run(*session, input, camera, 1);
+    input.tap(Key::control);
+    run(*session, input, camera, 1);
+    input.move_to(rest);
+    run(*session, input, camera);
+
+    CHECK(dotio::saved_hud(*store) == dotio::HudPlaces{});
+    CHECK(rect_of(*session, "dotio.hud.map")->corner == today.first.corner);
+    CHECK(rect_of(*session, "dotio.hud.map")->size == today.first.size);
+    CHECK(rect_of(*session, "dotio.hud.health")->corner == today.second.corner);
+}
+
+TEST_CASE("a minimized map slides against its nearest side edge with its name on that side (#943)") {
+    dotio::Application application(42, dotio::Balance(dotio::Difficulty::medium));
+    const auto theme = dotio::theme();
+    for (const Vec2 viewport : {Vec2{1280, 800}, Vec2{800, 1280}}) {
+        CAPTURE(viewport.x);
+        dotio::HudPlaces places;
+        places.map_minimized = true;
+        // Today's place is top right: the bar stays there, its name right.
+        auto layout = dotio::map_layout(application, theme, viewport, false, places);
+        REQUIRE(layout.corner.has_value());
+        CHECK(layout.name_right);
+        CHECK(layout.corner->right() == doctest::Approx(viewport.x - kinetra::hud::margin));
+        // A map on the left folds against the left edge, its name left; one at the bottom keeps
+        // the bar at its bottom.
+        places.map.placement = kinetra::ui::Placement{kinetra::ui::Anchor::bottom_left, {40, -30}};
+        layout = dotio::map_layout(application, theme, viewport, false, places);
+        CHECK_FALSE(layout.name_right);
+        CHECK(layout.corner->left() == doctest::Approx(kinetra::hud::margin));
+        const float scale = kinetra::DebugMenu::scale(viewport);
+        CHECK(layout.corner->bottom() == doctest::Approx(viewport.y - 30 * scale));
+        // A map just right of the middle folds to the right.
+        places.map.placement = kinetra::ui::Placement{kinetra::ui::Anchor::top, {20, 120}};
+        layout = dotio::map_layout(application, theme, viewport, false, places);
+        CHECK(layout.name_right);
+        CHECK(layout.corner->right() == doctest::Approx(viewport.x - kinetra::hud::margin));
+        // Restored, it is back at its own place.
+        places.map_minimized = false;
+        layout = dotio::map_layout(application, theme, viewport, false, places);
+        CHECK(layout.corner->center().x == doctest::Approx(viewport.x / 2 + 20 * scale));
+    }
+}
+
+TEST_CASE("the grips hide under the large map, behind the settings panel and with a minimized map (#943)") {
+    auto camera = window();
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    SyntheticInput input;
+    input.move_to(rest);
+    run(*session, input, camera);
+    CHECK(rect_of(*session, "dotio.hud.map_grip").has_value());
+    CHECK(rect_of(*session, "dotio.hud.bars_grip").has_value());
+    session->application().large_map = true;
+    run(*session, input, camera);
+    CHECK_FALSE(rect_of(*session, "dotio.hud.map_grip").has_value());
+    CHECK_FALSE(rect_of(*session, "dotio.hud.bars_grip").has_value());
+    session->application().large_map = false;
+    input.tap(Key::control);
+    run(*session, input, camera);
+    CHECK_FALSE(rect_of(*session, "dotio.hud.map_grip").has_value());
+    CHECK_FALSE(rect_of(*session, "dotio.hud.bars_grip").has_value());
+    input.tap(Key::control);
+    run(*session, input, camera);
+    const auto minimize = rect_of(*session, "dotio.hud.map_minimize");
+    REQUIRE(minimize.has_value());
+    input.move_to(minimize->center()).click();
+    run(*session, input, camera, 1);
+    input.move_to(rest);
+    run(*session, input, camera);
+    CHECK_FALSE(rect_of(*session, "dotio.hud.map_grip").has_value());
+    CHECK(rect_of(*session, "dotio.hud.bars_grip").has_value());
+}
+
+TEST_CASE("Dotio's settings panel with MY DATA and RESET HUD fits its windows (#943, #410's measure)") {
+    // kinetra::SettingsOverlay::scale() sizes the panel for 228 x 420 panel pixels, so a panel
+    // within that fits 1280 x 800, 1366 x 768 and every other window.
+    const std::vector<std::string> sim{"WASD / ARROWS  MOVE", "HOLD CLICK  SHOOT", "MOUSE  AIM", "M  MAP"},
+        debug{"GHOST CLICK  TELEPORT", "SHIFT + RIGHT CLICK  INSPECT"};
+    const kinetra::ActionRow reset{"RESET HUD", [] {}, "MAP AND BARS"};
+    for (const auto &data :
+         {std::vector<kinetra::ActionRow>{
+              {"DATA FOLDER", [] {}, "/home/someone/.local/share/kinetra-lab/profiles/default/data"}, reset},
+          std::vector<kinetra::ActionRow>{{"EXPORT", [] {}, "TO A FILE"}, {"IMPORT", [] {}, "FROM A FILE"}, reset}}) {
+        CAPTURE(data[0].label);
+        for (const Vec2 viewport : {Vec2{1280, 800}, Vec2{1366, 768}}) {
+            bool statistics{}, debug_mode{}, frame_times{};
+            kinetra::Accessibility accessibility;
+            kinetra::SoundSettings sound;
+            kinetra::SettingsOverlay overlay(
+                kinetra_lab::settings_rows(statistics, debug_mode, frame_times, accessibility, sound, sim, debug, data),
+                &debug_mode);
+            auto camera = window(viewport);
+            SyntheticInput input;
+            overlay.update(input.tap(Key::control).next_frame(), camera);
+            for (const auto *label : {"SIM CONTROLS", "DEBUG CONTROLS"}) {
+                const auto row = kinetra_lab::settings_row(label, data.size());
+                overlay.update(input.move_to(overlay.row_point(camera.viewport, row)).click().next_frame(), camera);
+                REQUIRE(overlay.expanded(row));
+            }
+            CHECK(2 * overlay.half_extent().x <= 228);
+            CHECK(2 * overlay.half_extent().y <= 420);
+            // On screen, within the window.
+            const float scale = kinetra::SettingsOverlay::scale(viewport);
+            CHECK(2 * overlay.half_extent().y * scale <= viewport.y);
+        }
+    }
 }
