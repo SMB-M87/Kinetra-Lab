@@ -2072,3 +2072,32 @@ TEST_CASE("every lab's start from the launcher goes into the run's log by its ow
     CHECK(quiet.at(static_cast<std::size_t>(Variant::dotio)).create(camera, 1) != nullptr);
     CHECK(ring.records().size() == 4);
 }
+
+TEST_CASE("every lab session the launcher starts sets the run's log time each frame, under MY DATA and after "
+          "Evo's school (#424)") {
+    kinetra::Log log(kinetra::LogLevel::trace);
+    launcher::Options options{0, 42, 0};
+    options.my_data = true;
+    options.log = &log;
+    const auto registrations = launcher::applications(options);
+    // Demo, Dotio, i4sim's factory and Evo's first world, whose founders go to school first.
+    const std::array<std::pair<Variant, std::size_t>, 4> starts{
+        {{Variant::demo, 0}, {Variant::dotio, 0}, {Variant::i4sim, 1}, {Variant::evo, 0}}};
+    for (const auto &[variant, configuration] : starts) {
+        const auto &registration = registrations.at(static_cast<std::size_t>(variant));
+        CAPTURE(registration.choice.name);
+        kinetra::Camera2D camera;
+        camera.viewport = {1280, 800};
+        auto session = registration.create(camera, configuration);
+        auto *with = dynamic_cast<launcher::WithMyData *>(session.get());
+        REQUIRE(with);
+        if (auto *school = dynamic_cast<launcher::SchoolWait *>(&with->lab()))
+            school->finish(camera);
+        log.set_time({});
+        kinetra::SyntheticInput input;
+        for (int frame = 0; frame < 3; ++frame)
+            session->advance(1.0 / 60, input.next_frame(), camera);
+        // The session's frames count from 0, one per frame, whatever wraps it.
+        CHECK(log.time().frame == 2);
+    }
+}
