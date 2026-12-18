@@ -11,6 +11,7 @@
 #include "evo/application.h"
 #include "evo/brain.h"
 #include "evo/configuration.h"
+#include "evo/graduates.h"
 #include "evo/open_world.h"
 #include "evo/presentation/presentation.h"
 #include "evo/presentation/session.h"
@@ -86,6 +87,9 @@ evo::WorldSettings settings_of(evo::Configuration configuration) {
         break;
     case Configuration::settlers:
         settings.settling = true;
+        break;
+    case Configuration::one_line:
+        settings = evo::one_line_settings();
         break;
     }
     return settings;
@@ -418,8 +422,17 @@ TEST_CASE("every world shows nothing without an explain card, and names its conf
         input.move_to(rest);
         run(*session, input, camera, 30);
         CHECK(unexplained(*session) == 0);
-        // The habitat's title, and the ground under the pointer, carry the world's card.
-        CHECK(shows(*session, card));
+        // The habitat's title, and the ground under the pointer, carry the world's card; in
+        // Ada's line the ladder's chips take the title's place, and her ring shows (#1032).
+        if (configuration == evo::Configuration::one_line) {
+            for (const auto chip :
+                 {"evo.line.child", "evo.line.camp", "evo.line.fire", "evo.line.hut", "evo.line.field"})
+                CHECK(shows(*session, chip));
+            CHECK(shows(*session, "evo.line.ring", true));
+            CHECK(shows(*session, "evo.object.name"));
+        } else {
+            CHECK(shows(*session, card));
+        }
         CHECK(shows(*session, card, true));
         CHECK(shows(*session, "evo.object.grazer", true));
         CHECK(shows(*session, "evo.hud.census"));
@@ -562,6 +575,41 @@ TEST_CASE("the ? button, the hand's toolbar and the habitat's title keep apart o
             CHECK(title->corner.x + title->size.x <= viewport.x);
             CHECK_FALSE(overlap(*title, *hunters));
         }
+    }
+}
+
+TEST_CASE("Ada's ladder keeps to the top row: after the hand's toolbar, inside the window and clear of "
+          "the top-right lines, in the launcher's smallest window and a large one (#1032)") {
+    for (const Vec2 viewport : {Vec2{640, 480}, Vec2{1280, 800}}) {
+        INFO(viewport.x);
+        auto session = session_of(evo::Configuration::one_line, std::make_shared<kinetra_lab::GuideMemory>());
+        auto camera = window(viewport);
+        SyntheticInput input;
+        input.move_to(viewport / 2);
+        run(*session, input, camera);
+        evo::Commands drought;
+        drought.pick = evo::HandTool::drought;
+        drought.hand = Vec2{0, 0};
+        session->application().advance(0, drought, camera);
+        REQUIRE(session->application().world().drought_ticks() > 0);
+        run(*session, input, camera);
+        const auto hunters = rect_of(*session, "evo.hand.hunters");
+        const auto countdown = rect_of(*session, "evo.hand.drought_countdown");
+        REQUIRE(hunters.has_value());
+        REQUIRE(countdown.has_value());
+        CHECK(countdown->corner.x + countdown->size.x <= viewport.x);
+        std::optional<kinetra::ui::Rect> before = hunters;
+        for (const auto *card :
+             {"evo.line.child", "evo.line.camp", "evo.line.fire", "evo.line.hut", "evo.line.field"}) {
+            INFO(card);
+            const auto chip = rect_of(*session, card);
+            REQUIRE(chip.has_value());
+            CHECK(before->corner.x + before->size.x < chip->corner.x);
+            CHECK(chip->corner.x + chip->size.x <= viewport.x);
+            CHECK_FALSE(overlap(*chip, *countdown));
+            before = chip;
+        }
+        CHECK(unexplained(*session) == 0);
     }
 }
 
@@ -1467,4 +1515,27 @@ TEST_CASE("Evo's toolbar holds SETTINGS and ?, DEBUG beside ? in debug mode only
             CHECK(unexplained(*session) == 0);
         }
     }
+}
+
+TEST_CASE("Ada's line explains her first child's mark, and a click opens the brain of whom it shows") {
+    auto session =
+        evo::create_session(1, evo::graduate_founders(evo::stored_schools()), evo::one_line_settings(),
+                            std::make_shared<kinetra_lab::GuideMemory>(), std::nullopt);
+    auto &application = session->application();
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    REQUIRE(run_until(*session, input, camera, [&] { return application.first_child().has_value(); }, 3600));
+    run(*session, input, camera, 1);
+    CHECK(unexplained(*session) == 0);
+    CHECK(shows(*session, "evo.line.first_child"));
+    // The camera's own follow keeps the brain panel closed; a click on ADA opens it.
+    CHECK_FALSE(shows(*session, "evo.brain.panel"));
+    const auto *ada = application.selected();
+    REQUIRE(ada);
+    input.move_to(camera.world_to_screen(application.drawn(*ada).position)).click();
+    run(*session, input, camera, 2);
+    CHECK_FALSE(application.following_line());
+    CHECK(shows(*session, "evo.brain.panel"));
+    CHECK(unexplained(*session) == 0);
 }

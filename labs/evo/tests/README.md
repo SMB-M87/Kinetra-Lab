@@ -11,6 +11,7 @@ What the tests of the Evo lab cover, case by case, and what they leave to measur
 - [Experience, the rift and tools](#experience-the-rift-and-tools)
 - [Patches, handicaps and calls](#patches-handicaps-and-calls)
 - [Settling](#settling)
+- [Ada's line](#adas-line)
 - [Explain cards](#explain-cards)
 
 [Evo](../README.md) · [Project overview](../../../README.md) · [Documentation index](../../../docs/README.md)
@@ -44,6 +45,7 @@ Where each area is tested, before the cases one by one.
 | Habitat schools and the release's world | `graduates_tests.cpp`, `trials_tests.cpp`, `open_world_tests.cpp` | Graduates, exams, records, and the stored world under today's rules |
 | The window | `kinetra_evo_graphics:` (`kinetra_evo_presentation_tests`) | Drawn frames read back; the hand, names and calls in a session |
 | The program | `kinetra_evo_arguments:`, `kinetra_evo_duel`, `kinetra_evo_generations`, `kinetra_smoke:evo` | Options, refusals, duels, tournaments, films |
+| Ada's line | `ladder_tests.cpp`, `presentation_tests.cpp`, `explain_tests.cpp`, `kinetra_evo_arguments:one-line-ladder` | The ladder by pace.py's rule and at the measured times, the camera that follows the line and hands it over, and the window's ladder, ring, names and first child |
 
 ## The meadow, the brain and the window
 
@@ -356,7 +358,7 @@ Where each area is tested, before the cases one by one.
 - **`kinetra_smoke:evo`**: it runs the window for 120 frames.
 - **`kinetra_smoke:evo-record`**: it films six simulated seconds into the build directory.
 - **`kinetra_smoke:evo-open-world-hunter`** and **`kinetra_smoke:evo-load-world-no-hunter`**: the release's world in a window gives the hand the hunter stored with it, and the same file loaded as any stored world gives none (#910).
-- **The launcher's row**: it is tested with the launcher ([its tests](../../../launcher/README.md#tests)): all nine configurations, HABITATS, the same meadow as this program's recipe gives, and the settlers as `--seed 1 --settle`.
+- **The launcher's row**: it is tested with the launcher ([its tests](../../../launcher/README.md#tests)): all ten configurations, HABITATS, the same meadow as this program's recipe gives, and the settlers as `--seed 1 --settle`.
 
 Not covered: how well a whole curriculum teaches, and how evolution goes over long runs; both are watched, not asserted.
 
@@ -467,6 +469,30 @@ The value of calls is [measured](../findings.md#calls).
 - **Refusals**: `crafts-alone`, `crafts-none`, `drift-alone`, `diligence-high` and `drift-negative` check the refusals, and `kinetra_evo_arguments:settle-tools` the refusal with `--tools`.
 
 Not covered: what the crafts, industry and diligence are worth, which is [measured](../findings.md) and not asserted, a cart drawn behind its puller, and the puffs above a kiln.
+
+## Ada's line
+
+### The ladder and the line (`ladder_tests.cpp`)
+
+- **Rungs**: each rung has its name and its event (a camp founded, a fire lit, a hut raised, a field laid out), and no other craft is a rung; each built craft is told in its own words, a cart as a cart (#1007).
+- **The ladder**: on seed 1 it marks each rung in the tick of its first sign, as `tools/evo_observe/pace.py` reads the chronicle; it keeps a rung once reached, and starts over with a world that starts over.
+- **The world**: a settling meadow of one founder without rescue or hunters is ADA'S LINE (`configuration_of`), and only such a world follows itself or keeps a ladder.
+- **Following**: the founder is followed as ADA from the first frame, zoomed in, without her brain panel; her first child is BO in the tick of CHILD; when the followed creature dies, the camera follows the oldest living grazer, named from the list, TOLA then KAI; a restart takes the line up again from its founder.
+- **The user's camera**: a click, the lock button or a pan hands the camera to the user, and no hand-over follows, also when the creature the user clicked dies.
+- **The measured times**: the window's line on seed 1 reaches CHILD, CAMP, FIRE, HUT and FIELD at the times and generations of [findings](../findings.md#a-sparse-meadow-for-one-line).
+
+### The window (`presentation_tests.cpp`)
+
+- **The hidden brain panel**: while the line is followed, a click where the panel would sit reaches the world: it opens no name draft and toggles no lock; once a click chose Ada, her panel takes the pointer again.
+
+### Explain cards (`explain_tests.cpp`)
+
+- **The pieces**: the ladder's chips, the ring and the names have cards, the first child's mark has its own, and a click on the creature it shows opens that brain.
+- **The top row**: the chips follow the hand's toolbar, stay inside the launcher's smallest window and a large one, narrowing there and leaving out their times, and keep clear of the drought's countdown, which goes under the top row.
+
+### The program (`../CMakeLists.txt`)
+
+- **`kinetra_evo_arguments:one-line-ladder`**: `--seed 1 --graduates --settle --one-founder --seconds 30` prints the ladder of the measurement.
 
 ## Explain cards
 

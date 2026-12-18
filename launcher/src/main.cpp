@@ -81,6 +81,7 @@ int main(int argc, char **argv) {
         int frame_limit = 0;
         std::optional<launcher::Variant> initial_variant;
         std::optional<demo::Scenario> demo_scenario;
+        std::optional<launcher::EvoHabitat> evo_habitat;
         std::optional<std::uint32_t> seed;
         std::optional<std::string> data;
         std::optional<std::string> scene;
@@ -103,6 +104,8 @@ int main(int argc, char **argv) {
             } else if (option == "--difficulty" && i + 1 < arguments.size()) {
                 options.dotio_difficulty = dotio::difficulty_index(arguments[++i]);
                 difficulty_given = true;
+            } else if (option == "--habitat" && i + 1 < arguments.size()) {
+                evo_habitat = launcher::evo_habitat_named(arguments[++i]);
             } else if (option == "--scenario" && i + 1 < arguments.size())
                 demo_scenario = demo::parse_scenario(arguments[++i]);
             else if (option == "--agents" && i + 1 < arguments.size())
@@ -122,18 +125,25 @@ int main(int argc, char **argv) {
                 throw std::invalid_argument(
                     "Usage: kinetra [--variant demo|dotio|i4sim|evo] [--difficulty "
                     "easy|medium|hard|legendary] [--scenario terrain|gravity|maze|doorway|corridor|"
-                    "crossing|circle|bottleneck|chaos|fleet|swarm] [--agents 0..300] "
+                    "crossing|circle|bottleneck|chaos|fleet|swarm] [--habitat NAME] [--agents 0..300] "
                     "[--seed 0..4294967295] [--frames 1..100000] [--data DIR|memory] [--scene FILE] " +
                     std::string(kinetra_lab::log_usage));
         }
         // Demo's scene file, read before anything opens, so a broken one stops here with every
         // problem.
         if (scene) {
-            if (initial_variant || demo_scenario || difficulty_given)
-                throw std::invalid_argument("--scene starts Demo's scene file: no --variant, --scenario or "
-                                            "--difficulty with it");
+            if (initial_variant || demo_scenario || difficulty_given || evo_habitat)
+                throw std::invalid_argument("--scene starts Demo's scene file: no --variant, --scenario, "
+                                            "--difficulty or --habitat with it");
             if (!read_scene_file(*scene, options))
                 return broken_scene;
+        }
+        // Evo's world by name, which starts Evo as --scenario starts Demo.
+        if (evo_habitat) {
+            if (initial_variant && *initial_variant != launcher::Variant::evo)
+                throw std::invalid_argument("--habitat is available for Evo");
+            initial_variant = launcher::Variant::evo;
+            options.evo_habitat = *evo_habitat;
         }
         if (demo_scenario) {
             if (initial_variant && *initial_variant != launcher::Variant::demo)

@@ -2,6 +2,7 @@
 
 #include "evo/clusters.h"
 #include "evo/hand.h"
+#include "evo/ladder.h"
 #include "evo/overlays.h"
 #include "evo/world.h"
 
@@ -245,10 +246,36 @@ class Application {
     void clear_selection() {
         selected_.reset();
         camera_locked_ = false;
+        following_line_ = false;
     }
     /// Selects the living creature with `id` and locks the camera on it, as a click on it does;
     /// clears the selection when none lives with that id.
     void follow(std::uint32_t id);
+
+    /// Whether this world is one line (Configuration::one_line, #1032), which the session
+    /// follows by itself: on the first advance() it names the founder ADA, follows her and
+    /// zooms in (line_zoom); it names her first child BO when it is born (first_child()); and
+    /// when the creature it follows dies, it follows the oldest living grazer, named from a
+    /// short list (TOLA first) if it has no name. A click, a pan, a jump or the lock button
+    /// hands the camera to the user, and the session follows by itself no more.
+    bool one_line() const;
+    /// Whether the selected creature is followed by the session (one_line()) rather than chosen
+    /// by a click: the window then keeps its brain panel and senses closed.
+    bool following_line() const { return following_line_; }
+    /// The creature the user chose with a click, whose brain panel the window shows and whose
+    /// area takes the pointer: selected(), or null while the session follows the line.
+    const Creature *chosen() const { return following_line_ ? nullptr : selected(); }
+    /// The rungs a world of one line has reached, read after every tick; empty elsewhere.
+    const Ladder &ladder() const { return ladder_; }
+    /// A world of one line's first child: its id, where and in which tick it was born, once born.
+    struct Birth {
+        std::uint32_t id{};
+        kinetra::Vec2 at;
+        std::uint64_t tick{};
+    };
+    const std::optional<Birth> &first_child() const { return first_child_; }
+    /// Pixels per unit of the camera that follows a line's founder from the first frame.
+    static constexpr float line_zoom = 44;
     /// The history, oldest first, at most history_limit samples.
     const std::vector<HistorySample> &history() const { return history_; }
     /// Under Ecology::flow, the flows of the last whole simulated minute that ran in this
@@ -285,6 +312,19 @@ class Application {
     kinetra::DebugFolds folds_;
     std::optional<std::uint32_t> selected_;
     std::unordered_map<std::uint32_t, std::string> names_;
+    /// One line (one_line()): its ladder, whether the line was taken up, whether the session
+    /// still follows it, its founder, her first child, and the names given at hand-overs.
+    Ladder ladder_;
+    bool line_taken_{}, following_line_{};
+    std::uint32_t line_founder_{};
+    std::optional<Birth> first_child_;
+    std::size_t hand_overs_{};
+    /// Takes up a world of one line on the first advance(), names its first child once born,
+    /// and hands the camera on when the followed creature died (one_line()).
+    void take_up_line(kinetra::Camera2D &camera);
+    /// Names the founder's first child BO in the tick it is born.
+    void find_first_child();
+    void follow_line();
     std::vector<HistorySample> history_;
     std::uint64_t next_sample_tick_{};
     std::vector<CreatureCluster> clusters_;

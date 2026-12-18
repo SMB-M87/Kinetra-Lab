@@ -9,6 +9,7 @@
 #include "dotio/presentation/theme.h"
 #include "dotio/zoom.h"
 #include "evo/configuration.h"
+#include "evo/graduates.h"
 #include "evo/open_world.h"
 #include "evo/presentation/session.h"
 #include "evo/presentation/theme.h"
@@ -60,6 +61,9 @@ struct EvoStart {
     bool release{};
     /// The release film's settling run, on evo_settlers_seed whatever the launcher's seed.
     bool film{};
+    /// Ada's line (evo::one_line_settings()): one graduate of the stored schools founds it, so
+    /// it starts without a school, and the hand has no hunters.
+    bool line{};
 };
 /// Indexed by EvoHabitat.
 constexpr EvoStart evo_starts[]{{"MEADOW", evo::Habitat::meadow, false},
@@ -70,7 +74,8 @@ constexpr EvoStart evo_starts[]{{"MEADOW", evo::Habitat::meadow, false},
                                 {"RIFT WITH TOOLS", evo::Habitat::rift, false, true},
                                 {"MEADOW WITH CAMPS", evo::Habitat::meadow, true, false, true},
                                 {"OPEN WORLD", evo::Habitat::open, false, false, true, true},
-                                {"SETTLERS", evo::Habitat::meadow, false, false, true, false, true}};
+                                {"SETTLERS", evo::Habitat::meadow, false, false, true, false, true},
+                                {"ADA'S LINE", evo::Habitat::meadow, false, false, true, false, false, true}};
 static_assert(std::size(evo_starts) == evo_habitat_count);
 // The launcher's rows are Evo's configurations, which name the window and its card.
 static_assert(evo::configurations.size() == evo_habitat_count);
@@ -80,6 +85,8 @@ static_assert(static_cast<std::size_t>(evo::Configuration::meadow_with_camps) ==
               static_cast<std::size_t>(EvoHabitat::meadow_with_camps));
 static_assert(static_cast<std::size_t>(evo::Configuration::settlers) ==
               static_cast<std::size_t>(EvoHabitat::settlers));
+static_assert(static_cast<std::size_t>(evo::Configuration::one_line) ==
+              static_cast<std::size_t>(EvoHabitat::one_line));
 
 /// What the settlers' row adds to their card: that it is the film's run, and what to watch for.
 // Measured with `kinetra_evo --seed 1 --settle --seconds 1800` on 2026-12-11: fire at 224 s, a
@@ -126,6 +133,11 @@ std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t inde
     // from where the release stored it; its hand releases the hunter stored with it (#910).
     if (start.release)
         return evo::create_session(evo::stored_open_world(settings), guide, evo::stored_open_world_hunter());
+    // Ada's line is founded by the first graduate of the stored schools, compiled in, so it
+    // starts at once, on the web too; its hand has no hunter founder, so HUNTERS is dimmed.
+    if (start.line)
+        return evo::create_session(seed, evo::graduate_founders(evo::stored_schools()),
+                                   evo::one_line_settings(), guide, std::nullopt);
     // A habitat founded here moves as the program's founded worlds do (#713); the stored world
     // above keeps the movement it was stored with.
     settings.movement = evo::default_movement;
@@ -640,7 +652,9 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
         habitats.emplace_back(start.label);
     kinetra::LaunchChoice evo{
         "EVO", "Watch creatures with a neural network learn from the other labs and then evolve.",
-        std::move(habitats), 0};
+        std::move(habitats),
+        // Evo opens on Ada's line (#1032): `--variant evo` starts it, and its card is selected.
+        static_cast<std::size_t>(EvoHabitat::one_line)};
     evo.entries = evo_entries();
     attach_stills(evo, "evo", "MEADOW");
     result.push_back(
@@ -736,6 +750,23 @@ std::string scene_place(const kinetra_lab::Store &store, const std::string &entr
     return entry + " in the browser's storage";
 }
 
+std::string evo_habitat_name(EvoHabitat habitat) {
+    constexpr std::string_view lab = "evo";
+    return still_name(lab, evo_starts[static_cast<std::size_t>(habitat)].label).substr(lab.size() + 1);
+}
+
+EvoHabitat evo_habitat_named(std::string_view name) {
+    std::string names;
+    for (std::size_t index = 0; index < evo_habitat_count; ++index) {
+        const auto habitat = static_cast<EvoHabitat>(index);
+        const auto known = evo_habitat_name(habitat);
+        if (name == known)
+            return habitat;
+        names += (index == 0 ? "" : index + 1 == evo_habitat_count ? " or " : ", ") + known;
+    }
+    throw std::invalid_argument("Habitat must be " + names);
+}
+
 kinetra::LaunchSelection selection(Variant variant, const Options &options) {
     const auto application = static_cast<std::size_t>(variant);
     switch (variant) {
@@ -744,8 +775,10 @@ kinetra::LaunchSelection selection(Variant variant, const Options &options) {
     case Variant::dotio:
         return {application, options.dotio_difficulty};
     case Variant::i4sim:
-    case Variant::evo:
         return {application, 0};
+    case Variant::evo:
+        // Evo opens on Ada's line (#1032), unless `--habitat` names another world.
+        return {application, static_cast<std::size_t>(options.evo_habitat)};
     }
     return {application, 0};
 }
