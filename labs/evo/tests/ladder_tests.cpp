@@ -297,14 +297,15 @@ bool handed_over(const evo::Application &application) {
 } // namespace
 
 TEST_CASE("the window's line climbs at the times and generations the measurement gives for seed 1") {
-    // findings.md, a sparse meadow for one line: seed 1 of `--graduates --settle --one-founder`
-    // reaches CHILD at 5 s (gen 1), CAMP 28 s (gen 2), FIRE 87 s (gen 5), HUT 167 s (gen 7) and
-    // FIELD 298 s (gen 13). The issue's Done when: the window gives the measurement's times.
+    // findings.md, night and day for one line (#1048): seed 1 of `--graduates --settle
+    // --one-founder`, with its night, reaches CHILD at 5 s (gen 1), CAMP 28 s (gen 2), FIRE 87 s
+    // (gen 5) and HUT 167 s (gen 7) before the first night, as without it, and FIELD at 324 s
+    // (gen 14) after it (298 s, gen 13, without). The window gives the measurement's times.
     auto application = line_session(1);
     auto camera = window();
-    run_until(application, camera, 310, [&] { return !application.ladder().next(); });
+    run_until(application, camera, 340, [&] { return !application.ladder().next(); });
     constexpr std::array<std::pair<long, std::uint32_t>, evo::rung_count> measured{
-        {{5, 1}, {28, 2}, {87, 5}, {167, 7}, {298, 13}}};
+        {{5, 1}, {28, 2}, {87, 5}, {167, 7}, {324, 14}}};
     for (const auto rung : evo::all_rungs) {
         CAPTURE(evo::rung_name(rung));
         const auto [seconds, generation] = measured[static_cast<std::size_t>(rung)];
