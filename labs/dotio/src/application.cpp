@@ -40,7 +40,6 @@ void Application::restart(std::uint32_t seed, const dotio::Balance &balance) noe
     world->settings() = balance.settings;
     world->enemy_tuning() = balance.tuning;
     world->set_after_death(after_death);
-    start_journal(seed, balance.difficulty);
     run_ = kinetra::RunClock{double(real_time_ups)};
     // A fresh count to the enemies' next decision; the systems the viewer switched off stay off.
     const GameTick before = tick_;
@@ -105,13 +104,27 @@ bool Application::teleport_clear(kinetra::Vec2 point, float radius) {
 void Application::advance(double elapsed, const Commands &commands, kinetra::Camera2D &camera) {
     if (ups == 0)
         throw std::invalid_argument("UPS must be at least one");
-    // Ghost needs Debug Mode; a teleport needs both, so the check comes first in play() alike.
+    if (debug && ghost && commands.teleport) {
+        auto &player = simulation_->get_player();
+        const auto candidate = from_world(commands.teleport_target);
+        if (teleport_clear(candidate, player.body.radius)) {
+            player.body.position = candidate;
+            player.body.velocity = {};
+        }
+    }
     if (!debug)
         ghost = false;
     // The ZOOM row's steps are taken even outside debug mode, so none is left over for
     // the frame that switches it on.
     kinetra::zoom(camera, commands.zoom_steps + zoom.take_steps(), debug ? debug_zoom_limits : zoom_limits);
     zoom.observe(camera);
+    if (ghost) {
+        const auto pan = kinetra::normalized(commands.camera_pan + commands.direction);
+        simulation_->get_ghost().body.position +=
+            from_world(pan * kinetra::pan_step(camera, elapsed, ghost_pan_pixels_per_second));
+    }
+    const auto initial_shift = simulation_->stream_around_player();
+    const auto center = simulation_->get_player().body.position;
     // Only the world runs at the UPS, slowed by the speed; the camera keeps real time. A new
     // rate starts from the last tick, and no time passes while paused. A single tick runs in a
     // paused world: exactly one, whatever time has passed. The tick's length stays, so slow
@@ -124,28 +137,6 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
     const double factor = std::clamp(std::isfinite(run_factor) ? run_factor : 1.0, 0.0, 1.0);
     const auto mode = factor > 0 ? time_.mode() : kinetra::RunMode::paused;
     const int steps = static_cast<int>(run_.advance(elapsed * factor, tick_limit, mode));
-    journal_changes();
-    journal_frame(elapsed, steps, commands, camera);
-    play(elapsed, steps, commands, camera, run_.resumed() || rate_changed);
-}
-
-void Application::play(double elapsed, int steps, const Commands &commands, kinetra::Camera2D &camera,
-                       bool fresh) {
-    if (debug && ghost && commands.teleport) {
-        auto &player = simulation_->get_player();
-        const auto candidate = from_world(commands.teleport_target);
-        if (teleport_clear(candidate, player.body.radius)) {
-            player.body.position = candidate;
-            player.body.velocity = {};
-        }
-    }
-    if (ghost) {
-        const auto pan = kinetra::normalized(commands.camera_pan + commands.direction);
-        simulation_->get_ghost().body.position +=
-            from_world(pan * kinetra::pan_step(camera, elapsed, ghost_pan_pixels_per_second));
-    }
-    const auto initial_shift = simulation_->stream_around_player();
-    const auto center = simulation_->get_player().body.position;
     // Lifecycle bounds do not shrink when the player zooms in, avoiding spawn churn.
     // Legacy coordinates use 25 pixels per world unit: 0.9 * 25 / (2 * 2.5) = 4.5.
     simulation_->stream_enemies(center, {camera.viewport.x * 0.5f, camera.viewport.y * 0.5f},
@@ -157,7 +148,7 @@ void Application::play(double elapsed, int steps, const Commands &commands, kine
     // Snapshots from before a pause would draw the first running frames behind the state
     // shown while paused, and those from before a change of rate, which starts the blend from
     // zero, a tick behind; start from the current state instead.
-    if (fresh)
+    if (run_.resumed() || rate_changed)
         before_tick_ = after_tick_ = moving_positions();
     std::uint64_t resets_before_tick = 0;
     mark_aided();

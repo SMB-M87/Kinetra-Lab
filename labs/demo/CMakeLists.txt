@@ -1,5 +1,5 @@
 add_library(kinetra_demo_logic
-    src/application.cpp src/debug/choices.cpp src/debug/menu.cpp src/debug/trails.cpp src/frame/snapshots.cpp src/input/mapping.cpp src/scenario.cpp src/simulation.cpp src/snapshot.cpp
+    src/application.cpp src/debug/choices.cpp src/debug/menu.cpp src/debug/trails.cpp src/frame/snapshots.cpp src/input/mapping.cpp src/scenario.cpp src/simulation.cpp
     src/world/agent.cpp src/world/body_store.cpp src/world/inspector.cpp src/world/passing_adapter.cpp src/world/player_walker.cpp src/world/population.cpp src/world/scenarios.cpp src/world/scene_layout.cpp src/world/selection.cpp src/world/showcase.cpp src/world/showcase_legs.cpp src/world/showcase_runner.cpp src/world/showcase_scripts.cpp
     src/world/terrain.cpp src/world/terrain_streamer.cpp src/world/tick.cpp src/world/flow_fields.cpp
     src/world/tuning.cpp)
@@ -32,7 +32,7 @@ if(BUILD_TESTING)
         SOURCES tests/terrain_tests.cpp LIBRARIES kinetra_demo_logic)
     kinetra_add_doctest(kinetra_demo_tests PREFIX kinetra_demo
         SOURCES tests/application_tests.cpp tests/debug_menu_tests.cpp tests/scenario_tests.cpp
-            tests/showcase_tests.cpp tests/snapshot_tests.cpp tests/world_classes_tests.cpp
+            tests/showcase_tests.cpp tests/world_classes_tests.cpp
         LIBRARIES kinetra_demo_testing kinetra_lab nlohmann_json::nlohmann_json)
     # Demo's adapter for kinetra_bench (tools/bench): showcases and Terrain as scenarios, motion
     # models as variants, one headless run per seed; tested here for its own small cases.
