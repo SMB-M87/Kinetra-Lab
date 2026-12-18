@@ -289,11 +289,17 @@ Simulation Simulation::restored(std::istream &in) {
     }
     reader.line("seed");
     const auto seed = number_of<std::uint32_t>(reader.words(2)[1], "seed");
-    Simulation simulation(read_blueprint(reader), seed);
+    auto blueprint = read_blueprint(reader);
+    check_blueprint(blueprint);
+    Simulation simulation(std::move(blueprint), seed);
     // The settings as configure_motion() leaves them; the state below holds what it changes.
     auto &s = simulation;
     const auto motion = motion_of(reader.line("motion"));
-    s.configure_motion(motion);
+    try {
+        s.configure_motion(motion);
+    } catch (const std::invalid_argument &) {
+        throw std::runtime_error("i4sim state: invalid motion settings");
+    }
     kinetra::StateReader state(in);
     state.line("run");
     s.state_ = state.choice(RunState::finished);
@@ -304,11 +310,11 @@ Simulation Simulation::restored(std::istream &in) {
     s.run_.restore_state(state);
     s.floor_.restore_state(state);
     restore_fleet(state, s.fleet_, s.floor_.zones().size());
-    s.traffic_.restore_state(state);
+    s.traffic_.restore_state(state, s.fleet_.movers.size());
     s.passing_.restore_state(state);
     s.production_.restore_state(state, s.fleet_.movers.size());
     s.motion_step_.restore_state(state);
-    s.shuttle_.restore_state(state);
+    s.shuttle_.restore_state(state, s.fleet_.movers.size());
     s.stalls_.restore_state(state);
     s.waiting_.restore_state(state);
     s.make_way_.restore_state(state);

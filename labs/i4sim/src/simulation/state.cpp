@@ -40,6 +40,9 @@ void check_count(std::size_t count, std::size_t expected, const char *what) {
         throw std::runtime_error(std::string("i4sim state: ") + what + " count " + std::to_string(count) +
                                  " does not fit the blueprint's " + std::to_string(expected));
 }
+/// The largest queue a blueprint allows (load_blueprint's limit).
+constexpr std::size_t most_queue = 100000;
+
 /// `index`, checked to name one of `count` things.
 std::size_t checked(std::size_t index, std::size_t count, const char *what) {
     if (index >= count)
@@ -76,7 +79,9 @@ void store_mover(StateWriter &out, const Mover &m) {
                       << m.collision_ticks << m.distance << m.detour << m.contacting;
     kinetra::store_state(out, m.body);
     m.route.store_state(out);
-    kinetra::store_state(out, m.forces);
+    // Of the steering forces only the acceleration carries into a later tick (MoveMovers reads
+    // it); the rest is a diagnosis each steering solve refills for the forces view and the aids.
+    out.line("forces") << m.forces.acceleration;
     store_coordination(out, m.coordination);
 }
 void restore_mover(StateReader &in, Mover &m) {
@@ -92,7 +97,8 @@ void restore_mover(StateReader &in, Mover &m) {
         m.body.half_extents.x != built.half_extents.x || m.body.half_extents.y != built.half_extents.y)
         throw std::runtime_error("i4sim state: a mover's body does not fit the blueprint");
     m.route.restore_state(in);
-    kinetra::restore_state(in, m.forces);
+    m.forces = {};
+    in.line("forces") >> m.forces.acceleration;
     restore_coordination(in, m.coordination);
 }
 
@@ -185,7 +191,7 @@ void Traffic::store_state(StateWriter &out) const {
         }
     }
 }
-void Traffic::restore_state(StateReader &in) {
+void Traffic::restore_state(StateReader &in, std::size_t movers) {
     check_count(in.count("traffic"), zones_.size(), "zone");
     for (auto &zone : zones_) {
         zone.gate.restore_state(in);
@@ -197,7 +203,8 @@ void Traffic::restore_state(StateReader &in) {
         }
         zone.recovery.reset();
         if (in.value<bool>()) {
-            const auto yielding = in.value<std::size_t>(), passing = in.value<std::size_t>();
+            const auto yielding = checked(in.value<std::size_t>(), movers, "recovery's yielding mover");
+            const auto passing = checked(in.value<std::size_t>(), movers, "recovery's passing mover");
             const auto refuge = in.value<Vec2>(), hold = in.value<Vec2>();
             const auto yielded = in.value<bool>();
             zone.recovery = CorridorRecovery{yielding, passing, refuge, hold};
@@ -266,7 +273,8 @@ void Production::restore_state(StateReader &in, std::size_t movers) {
     for (auto &p : producers_) {
         in.line("producer") >> p.blocked >> p.product >> p.remaining >> p.interactions >>
             p.processing_ticks >> p.idle_ticks;
-        p.queue.resize(in.value<std::size_t>());
+        // At most the blueprint files' largest queue.
+        p.queue.resize(checked(in.value<std::size_t>(), most_queue + 1, "producer queue length"));
         for (auto &id : p.queue)
             in >> id;
     }
@@ -295,11 +303,12 @@ void Shuttle::store_state(StateWriter &out) const {
     for (const auto &m : members_)
         out << m.mover << m.ends[0] << m.ends[1] << m.heading;
 }
-void Shuttle::restore_state(StateReader &in) {
+void Shuttle::restore_state(StateReader &in, std::size_t movers) {
     in.line("shuttle") >> arrived_;
-    members_.resize(in.value<std::size_t>());
+    members_.resize(checked(in.value<std::size_t>(), movers + 1, "shuttle member count"));
     for (auto &m : members_) {
         in >> m.mover >> m.ends[0] >> m.ends[1] >> m.heading;
+        checked(m.mover, movers, "shuttle mover");
         checked(m.heading, 2, "shuttle heading");
     }
     in.end_line();
