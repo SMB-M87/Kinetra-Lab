@@ -46,7 +46,7 @@ The logic (`kinetra_dotio_logic`) is headless and builds without the runtime; th
 
 The bundled launcher's DOTIO card opens a page of four cards, EASY, MEDIUM, HARD and LEGENDARY, each with its still and its line, and a pick plays: Dotio has no scenes or files to choose (#941) ([difficulty page](../../docs/media/launcher-difficulty.png)); resting on one plays it in the card's overlay, and DIFFICULTY in the settings panel returns there. `--variant dotio --difficulty hard` skips the menu. `kinetra_dotio` accepts `--difficulty easy|medium|hard|legendary`, `--frames`, `--seed N` and `--data DIR|memory` (where the run keeps its saved data, [saved data](../README.md#saved-data)); both executables print the seed they play, and the same seed and input give the same game.
 
-`kinetra_dotio --seed N --ticks N --inspect SLOT-GENERATION` writes the inspector of one enemy (title ENEMY 0-1 → `--inspect 0-1`) as one JSON record per update, without a window.
+`kinetra_dotio --seed N --ticks N --inspect SLOT-GENERATION` writes the inspector of one enemy (title ENEMY 0-1 → `--inspect 0-1`) as one JSON record per update, without a window. `kinetra_dotio --seed N --control-port N` runs it without a window under the [agent channel](../README.md#agent-channel); `inspect 0-1` there names the same enemy. Both work in a build without the runtime too.
 
 ## Controls
 

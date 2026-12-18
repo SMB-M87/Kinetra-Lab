@@ -8,8 +8,6 @@
 #include <string>
 
 namespace demo {
-/// Initial agents of a Demo started without an --agents option.
-inline constexpr int default_agent_count = 48;
 class Application;
 
 /// A Demo session that also shows the application it runs.

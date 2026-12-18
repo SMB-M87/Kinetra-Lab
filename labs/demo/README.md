@@ -125,7 +125,7 @@ An unknown or misspelt field is a problem rather than silently its default. In c
 
 Demo's bindings (`demo::bindings()`) add Q and E, or Shift with Left and Right, to turn, and Shift for the click that walks the player; its on-screen controls (`demo::touch_controls()`) are the stick and the two buttons above, and show and hide as in every lab ([touch controls](../README.md#touch-controls)).
 
-The inspector shows the selected agent's state, motion settings, goal, route and steering; LOCKED keeps the camera on it (Ghost wins). `kinetra_demo --scenario doorway --seed N --ticks N --inspect X,Y`, with the coordinates of the inspector's CLI SELECTOR row, writes one JSON record per tick without a window, at the default settings.
+The inspector shows the selected agent's state, motion settings, goal, route and steering; LOCKED keeps the camera on it (Ghost wins). `kinetra_demo --scenario doorway --seed N --ticks N --inspect X,Y`, with the coordinates of the inspector's CLI SELECTOR row, writes one JSON record per tick without a window, at the default settings. `kinetra_demo --seed N [--scenario S] --control-port N` runs it without a window under the [agent channel](../README.md#agent-channel); `inspect X,Y` there names the same agent. Both work in a build without the runtime too.
 
 SETTINGS and DEBUG open the [settings panel](../../docs/launcher-overlays.md#settings-policy) and the [debug menu](../../docs/launcher-overlays.md#debug-menu) every lab shares; Demo's rows and tuning are listed with their cards ([cards](docs/cards.md#the-debug-menu)).
 

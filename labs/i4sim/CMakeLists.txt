@@ -66,7 +66,9 @@ function(kinetra_i4sim_bundle_blueprints target)
 endfunction()
 add_executable(kinetra_i4sim src/main.cpp)
 # kinetra_lab_storage: the command line and its paths in UTF-8 (#925), in a headless build too.
-target_link_libraries(kinetra_i4sim PRIVATE kinetra_i4sim_logic kinetra_lab_storage nlohmann_json::nlohmann_json)
+# Kinetra::Control: the agent channel's socket (`--control-port`, i4sim/control.h).
+target_link_libraries(kinetra_i4sim PRIVATE kinetra_i4sim_logic kinetra_lab_storage Kinetra::Control
+    nlohmann_json::nlohmann_json)
 kinetra_i4sim_bundle_blueprints(kinetra_i4sim)
 kinetra_executable_icon(kinetra_i4sim)
 if(KINETRA_BUILD_RUNTIME)
@@ -101,6 +103,17 @@ kinetra_lab_add_argument_check(kinetra_i4sim_arguments:seed-negative kinetra_i4s
     "i4sim: Invalid numeric argument" --seed -1)
 kinetra_lab_add_argument_check(kinetra_i4sim_arguments:ticks-too-many kinetra_i4sim
     "i4sim: Argument outside supported range" --ticks 100000001)
+# The agent channel's flag (kinetra_lab/control.h): a port that is none, and one without a blueprint.
+kinetra_lab_add_argument_check(kinetra_i4sim_arguments:control-port-text kinetra_i4sim
+    "i4sim: Invalid control port: x" --control-port x)
+kinetra_lab_add_argument_check(kinetra_i4sim_arguments:control-port-blueprint kinetra_i4sim
+    "i4sim: --control-port runs a --blueprint FILE without a window" --control-port 0)
+kinetra_lab_add_argument_check(kinetra_i4sim_arguments:control-port-frames kinetra_i4sim
+    "i4sim: --control-port runs a --blueprint FILE without a window" --control-port 0
+    --blueprint ${CMAKE_CURRENT_SOURCE_DIR}/blueprints/showcase/corridor-passing.json --frames 3)
+# The executable under the flag, driven over its socket (`step 1`, `quit`, exit 0).
+kinetra_lab_add_control_session(kinetra_i4sim_control_session kinetra_i4sim
+    --blueprint ${CMAKE_CURRENT_SOURCE_DIR}/blueprints/showcase/corridor-passing.json)
 # A `--ticks` run's log file, and a `--log-level` that stops the program before it runs (#402).
 kinetra_lab_add_argument_check(kinetra_i4sim_arguments:log-level-unknown kinetra_i4sim
     "i4sim: --log-level takes off, error, warn, info, debug or trace, not 'loud'" --log-level loud)
@@ -207,6 +220,9 @@ if(BUILD_TESTING)
     # The session's controller without a window; reads its blueprints from the source tree.
     kinetra_add_doctest(kinetra_i4sim_controller_tests PREFIX kinetra_i4sim_controller
         SOURCES tests/controller_tests.cpp LIBRARIES kinetra_i4sim_testing)
+    # A scripted session of the agent channel (i4sim/control.h, SMB-M87/Kinetra#425).
+    kinetra_add_doctest(kinetra_i4sim_control_tests PREFIX kinetra_i4sim_control
+        SOURCES tests/control_tests.cpp LIBRARIES kinetra_i4sim_testing Kinetra::Control)
     # Runs the catalog case of kinetra_i4sim_tests from a relocated copy of the executable.
     add_test(NAME kinetra_i4sim_relocation COMMAND ${CMAKE_COMMAND}
         "-DPROBE=$<TARGET_FILE:kinetra_i4sim_tests>"

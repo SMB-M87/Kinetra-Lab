@@ -10,6 +10,8 @@
 namespace dotio {
 /// The difficulties in launcher order; LEGENDARY is the fourth, past HARD (#941).
 enum class Difficulty { easy, medium, hard, legendary };
+/// Index of MEDIUM, the default difficulty.
+inline constexpr std::size_t default_difficulty = static_cast<std::size_t>(Difficulty::medium);
 
 /// Session-owned balancing policy; geometry, player abilities and spawn exclusion are invariant.
 struct DifficultySettings {
