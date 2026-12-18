@@ -1,4 +1,5 @@
 find_package(nlohmann_json 3.11 REQUIRED)
+find_package(Threads REQUIRED)
 
 if(BUILD_TESTING)
     # Header-only helpers (the Fingerprint hash, the PassingTally) for the test suites of every
@@ -22,6 +23,9 @@ target_compile_features(kinetra_lab INTERFACE cxx_std_20)
 if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_lab_tests PREFIX kinetra_lab
         SOURCES shared/tests/shared_tests.cpp LIBRARIES kinetra_lab nlohmann_json::nlohmann_json)
+    # The agent channel's flag and headless run (kinetra_lab/control.h), over a real socket.
+    kinetra_add_doctest(kinetra_lab_control_tests PREFIX kinetra_lab_control
+        SOURCES shared/tests/control_tests.cpp LIBRARIES kinetra_lab Kinetra::Control Threads::Threads)
 endif()
 # What a program keeps between runs (kinetra_lab/storage.h): stores of named text entries and
 # versioned JSON documents on them; and scene files a person edits (kinetra_lab/scene_file.h).

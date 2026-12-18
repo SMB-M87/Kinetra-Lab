@@ -388,7 +388,9 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
     // A queued single tick runs in a paused meadow: exactly one, whatever time has passed. Slow
     // motion lowers the rate, not the length of a tick.
     run_.follow_rate(time_.rate(static_cast<double>(ups)));
-    const auto ticks = run_.advance(elapsed, tick_limit, time_.mode());
+    // A run to a tick (the agent channel's run-to) stops there: no frame runs past it.
+    const auto ticks = run_.advance(elapsed, time_.limit(tick_limit), time_.mode());
+    time_.ran(ticks);
     const bool overview = camera.position == overview_position(fit) && camera.pixels_per_unit == fit;
     const bool gate_was_closed = world_.rift_gate().has_value();
     if (ticks > 0) {

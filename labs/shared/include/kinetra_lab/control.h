@@ -44,16 +44,12 @@ inline bool control_argument(std::string_view option, std::string_view value, Co
 /// a trace and a session read the same object.
 inline constexpr std::string_view inspect_usage = "--inspect OBJECT";
 
-/// A headless run under the channel: listens on 127.0.0.1 at `port`, writes `Control port: N`
-/// to `out` once it listens, and then, until `quit` is true, serves the socket (kinetra::serve)
-/// and runs one `frame`, which runs the ticks `time` lets it. The run starts paused, so nothing
-/// happens before the agent asks: `step`, `run-to` or `resume`. While nothing is due it waits on
-/// the socket instead of spinning. Throws std::runtime_error when the port cannot be opened.
-inline void run_controlled(std::uint16_t port, kinetra::ControlInterpreter &interpreter,
-                           kinetra::TimeControl &time, const bool &quit, const std::function<void()> &frame,
-                           std::ostream &out) {
-    kinetra::ControlSocket socket(port);
-    out << "Control port: " << socket.port() << '\n' << std::flush;
+/// A headless run under the channel on `socket`: until `quit` is true, serves the socket
+/// (kinetra::serve) and runs one `frame`, which runs the ticks `time` lets it. The run starts
+/// paused, so nothing happens before the agent asks: `step`, `run-to` or `resume`. While nothing
+/// is due it waits on the socket instead of spinning.
+inline void run_controlled(kinetra::ControlSocket &socket, kinetra::ControlInterpreter &interpreter,
+                           kinetra::TimeControl &time, const bool &quit, const std::function<void()> &frame) {
     time.set_paused(true);
     while (!quit) {
         const bool idle = time.paused() && !time.step_pending();
@@ -62,7 +58,17 @@ inline void run_controlled(std::uint16_t port, kinetra::ControlInterpreter &inte
             break;
         frame();
     }
-    // The answer to `quit` was sent above; nothing else is waiting.
+}
+
+/// The same on a socket it opens on 127.0.0.1 at `port`, after writing `Control port: N` to
+/// `out`, so an agent that asked for port 0 learns the one the system chose. Throws
+/// std::runtime_error when the port cannot be opened.
+inline void run_controlled(std::uint16_t port, kinetra::ControlInterpreter &interpreter,
+                           kinetra::TimeControl &time, const bool &quit, const std::function<void()> &frame,
+                           std::ostream &out) {
+    kinetra::ControlSocket socket(port);
+    out << "Control port: " << socket.port() << '\n' << std::flush;
+    run_controlled(socket, interpreter, time, quit, frame);
 }
 
 } // namespace kinetra_lab

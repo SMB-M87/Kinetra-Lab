@@ -167,6 +167,11 @@ kinetra_lab_add_argument_check(kinetra_dotio_arguments:frames-zero kinetra_dotio
     "^Invalid frame count" --frames 0)
 kinetra_lab_add_argument_check(kinetra_dotio_arguments:seed-text kinetra_dotio
     "^Invalid seed" --seed abc)
+# The agent channel's flag (kinetra_lab/control.h): a port that is none, and a run it does not drive.
+kinetra_lab_add_argument_check(kinetra_dotio_arguments:control-port-text kinetra_dotio
+    "^Invalid control port: 70000" --control-port 70000)
+kinetra_lab_add_argument_check(kinetra_dotio_arguments:control-port-frames kinetra_dotio
+    "^--control-port runs without a window" --control-port 0 --frames 3)
 # std::stoull wrapped this one around to seed 1.
 kinetra_lab_add_argument_check(kinetra_dotio_arguments:seed-negative kinetra_dotio
     "^Invalid seed" --seed -18446744073709551615)

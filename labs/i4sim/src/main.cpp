@@ -1,8 +1,10 @@
 #include "i4sim/blueprint/scenario.h"
+#include "i4sim/control.h"
 #include "i4sim/simulation/event_log_entry.h"
 #include "i4sim/simulation/inspector.h"
 #include "i4sim/simulation/simulation.h"
 #include "kinetra_lab/arguments.h"
+#include "kinetra_lab/control.h"
 #include "kinetra_lab/inspector_trace.h"
 #include "kinetra_lab/run_log.h"
 #include "kinetra_lab/storage.h"
@@ -42,6 +44,7 @@ int main(int argc, char **argv) {
         [[maybe_unused]] bool running = false;
         [[maybe_unused]] std::optional<std::string> data;
         kinetra_lab::LogOptions log_options;
+        kinetra_lab::ControlOptions control_options;
         for (std::size_t i = 1; i < arguments.size(); ++i) {
             const std::string &option = arguments[i];
             if (option == "--run") {
@@ -69,16 +72,36 @@ int main(int argc, char **argv) {
                 ticks = argument(value, 100000000);
             else if (option == "--ups")
                 ups = unsigned(argument(value, i4sim::most_updates_per_second));
-            else if (!kinetra_lab::log_argument(option, value, log_options))
+            else if (!kinetra_lab::log_argument(option, value, log_options) &&
+                     !kinetra_lab::control_argument(option, value, control_options))
                 throw std::invalid_argument(
                     "Usage: kinetra_i4sim [--blueprint FILE] [--blueprints DIR] [--ticks N] [--output DIR] "
                     "[--seed N] [--frames N] [--run] [--ups N] [--inspect MOVER_ID_OR_INDEX] "
-                    "[--data DIR|memory] " +
+                    "[--data DIR|memory] [--control-port N] " +
                     std::string(kinetra_lab::log_usage));
         }
         if (ups == 0)
             throw std::invalid_argument("UPS must be in 1.." +
                                         std::to_string(i4sim::most_updates_per_second));
+        if (control_options.port) {
+            if (!blueprint || ticks || inspect || output)
+                throw std::invalid_argument(
+                    "--control-port runs a --blueprint FILE without a window: it takes "
+                    "only --seed, --ups, --log and --log-level");
+            kinetra_lab::RunLog run_log(log_options, "i4sim", seed, std::cerr);
+            run_log.log().info("i4sim.run", "configuration",
+                               {{"mode", "control"},
+                                {"blueprint", kinetra_lab::utf8_text(blueprint->generic_u8string())},
+                                {"ups", static_cast<std::uint64_t>(ups)},
+                                {"port", *control_options.port}});
+            i4sim::ControlledRun run(*blueprint, seed, ups, &run_log.log());
+            kinetra::ControlInterpreter interpreter(run.target());
+            kinetra_lab::run_controlled(
+                *control_options.port, interpreter, run.controller().time(), run.quit_flag(),
+                [&] { run.frame(); }, std::cerr);
+            run_log.log().info("i4sim.run", "ended", {{"ticks", run.controller().simulation().ticks()}});
+            return 0;
+        }
         if (inspect && !ticks)
             throw std::invalid_argument("--inspect requires --blueprint FILE --ticks N");
         if (ticks) {
@@ -97,22 +120,8 @@ int main(int argc, char **argv) {
                 i4sim::apply_scenario(*scenario, simulation);
             simulation.updates_per_second(ups);
             std::optional<std::size_t> mover;
-            if (inspect) {
-                const auto &movers = simulation.fleet().movers;
-                const auto found = std::find_if(movers.begin(), movers.end(),
-                                                [&](const auto &m) { return m.definition.id == *inspect; });
-                if (found != movers.end()) {
-                    mover = static_cast<std::size_t>(found - movers.begin());
-                } else if (!inspect->empty() &&
-                           std::ranges::all_of(*inspect, [](char c) { return c >= '0' && c <= '9'; })) {
-                    const auto index = argument(*inspect, movers.size());
-                    if (index >= movers.size())
-                        throw std::invalid_argument("Unknown mover index: " + *inspect);
-                    mover = static_cast<std::size_t>(index);
-                } else {
-                    throw std::invalid_argument("Unknown mover ID: " + *inspect);
-                }
-            }
+            if (inspect)
+                mover = i4sim::inspected_mover(simulation, *inspect);
             // The events go to the log only when it takes them: recording only observes.
             const bool log_events = log.enabled(i4sim::events_category, kinetra::LogLevel::info);
             if (log_events)

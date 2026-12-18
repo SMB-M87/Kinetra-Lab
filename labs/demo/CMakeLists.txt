@@ -132,6 +132,11 @@ kinetra_lab_add_argument_check(kinetra_demo_arguments:frames-plus kinetra_demo
     "Demo: Invalid frame limit" --frames +5)
 kinetra_lab_add_argument_check(kinetra_demo_arguments:frames-too-many kinetra_demo
     "Demo: Invalid frame limit" --frames 100001)
+# The agent channel's flag (kinetra_lab/control.h): a port that is none, and a run it does not drive.
+kinetra_lab_add_argument_check(kinetra_demo_arguments:control-port-text kinetra_demo
+    "Demo: Invalid control port: abc" --control-port abc)
+kinetra_lab_add_argument_check(kinetra_demo_arguments:control-port-ticks kinetra_demo
+    "Demo: --control-port runs a --scenario without a window" --control-port 0 --ticks 3)
 if(KINETRA_BUILD_RUNTIME)
     # A scene file that is broken or missing stops kinetra_demo with every problem, before a window.
     kinetra_lab_add_argument_check(kinetra_demo_arguments:scene-broken kinetra_demo
