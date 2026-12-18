@@ -102,6 +102,7 @@ def run_jobs(data: dict, context: Context, results: dict[str, str] | None = None
     jobs = data["jobs"]
     ended: dict[str, str] = {}
     while len(ended) < len(jobs):
+        before = len(ended)
         for name, job in jobs.items():
             if name in ended:
                 continue
@@ -115,6 +116,8 @@ def run_jobs(data: dict, context: Context, results: dict[str, str] | None = None
             condition = job.get("if", "success()")
             runs = evaluate(str(condition), context, needs_ok, needs_failed)
             ended[name] = results.get(name, "success") if runs else "skipped"
+        # A need that names no job, or a cycle, would otherwise loop forever.
+        assert len(ended) > before, f"jobs wait on needs that never end: {set(jobs) - set(ended)}"
     return {name for name, result in ended.items() if result != "skipped"}
 
 
