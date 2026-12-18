@@ -796,7 +796,7 @@ try: Raise STRENGTH in a crowd and look for spikes.
 title: End screen
 what: How the round ended: what hit you, from where, your numbers and record, the maze's seed.
 why: Only rounds without cheats, debug tuning or slow time count for each difficulty's record.
-try: Wait half a second, then press Space or tap to play this maze again, or type a seed first.
+try: Wait half a second, then press Space or tap to play this maze again; LAUNCHER or Esc leaves.
 ```
 
 ```card id=dotio.hud.help
