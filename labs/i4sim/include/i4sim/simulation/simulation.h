@@ -26,8 +26,11 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <istream>
 #include <optional>
+#include <ostream>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -272,6 +275,28 @@ class Simulation {
     Simulation &operator=(Simulation &&other) noexcept;
     ~Simulation();
 
+    // The snapshot (SMB-M87/Kinetra#426, i4sim/simulation/snapshot.h).
+
+    /// A hash of what decides how the simulation goes on: the run state, the ticks, the
+    /// workload, the seed, every mover's place, motion, goal, product and hold, and every
+    /// product's state and step (kinetra::Fingerprint). Equal for two simulations that ran
+    /// alike, and for one and the simulation restored() makes of what it store()d.
+    std::uint64_t fingerprint() const;
+    /// Writes the simulation as its recipe and its journal: the blueprint, the seed, and every
+    /// command that changed it since it was built, in order, with the ticks run between them
+    /// (configure_motion, switch_system, run, pause, single_step, set_workload,
+    /// updates_per_second, add_product, toggle_mover, toggle_producer, move_to, shuttle and the
+    /// ticks of tick() and advance()). What only records or shows (record_events,
+    /// keep_steering, diagnose_forces, record_aids) and the debug switches of the mover steps
+    /// (`motion().steps()`) are not journaled. Text, every number exact; begins with the line
+    /// `i4sim-journal 1`.
+    void store(std::ostream &out) const;
+    /// The simulation store() wrote, built from its blueprint and seed and given its journal
+    /// again, so it stands where the stored one stood. Costs as much as the stored run did.
+    /// Throws std::runtime_error that says what is wrong for anything that is not such a
+    /// journal, and what the simulation's commands throw for one that does not fit its blueprint.
+    static Simulation restored(std::istream &in);
+
   private:
     /// The goal view over this simulation's components at the current tick.
     detail::Goals goals() { return {floor_, fleet_, traffic_, passing_, log_, step_, ticks_}; }
@@ -286,6 +311,10 @@ class Simulation {
     /// Sends the legs the shuttle asks for after this tick; a mover whose leg is
     /// rejected leaves the shuttle.
     void turn_shuttle();
+    /// The tick itself, which tick() and single_step() journal each in their own way.
+    void step_tick();
+    /// Adds `line` to the journal, after the ticks run since its last line.
+    void journal(std::string line);
 
     RunState state_{RunState::paused};
     bool workload_{true};
@@ -317,5 +346,8 @@ class Simulation {
     /// since at the current step.
     double time_at_step_change_{};
     std::uint64_t ticks_at_step_change_{};
+    /// The journal of store(): its lines, and the ticks of tick() since its last line.
+    std::vector<std::string> journal_;
+    std::uint64_t journal_ticks_{};
 };
 } // namespace i4sim
