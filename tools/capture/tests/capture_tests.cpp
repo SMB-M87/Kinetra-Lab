@@ -354,7 +354,6 @@ TEST_CASE("the scenes are the expected list, each once") {
                                                  "demo",
                                                  "demo-debug",
                                                  "demo-aids",
-                                                 "demo-preview",
                                                  "demo-clip",
                                                  "demo-debug-clip",
                                                  "demo-gravity-clip",
@@ -368,7 +367,6 @@ TEST_CASE("the scenes are the expected list, each once") {
                                                  "demo-fleet-clip",
                                                  "demo-swarm-clip",
                                                  "dotio",
-                                                 "dotio-preview",
                                                  "dotio-debug",
                                                  "dotio-settings",
                                                  "dotio-aids",
@@ -377,7 +375,6 @@ TEST_CASE("the scenes are the expected list, each once") {
                                                  "i4sim",
                                                  "i4sim-debug",
                                                  "i4sim-aids",
-                                                 "i4sim-preview",
                                                  "i4sim-clip",
                                                  "i4sim-debug-clip",
                                                  "i4sim-showcase-junction-crossing-clip",
@@ -386,7 +383,6 @@ TEST_CASE("the scenes are the expected list, each once") {
                                                  "i4sim-showcase-predictive-passing-clip",
                                                  "i4sim-showcase-h-crossing-clip",
                                                  "i4sim-showcase-make-way-clip",
-                                                 "evo-preview",
                                                  "ui-launcher",
                                                  "ui-settings",
                                                  "ui-debug-menu",
@@ -596,15 +592,6 @@ TEST_CASE("driving_movers counts the captured floor's movers step by step, the s
     CHECK_THROWS_AS(capture::driving_movers(captured_floor(), -1), std::invalid_argument);
     CHECK_THROWS_AS(capture::driving_movers(captured_floor().parent_path() / "no-such-floor.json", 1),
                     std::runtime_error);
-}
-
-TEST_CASE("the i4sim preview floor loads and sets movers off within the minute the preview searches") {
-    // The preview shows the moment most movers drive; a floor whose movers stay parked
-    // would show a still floor.
-    const auto floor = i4sim::default_blueprint_directory() / capture::i4sim_preview_blueprint;
-    const auto driving = capture::driving_movers(
-        floor, static_cast<int>(capture::i4sim_preview_search_seconds / capture::Stage::step_seconds));
-    CHECK(*std::max_element(driving.begin(), driving.end()) > 0);
 }
 
 TEST_CASE("the Dotio debug clicks find their rows and turn on every layer but not the ghost camera") {
@@ -1280,7 +1267,7 @@ TEST_CASE("a captured session runs every tick that falls due, not what its tick 
     // i4sim's session shows no tick count; the flag is what the capture tool sets.
     const auto directory = i4sim::default_blueprint_directory();
     const auto factory = i4sim::create_session(capture::capture_seed, directory,
-                                               directory / std::string(capture::i4sim_preview_blueprint));
+                                               directory / std::string(capture::i4sim_capture_blueprint));
     capture::run_every_due_tick(factory.get());
     CHECK(factory->runs_every_due_tick());
 
