@@ -6,9 +6,25 @@
 
 namespace dotio {
 
-/// The 105 explain cards of these docs, sorted by id.
+/// The 110 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog dotio_cards() {
     return kinetra::ui::CardCatalog({
+        kinetra::ui::ExplainCard{
+            "dotio.hud.bars_grip",
+            "Move the bars",
+            "Drag this grip to put health, mana and bullet speed anywhere, as one group.",
+            "On a phone or a wide screen the bars read best where your eyes already are.",
+            "Drag the grip to the top middle; RESET HUD in SETTINGS puts them back.",
+            "labs/dotio/docs/cards.md#the-rest-of-the-screen",
+        },
+        kinetra::ui::ExplainCard{
+            "dotio.hud.bars_opacity",
+            "Bars strength",
+            "Fades the bars to 70 and 40 percent, then back to full; the grip and this button stay full.",
+            "Faded bars still warn you while the maze shows through them.",
+            "Click % under the grip three times to go through 70, 40 and back to 100 percent.",
+            "labs/dotio/docs/cards.md#the-rest-of-the-screen",
+        },
         kinetra::ui::ExplainCard{
             "dotio.hud.bullet_speed",
             "Bullet speed",
@@ -82,11 +98,27 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "labs/dotio/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
+            "dotio.hud.map_grip",
+            "Move the map",
+            "Drag this grip to put the small map anywhere; it snaps to the edges and the middle.",
+            "The map sits where it covers the least of your play, in every next game and window size.",
+            "Drag the grip to the bottom left; RESET HUD in SETTINGS puts it back.",
+            "labs/dotio/docs/cards.md#the-rest-of-the-screen",
+        },
+        kinetra::ui::ExplainCard{
             "dotio.hud.map_minimize",
             "Minimize the map",
             "Folds the small map down to its title row, or opens it again; the game remembers it.",
             "The map covers a corner of the maze; folded, it leaves you more to see.",
             "Click - to fold the map, then + or its title to open it.",
+            "labs/dotio/docs/cards.md#the-rest-of-the-screen",
+        },
+        kinetra::ui::ExplainCard{
+            "dotio.hud.map_opacity",
+            "Map strength",
+            "Fades the small map to 70 and 40 percent, then back to full; its buttons stay full.",
+            "A faded map still shows the way while you see the maze through it.",
+            "Click % three times to go through 70, 40 and back to 100 percent.",
             "labs/dotio/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
@@ -767,6 +799,14 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "The panel of view settings, help and the way out.",
             "The game pauses while it is open, so nothing happens behind it.",
             "Open the help rows to read the controls.",
+            "labs/dotio/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
+            "dotio.settings.reset_hud",
+            "Reset HUD",
+            "Puts the map and the bars back in their own places, at full strength, the map unfolded.",
+            "A moved or faded HUD stays as you left it in every next game; this undoes all of it at once.",
+            "Move the map by its grip, then press RESET HUD.",
             "labs/dotio/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{

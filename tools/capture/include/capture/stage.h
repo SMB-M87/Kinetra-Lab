@@ -186,6 +186,9 @@ class Stage {
     std::unique_ptr<kinetra::Session> session_;
     /// The application inside session_ after start_dotio(); null for every other session.
     dotio::Application *dotio_{};
+    /// The action rows the running lab's settings panel adds after MY DATA's, which a capture
+    /// has none of: Dotio's RESET HUD (dotio::settings_action_rows), none for the others.
+    std::size_t settings_actions_{};
     /// The keyboard, button and wheel of every step.
     kinetra::SyntheticInput input_;
     kinetra::Vec2 pointer_;

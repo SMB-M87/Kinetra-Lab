@@ -200,8 +200,10 @@ class Tour {
 
     /// Opens the settings panel with Ctrl. `sim_lines` and `debug_lines` are the numbers of
     /// help lines of the session's SIM CONTROLS and DEBUG CONTROLS sections, which decide
-    /// where the rows and buttons below an open section are.
-    void open_settings(std::size_t sim_lines, std::size_t debug_lines);
+    /// where the rows and buttons below an open section are; `actions` is the number of action
+    /// rows the lab adds after MY DATA's (Dotio's RESET HUD, dotio::settings_action_rows), which
+    /// move every row of the centered panel.
+    void open_settings(std::size_t sim_lines, std::size_t debug_lines, std::size_t actions = 0);
     /// Clicks the row labelled `label` of the open settings panel
     /// (kinetra_lab::settings_row). Throws std::runtime_error when no settings row has it.
     void click_setting(std::string_view label);

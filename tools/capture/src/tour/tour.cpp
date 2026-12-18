@@ -105,17 +105,21 @@ struct Tour::PanelMirror {
     SettingsOverlay overlay;
     kinetra::Camera2D camera;
     kinetra::SyntheticInput input;
+    /// The lab's own action rows after MY DATA's, which the tour has none of.
+    std::size_t actions;
 
-    PanelMirror(std::size_t sim_lines, std::size_t debug_lines, Vec2 viewport)
-        : overlay(rows(sim_lines, debug_lines)) {
+    PanelMirror(std::size_t sim_lines, std::size_t debug_lines, Vec2 viewport, std::size_t action_rows)
+        : overlay(rows(sim_lines, debug_lines, action_rows)), actions(action_rows) {
         camera.viewport = viewport;
         overlay.update(input.tap(Key::control).next_frame(), camera);
     }
-    std::vector<kinetra::SettingsRow> rows(std::size_t sim_lines, std::size_t debug_lines) {
+    std::vector<kinetra::SettingsRow> rows(std::size_t sim_lines, std::size_t debug_lines,
+                                           std::size_t action_rows) {
         return kinetra_lab::settings_rows(
             statistics, debug, frame_times, accessibility, sound, std::vector<std::string>(sim_lines, "LINE"),
             // settings_rows adds the two lines every application shares.
-            std::vector<std::string>(debug_lines > 2 ? debug_lines - 2 : 0, "LINE"));
+            std::vector<std::string>(debug_lines > 2 ? debug_lines - 2 : 0, "LINE"),
+            std::vector<kinetra::ActionRow>(action_rows, kinetra::ActionRow{"ACTION", [] {}}));
     }
     /// Screen position of panel point {x, y}.
     Vec2 screen(float x, float y) const { return overlay.screen_point(camera.viewport, {x, y}); }
@@ -601,16 +605,17 @@ void Tour::step_row(std::string_view label, bool up, int times) {
     }
 }
 
-void Tour::open_settings(std::size_t sim_lines, std::size_t debug_lines) {
+void Tour::open_settings(std::size_t sim_lines, std::size_t debug_lines, std::size_t actions) {
     tap({Key::control});
-    panel_ = std::make_shared<PanelMirror>(sim_lines, debug_lines, viewport());
+    panel_ = std::make_shared<PanelMirror>(sim_lines, debug_lines, viewport(), actions);
 }
 
 void Tour::click_setting(std::string_view label) {
     if (!panel_)
         throw std::logic_error("The tour clicked a settings row without an open panel");
     // On the row's label, right of its mark.
-    const Vec2 point = panel_->screen(64, panel_->overlay.row_y(kinetra_lab::settings_row(label)) + 3);
+    const Vec2 point =
+        panel_->screen(64, panel_->overlay.row_y(kinetra_lab::settings_row(label, panel_->actions)) + 3);
     click_at(point);
     panel_->click(point);
 }

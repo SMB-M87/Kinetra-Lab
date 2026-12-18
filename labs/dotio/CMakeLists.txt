@@ -91,7 +91,8 @@ if(BUILD_TESTING)
 endif()
 if(KINETRA_BUILD_RUNTIME)
     add_library(kinetra_dotio_presentation src/presentation/end_screen.cpp src/presentation/hud_file.cpp
-        src/presentation/map.cpp src/presentation/presentation.cpp src/presentation/record_file.cpp src/presentation/session.cpp
+        src/presentation/hud_grips.cpp src/presentation/map.cpp src/presentation/presentation.cpp
+        src/presentation/record_file.cpp src/presentation/session.cpp
         src/presentation/settings_file.cpp)
     # kinetra_lab_storage: the files of Dotio's record, HUD places and settings (dotio/presentation/).
     target_link_libraries(kinetra_dotio_presentation

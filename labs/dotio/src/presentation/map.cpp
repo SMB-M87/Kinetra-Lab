@@ -26,7 +26,7 @@ using kinetra::Vec2;
 namespace ui = kinetra::ui;
 
 constexpr std::string_view map_card = "dotio.hud.map", large_map_card = "dotio.hud.large_map",
-                           minimize_card = "dotio.hud.map_minimize";
+                           minimize_card = "dotio.hud.map_minimize", opacity_card = "dotio.hud.map_opacity";
 constexpr std::string_view large_title = "Map of this life  M closes";
 
 /// The small map's title: with the key that opens the large map, where the style has one.
@@ -37,6 +37,8 @@ std::string_view corner_title(const MapStyle &style) {
 std::string_view minimize_label(const MapLayout &layout) {
     return layout.minimized ? "+" : "-";
 }
+/// The glyph of an opacity button (next_hud_opacity()).
+constexpr std::string_view opacity_glyph = "%";
 /// The small map's size in panel pixels, at DebugMenu::scale(): the aspect of corner_columns to
 /// corner_rows.
 constexpr float corner_width = 200, corner_height = 140;
@@ -154,9 +156,11 @@ MapLayout map_layout(const Application &application, const ui::Theme &theme, Vec
         // Minimized, the panel keeps its width and only its title row.
         const Vec2 size = layout.minimized ? Vec2{map.x + 2 * padding, title}
                                            : map + Vec2{2 * padding, title + 2 * padding};
+        // The full panel decides the side a minimized map slides to, so it folds into its corner.
+        const Vec2 full = map + Vec2{2 * padding, title + 2 * padding};
+        ui::Rect place;
         if (places.map.placement) {
-            layout.corner =
-                ui::placed(*places.map.placement, size, hud_area(viewport), scale, hud_bounds(viewport));
+            place = ui::placed(*places.map.placement, full, hud_area(viewport), scale, hud_bounds(viewport));
         } else {
             // Below the toolbar, which reaches far right in a narrow window, and below the
             // frame-time graph, which takes the top right corner while it shows (draw_inspector()).
@@ -164,11 +168,23 @@ MapLayout map_layout(const Application &application, const ui::Theme &theme, Vec
                                   ? kinetra::FrameTimeGraph::origin(viewport).y +
                                         kinetra::FrameTimeGraph::total_height + kinetra::inspector_margin
                                   : kinetra::SettingsOverlay::toolbar_height + kinetra::hud::margin;
-            layout.corner = ui::Rect{{viewport.x - kinetra::hud::margin - size.x, top}, size};
+            place = ui::Rect{{viewport.x - kinetra::hud::margin - full.x, top}, full};
+        }
+        layout.name_right = place.center().x >= viewport.x / 2;
+        if (layout.minimized) {
+            // Against the nearest side edge, at the map's top, or at its bottom for a map in the
+            // window's lower half, so the bar stays in the corner the map was in.
+            const float x =
+                layout.name_right ? viewport.x - kinetra::hud::margin - size.x : kinetra::hud::margin;
+            const float y = place.center().y > viewport.y / 2 ? place.bottom() - size.y : place.top();
+            layout.corner = ui::kept_inside(ui::Rect{{x, y}, size}, hud_bounds(viewport));
+        } else {
+            layout.corner = ui::Rect{place.corner, size};
         }
         layout.corner_map = {layout.corner->corner + Vec2{padding, title + padding},
                              layout.minimized ? Vec2{} : map};
         layout.minimize = {{layout.corner->right() - title, layout.corner->top()}, {title, title}};
+        layout.opacity = {layout.minimize.corner - Vec2{title, 0}, {title, title}};
     }
     return layout;
 }
@@ -225,9 +241,15 @@ MapPress press_map(Application &application, const ui::Theme &theme, const kinet
     }
     ui::Frame frame(input, theme, kinetra::DebugMenu::scale(camera.viewport), state);
     ui::panel(frame, *layout.corner, corner_title(style), map_card);
-    // The button takes its press first: it never opens the large map.
+    // The buttons take their press first: they never open the large map.
     const bool on_button = ui::button(frame, layout.minimize, minimize_label(layout), minimize_card);
+    const bool on_opacity = ui::button(frame, layout.opacity, opacity_glyph, opacity_card);
     const bool on_panel = actions.point.started && layout.corner->contains(actions.point.position);
+    if (on_opacity) {
+        press.fade = true;
+        press.taken = true;
+        return press;
+    }
     if (on_button || layout.minimized) {
         // A press anywhere on a minimized map's title restores it.
         press.minimize = on_button || on_panel;
@@ -251,14 +273,32 @@ void draw_map(kinetra::Runtime &runtime, Application &application, bool inspecti
     ui::FrameState state;
     ui::Frame frame(none, theme, kinetra::DebugMenu::scale(viewport), state, &runtime);
     if (layout.corner) {
-        // The panel, the map and the button fade as one.
-        const kinetra::ScopedOpacity faded(runtime.renderer(), places.map.opacity);
-        ui::panel(frame, *layout.corner, corner_title(style), map_card);
-        ui::button(frame, layout.minimize, minimize_label(layout), minimize_card);
-        if (!layout.minimized) {
-            const auto content = map_content(application, theme, runtime.camera, false, style);
-            ui::minimap(frame, layout.corner_map, content.view(), map_card);
+        {
+            // The panel, its name and the map fade as one.
+            const kinetra::ScopedOpacity faded(runtime.renderer(), places.map.opacity);
+            const auto name = corner_title(style);
+            if (layout.minimized && layout.name_right) {
+                // The name stands right, just left of the title row's buttons; the title row
+                // still draws, with a blank title.
+                ui::panel(frame, *layout.corner, " ", map_card);
+                const float scale = frame.scale();
+                const float width = ui::drawn_text_width(runtime, theme, ui::TextRole::heading, name) * scale;
+                const float height = ui::text_height(theme, ui::TextRole::heading) * scale;
+                ui::draw_text(runtime, theme, ui::TextRole::heading, name,
+                              {layout.opacity.left() - theme.metrics.padding * scale - width,
+                               layout.corner->top() + (layout.minimize.size.y - height) / 2},
+                              scale);
+            } else {
+                ui::panel(frame, *layout.corner, name, map_card);
+            }
+            if (!layout.minimized) {
+                const auto content = map_content(application, theme, runtime.camera, false, style);
+                ui::minimap(frame, layout.corner_map, content.view(), map_card);
+            }
         }
+        // At full opacity, so a faded map can always be found and brought back.
+        ui::button(frame, layout.opacity, opacity_glyph, opacity_card);
+        ui::button(frame, layout.minimize, minimize_label(layout), minimize_card);
     }
     if (layout.large) {
         const auto view = camera_view(runtime.camera);
