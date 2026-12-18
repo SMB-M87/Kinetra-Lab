@@ -2126,16 +2126,16 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
     // The creature the camera follows by itself in a world of one line is not inspected: its
     // brain panel and senses open with a click (#1032).
     const auto *chosen = application.following_line() ? nullptr : application.selected();
-    const bool line = application.one_line();
+    const bool of_line = application.one_line();
     std::size_t listeners = 0;
     if (chosen) {
         listeners = draw_call_listeners(runtime, world, *chosen);
         draw_selection(runtime, world, *chosen, application.drawn(*chosen).position);
         const auto name = application.selected_name();
-        if (!name.empty() && !line)
+        if (!name.empty() && !of_line)
             kinetra::draw_debug_label(runtime, chosen->position, name, selection_color, name_offset);
     }
-    if (line)
+    if (of_line)
         draw_line(runtime, application);
     // The drought's mark lies under the panels: its preview where the hand's preview shows.
     const bool hand_shown = !settings.visible() && !name_draft && !explaining;
@@ -2161,7 +2161,7 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
             draw_hand_preview(runtime, application, chosen != nullptr);
         draw_hand_toolbar(runtime, application);
     }
-    if (line)
+    if (of_line)
         draw_ladder(runtime, application);
     else
         draw_habitat_title(runtime, application);
@@ -2823,7 +2823,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     // lies on them, their lines over it (explain_discs(), explain_lines()).
     // As render(): the creature a line's camera follows by itself is not inspected.
     const auto *chosen = application.following_line() ? nullptr : application.selected();
-    const bool line = application.one_line();
+    const bool of_line = application.one_line();
     const auto overlays = overlays_of(application, camera, chosen);
     explain_discs(frame, application, camera, overlays, chosen);
     if (const auto gate = world.rift_gate())
@@ -2882,12 +2882,12 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
                             creature.role == Role::hunter ? "evo.object.hunter" : "evo.object.grazer");
         explain_carried(frame, application, creature, radius, core);
     }
-    if (chosen && !line)
+    if (chosen && !of_line)
         if (const auto name = application.selected_name(); !name.empty())
             frame.explain({kinetra::overlay::snapped(camera.world_to_screen(chosen->position) + name_offset),
                            {kinetra::text_width(name), 8}},
                           "evo.object.name");
-    if (line) {
+    if (of_line) {
         // As draw_line() draws them: the ring, the names, the first child's mark.
         if (const auto *followed = application.selected()) {
             const float radius = rules.creature_radius * followed->body.size * line_ring_radii;
@@ -2898,10 +2898,10 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
         for (const auto &creature : world.creatures())
             if (const auto name = application.name_of(creature.id); !name.empty()) {
                 const auto *followed = application.selected();
-                const auto box =
+                const auto name_box =
                     line_name_box(camera, rules, application.drawn(creature).position, creature.body.size,
                                   name, followed && followed->id == creature.id);
-                frame.explain(rect_of(box), "evo.object.name");
+                frame.explain(rect_of(name_box), "evo.object.name");
             }
         if (const auto age = first_child_age(application))
             frame.explain(rect_of(first_child_text(camera, application.first_child()->at, *age)),
@@ -2971,7 +2971,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
             frame.explain(rect_of(HandToolbar::button(index)),
                           hand_tool_card(hand_tools[index], application.tool_available(hand_tools[index])));
     }
-    if (line) {
+    if (of_line) {
         const auto chips = ladder_chips(viewport);
         for (const auto rung : all_rungs)
             frame.explain(rect_of(chips.at(static_cast<std::size_t>(rung))), chip_card(rung));
