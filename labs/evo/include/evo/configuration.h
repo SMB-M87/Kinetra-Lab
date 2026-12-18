@@ -8,14 +8,16 @@
 #include <kinetra/view/ui/explain.h>
 
 #include <array>
+#include <cstdint>
+#include <string>
 #include <string_view>
 
 namespace evo {
 
 /// The worlds the launcher starts, by its index (launcher::EvoHabitat): the four habitats,
 /// the meadow and the maze with hunters, the rift with tools, the meadow with camps, the open
-/// world of the release, the settlers, a meadow with camps and no hunters, and Ada's line, the
-/// settlers' meadow founded by one grazer (direction D, #945).
+/// world of the release, the settlers, a meadow with camps and no hunters, and one line, the
+/// settlers' meadow founded by one grazer whose name the seed draws (line_name()) (direction D, #945).
 enum class Configuration {
     meadow,
     meadow_with_hunters,
@@ -64,13 +66,24 @@ kinetra::ui::ExplainCard configuration_explain_card(Configuration configuration)
 /// findings.md#a-sparse-meadow-for-one-line); and night and day with the hunters that come by
 /// night, kept off by a fire's light (NightSettings, #1048, findings.md#night-and-day-for-one-line),
 /// so no hunter of its own and no hunter rescue. The program's `--one-founder` and the
-/// launcher's ADA'S LINE both found their world with it. Leaves everything else alone.
+/// launcher's ONE LINE both found their world with it. Leaves everything else alone.
 void found_one_line(WorldSettings &settings);
-/// The settings of ADA'S LINE as the launcher founds it: the settling meadow without hunters by day,
+/// The settings of ONE LINE as the launcher founds it: the settling meadow without hunters by day,
 /// moving as founded worlds do (default_movement), made one line by found_one_line(). The same
 /// world as `kinetra_evo --graduates --settle --one-founder` founds, given the same founders.
 WorldSettings one_line_settings();
 /// The food of a world of one line (found_one_line()).
 inline constexpr float one_line_food_per_second = 2;
 inline constexpr int one_line_food_at_start = 60, one_line_food_limit = 160;
+
+/// The names a seed can give the founder of one line (#1050): short, in capitals, none of the
+/// names the camera gives at a hand-over (TOLA, KAI, ...) nor the first child's BO.
+extern const std::array<std::string_view, 48> line_names;
+/// The name of the founder of one line in a world of `seed` (#1050): one draw
+/// (kinetra::uniform_index) from a generator of its own, seeded `seed + name_stream`, so the
+/// world's streams do not move and a seed keeps its run. The same seed gives the same name on
+/// every platform; seed 1 gives the name the tests record.
+std::string_view line_name(std::uint32_t seed);
+/// `name` (in capitals, as line_name() gives it) as a sentence writes it: "Yara".
+std::string written_name(std::string_view name);
 } // namespace evo

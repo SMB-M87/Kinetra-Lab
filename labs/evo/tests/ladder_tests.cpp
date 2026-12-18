@@ -11,18 +11,20 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 namespace {
 
-/// A world of one line, as the launcher's ADA'S LINE founds it, on `seed`.
+/// A world of one line, as the launcher's ONE LINE founds it, on `seed`.
 evo::World one_line(std::uint32_t seed) {
     return {evo::one_line_settings(), seed, evo::graduate_founders(evo::stored_schools())};
 }
 
-/// A session of Ada's line, as the launcher starts it, on `seed`.
+/// A session of one line, as the launcher starts it, on `seed`.
 evo::Application line_session(std::uint32_t seed) {
     return {seed, evo::graduate_founders(evo::stored_schools()), evo::one_line_settings()};
 }
@@ -126,10 +128,10 @@ TEST_CASE("a ladder keeps a rung once reached, and starts over with a world that
     CHECK(ladder.next() == evo::Rung::child);
 }
 
-TEST_CASE("a settling meadow of one founder without rescue or hunters is ADA'S LINE") {
+TEST_CASE("a settling meadow of one founder without rescue or hunters is ONE LINE") {
     auto settings = evo::one_line_settings();
     CHECK(evo::configuration_of(settings) == evo::Configuration::one_line);
-    CHECK(evo::configuration_label(evo::Configuration::one_line) == "ADA'S LINE");
+    CHECK(evo::configuration_label(evo::Configuration::one_line) == "ONE LINE");
     CHECK(settings.founders == 1);
     CHECK(settings.rescue_below == 0);
     CHECK(settings.food_at_start == evo::one_line_food_at_start);
@@ -153,7 +155,8 @@ TEST_CASE("a settling meadow of one founder without rescue or hunters is ADA'S L
     CHECK(evo::configuration_of(unsettled) == evo::Configuration::meadow);
 }
 
-TEST_CASE("Ada's line follows its founder as ADA from the first frame, zoomed in, without inspecting her") {
+TEST_CASE("one line follows its founder by the seed's name from the first frame, zoomed in, without "
+          "inspecting it") {
     auto application = line_session(1);
     auto camera = window();
     REQUIRE(application.one_line());
@@ -161,14 +164,16 @@ TEST_CASE("Ada's line follows its founder as ADA from the first frame, zoomed in
     application.advance(0, {}, camera);
     REQUIRE(application.selected());
     CHECK(application.selected()->id == founder);
-    CHECK(application.selected_name() == "ADA");
+    // Seed 1 names its founder YARA (evo::line_name()).
+    CHECK(application.selected_name() == "YARA");
+    CHECK(application.line_name() == "YARA");
     CHECK(application.following_line());
     CHECK(application.camera_locked());
     CHECK(camera.pixels_per_unit == doctest::Approx(evo::Application::line_zoom));
     CHECK(application.ladder().next() == evo::Rung::child);
 }
 
-TEST_CASE("Ada's first child is named BO in the tick it is born, the tick of CHILD") {
+TEST_CASE("the founder's first child is named BO in the tick it is born, the tick of CHILD") {
     auto application = line_session(1);
     auto camera = window();
     run_until(application, camera, 60, [&] { return application.first_child().has_value(); });
@@ -177,8 +182,8 @@ TEST_CASE("Ada's first child is named BO in the tick it is born, the tick of CHI
     CHECK(application.name_of(child.id) == "BO");
     REQUIRE(application.ladder().reached(evo::Rung::child));
     CHECK(application.ladder().reached(evo::Rung::child)->tick == child.tick);
-    // The camera stays with ADA.
-    CHECK(application.selected_name() == "ADA");
+    // The camera stays with the founder.
+    CHECK(application.selected_name() == "YARA");
 }
 
 TEST_CASE("when the followed creature dies, the camera follows the oldest living grazer, named") {
@@ -190,7 +195,7 @@ TEST_CASE("when the followed creature dies, the camera follows the oldest living
         return std::ranges::any_of(application.world().creatures(),
                                    [id](const evo::Creature &creature) { return creature.id == id; });
     };
-    // Ada dies of age within the first two minutes on seed 1.
+    // The founder dies of age within the first two minutes on seed 1.
     run_until(application, camera, 300, [&] { return !alive(founder); });
     REQUIRE_FALSE(alive(founder));
     const auto *followed = application.selected();
@@ -243,7 +248,7 @@ TEST_CASE("only a world of one line is followed by itself or keeps a ladder") {
     CHECK_FALSE(application.ladder().reached(evo::Rung::child));
 }
 
-TEST_CASE("a restart takes the line up again from its founder") {
+TEST_CASE("a restart takes the line up again from its founder, named by the new seed") {
     auto application = line_session(3);
     auto camera = window();
     run_until(application, camera, 30, [&] { return application.first_child().has_value(); });
@@ -251,9 +256,63 @@ TEST_CASE("a restart takes the line up again from its founder") {
     application.restart();
     CHECK_FALSE(application.first_child());
     CHECK_FALSE(application.ladder().reached(evo::Rung::child));
+    // A restart founds the next seed's world, whose founder has that seed's name: seed 3's
+    // founder was LENA, seed 4's is YARA.
+    CHECK(application.seed() == 4);
     application.advance(0, {}, camera);
-    CHECK(application.selected_name() == "ADA");
+    CHECK(application.selected_name() == "YARA");
+    CHECK(application.line_name() == "YARA");
     CHECK(application.following_line());
+}
+
+TEST_CASE(
+    "the seed names the founder: the same name for a seed on every platform, and seeds differ (#1050)") {
+    // Fixed names for fixed seeds: the generator (std::mt19937) and kinetra::uniform_index are
+    // the same on every platform, so Linux, Windows and the web build give these.
+    CHECK(evo::line_name(1) == "YARA");
+    CHECK(evo::line_name(2) == "DARA");
+    CHECK(evo::line_name(3) == "LENA");
+    CHECK(evo::line_name(7) == "VERA");
+    CHECK(evo::line_name(20) == "ADA");
+    CHECK(evo::line_name(42) == evo::line_name(42));
+    std::set<std::string_view> seen;
+    for (std::uint32_t seed = 1; seed <= 20; ++seed)
+        seen.insert(evo::line_name(seed));
+    CHECK(seen.size() >= 15);
+}
+
+TEST_CASE("the names of a line are short capitals, apart from one another, BO and the hand-over names") {
+    std::set<std::string_view> names(evo::line_names.begin(), evo::line_names.end());
+    CHECK(names.size() == evo::line_names.size());
+    for (const auto name : evo::line_names) {
+        CHECK(name.size() >= 2);
+        CHECK(name.size() <= 5);
+        CHECK(std::ranges::all_of(name, [](char letter) { return letter >= 'A' && letter <= 'Z'; }));
+    }
+    for (const auto taken : {"BO", "TOLA", "KAI", "MIRA", "ODE", "SAGE", "IVO", "LUMA", "REN"})
+        CHECK_FALSE(names.contains(taken));
+    CHECK(evo::written_name("YARA") == "Yara");
+}
+
+TEST_CASE("drawing the founder's name leaves the world's run as it was") {
+    auto application = line_session(1);
+    auto camera = window();
+    auto world = one_line(1);
+    application.advance(0, {}, camera);
+    REQUIRE(application.line_name() == "YARA");
+    while (application.world().ticks() < 600)
+        application.advance(1, {}, camera);
+    while (world.ticks() < application.world().ticks())
+        world.tick();
+    // The same creatures in the same places: the name's draw took nothing from the world's streams.
+    const auto &drawn = application.world().creatures();
+    REQUIRE(drawn.size() == world.creatures().size());
+    for (std::size_t index = 0; index < drawn.size(); ++index) {
+        CHECK(drawn[index].id == world.creatures()[index].id);
+        CHECK(drawn[index].position.x == world.creatures()[index].position.x);
+        CHECK(drawn[index].position.y == world.creatures()[index].position.y);
+        CHECK(drawn[index].energy == world.creatures()[index].energy);
+    }
 }
 
 // The tester's cases (#1034): what the issue and the contract promise, from outside the code.
@@ -273,7 +332,7 @@ long seconds_of(const evo::Application &application, evo::Rung rung) {
                        static_cast<double>(application.world().settings().tick_seconds));
 }
 
-/// Takes up a session of Ada's line on `seed` and returns her id.
+/// Takes up a session of one line on `seed` and returns its founder's id.
 std::uint32_t take_up(evo::Application &application, kinetra::Camera2D &camera) {
     application.advance(0, {}, camera);
     REQUIRE(application.selected());
@@ -378,7 +437,7 @@ TEST_CASE("hand-overs follow living grazers and name the unnamed from the list, 
             followed.push_back(creature->id);
             const auto name = std::string(application.selected_name());
             CHECK_FALSE(name.empty());
-            if (name != "ADA" && name != "BO")
+            if (name != "YARA" && name != "BO")
                 given.push_back(name);
         }
     }

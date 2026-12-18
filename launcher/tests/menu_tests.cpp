@@ -290,7 +290,7 @@ TEST_CASE("Dotio's last card plays LEGENDARY in one pick and saves it as the las
     }
 }
 
-TEST_CASE("Evo offers its habitats in order and starts with Ada's line") {
+TEST_CASE("Evo offers its habitats in order and starts with one line") {
     using launcher::EvoHabitat;
     const launcher::Options options{0, 42, dotio::default_difficulty};
     const auto registrations = launcher::applications(options);
@@ -298,7 +298,7 @@ TEST_CASE("Evo offers its habitats in order and starts with Ada's line") {
     REQUIRE(choice.configurations == std::vector<std::string>{"MEADOW", "MEADOW WITH HUNTERS", "MAZE",
                                                               "MAZE WITH HUNTERS", "RIFT", "RIFT WITH TOOLS",
                                                               "MEADOW WITH CAMPS", "OPEN WORLD", "SETTLERS",
-                                                              "ADA'S LINE"});
+                                                              "ONE LINE"});
     CHECK(choice.configurations[std::size_t(EvoHabitat::meadow)] == "MEADOW");
     CHECK(choice.configurations[std::size_t(EvoHabitat::meadow_with_hunters)] == "MEADOW WITH HUNTERS");
     CHECK(choice.configurations[std::size_t(EvoHabitat::maze)] == "MAZE");
@@ -308,7 +308,7 @@ TEST_CASE("Evo offers its habitats in order and starts with Ada's line") {
     CHECK(choice.configurations[std::size_t(EvoHabitat::meadow_with_camps)] == "MEADOW WITH CAMPS");
     CHECK(choice.configurations[std::size_t(EvoHabitat::open_world)] == "OPEN WORLD");
     CHECK(choice.configurations[std::size_t(EvoHabitat::settlers)] == "SETTLERS");
-    CHECK(choice.configurations[std::size_t(EvoHabitat::one_line)] == "ADA'S LINE");
+    CHECK(choice.configurations[std::size_t(EvoHabitat::one_line)] == "ONE LINE");
     CHECK(choice.default_configuration == std::size_t(EvoHabitat::one_line));
     const auto selection = launcher::selection(Variant::evo, options);
     CHECK(selection.application == evo_row);
@@ -320,7 +320,9 @@ TEST_CASE("--habitat names each of Evo's worlds by its label in lower case, and 
     CHECK(launcher::evo_habitat_name(EvoHabitat::meadow) == "meadow");
     CHECK(launcher::evo_habitat_name(EvoHabitat::meadow_with_hunters) == "meadow-with-hunters");
     CHECK(launcher::evo_habitat_name(EvoHabitat::open_world) == "open-world");
-    CHECK(launcher::evo_habitat_name(EvoHabitat::one_line) == "ada-s-line");
+    CHECK(launcher::evo_habitat_name(EvoHabitat::one_line) == "one-line");
+    // Its name before the seed named its founder (#1050) still starts it.
+    CHECK(launcher::evo_habitat_named("ada-s-line") == EvoHabitat::one_line);
     for (std::size_t index = 0; index < launcher::evo_habitat_count; ++index) {
         const auto habitat = static_cast<EvoHabitat>(index);
         CHECK(launcher::evo_habitat_named(launcher::evo_habitat_name(habitat)) == habitat);
@@ -334,7 +336,7 @@ TEST_CASE("--habitat names each of Evo's worlds by its label in lower case, and 
     CHECK(selection.configuration == std::size_t(EvoHabitat::meadow));
 }
 
-TEST_CASE("Evo's page is a card per world, Ada's line, the open world and the camps first") {
+TEST_CASE("Evo's page is a card per world, one line, the open world and the camps first") {
     const kinetra::Vec2 viewport{1280, 800};
     auto menu = lab_menu();
     menu.show_configurations({evo_row, std::size_t(launcher::EvoHabitat::open_world)});
@@ -344,7 +346,7 @@ TEST_CASE("Evo's page is a card per world, Ada's line, the open world and the ca
     CHECK(menu.row_name(menu.selected()) == "OPEN WORLD");
     for (std::size_t card = 0; card < launcher::evo_cards.size(); ++card)
         CHECK(launcher::evo_card(launcher::evo_cards[card]) == card);
-    CHECK(menu.row_name(0) == "ADA'S LINE");
+    CHECK(menu.row_name(0) == "ONE LINE");
     CHECK(menu.row_name(1) == "OPEN WORLD");
     CHECK(menu.row_name(2) == "SETTLERS");
     CHECK(menu.row_name(3) == "MEADOW WITH CAMPS");

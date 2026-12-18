@@ -423,7 +423,7 @@ TEST_CASE("every world shows nothing without an explain card, and names its conf
         run(*session, input, camera, 30);
         CHECK(unexplained(*session) == 0);
         // The habitat's title, and the ground under the pointer, carry the world's card; in
-        // Ada's line the ladder's chips take the title's place, and her ring shows (#1032).
+        // one line the ladder's chips take the title's place, and the founder's ring shows (#1032).
         if (configuration == evo::Configuration::one_line) {
             for (const auto chip :
                  {"evo.line.child", "evo.line.camp", "evo.line.fire", "evo.line.hut", "evo.line.field"})
@@ -580,7 +580,7 @@ TEST_CASE("the ? button, the hand's toolbar and the habitat's title keep apart o
     }
 }
 
-TEST_CASE("Ada's ladder keeps to the top row: after the hand's toolbar, inside the window and clear of "
+TEST_CASE("one line's ladder keeps to the top row: after the hand's toolbar, inside the window and clear of "
           "the top-right lines, in the launcher's smallest window and a large one (#1032)") {
     for (const Vec2 viewport : {Vec2{640, 480}, Vec2{1280, 800}}) {
         INFO(viewport.x);
@@ -1519,7 +1519,7 @@ TEST_CASE("Evo's toolbar holds SETTINGS and ?, DEBUG beside ? in debug mode only
     }
 }
 
-TEST_CASE("Ada's line explains her first child's mark, and a click opens the brain of whom it shows") {
+TEST_CASE("one line explains its first child's mark, and a click opens the brain of whom it shows") {
     auto session =
         evo::create_session(1, evo::graduate_founders(evo::stored_schools()), evo::one_line_settings(),
                             std::make_shared<kinetra_lab::GuideMemory>(), std::nullopt);
@@ -1531,7 +1531,7 @@ TEST_CASE("Ada's line explains her first child's mark, and a click opens the bra
     run(*session, input, camera, 1);
     CHECK(unexplained(*session) == 0);
     CHECK(shows(*session, "evo.line.first_child"));
-    // The camera's own follow keeps the brain panel closed; a click on ADA opens it.
+    // The camera's own follow keeps the brain panel closed; a click on the founder opens it.
     CHECK_FALSE(shows(*session, "evo.brain.panel"));
     const auto *ada = application.selected();
     REQUIRE(ada);

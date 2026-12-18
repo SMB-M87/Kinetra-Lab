@@ -431,7 +431,24 @@ TEST_CASE("the brain panel names a followed creature and Escape cancels the draf
     CHECK(application.selected_name() == "Nova-8");
 }
 
-TEST_CASE("while Ada's line is followed, the hidden brain panel's area belongs to the world") {
+TEST_CASE("one line names whose line it is from its first frame: the title and the chronicle (#1050)") {
+    evo::Application application(1, evo::graduate_founders(evo::stored_schools()), evo::one_line_settings());
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    // Before the line is taken up the title is the world's label; from the first frame, the line's.
+    CHECK(evo::habitat_title_text(application) == "ONE LINE");
+    application.advance(0, {}, camera);
+    CHECK(evo::habitat_title_text(application) == "YARA'S LINE");
+    // A line of the chronicle, such as the night's "died out in the night", is told of the line.
+    CHECK(evo::feed_origin(application, 0) + " died out in the night" == "Yara's line died out in the night");
+    // Other worlds keep their label and their tribes' names.
+    evo::Application meadow(1, evo::graduate_founders(evo::stored_schools()), evo::WorldSettings{});
+    meadow.advance(0, {}, camera);
+    CHECK(evo::habitat_title_text(meadow) == "MEADOW");
+    CHECK(evo::feed_origin(meadow, 0) == evo::tribe_origin(meadow.world(), 0));
+}
+
+TEST_CASE("while one line is followed, the hidden brain panel's area belongs to the world") {
     kinetra::Runtime runtime("Evo line", 1280, 800);
     const auto open = [&] {
         return evo::create_session(1, evo::graduate_founders(evo::stored_schools()),
@@ -469,7 +486,7 @@ TEST_CASE("while Ada's line is followed, the hidden brain panel's area belongs t
         CHECK(application.selected() == nullptr);
         CHECK_FALSE(application.camera_locked());
     }
-    SUBCASE("once a click chose Ada, her panel takes the pointer again") {
+    SUBCASE("once a click chose the founder, its panel takes the pointer again") {
         auto session = open();
         auto &application = session->application();
         frame(*session);

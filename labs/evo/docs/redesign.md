@@ -65,7 +65,7 @@ Start with one creature and grow her family into a village: a ladder of goals fr
 ## How a run ends
 
 - **The mine stands:** the end screen shows the ladder with the time and generation of each step, and the family tree; AGAIN on a new map.
-- **The last of Ada's line dies:** "Ada's line lasted 9 generations and reached FIELD", with TRY AGAIN.
+- **The last of the line dies:** "Yara's line lasted 9 generations and reached FIELD", with TRY AGAIN; the name is the seed's ([#1050](https://github.com/SMB-M87/Kinetra-Lab/issues/1050)), as every text of the line.
 - The launcher's Evo page has a card per map: the river, a rift, a meadow with a rival line from the start.
 
 ## Against the user's constraints
@@ -100,7 +100,7 @@ Tuned on 2026-12-18 ([findings](../findings.md#a-sparse-meadow-for-one-line), [i
 
 ## The first minute on screen
 
-Step 2 ([issue 1032](https://github.com/SMB-M87/Kinetra-Lab/issues/1032)) puts the first minute on screen: the world of one founder as a card of the launcher, the founder named ADA and followed, her energy ring, her first child BO as it is born, and the ladder CHILD, CAMP, FIRE, HUT and FIELD at the top, from the same events as the measurement above. Three looks were drawn by Evo itself on seed 1, from a prototype that was thrown away, at the first child (7 s) and after the first fire (95 s, when Ada has died of age and the prototype's camera has lost her). The user chose **A** on 2026-12-18, and that the camera passes to the oldest living grazer when the one it follows dies; ADA'S LINE is now the first card of Evo's page ([reference](../reference.md#adas-line)):
+Step 2 ([issue 1032](https://github.com/SMB-M87/Kinetra-Lab/issues/1032)) puts the first minute on screen: the world of one founder as a card of the launcher, the founder named ADA and followed, her energy ring, her first child BO as it is born, and the ladder CHILD, CAMP, FIRE, HUT and FIELD at the top, from the same events as the measurement above. Three looks were drawn by Evo itself on seed 1, from a prototype that was thrown away, at the first child (7 s) and after the first fire (95 s, when Ada has died of age and the prototype's camera has lost her). The user chose **A** on 2026-12-18, and that the camera passes to the oldest living grazer when the one it follows dies; ONE LINE is now the first card of Evo's page ([reference](../reference.md#one-line)). Since [#1050](https://github.com/SMB-M87/Kinetra-Lab/issues/1050) the founder's name is drawn from the seed, so each seed has its own line (YARA on seed 1); Ada stays the name of these mockups:
 
 | | At the first child | After the first fire |
 | --- | --- | --- |

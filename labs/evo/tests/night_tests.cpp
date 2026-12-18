@@ -18,14 +18,14 @@
 
 namespace {
 
-/// The settings of Ada's line, which has night and day (#1048), sheltered or not.
+/// The settings of One line, which has night and day (#1048), sheltered or not.
 evo::WorldSettings night_settings(bool shelter = true) {
     auto settings = evo::one_line_settings();
     settings.night.shelter = shelter;
     return settings;
 }
 
-/// Ada's line without the night, as it was before #1048.
+/// One line without the night, as it was before #1048.
 evo::WorldSettings without_night() {
     auto settings = evo::one_line_settings();
     settings.night.on = false;
@@ -45,7 +45,7 @@ void run_to(evo::World &world, std::uint64_t tick) {
         world.tick();
 }
 
-/// Ada's line with a short day and night, of 4 s and 2 s, so a test sees several in a few seconds.
+/// One line with a short day and night, of 4 s and 2 s, so a test sees several in a few seconds.
 evo::WorldSettings short_nights() {
     auto settings = night_settings();
     settings.night.day_seconds = 4;
