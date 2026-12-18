@@ -211,7 +211,7 @@ void ImportWait::advance(double, const kinetra::Input &input, kinetra::Camera2D 
         std::string text;
         switch (files_->chosen(text)) {
         case kinetra_lab::PageFiles::Choice::waiting:
-            leaving_ = input.hit(Key::escape);
+            leaving_ = input.hit(Key::escape) || input.hit(Key::pad_b);
             return;
         case kinetra_lab::PageFiles::Choice::cancelled:
             leaving_ = true;
@@ -228,7 +228,8 @@ void ImportWait::advance(double, const kinetra::Input &input, kinetra::Camera2D 
         }
         return;
     }
-    if (input.hit(Key::enter) || input.hit(Key::space) || input.hit(Key::escape) || input.clicked) {
+    if (input.hit(Key::enter) || input.hit(Key::space) || input.hit(Key::escape) || input.hit(Key::pad_a) ||
+        input.hit(Key::pad_b) || input.clicked) {
         leaving_ = true;
         if (restarts())
             files_->restart();

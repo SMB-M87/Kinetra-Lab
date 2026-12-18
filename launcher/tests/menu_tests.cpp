@@ -24,6 +24,7 @@
 #include "launcher/my_data.h"
 #include "launcher/notice.h"
 #include "launcher/png_reader.h"
+#include "launcher/school_wait.h"
 #include "launcher/stills.h"
 
 #include <kinetra/view/color_vision.h>
@@ -1386,10 +1387,12 @@ TEST_CASE("every lab's settings panel has MY DATA, whose notice shows in the lab
     options.my_data = true;
     auto registrations = launcher::applications(options);
     REQUIRE(registrations.size() == 4);
-    // Demo, Dotio and i4sim's factory (its blueprint screen has no panel). Evo's worlds start with
-    // their school (SchoolWait), so Evo's panel is in the graphics suite.
-    const std::vector<std::pair<std::size_t, std::size_t>> starts{
-        {std::size_t(Variant::demo), 0}, {std::size_t(Variant::dotio), 0}, {std::size_t(Variant::i4sim), 1}};
+    // Demo, Dotio, i4sim's factory (its blueprint screen has no panel) and Evo's first world, whose
+    // founders go to school first (SchoolWait), finished here.
+    const std::vector<std::pair<std::size_t, std::size_t>> starts{{std::size_t(Variant::demo), 0},
+                                                                  {std::size_t(Variant::dotio), 0},
+                                                                  {std::size_t(Variant::i4sim), 1},
+                                                                  {std::size_t(Variant::evo), 0}};
     for (const auto &[lab, configuration] : starts) {
         CAPTURE(registrations[lab].choice.name);
         CAPTURE(configuration);
@@ -1398,6 +1401,8 @@ TEST_CASE("every lab's settings panel has MY DATA, whose notice shows in the lab
         auto session = registrations[lab].create(camera, configuration);
         auto *with = dynamic_cast<launcher::WithMyData *>(session.get());
         REQUIRE(with);
+        if (auto *school = dynamic_cast<launcher::SchoolWait *>(&with->lab()))
+            school->finish(camera);
         CHECK(session->title() == with->lab().title());
         const auto frame = [&](const kinetra::Input &input) { session->advance(1.0 / 60, input, camera); };
         kinetra::SyntheticInput input;
@@ -1413,15 +1418,42 @@ TEST_CASE("every lab's settings panel has MY DATA, whose notice shows in the lab
         CHECK(shown->heading() == "DATA FOLDER");
         CHECK_FALSE(session->close_on_escape());
         CHECK(session->request() == kinetra::SessionRequest::none);
-        // Leaving the notice goes back to the lab, not to its page.
+        // Leaving the notice, here with the gamepad's A as a player with only a gamepad does, goes
+        // back to the lab, not to its page.
         frame(input.next_frame());
-        frame(input.tap(kinetra::Key::enter).next_frame());
+        frame(input.tap(kinetra::Key::pad_a).next_frame());
         CHECK_FALSE(with->notice());
         CHECK(session->request() == kinetra::SessionRequest::none);
     }
+}
+
+TEST_CASE("the gamepad closes MY DATA's notices: A or B a notice, B the wait for IMPORT's file") {
     kinetra::Camera2D camera;
-    CHECK(dynamic_cast<launcher::WithMyData *>(
-              registrations[std::size_t(Variant::evo)].create(camera, 0).get()) != nullptr);
+    kinetra::SyntheticInput input;
+    const auto folder = data_row(std::make_shared<kinetra_lab::MemoryStore>());
+    for (const auto key : {kinetra::Key::pad_a, kinetra::Key::pad_b}) {
+        auto shown = folder.create(camera, 0);
+        step(*shown, input.next_frame());
+        CHECK(shown->request() == kinetra::SessionRequest::none);
+        step(*shown, input.tap(key).next_frame());
+        CHECK(shown->request() == kinetra::SessionRequest::configurations);
+    }
+    auto files = std::make_shared<FakeFiles>();
+    const auto web = data_row(std::make_shared<kinetra_lab::MemoryStore>(), files);
+    auto waiting = web.create(camera, launcher::my_data_import);
+    step(*waiting, input.tap(kinetra::Key::pad_a).next_frame());
+    CHECK(waiting->request() == kinetra::SessionRequest::none);
+    step(*waiting, input.tap(kinetra::Key::pad_b).next_frame());
+    CHECK(waiting->request() == kinetra::SessionRequest::configurations);
+    // With a result, A leaves.
+    auto refused = web.create(camera, launcher::my_data_import);
+    files->file = "not a file of EXPORT";
+    files->pick = kinetra_lab::PageFiles::Choice::chosen;
+    step(*refused, input.next_frame());
+    CHECK(dynamic_cast<launcher::ImportWait &>(*refused).heading() == "NOT IMPORTED");
+    step(*refused, input.tap(kinetra::Key::pad_a).next_frame());
+    CHECK(refused->request() == kinetra::SessionRequest::configurations);
+    CHECK(files->restarts == 0);
 }
 
 TEST_CASE("a run without MY DATA, as a capture's, starts the labs' own sessions") {

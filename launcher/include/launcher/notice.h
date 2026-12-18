@@ -1,7 +1,7 @@
 #pragma once
 // A notice between two pages of the launcher (SMB-M87/Kinetra-Lab#502): a panel that says what
 // a row did or why it could not start, such as where SAVE AS FILE wrote a scene, until Enter,
-// Space, Escape or a click goes back to the page the row is on.
+// Space, Escape, the gamepad's A or B, or a click goes back to the page the row is on.
 
 #include <kinetra/runtime/session.h>
 
@@ -17,7 +17,8 @@ class Notice : public kinetra::Session {
     /// break starts a new line. `window` is the window's title while it shows.
     Notice(std::string title, std::string text, std::string window);
 
-    /// Enter, Space, Escape or a click asks for the configurations; nothing else happens.
+    /// Enter, Space, Escape, the gamepad's A or B, or a click asks for the configurations; nothing
+    /// else happens.
     void advance(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera) override;
     /// The panel in the middle of the window, in the runtime's theme.
     void render(kinetra::Runtime &runtime) override;

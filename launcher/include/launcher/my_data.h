@@ -98,14 +98,14 @@ kinetra_lab::ImportResult import_file(kinetra_lab::Store &store, std::string_vie
 /// IMPORT, after it opened the browser's file picker: waits for the file, imports it into the
 /// store, and says what it did. When something was imported, leaving starts the page again, so
 /// every lab reads its settings and records anew; otherwise it goes back to the lab (WithMyData).
-/// Escape goes back while it waits, and so does a picker closed without a file.
+/// Escape or the gamepad's B goes back while it waits, and so does a picker closed without a file.
 class ImportWait final : public kinetra::Session {
   public:
     /// Waits for the file of `files`' last choose(), to import into `store`. Neither may be null.
     ImportWait(std::shared_ptr<kinetra_lab::Store> store, std::shared_ptr<kinetra_lab::PageFiles> files);
 
-    /// While waiting: asks `files` for the file and imports it; Escape goes back. With the
-    /// result: Enter, Space, Escape or a click leaves, starting the page again after an import.
+    /// While waiting: asks `files` for the file and imports it; Escape or B goes back. With the
+    /// result: Enter, Space, Escape, A, B or a click leaves, starting the page again after an import.
     void advance(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera) override;
     /// A notice that says to choose the file, then what the import did.
     void render(kinetra::Runtime &runtime) override;

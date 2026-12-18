@@ -21,7 +21,9 @@ Notice::Notice(std::string title, std::string text, std::string window)
 
 void Notice::advance(double, const kinetra::Input &input, kinetra::Camera2D &) {
     using kinetra::Key;
-    if (input.hit(Key::enter) || input.hit(Key::space) || input.hit(Key::escape) || input.clicked)
+    // The gamepad's A and B too: a press of a settings row with A can open a notice (MY DATA).
+    if (input.hit(Key::enter) || input.hit(Key::space) || input.hit(Key::escape) || input.hit(Key::pad_a) ||
+        input.hit(Key::pad_b) || input.clicked)
         leaving_ = true;
 }
 
