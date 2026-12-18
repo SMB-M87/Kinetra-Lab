@@ -2027,15 +2027,24 @@ TEST_CASE("HUNTERS picked with 5 fills its button in the hunters' red, and a rig
 }
 
 TEST_CASE("Evo clicks for a press its settings toolbar takes, not for one on the world") {
-    auto session = evo::create_session(3, wanderers(1));
     kinetra::Camera2D camera;
     camera.viewport = {1280, 800};
+    const kinetra::Vec2 settings{kinetra::SettingsOverlay::settings_button_right / 2,
+                                 kinetra::SettingsOverlay::toolbar_height / 2};
+    // UI sounds are off by default (SoundSettings::ui, SMB-M87/Kinetra-Lab#946).
+    auto quiet = evo::create_session(3, wanderers(1));
+    kinetra::SyntheticInput quiet_input;
+    quiet->advance(0, quiet_input.next_frame(), camera);
+    quiet->advance(0, quiet_input.move_to(settings).click().next_frame(), camera);
+    CHECK_MESSAGE(quiet->sounds().empty(), "a default start plays no UI click");
+
+    auto memory = std::make_shared<kinetra_lab::GuideMemory>();
+    memory->sound->ui = true;
+    auto session = evo::create_session(3, wanderers(1), {}, memory);
     kinetra::SyntheticInput input;
     session->advance(0, input.next_frame(), camera);
     session->advance(0, input.move_to({900, 500}).click().next_frame(), camera);
     CHECK_MESSAGE(session->sounds().empty(), "a click on the world plays nothing");
-    const kinetra::Vec2 settings{kinetra::SettingsOverlay::settings_button_right / 2,
-                                 kinetra::SettingsOverlay::toolbar_height / 2};
     session->advance(0, input.move_to(settings).click().next_frame(), camera);
     REQUIRE(session->sounds().size() == 1);
     CHECK(session->sounds()[0].effect.count == kinetra::sounds::click().count);

@@ -63,9 +63,10 @@ class SoundCues {
 
     /// Queues kinetra::sounds::click() when `taken`: for a frame where the pointer pressed
     /// (pointer_pressed()) and the lab's interface took the press (the guide, the settings
-    /// toolbar or panel, the debug menu), never for a press on the world.
+    /// toolbar or panel, the debug menu), never for a press on the world. A UI cue: it queues
+    /// nothing while the settings' `ui` is off, Kinetra's default (SMB-M87/Kinetra-Lab#946).
     void click_if(bool taken) {
-        if (taken)
+        if (taken && settings_->ui)
             play(kinetra::sounds::click());
     }
 
@@ -73,8 +74,9 @@ class SoundCues {
     std::span<const Cue> pending() const { return {cues_.data(), count_}; }
 
     /// Applies the settings to `runtime`'s audio when they changed since the last call (the
-    /// SOUND row toggles them), then plays every queued cue and empties the queue. Call once per
-    /// render(), before anything that can throw is drawn. A silent queue only empties.
+    /// SOUND row toggles `on` and `volume`; `ui` has no row), then plays every queued cue and
+    /// empties the queue. Call once per render(), before anything that can throw is drawn. A
+    /// silent queue only empties.
     void flush(kinetra::Runtime &runtime) {
         if (silent_) {
             count_ = 0;
@@ -82,7 +84,7 @@ class SoundCues {
         }
         kinetra::Audio &audio = runtime.audio();
         const kinetra::SoundSettings &now = audio.settings();
-        if (now.on != settings_->on || now.volume != settings_->volume)
+        if (now.on != settings_->on || now.volume != settings_->volume || now.ui != settings_->ui)
             audio.apply(*settings_);
         for (std::size_t i = 0; i < count_; ++i)
             audio.play(cues_[i].effect, cues_[i].gain);
