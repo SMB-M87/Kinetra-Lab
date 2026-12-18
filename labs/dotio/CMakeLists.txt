@@ -106,7 +106,7 @@ if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
         SOURCES tests/settings_file_tests.cpp LIBRARIES kinetra_dotio_presentation)
     # Dotio's saved HUD places (dotio/presentation/hud_file.h).
     kinetra_add_doctest(kinetra_dotio_hud_file_tests PREFIX kinetra_dotio_hud_file
-        SOURCES tests/hud_file_tests.cpp LIBRARIES kinetra_dotio_presentation)
+        SOURCES tests/hud_file_tests.cpp LIBRARIES kinetra_dotio_presentation nlohmann_json::nlohmann_json)
     # Dotio's balance as a scene file a person edits (dotio/presentation/balance_file.h).
     kinetra_add_doctest(kinetra_dotio_balance_file_tests PREFIX kinetra_dotio_balance_file
         SOURCES tests/balance_file_tests.cpp LIBRARIES kinetra_dotio_presentation)
