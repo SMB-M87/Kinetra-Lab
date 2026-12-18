@@ -62,7 +62,7 @@ The script needs only Python's standard library and `gh`. Keep the title `TITLE`
 
 ## Tests
 
-`tests/test_windows_watch.py` runs the watch against recorded job lists through a stub of `gh api` that records the writes: a red run opens one issue with the range and the pull requests, a red run with an open issue writes nothing, a green run closes it, a cancelled or docs-only run writes nothing, a setup that stalled twice counts as red and is named, a break after a repaired first setup names the break, and a rerun of an older run decides nothing. CTest runs it as `kinetra_ci_windows_watch` on Linux.
+`tests/test_windows_watch.py` runs the watch against recorded job lists through a stub of `gh api` that records the writes: a red run opens one issue with the range and the pull requests, a red run with an open issue writes nothing, a green run closes it, a cancelled or docs-only run writes nothing, a setup that stalled twice counts as red and is named, a break after a repaired first setup names the break, and a rerun of an older run decides nothing. `tests/test_prune_branches_workflow.py` guards the safety of the `prune-branches` workflow (SMB-M87/Kinetra#443): it evaluates the workflow's `DRY_RUN` for each event and runs its step in bash with a stand-in for `python3`, so a pull request and a run by hand with the default only read, the weekly run and a run by hand with `dry_run` false delete, no other event starts it, a failing script fails the step, and the script comes from the Kinetra commit Lab records; it needs PyYAML and skips without it outside CI. CTest runs both as `kinetra_ci_windows_watch` on Linux.
 
 ```bash
 python3 -B -m unittest discover -s tools/ci/tests
