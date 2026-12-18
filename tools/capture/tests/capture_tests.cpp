@@ -297,12 +297,15 @@ static std::filesystem::path gallery_root(capture::Gallery gallery) {
 
 TEST_CASE("every scene has its file in its docs/media and media guide, and every clip is in its README") {
     // A media guide lists every file of its gallery; a README shows the clips and leaves the
-    // full-size application screenshots to the guide.
+    // full-size application screenshots to the guide. Kinetra's guide lives on its wiki since
+    // SMB-M87/Kinetra#473, so only Lab's is checked here.
     for (const auto gallery : {capture::Gallery::lab, capture::Gallery::kinetra}) {
         const auto root = gallery_root(gallery);
+        const bool has_guide = gallery == capture::Gallery::lab;
         const auto readme = source_text(root / "README.md"),
-                   guide = source_text(root / "docs/media/README.md");
-        REQUIRE_MESSAGE(!guide.empty(), (root / "docs/media/README.md").string() << " is missing");
+                   guide = has_guide ? source_text(root / "docs/media/README.md") : std::string();
+        if (has_guide)
+            REQUIRE_MESSAGE(!guide.empty(), (root / "docs/media/README.md").string() << " is missing");
         for (const auto &scene : capture::scenes()) {
             if (scene.gallery != gallery)
                 continue;
@@ -311,7 +314,8 @@ TEST_CASE("every scene has its file in its docs/media and media guide, and every
             CAPTURE(file);
             CHECK(std::filesystem::exists(std::filesystem::path(KINETRA_LAB_SOURCE_DIR) / root /
                                           "docs/media" / file));
-            CHECK(guide.find("(" + file + ")") != std::string::npos);
+            if (has_guide)
+                CHECK(guide.find("(" + file + ")") != std::string::npos);
             if (clip)
                 CHECK(readme.find("docs/media/" + file) != std::string::npos);
         }
