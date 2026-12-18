@@ -1,6 +1,6 @@
 # Media capture
 
-`kinetra_capture` renders the Demo, Dotio and i4sim screenshots and clips from real sessions offscreen with a fixed seed and scripted input. It also renders the launcher's pages and stills, Evo's among them, the shared UI GIFs in Kinetra's README and the tour video of the launcher and its four labs. Evo records its own clips. The media guides list which captures to refresh on request. [Lab media guide](../../docs/media/README.md) · [Kinetra media guide](../../external/Kinetra/docs/media/README.md)
+`kinetra_capture` renders the Demo, Dotio and i4sim screenshots and clips from real sessions offscreen with a fixed seed and scripted input. It also renders the launcher's pages and stills, Evo's among them, the shared UI GIFs in Kinetra's README and the tour video of the launcher and its four labs. Evo records its own clips. The media guides list which captures to refresh on request. [Lab media guide](../../docs/media/README.md) · [Kinetra media guide](https://github.com/SMB-M87/Kinetra/wiki/Media)
 
 ## Table of contents
 
@@ -96,7 +96,7 @@ flowchart LR
 - **Every due tick.** The stage and tour call `run_every_due_tick` on each session, so it runs every tick its UPS owes for the scripted time. A person's session runs only what fits in its tick budget, which depends on how busy the machine is and made captures differ between runs ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-reproducible-captures)).
 - **Frame pacing.** The tool switches the frame limit off and fixes the recorded frame time at one 60 Hz step (`runtime.pacer().fix_frame_times`), so a frame-time graph reads 16.7 ms in every capture.
 - **Input.** Every `Input` comes from a `kinetra::SyntheticInput`, so a key or click acts once and nothing is down that never went down.
-- **Rows by label.** Rows are clicked by label: the stage and the tour find a debug-menu row in the session's `debug_rows()` and a settings row in `kinetra_lab::settings_rows`, and take its point from the panel itself (`kinetra_lab::debug_row_point` over `DebugMenu::row_point` at `SettingsOverlay::debug_menu_origin`, `SettingsOverlay::row_point`), never from a copied layout ([rule for tests](../../external/Kinetra/docs/testing.md#rules-for-tests)).
+- **Rows by label.** Rows are clicked by label: the stage and the tour find a debug-menu row in the session's `debug_rows()` and a settings row in `kinetra_lab::settings_rows`, and take its point from the panel itself (`kinetra_lab::debug_row_point` over `DebugMenu::row_point` at `SettingsOverlay::debug_menu_origin`, `SettingsOverlay::row_point`), never from a copied layout ([rule for tests](https://github.com/SMB-M87/Kinetra/wiki/Testing#rules-for-tests)).
 - **A missing row**, a label not found or a row below the window's edge, stops the scene and names the rows that were there.
 - **The pointer** is parked in a corner before a shot, so no row is highlighted.
 - **Color vision.** With `--color-vision`, every picture the stage writes passes through Kinetra's `simulate` (`simulate_vision` in `png.h`) before it is saved, so a scene shows what a protan, deutan or tritan sees (#501): the whole frame, background and neighbors included, for review and the release video. Normal vision needs no option.

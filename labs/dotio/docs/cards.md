@@ -1,6 +1,6 @@
 # Dotio cards
 
-The explain cards of everything Dotio draws, as `card` blocks: Kinetra's [make_cards.py](../../../external/Kinetra/tools/README.md#make_cardspy) compiles them into [cards.h](../src/cards.h) ([how](../../README.md#explain-cards)). The debug menu's rows and tuning sit with their cards. How the guide behaves on screen is in [Dotio's guide](../README.md#on-screen).
+The explain cards of everything Dotio draws, as `card` blocks: Kinetra's [make_cards.py](https://github.com/SMB-M87/Kinetra/wiki/Tools#make_cardspy) compiles them into [cards.h](../src/cards.h) ([how](../../README.md#explain-cards)). The debug menu's rows and tuning sit with their cards. How the guide behaves on screen is in [Dotio's guide](../README.md#on-screen).
 
 ## Table of contents
 

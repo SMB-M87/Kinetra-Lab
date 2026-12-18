@@ -68,7 +68,7 @@ The script compares counts, not line numbers, so editing a file around a case ch
 
 | Message | Do |
 | --- | --- |
-| `<path>: N <rule> line(s), the allowlist has M` | Call the Kinetra function the message names. When Kinetra lacks it, add it there first, by the [boundary rule](../../external/Kinetra/.agents/README.md#architecture-boundaries). Only a line that is no mathematics, or that has to stay in Lab, gets an `exception` line with its reason |
+| `<path>: N <rule> line(s), the allowlist has M` | Call the Kinetra function the message names. When Kinetra lacks it, add it there first, by the [boundary rule](https://github.com/SMB-M87/Kinetra/wiki/Agent-guide#architecture-boundaries). Only a line that is no mathematics, or that has to stay in Lab, gets an `exception` line with its reason |
 | `<path> has N <rule> line(s), not M` | Lower the count in the allowlist, or remove the line at 0 |
 | `the current lines of <rule> count N, and M at <base>` | A `current` line was added or raised. Remove the case, or make it an `exception` with its reason |
 | A message about the allowlist's form | Fix the line it names |

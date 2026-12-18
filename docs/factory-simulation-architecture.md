@@ -71,7 +71,7 @@ Kinetra never imports factory models or Lab headers. Priority steering is a sepa
 | `MakeWay` | [make_way.h](../labs/i4sim/include/i4sim/simulation/detail/make_way.h) | Kinetra's request lifecycle, the factory route adapter, and when each yielding mover's trip ended | Checked parking relief after stall observation, including outward withdrawal from newly protected space; gives a yielding mover that is stranded after its trip, standing still or driving without getting nearer, back to the factory |
 | `EventLog` | [event_log.h](../labs/i4sim/include/i4sim/simulation/detail/event_log.h) | Recording flag, events | Opt-in passing, contact, stall, make-way and safety-stop events; Kinetra's [`EventLog`](../external/Kinetra/include/kinetra/simulation/events.h) over i4sim's event type, which a simulation stops at construction |
 | `Shuttle` | [shuttle.h](../labs/i4sim/include/i4sim/simulation/detail/shuttle.h) | Shuttling movers, their two ends, the tick they all arrived | When shuttling movers turn together (`Simulation::shuttle`); decides only, `Simulation` sends the legs |
-| `StallDetector` | [stall_detector.h](../labs/i4sim/include/i4sim/simulation/detail/stall_detector.h) | Kinetra's [`StallDetector`](../external/Kinetra/docs/engine/navigation.md#stall-detection), which holds the observations and the active episode's onset diagnosis | Tell the detector each mover's state and route progress after motion, production and shuttle updates. Supply the inspector and record episode transitions. |
+| `StallDetector` | [stall_detector.h](../labs/i4sim/include/i4sim/simulation/detail/stall_detector.h) | Kinetra's [`StallDetector`](https://github.com/SMB-M87/Kinetra/wiki/Engine-navigation#stall-detection), which holds the observations and the active episode's onset diagnosis | Tell the detector each mover's state and route progress after motion, production and shuttle updates. Supply the inspector and record episode transitions. |
 
 ```mermaid
 flowchart TD
@@ -310,7 +310,7 @@ Other moving traffic still uses local avoidance. Optional geometric recovery is 
 
 ### Route recovery
 
-Route recovery plans in millimeters, with `kinetra::Navigation` at a resolution of a quarter of the smaller factory cell dimension and the mover's clearance as its radius. Navigation measures its departure, tolerances and obstacle index in grid steps ([navigation](../external/Kinetra/docs/engine/navigation.md#contracts)), so a factory in millimeters needs no conversion to stay within the index's limits.
+Route recovery plans in millimeters, with `kinetra::Navigation` at a resolution of a quarter of the smaller factory cell dimension and the mover's clearance as its radius. Navigation measures its departure, tolerances and obstacle index in grid steps ([navigation](https://github.com/SMB-M87/Kinetra/wiki/Engine-navigation#contracts)), so a factory in millimeters needs no conversion to stay within the index's limits.
 
 ### The loader
 
@@ -322,7 +322,7 @@ The [application guide](../labs/i4sim/README.md#provenance-and-differences) is a
 
 ## Predictive passing
 
-Kinetra supplies the [conflict prediction, lane candidates and guard](../external/Kinetra/docs/engine/navigation.md#predictive-passing)
+Kinetra supplies the [conflict prediction, lane candidates and guard](https://github.com/SMB-M87/Kinetra/wiki/Engine-navigation#predictive-passing)
 and the `PassingCoordinator` that owns plan state, priority, waiting and retries
 ([ADR 0018](https://github.com/SMB-M87/Kinetra/wiki/2026-11-27-decision-0018-stall-remedies-in-the-engine)).
 i4sim tells it what each mover is (free, under another control, or standing), checks
@@ -380,6 +380,6 @@ The [regression and benchmark guide](../labs/i4sim/tests/README.md) describes co
 
 ## Verification
 
-See [i4sim tests](../labs/i4sim/tests/README.md), [Lab integration commands](../README.md#tests-and-resources) and [independent engine checks](../external/Kinetra/docs/development.md). Validation must include all original blueprints, complete recipes, a loaded factory under local workload, existing applications, graphics input, and the public engine consumer.
+See [i4sim tests](../labs/i4sim/tests/README.md), [Lab integration commands](../README.md#tests-and-resources) and [independent engine checks](https://github.com/SMB-M87/Kinetra/wiki/Development). Validation must include all original blueprints, complete recipes, a loaded factory under local workload, existing applications, graphics input, and the public engine consumer.
 
 Contact episodes are counted per unordered mover pair or mover-boundary segment before physical correction. Pair/segment duration is tracked separately in ticks. The 0.001 mm artificial thickness of wall collision proxies is excluded; touching a wall without physical penetration is not a contact. Forces use a shared pre-step snapshot; contacts use the integrated snapshot and are resolved once per pair. Manual goals reserve free movers until arrival without interrupting other assignments; a manual goal near a wall or a blocked cell moves to the nearest point of its cell where the mover fits (Kinetra's `fitting_point`).
