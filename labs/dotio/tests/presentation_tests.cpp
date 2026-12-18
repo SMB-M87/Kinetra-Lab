@@ -2218,7 +2218,8 @@ namespace {
 /// Where the seed field and NEW lie on `session`'s end screen in `camera`'s window, as its
 /// frames pick them without a render (the default theme).
 dotio::SeedEntryLayout seed_entry(const dotio::Session &session, const kinetra::Camera2D &camera) {
-    const kinetra::Input none;
+    SyntheticInput synthetic;
+    const auto none = synthetic.next_frame();
     kinetra::ui::FrameState state;
     const auto theme = kinetra::ui::default_theme();
     const kinetra::ui::Frame frame(none, theme, kinetra::DebugMenu::scale(camera.viewport), state, nullptr);
