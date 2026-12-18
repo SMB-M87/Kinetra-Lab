@@ -1,4 +1,5 @@
 #include "demo/application.h"
+#include "journal_text.h"
 #include <algorithm>
 #include <cmath>
 #include <optional>
@@ -26,11 +27,14 @@ Application::Application(int agent_count, std::uint32_t seed, Scenario scenario)
     : simulation_(agent_count, seed, scenario), gravity_(scenario == Scenario::gravity),
       falls_alone_(gravity_) {
     apply_gravity(false);
+    start_journal("scenario " + std::to_string(agent_count) + ' ' + std::to_string(seed) + ' ' +
+                  std::to_string(int(scenario)));
 }
 
 Application::Application(std::uint32_t seed, const SceneLayout &layout, std::string name)
     : simulation_(layout, seed, std::move(name)), gravity_(layout.props), falls_alone_(layout.props) {
     apply_gravity(false);
+    start_journal(layout_recipe(seed, simulation_.name(), layout));
 }
 
 void Application::apply_gravity(bool debug_mode) {
@@ -143,6 +147,21 @@ void Application::run_ticks(std::uint64_t steps, const FrameCommands &commands) 
 void Application::advance(double elapsed, const FrameCommands &commands, kinetra::Camera2D &camera) {
     if (commands.ups == 0)
         throw std::invalid_argument("UPS must be at least one");
+    // Only the simulation runs at the UPS, slowed by the speed; the camera keeps real time. No
+    // time passes while paused, so resuming cannot replay paused time, and a new rate starts
+    // from the last tick. The tick's length stays, so slow motion shows the same ticks in more
+    // frames. The clock reads nothing of the world, so it runs before the frame does.
+    const double rate = time_.rate(double(commands.ups));
+    const bool rate_changed = run_.rate() != rate;
+    run_.follow_rate(rate);
+    const auto steps = run_.advance(elapsed, commands.tick_limit, time_.mode());
+    journal_changes();
+    journal_frame(elapsed, steps, commands, camera);
+    play(elapsed, steps, commands, camera, run_.resumed() || rate_changed);
+}
+
+void Application::play(double elapsed, std::uint64_t steps, const FrameCommands &commands, kinetra::Camera2D &camera,
+                       bool fresh) {
     simulation_.set_reciprocal_avoidance(commands.reciprocal_avoidance);
     simulation_.set_passing(commands.passing);
     apply_actions(commands);
@@ -157,18 +176,10 @@ void Application::advance(double elapsed, const FrameCommands &commands, kinetra
         place_camera(camera);
         stream(camera);
     }
-    // Only the simulation runs at the UPS, slowed by the speed; the camera above keeps real
-    // time. No time passes while paused, so resuming cannot replay paused time, and a new rate
-    // starts from the last tick. The tick's length stays, so slow motion shows the same ticks
-    // in more frames.
-    const double rate = time_.rate(double(commands.ups));
-    const bool rate_changed = run_.rate() != rate;
-    run_.follow_rate(rate);
-    const auto steps = run_.advance(elapsed, commands.tick_limit, time_.mode());
     // Snapshots from before a pause would draw the first running frames behind the state
     // shown while paused, and those from before a change of rate, which starts the blend from
     // zero, a tick behind; start from the current state instead.
-    if (run_.resumed() || rate_changed)
+    if (fresh)
         snapshots_.restart(simulation_.bodies().world());
     run_ticks(steps, commands);
     // A frame without a tick, above all a paused one, may have chosen another agent or turned

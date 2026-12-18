@@ -80,6 +80,8 @@ class Application {
     /// AIDS layer keeps trails for it: the selected agent, or every steered body. Null for
     /// another body. Valid until the next advance().
     const kinetra::Trail *trail(kinetra::BodyHandle body) const;
+    /// Ticks run since the start.
+    std::uint64_t ticks_total() const { return ticks_total_; }
     /// Ticks the last advance() ran, for the session's tick budget and UPS counter.
     std::uint64_t ticks_run() const { return run_.ticks(); }
     /// Pose of world body `body` for drawing: between its states before and after the last
@@ -89,7 +91,44 @@ class Application {
     /// exact state. Throws std::out_of_range for a handle that names no body.
     Pose presented_pose(kinetra::BodyHandle body) const;
 
+    // The snapshot (SMB-M87/Kinetra#426, demo/snapshot.h).
+
+    /// A hash of what decides how the scene goes on: the ticks since the start, the origin,
+    /// gravity, the selected agent, and the place, motion and turn of every mover
+    /// (kinetra::Fingerprint). Equal for two applications that ran alike, and for one and the
+    /// application restored() makes of what it store()d.
+    std::uint64_t fingerprint() const;
+    /// Writes the scene as its recipe and its journal: the scenario, agent count and seed, or
+    /// the seed, name and layout of a scene file; then every frame of advance() with its ticks,
+    /// camera and commands, and each change of the tuning, the systems and gravity between
+    /// frames. Text, every number exact; begins with the line `demo-journal 1`. What only
+    /// shows (the poses, the trails) is not stored.
+    void store(std::ostream &out) const;
+    /// The application store() wrote: a new scene of its recipe given its journal again, so it
+    /// stands where the stored one stood; behind a pointer, as the scene is large. Costs as much
+    /// as the stored run did. Throws std::runtime_error that says what is wrong for anything that
+    /// is not such a journal.
+    static std::unique_ptr<Application> restored(std::istream &in);
+
   private:
+    /// The world part of advance(): one frame of `commands` with `steps` ticks; `fresh` starts
+    /// the drawn poses from the current state. What restored() runs again for each frame.
+    void play(double elapsed, std::uint64_t steps, const FrameCommands &commands, kinetra::Camera2D &camera,
+              bool fresh);
+    /// Adds to the journal what changed between frames since it last named it: the tuning,
+    /// the systems switched off and gravity.
+    void journal_changes();
+    /// Adds a frame of advance() to the journal.
+    void journal_frame(double elapsed, std::uint64_t steps, const FrameCommands &commands,
+                       const kinetra::Camera2D &camera);
+    /// Starts the journal of store() with `recipe`, the line(s) that build this scene again.
+    void start_journal(std::string recipe);
+    /// The journal of store(): the recipe line(s), its lines since, and what they last named.
+    std::string recipe_;
+    std::vector<std::string> journal_;
+    std::string journaled_tuning_;
+    std::vector<bool> journaled_systems_;
+    bool journaled_gravity_{};
     Simulation simulation_;
     /// The ticks of each frame: the UPS times time_'s speed, the pause and a single step.
     kinetra::RunClock run_{double(real_time_ups)};
