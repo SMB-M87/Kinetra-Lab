@@ -16,12 +16,9 @@ namespace bench {
 using detail::Json;
 
 namespace {
-/// A logarithm's or a share's bound on what CMA-ES is told, and the step per failed constraint
-/// above it: far beyond any share of a baseline's mean, so the failures always order first.
 constexpr double ranking_bound = 1e6;
 constexpr double constraint_penalty = 1e7;
 
-/// The default held-out seeds (D10 of #248).
 constexpr std::uint32_t validation_from = 101, validation_count = 30;
 
 bool valid_name(std::string_view name) {
@@ -31,8 +28,6 @@ bool valid_name(std::string_view name) {
     });
 }
 
-/// A number in its shortest text that reads back exactly, as JSON writes it: the same value
-/// gives the same text on every platform.
 std::string number_text(double value) {
     return Json(value).dump();
 }
@@ -49,7 +44,6 @@ std::size_t whole_number(const Json &value, const std::string &what) {
     return value.get<std::size_t>();
 }
 
-/// Checks that `path` is a JSON pointer to a member, and returns it.
 Json::json_pointer pointer(const std::string &path, const std::string &what) {
     if (path.empty() || path.front() != '/')
         throw std::runtime_error(what + " must be a JSON pointer such as \"/forces/pursue\"");
@@ -127,7 +121,6 @@ std::vector<std::string> parse_scenarios(const Json &scenarios) {
     return list;
 }
 
-/// Seeds as a reader wants them: a range `101–130` when they run on by one, else a list.
 std::string seeds_text(std::span<const std::uint32_t> seeds) {
     bool consecutive = seeds.size() > 2;
     for (std::size_t i = 1; i < seeds.size() && consecutive; ++i)
@@ -140,8 +133,6 @@ std::string seeds_text(std::span<const std::uint32_t> seeds) {
     return text;
 }
 
-/// A number for a reader of report.md, to four significant digits; tuning.csv and tuned.json
-/// hold it exactly.
 std::string readable(double value) {
     std::ostringstream out;
     out << std::setprecision(4) << value;
@@ -168,7 +159,7 @@ std::string failed_text(std::span<const std::string> failed) {
         text += (i > 0 ? ", `" : "`") + failed[i] + "`";
     return text;
 }
-} // namespace
+}
 
 double Parameter::value(double at) const {
     const double unit_value = std::clamp(at, 0.0, 1.0);
@@ -394,7 +385,6 @@ Score score_runs(std::span<const RunValues> baseline, std::span<const RunValues>
         if (match == score.scenarios.end()) {
             score.scenarios.push_back({.scenario = run.scenario, .seed = run.seed, .value = value});
         } else if (better_value(match->value, value, direction)) {
-            // The earliest seed keeps a tie: only a strictly worse value replaces it.
             match->seed = run.seed;
             match->value = value;
         }
@@ -407,8 +397,6 @@ Score score_runs(std::span<const RunValues> baseline, std::span<const RunValues>
             throw std::runtime_error("The baseline has no run on " + worst.scenario);
         const double mean = sum->second.first / double(sum->second.second);
         if (mean == 0) {
-            // No share of nothing: the scenario keeps its worst seed for the validation and its
-            // runs for the constraints, which guard a lab's scenarios without the tuned metric.
             worst.scored = false;
             continue;
         }
@@ -582,4 +570,4 @@ std::string tuning_markdown(const TuningReport &report) {
         << Json::parse(report.tuned_settings).dump(2) << "\n```\n";
     return out.str();
 }
-} // namespace bench
+}

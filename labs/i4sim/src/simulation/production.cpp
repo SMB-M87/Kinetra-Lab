@@ -13,8 +13,6 @@ using namespace kinetra;
 Production::Production(const Blueprint &blueprint, std::uint32_t seed)
     : max_queue_(blueprint.producer_max_queue), random_(seed) {
     for (const auto &definition : blueprint.producers) {
-        // Value-initialized: a default-initialized producer leaves its definition's model
-        // uninitialized, and GCC 16 on Windows took the assignment below for a read of it.
         Producer p{};
         p.definition = definition;
         producers_.push_back(p);
@@ -88,7 +86,6 @@ void Production::schedule(Product &product, Goals &goals) {
     const auto interaction = steps[product.step];
     if (!product.producer) {
         bool available = false;
-        // The cheapest supporting producer, weighing its queue against the transport distance.
         double best = std::numeric_limits<double>::infinity();
         for (const std::size_t i : supporting_[std::size_t(interaction)]) {
             const auto &p = producers_[i];
@@ -107,13 +104,6 @@ void Production::schedule(Product &product, Goals &goals) {
             }
         }
         if (!product.producer) {
-            // Whether a producer can take the product depends on its blocked flag and its
-            // queue, which availability_ counts, and on the queue limit and the floor's blocked
-            // cells, which never change: until the count moves, a search for this kind and
-            // step would skip every producer again, and update_product() leaves it out. Only a
-            // search that skipped every producer is remembered: one that found a producer and
-            // chose none, as a nonfinite transport distance makes it, depends on the mover's
-            // position too.
             if (auto *unavailable = unavailable_at(product); unavailable && !available)
                 *unavailable = availability_;
             return;
@@ -131,18 +121,10 @@ void Production::schedule(Product &product, Goals &goals) {
     auto &m = fleet.movers[*product.mover];
     if (m.operator_held)
         return;
-    // A rescheduled product whose mover waits away from a processing place, at its parking
-    // place after a blocked producer for example, leaves the way a queued one does: approach()
-    // sends it once the product heads the queue, through DEPARTURE CHECK. A mover that just
-    // finished at a processing place leaves at once, or it would block that producer.
-    // A position off the grid (the strip a blueprint whose dimension is no multiple of its
-    // cells leaves) is no processing place.
     const int cell = floor.grid().cell(m.body.position);
     if (departure.empty() && goals.motion.settings.departure_check &&
         (cell < 0 || !floor.processing_cell(cell))) {
         product.state = ProductState::transporting;
-        // Not yet at the head, it waits at a holding place for its new producer, as a queued
-        // product does.
         const auto &queue = producers_[*product.producer].queue;
         if (!queue.empty() && queue.front() != product.id) {
             const auto hold = goals.holding_position(m, goal);
@@ -156,14 +138,6 @@ void Production::schedule(Product &product, Goals &goals) {
 }
 
 std::vector<Vec2> Production::allocate_mover(Product &product, Vec2 goal, Goals &goals) {
-    // The nearest free automatic mover that can actually depart toward the goal, the first by
-    // index among equally near ones. Planning a departure is a grid search, so the movers are
-    // tried nearest first and the first with a route is taken: the mover a scan in index
-    // order chooses, with its route, without planning for the movers it would replace.
-    // A distance that is not below infinity, NaN included, never wins that scan.
-    // A mover at an enclosed parking place counts one mover length farther: an outer mover
-    // goes first, so the inner ones stay where their neighbors will not close them in, unless
-    // one stands clearly nearer.
     const auto &fleet = goals.fleet;
     const float enclosed_cost = goals.floor.mover_max_extent();
     auto &candidates = candidates_;
@@ -187,9 +161,6 @@ std::vector<Vec2> Production::allocate_mover(Product &product, Vec2 goal, Goals 
 
 void Production::update_product(Product &p, Goals &goals) {
     if (p.state == ProductState::waiting) {
-        // A product waits here every tick while every producer of its step is blocked or
-        // full. While nothing changed since a search for its kind and step found that,
-        // schedule() would pass its checks, skip every producer again and return.
         const auto *unavailable = p.producer ? nullptr : unavailable_at(p);
         if (!unavailable || *unavailable != availability_)
             schedule(p, goals);
@@ -198,8 +169,6 @@ void Production::update_product(Product &p, Goals &goals) {
     auto &m = goals.fleet.movers.at(*p.mover);
     auto &producer = producers_.at(*p.producer);
     if (m.operator_held || m.goal_source == GoalKind::making_way) {
-        // A held or yielding mover does not wait for its departure; its wait starts again
-        // when it is back, so the limit never lets it leave unchecked at once.
         departure_waits_.erase(p.id);
         return;
     }
@@ -233,8 +202,6 @@ bool Production::approach(Product &p, Mover &m, Producer &producer, Goals &goals
     const Vec2 goal = goals.floor.processing_goal(producer.definition.processing_position);
     const bool first = !producer.queue.empty() && producer.queue.front() == p.id;
     if (!first) {
-        // Reserve a queue slot without allowing two movers to occupy the
-        // same processor. Waiting agents stage outside processing cells.
         if (distance(m.destination, goal) < goals.motion.same_point(m.destination, goal))
             goals.set(m, goals.holding_position(m, goal));
         return false;
@@ -252,19 +219,11 @@ bool Production::approach(Product &p, Mover &m, Producer &producer, Goals &goals
 std::optional<std::vector<Vec2>> Production::departure_route(const Product &p, const Mover &m, Vec2 goal,
                                                              const Goals &goals) {
     if (m.lifecycle != MoverLifecycle::idle) {
-        // A mover still on its way to its holding place turns toward the producer as before:
-        // held back in the aisle it would drive on into its parking row and could seal itself in.
         departure_waits_.erase(p.id);
         return std::vector<Vec2>{};
     }
-    // A queued mover waits at its holding place, often a parking row, where parked
-    // neighbors can stand on the plain grid route. Like a newly allocated mover it leaves
-    // along a route refined around stationary footprints: on the plain route it would steer
-    // into the corner of a parked neighbor, and SAFETY STOP would hold it there.
     auto route = plan_route(goals.floor, goals.fleet, goals.motion, goals.fleet.index(m), goal, true);
     if (!goals.motion.settings.departure_check) {
-        // Without the check it takes the plain route when no refined one exists. A wait that
-        // the operator ended by turning the check off does not count later.
         departure_waits_.erase(p.id);
         return route;
     }
@@ -286,8 +245,6 @@ void Production::process(Product &p, Mover &m, Producer &producer, Goals &goals)
     ++p.step;
     const auto steps = recipe(p.kind);
     if (p.step < steps.size() && supports(producer.definition.model, steps[p.step])) {
-        // Consecutive operations at the same station retain the
-        // reservation instead of clearing and re-entering its approach.
         producer.remaining = unsigned(goals.motion.processing);
         return;
     }
@@ -308,4 +265,4 @@ void Production::process(Product &p, Mover &m, Producer &producer, Goals &goals)
             goals.set(m, goals.holding_position(m, m.destination));
     }
 }
-} // namespace i4sim::detail
+}

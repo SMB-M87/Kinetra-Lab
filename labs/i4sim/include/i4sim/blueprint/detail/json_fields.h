@@ -1,7 +1,4 @@
 #pragma once
-// JSON field readers shared by the blueprint and scenario loaders. Private to
-// kinetra_i4sim_logic. Every reader throws std::runtime_error with a short message;
-// the loaders add the file path.
 #include <cctype>
 #include <cmath>
 #include <kinetra/simulation/math.h>
@@ -14,19 +11,13 @@
 namespace i4sim::json_fields {
 using Json = nlohmann::json;
 using kinetra::Vec2;
-/// `s` in ASCII lower case; blueprint property names compare case-insensitively.
 inline std::string lower(std::string s) {
     for (char &c : s)
         c = char(std::tolower(static_cast<unsigned char>(c)));
     return s;
 }
-/// Copy of `value` with every object key in lower case. Throws when two keys of one object
-/// differ only in case. Any nesting depth: the copy keeps its own stack of values to visit,
-/// as recursion overflowed the call stack on a file of a million nested arrays.
 inline Json normalize(const Json &value) {
     Json result;
-    // Each source value with the slot its copy goes into. Slots stay in place: an object's
-    // keys and an array's size are complete before any of their children is copied.
     std::vector<std::pair<const Json *, Json *>> pending{{&value, &result}};
     while (!pending.empty()) {
         const auto [from, to] = pending.back();
@@ -51,7 +42,6 @@ inline Json normalize(const Json &value) {
     }
     return result;
 }
-/// A finite JSON number as float.
 inline float number(const Json &v) {
     if (!v.is_number())
         throw std::runtime_error("Expected a number");
@@ -60,8 +50,7 @@ inline float number(const Json &v) {
         throw std::runtime_error("Number is not finite");
     return result;
 }
-/// An object with numbers `x` and `y`.
 inline Vec2 vector(const Json &v) {
     return {number(v.at("x")), number(v.at("y"))};
 }
-} // namespace i4sim::json_fields
+}

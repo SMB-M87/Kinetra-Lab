@@ -25,13 +25,11 @@ MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettin
     if (options.check_invariants)
         checker.emplace(settings, floor);
     MotionRun result;
-    // What the warm-up's last tick left: throughput and waiting count from there.
     std::uint64_t warm_completed = 0, warm_active = 0;
     double warm_waiting = 0;
     const auto started = std::chrono::steady_clock::now();
     std::vector<kinetra::Vec2> previous(simulation.fleet().movers.size());
     std::size_t events_logged = 0;
-    // Counted, because a simulation that stops running ends the loop early.
     for (; result.ticks < options.ticks && simulation.running(); ++result.ticks) {
         if (result.ticks == options.warmup_ticks) {
             warm_completed = simulation.production().completed();
@@ -137,4 +135,4 @@ void write_events(const std::filesystem::path &file, std::span<const SimulationE
     if (!out)
         throw std::runtime_error("Cannot write event log: " + file.string());
 }
-} // namespace i4sim::test
+}

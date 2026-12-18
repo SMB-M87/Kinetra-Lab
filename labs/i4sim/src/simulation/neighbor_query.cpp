@@ -22,23 +22,16 @@ void SnapshotBodies::run(MotionTick &tick) {
             body.motion = Motion::fixed;
             body.velocity = {};
         } else if (tick.holds_right_of_way(i)) {
-            // The others stop counting on it to make room: Reciprocal's agents take the whole
-            // avoidance instead of half, and Improved's steering avoids it as a standing body.
-            // It still avoids them itself.
             body.motion = Motion::fixed;
         }
         boxes.push_back(boxes_of_.of(i, m.body));
     }
-    // The floor, and so its cell size, belongs to the simulation; the check keeps the index
-    // right should a step ever move to another floor.
     const float cell = std::max(tick.goals.floor.cell_size().x, tick.goals.floor.cell_size().y);
     if (!index_ || index_cell_ != cell) {
         index_.emplace(cell);
         index_cell_ = cell;
     }
     index_->rebuild(boxes);
-    // Under the guarantee, how far the movers' guarantee bounds reach, as each steering mover
-    // meets the others: with its velocity, cooperating or not.
     tick.guarantee_reach = 0;
     if (guaranteed_avoidance(tick.goals.motion.settings)) {
         const auto avoidance = reciprocal_avoidance(tick.goals.motion);
@@ -84,8 +77,6 @@ void NeighborQuery::run(MoverStep &step) {
     around.agents.clear();
     around.edges.clear();
     around.border_ids.clear();
-    // Under the guarantee the square also takes every mover whose guarantee bounds can meet this
-    // one's: both reach at most `guarantee_reach` from their centers.
     const float reach = std::max(length(m.body.half_extents) + goals.floor.mover_max_extent() * 2 +
                                      2 * motion.speed * motion.horizon,
                                  2 * step.tick.guarantee_reach);
@@ -93,8 +84,6 @@ void NeighborQuery::run(MoverStep &step) {
     index.query({m.body.position - Vec2{reach, reach}, m.body.position + Vec2{reach, reach}}, ids);
     for (auto id : ids)
         if (id != i) {
-            // Validated once a tick, the neighbors need no validation in steering. From tick to
-            // tick a body changes in its motion only, which is then all assign_valid() checks.
             auto &valid = valid_[id];
             if (valid_in_[id] != tick_) {
                 assign_valid(valid, snapshot[id]);
@@ -114,13 +103,6 @@ void NeighborQuery::run(MoverStep &step) {
                                          cooperates(fleet, other, id), other.half_extents});
             }
         }
-    // A border within `limit` of the mover has its bounding box within `limit` too, so the
-    // index skips only borders the distance test would reject, and returns the others in
-    // ascending order, as the loop over every border did.
-    // Under the guarantee it also takes every border whose fixed box (MoverSteering's
-    // border_agent(), within the border gap of the border) the mover's guarantee bounds can meet,
-    // the box grown by half the clearance: the bounds reach at most `guarantee_reach` along each
-    // axis, so less than 1.5 times that from its center.
     const float limit = std::max(length(m.body.half_extents) + motion.speed * motion.horizon +
                                      motion.scaled(border_search_margin_mm),
                                  1.5f * step.tick.guarantee_reach + 2 * motion.scaled(clearance_mm));
@@ -142,4 +124,4 @@ void NeighborQuery::run(MoverStep &step) {
         around.edges.insert(around.edges.end(), fleet.stops[i].begin(), fleet.stops[i].end());
     step.around = &around;
 }
-} // namespace i4sim::detail
+}

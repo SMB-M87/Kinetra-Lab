@@ -43,29 +43,21 @@
 
 namespace launcher {
 namespace {
-/// Starts every application from the world origin at its own initial zoom.
 void reset(kinetra::Camera2D &camera, float zoom) {
     camera.position = {};
     camera.pixels_per_unit = zoom;
 }
 
-/// One of Evo's configurations: a habitat, or the world of the release.
 struct EvoStart {
     const char *label;
     evo::Habitat habitat;
     bool hunters;
     bool tools{};
     bool settling{};
-    /// The world of the release: the stored open world, which the graduates of the stored
-    /// schools founded on the open world's own seed, whatever the launcher's.
     bool release{};
-    /// The release film's settling run, on evo_settlers_seed whatever the launcher's seed.
     bool film{};
-    /// One line (evo::one_line_settings()): one graduate of the stored schools founds it, so
-    /// it starts without a school, and the hand has no hunters.
     bool line{};
 };
-/// Indexed by EvoHabitat.
 constexpr EvoStart evo_starts[]{{"MEADOW", evo::Habitat::meadow, false},
                                 {"MEADOW WITH HUNTERS", evo::Habitat::meadow, true},
                                 {"MAZE", evo::Habitat::maze, false},
@@ -77,7 +69,6 @@ constexpr EvoStart evo_starts[]{{"MEADOW", evo::Habitat::meadow, false},
                                 {"SETTLERS", evo::Habitat::meadow, false, false, true, false, true},
                                 {"ONE LINE", evo::Habitat::meadow, false, false, true, false, false, true}};
 static_assert(std::size(evo_starts) == evo_habitat_count);
-// The launcher's rows are Evo's configurations, which name the window and its card.
 static_assert(evo::configurations.size() == evo_habitat_count);
 static_assert(static_cast<std::size_t>(evo::Configuration::open_world) ==
               static_cast<std::size_t>(EvoHabitat::open_world));
@@ -88,16 +79,11 @@ static_assert(static_cast<std::size_t>(evo::Configuration::settlers) ==
 static_assert(static_cast<std::size_t>(evo::Configuration::one_line) ==
               static_cast<std::size_t>(EvoHabitat::one_line));
 
-/// What the settlers' row adds to their card: that it is the film's run, and what to watch for.
-// Measured with `kinetra_evo --seed 1 --settle --seconds 1800` on 2026-12-11: fire at 224 s, a
-// kiln at 974 s, an engine at 1126 s and, since a mine keeps no metal back (#806), a mine at 1344 s.
 constexpr const char *settlers_film =
     "Seed 1, the run of the release film, whatever the launcher's seed. Watch for a tribe's first "
     "fire at about minute 4, a kiln at about minute 16, an engine by minute 19 and a mine by minute 23; "
     "raise UPS in the debug menu (Shift+Ctrl) to get there sooner.";
 
-/// The text of the preview card of Evo's world `habitat`: the world's explain card, what it is,
-/// why, and what to try, as its card says it in the world (evo::configuration_explain_card()).
 std::string evo_world_text(std::size_t habitat) {
     const auto card = evo::configuration_explain_card(static_cast<evo::Configuration>(habitat));
     auto text = card.what + "\n" + card.why + "\nTry: " + card.try_this;
@@ -106,17 +92,11 @@ std::string evo_world_text(std::size_t habitat) {
     return text;
 }
 
-/// Evo's founders once they went to school: they follow from the seed alone, and the schools
-/// take seconds, so the registration keeps them for its later starts.
 struct EvoFounders {
     std::vector<evo::Founder> grazers;
     std::optional<evo::Founder> hunter;
 };
 
-/// An Evo session in the world of row `index` for `seed` (the settlers take their own), with
-/// the founders that `kept` holds for that seed or that go to school now, and the launcher's
-/// explain guide memory for Evo. The hunters' pupil of the seed is the hand's hunter founder
-/// in every habitat (HUNTERS), and a founder of the world only in one with hunters.
 std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t index,
                                             const std::shared_ptr<std::map<std::uint32_t, EvoFounders>> &kept,
                                             const std::shared_ptr<kinetra_lab::GuideMemory> &guide) {
@@ -129,28 +109,19 @@ std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t inde
     settings.tools = start.tools;
     settings.settling = start.settling;
     settings.experience_rate = start.tools ? evo::experience_learning_rate : 0.f;
-    // The world of the release is compiled in, so it starts without a school and goes on
-    // from where the release stored it; its hand releases the hunter stored with it (#910).
     if (start.release)
         return evo::create_session(evo::stored_open_world(settings), guide, evo::stored_open_world_hunter());
-    // One line is founded by the first graduate of the stored schools, compiled in, so it
-    // starts at once, on the web too; its hand has no hunter founder, so HUNTERS is dimmed.
     if (start.line)
         return evo::create_session(seed, evo::graduate_founders(evo::stored_schools()),
                                    evo::one_line_settings(), guide, std::nullopt);
-    // A habitat founded here moves as the program's founded worlds do (#713); the stored world
-    // above keeps the movement it was stored with.
     settings.movement = evo::default_movement;
     if (start.film)
         seed = evo_settlers_seed;
     auto &founded = (*kept)[seed];
     const bool grazers = founded.grazers.empty();
-    // Every habitat's hand releases hunters (HUNTERS), so the hunters' pupil goes to school for
-    // a world without hunters too; only a world with hunters makes it a founder of the world.
     const bool hunter = !founded.hunter;
     if (start.hunters)
         settings.hunters = school::default_hunters;
-    // The world from the founders `kept` holds, once they all went to school.
     const auto found = [seed, settings, guide, hunters = start.hunters, &founded]() {
         auto founders = founded.grazers;
         if (hunters)
@@ -159,9 +130,6 @@ std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t inde
     };
     if (!grazers && !hunter)
         return found();
-    // The schools take seconds: they run on a thread while the window shows the wait, and
-    // their founders follow from the seed alone, whatever the thread's pace.
-    // A grazer pupil per school of Schools::all, and the hunters' one.
     const std::size_t pupils = (grazers ? 3U : 0U) + (hunter ? 1U : 0U);
     auto job = [seed, grazers, hunter](const school::Graduated &graduated) {
         std::vector<evo::Founder> founders;
@@ -173,7 +141,6 @@ std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t inde
     };
     return std::make_unique<SchoolWait>(
         std::move(job), pupils, "Demo, Dotio and i4sim teach them.",
-        // The map stays while the wait does, whatever the registration's life.
         [grazers, hunter, kept, &founded, found](std::vector<evo::Founder> founders) {
             if (hunter) {
                 founded.hunter = std::move(founders.back());
@@ -184,7 +151,6 @@ std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t inde
             return found();
         });
 }
-/// Evo's configuration page: a card per world, in evo_cards' order.
 std::vector<kinetra::LaunchEntry> evo_entries() {
     std::vector<kinetra::LaunchEntry> cards;
     for (const auto habitat : evo_cards) {
@@ -193,8 +159,6 @@ std::vector<kinetra::LaunchEntry> evo_entries() {
     }
     return cards;
 }
-/// Demo's configuration page: a card per scene, those that each show one thing of the engine
-/// from Gravity on, then Terrain's streamed sandbox.
 std::vector<kinetra::LaunchEntry> demo_entries() {
     std::vector<kinetra::LaunchEntry> cards, terrain;
     for (std::size_t scene = 0; scene < demo::scenario_labels().size(); ++scene)
@@ -204,50 +168,34 @@ std::vector<kinetra::LaunchEntry> demo_entries() {
     cards.insert(cards.end(), terrain.begin(), terrain.end());
     return cards;
 }
-/// Demo's segment of the store: its scene files are `demo/scenes/<slug>.json`.
 constexpr std::string_view demo_lab = demo::scene_lab;
 
-/// What a configuration of Demo past its built-ins starts (#502).
 struct SceneStart {
     enum class Kind {
-        /// A person's scene file, read again from the store when it starts.
         mine,
-        /// SAVE AS FILE of a built-in: writes it into the store and says where.
         save,
-        /// The scene file of the options (`kinetra --scene FILE`).
         file,
     } kind{};
-    /// `mine`: the scene's store entry.
     std::string entry{};
-    /// `save`: the built-in configuration it writes, and its label.
     std::size_t builtin{};
     std::string label{};
 };
 
-/// A built-in that SAVE AS FILE can write: its configuration and label.
 struct Saveable {
     std::size_t configuration{};
     std::string label, summary;
 };
 
-/// A person's scene the run has listed, in the order it first listed them: its configuration
-/// keeps its index for the whole run, so a refresh only appends (ApplicationRegistration::refresh).
 struct KnownScene {
-    /// The scene's store entry, and the name of its configuration as last listed.
     std::string entry, name;
 };
 
-/// A lab's configurations past its built-ins, and the rows that list them on its page.
 struct SceneRows {
-    /// Names of the configurations past the built-ins, and what each starts, in step.
     std::vector<std::string> configurations;
     std::vector<SceneStart> starts;
-    /// MY SCENES (a page of the person's scenes, or a row that informs when there are none) and
-    /// SAVE AS FILE (a page of the built-ins).
     kinetra::LaunchEntry mine, save;
 };
 
-/// `text` in capitals (ASCII letters), as every row of the launcher is.
 std::string capitals(std::string text) {
     std::transform(text.begin(), text.end(), text.begin(), [](char letter) {
         return letter >= 'a' && letter <= 'z' ? static_cast<char>(letter - 'a' + 'A') : letter;
@@ -255,7 +203,6 @@ std::string capitals(std::string text) {
     return text;
 }
 
-/// The lines of `problems`, at most listed_problems, then how many more there are.
 std::string problem_lines(const std::vector<kinetra_lab::SceneProblem> &problems) {
     std::string text;
     const auto shown = std::min(problems.size(), listed_problems);
@@ -266,15 +213,6 @@ std::string problem_lines(const std::vector<kinetra_lab::SceneProblem> &problems
     return text;
 }
 
-/// The rows of `scenes`, a person's scene files of lab `lab` in `store` as listed now, and SAVE AS
-/// FILE of `saveable`, for a lab whose first `builtins` configurations are its built-ins. The
-/// configurations after them never move during a run (#919): the scene file of the options, named
-/// `file_name`, when there is one; one per SAVE AS FILE row; then one per scene of `known`, which
-/// gains the scenes listed for the first time at its end; MY SCENES's cards follow `known`'s order. A
-/// scene listed before and gone now keeps its configuration, which says it no longer exists, and a
-/// card in its place that says so. A non-empty `unlisted` is why
-/// the store could not list the scenes, which MY SCENES then says; without `saveable` (the web
-/// build) MY SCENES names IMPORT as the way a scene comes in.
 SceneRows scene_rows(const kinetra_lab::Store &store, std::string_view lab,
                      const std::vector<kinetra_lab::UserScene> &scenes, const std::string &unlisted,
                      std::size_t builtins, const std::vector<Saveable> &saveable,
@@ -298,9 +236,6 @@ SceneRows scene_rows(const kinetra_lab::Store &store, std::string_view lab,
         rows.starts.push_back(
             {.kind = SceneStart::Kind::save, .builtin = builtin.configuration, .label = builtin.label});
     }
-    // A scene keeps the configuration and the card place it got when first listed; a new one goes
-    // at the end, so the menu's focus, which follows a configuration and a card's place, stays on
-    // the scene it was on.
     for (const auto &scene : scenes) {
         auto found = std::ranges::find(known, scene.entry, &KnownScene::entry);
         if (found == known.end())
@@ -313,11 +248,8 @@ SceneRows scene_rows(const kinetra_lab::Store &store, std::string_view lab,
         rows.starts.push_back({.kind = SceneStart::Kind::mine, .entry = scene.entry});
     }
     std::size_t broken = 0;
-    // A store that cannot list shows no cards: MY SCENES says why instead.
     for (std::size_t index = 0; unlisted.empty() && index < known.size(); ++index) {
         const auto scene = std::ranges::find(scenes, known[index].entry, &kinetra_lab::UserScene::entry);
-        // Gone from the store: a card that says so keeps its place, so the cards after it never
-        // move under the menu's focus.
         if (scene == scenes.end()) {
             rows.mine.entries.push_back(
                 {.name = known[index].name,
@@ -328,7 +260,6 @@ SceneRows scene_rows(const kinetra_lab::Store &store, std::string_view lab,
         const auto place = "\nFile: " + scene_place(store, scene->entry);
         if (!scene->problems.empty()) {
             ++broken;
-            // Listed but not started: a row that informs, with the file's problems.
             rows.mine.entries.push_back({.name = known[index].name,
                                          .text = "Cannot start: fix the file, then open " +
                                                  std::string(my_scenes_row) + " again." + place +
@@ -357,14 +288,10 @@ SceneRows scene_rows(const kinetra_lab::Store &store, std::string_view lab,
     return rows;
 }
 
-/// Writes the scene file `text(name)` of built-in `label` into `store` under a free entry of
-/// lab `lab`, and says where; or that the store had no room. `window` titles the notice.
 std::unique_ptr<kinetra::Session> save_scene(kinetra_lab::Store &store, std::string_view lab,
                                              const std::string &label,
                                              const std::function<std::string(const std::string &)> &text,
                                              const std::string &window) {
-    // A data folder that cannot be read or written throws: a notice says so, and the launcher
-    // goes on.
     std::string name, entry;
     try {
         std::tie(name, entry) = free_scene_entry(store, lab, label);
@@ -384,8 +311,6 @@ std::unique_ptr<kinetra::Session> save_scene(kinetra_lab::Store &store, std::str
                                     window);
 }
 
-/// Reads entry `entry` of `store` into `text`; or, when it no longer exists or cannot be read,
-/// returns the notice that says so, titled `window`.
 std::unique_ptr<kinetra::Session> read_scene_text(const kinetra_lab::Store &store, const std::string &entry,
                                                   std::string &text, const std::string &window) {
     std::optional<std::string> read;
@@ -403,8 +328,6 @@ std::unique_ptr<kinetra::Session> read_scene_text(const kinetra_lab::Store &stor
     return nullptr;
 }
 
-/// A person's scenes of lab `lab` in `store` (kinetra_lab::user_scenes()); none, with why in
-/// `unlisted`, when the store cannot list its entries.
 std::vector<kinetra_lab::UserScene>
 listed_scenes(const kinetra_lab::Store &store, std::string_view lab, std::string_view format,
               const std::vector<kinetra_lab::Document::Migration> &migrations,
@@ -417,7 +340,6 @@ listed_scenes(const kinetra_lab::Store &store, std::string_view lab, std::string
     }
 }
 
-/// What a person's scene file that no longer reads well says when its row is confirmed.
 std::unique_ptr<kinetra::Session> cannot_start(const kinetra_lab::Store &store, const std::string &entry,
                                                const std::vector<kinetra_lab::SceneProblem> &problems,
                                                const std::string &window) {
@@ -427,9 +349,6 @@ std::unique_ptr<kinetra::Session> cannot_start(const kinetra_lab::Store &store, 
                                     window);
 }
 
-/// Gives each card of `entries` that starts a configuration of `choice` the still of that
-/// configuration in lab `lab` (launcher/stills.h), pages' cards included; a card without a
-/// still keeps an empty picture slot.
 void attach_stills(const kinetra::LaunchChoice &choice, std::string_view lab,
                    std::vector<kinetra::LaunchEntry> &entries) {
     for (auto &entry : entries) {
@@ -439,15 +358,11 @@ void attach_stills(const kinetra::LaunchChoice &choice, std::string_view lab,
     }
 }
 
-/// Gives `choice` its stills: the card on the application list that of its configuration
-/// `label`, and the cards of its pages theirs (attach_stills() above).
 void attach_stills(kinetra::LaunchChoice &choice, std::string_view lab, std::string_view label) {
     choice.preview = still(still_name(lab, label));
     attach_stills(choice, lab, choice.entries);
 }
 
-/// Dotio's configuration page: a row per difficulty that starts it and says in a line what it
-/// leads to.
 std::vector<kinetra::LaunchEntry> dotio_entries() {
     std::vector<kinetra::LaunchEntry> rows;
     auto summaries = dotio::difficulty_summaries();
@@ -455,19 +370,13 @@ std::vector<kinetra::LaunchEntry> dotio_entries() {
         rows.push_back({.configuration = difficulty, .text = std::move(summaries[difficulty])});
     return rows;
 }
-/// Demo's configurations past its built-ins in one run, which its registration's refresh lists
-/// anew: the scenes listed so far and what each configuration starts.
 struct DemoScenes {
     std::vector<KnownScene> known;
     std::vector<SceneStart> starts;
 };
 
-/// Demo's choice with a person's scenes as `options.store` holds them now (Options::scene_files),
-/// which `scenes` keeps for the session factory.
 kinetra::LaunchChoice demo_choice(const Options &options, DemoScenes &scenes) {
     const auto labels = demo::scenario_labels();
-    // SAVE AS FILE writes a file to change in a text editor: only where the store is a folder, not
-    // in the browser's storage (Options::page_files), from which only EXPORT gets a file out.
     std::vector<Saveable> saveable;
     if (options.scene_files && !options.page_files)
         for (std::size_t scene = 0; scene < labels.size(); ++scene)
@@ -487,7 +396,6 @@ kinetra::LaunchChoice demo_choice(const Options &options, DemoScenes &scenes) {
     demo.configurations.insert(demo.configurations.end(), rows.configurations.begin(),
                                rows.configurations.end());
     demo.entries = demo_entries();
-    // The application list shows Doorway's still, where two groups squeeze past each other.
     attach_stills(demo, "demo", "DOORWAY");
     if (options.scene_files) {
         demo.entries.push_back(std::move(rows.mine));
@@ -497,15 +405,11 @@ kinetra::LaunchChoice demo_choice(const Options &options, DemoScenes &scenes) {
     scenes.starts = std::move(rows.starts);
     return demo;
 }
-} // namespace
+}
 
 std::vector<kinetra::ApplicationRegistration> applications(const Options &options) {
     std::vector<kinetra::ApplicationRegistration> result;
-    // A lab's helper memory for the run: the one in the options, or one for the lab in the
-    // run's saved settings, which share one accessibility value, one sound value and the run's
-    // one store, so CALM MODE and SOUND hold in every lab and outlive the run.
     auto settings = options.settings;
-    // MY DATA's rows in every lab's settings panel, for a run a person started (Options::my_data).
     const auto data = options.my_data && !options.guide
                           ? std::make_shared<MyData>(options.store, options.page_files)
                           : nullptr;
@@ -519,13 +423,9 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
             made->data_rows = [data] { return data->rows(); };
         return made;
     };
-    // Demo: the built-ins, then a person's scenes and SAVE AS FILE when listed (#502), listed anew
-    // whenever Demo's page opens or a scene returns to it (#919).
     const auto demo_scenes = std::make_shared<DemoScenes>();
     auto demo = demo_choice(options, *demo_scenes);
     const auto demo_labels = demo::scenario_labels();
-    // The overlay plays a built-in scene silently, on a memory that writes nothing (preview_memory());
-    // a person's scene and SAVE AS FILE keep the still: SAVE AS FILE writes.
     auto demo_preview =
         [options, guide = kinetra_lab::preview_memory(memory("demo")), builtins = demo_labels.size()](
             kinetra::Camera2D &camera, std::size_t index) -> std::unique_ptr<kinetra::Session> {
@@ -536,7 +436,6 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
     };
     result.push_back(
         {std::move(demo),
-         // One helper memory for the run: CALM MODE and SOUND hold in every scene.
          [options, guide = memory("demo"), builtins = demo_labels.size(),
           demo_scenes](kinetra::Camera2D &camera, std::size_t index) -> std::unique_ptr<kinetra::Session> {
              reset(camera, demo::initial_zoom);
@@ -571,38 +470,30 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
              throw std::logic_error("Demo has no start of that kind");
          },
          demo::theme(), std::move(demo_preview),
-         // Off without a person's scenes: Demo's page then never changes.
          options.scene_files ? std::function<kinetra::LaunchChoice()>(
                                    [options, demo_scenes] { return demo_choice(options, *demo_scenes); })
                              : nullptr});
-    // Dotio: the difficulties alone; a pick plays (#941).
     const auto difficulties = dotio::difficulty_names();
     kinetra::LaunchChoice dotio{
         "DOTIO", "Move, aim and shoot to survive waves of enemies that pursue you and seek cover.",
         difficulties, options.dotio_difficulty};
     dotio.entries = dotio_entries();
     attach_stills(dotio, "dotio", difficulties.at(dotio::default_difficulty));
-    // As Demo's: a difficulty plays; its memory keeps no settings, so a preview never becomes the
-    // difficulty last started.
     auto dotio_preview = [options, guide = kinetra_lab::preview_memory(memory("dotio"))](
                              kinetra::Camera2D &camera,
                              std::size_t index) -> std::unique_ptr<kinetra::Session> {
         reset(camera, dotio::initial_zoom);
         auto session = dotio::create_session(options.seed, index, guide);
-        // Nobody plays a preview: its rounds start over at once instead of waiting (#476).
         session->application().simulation().set_after_death(dotio::AfterDeath::restart);
         return session;
     };
     result.push_back({std::move(dotio),
-                      // One helper memory for the run, as Demo's.
                       [options, guide = memory("dotio")](
                           kinetra::Camera2D &camera, std::size_t index) -> std::unique_ptr<kinetra::Session> {
                           reset(camera, dotio::initial_zoom);
                           return dotio::create_session(options.seed, index, guide);
                       },
                       dotio::theme(), std::move(dotio_preview)});
-    // i4sim: configuration 0, which no card shows, opens its blueprint screen; then a card per
-    // showcase scene and blueprint of its catalog, the cards that screen shows.
     kinetra::LaunchChoice i4sim{
         "I4SIM",
         "Watch mobile robots carry products through a factory and compare traffic policies.",
@@ -616,16 +507,13 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
             i4sim_files.push_back(std::move(card.path));
         }
     } catch (const std::exception &) {
-        // No catalog: the card starts the blueprint screen, which shows why.
         i4sim.entries.clear();
         i4sim.configurations.resize(1);
         i4sim_files.clear();
     }
     if (i4sim.entries.empty())
         i4sim.configurations.clear();
-    // The application list shows the small original floor, calm and sharp at a card's size.
     attach_stills(i4sim, "i4sim", "1680x960+");
-    // A card's blueprint plays, running; the blueprint screen keeps its still.
     auto i4sim_preview = [options, guide = kinetra_lab::preview_memory(memory("i4sim")),
                           files = i4sim_files](kinetra::Camera2D &camera,
                                                std::size_t index) -> std::unique_ptr<kinetra::Session> {
@@ -636,7 +524,6 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
                                      true, 200, guide);
     };
     result.push_back({std::move(i4sim),
-                      // One helper memory for the run, as Demo's.
                       [options, guide = memory("i4sim"), files = std::move(i4sim_files)](
                           kinetra::Camera2D &camera, std::size_t index) -> std::unique_ptr<kinetra::Session> {
                           reset(camera, i4sim::initial_zoom);
@@ -652,25 +539,18 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
         habitats.emplace_back(start.label);
     kinetra::LaunchChoice evo{
         "EVO", "Watch creatures with a neural network learn from the other labs and then evolve.",
-        std::move(habitats),
-        // Evo opens on one line (#1032): `--variant evo` starts it, and its card is selected.
-        static_cast<std::size_t>(EvoHabitat::one_line)};
+        std::move(habitats), static_cast<std::size_t>(EvoHabitat::one_line)};
     evo.entries = evo_entries();
     attach_stills(evo, "evo", "MEADOW");
     result.push_back(
         {std::move(evo),
          [options, kept = std::make_shared<std::map<std::uint32_t, EvoFounders>>(), guide = memory("evo")](
              kinetra::Camera2D &camera, std::size_t habitat) -> std::unique_ptr<kinetra::Session> {
-             // Evo fits its camera to the meadow on its first frame.
              camera.position = {};
              return start_evo(options.seed, habitat, kept, guide);
          },
          evo::theme(),
-         // Evo's worlds keep their stills: their schools take seconds (#945 redesigns Evo).
          [](kinetra::Camera2D &, std::size_t) -> std::unique_ptr<kinetra::Session> { return nullptr; }});
-    // Each start of a lab goes into the run's log, by the lab's own category, and the session
-    // writes to it (attach_log), before MY DATA wraps it. A Variant's
-    // registration is at the Variant's value, as selection() reads it.
     if (options.log) {
         constexpr std::array<std::pair<Variant, std::string_view>, 4> labs{{{Variant::demo, "demo.session"},
                                                                             {Variant::dotio, "dotio.session"},
@@ -686,14 +566,12 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
                     attach_log(session.get(), log);
                     log->info(category, "started",
                               {{"configuration", configuration},
-                               // A refresh only appends, so an index the first choice lists keeps its name.
                                {"name", configuration < names.size() ? names[configuration] : std::string()},
                                {"seed", seed}});
                     return session;
                 };
         }
     }
-    // A press of a MY DATA row shows its notice in the lab's place (WithMyData).
     if (data)
         for (auto &registration : result)
             registration.create = [create = std::move(registration.create), data](kinetra::Camera2D &camera,
@@ -707,7 +585,6 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
 void attach_log(kinetra::Session *session, kinetra::Log *log) {
     if (auto *lab = dynamic_cast<kinetra_lab::Session *>(session))
         lab->attach_log(log);
-    // Evo's schools build the world later: the wait hands the log on.
     else if (auto *wait = dynamic_cast<SchoolWait *>(session))
         wait->attach_log(log);
 }
@@ -728,8 +605,6 @@ std::pair<std::string, std::string> free_scene_entry(const kinetra_lab::Store &s
                                                      const std::string &label) {
     auto name = label;
     auto entry = kinetra_lab::scene_entry(lab, name);
-    // Different names can share a slug (`Maze #1`, `Maze 1`): what decides is the entry. The
-    // number goes on the label's slug, shortened so that `-<number>` always fits.
     const auto slug = kinetra_lab::scene_slug(label);
     for (int number = 2; store.read(entry); ++number) {
         const auto suffix = "-" + std::to_string(number);
@@ -762,8 +637,6 @@ EvoHabitat evo_habitat_named(std::string_view name) {
         const auto known = evo_habitat_name(habitat);
         if (name == known)
             return habitat;
-        // The world of one line was called ADA'S LINE before its founder's name came from the
-        // seed (#1050): its old name still starts it.
         if (habitat == EvoHabitat::one_line && name == "ada-s-line")
             return habitat;
         names += (index == 0 ? "" : index + 1 == evo_habitat_count ? " or " : ", ") + known;
@@ -781,14 +654,12 @@ kinetra::LaunchSelection selection(Variant variant, const Options &options) {
     case Variant::i4sim:
         return {application, 0};
     case Variant::evo:
-        // Evo opens on one line (#1032), unless `--habitat` names another world.
         return {application, static_cast<std::size_t>(options.evo_habitat)};
     }
     return {application, 0};
 }
 kinetra::LaunchSelection scene_selection(const Options &options,
                                          const std::vector<kinetra::ApplicationRegistration> &registrations) {
-    // The file's configuration is the first after Demo's built-ins (scene_rows()).
     if (!options.demo_file)
         throw std::invalid_argument("The options hold no scene file to start");
     const auto application = static_cast<std::size_t>(Variant::demo);
@@ -797,4 +668,4 @@ kinetra::LaunchSelection scene_selection(const Options &options,
         throw std::invalid_argument("Demo's registration holds no scene file to start");
     return {application, configuration};
 }
-} // namespace launcher
+}

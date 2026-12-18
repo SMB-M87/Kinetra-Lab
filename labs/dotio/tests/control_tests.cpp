@@ -1,5 +1,3 @@
-// A scripted session of the agent channel on Dotio (dotio/control.h, SMB-M87/Kinetra#425): it
-// pauses, steps, sets a row, runs to a tick, inspects an enemy, and checks every answer.
 #include "dotio/control.h"
 
 #include <kinetra/control/interpreter.h>
@@ -12,8 +10,6 @@
 
 namespace {
 
-/// The answers to `lines`, run as the channel runs them: queued, with frames between until
-/// every answer came (at most `frames`).
 std::vector<std::string> session(dotio::ControlledRun &run, kinetra::ControlInterpreter &control,
                                  const std::vector<std::string> &lines, int frames = 600) {
     for (const auto &line : lines)
@@ -29,7 +25,7 @@ std::vector<std::string> session(dotio::ControlledRun &run, kinetra::ControlInte
     return answers;
 }
 
-} // namespace
+}
 
 TEST_CASE("a scripted Dotio session pauses, steps, sets, runs to a tick and inspects an enemy") {
     kinetra::Log log(kinetra::LogLevel::info);
@@ -37,7 +33,6 @@ TEST_CASE("a scripted Dotio session pauses, steps, sets, runs to a tick and insp
     dotio::ControlledRun run(42, dotio::Difficulty::medium, &log);
     kinetra::ControlInterpreter control(run.target());
 
-    // Enemy 0-1 comes at tick 123 on seed 42 (the `--inspect` trace's test, labs/dotio/CMakeLists.txt).
     const auto answers =
         session(run, control,
                 {"pause", "inspect 0-1", "step 2", "get dotio.simulation.ups", "set dotio.simulation.ups 30",
@@ -95,7 +90,6 @@ TEST_CASE("a Dotio session refuses a malformed enemy without stopping") {
     for (const char *object : {"0-", "-1", "0-1-2", "x-1", "0-1x", "0--1"}) {
         CAPTURE(object);
         const auto answer = control.execute(std::string("inspect ") + object).value();
-        // Refused as text that names no enemy, not looked up as some other enemy.
         CHECK(answer.starts_with(
             R"({"ok":false,"tick":0,"command":"inspect","error":"Invalid numeric argument: )"));
     }

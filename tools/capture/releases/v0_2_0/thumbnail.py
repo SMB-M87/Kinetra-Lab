@@ -1,5 +1,3 @@
-"""The v0.2.0 video's thumbnail, 1280 x 720: the industrial camp, close, with the
-hook in large type. Usage: thumbnail.py (after shoot.sh; writes into KINETRA_FILM_OUTPUT)."""
 from PIL import Image, ImageDraw
 
 from edit import ACCENT, FIRE, INK, OUTPUT, PANEL, font, nearest_camp, rgba, shot, spaced
@@ -8,13 +6,11 @@ W, H = 1920, 1080
 
 
 def main() -> None:
-    # The industrial camp of the ladder scene, which the camera keeps in the middle.
     cold = shot("industry")
     frame = 420
     img = cold.still(frame).convert("RGBA")
     d = cold.telemetry(frame)
     ImageDraw.Draw(img).rectangle((0, 0, 72, 28), fill=img.getpixel((90, 40)))
-    # The camp sits right of the text: a closer crop puts its fire near two thirds of the width.
     camp = nearest_camp(d, "fire")
     zoom = 1.7
     cw, ch = W / zoom, H / zoom

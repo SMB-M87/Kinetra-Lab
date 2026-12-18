@@ -1,14 +1,3 @@
-"""Edits the v0.2.0 video from the footage of shoot.sh, the voice of speak.py and story.py.
-
-It lays the scenes out on a timeline that the spoken lines set, draws the motion graphics
-over each frame (labels that follow a creature or a camp, chapter cards, the title, charts and
-the end card), mixes the voice with music.py's score, and writes the video with its chapters,
-its transcript, its subtitles, its title and its description into KINETRA_FILM_OUTPUT.
-
-Usage: edit.py [--preview SCENE...] [--every N]
-  --preview  render only these scenes, into preview.mp4 in the work directory
-  --every    render only every Nth frame (a quick look at the timing)
-"""
 from __future__ import annotations
 
 import argparse
@@ -41,9 +30,9 @@ FIRE = (255, 179, 71)
 PANEL = (10, 17, 20)
 RED = (240, 110, 90)
 
-GAP = 0.35  # silence between two lines of a scene
-FADE = 10  # frames of crossfade between scenes
-INTRO = 1.6  # seconds a chapter card stays
+GAP = 0.35
+FADE = 10
+INTRO = 1.6
 
 FONT_DIR = Path("/usr/share/fonts/opentype/inter")
 MONO = Path("/usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-Bold.ttf")
@@ -56,8 +45,6 @@ def font(size: int, weight: str = "SemiBold", display: bool = False) -> ImageFon
     name = ("InterDisplay-" if display else "Inter-") + weight + ".otf"
     return ImageFont.truetype(str(FONT_DIR / name), size)
 
-
-# ---------------------------------------------------------------- easing and text
 
 
 def clamp(x: float, lo: float = 0.0, hi: float = 1.0) -> float:
@@ -75,7 +62,6 @@ def smooth(x: float) -> float:
 
 
 def window(t: float, a: float, b: float, fade: float = 0.35) -> float:
-    """Opacity of something shown from a to b: it fades in and out."""
     if t < a or t > b:
         return 0.0
     return min(ease((t - a) / fade), ease((b - t) / fade) if b < 1e8 else 1.0)
@@ -86,7 +72,6 @@ def rgba(color, alpha: float):
 
 
 def spaced(draw: ImageDraw.ImageDraw, xy, text: str, fnt, fill, tracking: float = 0.0, anchor: str = "la"):
-    """Text with letter spacing; anchor l/m/r on x, a/m/s on y as Pillow's."""
     widths = [draw.textlength(ch, font=fnt) for ch in text]
     total = sum(widths) + tracking * max(0, len(text) - 1)
     x, y = xy
@@ -106,7 +91,6 @@ def text_width(text: str, fnt, tracking: float = 0.0) -> float:
 
 
 def pill(draw, x, y, text, alpha, color=ACCENT, size=30, side=1, sub=None):
-    """A label: a dark rounded box with a colored edge; (x, y) is the end of its leader line."""
     fnt = font(size, "Bold")
     w = text_width(text, fnt, 1.5) + 36
     h = size + 26
@@ -125,7 +109,6 @@ def pill(draw, x, y, text, alpha, color=ACCENT, size=30, side=1, sub=None):
 
 def callout(draw, p, text, alpha, color=ACCENT, radius=26, direction=(1, -1), pulse=0.0, sub=None, ring=True,
             reach_px=70):
-    """A ring around a point on screen, a leader line and a label."""
     if alpha <= 0 or p is None:
         return
     x, y = p
@@ -133,7 +116,6 @@ def callout(draw, p, text, alpha, color=ACCENT, radius=26, direction=(1, -1), pu
     if ring:
         draw.ellipse((x - r, y - r, x + r, y + r), outline=rgba(color, alpha), width=4)
     dx, dy = direction
-    # Keep the label on screen: it needs its own width beyond the leader line.
     need = r + 140 + text_width(text, font(30, "Bold"), 1.5) + 60
     if dx > 0 and x + need > W - 30:
         dx = -1
@@ -151,8 +133,6 @@ def callout(draw, p, text, alpha, color=ACCENT, radius=26, direction=(1, -1), pu
     draw.line((ex, ey, hx, ey), fill=rgba(color, alpha), width=3)
     pill(draw, hx + dx * 4, ey, text, alpha, color, side=dx, sub=sub)
 
-
-# ---------------------------------------------------------------- footage
 
 
 class Shot:
@@ -174,13 +154,11 @@ class Shot:
         raise ValueError(f"{self.name}: the event was not filmed")
 
     def fire_frame(self) -> int:
-        """The frame the camp the shot follows starts to burn."""
         start = self.track[0]["camps"]
         followed = [c["i"] for c in start if c["p"] == [960, 540]] or [c["i"] for c in start]
         return self.first(lambda d: any(c["i"] in followed and c["fire"] for c in d["camps"]))
 
     def frames(self, start: int, count: int):
-        """Decoded frames from `start`, as many as `count`; the last frame repeats past the end."""
         cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(self.path), "-vf",
                f"select=gte(n\\,{start})", "-vsync", "0", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
@@ -222,8 +200,6 @@ def vignette() -> Image.Image:
     return Image.fromarray(layer, "RGBA")
 
 
-# ---------------------------------------------------------------- timeline
-
 
 def wav_seconds(path: Path) -> float:
     with wave.open(str(path)) as f:
@@ -231,7 +207,6 @@ def wav_seconds(path: Path) -> float:
 
 
 def resolve(value, scene) -> float:
-    """A time in a scene: seconds, 'fire', 'L2' (the start of line 2), with an optional +offset."""
     if isinstance(value, (int, float)):
         return float(value)
     base, _, offset = value.partition("+")
@@ -279,8 +254,6 @@ def layout() -> list[dict]:
         previous = scene
     return out
 
-
-# ---------------------------------------------------------------- overlays on footage
 
 
 def nearest_camp(d: dict, part: str):
@@ -345,7 +318,6 @@ def draw_overlays(draw, layer, scene, t, d, local, recent=()):
             radius = d["ppu"] * (2.2 if part in ("fire", "pile") else 1.4)
             direction = DIRECTIONS[part]
             if key != "p":
-                # A part of a camp points its label away from the camp's center, so labels never cross.
                 ox, oy = camp[key][0] - camp["p"][0], camp[key][1] - camp["p"][1]
                 direction = (1 if ox >= 0 else -1, 1 if oy > 0 else -1)
             callout(draw, camp[key], text, alpha, color=color, radius=max(22, radius),
@@ -371,7 +343,6 @@ def mmss(seconds: float) -> str:
 
 
 def draw_clock(draw, scene, t, d, local, alpha):
-    """Their time and yours side by side, and how much faster theirs runs, from the telemetry."""
     s = shot(scene["shot"])
     at = scene["start"] + local
     back = s.telemetry(max(0, at - 15))
@@ -517,8 +488,6 @@ def draw_bars(draw, o, age, alpha):
                   fill=rgba(RED if gone else INK, a), anchor="rm")
 
 
-# The frames of the hand shot that the director right-clicks in (feed= in shoot.sh): the first
-# falls on "a right click drops food".
 HAND_CLICKS = (180, 300)
 
 
@@ -528,7 +497,6 @@ def draw_hand(draw, d, local, scene):
         age = (local + scene["start"] - click) / FPS
         if not 0 <= age <= 1.6 or not d.get("sub"):
             continue
-        # The director right-clicks 1.5 units right and 1 up of the creature (director.inc).
         x, y = d["sub"]["p"][0] + 1.5 * ppu, d["sub"]["p"][1] - 1.0 * ppu
         for k in range(3):
             r = 20 + 120 * ease((age - k * 0.15) / 0.9)
@@ -545,10 +513,8 @@ def draw_hand(draw, d, local, scene):
                   fill=rgba(INK, alpha), anchor="lm")
 
 
-# ---------------------------------------------------------------- brain: a push-in and two callouts
-
 PANEL_BOX = (1659, 150, 1907, 653)
-FOCUS = (720, 102, 1920, 777)  # the crop shown full screen while the panel is explained
+FOCUS = (720, 102, 1920, 777)
 
 
 def brain_zoom(img: Image.Image, z: float) -> Image.Image:
@@ -611,8 +577,6 @@ def draw_brain(draw, scene, t, d, z):
     if lock and d["lock"]:
         pill(draw, 96, H - 150, "CAMERA LOCKED ON PIP", lock, size=28)
 
-
-# ---------------------------------------------------------------- cards
 
 
 def draw_chapter_card(img, draw, intro, t):
@@ -677,8 +641,6 @@ def card_goal(draw, layer, scene, t):
         draw_pillar(draw, i, ease((t - say[2 + i]) / 0.45))
 
 
-# The three parts of the question: the goal card asks them, the chapters answer them one by one,
-# and the answer card gives each its verdict.
 PILLARS = [("1", "A CAMP", "that outlives", "its builder"),
            ("2", "KNOW-HOW", "that outlives", "its inventor"),
            ("3", "A WORLD", "you can", "come back to")]
@@ -721,7 +683,6 @@ def card_launcher(draw, layer, scene, t):
     spaced(draw, (x, y - 40), "IN THE LAUNCHER: EVO", font(26, "Mono"), rgba(ACCENT, a), 3, "lm")
     hot = window(t, say[0] + 2.0, 1e9)
     if hot:
-        # The SCHOOLS row of the screenshot, scaled with the crop (1.2 times).
         draw.rounded_rectangle((x + 140, y + 292, x + 820, y + 380), 8, outline=rgba(ACCENT, hot), width=5)
     rx = 1180
     rows = [("HABITATS", "start a fresh experiment"), ("SCHOOLS", "where each tribe learned, and its exam"),
@@ -744,7 +705,6 @@ def card_launcher(draw, layer, scene, t):
                   fill=rgba(dark, sa), anchor="lm")
         draw.text((rx + 30, y0 + 146), "against their own ancestor, on unseen seeds", font=font(22, "Medium"),
                   fill=rgba((30, 45, 30), sa), anchor="lm")
-    # How a habitat's school works, under the screenshot.
     ca = window(t, say[1], 1e9)
     if ca:
         steps = [("8 CLASSES", "of 15 simulated minutes"), ("20-30", "generations each"),
@@ -766,7 +726,6 @@ def card_chart(draw, layer, scene, t):
     a = ease(t / 0.4)
     spaced(draw, (120, 150), "LOOKING FOR CLUES", font(30, "Mono"), rgba(ACCENT, a), 4, "lm")
     spaced(draw, (120, 215), "TWO EXPERIMENTS", font(70, "Black", True), rgba(INK, a), 3, "lm")
-    # Calls.
     ca = window(t, say[1] - 0.2, 1e9)
     x0, y0 = 120, 330
     draw.rounded_rectangle((x0, y0, x0 + 780, y0 + 560), 20, fill=rgba(PANEL, 0.85 * ca))
@@ -780,7 +739,6 @@ def card_chart(draw, layer, scene, t):
         draw.rounded_rectangle((x0 + 220, yy - 22, x0 + 220 + 440 * grow, yy + 22), 8, fill=rgba(color, ca))
     spaced(draw, (x0 + 40, y0 + 470), "NO MEASURED ADVANTAGE", font(36, "Black", True),
            rgba(FIRE, ca * ease((t - say[1] - 1.8) / 0.4)), 2, "lm")
-    # Diligence.
     da = window(t, say[2] - 0.2, 1e9)
     x0 = 1020
     draw.rounded_rectangle((x0, y0, x0 + 780, y0 + 560), 20, fill=rgba(PANEL, 0.85 * da))
@@ -814,7 +772,6 @@ _GIFS = {}
 
 
 def gif_frame(name: str, t: float) -> Image.Image:
-    """A frame of one of the labs' clips in docs/media, looping."""
     if name not in _GIFS:
         clip = Image.open(MEDIA / f"{name}.gif")
         frames, durations = [], []
@@ -1022,8 +979,6 @@ def card_end(draw, layer, scene, t):
     spaced(draw, (W / 2, 900), "GITHUB.COM/SMB-M87/KINETRA-LAB", font(30, "Mono"), rgba(MUTED, a), 4, "mm")
 
 
-# ---------------------------------------------------------------- the frame
-
 
 def hud(draw, scene, global_frame, total, chapters):
     a = 0.85
@@ -1044,7 +999,6 @@ def footage_frame(scene, img, local) -> Image.Image:
     t = local / FPS
     s = shot(scene["shot"])
     d = s.telemetry(scene["start"] + local)
-    # The SETTINGS button of Evo's window does not belong in the film.
     ImageDraw.Draw(img).rectangle((0, 0, 72, 28), fill=img.getpixel((90, 40)))
     z = 0.0
     if scene["id"] == "brain":
@@ -1099,8 +1053,6 @@ def render(scenes, chapters, total, preview=None, every=1):
     enc.wait()
     return target
 
-
-# ---------------------------------------------------------------- sound, texts and the file
 
 
 def voice_track(scenes, total_seconds, rate=24000):
@@ -1193,7 +1145,6 @@ def chapter_list(scenes):
 
 
 def check(scenes):
-    """What the voice claims about the footage, checked against the telemetry."""
     by_id = {s["id"]: s for s in scenes}
     first = shot("open").telemetry(0)
     assert first["pop"] == 107 and first["tribes"] == [51, 6, 29, 21], first["tribes"]
@@ -1202,7 +1153,6 @@ def check(scenes):
     build = by_id["build"]
     assert build["fire"] > build["start"], "the first fire is not in the build scene"
     learn = by_id["learn"]
-    # The grazer on screen when the voice says what it knows.
     knower = shot("knower").telemetry(learn["start"] + round((learn["line_starts"][0] + 1.5) * FPS))
     assert knower["sub"]["know"] == 127, "the grazer of the learn scene does not know every craft"
     assert knower["sub"]["gen"] == 45, "the grazer of the learn scene is not of generation 45"

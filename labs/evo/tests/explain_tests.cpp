@@ -1,12 +1,3 @@
-// Window-free tests of Evo's explain cards (labs/evo/docs/cards.md): every world the
-// launcher starts, with the statistics, every layer and the debug menu open, and with the settings
-// panel open, shows nothing without a card and names its configuration's card; the `?` button,
-// the hand's toolbar and the habitat's title keep apart on the top row; a first start shows
-// neither a tour nor a hint strip; a followed grazer, mind, hunter and caller, their brain panel,
-// the naming line and each debug layer on them show nothing without a card; a camp with every
-// craft, a grazer that carries and the open world's shaded squares keep their cards over what
-// lies beneath them; a rift grazer's stones and wedge keep their card; every row of the debug
-// menu has a card.
 #include "../src/cards.h"
 #include "evo/application.h"
 #include "evo/brain.h"
@@ -42,9 +33,7 @@ namespace {
 using kinetra::SyntheticInput;
 using kinetra::Vec2;
 
-/// The center of the `?` button, in the toolbar's help cell right of SETTINGS.
 constexpr Vec2 help_button{kinetra::SettingsOverlay::settings_button_right + 12, 12};
-/// Where the pointer rests between clicks: over the world, away from the panels.
 constexpr Vec2 rest{640, 400};
 
 kinetra::Camera2D window(Vec2 viewport = {1280, 800}) {
@@ -53,8 +42,6 @@ kinetra::Camera2D window(Vec2 viewport = {1280, 800}) {
     return camera;
 }
 
-/// The settings that the launcher starts `configuration` with, as launcher/src/applications.cpp
-/// does, without its schools.
 evo::WorldSettings settings_of(evo::Configuration configuration) {
     using evo::Configuration;
     evo::WorldSettings settings;
@@ -97,9 +84,6 @@ evo::WorldSettings settings_of(evo::Configuration configuration) {
     return settings;
 }
 
-/// A session of `configuration` from random founders, a grazer's and a hunter's, or the stored
-/// open world, with the explain guide over `guide`; its hand has a hunter founder, in the stored
-/// open world the one stored with it (#910), as the launcher gives them.
 std::unique_ptr<evo::Session> session_of(evo::Configuration configuration,
                                          const std::shared_ptr<kinetra_lab::GuideMemory> &guide) {
     const auto settings = settings_of(configuration);
@@ -108,15 +92,12 @@ std::unique_ptr<evo::Session> session_of(evo::Configuration configuration,
     std::mt19937 random(7);
     std::vector<evo::Founder> founders{{evo::Brain::random(random, 0.6f), 0},
                                        {evo::Brain::random(random, 0.6f), 1}};
-    // The hand's hunter founder, as the launcher gives every habitat one; a founder of the world
-    // too where it has hunters.
     const evo::Founder hunter{evo::Brain::random(random, 0.6f), 2, evo::Role::hunter};
     if (settings.hunters > 0)
         founders.push_back(hunter);
     return evo::create_session(7, std::move(founders), settings, guide, hunter);
 }
 
-/// Every element the last frame of `session` showed without a card of Evo's.
 std::size_t unexplained(const kinetra_lab::Session &session) {
     const auto missing = kinetra::ui::unexplained(session.explained(), session.cards());
     for (const auto &entry : missing)
@@ -125,7 +106,6 @@ std::size_t unexplained(const kinetra_lab::Session &session) {
     return missing.size();
 }
 
-/// How many screen elements, not world objects, of the last frame of `session` carry `card`.
 std::size_t count_shown(const kinetra_lab::Session &session, std::string_view card) {
     std::size_t count = 0;
     for (const auto &entry : session.explained().entries())
@@ -133,7 +113,6 @@ std::size_t count_shown(const kinetra_lab::Session &session, std::string_view ca
     return count;
 }
 
-/// Whether the last frame of `session` showed an element, or a world object, with `card`.
 bool shows(const kinetra_lab::Session &session, std::string_view card, bool world = false) {
     for (const auto &entry : session.explained().entries())
         if (entry.card == card && entry.world == world)
@@ -146,7 +125,6 @@ void run(kinetra_lab::Session &session, SyntheticInput &input, kinetra::Camera2D
         session.advance(1.0 / 60, input.next_frame(), camera);
 }
 
-/// Runs `session` a frame at a time until `done` holds, at most `frames` frames; whether it did.
 template <class Done>
 bool run_until(kinetra_lab::Session &session, SyntheticInput &input, kinetra::Camera2D &camera, Done done,
                int frames = 1200) {
@@ -155,8 +133,6 @@ bool run_until(kinetra_lab::Session &session, SyntheticInput &input, kinetra::Ca
     return done();
 }
 
-/// The first living creature of `application` for which `pick` holds, followed by the camera, or
-/// null for none.
 template <class Pick> const evo::Creature *follow(evo::Application &application, Pick pick) {
     for (const auto &creature : application.world().creatures())
         if (pick(creature)) {
@@ -166,7 +142,6 @@ template <class Pick> const evo::Creature *follow(evo::Application &application,
     return nullptr;
 }
 
-/// The rectangle of the first screen element with `card` in the last frame of `session`.
 std::optional<kinetra::ui::Rect> rect_of(const kinetra_lab::Session &session, std::string_view card) {
     for (const auto &entry : session.explained().entries())
         if (!entry.world && entry.card == card)
@@ -174,8 +149,6 @@ std::optional<kinetra::ui::Rect> rect_of(const kinetra_lab::Session &session, st
     return std::nullopt;
 }
 
-/// Clicks the first screen element with `card` in the last frame of `session`, then moves the
-/// pointer away.
 void click_card(kinetra_lab::Session &session, SyntheticInput &input, kinetra::Camera2D &camera,
                 std::string_view card) {
     const auto rect = rect_of(session, card);
@@ -192,7 +165,6 @@ bool overlap(const kinetra::ui::Rect &a, const kinetra::ui::Rect &b) {
            a.corner.y < b.corner.y + b.size.y && b.corner.y < a.corner.y + a.size.y;
 }
 
-/// A float as World::store() writes it: its bits in eight hexadecimal digits.
 std::string stored_float(float value) {
     char text[9];
     std::snprintf(text, sizeof text, "%08x", static_cast<unsigned>(std::bit_cast<std::uint32_t>(value)));
@@ -205,7 +177,6 @@ std::string stored_point(Vec2 point) {
     return stored_float(point.x) + " " + stored_float(point.y);
 }
 
-/// The words of a line of a stored world.
 std::vector<std::string> words_of(const std::string &line) {
     std::istringstream in(line);
     std::vector<std::string> words;
@@ -220,18 +191,14 @@ std::string line_of(const std::vector<std::string> &words) {
     return line;
 }
 
-/// Where the crafted camp of crafted_world() has its pieces, and the grazer that carries.
 struct CraftedCamp {
     Vec2 center{};
     std::array<Vec2, 3> huts{};
     Vec2 field{}, kiln{}, mine{};
-    /// Where the grazer stands, and its id.
     Vec2 grazer{};
     std::uint32_t id{};
 };
 
-/// The pieces of a camp at `center` with every craft: three huts, a field, a kiln and a mine
-/// on its six sites, `site` from the center; a grazer of its tribe stands to the north-east.
 CraftedCamp crafted_at(Vec2 center, float site) {
     CraftedCamp camp;
     camp.center = center;
@@ -247,8 +214,6 @@ CraftedCamp crafted_at(Vec2 center, float site) {
     return camp;
 }
 
-/// Whether `point` of the stored world `world` lies clear of its creatures, food, loose
-/// material and, with `rocks`, its rocks, so what lies there shows its own card.
 bool clear_of(const evo::World &world, Vec2 point, bool rocks = true) {
     const auto &rules = world.settings();
     for (const auto &creature : world.creatures())
@@ -270,11 +235,6 @@ bool clear_of(const evo::World &world, Vec2 point, bool rocks = true) {
     return !rocky;
 }
 
-/// The stored open world, with one of its camps given every craft: a pile of wood, stone and
-/// metal, a burning fire, three huts, a field with seeds, a working kiln, an engine, a mine and
-/// two carts. A grazer of its tribe that knows every craft stands beside it with a cart and a
-/// load. The camp is the first whose pieces lie clear of creatures, food, material and rocks.
-/// A stored world with every craft, rather than a long run.
 std::pair<evo::World, CraftedCamp> crafted_world(const evo::WorldSettings &settings) {
     const auto plain = evo::stored_open_world(settings);
     std::optional<CraftedCamp> chosen;
@@ -297,7 +257,6 @@ std::pair<evo::World, CraftedCamp> crafted_world(const evo::WorldSettings &setti
         bool clear = true;
         for (const auto point : points)
             clear = clear && clear_of(plain, point);
-        // Away from the other camps' light.
         for (const auto &other : plain.camps())
             clear = clear && (&other == &camp || kinetra::distance(other.center, camp.center) > 20);
         if (clear) {
@@ -329,27 +288,23 @@ std::pair<evo::World, CraftedCamp> crafted_world(const evo::WorldSettings &setti
         if (!words.empty() && words[0] == "camps")
             camps = true;
         if (!words.empty() && words[0] == "c" && words[1] == std::to_string(chosen->id)) {
-            words[7] = "127"; // know-how: every craft
-            words[10] = "2";  // wood carried
-            words[11] = "1";  // stone carried
-            words[12] = "1";  // a cart
+            words[7] = "127";
+            words[10] = "2";
+            words[11] = "1";
+            words[12] = "1";
             words[15] = stored_float(chosen->grazer.x);
             words[16] = stored_float(chosen->grazer.y);
-            // Standing still, facing east: its cart lies west of it, its load above it.
             words[17] = words[18] = words[20] = stored_float(0);
             words[19] = one;
             line = line_of(words);
         }
         if (camps && !words.empty() && words[0] == "k" &&
             Vec2{float_stored(words[1]), float_stored(words[2])} == chosen->center) {
-            // Center, tribe, stock of wood and stone, hearth, fire, burn left, shows, huts.
             line = "k " + stored_point(chosen->center) + " " + std::to_string(tribe) + " 8 6 1 1 " + one +
                    " 0 3 " + stored_point(chosen->huts[0]) + " " + stored_point(chosen->huts[1]) + " " +
-                   stored_point(chosen->huts[2]) +
-                   // Carts, metal, an engine, its due and sowings; the field, the kiln and the mine.
-                   " 2 3 1 " + one + " 0 1 " + stored_point(chosen->field) + " 2 " + one + " 1 " +
-                   stored_point(chosen->kiln) + " " + one + " 1 1 " + stored_point(chosen->mine) +
-                   " 20 0000000000000000";
+                   stored_point(chosen->huts[2]) + " 2 3 1 " + one + " 0 1 " + stored_point(chosen->field) +
+                   " 2 " + one + " 1 " + stored_point(chosen->kiln) + " " + one + " 1 1 " +
+                   stored_point(chosen->mine) + " 20 0000000000000000";
             camps = false;
         }
         edited += line + "\n";
@@ -360,14 +315,11 @@ std::pair<evo::World, CraftedCamp> crafted_world(const evo::WorldSettings &setti
     return {std::move(world), *chosen};
 }
 
-/// The card on top at the world point `at` in the last frame of `session`, or empty.
 std::string_view top_at(const kinetra_lab::Session &session, const kinetra::Camera2D &camera, Vec2 at) {
     const auto *top = kinetra::ui::explained_at(session.explained(), camera.world_to_screen(at), camera);
     return top ? std::string_view{top->card} : std::string_view{};
 }
 
-/// The screen elements of the last frame of `session` on the toolbar's row from its left edge
-/// to where the DEBUG cell ends, left to right (#939).
 std::vector<kinetra::ui::ExplainEntry> toolbar(const kinetra_lab::Session &session) {
     using Overlay = kinetra::SettingsOverlay;
     std::vector<kinetra::ui::ExplainEntry> cells;
@@ -379,8 +331,6 @@ std::vector<kinetra::ui::ExplainEntry> toolbar(const kinetra_lab::Session &sessi
     return cells;
 }
 
-/// Checks that the toolbar of the last frame of `session` (toolbar()) holds the buttons with
-/// `cards`, in that order, side by side and none past the DEBUG cell (#939).
 void check_toolbar(const kinetra_lab::Session &session, const std::vector<std::string> &cards) {
     const auto cells = toolbar(session);
     std::string shown, expected;
@@ -395,7 +345,7 @@ void check_toolbar(const kinetra_lab::Session &session, const std::vector<std::s
         CHECK(cells.back().rect.corner.x + cells.back().rect.size.x <=
               kinetra::SettingsOverlay::debug_button_right);
 }
-} // namespace
+}
 
 TEST_CASE("the launcher's configurations are named, and a mix is named by the nearest") {
     for (const auto configuration : evo::configurations) {
@@ -404,7 +354,6 @@ TEST_CASE("the launcher's configurations are named, and a mix is named by the ne
         CHECK(evo::evo_cards().contains(evo::configuration_card(configuration)));
     }
     CHECK(evo::configuration_label(evo::Configuration::maze_with_hunters) == "MAZE WITH HUNTERS");
-    // A settling maze with hunters, which the program's options allow, is the maze with hunters.
     auto mixed = settings_of(evo::Configuration::maze_with_hunters);
     mixed.settling = true;
     CHECK(evo::configuration_of(mixed) == evo::Configuration::maze_with_hunters);
@@ -424,8 +373,6 @@ TEST_CASE("every world shows nothing without an explain card, and names its conf
         input.move_to(rest);
         run(*session, input, camera, 30);
         CHECK(unexplained(*session) == 0);
-        // The habitat's title, and the ground under the pointer, carry the world's card; in
-        // one line the ladder's chips take the title's place, and the founder's ring shows (#1032).
         if (configuration == evo::Configuration::one_line) {
             for (const auto chip :
                  {"evo.line.child", "evo.line.camp", "evo.line.fire", "evo.line.hut", "evo.line.field"})
@@ -462,7 +409,6 @@ TEST_CASE("every world shows nothing without an explain card, and names its conf
             CHECK(shows(*session, "evo.hud.crafts"));
         }
 
-        // The debug menu, with LAYERS open, every layer on and the frame times shown.
         application.debug = application.frame_times = true;
         application.layers = {true, true, true, true};
         run(*session, input, camera, 1);
@@ -474,7 +420,6 @@ TEST_CASE("every world shows nothing without an explain card, and names its conf
         CHECK(shows(*session, "evo.hud.frame_times"));
         CHECK(unexplained(*session) == 0);
 
-        // OVERLAYS open, every overlay on, with their legend.
         application.overlays = {true, true, true, true, true, true};
         click_card(*session, input, camera, "evo.menu.overlays");
         run(*session, input, camera);
@@ -483,12 +428,10 @@ TEST_CASE("every world shows nothing without an explain card, and names its conf
         CHECK(shows(*session, "evo.overlay.territory", true));
         CHECK(unexplained(*session) == 0);
 
-        // The settings panel, which hides the hand's toolbar.
         click_card(*session, input, camera, "evo.settings.settings_button");
         CHECK(shows(*session, "evo.settings.panel"));
         CHECK(shows(*session, "evo.settings.habitats"));
         CHECK_FALSE(shows(*session, "evo.hand.toolbar"));
-        // The `?` button hides with the toolbar while the panel is open (#936).
         CHECK_FALSE(shows(*session, "evo.hud.help"));
         CHECK(unexplained(*session) == 0);
     }
@@ -543,7 +486,6 @@ TEST_CASE("a settling world's chronicle feed shows its cards, one per entry (#62
 }
 
 TEST_CASE("the ? button, the hand's toolbar and the habitat's title keep apart on the top row") {
-    // The launcher's smallest window, and a large one.
     for (const Vec2 viewport : {Vec2{640, 480}, Vec2{1280, 800}}) {
         INFO(viewport.x);
         for (const auto configuration :
@@ -574,7 +516,6 @@ TEST_CASE("the ? button, the hand's toolbar and the habitat's title keep apart o
             CHECK(fire->corner.x + fire->size.x <= stone->corner.x);
             CHECK(stone->corner.x + stone->size.x <= drought->corner.x);
             CHECK(drought->corner.x + drought->size.x <= hunters->corner.x);
-            // The last tool's cell ends before the title starts.
             CHECK(hunters->corner.x + hunters->size.x < title->corner.x);
             CHECK(title->corner.x + title->size.x <= viewport.x);
             CHECK_FALSE(overlap(*title, *hunters));
@@ -621,8 +562,6 @@ TEST_CASE("a dimmed HUNTERS says why: a stored world without a hunter founder ha
           "the release's world has the one stored with it (#694, #910)") {
     for (const bool offered : {false, true}) {
         INFO(offered);
-        // The release's stored world as `kinetra_evo --load-world` opens a world stored without a
-        // hunter founder, and as the launcher opens it.
         const auto settings = settings_of(evo::Configuration::open_world);
         auto session =
             offered ? session_of(evo::Configuration::open_world, std::make_shared<kinetra_lab::GuideMemory>())
@@ -640,7 +579,6 @@ TEST_CASE("a dimmed HUNTERS says why: a stored world without a hunter founder ha
         CHECK(shown->corner.x == button.min.x);
         CHECK_FALSE(rect_of(*session, offered ? "evo.hand.hunters_absent" : "evo.hand.hunters").has_value());
         CHECK(unexplained(*session) == 0);
-        // The touch button 5 says the same.
         input.touch_tap(1, {640, 400});
         run(*session, input, camera);
         REQUIRE(session->device() == kinetra::Device::touch);
@@ -649,7 +587,6 @@ TEST_CASE("a dimmed HUNTERS says why: a stored world without a hunter founder ha
             const auto absent = std::ranges::count_if(session->explained().entries(), [](const auto &entry) {
                 return entry.card == "evo.hand.hunters_absent";
             });
-            // The toolbar's cell, the touch button and the name beside it (#1053).
             CHECK(absent == 3);
         }
     }
@@ -709,7 +646,6 @@ TEST_CASE(
         CHECK_FALSE(application.time().paused());
         CHECK(application.ticks_run() > 0);
         CHECK(application.selected() == nullptr);
-        // `?` turns explain mode on and starts nothing else: the world keeps running.
         input.move_to(help_button).click();
         run(*session, input, camera, 1);
         input.move_to(rest);
@@ -778,7 +714,6 @@ TEST_CASE("a followed creature, its brain and each layer on it show nothing with
                       ((card == layer || layer == 4) && expected[card]));
             }
         }
-        // The layers hang under the bodies: a creature keeps its card under its own lines.
         const auto &registry = session->explained();
         const auto *top = kinetra::ui::explained_at(
             registry, camera.world_to_screen(application.selected()->position), camera);
@@ -787,7 +722,6 @@ TEST_CASE("a followed creature, its brain and each layer on it show nothing with
     }
 
     SUBCASE("food and rocks inside a creature's circles keep their own cards") {
-        // A creature followed with SENSES on, and TERRAIN too.
         application.time().set_paused(true);
         application.debug = true;
         application.layers = {false, true, false, true};
@@ -795,7 +729,6 @@ TEST_CASE("a followed creature, its brain and each layer on it show nothing with
         const auto reach_of = [&](const evo::Creature &creature) {
             return radius * creature.body.size * (1 + world.settings().sense.radii);
         };
-        // Away from every body, and from the followed creature's goal line.
         const auto clear = [&](Vec2 piece, const evo::Creature &chosen) {
             for (const auto &creature : world.creatures())
                 if (kinetra::distance(piece, creature.position) < 3 * radius * creature.body.size)
@@ -832,7 +765,6 @@ TEST_CASE("a followed creature, its brain and each layer on it show nothing with
             kinetra::ui::explained_at(session->explained(), camera.world_to_screen(*food), camera);
         REQUIRE(top != nullptr);
         CHECK(top->card == "evo.object.food");
-        // TERRAIN outlines a rock, which keeps its card inside the outline.
         for (const auto &rock : world.rocks()) {
             const auto at = camera.world_to_screen(rock.position);
             bool crowded = at.x < 0 || at.y < 0 || at.x >= camera.viewport.x || at.y >= camera.viewport.y;
@@ -844,7 +776,6 @@ TEST_CASE("a followed creature, its brain and each layer on it show nothing with
             const auto *over = kinetra::ui::explained_at(session->explained(), at, camera);
             REQUIRE(over != nullptr);
             CHECK(over->card == "evo.object.rock");
-            // Just outside it, the outline answers.
             const auto rim = rock.position + Vec2{rock.radius + camera.world_length(1.5f), 0};
             bool food_there = false;
             for (const auto piece : world.food())
@@ -908,7 +839,6 @@ TEST_CASE("a followed creature's reach keeps its card over a patch of food") {
     application.time().set_paused(true);
     REQUIRE_FALSE(world.patches().empty());
     const float radius = world.settings().creature_radius;
-    // A point of a creature's reach inside a patch, clear of food, bodies and the goal line.
     const auto clear = [&](Vec2 point, const evo::Creature &chosen) {
         for (const auto piece : world.food())
             if (kinetra::distance(piece, point) < 3 * world.settings().food_radius)
@@ -968,7 +898,6 @@ TEST_CASE("a camp with every craft, a grazer that carries and the open world's s
     auto camera = window();
     SyntheticInput input;
     input.move_to(rest);
-    // Paused, so the camp stays as stored: its kiln works and its fire burns.
     application.time().set_paused(true);
     run(*session, input, camera, 1);
     camera.position = camp.center + Vec2{0, 1};
@@ -987,8 +916,6 @@ TEST_CASE("a camp with every craft, a grazer that carries and the open world's s
     CHECK(shows(*session, "evo.hud.crafts"));
 
     SUBCASE("each piece keeps its card over the ground beneath it") {
-        // The ground: the smoke beyond the light, the light beyond the camp, the camp's ring
-        // beside its pile, the shelter beside a hut and the field beside the engine.
         CHECK(top_at(*session, camera, camp.kiln + Vec2{-.5f * rules.smoke_reach, -3}) == "evo.camp.smoke");
         CHECK(top_at(*session, camera, camp.center + Vec2{-5, -6} * .5f) == "evo.camp.glow");
         CHECK(top_at(*session, camera, camp.center + Vec2{.6f, -.75f * rules.camp_radius}) ==
@@ -996,7 +923,6 @@ TEST_CASE("a camp with every craft, a grazer that carries and the open world's s
         CHECK(top_at(*session, camera, camp.huts[0] + Vec2{0, -.9f * rules.hut_shelter}) ==
               "evo.camp.shelter");
         CHECK(top_at(*session, camera, camp.field + Vec2{0, -.3f * rules.field_radius}) == "evo.camp.field");
-        // What stands on it: the fire inside its hearth, inside the camp's ring.
         CHECK(top_at(*session, camera, camp.center) == "evo.camp.fire");
         CHECK(top_at(*session, camera, camp.center + Vec2{1.1f * unit, 0}) == "evo.camp.hearth");
         const auto &stored = world.camps();
@@ -1063,7 +989,6 @@ TEST_CASE("a camp with every craft, a grazer that carries and the open world's s
         const auto grazer = std::ranges::find_if(world.creatures(),
                                                  [&](const evo::Creature &one) { return one.id == camp.id; });
         REQUIRE(grazer != world.creatures().end());
-        // A name given while it was followed stays on its card after the selection ends.
         application.follow(grazer->id);
         application.rename_selected("Ada");
         application.clear_selection();
@@ -1080,7 +1005,6 @@ TEST_CASE("a camp with every craft, a grazer that carries and the open world's s
         CHECK(body.what.find("Carries ") != std::string::npos);
         CHECK(body.what.find(". Knows fire") != std::string::npos);
 
-        // Off every creature and camp, the card is the docs' own.
         input.move_to(rest);
         camera.position = camp.center + Vec2{400, 0};
         run(*session, input, camera, 40);
@@ -1088,7 +1012,6 @@ TEST_CASE("a camp with every craft, a grazer that carries and the open world's s
         CHECK(session->shown_card()->what == session->cards().find(session->shown_card()->id)->what);
     }
     SUBCASE("a shaded square keeps its card over the open ground, and a rock on it its own") {
-        // Zoomed out, where squares lie clear of the camps' light.
         camera.pixels_per_unit = 8;
         run(*session, input, camera, 1);
         CHECK(unexplained(*session) == 0);
@@ -1120,7 +1043,6 @@ TEST_CASE("a rift grazer's stones and wedge keep their card above its body") {
         session_of(evo::Configuration::rift_with_tools, std::make_shared<kinetra_lab::GuideMemory>());
     const auto &before = plain->application().world();
     const float unit = settings.creature_radius;
-    // A grazer clear of the others, of food and of rocks.
     const auto clear = [&](const evo::Creature &grazer) {
         const auto above = grazer.position + Vec2{0, 1.4f * unit * grazer.body.size};
         for (const auto &other : before.creatures())
@@ -1140,8 +1062,6 @@ TEST_CASE("a rift grazer's stones and wedge keep their card above its body") {
     const auto id = grazer->id;
     for (const auto materials : {evo::Materials::two_stones, evo::Materials::wedge}) {
         CAPTURE(static_cast<int>(materials));
-        // The grazer's line, as World::store() writes it, with what it carries: the first word
-        // after its facing that is not a run of eight-digit floats.
         std::ostringstream out;
         before.store(out);
         std::istringstream in(out.str());
@@ -1205,7 +1125,6 @@ TEST_CASE("a mind's brain panel shows its attention, and its surprise while rewa
     run(*session, input, camera, 1);
     CHECK(shows(*session, "evo.brain.attention"));
     CHECK(unexplained(*session) == 0);
-    // Follow one mind after another until one is surprised.
     REQUIRE(run_until(*session, input, camera, [&] {
         if (!application.selected())
             follow(application, [](const evo::Creature &) { return true; });
@@ -1239,7 +1158,6 @@ TEST_CASE("every row of the debug menu has an explain card") {
 }
 
 TEST_CASE("the touch controls have cards, clear the statistics' lines, and rest the corner panels") {
-    // A large, a phone-landscape and a portrait window.
     for (const Vec2 viewport : {Vec2{1280, 800}, Vec2{844, 390}, Vec2{390, 844}}) {
         for (const auto configuration : {evo::Configuration::meadow, evo::Configuration::meadow_with_camps}) {
             INFO(viewport.x);
@@ -1247,12 +1165,10 @@ TEST_CASE("the touch controls have cards, clear the statistics' lines, and rest 
             auto session = session_of(configuration, std::make_shared<kinetra_lab::GuideMemory>());
             auto camera = window(viewport);
             SyntheticInput input;
-            // The mouse rests away from the origin, where an empty frame would put the pointer.
             input.move_to(viewport / 2);
             run(*session, input, camera);
             CHECK_FALSE(shows(*session, "evo.hud.move_stick"));
             CHECK(shows(*session, "evo.hud.census"));
-            // A first touch shows the controls from the next frame.
             input.touch_tap(1, viewport / 2);
             run(*session, input, camera);
             CHECK(session->device() == kinetra::Device::touch);
@@ -1264,7 +1180,6 @@ TEST_CASE("the touch controls have cards, clear the statistics' lines, and rest 
                   "evo.hand.stone_button", "evo.hand.drought_button", "evo.hand.hunters_button"}) {
                 INFO(control);
                 REQUIRE(rect_of(*session, control).has_value());
-                // Every element with the control's card: the button, and a tool's name beside it.
                 for (const auto &shown : session->explained().entries()) {
                     if (shown.world || shown.card != control)
                         continue;
@@ -1278,7 +1193,6 @@ TEST_CASE("the touch controls have cards, clear the statistics' lines, and rest 
                         }
                 }
             }
-            // A key hides them again, and the corner panels come back.
             input.tap(kinetra::Key::w);
             run(*session, input, camera);
             CHECK_FALSE(shows(*session, "evo.hud.move_stick"));
@@ -1418,11 +1332,9 @@ TEST_CASE(
         CHECK(overlap(*map, *button));
         const auto layout = evo::map_layout(session->application(), kinetra::ui::default_theme(), viewport);
         REQUIRE(layout.has_value());
-        // The brain panel's place at the top right, while a creature is followed.
         const auto brain = evo::brain_panel(viewport).bounds;
         CHECK_FALSE(overlap(layout->bounds, {brain.min, brain.max - brain.min}));
 
-        // Touch: the controls keep to the bottom corners, the map stays where it was.
         input.touch_tap(1, viewport / 2);
         run(*session, input, camera);
         REQUIRE(session->device() == kinetra::Device::touch);
@@ -1436,7 +1348,6 @@ TEST_CASE(
             REQUIRE(shown.has_value());
             CHECK_FALSE(overlap(*shown, layout->bounds));
         }
-        // The G button above the stick: the second rectangle with NEXT GROUP's card.
         std::size_t next_buttons = 0;
         for (const auto &entry : session->explained().entries())
             if (!entry.world && entry.card == "evo.hud.next_group" && entry.rect != *button) {
@@ -1447,7 +1358,6 @@ TEST_CASE(
         input.tap(kinetra::Key::w);
         run(*session, input, camera);
 
-        // A press on the map looks there; NEXT GROUP and G go to the largest group first.
         const auto &application = session->application();
         const auto content =
             evo::map_content(application, kinetra::ui::default_theme(), evo::camera_view(camera));
@@ -1460,8 +1370,6 @@ TEST_CASE(
         const auto target = application.clusters().back().center;
         input.move_to(fit.to_screen(target)).click();
         run(*session, input, camera, 1);
-        // Within a few of the map's pixels: the explored ground, and so the map's scale, can grow
-        // while the frames run.
         CHECK(kinetra::distance(camera.position, target) < 3 / fit.pixels_per_unit);
         const auto largest = application.clusters().front().center;
         input.move_to(layout->button.center()).click();
@@ -1488,7 +1396,6 @@ TEST_CASE("a walled world has no map, and its overlays' legend keeps its place")
 
 TEST_CASE("Evo's toolbar holds SETTINGS and ?, DEBUG beside ? in debug mode only, and the hand's row starts "
           "right of them (#939)") {
-    // The launcher's smallest window, and a large one.
     for (const Vec2 viewport : {Vec2{640, 480}, Vec2{1280, 800}}) {
         INFO(viewport.x);
         auto session =
@@ -1500,7 +1407,6 @@ TEST_CASE("Evo's toolbar holds SETTINGS and ?, DEBUG beside ? in debug mode only
         run(*session, input, camera);
         const std::vector<std::string> two{"evo.settings.settings_button", "evo.hud.help"},
             three{"evo.settings.settings_button", "evo.hud.help", "evo.settings.debug_button"};
-        // The hand's row, whose first cell is its HAND label, starts right of every toolbar button.
         const auto check_hand = [&] {
             const auto hand = rect_of(*session, "evo.hand.toolbar");
             REQUIRE(hand.has_value());
@@ -1537,12 +1443,10 @@ TEST_CASE("one line shows its founder by the seed's name in its first frame, and
     SyntheticInput input;
     input.move_to(rest);
     run(*session, input, camera, 1);
-    // The founder's name is drawn above it from the first frame: seed 1's YARA.
     REQUIRE(application.selected());
     CHECK(application.name_of(application.selected()->id) == "YARA");
     CHECK(shows(*session, "evo.object.name"));
     CHECK(shows(*session, "evo.line.ring", true));
-    // The chronicle, whose lines feed_origin() tells of "Yara's line", is drawn in this world.
     REQUIRE(
         run_until(*session, input, camera, [&] { return !application.world().chronicle().empty(); }, 7200));
     run(*session, input, camera, 1);
@@ -1561,7 +1465,6 @@ TEST_CASE("one line explains its first child's mark, and a click opens the brain
     run(*session, input, camera, 1);
     CHECK(unexplained(*session) == 0);
     CHECK(shows(*session, "evo.line.first_child"));
-    // The camera's own follow keeps the brain panel closed; a click on the founder opens it.
     CHECK_FALSE(shows(*session, "evo.brain.panel"));
     const auto *ada = application.selected();
     REQUIRE(ada);
@@ -1585,7 +1488,6 @@ TEST_CASE("on a phone one finger does three things: a hold places the picked too
     application.clear_selection();
     const auto fire = rect_of(*session, "evo.hand.fire_button");
     REQUIRE(fire.has_value());
-    // A frame of 1/60 s: 0.4 s are 24 frames.
     constexpr int hold_frames = 30, short_frames = 12;
     const auto fires = [&] { return application.world().tally().hand_fires; };
     const auto creature_on_screen = [&] {
@@ -1618,7 +1520,6 @@ TEST_CASE("on a phone one finger does three things: a hold places the picked too
         CHECK(fires() == 1);
     }
     SUBCASE("a hold over a creature places there, and its lift selects nothing") {
-        // FOOD, which lands on a creature too; a camp fire wants free ground.
         const auto food = rect_of(*session, "evo.hand.food_button");
         REQUIRE(food.has_value());
         input.touch_down(4, food->center());
@@ -1659,11 +1560,9 @@ TEST_CASE("on a phone one finger does three things: a hold places the picked too
             input.touch_move(3, meadow + Vec2{10.f * static_cast<float>(step), 0});
             run(*session, input, camera, 1);
         }
-        // Held still at the end of the drag for longer than a hold: a drag stays a drag.
         run(*session, input, camera, hold_frames);
         input.touch_up(3);
         run(*session, input, camera, 2);
-        // The first tap slop's 10 pixels are no drag yet (kinetra::GestureThresholds).
         CHECK(camera.position.x == doctest::Approx(start.x - 0.9f * units).epsilon(0.01));
         CHECK(camera.position.y == doctest::Approx(start.y).epsilon(0.01));
         CHECK(fires() == 0);
@@ -1681,7 +1580,6 @@ TEST_CASE("on a phone one finger does three things: a hold places the picked too
         CHECK(camera.position.x == start.x);
     }
     SUBCASE("with a thumb on the move stick, a hold on the meadow still places") {
-        // FOOD, which lands anywhere: the stick pans the camera off the hearths meanwhile.
         application.hand_tool = evo::HandTool::food;
         const auto scattered = [&] { return application.world().tally().scattered; };
         const auto stick = rect_of(*session, "evo.hud.move_stick");
@@ -1714,7 +1612,6 @@ TEST_CASE("on a phone one finger does three things: a hold places the picked too
         CHECK(fires() == 0);
     }
     SUBCASE("a hold on a tool's name beside its button places nothing") {
-        // The name explains as its button does: the second element with the button's card.
         std::vector<kinetra::ui::Rect> food;
         for (const auto &entry : session->explained().entries())
             if (!entry.world && entry.card == "evo.hand.food_button")
@@ -1753,7 +1650,6 @@ TEST_CASE("on a phone a tap reaches the map's fold button, the overlays' legend,
     auto camera = window({390, 844});
     SyntheticInput input;
     const Vec2 meadow{195, 600};
-    // A finger's tap as a thumb makes it: down in one frame, up in a later one.
     const auto tap = [&](Vec2 at) {
         input.touch_down(9, at);
         run(*session, input, camera, 1);
@@ -1775,7 +1671,6 @@ TEST_CASE("on a phone a tap reaches the map's fold button, the overlays' legend,
         CHECK(folded->bounds.size.y < open->bounds.size.y / 3);
         CHECK_MESSAGE(count_shown(*session, "evo.hud.map") == 1, "folded, only the panel's title row shows");
         CHECK(unexplained(*session) == 0);
-        // The meadow the map covered takes a hold now.
         application.hand_tool = evo::HandTool::food;
         const auto scattered = application.world().tally().scattered;
         input.touch_down(9, open->map.center());
@@ -1795,7 +1690,6 @@ TEST_CASE("on a phone a tap reaches the map's fold button, the overlays' legend,
         REQUIRE(legend.has_value());
         REQUIRE(application.legend_open);
         const auto selected = application.selected();
-        // The title row, at the legend's top.
         tap(legend->corner + Vec2{legend->size.x / 2, 6});
         CHECK_FALSE(application.legend_open);
         CHECK(application.selected() == selected);
@@ -1829,8 +1723,6 @@ TEST_CASE("on a phone a tap reaches the map's fold button, the overlays' legend,
 }
 
 namespace {
-/// A session of the stored open world on a phone, paused, whose first tap made the device touch,
-/// with FOOD in the hand: each placement scatters food (World::Tally::scattered), wherever it lands.
 struct PhoneHand {
     std::unique_ptr<evo::Session> session =
         session_of(evo::Configuration::open_world, std::make_shared<kinetra_lab::GuideMemory>());
@@ -1838,7 +1730,6 @@ struct PhoneHand {
     kinetra::Camera2D camera = window({390, 844});
     SyntheticInput input;
     static constexpr Vec2 meadow{195, 420};
-    /// 1/60 s frames: more than the 0.4 s of a hold.
     static constexpr int hold_frames = 30;
 
     PhoneHand() {
@@ -1850,7 +1741,6 @@ struct PhoneHand {
     }
     std::uint64_t scattered() const { return application.world().tally().scattered; }
     void frames(int count) { run(*session, input, camera, count); }
-    /// One finger down at `from`, dragged 60 pixels right and down, then lifted.
     void drag_from(Vec2 from) {
         input.touch_down(3, from);
         frames(1);
@@ -1862,7 +1752,7 @@ struct PhoneHand {
         frames(2);
     }
 };
-} // namespace
+}
 
 TEST_CASE("on a phone a drag that starts on the map, the HAND toolbar or the brain panel moves no camera "
           "(#1053)") {

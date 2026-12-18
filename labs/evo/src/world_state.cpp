@@ -1,5 +1,3 @@
-// A world stored whole and restored: World::store() and World::restored(). The file is text,
-// a key word and its values per line, in the order store() writes them.
 #include "evo/world.h"
 #include "random_state.h"
 #include "record_lines.h"
@@ -20,43 +18,14 @@
 namespace evo {
 namespace {
 constexpr std::string_view magic = "evo-world", kind = "world";
-/// Version 3 adds the tally's fires lit by hand, version 4 marks the food the hand scattered,
-/// version 5 adds the genes of each body (evo/genes.h) and the random stream they drift from,
-/// and of each temperament when they are not the defaults; version 6 a world of minds (#651):
-/// a line `brain` with the kind and layout of its brains in place of `senses`, and after each
-/// creature's learned brain its mind's state. A world is written in the lowest version that
-/// holds it, so a world of reflex brains as it was before minds. A world of minds written
-/// before attention (#651 step 2) has no attention slots in its layout, fewer genes per
-/// mind and only the units in a mind's state; it reads with every attention gene zero. A mind
-/// that reward has touched (#651 step 3) appends its critic, traces, reward and surprise to its
-/// state; one that it has not is written as before, and a shorter state reads with them zero.
-/// Version 7 is a world of bodies (Movement::body, #652): as 6, with each creature's angular
-/// velocity after its facing. A world that glides is written as before; a world read from an
-/// earlier version moves as its rules say, its angular velocities zero.
-/// Version 8 is a world of Ecology::flow (#653): as 7, with a line `kinds` of its movement and
-/// ecology after `shape` (a creature's angular velocity only under bodies), each creature's
-/// grains at the end of its line, the plant layer after the chronicle (plant_lines()) and the
-/// plants' random stream last. A world of pieces is written as before.
-/// Version 9 is a world a hand touched with a tool beyond FOOD and FIRE (#694): as 8, with the
-/// line `kinds` for every ecology, pieces too, and after the tally a keyed line `hand` of the
-/// hand's counts above zero, such as `hand stones 4` or `hand hunters 3` (each_hand_count()). A later tool
-/// adds a key, not a version; a count whose key is missing reads as zero. A world without those counts is
-/// written as before. The line also holds the one piece of the world's state a tool leaves: `drought_ticks
-/// n`, the ticks a running drought has left, only while one runs; and by night, `night_first n
-/// night_pack m`, tonight's pack (m zero when no room was left for it), so the pack is told from the hunters
-/// the hand released.
 constexpr int original_version = 2, hand_fire_version = 3, hand_food_version = 4, genes_version = 5,
               mind_version = 6, body_version = 7, flow_version = 8, hand_version = 9;
-/// More of anything than a world holds; a file that claims more is refused before memory is.
 constexpr std::uint64_t most_items = 1'000'000;
 constexpr std::uint64_t most32 = 0xffffffffu, most64 = ~std::uint64_t{0};
-/// A cell of the open terrain lies within its coordinate limit.
 constexpr std::int64_t most_cell = 1'000'000;
-/// More grains than a body or a cell holds, and more quanta than a compartment of the books.
 constexpr std::uint64_t most_grains = 0x7fffffffu;
 constexpr std::int64_t most_quanta = std::int64_t{1} << 62;
 
-/// Writes one line: a key word, then its values with a space before each.
 class Row {
   public:
     Row(std::ostream &out, std::string_view key) : out_(out) { out_ << key; }
@@ -77,7 +46,6 @@ class Row {
         record::put_float(out_, value);
         return *this;
     }
-    /// A double as the sixteen hexadecimal digits of its bits.
     Row &time(double value) {
         constexpr std::string_view digits = "0123456789abcdef";
         const auto bits = std::bit_cast<std::uint64_t>(value);
@@ -88,7 +56,6 @@ class Row {
     }
     Row &point(kinetra::Vec2 value) { return real(value.x).real(value.y); }
     Row &box(kinetra::Aabb value) { return point(value.min).point(value.max); }
-    /// Floats run together as one word, eight digits each.
     template <class Floats> Row &reals(const Floats &values) {
         out_.put(' ');
         for (const float value : values)
@@ -104,8 +71,6 @@ class Row {
     std::ostream &out_;
 };
 
-/// Reads one line that starts with a key word, value by value; refuses what does not fit and
-/// says which value of which line it was.
 class Line {
   public:
     Line(std::istream &in, std::string_view key) : line_(record::keyed_line(in, kind, key)), key_(key) {}
@@ -145,7 +110,6 @@ class Line {
         const auto low = point();
         return {low, point()};
     }
-    /// Floats that Row::reals() wrote as one word into `values`.
     template <class Floats> void reals(Floats &values) {
         const auto text = word();
         if (text.size() != values.size() * 8)
@@ -153,7 +117,6 @@ class Line {
         for (std::size_t index = 0; index < values.size(); ++index)
             values[index] = record::float_of(std::string_view(text).substr(index * 8, 8), kind, what_);
     }
-    /// The next word as it stands; names it for a refusal by the caller.
     std::string word() {
         next();
         std::string text;
@@ -173,16 +136,11 @@ class Line {
     int count_{};
 };
 
-/// Every count of a tally in a fixed order; a count added to Tally without a place here does
-/// not compile.
-/// The counts of the hand's later tools are on the line `hand` instead (each_hand_count()).
 template <class Counts, class Visit> void each_count(Counts &tally, bool with_hand_fires, Visit visit) {
     auto &[births, starved, aged, eaten, caught, rescued, stones_collected, wedges_crafted, wedges_used,
            useful_wedges, gathered, delivered, tries, found, fires_lit, huts, fields, carts, sown, ripened,
            kilns, smelted, engines, engine_sown, smothered, mines, mined, scattered, hand_fires, hand_stones,
            droughts, hand_hunters, nights, night_hunters] = tally;
-    // The night's counts are not stored (#1048): the night follows from the tick, and its
-    // counts start again with a world that is loaded.
     static_cast<void>(nights);
     static_cast<void>(night_hunters);
     static_cast<void>(hand_stones);
@@ -198,24 +156,16 @@ template <class Counts, class Visit> void each_count(Counts &tally, bool with_ha
         visit(hand_fires);
 }
 
-/// The counts of the line `hand` with their keys, in the order they are written. A tool of
-/// the hand adds its count here, under a key of its own.
 template <class Counts, class Visit> void each_hand_count(Counts &tally, Visit visit) {
     visit(std::string_view("stones"), tally.hand_stones);
     visit(std::string_view("droughts"), tally.droughts);
     visit(std::string_view("hunters"), tally.hand_hunters);
 }
 
-/// The key of the running drought's ticks on the line `hand`, which is the world's state and
-/// no count of the tally.
 constexpr std::string_view drought_key = "drought_ticks";
 
-/// The keys of tonight's pack on the line `hand`: the id of its first hunter and how many it
-/// has. Written by night in a world the hand touched, an empty pack too, where a hunter the hand
-/// released may be out with it; without them every hunter out by night is the pack's.
 constexpr std::string_view night_first_key = "night_first", night_pack_key = "night_pack";
 
-/// Whether any count of the line `hand` is above zero, so the world needs version 9.
 bool with_hand_counts(const Tally &tally) {
     bool any = false;
     each_hand_count(tally, [&](std::string_view, std::uint64_t count) { any = any || count > 0; });
@@ -226,18 +176,13 @@ void put_brain(Row &row, const Brain &brain) {
     row.reals(brain.genome());
 }
 
-/// The kind of a stored world's brains and the genes each holds: fewer than today's mind has,
-/// for a mind of #651's step 1, leave its attention genes zero.
 struct Held {
     BrainKind kind{BrainKind::reflex};
     std::size_t genes{gene_count};
-    /// Whether each creature holds an angular velocity (version 7, or 8 under bodies).
     bool bodies{};
-    /// Whether each creature holds its grains (version 8).
     bool grains{};
 };
 
-/// `genes` as a brain of `held`'s kind, its missing genes zero.
 Brain brain_from(const Held &held, std::vector<float> genes) {
     genes.resize(gene_count_of(held.kind), 0.f);
     return {held.kind, std::move(genes)};
@@ -249,24 +194,16 @@ Brain brain_of(Line &line, const Held &held) {
     return brain_from(held, std::move(genes));
 }
 
-/// The numbers of a mind's state in a life, in their stored order: the units, then the
-/// objects it saw at its last decision, which learning in its life reads (#651 step 2), then
-/// what reward made of it: the critic, the traces, the reward collected and the last surprise
-/// (#651 step 3).
 constexpr std::size_t seen_end = hidden_count + objects::slots * objects::count,
                       critic_end = seen_end + reward::critic_count,
                       traces_end = critic_end + reward::trace_count, mind_numbers = traces_end + 2;
 
-/// Whether reward has touched `mind`: whether any number of its reward part is not zero.
 bool rewarded(const MindState &mind) {
     const auto zero = [](float number) { return number == 0; };
     return !std::ranges::all_of(mind.critic, zero) || !std::ranges::all_of(mind.traces, zero) ||
            mind.reward != 0 || mind.surprise != 0;
 }
 
-/// A mind's state as a list of numbers in a fixed order, the units first, then the objects it
-/// saw, then the reward part only when reward has touched it, so that a world without reward
-/// writes as #651's step 2 did; a later part of the mind appends to it (#651).
 void put_mind(Row &row, const MindState &mind, const Objects &seen) {
     std::vector<float> numbers(mind.units.begin(), mind.units.end());
     for (const auto &object : seen)
@@ -280,9 +217,6 @@ void put_mind(Row &row, const MindState &mind, const Objects &seen) {
     row.reals(numbers);
 }
 
-/// The state that put_mind() wrote into `mind` and `seen`: a list shorter than today's leaves
-/// the rest at rest and zero, a mind of step 1 without the objects it saw, of step 2 without a
-/// critic and traces.
 void mind_of(Line &line, MindState &mind, Objects &seen) {
     const auto text = line.word();
     if (text.size() % 8 != 0 || text.size() > mind_numbers * 8)
@@ -309,8 +243,6 @@ void put_genes(Row &row, const Body &body, const Temperament &temperament, const
     row.reals(genes_of(body, temperament, mutation));
 }
 
-/// The genes beside a brain that put_genes() wrote: fewer than the list has leave the rest at
-/// their defaults, so a later gene needs no new version.
 LineGenes genes_of(Line &line) {
     const auto text = line.word();
     if (text.size() % 8 != 0 || text.size() > line_gene_count * 8)
@@ -324,9 +256,6 @@ LineGenes genes_of(Line &line) {
         line.refuse("holds a gene of a body, a temperament or a mutation out of its range");
     return *read;
 }
-
-// The bindings below name every member of a structure: one added later without a place in
-// the file does not compile.
 
 void put(std::ostream &out, const Founder &founder, bool with_genes) {
     const auto &[brain, tribe, role, handicap, know_how, body, temperament, mutation] = founder;
@@ -358,8 +287,6 @@ Founder founder_of(std::istream &in, bool with_genes, const Held &held) {
 }
 
 void put(std::ostream &out, const Creature &creature, bool with_genes, bool bodies, bool with_grains) {
-    // The listener's last caller is inspection state. It is filled again at the next decision.
-    // A body's grains are always zero in a world of pieces, which does not write them (#653).
     const auto &[position, velocity, facing, angular_velocity, felt, action, energy, age, brain, learned,
                  mind, seen, exploring, at_rift_gate, crafting, carried, cart, body, temperament, mutation,
                  know_how, id, parent, generation, tribe, role, handicap, eaten, children, grains,
@@ -383,7 +310,6 @@ void put(std::ostream &out, const Creature &creature, bool with_genes, bool bodi
     row.real(memory.values()[0]).real(memory.values()[1]).time(ready_at);
     row.reals(felt);
     put_brain(row, brain);
-    // A creature that learned nothing in its life has the brain it was born with.
     if (learned.genome() == brain.genome())
         row.word("=");
     else
@@ -414,8 +340,6 @@ Creature creature_of(std::istream &in, bool with_genes, const Held &held) {
     creature.position = line.point();
     creature.velocity = line.point();
     creature.facing = line.point();
-    // A world never writes a facing of zero (a founder faces inward or along x, a child away
-    // from its parent, and a turn keeps it one); a body could not turn it.
     if (creature.facing == kinetra::Vec2{})
         line.refuse("is a facing of zero");
     if (held.bodies)
@@ -533,7 +457,6 @@ Camp camp_of(std::istream &in) {
     return camp;
 }
 
-/// The number of items that the line `key` announces.
 std::size_t count_of(std::istream &in, std::string_view key) {
     return Line(in, key).as<std::size_t>(most_items);
 }
@@ -550,8 +473,6 @@ std::optional<kinetra::Aabb> box_of(Line &line) {
     return line.box();
 }
 
-/// Every number of a ledger in a fixed order: `whole` for each count, `real` for each double;
-/// a number added to Ledger without a place here does not compile.
 template <class Books, class Whole, class Real> void each_number(Books &ledger, Whole whole, Real real) {
     auto &[at_start, light, imported, explored, plants, fruit, litter, heat, eaten, returned, sown, bodies,
            body_heat, body_imported, body_flowed, soil, plant_grains, fruit_grains, litter_grains,
@@ -591,7 +512,6 @@ template <class Books, class Whole, class Real> void each_number(Books &ledger, 
         real(number);
 }
 
-/// The grids of a block in their stored order, each with the key of its line.
 template <class Block, class Visit> void each_grid(Block &block, Visit visit) {
     visit("pl", block.plants);
     visit("li", block.litter);
@@ -602,7 +522,6 @@ template <class Block, class Visit> void each_grid(Block &block, Visit visit) {
     visit("gr", block.ground);
 }
 
-/// Writes a grid's cells in row-major order on one line, a run of equal cells as `value*count`.
 template <class Grid> void put_grid(std::ostream &out, std::string_view key, const Grid &grid) {
     Row row(out, key);
     const auto values = grid.values();
@@ -618,8 +537,6 @@ template <class Grid> void put_grid(std::ostream &out, std::string_view key, con
     }
 }
 
-/// Reads the line `key` that put_grid() wrote into `grid`, refusing a cell outside 0 to `most`
-/// or a count of cells other than the grid's.
 template <class Grid> void grid_of(std::istream &in, std::string_view key, Grid &grid, std::int64_t most) {
     Line line(in, key);
     auto values = grid.values();
@@ -649,9 +566,6 @@ template <class Grid> void grid_of(std::istream &in, std::string_view key, Grid 
         record::refuse(kind, "a line '" + std::string(key) + "' holds fewer cells than its block");
 }
 
-/// The plant layer of a world of flow: its blocks, the ledger, the fruit budget's state and the
-/// counts of sleeps and wakes. The star and the weathering of a second follow from the ticks,
-/// and the marks are set again before the next update.
 void put_plants(std::ostream &out, const PlantsState &state) {
     Row(out, "plants").whole(state.blocks.size());
     {
@@ -676,8 +590,6 @@ void put_plants(std::ostream &out, const PlantsState &state) {
     }
 }
 
-/// The plant layer that put_plants() wrote, of an open world with squares of `square_size`
-/// (else enclosed) and cells of `cell_size`.
 PlantsState plants_of(std::istream &in, float square_size, float cell_size) {
     PlantsState state;
     const auto blocks = count_of(in, "plants");
@@ -733,16 +645,13 @@ PlantsState plants_of(std::istream &in, float square_size, float cell_size) {
     }
     return state;
 }
-} // namespace
+}
 
 void World::store(std::ostream &out) const {
     const bool flow = plants_.has_value();
-    // Keep existing snapshots byte for byte when they have no hand-lit fires to record.
     const bool with_hand_food =
         std::ranges::any_of(food_by_hand_, [](std::uint8_t by_hand) { return by_hand != 0; });
     const bool with_hand_fires = tally_.hand_fires > 0;
-    // A world whose bodies are all today's, with a body stream that never drew, is written
-    // as it was before bodies had genes.
     const auto plain = [](const auto &holder) {
         return holder.body == Body{} && usual(holder.temperament) && usual(holder.mutation);
     };
@@ -811,7 +720,6 @@ void World::store(std::ostream &out) const {
         if (with_pack)
             hand.word(night_first_key).whole(night_first_).word(night_pack_key).whole(night_pack_);
     }
-    // The open terrain is its seed and the squares revealed; a cell gives its square again.
     const auto cells = open_ ? open_->revealed() : std::vector<kinetra::GridCell>{};
     Row(out, "squares").whole(cells.size());
     for (const auto &cell : cells)
@@ -862,8 +770,6 @@ void World::store(std::ostream &out) const {
     }
     if (flow)
         put_plants(out, plants_->state());
-    // A stream is written as the standard prescribes for its engine, whichever library holds
-    // it: the same on every platform.
     for (const auto *stream : {&placement_, &mutation_, &exploration_, &tool_choice_, &discovery_, &trait_})
         out << "stream " << random_state::text_of(*stream) << '\n';
     if (with_genes)
@@ -902,8 +808,6 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
         bool fits = layout.whole() == senses::count && layout.whole() == hidden_count &&
                     layout.whole() == output_count;
         if (fits && version >= mind_version) {
-            // A mind of step 1 has no attention slots and reads with its attention zero.
-            // A count beyond std::size_t (32 bits on WebAssembly) fits no mind.
             const auto slots = layout.whole();
             const auto genes = std::in_range<std::size_t>(slots) ? mind_genes(static_cast<std::size_t>(slots))
                                                                  : std::nullopt;
@@ -916,7 +820,6 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
                                      std::to_string(hidden_count) + " hidden units and " +
                                      std::to_string(output_count) + " outputs");
     }
-    // The world's own shape replaces that of the rules it lives on under.
     auto settings = rules;
     {
         Line habitat(in, "habitat");
@@ -932,8 +835,6 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
         settings.settling = shape.flag();
         settings.tools = shape.flag();
     }
-    // A world before version 8 is of pieces; version 8 names its movement and the ecology
-    // flow, version 9 its movement and either ecology.
     settings.ecology = Ecology::pieces;
     if (version >= flow_version) {
         Line kinds(in, "kinds");
@@ -1068,8 +969,6 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     if (next_patch >= std::max<std::size_t>(patches.size(), 1))
         record::refuse(kind, "the patch that grows next is not one of its patches");
     settings.food_patches = static_cast<int>(patches.size());
-    // A world of reflex brains lives on as minds when the rules ask for them: each brain
-    // becomes the mind that decides as it does, at rest.
     if (settings.brain_kind == BrainKind::mind && held.kind == BrainKind::reflex) {
         for (auto &founder : founders)
             founder.brain = founder.brain.as(BrainKind::mind);
@@ -1079,13 +978,10 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
         }
     }
     settings.brain_kind = held.kind == BrainKind::mind ? BrainKind::mind : settings.brain_kind;
-    // A world of bodies goes on as bodies, whatever the rules say (the program refuses an
-    // explicit `--movement glide` for it).
     if (held.bodies)
         settings.movement = Movement::body;
 
     World world(settings, Restored{});
-    // A world stored before bodies had genes never drew from their stream.
     world.genome_.seed(seed + genome_stream);
     std::vector<std::mt19937 *> streams{&world.placement_,   &world.mutation_,  &world.exploration_,
                                         &world.tool_choice_, &world.discovery_, &world.trait_};
@@ -1123,7 +1019,6 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     world.work_sites_ = work_sites;
     world.tally_ = tally;
     if (settings.habitat == Habitat::open) {
-        // As the constructor makes the terrain, from the rules the world lives on under.
         world.open_.emplace(seed, 2 * settings.creature_radius,
                             settings.rocks > 0 ? settings.rock_radius_min : 0.f,
                             settings.rocks > 0 ? settings.rock_radius_max : 0.f);
@@ -1142,7 +1037,6 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     world.materials_ = std::move(materials);
     world.camps_ = std::move(camps);
     world.chronicle_ = std::move(chronicle);
-    // Tonight's pack: as the line `hand` names it, or else every hunter out by night.
     if (night_pack) {
         if (!world.night() && *night_pack > 0)
             record::refuse(kind, "has a pack of the night out by day");
@@ -1161,7 +1055,6 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     }
     if (plants) {
         if (open) {
-            // Every square revealed has its block, and no block lies on a square not revealed.
             if (world.open_->size() != plants->squares.size())
                 record::refuse(kind, "its plants are not one block for every square revealed");
             for (const auto &[column, row] : plants->squares)
@@ -1177,7 +1070,6 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
         } catch (const std::invalid_argument &error) {
             record::refuse(kind, error.what());
         }
-        // The books must hold what the cells, the food and the bodies hold, and balance.
         std::vector<float> energies;
         std::vector<std::int32_t> grains;
         for (const auto &creature : world.creatures_) {
@@ -1197,4 +1089,4 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     return world;
 }
 
-} // namespace evo
+}

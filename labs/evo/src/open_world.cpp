@@ -26,8 +26,6 @@ Founder stored_open_world_hunter() {
     }
     if (decoded.role != Role::hunter)
         throw std::runtime_error("The release's stored hunter holds a grazer");
-    // Demo's tribe, which the hunters' pupil of Demo has (school::hunter_founder()); a code
-    // keeps no tribe.
     constexpr std::uint8_t demo_tribe = 0;
     Founder founder{std::move(decoded.brain), demo_tribe, Role::hunter};
     founder.body = decoded.body;
@@ -37,7 +35,6 @@ Founder stored_open_world_hunter() {
 }
 
 std::size_t admit_release_graduates(World &world) {
-    // At today's class count, a school that vanished gets one graduate from each class.
     constexpr std::size_t minimum_grazers = 8;
     std::array<std::size_t, habitats.size()> living{};
     for (const auto &creature : world.creatures())
@@ -62,4 +59,4 @@ std::size_t admit_release_graduates(World &world) {
     return arrivals.size();
 }
 
-} // namespace evo
+}

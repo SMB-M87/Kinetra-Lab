@@ -14,12 +14,10 @@ Showcase::Showcase(Script script, float held)
 }
 
 Showcase Showcase::shuttle(std::vector<std::vector<Vec2>> stops, Turn turn, float pause) {
-    // Holding at the first stop for the whole pause already: the first update turns.
     return {ShuttleScript(std::move(stops), turn, pause), pause};
 }
 
 Showcase Showcase::roam(std::size_t agents, kinetra::Aabb area, float pause, std::uint32_t seed) {
-    // Holding for the whole pause already: the first update sends every agent.
     return {RoamScript(agents, area, pause, seed), pause};
 }
 
@@ -105,4 +103,4 @@ std::span<const std::size_t> Showcase::update(float dt, std::span<Agent> agents,
 void Showcase::release(std::size_t index) {
     legs_.release(index);
 }
-} // namespace demo
+}

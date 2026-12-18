@@ -14,8 +14,6 @@ namespace {
 using kinetra_lab::name_cards;
 using kinetra_lab::RowCard;
 
-// The card of every row (labs/dotio/docs/cards.md, "The debug menu"), per section: a label is unique
-// only within its section.
 constexpr RowCard simulation_cards[]{{"RUNNING", "dotio.menu.running"},
                                      {"SINGLE TICK", "dotio.menu.single_tick"},
                                      {"UPS", "dotio.menu.ups"},
@@ -84,10 +82,6 @@ void add_simulation_entries(Application &application, std::vector<kinetra::Debug
     name_cards(entries, first, simulation_cards);
 }
 
-/// The rows of LAYERS, in display order. As in i4sim and Demo, a layer lists its parts only
-/// while it is on. FORCES and AIDS are drawn in the colors of their parts and PATHS in the
-/// color of each enemy's AI state, so they show no swatch of their own; ALL BODIES is a part
-/// of AIDS like the others, and draws nothing itself.
 constexpr std::array<kinetra::LayerRow<Layer>, layer_count> layer_rows{{
     {"VELOCITY", Layer::velocity, layer_color::vectors},
     {"FORCES", Layer::forces},
@@ -142,7 +136,6 @@ void add_enemy_entries(Application &application, std::vector<kinetra::DebugEntry
     entries.push_back(debug_number("PURSUE FORCE", tuning.pursue_force, tuning_step::state_force));
     entries.push_back(debug_number("RECOVER FORCE", tuning.recover_force, tuning_step::state_force));
     entries.push_back(debug_number("KAMIKAZE FORCE", tuning.kamikaze_force, tuning_step::state_force));
-    // How well the enemies think (#248): the levels that run, 0 the original game's pursuit.
     entries.push_back(kinetra::debug_count("STRENGTH", tuning.strength, 0, max_strength));
     entries.push_back(
         {.label = "PASSING",
@@ -167,7 +160,7 @@ void add_spawning_entries(Application &application, std::vector<kinetra::DebugEn
     entries.push_back(kinetra::debug_number("SPACING", settings.spawn_spacing, tuning_step::spawn_spacing));
     name_cards(entries, first, spawning_cards);
 }
-} // namespace
+}
 
 std::vector<kinetra::DebugEntry> debug_menu(Application &application) {
     std::vector<kinetra::DebugEntry> entries;
@@ -206,4 +199,4 @@ std::vector<kinetra::DebugEntry> debug_menu(Application &application) {
     kinetra_lab::name_rows(entries, "dotio");
     return entries;
 }
-} // namespace dotio
+}

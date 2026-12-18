@@ -1,6 +1,3 @@
-// Graphics tests for the Demo inspector, routes, velocity arrows and steering forces: arrows as
-// long as their share of the limit at every zoom, the ring at the limit around the selected
-// agent, routes drawn under the bodies they cross and arrows over them.
 #include "demo/presentation/renderer.h"
 #include "demo/presentation/session.h"
 #include "demo/zoom.h"
@@ -30,13 +27,10 @@
 using namespace kinetra;
 
 namespace {
-/// Where a click acts on the debug-menu row labelled `label` of `session`, as the session
-/// lists its rows now, with the menu where sessions place it. Throws, naming the rows, when
-/// no row has the label or it lies below the window (kinetra_lab::debug_row_point).
 Vec2 row_point(kinetra_lab::Session &session, Vec2 viewport, std::string_view label) {
     return kinetra_lab::debug_row_point(viewport, session.debug_rows(), label);
 }
-} // namespace
+}
 
 TEST_CASE("Demo inspector coexists with group goals, Ghost teleport and debug pause") {
     Runtime runtime("Demo inspector", 1280, 800);
@@ -93,7 +87,6 @@ TEST_CASE("routes and steering forces render at different camera zoom levels") {
                     "Missing route for renderer check");
     demo::render(runtime, application, {demo::Layer::paths, demo::Layer::velocity});
     CHECK_MESSAGE(glGetError() == GL_NO_ERROR, "Simulation renderer reported an OpenGL error");
-    // One tick with FORCES on, without the route and the vectors, which lie along the seek.
     demo::FrameCommands forces;
     forces.forces = true;
     application.advance(1.0 / 60, forces, runtime.camera);
@@ -109,7 +102,6 @@ TEST_CASE("routes and steering forces render at different camera zoom levels") {
                                        arrow_vector(steering->seek, limit, demo::arrow_reference),
                                        demo::arrow_reference, zoom, force_arrow);
         REQUIRE(arrow);
-        // The middle of the shaft at the window's center.
         runtime.camera.position = lerp(arrow->start, arrow->shaft_end, 0.5f);
         demo::render(runtime, application, layers);
         const auto &frame = runtime.reader().frame();
@@ -123,26 +115,21 @@ TEST_CASE("a route passes under the agents it crosses and starts over its own bo
     Runtime runtime("Demo routes under bodies", 1280, 800);
     runtime.reader().read_back(true);
     runtime.camera.pixels_per_unit = 30;
-    // The doorway scenario places its own six agents, in two groups of three.
     demo::Application application(0, 7, demo::Scenario::doorway);
     application.advance(0, {}, runtime.camera);
     const auto &scene = application.simulation();
     const auto &world = scene.bodies().world();
     const auto player_color = [](std::array<std::uint8_t, 4> pixel) {
-        // The player's route, {0.6, 1, 0.3}.
         return std::abs(pixel[0] - 153) < 30 && pixel[1] > 225 && std::abs(pixel[2] - 77) < 30;
     };
     const auto screen = [&](Vec2 point) {
         const auto at = runtime.camera.world_to_screen(point);
         return std::pair{int(std::lround(at.x)), int(std::lround(at.y))};
     };
-    // Walk the player to a point just beyond each agent in turn until its route crosses the
-    // middle of one, away from that agent's own route start and heading line.
     std::optional<Vec2> crossing;
     const auto player = application.presented_pose(scene.bodies().player()).position;
     for (const auto &target_agent : scene.population().agents()) {
         const auto beyond = application.presented_pose(target_agent.body()).position;
-        // The scenario places the camera; click through the camera it left.
         application.advance(0, {}, runtime.camera);
         demo::FrameCommands walk;
         walk.pointer =
@@ -159,8 +146,6 @@ TEST_CASE("a route passes under the agents it crosses and starts over its own bo
                 const auto segment = waypoint - from;
                 const float t =
                     std::clamp(dot(pose.position - from, segment) / dot(segment, segment), 0.f, 1.f);
-                // A point of the route inside the agent but off its center, where the agent's
-                // heading line and own route start begin.
                 auto point = from + segment * t;
                 if (length(point - pose.position) < 0.25f * body.radius)
                     point = point + normalized(segment) * (0.4f * body.radius);
@@ -190,9 +175,7 @@ TEST_CASE("a route passes under the agents it crosses and starts over its own bo
     const auto &frame = runtime.reader().frame();
     const auto [x, y] = screen(*crossing);
     CHECK_MESSAGE(!player_color(frame.pixel(x, y)), "The player's route covers an agent it crosses");
-    // The route starts over the player itself: a pixel on its first segment, inside its body.
     const auto first = scene.walker().route().front() - player;
-    // The player is a box; its route start reaches the smaller half extent.
     const auto half = world.body(scene.bodies().player()).half_extents;
     const auto [px, py] = screen(player + normalized(first) * (0.6f * std::min(half.x, half.y)));
     CHECK_MESSAGE(player_color(frame.pixel(px, py)), "The start of the player's route is hidden");
@@ -209,10 +192,8 @@ TEST_CASE("steering forces go over the agents they cross") {
     forces.forces = true;
     const demo::Layers layers{demo::Layer::forces, demo::Layer::seek};
     const auto seek_color = [](std::array<std::uint8_t, 4> pixel) {
-        // SEEK, {0, 1, 0}.
         return pixel[0] < 40 && pixel[1] > 215 && pixel[2] < 40;
     };
-    // The shaft of a body's seek arrow in the force style: its share of ACCELERATION.
     const auto shaft = [&](kinetra::BodyHandle id) {
         const auto start = application.presented_pose(id).position;
         const auto *steering = scene.record().forces(id);
@@ -224,8 +205,6 @@ TEST_CASE("steering forces go over the agents they cross") {
                      : std::nullopt;
         return arrow ? std::pair{arrow->start, arrow->shaft_end} : std::pair{start, start};
     };
-    // Points (world space) where the seek arrow of one agent crosses the middle of another,
-    // clear of that agent's own arrow, which starts over it.
     std::vector<Vec2> crossings;
     for (int frame = 0; frame < 1200 && crossings.empty(); ++frame) {
         application.advance(1.0 / 60, forces, runtime.camera);
@@ -259,7 +238,6 @@ TEST_CASE("steering forces go over the agents they cross") {
         CAPTURE(point.x);
         CAPTURE(point.y);
         const auto at = runtime.camera.world_to_screen(point);
-        // A force is short: one that ended under a neighbor would not say how it ends.
         CHECK_MESSAGE(seek_color(frame.pixel(int(std::lround(at.x)), int(std::lround(at.y)))),
                       "An agent covers a force that crosses it");
     }
@@ -275,19 +253,15 @@ TEST_CASE("velocity vectors go over the agents they cross") {
     for (int frame = 0; frame < 120; ++frame)
         application.advance(1.0 / 60, {}, runtime.camera);
     const auto vector_color = [](std::array<std::uint8_t, 4> pixel) {
-        // The vectors, {0.8, 0.95, 0.4}.
         return std::abs(pixel[0] - 204) < 20 && std::abs(pixel[1] - 242) < 15 &&
                std::abs(pixel[2] - 102) < 20;
     };
-    // The shaft of a body's velocity arrow: its share of MAX SPEED.
     const auto shaft = [&](kinetra::BodyHandle id) {
         const auto start = application.presented_pose(id).position;
         return std::pair{start,
                          start + arrow_vector(world.body(id).velocity, application.tuning().motion.max_speed,
                                               demo::arrow_reference)};
     };
-    // Points (world space) where the vector of one moving body crosses the middle of an agent,
-    // clear of that agent's own vector, which starts over it.
     std::vector<Vec2> crossings;
     for (const auto id : world.handles()) {
         const auto &body = world.body(id);
@@ -327,7 +301,6 @@ TEST_CASE("a velocity arrow and RESULT are as long as their share of the limit a
     Runtime runtime("Demo arrow lengths", 320, 240);
     runtime.reader().read_back(true);
     runtime.camera.pixels_per_unit = 40;
-    // No agents: the player's arrows are the only ones.
     demo::Application application(0, 42);
     application.advance(0, {}, runtime.camera);
     demo::FrameCommands walk;
@@ -337,8 +310,6 @@ TEST_CASE("a velocity arrow and RESULT are as long as their share of the limit a
     REQUIRE(application.last_action() == demo::ActionResult::walking);
     demo::FrameCommands forces;
     forces.forces = true;
-    // The first ticks of the walk: the player gains speed, so it has a velocity below MAX SPEED
-    // and an acceleration.
     for (int frame = 0; frame < 6; ++frame)
         application.advance(1.0 / 60, forces, runtime.camera);
     const auto &scene = application.simulation();
@@ -349,7 +320,6 @@ TEST_CASE("a velocity arrow and RESULT are as long as their share of the limit a
     REQUIRE((length(velocity) > 0.2f * motion.max_speed && length(velocity) < motion.max_speed));
     REQUIRE(length(steering->acceleration) > 0.2f * motion.max_acceleration);
     const auto start = application.presented_pose(scene.bodies().player()).position;
-    // The pixel at `point` (world space), which the camera centers on.
     const auto pixel_at = [&](Vec2 point, const demo::Layers &layers) {
         runtime.camera.position = point;
         demo::render(runtime, application, layers);
@@ -357,14 +327,12 @@ TEST_CASE("a velocity arrow and RESULT are as long as their share of the limit a
                                               runtime.reader().frame().height / 2);
     };
     const auto velocity_color = [](std::array<std::uint8_t, 4> pixel) {
-        // VELOCITY, {0.8, 0.95, 0.4}.
         return std::abs(pixel[0] - 204) < 25 && std::abs(pixel[1] - 242) < 20 &&
                std::abs(pixel[2] - 102) < 25;
     };
     const auto white = [](std::array<std::uint8_t, 4> pixel) {
         return pixel[0] > 215 && pixel[1] > 215 && pixel[2] > 215;
     };
-    // VELOCITY and FORCES without a part, and with RESULT.
     const demo::Layers velocity_only{demo::Layer::velocity, demo::Layer::forces};
     const demo::Layers result_only{demo::Layer::velocity, demo::Layer::forces, demo::Layer::result};
     const auto shown_velocity = arrow_vector(velocity, motion.max_speed, demo::arrow_reference);
@@ -375,13 +343,10 @@ TEST_CASE("a velocity arrow and RESULT are as long as their share of the limit a
     for (const float zoom : {40.f, 120.f}) {
         CAPTURE(zoom);
         runtime.camera.pixels_per_unit = zoom;
-        // The arrow covers its vector and ends there: it is neither stretched nor cut short.
         CHECK_MESSAGE(velocity_color(pixel_at(start + shown_velocity * 0.7f, velocity_only)),
                       "The velocity arrow does not reach its share of MAX SPEED");
         CHECK_MESSAGE(!velocity_color(pixel_at(start + shown_velocity * 1.15f, velocity_only)),
                       "The velocity arrow is longer than its share of MAX SPEED");
-        // RESULT is the acceleration that was applied, as its share of ACCELERATION. The pixel
-        // beside the start of its head lies on its wide shaft.
         CHECK_MESSAGE(white(pixel_at(start + shown_result * 0.4f, result_only)),
                       "RESULT does not reach its share of ACCELERATION");
         CHECK_MESSAGE(!white(pixel_at(start + shown_result * 1.15f, result_only)),
@@ -389,7 +354,6 @@ TEST_CASE("a velocity arrow and RESULT are as long as their share of the limit a
         CHECK_MESSAGE(!white(pixel_at(start + shown_result * 0.4f, velocity_only)),
                       "RESULT shows while its part is off");
     }
-    // Twice the limit halves the share, and so the arrow.
     motion.max_speed *= 2;
     runtime.camera.pixels_per_unit = 40;
     CHECK_MESSAGE(!velocity_color(pixel_at(start + shown_velocity * 0.7f, velocity_only)),
@@ -410,7 +374,6 @@ TEST_CASE("a ring around the selected agent shows where an arrow at its limit en
     REQUIRE(awake != agents.end());
     const auto center = scene.bodies().world().body(awake->body()).position;
     runtime.camera.position = center;
-    // Brightness of the frame at 16 points on a circle of the reference length around the agent.
     const auto ring = [&](const demo::Layers &layers) {
         runtime.camera.position = center;
         demo::render(runtime, application, layers);
@@ -424,7 +387,6 @@ TEST_CASE("a ring around the selected agent shows where an arrow at its limit en
         }
         return brightness;
     };
-    // How many of the points are clearly brighter in `with` than in `without`.
     const auto brighter = [](const std::array<int, 16> &with, const std::array<int, 16> &without) {
         int count = 0;
         for (std::size_t i = 0; i < with.size(); ++i)
@@ -433,17 +395,13 @@ TEST_CASE("a ring around the selected agent shows where an arrow at its limit en
     };
     const demo::Layers velocity{demo::Layer::velocity};
     const auto unselected = ring(velocity);
-    // advance() puts the camera on the player before it resolves a click, so the click is
-    // placed with that camera.
     application.advance(0, {}, runtime.camera);
     demo::FrameCommands select;
     select.pointer = demo::PointerCommand{demo::PointerAction::walk, runtime.camera.world_to_screen(center)};
     application.advance(0, select, runtime.camera);
     REQUIRE(scene.selection().home());
-    // Arrows and bodies may lie on a few of the points; most of the ring is clear.
     CHECK_MESSAGE(brighter(ring(velocity), unselected) >= 12,
                   "No ring at the limit around the selected agent");
-    // Without VELOCITY and FORCES there is no arrow to read against it.
     const auto without_layers = ring({});
     demo::FrameCommands clear;
     clear.pointer = demo::PointerCommand{demo::PointerAction::clear_selection, {}};
@@ -453,7 +411,6 @@ TEST_CASE("a ring around the selected agent shows where an arrow at its limit en
 }
 
 namespace {
-/// The pixels of the last frame within a small distance of `color`.
 int pixels_of(const Runtime &runtime, Color color) {
     const auto &frame = runtime.reader().frame();
     int count = 0;
@@ -467,7 +424,7 @@ int pixels_of(const Runtime &runtime, Color color) {
         }
     return count;
 }
-} // namespace
+}
 
 TEST_CASE("the aids of the selected agent draw its encounter, wanted velocity, trail and sensing range") {
     Runtime runtime("Demo aids", 640, 480);
@@ -487,8 +444,6 @@ TEST_CASE("the aids of the selected agent draw its encounter, wanted velocity, t
     select.toggle_lock = true;
     application.advance(0, select, runtime.camera);
     REQUIRE(scene.selected_body());
-    // Run until the selected agent's steering answers a neighbor, keeping its trail; the lock
-    // keeps it in view.
     demo::FrameCommands aid;
     aid.aids = kinetra::AidedBodies::selected;
     aid.trails = true;
@@ -511,7 +466,6 @@ TEST_CASE("the aids of the selected agent draw its encounter, wanted velocity, t
         CAPTURE(name);
         CHECK(pixels_of(runtime, color) > 40);
     }
-    // A part that is off draws nothing, and without AIDS no part draws.
     layers.deselect(demo::Layer::encounter);
     demo::render(runtime, application, layers);
     CHECK(pixels_of(runtime, demo::layer_color::encounter) == 0);
@@ -542,15 +496,12 @@ TEST_CASE("the status says whether the paths show, which the PATHS row switches"
     camera.pixels_per_unit = demo::initial_zoom;
     SyntheticInput input;
     session->advance(0, input.next_frame(), camera);
-    // A session starts in debug mode with PATHS on.
     CHECK(session->status().find("paths ON") != std::string::npos);
-    // A click on the debug-menu row labelled `label`.
     const auto click_row = [&](std::string_view label) {
         session->advance(0, input.move_to(row_point(*session, camera.viewport, label)).click().next_frame(),
                          camera);
     };
     session->advance(0, input.tap(Key::shift).tap(Key::control).next_frame(), camera);
-    // LAYERS opens VELOCITY, FORCES, AIDS and PATHS.
     click_row("LAYERS");
     click_row("PATHS");
     CHECK(session->status().find("paths OFF") != std::string::npos);
@@ -615,8 +566,6 @@ TEST_CASE("Demo clicks for a press its settings toolbar takes, not for one on th
     camera.viewport = {1280, 800};
     const kinetra::Vec2 settings{kinetra::SettingsOverlay::settings_button_right / 2,
                                  kinetra::SettingsOverlay::toolbar_height / 2};
-    // UI sounds are on by default since the user chose the felt set (SoundSettings::ui,
-    // SMB-M87/Kinetra-Lab#946); a run that switches them off hears no UI click.
     auto quiet_memory = std::make_shared<kinetra_lab::GuideMemory>();
     quiet_memory->sound->ui = false;
     auto quiet = demo::create_session(6, 42, demo::Scenario::terrain, quiet_memory);

@@ -45,4 +45,4 @@ void Player::shoot(const kinetra::Vec2 mouse, const bool invulnerable) {
         mana -= 10.0f;
     cooldown = max_cooldown;
 }
-} // namespace dotio
+}

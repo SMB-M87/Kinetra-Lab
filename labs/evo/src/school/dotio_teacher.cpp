@@ -15,14 +15,10 @@
 
 namespace evo::school {
 namespace {
-/// Dotio's ticks between two lessons: a tenth of a second at its 60 ticks per second.
 constexpr std::uint64_t window = dotio::Application::real_time_ups / 10;
-/// Below this share of the top speed, before and after, an enemy stands and teaches nothing.
 constexpr float idle_share = 0.02f;
-/// A creature's hunger sense while it watches a teacher, who has none: halfway.
 constexpr float school_hunger = 0.5f;
 
-/// What an enemy sensed at the start of a lesson, kept until its end.
 struct Pending {
     std::size_t slot;
     std::uint64_t generation;
@@ -32,7 +28,6 @@ struct Pending {
     float limit;
 };
 
-/// Dotio's own name of `difficulty`.
 dotio::Difficulty difficulty_of(DotioDifficulty difficulty) {
     switch (difficulty) {
     case DotioDifficulty::easy:
@@ -45,7 +40,6 @@ dotio::Difficulty difficulty_of(DotioDifficulty difficulty) {
     throw std::invalid_argument("Unknown Dotio difficulty");
 }
 
-/// A wall cell as the shape sense() takes, mirrored into the lab's axes.
 kinetra::ConvexShape wall_shape(int row, int column) {
     const float size = dotio::Grid::cell_size;
     const kinetra::Vec2 low{static_cast<float>(column) * size, static_cast<float>(row) * size};
@@ -55,8 +49,6 @@ kinetra::ConvexShape wall_shape(int row, int column) {
     return kinetra::convex_hull(corners);
 }
 
-/// What the enemy in `slot` senses, and the objects near it into `objects`: the other enemies
-/// are its kin, the player a stranger.
 Senses senses_of(dotio::Simulation &game, std::size_t slot, kinetra::Vec2 facing, float top_speed,
                  SenseRange range, Objects &objects) {
     auto &enemies = game.get_enemies();
@@ -85,7 +77,6 @@ Senses senses_of(dotio::Simulation &game, std::size_t slot, kinetra::Vec2 facing
     if (kinetra::distance(player.position, enemy.body.position) - player.radius < reach)
         neighbors.push_back({kinetra::flip_y(player.position), player.radius, false, 0, std::nullopt,
                              kinetra::flip_y(player.velocity), false});
-    // The wall cells whose square can lie within reach.
     std::vector<kinetra::ConvexShape> obstacles;
     const auto low = dotio::Grid::cell_of(enemy.body.position - kinetra::Vec2{reach, reach});
     const auto high = dotio::Grid::cell_of(enemy.body.position + kinetra::Vec2{reach, reach});
@@ -96,7 +87,7 @@ Senses senses_of(dotio::Simulation &game, std::size_t slot, kinetra::Vec2 facing
                     obstacles.push_back(wall_shape(row, column));
     return sense(sensor, neighbors, obstacles, range, nullptr, &objects);
 }
-} // namespace
+}
 
 Lessons watch_dotio(const DotioCourse &course, SenseRange range) {
     if (!(course.seconds > 0) || !std::isfinite(course.seconds))
@@ -126,7 +117,6 @@ Lessons watch_dotio(const DotioCourse &course, SenseRange range) {
         if (tick % window == 0) {
             for (const auto &start : pending) {
                 auto &enemy = enemies[start.slot];
-                // A slot that was refilled holds another enemy: no lesson.
                 if (!enemy.is_active || enemy.frozen || enemy.generation() != start.generation)
                     continue;
                 const auto velocity = kinetra::flip_y(enemy.body.velocity);
@@ -145,7 +135,6 @@ Lessons watch_dotio(const DotioCourse &course, SenseRange range) {
                 auto &enemy = enemies[slot];
                 if (!enemy.is_active || enemy.frozen)
                     continue;
-                // The largest velocity change of its state per update, and the speed that settles at.
                 const float limit = enemy.steering_limit(), top_speed = enemy.settling_speed(limit);
                 if (!(limit > 0) || !(top_speed > 0))
                     continue;
@@ -162,4 +151,4 @@ Lessons watch_dotio(const DotioCourse &course, SenseRange range) {
     return lessons;
 }
 
-} // namespace evo::school
+}

@@ -9,29 +9,23 @@
 
 namespace evo::school {
 namespace {
-/// The labs, as their cell streams tell them apart.
 enum class Lab : std::uint32_t { demo, dotio, i4sim };
 
-/// The stream that draws the cells of the subject at `place` of `lab` for the run's `seed`:
-/// apart from the pupil's stream, which is seeded with `seed` alone.
 std::mt19937 cell_stream(Lab lab, std::uint32_t seed, std::size_t place) {
     std::seed_seq sequence{static_cast<std::uint32_t>(lab), seed, static_cast<std::uint32_t>(place)};
     return std::mt19937(sequence);
 }
 
-/// Refuses a count of cells out of range.
 void check_cells(std::size_t cells) {
     if (cells < 1 || cells > most_cells)
         throw std::invalid_argument("A subject is watched in 1 to " + std::to_string(most_cells) + " cells");
 }
 
-/// A factor of variation_factors, from one draw.
 float factor(std::mt19937 &stream) {
     return variation_factors[static_cast<std::size_t>(
         kinetra::uniform_index(stream, static_cast<int>(variation_factors.size())))];
 }
 
-/// The lessons of `cells` one after another, each watched by `watch`.
 template <typename Cell, typename Watch> Lessons pooled(const std::vector<Cell> &cells, Watch watch) {
     Lessons lessons;
     for (const auto &cell : cells) {
@@ -40,7 +34,7 @@ template <typename Cell, typename Watch> Lessons pooled(const std::vector<Cell> 
     }
     return lessons;
 }
-} // namespace
+}
 
 std::vector<DemoCourse> demo_cells(std::string_view scenario, std::size_t place, std::uint32_t seed,
                                    std::size_t count) {
@@ -53,7 +47,6 @@ std::vector<DemoCourse> demo_cells(std::string_view scenario, std::size_t place,
         cell.speed = factor(stream);
         cell.separation = factor(stream);
         cell.horizon = factor(stream);
-        // Drawn for every scenario, so the draws do not depend on which it is.
         const auto agents = terrain_agents[static_cast<std::size_t>(
             kinetra::uniform_index(stream, static_cast<int>(terrain_agents.size())))];
         if (scenario == "terrain")
@@ -132,4 +125,4 @@ Curriculum i4sim_curriculum(std::uint32_t seed, const Watching &watching, SenseR
     return curriculum;
 }
 
-} // namespace evo::school
+}

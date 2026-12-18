@@ -1,10 +1,3 @@
-"""Short 20, "How often do they bump?": Chaos, and the touches counted over thirty seeds.
-
-One idea: a measurement. The standard experiment runs every showcase for 60 seconds on 30 seeds
-and counts every contact episode between two agents: Chaos has 1.43 a run. A tuning search for
-the avoidance values cut Chaos's worst held-out seed from 5 to 2; the guarantee in the works
-aims at zero. The picture is the Chaos clip from the gallery.
-"""
 import showcases as sc
 
 CAPTURES = [("clip", "demo-chaos-clip", sc.DEMO_CROP)]

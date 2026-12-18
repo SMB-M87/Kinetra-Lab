@@ -1,4 +1,3 @@
-// The simulation's fingerprint, its stored state and its snapshot (SMB-M87/Kinetra#426).
 #include "i4sim/simulation/snapshot.h"
 #include "i4sim/simulation/simulation.h"
 #include "state.h"
@@ -32,12 +31,8 @@ using kinetra::float_text;
 using kinetra::number_of;
 using kinetra::point_text;
 
-/// The first line of a stored state, with its version.
 constexpr std::string_view state_heading = "i4sim-state 1";
 
-/// The line of `motion`: `motion` and every field of MotionSettings, in declaration order. A
-/// new field of MotionSettings, NumericsSettings or GeometrySettings joins it and motion_of(),
-/// and the state's version goes up.
 std::string motion_line(const MotionSettings &motion) {
     const auto flag = flag_text;
     return "motion " + std::to_string(int(motion.profile)) + flag(motion.path_planning) +
@@ -51,17 +46,14 @@ std::string motion_line(const MotionSettings &motion) {
            std::to_string(int(motion.geometry.guarantee_mutation));
 }
 
-/// Text as its length in bytes, a space and the bytes, so it may hold anything.
 std::string text_of(std::string_view text) {
     return std::to_string(text.size()) + ' ' + std::string(text);
 }
 
-/// Reads the words and texts of a stored blueprint, line by line.
 class Reader {
   public:
     explicit Reader(std::istream &in) : in_(in) {}
 
-    /// The next line, split into words; throws at the end of the stream.
     const std::vector<std::string_view> &line(std::string_view expected_first = {}) {
         if (!std::getline(in_, line_))
             throw std::runtime_error("i4sim state: ends early");
@@ -83,13 +75,11 @@ class Reader {
                                      line_ + "'");
         return words_;
     }
-    /// The words of the last line, checked to be `count`.
     const std::vector<std::string_view> &words(std::size_t count) const {
         if (words_.size() != count)
             throw std::runtime_error("i4sim state: malformed line '" + line_ + "'");
         return words_;
     }
-    /// A text written by text_of() after `key`, on its own line.
     std::string text(std::string_view key) {
         if (!std::getline(in_, line_))
             throw std::runtime_error("i4sim state: ends early");
@@ -102,7 +92,6 @@ class Reader {
             throw std::runtime_error("i4sim state: malformed text in '" + line_ + "'");
         const auto size = number_of<std::size_t>(rest.substr(0, space), "text length");
         std::string text(rest.substr(space + 1));
-        // A text may hold line breaks: read on until it has its length.
         while (text.size() < size) {
             std::string more;
             if (!std::getline(in_, more))
@@ -149,7 +138,6 @@ Model model_of(std::string_view word) {
     return Model(value);
 }
 
-/// Each list is at most this long: the blueprint files' own limit.
 constexpr std::size_t most_units = 10000;
 
 std::size_t count_of(Reader &reader, std::string_view key) {
@@ -231,7 +219,7 @@ MotionSettings motion_of(const std::vector<std::string_view> &words) {
     return motion;
 }
 
-} // namespace
+}
 
 std::uint64_t Simulation::fingerprint() const {
     kinetra::Fingerprint hash;
@@ -292,7 +280,6 @@ Simulation Simulation::restored(std::istream &in) {
     auto blueprint = read_blueprint(reader);
     check_blueprint(blueprint);
     Simulation simulation(std::move(blueprint), seed);
-    // The settings as configure_motion() leaves them; the state below holds what it changes.
     auto &s = simulation;
     const auto motion = motion_of(reader.line("motion"));
     try {
@@ -341,4 +328,4 @@ Simulation restored_snapshot(std::istream &in) {
 
 static_assert(kinetra::Snapshot<Simulation>);
 
-} // namespace i4sim
+}

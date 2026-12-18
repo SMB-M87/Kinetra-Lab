@@ -18,17 +18,14 @@
 namespace launcher {
 namespace {
 
-/// The window's title while one of MY DATA's notices shows.
 std::string window() {
     return std::string(kinetra::launcher_window_title);
 }
 
-/// `count` entries, in words: "1 entry", "3 entries".
 std::string entries_text(std::size_t count) {
     return std::to_string(count) + (count == 1 ? " entry" : " entries");
 }
 
-/// `bytes` in words: bytes below a kilobyte, else kilobytes with one decimal.
 std::string size_text(std::size_t bytes) {
     if (bytes < 1024)
         return std::to_string(bytes) + (bytes == 1 ? " byte" : " bytes");
@@ -37,7 +34,6 @@ std::string size_text(std::size_t bytes) {
     return text;
 }
 
-/// The text of DATA FOLDER's notice.
 std::string folder_text(const kinetra_lab::Store &store) {
     if (dynamic_cast<const kinetra_lab::FolderStore *>(&store))
         return "Your settings, Dotio's records and your scene files are files in\n" + data_place(store) +
@@ -46,7 +42,7 @@ std::string folder_text(const kinetra_lab::Store &store) {
     return "Your settings, Dotio's records and your scene files are kept in " + data_place(store) + ".";
 }
 
-} // namespace
+}
 
 std::string data_place(const kinetra_lab::Store &store) {
     if (const auto *folder = dynamic_cast<const kinetra_lab::FolderStore *>(&store))
@@ -64,7 +60,6 @@ MyData::MyData(std::shared_ptr<kinetra_lab::Store> store, std::shared_ptr<kinetr
 }
 
 std::vector<kinetra::ActionRow> MyData::rows() {
-    // A press leaves its notice for take(); a row that outlives its MyData does nothing.
     const auto pressed = [self = weak_from_this()](std::size_t row) {
         return [self, row] {
             if (const auto data = self.lock())
@@ -74,7 +69,6 @@ std::vector<kinetra::ActionRow> MyData::rows() {
     if (files_)
         return {{.label = "EXPORT", .on_press = pressed(my_data_export), .info = "TO A FILE"},
                 {.label = "IMPORT", .on_press = pressed(my_data_import), .info = "FROM A FILE"}};
-    // The folder's path; a memory store keeps nothing, which the press explains.
     const bool folder = dynamic_cast<const kinetra_lab::FolderStore *>(store_.get()) != nullptr;
     return {
         {.label = "DATA FOLDER", .on_press = pressed(0), .info = folder ? data_place(*store_) : "NOT KEPT"}};
@@ -85,7 +79,6 @@ std::unique_ptr<kinetra::Session> MyData::press(std::size_t row) {
         return std::make_unique<Notice>("DATA FOLDER", folder_text(*store_), window());
     if (row == my_data_export)
         return export_data(*store_, *files_);
-    // In the frame of the click or key that pressed IMPORT, as the browser demands.
     files_->choose();
     return std::make_unique<ImportWait>(store_, files_);
 }
@@ -99,7 +92,6 @@ WithMyData::WithMyData(std::unique_ptr<kinetra::Session> lab, std::shared_ptr<My
 void WithMyData::advance(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera) {
     if (notice_) {
         notice_->advance(elapsed, input, camera);
-        // A notice asks only to leave: back to the lab, whose panel is still open.
         if (notice_->request() != kinetra::SessionRequest::none)
             notice_.reset();
         return;
@@ -158,7 +150,6 @@ kinetra_lab::ImportResult import_file(kinetra_lab::Store &store, std::string_vie
         const auto found = document.find("format");
         return found != document.end() && found->is_string() ? found->get<std::string>() : std::string();
     }();
-    // The labs whose scene files IMPORT takes, by their envelope's format.
     struct SceneLab {
         std::string_view format, lab, title;
     };
@@ -172,7 +163,6 @@ kinetra_lab::ImportResult import_file(kinetra_lab::Store &store, std::string_vie
             "This is neither a Kinetra-Lab export nor a scene file of Demo: nothing was imported.";
         return refused;
     }
-    // A name of only blanks is no name: the scene is then "Scene", as one without a name.
     const auto found = document.find("name");
     const auto label =
         found != document.end() && found->is_string() &&
@@ -262,4 +252,4 @@ kinetra::SessionRequest ImportWait::request() const {
     return leaving_ ? kinetra::SessionRequest::configurations : kinetra::SessionRequest::none;
 }
 
-} // namespace launcher
+}

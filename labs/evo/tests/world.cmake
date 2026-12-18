@@ -1,6 +1,3 @@
-# Runs kinetra_evo: a run that stores its world, a second run that loads it, goes on and stores
-# it again, and one run of the whole time. Checks that the world that went on from the file is
-# the world that was never stored, byte for byte, and what the program says and refuses.
 file(REMOVE_RECURSE "${TEST_DIR}")
 file(MAKE_DIRECTORY "${TEST_DIR}")
 set(world --unschooled --habitat open --settle --seed 3)
@@ -30,8 +27,6 @@ execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files "${TEST_DIR}/second.
 if(NOT result EQUAL 0)
     message(FATAL_ERROR "The world that went on from its file is not the world that ran the whole time")
 endif()
-# Without a file or a directory, --save-world and --save keep the world and the generations in
-# the run's store (--data), under evo/: the same world, byte for byte.
 execute_process(COMMAND "${PROGRAM}" ${world} --seconds 30 --save --save-every 10 --save-world
         --data "${TEST_DIR}/data"
     RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
@@ -45,14 +40,11 @@ list(LENGTH stored_generations generations)
 if(NOT generations EQUAL 3)
     message(FATAL_ERROR "The run's store holds ${generations} generations, not 3: ${stored_generations}")
 endif()
-# A file of --save-world FILE is written in text mode (CRLF on Windows), a store's entry byte for
-# byte (LF everywhere), so their lines are compared.
 execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files --ignore-eol ${stored_worlds} "${TEST_DIR}/whole.world"
     RESULT_VARIABLE result)
 if(NOT result EQUAL 0)
     message(FATAL_ERROR "The world in the run's store is not the world of the file: ${stored_worlds}")
 endif()
-# A file that is no world, and options that are the stored world's own.
 file(WRITE "${TEST_DIR}/broken.world" "evo-world 2\nsenses 1 2 3\n")
 execute_process(COMMAND "${PROGRAM}" --load-world "${TEST_DIR}/broken.world" --seconds 5
     RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
@@ -65,7 +57,6 @@ if(result EQUAL 0 OR NOT output MATCHES "^--load-world and --open-world go on wi
     message(FATAL_ERROR "A seed for a stored world was not refused:\n${output}")
 endif()
 
-# A world of bodies (#652) goes on as bodies without --movement, and refuses --movement glide.
 execute_process(COMMAND "${PROGRAM}" --unschooled --seed 3 --movement body --seconds 5
         --save-world "${TEST_DIR}/bodies.world"
     RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
@@ -87,7 +78,6 @@ if(result EQUAL 0 OR NOT output MATCHES "^This world is of bodies, which --movem
     message(FATAL_ERROR "--movement glide for a world of bodies was not refused:\n${output}")
 endif()
 
-# The release tool advances the embedded world, then admits graduates before writing it.
 execute_process(COMMAND "${PROGRAM}" --open-world --seconds 1 --admit-graduates
         --save-world "${TEST_DIR}/release.world"
     RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
@@ -109,8 +99,6 @@ execute_process(COMMAND "${PROGRAM}" --open-world --seconds 1 --admit-graduates
 if(result EQUAL 0 OR NOT output MATCHES "^--admit-graduates requires --open-world and --save-world FILE")
     message(FATAL_ERROR "Admission outside release preparation was not refused:\n${output}")
 endif()
-# A world of flow stores its plants and goes on from its file as the world that ran the whole
-# time; it keeps its ecology, and refuses another.
 set(flow --unschooled --ecology flow --seed 4)
 execute_process(COMMAND "${PROGRAM}" ${flow} --seconds 20 --save-world "${TEST_DIR}/flow-first.world"
     RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)

@@ -32,19 +32,14 @@ int argument(std::string_view value, int minimum, int maximum) {
     return kinetra_lab::number_argument<int>(value, "Argument outside supported range", minimum, maximum);
 }
 
-/// A world seed in 0..4294967295, the range of `kinetra_dotio --seed` and `kinetra_i4sim --seed`.
 std::uint32_t seed_argument(const std::string &value) {
     return kinetra_lab::number_argument<std::uint32_t>(value, "Invalid seed");
 }
 
-/// The names of `--variant`, in launcher::Variant's order.
 const std::array<std::string, 4> variant_names{"demo", "dotio", "i4sim", "evo"};
 
-/// The exit code of a scene file that cannot be read or has problems, as kinetra_demo's.
 constexpr int broken_scene = 2;
 
-/// Reads Demo's scene file at `path` into `options`; or prints why it cannot play, every problem as
-/// `<path><where>: <message>`, and returns false.
 bool read_scene_file(const std::string &path, launcher::Options &options) {
     std::ifstream file(kinetra_lab::utf8_path(path), std::ios::binary);
     if (!file) {
@@ -58,8 +53,6 @@ bool read_scene_file(const std::string &path, launcher::Options &options) {
     const auto format = json.is_object() && json.contains("format") && json["format"].is_string()
                             ? json["format"].get<std::string>()
                             : std::string();
-    // Demo's reader names broken JSON's line and column; a file of another format is a problem
-    // at its format. Dotio has difficulties, no scene files (#941).
     auto scene = demo::read_scene(text);
     auto problems = scene.problems;
     if (json.is_object() && format != demo::scene_format)
@@ -71,11 +64,10 @@ bool read_scene_file(const std::string &path, launcher::Options &options) {
     return problems.empty();
 }
 
-} // namespace
+}
 
 int main(int argc, char **argv) {
     try {
-        // UTF-8 on every platform: the narrow argv holds the code page on Windows (#925).
         const auto arguments = kinetra_lab::utf8_arguments(argc, argv);
         launcher::Options options{demo::default_agent_count, 0, dotio::default_difficulty};
         int frame_limit = 0;
@@ -129,8 +121,6 @@ int main(int argc, char **argv) {
                     "[--seed 0..4294967295] [--frames 1..100000] [--data DIR|memory] [--scene FILE] " +
                     std::string(kinetra_lab::log_usage));
         }
-        // Demo's scene file, read before anything opens, so a broken one stops here with every
-        // problem.
         if (scene) {
             if (initial_variant || demo_scenario || difficulty_given || evo_habitat)
                 throw std::invalid_argument("--scene starts Demo's scene file: no --variant, --scenario, "
@@ -138,7 +128,6 @@ int main(int argc, char **argv) {
             if (!read_scene_file(*scene, options))
                 return broken_scene;
         }
-        // Evo's world by name, which starts Evo as --scenario starts Demo.
         if (evo_habitat) {
             if (initial_variant && *initial_variant != launcher::Variant::evo)
                 throw std::invalid_argument("--habitat is available for Evo");
@@ -151,18 +140,12 @@ int main(int argc, char **argv) {
             initial_variant = launcher::Variant::demo;
             options.demo_scenario = static_cast<std::size_t>(*demo_scenario);
         }
-        // One store for the run, which every lab's memory shares (GuideMemory::store).
         options.store = kinetra_lab::run_store(data);
-        // The run's saved settings, which every lab shares; without `--difficulty`, Dotio starts
-        // at the difficulty last started (dotio/presentation/settings_file.h).
         options.settings = std::make_shared<kinetra_lab::RunSettings>(options.store);
         if (!difficulty_given)
             options.dotio_difficulty =
                 dotio::saved_difficulty(*options.store).value_or(options.dotio_difficulty);
-        // The same seed starts every application with the same world; print it so a run can
-        // be repeated with --seed.
         options.seed = seed ? *seed : std::random_device{}();
-        // The run's log, before the window, so the runtime's warnings land in it.
         kinetra_lab::RunLog run_log(log_options, "launcher", options.seed, std::cerr);
         run_log.log().info(
             "launcher.run", "configuration",
@@ -176,15 +159,11 @@ int main(int argc, char **argv) {
         options.log = &run_log.log();
         kinetra::Runtime runtime{std::string(kinetra::launcher_window_title), kinetra_lab::window_width,
                                  kinetra_lab::window_height, &run_log.log()};
-        // The menu's clicks sound as the saved SOUND says before any lab applies it.
         runtime.audio().apply(*options.settings->sound());
         std::cout << "World seed: " << options.seed << '\n';
 #ifdef __EMSCRIPTEN__
-        // The page's storage is no folder a person copies: MY DATA exports and imports a file, and
-        // IMPORT takes a scene file of Demo into its scenes (#502, step 6).
         options.page_files = kinetra_lab::page_files();
 #endif
-        // MY DATA in every lab's settings panel (#937).
         options.my_data = true;
         auto registrations = launcher::applications(options);
         std::optional<kinetra::LaunchSelection> initial;

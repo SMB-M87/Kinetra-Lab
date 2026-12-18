@@ -1,10 +1,3 @@
-"""Short 14, "Guess which one is my old code: the door": Doorway twice, from the same step.
-
-The first of the series *Guess which one is my old code*: A and B are the same showcase, one
-under reciprocal avoidance and one under legacy steering (shorts.h), until the reveal says
-which is which. Here the old code is below: in the door its agents jostle. The AIDS layer
-shows every agent's trail and encounters.
-"""
 import showcases as sc
 
 CAPTURES = sc.pair("demo", "doorway", sc.DEMO_CROP)
@@ -16,7 +9,6 @@ SCENES = sc.comparison(
     panels=sc.DEMO_PANELS, hook_at=170, reveal=2,
     hook=["One of these runs my old code.", 0.4, "Guess which."],
     beats=[
-        # The groups meet in the door during this beat's second line.
         ("setup", ["Same door, same six agents, same start.", "Watch the door."], []),
         ("watch", ["Only the steering differs.", 1.0, "Got it?"], []),
         ("reveal", ["Bottom: my old code. In the door, they jostle.",

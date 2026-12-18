@@ -12,9 +12,6 @@ Segment stop_before(const Body &body, Aabb area) {
     const Vec2 gap{std::abs(offset.x) - half.x - body.half_extents.x,
                    std::abs(offset.y) - half.y - body.half_extents.y};
     Vec2 start = area.min, end = area.max;
-    // A line across the body would make constrain_borders push it out at up to full speed,
-    // whatever stands beside it. A body that already reaches past the side stops where it
-    // is: the line moves to its front face, so it only brakes.
     if (gap.x >= gap.y)
         start.x = end.x = offset.x > 0 ? std::min(area.max.x, body.position.x - body.half_extents.x)
                                        : std::max(area.min.x, body.position.x + body.half_extents.x);
@@ -23,4 +20,4 @@ Segment stop_before(const Body &body, Aabb area) {
                                        : std::max(area.min.y, body.position.y + body.half_extents.y);
     return {start, end};
 }
-} // namespace i4sim::detail
+}

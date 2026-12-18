@@ -1,19 +1,10 @@
-"""Short 04, "Fire is a wall": a camp's fire keeps the hunters off the grazers in its light.
-
-One idea: in Evo no hunter smells or catches a grazer in the light of its tribe's fire, so fire
-works as a wall, and a meadow with hunters holds almost half more grazers with fire alone, on
-every one of eight seeds (findings). The picture is a camp of seed 1 with Demo's hunters around
-it; the ring is the light's reach, six units, drawn from the camp's place in the telemetry.
-"""
-
-# Seed 1 with Demo's hunters, stored at five minutes, when two camps have their fire.
 WORLDS = [("fire", 300, ["--seed", "1", "--settle", "--hunters", "demo"])]
 SHOTS = [("camp", "1080x1920", "follow=camp_fire tribe=1 offset=0,-3 smooth=2 zoom=0:52,700:44 frames=1500",
           ["--load-world", "{work}/fire.world", "--seconds", "60", "--speed", "1"])]
 
 HOOK = ("FOR THESE CREATURES", "FIRE IS A WALL")
 LOOP_FRAME = 120
-LIGHT = 6  # units, the reach of a fire's light (README)
+LIGHT = 6
 
 SCENES = [
     dict(id="hook", shot="camp", start=LOOP_FRAME, lead=0.25, tail=0.3, lines=[
@@ -58,13 +49,11 @@ CLAIMS = [
 
 
 def camp(d):
-    """The camp the camera follows: the burning one nearest the middle of the frame."""
     burning = [c for c in d["camps"] if c["fire"]]
     return min(burning, key=lambda c: (c["p"][0] - 540) ** 2 + (c["p"][1] - 960) ** 2) if burning else None
 
 
 def check(c, by_id) -> None:
-    """A fire burns in the picture, and hunters are in it, while the voice speaks of them."""
     shown = [c.footage("camp").telemetry(s["start"] + k) for s in by_id.values() for k in range(s["frames"])]
     lit = sum(1 for d in shown if camp(d))
     assert lit == len(shown), f"no fire in {len(shown) - lit} of {len(shown)} frames"
@@ -73,11 +62,8 @@ def check(c, by_id) -> None:
     assert sum(1 for h in hunted if h) >= 0.5 * len(hunted), "few hunters in view while the voice speaks of them"
 
 
-# ---------------------------------------------------------------- drawing of this short
-
 
 def draw_light(draw, img, scene, o, t, alpha, age, d):
-    """The reach of the fire's light around the camp, from its place and the zoom in the telemetry."""
     import cut
     from edit import FIRE, ease
     burning = camp(d)
@@ -92,7 +78,6 @@ def draw_light(draw, img, scene, o, t, alpha, age, d):
 
 
 def draw_hunters(draw, img, scene, o, t, alpha, age, d):
-    """A red mark on every hunter in view."""
     import cut
     from edit import RED
     for x, y in d["hunters"]:
@@ -100,7 +85,6 @@ def draw_hunters(draw, img, scene, o, t, alpha, age, d):
 
 
 def draw_seeds(draw, img, scene, o, t, alpha, age, d):
-    """The findings' means over eight seeds with hunters: grazers without settling, and with fire alone."""
     import cut
     from edit import FIRE, INK, MUTED, PANEL, RED, ease, font, rgba, spaced
     if alpha <= 0:

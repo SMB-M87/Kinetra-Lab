@@ -21,7 +21,6 @@ using evo::testing::bare;
 using evo::testing::chaser;
 using evo::testing::run;
 
-/// A founder with random weights from `seed`: it moves, which a brain of zeros does not.
 std::vector<evo::Founder> wanderers(std::uint32_t seed) {
     std::mt19937 random(seed);
     return {{evo::Brain::random(random, 0.6f), 3}};
@@ -50,7 +49,7 @@ evo::Brain straight_ahead() {
     return evo::Brain(genome);
 }
 
-} // namespace
+}
 
 TEST_CASE("a meadow starts with its founders, food and rocks") {
     const evo::WorldSettings settings;
@@ -67,7 +66,6 @@ TEST_CASE("a meadow starts with its founders, food and rocks") {
         CHECK(creature.generation == 0);
         CHECK(creature.tribe == 3);
         CHECK(creature.energy == settings.birth_energy);
-        // A founder is a mutated copy: no two alike.
         CHECK(creature.brain.genome() != founders[0].brain.genome());
     }
     CHECK(ids.size() == 48);
@@ -81,7 +79,6 @@ TEST_CASE("the same seed gives the same meadow, another seed another") {
     run(other, 600);
     CHECK(fingerprint(first) == fingerprint(second));
     CHECK(fingerprint(first) != fingerprint(other));
-    // A copy runs on as its original does.
     evo::World copy = first;
     run(first, 120);
     run(copy, 120);
@@ -94,19 +91,16 @@ TEST_CASE("a seeded meadow is the recorded one on every platform") {
     run(world, 900);
     CHECK(world.creatures().size() == 104);
     CHECK(fingerprint(world) == 15972140507430849483u);
-    // Without bodies, the meadow recorded before creatures had them (#626).
     evo::WorldSettings ghosts;
     ghosts.bodies = false;
     evo::World passing(ghosts, 42, founders);
     run(passing, 900);
     CHECK(passing.creatures().size() == 106);
     CHECK(fingerprint(passing) == 16449226659808426467u);
-    // And among patches, which draw their own places and their pieces'.
     evo::World patched(evo::with_patches({}), 42, founders);
     run(patched, 900);
     CHECK(patched.creatures().size() == 120);
     CHECK(fingerprint(patched) == 2355608470710012125u);
-    // Of bodies with a heading, drag and a turn rate (#652).
     evo::WorldSettings bodies;
     bodies.movement = evo::Movement::body;
     evo::World bodied(bodies, 42, founders);
@@ -183,7 +177,6 @@ TEST_CASE("open terrain is the same when surveyed in a different order") {
 
 TEST_CASE("revealing the square under a point is revealing its area and finding it there") {
     evo::OpenTerrain one(17, 1, 2, 4), other(17, 1, 2, 4);
-    // Points inside, on the edges of and far beyond the squares, visited twice each.
     const std::vector<kinetra::Vec2> points{{3, 5},   {32, 0}, {-0.f, -32},   {31.999f, 63.99f},
                                             {-1, -1}, {3, 5},  {2e6f, -3e6f}, {-75, 210}};
     for (const auto point : points) {
@@ -196,7 +189,6 @@ TEST_CASE("revealing the square under a point is revealing its area and finding 
         CHECK(tile.rock.position == expected->rock.position);
         CHECK(one.size() == other.size());
     }
-    // A copy looks its squares up in its own map, not in the one it was copied from.
     auto copy = std::make_unique<evo::OpenTerrain>(one);
     const auto &own = copy->reveal_at({3, 5});
     CHECK(&own == copy->at({3, 5}));
@@ -232,7 +224,6 @@ TEST_CASE("the maze keeps creatures and food on free floor and its walls enter t
     REQUIRE(world.walls().size() == 4);
     CHECK(world.rocks().empty());
     const auto on_free_floor = [&](kinetra::Vec2 point, float radius) {
-        // A sweep may leave contact within the rounding guard.
         const float margin = radius - 0.0001f;
         return std::ranges::none_of(world.walls(), [&](kinetra::Aabb bounds) {
             return bounds.expanded({margin, margin}).overlaps({point, point});
@@ -274,7 +265,6 @@ TEST_CASE("food in patches grows inside them, and a patch that has grown its pie
     settings.food_limit = 1000;
     evo::World world(settings, 3, {}), replay(settings, 3, {});
     REQUIRE(world.patches().size() == 2);
-    // The second patch starts half a life on, and the food at the start is grown in turn.
     CHECK(world.patches()[0].grown == 5);
     CHECK(world.patches()[1].grown == 15);
     CHECK(world.food().size() == 10);
@@ -300,7 +290,6 @@ TEST_CASE("food in patches grows inside them, and a patch that has grown its pie
         const auto pieces = world.food().size();
         world.tick();
         replay.tick();
-        // Nothing eats here: a new piece is the last one, grown where a patch stood.
         REQUIRE(world.food().size() <= pieces + 1);
         if (world.food().size() > pieces)
             CHECK(inside(world.food().back(), before));
@@ -309,18 +298,14 @@ TEST_CASE("food in patches grows inside them, and a patch that has grown its pie
             CHECK(now.grown < settings.patch_pieces);
             CHECK(clear(now));
             if (now.center != before[patch].center) {
-                // It moved because it had grown its last piece, and starts again from none.
                 CHECK(before[patch].grown == settings.patch_pieces - 1);
                 CHECK(now.grown == 0);
                 ++moves;
             }
         }
     }
-    // 130 pieces in turn, 65 and 75 with where the patches began: each grew its twentieth
-    // piece three times.
     CHECK(world.food().size() == 130);
     CHECK(moves == 6);
-    // The pieces of a wilted patch stay, so not every piece lies in a patch of now.
     CHECK(std::ranges::any_of(world.food(),
                               [&](kinetra::Vec2 piece) { return !inside(piece, world.patches()); }));
     CHECK(fingerprint(world) == fingerprint(replay));
@@ -349,7 +334,6 @@ TEST_CASE("the patch regime changes where food grows and how far a creature smel
     const evo::WorldSettings plain;
     const auto regime = evo::with_patches(plain);
     CHECK(regime.food_patches == 3);
-    // A creature smells food as far as it sees, and hears across most of the meadow.
     CHECK(regime.smell_ranges == 1);
     CHECK(regime.sense.hearing_radii * regime.creature_radius > regime.half_extents.x);
     CHECK(regime.sense.radii == plain.sense.radii);
@@ -371,7 +355,6 @@ TEST_CASE("a long maze step stops at an interior wall and slides along it") {
     settings.food_per_second = 0;
     settings.rescue_below = 0;
     settings.tick_seconds = 10;
-    // The forward output bias alone sends the creature toward the center where it faces.
     const std::vector<evo::Founder> founders{{straight_ahead(), 0}};
     evo::World world(settings, 7, founders);
     const auto start = world.creatures()[0].position;
@@ -526,7 +509,6 @@ TEST_CASE("grazers gather stones, make wedges and open the rift by using them") 
 }
 
 TEST_CASE("every creature is accounted for: founders and births less the dead") {
-    // Founders that head for food, so that some breed.
     const std::vector<evo::Founder> founders{{chaser(), 3}};
     evo::WorldSettings settings;
     settings.lifespan = 12;
@@ -565,7 +547,6 @@ TEST_CASE("a creature that does nothing starves when its energy is used up") {
     settings.rest_cost = 0.5f;
     const std::vector<evo::Founder> founders{{evo::Brain{}, 0}};
     evo::World world(settings, 1, founders);
-    // Two units of energy at half a unit per second last four seconds: 240 ticks.
     run(world, 236);
     CHECK(world.creatures().size() == 5);
     for (const auto &creature : world.creatures())
@@ -586,7 +567,6 @@ TEST_CASE("a parent pays for its child, which is one generation on and of its tr
         world.tick();
     }
     REQUIRE(world.tally().births > 0);
-    // The newest creature is the child; its parent is found by its number.
     const auto &child = world.creatures().back();
     const evo::Creature *parent = nullptr, *parent_before = nullptr;
     for (const auto &creature : world.creatures())
@@ -606,7 +586,6 @@ TEST_CASE("a parent pays for its child, which is one generation on and of its tr
     CHECK(child.velocity == -parent->velocity);
     CHECK(child.brain.genome() != parent->brain.genome());
     CHECK(parent->children == parent_before->children + 1);
-    // The parent held enough to breed and paid the child's energy.
     CHECK(parent->energy >= settings.breed_energy - settings.birth_energy);
     CHECK(parent->energy < parent_before->energy + settings.food_energy * 3 - settings.birth_energy + 0.001f);
     CHECK(parent->energy < settings.breed_energy);
@@ -637,11 +616,9 @@ TEST_CASE("a hunter catches the grazer it smells, gains its energy, and the graz
     CHECK(grazer.role == evo::Role::grazer);
     CHECK(hunter.role == evo::Role::hunter);
     CHECK(hunter.tribe == 1);
-    // A hunter smells grazers, not food; a grazer smells food, and there is none.
     REQUIRE(world.attractor_of(hunter) == grazer.position);
     CHECK(!world.attractor_of(grazer));
     const float hunter_energy = hunter.energy;
-    // On its way, the grazer feels the hunter come near in its hunter senses.
     bool felt = false;
     for (int tick = 0; tick < 60 * 20 && world.tally().caught == 0; ++tick) {
         const auto senses = world.senses_of(world.creatures()[0]);
@@ -691,7 +668,6 @@ TEST_CASE("a meadow with hunters keeps every line in its role and accounts for t
 
 TEST_CASE("a creature that calls pays for it, and the census counts it") {
     evo::Genome loud{};
-    // The call's bias alone: it calls at 4 / (1 + 4) = 0.8 and stands still.
     loud[evo::gene_count - 1] = 4;
     const std::vector<evo::Founder> founders{{evo::Brain(loud), 0}, {evo::Brain{}, 0}};
     evo::World world(bare(2, 0), 4, founders);
@@ -706,13 +682,11 @@ TEST_CASE("a creature that calls pays for it, and the census counts it") {
     REQUIRE(kinetra::distance(caller.position, silent.position) >= hearing_distance);
     CHECK_FALSE(silent.heard_from.has_value());
     CHECK(evo::census(world).calling == 1);
-    // One second of calling at 0.8 costs 0.8 of call_cost more than silence.
     CHECK(silent.energy - caller.energy == doctest::Approx(0.8f * world.settings().call_cost).epsilon(0.01));
 }
 
 TEST_CASE("a deaf creature hears no call and a mute one makes none") {
     evo::Genome loud{};
-    // The call's bias alone, as above: it calls at 0.8 and stands still.
     loud[evo::gene_count - 1] = 4;
     using evo::Handicap;
     const std::vector<evo::Founder> founders{{evo::Brain(loud), 0},
@@ -720,7 +694,6 @@ TEST_CASE("a deaf creature hears no call and a mute one makes none") {
                                              {evo::Brain{}, 0, evo::Role::grazer, Handicap::deaf},
                                              {evo::Brain{}, 0}};
     auto settings = bare(4, 0);
-    // Every creature of this small meadow is within hearing of every other.
     settings.sense.hearing_radii = 100;
     evo::World world(settings, 4, founders);
     run(world, 60);
@@ -730,7 +703,6 @@ TEST_CASE("a deaf creature hears no call and a mute one makes none") {
     CHECK(caller.action.call == doctest::Approx(0.8f));
     CHECK(mute.action.call == 0);
     CHECK(evo::census(world).calling == 1);
-    // The mute one pays as the silent listener does, and hears the caller as it does.
     CHECK(mute.energy == listener.energy);
     CHECK(caller.energy < listener.energy);
     CHECK(listener.felt[evo::senses::heard_loud] > 0);
@@ -750,7 +722,6 @@ TEST_CASE("a line keeps its handicap through births and rescues") {
         auto founders = wanderers(6);
         founders[0].handicap = handicap;
         evo::WorldSettings settings;
-        // A meadow that starts this small is below its rescue at once, so founders walk in too.
         settings.founders = 4;
         settings.rescue_below = 12;
         evo::World world(settings, 6, founders);
@@ -758,7 +729,6 @@ TEST_CASE("a line keeps its handicap through births and rescues") {
         CHECK(world.tally().births > 0);
         CHECK(world.tally().rescued > 0);
         const bool deaf = handicap == evo::Handicap::deaf;
-        // Random brains call, so a deaf line has callers; a mute line has none to hear.
         CHECK((evo::census(world).calling > 0) == deaf);
         for (const auto &creature : world.creatures()) {
             CHECK(creature.handicap == handicap);
@@ -806,11 +776,9 @@ TEST_CASE("invalid settings and a meadow without founders are refused") {
     CHECK_THROWS_AS(evo::World({}, 1, {}), std::invalid_argument);
     refused([](evo::WorldSettings &s) { s.prey_energy = 0; });
     refused([](evo::WorldSettings &s) { s.hunter_rescue_below = -1; });
-    // Hunters need a hunter founder, and grazers a grazer founder.
     refused([](evo::WorldSettings &s) { s.hunters = 1; });
     const std::vector<evo::Founder> hunter_only{{chaser(), 0, evo::Role::hunter}};
     CHECK_THROWS_AS(evo::World({}, 1, hunter_only), std::invalid_argument);
-    // Patches: a count of zero or more, a piece to grow, a radius beyond a piece's and room.
     refused([](evo::WorldSettings &s) { s.food_patches = -1; });
     const auto refused_patch = [&](auto change) {
         refused([&](evo::WorldSettings &s) {
@@ -823,19 +791,15 @@ TEST_CASE("invalid settings and a meadow without founders are refused") {
     refused_patch([](evo::WorldSettings &s) { s.patch_radius = std::numeric_limits<float>::quiet_NaN(); });
     refused_patch([](evo::WorldSettings &s) { s.patch_radius = s.half_extents.y / 2; });
     refused_patch([](evo::WorldSettings &s) {
-        // Wider than a maze's narrowest lane, which is 9.6 units across.
         s.habitat = evo::Habitat::maze;
         s.patch_radius = 5;
     });
-    // Without patches their other settings are not read.
     evo::WorldSettings unused;
     unused.patch_pieces = 0;
     CHECK_NOTHROW(evo::validate(unused));
 }
 
 TEST_CASE("imitating a better fed neighbor spreads foraging, and is not inherited") {
-    // Thirty random brains that neither breed, die nor pay to live, for two minutes: how much
-    // they eat with imitation and without.
     const auto eaten = [](std::uint32_t seed, float rate) {
         std::mt19937 random(seed);
         std::vector<evo::Founder> founders;
@@ -852,7 +816,6 @@ TEST_CASE("imitating a better fed neighbor spreads foraging, and is not inherite
         settings.imitation_rate = rate;
         evo::World world(settings, seed, founders);
         run(world, 60 * 120);
-        // Imitation changes the brain a creature decides with, never the one it was born with.
         std::size_t changed = 0;
         for (std::size_t index = 0; index < world.creatures().size(); ++index) {
             CHECK(world.creatures()[index].brain.genome() == founders[index].brain.genome());
@@ -863,8 +826,6 @@ TEST_CASE("imitating a better fed neighbor spreads foraging, and is not inherite
         CHECK(as_expected);
         return world.tally().eaten;
     };
-    // Measured with seeds 1 to 6 on 2026-12-09, with bodies: 484 to 631 pieces without, 592
-    // to 874 with rates of 0.01 to 0.3, every seed more with imitation.
     for (std::uint32_t seed = 1; seed <= 3; ++seed) {
         CAPTURE(seed);
         CHECK(eaten(seed, 0.03f) > eaten(seed, 0) * 5 / 4);
@@ -897,14 +858,12 @@ TEST_CASE("a hand scatters food around a point, on free ground, and the tally sa
     CHECK(world.tally().scattered == static_cast<std::uint64_t>(placed));
     for (std::size_t piece = before; piece < world.food().size(); ++piece)
         CHECK(kinetra::distance(world.food()[piece], {0, 0}) <= settings.hand_radius);
-    // Outside a walled meadow there is no ground, and a point that is no point is ignored.
     CHECK(world.scatter_food({500, 500}) == 0);
     CHECK(world.scatter_food({std::numeric_limits<float>::quiet_NaN(), 0}) == 0);
     CHECK(world.tally().scattered == static_cast<std::uint64_t>(placed));
 }
 
 namespace {
-/// A hunter founder of a random brain, as the hand's HUNTERS takes one.
 evo::Founder hand_hunter(std::uint32_t seed) {
     std::mt19937 random(seed + 100);
     return {evo::Brain::random(random, 0.6f), 1, evo::Role::hunter};
@@ -914,7 +873,7 @@ std::size_t hunters_in(const evo::World &world) {
     return static_cast<std::size_t>(
         std::ranges::count(world.creatures(), evo::Role::hunter, &evo::Creature::role));
 }
-} // namespace
+}
 
 TEST_CASE("a hand releases a pack of hunters around a point, on free ground, counted (#694)") {
     evo::WorldSettings settings;
@@ -933,16 +892,12 @@ TEST_CASE("a hand releases a pack of hunters around a point, on free ground, cou
     CHECK(world.tally().hand_hunters == 3);
     CHECK(world.tally().rescued == 0);
     CHECK(world.tally().touched());
-    // The founder stays the hand's: the world's founders are as given.
     CHECK(world.founders().size() == 1);
-    // Outside a walled meadow there is no ground, and a point that is no point is ignored.
     CHECK(world.pack_size({500, 500}, hand_hunter(2)) == 0);
     CHECK(world.release_hunters({500, 500}, hand_hunter(2)) == 0);
     CHECK(world.release_hunters({std::numeric_limits<float>::quiet_NaN(), 0}, hand_hunter(2)) == 0);
     CHECK(world.tally().hand_hunters == 3);
-    // Only a hunter founder makes a pack.
     CHECK_THROWS_AS(world.release_hunters({0, 0}, wanderers(2).front()), std::invalid_argument);
-    // The same touches give the same world.
     evo::World again(settings, 2, wanderers(2));
     REQUIRE(again.release_hunters({0, 0}, hand_hunter(2)) == 3);
     for (int tick = 0; tick < 300; ++tick) {
@@ -951,8 +906,6 @@ TEST_CASE("a hand releases a pack of hunters around a point, on free ground, cou
     }
     CHECK(fingerprint(world) == fingerprint(again));
 
-    // A larger body keeps further from the bounds: just outside the walled meadow, where a body
-    // of size 1 still reaches the ground, the preview's count and the click agree on none.
     auto large = hand_hunter(2);
     large.body.size = 1.5f;
     const float edge = world.bounds().max.x;
@@ -961,7 +914,6 @@ TEST_CASE("a hand releases a pack of hunters around a point, on free ground, cou
     CHECK(world.pack_size(beyond, large) == 0);
     CHECK(world.release_hunters(beyond, large) == 0);
 
-    // The population limit leaves room for fewer.
     evo::WorldSettings crowded;
     crowded.population_limit = crowded.founders + 1;
     evo::World full(crowded, 2, wanderers(2));
@@ -1036,7 +988,6 @@ TEST_CASE("the same touches give the same world, and a touched world goes on ano
 
 namespace {
 
-/// The deepest overlap of two living creatures of `world`, in world units; zero for none.
 float deepest_overlap(const evo::World &world) {
     const float touch = 2 * world.settings().creature_radius;
     float deepest = 0;
@@ -1048,8 +999,6 @@ float deepest_overlap(const evo::World &world) {
     return deepest;
 }
 
-/// A meadow where `count` chasers neither breed, die nor pay to live, and food falls on its
-/// middle at every tick, so they all press toward one point.
 evo::World pressed(int count, bool bodies, std::uint32_t seed) {
     auto settings = bare(count, 0);
     settings.breed_energy = settings.energy_limit = 1e6f;
@@ -1062,12 +1011,9 @@ evo::World pressed(int count, bool bodies, std::uint32_t seed) {
     return evo::World(settings, seed, founders);
 }
 
-} // namespace
+}
 
 TEST_CASE("creatures have bodies: pressed toward one point they keep apart, without bodies they pile up") {
-    // Overlap allowed after a tick's pushes, a tenth of a body's width: a push takes 60 % of a
-    // pair's depth, as Kinetra's contacts do, and a creature in a crowd is pressed from several
-    // sides at once. Measured on 2026-12-09: at most 0.002 for two, 0.058 for a hundred.
     constexpr float tolerance = 0.1f;
     for (const int count : {2, 100}) {
         CAPTURE(count);
@@ -1083,11 +1029,8 @@ TEST_CASE("creatures have bodies: pressed toward one point they keep apart, with
                 deepest = std::max(deepest, deepest_overlap(world));
         }
         CHECK(deepest <= tolerance);
-        // Without bodies they stand on the food, through each other.
         CHECK(deepest_overlap(ghosts) > 4 * tolerance);
         if (count == 100) {
-            // A hundred bodies cover a disc of more than five units around the food; without
-            // bodies they stand within about a unit of it.
             float farthest = 0, farthest_ghost = 0;
             for (const auto &creature : world.creatures())
                 farthest = std::max(farthest, kinetra::length(creature.position));
@@ -1105,8 +1048,6 @@ TEST_CASE("a body's genes drift from a stream of their own, as recorded (#650)")
     drifting.body_drift = 0.1f;
     evo::World world(drifting, 42, founders);
     run(world, 900);
-    // Size and elongation act, so the meadow is no longer the one without drift; it is the
-    // one recorded with it, on every platform.
     CHECK(world.creatures().size() == 118);
     CHECK(fingerprint(world) == 9420238336750586537u);
     kinetra::Fingerprint bodies;
@@ -1118,7 +1059,6 @@ TEST_CASE("a body's genes drift from a stream of their own, as recorded (#650)")
         for (const float gene : evo::genes_of(body))
             bodies.add(gene);
     }
-    // Founders keep their founder's body; every child drifted.
     CHECK(changed > 50);
     CHECK(bodies.value() == 11037385966456319259u);
 }
@@ -1138,7 +1078,6 @@ TEST_CASE("the genes beside the brain read back in one list, and a gene out of i
     const evo::Body body{.size = 1.5f, .elongation = 2, .hue = 0.125f, .pattern = 0.5f};
     evo::Temperament temperament{
         .diligence = 0.9f, .boldness = 0.75f, .curiosity = 0.5f, .sociability = 1.5f};
-    // Today's temperament adds no genes, so the list is the body's four as before.
     CHECK(evo::genes_of(body).size() == evo::body_gene_count);
     CHECK(evo::genes_of(body, {.diligence = 0.2f}).size() == evo::body_gene_count);
     const auto genes = evo::genes_of(body, temperament);
@@ -1146,10 +1085,8 @@ TEST_CASE("the genes beside the brain read back in one list, and a gene out of i
     const auto read = evo::genes_from(genes);
     REQUIRE(read);
     CHECK(read->body == body);
-    // Diligence is not a gene of the line.
     temperament.diligence = 0;
     CHECK(read->temperament == temperament);
-    // Fewer genes keep their defaults: a list of step 2 reads with today's temperament.
     CHECK(evo::genes_from(std::span(genes).first(evo::body_gene_count))->temperament == evo::Temperament{});
     CHECK(evo::genes_from(std::span(genes).first(5))->temperament.boldness == 0.75f);
     CHECK(evo::genes_from(std::span(genes).first(5))->temperament.curiosity == 0.25f);
@@ -1168,7 +1105,6 @@ TEST_CASE("the genes beside the brain read back in one list, and a gene out of i
 
 TEST_CASE("a line's mutation factors follow its temperament in the list, which keeps its place (#650)") {
     const evo::Mutation mutation{.chance = 0.5f, .strength = 2};
-    // Factors of 1 add no genes; others write the temperament too, at its defaults.
     CHECK(evo::genes_of({}, {}, {}).size() == evo::body_gene_count);
     const auto genes = evo::genes_of({}, {}, mutation);
     REQUIRE(genes.size() == evo::line_gene_count);
@@ -1177,7 +1113,6 @@ TEST_CASE("a line's mutation factors follow its temperament in the list, which k
     CHECK(read->mutation == mutation);
     CHECK(read->temperament == evo::Temperament{});
     CHECK(read->body == evo::Body{});
-    // A list of step 3 reads with factors of 1.
     CHECK(evo::genes_from(std::span(genes).first(evo::line_gene_count - 2))->mutation == evo::Mutation{});
     for (const auto &[index, value] : std::vector<std::pair<std::size_t, float>>{
              {7, 0.124f}, {7, 8.01f}, {8, 0.f}, {8, 9.f}, {8, std::numeric_limits<float>::quiet_NaN()}}) {
@@ -1201,8 +1136,6 @@ TEST_CASE("mutation factors adapt by log-normal steps within their range, and wi
     const evo::Mutation parent{.chance = 2, .strength = 0.5f};
     CHECK(evo::adapted(parent, random, 0) == parent);
     CHECK(random == before);
-    // A long line of descent with nothing selected: a random walk in the logarithm, which
-    // reaches both bounds and never leaves the range.
     evo::Mutation line;
     bool lowest = false, highest = false;
     constexpr int generations = 20000;
@@ -1218,7 +1151,6 @@ TEST_CASE("mutation factors adapt by log-normal steps within their range, and wi
     }
     CHECK(lowest);
     CHECK(highest);
-    // One step from 1, many times: its logarithm has mean 0 and standard deviation 0.2.
     double sum = 0, squares = 0;
     constexpr int steps = 20000;
     for (int step = 0; step < steps; ++step) {
@@ -1231,8 +1163,6 @@ TEST_CASE("mutation factors adapt by log-normal steps within their range, and wi
 }
 
 TEST_CASE("a line's children mutate by its own rates (#650)") {
-    // Two lines of one brain and one body: one changes 32 times as fast as the other, in
-    // chance and in strength. Without adaptation every child keeps its line's factors.
     std::vector<evo::Founder> lines{{chaser(), 0}, {chaser(), 1}};
     lines[0].mutation = {.chance = 4, .strength = 4};
     lines[1].mutation = {.chance = 0.125f, .strength = 0.125f};
@@ -1258,7 +1188,6 @@ TEST_CASE("a line's children mutate by its own rates (#650)") {
     const auto mean = [&](const std::array<double, 2> &sums, std::size_t tribe) {
         return sums[tribe] / static_cast<double>(children[tribe]);
     };
-    // A brain changes by chance times strength per gene and generation, a hue by strength.
     CHECK(mean(brain_change, 0) > 100 * mean(brain_change, 1));
     CHECK(mean(hue_change, 0) > 10 * mean(hue_change, 1));
 }
@@ -1279,7 +1208,6 @@ TEST_CASE("mutation factors adapt at birth, before a body's and temperament's dr
     adapting.mutation_adaptation = evo::evolved_mutation_adaptation;
     evo::World world(adapting, 42, founders);
     run(world, 900);
-    // Recorded with adaptation on, held on every platform: the meadow and the factors.
     CHECK(world.creatures().size() == 101);
     CHECK(fingerprint(world) == 7048460367099910354u);
     kinetra::Fingerprint factors;
@@ -1326,8 +1254,6 @@ TEST_CASE("a temperament's genes drift after the body's, as recorded (#650)") {
     drifting.experience_rate = evo::experience_learning_rate;
     evo::World world(drifting, 42, founders);
     run(world, 900);
-    // Curiosity acts in experience mode, so the meadow is the one recorded with drift, on
-    // every platform.
     CHECK(world.creatures().size() == 111);
     CHECK(fingerprint(world) == 9216600500558168296u);
     kinetra::Fingerprint temperaments;
@@ -1356,7 +1282,6 @@ TEST_CASE("without temperament drift every creature has its founder's temperamen
 }
 
 TEST_CASE("a curious grazer tries moves beside its brain's more often than an incurious one (#650)") {
-    // The same brain in the same meadow, in experience mode; only curiosity differs.
     const auto explored = [](float curiosity) {
         auto settings = evo::testing::bare(8, 0);
         settings.experience_rate = evo::experience_learning_rate;
@@ -1400,7 +1325,6 @@ TEST_CASE("a drought halves the growth of food for its minute, one at a time, an
     CHECK(dry.drought_left() == doctest::Approx(60));
     CHECK(dry.tally().droughts == 1);
     CHECK(dry.tally().touched());
-    // One drought at a time: a second start changes nothing.
     CHECK_FALSE(dry.start_drought());
     CHECK(dry.tally().droughts == 1);
     const auto minute = [](evo::World &world) {
@@ -1412,14 +1336,11 @@ TEST_CASE("a drought halves the growth of food for its minute, one at a time, an
     const double wet_first = minute(wet), dry_first = minute(dry);
     REQUIRE(wet_first == doctest::Approx(14 * 60).epsilon(0.01));
     CHECK(dry_first / wet_first == doctest::Approx(0.5).epsilon(0.01));
-    // Over after its minute: the food grows as before, and another drought can start.
     CHECK(dry.drought_ticks() == 0);
     CHECK(minute(dry) == doctest::Approx(minute(wet)).epsilon(0.01));
     CHECK(dry.start_drought());
     CHECK(dry.tally().droughts == 2);
 
-    // A drought lasts some time and slows the growth at most to nothing; one far too long for a
-    // run never ends, without an overflow (kinetra::ticks_in).
     auto wrong = settings;
     wrong.drought_factor = 1.5f;
     CHECK_THROWS_AS(evo::validate(wrong), std::invalid_argument);

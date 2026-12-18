@@ -1,9 +1,4 @@
 #pragma once
-// Records a seeded i4sim run as one comparable line, for the golden and pressure suites.
-//
-// The fingerprint depends on exact floating-point results. Builds without fast-math and
-// without FMA contraction (the x86-64 default) reproduce it. A mismatch in the
-// fingerprint alone, with equal totals, usually means a changed operation order.
 #include "i4sim/simulation/events.h"
 #include "i4sim/simulation/simulation.h"
 #include "kinetra_lab/testing/test_support.h"
@@ -20,11 +15,8 @@
 #include <string_view>
 
 namespace i4sim::test {
-/// Advances a simulation and fingerprints every mover's motion after each tick, so a
-/// changed route shows even when the movers end at the same parking places.
 class Recorder {
   public:
-    /// Runs one tick and adds the position and velocity of every mover.
     void step(Simulation &simulation) {
         simulation.tick();
         for (const auto &mover : simulation.fleet().movers) {
@@ -33,16 +25,13 @@ class Recorder {
         }
     }
 
-    /// Runs `ticks` steps.
     void run(Simulation &simulation, std::uint64_t ticks) {
         for (std::uint64_t tick = 0; tick < ticks; ++tick)
             step(simulation);
     }
 
-    /// The fingerprint of the trajectory recorded so far.
     kinetra::Fingerprint trajectory() const { return trajectory_; }
 
-    /// Reduces the totals, the recorded trajectory and the open work to one line.
     std::string summary(const Simulation &simulation) const {
         auto state = trajectory_;
         double distance_mm = 0;
@@ -72,8 +61,6 @@ class Recorder {
     kinetra::Fingerprint trajectory_;
 };
 
-/// A fingerprint of a whole event log: every field of every event, in the log's order, so a
-/// changed, added, dropped or reordered event shows. An absent value counts as all ones.
 inline kinetra::Fingerprint event_log_fingerprint(std::span<const SimulationEvent> events) {
     constexpr std::uint64_t none = ~std::uint64_t{};
     kinetra::Fingerprint log;
@@ -97,17 +84,14 @@ inline kinetra::Fingerprint event_log_fingerprint(std::span<const SimulationEven
     return log;
 }
 
-/// True when KINETRA_PRINT_GOLDEN=1 asks for the current lines.
 inline bool print_lines() {
     const char *print = std::getenv("KINETRA_PRINT_GOLDEN");
     return print && std::string_view(print) == "1";
 }
 
-/// Compares the line of a finished scenario with `expected`; a mismatch shows both
-/// lines. With KINETRA_PRINT_GOLDEN=1 it also prints the line, still comparing.
 inline void check_line(std::string_view name, const std::string &actual, const std::string &expected) {
     if (print_lines())
         MESSAGE(name << "\n    \"" << actual << "\"");
     CHECK(actual == expected);
 }
-} // namespace i4sim::test
+}

@@ -1,7 +1,4 @@
 #pragma once
-// i4sim under the agent channel (SMB-M87/Kinetra#425): a factory without a window that a
-// program drives through kinetra::ControlInterpreter, and the one syntax of the object that
-// `--inspect` and the channel's `inspect` name. Headless.
 
 #include "i4sim/controller.h"
 #include "i4sim/simulation/inspector.h"
@@ -25,10 +22,6 @@
 
 namespace i4sim {
 
-/// The mover that `object` names among `simulation`'s fleet, as `--inspect` and the channel's
-/// `inspect` take it: a mover's id, or else its index in the fleet. Throws
-/// std::invalid_argument for an id no mover has, an index past the fleet, or a number too
-/// large.
 inline std::size_t inspected_mover(const Simulation &simulation, std::string_view object) {
     const auto &movers = simulation.fleet().movers;
     const auto found =
@@ -44,15 +37,8 @@ inline std::size_t inspected_mover(const Simulation &simulation, std::string_vie
     throw std::invalid_argument("Unknown mover ID: " + std::string(object));
 }
 
-/// A factory without a window that the agent channel drives: a FactoryController with its
-/// blueprint loaded and running, a camera, and a scripted keyboard and mouse whose frames the
-/// controller reads as a window's (FactoryController::run_frame). One frame() lasts one tick at
-/// the controller's UPS and runs the ticks its TimeControl lets it.
 class ControlledRun {
   public:
-    /// The factory of `blueprint` from `seed` at `updates_per_second`. Writes its menu changes as
-    /// swap records and each command to `log`, when given, which must outlive the run. Throws
-    /// std::runtime_error with the controller's message when the blueprint does not load.
     ControlledRun(const std::filesystem::path &blueprint, std::uint32_t seed, unsigned updates_per_second,
                   kinetra::Log *log = nullptr)
         : controller_(seed, true, updates_per_second), seconds_(1.0 / updates_per_second), log_(log) {
@@ -63,14 +49,9 @@ class ControlledRun {
     ControlledRun &operator=(const ControlledRun &) = delete;
 
     FactoryController &controller() { return controller_; }
-    /// Whether the channel's `quit` came, or the blueprint closed.
     bool quit() const { return quit_; }
-    /// The same, as a flag a loop watches (kinetra_lab::run_controlled).
     const bool &quit_flag() const { return quit_; }
 
-    /// What the channel steers: i4sim's debug menu as it stands, the controller's time, the
-    /// simulation's ticks, a mover by id or index (inspected_mover), the scripted input, and
-    /// the log.
     kinetra::ControlTarget target() {
         return {.rows =
                     [this] {
@@ -90,7 +71,6 @@ class ControlledRun {
                 .quit = [this] { quit_ = true; }};
     }
 
-    /// One frame of one tick's length: the controller's frame with the scripted input.
     void frame() {
         if (!controller_.run_frame(seconds_, input_.next_frame(), camera_) || !controller_.loaded())
             quit_ = true;
@@ -107,4 +87,4 @@ class ControlledRun {
     bool quit_{};
 };
 
-} // namespace i4sim
+}

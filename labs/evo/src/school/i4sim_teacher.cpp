@@ -24,7 +24,6 @@ namespace evo::school {
 namespace {
 
 constexpr unsigned lessons_per_second = 10;
-/// Factory movers have no hunger. The same midpoint is used for Demo and Dotio.
 constexpr float school_hunger = 0.5f;
 
 std::string_view blueprint_name(I4simShowcase showcase) {
@@ -41,12 +40,9 @@ std::string_view blueprint_name(I4simShowcase showcase) {
     throw std::invalid_argument("Unknown i4sim showcase");
 }
 
-/// A simulation of the blueprint at `path` as a session of it starts: its scenario applied
-/// when it has one, running.
 std::unique_ptr<i4sim::Simulation> start(const std::filesystem::path &path,
                                          const std::optional<i4sim::Scenario> &scenario, std::uint32_t seed,
                                          double speed) {
-    // Large: a factory floor, its movers and their planner.
     auto simulation = std::make_unique<i4sim::Simulation>(i4sim::load_blueprint(path), seed);
     if (scenario)
         i4sim::apply_scenario(*scenario, *simulation);
@@ -60,12 +56,9 @@ std::unique_ptr<i4sim::Simulation> start(const std::filesystem::path &path,
 }
 
 kinetra::Vec2 velocity_of(const i4sim::Mover &mover, float tick_rate) {
-    // i4sim stores velocity in millimeters per tick, with Y down.
     return kinetra::flip_y(mover.body.velocity) * tick_rate;
 }
 
-/// What mover `index` senses, and the objects near it into `objects`: the other movers are
-/// its kin.
 Senses senses_of(const i4sim::Simulation &simulation, std::size_t index, const Sensor &sensor,
                  SenseRange range, float tick_rate, Objects &objects) {
     const auto &movers = simulation.fleet().movers;
@@ -87,7 +80,6 @@ Senses senses_of(const i4sim::Simulation &simulation, std::size_t index, const S
     const auto area = kinetra::Aabb{center, center}.expanded({reach, reach});
     std::vector<kinetra::ConvexShape> obstacles;
     for (const auto border : floor.border_index().query(area)) {
-        // The floor exposes axis-aligned wall boxes. Mirror their centers into Evo's Y-up frame.
         auto wall = floor.border_walls()[border];
         wall.position = kinetra::flip_y(wall.position);
         obstacles.push_back(kinetra::convex_shape(wall));
@@ -103,8 +95,6 @@ struct Observation {
     std::optional<std::size_t> encounter;
 };
 
-/// Observes every mover under way into `observations`; with `encounters` the slot of the
-/// mover its steering answered in the last tick, as i4sim's debug layer AIDS shows it.
 void observe(const i4sim::Simulation &simulation, float tick_rate, SenseRange range, bool encounters,
              std::vector<kinetra::Vec2> &facings, std::vector<Observation> &observations) {
     observations.clear();
@@ -138,7 +128,7 @@ void observe(const i4sim::Simulation &simulation, float tick_rate, SenseRange ra
     }
 }
 
-} // namespace
+}
 
 Lessons watch_i4sim(const I4simCourse &course, SenseRange range) {
     if (!(course.seconds > 0) || !std::isfinite(course.seconds))
@@ -148,7 +138,6 @@ Lessons watch_i4sim(const I4simCourse &course, SenseRange range) {
     const auto path = i4sim::default_blueprint_directory() / course.blueprint;
     const auto scenario = i4sim::load_scenario(path);
     auto simulation = start(path, scenario, course.seed, course.speed);
-    // Recording only observes: a run is the same tick for tick (i4sim::MoverAids).
     if (course.encounters)
         simulation->record_aids(kinetra::AidedBodies::all);
     const bool restarts = scenario && scenario->repeat == i4sim::ScenarioRepeat::restart;
@@ -156,7 +145,6 @@ Lessons watch_i4sim(const I4simCourse &course, SenseRange range) {
 
     const auto &motion = simulation->motion_settings();
     const auto tick_rate = static_cast<float>(motion.steps_per_second);
-    // A decision covers a tenth of a second, rounded to the nearest whole factory tick.
     const auto window = std::max(1u, (motion.steps_per_second + lessons_per_second / 2) / lessons_per_second);
     const auto velocity_limit =
         static_cast<float>(motion.acceleration_limit) * (static_cast<float>(window) / tick_rate);
@@ -174,7 +162,6 @@ Lessons watch_i4sim(const I4simCourse &course, SenseRange range) {
         if (simulation->ticks() != end)
             break;
         watched += window;
-        // Movers with a route can be stopped by traffic. Their zero actions carry information.
         const auto &movers = simulation->fleet().movers;
         for (const auto &begun : observations) {
             const auto delta = velocity_of(movers[begun.index], tick_rate) - begun.velocity;
@@ -184,7 +171,6 @@ Lessons watch_i4sim(const I4simCourse &course, SenseRange range) {
                                begun.objects,
                                begun.encounter});
         }
-        // A scene that cannot drive back starts again once its movers stand, as its session does.
         if (restarts && restart.due(*simulation)) {
             simulation = start(path, scenario, course.seed, course.speed);
             if (course.encounters)
@@ -220,4 +206,4 @@ std::span<const std::string_view> i4sim_floors() {
     return floors;
 }
 
-} // namespace evo::school
+}

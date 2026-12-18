@@ -1,7 +1,3 @@
-// The end of a Dotio round, without a window (#476): the card that end_screen_of() fills from a
-// RoundEnd (dotio/presentation/end_screen.h), the slow-down and the card's state it starts, and
-// Application::run_factor, the factor on the time the world runs for that the slow-down feeds.
-// Written by a tester from the contract, not from the code.
 #include "dotio/application.h"
 #include "dotio/presentation/end_screen.h"
 #include "dotio/round.h"
@@ -28,7 +24,6 @@
 
 namespace {
 
-/// A round that counts: an arrow from the left at MEDIUM, after 75 s, 12 kills.
 dotio::RoundEnd counted_round() {
     dotio::RoundEnd end;
     end.numbers = {.difficulty = dotio::Difficulty::medium,
@@ -42,7 +37,6 @@ dotio::RoundEnd counted_round() {
     return end;
 }
 
-/// The notes section of `screen`, or null without one.
 const kinetra::ui::EndNotes *notes_of(const kinetra::ui::EndScreen &screen) {
     for (const auto &section : screen.sections)
         if (const auto *notes = std::get_if<kinetra::ui::EndNotes>(&section))
@@ -50,10 +44,9 @@ const kinetra::ui::EndNotes *notes_of(const kinetra::ui::EndScreen &screen) {
     return nullptr;
 }
 
-/// Ticks an application runs over `frames` frames of 1/60 s with its run_factor at `factor`.
 std::uint64_t ticks_at(double factor, int frames = 120) {
     auto application = std::make_unique<dotio::Application>(42, dotio::Difficulty::medium);
-    application->debug = application->invulnerable = true; // No death ends the count.
+    application->debug = application->invulnerable = true;
     kinetra::Camera2D camera;
     camera.viewport = {1280, 720};
     camera.pixels_per_unit = dotio::initial_zoom;
@@ -66,7 +59,7 @@ std::uint64_t ticks_at(double factor, int frames = 120) {
     return ticks;
 }
 
-} // namespace
+}
 
 TEST_CASE("the hit's side on Dotio's end screen goes by the larger component, with +Y down") {
     CHECK(dotio::hit_side({-1, 0}) == "the left");
@@ -105,7 +98,6 @@ TEST_CASE("a round's reasons not to count come one each, in the contract's order
     CHECK(all[2].find("slower") != std::string::npos);
     CHECK(all[3].find("step") != std::string::npos);
 
-    // Each condition alone gives its own line only.
     const auto alone = [](dotio::RoundEnd round, dotio::RoundTime time) {
         return dotio::not_counted_reasons(round, time);
     };
@@ -179,7 +171,6 @@ TEST_CASE("Dotio's card of a round that does not count lists every reason, the s
 }
 
 namespace {
-/// The figures of `screen`; fails the test without them.
 const std::vector<kinetra::ui::EndFigure> &figures_of(const kinetra::ui::EndScreen &screen) {
     for (const auto &section : screen.sections)
         if (const auto *figures = std::get_if<kinetra::ui::EndFigures>(&section))
@@ -189,11 +180,10 @@ const std::vector<kinetra::ui::EndFigure> &figures_of(const kinetra::ui::EndScre
     return none;
 }
 
-/// A record of 4:21 with 61 kills and a bolt of 9.5, played on 2026-12-01.
 dotio::Record long_record() {
     return {261.0f, 61, 9.5f, "2026-12-01"};
 }
-} // namespace
+}
 
 TEST_CASE("Dotio's card compares a round that falls short with the record as it was (#476)") {
     const auto screen = dotio::end_screen_of(counted_round(), {}, {.before = long_record()});
@@ -230,7 +220,6 @@ TEST_CASE("Dotio's card of a new record has the badge and the gain over the old 
     CHECK(figures[1].comparison == "record 61");
     CHECK(figures[1].trend == kinetra::ui::Trend::better);
 
-    // The first record of a difficulty: the badge, nothing to compare with.
     const auto first = dotio::end_screen_of(end, {}, {.before = {}, .new_record = true});
     CHECK(first.badge == "NEW RECORD");
     for (const auto &figure : figures_of(first))
@@ -276,10 +265,8 @@ TEST_CASE("Dotio's slow-down lasts 1.0 s then holds 0.3 s, and in calm mode stop
 }
 
 TEST_CASE("Dotio's run_factor scales the world's time and keeps the fraction of a tick (#476)") {
-    // 2 s of frames at 60 FPS and 60 UPS: 120 ticks at full time.
     const auto full = ticks_at(1);
     CHECK(full == 120);
-    // Half the time is half the ticks, although no frame is worth a whole tick on its own.
     const auto half = ticks_at(0.5);
     CHECK(half >= 59);
     CHECK(half <= 61);
@@ -315,7 +302,6 @@ TEST_CASE("a single step queued while Dotio's run is frozen runs no tick and sta
 
 TEST_CASE("Dotio's card of a record won on kills at the same second ties the time, a gain of a minute reads "
           "m:ss (#476)") {
-    // More kills at the same whole second beats the record (RecordBook::offer): the time ties.
     auto kills = counted_round();
     kills.numbers.seconds_survived = 261.9f;
     kills.numbers.kills = 62;
@@ -326,7 +312,6 @@ TEST_CASE("Dotio's card of a record won on kills at the same second ties the tim
     CHECK(figures[1].comparison == "record 61");
     CHECK(figures[1].trend == kinetra::ui::Trend::better);
 
-    // A gain of a minute or more reads as m:ss, as the shortfall does.
     auto longer = counted_round();
     longer.numbers.seconds_survived = 326.5f;
     const auto gained = dotio::end_screen_of(longer, {}, {.before = long_record(), .new_record = true});
@@ -357,7 +342,7 @@ TEST_CASE("Dotio's card shows the world's seed with its tip, and a refusal in it
     auto screen = dotio::end_screen_of(counted_round(), {}, {}, 3141592653u);
     const auto index = dotio::seed_section(screen);
     REQUIRE(index);
-    CHECK(*index == 2); // After the figures and the health, before any note.
+    CHECK(*index == 2);
     const auto seed = [&screen, &index] {
         return std::get<kinetra::ui::EndFigures>(screen.sections[*index]);
     };
@@ -374,14 +359,12 @@ TEST_CASE("Dotio's card shows the world's seed with its tip, and a refusal in it
     dotio::show_seed_refused(screen, false);
     CHECK(seed().figures[0].comparison == dotio::seed_tip);
     CHECK(seed().figures[0].trend == kinetra::ui::Trend::none);
-    // A card without a seed is left as it is.
     auto plain = dotio::end_screen_of(counted_round(), {});
     const auto sections = plain.sections.size();
     dotio::show_seed_refused(plain, true);
     CHECK(plain.sections.size() == sections);
 }
 
-// Written by a tester from the contract of end_screen.h (#477), not from the code.
 TEST_CASE("Dotio's card shows seed zero and the largest seed as they are typed (#477)") {
     for (const std::uint32_t seed : {0u, 4294967295u}) {
         CAPTURE(seed);
@@ -390,7 +373,6 @@ TEST_CASE("Dotio's card shows seed zero and the largest seed as they are typed (
         REQUIRE(index);
         const auto &shown = std::get<kinetra::ui::EndFigures>(screen.sections[*index]).figures.at(0);
         CHECK(shown.value == std::to_string(seed));
-        // What the card shows reads back as that seed.
         const auto read = dotio::parse_seed_entry(shown.value);
         CHECK(read.kind == dotio::SeedEntry::Kind::seed);
         CHECK(read.seed == seed);
@@ -405,7 +387,6 @@ TEST_CASE("a typed seed of ten digits with spaces around it still reads as that 
     }
     CHECK(dotio::parse_seed_entry("  4294967295  ").seed == 4294967295u);
     CHECK(dotio::parse_seed_entry(" 0000000000").seed == 0);
-    // Eleven characters that are digits but one: still refused, spaces or not.
     CHECK(dotio::parse_seed_entry(" 42949672950 ").kind == Kind::refused);
 }
 
@@ -423,7 +404,6 @@ TEST_CASE("the seed field and NEW lie in the card's seed section, under its labe
     REQUIRE(layout);
     const auto section =
         kinetra::ui::end_screen_layout(frame, area, screen).sections.at(*dotio::seed_section(screen));
-    // The row lies in the section, below its top (the label), and holds the field and NEW.
     CHECK(layout->row.left() >= section.left());
     CHECK(layout->row.right() <= section.right());
     CHECK(layout->row.top() > section.top());
@@ -435,10 +415,8 @@ TEST_CASE("the seed field and NEW lie in the card's seed section, under its labe
     CHECK(layout->fresh.top() == layout->row.top());
     CHECK(layout->field.size.x > 0);
     CHECK(layout->fresh.size.x > 0);
-    // Room for the longest seed in the field on a card of this size.
     CHECK(layout->field.size.x >= kinetra::ui::text_width(theme, kinetra::ui::TextRole::body, "4294967295"));
 
-    // On any window, a row it gives stays within its section.
     for (const kinetra::Vec2 size :
          {kinetra::Vec2{320, 240}, kinetra::Vec2{200, 900}, kinetra::Vec2{3840, 2160}}) {
         CAPTURE(size.x);
@@ -462,7 +440,6 @@ TEST_CASE(
     const auto none = synthetic.next_frame();
     const auto theme = kinetra::ui::default_theme();
     const auto screen = dotio::end_screen_of(counted_round(), {}, {}, 42);
-    // Desktop, phones upright and on their side, a small window, as the session scales them.
     for (const kinetra::Vec2 size :
          {kinetra::Vec2{1280, 800}, kinetra::Vec2{390, 844}, kinetra::Vec2{844, 390}, kinetra::Vec2{360, 640},
           kinetra::Vec2{320, 568}, kinetra::Vec2{568, 320}, kinetra::Vec2{3840, 2160}}) {
@@ -485,8 +462,6 @@ TEST_CASE(
     }
 }
 
-// Cases written by a tester from the contract (#1056): LAUNCHER on the fullest card, where the
-// seed's row, the notes and the badge take the room, on the windows where room is scarcest.
 TEST_CASE("LAUNCHER on Dotio's fullest card stays in the window and the card and overlaps neither "
           "PLAY AGAIN nor the seed's row (#1056)") {
     kinetra::SyntheticInput synthetic;
@@ -513,7 +488,6 @@ TEST_CASE("LAUNCHER on Dotio's fullest card stays in the window and the card and
         const kinetra::ui::Rect area{{0, 0}, size};
         const auto layout = kinetra::ui::end_screen_layout(frame, area, screen);
         const auto launcher = dotio::launcher_layout(frame, area, screen);
-        // A way back on every phone: a button the label fits on, inside the window and the card.
         CHECK(launcher.size.x >=
               kinetra::ui::text_width(theme, kinetra::ui::TextRole::body, dotio::launcher_label) *
                   frame.scale());

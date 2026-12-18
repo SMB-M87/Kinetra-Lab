@@ -1,9 +1,3 @@
-"""Short 13, "One door, two groups": Demo's Doorway, two groups of three through one opening.
-
-One idea: no traffic light. Both groups go at once; each agent avoids its neighbours by taking
-half of each dodge, and when all have arrived they turn together and go again. The picture is
-Demo's own Doorway clip from the gallery, one leg and the pause, so it loops.
-"""
 import showcases as sc
 
 CAPTURES = [("clip", "demo-doorway-clip", sc.DEMO_CROP)]

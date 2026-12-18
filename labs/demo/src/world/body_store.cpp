@@ -8,16 +8,12 @@ using namespace kinetra;
 
 BodyStore::BodyStore(float length_scale) : world_(4 * length_scale) {
     auto &contact = world_.contact_settings;
-    // The model thresholds are lengths and speeds of the scene; every rounding guard is
-    // relative to the magnitudes it compares (#244, D7), so none is scaled.
     contact.penetration_slop *= length_scale;
     contact.bounce_speed *= length_scale;
     contact.tolerances = ToleranceMode::relative;
 }
 
 bool BodyStore::moves(BodyHandle body) const noexcept {
-    // A stale entry of mover_of_slot_ never matches: movers_ holds the handle with its
-    // generation, and an index past the end names nothing.
     if (body.slot >= mover_of_slot_.size())
         return false;
     const std::size_t index = mover_of_slot_[body.slot];
@@ -37,7 +33,7 @@ Body &BodyStore::moving_body(BodyHandle body) {
 }
 
 BodyHandle BodyStore::add_mover(const Body &body) {
-    movers_.reserve(movers_.size() + 1); // Before the world changes.
+    movers_.reserve(movers_.size() + 1);
     const auto handle = world_.insert(body);
     movers_.push_back(handle);
     index_movers(movers_.size() - 1);
@@ -59,8 +55,6 @@ void BodyStore::evict(std::span<const BodyHandle> evicted) {
     }
     for (const auto body : evicted)
         world_.remove(body);
-    // The others keep their order, so only the movers after the first evicted one change
-    // their mover index.
     std::size_t kept = 0;
     for (std::size_t i = 0; i < movers_.size(); ++i)
         if (!leaving[i])
@@ -104,4 +98,4 @@ void BodyStore::translate_movers(kinetra::Vec2 offset) {
             position.y += offset.y;
     }
 }
-} // namespace demo
+}

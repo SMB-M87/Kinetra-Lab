@@ -1,5 +1,3 @@
-// Dotio's record (dotio/record.h): which round beats the record of its difficulty. Headless:
-// the file it is kept in has its own suite (record_file_tests.cpp), built with the runtime.
 #include "dotio/record.h"
 
 #include <doctest/doctest.h>
@@ -22,7 +20,7 @@ RoundNumbers round_of(Difficulty difficulty, float seconds, int kills, float bol
             .highest_bolt_speed = bolt_speed};
 }
 
-} // namespace
+}
 
 TEST_CASE("a longer round replaces the record of its difficulty only") {
     RecordBook book;
@@ -80,7 +78,6 @@ TEST_CASE("LEGENDARY keeps a record of its own, apart from HARD's (#941)") {
     CHECK(book.offer(round_of(Difficulty::legendary, 9, 2, 17), true, "2026-12-18"));
     CHECK(book.best(Difficulty::legendary) ==
           Record{.seconds_survived = 9, .kills = 2, .highest_bolt_speed = 17, .date = "2026-12-18"});
-    // A shorter LEGENDARY round than HARD's record still sets LEGENDARY's, and leaves HARD's.
     CHECK(book.best(Difficulty::hard)->seconds_survived == 40);
     CHECK(!book.offer(round_of(Difficulty::legendary, 8, 9), true, "2026-12-19"));
     CHECK(book.offer(round_of(Difficulty::hard, 41, 0), true, "2026-12-19"));

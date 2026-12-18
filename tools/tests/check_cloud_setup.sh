@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Checks Lab's tools/cloud_setup.sh in a scratch copy of the parts it reads: silent outside a
-# cloud session, and for a Kinetra commit without its setup script a message that names
-# CI's clang-format version, or where to find it when the workflow is missing.
 set -euo pipefail
 
 lab="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -13,7 +10,6 @@ version="$(sed -n 's/^  CLANG_FORMAT_VERSION: "\(.*\)"$/\1/p' "$lab/.github/work
 mkdir -p "$scratch/tools" "$scratch/.github/workflows" "$scratch/external/Kinetra"
 cp "$lab/tools/cloud_setup.sh" "$scratch/tools/"
 cp "$lab/.github/workflows/ci.yml" "$scratch/.github/workflows/"
-# A loaded submodule at a commit from before Kinetra's script.
 touch "$scratch/external/Kinetra/.git"
 export TMPDIR="$scratch"
 

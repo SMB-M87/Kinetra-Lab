@@ -1,13 +1,3 @@
-"""Short 08, "Fire to mine": one tribe of Evo climbs the ladder of crafts, in time-lapse.
-
-One idea: in fifteen and a half simulated minutes a settling tribe goes from its first fire to a
-mine, and the film shows both clocks, theirs (the simulation's ticks) and ours (the video's).
-The order of the crafts is in the rules, a ladder; when each is found is the tribe's own. Every
-time the voice says is checked against the telemetry of this very shot.
-"""
-
-# Seed 1's settling world from its start, the camera on tribe 0's first camp, then out to its mine.
-# Slow up to the first fire, fast up the ladder, slow again once the mine is open.
 SHOTS = [("lapse", "1080x1920",
           "follow=camp_industry tribe=0 keep_in=1 smooth=1.5 zoom=0:46,600:46,690:30 "
           "speed=0:20,240:20,300:74,640:74,700:6 frames=1360",
@@ -15,15 +5,10 @@ SHOTS = [("lapse", "1080x1920",
 
 HOOK = ("FROM FIRST FIRE", "TO A MINE")
 
-# The crafts of the ladder as the film names them, with the telemetry event that shows each:
-# (kind, craft) of evo::EventKind and evo::Craft; fire is a fire lit, carts the wheel found, the
-# others are built.
 LADDER = [("FIRE", (2, 1)), ("HUTS", (4, 2)), ("FIELDS", (4, 4)), ("CARTS", (1, 8)), ("KILNS", (4, 16)), ("ENGINES", (4, 32)),
           ("MINE", (4, 64))]
 
 SCENES = [
-    # The hook shows where the tribe ends up; the film then starts from its first second, and its
-    # end runs into the hook's first frame.
     dict(id="hook", shot="lapse", start="last", lead=0.25, tail=0.3, lines=[
         "From first fire to a mine in fifteen simulated minutes."],
         overlays=[dict(k="hook", a=-1.0, b="end+0.6")]),
@@ -54,7 +39,6 @@ CAPTIONS = {
         "15:26 on their clock: a mine. 0:23 on ours.",
 }
 
-# Times the voice says, checked against the shot's telemetry: (scene, line, what, value).
 SAID = [("who", 1, "FIRE", "1:41"), ("mine", 0, "MINE", "15:26")]
 OURS = ("mine", 0, "0:23")
 
@@ -79,7 +63,6 @@ def mmss(seconds: float) -> str:
 
 
 def found(c) -> dict:
-    """The frame of the shot in which each craft of LADDER first shows (tribe 0)."""
     at = {}
     for d in c.footage("lapse").track:
         for kind, tribe, craft in d["ev"]:
@@ -90,7 +73,6 @@ def found(c) -> dict:
 
 
 def check(c, by_id) -> None:
-    """Every time the voice says is the telemetry's, and is on screen when the voice says it."""
     track = c.footage("lapse").track
     at = found(c)
     assert list(at) == [name for name, _ in LADDER], f"the ladder shows {list(at)}"
@@ -103,11 +85,9 @@ def check(c, by_id) -> None:
     scene, line, said = OURS
     ours = mmss(video_frame(by_id, at["MINE"]) / c.FPS)
     assert ours == said, f"the mine opens at {ours} of ours, not {said}"
-    # The mine is in the picture once the voice speaks of it.
     s = by_id["mine"]
     spoken = s["start"] + round(s["line_starts"][0] * c.FPS)
     assert any("mine" in camp for camp in track[spoken]["camps"]), "the mine is not in view"
-    # One time-lapse after the hook, every scene on from the one before, so the clocks run on.
     order = sorted(by_id.values(), key=lambda s: s["at"])[1:]
     for a, b in zip(order, order[1:]):
         assert b["start"] == a["start"] + a["frames"], f"{b['id']} does not follow {a['id']}"
@@ -116,16 +96,12 @@ def check(c, by_id) -> None:
 
 
 def video_frame(by_id, frame: int) -> int:
-    """The frame of the video that shows the shot's `frame` (after the hook)."""
     scene = next(s for s in by_id.values() if s["id"] != "hook" and s["start"] <= frame < s["start"] + s["frames"])
     return scene["at"] + frame - scene["start"]
 
 
-# ---------------------------------------------------------------- drawing of this short
-
 
 def draw_ladder(draw, img, scene, o, t, alpha, age, d):
-    """The rungs of the ladder across the top, each lit with its time when the tribe gets it."""
     import cut
     from edit import ACCENT, FIRE, INK, MUTED, PANEL, font, rgba, spaced
     at = found(cut)
@@ -150,7 +126,6 @@ def draw_ladder(draw, img, scene, o, t, alpha, age, d):
 
 
 def draw_clocks(draw, img, scene, o, t, alpha, age, d):
-    """Their clock (simulated) and ours (the video's), side by side above the captions."""
     import cut
     from edit import FIRE, INK, MUTED, PANEL, font, rgba, spaced
     y = 1240

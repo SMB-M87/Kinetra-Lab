@@ -12,7 +12,6 @@ namespace {
 
 namespace ui = kinetra::ui;
 
-/// The anchors' names in the file, in ui::Anchor's order.
 constexpr std::array<const char *, ui::anchor_count> anchor_keys{
     "top_left", "top", "top_right", "left", "center", "right", "bottom_left", "bottom", "bottom_right"};
 
@@ -37,7 +36,6 @@ nlohmann::json hud_data(const HudPlaces &places) {
     return {{"map", std::move(map)}, {"bars", place_data(places.bars)}};
 }
 
-/// The place in `data`, an object; throws std::invalid_argument for what it does not know.
 HudPlace place_from(const nlohmann::json &data) {
     if (!data.is_object())
         throw std::invalid_argument("A HUD element's place is an object");
@@ -70,7 +68,6 @@ HudPlace place_from(const nlohmann::json &data) {
     return place;
 }
 
-/// The saved places, and whether the file did not decode.
 struct Loaded {
     HudPlaces places;
     bool unreadable{};
@@ -96,13 +93,12 @@ Loaded load(kinetra_lab::Store &store) {
             places.bars = place_from(*bars);
         return {places, false};
     } catch (const std::exception &) {
-        // Without room for the copy the entry stays where it is; save_hud then keeps it.
         (void)kinetra_lab::Document::set_aside(store, hud_entry);
         return {{}, true};
     }
 }
 
-} // namespace
+}
 
 const kinetra_lab::Document &hud_format() {
     static const kinetra_lab::Document format("dotio.hud");
@@ -120,14 +116,11 @@ bool save_hud(kinetra_lab::Store &store, const HudPlaces &places, kinetra_lab::S
     if (!which.has(kinetra_lab::SavedSetting::dotio_hud))
         return false;
     const auto loaded = load(store);
-    // An absent file reads as the automatic places, which need no file either.
     if (loaded.places == places && !loaded.unreadable)
         return false;
-    // A file that does not decode is set aside first; one the store had no room to set aside
-    // is still there, and is never written over. Document::write keeps a newer build's file.
     if (loaded.unreadable && store.read(hud_entry))
         return false;
     return hud_format().write(store, hud_entry, data);
 }
 
-} // namespace dotio
+}

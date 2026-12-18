@@ -12,7 +12,6 @@
 namespace kinetra_lab {
 namespace {
 
-/// `name` as one token of a JSON pointer: `~` as `~0` and `/` as `~1` (RFC 6901).
 std::string pointer_token(std::string_view name) {
     std::string token;
     for (const char c : name) {
@@ -26,23 +25,19 @@ std::string pointer_token(std::string_view name) {
     return token;
 }
 
-/// Whether `value` is finite and has no fraction: a JSON number a person meant as a whole one.
 bool whole(double value) {
-    // Every double from 2^53 up is whole; below, casting to an integer drops only a fraction.
     constexpr double every_one_whole = 9007199254740992.0;
     if (!std::isfinite(value) || std::abs(value) >= every_one_whole)
         return std::isfinite(value);
     return static_cast<double>(static_cast<std::int64_t>(value)) == value;
 }
 
-/// A bound as a person reads it: whole numbers without a fraction, others in their shortest form.
 std::string shown(double value) {
     if (whole(value) && std::abs(value) < 1e15)
         return std::to_string(static_cast<std::int64_t>(value));
     return nlohmann::json(value).dump();
 }
 
-/// What a value of the file is, for a message: `a string`, `an object`, …
 std::string kind_of(const nlohmann::json &value) {
     const std::string name = value.type_name();
     if (name == "null")
@@ -51,8 +46,6 @@ std::string kind_of(const nlohmann::json &value) {
     return (vowel ? "an " : "a ") + name;
 }
 
-/// The message of a JSON library error, without its `[json.exception.…]` tag and with a parse
-/// error's position first: `line 3, column 8: syntax error …`.
 std::string parse_message(const std::exception &error) {
     std::string message = error.what();
     if (const auto tag = message.find("] ");
@@ -63,8 +56,6 @@ std::string parse_message(const std::exception &error) {
     return message;
 }
 
-/// The version a scene file names, when it is a whole number; versions past int64 read as its
-/// largest value, newer than any build.
 std::optional<std::int64_t> version_of(const nlohmann::json &version) {
     if (!version.is_number_integer())
         return std::nullopt;
@@ -78,7 +69,7 @@ bool slug_character(char c) {
     return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
 }
 
-} // namespace
+}
 
 std::string describe(const SceneProblem &problem) {
     return problem.where.empty() ? problem.message : problem.where + ": " + problem.message;
@@ -122,7 +113,6 @@ int SceneValue::integer(int low, int high, int fallback) const {
         problem(kind_of(*value_) + ", expected a whole number");
         return fallback;
     }
-    // Compared as a double: exact for every int, and a value past int64 is still above `high`.
     const auto value = value_->get<double>();
     if (!whole(value)) {
         problem(value_->dump() + " is not a whole number");
@@ -336,7 +326,6 @@ DecodedScene decode_scene(std::string_view text, std::string_view format,
         name.problem("is empty");
     scene.summary = envelope.text("summary", scene_summary_longest, "");
     const auto data = envelope.field("data");
-    // A newer build's file may hold fields this build does not know: only its version is reported.
     if (*version > current) {
         numbered.problem(std::to_string(*version) + " is newer than this build reads (" +
                          std::to_string(current) + ")");
@@ -450,4 +439,4 @@ std::vector<UserScene> user_scenes(const Store &store, std::string_view lab, std
     return scenes;
 }
 
-} // namespace kinetra_lab
+}

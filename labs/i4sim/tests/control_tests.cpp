@@ -1,6 +1,3 @@
-// A scripted session of the agent channel on i4sim (i4sim/control.h, SMB-M87/Kinetra#425): it
-// pauses, steps, sets a row, runs to a tick, inspects a mover, sends input, and checks every
-// answer.
 #include "i4sim/control.h"
 
 #include <kinetra/control/interpreter.h>
@@ -17,8 +14,6 @@ namespace {
 const std::filesystem::path corridor =
     std::filesystem::path(KINETRA_I4SIM_BLUEPRINT_SOURCE_DIR) / "showcase" / "corridor-passing.json";
 
-/// The answers to `lines`, run as the channel runs them: queued, with frames between until
-/// every answer came (at most `frames`).
 std::vector<std::string> session(i4sim::ControlledRun &run, kinetra::ControlInterpreter &control,
                                  const std::vector<std::string> &lines, int frames = 600) {
     for (const auto &line : lines)
@@ -34,7 +29,7 @@ std::vector<std::string> session(i4sim::ControlledRun &run, kinetra::ControlInte
     return answers;
 }
 
-} // namespace
+}
 
 TEST_CASE("a scripted i4sim session pauses, steps, sets, runs to a tick, inspects a mover and sends input") {
     kinetra::Log log(kinetra::LogLevel::info);
@@ -53,7 +48,6 @@ TEST_CASE("a scripted i4sim session pauses, steps, sets, runs to a tick, inspect
     CHECK(answers[1] == R"({"ok":true,"tick":)" + at(3) + R"(,"command":"step","ticks":3})");
     CHECK(answers[2].starts_with(R"({"ok":true,"tick":)" + at(3) +
                                  R"(,"command":"inspect","object":"APM4220_west","title":")"));
-    // The same mover by its index: the same details, only the object's words differ.
     CHECK(answers[3].substr(answers[3].find(R"("title")")) ==
           answers[2].substr(answers[2].find(R"("title")")));
     CHECK(answers[4].find(R"("value":"100")") != std::string::npos);
@@ -86,7 +80,6 @@ TEST_CASE("an i4sim run-to stops on its tick at any rate and the simulation stay
             run.frame();
         CHECK(run.controller().simulation().ticks() == start + 17);
         CHECK(run.controller().time().paused());
-        // A step after the run-to still runs exactly its ticks.
         CHECK(session(run, control, {"step 2"}).front() ==
               R"({"ok":true,"tick":)" + std::to_string(start + 19) + R"(,"command":"step","ticks":2})");
     }

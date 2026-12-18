@@ -29,11 +29,8 @@ from pace import DEADLINE_SECONDS, Pace, pace_of, read_jsonl  # noqa: E402
 
 @dataclass
 class Night:
-    # Seconds at nightfall and at dawn.
     falls: float
     dawn: float
-    # Whether a fire burned at nightfall, the hunters that came, the grazers living then and at
-    # dawn, and the grazers born and caught in between.
     fire: bool = False
     hunters: int = 0
     at_dusk: int = 0
@@ -42,7 +39,6 @@ class Night:
     at_dawn: int = 0
 
     def share_lost(self) -> float | None:
-        """The hunters' share of every grazer that lived that night, those born in it too."""
         lived = self.at_dusk + self.born
         return self.caught / lived if lived else None
 
@@ -55,7 +51,6 @@ class Seed:
 
 
 def nights_of(run: dict, seconds: float) -> list[tuple[float, float]]:
-    """The nights of a run of `seconds`: (nightfall, dawn) for each night that fell in it."""
     if not run.get("night"):
         return []
     day, night = float(run["day_seconds"]), float(run["night_seconds"])
@@ -78,7 +73,6 @@ def seed_of(seed_dir: Path, seed: int) -> Seed:
     result = Seed(pace=pace, sheltered=bool(run.get("night_shelter", True)))
 
     def living_at(seconds: float) -> int:
-        # The line as it stands once every tick before `seconds` is whole.
         living = 0
         for line in grazers:
             if line["tick"] * tick >= seconds - 1e-9:

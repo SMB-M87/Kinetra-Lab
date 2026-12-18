@@ -15,15 +15,12 @@ namespace {
     throw std::invalid_argument("PNG: " + what);
 }
 
-/// The largest width or height read_png accepts: four times a 1080p screenshot's width.
 constexpr std::uint32_t largest_side = 8192;
 
-/// Reads the bits of a DEFLATE stream (RFC 1951), least significant bit of each byte first.
 class Bits {
   public:
     explicit Bits(std::span<const std::uint8_t> data) : data_(data) {}
 
-    /// The next bit.
     unsigned bit() {
         if (byte_ >= data_.size())
             fail("the image data ends early");
@@ -34,28 +31,23 @@ class Bits {
         }
         return value;
     }
-    /// The next `count` bits (at most 16), the first one least significant.
     unsigned bits(int count) {
         unsigned value = 0;
         for (int i = 0; i < count; ++i)
             value |= bit() << i;
         return value;
     }
-    /// Skips to the next whole byte.
     void align() {
         if (shift_ != 0) {
             shift_ = 0;
             ++byte_;
         }
     }
-    /// The next two whole bytes, least significant first; call after align(). One read per
-    /// statement: the order of two reads in one expression is unspecified.
     unsigned little_endian16() {
         const unsigned low = byte();
         const unsigned high = byte();
         return low | (high << 8u);
     }
-    /// The next whole byte; call after align().
     std::uint8_t byte() {
         if (byte_ >= data_.size())
             fail("the image data ends early");
@@ -68,14 +60,11 @@ class Bits {
     unsigned shift_{};
 };
 
-/// A canonical Huffman code: how many codes each length has, and the symbols in code order.
 struct Huffman {
     std::array<std::uint16_t, 16> count{};
     std::vector<std::uint16_t> symbol{};
 };
 
-/// The canonical code of the code lengths `lengths`, one per symbol, 0 for an unused one.
-/// An incomplete code is allowed (RFC 1951 lets a distance code have one symbol).
 Huffman build(std::span<const std::uint8_t> lengths) {
     Huffman code;
     code.symbol.resize(lengths.size());
@@ -96,7 +85,6 @@ Huffman build(std::span<const std::uint8_t> lengths) {
     return code;
 }
 
-/// The next symbol of `code`.
 unsigned decode(Bits &bits, const Huffman &code) {
     int value = 0, first = 0, index = 0;
     for (std::size_t length = 1; length < code.count.size(); ++length) {
@@ -122,7 +110,6 @@ constexpr std::array<std::uint16_t, 30> distance_base{
 constexpr std::array<std::uint8_t, 30> distance_extra{0, 0, 0, 0, 1, 1, 2, 2,  3,  3,  4,  4,  5,  5,  6,
                                                       6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13};
 
-/// Inflates one Huffman-coded block into `out`, which may hold at most `limit` bytes.
 void inflate_block(Bits &bits, const Huffman &lengths, const Huffman &distances,
                    std::vector<std::uint8_t> &out, std::size_t limit) {
     for (;;) {
@@ -148,13 +135,11 @@ void inflate_block(Bits &bits, const Huffman &lengths, const Huffman &distances,
             fail("the image data reaches back before its start");
         if (out.size() + length > limit)
             fail("the image data is longer than the image");
-        // Byte by byte: a copy may overlap what it writes.
         for (std::size_t i = 0; i < length; ++i)
             out.push_back(out[out.size() - distance]);
     }
 }
 
-/// The literal and length code and the distance code of a block with dynamic codes.
 std::pair<Huffman, Huffman> dynamic_codes(Bits &bits) {
     const unsigned literals = bits.bits(5) + 257, distances = bits.bits(5) + 1,
                    code_lengths = bits.bits(4) + 4;
@@ -195,7 +180,6 @@ std::pair<Huffman, Huffman> dynamic_codes(Bits &bits) {
     return {build(all.first(literals)), build(all.subspan(literals))};
 }
 
-/// The bytes of the zlib stream `data` (RFC 1950), which must inflate to exactly `size` bytes.
 std::vector<std::uint8_t> inflate(std::span<const std::uint8_t> data, std::size_t size) {
     if (data.size() < 6)
         fail("the image data ends early");
@@ -254,7 +238,6 @@ std::vector<std::uint8_t> inflate(std::span<const std::uint8_t> data, std::size_
     return out;
 }
 
-/// The CRC-32 of a chunk's type and data (ISO 3309, as PNG uses it).
 std::uint32_t crc32(std::span<const std::uint8_t> bytes) {
     static const auto table = [] {
         std::array<std::uint32_t, 256> values{};
@@ -277,7 +260,6 @@ std::uint32_t big_endian(std::span<const std::uint8_t> bytes, std::size_t at) {
            (std::uint32_t{bytes[at + 2]} << 8u) | bytes[at + 3];
 }
 
-/// The Paeth predictor of PNG's filter type 4.
 std::uint8_t paeth(int left, int up, int up_left) {
     const int estimate = left + up - up_left;
     const int to_left = std::abs(estimate - left), to_up = std::abs(estimate - up),
@@ -286,7 +268,7 @@ std::uint8_t paeth(int left, int up, int up_left) {
         return static_cast<std::uint8_t>(left);
     return static_cast<std::uint8_t>(to_up <= to_up_left ? up : up_left);
 }
-} // namespace
+}
 
 DecodedPng read_png(std::span<const std::uint8_t> bytes) {
     constexpr std::array<std::uint8_t, 8> signature{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'};
@@ -331,7 +313,6 @@ DecodedPng read_png(std::span<const std::uint8_t> bytes) {
         } else if (type == "IEND") {
             end = true;
         } else if (type == "PLTE") {
-            // A truecolor image may suggest a palette for screens with few colors: not needed.
         } else if ((type[0] & 0x20) == 0) {
             fail("the file has a critical chunk " + std::string(type) + " that is not read");
         }
@@ -381,4 +362,4 @@ DecodedPng read_png(std::span<const std::uint8_t> bytes) {
     }
     return image;
 }
-} // namespace launcher
+}

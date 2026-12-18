@@ -9,8 +9,6 @@ namespace demo {
 namespace {
 constexpr kinetra::Vec2 falling_gravity{0, -9.81f};
 
-/// The frame's click as the world gets it. A teleport needs the ghost camera, which turns
-/// every other click but clear_selection into a teleport; none without a click.
 std::optional<PointerCommand> world_pointer(const FrameCommands &commands) {
     const bool ghost = commands.debug && commands.ghost;
     if (!commands.pointer || (commands.pointer->action == PointerAction::teleport && !ghost))
@@ -20,7 +18,7 @@ std::optional<PointerCommand> world_pointer(const FrameCommands &commands) {
         pointer.action = PointerAction::teleport;
     return pointer;
 }
-} // namespace
+}
 
 Application::Application(int agent_count, std::uint32_t seed, Scenario scenario)
     : simulation_(agent_count, seed, scenario), gravity_(scenario == Scenario::gravity),
@@ -34,8 +32,6 @@ Application::Application(std::uint32_t seed, const SceneLayout &layout, std::str
 }
 
 void Application::apply_gravity(bool debug_mode) {
-    // Debug Mode gates gravity in every scene but Gravity and a file with its props, whose
-    // shapes fall without it.
     const bool falls = gravity_ && (debug_mode || falls_alone_);
     simulation_.set_gravity(falls ? falling_gravity : kinetra::Vec2{});
 }
@@ -53,7 +49,6 @@ void Application::update_camera(double elapsed, const FrameCommands &commands, k
     if (!simulation_.following())
         camera.position += commands.camera_pan * (float(std::min(elapsed, 0.1)) * 20);
     place_camera(camera);
-    // Keep floating-point coordinates inside the terrain and spatial-grid limits.
     camera.position.x = std::clamp(camera.position.x, -100000.f, 100000.f);
     camera.position.y = std::clamp(camera.position.y, -100000.f, 100000.f);
 }
@@ -95,8 +90,6 @@ void Application::stream(kinetra::Camera2D &camera) {
     const kinetra::Vec2 after = simulation_.origin();
     if (after == before)
         return;
-    // Both are corners of chunks, so the difference is exact; a zero component keeps its
-    // axis, as the simulation's parts do.
     const kinetra::Vec2 offset = before - after;
     if (offset.x != 0)
         camera.position.x += offset.x;
@@ -111,8 +104,6 @@ const kinetra::Trail *Application::trail(kinetra::BodyHandle body) const {
 }
 
 void Application::update_trails(const FrameCommands &commands) {
-    // Simulated seconds of the drawn poses: between the last two ticks by the share of the
-    // next, or the last tick itself while paused, when presented_pose() is exact.
     const double time =
         (time_.paused() ? double(ticks_total_) : double(ticks_total_) - 1 + run_.interpolation()) *
         tick_seconds;
@@ -121,7 +112,6 @@ void Application::update_trails(const FrameCommands &commands) {
 }
 
 void Application::choose_camera_target(bool ghost) {
-    // The ghost camera wins over the lock; without a selected agent the lock waits.
     camera_target_ = camera_locked_ && !ghost ? simulation_.selected_body() : std::nullopt;
     simulation_.set_following(!ghost && !camera_target_);
 }
@@ -129,7 +119,6 @@ void Application::choose_camera_target(bool ghost) {
 void Application::run_ticks(std::uint64_t steps, const FrameCommands &commands) {
     const auto player = commands.debug && commands.ghost ? PlayerControl{} : commands.player;
     for (std::uint64_t i = 0; i < steps; ++i) {
-        // Only the last tick is drawn between, so only it needs snapshots.
         const bool drawn = i == steps - 1;
         if (drawn)
             snapshots_.take_before(simulation_.bodies().world());
@@ -152,31 +141,19 @@ void Application::advance(double elapsed, const FrameCommands &commands, kinetra
     stream(camera);
     if (const auto pointer = world_pointer(commands)) {
         apply_pointer(*pointer, camera);
-        // A click may select another agent, end the selection or teleport the player.
         choose_camera_target(ghost);
         place_camera(camera);
         stream(camera);
     }
-    // Only the simulation runs at the UPS, slowed by the speed; the camera above keeps real
-    // time. No time passes while paused, so resuming cannot replay paused time, and a new rate
-    // starts from the last tick. The tick's length stays, so slow motion shows the same ticks
-    // in more frames.
     const double rate = time_.rate(double(commands.ups));
     const bool rate_changed = run_.rate() != rate;
     run_.follow_rate(rate);
-    // A run to a tick (the agent channel's run-to) stops there: no frame runs past it.
     const auto steps = run_.advance(elapsed, time_.limit(commands.tick_limit), time_.mode());
     time_.ran(steps);
-    // Snapshots from before a pause would draw the first running frames behind the state
-    // shown while paused, and those from before a change of rate, which starts the blend from
-    // zero, a tick behind; start from the current state instead.
     if (run_.resumed() || rate_changed)
         snapshots_.restart(simulation_.bodies().world());
     run_ticks(steps, commands);
-    // A frame without a tick, above all a paused one, may have chosen another agent or turned
-    // a layer on: the record then follows from the last tick's steering.
     simulation_.refill_record();
-    // A tick can let the selected agent go.
     choose_camera_target(ghost);
     place_camera(camera);
     update_trails(commands);
@@ -184,7 +161,6 @@ void Application::advance(double elapsed, const FrameCommands &commands, kinetra
 
 Pose Application::presented_pose(kinetra::BodyHandle body) const {
     const auto &world = simulation_.bodies().world();
-    // A paused simulation shows the exact state of every body.
     if (time_.paused()) {
         const auto &simulated = world.body(body);
         return {simulated.position, simulated.angle};
@@ -192,4 +168,4 @@ Pose Application::presented_pose(kinetra::BodyHandle body) const {
     return snapshots_.presented(world, body, float(run_.interpolation()));
 }
 
-} // namespace demo
+}

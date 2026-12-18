@@ -7,12 +7,9 @@
 
 namespace evo::film {
 namespace {
-/// Colors of a frame's table besides the transparent one, and the transparent index.
 constexpr std::size_t palette_colors = 255;
 constexpr std::uint8_t transparent = 255;
-/// A color's bin: the upper five bits of each channel.
 constexpr std::size_t bins = 32768;
-/// LZW with eight-bit symbols: the clear code, the end code and the first free code.
 constexpr int symbol_bits = 8, clear_code = 256, end_code = 257, first_code = 258, most_codes = 4096;
 
 std::size_t bin_of(std::uint32_t color) {
@@ -24,7 +21,6 @@ void put16(std::ostream &out, int value) {
     out.put(static_cast<char>((value >> 8) & 0xff));
 }
 
-/// Packs LZW codes into GIF's sub-blocks of at most 255 bytes, lowest bit first.
 class CodeStream {
   public:
     explicit CodeStream(std::ostream &out) : out_(out) {}
@@ -61,11 +57,9 @@ class CodeStream {
     std::size_t size_{};
 };
 
-/// Writes `indices` as GIF's LZW data: the code size, the packed codes and the terminator.
 void write_lzw(std::ostream &out, std::span<const std::uint8_t> indices) {
     out.put(static_cast<char>(symbol_bits));
     CodeStream codes(out);
-    // The dictionary as a table: per code and next symbol, the code of the longer string.
     std::vector<std::int16_t> next(static_cast<std::size_t>(most_codes) * 256, -1);
     int width = symbol_bits + 1, free_code = first_code;
     codes.put(clear_code, width);
@@ -83,7 +77,6 @@ void write_lzw(std::ostream &out, std::span<const std::uint8_t> indices) {
         codes.put(current, width);
         if (free_code < most_codes) {
             entry = static_cast<std::int16_t>(free_code++);
-            // A decoder widens its codes one code later than the table grows.
             if (free_code > (1 << width) && width < 12)
                 ++width;
         } else {
@@ -99,7 +92,7 @@ void write_lzw(std::ostream &out, std::span<const std::uint8_t> indices) {
     codes.put(end_code, width);
     codes.finish();
 }
-} // namespace
+}
 
 GifWriter::GifWriter(std::ostream &out, int width, int height, int delay_hundredths)
     : out_(out), width_(width), height_(height), delay_(delay_hundredths) {
@@ -109,11 +102,9 @@ GifWriter::GifWriter(std::ostream &out, int width, int height, int delay_hundred
     out_.write("GIF89a", 6);
     put16(out_, width_);
     put16(out_, height_);
-    // No global color table; background index and aspect ratio unused.
     out_.put(0x70);
     out_.put(0);
     out_.put(0);
-    // The Netscape extension: loop forever.
     out_.write("\x21\xff\x0bNETSCAPE2.0\x03\x01", 16);
     put16(out_, 0);
     out_.put(0);
@@ -125,7 +116,6 @@ void GifWriter::frame(std::span<const std::uint8_t> rgba) {
     const auto pixels = static_cast<std::size_t>(width_) * static_cast<std::size_t>(height_);
     if (rgba.size() != pixels * 4)
         throw std::invalid_argument("A frame needs four bytes per pixel of the GIF");
-    // The frame's colors by bin: how often each occurs, and the first color seen in it.
     std::vector<std::uint32_t> count(bins), sample(bins);
     std::vector<std::uint32_t> colors(pixels);
     for (std::size_t pixel = 0; pixel < pixels; ++pixel) {
@@ -140,14 +130,9 @@ void GifWriter::frame(std::span<const std::uint8_t> rgba) {
     for (std::uint32_t bin = 0; bin < bins; ++bin)
         if (count[bin] > 0)
             used.push_back(bin);
-    // The most frequent bins come first; ties go to the lower bin, so a frame always gives the
-    // same file.
     std::stable_sort(used.begin(), used.end(),
                      [&](std::uint32_t a, std::uint32_t b) { return count[a] > count[b]; });
     if (used.size() > palette_colors) {
-        // More colors than a table holds: the most frequent take half of it, and the other half
-        // goes, one by one, to the color farthest from every color chosen so far, so that a rare
-        // color still finds one near it.
         const auto gap = [&](std::uint32_t a, std::uint32_t b) {
             long sum = 0;
             for (const int shift : {16, 8, 0}) {
@@ -179,7 +164,6 @@ void GifWriter::frame(std::span<const std::uint8_t> rgba) {
     std::array<std::uint32_t, palette_colors> palette{};
     for (std::size_t entry = 0; entry < used.size(); ++entry)
         palette[entry] = sample[used[entry]];
-    // Each bin's table entry: its own when it has one, otherwise the nearest, found once.
     std::vector<std::int16_t> entry_of(bins, -1);
     for (std::size_t entry = 0; entry < used.size(); ++entry)
         entry_of[used[entry]] = static_cast<std::int16_t>(entry);
@@ -216,13 +200,11 @@ void GifWriter::frame(std::span<const std::uint8_t> rgba) {
             canvas_[pixel] = shown;
         }
     }
-    // Graphic control: leave the frame in place, a delay, and the transparent index.
     out_.write("\x21\xf9\x04", 3);
     out_.put(first ? 0x04 : 0x05);
     put16(out_, delay_);
     out_.put(static_cast<char>(transparent));
     out_.put(0);
-    // Image descriptor: the whole canvas, with a local table of 256 colors.
     out_.put(0x2c);
     put16(out_, 0);
     put16(out_, 0);
@@ -268,4 +250,4 @@ std::vector<std::uint8_t> shrunk(std::span<const std::uint8_t> rgba, int width, 
     return out;
 }
 
-} // namespace evo::film
+}

@@ -19,26 +19,18 @@ namespace i4sim {
 namespace {
 using namespace kinetra;
 
-/// HUD lines the statistics keep, shown or not, so the message does not jump when they toggle.
 constexpr int statistics_lines = 2;
-/// An i4sim message is a sentence, or a path with its parse error, which four lines hold at
-/// a common window width. A longer one is cut; its full text is on stderr and in the status.
 constexpr int max_message_lines = 4;
-/// Empty HUD line between the inspection and the description, as before the message moved here.
 constexpr int description_gap = 2;
 
-/// One number of a statistics line with its words, such as `CONTACTS 3`.
 template <typename... Parts> std::string counter(const Parts &...parts) {
     std::ostringstream text;
     (text << ... << parts);
     return text.str();
 }
 
-/// Run totals, with the counters of the coordination features that are on.
 std::vector<HudCounter> totals_counters(const Simulation &simulation, double measured_ups) {
     const auto &motion = simulation.motion_settings();
-    // Reached, then asked for, as in Demo.
-    // Times show in seconds, never in ticks: the step is a numerical choice, not part of the factory.
     std::vector<HudCounter> counters{
         {counter("TIME ", std::fixed, std::setprecision(2), simulation.time(), " S"), "i4sim.hud.time"},
         {counter("UPS ", std::llround(measured_ups), "/", simulation.updates_per_second()), "i4sim.hud.ups"},
@@ -54,7 +46,6 @@ std::vector<HudCounter> totals_counters(const Simulation &simulation, double mea
     return counters;
 }
 
-/// Run state and motion settings, with the wait counters of the traffic policies that are on.
 std::vector<HudCounter> motion_counters(const Simulation &simulation) {
     const auto &motion = simulation.motion_settings();
     std::vector<HudCounter> counters{{simulation.running() ? "RUNNING" : "PAUSED", "i4sim.hud.running"},
@@ -81,7 +72,6 @@ std::vector<HudCounter> motion_counters(const Simulation &simulation) {
     return counters;
 }
 
-/// The counters as one line, a space between each two.
 std::string line_text(const std::vector<HudCounter> &counters) {
     std::string text;
     for (const auto &each : counters)
@@ -96,12 +86,10 @@ std::string producer_text(const Simulation &simulation, std::size_t index) {
            (producer.blocked ? " | BLOCKED" : "");
 }
 
-/// Height of a HUD line at `place`'s scale.
 float line_height(const HudPlace &place) {
     return hud::line_height * place.scale / hud::text_scale;
 }
 
-/// Where HUD text `text` on line `line` lies, its left `before` the text before it on that line.
 kinetra::ui::Rect text_rect(Vec2 viewport, const HudPlace &place, int line, std::string_view before,
                             std::string_view text) {
     const float left = place.left + kinetra::text_width(before) * place.scale;
@@ -109,12 +97,10 @@ kinetra::ui::Rect text_rect(Vec2 viewport, const HudPlace &place, int line, std:
             {kinetra::text_width(text) * place.scale, line_height(place)}};
 }
 
-/// Draws `text` on HUD line `line` at `place`.
 void draw_line(Runtime &runtime, const HudPlace &place, std::string_view text, int line, Color color) {
     draw_text(runtime, text, {place.left, place.line_top(runtime.camera.viewport, line)}, place.scale, color);
 }
 
-/// Registers each counter of a statistics line on HUD line `line`.
 void explain_counters(kinetra::ui::Frame &frame, Vec2 viewport, const HudPlace &place, int line,
                       const std::vector<HudCounter> &counters) {
     std::string before;
@@ -123,7 +109,7 @@ void explain_counters(kinetra::ui::Frame &frame, Vec2 viewport, const HudPlace &
         before += each.text + " ";
     }
 }
-} // namespace
+}
 
 kinetra::ui::TouchControls<FactoryAction> touch_controls() {
     return kinetra::ui::TouchControls<FactoryAction>{
@@ -151,7 +137,6 @@ HudPlace hud_place(Vec2 viewport, const Simulation &simulation, const HudContent
     if (content.selected_producer)
         widen(producer_text(simulation, *content.selected_producer));
     widen(content.description);
-    // Between the inner edges of the left corner's controls and the right corner's.
     float left = 0, right = viewport.x;
     for (const auto &state : content.controls->states())
         if (state.center.x < viewport.x / 2)
@@ -159,12 +144,9 @@ HudPlace hud_place(Vec2 viewport, const Simulation &simulation, const HudContent
         else
             right = std::min(right, state.center.x - state.radius);
     const float room = std::max(0.f, right - left - 2 * hud::margin);
-    // A message wraps, so it counts at most as wide as the room holds at full scale: a long
-    // one starts at the room's left and wraps at its right, never in a narrow middle.
     if (!content.message.empty())
         widest = std::max(widest, std::min(kinetra::text_width(content.message), room / hud::text_scale));
     const float scale = widest > 0 ? std::clamp(room / widest, 0.f, hud::text_scale) : hud::text_scale;
-    // The lines start where the widest is centered; a message wraps at the room's right.
     const float start = std::max(left + hud::margin, (left + right - widest * scale) / 2);
     const float width = scale > 0 ? std::max(0.f, (right - hud::margin - start) / scale) : 0;
     return {start, scale, width};
@@ -181,14 +163,12 @@ HudLines hud_lines(int message_lines) {
 }
 
 namespace {
-/// The lines `message` takes at `place`: wrapped to its width, at most max_message_lines; none
-/// for an empty message or a line too narrow for text.
 std::vector<std::string> message_lines(const HudPlace &place, std::string_view message) {
     if (message.empty() || !(place.width > 0) || !(place.scale > 0))
         return {};
     return hud::error_lines(message, place.width, max_message_lines);
 }
-} // namespace
+}
 
 void draw_hud(Runtime &runtime, const Simulation &simulation, const HudContent &content) {
     const auto place = hud_place(runtime.camera.viewport, simulation, content);
@@ -197,8 +177,6 @@ void draw_hud(Runtime &runtime, const Simulation &simulation, const HudContent &
                   hud::statistics_color);
         draw_line(runtime, place, line_text(motion_counters(simulation)), 1, hud::statistics_color);
     }
-    // The message's line comes from hud_lines(), so its test covers where the message is drawn:
-    // its last line directly above the statistics, the lines before it above.
     const auto message = message_lines(place, content.message);
     const int count = int(message.size());
     const int lowest = hud_lines(0).message;
@@ -209,7 +187,6 @@ void draw_hud(Runtime &runtime, const Simulation &simulation, const HudContent &
         draw_line(runtime, place, producer_text(simulation, *content.selected_producer), lines.inspection,
                   hud::statistics_color);
     if (!content.description.empty())
-        // In the theme's value color: it stands out from the statistics without reading as an error.
         draw_line(runtime, place, content.description, lines.description, runtime.theme().colors.value);
 }
 
@@ -236,7 +213,6 @@ void explain_hud(kinetra::ui::Frame &frame, Vec2 viewport, const Simulation &sim
     if (!content.description.empty())
         frame.explain(text_rect(viewport, place, lines.description, {}, content.description),
                       "i4sim.hud.description");
-    // The touch controls, over the HUD, as the session draws them (touch_controls()).
     if (content.controls && content.controls->shown()) {
         constexpr std::array control_cards{"i4sim.hud.move_stick", "i4sim.hud.restart_button"};
         const auto states = content.controls->states();
@@ -255,34 +231,26 @@ void draw_start_button(Runtime &runtime, Aabb box, bool lit) {
     using kinetra::overlay::draw_outline;
     using kinetra::overlay::draw_rectangle;
     using kinetra::overlay::snapped;
-    // In the lab's look (i4sim::theme(), which the session gives the Runtime): its accent, surface
-    // and text.
     const auto &colors = runtime.theme().colors;
     const Vec2 size = box.max - box.min;
     draw_rectangle(runtime, box.min, size, lit ? colors.accent : colors.surface);
     draw_outline(runtime, box.min, size, 2, lit ? colors.bright : colors.accent);
     const Color mark = lit ? colors.surface : colors.bright;
-    // The row: the play mark (14 pixels wide), 8 pixels, RUN at scale 2 and, when the box has
-    // room for it with 14 pixels on each side, 12 pixels and the hint at scale 1; a box narrowed
-    // for a small viewport shows the mark and RUN alone. The row is centered in the box.
     constexpr std::string_view hint = "CLICK OR SPACE";
     constexpr float mark_width = 14, run_gap = 8, hint_gap = 12, inset = 14;
     const float run_width = mark_width + run_gap + 2 * text_width("RUN");
     const float full_width = run_width + hint_gap + text_width(hint);
     const bool with_hint = full_width + 2 * inset <= size.x;
     const float left = box.min.x + (size.x - (with_hint ? full_width : run_width)) / 2;
-    // The play mark: a triangle 16 pixels high, pointing right.
     const Vec2 tip{left + mark_width, box.min.y + size.y / 2};
     const std::array corners{runtime.camera.screen_to_world(tip + Vec2{-14, -8}),
                              runtime.camera.screen_to_world(tip),
                              runtime.camera.screen_to_world(tip + Vec2{-14, 8})};
     runtime.renderer().polygon(corners, mark);
-    // RUN at scale 2 (14 pixels high) and the hint at scale 1 beside it, both centered on the
-    // mark.
     const float run_left = left + mark_width + run_gap;
     draw_text(runtime, "RUN", snapped(Vec2{run_left, tip.y - 7}), 2, mark);
     if (with_hint)
         draw_text(runtime, hint, snapped(Vec2{left + run_width + hint_gap, tip.y - 3.5f}), 1,
                   lit ? colors.surface : colors.text);
 }
-} // namespace i4sim
+}

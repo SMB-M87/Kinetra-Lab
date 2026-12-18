@@ -41,7 +41,6 @@ def head(version: str) -> str:
 
 
 def sections(body: str) -> dict[str, tuple[str, str]]:
-    """Each section in BODY: its commit and its text."""
     found = {}
     for name in SECTIONS:
         m = re.search(rf"<!-- {name} ([0-9a-f]*) -->\n(.*?)\n<!-- /{name} -->", body, re.S)

@@ -1,21 +1,3 @@
-// Characterization of the Demo's scene before its classes are split
-// (https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-refactor-program#demo).
-//
-// The crowd characterization pins the motion of Terrain's crowd. This suite pins what it
-// leaves out: all ten authored scenarios, legacy steering, PASSING on, and the player's
-// route with teleports, a selection and the camera lock. Each case drives a seeded
-// Application frame by frame, one tick per frame, checks the crowd invariants after every
-// frame and must reproduce a recorded line. The line ends in a 64-bit fingerprint of the
-// whole state after every frame: every body of the world, every agent with its route, the
-// player's route and goal, the selection, the passing plans and events, the showcase's
-// stops and slots, the recorded forces and aids, and the camera. Before it stand counts of
-// what the run exercised, and every case requires the counts it is about, so a line
-// cannot pin a run in which its subject never occurred.
-//
-// A behavior-preserving refactor leaves every line unchanged; a deliberate change updates
-// the line and says why in the commit message. Set KINETRA_PRINT_GOLDEN=1 to print the
-// current lines; the run still compares. The lines hold on every platform CI tests, as
-// the crowd characterization's do.
 #include "demo/debug/menu.h"
 #include "demo/testing/scenes.h"
 
@@ -43,26 +25,15 @@ using kinetra::Camera2D;
 using kinetra::Fingerprint;
 using kinetra::Vec2;
 
-/// Seed of every authored run; Chaos takes its roaming points from it.
 constexpr std::uint32_t authored_seed = 42;
-/// Frames of an authored run: 20 simulated seconds, enough for every shuttle to turn.
 constexpr int authored_frames = 2400;
 
-/// What a run exercised, summed over its frames, and the fingerprint of its states.
 struct Recording {
-    /// Agents and world bodies at the end.
     std::size_t agents{}, bodies{};
-    /// Frames after which the world held another number of bodies: streaming changed them. The
-    /// name in the line is older than the world's handles, from when streaming renumbered.
     std::size_t renumbered{};
-    /// Waypoints ahead of the agents, and agents whose avoidance met its limit.
     std::size_t waypoints{}, limited{};
-    /// Passing plans formed and ended, and plans active.
     std::size_t formed{}, ended{}, plans{};
-    /// Frames in which the player had a route, teleports that succeeded, and frames with a
-    /// selected agent and with the camera on it.
     std::size_t walked{}, teleports{}, selected{}, locked{};
-    /// Recorded steering forces and motion aids.
     std::size_t forces{}, aids{};
     Fingerprint state;
 
@@ -77,7 +48,6 @@ struct Recording {
     }
 };
 
-/// Adds a count, an index or a flag.
 void add(Fingerprint &state, std::size_t value) {
     state.add(std::uint64_t{value});
 }
@@ -92,16 +62,11 @@ void add(Fingerprint &state, const std::optional<float> &value) {
         state.add(*value);
 }
 
-/// Adds the mover index of body `body`, or `none` for no body: how the recording names a
-/// body, the same number for as long as no mover is evicted.
 void add_mover(Fingerprint &state, const demo::Simulation &scene, std::optional<kinetra::BodyHandle> body,
                std::size_t none) {
     add(state, body ? scene.bodies().mover_index(*body) : none);
 }
 
-/// Adds every body of the world in the world's order, the terrain included, so a change of the
-/// content of the bodies or of their order shows: physics visits the bodies in that order, and
-/// a change of the order of the world's calls (add, insert, evict, remove) changes it.
 void add_world(Recording &recording, const demo::Simulation &scene) {
     auto &state = recording.state;
     const auto bodies = scene.bodies().world().bodies();
@@ -127,7 +92,6 @@ void add_world(Recording &recording, const demo::Simulation &scene) {
     add(state, scene.following());
 }
 
-/// Adds every agent with its route, the player's route and the selection.
 void add_population(Recording &recording, const demo::Simulation &scene) {
     auto &state = recording.state;
     add(state, scene.population().agents().size());
@@ -157,7 +121,6 @@ void add_population(Recording &recording, const demo::Simulation &scene) {
     recording.selected += scene.selection().home().has_value();
 }
 
-/// Adds the passing plans and the events of the last tick.
 void add_passing(Recording &recording, const demo::Simulation &scene) {
     auto &state = recording.state;
     add(state, scene.passing().on());
@@ -184,8 +147,6 @@ void add_passing(Recording &recording, const demo::Simulation &scene) {
     }
 }
 
-/// Adds where the showcase sends its agents: the stops of a shuttle, and the slots and
-/// lures of Fleet and Swarm, the two scenarios whose agents follow lures.
 void add_showcase(Recording &recording, const demo::Simulation &scene) {
     auto &state = recording.state;
     const auto &showcase = scene.showcase().showcase();
@@ -203,7 +164,6 @@ void add_showcase(Recording &recording, const demo::Simulation &scene) {
         state.add(showcase->lure_position(0));
 }
 
-/// Adds the steering forces and motion aids that the last tick recorded.
 void add_recorded(Recording &recording, const demo::Simulation &scene) {
     auto &state = recording.state;
     add(state, scene.record().records_forces());
@@ -242,21 +202,15 @@ void add_recorded(Recording &recording, const demo::Simulation &scene) {
     }
 }
 
-/// One seeded run.
 struct Run {
     Scenario scenario{Scenario::terrain};
-    /// Initial agents of Terrain; an authored scenario has its own.
     int agent_count{};
     std::uint32_t seed{authored_seed};
     int frames{authored_frames};
-    /// Fills the intent of one frame, seeing the state before it; none is an idle player.
     std::function<void(int frame, const Application &, const Camera2D &, FrameCommands &)> script{};
-    /// Changes the new application before the first frame, as a debug-menu click would; none
-    /// leaves it as constructed.
     std::function<void(Application &)> prepare{};
 };
 
-/// Runs `run` with the invariant checks and adds the state after every frame.
 Recording record(const Run &run) {
     Application application(run.agent_count, run.seed, run.scenario);
     if (run.prepare)
@@ -295,27 +249,22 @@ Recording record(const Run &run) {
     return recording;
 }
 
-/// Records `run` and compares its line with `expected`.
 Recording check(std::string_view name, const Run &run, const std::string &expected) {
     auto recording = record(run);
     demo::testing::check_recorded(name, recording.line(), expected);
     return recording;
 }
 
-/// The authored scenario `scenario` with an idle player and the default settings.
 Recording check_authored(Scenario scenario, const std::string &expected) {
     return check(demo::scenario_label(scenario), {.scenario = scenario}, expected);
 }
 
-/// Legacy steering for the whole run, with every force and aid recorded: the path that
-/// kinetra::steer_forces() takes, which the default runs leave out.
 void legacy(int, const Application &, const Camera2D &, FrameCommands &commands) {
     commands.reciprocal_avoidance = false;
     commands.forces = true;
     commands.aids = kinetra::AidedBodies::all;
 }
 
-/// `scenario` under legacy steering; requires that forces and aids were recorded.
 Recording check_legacy(Scenario scenario, const std::string &expected) {
     const auto recording = check(std::string(demo::scenario_label(scenario)) + ", legacy steering",
                                  {.scenario = scenario, .script = legacy}, expected);
@@ -324,9 +273,6 @@ Recording check_legacy(Scenario scenario, const std::string &expected) {
     return recording;
 }
 
-/// Terrain under legacy steering: the player walks east and then north, so chunks stream in
-/// and streaming evicts movers and swaps terrain, and twice every awake agent is commanded to a point, so
-/// agents travel along routes as well as wander.
 void legacy_terrain(int frame, const Application &application, const Camera2D &camera,
                     FrameCommands &commands) {
     legacy(frame, application, camera, commands);
@@ -335,15 +281,12 @@ void legacy_terrain(int frame, const Application &application, const Camera2D &c
         commands.pointer = PointerCommand{PointerAction::target_agents, {900, 300}};
 }
 
-/// PASSING on for the whole run, with the forces and aids of reciprocal avoidance recorded.
 void passing(int, const Application &, const Camera2D &, FrameCommands &commands) {
     commands.passing = true;
     commands.forces = true;
     commands.aids = kinetra::AidedBodies::all;
 }
 
-/// `scenario` with PASSING on, under legacy steering too with `also_legacy`, after `prepare`;
-/// requires that plans formed and ended.
 void check_passing(Scenario scenario, bool also_legacy, const std::string &expected,
                    const std::function<void(Application &)> &prepare = {}) {
     const auto recording = check(std::string(demo::scenario_label(scenario)) + ", passing" +
@@ -361,17 +304,14 @@ void check_passing(Scenario scenario, bool also_legacy, const std::string &expec
                   "The run must form and end the passing plans its line mixes");
 }
 
-/// The ghost camera of Debug Mode, in which a click teleports the player.
 void ghost(FrameCommands &commands) {
     commands.debug = commands.ghost = true;
 }
 
-/// A click of `action` on the world point `point`, as the camera shows it before the frame.
 PointerCommand click(PointerAction action, const Camera2D &camera, Vec2 point) {
     return {action, camera.world_to_screen(point)};
 }
 
-/// The agents of the scene that are awake, as indices into the population's agents.
 std::vector<std::size_t> awake_agents(const demo::Simulation &scene) {
     std::vector<std::size_t> awake;
     for (std::size_t agent = 0; agent < scene.population().agents().size(); ++agent)
@@ -380,11 +320,6 @@ std::vector<std::size_t> awake_agents(const demo::Simulation &scene) {
     return awake;
 }
 
-/// Passing in streamed Terrain. Every two seconds a pair of awake agents is sent to each
-/// other's place with four clicks, as a user would: select the one, command it beside the
-/// other, select the other, command it beside the first. They meet head-on on commanded
-/// travel. The player walks north meanwhile, so terrain streams and movers are evicted while
-/// plans are active.
 void terrain_passing(int frame, const Application &application, const Camera2D &camera,
                      FrameCommands &commands) {
     passing(frame, application, camera, commands);
@@ -395,28 +330,20 @@ void terrain_passing(int frame, const Application &application, const Camera2D &
     const int step = frame % 240;
     if (awake.size() < 2 || step > 6 || step % 2 != 0)
         return;
-    // Each round takes the next pair from the two ends of the awake agents.
     const std::size_t round = std::size_t(frame / 240) % (awake.size() / 2);
     const Vec2 first = demo::testing::position(scene, awake[round]);
     const Vec2 second = demo::testing::position(scene, awake[awake.size() - 1 - round]);
-    // A click within one unit of an agent selects it, so a command lands beside it.
     const Vec2 beside{1.5f, 0};
     const Vec2 points[]{first, second + beside, second, first + beside};
     commands.pointer = click(PointerAction::walk, camera, points[step / 2]);
 }
 
-/// Where the first awake agent of the scene is; the player's place when none is awake.
 Vec2 first_awake_agent(const demo::Simulation &scene) {
     const auto awake = awake_agents(scene);
     return awake.empty() ? demo::testing::player_position(scene)
                          : demo::testing::position(scene, awake.front());
 }
 
-/// The player's route through streamed Terrain. The ghost camera drifts east and three
-/// clicks try a teleport there; the player then walks to two far points, so chunks stream
-/// in and out and the route is planned again, teleports from the middle of a walk, walks
-/// on, and a held direction cancels the route. Then a click selects an agent, the camera
-/// locks on it, a second click commands it, and the selection is cleared.
 void terrain_route(int frame, const Application &application, const Camera2D &camera,
                    FrameCommands &commands) {
     const auto &scene = application.simulation();
@@ -452,8 +379,6 @@ void terrain_route(int frame, const Application &application, const Camera2D &ca
     }
 }
 
-/// The player's route through the labyrinth: a walk to the far corner, a teleport from the
-/// middle of it into another corridor, and the walk again from there.
 void maze_route(int frame, const Application &, const Camera2D &camera, FrameCommands &commands) {
     const Vec2 goal{16, 8};
     if (frame == 30 || frame == 700)
@@ -466,13 +391,10 @@ void maze_route(int frame, const Application &, const Camera2D &camera, FrameCom
     }
 }
 
-/// The recorded line of Corridor with PASSING on.
 const std::string corridor_passing =
     "agents=12 bodies=19 renumbered=0 waypoints=25534 limited=974 formed=11 ended=11 plans=32 walked=0 "
     "teleports=0 selected=0 locked=0 forces=28800 aids=28800 state=d2f50f8a92f97bf1";
 
-/// Opens the debug menu's SYSTEMS section of `application` and clicks every system row twice,
-/// as a user would before the first frame.
 void click_system_rows_twice(Application &application) {
     demo::DebugChoices choices;
     const auto click = [&application, &choices](std::string_view label) {
@@ -490,10 +412,7 @@ void click_system_rows_twice(Application &application) {
             click(system.label);
         }
 }
-} // namespace
-
-// The ten authored scenarios, each for 20 simulated seconds with an idle player and the
-// default settings: reciprocal avoidance, PASSING off, nothing recorded.
+}
 
 TEST_CASE("Gravity reproduces its recorded characterization") {
     const auto recording = check_authored(
@@ -556,8 +475,6 @@ TEST_CASE("Swarm reproduces its recorded characterization") {
                    "walked=0 teleports=0 selected=0 locked=0 forces=0 aids=0 state=49754b5481ec4fd0");
 }
 
-// Legacy steering, with every steering force and motion aid recorded and mixed.
-
 TEST_CASE("Terrain under legacy steering reproduces its recorded characterization") {
     const auto recording =
         check("Terrain, legacy steering", {.agent_count = 48, .script = legacy_terrain},
@@ -598,9 +515,6 @@ TEST_CASE("Fleet under legacy steering reproduces its recorded characterization"
                  "walked=0 teleports=0 selected=0 locked=0 forces=28800 aids=28800 state=20e53cb29382d51d");
 }
 
-// PASSING on: the showcase's commands are commanded travel, so opposing agents agree on
-// lanes. Each run must form and end plans.
-
 TEST_CASE("Corridor with passing reproduces its recorded characterization") {
     check_passing(Scenario::corridor, false, corridor_passing);
 }
@@ -633,8 +547,6 @@ TEST_CASE("Corridor with passing under legacy steering reproduces its recorded c
                   "walked=0 teleports=0 selected=0 locked=0 forces=28800 aids=28800 state=1174dcad1225f1fe");
 }
 
-// The player's route, with teleports, a selection and the camera lock.
-
 TEST_CASE("the player's route through streamed Terrain with teleports reproduces its recorded "
           "characterization") {
     const auto recording =
@@ -656,9 +568,6 @@ TEST_CASE("the player's route through the Maze with a teleport reproduces its re
                   "The player must walk a route and teleport");
 }
 
-// The debug menu's SYSTEMS rows (demo::tick_systems): a system switched off is a debug
-// function, so these runs pin only that a run goes on and that switching back changes nothing.
-
 TEST_CASE("a seeded run keeps the crowd invariants with each system off alone") {
     for (const auto &system : demo::tick_systems) {
         if (!system.row)
@@ -668,7 +577,6 @@ TEST_CASE("a seeded run keeps the crowd invariants with each system off alone") 
             application.tick_pipeline().disable(system.index);
             REQUIRE(application.systems_off() == std::vector<std::string_view>{system.label});
         };
-        // A showcase with PASSING on, and streamed Terrain with commands, a walk and a selection.
         CHECK_NOTHROW(
             record({.scenario = Scenario::corridor, .frames = 600, .script = passing, .prepare = prepare}));
         CHECK_NOTHROW(
@@ -683,13 +591,9 @@ TEST_CASE("every systems row clicked twice gives the recorded characterization")
     });
 }
 
-// The pipeline's rule for a setting that switches a behavior: PASSING off and its system off
-// give the same run (refactor program, "The pipeline").
 TEST_CASE("PASSING off and the passing system off give the same run") {
     constexpr std::size_t passing_system = 3;
     REQUIRE(demo::tick_systems[passing_system].label == "PASSING ADAPTER");
-    // The motion of every mover after every frame of Corridor, and how many plans and events
-    // there were, with the PASSING setting and the passing system as given.
     const auto run = [](bool setting, bool system) {
         Application application(0, authored_seed, Scenario::corridor);
         if (!system)
@@ -711,7 +615,6 @@ TEST_CASE("PASSING off and the passing system off give the same run") {
     CHECK(setting_off.second == 0);
     CHECK(run(true, false) == setting_off);
     CHECK(run(false, false) == setting_off);
-    // With both on, agents agree on lanes and move otherwise.
     const auto both_on = run(true, true);
     CHECK(both_on.second > 0);
     CHECK(both_on.first != setting_off.first);

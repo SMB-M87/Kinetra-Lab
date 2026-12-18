@@ -1,5 +1,3 @@
-// The agent channel's command line and headless run (kinetra_lab/control.h): `--control-port`,
-// and run_controlled() driven by a client over 127.0.0.1, as an agent drives a lab.
 #include "kinetra_lab/control.h"
 
 #include <kinetra/control/interpreter.h>
@@ -57,7 +55,6 @@ void close_handle(Handle handle) {
 struct Winsock {};
 #endif
 
-/// A blocking client of 127.0.0.1:`port`, as an agent's script is.
 class Client {
   public:
     explicit Client(std::uint16_t port) : handle_(::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)) {
@@ -75,7 +72,6 @@ class Client {
     void send(std::string_view text) const {
         ::send(handle_, text.data(), static_cast<Length>(text.size()), 0);
     }
-    /// The next line the run sent; blocks until it comes.
     std::string line() {
         for (;;) {
             if (const auto end = buffer_.find('\n'); end != std::string::npos) {
@@ -97,7 +93,7 @@ class Client {
     std::string buffer_;
 };
 
-} // namespace
+}
 
 TEST_CASE("--control-port takes a port up to 65535 and nothing else") {
     kinetra_lab::ControlOptions options;
@@ -119,7 +115,6 @@ TEST_CASE("a headless run under the channel starts paused, ticks only when asked
     bool quit = false;
     kinetra::ControlInterpreter interpreter(
         {.time = &time, .tick = [&] { return ticks; }, .quit = [&] { quit = true; }});
-    // One frame: the ticks the time lets it, at most four, as a lab's frame runs them.
     const auto frame = [&] {
         const auto mode = time.mode();
         const std::uint64_t ran = mode == kinetra::RunMode::single_tick ? 1
@@ -161,7 +156,6 @@ TEST_CASE("a headless run under the channel pauses a running time before its fir
     bool quit = false;
     kinetra::ControlInterpreter interpreter(
         {.time = &time, .tick = [&] { return ticks; }, .quit = [&] { quit = true; }});
-    // Each running frame runs four ticks, so a run that did not start paused shows them.
     const auto frame = [&] {
         if (time.mode() == kinetra::RunMode::running)
             ticks += 4;

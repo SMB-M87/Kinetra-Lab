@@ -7,11 +7,9 @@ namespace evo::school {
 
 std::optional<std::size_t> encounter_slot(const Objects &objects, const Sensor &sensor, SenseRange range,
                                           kinetra::Vec2 position, float radius) {
-    // Far below the difference of two neighbors that are told apart, far above a rounding.
     constexpr float tolerance = 1e-4f;
     const auto offset = position - sensor.position;
     const auto direction = to_body(kinetra::normalized(offset), sensor.facing);
-    // As sense() measures a neighbor: the gap between the two surfaces within its reach.
     const float reach = range.radii * sensor.radius;
     const float gap = kinetra::length(offset) - radius - sensor.radius;
     const float near = std::clamp(1 - gap / reach, 0.f, 1.f);
@@ -27,4 +25,4 @@ std::optional<std::size_t> encounter_slot(const Objects &objects, const Sensor &
     return std::nullopt;
 }
 
-} // namespace evo::school
+}

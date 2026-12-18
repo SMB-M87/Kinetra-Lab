@@ -25,4 +25,4 @@ bool GridEntry::operator==(const GridEntry &other) const {
 }
 
 GridEntry GridEntry::null_grid_entry = {-1, -1};
-} // namespace dotio::math
+}

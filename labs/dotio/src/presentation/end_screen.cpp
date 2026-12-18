@@ -34,18 +34,15 @@ std::string hit_side(kinetra::Vec2 from) {
         return {};
     if (std::abs(from.x) >= std::abs(from.y))
         return from.x < 0 ? "the left" : "the right";
-    // Legacy coordinates: +Y points down the screen.
     return from.y < 0 ? "above" : "below";
 }
 
 namespace {
-/// Whole seconds of `seconds`, rounded down; negative and non-finite read as zero. Capped at
-/// 100 000 hours, so the cast stays in range for any float.
 long whole_seconds(float seconds) {
     constexpr float most = 3.6e8f;
     return std::isfinite(seconds) && seconds > 0 ? static_cast<long>(std::min(seconds, most)) : 0;
 }
-} // namespace
+}
 
 std::string survival_time(float seconds) {
     const long whole = whole_seconds(seconds);
@@ -73,20 +70,16 @@ bool counts(const RoundEnd &end, RoundTime time) {
 
 namespace {
 
-/// A span of whole seconds: `39 s` under a minute, `m:ss` from one.
 std::string span(long seconds) {
     return seconds < 60 ? std::to_string(seconds) + " s" : survival_time(static_cast<float>(seconds));
 }
 
-/// A bullet speed as the card shows it, one decimal.
 std::string speed_text(float speed) {
     char text[32];
     std::snprintf(text, sizeof text, "%.1f", double(speed));
     return text;
 }
 
-/// The comparison of the time survived with the record before the round: `+11 s` for a new
-/// record, `39 s short of 4:21` otherwise, `ties 4:21` at the same whole second.
 void compare_time(kinetra::ui::EndFigure &figure, float seconds, const Record &before, bool new_record) {
     using kinetra::ui::Trend;
     const long now = whole_seconds(seconds), was = whole_seconds(before.seconds_survived);
@@ -101,7 +94,7 @@ void compare_time(kinetra::ui::EndFigure &figure, float seconds, const Record &b
     }
 }
 
-} // namespace
+}
 
 SeedEntry parse_seed_entry(std::string_view text) {
     const auto first = text.find_first_not_of(' ');
@@ -145,12 +138,10 @@ std::optional<SeedEntryLayout> seed_entry_layout(const kinetra::ui::Frame &frame
     const ui::Rect section = ui::end_screen_layout(frame, area, screen).sections.at(*index);
     const auto &theme = frame.theme();
     const float scale = frame.scale();
-    // The figure's lines as the end screen stacks them: the label, then the value.
     const float label = (ui::text_height(theme, ui::TextRole::small) + theme.metrics.gap) * scale;
     const float value = (ui::text_height(theme, ui::TextRole::heading) + theme.metrics.gap) * scale;
     const float fresh =
         (ui::text_width(theme, ui::TextRole::body, "NEW") + 4 * theme.metrics.padding) * scale;
-    // The field as wide as the longest seed, NEW beside it; the row no wider than both.
     const float digits =
         (ui::text_width(theme, ui::TextRole::body, "0000000000") + 4 * theme.metrics.padding) * scale;
     const float gap = theme.metrics.gap * scale;
@@ -168,7 +159,6 @@ kinetra::ui::Rect launcher_layout(const kinetra::ui::Frame &frame, kinetra::ui::
     const ui::EndScreenLayout layout = ui::end_screen_layout(frame, area, screen);
     const auto &metrics = frame.theme().metrics;
     const float scale = frame.scale();
-    // The card's padding and the space between its parts, as ui::end_screen() lays them out.
     const float left = layout.card.left() + 2 * metrics.padding * scale;
     const float gap = 2 * metrics.gap * scale;
     const float wanted =
@@ -215,7 +205,6 @@ kinetra::ui::EndScreen end_screen_of(const RoundEnd &end, RoundTime time, const 
         ui::EndSeries{"HEALTH, LAST 5 SECONDS",
                       std::vector<float>(end.health_trace.begin(), end.health_trace.end()), 0, 1});
     if (seed) {
-        // One column: the field the session draws over the value takes the card's width.
         ui::EndFigures shown{{figure(std::string(seed_label), std::to_string(*seed))}, 1};
         shown.figures.front().comparison = std::string(seed_tip);
         screen.sections.emplace_back(std::move(shown));
@@ -232,4 +221,4 @@ kinetra::ui::EndScreen end_screen_of(const RoundEnd &end, RoundTime time, const 
     return screen;
 }
 
-} // namespace dotio
+}

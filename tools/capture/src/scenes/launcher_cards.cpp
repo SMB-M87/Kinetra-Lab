@@ -1,8 +1,3 @@
-// The mockups of the launcher as cards (SMB-M87/Kinetra-Lab#937): three layouts, each as the
-// first page (a card per lab) and Demo's page (a card per scenario), with the pointer over one
-// card and its larger overlay. Every picture on a card is a frame the session itself drew at
-// capture_seed; the cards, the overlay and the buttons are drawn with Kinetra's UI kit in the
-// launcher's theme. Rendered only by name, for the user's choice.
 #include "capture/scenes/launcher_cards.h"
 #include "capture/stage.h"
 #include "demo/scenario.h"
@@ -32,11 +27,9 @@ using kinetra::ui::TextRole;
 using kinetra::ui::Theme;
 using Image = std::shared_ptr<const RgbaImage>;
 
-/// Screen pixels per panel pixel: the kit at a 1080p window.
 constexpr float s = 2.5f;
 constexpr Color backdrop{0.035f, 0.045f, 0.07f, 1};
 
-/// One card's content: its picture, its name, the lab's accent, and what the overlay says.
 struct CardData {
     Image still;
     std::string name;
@@ -44,8 +37,6 @@ struct CardData {
     std::optional<Color> accent;
 };
 
-/// The middle 1/`zoom` of the frame the stage's session draws now, scaled down by `factor` with
-/// a box filter.
 Image grab(Stage &stage, int factor, int zoom = 1) {
     stage.render();
     const auto &frame = stage.runtime().reader().frame();
@@ -71,18 +62,14 @@ Image grab(Stage &stage, int factor, int zoom = 1) {
     return std::make_shared<const RgbaImage>(width, height, pixels);
 }
 
-/// Demo's scenario `index` after `seconds`, scaled down by `factor`.
 Image demo_still(Stage &stage, std::size_t index, double seconds, int factor) {
     stage.start(launcher::Variant::demo, index);
     stage.wait(seconds);
-    // Demo draws its arena in the middle of the window: the still shows the arena.
     return grab(stage, factor, 2);
 }
 
 constexpr std::size_t maze = 2, doorway = 3, circle = 6;
 
-/// The four labs as cards: the launcher's registrations give the name, the text and the accent;
-/// the pictures are the sessions' own frames (Evo's is a plain card: the launcher's still).
 std::vector<CardData> lab_cards(Stage &stage) {
     const auto registrations = launcher::applications(capture_options());
     std::vector<CardData> cards;
@@ -93,12 +80,10 @@ std::vector<CardData> lab_cards(Stage &stage) {
             accent = registrations[i].theme->colors.accent;
         cards.push_back({choice.preview, choice.name, choice.description, accent});
     }
-    // Dotio, i4sim and Evo keep the launcher's stills; Demo's shows a scenario.
     cards[0].still = demo_still(stage, circle, 4, 1);
     return cards;
 }
 
-/// Demo's twelve scenarios as cards, in the launcher's order.
 std::vector<CardData> scenario_cards(Stage &stage) {
     std::vector<CardData> cards;
     const auto labels = demo::scenario_labels();
@@ -124,13 +109,11 @@ void centered_text(kinetra::Runtime &runtime, const Theme &theme, TextRole role,
     kinetra::ui::draw_text(runtime, theme, role, text, {center_x - (width / 2), top}, scale, color);
 }
 
-/// The height of a card `width` wide with a 16:9 picture and a name line (and a summary line).
 float card_height(float width, bool summary) {
     const float pad = 4 * s;
     return pad + ((width - 2 * pad) * 9 / 16) + (summary ? 46 * s : 20 * s);
 }
 
-/// A card: the picture on top, the name under it in the lab's accent; `lit` under the pointer.
 void card(kinetra::Runtime &runtime, const Theme &theme, Rect rect, const CardData &data, bool lit,
           bool summary) {
     namespace ui = kinetra::ui;
@@ -158,8 +141,6 @@ void card(kinetra::Runtime &runtime, const Theme &theme, Rect rect, const CardDa
     }
 }
 
-/// The text block of an overlay or a side panel: name, wrapped text and a START button.
-/// Returns its height; draws nothing when `draw` is false.
 float detail_text(kinetra::Runtime &runtime, const Theme &theme, Vec2 corner, float width,
                   const CardData &data, bool draw) {
     namespace ui = kinetra::ui;
@@ -184,8 +165,6 @@ float detail_text(kinetra::Runtime &runtime, const Theme &theme, Vec2 corner, fl
     return y + start.size.y - corner.y;
 }
 
-/// The larger overlay over the card at `under`: a bigger picture (the scenario playing, in
-/// the build) and the text, centered on the card and kept on screen.
 void overlay(kinetra::Runtime &runtime, const Theme &theme, Rect under, const CardData &data, float width,
              Vec2 view) {
     namespace ui = kinetra::ui;
@@ -200,7 +179,7 @@ void overlay(kinetra::Runtime &runtime, const Theme &theme, Rect under, const Ca
     auto frame = ui::panel_frame(theme);
     frame.border = data.accent.value_or(theme.colors.accent);
     frame.border_width = 2;
-    frame.fill.a = 1; // The overlay hides the cards under it: the kit's panels let the world through.
+    frame.fill.a = 1;
     frame.shadow = {0, 0, 0, 0.7f};
     frame.shadow_blur = 24;
     frame.shadow_offset = {0, 6};
@@ -210,8 +189,6 @@ void overlay(kinetra::Runtime &runtime, const Theme &theme, Rect under, const Ca
     detail_text(runtime, theme, {corner.x + pad, slot.bottom() + 6 * s}, width - 2 * pad, data, true);
 }
 
-/// The top bar: LAUNCHER at the left (or the launcher's name on its first page), the page's
-/// title in the middle and EXIT with its cross at the right.
 void top_bar(kinetra::Runtime &runtime, const Theme &theme, Vec2 view, std::string_view title,
              std::optional<Color> title_color, bool first_page, bool rule) {
     namespace ui = kinetra::ui;
@@ -231,7 +208,6 @@ void top_bar(kinetra::Runtime &runtime, const Theme &theme, Vec2 view, std::stri
                        {.fill = theme.colors.rule}, s);
 }
 
-/// The page arrows and the page count under a shelf.
 void pager(kinetra::Runtime &runtime, const Theme &theme, Rect shelf, int page, int pages) {
     namespace ui = kinetra::ui;
     const Vec2 arrow{22 * s, 40 * s};
@@ -248,8 +224,6 @@ void pager(kinetra::Runtime &runtime, const Theme &theme, Rect shelf, int page, 
             {.fill = i == page ? theme.colors.accent : theme.colors.border, .radius = 2}, s);
 }
 
-/// A grid of `cards` from `corner`, `columns` wide; `lit` is the card under the pointer.
-/// Returns the lit card's rectangle.
 Rect grid(kinetra::Runtime &runtime, const Theme &theme, const std::vector<CardData> &cards,
           std::size_t first, std::size_t count, Vec2 corner, std::size_t columns, float width, float gap,
           std::size_t lit, bool summary) {
@@ -267,12 +241,10 @@ Rect grid(kinetra::Runtime &runtime, const Theme &theme, const std::vector<CardD
     return lit_rect;
 }
 
-/// A: all cards at once in a grid; the overlay grows over the card under the pointer.
 void layout_a(Stage &stage, bool labs) {
     auto cards = labs ? lab_cards(stage) : scenario_cards(stage);
     const auto big = labs ? cards[1].still : demo_still(stage, doorway, 9, 1);
     auto &runtime = stage.runtime();
-    // The launcher draws in Kinetra's default look, whatever session ran last.
     const Theme theme = kinetra::ui::default_theme();
     const Vec2 view = stage.viewport();
     runtime.begin(backdrop);
@@ -291,13 +263,10 @@ void layout_a(Stage &stage, bool labs) {
     stage.write_frame();
 }
 
-/// B: a shelf of four large cards with their summary, pages with < and >; the overlay grows
-/// over the card under the pointer.
 void layout_b(Stage &stage, bool labs) {
     auto cards = labs ? lab_cards(stage) : scenario_cards(stage);
     const auto big = labs ? cards[1].still : demo_still(stage, maze, 9, 1);
     auto &runtime = stage.runtime();
-    // The launcher draws in Kinetra's default look, whatever session ran last.
     const Theme theme = kinetra::ui::default_theme();
     const Vec2 view = stage.viewport();
     runtime.begin(backdrop);
@@ -317,14 +286,11 @@ void layout_b(Stage &stage, bool labs) {
     stage.write_frame();
 }
 
-/// C: smaller cards in a grid at the left and the overlay as a fixed panel at the right, where
-/// the launcher's preview is today; the pointer or the focus picks what it shows.
 void layout_c(Stage &stage, bool labs) {
     namespace ui = kinetra::ui;
     auto cards = labs ? lab_cards(stage) : scenario_cards(stage);
     const auto big = labs ? cards[1].still : demo_still(stage, doorway, 9, 1);
     auto &runtime = stage.runtime();
-    // The launcher draws in Kinetra's default look, whatever session ran last.
     const Theme theme = kinetra::ui::default_theme();
     const Vec2 view = stage.viewport();
     runtime.begin(backdrop);
@@ -369,7 +335,7 @@ void cards_c_labs(Stage &stage) {
 void cards_c_demo(Stage &stage) {
     layout_c(stage, false);
 }
-} // namespace
+}
 
 std::vector<Scene> launcher_card_scenes() {
     return {{"launcher-cards-a-labs", SceneKind::screenshot, 1920, 1080, cards_a_labs, Gallery::style},
@@ -379,4 +345,4 @@ std::vector<Scene> launcher_card_scenes() {
             {"launcher-cards-c-labs", SceneKind::screenshot, 1920, 1080, cards_c_labs, Gallery::style},
             {"launcher-cards-c-demo", SceneKind::screenshot, 1920, 1080, cards_c_demo, Gallery::style}};
 }
-} // namespace capture
+}

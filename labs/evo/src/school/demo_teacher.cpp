@@ -20,14 +20,10 @@
 
 namespace evo::school {
 namespace {
-/// Lessons per simulated second, as a creature decides ten times a second.
 constexpr std::uint64_t lessons_per_second = 10;
-/// Below this share of the top speed, before and after, an agent stands and teaches nothing.
 constexpr float idle_share = 0.02f;
-/// A creature's hunger sense while it watches a teacher, who has none: halfway.
 constexpr float school_hunger = 0.5f;
 
-/// What an agent sensed at the start of a lesson, kept until its end.
 struct Pending {
     std::size_t agent;
     Senses senses;
@@ -36,7 +32,6 @@ struct Pending {
     std::optional<std::size_t> encounter;
 };
 
-/// The camera of a new Demo session, which decides the area Demo keeps awake.
 kinetra::Camera2D session_camera() {
     kinetra::Camera2D camera;
     camera.viewport = {1280, 800};
@@ -44,9 +39,6 @@ kinetra::Camera2D session_camera() {
     return camera;
 }
 
-/// What `agent` senses, and the objects near it into `objects`: its fellow agents are its kin.
-/// With `aids`, what its steering took into account in the last tick, the slot of the neighbor
-/// its avoidance answered into `encounter`: the moving neighbor that stood where the aid saw it.
 Senses senses_of(const demo::Simulation &scene, const demo::Agent &agent, kinetra::Vec2 facing,
                  SenseRange range, Objects &objects, const demo::MotionAids *aids,
                  std::optional<std::size_t> &encounter) {
@@ -80,8 +72,6 @@ Senses senses_of(const demo::Simulation &scene, const demo::Agent &agent, kinetr
     const auto senses = sense(sensor, neighbors, obstacles, range, nullptr, &objects);
     encounter.reset();
     if (aids && aids->encounter) {
-        // The neighbor has moved for a tick since its aid saw it: the one now nearest that
-        // place, if that place still lies within its body.
         const auto seen = aids->encounter->neighbor;
         const auto nearest = std::ranges::min_element(neighbors, {}, [&](const Neighbor &neighbor) {
             return kinetra::distance(neighbor.position, seen);
@@ -91,7 +81,7 @@ Senses senses_of(const demo::Simulation &scene, const demo::Agent &agent, kinetr
     }
     return senses;
 }
-} // namespace
+}
 
 Lessons watch_demo(const DemoCourse &course, SenseRange range) {
     if (!(course.seconds > 0) || !std::isfinite(course.seconds))
@@ -99,7 +89,6 @@ Lessons watch_demo(const DemoCourse &course, SenseRange range) {
     for (const float factor : {course.speed, course.separation, course.horizon})
         if (!(factor > 0) || !std::isfinite(factor))
             throw std::invalid_argument("A course's factors must be finite and positive");
-    // Large: a world, a population and their navigation.
     const auto scenario = demo::parse_scenario(course.scenario);
     const auto scene = std::make_unique<demo::Simulation>(
         scenario == demo::Scenario::terrain ? course.agents : 0, course.seed, scenario);
@@ -107,7 +96,6 @@ Lessons watch_demo(const DemoCourse &course, SenseRange range) {
     tuned.max_speed *= course.speed;
     tuned.separation_weight *= course.separation;
     tuned.horizon *= course.horizon;
-    // Recording changes no motion (demo::MotionAids).
     if (course.encounters)
         scene->record_aids(kinetra::AidedBodies::all);
     auto camera = session_camera();
@@ -123,7 +111,6 @@ Lessons watch_demo(const DemoCourse &course, SenseRange range) {
     for (std::uint64_t tick = 0; tick <= ticks; ++tick) {
         if (tick % window == 0) {
             const auto agents = scene->population().agents();
-            // A population that changed leaves no agent to finish a lesson with.
             if (agents.size() != facings.size()) {
                 pending.clear();
                 facings.assign(agents.size(), kinetra::Vec2{1, 0});
@@ -156,8 +143,6 @@ Lessons watch_demo(const DemoCourse &course, SenseRange range) {
                 pending.push_back({index, senses, objects, velocity, facings[index], encounter});
             }
         }
-        // A frame of a Demo session without input: the camera follows, the simulation streams
-        // around it and runs one tick.
         scene->follow(camera);
         scene->stream(camera);
         scene->update(dt, demo::PlayerControl{});
@@ -166,11 +151,10 @@ Lessons watch_demo(const DemoCourse &course, SenseRange range) {
 }
 
 std::span<const std::string_view> demo_scenarios() {
-    // Gravity is left out: its falling shapes have no agent to watch.
     static constexpr std::array<std::string_view, 11> scenarios{
         "terrain",    "maze",  "doorway", "corridor", "crossing", "circle",
         "bottleneck", "chaos", "fleet",   "swarm",    "rally"};
     return scenarios;
 }
 
-} // namespace evo::school
+}

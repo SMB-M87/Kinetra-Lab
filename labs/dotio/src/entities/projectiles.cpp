@@ -20,8 +20,6 @@ void Projectiles::add_bolt(kinetra::Vec2 position, kinetra::Vec2 velocity) {
 void Projectiles::record_enemies(Tracker<Enemy> &enemies) {
     enemies_moved_ = true;
     std::size_t index = 0;
-    // Snapshot the entire population first: neighbor separation may move another
-    // enemy before its own update, and that displacement also belongs to the sweep.
     for (const auto &enemy : enemies)
         previous_enemy_positions_[index++] = enemy.body.position;
 }
@@ -96,8 +94,6 @@ int Projectiles::update_bolts(const float delta, const bool inert, Tracker<Enemy
         for (auto &enemy : enemies) {
             const auto previous = enemies_moved_ ? previous_enemy_positions_[index] : enemy.body.position;
             ++index;
-            // Sweep relative motion, including the visible projectile radius. Convert
-            // the relative hit parameter back to world distance for wall ordering.
             const kinetra::Segment relative{segment.start, segment.end - (enemy.body.position - previous)};
             if (!enemy.is_active)
                 continue;
@@ -138,4 +134,4 @@ int Projectiles::update_bolts(const float delta, const bool inert, Tracker<Enemy
     enemies_moved_ = false;
     return kills;
 }
-} // namespace dotio
+}

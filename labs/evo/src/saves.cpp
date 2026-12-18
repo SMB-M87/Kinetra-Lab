@@ -23,7 +23,7 @@ namespace {
 std::string saved(kinetra_lab::Store &store, const std::string &name, const std::string &text) {
     return kinetra_lab::write_within(store, kinetra_lab::budgets::evo(), name, text) ? name : std::string{};
 }
-} // namespace
+}
 
 std::string save_generation(kinetra_lab::Store &store, const World &world, const std::string &stamp,
                             std::uint64_t seconds) {
@@ -38,4 +38,4 @@ std::string save_world(kinetra_lab::Store &store, const World &world, const std:
     return saved(store, world_name(stamp, world.ticks()), text.str());
 }
 
-} // namespace evo::saves
+}
