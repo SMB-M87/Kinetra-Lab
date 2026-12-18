@@ -28,6 +28,7 @@
 #include "launcher/stills.h"
 
 #include <kinetra/simulation/log.h>
+#include <kinetra/testing/failure_artifacts.h>
 #include <kinetra/view/color_vision.h>
 #include <kinetra/view/synthetic_input.h>
 
@@ -2021,6 +2022,9 @@ TEST_CASE("every lab's cards page explains MY DATA's rows") {
 TEST_CASE("every lab's start from the launcher goes into the run's log by its own category (#402)") {
     kinetra::Log log(kinetra::LogLevel::trace);
     const auto &ring = log.add_sink<kinetra::RingLogSink>(100);
+    kinetra::testing::FailureArtifacts evidence;
+    evidence.seed(42);
+    evidence.log(ring);
     launcher::Options options{0, 42, 0};
     options.log = &log;
     const auto registrations = launcher::applications(options);

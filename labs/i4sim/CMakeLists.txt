@@ -184,7 +184,7 @@ if(BUILD_TESTING)
     target_link_libraries(kinetra_i4sim_bench_adapter PUBLIC kinetra_i4sim_testing Kinetra::Experiment
         PRIVATE nlohmann_json::nlohmann_json)
     kinetra_add_doctest(kinetra_i4sim_bench_adapter_tests PREFIX kinetra_i4sim_bench_adapter
-        SOURCES tests/bench_adapter_tests.cpp LIBRARIES kinetra_i4sim_bench_adapter)
+        SOURCES tests/bench_adapter_tests.cpp LIBRARIES kinetra_i4sim_bench_adapter Kinetra::TestArtifacts)
     kinetra_i4sim_bundle_blueprints(kinetra_i4sim_bench_adapter_tests)
     kinetra_add_doctest(kinetra_i4sim_tests PREFIX kinetra_i4sim
         SOURCES tests/simulation_tests.cpp LIBRARIES kinetra_i4sim_testing nlohmann_json::nlohmann_json)

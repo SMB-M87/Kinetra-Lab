@@ -4,6 +4,7 @@
 #include "kinetra_lab/storage.h"
 
 #include <doctest/doctest.h>
+#include <kinetra/testing/failure_artifacts.h>
 
 #include <chrono>
 #include <filesystem>
@@ -238,6 +239,9 @@ TEST_CASE("Runs in the same second get -2 and -3 before .jsonl") {
 
 TEST_CASE("A RunLog's started record names its seed and its file") {
     TemporaryFolder folder("started");
+    // Declared after the folder, so a failure copies the run's file before the folder goes.
+    kinetra::testing::FailureArtifacts evidence;
+    evidence.seed(4294967295U);
     LogOptions options;
     options.folder = folder.path;
     std::ostringstream errors;
@@ -246,6 +250,7 @@ TEST_CASE("A RunLog's started record names its seed and its file") {
         RunLog run(options, "evo", 4294967295U, errors);
         file = *run.file();
     }
+    evidence.copy(file);
     const auto lines = lines_of(file);
     REQUIRE(lines.size() == 1);
     CHECK(
