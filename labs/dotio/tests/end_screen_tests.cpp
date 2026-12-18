@@ -18,6 +18,7 @@
 #include <limits>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
@@ -327,4 +328,51 @@ TEST_CASE("Dotio's card of a record won on kills at the same second ties the tim
     const auto gained = dotio::end_screen_of(longer, {}, {.before = long_record(), .new_record = true});
     CHECK(figures_of(gained)[0].comparison == "+1:05");
     CHECK(figures_of(gained)[0].trend == kinetra::ui::Trend::better);
+}
+
+TEST_CASE("a typed seed reads as that seed, empty as random, anything else is refused (#477)") {
+    using Kind = dotio::SeedEntry::Kind;
+    const auto kind = [](std::string_view text) { return dotio::parse_seed_entry(text).kind; };
+    CHECK(kind("") == Kind::random);
+    CHECK(kind("   ") == Kind::random);
+    CHECK(dotio::parse_seed_entry("0").seed == 0);
+    CHECK(dotio::parse_seed_entry(" 42 ").seed == 42);
+    CHECK(kind(" 42 ") == Kind::seed);
+    CHECK(dotio::parse_seed_entry("4294967295").seed == 4294967295u);
+    CHECK(dotio::parse_seed_entry("0000000007").seed == 7);
+    for (const std::string_view refused : {"4294967296", "99999999999", "00000000007", "-1", "+1", "12a",
+                                           "abc", "1 2", "1.5", "１２", "\t1"}) {
+        CAPTURE(refused);
+        CHECK(kind(refused) == Kind::refused);
+        CHECK(dotio::parse_seed_entry(refused).seed == 0);
+    }
+}
+
+TEST_CASE("Dotio's card shows the world's seed with its tip, and a refusal in its place (#477)") {
+    CHECK_FALSE(dotio::seed_section(dotio::end_screen_of(counted_round(), {})));
+    auto screen = dotio::end_screen_of(counted_round(), {}, {}, 3141592653u);
+    const auto index = dotio::seed_section(screen);
+    REQUIRE(index);
+    CHECK(*index == 2); // After the figures and the health, before any note.
+    const auto seed = [&screen, &index] {
+        return std::get<kinetra::ui::EndFigures>(screen.sections[*index]);
+    };
+    REQUIRE(seed().figures.size() == 1);
+    CHECK(seed().columns == 1);
+    CHECK(seed().figures[0].label == "SEED");
+    CHECK(seed().figures[0].value == "3141592653");
+    CHECK(seed().figures[0].comparison == dotio::seed_tip);
+    CHECK(seed().figures[0].trend == kinetra::ui::Trend::none);
+    dotio::show_seed_refused(screen, true);
+    CHECK(seed().figures[0].comparison == dotio::seed_refusal);
+    CHECK(seed().figures[0].trend == kinetra::ui::Trend::worse);
+    CHECK(seed().figures[0].value == "3141592653");
+    dotio::show_seed_refused(screen, false);
+    CHECK(seed().figures[0].comparison == dotio::seed_tip);
+    CHECK(seed().figures[0].trend == kinetra::ui::Trend::none);
+    // A card without a seed is left as it is.
+    auto plain = dotio::end_screen_of(counted_round(), {});
+    const auto sections = plain.sections.size();
+    dotio::show_seed_refused(plain, true);
+    CHECK(plain.sections.size() == sections);
 }

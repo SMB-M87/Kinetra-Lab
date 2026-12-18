@@ -1,11 +1,18 @@
 #include "dotio/presentation/end_screen.h"
 #include "dotio/difficulty.h"
 
+#include <kinetra/runtime/ui/draw.h>
+
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
+#include <limits>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace dotio {
@@ -96,7 +103,67 @@ void compare_time(kinetra::ui::EndFigure &figure, float seconds, const Record &b
 
 } // namespace
 
-kinetra::ui::EndScreen end_screen_of(const RoundEnd &end, RoundTime time, const RecordShown &record) {
+SeedEntry parse_seed_entry(std::string_view text) {
+    const auto first = text.find_first_not_of(' ');
+    if (first == std::string_view::npos)
+        return {};
+    text = text.substr(first, text.find_last_not_of(' ') - first + 1);
+    if (text.size() > seed_digits ||
+        !std::all_of(text.begin(), text.end(), [](char c) { return c >= '0' && c <= '9'; }))
+        return {SeedEntry::Kind::refused};
+    std::uint64_t value = 0;
+    for (const char c : text)
+        value = value * 10 + std::uint64_t(c - '0');
+    if (value > std::numeric_limits<std::uint32_t>::max())
+        return {SeedEntry::Kind::refused};
+    return {SeedEntry::Kind::seed, static_cast<std::uint32_t>(value)};
+}
+
+std::optional<std::size_t> seed_section(const kinetra::ui::EndScreen &screen) {
+    for (std::size_t index = 0; index < screen.sections.size(); ++index)
+        if (const auto *figures = std::get_if<kinetra::ui::EndFigures>(&screen.sections[index]))
+            if (figures->figures.size() == 1 && figures->figures.front().label == seed_label)
+                return index;
+    return std::nullopt;
+}
+
+void show_seed_refused(kinetra::ui::EndScreen &screen, bool refused) {
+    const auto index = seed_section(screen);
+    if (!index)
+        return;
+    auto &figure = std::get<kinetra::ui::EndFigures>(screen.sections[*index]).figures.front();
+    figure.comparison = std::string(refused ? seed_refusal : seed_tip);
+    figure.trend = refused ? kinetra::ui::Trend::worse : kinetra::ui::Trend::none;
+}
+
+std::optional<SeedEntryLayout> seed_entry_layout(const kinetra::ui::Frame &frame, kinetra::ui::Rect area,
+                                                 const kinetra::ui::EndScreen &screen) {
+    namespace ui = kinetra::ui;
+    const auto index = seed_section(screen);
+    if (!index)
+        return std::nullopt;
+    const ui::Rect section = ui::end_screen_layout(frame, area, screen).sections.at(*index);
+    const auto &theme = frame.theme();
+    const float scale = frame.scale();
+    // The figure's lines as the end screen stacks them: the label, then the value.
+    const float label = (ui::text_height(theme, ui::TextRole::small) + theme.metrics.gap) * scale;
+    const float value = (ui::text_height(theme, ui::TextRole::heading) + theme.metrics.gap) * scale;
+    const float fresh =
+        (ui::text_width(theme, ui::TextRole::body, "NEW") + 4 * theme.metrics.padding) * scale;
+    // The field as wide as the longest seed, NEW beside it; the row no wider than both.
+    const float digits =
+        (ui::text_width(theme, ui::TextRole::body, "0000000000") + 4 * theme.metrics.padding) * scale;
+    const float gap = theme.metrics.gap * scale;
+    if (section.size.y < label + value || section.size.x < 3 * fresh)
+        return std::nullopt;
+    const float field = std::min(digits, section.size.x - fresh - gap);
+    const ui::Rect row{{section.left(), section.top() + label}, {field + gap + fresh, value - gap}};
+    return SeedEntryLayout{
+        row, {row.corner, {field, row.size.y}}, {{row.right() - fresh, row.top()}, {fresh, row.size.y}}};
+}
+
+kinetra::ui::EndScreen end_screen_of(const RoundEnd &end, RoundTime time, const RecordShown &record,
+                                     std::optional<std::uint32_t> seed) {
     namespace ui = kinetra::ui;
     ui::EndScreen screen;
     screen.title = "ROUND OVER";
@@ -131,6 +198,12 @@ kinetra::ui::EndScreen end_screen_of(const RoundEnd &end, RoundTime time, const 
     screen.sections.emplace_back(
         ui::EndSeries{"HEALTH, LAST 5 SECONDS",
                       std::vector<float>(end.health_trace.begin(), end.health_trace.end()), 0, 1});
+    if (seed) {
+        // One column: the field the session draws over the value takes the card's width.
+        ui::EndFigures shown{{figure(std::string(seed_label), std::to_string(*seed))}, 1};
+        shown.figures.front().comparison = std::string(seed_tip);
+        screen.sections.emplace_back(std::move(shown));
+    }
     if (auto reasons = not_counted_reasons(end, time); !reasons.empty()) {
         reasons.insert(reasons.begin(), "Not counted for the record:");
         screen.sections.emplace_back(ui::EndNotes{std::move(reasons)});
