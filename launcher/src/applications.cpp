@@ -255,8 +255,9 @@ std::string problem_lines(const std::vector<kinetra_lab::SceneProblem> &problems
 /// FILE of `saveable`, for a lab whose first `builtins` configurations are its built-ins. The
 /// configurations after them never move during a run (#919): the scene file of the options, named
 /// `file_name`, when there is one; one per SAVE AS FILE row; then one per scene of `known`, which
-/// gains the scenes listed for the first time at its end. A scene listed before and gone now keeps
-/// its configuration, which says it no longer exists, but no card. A non-empty `unlisted` is why
+/// gains the scenes listed for the first time at its end; MY SCENES's cards follow `known`'s order. A
+/// scene listed before and gone now keeps its configuration, which says it no longer exists, but no
+/// card. A non-empty `unlisted` is why
 /// the store could not list the scenes, which MY SCENES then says; without `saveable` (the web
 /// build) MY SCENES names IMPORT as the way a scene comes in.
 SceneRows scene_rows(const kinetra_lab::Store &store, std::string_view lab,
@@ -282,37 +283,39 @@ SceneRows scene_rows(const kinetra_lab::Store &store, std::string_view lab,
         rows.starts.push_back(
             {.kind = SceneStart::Kind::save, .builtin = builtin.configuration, .label = builtin.label});
     }
-    // A scene keeps the configuration it got when first listed; a new one goes at the end.
-    std::vector<std::size_t> configuration_of;
+    // A scene keeps the configuration and the card place it got when first listed; a new one goes
+    // at the end, so the menu's focus, which follows a configuration and a card's place, stays on
+    // the scene it was on.
     for (const auto &scene : scenes) {
         auto found = std::ranges::find(known, scene.entry, &KnownScene::entry);
         if (found == known.end())
             found = known.insert(known.end(), {scene.entry, {}});
         found->name = capitals(scene.name);
-        configuration_of.push_back(builtins + rows.starts.size() +
-                                   static_cast<std::size_t>(found - known.begin()));
     }
+    const auto first_scene = builtins + rows.starts.size();
     for (const auto &scene : known) {
         rows.configurations.push_back(scene.name);
         rows.starts.push_back({.kind = SceneStart::Kind::mine, .entry = scene.entry});
     }
     std::size_t broken = 0;
-    for (std::size_t index = 0; index < scenes.size(); ++index) {
-        const auto &scene = scenes[index];
-        const auto name = capitals(scene.name);
-        const auto place = "\nFile: " + scene_place(store, scene.entry);
-        if (!scene.problems.empty()) {
+    for (std::size_t index = 0; index < known.size(); ++index) {
+        const auto scene = std::ranges::find(scenes, known[index].entry, &kinetra_lab::UserScene::entry);
+        // Gone from the store: no card.
+        if (scene == scenes.end())
+            continue;
+        const auto place = "\nFile: " + scene_place(store, scene->entry);
+        if (!scene->problems.empty()) {
             ++broken;
             // Listed but not started: a row that informs, with the file's problems.
-            rows.mine.entries.push_back({.name = name,
+            rows.mine.entries.push_back({.name = known[index].name,
                                          .text = "Cannot start: fix the file, then open " +
                                                  std::string(my_scenes_row) + " again." + place +
-                                                 problem_lines(scene.problems)});
+                                                 problem_lines(scene->problems)});
             continue;
         }
         rows.mine.entries.push_back(
-            {.configuration = configuration_of[index],
-             .text = (scene.summary.empty() ? std::string("Your scene.") : scene.summary) + place});
+            {.configuration = first_scene + index,
+             .text = (scene->summary.empty() ? std::string("Your scene.") : scene->summary) + place});
     }
     rows.mine.name = my_scenes_row;
     if (!unlisted.empty())

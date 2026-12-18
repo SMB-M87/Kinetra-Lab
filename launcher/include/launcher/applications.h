@@ -135,8 +135,8 @@ inline const kinetra::LauncherBindings bindings{.menu_action = false, .escape_cl
 /// only shows its problems. SAVE AS FILE shows only on a store that is a folder, not with
 /// Options::page_files (the web build). The configurations after the built-ins keep their indices for
 /// the run: the scene file of the options, if any, then one per SAVE AS FILE row, then one per scene
-/// in the order the run first listed them; a scene gone from the store keeps its configuration, which
-/// then says so, and loses its card.
+/// in the order the run first listed them, which MY SCENES's cards follow too; a scene gone from the store
+/// keeps its configuration, which then says so, and loses its card.
 ///
 /// Every registration has a preview factory for the menu's overlay (README, "How it works"): on
 /// kinetra_lab::preview_memory(), silent and writing nothing; null for Evo's worlds, MY DATA, a
