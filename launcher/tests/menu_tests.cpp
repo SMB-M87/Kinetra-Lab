@@ -1808,11 +1808,11 @@ TEST_CASE("a run without MY DATA, as a capture's, starts the labs' own sessions"
 }
 
 TEST_CASE("the tallest settings panel with MY DATA, measured against the overlay's scale") {
-    // kinetra::SettingsOverlay::scale() sizes the panel for 228 x 420 panel pixels (SMB-M87/Kinetra#411).
-    // i4sim's panel is Lab's tallest: five lines of SIM CONTROLS, three of its own and five shared
-    // under DEBUG CONTROLS. With both help sections open it was 361 high before MY DATA and is at
-    // most 410 with it (DATA FOLDER's path wraps under its button), so it fits 420 in every window.
-    // With the sections closed, or SIM CONTROLS alone open, it fits 315.
+    // kinetra::SettingsOverlay::scale() sizes the panel for 228 x 440 panel pixels (SMB-M87/Kinetra#411,
+    // SMB-M87/Kinetra#468). i4sim's panel is Lab's tallest: five lines of SIM CONTROLS, three of its own
+    // and five shared under DEBUG CONTROLS. With both help sections open it was 361 high before MY DATA
+    // and VOLUME and is at most 430 with them (DATA FOLDER's path wraps under its button), so it fits
+    // 440 in every window. With the sections closed, or SIM CONTROLS alone open, it fits 333.
     const std::vector<std::string> sim(5, "WASD / ARROWS  MOVE"), debug(3, "1 - 6  TOGGLE LAYERS");
     const auto long_folder = fs::path("/home/someone/.local/share/kinetra-lab/profiles/default/data");
     for (const auto &data :
@@ -1831,16 +1831,16 @@ TEST_CASE("the tallest settings panel with MY DATA, measured against the overlay
         kinetra::SyntheticInput input;
         overlay.update(input.tap(kinetra::Key::control).next_frame(), camera);
         CHECK(2 * overlay.half_extent().x <= 228);
-        CHECK(2 * overlay.half_extent().y <= 315);
+        CHECK(2 * overlay.half_extent().y <= 333);
         for (const auto *label : {"SIM CONTROLS", "DEBUG CONTROLS"}) {
             const auto row = kinetra_lab::settings_row(label, data.rows.size());
             overlay.update(input.move_to(overlay.row_point(camera.viewport, row)).click().next_frame(),
                            camera);
             REQUIRE(overlay.expanded(row));
             if (std::string_view(label) == "SIM CONTROLS")
-                CHECK(2 * overlay.half_extent().y <= 315);
+                CHECK(2 * overlay.half_extent().y <= 333);
         }
-        CHECK(2 * overlay.half_extent().y <= 410);
+        CHECK(2 * overlay.half_extent().y <= 430);
     }
 }
 
