@@ -568,13 +568,14 @@ HudLayout hud_layout(Application &application, Vec2 viewport,
                 right = std::min(right, state.center.x - state.radius);
             controls_top = std::min(controls_top, state.center.y - state.radius);
         }
-        hud.scale = std::min(hud.scale, std::max(0.f, right - left) / 200);
     }
     // The bars' grip (hud_grips.h) stands left of them, so it covers no label: bottom left the
     // bars start one grip further right; between the sticks the grip and the bars are centered
-    // together where the room allows, else the bars alone, with the grip just inside them.
+    // together, scaled down where the room is short, so the grip never reaches a stick.
     const float grip = hud_grip_size(viewport);
-    const float grip_shift = touch ? (right - left >= 184 * hud.scale + grip ? grip / 2 : 0) : grip;
+    if (touch)
+        hud.scale = std::min(hud.scale, std::max(0.f, right - left - grip) / 200);
+    const float grip_shift = touch ? grip / 2 : grip;
     for (std::size_t i = 0; i < hud.bars.size(); ++i) {
         const float y = viewport.y - (62.f - static_cast<float>(i) * 18) * hud.scale;
         const float x = (touch ? (left + right) / 2 - 92 * hud.scale : 8 * hud.scale) + grip_shift;

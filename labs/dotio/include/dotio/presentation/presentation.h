@@ -218,11 +218,11 @@ float hud_grip_size(kinetra::Vec2 viewport);
 float hud_text_width(std::string_view text);
 /// While `controls` show (kinetra::ui::TouchControls::shown()), the bars sit in the bottom
 /// middle between the sticks, scaled down where the window leaves too little room, the
-/// statistics stand above the FIRE stick at the window's scale; with their grip (hud_grip_size())
-/// centered beside them where the room allows. Keyboard and mouse players see the bars bottom
-/// left, one grip right of the margin, so the grip stands beside them. Bars at a placement (HudPlaces::bars)
-/// sit there in both input modes, tied to the window with offsets in DebugMenu::scale()'s panel pixels and
-/// kept inside it below the settings toolbar.
+/// statistics stand above the FIRE stick at the window's scale; centered together with their grip
+/// (hud_grip_size()), which stands left of them and never reaches a stick. Keyboard and mouse players see the
+/// bars bottom left, one grip right of the margin, so the grip stands beside them. Bars at a placement
+/// (HudPlaces::bars) sit there in both input modes, tied to the window with offsets in DebugMenu::scale()'s
+/// panel pixels and kept inside it below the settings toolbar.
 HudLayout hud_layout(Application &application, kinetra::Vec2 viewport,
                      const std::function<float(std::string_view)> &width,
                      const kinetra::ui::TouchControls<Action> *controls = nullptr,

@@ -255,7 +255,7 @@ TEST_CASE("Dotio plays by touch: the move stick moves the player and the FIRE st
 TEST_CASE("Dotio's HUD bars sit between the touch sticks while they show, bottom left otherwise") {
     dotio::Application application(42);
     const auto width = [](std::string_view text) { return kinetra::text_width(text); };
-    for (const Vec2 viewport : {Vec2{1280, 800}, Vec2{800, 400}, Vec2{360, 640}}) {
+    for (const Vec2 viewport : {Vec2{1280, 800}, Vec2{800, 400}, Vec2{360, 640}, Vec2{390, 844}}) {
         CAPTURE(viewport.x);
         auto controls = dotio::touch_controls();
         controls.read(SyntheticInput{}.next_frame(), dotio::bindings(), {}, viewport);
@@ -269,14 +269,12 @@ TEST_CASE("Dotio's HUD bars sit between the touch sticks while they show, bottom
         REQUIRE(controls.shown());
         const auto touch = dotio::hud_layout(application, viewport, width, &controls);
         const auto move = controls.states()[0], fire = controls.states()[1];
-        // The grip and the bars centered together where the room allows, else the bars alone.
+        // The grip and the bars centered together; the grip, left of them, reaches no stick.
         const float grip = dotio::hud_grip_size(viewport);
-        const bool room =
-            fire.center.x - fire.radius - (move.center.x + move.radius) >= 184 * touch.scale + grip;
         for (const auto &bar : touch.bars) {
-            CHECK(bar.corner.x >= move.center.x + move.radius);
+            CHECK(bar.corner.x - grip >= move.center.x + move.radius - 0.01f);
             CHECK(bar.corner.x + bar.size.x <= fire.center.x - fire.radius);
-            CHECK(std::abs(bar.center().x - (room ? grip / 2 : 0) - viewport.x / 2) < 0.5f);
+            CHECK(std::abs(bar.center().x - grip / 2 - viewport.x / 2) < 0.5f);
         }
         CHECK(touch.bars[2].corner.y + touch.bars[2].size.y < viewport.y);
     }

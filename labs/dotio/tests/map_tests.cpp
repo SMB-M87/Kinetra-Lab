@@ -1118,3 +1118,117 @@ TEST_CASE(
     CHECK(moved->right() == doctest::Approx(camera.viewport.x - kinetra::hud::margin));
     CHECK(moved->top() == doctest::Approx(map->top() + 200).epsilon(0.001));
 }
+
+// The reviewer's cases (#995): presses held over frames, presses that do not move, and a
+// second finger on a stick.
+
+TEST_CASE(
+    "a press held on the opacity buttons and on - never shoots, from its first frame to its release (#943)") {
+    auto camera = window();
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &application = session->application();
+    auto &player = application.simulation().get_player();
+    SyntheticInput input;
+    input.move_to(rest);
+    run(*session, input, camera);
+    for (const auto card : {"dotio.hud.bars_opacity", "dotio.hud.map_opacity", "dotio.hud.map_minimize"}) {
+        INFO(card);
+        const auto button = rect_of(*session, card);
+        REQUIRE(button.has_value());
+        player.cooldown = 0;
+        player.mana = player.max_mana;
+        input.move_to(button->center()).press_button(kinetra::MouseButton::left);
+        for (int frame = 0; frame < 6; ++frame) {
+            run(*session, input, camera, 1);
+            CHECK(player.cooldown == 0);
+            CHECK_FALSE(application.large_map);
+        }
+        input.release_button(kinetra::MouseButton::left);
+        run(*session, input, camera, 1);
+        input.move_to(rest);
+        run(*session, input, camera);
+        CHECK(player.cooldown == 0);
+    }
+    // The HUD lets go when the button goes up: the next held press over the world shoots.
+    player.cooldown = 0;
+    player.mana = player.max_mana;
+    input.press_button(kinetra::MouseButton::left);
+    run(*session, input, camera, 3);
+    input.release_button(kinetra::MouseButton::left);
+    run(*session, input, camera, 1);
+    CHECK(player.cooldown > 0);
+}
+
+TEST_CASE("a press on the bars' grip that does not move saves nothing, with the mouse or a finger, with the "
+          "sticks shown or not (#943)") {
+    for (const bool touch : {false, true}) {
+        CAPTURE(touch);
+        const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+        auto camera = window();
+        auto session =
+            dotio::create_session(42, dotio::default_difficulty, kinetra_lab::guide_memory(store, "dotio"));
+        SyntheticInput input;
+        input.move_to(rest);
+        if (touch)
+            input.touch_tap(9, rest);
+        run(*session, input, camera);
+        REQUIRE(session->device() == (touch ? kinetra::Device::touch : kinetra::Device::none));
+        const auto bars = rect_of(*session, "dotio.hud.health");
+        const auto grip = rect_of(*session, "dotio.hud.bars_grip");
+        REQUIRE(grip.has_value());
+        // Held for a few frames, then let go where it went down, by the device of the mode: a
+        // mouse press would hide the sticks and move the bars back bottom left.
+        if (touch) {
+            input.touch_down(1, grip->center());
+            run(*session, input, camera, 4);
+            input.touch_up(1);
+            run(*session, input, camera);
+        } else {
+            input.move_to(grip->center()).press_button(kinetra::MouseButton::left);
+            run(*session, input, camera, 4);
+            input.release_button(kinetra::MouseButton::left);
+            run(*session, input, camera, 1);
+            input.move_to(rest);
+            run(*session, input, camera);
+        }
+        CHECK_FALSE(store->read(dotio::hud_entry).has_value());
+        CHECK(rect_of(*session, "dotio.hud.health")->corner == bars->corner);
+    }
+}
+
+TEST_CASE("a finger on the move stick still moves the player while another drags the bars' grip (#943)") {
+    auto camera = window();
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    auto &player = world.get_player();
+    for (auto &enemy : world.get_enemies())
+        enemy.is_active = false;
+    SyntheticInput input;
+    input.touch_tap(9, {640, 200});
+    run(*session, input, camera);
+    auto controls = dotio::touch_controls();
+    controls.read(SyntheticInput{}.next_frame(), dotio::bindings(), {}, camera.viewport);
+    const auto move = controls.states()[0];
+    const auto grip = rect_of(*session, "dotio.hud.bars_grip");
+    REQUIRE(grip.has_value());
+    // The grip stands beside the stick, not on it.
+    CHECK(grip->left() >= move.center.x + move.radius - 0.01f);
+
+    input.touch_down(2, move.center);
+    run(*session, input, camera, 1);
+    input.touch_move(2, move.center + Vec2{move.radius, 0});
+    run(*session, input, camera, 1);
+    const auto start = player.body.position + world.world_offset();
+    player.cooldown = 0;
+    input.touch_down(3, grip->center());
+    run(*session, input, camera, 1);
+    for (int step = 1; step <= 10; ++step) {
+        input.touch_move(3, grip->center() + Vec2{0, -20.f * float(step)});
+        session->advance(dotio::Application::tick_seconds, input.next_frame(), camera);
+    }
+    const auto walked = player.body.position + world.world_offset() - start;
+    CHECK_MESSAGE(walked.x > 0, "the move stick's finger must keep moving the player during a grip's drag");
+    CHECK(player.cooldown == 0);
+    input.touch_up(3).touch_up(2);
+    run(*session, input, camera);
+}

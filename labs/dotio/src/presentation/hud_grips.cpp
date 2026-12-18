@@ -6,6 +6,8 @@
 #include <kinetra/runtime/ui/widgets.h>
 #include <kinetra/view/ui/placement.h>
 
+#include <algorithm>
+
 namespace dotio {
 
 namespace {
@@ -46,25 +48,54 @@ HudPress press_hud(Application &application, const ui::Theme &theme, const kinet
     HudPress press;
     const auto layout = hud_grip_layout(application, theme, viewport, inspecting, controls, places);
     ui::Frame frame(input, theme, layout.scale, grips.frame);
+    // Where the pointer of `state`'s drag is this frame: its finger while one drags, else the
+    // mouse; none once that finger is gone.
+    const auto pointer = [&input](const ui::GripState &state) -> std::optional<Vec2> {
+        if (!state.finger)
+            return input.mouse;
+        for (const auto &finger : input.fingers)
+            if (finger.id == *state.finger)
+                return finger.position;
+        return std::nullopt;
+    };
     // A grip whose element hides lets go of its drag without a drop.
-    const auto run = [&](const std::optional<ui::Rect> &element, ui::GripState &state, HudPlace &place,
+    const auto run = [&](const std::optional<ui::Rect> &element, ui::GripState &state,
+                         HudGrips::Travel &travel, HudPlace &place,
                          std::string_view card) -> std::optional<ui::Rect> {
         if (!element) {
             state = {};
             return std::nullopt;
         }
+        const bool was_dragging = state.dragging;
+        // Read before the grip: a release forgets the drag's finger.
+        const auto at = pointer(state);
         const auto drag = ui::grip(frame, state, *element, layout.area, card);
         press.taken = press.taken || drag.held;
-        // A drop where the element already was (a click on the grip) keeps an automatic place.
-        if (drag.released && drag.element != *element) {
+        // A finger that drags, or went down on the grip, is the HUD's until it lifts.
+        if (state.finger)
+            press.fingers.push_back(*state.finger);
+        for (const auto &finger : input.fingers)
+            if (finger.down && drag.grip.contains(finger.start))
+                press.fingers.push_back(finger.id);
+        if (drag.held && !was_dragging)
+            travel = {state.grab + element->corner, 0};
+        else if (was_dragging && at)
+            travel.farthest = std::max(travel.farthest, kinetra::length(*at - travel.from));
+        // A press that never left the dead zone (a click or a tap on the grip) drops nothing,
+        // also where the kit snapped the element, so it never saves an automatic place.
+        if (drag.released && travel.farthest >= grip_dead_zone && drag.element != *element) {
             place.placement = ui::placement_of(drag.element, layout.area.area, layout.scale);
             press.changed = true;
         }
         return drag.grip;
     };
-    run(layout.map, grips.map, places.map, map_grip_card);
-    if (const auto grip = run(layout.bars, grips.bars, places.bars, bars_grip_card)) {
-        if (ui::button(frame, bars_opacity_rect(*grip), opacity_glyph, bars_opacity_card)) {
+    run(layout.map, grips.map, grips.map_travel, places.map, map_grip_card);
+    if (const auto grip = run(layout.bars, grips.bars, grips.bars_travel, places.bars, bars_grip_card)) {
+        const auto button = bars_opacity_rect(*grip);
+        for (const auto &finger : input.fingers)
+            if (finger.down && button.contains(finger.start))
+                press.fingers.push_back(finger.id);
+        if (ui::button(frame, button, opacity_glyph, bars_opacity_card)) {
             places.bars.opacity = next_hud_opacity(places.bars.opacity);
             press.changed = true;
             press.taken = true;

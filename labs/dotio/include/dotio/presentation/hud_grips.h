@@ -13,8 +13,10 @@
 #include <kinetra/runtime/ui/touch_controls.h>
 #include <kinetra/view/ui/theme.h>
 
+#include <cstdint>
 #include <optional>
 #include <string_view>
+#include <vector>
 
 namespace kinetra {
 class Runtime;
@@ -30,8 +32,19 @@ inline constexpr std::string_view map_grip_card = "dotio.hud.map_grip",
 /// What the HUD's grips keep from frame to frame; the session owns one. A new one holds no drag.
 struct HudGrips {
     kinetra::ui::GripState map{}, bars{};
+    /// Where a grip's press began and how far the pointer has gone from there since, so a
+    /// press that never moved drops nothing, even where the kit snaps the element.
+    struct Travel {
+        kinetra::Vec2 from{};
+        float farthest{};
+    };
+    Travel map_travel{}, bars_travel{};
     kinetra::ui::FrameState frame{};
 };
+
+/// How far, in logical pixels, a grip's pointer must go from its press before the release
+/// drops the element: a tap or a click that shakes less than this keeps the place it had.
+inline constexpr float grip_dead_zone = 3;
 
 /// The elements the grips move this frame and where they may go: the small map's panel
 /// (MapLayout::corner) and the bars (HudLayout::bars_group), each none while its grip is
@@ -64,6 +77,9 @@ struct HudPress {
     /// `places` changed (a drop that moved an element, a press on the opacity button): save
     /// them.
     bool changed{};
+    /// The fingers on a grip or on the bars' opacity button: keep them from the touch sticks,
+    /// while a finger elsewhere still moves and aims.
+    std::vector<std::int64_t> fingers{};
 };
 
 /// The grips' answer to `input` (the session's, before the map's and the world's): a drag of a
