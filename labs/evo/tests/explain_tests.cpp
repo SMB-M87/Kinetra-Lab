@@ -1519,6 +1519,28 @@ TEST_CASE("Evo's toolbar holds SETTINGS and ?, DEBUG beside ? in debug mode only
     }
 }
 
+TEST_CASE("one line shows its founder by the seed's name in its first frame, and its chronicle in the "
+          "window (#1050)") {
+    auto session =
+        evo::create_session(1, evo::graduate_founders(evo::stored_schools()), evo::one_line_settings(),
+                            std::make_shared<kinetra_lab::GuideMemory>(), std::nullopt);
+    auto &application = session->application();
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    run(*session, input, camera, 1);
+    // The founder's name is drawn above it from the first frame: seed 1's YARA.
+    REQUIRE(application.selected());
+    CHECK(application.name_of(application.selected()->id) == "YARA");
+    CHECK(shows(*session, "evo.object.name"));
+    CHECK(shows(*session, "evo.line.ring", true));
+    // The chronicle, whose lines feed_origin() tells of "Yara's line", is drawn in this world.
+    REQUIRE(
+        run_until(*session, input, camera, [&] { return !application.world().chronicle().empty(); }, 7200));
+    run(*session, input, camera, 1);
+    CHECK(shows(*session, "evo.hud.chronicle"));
+}
+
 TEST_CASE("one line explains its first child's mark, and a click opens the brain of whom it shows") {
     auto session =
         evo::create_session(1, evo::graduate_founders(evo::stored_schools()), evo::one_line_settings(),

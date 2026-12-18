@@ -1440,12 +1440,6 @@ std::string tribe_origin(const World &world, std::uint8_t tribe) {
     return "Tribe " + std::to_string(tribe);
 }
 
-std::string habitat_title_text(const Application &application) {
-    if (!application.line_name().empty())
-        return std::string(application.line_name()) + "'S LINE";
-    return std::string(configuration_label(configuration_of(application.world().settings())));
-}
-
 std::string feed_origin(const Application &application, std::uint8_t tribe) {
     if (!application.line_name().empty())
         return written_name(application.line_name()) + "'s line";
@@ -1819,7 +1813,7 @@ kinetra::Aabb habitat_title(Vec2 viewport, std::string_view label) {
 }
 
 void draw_habitat_title(Runtime &runtime, const Application &application) {
-    const auto label = habitat_title_text(application);
+    const auto label = configuration_label(configuration_of(application.world().settings()));
     const auto box = habitat_title(runtime.camera.viewport, label);
     const auto size = box.max - box.min;
     kinetra::overlay::draw_rectangle(runtime, box.min, size, runtime.theme().colors.surface);

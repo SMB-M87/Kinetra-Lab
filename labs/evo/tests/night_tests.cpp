@@ -18,7 +18,7 @@
 
 namespace {
 
-/// The settings of One line, which has night and day (#1048), sheltered or not.
+/// The settings of one line, which has night and day (#1048), sheltered or not.
 evo::WorldSettings night_settings(bool shelter = true) {
     auto settings = evo::one_line_settings();
     settings.night.shelter = shelter;

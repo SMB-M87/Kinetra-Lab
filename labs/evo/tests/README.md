@@ -485,10 +485,11 @@ Not covered: what the crafts, industry and diligence are worth, which is [measur
 ### The window (`presentation_tests.cpp`)
 
 - **The hidden brain panel**: while the line is followed, a click where the panel would sit reaches the world: it opens no name draft and toggles no lock; once a click chose the founder, its panel takes the pointer again.
-- **Whose line it is** (#1050): from the first frame the title reads YARA'S LINE on seed 1 (ONE LINE before), and the chronicle tells of "Yara's line"; other worlds keep their label and their tribes' names.
+- **Whose line it is** (#1050): a chronicle line is told of "Yara's line" on seed 1; other worlds keep their tribes' names.
 
 ### Explain cards (`explain_tests.cpp`)
 
+- **The seed's name on screen** (#1050): in the first frame seed 1's founder is drawn as YARA with its name and ring, and the chronicle is drawn in this world.
 - **The pieces**: the ladder's chips, the ring and the names have cards, the first child's mark has its own, and a click on the creature it shows opens that brain.
 - **The top row**: the chips follow the hand's toolbar, stay inside the launcher's smallest window and a large one, narrowing there and leaving out their times, and keep clear of the drought's countdown, which goes under the top row.
 

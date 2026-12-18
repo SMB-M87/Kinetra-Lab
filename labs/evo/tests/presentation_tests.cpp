@@ -431,20 +431,16 @@ TEST_CASE("the brain panel names a followed creature and Escape cancels the draf
     CHECK(application.selected_name() == "Nova-8");
 }
 
-TEST_CASE("one line names whose line it is from its first frame: the title and the chronicle (#1050)") {
+TEST_CASE("a chronicle line of one line is told of the line by the seed's name (#1050)") {
     evo::Application application(1, evo::graduate_founders(evo::stored_schools()), evo::one_line_settings());
     kinetra::Camera2D camera;
     camera.viewport = {1280, 800};
-    // Before the line is taken up the title is the world's label; from the first frame, the line's.
-    CHECK(evo::habitat_title_text(application) == "ONE LINE");
     application.advance(0, {}, camera);
-    CHECK(evo::habitat_title_text(application) == "YARA'S LINE");
     // A line of the chronicle, such as the night's "died out in the night", is told of the line.
     CHECK(evo::feed_origin(application, 0) + " died out in the night" == "Yara's line died out in the night");
-    // Other worlds keep their label and their tribes' names.
+    // Other worlds keep their tribes' names.
     evo::Application meadow(1, evo::graduate_founders(evo::stored_schools()), evo::WorldSettings{});
     meadow.advance(0, {}, camera);
-    CHECK(evo::habitat_title_text(meadow) == "MEADOW");
     CHECK(evo::feed_origin(meadow, 0) == evo::tribe_origin(meadow.world(), 0));
 }
 

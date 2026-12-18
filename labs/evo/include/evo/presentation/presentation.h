@@ -207,9 +207,6 @@ std::string tribe_origin(const World &world, std::uint8_t tribe);
 /// Whom a line of the chronicle is about: in a world of one line once its founder has a name,
 /// the line by that name, "Yara's line" (#1050); else tribe_origin().
 std::string feed_origin(const Application &application, std::uint8_t tribe);
-/// The habitat's title at the top of the window: in a world of one line once its founder has a
-/// name, whose line it is, "YARA'S LINE" (#1050); else the configuration's label.
-std::string habitat_title_text(const Application &application);
 
 /// One living tribe in the census panel: its number, its name of origin (tribe_origin()), its
 /// living grazers, and the crafts any of them knows, a bit per Craft.
