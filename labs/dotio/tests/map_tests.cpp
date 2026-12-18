@@ -1232,3 +1232,63 @@ TEST_CASE("a finger on the move stick still moves the player while another drags
     input.touch_up(3).touch_up(2);
     run(*session, input, camera);
 }
+
+TEST_CASE("a drag of the bars' grip runs on across the open inspector and drops beyond it (#943)") {
+    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    auto camera = window();
+    auto session =
+        dotio::create_session(42, dotio::default_difficulty, kinetra_lab::guide_memory(store, "dotio"));
+    auto &application = session->application();
+    auto &player = application.simulation().get_player();
+    SyntheticInput input;
+    input.move_to(rest);
+    run(*session, input, camera);
+    // The inspector on the active enemy nearest the player, once one has come.
+    const auto at = player.body.position;
+    const dotio::Enemy *nearest = nullptr;
+    for (int wait = 0; wait < 600 && !nearest; ++wait) {
+        run(*session, input, camera, 1);
+        for (const auto &enemy : application.simulation().get_enemies())
+            if (enemy.is_active && (!nearest || kinetra::length(enemy.body.position - at) <
+                                                    kinetra::length(nearest->body.position - at)))
+                nearest = &enemy;
+    }
+    REQUIRE(nearest != nullptr);
+    application.select_enemy(dotio::to_world(nearest->body.position));
+    run(*session, input, camera, 1);
+    const auto panel = rect_of(*session, "dotio.inspector.panel");
+    const auto grip = rect_of(*session, "dotio.hud.bars_grip");
+    REQUIRE(panel.has_value());
+    REQUIRE(grip.has_value());
+    REQUIRE_FALSE(panel->contains(grip->center()));
+
+    // Down on the grip, over the inspector's middle, then below it.
+    const Vec2 over = panel->center();
+    const Vec2 beyond{panel->center().x, panel->bottom() + 120};
+    player.cooldown = 0;
+    player.mana = player.max_mana;
+    input.move_to(grip->center()).press_button(kinetra::MouseButton::left);
+    run(*session, input, camera, 1);
+    for (int step = 1; step <= 4; ++step) {
+        input.move_to(grip->center() + (over - grip->center()) * (float(step) / 4));
+        run(*session, input, camera, 1);
+    }
+    const auto held = rect_of(*session, "dotio.hud.bars_grip");
+    REQUIRE(held.has_value());
+    // The bars stay inside the window, so the grip may stand left of the pointer, but at its
+    // height and not back at its start.
+    CHECK_MESSAGE(std::abs(held->center().y - over.y) < 40,
+                  "the grip follows the pointer over the inspector");
+    input.move_to(beyond);
+    run(*session, input, camera, 1);
+    input.release_button(kinetra::MouseButton::left);
+    run(*session, input, camera, 1);
+    input.move_to(rest);
+    run(*session, input, camera);
+    CHECK(player.cooldown == 0);
+    CHECK(dotio::saved_hud(*store).bars.placement.has_value());
+    const auto dropped = rect_of(*session, "dotio.hud.bars_grip");
+    REQUIRE(dropped.has_value());
+    CHECK(dropped->top() > panel->bottom());
+    CHECK(std::abs(dropped->center().y - beyond.y) < 40);
+}

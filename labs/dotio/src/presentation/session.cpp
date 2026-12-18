@@ -172,17 +172,18 @@ class DotioSession final : public Session {
             }
         }
         // The HUD's grips come before the map, so a press they take opens no large map; a drag
-        // that runs on over the debug menu stays the grip's. The minimap: a press on the small
-        // map opens the large one, and any press closes it; neither reaches the world.
+        // that runs on over the debug menu or the inspector stays the grip's (both report the
+        // pointer over them, not a press). The minimap: a press on the small map opens the large
+        // one, and any press closes it; neither reaches the world.
         dotio::MapPress map;
         dotio::HudPress hud;
         const bool dragging = grips_.map.dragging || grips_.bars.dragging;
-        if (!modal && (!captured || dragging) && !examination.captured) {
+        if (!modal && ((!captured && !examination.captured) || dragging)) {
             const bool inspecting = application_.inspect_enemy().has_value();
             const auto theme = kinetra::ui::theme_for(*accessibility_, dotio::theme());
             hud = dotio::press_hud(application_, theme, input, camera.viewport, inspecting, &controls_,
                                    grips_, places_);
-            if (!hud.taken && !captured)
+            if (!hud.taken && !captured && !examination.captured)
                 map = dotio::press_map(application_, theme, input, camera, inspecting, map_state_, places_);
             if (map.toggle)
                 application_.large_map = !application_.large_map;
@@ -193,8 +194,8 @@ class DotioSession final : public Session {
             if (hud.changed || map.minimize || map.fade)
                 dotio::save_hud(*store_, places_, saved_);
         } else {
-            // Behind the settings panel, or a press the debug menu or the inspector took, the
-            // grips let go of a drag without a drop.
+            // Behind the settings panel the grips let go of a drag without a drop; over the
+            // debug menu or the inspector no drag starts.
             grips_ = {};
         }
         // A mouse press the HUD took stays the HUD's until the button goes up: a button takes
