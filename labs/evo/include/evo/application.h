@@ -138,6 +138,8 @@ class Application {
     /// base rate that slow motion (time()) is a factor on, and the most ticks one advance() may
     /// run follow below.
     bool statistics{true}, debug{}, frame_times{};
+    /// Whether the open world's map is folded to its title row (map_layout(), #1053).
+    bool map_folded{};
     /// The hand's selected tool, which a right click uses; FOOD until another is picked.
     HandTool hand_tool{HandTool::food};
     /// Gives the hand the hunter founder its HUNTERS releases copies of (World::release_hunters),

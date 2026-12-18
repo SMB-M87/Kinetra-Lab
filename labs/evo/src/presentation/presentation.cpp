@@ -1097,6 +1097,36 @@ bool touch_shown(const kinetra::ui::TouchControls<PlayAction> *controls) {
     return controls && controls->shown();
 }
 
+/// Where the name of the tool of `button`, a tool button of touch_controls(), stands: left of
+/// it, centered on its middle, in the small role of `theme` at `scale` (#1053).
+kinetra::ui::Rect tool_name_rect(const kinetra::ui::Theme &theme, float scale, const kinetra::ui::TouchControlState &button,
+                                 std::string_view name) {
+    const Vec2 size{kinetra::ui::text_width(theme, kinetra::ui::TextRole::small, name) * scale,
+                    kinetra::ui::text_height(theme, kinetra::ui::TextRole::small) * scale};
+    const float gap = theme.metrics.gap * scale;
+    return {{button.center.x - button.radius - gap - size.x, button.center.y - size.y / 2}, size};
+}
+
+/// The tool buttons of `controls` (touch_controls(): the stick, then one per hand_tools) with
+/// the name of each tool, in hand_tools' order.
+template <class Each>
+void for_each_tool_button(const kinetra::ui::TouchControls<PlayAction> &controls, Each each) {
+    const auto states = controls.states();
+    for (std::size_t index = 0; index < hand_tools.size() && index + 1 < states.size(); ++index)
+        each(states[index + 1], hand_tool_label(hand_tools[index]));
+}
+
+/// The tools' names beside their buttons while the touch controls show, so a thumb finds FIRE
+/// without the digit keys' order (#1053).
+void draw_tool_names(Runtime &runtime, const kinetra::ui::TouchControls<PlayAction> &controls) {
+    const auto &theme = kinetra::ui::overlay_theme(runtime);
+    const float scale = kinetra::DebugMenu::scale(runtime.camera.viewport);
+    for_each_tool_button(controls, [&](const kinetra::ui::TouchControlState &button, std::string_view name) {
+        kinetra::ui::draw_text(runtime, theme, kinetra::ui::TextRole::small, name,
+                               tool_name_rect(theme, scale, button, name).corner, scale);
+    });
+}
+
 void draw_statistics(Runtime &runtime, const Application &application,
                      const kinetra::ui::TouchControls<PlayAction> *controls) {
     const auto viewport = runtime.camera.viewport;
@@ -2037,16 +2067,18 @@ kinetra::ui::Rect overlay_legend_rect(const Application &application, const kine
 
 bool press_overlay_legend(Application &application, const kinetra::Input &input,
                           const kinetra::Camera2D &camera, const kinetra::ui::Theme &theme) {
-    if (!input.clicked && !input.right_clicked)
+    // The pointer's press: a left click, or a finger's tap (#1053).
+    const auto point = kinetra::ui_actions(input).point;
+    if (!point.started && !input.right_clicked)
         return false;
     auto rows = overlay_legend_rows(application, theme, camera_view(camera));
     if (rows.empty())
         return false;
     const auto rect = overlay_legend_rect(application, theme, camera.viewport, rows);
-    if (!rect.contains(input.mouse))
+    if (!rect.contains(point.started ? point.position : input.mouse))
         return false;
     // A right click on the legend drops no food under it, and changes nothing.
-    if (!input.clicked)
+    if (!point.started)
         return true;
     kinetra::ui::FrameState state;
     kinetra::ui::Frame frame(input, theme, kinetra::DebugMenu::scale(camera.viewport), state);
@@ -2199,8 +2231,11 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
     draw_drought_countdown(runtime, application);
     if (application.frame_times)
         kinetra::draw_frame_times(runtime, runtime.pacer().frame_times());
-    if (controls)
+    if (controls) {
         controls->draw(runtime, runtime.theme());
+        if (controls->shown())
+            draw_tool_names(runtime, *controls);
+    }
     if (menu.visible)
         menu.draw(runtime, application.debug_entries());
     settings.draw(runtime);
@@ -2978,8 +3013,11 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     }
     if (const auto map = map_layout(application, frame.theme(), viewport)) {
         frame.explain(map->bounds, "evo.hud.map");
-        frame.explain(map->map, "evo.hud.map");
-        frame.explain(map->button, "evo.hud.next_group");
+        frame.explain(map->fold, "evo.hud.map_fold");
+        if (!application.map_folded) {
+            frame.explain(map->map, "evo.hud.map");
+            frame.explain(map->button, "evo.hud.next_group");
+        }
     }
     if (auto rows = overlay_legend_rows(application, frame.theme(), camera_view(camera)); !rows.empty()) {
         const auto legend = overlay_legend_rect(application, frame.theme(), viewport, rows);
@@ -3037,6 +3075,14 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
                            Vec2{2 * states[i].radius, 2 * states[i].radius}},
                           i == hunters_button && !hunters_offered ? "evo.hand.hunters_absent"
                                                                   : control_cards[i]);
+        // Each tool's name beside its button explains as the button does.
+        std::size_t button = 1;
+        for_each_tool_button(*controls, [&](const kinetra::ui::TouchControlState &state, std::string_view name) {
+            frame.explain(tool_name_rect(frame.theme(), frame.scale(), state, name),
+                          button == hunters_button && !hunters_offered ? "evo.hand.hunters_absent"
+                                                                       : control_cards[button]);
+            ++button;
+        });
     }
     if (menu.visible)
         menu.explain(frame, viewport, application.debug_entries(), "evo.menu.panel");

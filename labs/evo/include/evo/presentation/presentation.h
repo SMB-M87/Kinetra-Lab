@@ -335,8 +335,8 @@ float overlay_legend_width(const kinetra::ui::Theme &theme, std::span<const kine
 /// (statistics_top()); rows that do not fit are left out.
 kinetra::ui::Rect overlay_legend_rect(const Application &application, const kinetra::ui::Theme &theme,
                                       kinetra::Vec2 viewport, std::span<const kinetra::ui::LegendRow> rows);
-/// Gives a press of `input` on the overlays' legend to it: folds or opens the legend, or hides or
-/// shows a row's colors (Application::legend_hidden). A right click on it is taken and changes
+/// Gives a press of `input` on the overlays' legend to it, a left click or a finger's tap: folds
+/// or opens the legend, or hides or shows a row's colors (Application::legend_hidden). A right click on it is taken and changes
 /// nothing, so it drops no food. Returns whether the press was the legend's.
 bool press_overlay_legend(Application &application, const kinetra::Input &input,
                           const kinetra::Camera2D &camera, const kinetra::ui::Theme &theme);
@@ -348,9 +348,12 @@ bool press_overlay_legend(Application &application, const kinetra::Input &input,
 /// clear of the touch controls, which take the bottom corners, and of the brain panel at the
 /// top right; the
 /// overlays' legend and the flows panel start below it (map_clear_top()). None while
-/// Application::statistics is off or the world has walls, whose habitat fits the window.
+/// Application::statistics is off or the world has walls, whose habitat fits the window. The
+/// title row holds the button that folds the map (`fold`, `-`, and `+` to open it again):
+/// while Application::map_folded the panel keeps its width and only its title row, and `map`
+/// and `button` are empty (#1053).
 struct MapLayout {
-    kinetra::ui::Rect bounds, map, button;
+    kinetra::ui::Rect bounds, map, button, fold;
 };
 inline constexpr float map_width = 200, map_height = 140;
 std::optional<MapLayout> map_layout(const Application &application, const kinetra::ui::Theme &theme,
@@ -382,11 +385,13 @@ void draw_map(kinetra::Runtime &runtime, const Application &application);
 /// drag that follows while the button stays down, give the world point to look at; a press on
 /// NEXT GROUP asks for the next group. `taken` for any press on the panel and through a drag
 /// of the map, so that no creature behind it is selected. `state` is the caller's, kept from
-/// frame to frame for the drag.
+/// frame to frame for the drag. `fold` when the title row's button was pressed: the caller
+/// toggles Application::map_folded.
 struct MapPress {
     bool taken{};
     std::optional<kinetra::Vec2> look_at;
     bool next_cluster{};
+    bool fold{};
 };
 MapPress press_map(const Application &application, const kinetra::Input &input,
                    const kinetra::Camera2D &camera, const kinetra::ui::Theme &theme,

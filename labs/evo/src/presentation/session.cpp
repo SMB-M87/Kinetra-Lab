@@ -122,7 +122,7 @@ class EvoSession final : public Session {
     }
 
     /// The commands of this frame's `actions` (read through bindings(), with the touch
-    /// controls); `input` is the frame's own, for the overlays' legend, which stays mouse.
+    /// controls); `input` is the frame's own, for the overlays' legend, the map and the fingers.
     Commands play_input(const PlayActions &actions, const kinetra::Input &input,
                         const kinetra::Camera2D &camera, bool captured,
                         const std::optional<kinetra::LongPressed> &long_pressed) {
@@ -132,13 +132,15 @@ class EvoSession final : public Session {
         if (captured || press_overlay_legend(application_, input, camera, theme_))
             return commands;
         if (const auto map = press_map(application_, input, camera, theme_, map_state_); map.taken) {
+            if (map.fold)
+                application_.map_folded = !application_.map_folded;
             commands.look_at = map.look_at;
             commands.next_cluster = commands.next_cluster || map.next_cluster;
             return commands;
         }
 
-        // The pointer: the mouse, or a finger's tap. A tap on the overlays' legend, which takes
-        // only the mouse, reaches nothing.
+        // The pointer: the mouse, or a finger's tap. A press on the overlays' legend is the
+        // legend's (press_overlay_legend()) and reaches nothing behind it.
         const auto at = actions.point.position;
         const bool pressed = actions.point.started && !on_legend(at, camera);
         const auto panel = brain_panel(camera.viewport);

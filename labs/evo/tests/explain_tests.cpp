@@ -15,6 +15,8 @@
 #include "evo/open_world.h"
 #include "evo/presentation/presentation.h"
 #include "evo/presentation/session.h"
+#include "evo/presentation/theme.h"
+#include "kinetra_lab/settings.h"
 
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/view/synthetic_input.h>
@@ -645,7 +647,8 @@ TEST_CASE("a dimmed HUNTERS says why: a stored world without a hunter founder ha
             const auto absent = std::ranges::count_if(session->explained().entries(), [](const auto &entry) {
                 return entry.card == "evo.hand.hunters_absent";
             });
-            CHECK(absent == 2);
+            // The toolbar's cell, the touch button and the name beside it (#1053).
+            CHECK(absent == 3);
         }
     }
     const auto cards = evo::evo_cards();
@@ -1666,5 +1669,88 @@ TEST_CASE("on a phone one finger does three things: a hold places the picked too
         run(*session, input, camera, 1);
         CHECK(camera.position.x == start.x);
         CHECK(fires() == 1);
+    }
+}
+
+TEST_CASE("on a phone a tap reaches the map's fold button, the overlays' legend, SETTINGS and the debug "
+          "menu's time rows (#1053)") {
+    auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+    auto session = session_of(evo::Configuration::open_world, guide);
+    auto &application = session->application();
+    auto camera = window({390, 844});
+    SyntheticInput input;
+    const Vec2 meadow{195, 600};
+    // A finger's tap as a thumb makes it: down in one frame, up in a later one.
+    const auto tap = [&](Vec2 at) {
+        input.touch_down(9, at);
+        run(*session, input, camera, 1);
+        input.touch_up(9);
+        run(*session, input, camera, 2);
+    };
+    tap(meadow);
+    REQUIRE(session->device() == kinetra::Device::touch);
+
+    SUBCASE("the map folds to its title row and opens again") {
+        const auto open = evo::map_layout(application, evo::theme(), camera.viewport);
+        REQUIRE(open.has_value());
+        const auto fold = rect_of(*session, "evo.hud.map_fold");
+        REQUIRE(fold.has_value());
+        tap(fold->center());
+        CHECK(application.map_folded);
+        const auto folded = evo::map_layout(application, evo::theme(), camera.viewport);
+        REQUIRE(folded.has_value());
+        CHECK(folded->bounds.size.y < open->bounds.size.y / 3);
+        CHECK_MESSAGE(count_shown(*session, "evo.hud.map") == 1, "folded, only the panel's title row shows");
+        CHECK(unexplained(*session) == 0);
+        // The meadow the map covered takes a hold now.
+        application.hand_tool = evo::HandTool::food;
+        const auto scattered = application.world().tally().scattered;
+        input.touch_down(9, open->map.center());
+        run(*session, input, camera, 30);
+        input.touch_up(9);
+        run(*session, input, camera, 2);
+        CHECK(application.world().tally().scattered > scattered);
+        tap(rect_of(*session, "evo.hud.map_fold")->center());
+        CHECK_FALSE(application.map_folded);
+        CHECK(count_shown(*session, "evo.hud.map") == 2);
+    }
+    SUBCASE("the overlays' legend folds by a tap on its title") {
+        application.debug = true;
+        application.overlays.territory = true;
+        run(*session, input, camera, 2);
+        const auto legend = rect_of(*session, "evo.overlay.legend");
+        REQUIRE(legend.has_value());
+        REQUIRE(application.legend_open);
+        const auto selected = application.selected();
+        // The title row, at the legend's top.
+        tap(legend->corner + Vec2{legend->size.x / 2, 6});
+        CHECK_FALSE(application.legend_open);
+        CHECK(application.selected() == selected);
+    }
+    SUBCASE("SETTINGS, DEBUG MODE, DEBUG, then RUNNING pauses and SINGLE TICK steps") {
+        kinetra::Accessibility accessibility;
+        kinetra::SoundSettings sound;
+        const auto data = kinetra_lab::data_rows_of(guide);
+        const auto mirror = evo::make_settings(application, accessibility, sound, data);
+        const auto settings = rect_of(*session, "evo.settings.settings_button");
+        REQUIRE(settings.has_value());
+        tap(settings->center());
+        REQUIRE(rect_of(*session, "evo.settings.resume").has_value());
+        tap(mirror.row_point(camera.viewport, kinetra_lab::settings_row("DEBUG MODE", data.size())));
+        CHECK(application.debug);
+        tap(rect_of(*session, "evo.settings.resume")->center());
+        const auto debug = rect_of(*session, "evo.settings.debug_button");
+        REQUIRE(debug.has_value());
+        tap(debug->center());
+        const auto running = rect_of(*session, "evo.menu.running");
+        REQUIRE(running.has_value());
+        REQUIRE_FALSE(application.time().paused());
+        tap(running->center());
+        CHECK(application.time().paused());
+        const auto ticks = application.world().ticks();
+        tap(rect_of(*session, "evo.menu.single_tick")->center());
+        CHECK(application.world().ticks() == ticks + 1);
+        tap(rect_of(*session, "evo.menu.running")->center());
+        CHECK_FALSE(application.time().paused());
     }
 }
