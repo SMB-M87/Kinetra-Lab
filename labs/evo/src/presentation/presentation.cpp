@@ -1672,11 +1672,14 @@ void draw_drought_mark(Runtime &runtime, const Application &application, bool pr
 }
 
 /// The top of a line of text at the top right: FIRE's feedback is line 0 and the drought's
-/// countdown follows it. Under the frame-time graph while that shows, which takes the corner.
+/// countdown follows it. Under the frame-time graph while that shows, which takes the corner,
+/// and in a world of one line under the top row, whose ladder reaches the right edge in a
+/// narrow window.
 float top_right_line(const Application &application, int line) {
-    const float first = application.frame_times ? kinetra::FrameTimeGraph::origin({}).y +
-                                                      kinetra::FrameTimeGraph::total_height + 4
-                                                : 12.f;
+    const float first = application.frame_times  ? kinetra::FrameTimeGraph::origin({}).y +
+                                                       kinetra::FrameTimeGraph::total_height + 4
+                        : application.one_line() ? HandToolbar::bounds().max.y + 6
+                                                 : 12.f;
     return first + 12.f * static_cast<float>(line);
 }
 
@@ -1784,24 +1787,34 @@ float split_share(const WorldSettings &settings, const Creature &creature) {
 }
 
 /// The chips of the ladder at the top, in rung order: centered, or right of the hand's
-/// toolbar where the window is too narrow for that, as the habitat's title.
+/// toolbar where the window is too narrow for that, as the habitat's title. Where the row
+/// does not fit between the toolbar and the right edge, the chips narrow to fit it.
 std::array<kinetra::Aabb, rung_count> ladder_chips(Vec2 viewport) {
     constexpr float height = HandToolbar::height - 2 * HandToolbar::inset;
-    constexpr float width = rung_count * chip_width + (rung_count - 1) * chip_gap;
-    float left = std::max(viewport.x / 2 - width / 2, HandToolbar::bounds().max.x + 8);
+    constexpr float gaps = (rung_count - 1) * chip_gap;
+    const float after_toolbar = HandToolbar::bounds().max.x + 8, right = viewport.x - 12;
+    const float width = std::min(chip_width, (right - after_toolbar - gaps) / rung_count);
+    const float row = rung_count * width + gaps;
+    float left = std::max(viewport.x / 2 - row / 2, after_toolbar);
     std::array<kinetra::Aabb, rung_count> chips{};
     for (auto &chip : chips) {
-        chip = {{left, HandToolbar::inset}, {left + chip_width, HandToolbar::inset + height}};
-        left += chip_width + chip_gap;
+        chip = {{left, HandToolbar::inset}, {left + width, HandToolbar::inset + height}};
+        left += width + chip_gap;
     }
     return chips;
 }
 
+/// Whether the chips are wide enough for a rung's name and its time; narrower chips show the
+/// names alone, and a reached rung is still filled.
+bool chips_hold_times(const std::array<kinetra::Aabb, rung_count> &chips) {
+    return chips.front().max.x - chips.front().min.x >= kinetra::text_width("FIELD 10:00") + 14;
+}
+
 /// A chip's text: the rung, and once reached its simulated time, rounded to whole seconds as
-/// tools/evo_observe/pace.py prints them: `CAMP 0:28`.
-std::string chip_text(const Ladder &ladder, Rung rung, float tick_seconds) {
+/// tools/evo_observe/pace.py prints them: `CAMP 0:28`. Without `timed`, the rung alone.
+std::string chip_text(const Ladder &ladder, Rung rung, float tick_seconds, bool timed) {
     std::string text(rung_name(rung));
-    if (const auto &reached = ladder.reached(rung)) {
+    if (const auto &reached = ladder.reached(rung); reached && timed) {
         const auto seconds =
             std::lround(static_cast<double>(reached->tick) * static_cast<double>(tick_seconds));
         const auto second = seconds % 60;
@@ -1823,6 +1836,7 @@ void draw_ladder(Runtime &runtime, const Application &application) {
     const auto &colors = runtime.theme().colors;
     const auto &ladder = application.ladder();
     const auto chips = ladder_chips(runtime.camera.viewport);
+    const bool timed = chips_hold_times(chips);
     const auto next = ladder.next();
     for (const auto rung : all_rungs) {
         const auto &chip = chips.at(static_cast<std::size_t>(rung));
@@ -1831,7 +1845,8 @@ void draw_ladder(Runtime &runtime, const Application &application) {
         kinetra::overlay::draw_rectangle(runtime, chip.min, size, reached ? colors.accent : colors.surface);
         kinetra::overlay::draw_outline(runtime, chip.min, size, 1,
                                        rung == next ? colors.accent : colors.border);
-        kinetra::draw_text(runtime, chip_text(ladder, rung, application.world().settings().tick_seconds),
+        kinetra::draw_text(runtime,
+                           chip_text(ladder, rung, application.world().settings().tick_seconds, timed),
                            kinetra::overlay::snapped(chip.min + Vec2{7, (size.y - 7) / 2}), 1,
                            reached        ? colors.surface
                            : rung == next ? colors.bright
@@ -1893,17 +1908,17 @@ void draw_line(Runtime &runtime, const Application &application) {
     const auto &world = application.world();
     const auto &settings = world.settings();
     const auto &colors = runtime.theme().colors;
-    const auto *chosen = application.selected();
-    if (chosen)
-        draw_ring(runtime, application.drawn(*chosen).position,
-                  settings.creature_radius * chosen->body.size * line_ring_radii,
-                  split_share(settings, *chosen), line_ring_pixels, colors.accent,
+    const auto *ringed = application.selected();
+    if (ringed)
+        draw_ring(runtime, application.drawn(*ringed).position,
+                  settings.creature_radius * ringed->body.size * line_ring_radii,
+                  split_share(settings, *ringed), line_ring_pixels, colors.accent,
                   scaled(colors.border, 0.8f));
     for (const auto &creature : world.creatures()) {
         const auto name = application.name_of(creature.id);
         if (name.empty())
             continue;
-        const bool followed = chosen && chosen->id == creature.id;
+        const bool followed = ringed && ringed->id == creature.id;
         const auto box = line_name_box(runtime.camera, settings, application.drawn(creature).position,
                                        creature.body.size, name, followed);
         kinetra::draw_text(runtime, name, box.min, followed ? 2.f : 1.f, colors.bright);
@@ -2125,7 +2140,7 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
         draw_overlays(runtime, application, *shown);
     // The creature the camera follows by itself in a world of one line is not inspected: its
     // brain panel and senses open with a click (#1032).
-    const auto *chosen = application.following_line() ? nullptr : application.selected();
+    const auto *chosen = application.chosen();
     const bool of_line = application.one_line();
     std::size_t listeners = 0;
     if (chosen) {
@@ -2822,7 +2837,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     // The circles of the layers and the selection lie over the ground's areas and beneath what
     // lies on them, their lines over it (explain_discs(), explain_lines()).
     // As render(): the creature a line's camera follows by itself is not inspected.
-    const auto *chosen = application.following_line() ? nullptr : application.selected();
+    const auto *chosen = application.chosen();
     const bool of_line = application.one_line();
     const auto overlays = overlays_of(application, camera, chosen);
     explain_discs(frame, application, camera, overlays, chosen);

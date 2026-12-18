@@ -262,6 +262,9 @@ class Application {
     /// Whether the selected creature is followed by the session (one_line()) rather than chosen
     /// by a click: the window then keeps its brain panel and senses closed.
     bool following_line() const { return following_line_; }
+    /// The creature the user chose with a click, whose brain panel the window shows and whose
+    /// area takes the pointer: selected(), or null while the session follows the line.
+    const Creature *chosen() const { return following_line_ ? nullptr : selected(); }
     /// The rungs a world of one line has reached, read after every tick; empty elsewhere.
     const Ladder &ladder() const { return ladder_; }
     /// A world of one line's first child: its id, where and in which tick it was born, once born.

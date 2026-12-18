@@ -578,6 +578,41 @@ TEST_CASE("the ? button, the hand's toolbar and the habitat's title keep apart o
     }
 }
 
+TEST_CASE("Ada's ladder keeps to the top row: after the hand's toolbar, inside the window and clear of "
+          "the top-right lines, in the launcher's smallest window and a large one (#1032)") {
+    for (const Vec2 viewport : {Vec2{640, 480}, Vec2{1280, 800}}) {
+        INFO(viewport.x);
+        auto session = session_of(evo::Configuration::one_line, std::make_shared<kinetra_lab::GuideMemory>());
+        auto camera = window(viewport);
+        SyntheticInput input;
+        input.move_to(viewport / 2);
+        run(*session, input, camera);
+        evo::Commands drought;
+        drought.pick = evo::HandTool::drought;
+        drought.hand = Vec2{0, 0};
+        session->application().advance(0, drought, camera);
+        REQUIRE(session->application().world().drought_ticks() > 0);
+        run(*session, input, camera);
+        const auto hunters = rect_of(*session, "evo.hand.hunters");
+        const auto countdown = rect_of(*session, "evo.hand.drought_countdown");
+        REQUIRE(hunters.has_value());
+        REQUIRE(countdown.has_value());
+        CHECK(countdown->corner.x + countdown->size.x <= viewport.x);
+        std::optional<kinetra::ui::Rect> before = hunters;
+        for (const auto *card :
+             {"evo.line.child", "evo.line.camp", "evo.line.fire", "evo.line.hut", "evo.line.field"}) {
+            INFO(card);
+            const auto chip = rect_of(*session, card);
+            REQUIRE(chip.has_value());
+            CHECK(before->corner.x + before->size.x < chip->corner.x);
+            CHECK(chip->corner.x + chip->size.x <= viewport.x);
+            CHECK_FALSE(overlap(*chip, *countdown));
+            before = chip;
+        }
+        CHECK(unexplained(*session) == 0);
+    }
+}
+
 TEST_CASE("a dimmed HUNTERS says why: a stored world without a hunter founder has no hunter to release, "
           "the release's world has the one stored with it (#694, #910)") {
     for (const bool offered : {false, true}) {

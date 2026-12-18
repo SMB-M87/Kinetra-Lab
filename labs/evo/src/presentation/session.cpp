@@ -123,7 +123,9 @@ class EvoSession final : public Session {
         const bool pressed = actions.point.started && !on_legend(at, camera);
         const auto panel = brain_panel(camera.viewport);
         const kinetra::Aabb pointer{at, at};
-        const bool over_brain = application_.selected() && panel.bounds.overlaps(pointer);
+        // The brain panel takes the pointer only while it shows: not while the session follows a
+        // line by itself (Application::chosen()).
+        const bool over_brain = application_.chosen() && panel.bounds.overlaps(pointer);
         if (pressed && over_brain && panel.name_button.overlaps(pointer)) {
             name_draft_ = std::string(application_.selected_name());
             return {};
@@ -147,7 +149,7 @@ class EvoSession final : public Session {
             if (finger.started && !controls_.holds(finger.id) && !on_legend(finger.position, camera))
                 landing = finger.position;
         if (landing && !over_toolbar(*landing) &&
-            !(application_.selected() && panel.bounds.overlaps(kinetra::Aabb{*landing, *landing}))) {
+            !(application_.chosen() && panel.bounds.overlaps(kinetra::Aabb{*landing, *landing}))) {
             // The last tool held wins, as FIRE won over FOOD when both were held.
             for (std::size_t index = 0; index < hand_tools.size(); ++index)
                 if (holding[index])
@@ -195,7 +197,7 @@ class EvoSession final : public Session {
         // The `?` button takes the press where it lies.
         const kinetra::Input input = guide_.world_input(pointer, settings_.visible());
         Commands commands;
-        if (name_draft_ && !application_.selected())
+        if (name_draft_ && !application_.chosen())
             name_draft_.reset();
         const bool naming = name_draft_.has_value();
         bool modal = false, captured = false;
