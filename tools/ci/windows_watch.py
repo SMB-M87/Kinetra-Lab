@@ -66,7 +66,8 @@ def main_state(jobs: list[dict]) -> str:
 
 
 def failures(jobs: list[dict]) -> list[tuple[str, str]]:
-    """Each failed job with the last step that failed in it: the one that failed the job. An
+    """Each failed job with the last step that failed in it, preferring one that is not
+    infrastructure: the one that failed the job. An
     earlier failed step is one with continue-on-error, such as the first setup of MSYS2 that a
     stalled mirror failed and its retry repaired, and must not be named as the cause."""
     out = []
@@ -74,7 +75,10 @@ def failures(jobs: list[dict]) -> list[tuple[str, str]]:
         if j.get("conclusion") not in RED:
             continue
         steps = [s.get("name", "") for s in j.get("steps") or [] if s.get("conclusion") == "failure"]
-        out.append((j["name"], steps[-1] if steps else "(no step named)"))
+        # A setup step that failed after the break (a cache save or an upload under !cancelled())
+        # is not the cause: name the last failed step that is not one, when there is one.
+        cause = [step for step in steps if not is_infra(step)] or steps
+        out.append((j["name"], cause[-1] if cause else "(no step named)"))
     return out
 
 
