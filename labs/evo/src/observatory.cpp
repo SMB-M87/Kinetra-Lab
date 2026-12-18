@@ -47,9 +47,11 @@ std::string_view cause_name(Cause cause) {
     case Cause::aged:
         return "aged";
     case Cause::caught:
+        return "caught";
+    case Cause::left:
         break;
     }
-    return "caught";
+    return "left";
 }
 
 std::string_view event_name(EventKind kind) {
@@ -281,6 +283,11 @@ Observatory::Observatory(const std::filesystem::path &directory, const World &wo
         .flag("patches", settings.food_patches > 0)
         .whole("hunters", static_cast<std::uint64_t>(settings.hunters))
         .whole("crafts", static_cast<std::uint64_t>(settings.crafts))
+        .flag("night", settings.night.on)
+        .number("day_seconds", settings.night.day_seconds)
+        .number("night_seconds", settings.night.night_seconds)
+        .whole("night_pack", static_cast<std::uint64_t>(settings.night.pack))
+        .flag("night_shelter", settings.night.shelter)
         .number("diligence_drift", settings.diligence_drift)
         .number("body_drift", settings.body_drift)
         .number("temperament_drift", settings.temperament_drift)
@@ -359,9 +366,11 @@ void Observatory::lineage(const World &world) {
     for (const auto &death : world.deaths()) {
         auto &changes = changes_[{death.tribe, death.role}];
         eaten_by_dead_[{death.tribe, death.role}] += death.eaten;
-        ++(death.cause == Cause::starved ? changes.starved
-           : death.cause == Cause::aged  ? changes.aged
-                                         : changes.caught);
+        // A hunter that leaves at dawn is no death of the census.
+        if (death.cause != Cause::left)
+            ++(death.cause == Cause::starved ? changes.starved
+               : death.cause == Cause::aged  ? changes.aged
+                                             : changes.caught);
         write(lineage_, Line()
                             .whole("tick", world.ticks())
                             .text("event", "died")
