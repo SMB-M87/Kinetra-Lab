@@ -313,6 +313,7 @@ A scene other than Terrain is a value, `demo::SceneLayout` ([scene_layout.h](inc
 - **Views read, commands change.** Parts are handed out as const views; every change is a `Simulation` command, which orders the parts.
 - **Origin.** Every position the simulation holds, takes and gives is relative to `Simulation::origin()`, a chunk's corner in the world; only the terrain's chunks and preview are in world coordinates. It moves in `arrange()` and in Terrain's `stream()`, and every kept point moves with it.
 - **Tuning.** `Simulation::update` throws `std::invalid_argument` before anything moves for tuning that `validate` rejects. Units are world units, seconds and radians; pointer and zoom in logical pixels.
+- **A snapshot is a journal.** `Application` journals every frame of `advance()` with its ticks, camera and commands, and each change of the tuning, the systems and gravity; `demo::store_snapshot()` writes Kinetra's snapshot header and that journal after the scenario or the scene file's layout, and `demo::restored_snapshot()` plays it again and refuses a result whose `fingerprint()` is not the header's ([snapshots](../README.md#snapshots)). A new field of `FrameCommands`, `Tuning` or `SceneLayout` joins the journal.
 
 ## Changing this module
 

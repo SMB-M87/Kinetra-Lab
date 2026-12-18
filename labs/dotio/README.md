@@ -322,6 +322,7 @@ A bolt's kill plays nothing: with the fire button held it would drown the rest. 
 - **A death ends the round once.** `end_round()` draws no random number before `reset()`, so `AfterDeath::restart` keeps every recorded run; while `round_over()` it does nothing, and nothing harms the inert player.
 - **The record's format is a contract.** A change to the fields of `dotio.record` adds a version with its migration to `record_format()`; a saved record is never dropped silently.
 - **The map only reads.** `ExploredMap` and the minimap read the world and change nothing in it, so the fingerprint and the recordings do not see them; the large map holds no time either, and the world runs on while it shows.
+- **A snapshot is a journal.** `Application` journals every frame of `advance()` with its ticks, camera and commands, and each change of the balance, PASSING, what follows a death and the systems; `dotio::store_snapshot()` writes Kinetra's snapshot header and that journal after the seed and balance, and `dotio::restored_snapshot()` plays it again and refuses a result whose `fingerprint()` is not the header's ([snapshots](../README.md#snapshots)). A restart starts the journal over. A new field of `Commands` or the balance joins the journal.
 
 ## Changing this module
 
