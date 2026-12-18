@@ -1946,15 +1946,16 @@ void draw_chronicle(Runtime &runtime, const Application &application, bool brain
 } // namespace
 
 kinetra::SettingsOverlay make_settings(Application &application, kinetra::Accessibility &accessibility,
-                                       kinetra::SoundSettings &sound, std::vector<kinetra::ActionRow> my_data) {
+                                       kinetra::SoundSettings &sound,
+                                       std::vector<kinetra::ActionRow> my_data) {
     // SIM CONTROLS lists Evo's own keys; the time keys every lab shares are debug controls.
     std::vector<std::string> sim_controls{"CLICK  FOLLOW A CREATURE", "1 / 2  PICK HAND TOOL",
                                           "RIGHT CLICK  USE HAND TOOL", "WASD / ARROWS  FREE CAMERA",
                                           "G  NEXT GROUP"};
-    auto rows = kinetra_lab::with_cards(kinetra_lab::settings_rows(application.statistics, application.debug,
-                                                                   application.frame_times, accessibility,
-                                                                   sound, sim_controls, {}, std::move(my_data)),
-                                        "evo");
+    auto rows = kinetra_lab::with_cards(
+        kinetra_lab::settings_rows(application.statistics, application.debug, application.frame_times,
+                                   accessibility, sound, sim_controls, {}, std::move(my_data)),
+        "evo");
     return kinetra::SettingsOverlay(std::move(rows), &application.debug,
                                     {"HABITATS", kinetra::SessionRequest::configurations});
 }

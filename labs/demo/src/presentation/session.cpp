@@ -114,7 +114,8 @@ class DemoSession final : public Session {
     /// A session of the application that `make` builds: a built-in scene's or a scene file's.
     template <class Make>
     DemoSession(Make make, std::shared_ptr<GuideMemory> guide)
-        : application_(make()), accessibility_(kinetra_lab::accessibility_of(guide)), my_data_(kinetra_lab::data_rows_of(guide)),
+        : application_(make()), accessibility_(kinetra_lab::accessibility_of(guide)),
+          my_data_(kinetra_lab::data_rows_of(guide)),
           sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
           guide_(ui::CardCatalog{demo_cards()}, std::move(guide), "demo.hud.help") {}
     DemoSession(const DemoSession &) = delete;

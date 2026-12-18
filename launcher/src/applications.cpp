@@ -645,8 +645,8 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
     // A press of a MY DATA row shows its notice in the lab's place (WithMyData).
     if (data)
         for (auto &registration : result)
-            registration.create = [create = std::move(registration.create),
-                                   data](kinetra::Camera2D &camera, std::size_t configuration) {
+            registration.create = [create = std::move(registration.create), data](kinetra::Camera2D &camera,
+                                                                                  std::size_t configuration) {
                 return std::unique_ptr<kinetra::Session>(
                     std::make_unique<WithMyData>(create(camera, configuration), data));
             };

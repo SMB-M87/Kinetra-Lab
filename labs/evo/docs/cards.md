@@ -996,7 +996,7 @@ try: Export, then choose IMPORT in another browser.
 ```card id=evo.settings.import
 title: Import
 what: Takes a file of EXPORT, or a scene file of Demo or Dotio, from your computer.
-why: What it holds replaces what this browser keeps under the same names; the page then starts again with it.
+why: It replaces what this browser keeps under the same names, then the page starts again.
 try: Import the file you exported elsewhere.
 ```
 

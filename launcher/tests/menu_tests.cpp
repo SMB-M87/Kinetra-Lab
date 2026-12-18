@@ -1385,9 +1385,8 @@ TEST_CASE("every lab's settings panel has MY DATA, whose notice shows in the lab
     REQUIRE(registrations.size() == 4);
     // Demo, Dotio and i4sim's factory (its blueprint screen has no panel). Evo's worlds start with
     // their school (SchoolWait), so Evo's panel is in the graphics suite.
-    const std::vector<std::pair<std::size_t, std::size_t>> starts{{std::size_t(Variant::demo), 0},
-                                                                  {std::size_t(Variant::dotio), 0},
-                                                                  {std::size_t(Variant::i4sim), 1}};
+    const std::vector<std::pair<std::size_t, std::size_t>> starts{
+        {std::size_t(Variant::demo), 0}, {std::size_t(Variant::dotio), 0}, {std::size_t(Variant::i4sim), 1}};
     for (const auto &[lab, configuration] : starts) {
         CAPTURE(registrations[lab].choice.name);
         CAPTURE(configuration);
@@ -1446,7 +1445,8 @@ TEST_CASE("the tallest settings panel with MY DATA, measured against the overlay
         kinetra::Accessibility accessibility;
         kinetra::SoundSettings sound;
         kinetra::SettingsOverlay overlay(kinetra_lab::settings_rows(statistics, debug_mode, frame_times,
-                                                                    accessibility, sound, sim, debug, data.rows),
+                                                                    accessibility, sound, sim, debug,
+                                                                    data.rows),
                                          &debug_mode);
         kinetra::Camera2D camera;
         camera.viewport = {1280, 800};
@@ -1456,7 +1456,8 @@ TEST_CASE("the tallest settings panel with MY DATA, measured against the overlay
         CHECK(2 * overlay.half_extent().y <= 315);
         for (const auto *label : {"SIM CONTROLS", "DEBUG CONTROLS"}) {
             const auto row = kinetra_lab::settings_row(label, data.rows.size());
-            overlay.update(input.move_to(overlay.row_point(camera.viewport, row)).click().next_frame(), camera);
+            overlay.update(input.move_to(overlay.row_point(camera.viewport, row)).click().next_frame(),
+                           camera);
             REQUIRE(overlay.expanded(row));
             if (std::string_view(label) == "SIM CONTROLS")
                 CHECK(2 * overlay.half_extent().y <= 315);

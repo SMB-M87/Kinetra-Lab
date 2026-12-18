@@ -589,7 +589,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "demo.settings.import",
             "Import",
             "Takes a file of EXPORT, or a scene file of Demo or Dotio, from your computer.",
-            "What it holds replaces what this browser keeps under the same names; the page then starts again with it.",
+            "It replaces what this browser keeps under the same names, then the page starts again.",
             "Import the file you exported elsewhere.",
             "labs/demo/docs/cards.md#the-settings-panel",
         },

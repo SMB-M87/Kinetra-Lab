@@ -38,12 +38,10 @@ inline const std::vector<std::string> time_controls_help = {"SPACE  PAUSE / PLAY
 /// the application's own controls; DEBUG CONTROLS starts with debug_menu_help,
 /// wheel_zoom_help and time_controls_help. Zoom is not a setting: every application's debug menu has a ZOOM
 /// row (kinetra_lab/debug.h).
-inline std::vector<kinetra::SettingsRow> settings_rows(bool &statistics, bool &debug, bool &frame_times,
-                                                       kinetra::Accessibility &accessibility,
-                                                       kinetra::SoundSettings &sound,
-                                                       std::vector<std::string> sim_controls,
-                                                       std::vector<std::string> debug_controls,
-                                                       std::vector<kinetra::ActionRow> data = {}) {
+inline std::vector<kinetra::SettingsRow>
+settings_rows(bool &statistics, bool &debug, bool &frame_times, kinetra::Accessibility &accessibility,
+              kinetra::SoundSettings &sound, std::vector<std::string> sim_controls,
+              std::vector<std::string> debug_controls, std::vector<kinetra::ActionRow> data = {}) {
     debug_controls.insert(debug_controls.begin(), time_controls_help.begin(), time_controls_help.end());
     debug_controls.insert(debug_controls.begin(), {debug_menu_help, wheel_zoom_help});
     std::vector<kinetra::SettingsRow> rows{kinetra::ToggleRow{"STATISTICS", &statistics},

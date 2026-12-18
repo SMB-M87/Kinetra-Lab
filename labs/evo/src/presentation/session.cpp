@@ -37,7 +37,8 @@ class EvoSession final : public Session {
     std::vector<kinetra::ActionRow> my_data_;
     /// The run's sound settings, which the SOUND row borrows, and the clicks queued for render().
     kinetra_lab::SoundCues sound_;
-    kinetra::SettingsOverlay settings_{make_settings(application_, *accessibility_, sound_.settings(), my_data_)};
+    kinetra::SettingsOverlay settings_{
+        make_settings(application_, *accessibility_, sound_.settings(), my_data_)};
     kinetra::ModalPause pause_;
     kinetra::DebugMenu menu_;
     std::optional<std::string> name_draft_;
@@ -180,7 +181,8 @@ class EvoSession final : public Session {
     }
     EvoSession(World world, const std::shared_ptr<kinetra_lab::GuideMemory> &guide,
                std::optional<Founder> hunter)
-        : application_(std::move(world)), accessibility_(kinetra_lab::accessibility_of(guide)), my_data_(kinetra_lab::data_rows_of(guide)),
+        : application_(std::move(world)), accessibility_(kinetra_lab::accessibility_of(guide)),
+          my_data_(kinetra_lab::data_rows_of(guide)),
           sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
           guide_(ui::CardCatalog{evo_cards()}, guide, "evo.hud.help") {
         if (hunter)
