@@ -20,6 +20,10 @@ std::vector<std::string> difficulty_summaries();
 std::size_t difficulty_index(std::string_view name);
 /// Index of MEDIUM, the default difficulty.
 inline constexpr std::size_t default_difficulty = 1;
+/// The action rows Dotio's settings panel adds after MY DATA's, before the help sections:
+/// RESET HUD (SMB-M87/Kinetra-Lab#943). A tool that finds a help section's row by its label
+/// passes it to kinetra_lab::settings_row().
+inline constexpr std::size_t settings_action_rows = 1;
 class Application;
 
 /// A Dotio session that also shows the application it runs.

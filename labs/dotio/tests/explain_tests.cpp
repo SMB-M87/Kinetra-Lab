@@ -395,3 +395,32 @@ TEST_CASE("Space, T and V change nothing in Dotio's time with debug mode off, an
     run(*session, input, camera, 1);
     CHECK_MESSAGE(time.paused(), "one tick leaves the run paused");
 }
+
+TEST_CASE("explain mode shows the HUD's grips, its opacity buttons and RESET HUD with their cards (#943)") {
+    auto camera = window();
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    SyntheticInput input;
+    input.move_to(rest);
+    run(*session, input, camera);
+    for (const auto card : {"dotio.hud.map_grip", "dotio.hud.bars_grip", "dotio.hud.map_opacity",
+                            "dotio.hud.bars_opacity", "dotio.hud.map_minimize"}) {
+        INFO(card);
+        CHECK(count_shown(*session, card) == 1);
+        CHECK(session->cards().find(card) != nullptr);
+    }
+    CHECK(unexplained(*session) == 0);
+    // The grips and the buttons lie apart, so each card rests on its own element.
+    const auto grip = rect_of(*session, "dotio.hud.bars_grip"),
+               fade = rect_of(*session, "dotio.hud.bars_opacity");
+    REQUIRE(grip.has_value());
+    REQUIRE(fade.has_value());
+    CHECK_FALSE(overlap(*grip, *fade));
+    CHECK_FALSE(
+        overlap(*rect_of(*session, "dotio.hud.map_opacity"), *rect_of(*session, "dotio.hud.map_minimize")));
+
+    input.tap(kinetra::Key::control);
+    run(*session, input, camera);
+    CHECK(count_shown(*session, "dotio.settings.reset_hud") >= 1);
+    CHECK(count_shown(*session, "dotio.hud.map_grip") == 0);
+    CHECK(unexplained(*session) == 0);
+}

@@ -7,6 +7,7 @@
 // Debug Mode, and Dotio's sound: which moment queues which effect, and that a run with sound
 // reaches the same states as one without. CTest labels the suite `graphics`.
 #include "dotio/presentation/hud_file.h"
+#include "dotio/presentation/hud_grips.h"
 #include "dotio/presentation/presentation.h"
 #include "dotio/presentation/session.h"
 #include "dotio/presentation/sound.h"
@@ -49,10 +50,10 @@ namespace {
 kinetra::SettingsOverlay settings_for(dotio::Application &application) {
     static kinetra::Accessibility accessibility;
     static kinetra::SoundSettings sound;
-    return kinetra::SettingsOverlay(kinetra_lab::settings_rows(application.statistics, application.debug,
-                                                               application.frame_times, accessibility, sound,
-                                                               {}, {}),
-                                    &application.debug);
+    return kinetra::SettingsOverlay(
+        kinetra_lab::settings_rows(application.statistics, application.debug, application.frame_times,
+                                   accessibility, sound, {}, {}, {kinetra::ActionRow{"RESET HUD", [] {}}}),
+        &application.debug);
 }
 } // namespace
 
@@ -254,23 +255,26 @@ TEST_CASE("Dotio plays by touch: the move stick moves the player and the FIRE st
 TEST_CASE("Dotio's HUD bars sit between the touch sticks while they show, bottom left otherwise") {
     dotio::Application application(42);
     const auto width = [](std::string_view text) { return kinetra::text_width(text); };
-    for (const Vec2 viewport : {Vec2{1280, 800}, Vec2{800, 400}, Vec2{360, 640}}) {
+    for (const Vec2 viewport : {Vec2{1280, 800}, Vec2{800, 400}, Vec2{360, 640}, Vec2{390, 844}}) {
         CAPTURE(viewport.x);
         auto controls = dotio::touch_controls();
         controls.read(SyntheticInput{}.next_frame(), dotio::bindings(), {}, viewport);
         REQUIRE_FALSE(controls.shown());
         const auto keys = dotio::hud_layout(application, viewport, width, &controls);
-        CHECK(keys.bars[0].corner.x == 8 * keys.scale);
+        // One grip right of the margin: the grip stands beside the bars, not over a label (#943).
+        CHECK(keys.bars[0].corner.x == doctest::Approx(8 * keys.scale + dotio::hud_grip_size(viewport)));
         dotio::Actions touched;
         touched.device = kinetra::Device::touch;
         controls.read(SyntheticInput{}.next_frame(), dotio::bindings(), touched, viewport);
         REQUIRE(controls.shown());
         const auto touch = dotio::hud_layout(application, viewport, width, &controls);
         const auto move = controls.states()[0], fire = controls.states()[1];
+        // The grip and the bars centered together; the grip, left of them, reaches no stick.
+        const float grip = dotio::hud_grip_size(viewport);
         for (const auto &bar : touch.bars) {
-            CHECK(bar.corner.x >= move.center.x + move.radius);
+            CHECK(bar.corner.x - grip >= move.center.x + move.radius - 0.01f);
             CHECK(bar.corner.x + bar.size.x <= fire.center.x - fire.radius);
-            CHECK(std::abs(bar.center().x - viewport.x / 2) < 0.5f);
+            CHECK(std::abs(bar.center().x - grip / 2 - viewport.x / 2) < 0.5f);
         }
         CHECK(touch.bars[2].corner.y + touch.bars[2].size.y < viewport.y);
     }
@@ -1556,7 +1560,7 @@ std::optional<kinetra::ui::Rect> shown_rect(const kinetra_lab::Session &session,
 }
 } // namespace
 
-TEST_CASE("a restarted Dotio session shows the saved places; a capture's memory shows today's (#943)") {
+TEST_CASE("a restarted Dotio session shows the saved places, and a capture's memory shows today's (#943)") {
     const auto folder = std::filesystem::temp_directory_path() / "kinetra_dotio_hud_restart";
     std::filesystem::remove_all(folder);
     const auto store = std::make_shared<kinetra_lab::FolderStore>(folder);
@@ -1622,8 +1626,8 @@ TEST_CASE("the map's and the bars' opacity reach their drawing (#943)") {
             const auto pixel = frame.pixel(int(point.x), int(point.y));
             return std::array{pixel[0], pixel[1], pixel[2]};
         };
-        // The map's title bar left of its button, and the health bar's right end.
-        return std::pair{at({map.minimize.left() - 3, map.corner->top() + 3}),
+        // The map's title bar left of its buttons, and the health bar's right end.
+        return std::pair{at({map.opacity.left() - 3, map.corner->top() + 3}),
                          at({hud.bars[0].right() - 3, hud.bars[0].center().y})};
     };
     const auto opaque = pixels(1), faded = pixels(0.3f);

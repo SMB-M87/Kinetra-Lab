@@ -384,6 +384,65 @@ void dotio_clip(Stage &stage) {
     stage.record(clip_frames, [&](int frame) { dotio_play(stage, dotio_warm_up_frames + frame); });
 }
 
+/// The center of the screen element with `card` in the Lab session's last frame. Throws
+/// std::runtime_error naming `scene` when none shows it.
+Vec2 shown_center(const Stage &stage, std::string_view card, std::string_view scene) {
+    for (const auto &entry : stage.explained().entries())
+        if (!entry.world && entry.card == card)
+            return entry.rect.center();
+    throw std::runtime_error("Scene " + std::string(scene) + " found no " + std::string(card));
+}
+
+/// The HUD's grips in play (SMB-M87/Kinetra-Lab#943): the map's grip drags the small map to the
+/// bottom left, its % button fades it to 70 and 40 percent, the bars' grip drags them to the top
+/// middle, and - folds the map against the nearest side edge. The world runs on; no press
+/// shoots.
+void dotio_hud_grips(Stage &stage) {
+    constexpr std::string_view scene = "dotio-hud-grips-clip";
+    dotio_start(stage, false);
+    // One clip, in parts: a drag presses on a grip, moves to `to` for a second and lets go; a
+    // press clicks a button; each part ends with a rest. A part finds its element when it starts.
+    struct Part {
+        std::string_view card;
+        std::optional<Vec2> to;
+        int frames;
+    };
+    const int drag_frames = clip_fps * 3 / 2, press_frames = clip_fps * 2 / 3;
+    const Part parts[]{{"", std::nullopt, clip_fps / 2},
+                       {"dotio.hud.map_grip", at(stage, .08f, .55f), drag_frames},
+                       {"dotio.hud.map_opacity", std::nullopt, press_frames},
+                       {"dotio.hud.map_opacity", std::nullopt, press_frames},
+                       {"dotio.hud.bars_grip", at(stage, .38f, .2f), drag_frames},
+                       {"dotio.hud.bars_opacity", std::nullopt, press_frames},
+                       {"dotio.hud.map_minimize", std::nullopt, press_frames},
+                       {"", std::nullopt, clip_fps}};
+    int total = 0;
+    for (const auto &part : parts)
+        total += part.frames;
+    Vec2 from{};
+    stage.record(total, [&](int frame) {
+        const Part *part = parts;
+        while (frame >= part->frames) {
+            frame -= part->frames;
+            ++part;
+        }
+        if (part->card.empty()) {
+            stage.hold_button(false);
+            return;
+        }
+        if (frame == 0)
+            from = shown_center(stage, part->card, scene);
+        if (part->to) {
+            const float done = std::min(1.f, static_cast<float>(frame) / static_cast<float>(clip_fps));
+            stage.aim(from + (*part->to - from) * done);
+            stage.hold_button(frame < clip_fps + 2);
+        } else {
+            stage.aim(from);
+            stage.hold_button(frame == 0);
+        }
+    });
+}
+
 /// The debug clip shows the AI cycle from a wide view with the menu closed. The player first
 /// holds fire until an enemy has spent its ammunition on it and runs for shelter (Recover),
 /// because one that is shot at from the start dies long before. Then it shoots back, and
@@ -692,6 +751,9 @@ const std::vector<Scene> &scenes() {
             shot("dotio-aids", dotio_aids),
             clip("dotio-clip", dotio_clip),
             clip("dotio-debug-clip", dotio_debug_clip),
+            // For the release video only (Gallery::style): rendered by name, never in a README.
+            {"dotio-hud-grips-clip", SceneKind::clip, clip_width, clip_height, dotio_hud_grips,
+             Gallery::style},
             shot("i4sim", i4sim),
             shot("i4sim-debug", i4sim_debug),
             shot("i4sim-aids", i4sim_aids),

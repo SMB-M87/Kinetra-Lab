@@ -655,7 +655,7 @@ void dotio_part(Tour &tour) {
     dotio_fight_through(tour, 3, true);
 
     tour.caption("DIFFICULTY, THEN BACK TO THE LAUNCHER");
-    tour.open_settings(dotio_sim_lines, dotio_debug_lines);
+    tour.open_settings(dotio_sim_lines, dotio_debug_lines, dotio::settings_action_rows);
     tour.pause(0.5, 0.8);
     tour.click_settings_action(SettingsOverlay::leave_x);
     tour.wait(0.9);

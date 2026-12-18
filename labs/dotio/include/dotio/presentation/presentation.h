@@ -127,9 +127,15 @@ struct MapLayout {
     std::optional<kinetra::ui::Rect> corner{};
     kinetra::ui::Rect corner_map{};
     /// Whether the small map is minimized (HudPlaces::map_minimized), and its button at the
-    /// right of its title row: - minimizes, + restores.
+    /// right of its title row (title-row slot 0): - minimizes, + restores. Minimized, the title
+    /// row slides against the window's side edge nearest the map's center, and its name stands
+    /// on that side (`name_right`), so the bar stays in the corner the map was in.
     bool minimized{};
+    bool name_right{};
     kinetra::ui::Rect minimize{};
+    /// The opacity button beside the minimize button (title-row slot 1): 100, 70, 40 percent
+    /// (next_hud_opacity()).
+    kinetra::ui::Rect opacity{};
     /// The large map's panel and the map in it, in the middle of the window, while it is open.
     std::optional<kinetra::ui::Rect> large{};
     kinetra::ui::Rect large_map{};
@@ -168,6 +174,9 @@ struct MapPress {
     /// A press on the small map's - or + button, or on a minimized map's title: minimize or
     /// restore it (HudPlaces::map_minimized). Never with `toggle`.
     bool minimize{};
+    /// A press on the small map's opacity button: step HudPlaces::map's opacity
+    /// (next_hud_opacity()). Never with `toggle`.
+    bool fade{};
 };
 /// The minimap's answer to `input` (the session's, before the world's) with `camera` as render()
 /// draws and `theme` as the runtime has it; `state` is the session's, so a press held across
@@ -176,7 +185,8 @@ MapPress press_map(Application &application, const kinetra::ui::Theme &theme, co
                    const kinetra::Camera2D &camera, bool inspecting, kinetra::ui::FrameState &state,
                    const HudPlaces &places = {}, const MapStyle &style = map_style);
 /// Draws the minimap where map_layout() puts it, the large one over a dimmed world; the small
-/// one at its HudPlaces::map opacity (kinetra::ScopedOpacity).
+/// one at its HudPlaces::map opacity (kinetra::ScopedOpacity), its title-row buttons at full
+/// opacity so a faded map can always be brought back.
 void draw_map(kinetra::Runtime &runtime, Application &application, bool inspecting,
               const HudPlaces &places = {}, const MapStyle &style = map_style);
 /// Where render() draws the HUD in a window of `viewport` logical pixels, with text as wide as
@@ -199,16 +209,20 @@ struct HudLayout {
 /// of it the element is kept inside: all of it below the settings toolbar.
 kinetra::ui::Rect hud_area(kinetra::Vec2 viewport);
 kinetra::ui::Rect hud_bounds(kinetra::Vec2 viewport);
+/// The side of a HUD grip in a window of `viewport` (kinetra::ui::grip_rect()): Dotio's row
+/// height at DebugMenu::scale().
+float hud_grip_size(kinetra::Vec2 viewport);
 /// Width of `text` in the HUD's font at scale 1, in screen pixels, without a window: Dotio's
 /// theme (dotio::theme(), the pixel font). The `width` hud_layout() measures with where no
 /// Runtime is at hand; render() measures as it draws.
 float hud_text_width(std::string_view text);
 /// While `controls` show (kinetra::ui::TouchControls::shown()), the bars sit in the bottom
 /// middle between the sticks, scaled down where the window leaves too little room, the
-/// statistics stand above the FIRE stick at the window's scale. Keyboard and mouse players see
-/// the bars bottom left. Bars at a placement (HudPlaces::bars) sit there in both input modes,
-/// tied to the window with offsets in DebugMenu::scale()'s panel pixels and kept inside it below
-/// the settings toolbar.
+/// statistics stand above the FIRE stick at the window's scale; centered together with their grip
+/// (hud_grip_size()), which stands left of them and never reaches a stick. Keyboard and mouse players see the
+/// bars bottom left, one grip right of the margin, so the grip stands beside them. Bars at a placement
+/// (HudPlaces::bars) sit there in both input modes, tied to the window with offsets in DebugMenu::scale()'s
+/// panel pixels and kept inside it below the settings toolbar.
 HudLayout hud_layout(Application &application, kinetra::Vec2 viewport,
                      const std::function<float(std::string_view)> &width,
                      const kinetra::ui::TouchControls<Action> *controls = nullptr,
