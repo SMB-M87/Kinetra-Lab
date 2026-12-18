@@ -3,6 +3,7 @@
 // the blueprint and the motion settings does not give back; what only shows or diagnoses (the
 // event log, the kept steering inputs, the aids) and what each tick refills before it reads it
 // (scratch lists, caches over the movers' bounds) is not stored.
+#include "state.h"
 #include "i4sim/simulation/detail/contact_resolver.h"
 #include "i4sim/simulation/detail/fleet.h"
 #include "i4sim/simulation/detail/floor_plan.h"
@@ -16,7 +17,6 @@
 #include "i4sim/simulation/detail/shuttle.h"
 #include "i4sim/simulation/detail/stall_detector.h"
 #include "i4sim/simulation/detail/traffic.h"
-#include "state.h"
 
 #include <kinetra/simulation/state_text.h>
 
@@ -62,8 +62,8 @@ kinetra::Aabb aabb_of(StateReader &in) {
 }
 
 void store_coordination(StateWriter &out, const Coordination &c) {
-    out.line("coordination") << c.junction_waiting << c.exit_waiting << c.corridor_waiting << c.corridor_retreating
-                             << c.passing << c.right_of_way;
+    out.line("coordination") << c.junction_waiting << c.exit_waiting << c.corridor_waiting
+                             << c.corridor_retreating << c.passing << c.right_of_way;
 }
 void restore_coordination(StateReader &in, Coordination &c) {
     in.line("coordination") >> c.junction_waiting >> c.exit_waiting >> c.corridor_waiting >>
@@ -97,16 +97,16 @@ void restore_mover(StateReader &in, Mover &m) {
 }
 
 void store_product(StateWriter &out, const Product &p) {
-    out.line("product") << p.id << p.kind << p.state << p.step << p.mover << p.producer << p.created << p.finished
-                        << p.transport_ticks << p.processing_ticks << p.distance;
+    out.line("product") << p.id << p.kind << p.state << p.step << p.mover << p.producer << p.created
+                        << p.finished << p.transport_ticks << p.processing_ticks << p.distance;
 }
 Product product_of(StateReader &in, std::size_t movers, std::size_t producers) {
     Product p;
     in.line("product") >> p.id;
     p.kind = in.choice(ProductKind::personalized);
     p.state = in.choice(ProductState::completed);
-    in >> p.step >> p.mover >> p.producer >> p.created >> p.finished >> p.transport_ticks >> p.processing_ticks >>
-        p.distance;
+    in >> p.step >> p.mover >> p.producer >> p.created >> p.finished >> p.transport_ticks >>
+        p.processing_ticks >> p.distance;
     checked(p.mover, movers, "product's mover");
     checked(p.producer, producers, "product's producer");
     return p;
@@ -262,8 +262,8 @@ void Production::restore_state(StateReader &in, std::size_t movers) {
     }
     check_count(in.count("producers"), producers_.size(), "producer");
     for (auto &p : producers_) {
-        in.line("producer") >> p.blocked >> p.product >> p.remaining >> p.interactions >> p.processing_ticks >>
-            p.idle_ticks;
+        in.line("producer") >> p.blocked >> p.product >> p.remaining >> p.interactions >>
+            p.processing_ticks >> p.idle_ticks;
         p.queue.resize(in.value<std::size_t>());
         for (auto &id : p.queue)
             in >> id;
