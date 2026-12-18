@@ -503,4 +503,57 @@ std::string iso_date(std::chrono::system_clock::time_point time) {
     return text;
 }
 
+std::string time_stamp(std::chrono::system_clock::time_point time) {
+    const auto days = std::chrono::floor<std::chrono::days>(time);
+    const std::chrono::year_month_day day{days};
+    const std::chrono::hh_mm_ss clock{std::chrono::floor<std::chrono::seconds>(time - days)};
+    char text[24]{};
+    std::snprintf(text, sizeof text, "%04d%02u%02u-%02d%02d%02d", static_cast<int>(day.year()),
+                  static_cast<unsigned>(day.month()), static_cast<unsigned>(day.day()),
+                  static_cast<int>(clock.hours().count()), static_cast<int>(clock.minutes().count()),
+                  static_cast<int>(clock.seconds().count()));
+    return text;
+}
+
+std::vector<std::string> trim(Store &store, const Budget &budget, std::string_view spare) {
+    std::vector<StoreEntry> family;
+    std::size_t bytes = 0;
+    for (auto &entry : store.entries())
+        if (entry.name.starts_with(budget.prefix)) {
+            bytes += entry.size;
+            family.push_back(std::move(entry));
+        }
+    // From oldest to newest: by file name, which begins with its time stamp, then by whole name.
+    const auto file_name = [](const std::string &name) {
+        return std::string_view(name).substr(name.rfind('/') + 1);
+    };
+    std::ranges::stable_sort(family, [&](const StoreEntry &a, const StoreEntry &b) {
+        return file_name(a.name) < file_name(b.name);
+    });
+    auto count = family.size();
+    std::vector<std::string> removed;
+    for (const auto &entry : family) {
+        const bool over = bytes > budget.bytes || (budget.keep != 0 && count > budget.keep);
+        if (!over)
+            break;
+        if (entry.name == spare ||
+            std::find(budget.pinned.begin(), budget.pinned.end(), entry.name) != budget.pinned.end())
+            continue;
+        store.remove(entry.name);
+        bytes -= entry.size;
+        --count;
+        removed.push_back(entry.name);
+    }
+    return removed;
+}
+
+bool write_within(Store &store, const Budget &budget, std::string_view name, std::string_view text) {
+    if (!name.starts_with(budget.prefix))
+        throw std::invalid_argument("Entry " + std::string(name) + " is not under " + budget.prefix);
+    if (text.size() > budget.bytes || !store.write(name, text))
+        return false;
+    trim(store, budget, name);
+    return true;
+}
+
 } // namespace kinetra_lab

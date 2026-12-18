@@ -41,14 +41,17 @@ add_library(kinetra_evo_school src/school/curricula.cpp src/school/demo_teacher.
 find_package(Threads REQUIRED)
 target_link_libraries(kinetra_evo_school PUBLIC kinetra_evo_logic Threads::Threads
     PRIVATE kinetra_demo_logic kinetra_dotio_logic kinetra_i4sim_logic)
+# Evo's saved generations and worlds in the run's store (evo/saves.h): presentation, not logic.
+add_library(kinetra_evo_saves src/saves.cpp)
+target_link_libraries(kinetra_evo_saves PUBLIC kinetra_evo_logic kinetra_lab_storage)
 # The film: an animated GIF writer for recordings of a run. It needs nothing, not even Kinetra.
 add_library(kinetra_evo_film src/film/gif.cpp)
 target_compile_features(kinetra_evo_film PUBLIC cxx_std_20)
 target_include_directories(kinetra_evo_film PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_evo_tests PREFIX kinetra_evo
-        SOURCES tests/application_tests.cpp tests/archive_tests.cpp tests/body_tests.cpp tests/brain_tests.cpp tests/clusters_tests.cpp tests/code_tests.cpp tests/crowd_tests.cpp tests/film_tests.cpp tests/graduates_tests.cpp tests/mind_tests.cpp tests/movement_tests.cpp tests/observatory_tests.cpp tests/open_world_tests.cpp tests/overlays_tests.cpp tests/plants_tests.cpp tests/random_state_tests.cpp tests/school_run_tests.cpp tests/school_tests.cpp tests/settling_tests.cpp tests/trials_tests.cpp tests/world_state_tests.cpp tests/world_tests.cpp
-        LIBRARIES kinetra_evo_school kinetra_evo_film kinetra_lab_testing)
+        SOURCES tests/application_tests.cpp tests/archive_tests.cpp tests/body_tests.cpp tests/brain_tests.cpp tests/clusters_tests.cpp tests/code_tests.cpp tests/crowd_tests.cpp tests/film_tests.cpp tests/graduates_tests.cpp tests/mind_tests.cpp tests/movement_tests.cpp tests/observatory_tests.cpp tests/open_world_tests.cpp tests/overlays_tests.cpp tests/plants_tests.cpp tests/random_state_tests.cpp tests/saves_tests.cpp tests/school_run_tests.cpp tests/school_tests.cpp tests/settling_tests.cpp tests/trials_tests.cpp tests/world_state_tests.cpp tests/world_tests.cpp
+        LIBRARIES kinetra_evo_school kinetra_evo_film kinetra_evo_saves kinetra_lab_testing)
     kinetra_i4sim_bundle_blueprints(kinetra_evo_tests)
     # The cases of the random streams' text test a helper of the logic library's own.
     target_include_directories(kinetra_evo_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -57,7 +60,7 @@ endif()
 # (--seconds) and prints its census; without the runtime only the latter. kinetra_lab_storage:
 # the command line and its paths in UTF-8 (#925).
 add_executable(kinetra_evo src/main.cpp)
-target_link_libraries(kinetra_evo PRIVATE kinetra_evo_school kinetra_lab kinetra_lab_storage)
+target_link_libraries(kinetra_evo PRIVATE kinetra_evo_school kinetra_evo_saves kinetra_lab kinetra_lab_storage)
 kinetra_i4sim_bundle_blueprints(kinetra_evo)
 # Holds the school of every habitat again and replaces the stored records, which the next
 # build compiles in. No build runs it: it is for a change of the rules a school is held
@@ -133,7 +136,7 @@ kinetra_lab_add_argument_check(kinetra_evo_arguments:frames-and-seconds kinetra_
 kinetra_lab_add_argument_check(kinetra_evo_arguments:speed-without-record kinetra_evo
     "^--speed and --brain are for --record" --speed 4)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:save-without-seconds kinetra_evo
-    "^--save DIR is for a run without a window" --save generations)
+    "^--save \\[DIR\\] is for a run without a window" --save generations)
 # --save into a folder named outside ASCII stores the generation there, without a window (#925).
 kinetra_lab_add_non_ascii_folder(kinetra_evo_arguments:save-non-ascii kinetra_evo --save evo-seed4-2s.evo OFF
     --unschooled --seed 4 --seconds 2)
@@ -177,6 +180,12 @@ if(BUILD_TESTING)
     add_test(NAME kinetra_evo_arguments:ecology-flow COMMAND kinetra_evo --unschooled --ecology flow --seconds 2)
     set_tests_properties(kinetra_evo_arguments:ecology-flow PROPERTIES LABELS unit TIMEOUT 60
         PASS_REGULAR_EXPRESSION "Ecology: flow, a star and plants that bear the food\n +seconds +creatures ")
+    # --save and --save-world without a value in a store kept in memory say that it keeps nothing.
+    add_test(NAME kinetra_evo_arguments:save-in-memory
+        COMMAND kinetra_evo --unschooled --seconds 2 --save --save-world --data memory)
+    set_tests_properties(kinetra_evo_arguments:save-in-memory PROPERTIES LABELS unit TIMEOUT 60
+        PASS_REGULAR_EXPRESSION
+        "\nStored 1 generations in memory, kept nothing past the run\nStored the world at tick [0-9]+ as evo/worlds/[0-9]+-[0-9]+-tick[0-9]+\\.world in memory, kept nothing past the run\n")
     # A founded world moves as bodies unless told otherwise (#713), and glides when told.
     add_test(NAME kinetra_evo_arguments:movement-default COMMAND kinetra_evo --unschooled --seconds 1)
     set_tests_properties(kinetra_evo_arguments:movement-default PROPERTIES LABELS unit TIMEOUT 30
@@ -228,7 +237,7 @@ kinetra_lab_add_argument_check(kinetra_evo_arguments:hold-school-debug-layers ki
 kinetra_lab_add_argument_check(kinetra_evo_arguments:school-cells-out-of-range kinetra_evo
     "^Invalid number of school cells" --school-cells 9)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:save-world-without-seconds kinetra_evo
-    "^--save-world FILE is for a run without a window" --save-world open.world)
+    "^--save-world \\[FILE\\] is for a run without a window" --save-world open.world)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:save-world-of-a-duel kinetra_evo
     "^--save-world stores a world that lives by the lab's own rules" --duel a b --seconds 5 --save-world duel.world)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:load-world-missing kinetra_evo
