@@ -1747,7 +1747,7 @@ TEST_CASE("a Dotio death slows the world to a stop, freezes it and then shows th
     CHECK_MESSAGE(session->application().ticks_run() == 1, "the new round runs at full speed");
 }
 
-TEST_CASE("a fire button held from before a Dotio death does not skip the end screen; a tap does (#476)") {
+TEST_CASE("a fire button held from before a Dotio death does not skip the end screen, a tap does (#476)") {
     auto session = dotio::create_session(42, dotio::default_difficulty);
     auto &world = session->application().simulation();
     auto camera = end_camera();

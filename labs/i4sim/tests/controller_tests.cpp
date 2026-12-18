@@ -220,7 +220,7 @@ TEST_CASE("a showcase scene arrives with its description, settings and goals") {
     CHECK_FALSE(controller.awaiting_start());
 }
 
-TEST_CASE("space pauses and resumes through the run's time; p no longer pauses") {
+TEST_CASE("space pauses and resumes through the run's time, and p no longer pauses") {
     FactoryController controller(42, false, 200);
     REQUIRE(controller.load(factory));
     auto camera = camera_for(controller);

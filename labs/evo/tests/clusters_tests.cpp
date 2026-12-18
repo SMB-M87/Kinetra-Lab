@@ -133,7 +133,7 @@ TEST_CASE("the application finds the groups once a simulated second, and on rest
     CHECK(application.clusters().empty());
 }
 
-TEST_CASE("a jump ends a follow and centers on each group in turn, largest first; the map's point wins") {
+TEST_CASE("a jump ends a follow and centers on each group in turn, largest first, and the map's point wins") {
     evo::Application application(evo::stored_open_world());
     auto camera = release_camera();
     application.time().set_paused(true);
