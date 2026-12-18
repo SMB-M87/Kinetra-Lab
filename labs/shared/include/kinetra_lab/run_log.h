@@ -95,7 +95,9 @@ class RunLog {
     /// writes, the state's snapshot, as `<stem>.snapshot.txt`. `<stem>` is the run's file without
     /// `.jsonl`, or, without a folder, log_file_name()'s stem in the data folder's `logs`
     /// folder. Reports the files, or why they could not be written, on the errors stream as an
-    /// error record and returns the snapshot's path or std::nullopt; never throws.
+    /// error record and returns the snapshot's path or std::nullopt; never throws. The files are
+    /// the last fault's: a second fault in the same run writes over the first's, which
+    /// guarded_tick() never makes, as it lets the throw end the run.
     std::optional<std::filesystem::path>
     write_fault(std::string_view what, const std::function<void(std::ostream &)> &store) noexcept;
 
