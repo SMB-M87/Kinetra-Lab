@@ -416,6 +416,7 @@ TEST_CASE("the scenes are the expected list, each once") {
                                                  "dotio-aids",
                                                  "dotio-clip",
                                                  "dotio-debug-clip",
+                                                 "dotio-hud-grips",
                                                  "i4sim",
                                                  "i4sim-debug",
                                                  "i4sim-aids",
