@@ -476,7 +476,176 @@ function proving2() {
     'one line took over; gray is season 1, for comparison.', 'You do: set the next obstacle, and watch them adapt.'], 400, H - 140, 460);
 }
 
-const scenes = { lineage1, lineage2, village1, village2, proving1, proving2 };
+// ---------------------------------------------------------------- D: A, B and C combined
+// One ladder of milestones: the family's (A), the crafts (B) and the river (C).
+const STEPS = ['CHILD', 'CAMP', 'FIRE', 'HUT', 'FIELD', 'ACROSS', 'CART', 'MINE'];
+function steps(current, progress, x, y) {
+  const w = 840, gap = (w - 80) / (STEPS.length - 1);
+  panel(x, y, w, 74);
+  STEPS.forEach((n, i) => {
+    const cx = x + 40 + i * gap;
+    if (i < STEPS.length - 1) { g.fillStyle = i < current ? C.gold : '#39414f'; g.fillRect(cx + 16, y + 27, gap - 32, 3); }
+    g.beginPath(); g.arc(cx, y + 28, 15, 0, 6.28);
+    g.fillStyle = i < current ? C.gold : (i === current ? 'rgba(242,182,50,0.15)' : '#1b2230'); g.fill();
+    g.lineWidth = 2; g.strokeStyle = i <= current ? C.gold : '#39414f'; g.stroke();
+    if (i < current) text('✓', cx, y + 29, { align: 'center', size: 15, weight: 800, color: '#2a1e05' });
+    if (i === current) arc(cx, y + 28, 15, -Math.PI / 2, -Math.PI / 2 + 6.28 * progress, C.gold, 4);
+    text(n, cx, y + 58, { align: 'center', size: 13, weight: 600, color: i <= current ? C.text : C.dim });
+  });
+  text('kiln and engine before the mine', x + w - 12, y + 86, { align: 'right', size: 11, color: C.dim });
+}
+// The river at the right: the far bank holds the stone and the best food.
+function river() {
+  g.fillStyle = '#142a12'; g.fillRect(1300, 0, 300, H);
+  g.fillStyle = C.water; g.fillRect(1190, 0, 110, H);
+  g.fillStyle = C.waterEdge; g.fillRect(1190, 0, 3, H); g.fillRect(1297, 0, 3, H);
+  for (const fy of [250, 640]) {
+    g.fillStyle = '#3a4a3a'; g.fillRect(1190, fy - 26, 110, 52);
+    for (let i = 0; i < 4; i++) rock(1206 + i * 26, fy + (i % 2 ? 7 : -7), 8);
+  }
+  const r = rng(81);
+  for (let i = 0; i < 14; i++) stones(1340 + r() * 220, 140 + r() * 600);
+  scatterFood(r, 1320, 120, 260, 640, 40, 4);
+}
+function family(x, y, people) {
+  panel(x, y, 560, 100);
+  text('ADA\'S FAMILY', x + 16, y + 20, { size: 13, color: C.dim, weight: 600 });
+  let cx = x + 40;
+  people.forEach(([name, note, r], i) => {
+    if (i) { g.beginPath(); g.moveTo(cx - 34, y + 64); g.lineTo(cx - 20, y + 64); g.strokeStyle = C.dim; g.lineWidth = 2; g.stroke(); }
+    disc(cx, y + 64, r, i ? '#f5c45a' : C.gold, '#b07a12');
+    text(name, cx + 22, y + 56, { size: 15, weight: 600 });
+    text(note, cx + 22, y + 76, { size: 12, color: C.dim });
+    cx += 135;
+  });
+}
+function combo1() {
+  const r = rng(91);
+  g.fillStyle = C.bg; g.fillRect(0, 0, W, H);
+  ground(0, 0, W, H); river();
+  scatterFood(r, 20, 110, 1150, H - 230, 45, 5);
+  rock(260, 260, 40); rock(980, 650, 48);
+  tree(1050, 200, 30); tree(1100, 240, 30); tree(180, 640, 30);
+  for (const [x, y, col] of [[220, 520, C.sky], [380, 660, C.sky], [1080, 420, C.sky], [900, 160, C.green], [1120, 560, C.green]])
+    disc(x, y, 11, col, col === C.sky ? '#2d6ea0' : '#1f7a55', r() * 6.28);
+  const ax = 640, ay = 430;
+  g.beginPath(); g.arc(ax, ay, 60, 0, Math.PI * 2); g.fillStyle = 'rgba(242,182,50,0.08)'; g.fill();
+  ring(ax, ay, 30, 'rgba(242,182,50,0.25)', 5); arc(ax, ay, 30, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * 0.3, C.gold, 5);
+  disc(ax, ay, 15, C.gold, '#b07a12', -0.4);
+  label('ADA', ax, ay - 52, { color: C.gold, edge: '#7a5a12' });
+  g.beginPath(); g.moveTo(ax + 12, ay + 12); g.lineTo(701, 491); g.setLineDash([4, 5]); g.lineWidth = 2; g.strokeStyle = 'rgba(242,182,50,0.6)'; g.stroke(); g.setLineDash([]);
+  disc(710, 500, 11, '#f5c45a', '#b07a12', 0.8);
+  label('BO, HER CHILD  +1', 730, 534, { color: C.gold, edge: '#7a5a12' });
+  for (let i = 0; i < 9; i++) food(480 + Math.cos(i) * 26 + r() * 10, 300 + Math.sin(i * 1.7) * 22, 5);
+  ring(485, 300, 42, 'rgba(255,255,255,0.35)', 2, [5, 5]); pointer(500, 312);
+  label('STONE ACROSS THE RIVER', 1450, 100, { size: 13, color: '#d8dee9' });
+  topbar();
+  steps(1, 0, W / 2 - 420, 10);
+  label('DAY 1   ·   NIGHT IN 2:10', 1450, 140, { color: '#e8d9a0', edge: '#7a6a2a' });
+  family(16, H - 116, [['ADA', 'gen 1, founder', 15], ['BO', 'gen 2, just born', 12]]);
+  toolbar([
+    { key: '1', name: 'FOOD', charges: 2, max: 3, lit: true },
+    { key: '2', name: 'WOOD', note: 'after CAMP' },
+    { key: '3', name: 'STONE', note: 'after CAMP' }], 1010, H - 62);
+  caption(['First minute (A)', 'You see: Ada, yours, and her first child, Bo.',
+    'You do: right-click drops food where she will find it.', 'Goal: the ladder at the top; CHILD is done, CAMP next.'], 740, 640, 470);
+}
+function combo2() {
+  const r = rng(93);
+  g.fillStyle = C.bg; g.fillRect(0, 0, W, H);
+  ground(0, 0, W, H); river();
+  scatterFood(r, 20, 110, 1150, H - 230, 30, 3);
+  tree(1050, 200, 30); tree(1100, 240, 30); tree(180, 640, 30); tree(240, 680, 30);
+  g.fillStyle = C.night; g.fillRect(0, 0, W, H);
+  const cx = 620, cy = 450;
+  fire(cx, cy, 190); ring(cx, cy, 80, C.gold, 3);
+  g.fillStyle = C.wood; g.fillRect(cx - 40, cy + 20, 22, 7); g.fillRect(cx - 36, cy + 30, 22, 7);
+  const golds = ['#f2b632', '#f5c45a', '#e9a92a', '#f7cf6c'];
+  for (let i = 0; i < 11; i++) { const a = i * 0.57 + r(), d = 30 + r() * 70; disc(cx + Math.cos(a) * d, cy + Math.sin(a) * d * 0.8, 9, golds[i % 4], '#a8740f', r() * 6.28); }
+  disc(cx + 64, cy - 30, 9, '#f7cf6c', '#a8740f', 2.5); ring(cx + 64, cy - 30, 17, C.gold, 2);
+  label('FIRST FIRE: TOLA, GEN 3, FOUND IT', cx, cy - 120, { color: '#ffd2a8', edge: '#9a4f10' });
+  hunter(300, 300, 10, 0.5); hunter(880, 640, 10, -2.3); hunter(940, 260, 10, 2.6);
+  label('HUNTERS STAY OUT OF THE LIGHT', 900, 720, { color: '#ffb4ac', edge: C.hunter });
+  topbar();
+  steps(3, 0.2, W / 2 - 420, 10);
+  label('NIGHT 1   ·   STAY IN THE LIGHT', 1440, 140, { color: '#e8d9a0', edge: '#7a6a2a' });
+  family(16, H - 116, [['ADA', 'gen 1, died', 13], ['BO', 'gen 2, 3 children', 12], ['TOLA', 'gen 3, fire', 12], ['+8', 'more', 9]]);
+  toolbar([
+    { key: '1', name: 'FOOD', charges: 1, max: 3 },
+    { key: '2', name: 'WOOD', charges: 3, max: 3, lit: true },
+    { key: '3', name: 'STONE', charges: 2, max: 3 }], 1010, H - 62);
+  caption(['Minute four (B)', 'You see: Ada\'s family, eleven now, around its first fire',
+    'on the first night; hunters wait at the edge of the light.', 'You do: wood for the fire, stone for the first hut.'], 1010, 560, 500);
+}
+function combo3() {
+  const r = rng(97);
+  g.fillStyle = C.bg; g.fillRect(0, 0, W, H);
+  ground(0, 0, W, H); river();
+  scatterFood(r, 20, 110, 1150, H - 230, 25, 3);
+  // The village on the meadow.
+  field(380, 560, 170, 64);
+  const cx = 520, cy = 420;
+  fire(cx, cy, 150); ring(cx, cy, 80, C.gold, 3);
+  hut(450, 370); hut(590, 360); hut(600, 480);
+  fire(860, 640, 120); ring(860, 640, 70, C.sky, 3); hut(820, 600);
+  for (let i = 0; i < 6; i++) { const a = r() * 6.28, d = 20 + r() * 70; disc(860 + Math.cos(a) * d, 640 + Math.sin(a) * d * 0.7, 7, C.sky, '#2d6ea0', r() * 6.28); }
+  // Then and now: generation 1's trails toward the river in gray, generation 12's in gold.
+  for (let i = 0; i < 7; i++) {
+    const pts = [[cx + 40, cy - 20 + i * 8]]; let x = pts[0][0], y = pts[0][1], a = -0.3 + (r() - 0.5);
+    for (let k = 0; k < 34; k++) { a += (r() - 0.5) * 1.1; x += Math.cos(a) * 20; y += Math.sin(a) * 20; if (x > 1180) { x = 1170; a += 2.5; } pts.push([x, y]); }
+    trail(pts, '#9aa3b4', 2, 0.35);
+  }
+  for (let i = 0; i < 6; i++) {
+    const j = (i - 3) * 7, jr = rng(200 + i);
+    const pts = [[cx + 50, cy - 30 + j], [760, 330 + j], [980, 270 + j * 0.6], [1150, 252 + j * 0.2], [1190, 250], [1300, 250], [1400 + jr() * 80, 200 + i * 30]];
+    for (const q of pts.slice(1, -1)) if (q[0] < 1180) { q[0] += (jr() - 0.5) * 24; q[1] += (jr() - 0.5) * 24; }
+    trail(pts, C.gold, 2.5, 0.85);
+    const p = pts[pts.length - 1]; disc(p[0], p[1], 8, '#f5c45a', '#a8740f', 3.1);
+    g.fillStyle = C.stone; g.beginPath(); g.arc(p[0], p[1] - 14, 4, 0, 6.28); g.fill();
+  }
+  for (let i = 0; i < 16; i++) { const a = r() * 6.28, d = 30 + r() * 90; disc(cx + Math.cos(a) * d, cy + Math.sin(a) * d * 0.8, 7, i % 2 ? '#f2b632' : '#e9a92a', '#a8740f', r() * 6.28); }
+  panel(700, 120, 400, 60);
+  text('THEN AND NOW: THE WAY TO THE STONE', 716, 140, { size: 13, weight: 700 });
+  text('gray: generation 1 at the bank   gold: generation 12', 716, 162, { size: 12, color: C.dim });
+  label('FIRST FIELD', 465, 645, { color: '#d9f5a8', edge: '#4a7a1a' });
+  label('A RIVAL LINE', 860, 735, { color: '#bfe0fa', edge: '#2d6ea0' });
+  topbar();
+  steps(6, 0.4, W / 2 - 420, 10);
+  label('DAY 4   ·   NIGHT IN 0:40', 1450, 140, { color: '#e8d9a0', edge: '#7a6a2a' });
+  // The family tree, A's, small.
+  panel(16, H - 250, 300, 234);
+  text('ADA\'S FAMILY   GEN 12   38 ALIVE', 30, H - 230, { size: 12, color: C.dim, weight: 600 });
+  const tr = rng(7), leaves = [], top = H - 205, bottom = H - 30, x0 = 34, step = 23;
+  function grow(gen, live) {
+    const node = { gen, kids: [] };
+    if (gen === 12) { node.alive = true; leaves.push(node); return node; }
+    if (!live && gen > 2 && tr() < 0.4) { node.alive = false; leaves.push(node); return node; }
+    const n = gen < 3 || tr() < (live ? 0.4 : 0.3) ? 2 : 1;
+    for (let i = 0; i < n; i++) node.kids.push(grow(gen + 1, live && (i === 0 || tr() < 0.4)));
+    return node;
+  }
+  const root = grow(1, true);
+  leaves.forEach((l, i) => l.y = top + (i + 0.5) * (bottom - top) / leaves.length);
+  (function place(n) { if (n.kids.length) { n.kids.forEach(place); n.y = n.kids.reduce((a, k) => a + k.y, 0) / n.kids.length; } n.alive = n.alive || n.kids.some(k => k.alive); })(root);
+  (function draw(n) {
+    const x = x0 + (n.gen - 1) * step;
+    for (const k of n.kids) {
+      const kx = x0 + (k.gen - 1) * step;
+      g.beginPath(); g.moveTo(x, n.y); g.lineTo(x + step / 2, n.y); g.lineTo(x + step / 2, k.y); g.lineTo(kx, k.y);
+      g.lineWidth = k.alive ? 2 : 1.5; g.strokeStyle = k.alive ? 'rgba(242,182,50,0.85)' : 'rgba(140,145,160,0.4)'; g.stroke();
+      draw(k);
+    }
+    if (!n.kids.length) { if (n.alive) disc(x, n.y, 3.5, C.gold, '#a8740f'); else { g.fillStyle = '#6a7080'; g.fillRect(x - 3, n.y - 3, 6, 6); } }
+  })(root);
+  toolbar([
+    { key: '1', name: 'FOOD', charges: 3, max: 3 },
+    { key: '2', name: 'WOOD', charges: 2, max: 3 },
+    { key: '3', name: 'STONE', charges: 1, max: 3, lit: true }], 1010, H - 62);
+  caption(['After ten minutes (C)', 'You see: a village of Ada\'s line; the way to the stone',
+    'across the river, as generation 1 searched it and as', 'generation 12 walks it. Goal: CART, then on to the mine.'], 1010, 560, 500);
+}
+
+const scenes = { lineage1, lineage2, village1, village2, proving1, proving2, combo1, combo2, combo3 };
 document.fonts.load(`600 16px Inter`).then(() => {
   // Only a scene this page defines: the name comes from the URL.
   const asked = new URLSearchParams(location.search).get('scene');
