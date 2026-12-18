@@ -1681,6 +1681,25 @@ TEST_CASE("on a phone one finger does three things: a hold places the picked too
         run(*session, input, camera, 2);
         CHECK(fires() == 0);
     }
+    SUBCASE("a hold on a tool's name beside its button places nothing") {
+        // The name explains as its button does: the second element with the button's card.
+        std::vector<kinetra::ui::Rect> food;
+        for (const auto &entry : session->explained().entries())
+            if (!entry.world && entry.card == "evo.hand.food_button")
+                food.push_back(entry.rect);
+        REQUIRE(food.size() == 2);
+        input.touch_down(4, food[0].center());
+        run(*session, input, camera, 2);
+        input.touch_up(4);
+        run(*session, input, camera, 2);
+        REQUIRE(application.hand_tool == evo::HandTool::food);
+        const auto before = application.world().tally().scattered;
+        input.touch_down(5, food[1].center());
+        run(*session, input, camera, hold_frames);
+        input.touch_up(5);
+        run(*session, input, camera, 2);
+        CHECK(application.world().tally().scattered == before);
+    }
     SUBCASE("a right drag of the mouse pans nothing: the right button places, as before") {
         const auto start = camera.position;
         input.move_to(meadow).press_button(kinetra::MouseButton::right);

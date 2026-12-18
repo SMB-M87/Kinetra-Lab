@@ -68,13 +68,13 @@ class EvoSession final : public Session {
     std::vector<std::uint64_t> placing_touches_;
 
     /// Whether the screen point `at` lies on the meadow, where a long press places: below the
-    /// top bar (SETTINGS, `?`, the HAND toolbar), off the map, the overlays' legend and the
-    /// brain panel while it shows.
+    /// top bar (SETTINGS, `?`, the HAND toolbar), off the map, the overlays' legend, the tools'
+    /// names beside their touch buttons and the brain panel while it shows.
     bool on_meadow(kinetra::Vec2 at, const kinetra::Camera2D &camera) const {
         const kinetra::Aabb point{at, at};
         const auto map = map_layout(application_, theme_, camera.viewport);
         return at.y > HandToolbar::bounds().max.y && !(map && map->bounds.contains(at)) &&
-               !on_legend(at, camera) &&
+               !on_legend(at, camera) && !on_tool_name(controls_, theme_, camera.viewport, at) &&
                !(application_.chosen() && brain_panel(camera.viewport).bounds.overlaps(point));
     }
 

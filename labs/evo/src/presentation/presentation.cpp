@@ -1979,6 +1979,18 @@ void draw_hold_ring(Runtime &runtime, Vec2 at, float share) {
               width_pixels, colors.accent, scaled(colors.border, 0.8f));
 }
 
+bool on_tool_name(const kinetra::ui::TouchControls<PlayAction> &controls, const kinetra::ui::Theme &theme,
+                  Vec2 viewport, Vec2 at) {
+    if (!controls.shown())
+        return false;
+    const float scale = kinetra::DebugMenu::scale(viewport);
+    bool on = false;
+    for_each_tool_button(controls, [&](const kinetra::ui::TouchControlState &button, std::string_view name) {
+        on = on || tool_name_rect(theme, scale, button, name).contains(at);
+    });
+    return on;
+}
+
 namespace {
 /// overlay_legend_rows() for the overlays `shown`.
 std::vector<kinetra::ui::LegendRow> legend_rows(const Application &application,

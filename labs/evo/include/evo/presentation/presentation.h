@@ -67,6 +67,10 @@ inline constexpr float hold_ring_from = 0.25f;
 /// The ring around a finger held on the meadow at `at` (logical window pixels), filled to
 /// `share` of the hold that places the hand's tool (#1053), in the accent color.
 void draw_hold_ring(kinetra::Runtime &runtime, kinetra::Vec2 at, float share);
+/// Whether the screen point `at` lies on a tool's name beside its touch button (#1053), while
+/// `controls` show in a window of `viewport` drawn in `theme`: a hold there is no placement.
+bool on_tool_name(const kinetra::ui::TouchControls<PlayAction> &controls, const kinetra::ui::Theme &theme,
+                  kinetra::Vec2 viewport, kinetra::Vec2 at);
 /// Evo's bindings: the Lab's move (WASD or the arrow keys, kinetra_lab::bindings()) and the
 /// keys of PlayAction, written out so they do not follow Kinetra's defaults. No mouse button
 /// pans (Bindings::pan is empty): the right button places the hand's tool, so a drag pans by
