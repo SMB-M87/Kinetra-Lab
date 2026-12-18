@@ -6,6 +6,7 @@
 #include "test_worlds.h"
 
 #include <doctest/doctest.h>
+#include <kinetra/simulation/snapshot.h>
 
 #include <algorithm>
 #include <random>
@@ -509,4 +510,24 @@ TEST_CASE("an Evo snapshot refuses another kind and a world that is not the one 
                          doctest::Contains("fingerprint"), std::runtime_error);
     // World::store() without the header line is no snapshot.
     CHECK_THROWS_AS(refused(stored(world)), std::runtime_error);
+}
+
+TEST_CASE("an Evo snapshot of a new world restores before its first tick and goes on alike") {
+    evo::WorldSettings settings;
+    settings.hunters = 2;
+    evo::World world(settings, 21, founders(21));
+    std::stringstream snapshot;
+    evo::store_snapshot(snapshot, world);
+    const auto header = kinetra::read_snapshot_header(snapshot, evo::snapshot_kind);
+    CHECK(header.version == evo::snapshot_version);
+    CHECK(header.tick == 0);
+    CHECK(header.fingerprint == world.fingerprint());
+    snapshot.seekg(0);
+    auto again = evo::restored_snapshot(snapshot, settings);
+    CHECK(stored(again) == stored(world));
+    for (int tick = 0; tick < 200; ++tick) {
+        world.tick();
+        again.tick();
+    }
+    CHECK(stored(again) == stored(world));
 }

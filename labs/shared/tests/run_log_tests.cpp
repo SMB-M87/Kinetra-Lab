@@ -422,3 +422,60 @@ TEST_CASE("A RunLog reports a fault it cannot write and does not throw") {
     CHECK(errors.str().find("fault not written") != std::string::npos);
     CHECK(errors.str().find("no store") != std::string::npos);
 }
+
+TEST_CASE("A RunLog's ring keeps the last fault_records records its levels let through, oldest first") {
+    std::ostringstream errors;
+    RunLog run({}, "evo", 2, errors);
+    // `started` and these 1100: the ring keeps the last fault_records, 100 to 1099.
+    for (int i = 0; i < 1100; ++i)
+        run.log().info("evo.world", std::to_string(i));
+    run.log().debug("evo.world", "below the level");
+    const auto &records = run.ring().records();
+    REQUIRE(records.size() == kinetra_lab::fault_records);
+    CHECK(records.front().message == "100");
+    CHECK(records.back().message == "1099");
+
+    LogOptions debug;
+    REQUIRE(log_argument("--log-level", "debug", debug));
+    RunLog verbose(debug, "evo", 2, errors);
+    verbose.log().debug("evo.world", "let through");
+    CHECK(verbose.ring().records().back().message == "let through");
+}
+
+TEST_CASE("A fault's records are the ring's last fault_records records and the error, not the whole run") {
+    TemporaryFolder folder("fault-ring");
+    LogOptions options;
+    REQUIRE(log_argument("--log", kinetra_lab::utf8_text(folder.path.u8string()), options));
+    std::ostringstream errors;
+    RunLog run(options, "i4sim", 4, errors);
+    for (int i = 0; i < 1500; ++i)
+        run.log().info("i4sim.world", std::to_string(i));
+    REQUIRE(run.write_fault("late", [](std::ostream &out) { out << "state\n"; }));
+    auto records_path = *run.file();
+    records_path.replace_extension();
+    records_path += ".fault.jsonl";
+    const auto records = lines_of(records_path);
+    REQUIRE(records.size() == kinetra_lab::fault_records + 1);
+    CHECK(records.front().find(R"("message":"500")") != std::string::npos);
+    CHECK(records[records.size() - 2].find(R"("message":"1499")") != std::string::npos);
+    CHECK(records.back().find(R"("message":"late")") != std::string::npos);
+}
+
+TEST_CASE("guarded_tick returns the tick's reference, and lets an exception that is no std::exception pass "
+          "unwritten") {
+    TemporaryFolder folder("guarded-other");
+    LogOptions options;
+    REQUIRE(log_argument("--log", kinetra_lab::utf8_text(folder.path.u8string()), options));
+    std::ostringstream errors;
+    RunLog run(options, "evo", 6, errors);
+    int value = 1;
+    int &same = kinetra_lab::guarded_tick(&run, [](std::ostream &) {}, [&value]() -> int & { return value; });
+    same = 5;
+    CHECK(value == 5);
+    CHECK_THROWS_AS(
+        kinetra_lab::guarded_tick(&run, [](std::ostream &out) { out << "state\n"; }, [] { throw 7; }), int);
+    auto snapshot = *run.file();
+    snapshot.replace_extension();
+    snapshot += ".snapshot.txt";
+    CHECK_FALSE(std::filesystem::exists(snapshot));
+}
