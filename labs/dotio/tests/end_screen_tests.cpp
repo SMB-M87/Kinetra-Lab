@@ -11,6 +11,7 @@
 #include <kinetra/runtime/ui/end_screen.h>
 #include <kinetra/runtime/ui/frame.h>
 #include <kinetra/view/camera.h>
+#include <kinetra/view/synthetic_input.h>
 
 #include <doctest/doctest.h>
 
@@ -408,7 +409,8 @@ TEST_CASE("a typed seed of ten digits with spaces around it still reads as that 
 }
 
 TEST_CASE("the seed field and NEW lie in the card's seed section, under its label, side by side (#477)") {
-    const kinetra::Input none;
+    kinetra::SyntheticInput synthetic;
+    const auto none = synthetic.next_frame();
     kinetra::ui::FrameState state;
     const auto theme = kinetra::ui::default_theme();
     const kinetra::ui::Frame frame(none, theme, 1.0f, state, nullptr);

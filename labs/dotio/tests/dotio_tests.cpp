@@ -659,8 +659,12 @@ TEST_CASE(
     REQUIRE(layers != dotio::starting_layers);
     const double speed = application->time().speed();
     REQUIRE(speed != 1.0);
+    // A system switched off in the SYSTEMS rows stays off; the others stay on.
+    application->game_tick().disable(dotio::decide_system);
 
     application->restart(42, dotio::Balance(dotio::Difficulty::medium));
+    for (std::size_t system = 0; system < dotio::GameTick::size; ++system)
+        CHECK(application->game_tick().enabled(system) == (system != dotio::decide_system));
     CHECK(application->debug);
     CHECK(application->invulnerable);
     CHECK(application->ghost);

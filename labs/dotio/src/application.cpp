@@ -41,7 +41,12 @@ void Application::restart(std::uint32_t seed, const dotio::Balance &balance) noe
     world->enemy_tuning() = balance.tuning;
     world->set_after_death(after_death);
     run_ = kinetra::RunClock{double(real_time_ups)};
+    // A fresh count to the enemies' next decision; the systems the viewer switched off stay off.
+    const GameTick before = tick_;
     tick_ = {};
+    for (std::size_t system = 0; system < GameTick::size; ++system)
+        if (!before.enabled(system))
+            tick_.disable(system);
     before_tick_.clear();
     after_tick_.clear();
     selected_enemy_.reset();
