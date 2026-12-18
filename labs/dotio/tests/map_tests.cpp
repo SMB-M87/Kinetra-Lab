@@ -691,7 +691,8 @@ void drag_grip(dotio::Session &session, SyntheticInput &input, kinetra::Camera2D
 }
 } // namespace
 
-TEST_CASE("a drag of the map's and the bars' grips moves them, saves them and a new session shows them (#943)") {
+TEST_CASE(
+    "a drag of the map's and the bars' grips moves them, saves them and a new session shows them (#943)") {
     const auto store = std::make_shared<kinetra_lab::MemoryStore>();
     auto camera = window();
     auto session =
@@ -720,7 +721,8 @@ TEST_CASE("a drag of the map's and the bars' grips moves them, saves them and a 
     REQUIRE(dotio::saved_hud(*store).bars.placement.has_value());
 
     // The issue's Done when: a new session on the same store shows them there.
-    auto again = dotio::create_session(7, dotio::default_difficulty, kinetra_lab::guide_memory(store, "dotio"));
+    auto again =
+        dotio::create_session(7, dotio::default_difficulty, kinetra_lab::guide_memory(store, "dotio"));
     run(*again, input, camera);
     CHECK(rect_of(*again, "dotio.hud.map")->corner.x == doctest::Approx(moved_map->corner.x));
     CHECK(rect_of(*again, "dotio.hud.map")->corner.y == doctest::Approx(moved_map->corner.y));
@@ -823,8 +825,9 @@ TEST_CASE("RESET HUD returns the map and the bars to today's layout and saves it
     bool statistics{}, debug{}, frame_times{};
     kinetra::Accessibility accessibility;
     kinetra::SoundSettings sound;
-    kinetra::SettingsOverlay mirror(kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound,
-                                                               {}, {}, {kinetra::ActionRow{"RESET HUD", [] {}}}));
+    kinetra::SettingsOverlay mirror(kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility,
+                                                               sound, {}, {},
+                                                               {kinetra::ActionRow{"RESET HUD", [] {}}}));
     const auto row = kinetra_lab::settings_row("SIM CONTROLS", dotio::settings_action_rows) - 1;
     input.tap(Key::control);
     run(*session, input, camera, 1);
@@ -913,21 +916,24 @@ TEST_CASE("Dotio's settings panel with MY DATA and RESET HUD fits its windows (#
     for (const auto &data :
          {std::vector<kinetra::ActionRow>{
               {"DATA FOLDER", [] {}, "/home/someone/.local/share/kinetra-lab/profiles/default/data"}, reset},
-          std::vector<kinetra::ActionRow>{{"EXPORT", [] {}, "TO A FILE"}, {"IMPORT", [] {}, "FROM A FILE"}, reset}}) {
+          std::vector<kinetra::ActionRow>{
+              {"EXPORT", [] {}, "TO A FILE"}, {"IMPORT", [] {}, "FROM A FILE"}, reset}}) {
         CAPTURE(data[0].label);
         for (const Vec2 viewport : {Vec2{1280, 800}, Vec2{1366, 768}}) {
             bool statistics{}, debug_mode{}, frame_times{};
             kinetra::Accessibility accessibility;
             kinetra::SoundSettings sound;
-            kinetra::SettingsOverlay overlay(
-                kinetra_lab::settings_rows(statistics, debug_mode, frame_times, accessibility, sound, sim, debug, data),
-                &debug_mode);
+            kinetra::SettingsOverlay overlay(kinetra_lab::settings_rows(statistics, debug_mode, frame_times,
+                                                                        accessibility, sound, sim, debug,
+                                                                        data),
+                                             &debug_mode);
             auto camera = window(viewport);
             SyntheticInput input;
             overlay.update(input.tap(Key::control).next_frame(), camera);
             for (const auto *label : {"SIM CONTROLS", "DEBUG CONTROLS"}) {
                 const auto row = kinetra_lab::settings_row(label, data.size());
-                overlay.update(input.move_to(overlay.row_point(camera.viewport, row)).click().next_frame(), camera);
+                overlay.update(input.move_to(overlay.row_point(camera.viewport, row)).click().next_frame(),
+                               camera);
                 REQUIRE(overlay.expanded(row));
             }
             CHECK(2 * overlay.half_extent().x <= 228);

@@ -1,6 +1,6 @@
 #include "dotio/presentation/presentation.h"
-#include "dotio/presentation/hud_grips.h"
 #include "dotio/ai/wander.h"
+#include "dotio/presentation/hud_grips.h"
 #include "dotio/presentation/theme.h"
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/route.h"

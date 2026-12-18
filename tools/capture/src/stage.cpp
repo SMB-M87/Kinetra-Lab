@@ -62,6 +62,7 @@ void Stage::start(launcher::Variant variant, std::optional<std::size_t> configur
     // Release the old session first: Dotio's world is a singleton.
     session_.reset();
     dotio_ = nullptr;
+    settings_actions_ = variant == launcher::Variant::dotio ? dotio::settings_action_rows : 0;
     const auto options = capture_options();
     auto registrations = launcher::applications(options);
     const auto selection = launcher::selection(variant, options);
@@ -77,6 +78,7 @@ void Stage::start(launcher::Variant variant, std::optional<std::size_t> configur
 void Stage::start_dotio() {
     session_.reset();
     dotio_ = nullptr;
+    settings_actions_ = dotio::settings_action_rows;
     // What the launcher's Dotio entry does, but keeping the session's own type.
     runtime_.camera.position = {};
     runtime_.camera.pixels_per_unit = dotio::initial_zoom;
@@ -123,6 +125,7 @@ dotio::Application &Stage::dotio() {
 void Stage::start_i4sim(std::string_view blueprint) {
     session_.reset();
     dotio_ = nullptr;
+    settings_actions_ = 0;
     runtime_.camera.position = {};
     runtime_.camera.pixels_per_unit = i4sim::initial_zoom;
     const auto directory = i4sim::default_blueprint_directory();
@@ -231,15 +234,16 @@ void Stage::point_at(Vec2 point) {
     step();
 }
 
-Vec2 Stage::settings_point(std::string_view label, std::size_t actions) const {
+Vec2 Stage::settings_point(std::string_view label) const {
     // A panel with the same Lab rows and as many action rows has the same layout; the flags and
     // help lines do not move collapsed rows.
+    const std::size_t actions = settings_actions_;
     bool statistics{}, debug{}, frame_times{};
     kinetra::Accessibility accessibility;
     kinetra::SoundSettings sound;
-    const kinetra::SettingsOverlay panel(
-        kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound, {"LINE"}, {"LINE"},
-                                   std::vector<kinetra::ActionRow>(actions, kinetra::ActionRow{"ACTION", [] {}})));
+    const kinetra::SettingsOverlay panel(kinetra_lab::settings_rows(
+        statistics, debug, frame_times, accessibility, sound, {"LINE"}, {"LINE"},
+        std::vector<kinetra::ActionRow>(actions, kinetra::ActionRow{"ACTION", [] {}})));
     return panel.row_point(viewport(), kinetra_lab::settings_row(label, actions));
 }
 
@@ -257,8 +261,8 @@ void Stage::open_settings() {
     advance();
 }
 
-void Stage::click_setting(std::string_view label, std::size_t actions) {
-    click(settings_point(label, actions));
+void Stage::click_setting(std::string_view label) {
+    click(settings_point(label));
 }
 
 void Stage::toggle_setting(std::string_view label) {

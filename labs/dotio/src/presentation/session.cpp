@@ -40,7 +40,8 @@ std::vector<std::string> sim_controls() {
 
 /// MY DATA's action rows `data` with RESET HUD after them, which calls `reset`: Dotio's action
 /// rows of the settings panel.
-std::vector<kinetra::ActionRow> with_reset_hud(std::vector<kinetra::ActionRow> data, std::function<void()> reset) {
+std::vector<kinetra::ActionRow> with_reset_hud(std::vector<kinetra::ActionRow> data,
+                                               std::function<void()> reset) {
     data.push_back({"RESET HUD", std::move(reset), "MAP AND BARS"});
     return data;
 }
@@ -149,8 +150,8 @@ class DotioSession final : public Session {
         if (!modal && !captured) {
             const bool inspecting = application_.inspect_enemy().has_value();
             const auto theme = kinetra::ui::theme_for(*accessibility_, dotio::theme());
-            hud = dotio::press_hud(application_, theme, input, camera.viewport, inspecting, &controls_, grips_,
-                                   places_);
+            hud = dotio::press_hud(application_, theme, input, camera.viewport, inspecting, &controls_,
+                                   grips_, places_);
             if (!hud.taken)
                 map = dotio::press_map(application_, theme, input, camera, inspecting, map_state_, places_);
             if (map.toggle)

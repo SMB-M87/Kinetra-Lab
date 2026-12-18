@@ -23,7 +23,8 @@ class Runtime;
 namespace dotio {
 
 /// The explain cards of the grips and the bars' opacity button (labs/dotio/docs/cards.md).
-inline constexpr std::string_view map_grip_card = "dotio.hud.map_grip", bars_grip_card = "dotio.hud.bars_grip",
+inline constexpr std::string_view map_grip_card = "dotio.hud.map_grip",
+                                  bars_grip_card = "dotio.hud.bars_grip",
                                   bars_opacity_card = "dotio.hud.bars_opacity";
 
 /// What the HUD's grips keep from frame to frame; the session owns one. A new one holds no drag.
@@ -48,9 +49,9 @@ struct HudGripLayout {
 
 /// The grips' layout for `places` in `viewport` at `theme`'s sizes, beside `controls` as the
 /// HUD is laid out (hud_layout(), map_layout()).
-HudGripLayout hud_grip_layout(Application &application, const kinetra::ui::Theme &theme, kinetra::Vec2 viewport,
-                              bool inspecting, const kinetra::ui::TouchControls<Action> *controls,
-                              const HudPlaces &places);
+HudGripLayout hud_grip_layout(Application &application, const kinetra::ui::Theme &theme,
+                              kinetra::Vec2 viewport, bool inspecting,
+                              const kinetra::ui::TouchControls<Action> *controls, const HudPlaces &places);
 
 /// The rectangle of the bars' opacity button: under the bars' grip, of the same size.
 kinetra::ui::Rect bars_opacity_rect(kinetra::ui::Rect grip);
@@ -71,8 +72,8 @@ struct HudPress {
 /// was, so a click never turns an automatic place into a saved one. A press on the bars'
 /// opacity button steps HudPlaces::bars' opacity (next_hud_opacity()).
 HudPress press_hud(Application &application, const kinetra::ui::Theme &theme, const kinetra::Input &input,
-                   kinetra::Vec2 viewport, bool inspecting, const kinetra::ui::TouchControls<Action> *controls,
-                   HudGrips &grips, HudPlaces &places);
+                   kinetra::Vec2 viewport, bool inspecting,
+                   const kinetra::ui::TouchControls<Action> *controls, HudGrips &grips, HudPlaces &places);
 
 /// `places` with each running drag of `grips` shown: the dragged element at its nearest anchor,
 /// where render() draws it while the drag runs.
@@ -85,7 +86,8 @@ void draw_hud_grips(kinetra::Runtime &runtime, Application &application, bool in
 
 /// Registers the grips and the bars' opacity button with `frame` for explain mode, where
 /// draw_hud_grips() draws them. Draws nothing and takes no press.
-void explain_hud_grips(kinetra::ui::Frame &frame, Application &application, kinetra::Vec2 viewport, bool inspecting,
-                       const kinetra::ui::TouchControls<Action> *controls, const HudPlaces &places);
+void explain_hud_grips(kinetra::ui::Frame &frame, Application &application, kinetra::Vec2 viewport,
+                       bool inspecting, const kinetra::ui::TouchControls<Action> *controls,
+                       const HudPlaces &places);
 
 } // namespace dotio

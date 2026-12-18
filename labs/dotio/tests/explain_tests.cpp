@@ -410,11 +410,13 @@ TEST_CASE("explain mode shows the HUD's grips, its opacity buttons and RESET HUD
     }
     CHECK(unexplained(*session) == 0);
     // The grips and the buttons lie apart, so each card rests on its own element.
-    const auto grip = rect_of(*session, "dotio.hud.bars_grip"), fade = rect_of(*session, "dotio.hud.bars_opacity");
+    const auto grip = rect_of(*session, "dotio.hud.bars_grip"),
+               fade = rect_of(*session, "dotio.hud.bars_opacity");
     REQUIRE(grip.has_value());
     REQUIRE(fade.has_value());
     CHECK_FALSE(overlap(*grip, *fade));
-    CHECK_FALSE(overlap(*rect_of(*session, "dotio.hud.map_opacity"), *rect_of(*session, "dotio.hud.map_minimize")));
+    CHECK_FALSE(
+        overlap(*rect_of(*session, "dotio.hud.map_opacity"), *rect_of(*session, "dotio.hud.map_minimize")));
 
     input.tap(kinetra::Key::control);
     run(*session, input, camera);

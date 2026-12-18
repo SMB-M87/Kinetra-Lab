@@ -174,7 +174,8 @@ MapLayout map_layout(const Application &application, const ui::Theme &theme, Vec
         if (layout.minimized) {
             // Against the nearest side edge, at the map's top, or at its bottom for a map in the
             // window's lower half, so the bar stays in the corner the map was in.
-            const float x = layout.name_right ? viewport.x - kinetra::hud::margin - size.x : kinetra::hud::margin;
+            const float x =
+                layout.name_right ? viewport.x - kinetra::hud::margin - size.x : kinetra::hud::margin;
             const float y = place.center().y > viewport.y / 2 ? place.bottom() - size.y : place.top();
             layout.corner = ui::kept_inside(ui::Rect{{x, y}, size}, hud_bounds(viewport));
         } else {

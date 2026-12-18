@@ -17,8 +17,9 @@ constexpr std::string_view opacity_glyph = "%";
 
 } // namespace
 
-HudGripLayout hud_grip_layout(Application &application, const ui::Theme &theme, Vec2 viewport, bool inspecting,
-                              const ui::TouchControls<Action> *controls, const HudPlaces &places) {
+HudGripLayout hud_grip_layout(Application &application, const ui::Theme &theme, Vec2 viewport,
+                              bool inspecting, const ui::TouchControls<Action> *controls,
+                              const HudPlaces &places) {
     HudGripLayout layout;
     layout.scale = kinetra::DebugMenu::scale(viewport);
     layout.area = {hud_area(viewport), hud_bounds(viewport), kinetra::hud::margin, 12};
@@ -26,10 +27,10 @@ HudGripLayout hud_grip_layout(Application &application, const ui::Theme &theme, 
     if (map.corner && !map.minimized)
         layout.map = *map.corner;
     if (!map.large)
-        layout.bars =
-            hud_layout(application, viewport, [](std::string_view text) { return hud_text_width(text); }, controls,
-                       places)
-                .bars_group;
+        layout.bars = hud_layout(
+                          application, viewport, [](std::string_view text) { return hud_text_width(text); },
+                          controls, places)
+                          .bars_group;
     return layout;
 }
 
@@ -37,8 +38,8 @@ ui::Rect bars_opacity_rect(ui::Rect grip) {
     return {grip.corner + Vec2{0, grip.size.y}, grip.size};
 }
 
-HudPress press_hud(Application &application, const ui::Theme &theme, const kinetra::Input &input, Vec2 viewport,
-                   bool inspecting, const ui::TouchControls<Action> *controls, HudGrips &grips,
+HudPress press_hud(Application &application, const ui::Theme &theme, const kinetra::Input &input,
+                   Vec2 viewport, bool inspecting, const ui::TouchControls<Action> *controls, HudGrips &grips,
                    HudPlaces &places) {
     HudPress press;
     const auto layout = hud_grip_layout(application, theme, viewport, inspecting, controls, places);

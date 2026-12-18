@@ -121,6 +121,11 @@ Input click_at(SyntheticInput &input, Vec2 point) {
     return input.move_to(point).click().next_frame();
 }
 
+/// The action rows `variant`'s settings panel adds after MY DATA's: Dotio's RESET HUD.
+std::size_t actions_of(Variant variant) {
+    return variant == Variant::dotio ? dotio::settings_action_rows : 0;
+}
+
 /// A panel with the same rows as a Lab session's, used to find its rows and buttons and to
 /// mirror which help sections are open.
 struct PanelLayout {
@@ -131,9 +136,15 @@ struct PanelLayout {
     Camera2D camera;
     /// The mirror's own input, which takes the clicks the session's panel gets.
     SyntheticInput mirror_input;
-    explicit PanelLayout(std::size_t sim_lines, Vec2 viewport)
-        : overlay(kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound,
-                                             std::vector<std::string>(sim_lines, "LINE"), {"LINE"})) {
+    /// `actions` action rows the lab adds after MY DATA's, which a test has none of: Dotio's
+    /// RESET HUD (dotio::settings_action_rows).
+    std::size_t actions;
+    explicit PanelLayout(std::size_t sim_lines, Vec2 viewport, std::size_t action_rows = 0)
+        : overlay(
+              kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound,
+                                         std::vector<std::string>(sim_lines, "LINE"), {"LINE"},
+                                         std::vector<kinetra::ActionRow>(action_rows, {"ACTION", [] {}}))),
+          actions(action_rows) {
         camera.viewport = viewport;
         overlay.update(mirror_input.tap(Key::control).next_frame(), camera);
     }
@@ -147,7 +158,7 @@ struct PanelLayout {
     }
     /// A click on the row labelled `label` (kinetra_lab::settings_row).
     Input click_row(SyntheticInput &input, std::string_view label) {
-        return click(input, overlay.row_point(camera.viewport, kinetra_lab::settings_row(label)));
+        return click(input, overlay.row_point(camera.viewport, kinetra_lab::settings_row(label, actions)));
     }
     /// A click on the action button whose center is at panel x `x`.
     Input click_action(SyntheticInput &input, float x) {
@@ -332,7 +343,7 @@ TEST_CASE("settings pause toggle and navigate in demo and dotio") {
         session->advance(0, settings_key(input), runtime.camera);
         CHECK_MESSAGE(paused(*session), "settings did not pause");
         session->render(runtime);
-        PanelLayout layout(variant == Variant::dotio ? 4 : 5, runtime.camera.viewport);
+        PanelLayout layout(variant == Variant::dotio ? 4 : 5, runtime.camera.viewport, actions_of(variant));
         const float zoom_in_panel = runtime.camera.pixels_per_unit;
         session->advance(0, input.scroll(2).next_frame(), runtime.camera);
         CHECK_MESSAGE(runtime.camera.pixels_per_unit == zoom_in_panel, "the wheel zoomed behind the panel");
@@ -356,7 +367,7 @@ TEST_CASE("settings pause toggle and navigate in demo and dotio") {
         session->advance(0, input.tap(Key::m).next_frame(), runtime.camera);
         CHECK_MESSAGE(session->request() == SessionRequest::none, "M returns to the menu");
         session->advance(0, settings_key(input), runtime.camera);
-        PanelLayout reopened(variant == Variant::dotio ? 4 : 5, runtime.camera.viewport);
+        PanelLayout reopened(variant == Variant::dotio ? 4 : 5, runtime.camera.viewport, actions_of(variant));
         session->advance(0, reopened.click_action(input, SettingsOverlay::exit_x), runtime.camera);
         CHECK_MESSAGE(session->request() == SessionRequest::exit, "settings EXIT did not ask for exit");
         session->advance(0, reopened.click_action(input, SettingsOverlay::leave_x), runtime.camera);
@@ -775,7 +786,7 @@ TEST_CASE("SCENARIOS in demo, DIFFICULTY in dotio and HABITATS in evo ask for th
         // The button is the settings panel's, so it works with the debug mode off; Demo
         // starts with it on.
         session->advance(0, settings_key(input), runtime.camera);
-        PanelLayout layout(sim_lines, runtime.camera.viewport);
+        PanelLayout layout(sim_lines, runtime.camera.viewport, actions_of(variant));
         if (variant == Variant::demo)
             session->advance(0, layout.click_row(input, "DEBUG MODE"), runtime.camera);
         session->render(runtime);
@@ -941,7 +952,8 @@ class OpensItsMenu final : public Session {
   public:
     OpensItsMenu(std::unique_ptr<Session> lab, Variant variant, std::size_t sim_lines, Vec2 viewport,
                  bool &asked)
-        : lab_(std::move(lab)), variant_(variant), asked_(asked), layout_(sim_lines, viewport) {}
+        : lab_(std::move(lab)), variant_(variant), asked_(asked),
+          layout_(sim_lines, viewport, actions_of(variant)) {}
     OpensItsMenu(const OpensItsMenu &) = delete;
     OpensItsMenu &operator=(const OpensItsMenu &) = delete;
     void advance(double, const Input &, Camera2D &camera) override {

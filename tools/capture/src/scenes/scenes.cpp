@@ -11,7 +11,6 @@
 
 #include "demo/application.h"
 #include "demo/scenario.h"
-#include "dotio/presentation/session.h"
 #include "i4sim/blueprint/blueprint.h"
 #include "launcher/applications.h"
 
@@ -375,7 +374,7 @@ void dotio_settings(Stage &stage) {
     stage.start(Variant::dotio);
     stage.wait(warm_up_seconds);
     stage.open_settings();
-    stage.click_setting("SIM CONTROLS", dotio::settings_action_rows);
+    stage.click_setting("SIM CONTROLS");
     stage.point_at(stage.viewport() - Vec2{2, 2});
     stage.shot();
 }
@@ -399,7 +398,7 @@ Vec2 shown_center(const Stage &stage, std::string_view card, std::string_view sc
 /// middle, and - folds the map against the nearest side edge. The world runs on; no press
 /// shoots.
 void dotio_hud_grips(Stage &stage) {
-    constexpr std::string_view scene = "dotio-hud-grips";
+    constexpr std::string_view scene = "dotio-hud-grips-clip";
     dotio_start(stage, false);
     // One clip, in parts: a drag presses on a grip, moves to `to` for a second and lets go; a
     // press clicks a button; each part ends with a rest. A part finds its element when it starts.
@@ -752,7 +751,9 @@ const std::vector<Scene> &scenes() {
             shot("dotio-aids", dotio_aids),
             clip("dotio-clip", dotio_clip),
             clip("dotio-debug-clip", dotio_debug_clip),
-            clip("dotio-hud-grips", dotio_hud_grips),
+            // For the release video only (Gallery::style): rendered by name, never in a README.
+            {"dotio-hud-grips-clip", SceneKind::clip, clip_width, clip_height, dotio_hud_grips,
+             Gallery::style},
             shot("i4sim", i4sim),
             shot("i4sim-debug", i4sim_debug),
             shot("i4sim-aids", i4sim_aids),

@@ -21,11 +21,13 @@ inline constexpr float least_hud_opacity = 0.3f, hud_opacity_step = 0.1f;
 /// The opacity after `opacity` on a press of an opacity button: three hud_opacity_step lower,
 /// and back to 1 where that would go below least_hud_opacity, so 1, 0.7, 0.4, 1.
 constexpr float next_hud_opacity(float opacity) {
-    // Counted in whole steps, so the values stay those of 1, 0.7 and 0.4 and do not drift.
-    const float steps = (1 - opacity) / hud_opacity_step;
-    const int lowered = static_cast<int>(steps + 0.5f) + 3;
-    const float next = 1 - static_cast<float>(lowered) * hud_opacity_step;
-    return next < least_hud_opacity - hud_opacity_step / 2 ? 1.f : next;
+    // Stepped to the ladder's own values, so a saved opacity between them lands on one and the
+    // steps never drift.
+    if (opacity > 1 - 1.5f * hud_opacity_step)
+        return 1 - 3 * hud_opacity_step;
+    if (opacity > 1 - 4.5f * hud_opacity_step)
+        return 1 - 6 * hud_opacity_step;
+    return 1;
 }
 
 /// One movable element of the HUD: where it sits, or nothing for its automatic place (today's

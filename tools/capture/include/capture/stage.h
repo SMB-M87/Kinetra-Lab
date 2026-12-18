@@ -137,10 +137,8 @@ class Stage {
     /// Opens the settings panel with a tap of Ctrl, or closes an open one, and leaves it so.
     void open_settings();
     /// Clicks the row labelled `label` of the open settings panel; same layout requirement as
-    /// toggle_setting(), with `actions` action rows before the help sections (such as Dotio's
-    /// RESET HUD, dotio::settings_action_rows). Throws std::runtime_error when no settings row
-    /// has that label.
-    void click_setting(std::string_view label, std::size_t actions = 0);
+    /// toggle_setting(). Throws std::runtime_error when no settings row has that label.
+    void click_setting(std::string_view label);
     /// Clicks the first debug-menu row whose label is `label`, as the session lists its rows
     /// now, on its label. Throws std::runtime_error when no row has that label or the row is
     /// below the window (kinetra_lab::debug_row_point), and std::logic_error when the session lists no
@@ -178,8 +176,8 @@ class Stage {
     /// What is down now, read from a copy of the device, so no event is consumed.
     kinetra::Input state() const;
     /// Where a click acts on the settings row labelled `label` of the collapsed panel, in
-    /// logical window pixels, with `actions` action rows before the help sections.
-    kinetra::Vec2 settings_point(std::string_view label, std::size_t actions = 0) const;
+    /// logical window pixels.
+    kinetra::Vec2 settings_point(std::string_view label) const;
     void save(const std::filesystem::path &path) const;
 
     kinetra::Runtime &runtime_;
@@ -188,6 +186,9 @@ class Stage {
     std::unique_ptr<kinetra::Session> session_;
     /// The application inside session_ after start_dotio(); null for every other session.
     dotio::Application *dotio_{};
+    /// The action rows the running lab's settings panel adds after MY DATA's, which a capture
+    /// has none of: Dotio's RESET HUD (dotio::settings_action_rows), none for the others.
+    std::size_t settings_actions_{};
     /// The keyboard, button and wheel of every step.
     kinetra::SyntheticInput input_;
     kinetra::Vec2 pointer_;

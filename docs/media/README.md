@@ -61,7 +61,7 @@ Captures are refreshed only when the user asks ([Lab's rule](../../.agents/READM
 | A change to | Makes stale |
 | --- | --- |
 | Demo (`labs/demo/`): its scene, drawing, rows or tuning | `demo`, `demo-debug`, `demo-aids`, its card stills (`capture_stills.sh`) with `launcher`, `demo-clip`, `demo-debug-clip`, and the `demo-<scenario>-clip` of each scenario it changes (Gravity to Swarm); its scenario list also `launcher-demo-scenarios` |
-| Dotio (`labs/dotio/`) | `dotio`, its card stills (`capture_stills.sh`) with `launcher`, `dotio-debug`, `dotio-settings`, `dotio-aids`, `dotio-clip`, `dotio-debug-clip`, `dotio-hud-grips` (the grips and buttons of the HUD in play, #943); its difficulties also `launcher-difficulty` |
+| Dotio (`labs/dotio/`) | `dotio`, its card stills (`capture_stills.sh`) with `launcher`, `dotio-debug`, `dotio-settings`, `dotio-aids`, `dotio-clip`, `dotio-debug-clip`, and by name for the release video `dotio-hud-grips-clip` (the grips and buttons of the HUD in play, #943, not in a README); its difficulties also `launcher-difficulty` |
 | i4sim (`labs/i4sim/`, its blueprints) | `i4sim`, `i4sim-debug`, `i4sim-aids`, its card stills (`capture_stills.sh`) with `launcher`, `i4sim-clip`, `i4sim-debug-clip`; a showcase blueprint its `i4sim-showcase-*-clip`; a change to how every mover moves, such as steering or the motion step, all six showcase clips |
 | Evo's maze | `evo-maze-clip`, `evo-brain-clip` |
 | Evo's brain inspector | `evo-brain-clip` |

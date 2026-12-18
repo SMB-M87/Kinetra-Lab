@@ -7,8 +7,8 @@
 // Debug Mode, and Dotio's sound: which moment queues which effect, and that a run with sound
 // reaches the same states as one without. CTest labels the suite `graphics`.
 #include "dotio/presentation/hud_file.h"
-#include "dotio/presentation/presentation.h"
 #include "dotio/presentation/hud_grips.h"
+#include "dotio/presentation/presentation.h"
 #include "dotio/presentation/session.h"
 #include "dotio/presentation/sound.h"
 #include "dotio/presentation/theme.h"
@@ -50,11 +50,10 @@ namespace {
 kinetra::SettingsOverlay settings_for(dotio::Application &application) {
     static kinetra::Accessibility accessibility;
     static kinetra::SoundSettings sound;
-    return kinetra::SettingsOverlay(kinetra_lab::settings_rows(application.statistics, application.debug,
-                                                               application.frame_times, accessibility, sound,
-                                                               {}, {},
-                                                               {kinetra::ActionRow{"RESET HUD", [] {}}}),
-                                    &application.debug);
+    return kinetra::SettingsOverlay(
+        kinetra_lab::settings_rows(application.statistics, application.debug, application.frame_times,
+                                   accessibility, sound, {}, {}, {kinetra::ActionRow{"RESET HUD", [] {}}}),
+        &application.debug);
 }
 } // namespace
 
