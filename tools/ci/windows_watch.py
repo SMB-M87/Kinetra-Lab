@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Turns a red Windows run of CI on main into one issue, and closes that issue at the next green
-one (SMB-M87/Kinetra-Lab#504). A pull request runs only the CLANG64 entry of CI's windows job, so
-a break that only UCRT64 shows is found here, after the merge. See tools/ci/README.md.
+"""Turns a red run of CI on main into one issue, and closes that issue at the next green one
+(SMB-M87/Kinetra-Lab#504, widened to every job by SMB-M87/Kinetra#429). A pull request runs only
+the CLANG64 entry of CI's windows job and none of the sanitizers, the fuzzer, coverage or the soak
+and slow tests, so a break that only those show is found here, after the merge. While the issue
+is open, Kinetra's merge_pr.py merges only its repair. See tools/ci/README.md.
 
 Usage: tools/ci/windows_watch.py --repo OWNER/NAME --run RUN_ID --sha HEAD_SHA
 
@@ -17,10 +19,17 @@ import subprocess
 import sys
 from typing import Callable
 
-TITLE = "Windows red on main"
+TITLE = "CI red on main"
+# Titles the watch used before; an open issue with one of them is still the watch's issue.
+OLD_TITLES = ("Windows red on main",)
+# Jobs that never turn main red: the benchmark, and the gate that only repeats the others.
+IGNORED = ("bench", "checks")
+# Steps that only set up the machine: a failure there is infrastructure, repaired by a rerun.
+INFRA_STEPS = ("Set up job", "Install ", "MSYS2", "Restore ", "Save ", "Run actions/checkout",
+               "Fetch the Kinetra submodule", "Trust the workspace", "Ninja", "Upload ")
 LABEL = "now"
 WORKFLOW = "ci.yml"
-# How many earlier runs of main are searched for the last green Windows run.
+# How many earlier runs of main are searched for the last green run.
 LOOKBACK = 30
 # How many merged pull requests of the range the issue names.
 MAX_LISTED = 30
@@ -30,33 +39,48 @@ BOT = "github-actions%5Bbot%5D"
 Api = Callable[..., object]
 
 
-def windows_jobs(jobs: list[dict]) -> list[dict]:
-    """The entries of CI's windows job, named "windows (<MSYSTEM>)"."""
-    return [j for j in jobs if str(j.get("name", "")).startswith("windows (")]
+RED = ("failure", "timed_out")
 
 
-def windows_state(jobs: list[dict]) -> str:
-    """"red" when an entry failed, "green" when every entry ran and passed, "none" otherwise:
-    a docs-only run skips them, and a run cancelled by hand says nothing."""
-    entries = windows_jobs(jobs)
-    if any(j.get("conclusion") in ("failure", "timed_out") for j in entries):
+def watched_jobs(jobs: list[dict]) -> list[dict]:
+    """The jobs that can turn main red: every job of the run but IGNORED."""
+    return [j for j in jobs if str(j.get("name", "")) not in IGNORED]
+
+
+def is_build(job: dict) -> bool:
+    name = str(job.get("name", ""))
+    return name.startswith(("linux (", "windows (")) and "${{" not in name
+
+
+def main_state(jobs: list[dict]) -> str:
+    """"red" when a watched job failed; "green" when every watched job passed or was skipped and
+    the build ran (a linux or windows entry passed); "none" otherwise: a docs-only run skips the
+    build, and a run cancelled by hand says nothing."""
+    watched = watched_jobs(jobs)
+    if any(j.get("conclusion") in RED for j in watched):
         return "red"
-    if entries and all(j.get("conclusion") == "success" for j in entries):
+    if (all(j.get("conclusion") in ("success", "skipped") for j in watched)
+            and any(is_build(j) and j.get("conclusion") == "success" for j in watched)):
         return "green"
     return "none"
 
 
 def failures(jobs: list[dict]) -> list[tuple[str, str]]:
-    """Each failed entry with the last step that failed in it: the one that failed the job. An
+    """Each failed job with the last step that failed in it: the one that failed the job. An
     earlier failed step is one with continue-on-error, such as the first setup of MSYS2 that a
     stalled mirror failed and its retry repaired, and must not be named as the cause."""
     out = []
-    for j in windows_jobs(jobs):
-        if j.get("conclusion") not in ("failure", "timed_out"):
+    for j in watched_jobs(jobs):
+        if j.get("conclusion") not in RED:
             continue
         steps = [s.get("name", "") for s in j.get("steps") or [] if s.get("conclusion") == "failure"]
         out.append((j["name"], steps[-1] if steps else "(no step named)"))
     return out
+
+
+def is_infra(step: str) -> bool:
+    """A failure in a step that sets up the machine, or in no step at all (a lost runner)."""
+    return step == "(no step named)" or step.startswith(INFRA_STEPS)
 
 
 def decide(state: str, open_issue: int | None) -> str | None:
@@ -83,29 +107,35 @@ def issue_body(repo: str, run: int, sha: str, failed: list[tuple[str, str]],
                green: str | None, pulls: list[str]) -> str:
     server = "https://github.com"
     lines = [
-        f"CI's Windows job failed on `main` at {sha[:7]} ([run]({server}/{repo}/actions/runs/{run})).",
+        f"CI failed on `main` at {sha[:7]} ([run]({server}/{repo}/actions/runs/{run})).",
         "",
     ]
-    lines += [f"- `{name}`: step \"{step}\"" for name, step in failed]
+    lines += [f"- `{name}`: step \"{step}\"" + (" (infrastructure)" if is_infra(step) else "")
+              for name, step in failed]
     lines.append("")
+    if failed and all(is_infra(step) for _, step in failed):
+        lines += ["Every failure is infrastructure: a step that sets up the machine, or a lost runner. "
+                  "The repair is a rerun of the failed jobs, not a worker.", ""]
     if green:
-        lines.append(f"The last green Windows run of `main` was at {green[:7]}; the break is in "
+        lines.append(f"The last green run of `main` was at {green[:7]}; the break is in "
                      f"[{green[:7]}...{sha[:7]}]({server}/{repo}/compare/{green}...{sha}).")
         if pulls:
             shown = ", ".join(pulls[:MAX_LISTED])
             more = f" and {len(pulls) - MAX_LISTED} more" if len(pulls) > MAX_LISTED else ""
             lines.append(f"Pull requests merged in that range: {shown}{more}.")
     else:
-        lines.append(f"No green Windows run among the last {LOOKBACK} runs of `main`.")
+        lines.append(f"No green run among the last {LOOKBACK} runs of `main`.")
     lines += [
         "",
-        "A pull request runs only `windows (CLANG64)`; `main` runs both entries. Repair it in the "
-        "next pull request: reproduce with the label `windows` on it, which runs both entries "
-        f"([docs/windows.md]({server}/{repo}/blob/main/docs/windows.md#continuous-integration)). The setup of "
-        "MSYS2 is retried once, so a failure in the step \"MSYS2 again after a stalled mirror\" is a mirror "
-        "that stalled twice: rerun the failed jobs.",
+        "A pull request runs only `windows (CLANG64)` and neither the sanitizers, the fuzzer, coverage "
+        "nor the soak and slow tests; `main` runs them all. Repair it in the next pull request, which "
+        "says `Closes` this issue: while it is open, Kinetra's `merge_pr.py` merges only that repair, "
+        "docs-only and pointer-only pull requests. For a Windows entry, reproduce with the label "
+        f"`windows` on it, which runs both entries ([docs/windows.md]({server}/{repo}/blob/main/docs/windows.md"
+        "#continuous-integration)). The setup of MSYS2 is retried once, so a failure in the step "
+        "\"MSYS2 again after a stalled mirror\" is a mirror that stalled twice: rerun the failed jobs.",
         "",
-        "This issue closes itself at the next green Windows run of `main`; later red runs add "
+        "This issue closes itself at the next green run of `main`; later red runs add "
         "nothing to it. Opened by `windows-watch` in `.github/workflows/after-ci.yml`.",
     ]
     return "\n".join(lines)
@@ -124,7 +154,7 @@ def gh_api(path: str, method: str = "GET", fields: dict | None = None) -> object
 def open_issue(api: Api, repo: str) -> int | None:
     issues = api(f"repos/{repo}/issues?state=open&creator={BOT}&per_page=100")
     for issue in issues or []:
-        if issue.get("title") == TITLE and "pull_request" not in issue:
+        if issue.get("title") in (TITLE, *OLD_TITLES) and "pull_request" not in issue:
             return int(issue["number"])
     return None
 
@@ -142,30 +172,30 @@ def runs_of_main(api: Api, repo: str) -> list[dict]:
 
 
 def newer_decides(api: Api, repo: str, runs: list[dict], run: int) -> bool:
-    """Whether a newer run of main has a Windows state of its own. Then this run, a rerun of an
-    older one, decides nothing: main's head is what the issue is about."""
-    return any(windows_state(jobs_of(api, repo, r["id"])) != "none" for r in runs if r["id"] > run)
+    """Whether a newer run of main has a state of its own. Then this run, a rerun of an older
+    one, decides nothing: main's head is what the issue is about."""
+    return any(main_state(jobs_of(api, repo, r["id"])) != "none" for r in runs if r["id"] > run)
 
 
 def last_green(api: Api, repo: str, runs: list[dict], run: int) -> str | None:
-    """The head commit of the newest earlier run of main whose Windows entries all passed,
-    among the LOOKBACK runs before this one."""
+    """The head commit of the newest earlier green run of main, among the LOOKBACK runs before
+    this one."""
     for r in [r for r in runs if r["id"] < run][:LOOKBACK]:
-        if windows_state(jobs_of(api, repo, r["id"])) == "green":
+        if main_state(jobs_of(api, repo, r["id"])) == "green":
             return r["head_sha"]
     return None
 
 
 def watch(api: Api, repo: str, run: int, sha: str, log: Callable[[str], None] = print) -> str | None:
     jobs = jobs_of(api, repo, run)
-    state = windows_state(jobs)
+    state = main_state(jobs)
     issue = open_issue(api, repo)
     action = decide(state, issue)
     runs = runs_of_main(api, repo) if action else []
     if action and newer_decides(api, repo, runs, run):
-        log(f"Windows on {sha[:7]}: {state}, but a newer run of main decides; nothing to do")
+        log(f"main on {sha[:7]}: {state}, but a newer run of main decides; nothing to do")
         return None
-    log(f"Windows on {sha[:7]}: {state}; open issue: {issue or 'none'}; action: {action or 'none'}")
+    log(f"main on {sha[:7]}: {state}; open issue: {issue or 'none'}; action: {action or 'none'}")
     if action == "open":
         green = last_green(api, repo, runs, run)
         pulls = []
@@ -178,7 +208,7 @@ def watch(api: Api, repo: str, run: int, sha: str, log: Callable[[str], None] = 
     elif action == "close":
         link = f"https://github.com/{repo}/actions/runs/{run}"
         api(f"repos/{repo}/issues/{issue}/comments", "POST",
-            {"body": f"Windows is green again on `main` at {sha[:7]} ([run]({link})). Closing."})
+            {"body": f"CI is green again on `main` at {sha[:7]} ([run]({link})). Closing."})
         api(f"repos/{repo}/issues/{issue}", "PATCH", {"state": "closed", "state_reason": "completed"})
         log(f"Closed #{issue}")
     return action

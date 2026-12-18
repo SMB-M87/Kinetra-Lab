@@ -127,4 +127,4 @@ These hold without change, because they are what lets a next session, or someone
 | clang-tidy on changed files | [tools/tidy](../tools/tidy/), [.clang-tidy](../.clang-tidy) | [tool tests](../tools/tidy/tests/) | [clang-tidy tool](../tools/tidy/README.md) |
 | Experiment history on Pages | [tools/bench/history](../tools/bench/history/), CI's `bench` job, [after-ci.yml](../.github/workflows/after-ci.yml)'s `bench-data` job | [history tests](../tools/bench/history/tests/) | [experiment history](../tools/bench/history/README.md) |
 | Coverage report | [tools/coverage](../tools/coverage/) | [tool tests](../tools/coverage/tests/) | [coverage tool](../tools/coverage/README.md) |
-| Windows runs of `main` | [tools/ci](../tools/ci/), CI's `changes` and `windows` jobs, [after-ci.yml](../.github/workflows/after-ci.yml)'s `windows-watch` job | [watch tests](../tools/ci/tests/) | [CI tools](../tools/ci/README.md) |
+| CI runs of `main` (the watch) | [tools/ci](../tools/ci/), CI's `changes` and `windows` jobs, [after-ci.yml](../.github/workflows/after-ci.yml)'s `windows-watch` job | [watch tests](../tools/ci/tests/) | [CI tools](../tools/ci/README.md) |

@@ -84,12 +84,32 @@ def run(stub: Stub, run_id: int, sha: str = RED_SHA) -> str | None:
 
 class StateTests(unittest.TestCase):
     def test_states(self) -> None:
-        self.assertEqual(w.windows_state(GREEN), "green")
-        self.assertEqual(w.windows_state(RED), "red")
-        self.assertEqual(w.windows_state(STALL), "red")
-        self.assertEqual(w.windows_state(CANCELLED), "none")
-        self.assertEqual(w.windows_state(DOCS_ONLY), "none")
-        self.assertEqual(w.windows_state([job("linux (build)", "failure")]), "none")
+        self.assertEqual(w.main_state(GREEN), "green")
+        self.assertEqual(w.main_state(RED), "red")
+        self.assertEqual(w.main_state(STALL), "red")
+        self.assertEqual(w.main_state(CANCELLED), "none")
+        self.assertEqual(w.main_state(DOCS_ONLY), "none")
+        self.assertEqual(w.main_state([job("linux (build)", "failure")]), "red")
+
+    def test_every_job_of_main_counts_but_bench_and_checks(self) -> None:
+        for name in ("linux (sanitizers)", "linux (fuzz)", "linux (coverage)", "web"):
+            with self.subTest(name=name):
+                self.assertEqual(w.main_state(GREEN + [job(name, "failure", "Run it")]), "red")
+        for name in ("bench", "checks"):
+            with self.subTest(name=name):
+                self.assertEqual(w.main_state(GREEN + [job(name, "failure", "Run it")]), "green")
+        self.assertEqual(w.main_state(GREEN + [job("linux (fuzz)", "timed_out")]), "red")
+
+    def test_a_cancelled_job_beside_green_builds_is_no_verdict(self) -> None:
+        self.assertEqual(w.main_state(GREEN + [job("linux (coverage)", "cancelled")]), "none")
+
+    def test_infrastructure_steps(self) -> None:
+        for step in ("Install Ubuntu's packages", RETRY, "Set up job", "(no step named)",
+                     "Restore the compiler cache"):
+            self.assertTrue(w.is_infra(step), step)
+        for step in (BUILD, "Soak and slow tests (main and manual runs only)",
+                     "Fuzz the blueprint loaders (fuzz preset, libFuzzer, 20 seconds)"):
+            self.assertFalse(w.is_infra(step), step)
 
     def test_decide_never_opens_a_second_issue(self) -> None:
         self.assertEqual(w.decide("red", None), "open")
@@ -145,7 +165,37 @@ class WatchTests(unittest.TestCase):
     def test_a_stall_after_the_retry_counts_and_says_so(self) -> None:
         stub = Stub({55: STALL, 54: GREEN}, earlier=[(55, RED_SHA), (54, GREEN_SHA)])
         self.assertEqual(run(stub, 55), "open")
-        self.assertIn(f"`windows (UCRT64)`: step \"{RETRY}\"", stub.writes[0][2]["body"])
+        body = stub.writes[0][2]["body"]
+        self.assertIn(f"`windows (UCRT64)`: step \"{RETRY}\" (infrastructure)", body)
+        self.assertIn("Every failure is infrastructure", body)
+
+    def test_a_break_beside_a_stall_is_not_only_infrastructure(self) -> None:
+        jobs = STALL + [job("linux (sanitizers)", "failure",
+                            steps=[("AddressSanitizer and UndefinedBehaviorSanitizer", "failure")])]
+        stub = Stub({58: jobs, 54: GREEN}, earlier=[(58, RED_SHA), (54, GREEN_SHA)])
+        self.assertEqual(run(stub, 58), "open")
+        body = stub.writes[0][2]["body"]
+        self.assertIn("`linux (sanitizers)`: step \"AddressSanitizer and UndefinedBehaviorSanitizer\"\n", body)
+        self.assertNotIn("Every failure is infrastructure", body)
+
+    def test_a_red_sanitizer_run_opens_the_issue_and_a_green_run_closes_it(self) -> None:
+        red = GREEN + [job("linux (sanitizers)", "failure",
+                           steps=[("AddressSanitizer and UndefinedBehaviorSanitizer", "failure")])]
+        stub = Stub({70: red, 69: GREEN}, earlier=[(70, RED_SHA), (69, GREEN_SHA)])
+        self.assertEqual(run(stub, 70), "open")
+        self.assertEqual(stub.writes[0][2]["title"], "CI red on main")
+        self.assertIn(f"compare/{GREEN_SHA}...{RED_SHA}", stub.writes[0][2]["body"])
+        stub = Stub({71: GREEN}, earlier=[(71, GREEN_SHA)], issues=[{"number": 9, "title": w.TITLE}])
+        self.assertEqual(run(stub, 71, GREEN_SHA), "close")
+
+    def test_an_open_issue_with_the_old_title_is_still_the_issue(self) -> None:
+        stub = Stub({72: GREEN}, earlier=[(72, GREEN_SHA)],
+                    issues=[{"number": 970, "title": "Windows red on main"}])
+        self.assertEqual(run(stub, 72, GREEN_SHA), "close")
+        self.assertEqual(stub.writes[1][1], f"repos/{REPO}/issues/970")
+        stub = Stub({73: RED}, issues=[{"number": 970, "title": "Windows red on main"}])
+        self.assertIsNone(run(stub, 73))
+        self.assertEqual(stub.writes, [])
 
     def test_a_break_after_a_retried_setup_names_the_break(self) -> None:
         stub = Stub({57: BREAK_AFTER_RETRY, 56: GREEN}, earlier=[(57, RED_SHA), (56, GREEN_SHA)])
