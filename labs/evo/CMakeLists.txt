@@ -410,6 +410,26 @@ if(BUILD_TESTING)
     add_test(NAME kinetra_evo_arguments:one-founder COMMAND kinetra_evo --unschooled --one-founder --seconds 2)
     set_tests_properties(kinetra_evo_arguments:one-founder PROPERTIES LABELS unit TIMEOUT 30
         PASS_REGULAR_EXPRESSION "Founders: one grazer, no rescue\nFood: 60 pieces at the start, 2 a second, at most 160\n.*\n +0 +1 +1 +0 +0 +60 [^\n]*\n +2 +[0-9]+ [^\n]* +0 +0 +0 +[0-9]+ +1.00 +1.00\n")
+    # The sparse meadow of one line (#999) grows 2 pieces a second: 60 + 2 * 2 = 64 after two
+    # seconds in which the founder eats none.
+    add_test(NAME kinetra_evo_arguments:one-founder-regrowth COMMAND kinetra_evo --unschooled --one-founder --seconds 2)
+    set_tests_properties(kinetra_evo_arguments:one-founder-regrowth PROPERTIES LABELS unit TIMEOUT 30
+        PASS_REGULAR_EXPRESSION "\n +2 +1 +1 +0 +0 +64 ")
+    # ... and holds at most 160 pieces: the line of seed 1 dies out within a minute, and the
+    # food stops at the limit, not at the default 260.
+    add_test(NAME kinetra_evo_arguments:one-founder-food-limit COMMAND kinetra_evo --unschooled --one-founder
+        --seed 1 --seconds 120 --report 60)
+    set_tests_properties(kinetra_evo_arguments:one-founder-food-limit PROPERTIES LABELS unit TIMEOUT 30
+        PASS_REGULAR_EXPRESSION "\n +60 +[0-9]+ +[0-9]+ +0 +0 +160 [^\n]*\n +120 +0 +0 +0 +0 +160 ")
+    # A stored world of one line goes on with its own food and without rescue (#999).
+    add_test(NAME kinetra_evo_arguments:one-founder-world COMMAND ${CMAKE_COMMAND}
+        "-DPROGRAM=$<TARGET_FILE:kinetra_evo>" "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/one-founder-world"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/one_founder.cmake")
+    set_tests_properties(kinetra_evo_arguments:one-founder-world PROPERTIES LABELS unit TIMEOUT 60)
+    # The issue's promise on seeds 1 to 10 (#999): a family at minute four, with FIRE and HUT on time.
+    add_test(NAME kinetra_evo_arguments:one-founder-pace COMMAND ${CMAKE_COMMAND}
+        "-DPROGRAM=$<TARGET_FILE:kinetra_evo>" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/one_founder_pace.cmake")
+    set_tests_properties(kinetra_evo_arguments:one-founder-pace PROPERTIES LABELS slow TIMEOUT 600)
     # One line beside hunters (#945): the grazers get no rescue, but hunters that die out
     # still walk in, so the rescued column counts them.
     add_test(NAME kinetra_evo_arguments:one-founder-hunters COMMAND kinetra_evo --unschooled --one-founder
