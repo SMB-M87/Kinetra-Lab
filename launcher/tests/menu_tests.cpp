@@ -720,6 +720,12 @@ TEST_CASE("a scene file given to the launcher starts its lab") {
     CHECK(selection.application == demo_row);
     CHECK(registrations[demo_row].choice.configurations.at(selection.configuration) == "MINE");
     CHECK(start(registrations[demo_row], selection.configuration)->title().find("Mine") != std::string::npos);
+    // With a person's scenes, whose configurations follow it, too (#919).
+    options.scene_files = true;
+    const auto listing = launcher::applications(options);
+    const auto listed = launcher::scene_selection(options, listing);
+    CHECK(listed.configuration == demo::scenario_labels().size());
+    CHECK(listing[demo_row].choice.configurations.at(listed.configuration) == "MINE");
 }
 
 TEST_CASE("a scene saved in one run is listed in the next") {
@@ -758,6 +764,118 @@ TEST_CASE("a scene saved in one run is listed in the next") {
     }
     std::error_code ignored;
     fs::remove_all(folder, ignored);
+}
+
+namespace {
+/// The configuration of the card under MY SCENES in `demo` whose configuration is named `name`,
+/// or std::nullopt when no such card starts one.
+std::optional<std::size_t> my_scene(const kinetra::LaunchChoice &demo, const std::string &name) {
+    const auto *mine = row_named(demo.entries, launcher::my_scenes_row);
+    if (!mine)
+        return std::nullopt;
+    for (const auto &card : mine->entries)
+        if (card.configuration && demo.configurations.at(*card.configuration) == name)
+            return card.configuration;
+    return std::nullopt;
+}
+} // namespace
+
+TEST_CASE("SAVE AS FILE, then Demo's page: the saved scene is listed at once and runs (#919)") {
+    launcher::Options options{0, 42, 0};
+    options.scene_files = true;
+    auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    options.store = store;
+    (void)store->write("demo/scenes/zebra.json",
+                       demo::scene_json(demo::builtin_layout(demo::Scenario::maze), "Zebra", ""));
+    kinetra::SessionHost host(launcher::applications(options));
+    kinetra::LaunchMenu menu(host.choices());
+    const auto before = host.choices()[demo_row];
+    const auto zebra = my_scene(before, "ZEBRA");
+    REQUIRE(zebra);
+    const auto *corridor =
+        row_named(row_named(before.entries, launcher::save_as_file_row)->entries, "CORRIDOR");
+    REQUIRE((corridor && corridor->configuration));
+    CHECK_FALSE(my_scene(before, "CORRIDOR"));
+
+    // SAVE AS FILE's notice, left by Enter, asks for Demo's page: the host lists the scenes anew.
+    kinetra::Camera2D camera;
+    kinetra::SyntheticInput input;
+    host.start({demo_row, *corridor->configuration}, camera);
+    CHECK(host.step(0, input.next_frame(), camera, menu) == kinetra::SessionStep::running);
+    CHECK(host.step(0, input.tap(kinetra::Key::enter).next_frame(), camera, menu) ==
+          kinetra::SessionStep::menu);
+    // The page opens on the SAVE AS FILE card that ran: its configuration did not move.
+    CHECK(menu.application() == demo_row);
+    CHECK(menu.configuration() == *corridor->configuration);
+    const auto after = host.choices()[demo_row];
+    const auto saved = my_scene(after, "CORRIDOR");
+    REQUIRE(saved);
+    // A scene listed earlier keeps its configuration; the new one comes after it, although its
+    // card sorts first.
+    CHECK(my_scene(after, "ZEBRA") == zebra);
+    CHECK(*saved > *zebra);
+    CHECK(row_named(after.entries, launcher::my_scenes_row)->entries.size() == 2);
+    host.start({demo_row, *saved}, camera);
+    REQUIRE(host.session());
+    CHECK(host.session()->title().find("CORRIDOR") != std::string::npos);
+    CHECK_FALSE(dynamic_cast<const launcher::Notice *>(host.session()));
+}
+
+TEST_CASE("Demo's page lists the scene files as they are when it opens, each on its configuration") {
+    launcher::Options options{0, 42, 0};
+    options.scene_files = true;
+    auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    options.store = store;
+    const auto good = [](const std::string &name) {
+        return demo::scene_json(demo::builtin_layout(demo::Scenario::maze), name, "");
+    };
+    (void)store->write("demo/scenes/middle.json", good("Middle"));
+    const auto registrations = launcher::applications(options);
+    const auto &demo = registrations[demo_row];
+    REQUIRE(demo.refresh);
+    const auto first = demo.refresh();
+    const auto middle = my_scene(first, "MIDDLE");
+    REQUIRE(middle);
+
+    // A file added in the data folder, and one broken there, show on the next opening; a file
+    // changed there shows its new name on its old configuration.
+    (void)store->write("demo/scenes/added.json", good("Added"));
+    (void)store->write("demo/scenes/broken.json", broken_demo);
+    (void)store->write("demo/scenes/middle.json", good("Renamed"));
+    const auto second = demo.refresh();
+    CHECK(my_scene(second, "RENAMED") == middle);
+    const auto added = my_scene(second, "ADDED");
+    REQUIRE(added);
+    CHECK(*added > *middle);
+    const auto *mine = row_named(second.entries, launcher::my_scenes_row);
+    CHECK(mine->text.find("3, 1 with problems") != std::string::npos);
+    const auto *broken = row_named(mine->entries, "BROKEN");
+    REQUIRE(broken);
+    CHECK_FALSE(broken->configuration);
+    CHECK(broken->text.find("Cannot start: fix the file, then open MY SCENES again.") == 0);
+    CHECK(broken->text.find("is not a known field") != std::string::npos);
+
+    // Fixed, it starts; removed, its card goes, while its configuration stays and says so.
+    (void)store->write("demo/scenes/broken.json", good("Fixed"));
+    store->remove("demo/scenes/middle.json");
+    const auto third = demo.refresh();
+    const auto fixed = my_scene(third, "FIXED");
+    REQUIRE(fixed);
+    CHECK(*fixed > *added);
+    CHECK_FALSE(my_scene(third, "RENAMED"));
+    CHECK(third.configurations.size() == second.configurations.size());
+    CHECK(my_scene(third, "ADDED") == added);
+    CHECK(row_named(third.entries, launcher::my_scenes_row)->entries.size() == 2);
+    const auto gone = start(demo, *middle);
+    REQUIRE(notice(gone));
+    CHECK(notice(gone)->text().find("no longer exists") != std::string::npos);
+    CHECK(start(demo, *fixed)->title().find("Fixed") != std::string::npos);
+    // Every opening keeps the stills and the cards of the built-ins.
+    CHECK(third.preview == first.preview);
+    CHECK(third.entries.size() == first.entries.size());
+
+    // Without scene files Demo's page never changes during a run.
+    CHECK_FALSE(launcher::applications({0, 42, 0})[demo_row].refresh);
 }
 
 namespace {
@@ -1048,6 +1166,32 @@ TEST_CASE("MY DATA's IMPORT puts a scene file of Demo under its scenes (#502, st
     CHECK(blank.added == std::vector<std::string>{"demo/scenes/scene-2.json"});
     CHECK(blank.message == "Imported Demo's scene Scene 2 as demo/scenes/scene-2.json. It is kept in this "
                            "browser; the launcher lists your own scenes in a later version.");
+}
+
+TEST_CASE("on the web page, Demo lists an imported scene at once and has no SAVE AS FILE") {
+    launcher::Options options{0, 42, 0};
+    options.scene_files = true;
+    auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    options.store = store;
+    options.page_files = std::make_shared<FakeFiles>();
+    const auto registrations = launcher::applications(options);
+    const auto &demo = registrations[demo_row];
+    CHECK_FALSE(row_named(demo.choice.entries, launcher::save_as_file_row));
+    const auto *mine = row_named(demo.choice.entries, launcher::my_scenes_row);
+    REQUIRE(mine);
+    CHECK(mine->text.find("IMPORT under MY DATA") != std::string::npos);
+    CHECK(mine->text.find("SAVE AS FILE") == std::string::npos);
+
+    (void)launcher::import_file(*store,
+                                demo::scene_json(demo::builtin_layout(demo::Scenario::maze), "Friend's", ""));
+    REQUIRE(demo.refresh);
+    const auto listed = demo.refresh();
+    CHECK_FALSE(row_named(listed.entries, launcher::save_as_file_row));
+    const auto friends = my_scene(listed, "FRIEND'S");
+    REQUIRE(friends);
+    // No SAVE AS FILE rows: the scene follows the built-ins.
+    CHECK(*friends == demo::scenario_labels().size());
+    CHECK(start(demo, *friends)->title().find("Friend's") != std::string::npos);
 }
 
 TEST_CASE("MY DATA's IMPORT refuses a file of another format, and says when the browser is full") {

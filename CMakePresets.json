@@ -232,7 +232,8 @@
       "configurePreset": "web",
       "targets": [
         "kinetra",
-        "kinetra_lab_web_store_check"
+        "kinetra_lab_web_store_check",
+        "kinetra_lab_web_scenes_check"
       ]
     }
   ],

@@ -36,6 +36,15 @@ if(KINETRA_LAB_BUILD_RUNTIME)
     # On the web, kinetra.html with kinetra.js and kinetra.wasm (Kinetra's cmake/KinetraWeb.cmake);
     # elsewhere nothing.
     kinetra_web_executable(kinetra)
+    # The web build's page of the scenes check (tools/web/web_store.mjs, #919): a scene that MY
+    # DATA's IMPORT took in is listed under MY SCENES after a reload, and runs. Built by the `web`
+    # preset, not packaged.
+    if(EMSCRIPTEN)
+        add_executable(kinetra_lab_web_scenes_check tests/web_scenes_check.cpp)
+        target_link_libraries(kinetra_lab_web_scenes_check PRIVATE kinetra_sessions)
+        kinetra_i4sim_bundle_blueprints(kinetra_lab_web_scenes_check)
+        kinetra_web_executable(kinetra_lab_web_scenes_check)
+    endif()
     kinetra_lab_add_smoke(launcher kinetra)
     # A fixed seed, as for kinetra_dotio and kinetra_i4sim, so a failure replays.
     kinetra_lab_add_smoke(launcher-demo kinetra --variant demo --agents 12 --seed 42)
