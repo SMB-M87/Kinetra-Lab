@@ -1648,6 +1648,28 @@ TEST_CASE("on a phone one finger does three things: a hold places the picked too
         run(*session, input, camera, 2);
         CHECK(camera.position.x == start.x);
     }
+    SUBCASE("with a thumb on the move stick, a hold on the meadow still places") {
+        // FOOD, which lands anywhere: the stick pans the camera off the hearths meanwhile.
+        application.hand_tool = evo::HandTool::food;
+        const auto scattered = [&] { return application.world().tally().scattered; };
+        const auto stick = rect_of(*session, "evo.hud.move_stick");
+        REQUIRE(stick.has_value());
+        input.touch_down(5, stick->center());
+        run(*session, input, camera, 1);
+        input.touch_move(5, stick->center() + Vec2{stick->size.x / 2, 0});
+        const auto start = camera.position;
+        input.touch_down(3, meadow);
+        run(*session, input, camera, hold_frames);
+        CHECK(scattered() > 0);
+        const auto once = scattered();
+        CHECK_MESSAGE(camera.position.x > start.x, "the stick goes on panning");
+        input.touch_up(3);
+        run(*session, input, camera, 2);
+        input.touch_up(5);
+        run(*session, input, camera, 2);
+        CHECK(scattered() == once);
+        CHECK_FALSE(application.selected());
+    }
     SUBCASE("a hold on a tool button or the top bar places nothing") {
         input.touch_down(3, fire->center());
         run(*session, input, camera, hold_frames);

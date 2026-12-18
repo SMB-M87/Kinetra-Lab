@@ -61,9 +61,10 @@ class EvoSession final : public Session {
     PlayActions actions_{};
     /// One finger held still on the meadow places the picked tool there (#1053).
     kinetra::LongPress long_press_;
-    /// The finger whose long press placed, from that frame through the frame it lifts: the
-    /// world reads it no more, so it neither drags the camera nor taps when it lifts.
-    std::optional<std::int64_t> placing_finger_;
+    /// The touch (kinetra::Press::touch, its Finger::went_down) whose long press placed, from
+    /// that frame through the frame its finger lifts: the world reads that finger no more, so it
+    /// neither drags the camera nor taps when it lifts.
+    std::optional<std::uint64_t> placing_touch_;
 
     /// Whether the screen point `at` lies on the meadow, where a long press places: below the
     /// top bar (SETTINGS, `?`, the HAND toolbar), off the map, the overlays' legend and the
@@ -160,8 +161,8 @@ class EvoSession final : public Session {
             commands.drag = actions.pan;
         // One finger held still on the meadow drops the picked tool there, as a right click
         // (#1053): a tap selects, a drag pans, a hold places.
-        if (long_pressed && !controls_.holds(long_pressed->finger) && on_meadow(long_pressed->at, camera)) {
-            placing_finger_ = long_pressed->finger;
+        if (long_pressed && on_meadow(long_pressed->at, camera)) {
+            placing_touch_ = long_pressed->touch;
             commands.hand = camera.screen_to_world(long_pressed->at);
             return commands;
         }
@@ -244,12 +245,13 @@ class EvoSession final : public Session {
     void advance(double elapsed, const kinetra::Input &pointer, kinetra::Camera2D &camera) override {
         // The `?` button takes the press where it lies.
         kinetra::Input input = guide_.world_input(pointer, settings_.visible());
-        const auto long_pressed = long_press_.update(input, elapsed);
-        if (placing_finger_) {
-            std::erase_if(input.fingers,
-                          [&](const kinetra::Finger &finger) { return finger.id == *placing_finger_; });
-            if (!long_press_.pressed(*placing_finger_))
-                placing_finger_.reset();
+        if (placing_touch_) {
+            const auto placing = [&](const kinetra::Finger &finger) {
+                return finger.went_down == *placing_touch_;
+            };
+            if (std::ranges::none_of(input.fingers, placing))
+                placing_touch_.reset();
+            std::erase_if(input.fingers, placing);
         }
         log_time(application_.world().ticks());
         Commands commands;
@@ -277,6 +279,8 @@ class EvoSession final : public Session {
                                       : menu_.keys_captured() ? kinetra::without_keys(input)
                                                               : input;
         actions_ = controls_.read(played, bindings(), actions_, camera.viewport);
+        // A free finger at rest (beside a held control too) presses long after 0.4 s.
+        const auto long_pressed = long_press_.update(actions_.press, elapsed);
         if (!naming && !modal)
             commands = play_input(actions_, input, camera, captured,
                                   guide_.explaining() ? std::nullopt : long_pressed);
