@@ -70,7 +70,7 @@ def evaluate(expression: str, context: Context, needs_ok: bool, needs_failed: bo
     ||, parentheses, startsWith and the status functions. Without a status function, success()
     is implied."""
     text = expression.strip()
-    body = re.fullmatch(r"\$\{\{(.*)\}\}", text, re.S)
+    body = re.fullmatch(r"\$\{\{(.*)\}\}", text, re.DOTALL)
     text = body.group(1) if body else text
     if re.search(r"\b(contains|format|endsWith|fromJSON|toJSON|hashFiles|join)\(", text):
         raise AssertionError(f"the test's evaluator does not know this expression: {text}")
@@ -88,7 +88,7 @@ def evaluate(expression: str, context: Context, needs_ok: bool, needs_failed: bo
         part = part.replace("&&", " and ").replace("||", " or ")
         parts[i] = re.sub(r"!(?!=)", " not ", part)
     text = "".join(parts)
-    value = bool(eval(" ".join(text.split()), {"__builtins__": {}}, names))  # noqa: S307
+    value = bool(eval(" ".join(text.split()), {"__builtins__": {}}, names))  # a workflow of this repository
     return value and (needs_ok if implied else True)
 
 
