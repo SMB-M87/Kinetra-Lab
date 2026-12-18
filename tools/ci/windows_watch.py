@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Turns a red Windows run of CI on main into one issue, and closes that issue at the next green
-one (SMB-M87/Kinetra-Lab#504). A pull request runs only the CLANG64 entry of CI's windows job, so
-a break that only UCRT64 shows is found here, after the merge. See tools/ci/README.md.
+one (SMB-M87/Kinetra-Lab#504). Every pull request runs both entries of CI's windows job (#1000), so
+this catches a break of main that no pull request's run showed, such as a compiler MSYS2 updated
+after the last pull request. See tools/ci/README.md.
 
 Usage: tools/ci/windows_watch.py --repo OWNER/NAME --run RUN_ID --sha HEAD_SHA
 

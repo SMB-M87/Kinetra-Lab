@@ -62,7 +62,7 @@ The script needs only Python's standard library and `gh`. Keep the title `TITLE`
 
 ## Tests
 
-`tests/test_windows_watch.py` runs the watch against recorded job lists through a stub of `gh api` that records the writes: a red run opens one issue with the range and the pull requests, a red run with an open issue writes nothing, a green run closes it, a cancelled or docs-only run writes nothing, a setup that stalled twice counts as red and is named, a break after a repaired first setup names the break, and a rerun of an older run decides nothing. CTest runs it as `kinetra_ci_windows_watch` on Linux.
+`tests/test_windows_watch.py` runs the watch against recorded job lists through a stub of `gh api` that records the writes: a red run opens one issue with the range and the pull requests, a red run with an open issue writes nothing, a green run closes it, a cancelled or docs-only run writes nothing, a setup that stalled twice counts as red and is named, a break after a repaired first setup names the break, and a rerun of an older run decides nothing. `tests/test_ci_workflow.py` reads `ci.yml` and runs the `checks` script under bash: the `windows` matrix stays the literal pair `[UCRT64, CLANG64]` with no include or exclude, no pull request label decides a job, every output of `changes` that a job reads exists, and `checks` fails a build run without both entries green (it skips without `python3-yaml`). CTest runs both files as `kinetra_ci_windows_watch` on Linux.
 
 ```bash
 python3 -B -m unittest discover -s tools/ci/tests
