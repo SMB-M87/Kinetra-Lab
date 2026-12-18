@@ -661,14 +661,18 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
                 return std::unique_ptr<kinetra::Session>(
                     std::make_unique<WithMyData>(create(camera, configuration), data));
             };
-    // Each start of a lab goes into the run's log, by the lab's own category (Variant's order).
+    // Each start of a lab goes into the run's log, by the lab's own category. A Variant's
+    // registration is at the Variant's value, as selection() reads it.
     if (options.log) {
-        constexpr std::array<std::string_view, 4> labs{"demo", "dotio", "i4sim", "evo"};
-        for (std::size_t index = 0; index < result.size() && index < labs.size(); ++index) {
-            auto &registration = result[index];
+        constexpr std::array<std::pair<Variant, std::string_view>, 4> labs{{{Variant::demo, "demo.session"},
+                                                                            {Variant::dotio, "dotio.session"},
+                                                                            {Variant::i4sim, "i4sim.session"},
+                                                                            {Variant::evo, "evo.session"}}};
+        for (const auto &[variant, lab_category] : labs) {
+            auto &registration = result.at(static_cast<std::size_t>(variant));
             registration.create =
                 [create = std::move(registration.create), log = options.log,
-                 category = std::string(labs[index]) + ".session", names = registration.choice.configurations,
+                 category = std::string(lab_category), names = registration.choice.configurations,
                  seed = options.seed](kinetra::Camera2D &camera, std::size_t configuration) {
                     auto session = create(camera, configuration);
                     log->info(category, "started",

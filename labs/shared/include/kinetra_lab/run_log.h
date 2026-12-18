@@ -54,13 +54,14 @@ std::string log_file_name(std::string_view lab, std::uint32_t seed,
 
 /// The log of one run, which the program owns and passes down by reference: never global.
 ///
-/// Always writes warnings and errors as readable lines to `errors` (the standard error, as
-/// kinetra::Runtime's own log does). With a folder in the options it also writes every record its
-/// levels let through, at any level, as JSON lines to a new file in that folder
-/// (log_file_name(), with `-2`, `-3`, ... before `.jsonl` when the name is taken). The levels
-/// are the options' (`info` by default), so a log without a folder costs one comparison per
-/// record below `warn`. Writes `<lab>.run` `started` with the seed and the file at once; the
-/// program then writes its configuration and its events in categories `<lab>.<topic>`.
+/// Writes warnings and errors as readable lines to `errors` (the standard error, as
+/// kinetra::Runtime's own log does), those that the levels let through: `--log-level error`
+/// or `off` on a category silences its warnings there too. With a folder in the options it also writes every
+/// record its levels let through, at any level, as JSON lines to a new file in that folder (log_file_name(),
+/// with `-2`, `-3`, ... before `.jsonl` when the name is taken). The levels are the options' (`info` by
+/// default), so a log without a folder costs one comparison per record below `warn`. Writes `<lab>.run`
+/// `started` with the seed and the file at once; the program then writes its configuration and its events in
+/// categories `<lab>.<topic>`.
 class RunLog {
   public:
     /// Throws std::runtime_error when the folder cannot be made or the file not opened,

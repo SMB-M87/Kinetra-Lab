@@ -190,7 +190,7 @@ Every Lab executable (`kinetra`, `kinetra_demo`, `kinetra_dotio`, `kinetra_i4sim
 | `--log-level LEVEL` | The level of every category without its own: `off`, `error`, `warn`, `info` (the default), `debug` or `trace` |
 | `--log-level CATEGORY=LEVEL` | The level of a category and those below it: `i4sim=debug` covers `i4sim.events`; repeatable, the longest matching category wins |
 
-- **Off by default.** Without `--log` the run writes no file; warnings and errors always go to the standard error as readable lines, as before. A record below the levels costs one comparison and is never formatted (D7).
+- **Off by default.** Without `--log` the run writes no file; warnings and errors go to the standard error as readable lines, as before, unless `--log-level` sets their category to `error` or `off`. A record below the levels costs one comparison and is never formatted (D7).
 - **One record per line**, with the keys `tick`, `frame`, `level`, `category`, `message` and `fields` in that order; `tick` is the simulation's tick where a headless run has one (the tick an event carries), 0 before the first and in the windowed session, whose ticks the log does not follow yet.
 - **Categories.** `<lab>.run` (`demo`, `dotio`, `i4sim`, `evo`, `launcher`): `started` with the seed and the file, `configuration` with the options that shape the run (the mode, scenario, difficulty, blueprint, habitat, seconds or ticks), and `ended` in a headless run. `<lab>.session`: `started` for every lab session a window starts, with its configuration and seed. `runtime.window` and `runtime.pacer`: the runtime's warnings. A lab's own events:
 
