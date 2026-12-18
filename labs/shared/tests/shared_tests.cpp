@@ -517,9 +517,9 @@ TEST_CASE("a number argument refuses every other text with the caller's message"
 
 TEST_CASE("sound cues keep a lab's game cues while its UI sounds are off") {
     // SoundSettings::ui switches only the interface's click (SMB-M87/Kinetra-Lab#946): a game
-    // cue such as Dotio's hit() still queues with the default settings.
+    // cue such as Dotio's hit() still queues with UI sounds switched off.
     auto settings = std::make_shared<kinetra::SoundSettings>();
-    REQUIRE_FALSE(settings->ui);
+    settings->ui = false;
     kinetra_lab::SoundCues cues(settings);
     cues.click_if(true);
     cues.play(kinetra::sounds::hit(), 0.5f);
@@ -540,15 +540,13 @@ TEST_CASE("sound cues queue clicks the interface took and keep as many as the mi
     kinetra_lab::SoundCues cues(settings);
     CHECK(&cues.settings() == settings.get());
     CHECK(cues.pending().empty());
-    cues.click_if(true);
-    CHECK_MESSAGE(cues.pending().empty(), "UI sounds are off by default (SoundSettings::ui)");
-    settings->ui = true;
+    REQUIRE_MESSAGE(settings->ui, "UI sounds are on by default (SoundSettings::ui)");
     cues.click_if(false);
     CHECK_MESSAGE(cues.pending().empty(), "a click on the world plays nothing");
     cues.click_if(true);
     REQUIRE(cues.pending().size() == 1);
-    CHECK(cues.pending()[0].effect.count == kinetra::sounds::click().count);
-    CHECK(cues.pending()[0].effect.tones[0].start_hz == kinetra::sounds::click().tones[0].start_hz);
+    CHECK(cues.pending()[0].effect.count == kinetra::sounds::ui::click().count);
+    CHECK(cues.pending()[0].effect.tones[0].start_hz == kinetra::sounds::ui::click().tones[0].start_hz);
     CHECK(cues.pending()[0].gain == 1.0f);
     constexpr std::size_t capacity = kinetra_lab::SoundCues::capacity;
     CHECK(capacity == kinetra::SoundMixer::max_voices);
@@ -557,4 +555,24 @@ TEST_CASE("sound cues queue clicks the interface took and keep as many as the mi
     REQUIRE(cues.pending().size() == capacity);
     CHECK_MESSAGE(cues.pending().front().gain == doctest::Approx(0.02f), "the oldest cues went first");
     CHECK(cues.pending().back().gain == doctest::Approx(0.01f * static_cast<float>(capacity + 1)));
+}
+
+TEST_CASE("sound cues click with the UI kit's click, on with Kinetra's default settings") {
+    // Since SMB-M87/Kinetra-Lab#946 the UI kit's sounds are the felt set (sounds::ui) and
+    // SoundSettings::ui is on by default: a lab's interface click is that set's click, the same
+    // one run_launcher() plays for its menu, so the launcher and the labs sound alike.
+    auto settings = std::make_shared<kinetra::SoundSettings>();
+    kinetra_lab::SoundCues cues(settings);
+    cues.click_if(true);
+    REQUIRE_MESSAGE(cues.pending().size() == 1, "UI sounds are on by default (SoundSettings::ui)");
+    const kinetra::SoundEffect expected = kinetra::sounds::ui::click();
+    const kinetra::SoundEffect &queued = cues.pending()[0].effect;
+    REQUIRE(queued.count == expected.count);
+    for (std::size_t i = 0; i < expected.count; ++i) {
+        CAPTURE(i);
+        CHECK(queued.tones[i].wave == expected.tones[i].wave);
+        CHECK(queued.tones[i].start_hz == expected.tones[i].start_hz);
+        CHECK(queued.tones[i].end_hz == expected.tones[i].end_hz);
+        CHECK(queued.tones[i].release == expected.tones[i].release);
+    }
 }
