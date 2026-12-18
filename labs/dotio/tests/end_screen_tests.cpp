@@ -173,6 +173,83 @@ TEST_CASE("Dotio's card of a round that does not count lists every reason, the s
                       "the card shows the reason: " << reason);
 }
 
+namespace {
+/// The figures of `screen`; fails the test without them.
+const std::vector<kinetra::ui::EndFigure> &figures_of(const kinetra::ui::EndScreen &screen) {
+    for (const auto &section : screen.sections)
+        if (const auto *figures = std::get_if<kinetra::ui::EndFigures>(&section))
+            return figures->figures;
+    FAIL("the card has no figures");
+    static const std::vector<kinetra::ui::EndFigure> none;
+    return none;
+}
+
+/// A record of 4:21 with 61 kills and a bolt of 9.5, played on 2026-12-01.
+dotio::Record long_record() {
+    return {261.0f, 61, 9.5f, "2026-12-01"};
+}
+} // namespace
+
+TEST_CASE("Dotio's card compares a round that falls short with the record as it was (#476)") {
+    const auto screen = dotio::end_screen_of(counted_round(), {}, {.before = long_record()});
+    CHECK_MESSAGE(screen.badge.empty(), "no badge for a round that does not beat the record");
+    const auto &figures = figures_of(screen);
+    REQUIRE(figures.size() == 4);
+    CHECK(figures[0].comparison == "3:06 short of 4:21");
+    CHECK(figures[0].trend == kinetra::ui::Trend::worse);
+    CHECK(figures[1].comparison == "record 61");
+    CHECK(figures[1].trend == kinetra::ui::Trend::none);
+    CHECK(figures[2].comparison == "record 9.5");
+    CHECK_MESSAGE(figures[3].comparison.empty(), "the difficulty has no comparison");
+    CHECK(notes_of(screen) == nullptr);
+
+    auto close = counted_round();
+    close.numbers.seconds_survived = 222.4f;
+    CHECK(figures_of(dotio::end_screen_of(close, {}, {.before = long_record()}))[0].comparison ==
+          "39 s short of 4:21");
+    close.numbers.seconds_survived = 261.9f;
+    CHECK_MESSAGE(figures_of(dotio::end_screen_of(close, {}, {.before = long_record()}))[0].comparison ==
+                      "ties 4:21",
+                  "the same whole second ties");
+}
+
+TEST_CASE("Dotio's card of a new record has the badge and the gain over the old record (#476)") {
+    auto end = counted_round();
+    end.numbers.seconds_survived = 272.5f;
+    end.numbers.kills = 70;
+    const auto screen = dotio::end_screen_of(end, {}, {.before = long_record(), .new_record = true});
+    CHECK(screen.badge == "NEW RECORD");
+    const auto &figures = figures_of(screen);
+    CHECK(figures[0].comparison == "+11 s");
+    CHECK(figures[0].trend == kinetra::ui::Trend::better);
+    CHECK(figures[1].comparison == "record 61");
+    CHECK(figures[1].trend == kinetra::ui::Trend::better);
+
+    // The first record of a difficulty: the badge, nothing to compare with.
+    const auto first = dotio::end_screen_of(end, {}, {.before = {}, .new_record = true});
+    CHECK(first.badge == "NEW RECORD");
+    for (const auto &figure : figures_of(first))
+        CHECK(figure.comparison.empty());
+}
+
+TEST_CASE("Dotio's card says when a new record could not be saved, and never crashes on it (#476)") {
+    const auto screen =
+        dotio::end_screen_of(counted_round(), {}, {.before = {}, .new_record = true, .save_failed = true});
+    CHECK(screen.badge == "NEW RECORD");
+    const auto *notes = notes_of(screen);
+    REQUIRE(notes);
+    CHECK(notes->lines == std::vector<std::string>{"The new record could not be saved."});
+}
+
+TEST_CASE("a Dotio round counts only when neither the logic nor the session's time keeps it out (#476)") {
+    auto end = counted_round();
+    CHECK(dotio::counts(end, {}));
+    CHECK_FALSE(dotio::counts(end, {.slowed = true}));
+    CHECK_FALSE(dotio::counts(end, {.stepped = true}));
+    end.invulnerable_used = true;
+    CHECK_FALSE(dotio::counts(end, {}));
+}
+
 TEST_CASE("Dotio's slow-down lasts 1.0 s then holds 0.3 s, and in calm mode stops at once") {
     auto slow = dotio::end_slowdown(false);
     CHECK(slow.length() == doctest::Approx(1.0));
@@ -229,4 +306,25 @@ TEST_CASE("a single step queued while Dotio's run is frozen runs no tick and sta
     application->advance(1.0 / 60, {}, camera);
     CHECK_MESSAGE(application->ticks_run() == 1, "the queued step runs once the factor is back");
     CHECK_FALSE(application->time().step_pending());
+}
+
+TEST_CASE("Dotio's card of a record won on kills at the same second ties the time; a gain of a minute reads "
+          "m:ss (#476)") {
+    // More kills at the same whole second beats the record (RecordBook::offer): the time ties.
+    auto kills = counted_round();
+    kills.numbers.seconds_survived = 261.9f;
+    kills.numbers.kills = 62;
+    const auto screen = dotio::end_screen_of(kills, {}, {.before = long_record(), .new_record = true});
+    CHECK(screen.badge == "NEW RECORD");
+    const auto &figures = figures_of(screen);
+    CHECK(figures[0].comparison == "ties 4:21");
+    CHECK(figures[1].comparison == "record 61");
+    CHECK(figures[1].trend == kinetra::ui::Trend::better);
+
+    // A gain of a minute or more reads as m:ss, as the shortfall does.
+    auto longer = counted_round();
+    longer.numbers.seconds_survived = 326.5f;
+    const auto gained = dotio::end_screen_of(longer, {}, {.before = long_record(), .new_record = true});
+    CHECK(figures_of(gained)[0].comparison == "+1:05");
+    CHECK(figures_of(gained)[0].trend == kinetra::ui::Trend::better);
 }

@@ -7,6 +7,15 @@
 // (Options::scene_files) over the same storage, finds the scene under MY SCENES, starts it and
 // advances it, then removes what the import and the run wrote. Each step prints `scenes check: …` lines; its
 // last line is `scenes check: ok` or `scenes check: FAIL …`.
+//
+// The record check (#476, T12) shares the page: `?arg=record` plays a Dotio round to its end
+// screen over the run's store, which must show NEW RECORD and save the book; `?arg=best`, as a
+// new load, plays a shorter round, whose card must compare it with the saved record, and then
+// removes what both wrote.
+#include "dotio/application.h"
+#include "dotio/presentation/record_file.h"
+#include "dotio/presentation/session.h"
+#include "kinetra_lab/guide.h"
 #include "kinetra_lab/storage.h"
 #include "launcher/applications.h"
 #include "launcher/my_data.h"
@@ -26,6 +35,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <variant>
 #include <vector>
 
 namespace {
@@ -78,6 +88,58 @@ int list(const std::shared_ptr<kinetra_lab::Store> &store, std::shared_ptr<kinet
     std::printf("scenes check: %s runs\n", scene_name);
     // The page's storage holds only what this check wrote: the scene, and any setting the run
     // saved.
+    for (const auto &entry : store->entries())
+        store->remove(entry.name);
+    return 0;
+}
+
+/// Plays a Dotio round of `frames` frames at MEDIUM over `store` as a person's run does, dies to
+/// an arrow and returns its end screen, or nothing when none showed.
+std::optional<kinetra::ui::EndScreen> dotio_round(const std::shared_ptr<kinetra_lab::Store> &store,
+                                                  int frames) {
+    auto session =
+        dotio::create_session(42, dotio::default_difficulty, kinetra_lab::guide_memory(store, "dotio"));
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    kinetra::SyntheticInput input;
+    for (int frame = 0; frame < frames + 240 && !session->end_screen(); ++frame) {
+        if (frame == frames)
+            session->application().simulation().end_round(dotio::DeathCause::arrow, {-1, 0});
+        session->advance(1.0 / 60, input.next_frame(), camera);
+    }
+    if (!session->end_screen())
+        return std::nullopt;
+    return *session->end_screen();
+}
+
+/// The first round on an empty book is a new record, saved in the run's store.
+int record(const std::shared_ptr<kinetra_lab::Store> &store) {
+    const auto screen = dotio_round(store, 90);
+    if (!screen)
+        return fail("Dotio's end screen did not show");
+    if (screen->badge != "NEW RECORD")
+        return fail("the first round is no NEW RECORD");
+    if (!dotio::load_records(*store).book.best(dotio::Difficulty::medium))
+        return fail("the record was not saved");
+    std::puts("scenes check: Dotio's record saved");
+    return 0;
+}
+
+/// After a reload, a shorter round is compared with the saved record, which stays.
+int best(const std::shared_ptr<kinetra_lab::Store> &store) {
+    const auto before = dotio::load_records(*store).book.best(dotio::Difficulty::medium);
+    if (!before)
+        return fail("the record did not survive the reload");
+    const auto screen = dotio_round(store, 30);
+    if (!screen)
+        return fail("Dotio's end screen did not show");
+    const auto *figures = std::get_if<kinetra::ui::EndFigures>(&screen->sections.front());
+    if (!screen->badge.empty() || !figures || figures->figures.front().comparison.empty())
+        return fail("the shorter round is not compared with the record");
+    if (dotio::load_records(*store).book.best(dotio::Difficulty::medium) != before)
+        return fail("a shorter round changed the record");
+    std::printf("scenes check: Dotio's record shown after a reload (%s)\n",
+                figures->figures.front().comparison.c_str());
     for (const auto &entry : store->entries())
         store->remove(entry.name);
     return 0;
@@ -151,8 +213,10 @@ int main(int argc, char **argv) {
             emscripten_set_main_loop_arg(import_frame, &import, 0, false);
             return 0;
         }
-        if (step == "list") {
-            const int status = list(store, files);
+        if (step == "list" || step == "record" || step == "best") {
+            const int status = step == "list"     ? list(store, files)
+                               : step == "record" ? record(store)
+                                                  : best(store);
             if (status == 0)
                 std::puts("scenes check: ok");
             return status;
@@ -163,6 +227,8 @@ int main(int argc, char **argv) {
     return fail("unknown step '" + step + "'");
 #else
     (void)list;
+    (void)record;
+    (void)best;
     return fail("the check runs only in a web build, not '" + step + "'");
 #endif
 }

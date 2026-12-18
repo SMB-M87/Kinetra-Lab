@@ -36,8 +36,8 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.hud.end_screen",
             "End screen",
-            "How the round ended: what hit you, from where, your numbers and your last health.",
-            "The world slows to a stop first, so you see the hit. Cheats and slow time do not count.",
+            "How the round ended: what hit you, from where, your numbers against your record.",
+            "Only rounds without cheats, debug tuning or slow time count for each difficulty's record.",
             "Wait half a second, then press Space or tap to play again.",
             "labs/dotio/docs/cards.md#the-rest-of-the-screen",
         },
