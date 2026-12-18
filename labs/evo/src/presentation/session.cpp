@@ -61,9 +61,10 @@ class EvoSession final : public Session {
     PlayActions actions_{};
     /// One finger held still on the meadow places the picked tool there (#1053).
     kinetra::LongPress long_press_;
-    /// The touch (kinetra::Press::touch, its Finger::went_down) whose long press placed, from
-    /// that frame through the frame its finger lifts: the world reads that finger no more, so it
-    /// neither drags the camera nor taps when it lifts.
+    /// The touch (kinetra::Press::touch, its Finger::went_down) that placed, by a long press or
+    /// by landing beside a held tool button, from that frame through the frame its finger lifts:
+    /// the world reads that finger no more, so it neither drags the camera, nor presses long
+    /// again, nor taps when it lifts.
     std::optional<std::uint64_t> placing_touch_;
 
     /// Whether the screen point `at` lies on the meadow, where a long press places: below the
@@ -156,8 +157,13 @@ class EvoSession final : public Session {
         }
         commands.zoom_steps = actions.zoom;
         // A finger dragging the meadow moves the camera with it (#1053); a finger on an
-        // on-screen control never drags, and two fingers pinch.
-        if (actions.panning)
+        // on-screen control never drags, and two fingers pinch. A drag that starts on the map,
+        // the top bar, the legend or the brain panel is theirs, not the meadow's.
+        const auto drags_meadow = [&](const kinetra::Finger &finger) {
+            return (finger.down || finger.ended) && !controls_.holds(finger.id) &&
+                   on_meadow(finger.start, camera);
+        };
+        if (actions.panning && std::ranges::any_of(input.fingers, drags_meadow))
             commands.drag = actions.pan;
         // One finger held still on the meadow drops the picked tool there, as a right click
         // (#1053): a tap selects, a drag pans, a hold places.
@@ -180,9 +186,12 @@ class EvoSession final : public Session {
         // a second finger touches.
         std::optional<HandTool> held;
         std::optional<kinetra::Vec2> landing;
+        std::uint64_t landing_touch{};
         for (const auto &finger : input.fingers)
-            if (finger.started && !controls_.holds(finger.id) && !on_legend(finger.position, camera))
+            if (finger.started && !controls_.holds(finger.id) && !on_legend(finger.position, camera)) {
                 landing = finger.position;
+                landing_touch = finger.went_down;
+            }
         if (landing && !over_toolbar(*landing) &&
             !(application_.chosen() && panel.bounds.overlaps(kinetra::Aabb{*landing, *landing}))) {
             // The last tool held wins, as FIRE won over FOOD when both were held.
@@ -191,6 +200,9 @@ class EvoSession final : public Session {
                     held = hand_tools[index];
         }
         if (held) {
+            // One finger, one placement: the landing finger is read no more, so its rest
+            // presses no long press that would place again.
+            placing_touch_ = landing_touch;
             commands.pick = held;
             commands.hand = camera.screen_to_world(*landing);
             return commands;
@@ -310,8 +322,10 @@ class EvoSession final : public Session {
         evo::render(
             runtime, application_, settings_, menu_, name_draft, guide_.explaining(),
             [this, &runtime](const kinetra::Camera2D &camera) {
+                // The ring shows only where the hold will place: on the meadow, outside explain mode.
                 if (const auto &pressing = long_press_.pressing();
-                    pressing && pressing->share >= hold_ring_from)
+                    pressing && pressing->share >= hold_ring_from && !guide_.explaining() &&
+                    on_meadow(pressing->at, camera))
                     draw_hold_ring(runtime, pressing->at, pressing->share);
                 ui_frame(guide_.shown_input(), camera, 0, &runtime);
             },
