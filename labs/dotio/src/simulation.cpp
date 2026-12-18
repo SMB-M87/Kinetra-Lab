@@ -373,7 +373,8 @@ Tracker<Enemy> &Simulation::get_enemies() {
 
 void Simulation::update_arrows(const float delta, const bool invulnerable) {
     invulnerable_used_ = invulnerable_used_ || (invulnerable && !waiting_);
-    if (const auto lethal = projectiles_.update_arrows(delta, invulnerable, waiting_, player_, grid_, crates_))
+    if (const auto lethal =
+            projectiles_.update_arrows(delta, invulnerable, waiting_, player_, grid_, crates_))
         end_round(DeathCause::arrow, -*lethal);
 }
 
