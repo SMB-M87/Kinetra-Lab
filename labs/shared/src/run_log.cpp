@@ -2,8 +2,6 @@
 
 #include "kinetra_lab/storage.h"
 
-#include <iomanip>
-#include <sstream>
 #include <stdexcept>
 #include <system_error>
 
@@ -32,17 +30,9 @@ bool log_argument(std::string_view option, std::string_view value, LogOptions &o
     return true;
 }
 
-std::string log_file_name(std::string_view lab, std::uint32_t seed, std::chrono::system_clock::time_point time) {
-    const auto seconds = std::chrono::floor<std::chrono::seconds>(time);
-    const auto days = std::chrono::floor<std::chrono::days>(seconds);
-    const std::chrono::year_month_day date(days);
-    const std::chrono::hh_mm_ss clock(seconds - days);
-    std::ostringstream name;
-    name << lab << '-' << seed << '-' << std::setfill('0') << std::setw(4) << int(date.year()) << std::setw(2)
-         << unsigned(date.month()) << std::setw(2) << unsigned(date.day()) << 'T' << std::setw(2)
-         << clock.hours().count() << std::setw(2) << clock.minutes().count() << std::setw(2)
-         << clock.seconds().count() << "Z.jsonl";
-    return name.str();
+std::string log_file_name(std::string_view lab, std::uint32_t seed,
+                          std::chrono::system_clock::time_point time) {
+    return std::string(lab) + '-' + std::to_string(seed) + '-' + time_stamp(time) + ".jsonl";
 }
 
 RunLog::RunLog(const LogOptions &options, std::string_view lab, std::uint32_t seed, std::ostream &errors) {

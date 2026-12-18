@@ -2,6 +2,7 @@
 // runs on Kinetra's runner that do not depend on the threads, the event log of a run, the
 // summary per variant, the new metrics with their warm-up, and the invariants per tick with a
 // seeded violation of each that a mutation of the run can give.
+#include "i4sim/simulation/event_log_entry.h"
 #include "i4sim/testing/bench_adapter.h"
 #include "i4sim/testing/invariants.h"
 #include "i4sim/testing/showcase.h"
@@ -350,6 +351,41 @@ TEST_CASE("a run writes its event log when asked and keeps none") {
     CHECK(std::filesystem::file_size(root / bench.event_file(runs[0])) > 0);
     check_same(logged, bench.run(runs[0], std::nullopt));
     std::filesystem::remove_all(root);
+}
+
+TEST_CASE("a run with its log at trace gives the same result, and every event at its tick (#402)") {
+    // Every policy, so the log has passing, MAKE WAY and right-of-way events to tell.
+    const auto bench = adapter(
+        {"4320x2400"}, {{"fullest", R"({"profile": "reciprocal", "pathPlanning": true, "recovery": true,
+                                  "parkingTraffic": true, "junctionTraffic": true, "corridorTraffic": true,
+                                  "predictivePassing": true, "makeWay": true, "rightOfWay": true})"}},
+        20);
+    const auto runs = kinetra::experiment_runs(matrix(bench));
+    const auto &variant = bench.variants()[runs[0].variant];
+    const auto &floor = bench.floors()[runs[0].scenario].blueprint;
+    kinetra::Log log(kinetra::LogLevel::trace);
+    const auto &ring = log.add_sink<kinetra::RingLogSink>(1000000);
+    const auto plain =
+        run_motion(floor, runs[0].seed, variant.settings,
+                   {.ticks = bench.ticks(variant), .keep_events = true, .check_invariants = true});
+    const auto logged = run_motion(
+        floor, runs[0].seed, variant.settings,
+        {.ticks = bench.ticks(variant), .keep_events = true, .check_invariants = true, .log = &log});
+    check_same(plain, logged);
+    REQUIRE(logged.events.size() == plain.events.size());
+    REQUIRE_FALSE(logged.events.empty());
+    REQUIRE(ring.dropped() == 0);
+    REQUIRE(ring.records().size() == logged.events.size());
+    for (std::size_t i = 0; i < logged.events.size(); ++i) {
+        const auto &record = ring.records()[i];
+        CAPTURE(i);
+        CHECK(record.category == i4sim::events_category);
+        CHECK(record.time.tick == logged.events[i].tick);
+        CHECK(record.message == name(logged.events[i].kind));
+    }
+    // The adapter passes its log on.
+    log.set_level(kinetra::LogLevel::off);
+    CHECK(bench.run(runs[0], std::nullopt, &log).ticks == logged.ticks);
 }
 
 TEST_CASE("the result columns follow the compared header and write the movement exactly") {

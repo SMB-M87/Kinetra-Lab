@@ -82,9 +82,9 @@ TEST_CASE("log_argument refuses an unknown level, a malformed category and an em
 TEST_CASE("log_file_name holds the lab, the seed and the UTC second") {
     using namespace std::chrono;
     const auto time = sys_days{year{2026} / 12 / 18} + hours{9} + minutes{5} + seconds{7} + milliseconds{900};
-    CHECK(kinetra_lab::log_file_name("evo", 42, time) == "evo-42-20261218T090507Z.jsonl");
+    CHECK(kinetra_lab::log_file_name("evo", 42, time) == "evo-42-20261218-090507.jsonl");
     CHECK(kinetra_lab::log_file_name("i4sim", 4294967295U, sys_days{year{1999} / 1 / 2}) ==
-          "i4sim-4294967295-19990102T000000Z.jsonl");
+          "i4sim-4294967295-19990102-000000.jsonl");
 }
 
 TEST_CASE("A RunLog without a folder writes only warnings and errors as readable lines") {
@@ -121,10 +121,12 @@ TEST_CASE("A RunLog with a folder writes JSON lines by its levels to a new file 
     CHECK(first != second);
     const auto lines = lines_of(first);
     REQUIRE(lines.size() == 2);
-    CHECK(lines[0].starts_with(R"({"tick":0,"frame":0,"level":"info","category":"i4sim.run","message":"started")"));
+    CHECK(lines[0].starts_with(
+        R"({"tick":0,"frame":0,"level":"info","category":"i4sim.run","message":"started")"));
     CHECK(lines[0].find(R"("seed":42)") != std::string::npos);
-    CHECK(lines[1] ==
-          R"({"tick":3,"frame":0,"level":"debug","category":"i4sim.events","message":"contact","fields":{"movers":"1,2"}})");
+    CHECK(
+        lines[1] ==
+        R"({"tick":3,"frame":0,"level":"debug","category":"i4sim.events","message":"contact","fields":{"movers":"1,2"}})");
     CHECK(errors.str().empty());
 }
 

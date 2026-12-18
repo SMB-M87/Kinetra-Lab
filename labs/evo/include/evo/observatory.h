@@ -2,6 +2,8 @@
 
 #include "evo/world.h"
 
+#include <kinetra/simulation/log.h>
+
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -47,8 +49,12 @@ class Observatory {
     /// Opens `directory`, made if missing, and writes `run.json` and the living of `world` as
     /// it stands. `tribes` names the tribes by number, as the census does; a tribe past its
     /// end is named by its number. Throws std::runtime_error when a file cannot be written.
+    ///
+    /// With a `log` (the run's, which outlives the observatory), every event of the chronicle
+    /// also goes there as `evo.observatory` at info, its kind as the message and its tribe, school
+    /// and craft as fields, and every observation at debug; the files stay as they are.
     Observatory(const std::filesystem::path &directory, const World &world,
-                std::span<const std::string_view> tribes);
+                std::span<const std::string_view> tribes, kinetra::Log *log = nullptr);
 
     /// Records what the last tick of `world` did; observes the tribes and camps once
     /// observation_seconds have passed since the last observation. Call it after every tick.
@@ -88,6 +94,8 @@ class Observatory {
     /// Pieces of food (a hunter: grazers caught) eaten by every creature of a tribe and role
     /// that has died since the start; a line's `eaten` adds the living's.
     std::map<std::pair<std::uint8_t, Role>, std::uint64_t> eaten_by_dead_;
+    /// The run's log, or null.
+    kinetra::Log *log_{};
 };
 
 } // namespace evo

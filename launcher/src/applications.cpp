@@ -22,6 +22,7 @@
 #include "launcher/stills.h"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -656,6 +657,25 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
                 return std::unique_ptr<kinetra::Session>(
                     std::make_unique<WithMyData>(create(camera, configuration), data));
             };
+    // Each start of a lab goes into the run's log, by the lab's own category (Variant's order).
+    if (options.log) {
+        constexpr std::array<std::string_view, 4> labs{"demo", "dotio", "i4sim", "evo"};
+        for (std::size_t index = 0; index < result.size() && index < labs.size(); ++index) {
+            auto &registration = result[index];
+            registration.create =
+                [create = std::move(registration.create), log = options.log,
+                 category = std::string(labs[index]) + ".session", names = registration.choice.configurations,
+                 seed = options.seed](kinetra::Camera2D &camera, std::size_t configuration) {
+                    auto session = create(camera, configuration);
+                    log->info(category, "started",
+                              {{"configuration", configuration},
+                               // A refresh only appends, so an index the first choice lists keeps its name.
+                               {"name", configuration < names.size() ? names[configuration] : std::string()},
+                               {"seed", seed}});
+                    return session;
+                };
+        }
+    }
     return result;
 }
 

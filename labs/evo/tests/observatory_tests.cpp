@@ -60,11 +60,13 @@ std::uint64_t field(const std::string &line, std::string_view key) {
 }
 
 /// The stored open world, observed in `directory` for `seconds` simulated seconds.
-evo::World observed(const std::filesystem::path &directory, double seconds) {
+evo::World observed(const std::filesystem::path &directory, double seconds, kinetra::Log *log = nullptr) {
     auto world = evo::stored_open_world();
-    evo::Observatory observatory(directory, world, schools);
+    evo::Observatory observatory(directory, world, schools, log);
     const double end = world.seconds() + seconds;
     while (world.seconds() < end) {
+        if (log)
+            log->set_time({world.ticks(), 0});
         world.tick();
         observatory.observe(world);
     }
@@ -166,6 +168,43 @@ TEST_CASE("an observatory writes the same files for the same world, and leaves t
     CHECK(watched.str() == alone.str());
     std::filesystem::remove_all(first);
     std::filesystem::remove_all(second);
+}
+
+TEST_CASE(
+    "an observatory with a run log at trace writes the same files and world, and every event to the log") {
+    const auto plain = empty_directory("plain"), logged = empty_directory("logged");
+    kinetra::Log log(kinetra::LogLevel::trace);
+    const auto &ring = log.add_sink<kinetra::RingLogSink>(100000);
+    const auto one = observed(plain, 70), other = observed(logged, 70, &log);
+    for (const auto &file : {"run.json", "tribes.jsonl", "camps.jsonl", "events.jsonl", "lineage.jsonl"}) {
+        CAPTURE(file);
+        CHECK(text_of(plain / file) == text_of(logged / file));
+    }
+    std::ostringstream without, with;
+    one.store(without);
+    other.store(with);
+    CHECK(without.str() == with.str());
+    // One info record per line of events.jsonl, at the event's own tick, its kind the message.
+    const auto events = lines_of(logged / "events.jsonl");
+    std::vector<const kinetra::LogRecord *> told;
+    std::size_t observations = 0;
+    for (const auto &record : ring.records()) {
+        CHECK(record.category == "evo.observatory");
+        if (record.level == kinetra::LogLevel::info)
+            told.push_back(&record);
+        else if (record.message == "observation")
+            ++observations;
+    }
+    REQUIRE_FALSE(events.empty());
+    REQUIRE(told.size() == events.size());
+    for (std::size_t i = 0; i < events.size(); ++i) {
+        CAPTURE(events[i]);
+        CHECK(events[i].starts_with("{\"tick\":" + std::to_string(told[i]->time.tick) + ",\"kind\":\"" +
+                                    told[i]->message + "\""));
+    }
+    CHECK(observations >= 1);
+    std::filesystem::remove_all(plain);
+    std::filesystem::remove_all(logged);
 }
 
 TEST_CASE("an observatory refuses a directory it cannot write") {

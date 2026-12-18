@@ -35,6 +35,11 @@ inline constexpr std::string_view log_usage = "[--log DIR|data] [--log-level [CA
 /// (`./data` names that one).
 inline constexpr std::string_view log_in_data_folder = "data";
 
+/// The window size a Lab program passes to kinetra::Runtime with its log, which the constructor
+/// takes after the size: the runtime's own default.
+inline constexpr int window_width = 1280;
+inline constexpr int window_height = 800;
+
 /// Reads `value` into `options` when `option` is `--log` or `--log-level`, and returns whether
 /// it was one of them. `--log DIR` takes a folder, made when the run starts, or `data` for
 /// `<data folder>/logs` (data_folder()); `--log-level` takes `LEVEL` for the default or
@@ -42,9 +47,10 @@ inline constexpr std::string_view log_in_data_folder = "data";
 /// unknown level or a malformed category, so a typo stops the program before it starts.
 bool log_argument(std::string_view option, std::string_view value, LogOptions &options);
 
-/// The name of a run's file: `<lab>-<seed>-<YYYYMMDDTHHMMSSZ>.jsonl`, `time` in UTC to the
-/// second, so the files of one folder sort by lab, seed and start.
-std::string log_file_name(std::string_view lab, std::uint32_t seed, std::chrono::system_clock::time_point time);
+/// The name of a run's file: `<lab>-<seed>-<YYYYMMDD-HHMMSS>.jsonl`, `time` in UTC to the
+/// second (time_stamp()), so the files of one folder sort by lab, seed and start.
+std::string log_file_name(std::string_view lab, std::uint32_t seed,
+                          std::chrono::system_clock::time_point time);
 
 /// The log of one run, which the program owns and passes down by reference: never global.
 ///

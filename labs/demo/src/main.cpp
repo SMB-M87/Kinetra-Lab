@@ -5,6 +5,7 @@
 #include "demo/zoom.h"
 #include "kinetra_lab/arguments.h"
 #include "kinetra_lab/inspector_trace.h"
+#include "kinetra_lab/run_log.h"
 #include "kinetra_lab/storage.h"
 #include "launcher/alone.h"
 
@@ -24,7 +25,7 @@
 
 namespace {
 void trace_agent(demo::Scenario scenario, std::uint32_t seed, std::uint64_t ticks,
-                 const std::string &coordinates) {
+                 const std::string &coordinates, kinetra::Log &log) {
     using kinetra_lab::inspector_argument;
     const auto comma = coordinates.find(',');
     if (comma == std::string::npos)
@@ -39,8 +40,11 @@ void trace_agent(demo::Scenario scenario, std::uint32_t seed, std::uint64_t tick
     const auto id = "AGENT " + coordinates;
     const double step = demo::tick_seconds;
     for (std::uint64_t tick = 0; tick < ticks; ++tick) {
+        log.set_time({tick + 1, 0});
         application.advance(step, {}, camera);
         const auto snapshot = demo::inspect_agent(application.simulation(), home);
+        if (!snapshot)
+            log.debug("demo.inspect", "no agent at the home", {{"agent", id}});
         kinetra_lab::write_inspector_tick(std::cout, tick + 1, id, snapshot ? &*snapshot : nullptr,
                                           application.systems_off());
     }
@@ -80,6 +84,7 @@ int main(int argc, char **argv) {
         std::optional<std::string> data;
         std::optional<std::string> scene;
         auto scenario = demo::Scenario::terrain;
+        kinetra_lab::LogOptions log_options;
         using kinetra_lab::inspector_argument;
         for (std::size_t i = 1; i < arguments.size(); ++i) {
             const std::string_view option = arguments[i];
@@ -100,11 +105,14 @@ int main(int argc, char **argv) {
                 data = std::string(value);
             else if (option == "--scene")
                 scene = std::string(value);
+            else if (kinetra_lab::log_argument(option, value, log_options))
+                continue;
             else
                 throw std::invalid_argument("Usage: kinetra_demo [--seed N] [--scenario "
                                             "terrain|gravity|maze|doorway|corridor|crossing|"
                                             "circle|bottleneck|chaos|fleet|swarm|rally | --scene FILE] "
-                                            "[--data DIR|memory] [--frames N | --ticks N --inspect X,Y]");
+                                            "[--data DIR|memory] [--frames N | --ticks N --inspect X,Y] " +
+                                            std::string(kinetra_lab::log_usage));
         }
         // A scene file is read before anything opens, so a broken one stops here with every problem.
         std::optional<demo::SceneFile> file;
@@ -119,14 +127,29 @@ int main(int argc, char **argv) {
             if (!inspect || ticks == 0 || !seed || frames)
                 throw std::invalid_argument(
                     "--inspect X,Y requires --seed N and positive --ticks N instead of --frames");
-            trace_agent(scenario, *seed, ticks, *inspect);
+            kinetra_lab::RunLog run_log(log_options, "demo", *seed, std::cerr);
+            run_log.log().info("demo.run", "configuration",
+                               {{"mode", "inspect"},
+                                {"scenario", std::string(demo::scenario_label(scenario))},
+                                {"ticks", ticks},
+                                {"agent", *inspect}});
+            trace_agent(scenario, *seed, ticks, *inspect, run_log.log());
+            run_log.log().info("demo.run", "ended", {{"ticks", ticks}});
             return 0;
         }
         // The run's store, made before the window opens, so a refused `--data` opens none.
         const auto store = kinetra_lab::run_store(data);
-        kinetra::Runtime runtime("Demo");
-        runtime.camera.pixels_per_unit = demo::initial_zoom;
         const auto chosen = seed ? *seed : std::random_device{}();
+        // The run's log, before the window, so the runtime's warnings land in it.
+        kinetra_lab::RunLog run_log(log_options, "demo", chosen, std::cerr);
+        run_log.log().info("demo.run", "configuration",
+                           {{"mode", "window"},
+                            {"scenario", file ? std::string() : std::string(demo::scenario_label(scenario))},
+                            {"scene", scene.value_or(std::string())},
+                            {"frames", frames}});
+        kinetra::Runtime runtime("Demo", kinetra_lab::window_width, kinetra_lab::window_height,
+                                 &run_log.log());
+        runtime.camera.pixels_per_unit = demo::initial_zoom;
         std::cout << "World seed: " << chosen << '\n';
         // Alone, SCENARIOS opens Demo's own page instead of ending the program. Every start of
         // the run shares one helper memory, as in the launcher, with the run's store and settings.
@@ -134,10 +157,14 @@ int main(int argc, char **argv) {
                                         .seed = chosen,
                                         .demo_scenario = static_cast<std::size_t>(scenario),
                                         .guide = kinetra_lab::guide_memory(store, "demo"),
-                                        .store = store};
+                                        .store = store,
+                                        .log = &run_log.log()};
         auto session = file
                            ? demo::create_session(chosen, file->layout, file->name, options.guide)
                            : demo::create_session(demo::default_agent_count, chosen, scenario, options.guide);
+        run_log.log().info(
+            "demo.session", "started",
+            {{"name", file ? file->name : std::string(demo::scenario_label(scenario))}, {"seed", chosen}});
         launcher::run_alone(runtime, launcher::Variant::demo, options, std::move(session), frames);
     } catch (const std::exception &error) {
         std::cerr << "Demo: " << error.what() << '\n';
