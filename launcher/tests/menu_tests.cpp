@@ -1751,8 +1751,8 @@ TEST_CASE("every lab's settings panel has MY DATA, whose notice shows in the lab
         const auto frame = [&](const kinetra::Input &input) { session->advance(1.0 / 60, input, camera); };
         kinetra::SyntheticInput input;
         frame(input.tap(kinetra::Key::control).next_frame());
-        // DATA FOLDER follows SOUND, the fifth row; the focus starts on none.
-        for (int row = 0; row < 6; ++row)
+        // DATA FOLDER follows VOLUME, right below SOUND; the focus starts on none.
+        for (std::size_t row = 0; row < kinetra_lab::settings_row("VOLUME") + 2; ++row)
             frame(input.tap(kinetra::Key::down).next_frame());
         CHECK_FALSE(with->notice());
         frame(input.tap(kinetra::Key::enter).next_frame());
@@ -1951,8 +1951,8 @@ TEST_CASE("a lab's IMPORT on the web page opens the picker in the frame of the p
     const auto frame = [&](const kinetra::Input &input) { session->advance(1.0 / 60, input, camera); };
     kinetra::SyntheticInput input;
     frame(input.tap(kinetra::Key::control).next_frame());
-    // EXPORT is the sixth row, IMPORT the seventh, both after SOUND; the focus starts on none.
-    for (int row = 0; row < 7; ++row)
+    // EXPORT and IMPORT follow VOLUME, right below SOUND; the focus starts on none.
+    for (std::size_t row = 0; row < kinetra_lab::settings_row("VOLUME") + 3; ++row)
         frame(input.tap(kinetra::Key::down).next_frame());
     CHECK(files->chosen_count == 0);
     frame(input.tap(kinetra::Key::enter).next_frame());
@@ -1984,7 +1984,7 @@ TEST_CASE("a lab's EXPORT on the web page downloads the run's data in the frame 
     const auto frame = [&](const kinetra::Input &input) { session->advance(1.0 / 60, input, camera); };
     kinetra::SyntheticInput input;
     frame(input.tap(kinetra::Key::control).next_frame());
-    for (int row = 0; row < 6; ++row)
+    for (std::size_t row = 0; row < kinetra_lab::settings_row("VOLUME") + 2; ++row)
         frame(input.tap(kinetra::Key::down).next_frame());
     frame(input.tap(kinetra::Key::enter).next_frame());
     REQUIRE(files->downloads.size() == 1);

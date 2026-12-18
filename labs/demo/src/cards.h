@@ -6,7 +6,7 @@
 
 namespace demo {
 
-/// The 80 explain cards of these docs, sorted by id.
+/// The 81 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog demo_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -647,6 +647,14 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "Shows or hides the statistics line at the bottom.",
             "The line costs nothing to keep; hide it for a clean picture.",
             "Turn it off for a screenshot.",
+            "labs/demo/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
+            "demo.settings.volume",
+            "Volume",
+            "Sets how loud every sound plays, from 0 (silent) to 1; it starts at 0.3.",
+            "Softer clicks, the same clicks; the agents and their physics run the same at any volume.",
+            "Drag it to 0: everything is silent while SOUND stays on, and it holds for the run.",
             "labs/demo/docs/cards.md#the-settings-panel",
         },
     });
