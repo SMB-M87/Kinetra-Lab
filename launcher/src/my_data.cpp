@@ -79,7 +79,8 @@ kinetra::ApplicationRegistration my_data(const Options &options) {
              .text = "Opens a file of EXPORT, " + std::string(kinetra_lab::export_entry) +
                      ", from your computer. What it holds replaces what this browser keeps under the same "
                      "names; the rest stays. The page then starts again with it. A scene file of Demo or "
-                     "Dotio, such as a friend's, is added to that lab's scenes."}};
+                     "Dotio, such as a friend's, is kept among that lab's scenes for a later version, which "
+                     "lists them."}};
     } else {
         choice.description = "Where the launcher keeps your settings, Dotio's records and your scene files "
                              "between runs.";
@@ -141,7 +142,7 @@ kinetra_lab::ImportResult import_file(kinetra_lab::Store &store, std::string_vie
     struct SceneLab {
         std::string_view format, lab, title;
     };
-    constexpr std::array scene_labs{SceneLab{demo::scene_format, "demo", "Demo"},
+    constexpr std::array scene_labs{SceneLab{demo::scene_format, demo::scene_lab, "Demo"},
                                     SceneLab{dotio::balance_format, dotio::scene_lab, "Dotio"}};
     const auto scene = std::ranges::find(scene_labs, format, &SceneLab::format);
     if (scene == scene_labs.end()) {
@@ -169,7 +170,8 @@ kinetra_lab::ImportResult import_file(kinetra_lab::Store &store, std::string_vie
     }
     result.status = kinetra_lab::ImportResult::Status::imported;
     result.added.push_back(entry);
-    result.message = "Imported " + std::string(scene->title) + "'s scene " + name + " as " + entry + ".";
+    result.message = "Imported " + std::string(scene->title) + "'s scene " + name + " as " + entry +
+                     ". It is kept in this browser; the launcher lists your own scenes in a later version.";
     return result;
 }
 
@@ -226,7 +228,7 @@ std::string ImportWait::text() const {
     if (!result_)
         return "Choose " + std::string(kinetra_lab::export_entry) +
                " in the browser's window. What it holds replaces what this browser keeps under the same "
-               "names. A scene file of Demo or Dotio is added to that lab's scenes.";
+               "names. A scene file of Demo or Dotio is kept among that lab's scenes.";
     return result_->message + (restarts() ? "\nThe page starts again to use it." : "");
 }
 

@@ -1012,7 +1012,8 @@ TEST_CASE("MY DATA's IMPORT puts a scene file of Demo or Dotio under that lab's 
     auto demo = launcher::import_file(store, demo_text);
     CHECK(demo.status == kinetra_lab::ImportResult::Status::imported);
     CHECK(demo.added == std::vector<std::string>{"demo/scenes/big-maze-2.json"});
-    CHECK(demo.message == "Imported Demo's scene Big Maze #2 as demo/scenes/big-maze-2.json.");
+    CHECK(demo.message == "Imported Demo's scene Big Maze #2 as demo/scenes/big-maze-2.json. It is kept in "
+                          "this browser; the launcher lists your own scenes in a later version.");
     CHECK(store.read("demo/scenes/big-maze-2.json") == demo_text);
     // The same file again never replaces the first: it gets the next free name.
     const auto again = launcher::import_file(store, demo_text);
@@ -1041,7 +1042,8 @@ TEST_CASE("MY DATA's IMPORT puts a scene file of Demo or Dotio under that lab's 
     const auto blank = launcher::import_file(
         store, R"({"format": "demo.scene", "version": 1, "name": "  \t ", "data": {}})");
     CHECK(blank.added == std::vector<std::string>{"demo/scenes/scene-2.json"});
-    CHECK(blank.message == "Imported Demo's scene Scene 2 as demo/scenes/scene-2.json.");
+    CHECK(blank.message == "Imported Demo's scene Scene 2 as demo/scenes/scene-2.json. It is kept in this "
+                           "browser; the launcher lists your own scenes in a later version.");
 }
 
 TEST_CASE("MY DATA's IMPORT refuses a file of another format, and says when the browser is full") {
@@ -1079,7 +1081,8 @@ TEST_CASE("MY DATA's IMPORT of a scene file says what it did and starts the page
     step(wait, input.next_frame());
     CHECK(wait.heading() == "IMPORTED");
     CHECK(wait.text() ==
-          "Imported Dotio's scene Hard as dotio/scenes/hard.json.\nThe page starts again to use it.");
+          "Imported Dotio's scene Hard as dotio/scenes/hard.json. It is kept in this browser; the launcher "
+          "lists your own scenes in a later version.\nThe page starts again to use it.");
     step(wait, input.tap(kinetra::Key::enter).next_frame());
     CHECK(files->restarts == 1);
 }
@@ -1106,7 +1109,8 @@ TEST_CASE("MY DATA's IMPORT keeps a scene inside its lab's scenes, whatever its 
         const auto nameless = launcher::import_file(fresh, scene(name));
         CHECK(nameless.status == kinetra_lab::ImportResult::Status::imported);
         CHECK(nameless.added == std::vector<std::string>{"demo/scenes/scene.json"});
-        CHECK(nameless.message == "Imported Demo's scene Scene as demo/scenes/scene.json.");
+        CHECK(nameless.message == "Imported Demo's scene Scene as demo/scenes/scene.json. It is kept in this "
+                                  "browser; the launcher lists your own scenes in a later version.");
     }
     // Only the exact format of a lab is taken.
     for (const auto *format : {"Demo.Scene", "demo.scene ", "dotio.scene"}) {
