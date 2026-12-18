@@ -41,6 +41,9 @@ if(BUILD_TESTING)
         SOURCES tests/dotio_tests.cpp tests/explored_tests.cpp tests/passing_tests.cpp tests/pursuit_search_tests.cpp
             tests/round_tests.cpp tests/game_over_tests.cpp
         LIBRARIES kinetra_dotio_testing nlohmann_json::nlohmann_json)
+    # A scripted session of the agent channel (dotio/control.h, SMB-M87/Kinetra#425).
+    kinetra_add_doctest(kinetra_dotio_control_tests PREFIX kinetra_dotio_control
+        SOURCES tests/control_tests.cpp LIBRARIES kinetra_dotio_logic Kinetra::Control)
     # Dotio's record: which round beats it. Headless, like the rest of the logic's suites.
     kinetra_add_doctest(kinetra_dotio_record_tests PREFIX kinetra_dotio_record
         SOURCES tests/record_tests.cpp LIBRARIES kinetra_dotio_logic)
@@ -125,42 +128,56 @@ if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME AND KINETRA_TEST_GRAPHICS)
         SOURCES tests/presentation_tests.cpp LIBRARIES kinetra_dotio_presentation kinetra_dotio_testing
         LABELS graphics)
 endif()
+# A build without the runtime (the `headless` preset) has Dotio too, as i4sim and Evo: its runs
+# without a window, `--inspect` and the agent channel (`--control-port`, kinetra_lab/control.h).
+add_executable(kinetra_dotio src/main.cpp)
+target_link_libraries(kinetra_dotio PRIVATE kinetra_dotio_logic kinetra_lab_storage Kinetra::Control
+    nlohmann_json::nlohmann_json)
+kinetra_executable_icon(kinetra_dotio)
 if(KINETRA_BUILD_RUNTIME)
-    add_executable(kinetra_dotio src/main.cpp)
-    target_link_libraries(kinetra_dotio PRIVATE kinetra_dotio_presentation nlohmann_json::nlohmann_json)
-    kinetra_executable_icon(kinetra_dotio)
-    if(BUILD_TESTING)
-        add_test(NAME kinetra_dotio_inspector_trace COMMAND ${CMAKE_COMMAND}
-            "-DPROGRAM=$<TARGET_FILE:kinetra_dotio>"
-            "-DARGS=--seed;42;--ticks;300;--inspect;0-1"
-            "-DORACLE=$<TARGET_FILE:kinetra_dotio_tests>"
-            "-DORACLE_CASE=fixed-cadence Dotio snapshots for the inspector trace"
-            "-DTICKS=300" "-DEXPECTED=STATE FORCE" "-DFIRST_EXPECTED=groups\":null"
-            -P "${CMAKE_CURRENT_SOURCE_DIR}/../shared/tests/inspector_trace.cmake")
-        add_test(NAME kinetra_dotio_inspector_trace_generation COMMAND ${CMAKE_COMMAND}
-            "-DPROGRAM=$<TARGET_FILE:kinetra_dotio>"
-            "-DARGS=--seed;42;--ticks;300;--inspect;0-2"
-            "-DTICKS=300" "-DEXPECTED=ENEMY 0-2" "-DALL_ABSENT=ON"
-            -P "${CMAKE_CURRENT_SOURCE_DIR}/../shared/tests/inspector_trace.cmake")
-        # The run log of an `--inspect` run: enemy 0-1 is absent at the first tick and comes at
-        # tick 123, each logged once (SMB-M87/Kinetra#402).
-        add_test(NAME kinetra_dotio_arguments:inspect-log COMMAND ${CMAKE_COMMAND}
-            "-DPROGRAM=$<TARGET_FILE:kinetra_dotio>" "-DLAB=dotio" "-DSEED=42" "-DTICKS=300"
-            "-DARGS=--inspect;0-1" "-DEXPECTED=enemy absent@1;enemy present@123"
-            "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/inspect-log"
-            -P "${CMAKE_CURRENT_SOURCE_DIR}/../shared/tests/inspect_log.cmake")
-        set_tests_properties(kinetra_dotio_arguments:inspect-log PROPERTIES LABELS unit TIMEOUT 120)
-    endif()
-    # Window-free: a number that is not one stops kinetra_dotio with its own words.
-    kinetra_lab_add_argument_check(kinetra_dotio_arguments:frames-text kinetra_dotio
-        "^Invalid frame count" --frames abc)
-    kinetra_lab_add_argument_check(kinetra_dotio_arguments:frames-zero kinetra_dotio
-        "^Invalid frame count" --frames 0)
-    kinetra_lab_add_argument_check(kinetra_dotio_arguments:seed-text kinetra_dotio
-        "^Invalid seed" --seed abc)
-    # std::stoull wrapped this one around to seed 1.
-    kinetra_lab_add_argument_check(kinetra_dotio_arguments:seed-negative kinetra_dotio
-        "^Invalid seed" --seed -18446744073709551615)
+    target_compile_definitions(kinetra_dotio PRIVATE DOTIO_RUNTIME)
+    target_link_libraries(kinetra_dotio PRIVATE kinetra_dotio_presentation)
+endif()
+if(BUILD_TESTING)
+    add_test(NAME kinetra_dotio_inspector_trace COMMAND ${CMAKE_COMMAND}
+        "-DPROGRAM=$<TARGET_FILE:kinetra_dotio>"
+        "-DARGS=--seed;42;--ticks;300;--inspect;0-1"
+        "-DORACLE=$<TARGET_FILE:kinetra_dotio_tests>"
+        "-DORACLE_CASE=fixed-cadence Dotio snapshots for the inspector trace"
+        "-DTICKS=300" "-DEXPECTED=STATE FORCE" "-DFIRST_EXPECTED=groups\":null"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/../shared/tests/inspector_trace.cmake")
+    add_test(NAME kinetra_dotio_inspector_trace_generation COMMAND ${CMAKE_COMMAND}
+        "-DPROGRAM=$<TARGET_FILE:kinetra_dotio>"
+        "-DARGS=--seed;42;--ticks;300;--inspect;0-2"
+        "-DTICKS=300" "-DEXPECTED=ENEMY 0-2" "-DALL_ABSENT=ON"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/../shared/tests/inspector_trace.cmake")
+    # The run log of an `--inspect` run: enemy 0-1 is absent at the first tick and comes at
+    # tick 123, each logged once (SMB-M87/Kinetra#402).
+    add_test(NAME kinetra_dotio_arguments:inspect-log COMMAND ${CMAKE_COMMAND}
+        "-DPROGRAM=$<TARGET_FILE:kinetra_dotio>" "-DLAB=dotio" "-DSEED=42" "-DTICKS=300"
+        "-DARGS=--inspect;0-1" "-DEXPECTED=enemy absent@1;enemy present@123"
+        "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/inspect-log"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/../shared/tests/inspect_log.cmake")
+    set_tests_properties(kinetra_dotio_arguments:inspect-log PROPERTIES LABELS unit TIMEOUT 120)
+endif()
+# Window-free: a number that is not one stops kinetra_dotio with its own words.
+kinetra_lab_add_argument_check(kinetra_dotio_arguments:frames-text kinetra_dotio
+    "^Invalid frame count" --frames abc)
+kinetra_lab_add_argument_check(kinetra_dotio_arguments:frames-zero kinetra_dotio
+    "^Invalid frame count" --frames 0)
+kinetra_lab_add_argument_check(kinetra_dotio_arguments:seed-text kinetra_dotio
+    "^Invalid seed" --seed abc)
+# The agent channel's flag (kinetra_lab/control.h): a port that is none, and a run it does not drive.
+kinetra_lab_add_argument_check(kinetra_dotio_arguments:control-port-text kinetra_dotio
+    "^Invalid control port: 70000" --control-port 70000)
+kinetra_lab_add_argument_check(kinetra_dotio_arguments:control-port-frames kinetra_dotio
+    "^--control-port runs without a window" --control-port 0 --frames 3)
+# The executable under the flag, driven over its socket (`step 1`, `quit`, exit 0).
+kinetra_lab_add_control_session(kinetra_dotio_control_session kinetra_dotio --seed 7)
+# std::stoull wrapped this one around to seed 1.
+kinetra_lab_add_argument_check(kinetra_dotio_arguments:seed-negative kinetra_dotio
+    "^Invalid seed" --seed -18446744073709551615)
+if(KINETRA_BUILD_RUNTIME)
     # Dotio has difficulties and no scene files (#941): --scene is no option.
     kinetra_lab_add_argument_check(kinetra_dotio_arguments:no-scene kinetra_dotio
         "^Usage: kinetra_dotio" --scene swarm.json)

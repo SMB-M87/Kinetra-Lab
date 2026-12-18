@@ -1,15 +1,21 @@
 #include "demo/application.h"
-#include "demo/presentation/scene_file.h"
-#include "demo/presentation/session.h"
+#include "demo/control.h"
 #include "demo/world/inspector.h"
 #include "demo/zoom.h"
 #include "kinetra_lab/arguments.h"
+#include "kinetra_lab/control.h"
 #include "kinetra_lab/inspector_trace.h"
 #include "kinetra_lab/run_log.h"
 #include "kinetra_lab/storage.h"
+// Without the runtime (the `headless` preset), Demo runs only without a window: `--inspect`
+// and `--control-port`.
+#ifdef DEMO_RUNTIME
+#include "demo/presentation/scene_file.h"
+#include "demo/presentation/session.h"
 #include "launcher/alone.h"
 
 #include <kinetra/runtime/engine.h>
+#endif
 
 #include <cstddef>
 #include <cstdlib>
@@ -26,14 +32,7 @@
 namespace {
 void trace_agent(demo::Scenario scenario, std::uint32_t seed, std::uint64_t ticks,
                  const std::string &coordinates, kinetra::Log &log) {
-    using kinetra_lab::inspector_argument;
-    const auto comma = coordinates.find(',');
-    if (comma == std::string::npos)
-        throw std::invalid_argument("Expected the agent's home coordinates X,Y");
-    const kinetra::Vec2 home{inspector_argument<float>(coordinates.substr(0, comma)),
-                             inspector_argument<float>(coordinates.substr(comma + 1))};
-    if (!kinetra::finite(home))
-        throw std::invalid_argument("Expected finite home coordinates");
+    const auto home = demo::inspected_home(coordinates);
     demo::Application application(demo::default_agent_count, seed, scenario);
     kinetra::Camera2D camera;
     camera.pixels_per_unit = demo::initial_zoom;
@@ -53,6 +52,15 @@ void trace_agent(demo::Scenario scenario, std::uint32_t seed, std::uint64_t tick
                                           application.systems_off());
     }
 }
+/// A run of `scenario` without a window that the agent channel drives on `port` until `quit`.
+void control_run(demo::Scenario scenario, std::uint32_t seed, std::uint16_t port, kinetra::Log &log) {
+    demo::ControlledRun run(seed, scenario, &log);
+    kinetra::ControlInterpreter interpreter(run.target());
+    kinetra_lab::run_controlled(
+        port, interpreter, run.application().time(), run.quit_flag(), [&] { run.frame(); }, std::cerr);
+}
+
+#ifdef DEMO_RUNTIME
 /// The exit code of a scene file that cannot be read or has problems.
 constexpr int broken_scene = 2;
 
@@ -75,6 +83,7 @@ std::optional<demo::SceneFile> scene_from(const std::string &path) {
         std::cerr << "  " << kinetra_lab::describe(problem) << '\n';
     return std::nullopt;
 }
+#endif
 } // namespace
 
 int main(int argc, char **argv) {
@@ -89,6 +98,7 @@ int main(int argc, char **argv) {
         std::optional<std::string> scene;
         auto scenario = demo::Scenario::terrain;
         kinetra_lab::LogOptions log_options;
+        kinetra_lab::ControlOptions control_options;
         using kinetra_lab::inspector_argument;
         for (std::size_t i = 1; i < arguments.size(); ++i) {
             const std::string_view option = arguments[i];
@@ -109,24 +119,40 @@ int main(int argc, char **argv) {
                 data = std::string(value);
             else if (option == "--scene")
                 scene = std::string(value);
-            else if (kinetra_lab::log_argument(option, value, log_options))
+            else if (kinetra_lab::log_argument(option, value, log_options) ||
+                     kinetra_lab::control_argument(option, value, control_options))
                 continue;
             else
                 throw std::invalid_argument("Usage: kinetra_demo [--seed N] [--scenario "
                                             "terrain|gravity|maze|doorway|corridor|crossing|"
                                             "circle|bottleneck|chaos|fleet|swarm|rally | --scene FILE] "
-                                            "[--data DIR|memory] [--frames N | --ticks N --inspect X,Y] " +
+                                            "[--data DIR|memory] [--frames N | --ticks N --inspect X,Y | "
+                                            "--control-port N] " +
                                             std::string(kinetra_lab::log_usage));
         }
-        // A scene file is read before anything opens, so a broken one stops here with every problem.
-        std::optional<demo::SceneFile> file;
-        if (scene) {
-            if (inspect || ticks)
-                throw std::invalid_argument("--inspect runs a --scenario, not a --scene file");
-            file = scene_from(*scene);
-            if (!file)
-                return broken_scene;
+        if (control_options.port) {
+            if (inspect || ticks || frames || scene || data)
+                throw std::invalid_argument(
+                    "--control-port runs a --scenario without a window: it takes only "
+                    "--seed, --scenario, --log and --log-level");
+            const auto chosen = seed ? *seed : std::random_device{}();
+            kinetra_lab::RunLog run_log(log_options, "demo", chosen, std::cerr);
+            run_log.log().info("demo.run", "configuration",
+                               {{"mode", "control"},
+                                {"scenario", std::string(demo::scenario_label(scenario))},
+                                {"port", *control_options.port}});
+            std::cerr << "World seed: " << chosen << '\n';
+            control_run(scenario, chosen, *control_options.port, run_log.log());
+            run_log.log().info("demo.run", "ended", {});
+            return 0;
         }
+#ifndef DEMO_RUNTIME
+        if (!inspect && !ticks)
+            throw std::invalid_argument("This build has no window: run --seed N --ticks N --inspect X,Y, or "
+                                        "--control-port N");
+#endif
+        if (scene && (inspect || ticks))
+            throw std::invalid_argument("--inspect runs a --scenario, not a --scene file");
         if (inspect || ticks) {
             if (!inspect || ticks == 0 || !seed || frames)
                 throw std::invalid_argument(
@@ -140,6 +166,14 @@ int main(int argc, char **argv) {
             trace_agent(scenario, *seed, ticks, *inspect, run_log.log());
             run_log.log().info("demo.run", "ended", {{"ticks", ticks}});
             return 0;
+        }
+#ifdef DEMO_RUNTIME
+        // A scene file is read before anything opens, so a broken one stops here with every problem.
+        std::optional<demo::SceneFile> file;
+        if (scene) {
+            file = scene_from(*scene);
+            if (!file)
+                return broken_scene;
         }
         // The run's store, made before the window opens, so a refused `--data` opens none.
         const auto store = kinetra_lab::run_store(data);
@@ -170,6 +204,7 @@ int main(int argc, char **argv) {
             "demo.session", "started",
             {{"name", file ? file->name : std::string(demo::scenario_label(scenario))}, {"seed", chosen}});
         launcher::run_alone(runtime, launcher::Variant::demo, options, std::move(session), frames);
+#endif
     } catch (const std::exception &error) {
         std::cerr << "Demo: " << error.what() << '\n';
         return EXIT_FAILURE;

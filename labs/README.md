@@ -15,6 +15,7 @@ Applications and experiments built on the public Kinetra APIs. Each lab owns its
   - [Scene files](#scene-files)
   - [Run log](#run-log)
   - [Snapshots](#snapshots)
+  - [Agent channel](#agent-channel)
 - [Build and run](#build-and-run)
 - [Verification](#verification)
 
@@ -61,6 +62,7 @@ Code shared between applications stays application-neutral ([Lab boundaries](../
 | `SavedSetting`, `SavedSet`, `saved_settings`, `saved`, `Settings`, `load_settings`, `save_settings` | [saved_settings.h](shared/include/kinetra_lab/saved_settings.h) | The one list of the settings a run saves, and the run's settings file `settings.json` (format `kinetra-lab.settings`) with its broken and newer files ([saved settings](#saved-settings)). Target `kinetra_lab_storage`; its tests are `kinetra_lab_saved_settings_tests`. Needs no window |
 | `SceneProblem`, `SceneValue`, `SceneFields`, `decode_scene`, `encode_scene`, `scene_slug`, `scene_entry`, `user_scenes` | [scene_file.h](shared/include/kinetra_lab/scene_file.h) | Scene files a person edits: one envelope for every lab, read purely and strictly, every problem with its JSON pointer; a scene's store entry and a person's scenes of one lab ([scene files](#scene-files)). Target `kinetra_lab_storage`; its tests are `kinetra_lab_scene_file_tests`. Needs no window |
 | `LogOptions`, `log_argument`, `log_usage`, `log_file_name`, `RunLog` | [run_log.h](shared/include/kinetra_lab/run_log.h) | `--log` and `--log-level` for every executable, and the log of one run over Kinetra's `kinetra::Log` ([run log](#run-log)) |
+| `ControlOptions`, `control_argument`, `run_controlled` | [control.h](shared/include/kinetra_lab/control.h) | `--control-port` for every lab with a run without a window, and that run under Kinetra's agent channel ([agent channel](#agent-channel)) |
 | `write_inspector_tick` | [inspector_trace.h](shared/include/kinetra_lab/inspector_trace.h) | One JSON record per tick for `--inspect`, with null groups for an agent absent at that tick |
 
 The mechanisms behind these helpers are Kinetra's since 2026-11-30 ([engine or application](../external/Kinetra/docs/conventions.md#engine-or-application)): `without_keys`, `ModalPause`, `ZoomControl`, `debug_layer`, `DebugFolds::sections` and `DebugFolds::choices`, `entries_while_visible`, `timed_ticks`, `ScopedCameraShift`, `polyline_within`, `draw_debug_arrow_within`, `draw_debug_line_within` and the inspector's layout (`inspector_area`, `draw_inspector`). Each application's FPS row is Kinetra's `FrameRateSetting`. The settings rows, back paths and generic debug-menu rows are described in [launcher and overlays](../docs/launcher-overlays.md#settings-policy).
@@ -119,7 +121,7 @@ The same seed, settings and commands repeat a run exactly, on every platform, an
 
 The labs play Kinetra's procedural effects (`kinetra::sounds::`, through `Runtime::audio()`) at their moments, from presentation code only: a session watches what its application did in a frame and plays an effect in render(), so the simulation never knows about sound, and a run with sound reaches the same state as one without ([#828](https://github.com/SMB-M87/Kinetra-Lab/issues/828)).
 
-- **One setting for the run.** `kinetra::SoundSettings` (sound on, volume 0.3, UI sounds on) lives in the guide's memory like the accessibility settings, so the launcher shares one value with every lab, and the SOUND row of every settings panel (`kinetra::sound_row()`, after CALM MODE) switches it everywhere.
+- **One setting for the run.** `kinetra::SoundSettings` (sound on, volume 0.3, UI sounds on) lives in the guide's memory like the accessibility settings, so the launcher shares one value with every lab, and the SOUND row of every settings panel (`kinetra::sound_row()`, after CALM MODE) switches it everywhere, with the VOLUME slider below it (`kinetra::volume_row()`, 0 to 1 in steps of 0.05; 0 is silent with SOUND on, SMB-M87/Kinetra#355).
 - **UI sounds on by default.** `SoundSettings::ui` is on (Kinetra's default since the user chose the felt set by ear on 2026-12-18, [#946](https://github.com/SMB-M87/Kinetra-Lab/issues/946)), and the interface plays Kinetra's UI sounds (`kinetra::sounds::ui::`). No settings row shows it; while a run switches it off, `kinetra_lab::SoundCues::click_if()` queues nothing, and the launcher's menu plays nothing. Game cues do not look at it.
 - **The moments.** With `ui` on, every lab plays `ui::click()` for a click or tap its interface takes: the settings toolbar and panel, the debug menu, and the guide's `?` button (`kinetra_lab::pointer_pressed()`). i4sim's blueprint screen and the inspectors play nothing yet. Dotio also plays `hit()`, `pickup()`, `death()` and `warning()`; its README's "Sound" lists when.
 - **Captures and tests stay silent.** The capture tool and the graphics test presets (`software-gl` in `CMakePresets.json`) run SDL's `dummy` audio driver, so neither plays on a machine with speakers; captures and the release video carry no sound.
@@ -216,6 +218,21 @@ Evo's and i4sim's states keep Kinetra's snapshot contract (`kinetra::Snapshot`, 
 | --- | --- | --- |
 | Evo | `evo` 1, `evo::store_snapshot()` | the header line, then `World::store()`: the whole world |
 | i4sim | `i4sim` 1, `i4sim::store_snapshot()` | the header line, then `Simulation::store()`: `i4sim-state 1`, the seed, the blueprint, the motion settings, then the state of the run, the clock, the heatmap, every mover, the traffic, the passing plans, the production with its random engine, the motion systems, the shuttle, the stalls, the waiting and make-way, and `end` |
+
+### Agent channel
+
+A program drives a lab without pixels through Kinetra's agent channel ([Control](../external/Kinetra/src/control/README.md), SMB-M87/Kinetra#425): one command per line, one JSON line per answer, over a socket on 127.0.0.1. The commands and the answer's keys are written once, in the table of `kinetra::ControlInterpreter` ([interpreter.h](../external/Kinetra/include/kinetra/control/interpreter.h)).
+
+```bash
+./build-dev/kinetra_demo --seed 42 --scenario doorway --control-port 0    # prints "Control port: N" on stderr
+./build-dev/kinetra_dotio --seed 42 --control-port 7400
+./build-dev/kinetra_i4sim --blueprint labs/i4sim/blueprints/showcase/corridor-passing.json --control-port 7400
+```
+
+- **Without a window, paused.** `--control-port N` runs the lab without a window (in every build, the `headless` preset included) and starts paused: nothing ticks until the agent sends `step N`, `run-to TICK` or `resume`. It ends on `quit`. Port 0 lets the system choose; the run prints the port it listens on.
+- **Each lab's part** is `<lab>/control.h`: a `ControlledRun` that fills a `kinetra::ControlTarget` with the lab's debug rows (by the ids above, each change a `swap` record), its `TimeControl`, its tick, its inspector and a `kinetra::SyntheticInput` its frame reads (Demo, i4sim; Dotio's run without a window takes no input, because its keys become commands in its presentation layer). Evo joins with step 7 of [the plan](https://github.com/SMB-M87/Kinetra/pull/422).
+- **One `--inspect` syntax.** `inspect OBJECT` names an object in the words `--inspect OBJECT` takes: Demo `X,Y` (an agent's home), Dotio `SLOT-GENERATION`, i4sim a mover's id or index; one function per lab reads both.
+- **Tests.** A scripted session per lab (`kinetra_<lab>_control`) pauses, steps, sets a row, inspects and runs to a tick through the C++ API; `kinetra_lab_control` drives `run_controlled()` over a real socket. `kinetra_<lab>_control_session` starts each executable with `--control-port 0`, reads its port, sends `step 1` and `quit` over the socket and checks both answers and exit 0 (`labs/shared/tests/control_session.py`; Linux and macOS, like Lab's other Python tests).
 
 ## Build and run
 

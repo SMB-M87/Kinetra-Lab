@@ -136,7 +136,10 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
     // queued single step waits for the next round.
     const double factor = std::clamp(std::isfinite(run_factor) ? run_factor : 1.0, 0.0, 1.0);
     const auto mode = factor > 0 ? time_.mode() : kinetra::RunMode::paused;
-    const int steps = static_cast<int>(run_.advance(elapsed * factor, tick_limit, mode));
+    // A run to a tick (the agent channel's run-to) stops there: no frame runs past it.
+    const auto ran = run_.advance(elapsed * factor, time_.limit(tick_limit), mode);
+    time_.ran(ran);
+    const int steps = static_cast<int>(ran);
     // Lifecycle bounds do not shrink when the player zooms in, avoiding spawn churn.
     // Legacy coordinates use 25 pixels per world unit: 0.9 * 25 / (2 * 2.5) = 4.5.
     simulation_->stream_enemies(center, {camera.viewport.x * 0.5f, camera.viewport.y * 0.5f},

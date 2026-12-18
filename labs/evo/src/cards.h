@@ -6,7 +6,7 @@
 
 namespace evo {
 
-/// The 150 explain cards of these docs, sorted by id.
+/// The 151 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog evo_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -1207,6 +1207,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Shows the statistics at the bottom left and the population graph at the bottom right.",
             "The numbers tell what the eye misses: births, deaths, tribes.",
             "Turn it on and watch the tribes' counts.",
+            "labs/evo/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.settings.volume",
+            "Volume",
+            "Sets how loud every sound plays, from 0 (silent) to 1; it starts at 0.3.",
+            "Softer clicks, the same clicks; the creatures live the same at any volume.",
+            "Drag it to 0: everything is silent while SOUND stays on, and it holds for the run.",
             "labs/evo/docs/cards.md#the-settings-panel",
         },
     });
