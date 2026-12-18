@@ -48,7 +48,7 @@ constexpr const char *usage =
     "[--habitat "
     "meadow|maze|rift|open] [--tools] [--patches] [--no-bodies] [--body-drift X] [--temperament-drift X] "
     "[--evolve-mutation] [--brain-kind reflex|mind [--reward X]] [--movement glide|body] [--ecology "
-    "pieces|flow] [--settle [--crafts "
+    "pieces|flow] [--one-founder] [--settle [--crafts "
     "N] "
     "[--diligence X] "
     "[--drift X]] "
@@ -908,6 +908,7 @@ int main(int argc, char **argv) {
         int frames = 0;
         bool brain = false, code = false, imitation = false, experience = false, tools = false;
         bool patches = false, settle = false, no_bodies = false, evolve_mutation = false;
+        bool one_founder = false;
         std::optional<int> crafts;
         std::optional<float> diligence, drift, body_drift, temperament_drift, reward;
         std::optional<evo::Handicap> handicap;
@@ -1028,6 +1029,8 @@ int main(int argc, char **argv) {
                 no_bodies = true;
             else if (option == "--patches")
                 patches = true;
+            else if (option == "--one-founder")
+                one_founder = true;
             else if (option == "--settle")
                 settle = true;
             else if (option == "--crafts" && i + 1 < arguments.size())
@@ -1088,6 +1091,11 @@ int main(int argc, char **argv) {
                               ecology.value_or(evo::Ecology::pieces));
             return 0;
         }
+        if (one_founder && (load || duel || from_world || open_world || tournament || school_file ||
+                            hunter_file || school_exam))
+            throw std::invalid_argument("--one-founder founds a new world: not with --load, --duel, "
+                                        "--load-world, --open-world, --tournament, --hold-school, "
+                                        "--hold-hunter or --school-exam");
         if (tools && habitat != evo::Habitat::rift)
             throw std::invalid_argument("--tools requires --habitat rift");
         if (tools && settle)
@@ -1287,6 +1295,13 @@ int main(int argc, char **argv) {
                         founder.handicap = *handicap;
                 std::cout << "Handicap: " << (duel ? "tribe 1 is " : "every creature is ")
                           << handicap_name(*handicap) << '\n';
+            }
+            if (one_founder) {
+                // One line (#945): the first grazer founder alone, and no grazer walks in when the
+                // line thins, so the line may die out.
+                start.settings.founders = 1;
+                start.settings.rescue_below = 0;
+                std::cout << "Founders: one grazer, no rescue\n";
             }
             start.settings.habitat = habitat;
             // Founders of minds (a code or a generation) found a world of minds unless told otherwise.

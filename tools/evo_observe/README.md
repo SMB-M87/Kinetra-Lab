@@ -13,6 +13,7 @@
   - [The experiment file](#the-experiment-file)
   - [What it measures](#what-it-measures)
   - [What it writes](#what-it-writes-1)
+- [The pace of one line](#the-pace-of-one-line)
 - [Tests](#tests)
 
 ## Use
@@ -109,9 +110,27 @@ Exit codes as `observe_seeds.py`: 0 every run done, 1 a run failed or ran out of
 
 `distill.py` holds the statistics and reads only finished files, so a study can import it to distill an output again.
 
+## The pace of one line
+
+`pace.py` reads the seeds `observe_seeds.py` wrote for a world founded by one grazer (`--one-founder`) and prints, per seed, the simulated second and the generation at which the line reached each step of Evo's ladder that today's world has ([redesign](../../labs/evo/docs/redesign.md#first-buildable-step), [issue 945](https://github.com/SMB-M87/Kinetra-Lab/issues/945)), the grazers living at minutes 1, 4 and 10, and how the run ended; then per step on how many seeds it came, with the median and range of its second and generation, and how many seeds saw FIRE before the first night (`--night`, 240 s) and HUT within `--deadline` (600 s). It runs nothing and uses the standard library only.
+
+```sh
+tools/evo_observe/observe_seeds.py --seeds 1-10 --seconds 600 --output /tmp/pace -- --graduates --settle --one-founder
+tools/evo_observe/pace.py /tmp/pace
+```
+
+| Step | The first sign of it |
+| --- | --- |
+| CHILD | The first grazer born (`lineage.jsonl`) |
+| CAMP | The first `camp_founded` of the chronicle (`events.jsonl`) |
+| FIRE | The first `fire_lit`: a fire that burns, not only one found |
+| HUT, FIELD | The first `built` of `building` and of `farming` |
+
+The generation is the line's front at that tick: the highest generation born by then. The chronicle does not name the creature that found a craft, so the finder's own generation may be lower. The line has died out when every grazer that lived, was born or walked in has died.
+
 ## Tests
 
-`kinetra_evo_observe_seeds` (Linux, Python 3) runs the scripts against a stand-in for `kinetra_evo` written by the test: the command each seed gets, the summary of a tribe that dies out and of one that lives, a run that fails and one that hangs, and refused input; an experiment against its control file, a sweep and its ranking, shared runs that run once, a failed seed left out, and refused experiment files. The statistics are checked on small inputs worked out by hand: the t quantiles of a printed table, a mean with its interval, Hedges' g, and a sweep's ranking.
+`kinetra_evo_observe_seeds` (Linux, Python 3) runs the scripts against a stand-in for `kinetra_evo` written by the test: the command each seed gets, the summary of a tribe that dies out and of one that lives, a run that fails and one that hangs, and refused input; an experiment against its control file, a sweep and its ranking, shared runs that run once, a failed seed left out, and refused experiment files. The statistics are checked on small inputs worked out by hand: the t quantiles of a printed table, a mean with its interval, Hedges' g, and a sweep's ranking. The pace of one line is checked on a run written by hand: each step's second and front generation, a line that dies out, and the minutes counted.
 
 ```sh
 python3 -B -m unittest discover -s tools/evo_observe/tests -v

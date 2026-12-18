@@ -82,6 +82,7 @@ The [Evo guide's starting points](README.md#run-it) build `kinetra_evo` and open
 | `--crafts N` | With `--settle`: how many crafts of the ladder the world has, from 1 (fire alone) to 7. Use 4 for the wheel or 6 for the engine | 7 |
 | `--diligence X` | With `--settle`: the founders' diligence, from 0 (never works) to 1 (works however hungry) | 0.675 |
 | `--drift X` | With `--settle`: the standard deviation of the step a child's diligence takes from its parent's, from 0 (no line ever differs) to 1 | 0.05 |
+| `--one-founder` | Found the world from one grazer, the first founder of the run, and let no grazer walk in when the line thins: the world holds one line, which may die out ([the pace of one line](findings.md#the-pace-of-one-line), [issue 945](https://github.com/SMB-M87/Kinetra-Lab/issues/945)). Hunters keep their own rescue. Not with `--load`, `--duel`, `--load-world`, `--open-world`, `--tournament`, `--hold-school`, `--hold-hunter` or `--school-exam` | every founder, 48 grazers, and a rescue below 6 |
 | `--handicap NAME` | `deaf` or `mute`: with `--duel` the second creature's line, tribe 1, hears no call or never calls; in any other run every creature. Not kept in a code or a stored generation | none |
 | `--code` | With `--seconds`: print the code of the living creature with the most children at the end | off |
 | `--duel A B` | Found the meadow with two creature codes, each given as a code or a file, instead of schools | school |

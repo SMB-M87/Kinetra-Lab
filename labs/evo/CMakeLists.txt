@@ -291,6 +291,8 @@ kinetra_lab_add_argument_check(kinetra_evo_arguments:speed-zero kinetra_evo
     "^Invalid speed" --record film.gif --speed 0)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:handicap-unknown kinetra_evo
     "^Unknown handicap blind" --handicap blind --seconds 5)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:one-founder-stored kinetra_evo
+    "^--one-founder founds a new world" --one-founder --open-world --seconds 1)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:crafts-alone kinetra_evo
     "^--crafts, --diligence and --drift are for --settle" --unschooled --crafts 2 --seconds 5)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:drift-alone kinetra_evo
@@ -389,6 +391,10 @@ if(BUILD_TESTING)
     add_test(NAME kinetra_evo_arguments:patches COMMAND kinetra_evo --unschooled --patches --seconds 1)
     set_tests_properties(kinetra_evo_arguments:patches PROPERTIES LABELS unit TIMEOUT 30
         PASS_REGULAR_EXPRESSION "Food: in 3 patches\n[^\n]*\n +0 +48 +48 +0 +0 +160 ")
+    # One line (#945): one grazer at the start, and none walks in when it is the only one.
+    add_test(NAME kinetra_evo_arguments:one-founder COMMAND kinetra_evo --unschooled --one-founder --seconds 2)
+    set_tests_properties(kinetra_evo_arguments:one-founder PROPERTIES LABELS unit TIMEOUT 30
+        PASS_REGULAR_EXPRESSION "Founders: one grazer, no rescue\n.*\n +0 +1 +1 .*\n +2 +[0-9]+ [^\n]* +0 +0 +0 +[0-9]+ +1.00 +1.00\n")
     # A meadow of the mute: after two seconds, the last column counts nobody calling.
     add_test(NAME kinetra_evo_arguments:handicap COMMAND kinetra_evo --unschooled --handicap mute --seconds 2)
     set_tests_properties(kinetra_evo_arguments:handicap PROPERTIES LABELS unit TIMEOUT 30
