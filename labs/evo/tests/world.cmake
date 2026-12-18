@@ -45,7 +45,9 @@ list(LENGTH stored_generations generations)
 if(NOT generations EQUAL 3)
     message(FATAL_ERROR "The run's store holds ${generations} generations, not 3: ${stored_generations}")
 endif()
-execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files ${stored_worlds} "${TEST_DIR}/whole.world"
+# A file of --save-world FILE is written in text mode (CRLF on Windows), a store's entry byte for
+# byte (LF everywhere), so their lines are compared.
+execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files --ignore-eol ${stored_worlds} "${TEST_DIR}/whole.world"
     RESULT_VARIABLE result)
 if(NOT result EQUAL 0)
     message(FATAL_ERROR "The world in the run's store is not the world of the file: ${stored_worlds}")
