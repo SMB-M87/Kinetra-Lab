@@ -145,33 +145,28 @@ class FactorySession final : public kinetra_lab::Session {
     kinetra::Device device() const override { return guide_.device(); }
 
   private:
-    /// One frame of the panels and the factory over `input`, which the guide already filtered.
     /// Writes the events of this frame's ticks to the attached log (`i4sim.events`), as a run
     /// without a window does, when the log takes them; each carries its own tick. The events are
-    /// recorded only while it does: recording only observes. A simulation loaded or restarted
-    /// anew has its own events, counted from its first.
+    /// recorded only while it does: recording only observes. The events written are dropped, so
+    /// a long run keeps none in memory.
     void log_events() {
         auto *log = this->log();
         if (!log || !controller_.loaded())
             return;
         const auto &simulation = controller_.simulation();
-        const auto events = simulation.event_log().events();
-        if (&simulation != events_of_ || events.size() < events_written_ || simulation.ticks() < events_tick_)
-            events_written_ = 0;
-        events_of_ = &simulation;
-        events_tick_ = simulation.ticks();
         if (log->enabled(events_category, kinetra::LogLevel::info)) {
             // Each at its own tick, as the run without a window writes them tick by tick.
             const auto frame = log->time().frame;
-            for (const auto &event : events.subspan(events_written_)) {
+            for (const auto &event : simulation.event_log().events()) {
                 log->set_time({event.tick, frame});
                 kinetra::write_events(*log, kinetra::LogLevel::info, events_category, std::span(&event, 1),
                                       log_entry);
             }
             log->set_time({simulation.ticks(), frame});
         }
-        events_written_ = events.size();
+        controller_.clear_events();
     }
+    /// One frame of the panels and the factory over `input`, which the guide already filtered.
     void advance_factory(double elapsed, const Input &input, Camera2D &camera) {
         if (controller_.loaded()) {
             log_time(controller_.simulation().ticks());
@@ -382,10 +377,6 @@ class FactorySession final : public kinetra_lab::Session {
     }
 
     FactoryController controller_;
-    /// What log_events() wrote: the simulation, the events of it already written, and its tick.
-    const Simulation *events_of_{};
-    std::size_t events_written_{};
-    std::uint64_t events_tick_{};
     BlueprintScreen screen_;
     /// Requests from the blueprint screen: back to the launcher, and end the program.
     bool leave_{}, exit_{};

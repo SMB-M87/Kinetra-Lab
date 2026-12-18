@@ -2091,13 +2091,16 @@ TEST_CASE("every lab session the launcher starts sets the run's log time each fr
         auto session = registration.create(camera, configuration);
         auto *with = dynamic_cast<launcher::WithMyData *>(session.get());
         REQUIRE(with);
-        if (auto *school = dynamic_cast<launcher::SchoolWait *>(&with->lab()))
+        auto *school = dynamic_cast<launcher::SchoolWait *>(&with->lab());
+        if (school)
             school->finish(camera);
         log.set_time({});
         kinetra::SyntheticInput input;
         for (int frame = 0; frame < 3; ++frame)
             session->advance(1.0 / 60, input.next_frame(), camera);
-        // The session's frames count from 0, one per frame, whatever wraps it.
-        CHECK(log.time().frame == 2);
+        // The session's frames count from 0, one per frame, whatever wraps it. finish() builds
+        // Evo's world and runs its first frame (SchoolWait::found()), with the log already
+        // attached: that is frame 0, so the three frames here are 1 to 3.
+        CHECK(log.time().frame == (school ? 3U : 2U));
     }
 }

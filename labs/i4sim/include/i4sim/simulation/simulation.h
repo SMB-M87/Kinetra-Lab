@@ -176,6 +176,9 @@ class Simulation {
     /// observes: it never changes a decision. Turning it off keeps the events so far,
     /// and copying the simulation copies its log.
     void record_events(bool enabled);
+    /// Drops the events recorded so far, recording or not: for a long run that writes them
+    /// elsewhere as they come, such as the window's run log (kinetra::EventLog::clear()).
+    void clear_events() { log_.clear(); }
     /// Keeps, from the next tick on, what each mover's steering read in the last tick, so that
     /// advance() can show a later choice of diagnose_forces() or record_aids() at once, also
     /// while paused. Off for a new simulation, so that a headless run copies nothing; an

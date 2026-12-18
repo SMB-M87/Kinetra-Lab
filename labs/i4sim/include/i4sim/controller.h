@@ -120,6 +120,9 @@ class FactoryController {
     /// blueprint loaded or restarted anew starts without, so call it every frame. Requires a
     /// loaded blueprint.
     void record_events(bool on) { blueprint_.simulation().record_events(on); }
+    /// Drops the events the loaded blueprint's simulation recorded (Simulation::clear_events),
+    /// once a session wrote them. Requires a loaded blueprint.
+    void clear_events() { blueprint_.simulation().clear_events(); }
     /// The scenario's description line; empty without a scenario or a description.
     std::string_view description() const { return blueprint_.description(); }
     /// Whether the blueprint waits for its first run: a load() or an R restart left it paused
