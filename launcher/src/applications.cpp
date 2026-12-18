@@ -4,7 +4,6 @@
 #include "demo/presentation/theme.h"
 #include "demo/world/scene_layout.h"
 #include "demo/zoom.h"
-#include "dotio/presentation/balance_file.h"
 #include "dotio/presentation/session.h"
 #include "dotio/presentation/theme.h"
 #include "dotio/zoom.h"
@@ -193,7 +192,7 @@ std::vector<kinetra::LaunchEntry> demo_entries() {
 /// Demo's segment of the store: its scene files are `demo/scenes/<slug>.json`.
 constexpr std::string_view demo_lab = demo::scene_lab;
 
-/// What a configuration of Demo or Dotio past its built-ins starts (#502).
+/// What a configuration of Demo past its built-ins starts (#502).
 struct SceneStart {
     enum class Kind {
         /// A person's scene file, read again from the store when it starts.
@@ -504,79 +503,29 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
                           throw std::logic_error("Demo has no start of that kind");
                       },
                       demo::theme(), std::move(demo_preview)});
-    // Dotio: the difficulties, then MY SCENES and SAVE AS FILE (#502).
+    // Dotio: the difficulties alone; a pick plays (#941).
     const auto difficulties = dotio::difficulty_names();
-    const auto summaries = dotio::difficulty_summaries();
-    std::vector<Saveable> dotio_saveable;
-    for (std::size_t difficulty = 0; difficulty < difficulties.size(); ++difficulty)
-        dotio_saveable.push_back({difficulty, difficulties[difficulty], summaries[difficulty]});
-    std::string dotio_unlisted;
-    const auto dotio_scenes =
-        options.scene_files ? listed_scenes(run_store, dotio::scene_lab, dotio::balance_format,
-                                            dotio::balance_migrations(), dotio::check_balance, dotio_unlisted)
-                            : std::vector<kinetra_lab::UserScene>{};
-    if (!options.scene_files)
-        dotio_saveable.clear();
-    auto dotio_rows = scene_rows(
-        run_store, dotio::scene_lab, dotio_scenes, dotio_unlisted, difficulties.size(), dotio_saveable,
-        options.dotio_file ? std::optional<std::string>(options.dotio_file->name) : std::nullopt);
     kinetra::LaunchChoice dotio{
         "DOTIO", "Move, aim and shoot to survive waves of enemies that pursue you and seek cover.",
         difficulties, options.dotio_difficulty};
-    dotio.configurations.insert(dotio.configurations.end(), dotio_rows.configurations.begin(),
-                                dotio_rows.configurations.end());
     dotio.entries = dotio_entries();
     attach_stills(dotio, "dotio", difficulties.at(dotio::default_difficulty));
-    if (options.scene_files) {
-        dotio.entries.push_back(std::move(dotio_rows.mine));
-        dotio.entries.push_back(std::move(dotio_rows.save));
-    }
     // As Demo's: a difficulty plays; its memory keeps no settings, so a preview never becomes the
     // difficulty last started.
-    auto dotio_preview =
-        [options, guide = kinetra_lab::preview_memory(memory("dotio")), builtins = difficulties.size()](
-            kinetra::Camera2D &camera, std::size_t index) -> std::unique_ptr<kinetra::Session> {
-        if (index >= builtins)
-            return nullptr;
+    auto dotio_preview = [options, guide = kinetra_lab::preview_memory(memory("dotio"))](
+                             kinetra::Camera2D &camera,
+                             std::size_t index) -> std::unique_ptr<kinetra::Session> {
         reset(camera, dotio::initial_zoom);
         return dotio::create_session(options.seed, index, guide);
     };
-    result.push_back(
-        {std::move(dotio),
-         // One helper memory for the run, as Demo's.
-         [options, guide = memory("dotio"), builtins = difficulties.size(),
-          starts = std::move(dotio_rows.starts)](kinetra::Camera2D &camera,
-                                                 std::size_t index) -> std::unique_ptr<kinetra::Session> {
-             reset(camera, dotio::initial_zoom);
-             if (index < builtins)
-                 return dotio::create_session(options.seed, index, guide);
-             const auto &start = starts.at(index - builtins);
-             auto &store = *options.store;
-             switch (start.kind) {
-             case SceneStart::Kind::mine: {
-                 std::string text;
-                 if (auto failed = read_scene_text(store, start.entry, text, "Dotio"))
-                     return failed;
-                 const auto file = dotio::read_balance(text);
-                 if (!file.playable())
-                     return cannot_start(store, start.entry, file.problems, "Dotio");
-                 // A person's balance: its rounds count for no record (#502, O3).
-                 return dotio::create_session(options.seed, file.balance, true, guide);
-             }
-             case SceneStart::Kind::save: {
-                 const dotio::Balance balance(static_cast<dotio::Difficulty>(start.builtin));
-                 return save_scene(
-                     store, dotio::scene_lab, start.label,
-                     [balance, summary = dotio::difficulty_summaries().at(start.builtin)](
-                         const std::string &name) { return dotio::balance_file(balance, name, summary); },
-                     "Dotio");
-             }
-             case SceneStart::Kind::file:
-                 return dotio::create_session(options.seed, options.dotio_file->balance, true, guide);
-             }
-             throw std::logic_error("Dotio has no start of that kind");
-         },
-         dotio::theme(), std::move(dotio_preview)});
+    result.push_back({std::move(dotio),
+                      // One helper memory for the run, as Demo's.
+                      [options, guide = memory("dotio")](
+                          kinetra::Camera2D &camera, std::size_t index) -> std::unique_ptr<kinetra::Session> {
+                          reset(camera, dotio::initial_zoom);
+                          return dotio::create_session(options.seed, index, guide);
+                      },
+                      dotio::theme(), std::move(dotio_preview)});
     // i4sim: configuration 0, which no card shows, opens its blueprint screen; then a card per
     // showcase scene and blueprint of its catalog, the cards that screen shows.
     kinetra::LaunchChoice i4sim{
@@ -707,9 +656,9 @@ kinetra::LaunchSelection selection(Variant variant, const Options &options) {
 kinetra::LaunchSelection scene_selection(const Options &options,
                                          const std::vector<kinetra::ApplicationRegistration> &registrations) {
     // The file's configuration is the last of its lab's (scene_rows()).
-    if (!options.demo_file && !options.dotio_file)
+    if (!options.demo_file)
         throw std::invalid_argument("The options hold no scene file to start");
-    const auto application = static_cast<std::size_t>(options.demo_file ? Variant::demo : Variant::dotio);
+    const auto application = static_cast<std::size_t>(Variant::demo);
     return {application, registrations.at(application).choice.configurations.size() - 1};
 }
 } // namespace launcher

@@ -2,7 +2,6 @@
 #include "demo/presentation/scene_file.h"
 #include "demo/scenario.h"
 #include "dotio/difficulty.h"
-#include "dotio/presentation/balance_file.h"
 #include "kinetra_lab/guide.h"
 #include <array>
 #include <cstddef>
@@ -56,8 +55,8 @@ constexpr std::size_t evo_card(EvoHabitat habitat) {
         ++card;
     return card;
 }
-/// The cards of a lab's MY SCENES or SAVE AS FILE page, which follow the built-ins on Demo's and
-/// Dotio's pages when Options::scene_files lists them.
+/// The cards of Demo's MY SCENES or SAVE AS FILE page, which follow its built-ins when
+/// Options::scene_files lists them.
 inline constexpr const char *my_scenes_row = "MY SCENES";
 inline constexpr const char *save_as_file_row = "SAVE AS FILE";
 /// The most problems a broken scene's preview card lists before "and n more".
@@ -93,12 +92,10 @@ struct Options {
     /// lab's memory shares where `guide` is null. Null reads them from `store` in applications();
     /// the launcher reads them itself first, to give its menu's clicks the saved SOUND.
     std::shared_ptr<kinetra_lab::RunSettings> settings{};
-    /// A scene file read from disk to start at once (`kinetra --scene FILE`), playable: Demo's or
-    /// Dotio's, at most one of the two. It is a configuration of its lab that no row lists
-    /// (scene_selection()).
+    /// Demo's scene file read from disk to start at once (`kinetra --scene FILE`), playable. It is
+    /// a configuration of Demo that no row lists (scene_selection()).
     std::optional<demo::SceneFile> demo_file{};
-    std::optional<dotio::DecodedBalance> dotio_file{};
-    /// Whether Demo's and Dotio's pages end with MY SCENES and SAVE AS FILE. Off: the launcher's
+    /// Whether Demo's page ends with MY SCENES and SAVE AS FILE. Off: the launcher's
     /// pages hold the built-ins alone until the `+` card brings a person's scenes back (#919, #502
     /// step 6); the scene files of the code and `--scene` stay.
     bool scene_files{};
@@ -130,8 +127,8 @@ inline const kinetra::LauncherBindings bindings{.menu_action = false, .escape_cl
 /// the seed alone, so a later start of Evo on the same seed from the same registrations is
 /// immediate; the settlers, on a seed of their own, go to school once more.
 ///
-/// With Options::scene_files, Demo and Dotio list a person's scene files of `store`
-/// (kinetra_lab::user_scenes(): Demo's `demo/scenes/*.json`, Dotio's `dotio/scenes/*.json`) under
+/// Dotio's page holds its difficulties alone, a pick plays (#941). With Options::scene_files, Demo
+/// lists a person's scene files of `store` (kinetra_lab::user_scenes(): `demo/scenes/*.json`) under
 /// MY SCENES, read when this is called: a playable one starts from the file as it is then, a broken one only
 /// shows its problems. Their configurations go on after the built-ins: one per playable scene, then one per
 /// SAVE AS FILE row, then the scene file of the options, if any.
@@ -155,8 +152,8 @@ std::string scene_place(const kinetra_lab::Store &store, const std::string &entr
 /// The selection that starts `variant` directly with its configured scenario or difficulty;
 /// Evo with its first habitat, the meadow without hunters; i4sim with its blueprint screen.
 kinetra::LaunchSelection selection(Variant variant, const Options &options);
-/// The selection that starts the scene file of `options` (Options::demo_file or ::dotio_file)
-/// in `registrations`, those of applications(options); throws std::invalid_argument without one.
+/// The selection that starts the scene file of `options` (Options::demo_file) in `registrations`, those of
+/// applications(options); throws std::invalid_argument without one.
 kinetra::LaunchSelection scene_selection(const Options &options,
                                          const std::vector<kinetra::ApplicationRegistration> &registrations);
 

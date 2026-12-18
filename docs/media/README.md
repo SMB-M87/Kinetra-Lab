@@ -15,7 +15,7 @@ The project's README shows real application captures. `kinetra_capture` renders 
 
 | Files | Contents |
 | --- | --- |
-| [launcher.png](launcher.png), [launcher-difficulty.png](launcher-difficulty.png) | The application list, a shelf of four cards with their stills, the pointer resting on DEMO so its overlay grows over the card with START ([launcher](../../launcher/README.md)); Dotio's page, its three difficulties as cards with MEDIUM focused ([Dotio](../../labs/dotio/README.md#start)) |
+| [launcher.png](launcher.png), [launcher-difficulty.png](launcher-difficulty.png) | The application list, a shelf of four cards with their stills, the pointer resting on DEMO so its overlay grows over the card with START ([launcher](../../launcher/README.md)); Dotio's page, its four difficulties as cards with MEDIUM focused ([Dotio](../../labs/dotio/README.md#start)) |
 | [launcher-demo-scenarios.png](launcher-demo-scenarios.png) | Demo's page as it opens, on its last page with TERRAIN focused, the dots under the shelf and `<` to the earlier scenes ([Demo](../../labs/demo/README.md#scenarios)) |
 | [launcher-evo.png](launcher-evo.png) | Evo's page: its first four worlds as cards, OPEN WORLD, SETTLERS, MEADOW WITH CAMPS and MEADOW, MEADOW focused, of three pages ([Evo](../../labs/evo/README.md#run-it)) |
 | [demo.png](demo.png), [demo-debug.png](demo-debug.png) | Demo with Debug Mode off, and on with its default layers and the debug menu open on the MOTION section: the steering values that can be tuned while the scene runs |

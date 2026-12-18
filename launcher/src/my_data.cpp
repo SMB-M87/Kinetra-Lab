@@ -3,7 +3,6 @@
 #include "launcher/notice.h"
 
 #include "demo/presentation/scene_file.h"
-#include "dotio/presentation/balance_file.h"
 
 #include <nlohmann/json.hpp>
 
@@ -163,16 +162,14 @@ kinetra_lab::ImportResult import_file(kinetra_lab::Store &store, std::string_vie
     struct SceneLab {
         std::string_view format, lab, title;
     };
-    constexpr std::array scene_labs{SceneLab{demo::scene_format, demo::scene_lab, "Demo"},
-                                    SceneLab{dotio::balance_format, dotio::scene_lab, "Dotio"}};
+    constexpr std::array scene_labs{SceneLab{demo::scene_format, demo::scene_lab, "Demo"}};
     const auto scene = std::ranges::find(scene_labs, format, &SceneLab::format);
     if (scene == scene_labs.end()) {
         if (format == kinetra_lab::export_format)
             return kinetra_lab::import_bundle(store, text);
         kinetra_lab::ImportResult refused;
         refused.message =
-            "This is neither a Kinetra-Lab export nor a scene file of Demo or Dotio: nothing was "
-            "imported.";
+            "This is neither a Kinetra-Lab export nor a scene file of Demo: nothing was imported.";
         return refused;
     }
     // A name of only blanks is no name: the scene is then "Scene", as one without a name.
@@ -250,7 +247,7 @@ std::string ImportWait::text() const {
     if (!result_)
         return "Choose " + std::string(kinetra_lab::export_entry) +
                " in the browser's window. What it holds replaces what this browser keeps under the same "
-               "names. A scene file of Demo or Dotio is kept among that lab's scenes.";
+               "names. A scene file of Demo is kept among Demo's scenes.";
     return result_->message + (restarts() ? "\nThe page starts again to use it." : "");
 }
 

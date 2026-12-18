@@ -570,7 +570,7 @@ void dotio_part(Tour &tour) {
 
     tour.chapter("Dotio: a survival game",
                  "You walk a seeded, endless maze and shoot at the enemies that come for you, on "
-                 "Easy, Medium or Hard.");
+                 "Easy, Medium, Hard or Legendary.");
     tour.caption("W A S D MOVES, THE MOUSE AIMS, HOLD THE BUTTON TO SHOOT");
     tour.say("You walk an endless maze, and shoot at the enemies that come for you. The keys move "
              "the player, the mouse aims, and holding the button shoots.");

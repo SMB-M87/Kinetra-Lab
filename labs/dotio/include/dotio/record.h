@@ -52,7 +52,7 @@ class RecordBook {
     friend bool operator==(const RecordBook &, const RecordBook &) = default;
 
   private:
-    std::array<std::optional<Record>, 3> best_{};
+    std::array<std::optional<Record>, difficulty_count> best_{};
 };
 
 } // namespace dotio

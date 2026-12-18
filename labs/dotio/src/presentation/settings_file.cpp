@@ -13,7 +13,7 @@
 namespace dotio {
 namespace {
 
-constexpr std::array<const char *, 3> difficulty_keys{"easy", "medium", "hard"};
+constexpr std::array<const char *, difficulty_count> difficulty_keys{"easy", "medium", "hard", "legendary"};
 static_assert(difficulty_keys.size() == difficulty_presets.size());
 
 /// The saved difficulty, and whether the file did not decode.
@@ -33,7 +33,7 @@ Loaded load(kinetra_lab::Store &store) {
         if (found == result.data.end())
             return {};
         if (!found->is_string())
-            throw std::invalid_argument("Dotio's saved difficulty is easy, medium or hard");
+            throw std::invalid_argument("Dotio's saved difficulty is easy, medium, hard or legendary");
         return {difficulty_index(found->get<std::string>()), false};
     } catch (const std::exception &) {
         // Without room for the copy the entry stays where it is; save_difficulty then keeps it.

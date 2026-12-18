@@ -72,7 +72,7 @@ The times in this page's tables are the baseline's. The shares, in *Where the ti
 | --- | --- | --- | --- | --- |
 | i4sim | Motion benchmark: three layouts, two seeds, 50,000 ticks each | 28.0–28.6 s; 40.1–40.3 s with predictive passing | 0.25 ms on `8640x4800` (106 movers); 0.36 ms with passing | `priority_steer` (26%, 16% with passing); with passing, the spatial queries that form plans (25%). Contact resolution over every pair of movers was 46% until hotspot 2, the queries 32% with passing until hotspot 3, `priority_steer` 48% until hotspot 4 |
 | Demo | Crowd soak: 60 simulated seconds, 7,200 ticks | 20.8–23.2 s at 240 agents; 9.4–10.0 s at 48 | 3.1 ms at 240 agents; 1.3–1.4 ms at 48, the default | Steering (69% at 240 agents) and `World::step` (54% at 48); `SpatialGrid::query` 40% and 32% of the run across both. `World::step` rebuilding its grid 14 times per tick from every body was 35% and 64% until hotspot 1 |
-| Dotio | Behavior benchmark: 12 seeds, three difficulties, `--seconds 180`; now Dotio's standard experiment | 20.7–21.5 s | 0.055 ms, scripted player included | Prop contacts (41%); a shelter search over the whole window that finds nothing costs 7.5 ms |
+| Dotio | Behavior benchmark: 12 seeds, three difficulties (before LEGENDARY), `--seconds 180`; now Dotio's standard experiment | 20.7–21.5 s | 0.055 ms, scripted player included | Prop contacts (41%); a shelter search over the whole window that finds nothing costs 7.5 ms |
 
 What this means for a running application:
 

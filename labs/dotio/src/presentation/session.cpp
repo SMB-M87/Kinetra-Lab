@@ -44,8 +44,6 @@ kinetra_lab::SavedSet saved_of(const std::shared_ptr<kinetra_lab::GuideMemory> &
 
 class DotioSession final : public Session {
     dotio::Application application_;
-    /// Whether the balance is a person's own (Session::own_scene).
-    bool own_scene_;
     /// The run's store and the settings it keeps, for the HUD's places (hud_file.h), and the
     /// places, read when the session starts.
     std::shared_ptr<kinetra_lab::Store> store_;
@@ -93,11 +91,11 @@ class DotioSession final : public Session {
     }
 
   public:
-    DotioSession(std::uint32_t seed, const dotio::Balance &balance, bool own_scene,
+    DotioSession(std::uint32_t seed, const dotio::Balance &balance,
                  std::shared_ptr<kinetra_lab::GuideMemory> guide)
-        : application_(seed, balance), own_scene_(own_scene), store_(kinetra_lab::store_of(guide)),
-          saved_(saved_of(guide)), places_(dotio::saved_hud(*store_, saved_)),
-          accessibility_(kinetra_lab::accessibility_of(guide)), my_data_(kinetra_lab::data_rows_of(guide)),
+        : application_(seed, balance), store_(kinetra_lab::store_of(guide)), saved_(saved_of(guide)),
+          places_(dotio::saved_hud(*store_, saved_)), accessibility_(kinetra_lab::accessibility_of(guide)),
+          my_data_(kinetra_lab::data_rows_of(guide)),
           sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
           guide_(ui::CardCatalog{dotio_cards()}, std::move(guide), "dotio.hud.help") {}
     DotioSession(const DotioSession &) = delete;
@@ -213,7 +211,6 @@ class DotioSession final : public Session {
         return kinetra::debug_row_labels(application_.debug_entries());
     }
     Application &application() override { return application_; }
-    bool own_scene() const override { return own_scene_; }
     const ui::ExplainRegistry &explained() const override { return guide_.explained(); }
     const ui::CardCatalog &cards() const override { return guide_.cards(); }
     kinetra::Device device() const override { return guide_.device(); }
@@ -229,7 +226,8 @@ std::vector<std::string> difficulty_summaries() {
     // How the enemies move and fire, per difficulty; the counts come from the presets.
     constexpr std::array<std::string_view, dotio::difficulty_presets.size()> manner{
         "they move and fire slower and aim less far ahead.", "the balance the game is tuned for.",
-        "they move and fire faster and aim where you are going."};
+        "they move and fire faster and aim where you are going.",
+        "they move and fire fastest, aim where you are going and plan furthest."};
     std::vector<std::string> summaries;
     for (std::size_t index = 0; index < dotio::difficulty_presets.size(); ++index) {
         const auto &preset = dotio::difficulty_presets[index];
@@ -251,12 +249,6 @@ std::unique_ptr<Session> create_session(std::uint32_t seed, std::size_t difficul
     if (guide && guide->settings)
         save_difficulty(*guide->store, difficulty, guide->settings->which());
     return std::make_unique<DotioSession>(seed, dotio::Balance(static_cast<dotio::Difficulty>(difficulty)),
-                                          false, std::move(guide));
-}
-std::unique_ptr<Session> create_session(std::uint32_t seed, const Balance &balance, bool own_scene,
-                                        std::shared_ptr<kinetra_lab::GuideMemory> guide) {
-    dotio::validate(balance.settings);
-    dotio::validate(balance.tuning);
-    return std::make_unique<DotioSession>(seed, balance, own_scene, std::move(guide));
+                                          std::move(guide));
 }
 } // namespace dotio

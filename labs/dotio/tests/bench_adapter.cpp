@@ -689,10 +689,13 @@ BenchScenario scenario_of(const std::string &name) {
         scenario.difficulty = Difficulty::medium;
     else if (difficulty == "hard")
         scenario.difficulty = Difficulty::hard;
+    else if (difficulty == "legendary")
+        scenario.difficulty = Difficulty::legendary;
     else
-        throw std::runtime_error("Unknown scenario " + name +
-                                 "; Dotio knows easy, medium and hard, each with :mixed, :evader or :kiter, "
-                                 "and capture-1, capture-2 and capture-3");
+        throw std::runtime_error(
+            "Unknown scenario " + name +
+            "; Dotio knows easy, medium, hard and legendary, each with :mixed, :evader or :kiter, "
+            "and capture-1, capture-2 and capture-3");
     if (colon == std::string::npos)
         return scenario;
     const auto player = name.substr(colon + 1);

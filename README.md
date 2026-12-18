@@ -61,7 +61,7 @@ The other scenarios each show one mechanism, from its start, in Debug Mode. From
 
 ### Dotio
 
-A survival game and AI experiment: the player walks a seeded, endless maze and shoots at enemies that wander, pursue, attack, run for shelter to reload and turn kamikaze, decided by a small state machine with fuzzy rules. The launcher asks for Easy, Medium or Hard; the debug menu tunes the enemies' balance and spawning while the game runs. [Dotio guide](labs/dotio/README.md)
+A survival game and AI experiment: the player walks a seeded, endless maze and shoots at enemies that wander, pursue, attack, run for shelter to reload and turn kamikaze, decided by a small state machine with fuzzy rules. The launcher asks for Easy, Medium, Hard or Legendary; the debug menu tunes the enemies' balance and spawning while the game runs. [Dotio guide](labs/dotio/README.md)
 
 | Normal view | Debug view |
 | --- | --- |

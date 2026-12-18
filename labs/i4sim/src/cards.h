@@ -836,7 +836,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
         kinetra::ui::ExplainCard{
             "i4sim.settings.import",
             "Import",
-            "Takes a file of EXPORT, or a scene file of Demo or Dotio, from your computer.",
+            "Takes a file of EXPORT, or a scene file of Demo, from your computer.",
             "It replaces what this browser keeps under the same names, then the page starts again.",
             "Import the file you exported elsewhere.",
             "labs/i4sim/docs/cards.md#the-settings-panel",

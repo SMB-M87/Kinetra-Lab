@@ -1,6 +1,7 @@
 // Dotio's saved difficulty (dotio/presentation/settings_file.h): the difficulty last started
 // round-trips through a store, is written only when it changes, a session started at a
 // difficulty saves it, and a broken or newer file is set aside or kept.
+#include "dotio/difficulty.h"
 #include "dotio/presentation/session.h"
 #include "dotio/presentation/settings_file.h"
 
@@ -21,7 +22,10 @@ TEST_CASE("Dotio's last difficulty survives a write and a read, and is written o
     CHECK_FALSE(dotio::save_difficulty(store, 2));
     CHECK(dotio::save_difficulty(store, 0));
     CHECK(dotio::saved_difficulty(store) == 0);
-    CHECK_THROWS_AS(dotio::save_difficulty(store, 3), std::invalid_argument);
+    // LEGENDARY, the fourth (#941), is saved and read back by its name.
+    CHECK(dotio::save_difficulty(store, 3));
+    CHECK(dotio::saved_difficulty(store) == 3);
+    CHECK_THROWS_AS(dotio::save_difficulty(store, dotio::difficulty_count), std::invalid_argument);
 }
 
 TEST_CASE("a Dotio session started at a difficulty saves it in a run that keeps its settings") {

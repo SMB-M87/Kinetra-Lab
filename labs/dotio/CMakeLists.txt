@@ -90,10 +90,10 @@ if(BUILD_TESTING)
         PASS_REGULAR_EXPRESSION "Every run equals the recording")
 endif()
 if(KINETRA_BUILD_RUNTIME)
-    add_library(kinetra_dotio_presentation src/presentation/balance_file.cpp src/presentation/hud_file.cpp src/presentation/map.cpp
+    add_library(kinetra_dotio_presentation src/presentation/hud_file.cpp src/presentation/map.cpp
         src/presentation/presentation.cpp src/presentation/record_file.cpp src/presentation/session.cpp
         src/presentation/settings_file.cpp)
-    # kinetra_lab_storage: the files of Dotio's record, balance and settings (dotio/presentation/).
+    # kinetra_lab_storage: the files of Dotio's record, HUD places and settings (dotio/presentation/).
     target_link_libraries(kinetra_dotio_presentation
         PUBLIC kinetra_dotio_logic kinetra_lab kinetra_lab_storage Kinetra::Runtime)
 endif()
@@ -107,9 +107,6 @@ if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     # Dotio's saved HUD places (dotio/presentation/hud_file.h).
     kinetra_add_doctest(kinetra_dotio_hud_file_tests PREFIX kinetra_dotio_hud_file
         SOURCES tests/hud_file_tests.cpp LIBRARIES kinetra_dotio_presentation nlohmann_json::nlohmann_json)
-    # Dotio's balance as a scene file a person edits (dotio/presentation/balance_file.h).
-    kinetra_add_doctest(kinetra_dotio_balance_file_tests PREFIX kinetra_dotio_balance_file
-        SOURCES tests/balance_file_tests.cpp LIBRARIES kinetra_dotio_presentation)
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     # The explain cards (README, "On screen"): nothing on screen without a card, every AI state's
@@ -151,28 +148,14 @@ if(KINETRA_BUILD_RUNTIME)
     # std::stoull wrapped this one around to seed 1.
     kinetra_lab_add_argument_check(kinetra_dotio_arguments:seed-negative kinetra_dotio
         "^Invalid seed" --seed -18446744073709551615)
-    # A balance file (--scene): a broken one prints every problem and exits with 2, a good one
-    # runs, through the inspector trace without a window and in the smoke with one.
-    set(dotio_scenes ${CMAKE_CURRENT_SOURCE_DIR}/tests/data)
-    kinetra_lab_add_argument_check(kinetra_dotio_arguments:scene-broken kinetra_dotio
-        "broken[.]json/data/settings/movementMultiplier: 9 is above 4.*strength: 7 is above 4.*warp: is not a known"
-        --scene ${dotio_scenes}/broken.json)
-    kinetra_lab_add_argument_check(kinetra_dotio_arguments:scene-missing kinetra_dotio
-        "absent[.]json: could not be read" --scene ${dotio_scenes}/absent.json)
-    kinetra_lab_add_argument_check(kinetra_dotio_arguments:scene-and-difficulty kinetra_dotio
-        "exclude each other" --scene ${dotio_scenes}/swarm.json --difficulty hard)
-    # swarm.json changes Hard's hits and movement: at tick 90 enemy 0-1 has spawned with 1 hit and
-    # 1.3, where Hard's preset gives 3 and 1.1, so the check fails when the file is not applied.
-    kinetra_lab_add_argument_check(kinetra_dotio_arguments:scene-good kinetra_dotio
-        "HITS LEFT.,.value.:.1.*MOVEMENT MULTIPLIER.,.value.:.1[.]3"
-        --scene ${dotio_scenes}/swarm.json --seed 42 --ticks 90 --inspect 0-1)
-    # The same file in a folder named outside ASCII is read and applied (#925).
-    kinetra_lab_add_non_ascii_file(kinetra_dotio_arguments:scene-non-ascii kinetra_dotio --scene
-        ${dotio_scenes}/swarm.json 0 "HITS LEFT.,.value.:.1.*MOVEMENT MULTIPLIER.,.value.:.1[.]3"
-        --seed 42 --ticks 90 --inspect 0-1)
+    # Dotio has difficulties and no scene files (#941): --scene is no option.
+    kinetra_lab_add_argument_check(kinetra_dotio_arguments:no-scene kinetra_dotio
+        "^Usage: kinetra_dotio" --scene swarm.json)
+    kinetra_lab_add_argument_check(kinetra_dotio_arguments:difficulty-unknown kinetra_dotio
+        "easy, medium, hard or legendary" --difficulty epic)
     kinetra_lab_add_smoke(dotio kinetra_dotio --difficulty medium --seed 42)
     # A data folder named outside ASCII gets the last difficulty (#925).
     kinetra_lab_add_non_ascii_folder(kinetra_smoke:dotio-data-non-ascii kinetra_dotio --data dotio/settings.json ON
         --difficulty hard --seed 42 --frames 30)
-    kinetra_lab_add_smoke(dotio-scene kinetra_dotio --scene ${dotio_scenes}/swarm.json --seed 42)
+    kinetra_lab_add_smoke(dotio-legendary kinetra_dotio --difficulty legendary --seed 42)
 endif()
