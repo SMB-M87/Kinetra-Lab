@@ -251,8 +251,8 @@ Line ledger_line(const World &world, const Ledger &before) {
 } // namespace
 
 Observatory::Observatory(const std::filesystem::path &directory, const World &world,
-                         std::span<const std::string_view> tribes)
-    : directory_(directory), tribes_(tribes), observed_at_(world.seconds()) {
+                         std::span<const std::string_view> tribes, kinetra::Log *log)
+    : directory_(directory), tribes_(tribes), observed_at_(world.seconds()), log_(log) {
     std::error_code error;
     std::filesystem::create_directories(directory, error);
     if (error)
@@ -407,12 +407,25 @@ void Observatory::chronicle(const World &world) {
         if (event.kind == EventKind::craft_found || event.kind == EventKind::built)
             line.text("craft", craft_name(event.craft));
         write(events_, line);
+        if (log_)
+            log_->write_from(kinetra::LogLevel::info, "evo.observatory", [&] {
+                kinetra::LogEntry entry{std::string(event_name(event.kind)),
+                                        {{"tribe", static_cast<std::uint64_t>(event.tribe)},
+                                         {"school", std::string(tribe_name(event.tribe))}}};
+                if (event.kind == EventKind::craft_found || event.kind == EventKind::built)
+                    entry.fields.emplace_back("craft", std::string(craft_name(event.craft)));
+                return entry;
+            });
     }
 }
 
 void Observatory::observation(const World &world) {
     ++observations_;
     observed_at_ = world.seconds();
+    if (log_)
+        log_->debug(
+            "evo.observatory", "observation",
+            {{"seconds", world.seconds()}, {"living", static_cast<std::uint64_t>(world.creatures().size())}});
     struct Tribe {
         std::uint64_t living{};
         double energy{}, generation{}, diligence{}, mutation_chance{}, mutation_strength{};

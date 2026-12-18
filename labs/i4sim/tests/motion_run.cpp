@@ -1,4 +1,5 @@
 #include "i4sim/testing/motion_run.h"
+#include "i4sim/simulation/event_log_entry.h"
 #include "i4sim/simulation/flow_metrics.h"
 #include "i4sim/testing/event_counts.h"
 #include "i4sim/testing/invariants.h"
@@ -29,6 +30,7 @@ MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettin
     double warm_waiting = 0;
     const auto started = std::chrono::steady_clock::now();
     std::vector<kinetra::Vec2> previous(simulation.fleet().movers.size());
+    std::size_t events_logged = 0;
     // Counted, because a simulation that stops running ends the loop early.
     for (; result.ticks < options.ticks && simulation.running(); ++result.ticks) {
         if (result.ticks == options.warmup_ticks) {
@@ -37,6 +39,13 @@ MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettin
             warm_waiting = flow.waiting_by_displacement();
         }
         simulation.tick();
+        if (options.log) {
+            options.log->set_time({simulation.ticks(), 0});
+            const auto events = simulation.event_log().events();
+            kinetra::write_events(*options.log, kinetra::LogLevel::info, events_category,
+                                  events.subspan(events_logged), log_entry);
+            events_logged = events.size();
+        }
         flow.observe(simulation);
         if (checker)
             checker->observe(simulation);

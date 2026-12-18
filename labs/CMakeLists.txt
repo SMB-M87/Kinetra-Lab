@@ -30,8 +30,9 @@ endif()
 # kinetra_lab/guide.h holds the run's store (GuideMemory::store), so every target that
 # includes the guide links it too.
 # kinetra_lab/saved_settings.h: the settings file of the run's settings (SMB-M87/Kinetra-Lab#475).
+# kinetra_lab/run_log.h: `--log` and `--log-level`, and the file of a run's log (SMB-M87/Kinetra#402).
 add_library(kinetra_lab_storage STATIC shared/src/storage.cpp shared/src/storage_web.cpp
-    shared/src/scene_file.cpp shared/src/saved_settings.cpp)
+    shared/src/scene_file.cpp shared/src/saved_settings.cpp shared/src/run_log.cpp)
 target_link_libraries(kinetra_lab_storage PUBLIC kinetra_lab nlohmann_json::nlohmann_json)
 # utf8_arguments() splits the wide command line with CommandLineToArgvW on Windows.
 if(WIN32)
@@ -46,6 +47,9 @@ if(BUILD_TESTING)
     # Scene files (kinetra_lab/scene_file.h): the envelope, strict fields and a person's scenes.
     kinetra_add_doctest(kinetra_lab_scene_file_tests PREFIX kinetra_lab_scene_file
         SOURCES shared/tests/scene_file_tests.cpp LIBRARIES kinetra_lab_storage)
+    # The run log's options and file (kinetra_lab/run_log.h).
+    kinetra_add_doctest(kinetra_lab_run_log_tests PREFIX kinetra_lab_run_log
+        SOURCES shared/tests/run_log_tests.cpp LIBRARIES kinetra_lab_storage)
 endif()
 # The web build's page of the storage check (tools/web/web_store.mjs): the run's store keeps an
 # entry in the browser's localStorage across a reload. Built by the `web` preset, not packaged.

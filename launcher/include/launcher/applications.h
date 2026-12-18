@@ -9,6 +9,7 @@
 #include <memory>
 
 #include <kinetra/runtime/launcher.h>
+#include <kinetra/simulation/log.h>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -109,6 +110,10 @@ struct Options {
     /// no MY DATA. Only for the memories applications() makes itself: with a given `guide`, which
     /// keeps its own rows, the flag does nothing, and the sessions are not wrapped either.
     bool my_data{};
+    /// The run's log (kinetra_lab::RunLog), which the program owns and keeps alive for the run:
+    /// every lab session applications() starts writes `<lab>.session` `started` with its
+    /// configuration and the seed. Null logs nothing.
+    kinetra::Log *log{};
 };
 
 /// Lab's launcher keys: no menu action and no Escape shutdown. Sessions leave through their

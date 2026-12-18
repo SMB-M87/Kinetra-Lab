@@ -101,6 +101,17 @@ kinetra_lab_add_argument_check(kinetra_i4sim_arguments:seed-negative kinetra_i4s
     "i4sim: Invalid numeric argument" --seed -1)
 kinetra_lab_add_argument_check(kinetra_i4sim_arguments:ticks-too-many kinetra_i4sim
     "i4sim: Argument outside supported range" --ticks 100000001)
+# A `--ticks` run's log file, and a `--log-level` that stops the program before it runs (#402).
+kinetra_lab_add_argument_check(kinetra_i4sim_arguments:log-level-unknown kinetra_i4sim
+    "i4sim: --log-level takes off, error, warn, info, debug or trace, not 'loud'" --log-level loud)
+if(BUILD_TESTING)
+    add_test(NAME kinetra_i4sim_arguments:run-log COMMAND ${CMAKE_COMMAND}
+        "-DPROGRAM=$<TARGET_FILE:kinetra_i4sim>"
+        "-DBLUEPRINT=${CMAKE_CURRENT_SOURCE_DIR}/blueprints/showcase/corridor-recovery.json"
+        "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/run-log"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/run_log.cmake")
+    set_tests_properties(kinetra_i4sim_arguments:run-log PROPERTIES LABELS unit TIMEOUT 120)
+endif()
 # libFuzzer target of the blueprint loaders, only with KINETRA_LAB_FUZZ and Clang (the fuzz
 # preset); seeded with the catalog, with tests/fuzz/blueprint.dict; longer runs in tests/README.md.
 if(KINETRA_LAB_FUZZ_TARGETS)

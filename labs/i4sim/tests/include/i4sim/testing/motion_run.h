@@ -5,6 +5,8 @@
 #include "i4sim/simulation/events.h"
 #include "i4sim/simulation/simulation.h"
 
+#include <kinetra/simulation/log.h>
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -28,6 +30,9 @@ struct MotionRunOptions {
     bool keep_events{};
     /// Check i4sim's invariants after every tick (InvariantChecker); off for timing alone.
     bool check_invariants{};
+    /// The run's log, or null: after every tick its time, and the tick's events as
+    /// `i4sim.events` (i4sim::log_entry()).
+    kinetra::Log *log{};
 };
 
 /// The outcome of one run: the benchmark's columns but the floor and the seed.

@@ -13,6 +13,7 @@
 #include "evo/trials.h"
 #include "evo/world.h"
 #include "kinetra_lab/arguments.h"
+#include "kinetra_lab/run_log.h"
 #include "kinetra_lab/storage.h"
 #ifdef EVO_RUNTIME
 #include "evo/presentation/recording.h"
@@ -57,7 +58,7 @@ constexpr const char *usage =
     "[--frames N | --seconds N "
     "[--report N] | --record FILE.gif "
     "[--seconds N] [--speed N] [--brain]] [--load FILE] [--save [DIR] [--save-every N]] [--observe DIR] "
-    "[--code] [--data DIR|memory]\n"
+    "[--code] [--data DIR|memory] [--log DIR|data] [--log-level [CATEGORY=]LEVEL]\n"
     "       kinetra_evo --tournament CODE CODE CODE [CODE ...] --seconds N "
     "[--seed N] [--habitat meadow|maze|rift|open] [--imitation] [--experience] [--tools] [--patches]\n"
     "       kinetra_evo --hold-school FILE [--habitat meadow|maze|rift|open] [--seed N] [--classes N] "
@@ -819,12 +820,14 @@ class Saves {
 /// `keep_every` simulated seconds and at the end, or in `saves` when `keep` is empty
 /// (evo::saves); with a directory in `observe`, writes what happens there (evo::Observatory).
 /// Returns the meadow as it ends.
+/// Writes to `log` the rift's opening and, through the observatory, what it observes.
 evo::World print_run(evo::World world, std::uint64_t seconds, std::uint64_t report,
                      const std::optional<std::string> &keep, std::uint64_t keep_every,
-                     const std::optional<std::string> &observe, TribeNames tribes, const Saves &saves) {
+                     const std::optional<std::string> &observe, TribeNames tribes, const Saves &saves,
+                     kinetra::Log &log) {
     std::optional<evo::Observatory> observatory;
     if (observe)
-        observatory.emplace(kinetra_lab::utf8_path(*observe), world, tribes);
+        observatory.emplace(kinetra_lab::utf8_path(*observe), world, tribes, &log);
     print_heading(tribes);
     print_census(world, tribes);
     // A census, and a stored generation, each time the simulated seconds pass the next
@@ -835,6 +838,8 @@ evo::World print_run(evo::World world, std::uint64_t seconds, std::uint64_t repo
     std::uint64_t kept = 0;
     bool rift_reported = false;
     while (world.seconds() < end) {
+        // The running tick, which the chronicle's events carry too.
+        log.set_time({world.ticks(), 0});
         world.tick();
         if (observatory)
             observatory->observe(world);
@@ -843,6 +848,9 @@ evo::World print_run(evo::World world, std::uint64_t seconds, std::uint64_t repo
             if (world.settings().tools)
                 std::cout << " and " << world.tally().useful_wedges << " useful wedges";
             std::cout << '\n';
+            log.info("evo.world", "rift opened",
+                     {{"hits", static_cast<std::uint64_t>(world.rift_hits())},
+                      {"useful_wedges", static_cast<std::uint64_t>(world.tally().useful_wedges)}});
             rift_reported = true;
         }
         const bool last = world.seconds() >= end;
@@ -939,6 +947,8 @@ int main(int argc, char **argv) {
         // The run's store (kinetra_lab::run_store); only the windowed session reads it, with the
         // run's saved settings, and a run without one that saves without a directory or file.
         std::optional<std::string> data;
+        // The run log (kinetra_lab/run_log.h): the meadow without a window and the windowed run.
+        kinetra_lab::LogOptions log_options;
         for (std::size_t i = 1; i < arguments.size(); ++i) {
             const std::string &option = arguments[i];
             if (option == "--seed" && i + 1 < arguments.size()) {
@@ -1070,6 +1080,9 @@ int main(int argc, char **argv) {
                     throw std::invalid_argument("Invalid ecology: pass pieces or flow");
             } else if (option == "--handicap" && i + 1 < arguments.size())
                 handicap = handicap_of(arguments[++i]);
+            else if (i + 1 < arguments.size() &&
+                     kinetra_lab::log_argument(option, arguments[i + 1], log_options))
+                ++i;
             else
                 throw std::invalid_argument(usage);
         }
@@ -1352,6 +1365,20 @@ int main(int argc, char **argv) {
             if (settle)
                 std::cout << "Settling: wood and stone appear, and grazers carry them to camps\n";
         }
+        // The run's log, from here on: the modes above return before it. Before the window, so
+        // the runtime's warnings land in it.
+        const auto world_seed = stored ? stored->seed() : seed;
+        kinetra_lab::RunLog run_log(log_options, "evo", world_seed, std::cerr);
+        run_log.log().info(
+            "evo.run", "configuration",
+            {{"mode", seconds && !record ? "meadow"
+                      : record           ? "record"
+                                         : "window"},
+             {"habitat", std::string(evo::habitat_name(stored ? stored->settings().habitat : habitat))},
+             {"world", stored ? (from_world ? *from_world : std::string("open")) : std::string()},
+             {"seconds", seconds.value_or(0)},
+             {"observe", observe.value_or(std::string())},
+             {"frames", frames}});
         if (seconds && !record) {
             const Saves saves(data, (keep && keep->empty()) || (keep_world && keep_world->empty()));
             // A world of graduates has a tribe per habitat's school, one more than the labs'
@@ -1366,7 +1393,12 @@ int main(int argc, char **argv) {
             auto world = print_run(
                 stored ? std::move(*stored) : evo::World(start.settings, seed, start.founders), *seconds,
                 report.value_or(default_report), keep, keep_every.value_or(default_keep), observe,
-                of_graduates ? TribeNames{habitat_schools} : TribeNames{lab_schools}, saves);
+                of_graduates ? TribeNames{habitat_schools} : TribeNames{lab_schools}, saves, run_log.log());
+            run_log.log().set_time({world.ticks(), 0});
+            run_log.log().info("evo.run", "ended",
+                               {{"ticks", world.ticks()},
+                                {"seconds", world.seconds()},
+                                {"living", static_cast<std::uint64_t>(world.creatures().size())}});
             if (duel)
                 print_verdict(world, start);
             if (admit_graduates) {
@@ -1388,7 +1420,8 @@ int main(int argc, char **argv) {
         // a person's settings; the windowed run shares one with every later start.
         const auto store = kinetra_lab::run_store(data);
         const auto guide = record ? nullptr : kinetra_lab::guide_memory(store, "evo");
-        kinetra::Runtime runtime("Evo");
+        kinetra::Runtime runtime("Evo", kinetra_lab::window_width, kinetra_lab::window_height,
+                                 &run_log.log());
         const auto founders = stored ? stored->founders() : std::span<const evo::Founder>(start.founders);
         auto hunter =
             hand_hunter(founders,
@@ -1420,7 +1453,9 @@ int main(int argc, char **argv) {
         // first habitat selected whatever --habitat or a loaded world started. A habitat started
         // there takes --seed (1 by default), not a loaded world's seed, and sends its founders to
         // school as the launcher does, with the run's store and settings in its memory.
-        launcher::run_alone(runtime, launcher::Variant::evo, {.seed = seed, .guide = guide, .store = store},
+        run_log.log().info("evo.session", "started", {{"seed", world_seed}});
+        launcher::run_alone(runtime, launcher::Variant::evo,
+                            {.seed = seed, .guide = guide, .store = store, .log = &run_log.log()},
                             std::move(session), frames);
 #endif
     } catch (const std::exception &error) {

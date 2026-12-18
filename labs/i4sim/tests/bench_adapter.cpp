@@ -184,7 +184,7 @@ std::uint64_t BenchAdapter::warmup_ticks(const BenchVariant &variant) const {
 }
 
 MotionRun BenchAdapter::run(const kinetra::ExperimentRun &run,
-                            const std::optional<std::filesystem::path> &event_log) const {
+                            const std::optional<std::filesystem::path> &event_log, kinetra::Log *log) const {
     const auto &variant = variants_.at(run.variant);
     const auto &blueprint = floors_.at(run.scenario).blueprint;
     auto result =
@@ -195,7 +195,8 @@ MotionRun BenchAdapter::run(const kinetra::ExperimentRun &run,
                    {.ticks = ticks(variant),
                     .warmup_ticks = warmup_ticks(variant),
                     .keep_events = event_log.has_value(),
-                    .check_invariants = true});
+                    .check_invariants = true,
+                    .log = log});
     if (event_log) {
         write_events(*event_log, result.events);
         result.events = {};
