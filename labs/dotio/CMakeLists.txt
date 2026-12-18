@@ -172,6 +172,8 @@ kinetra_lab_add_argument_check(kinetra_dotio_arguments:control-port-text kinetra
     "^Invalid control port: 70000" --control-port 70000)
 kinetra_lab_add_argument_check(kinetra_dotio_arguments:control-port-frames kinetra_dotio
     "^--control-port runs without a window" --control-port 0 --frames 3)
+# The executable under the flag, driven over its socket (`step 1`, `quit`, exit 0).
+kinetra_lab_add_control_session(kinetra_dotio_control_session kinetra_dotio --seed 7)
 # std::stoull wrapped this one around to seed 1.
 kinetra_lab_add_argument_check(kinetra_dotio_arguments:seed-negative kinetra_dotio
     "^Invalid seed" --seed -18446744073709551615)

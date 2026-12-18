@@ -27,6 +27,18 @@ if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_lab_control_tests PREFIX kinetra_lab_control
         SOURCES shared/tests/control_tests.cpp LIBRARIES kinetra_lab Kinetra::Control Threads::Threads)
 endif()
+# Registers `<name>`: runs `<target> <args> --control-port 0` and drives it over the socket as an
+# agent would (`step 1`, `quit`; labs/shared/tests/control_session.py), so each executable's
+# `--control-port` path is tested end to end. Python tests run on Linux and macOS, as in tools/.
+find_package(Python3 COMPONENTS Interpreter)
+set(kinetra_lab_control_session_script ${CMAKE_CURRENT_SOURCE_DIR}/shared/tests/control_session.py)
+function(kinetra_lab_add_control_session name target)
+    if(BUILD_TESTING AND Python3_Interpreter_FOUND AND NOT WIN32 AND NOT EMSCRIPTEN)
+        add_test(NAME ${name} COMMAND ${Python3_EXECUTABLE} -B
+            ${kinetra_lab_control_session_script} $<TARGET_FILE:${target}> ${ARGN})
+        set_tests_properties(${name} PROPERTIES LABELS unit TIMEOUT 90)
+    endif()
+endfunction()
 # What a program keeps between runs (kinetra_lab/storage.h): stores of named text entries and
 # versioned JSON documents on them; and scene files a person edits (kinetra_lab/scene_file.h).
 # A library of its own, so file I/O and JSON stay out of kinetra_lab, which logic links: only

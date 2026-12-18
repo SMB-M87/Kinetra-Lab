@@ -45,10 +45,13 @@ int main(int argc, char **argv) {
         [[maybe_unused]] std::optional<std::string> data;
         kinetra_lab::LogOptions log_options;
         kinetra_lab::ControlOptions control_options;
+        // Whether an option of the windowed session was given, which --control-port refuses.
+        bool windowed_option = false;
         for (std::size_t i = 1; i < arguments.size(); ++i) {
             const std::string &option = arguments[i];
             if (option == "--run") {
                 running = true;
+                windowed_option = true;
                 continue;
             }
             if (i + 1 >= arguments.size())
@@ -56,19 +59,22 @@ int main(int argc, char **argv) {
             const std::string &value = arguments[++i];
             if (option == "--blueprint")
                 blueprint = kinetra_lab::utf8_path(value);
-            else if (option == "--blueprints")
+            else if (option == "--blueprints") {
                 directory = kinetra_lab::utf8_path(value);
-            else if (option == "--output")
+                windowed_option = true;
+            } else if (option == "--output")
                 output = kinetra_lab::utf8_path(value);
             else if (option == "--inspect")
                 inspect = value;
             else if (option == "--seed")
                 seed = std::uint32_t(argument(value, UINT32_MAX));
-            else if (option == "--frames")
+            else if (option == "--frames") {
                 frames = int(argument(value, 100000));
-            else if (option == "--data")
+                windowed_option = true;
+            } else if (option == "--data") {
                 data = value;
-            else if (option == "--ticks")
+                windowed_option = true;
+            } else if (option == "--ticks")
                 ticks = argument(value, 100000000);
             else if (option == "--ups")
                 ups = unsigned(argument(value, i4sim::most_updates_per_second));
@@ -84,7 +90,7 @@ int main(int argc, char **argv) {
             throw std::invalid_argument("UPS must be in 1.." +
                                         std::to_string(i4sim::most_updates_per_second));
         if (control_options.port) {
-            if (!blueprint || ticks || inspect || output)
+            if (!blueprint || ticks || inspect || output || windowed_option)
                 throw std::invalid_argument(
                     "--control-port runs a --blueprint FILE without a window: it takes "
                     "only --seed, --ups, --log and --log-level");

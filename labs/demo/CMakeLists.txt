@@ -137,6 +137,8 @@ kinetra_lab_add_argument_check(kinetra_demo_arguments:control-port-text kinetra_
     "Demo: Invalid control port: abc" --control-port abc)
 kinetra_lab_add_argument_check(kinetra_demo_arguments:control-port-ticks kinetra_demo
     "Demo: --control-port runs a --scenario without a window" --control-port 0 --ticks 3)
+# The executable under the flag, driven over its socket (`step 1`, `quit`, exit 0).
+kinetra_lab_add_control_session(kinetra_demo_control_session kinetra_demo --seed 7)
 if(KINETRA_BUILD_RUNTIME)
     # A scene file that is broken or missing stops kinetra_demo with every problem, before a window.
     kinetra_lab_add_argument_check(kinetra_demo_arguments:scene-broken kinetra_demo

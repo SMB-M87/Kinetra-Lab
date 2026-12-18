@@ -60,7 +60,7 @@ int main(int argc, char **argv) {
         // UTF-8 on every platform: the narrow argv holds the code page on Windows (#925).
         const auto arguments = kinetra_lab::utf8_arguments(argc, argv);
         int frames = 0;
-        auto difficulty = static_cast<std::size_t>(dotio::Difficulty::medium);
+        auto difficulty = dotio::default_difficulty;
         [[maybe_unused]] bool difficulty_given = false;
         std::optional<std::uint32_t> seed;
         std::uint64_t ticks = 0;

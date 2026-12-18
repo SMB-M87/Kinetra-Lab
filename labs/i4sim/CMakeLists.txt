@@ -108,6 +108,12 @@ kinetra_lab_add_argument_check(kinetra_i4sim_arguments:control-port-text kinetra
     "i4sim: Invalid control port: x" --control-port x)
 kinetra_lab_add_argument_check(kinetra_i4sim_arguments:control-port-blueprint kinetra_i4sim
     "i4sim: --control-port runs a --blueprint FILE without a window" --control-port 0)
+kinetra_lab_add_argument_check(kinetra_i4sim_arguments:control-port-frames kinetra_i4sim
+    "i4sim: --control-port runs a --blueprint FILE without a window" --control-port 0
+    --blueprint ${CMAKE_CURRENT_SOURCE_DIR}/blueprints/showcase/corridor-passing.json --frames 3)
+# The executable under the flag, driven over its socket (`step 1`, `quit`, exit 0).
+kinetra_lab_add_control_session(kinetra_i4sim_control_session kinetra_i4sim
+    --blueprint ${CMAKE_CURRENT_SOURCE_DIR}/blueprints/showcase/corridor-passing.json)
 # A `--ticks` run's log file, and a `--log-level` that stops the program before it runs (#402).
 kinetra_lab_add_argument_check(kinetra_i4sim_arguments:log-level-unknown kinetra_i4sim
     "i4sim: --log-level takes off, error, warn, info, debug or trace, not 'loud'" --log-level loud)
