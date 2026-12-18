@@ -99,7 +99,7 @@ if(KINETRA_LAB_BUILD_RUNTIME)
             "Kinetra: Argument outside supported range" --agents 301)
         # --habitat names one of Evo's worlds and starts Evo; another name lists them all.
         kinetra_lab_add_argument_check(kinetra_launcher:habitat-unknown kinetra
-            "Kinetra: Habitat must be meadow, .* or ada-s-line" --habitat lake)
+            "Kinetra: Habitat must be meadow, .* or one-line" --habitat lake)
         kinetra_lab_add_argument_check(kinetra_launcher:habitat-and-variant kinetra
             "Kinetra: --habitat is available for Evo" --variant dotio --habitat meadow)
         # Demo's scene file (--scene, #502); a broken one prints every problem and exits with 2

@@ -5,7 +5,7 @@ The explain cards of everything Evo draws, as `card` blocks: Kinetra's [make_car
 ## Table of contents
 
 - [The worlds](#the-worlds)
-- [Ada's line](#adas-line)
+- [One line](#one-line)
 - [The objects](#the-objects)
 - [Camps and crafts](#camps-and-crafts)
 - [The statistics](#the-statistics)
@@ -77,10 +77,10 @@ try: Watch the chronicle above the graph: each craft a tribe finds is listed wit
 ```
 
 ```card id=evo.habitat.one_line
-title: Ada's line
-what: One grazer, Ada, in a sparse meadow where her family settles; nobody walks in, so it may end.
-why: Her line climbs the ladder at the top: her first child, a camp, a fire, a hut and a field.
-try: Feed her with FOOD and watch her ring fill until she splits; when she dies, her eldest leads.
+title: One line
+what: One grazer, named by the seed, in a sparse meadow where its family settles; nobody walks in.
+why: Its line climbs the ladder at the top: its first child, a camp, a fire, a hut and a field.
+try: Feed it with FOOD and watch its ring fill until it splits; when it dies, its eldest leads.
 ```
 
 ```card id=evo.habitat.open_world
@@ -90,15 +90,15 @@ why: Each tribe's founders graduated in their own habitat; here they meet and se
 try: Pan with WASD: the land goes on, and creatures reveal it as they travel.
 ```
 
-## Ada's line
+## One line
 
-In ADA'S LINE the ladder takes the habitat's title at the top, and the creature the camera follows wears a ring ([redesign](redesign.md#the-first-minute-on-screen)).
+In ONE LINE the ladder takes the habitat's title at the top, the founder carries the name its seed drew (YARA on seed 1), and the creature the camera follows wears a ring ([redesign](redesign.md#the-first-minute-on-screen)).
 
 ```card id=evo.line.child
 title: CHILD
 what: The first step of the ladder: the line's first child, with the second it was born once it is.
 why: A line that never has a child dies with its founder; every other step needs a family.
-try: Drop FOOD near the founder: a full ring splits her into two.
+try: Drop FOOD near the founder: a full ring splits it into two.
 ```
 
 ```card id=evo.line.camp
@@ -552,6 +552,13 @@ why: The world has no edge and creatures wander off; the map shows where each gr
 try: Click a dot to look there, or drag across the map.
 ```
 
+```card id=evo.hud.map_fold
+title: Fold the map
+what: Folds the map to its title row, and opens it again; - folds, + opens.
+why: On a phone the map takes a third of the meadow; folded, the meadow is yours.
+try: Fold the map, follow a group, then open it to see where you went.
+```
+
 ```card id=evo.hud.next_group
 title: Next group
 what: Moves the camera to the next group of creatures, largest first, as G does.
@@ -642,37 +649,37 @@ try: Open a MEADOW from the launcher: there, 5 releases a pack of three hunters.
 
 ```card id=evo.hand.food_button
 title: Food button
-what: Picks FOOD, as 1 does; hold it and tap the ground to scatter food there.
-why: A tap alone follows a creature; the held button makes the touch the hand's.
-try: Hold it and tap far from everyone, then watch who finds the food.
+what: Picks FOOD, as 1 does; then hold a finger still on the ground to scatter food there.
+why: A tap follows a creature and a drag moves the camera; a finger held still is the hand's.
+try: Hold a finger far from everyone until its ring closes, then watch who finds the food.
 ```
 
 ```card id=evo.hand.fire_button
 title: Fire button
-what: Picks FIRE, as 2 does; hold it and tap a cold hearth to light it.
+what: Picks FIRE, as 2 does; then hold a finger still on a cold hearth to light it.
 why: FIRE works only in a settling world; elsewhere the button does nothing.
-try: In MEADOW WITH CAMPS, hold it and tap a camp's hearth.
+try: In MEADOW WITH CAMPS, hold a finger on a camp's hearth until its ring closes.
 ```
 
 ```card id=evo.hand.stone_button
 title: Stone button
-what: Picks STONE, as 3 does; hold it and tap a camp to give it stone.
+what: Picks STONE, as 3 does; then hold a finger still on a camp to give it stone.
 why: STONE works only in a settling world; elsewhere the button does nothing.
-try: In MEADOW WITH CAMPS, hold it and tap a camp.
+try: In MEADOW WITH CAMPS, hold a finger on a camp until its ring closes.
 ```
 
 ```card id=evo.hand.drought_button
 title: Drought button
-what: Picks DROUGHT, as 4 does; hold it and tap anywhere to start a drought.
-why: One drought runs at a time; while it runs a tap does nothing.
-try: Hold it and tap the ground, then watch the countdown at the top right.
+what: Picks DROUGHT, as 4 does; then hold a finger still anywhere to start a drought.
+why: One drought runs at a time; while it runs a hold does nothing.
+try: Hold a finger on the ground, then watch the countdown at the top right.
 ```
 
 ```card id=evo.hand.hunters_button
 title: Hunters button
-what: Picks HUNTERS, as 5 does; hold it and tap the ground to release a pack there.
+what: Picks HUNTERS, as 5 does; then hold a finger still on the ground to release a pack.
 why: A grazer in the light of a fire or by a hut is safe from the pack.
-try: Hold it and tap near a group of grazers.
+try: Hold a finger near a group of grazers until its ring closes.
 ```
 
 ```card id=evo.hand.drought_countdown

@@ -61,7 +61,7 @@ struct EvoStart {
     bool release{};
     /// The release film's settling run, on evo_settlers_seed whatever the launcher's seed.
     bool film{};
-    /// Ada's line (evo::one_line_settings()): one graduate of the stored schools founds it, so
+    /// One line (evo::one_line_settings()): one graduate of the stored schools founds it, so
     /// it starts without a school, and the hand has no hunters.
     bool line{};
 };
@@ -75,7 +75,7 @@ constexpr EvoStart evo_starts[]{{"MEADOW", evo::Habitat::meadow, false},
                                 {"MEADOW WITH CAMPS", evo::Habitat::meadow, true, false, true},
                                 {"OPEN WORLD", evo::Habitat::open, false, false, true, true},
                                 {"SETTLERS", evo::Habitat::meadow, false, false, true, false, true},
-                                {"ADA'S LINE", evo::Habitat::meadow, false, false, true, false, false, true}};
+                                {"ONE LINE", evo::Habitat::meadow, false, false, true, false, false, true}};
 static_assert(std::size(evo_starts) == evo_habitat_count);
 // The launcher's rows are Evo's configurations, which name the window and its card.
 static_assert(evo::configurations.size() == evo_habitat_count);
@@ -133,7 +133,7 @@ std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t inde
     // from where the release stored it; its hand releases the hunter stored with it (#910).
     if (start.release)
         return evo::create_session(evo::stored_open_world(settings), guide, evo::stored_open_world_hunter());
-    // Ada's line is founded by the first graduate of the stored schools, compiled in, so it
+    // One line is founded by the first graduate of the stored schools, compiled in, so it
     // starts at once, on the web too; its hand has no hunter founder, so HUNTERS is dimmed.
     if (start.line)
         return evo::create_session(seed, evo::graduate_founders(evo::stored_schools()),
@@ -653,7 +653,7 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
     kinetra::LaunchChoice evo{
         "EVO", "Watch creatures with a neural network learn from the other labs and then evolve.",
         std::move(habitats),
-        // Evo opens on Ada's line (#1032): `--variant evo` starts it, and its card is selected.
+        // Evo opens on one line (#1032): `--variant evo` starts it, and its card is selected.
         static_cast<std::size_t>(EvoHabitat::one_line)};
     evo.entries = evo_entries();
     attach_stills(evo, "evo", "MEADOW");
@@ -762,6 +762,10 @@ EvoHabitat evo_habitat_named(std::string_view name) {
         const auto known = evo_habitat_name(habitat);
         if (name == known)
             return habitat;
+        // The world of one line was called ADA'S LINE before its founder's name came from the
+        // seed (#1050): its old name still starts it.
+        if (habitat == EvoHabitat::one_line && name == "ada-s-line")
+            return habitat;
         names += (index == 0 ? "" : index + 1 == evo_habitat_count ? " or " : ", ") + known;
     }
     throw std::invalid_argument("Habitat must be " + names);
@@ -777,7 +781,7 @@ kinetra::LaunchSelection selection(Variant variant, const Options &options) {
     case Variant::i4sim:
         return {application, 0};
     case Variant::evo:
-        // Evo opens on Ada's line (#1032), unless `--habitat` names another world.
+        // Evo opens on one line (#1032), unless `--habitat` names another world.
         return {application, static_cast<std::size_t>(options.evo_habitat)};
     }
     return {application, 0};

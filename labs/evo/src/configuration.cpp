@@ -2,7 +2,11 @@
 
 #include "cards.h"
 
+#include <kinetra/simulation/random.h>
+
+#include <cctype>
 #include <cstddef>
+#include <random>
 #include <stdexcept>
 #include <string>
 
@@ -22,9 +26,30 @@ constexpr std::array<Named, configurations.size()> named{{
     {"MEADOW WITH CAMPS", "evo.habitat.meadow_with_camps"},
     {"OPEN WORLD", "evo.habitat.open_world"},
     {"SETTLERS", "evo.habitat.settlers"},
-    {"ADA'S LINE", "evo.habitat.one_line"},
+    {"ONE LINE", "evo.habitat.one_line"},
 }};
+/// The offset of the name's generator from the seed, apart from every stream of the world.
+constexpr std::uint32_t name_stream = 0x4e414d45u;
 } // namespace
+
+const std::array<std::string_view, 48> line_names{
+    "ADA",  "NIA",  "OTTO", "LENA", "YARA", "EMIL", "NOOR", "AMIR", "ELIF", "JUNO", "TEO",  "ANIK",
+    "ZOE",  "MILO", "INA",  "OLE",  "RIA",  "TAMI", "KIRA", "NILS", "AYLA", "DARA", "ESRA", "FINN",
+    "GAIA", "HUGO", "ILSE", "JANA", "KOFI", "LEO",  "MAJA", "NEDA", "ORLA", "PIA",  "QUIN", "RUNE",
+    "SAMI", "TIKO", "UMA",  "VERA", "WREN", "XAN",  "YUKI", "ZEKE", "ALBA", "BRAM", "CORA", "DEV"};
+
+std::string_view line_name(std::uint32_t seed) {
+    std::mt19937 random(seed + name_stream);
+    const int drawn = kinetra::uniform_index(random, static_cast<int>(line_names.size()));
+    return line_names.at(static_cast<std::size_t>(drawn));
+}
+
+std::string written_name(std::string_view name) {
+    std::string written(name);
+    for (std::size_t index = 1; index < written.size(); ++index)
+        written[index] = static_cast<char>(std::tolower(static_cast<unsigned char>(written[index])));
+    return written;
+}
 
 Configuration configuration_of(const WorldSettings &settings) {
     switch (settings.habitat) {

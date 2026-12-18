@@ -11,7 +11,7 @@ What the tests of the Evo lab cover, case by case, and what they leave to measur
 - [Experience, the rift and tools](#experience-the-rift-and-tools)
 - [Patches, handicaps and calls](#patches-handicaps-and-calls)
 - [Settling](#settling)
-- [Ada's line](#adas-line)
+- [One line](#one-line)
 - [Explain cards](#explain-cards)
 
 [Evo](../README.md) · [Project overview](../../../README.md) · [Documentation index](../../../docs/README.md)
@@ -45,7 +45,7 @@ Where each area is tested, before the cases one by one.
 | Habitat schools and the release's world | `graduates_tests.cpp`, `trials_tests.cpp`, `open_world_tests.cpp` | Graduates, exams, records, and the stored world under today's rules |
 | The window | `kinetra_evo_graphics:` (`kinetra_evo_presentation_tests`) | Drawn frames read back; the hand, names and calls in a session |
 | The program | `kinetra_evo_arguments:`, `kinetra_evo_duel`, `kinetra_evo_generations`, `kinetra_smoke:evo` | Options, refusals, duels, tournaments, films |
-| Ada's line | `ladder_tests.cpp`, `presentation_tests.cpp`, `explain_tests.cpp`, `kinetra_evo_arguments:one-line-ladder` | The ladder by pace.py's rule and at the measured times, the camera that follows the line and hands it over, and the window's ladder, ring, names and first child |
+| One line | `ladder_tests.cpp`, `presentation_tests.cpp`, `explain_tests.cpp`, `kinetra_evo_arguments:one-line-ladder` | The ladder by pace.py's rule and at the measured times, the camera that follows the line and hands it over, the window's ladder, ring, names and first child, and the founder's name drawn from the seed |
 
 ## The meadow, the brain and the window
 
@@ -471,23 +471,26 @@ The value of calls is [measured](../findings.md#calls).
 
 Not covered: what the crafts, industry and diligence are worth, which is [measured](../findings.md) and not asserted, a cart drawn behind its puller, and the puffs above a kiln.
 
-## Ada's line
+## One line
 
 ### The ladder and the line (`ladder_tests.cpp`)
 
 - **Rungs**: each rung has its name and its event (a camp founded, a fire lit, a hut raised, a field laid out), and no other craft is a rung; each built craft is told in its own words, a cart as a cart (#1007).
 - **The ladder**: on seed 1 it marks each rung in the tick of its first sign, as `tools/evo_observe/pace.py` reads the chronicle; it keeps a rung once reached, and starts over with a world that starts over.
-- **The world**: a settling meadow of one founder without rescue or hunters is ADA'S LINE (`configuration_of`), and only such a world follows itself or keeps a ladder.
-- **Following**: the founder is followed as ADA from the first frame, zoomed in, without her brain panel; her first child is BO in the tick of CHILD; when the followed creature dies, the camera follows the oldest living grazer, named from the list, TOLA then KAI; a restart takes the line up again from its founder.
+- **The world**: a settling meadow of one founder without rescue or hunters is ONE LINE (`configuration_of`), and only such a world follows itself or keeps a ladder.
+- **The name** (#1050): the seed names the founder, the same name for a seed on every platform (seed 1 YARA, 2 DARA, 3 LENA, 7 VERA, 20 ADA), seeds 1 to 20 give at least 15 names, the list holds short capitals apart from BO and the hand-over names, and drawing the name leaves the world's run as it was.
+- **Following**: the founder is followed by its seed's name from the first frame, zoomed in, without its brain panel; its first child is BO in the tick of CHILD; when the followed creature dies, the camera follows the oldest living grazer, named from the list, TOLA then KAI; a restart takes the line up again from its founder, named by the next seed.
 - **The user's camera**: a click, the lock button or a pan hands the camera to the user, and no hand-over follows, also when the creature the user clicked dies.
 - **The measured times**: the window's line on seed 1 reaches CHILD, CAMP, FIRE, HUT and FIELD at the times and generations of [findings](../findings.md#a-sparse-meadow-for-one-line).
 
 ### The window (`presentation_tests.cpp`)
 
-- **The hidden brain panel**: while the line is followed, a click where the panel would sit reaches the world: it opens no name draft and toggles no lock; once a click chose Ada, her panel takes the pointer again.
+- **The hidden brain panel**: while the line is followed, a click where the panel would sit reaches the world: it opens no name draft and toggles no lock; once a click chose the founder, its panel takes the pointer again.
+- **Whose line it is** (#1050): a chronicle line is told of "Yara's line" on seed 1; other worlds keep their tribes' names.
 
 ### Explain cards (`explain_tests.cpp`)
 
+- **The seed's name on screen** (#1050): in the first frame seed 1's founder is drawn as YARA with its name and ring, and the chronicle is drawn in this world.
 - **The pieces**: the ladder's chips, the ring and the names have cards, the first child's mark has its own, and a click on the creature it shows opens that brain.
 - **The top row**: the chips follow the hand's toolbar, stay inside the launcher's smallest window and a large one, narrowing there and leaving out their times, and keep clear of the drought's countdown, which goes under the top row.
 
@@ -518,8 +521,13 @@ Not covered: what the crafts, industry and diligence are worth, which is [measur
 - **A rift grazer**: its stones and wedge keeping their card above its body, given by editing its line of the stored world.
 - **The debug menu**: a card for every row.
 - **Overlays**: with OVERLAYS open and every overlay on, their cells, lines and legend.
-- **Play by touch, cards**: in three windows and two worlds the touch controls have cards, keep clear of the statistics' lines, rest the census panel, the population graph and the flows panel, and go at a key.
+- **Play by touch, cards**: in three windows and two worlds the touch controls and the tools' names beside them have cards, keep clear of the statistics' lines, rest the census panel, the population graph and the flows panel, and go at a key.
 - **Play by touch, controls**: the move stick pans, a tap drops food only while a finger holds the FOOD button, and a tap on `?` is the guide's and leaves the followed creature.
+- **One finger, three things** (#1053): on a phone a still hold of 0.4 s on the meadow lights one fire; a hold over a creature places there, and its lift selects nothing and clicks nothing; a quick tap selects; a drag moves the camera by its travel past the slop and places nothing; a finger that held, then moves, pans nothing; with a thumb on the move stick a hold still places, once; a hold on a tool button, its name or the top bar places nothing; a right mouse drag pans nothing and the right click places.
+- **Taps on the overlays** (#1053): the map's `-` folds it to its title and `+` opens it again, the legend's title, SETTINGS, DEBUG MODE, DEBUG, RUNNING and SINGLE TICK each take a tap.
+- **A drag from a control** (#1053): one that starts on the map's title, NEXT GROUP, the HAND toolbar or the brain panel moves no camera.
+- **One placement per finger** (#1053): a finger that lands beside a held tool button places once, also when it then rests; two fingers that place in turn each place once, and the first, still down, places and pans nothing more.
+- **No hold where none counts** (#1053): after a pinch, after a focus loss (the 0.4 s start again) and in explain mode a hold places nothing.
 - **Time keys**: Space pauses and RUNNING goes off, T runs exactly one tick and stays paused, V halves the speed, and Space runs the meadow again.
 - **The open world's map, cards**: in a large and a phone-landscape window, its panel and NEXT GROUP have cards.
 - **The map's place**: it sits under the top bar, clear of the brain panel and of every touch control, the `G` button above the stick among them, and stays put when touch shows.
