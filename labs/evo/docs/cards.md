@@ -1,6 +1,6 @@
 # Evo cards
 
-The explain cards of everything Evo draws, as `card` blocks: Kinetra's [make_cards.py](../../../external/Kinetra/tools/README.md#make_cardspy) compiles them into [cards.h](../src/cards.h) ([how](../../README.md#explain-cards)). Each world's card is its law and each object's card the rule it follows, so a rule that changes in [how it works](../README.md#how-it-works) changes its card too. How the guide behaves on screen and the live values a card starts with is in [Evo's guide](../README.md#what-you-see).
+The explain cards of everything Evo draws, as `card` blocks: Kinetra's [make_cards.py](https://github.com/SMB-M87/Kinetra/wiki/Tools#make_cardspy) compiles them into [cards.h](../src/cards.h) ([how](../../README.md#explain-cards)). Each world's card is its law and each object's card the rule it follows, so a rule that changes in [how it works](../README.md#how-it-works) changes its card too. How the guide behaves on screen and the live values a card starts with is in [Evo's guide](../README.md#what-you-see).
 
 ## Table of contents
 
@@ -501,6 +501,34 @@ title: Camp left
 what: A camp stood empty and was gone: no grazer of its tribe lives any more.
 why: Camps live only as long as their tribe does.
 try: Compare with the tribe's row in the census.
+```
+
+```card id=evo.hud.night_clock
+title: Night and day
+what: The clock of a line: four minutes of day, then one of night, moonlit or dark in turn.
+why: By night hunters come from the edge, more for a big family; only firelight or a hut stops them.
+try: Feed the fire before the clock says NIGHT.
+```
+
+```card id=evo.chronicle.night_lit
+title: Night with a fire
+what: Night fell while a fire of the tribe burned; hunters walk in from the edge until dawn.
+why: In a fire's light no hunter smells or catches a grazer, so the family sleeps safe by it.
+try: Watch the hunters stop at the edge of the light.
+```
+
+```card id=evo.chronicle.night_dark
+title: Night without a fire
+what: Night fell on a tribe with no fire burning; hunters walk in from the edge until dawn.
+why: Only a fire's light or a hut keeps hunters off: in the dark they catch whom they reach.
+try: Count the family at dawn against nightfall.
+```
+
+```card id=evo.chronicle.died_in_night
+title: Died in the night
+what: A hunter caught the last grazer of the tribe by night.
+why: No fire's light or hut kept the hunters off where the last of the family stood.
+try: Look back in the chronicle for the fire it lacked.
 ```
 
 ```card id=evo.hud.mines

@@ -72,7 +72,7 @@ flowchart LR
 
 ## The web page
 
-The same launcher runs in a browser tab, with nothing to install: [smb-m87.github.io/Kinetra-Lab](https://smb-m87.github.io/Kinetra-Lab/) (SMB-M87/Kinetra-Lab#483). The `web` CMake preset builds `kinetra` with Emscripten into `kinetra.html`, `kinetra.js` and `kinetra.wasm`, through Kinetra's `kinetra_web_executable()` ([runtime](https://github.com/SMB-M87/Kinetra/blob/main/src/runtime/README.md)); the i4sim blueprints are embedded in the page at `/i4sim-blueprints`. `package_web.sh` makes the site of a build:
+The same launcher runs in a browser tab, with nothing to install: [smb-m87.github.io/Kinetra-Lab](https://smb-m87.github.io/Kinetra-Lab/) (SMB-M87/Kinetra-Lab#483). The `web` CMake preset builds `kinetra` with Emscripten into `kinetra.html`, `kinetra.js` and `kinetra.wasm`, through Kinetra's `kinetra_web_executable()` ([runtime](https://github.com/SMB-M87/Kinetra/wiki/Engine-runtime-module)); the i4sim blueprints are embedded in the page at `/i4sim-blueprints`. `package_web.sh` makes the site of a build:
 
 | File | What it is |
 | --- | --- |
@@ -111,7 +111,7 @@ A version is a tag whose release holds the zip, a text on what it adds, and a di
 | --- | --- | --- |
 | The text | [release_text.sh](release_text.sh), from `docs/releases/<version>.md` | What is new and why, in plain language first, then for programmers; the version's pull requests are folded below it, grouped ([release notes](#release-notes)) |
 | `Kinetra-Lab-windows-x64.zip` | [release.yml](../../.github/workflows/release.yml) | The launcher for Windows, which starts every lab, built from the tagged commit |
-| The discussion | release.yml, with Kinetra's [discussion.py](https://github.com/SMB-M87/Kinetra/blob/main/tools/README.md#discussionpy) | A discussion in *Announcements* that the release's page links, where anyone can react to the version, and where an agent posts its review of it. It holds the release's text; a text too long for a discussion gets one with the text without its list of pull requests, and a link to the release ([issue 585](https://github.com/SMB-M87/Kinetra-Lab/issues/585)) |
+| The discussion | release.yml, with Kinetra's [discussion.py](https://github.com/SMB-M87/Kinetra/wiki/Tools#discussionpy) | A discussion in *Announcements* that the release's page links, where anyone can react to the version, and where an agent posts its review of it. It holds the release's text; a text too long for a discussion gets one with the text without its list of pull requests, and a link to the release ([issue 585](https://github.com/SMB-M87/Kinetra-Lab/issues/585)) |
 
 | Part of the draft *Video vX.Y.Z* | Written by | What it is |
 | --- | --- | --- |

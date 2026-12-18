@@ -1,6 +1,6 @@
 # i4sim cards
 
-The explain cards of everything i4sim draws over a loaded blueprint, as `card` blocks: Kinetra's [make_cards.py](../../../external/Kinetra/tools/README.md#make_cardspy) compiles them into [cards.h](../src/cards.h) ([how](../../README.md#explain-cards)). The debug menu's sections sit with their cards, and the colors at the end. How the guide behaves on screen is in [i4sim's guide](../README.md#on-screen).
+The explain cards of everything i4sim draws over a loaded blueprint, as `card` blocks: Kinetra's [make_cards.py](https://github.com/SMB-M87/Kinetra/wiki/Tools#make_cardspy) compiles them into [cards.h](../src/cards.h) ([how](../../README.md#explain-cards)). The debug menu's sections sit with their cards, and the colors at the end. How the guide behaves on screen is in [i4sim's guide](../README.md#on-screen).
 
 ## Table of contents
 

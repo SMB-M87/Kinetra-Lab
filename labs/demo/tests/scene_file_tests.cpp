@@ -42,7 +42,7 @@ std::vector<Scenario> authored_scenes() {
 /// `ticks` frames of one tick each.
 std::uint64_t run(Application &application) {
     auto camera = demo::testing::session_camera();
-    kinetra_lab::testing::Fingerprint fingerprint;
+    kinetra::Fingerprint fingerprint;
     for (int frame = 0; frame < ticks; ++frame) {
         application.advance(demo::testing::frame_seconds, {}, camera);
         demo::testing::add_motion(fingerprint, application.simulation());

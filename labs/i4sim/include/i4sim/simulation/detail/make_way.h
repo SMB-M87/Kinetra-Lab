@@ -4,6 +4,7 @@
 #include "i4sim/simulation/detail/stall_detector.h"
 
 #include <kinetra/simulation/make_way.h>
+#include <kinetra/simulation/state_text.h>
 
 #include <cstdint>
 #include <optional>
@@ -25,6 +26,11 @@ class MakeWay {
     /// and the remaining route clear of traffic reservations. The caller checks static
     /// floor clearance of the new leg. `remaining` must contain at least one point.
     static bool shortcut_clear(const Goals &goals, const Mover &mover, std::span<const Vec2> remaining);
+
+    /// What changes while it runs, as lines of state text (kinetra/simulation/state_text.h), and
+    /// back into one built from the same blueprint and settings (Simulation::store()).
+    void store_state(kinetra::StateWriter &out) const;
+    void restore_state(kinetra::StateReader &in);
 
   private:
     kinetra::MakeWay lifecycle_;

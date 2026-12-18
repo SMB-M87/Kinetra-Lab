@@ -7,6 +7,7 @@
 
 #include <kinetra/simulation/math.h>
 #include <kinetra/simulation/passing_coordinator.h>
+#include <kinetra/simulation/state_text.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -52,6 +53,11 @@ class PredictivePassing {
     /// Movers with a temporary make-way goal retain their checked routes.
     void coordinate(const FloorPlan &floor, Fleet &fleet, const PerTickSettings &motion, std::uint64_t tick,
                     EventLog &log);
+
+    /// What changes while it runs, as lines of state text (kinetra/simulation/state_text.h), and
+    /// back into one built from the same blueprint and settings (Simulation::store()).
+    void store_state(kinetra::StateWriter &out) const;
+    void restore_state(kinetra::StateReader &in);
 
   private:
     kinetra::PassingCoordinator coordinator_;

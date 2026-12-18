@@ -1,6 +1,6 @@
 # How agents work in Lab
 
-What is Lab's own in how agents and the user work: the release of a version, the captures for its videos, Evo's decisions, the pointer to Kinetra and the sprint log. Everything else, the roles, one change, a sprint and its limits, is in Kinetra's guide [How agents work here](../external/Kinetra/docs/agents.md), which this page only adds to.
+What is Lab's own in how agents and the user work: the release of a version, the captures for its videos, Evo's decisions, the pointer to Kinetra and the sprint log. Everything else, the roles, one change, a sprint and its limits, is in Kinetra's guide [How agents work here](https://github.com/SMB-M87/Kinetra/wiki/Work-agents), which this page only adds to.
 
 ## Table of contents
 

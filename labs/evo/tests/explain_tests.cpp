@@ -513,9 +513,11 @@ TEST_CASE("every card of the chronicle feed is a card of the docs (#629)") {
     const auto cards = evo::evo_cards();
     CHECK(cards.contains("evo.hud.chronicle"));
     CHECK_FALSE(cards.contains("evo.hud.event"));
+    CHECK(cards.contains("evo.hud.night_clock"));
     for (const auto kind :
          {evo::EventKind::camp_founded, evo::EventKind::craft_found, evo::EventKind::fire_lit,
-          evo::EventKind::fire_out, evo::EventKind::built, evo::EventKind::camp_left}) {
+          evo::EventKind::fire_out, evo::EventKind::built, evo::EventKind::camp_left,
+          evo::EventKind::night_lit, evo::EventKind::night_dark, evo::EventKind::died_in_night}) {
         const auto card = evo::event_card(kind);
         INFO(card);
         CHECK(card.starts_with("evo.chronicle."));

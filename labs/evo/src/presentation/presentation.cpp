@@ -95,6 +95,30 @@ Color mixed(Color from, Color to, float share) {
     return {red_green.x, red_green.y, blue.x, from.a};
 }
 
+/// By night (World::night(), #1048): the nights alternate, as the user asked, between a
+/// moonlit night (their mockup A) and a dark one (B). The floor of a world of pieces at this
+/// share of its daylight; outside a fire's light grazers and food at the unlit share of their
+/// colors, so the family by the fire stands out; a hunter keeps its colors, ringed in red.
+constexpr float moonlit_floor = 0.7f, moonlit_unlit = 0.5f, dark_floor = 0.3f, dark_unlit = 0.22f;
+/// A moonlit floor takes this share of the moon's silver, so it reads as moonlight beside a dark night.
+constexpr Color moon_silver{0.30f, 0.34f, 0.42f};
+constexpr float moon_share = 0.3f;
+constexpr Color hunter_by_night{0.95f, 0.25f, 0.20f};
+constexpr Color clock_by_night{0.95f, 0.75f, 0.35f};
+/// The fire by night is cosier than by day: its light a little brighter, and two rings of
+/// warmer ground toward the hearth that flicker with its flame.
+constexpr float glow_by_night = 1.4f;
+constexpr Color warm_glow{0.34f, 0.17f, 0.05f}, hearth_glow{0.48f, 0.24f, 0.06f};
+
+/// `color` as a thing at `point` shows by night: dimmed outside a fire's light, more on a
+/// dark night than on a moonlit one.
+Color by_night(const World &world, Vec2 point, Color color) {
+    const auto clock = world.night_clock();
+    if (!clock || !clock->night || world.lit(point))
+        return color;
+    return scaled(color, clock->moonlit ? moonlit_unlit : dark_unlit);
+}
+
 /// Under the flow ecology (#653): ground paler where its soil is poor, greener where plants
 /// grow, and the whole floor dimmer by night down to this share of its daylight.
 constexpr Color poor_soil{0.17f, 0.15f, 0.10f}, plant_color{0.10f, 0.34f, 0.09f};
@@ -181,9 +205,18 @@ void draw_camp_grounds(Runtime &runtime, const World &world) {
                 renderer.circle(camp.kiln->center, settings.smoke_reach, smoke_floor);
             kinetra::draw_debug_circle(runtime, camp.kiln->center, settings.smoke_reach, smoke_color);
         }
-    for (const auto &camp : world.camps())
-        if (camp.fire)
+    for (const auto &camp : world.camps()) {
+        if (!camp.fire)
+            continue;
+        if (!world.night()) {
             renderer.circle(camp.center, settings.fire_glow, glow_floor);
+            continue;
+        }
+        const float flame = flame_flicker(world.ticks(), runtime.theme().motion.flashes);
+        renderer.circle(camp.center, settings.fire_glow, scaled(glow_floor, glow_by_night));
+        renderer.circle(camp.center, settings.fire_glow * 0.66f, scaled(warm_glow, flame));
+        renderer.circle(camp.center, settings.fire_glow * 0.4f, scaled(hearth_glow, flame));
+    }
     for (const auto &camp : world.camps()) {
         renderer.circle(camp.center, settings.camp_radius, camp_floor);
         kinetra::draw_debug_circle(runtime, camp.center, settings.camp_radius, tribe_color(camp.tribe));
@@ -427,9 +460,13 @@ void draw_meadow(Runtime &runtime, const Application &application) {
     } else {
         const float edge = 4 / runtime.camera.pixels_per_unit;
         renderer.box(bounds.center(), bounds.half_extents() + Vec2{edge, edge}, 0, border);
-        const float daylight =
-            world.plants() ? night_share + (1 - night_share) * world.plants()->star().light : 1.f;
-        renderer.box(bounds.center(), bounds.half_extents(), 0, scaled(floor_color, daylight));
+        const auto clock = world.night_clock();
+        const float daylight = world.plants() ? night_share + (1 - night_share) * world.plants()->star().light
+                               : clock && clock->night ? (clock->moonlit ? moonlit_floor : dark_floor)
+                                                       : 1.f;
+        const auto ground = scaled(floor_color, daylight);
+        renderer.box(bounds.center(), bounds.half_extents(), 0,
+                     clock && clock->moonlit ? mixed(ground, moon_silver, moon_share) : ground);
         draw_plants(runtime, world, bounds);
     }
     if (const auto beyond = world.beyond_rift())
@@ -452,7 +489,7 @@ void draw_meadow(Runtime &runtime, const Application &application) {
     for (const auto &wall : world.walls())
         renderer.box(wall.center(), wall.half_extents(), 0, rock_color);
     for (const auto piece : world.food())
-        renderer.circle(piece, settings.food_radius, food_color);
+        renderer.circle(piece, settings.food_radius, by_night(world, piece, food_color));
     for (const auto stone : world.stones())
         renderer.box(stone, Vec2{.40f, .30f} * settings.creature_radius, 0, stone_color);
     if (const auto sites = world.work_sites())
@@ -473,8 +510,14 @@ void draw_meadow(Runtime &runtime, const Application &application) {
         // Its tribe's color (a hunter's: the census's) as a rim around its own (evo::Body::hue),
         // and its pattern as a mark.
         const float brightness = 0.4f + 0.6f * share;
-        const auto rim = scaled(rim_color(runtime.theme(), creature), brightness);
-        const auto body = scaled(creature_color(creature.tribe, creature.body), brightness);
+        auto rim = scaled(rim_color(runtime.theme(), creature), brightness);
+        auto body = scaled(creature_color(creature.tribe, creature.body), brightness);
+        if (creature.role == Role::hunter && world.night()) {
+            rim = hunter_by_night;
+        } else if (creature.role == Role::grazer) {
+            rim = by_night(world, creature.position, rim);
+            body = by_night(world, creature.position, body);
+        }
         const float outer = creature.role == Role::hunter ? hunter_ring : 1.f;
         // Drawn between its last two ticks, and moving its legs or its body by its gait (#652).
         const auto pose = application.drawn(creature);
@@ -1862,6 +1905,26 @@ std::string_view chip_card(Rung rung) {
 
 /// The ladder in place of the habitat's title: a reached rung's chip is filled with its time,
 /// the next one outlined in the accent, the rest dim.
+/// Where the clock stands: centered under the ladder's chips, as wide as `text`.
+kinetra::Aabb night_clock_rect(Vec2 viewport, std::string_view text) {
+    const auto chips = ladder_chips(viewport);
+    const float width = kinetra::text_width(text);
+    const float center = (chips.front().min.x + chips.back().max.x) / 2;
+    const float top = chips.front().max.y + 6;
+    return {{center - width / 2, top}, {center + width / 2, top + 8}};
+}
+
+/// The clock under the ladder, amber by night (#1048).
+void draw_night_clock(Runtime &runtime, const World &world) {
+    const auto clock = world.night_clock();
+    if (!clock)
+        return;
+    const auto text = night_clock_text(*clock);
+    const auto rect = night_clock_rect(runtime.camera.viewport, text);
+    kinetra::draw_text(runtime, text, kinetra::overlay::snapped(rect.min), 1,
+                       clock->night ? clock_by_night : runtime.theme().colors.text);
+}
+
 void draw_ladder(Runtime &runtime, const Application &application) {
     const auto &colors = runtime.theme().colors;
     const auto &ladder = application.ladder();
@@ -2229,9 +2292,10 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
             draw_hand_preview(runtime, application, chosen != nullptr);
         draw_hand_toolbar(runtime, application);
     }
-    if (of_line)
+    if (of_line) {
         draw_ladder(runtime, application);
-    else
+        draw_night_clock(runtime, application.world());
+    } else
         draw_habitat_title(runtime, application);
     draw_map(runtime, application);
     if (shown)
@@ -2705,6 +2769,12 @@ std::string_view event_card(EventKind kind) {
         return "evo.chronicle.built";
     case EventKind::camp_left:
         return "evo.chronicle.camp_left";
+    case EventKind::night_lit:
+        return "evo.chronicle.night_lit";
+    case EventKind::night_dark:
+        return "evo.chronicle.night_dark";
+    case EventKind::died_in_night:
+        return "evo.chronicle.died_in_night";
     }
     return "evo.hud.chronicle";
 }
@@ -2758,6 +2828,15 @@ std::vector<FeedEntry> chronicle_feed(std::span<const Event> chronicle, float no
         case EventKind::camp_left:
             words = "left a camp";
             break;
+        case EventKind::night_lit:
+            words = "kept a fire as night fell";
+            break;
+        case EventKind::night_dark:
+            words = "had no fire as night fell: hunters come";
+            break;
+        case EventKind::died_in_night:
+            words = "died out in the night: no fire kept the hunters off";
+            break;
         }
         const float seconds =
             static_cast<float>(static_cast<double>(event.tick) * static_cast<double>(tick_seconds));
@@ -2769,6 +2848,13 @@ std::vector<FeedEntry> chronicle_feed(std::span<const Event> chronicle, float no
                         .discovery = event.kind == EventKind::craft_found});
     }
     return feed;
+}
+
+std::string night_clock_text(const World::NightClock &clock) {
+    const int left = clock.seconds_left;
+    return (clock.night ? "NIGHT " : "DAY ") + std::to_string(clock.count) +
+           (clock.night ? "  DAWN IN " : "  NIGHT IN ") + std::to_string(left / 60) + ":" +
+           (left % 60 < 10 ? "0" : "") + std::to_string(left % 60);
 }
 
 std::string feed_time(float seconds) {
@@ -3062,6 +3148,9 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
         const auto chips = ladder_chips(viewport);
         for (const auto rung : all_rungs)
             frame.explain(rect_of(chips.at(static_cast<std::size_t>(rung))), chip_card(rung));
+        if (const auto clock = application.world().night_clock())
+            frame.explain(rect_of(night_clock_rect(viewport, night_clock_text(*clock))),
+                          "evo.hud.night_clock");
     } else {
         frame.explain(rect_of(habitat_title(viewport, configuration_label(configuration))),
                       configuration_card(configuration));

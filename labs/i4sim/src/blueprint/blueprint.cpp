@@ -220,6 +220,48 @@ void read_zones(const Json &root, Blueprint &b) {
     }
 }
 } // namespace
+void check_blueprint(const Blueprint &b) {
+    if (b.name.empty())
+        throw std::runtime_error("Blueprint name is empty");
+    positive(b.dimension, "dimension");
+    positive(b.cell_size, "cellSize");
+    kinetra::WeightedGrid validate_grid(b.dimension, b.cell_size);
+    if (!(b.time_cap > 0))
+        throw std::runtime_error("timeCap must be a positive number of seconds");
+    if (!(b.mover_max_extent > 0) || !std::isfinite(b.mover_max_extent))
+        throw std::runtime_error("moverMaxExtent must be positive");
+    if (!(b.length_scale > 0) || !std::isfinite(b.length_scale) || !kinetra::finite(b.origin))
+        throw std::runtime_error("Invalid length scale or origin");
+    if (b.producer_max_queue == 0 || b.producer_max_queue > 100000)
+        throw std::runtime_error("producerMaxQueue must be in 1..100000");
+    if (b.movers.size() > most_units || b.producers.size() > most_units)
+        throw std::runtime_error("Too many movers or producers");
+    std::set<std::string> ids;
+    const auto unique = [&ids](const std::string &id) {
+        if (id.empty() || !ids.insert(id).second)
+            throw std::runtime_error("Empty or duplicate unit ID: " + id);
+    };
+    for (const auto &m : b.movers) {
+        if (m.model >= Model::kuka)
+            throw std::runtime_error("Invalid mover model");
+        inside(m.position, mover_spec(m.model).dimension, b.dimension);
+        unique(m.id);
+    }
+    for (const auto &p : b.producers) {
+        if (p.model < Model::kuka)
+            throw std::runtime_error("Invalid producer model");
+        if (!kinetra::finite(p.position) || std::abs(p.position.x) > b.dimension.x * 2 ||
+            std::abs(p.position.y) > b.dimension.y * 2)
+            throw std::runtime_error("Producer position exceeds supported envelope");
+        inside(p.processing_position, {b.mover_max_extent, b.mover_max_extent}, b.dimension);
+        unique(p.id);
+    }
+    for (const auto &z : b.zones) {
+        positive(z.dimension, "zone dimension");
+        inside(z.position, z.dimension, b.dimension);
+    }
+}
+
 Blueprint load_blueprint(const std::filesystem::path &path) {
     try {
         if (std::filesystem::file_size(path) > largest_blueprint_file)

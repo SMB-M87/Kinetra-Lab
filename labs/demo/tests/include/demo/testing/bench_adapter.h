@@ -111,7 +111,7 @@ struct CrowdRun {
     /// Simulation::route_plans() and field_builds()).
     std::uint64_t route_plans{}, field_builds{};
     /// Every moving body's position and velocity after every tick, and the number of agents,
-    /// hashed (kinetra_lab::testing::Fingerprint): equal for equal runs on any machine.
+    /// hashed (kinetra::Fingerprint): equal for equal runs on any machine.
     std::uint64_t fingerprint{};
     /// Wall time of the ticks alone, without the observation, in seconds. Not compared:
     /// kinetra_bench reports it as the run's time.

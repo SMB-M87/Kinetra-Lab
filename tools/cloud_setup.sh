@@ -2,7 +2,7 @@
 # Prepares a Claude Code cloud session to build Kinetra-Lab: loads the Kinetra submodule when
 # the checkout lacks it, then runs Kinetra's tools/cloud_setup.sh with Lab's own package,
 # nlohmann JSON. .claude/settings.json runs it as a SessionStart hook. See
-# external/Kinetra/tools/README.md#cloud_setupsh.
+# https://github.com/SMB-M87/Kinetra/wiki/Tools#cloud_setupsh.
 #
 # Usage: tools/cloud_setup.sh
 #   Does nothing outside a cloud session (CLAUDE_CODE_REMOTE other than "true"). Always exits

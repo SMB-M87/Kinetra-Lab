@@ -313,6 +313,10 @@ std::string_view event_card(EventKind kind);
 /// The time of a feed entry as the feed writes it: `125 s`.
 std::string feed_time(float seconds);
 
+/// The clock of a world with nights as the window says it under the ladder (#1048): NIGHT 1
+/// DAWN IN 0:43 by night, DAY 2  NIGHT IN 3:20 by day.
+std::string night_clock_text(const World::NightClock &clock);
+
 /// Where the chronicle feed draws `entries` rows at `scale` with `theme`'s metrics: a panel at
 /// the right edge, right above the population graph, a row per entry. With `brain_shown` it
 /// gives way to the brain and attention panels: nothing when it would reach up into them.

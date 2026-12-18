@@ -50,6 +50,9 @@ void found_one_line(WorldSettings &settings) {
     settings.food_per_second = one_line_food_per_second;
     settings.food_at_start = one_line_food_at_start;
     settings.food_limit = one_line_food_limit;
+    // Night and day (#1048): hunters come only by night, none of the world's own.
+    settings.night.on = true;
+    settings.hunter_rescue_below = 0;
 }
 
 WorldSettings one_line_settings() {
