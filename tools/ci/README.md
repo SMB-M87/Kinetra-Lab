@@ -1,6 +1,6 @@
 # CI tools
 
-`windows_watch.py` watches the Windows runs of `main`. Every pull request runs both entries of CI's `windows` job (SMB-M87/Kinetra-Lab#1000), so the watch (SMB-M87/Kinetra-Lab#504) catches a break of `main` that no pull request's run showed, such as a compiler that MSYS2 updated after the last pull request. The script turns that red run into one issue and closes the issue again at the next green run.
+`windows_watch.py` watches every CI run of `main`. Every pull request runs both entries of CI's `windows` job (SMB-M87/Kinetra-Lab#1000), but none of the `linux` entries `sanitizers`, `fuzz` and `coverage` or the soak and slow tests; `main` runs them all. So the watch (SMB-M87/Kinetra-Lab#504, widened from the Windows entries to every job by SMB-M87/Kinetra#429) catches a break of `main` that no pull request's run showed: one that only those jobs show, or a compiler that MSYS2 updated after the last pull request. The script turns that red run into one issue, `CI red on main`, and closes the issue again at the next green run. While it is open, Kinetra's [merge_pr.py](../../external/Kinetra/tools/README.md#merge_prpy) merges only its repair, docs-only and pointer-only pull requests.
 
 ## Table of contents
 
@@ -26,19 +26,19 @@ The `windows` job of [ci.yml](../../.github/workflows/ci.yml) runs both entries 
 
 ```mermaid
 flowchart LR
-    R["CI run of a push<br/>to main completed"] --> S{"Windows entries"}
+    R["CI run of a push<br/>to main completed"] --> S{"jobs but bench<br/>and checks"}
     S -->|"one failed"| O{"open issue?"}
-    O -->|no| N["open 'Windows red on main'<br/>(label now, the range)"]
+    O -->|no| N["open 'CI red on main'<br/>(label now, the range)"]
     O -->|yes| Q[nothing]
     S -->|"all passed"| C{"open issue?"}
     C -->|yes| X["comment and close"]
     C -->|no| Q
-    S -->|"skipped or cancelled"| Q
+    S -->|"build skipped or a job cancelled"| Q
 ```
 
 *Takeaway:* one red run opens one issue; later red runs add nothing, and the next green run closes it.
 
-The [After CI](../../.github/workflows/after-ci.yml) workflow's job `windows-watch` runs it after every completed CI run of a push to `main`, one at a time. A run decides only when no newer run of `main` has a Windows result of its own: a rerun of an older run neither closes the issue while `main`'s head is red nor opens one while it is green. The issue names the failed entries and the step that failed each (the last failed step: an earlier one is the first setup attempt, which `continue-on-error` lets the retry repair), and the range of commits since the last green Windows run of `main` (searched among the last 30 runs), with the pull requests merged in it. That range can hold several merges, because a docs-only merge's run skips Windows. Runs of `main` do not cancel each other, so every merge commit's run finishes (#915).
+The [After CI](../../.github/workflows/after-ci.yml) workflow's job `windows-watch` runs it after every completed CI run of a push to `main`, one at a time. It watches every job of the run but `bench`, which never turns `main` red, and `checks`, which only repeats the others. A run is red when a watched job failed or timed out; green when every watched job passed or was skipped and a `linux` or `windows` entry passed; otherwise it says nothing (a docs-only run skips the build, a cancelled job gives no verdict). A run decides only when no newer run of `main` has a result of its own: a rerun of an older run neither closes the issue while `main`'s head is red nor opens one while it is green. The issue names the failed jobs and the step that failed each (the last failed step that is not a setup step, so a cache save or an upload that fails after a break does not hide it; otherwise the last failed step: an earlier one is the first setup attempt, which `continue-on-error` lets the retry repair), and the range of commits since the last green run of `main` (searched among the last 30 runs), with the pull requests merged in it. That range can hold several merges, because a docs-only merge's run skips the build. A failure in a step that only sets up the machine (`INFRA_STEPS`: installs, the MSYS2 setup, caches, the checkout, uploads) or in no step at all (a lost runner) is marked `(infrastructure)`; when every failure is, the issue says that the repair is a rerun of the failed jobs, not a worker. A job that ran past its `timeout-minutes` has no failed step: it is named by the step that was running, marked `(timed out)`, and counts as a break (a hung test, a soak run that outgrew the job) unless that step sets up the machine. Runs of `main` do not cancel each other, so every merge commit's run finishes (#915).
 
 The setup of MSYS2 in CI is tried twice, 10 minutes each within the job's 45, since its mirrors stall now and then (four runs on 2026-12-11), so the step "MSYS2 again after a stalled mirror" in the issue means a mirror stalled twice: rerunning the failed jobs is the repair.
 
@@ -52,13 +52,15 @@ The issue carries the label `now`, so the orchestrator sees it at its next check
 | --- | --- | --- |
 | Entries per pull request | Both, UCRT64 and CLANG64, as on `main` | Decided with the user on 2026-12-18 (SMB-M87/Kinetra#428, SMB-M87/Kinetra-Lab#1000), replacing CLANG64 alone (#882): `main` was red on `windows (UCRT64)` for 18 runs in a row, from 2026-12-17 23:24 to 2026-12-18 07:47 UTC, while 17 pull requests merged (#970, repaired by #988 for g++ 16). MSYS2 is rolling and installs with `update: true`, so a new compiler shows in the next pull request instead of as a break of `main` nobody made. The saving of #882 was job minutes, free on a public repository; the entries run side by side, so the wait grows only by their difference |
 | Who finds a break of `main` | This watch, one issue at a time | A red run of `main` was seen by chance before |
+| Which jobs | Every job of CI on `main` but `bench` and `checks` (SMB-M87/Kinetra#429) | 18 runs of `main` in a row were red on 2026-12-17/18 while 17 pull requests merged; the sanitizers, fuzzer, coverage and soak tests run only on `main` too. `bench` never turns `main` red; `checks` only repeats the others |
+| Title | `CI red on main`; an open `Windows red on main` still counts | Kinetra's `merge_pr.py` refuses other merges while an issue with either title is open |
 | Permissions | `issues: write`, with `contents: read` and `actions: read` for the reads | Its only write is the issue |
 | No second issue | A red run while the issue is open writes nothing | The range in the issue already starts at the last green run |
-| Only main's newest decision counts | A run with a newer run of `main` that has a Windows result decides nothing | A rerun of an older run would otherwise close the issue while `main`'s head is red (review of #882) |
+| Only main's newest decision counts | A run with a newer run of `main` that has a result decides nothing | A rerun of an older run would otherwise close the issue while `main`'s head is red (review of #882) |
 
 ## Changing this tool
 
-The script needs only Python's standard library and `gh`. Keep the title `TITLE` stable: the watch finds its open issue by that title among the issues of `github-actions[bot]`. The names of the entries come from the `windows` job's `name: windows (<MSYSTEM>)` in `ci.yml`.
+The script needs only Python's standard library and `gh`. Keep the title `TITLE` stable: the watch finds its open issue by that title (or one of `OLD_TITLES`) among the issues of `github-actions[bot]`, and Kinetra's `merge_pr.py` looks for the same titles (`WATCH_TITLES`); change both together. The names of the build entries come from the `linux` and `windows` jobs' `name: linux (<check>)` and `name: windows (<MSYSTEM>)` in `ci.yml`; a new job that never turns `main` red goes into `IGNORED`, a new setup step into `INFRA_STEPS`.
 
 ## Tests
 

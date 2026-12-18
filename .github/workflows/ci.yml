@@ -15,7 +15,7 @@
 # Keep the workflow name "CI" and required status job "checks" stable.
 # The Windows job builds and tests in MSYS2, once with GCC (UCRT64) and once with Clang
 # (CLANG64), on every run that builds (#1000), and "checks" requires both. After CI's
-# windows-watch turns a red Windows run of main into one issue (tools/ci/README.md). The web
+# windows-watch turns a red run of main into one issue (tools/ci/README.md). The web
 # job builds the launcher's page with Emscripten and runs it in headless Chromium; "checks"
 # requires it too.
 # ccache keeps compiled objects between runs. Every run restores the newest cache of main, and
