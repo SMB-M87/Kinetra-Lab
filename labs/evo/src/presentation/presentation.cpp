@@ -1470,6 +1470,12 @@ std::string tribe_origin(const World &world, std::uint8_t tribe) {
     return "Tribe " + std::to_string(tribe);
 }
 
+std::string feed_origin(const Application &application, std::uint8_t tribe) {
+    if (!application.line_name().empty())
+        return written_name(application.line_name()) + "'s line";
+    return tribe_origin(application.world(), tribe);
+}
+
 CensusPanel census_panel(const Application &application) {
     const auto &world = application.world();
     const auto count = census(world);
@@ -1846,7 +1852,7 @@ void draw_habitat_title(Runtime &runtime, const Application &application) {
                        runtime.theme().colors.text);
 }
 
-/// Ada's line (#1032, look A of the plan): the ring around the creature the camera follows,
+/// One line (#1032, look A of the plan): the ring around the creature the camera follows,
 /// in its radii and in screen pixels; how long the first child's mark shows, in simulated
 /// seconds; and the ladder's chips at the top, in screen pixels.
 constexpr float line_ring_radii = 1.9f, line_ring_pixels = 3;
@@ -2217,7 +2223,8 @@ void draw_chronicle(Runtime &runtime, const Application &application, bool brain
         const auto faded = [&](Color color) { return see_through(color, color.a * entry.alpha); };
         kinetra::ui::draw_text(runtime, theme, role, feed_time(entry.seconds), {row.left(), y}, scale,
                                faded(theme.colors.dim));
-        kinetra::ui::draw_text(runtime, theme, role, tribe_origin(world, entry.tribe) + " " + entry.words,
+        kinetra::ui::draw_text(runtime, theme, role,
+                               feed_origin(application, entry.tribe) + " " + entry.words,
                                {row.left() + time_width, y}, scale,
                                faded(entry.discovery ? theme.colors.accent : theme.colors.text));
     }

@@ -488,7 +488,7 @@ std::string evo_status_after(std::unique_ptr<Session> session, int seconds, Came
 }
 } // namespace
 
-TEST_CASE("Evo starts Ada's line at once, from a stored graduate, as the world the program measures") {
+TEST_CASE("Evo starts one line at once, from a stored graduate, as the world the program measures") {
     using launcher::EvoHabitat;
     Runtime runtime("Launcher integration", 160, 120);
     runtime.poll(false);

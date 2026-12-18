@@ -216,6 +216,9 @@ inline constexpr kinetra::Color light_flow_color{0.95f, 0.85f, 0.35f}, plants_fl
 /// Meadow, Maze, Rift or Open; otherwise the lab whose school they went to, Demo, Dotio or i4sim;
 /// `Tribe <number>` past those.
 std::string tribe_origin(const World &world, std::uint8_t tribe);
+/// Whom a line of the chronicle is about: in a world of one line once its founder has a name,
+/// the line by that name, "Yara's line" (#1050); else tribe_origin().
+std::string feed_origin(const Application &application, std::uint8_t tribe);
 
 /// One living tribe in the census panel: its number, its name of origin (tribe_origin()), its
 /// living grazers, and the crafts any of them knows, a bit per Craft.

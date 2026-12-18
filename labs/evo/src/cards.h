@@ -387,10 +387,10 @@ inline kinetra::ui::CardCatalog evo_cards() {
         },
         kinetra::ui::ExplainCard{
             "evo.habitat.one_line",
-            "Ada's line",
-            "One grazer, Ada, in a sparse meadow where her family settles; nobody walks in, so it may end.",
-            "Her line climbs the ladder at the top: her first child, a camp, a fire, a hut and a field.",
-            "Feed her with FOOD and watch her ring fill until she splits; when she dies, her eldest leads.",
+            "One line",
+            "One grazer, named by the seed, in a sparse meadow where its family settles; nobody walks in.",
+            "Its line climbs the ladder at the top: its first child, a camp, a fire, a hut and a field.",
+            "Feed it with FOOD and watch its ring fill until it splits; when it dies, its eldest leads.",
             "labs/evo/docs/cards.md#the-worlds",
         },
         kinetra::ui::ExplainCard{
@@ -759,15 +759,15 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The second step: the line's first camp, a ring where its grazers bring wood and stone.",
             "A camp is where the crafts happen: a fire is lit there, and huts and a field stand there.",
             "Watch where the family gathers loose wood; the camp is founded where it piles up.",
-            "labs/evo/docs/cards.md#adas-line",
+            "labs/evo/docs/cards.md#one-line",
         },
         kinetra::ui::ExplainCard{
             "evo.line.child",
             "CHILD",
             "The first step of the ladder: the line's first child, with the second it was born once it is.",
             "A line that never has a child dies with its founder; every other step needs a family.",
-            "Drop FOOD near the founder: a full ring splits her into two.",
-            "labs/evo/docs/cards.md#adas-line",
+            "Drop FOOD near the founder: a full ring splits it into two.",
+            "labs/evo/docs/cards.md#one-line",
         },
         kinetra::ui::ExplainCard{
             "evo.line.field",
@@ -775,7 +775,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The fifth step: the line's first field, laid out beside a camp, where food is sown.",
             "A field feeds the camp without walking far; it needs a hut first.",
             "Raise UPS in the debug menu to see the line get there sooner.",
-            "labs/evo/docs/cards.md#adas-line",
+            "labs/evo/docs/cards.md#one-line",
         },
         kinetra::ui::ExplainCard{
             "evo.line.fire",
@@ -783,7 +783,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The third step: the line's first fire, lit at a camp's hearth once a grazer found fire.",
             "The redesign asks for it before the first night, at minute four.",
             "Pick STONE or FIRE on the toolbar to help a camp that has its wood.",
-            "labs/evo/docs/cards.md#adas-line",
+            "labs/evo/docs/cards.md#one-line",
         },
         kinetra::ui::ExplainCard{
             "evo.line.first_child",
@@ -791,7 +791,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The founder's first child, just born where the ring widens, named BO.",
             "The split is the line's first step; every creature of the line comes from it.",
             "Click BO to follow it instead, with its brain open.",
-            "labs/evo/docs/cards.md#adas-line",
+            "labs/evo/docs/cards.md#one-line",
         },
         kinetra::ui::ExplainCard{
             "evo.line.hut",
@@ -799,7 +799,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The fourth step: the line's first hut, raised from stone at a camp by a grazer who can build.",
             "The redesign asks for it within ten minutes; it needs fire first.",
             "Give a camp stone with the hand's STONE.",
-            "labs/evo/docs/cards.md#adas-line",
+            "labs/evo/docs/cards.md#one-line",
         },
         kinetra::ui::ExplainCard{
             "evo.line.ring",
@@ -807,7 +807,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The ring around the creature the camera follows fills with its energy, clockwise from the top.",
             "At full it splits: a child is born beside it and the ring starts again at half.",
             "Drop FOOD in its way and watch the ring grow as it eats.",
-            "labs/evo/docs/cards.md#adas-line",
+            "labs/evo/docs/cards.md#one-line",
         },
         kinetra::ui::ExplainCard{
             "evo.menu.fps",

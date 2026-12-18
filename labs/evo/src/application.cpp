@@ -164,7 +164,8 @@ void Application::take_up_line(kinetra::Camera2D &camera) {
     line_founder_ = founder.id;
     follow(founder.id);
     following_line_ = true;
-    names_.insert_or_assign(founder.id, "ADA");
+    line_name_ = evo::line_name(seed_);
+    names_.insert_or_assign(founder.id, std::string(line_name_));
     camera.pixels_per_unit = line_zoom;
     camera.position = founder.position;
     zoom.observe(camera);
@@ -246,6 +247,7 @@ void Application::restart() {
     names_.clear();
     ladder_.clear();
     line_taken_ = false;
+    line_name_ = {};
     following_line_ = false;
     first_child_.reset();
     hand_overs_ = 0;
