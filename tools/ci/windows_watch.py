@@ -99,9 +99,9 @@ def issue_body(repo: str, run: int, sha: str, failed: list[tuple[str, str]],
         lines.append(f"No green Windows run among the last {LOOKBACK} runs of `main`.")
     lines += [
         "",
-        "A pull request runs only `windows (CLANG64)`; `main` runs both entries. Repair it in the "
-        "next pull request: reproduce with the label `windows` on it, which runs both entries "
-        f"([docs/windows.md]({server}/{repo}/blob/main/docs/windows.md#continuous-integration)). The setup of "
+        "Every pull request runs both entries, so a break here is usually a compiler or package that "
+        "MSYS2 updated since the last green run. Repair it in the next pull request, whose own run "
+        f"reproduces it ([docs/windows.md]({server}/{repo}/blob/main/docs/windows.md#continuous-integration)). The setup of "
         "MSYS2 is retried once, so a failure in the step \"MSYS2 again after a stalled mirror\" is a mirror "
         "that stalled twice: rerun the failed jobs.",
         "",

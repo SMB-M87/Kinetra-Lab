@@ -17,10 +17,10 @@
 
 | Run | `windows (CLANG64)` | `windows (UCRT64)` |
 | --- | --- | --- |
-| Pull request | yes | only with the label `windows` |
+| Pull request that builds | yes | yes |
 | Push to `main`, manual run | yes | yes |
 
-The `changes` job of [ci.yml](../../.github/workflows/ci.yml) chooses the entries and writes them as its output `windows`; the `windows` job takes its matrix from that output, and both entries when it is empty. The label is read from the event, so it counts from the pull request's next push. The required `checks` needs every entry that ran: with CLANG64 alone, the `windows` result is that entry's. When to set the label is in [docs/windows.md](../../docs/windows.md#continuous-integration).
+The `windows` job of [ci.yml](../../.github/workflows/ci.yml) runs both entries whenever it runs; a pull request that `changes` proves docs-only skips it. The required `checks` needs both. Only `main` and a manual run add the soak and slow tests ([docs/windows.md](../../docs/windows.md#continuous-integration)).
 
 ## What the watch does
 
@@ -44,13 +44,13 @@ The setup of MSYS2 in CI is tried twice, 10 minutes each within the job's 45, si
 
 ## Who repairs a break
 
-The issue carries the label `now`, so the orchestrator sees it at its next check-in and starts a worker on it as the next pull request, before other code pull requests merge. The worker reproduces the break with the label `windows` on its pull request, which runs both entries. Once that merges and `main`'s next run is green, the watch closes the issue.
+The issue carries the label `now`, so the orchestrator sees it at its next check-in and starts a worker on it as the next pull request, before other code pull requests merge. The worker's pull request runs both entries, so its own run reproduces the break; when MSYS2 updated a compiler or package since the last green run, that is the usual cause. Once that merges and `main`'s next run is green, the watch closes the issue.
 
 ## Decisions
 
 | Decision | Choice | Why |
 | --- | --- | --- |
-| Entries per pull request | CLANG64; both on `main`, on a manual run and with the label `windows` | Decided by the orchestrator on 2026-12-12 on the measurement in SMB-M87/Kinetra-Lab#882: all four breaks that only Windows showed from 2026-12-06 to 2026-12-11 were in CLANG64, and dropping UCRT64 saves about 5 of the 17 job minutes of a pull request run |
+| Entries per pull request | Both, UCRT64 and CLANG64, as on `main` | Decided with the user on 2026-12-18 (SMB-M87/Kinetra#428, SMB-M87/Kinetra-Lab#1000), replacing CLANG64 alone (#882): `main` was red on `windows (UCRT64)` for 18 runs in a row, from 2026-12-17 23:24 to 2026-12-18 07:47 UTC, while 17 pull requests merged (#970, repaired by #988 for g++ 16). MSYS2 is rolling and installs with `update: true`, so a new compiler shows in the next pull request instead of as a break of `main` nobody made. The saving of #882 was job minutes, free on a public repository; the entries run side by side, so the wait grows only by their difference |
 | Who finds a break of `main` | This watch, one issue at a time | A red run of `main` was seen by chance before |
 | Permissions | `issues: write`, with `contents: read` and `actions: read` for the reads | Its only write is the issue |
 | No second issue | A red run while the issue is open writes nothing | The range in the issue already starts at the last green run |
