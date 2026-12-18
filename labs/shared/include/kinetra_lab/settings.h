@@ -48,7 +48,8 @@ settings_rows(bool &statistics, bool &debug, bool &frame_times, kinetra::Accessi
     std::vector<kinetra::SettingsRow> rows{kinetra::ToggleRow{"STATISTICS", &statistics},
                                            kinetra::ToggleRow{"DEBUG MODE", &debug},
                                            kinetra::ToggleRow{"FRAME TIMES", &frame_times},
-                                           kinetra::calm_mode_row(accessibility), kinetra::sound_row(sound),
+                                           kinetra::calm_mode_row(accessibility),
+                                           kinetra::sound_row(sound),
                                            kinetra::volume_row(sound)};
     // Action rows go before the help sections (kinetra::SettingsOverlay).
     for (auto &row : data)
@@ -79,9 +80,9 @@ inline std::vector<kinetra::SettingsRow> with_cards(std::vector<kinetra::Setting
 
 /// Index of the row labelled `label` among the rows of settings_rows(), for a test or a tool
 /// that clicks a settings row by its label ("STATISTICS", "DEBUG MODE", "FRAME TIMES",
-/// "CALM MODE", "SOUND", "VOLUME", "SIM CONTROLS", "DEBUG CONTROLS") instead of by a number kept up to date by hand.
-/// `data` is the number of MY DATA's action rows in the panel (data_rows_of(), kinetra_lab/guide.h),
-/// which come before the help sections: none in a test or a capture.
+/// "CALM MODE", "SOUND", "VOLUME", "SIM CONTROLS", "DEBUG CONTROLS") instead of by a number kept
+/// up to date by hand. `data` is the number of MY DATA's action rows in the panel (data_rows_of(),
+/// kinetra_lab/guide.h), which come before the help sections: none in a test or a capture.
 /// Throws std::runtime_error that names the label when no row has it.
 inline std::size_t settings_row(std::string_view label, std::size_t data = 0) {
     bool statistics{}, debug{}, frame_times{};
