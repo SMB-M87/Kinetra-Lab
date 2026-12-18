@@ -103,7 +103,7 @@ Each lab's guide names its card blocks.
 
 ### Touch controls
 
-Each lab reads its actions through its own bindings (`<lab>::bindings()`, over the Lab's move) and Kinetra's on-screen controls (`kinetra::ui::TouchControls`, `<lab>::touch_controls()`). The controls show from the first touch until a key or the mouse is used again. While they show, the lab's statistics or HUD move from the bottom left to the bottom middle, between the controls. Debug Mode, the debug menu and the inspector stay mouse and keyboard. Each lab's controls table lists its own sticks and buttons.
+Each lab reads its actions through its own bindings (`<lab>::bindings()`, over the Lab's move) and Kinetra's on-screen controls (`kinetra::ui::TouchControls`, `<lab>::touch_controls()`). The controls show from the first touch until a key or the mouse is used again. While they show, the lab's statistics or HUD move from the bottom left to the bottom middle, between the controls. The settings panel's DEBUG MODE row, the DEBUG button and the debug menu's rows take a tap as a click, so RUNNING and SINGLE TICK pause and step a lab by touch (Evo's tests hold it, [issue 1053](https://github.com/SMB-M87/Kinetra-Lab/issues/1053)). What stays mouse and keyboard: the debug menu's keys (Shift+Ctrl, the time keys Space, T and V), typing a number into a row, and the inspector. Each lab's controls table lists its own sticks and buttons.
 
 ### Its look is its theme
 
