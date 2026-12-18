@@ -16,7 +16,7 @@ namespace dotio {
 inline constexpr std::string_view record_entry = "dotio/record.json";
 
 /// The record book's format, `dotio.record`, version 1: `data` holds an object per difficulty
-/// with a record (`easy`, `medium`, `hard`), each with `seconds_survived`, `kills`,
+/// with a record (`easy`, `medium`, `hard`, `legendary`), each with `seconds_survived`, `kills`,
 /// `highest_bolt_speed` and `date`.
 [[nodiscard]] const kinetra_lab::Document &record_format();
 

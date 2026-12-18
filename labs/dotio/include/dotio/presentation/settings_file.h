@@ -17,7 +17,7 @@ namespace dotio {
 inline constexpr std::string_view settings_entry = "dotio/settings.json";
 
 /// The format of Dotio's settings, `dotio.settings`, version 1: `data` holds `difficulty`,
-/// one of `easy`, `medium` and `hard`.
+/// one of `easy`, `medium`, `hard` and `legendary`.
 [[nodiscard]] const kinetra_lab::Document &settings_format();
 
 /// The difficulty last started, as an index into difficulty_names(), or nothing: when `which`

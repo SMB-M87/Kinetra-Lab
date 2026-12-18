@@ -9,7 +9,7 @@
 #include <vector>
 
 namespace dotio {
-/// Difficulty names in menu order (EASY, MEDIUM, HARD). Sessions take an index into it,
+/// Difficulty names in menu order (EASY, MEDIUM, HARD, LEGENDARY). Sessions take an index into it,
 /// so callers such as the launcher need not know Dotio's difficulty type.
 std::vector<std::string> difficulty_names();
 /// One line per difficulty, in the order of difficulty_names(), saying what it leads to: how
