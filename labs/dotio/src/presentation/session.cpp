@@ -109,6 +109,17 @@ class DotioSession final : public Session {
             end_state_.advance(elapsed);
         }
     }
+    /// What the end screen may act on this frame: nothing but the pointer's place while the
+    /// settings panel is open or the debug menu holds the pointer (keys, fingers and presses are
+    /// theirs), and no keys while the menu takes a typed number.
+    kinetra::Input end_screen_input(const kinetra::Input &pointer, bool modal, bool captured) const {
+        if (modal || captured) {
+            kinetra::Input idle;
+            idle.mouse = pointer.mouse;
+            return idle;
+        }
+        return menu_.keys_captured() ? kinetra::without_keys(pointer) : pointer;
+    }
     /// Starts the next round after the card: the world, the slow-down and the round's time. The
     /// new round runs: a pause or a single step queued while the world stood still is dropped,
     /// so it does not count against the new round.
@@ -147,9 +158,11 @@ class DotioSession final : public Session {
                   kinetra::Runtime *runtime) {
         bool go_on = false;
         guide_.frame(input, camera, elapsed, runtime, settings_.visible(), [&](ui::Frame &frame) {
-            if (end_screen_)
+            if (end_screen_) {
+                // The guide's `?` comes after the card in the frame: covered, it keeps its press.
+                frame.cover(kinetra_lab::Guide::help_rect());
                 go_on = ui::end_screen(frame, {{0, 0}, camera.viewport}, *end_screen_, end_state_);
-            else
+            } else
                 explain_screen(frame, application_, settings_, menu_, &inspector_, camera, &controls_,
                                places_);
         });
@@ -260,8 +273,9 @@ class DotioSession final : public Session {
         // The camera render() draws with, so a card rests on what the pointer is over there.
         kinetra::Camera2D drawn = camera;
         drawn.position = drawn.position + drawn_camera_shift(application_);
-        // A press that a panel took is no press on the end screen.
-        const bool go_on = ui_frame(modal || captured ? kinetra_lab::without_presses(pointer) : pointer,
+        const bool go_on = ui_frame(end_screen_         ? end_screen_input(pointer, modal, captured)
+                                    : modal || captured ? kinetra_lab::without_presses(pointer)
+                                                        : pointer,
                                     drawn, elapsed, nullptr);
         guide_.remember_shown(pointer);
         if (go_on)

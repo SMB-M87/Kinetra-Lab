@@ -1987,3 +1987,32 @@ TEST_CASE("a single step queued on the end screen does not reach the next round 
     REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
     CHECK_MESSAGE(end_notes(*session).empty(), "the next round counts");
 }
+
+TEST_CASE("after the lock, input that the settings panel or `?` holds does not continue the round (#476)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    auto camera = end_camera();
+    SyntheticInput input;
+    session->advance(end_frame, input.next_frame(), camera);
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+    idle(*session, input, camera, 60);
+    // The settings panel open over the card, with the lock long over: its keys and taps stay its.
+    session->advance(end_frame, input.tap(Key::control).next_frame(), camera);
+    REQUIRE(session->application().time().paused());
+    session->advance(end_frame, input.tap(Key::space).next_frame(), camera);
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    session->advance(end_frame, input.touch_tap(7, {640, 400}).next_frame(), camera);
+    idle(*session, input, camera, 2);
+    CHECK_MESSAGE(world.round_over(), "Space, Enter or a tap on the open settings panel does not continue");
+    session->advance(end_frame, input.tap(Key::control).next_frame(), camera);
+    idle(*session, input, camera, 2);
+    REQUIRE(world.round_over());
+    // A click on the guide's `?` turns explain mode on and leaves the card.
+    const auto help = kinetra_lab::Guide::help_rect().center();
+    session->advance(end_frame, input.move_to(help).click().next_frame(), camera);
+    idle(*session, input, camera, 2);
+    CHECK_MESSAGE(world.round_over(), "a click on ? does not continue");
+    session->advance(end_frame, input.move_to({640, 700}).click().next_frame(), camera);
+    CHECK_FALSE(world.round_over());
+}
