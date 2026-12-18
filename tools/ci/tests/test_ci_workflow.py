@@ -5,6 +5,7 @@ GitHub would hand it."""
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -139,6 +140,70 @@ class LinuxPackagesTests(unittest.TestCase):
                 has_python = any(p == "python3" or p.startswith("python3-") for p in packages_of(check))
                 if has_python:
                     self.assertIn("python3-yaml", packages_of(check))
+
+
+def install_step_script() -> str:
+    steps = workflow()["jobs"]["linux"]["steps"]
+    return next(s["run"] for s in steps if s.get("name") == "Install Ubuntu's packages")
+
+
+def installed_by(entry: str) -> set[str]:
+    """The package list the install step computes for one matrix entry, by running the step's
+    own case statement and packages= line in bash, so no reformatting of the case can hide an
+    entry from the test."""
+    script = install_step_script()
+    start = script.index('case "${{ matrix.check }}" in')
+    lines = script[start:].splitlines()
+    end = next(i for i, line in enumerate(lines) if line.lstrip().startswith("packages="))
+    body = "\n".join(lines[: end + 1]).replace("${{ matrix.check }}", entry)
+    done = subprocess.run(["bash", "-e", "-c", body + '\nprintf "%s" "$packages"'],
+                          capture_output=True, text=True, check=True)
+    return set(done.stdout.split())
+
+
+def main_linux_entries() -> list[str]:
+    """The Linux matrix of a push to main, which runs every entry."""
+    expression = workflow()["jobs"]["linux"]["strategy"]["matrix"]["check"]
+    lists = re.findall(r"'(\[[^']*\])'", expression)
+    if not lists:
+        raise AssertionError(f"no entry list in the matrix expression {expression!r}")
+    return json.loads(lists[-1])
+
+
+def entries_that_run_ctest() -> set[str]:
+    """Entries with a step that invokes ctest; a step without an `if` runs in every entry."""
+    entries = set(main_linux_entries())
+    found: set[str] = set()
+    for step in workflow()["jobs"]["linux"]["steps"]:
+        if not re.search(r"(^|[;&|]\s*)ctest\s", step.get("run", ""), re.M):
+            continue
+        condition = step.get("if", "")
+        named = set(re.findall(r"matrix\.check == '([\w-]+)'", condition))
+        found |= named if named else entries
+    return found
+
+
+@NEEDS_YAML
+class PyYamlWhereCtestRunsPythonTests(unittest.TestCase):
+    """CMake registers tools/ci's tests wherever it finds Python, and under CI they fail
+    without PyYAML (#1026)."""
+
+    def test_the_coverage_entry_installs_pyyaml(self) -> None:
+        self.assertIn("coverage", main_linux_entries())
+        self.assertIn("python3-yaml", installed_by("coverage"))
+
+    def test_every_main_entry_that_runs_ctest_with_python_installs_pyyaml(self) -> None:
+        running = entries_that_run_ctest()
+        self.assertTrue({"build", "coverage"} <= running, running)
+        for entry in sorted(running):
+            with self.subTest(entry=entry):
+                packages = installed_by(entry)
+                if any(p == "python3" or p.startswith("python3-") for p in packages):
+                    self.assertIn("python3-yaml", packages)
+
+    def test_every_entry_that_runs_ctest_is_in_mains_matrix(self) -> None:
+        # A step whose `if` names an entry the matrix lacks never runs: a typo hides a ctest run.
+        self.assertLessEqual(entries_that_run_ctest(), set(main_linux_entries()))
 
 
 if __name__ == "__main__":
