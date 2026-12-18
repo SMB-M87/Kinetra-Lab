@@ -339,7 +339,7 @@ def render(title_version: str | None, made: list[Card], shown: list[Clip], earli
         '<nav><a href="../">Play in your browser</a>'
         # Only when site.yml put main's newest web build at /main/ (SMB-M87/Kinetra-Lab#1013).
         + ('<a href="../main/">Play the newest merge</a>' if main else "")
-        +         f'<a href="https://github.com/{LAB_REPO}/releases">Downloads</a>'
+        + f'<a href="https://github.com/{LAB_REPO}/releases">Downloads</a>'
         # Only when site.yml put main's report at /coverage/, so the link is never dead.
         + ('<a href="../coverage/">Test coverage</a>' if coverage else "")
         # Only when site.yml built the experiment history at /bench/.
