@@ -168,7 +168,72 @@ async function key_check() {
   return checks;
 }
 
+// The launcher's cards (#937) in a 1920 x 1080 page, whose menu has the layout of
+// docs/media/launcher.png: the application list shows every lab's still, and on Demo's page
+// the overlay of the card under the pointer plays its scene. The rectangles are measured on
+// that screenshot; a change of kinetra::MenuLayout moves them.
+async function card_check() {
+  const page = await context.newPage({ viewport: { width: 1920, height: 1080 } });
+  const errors = [];
+  page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto(`${base}?${['--seed', '42', '--frames', '100000'].map((arg) => `arg=${encodeURIComponent(arg)}`).join('&')}`);
+  const drawn = () => page.evaluate(() => window.__smoke.frames);
+  const after_frames = async (count) => {
+    const target = (await drawn()) + count;
+    const deadline = Date.now() + 60000;
+    while ((await drawn()) < target && errors.length === 0 && Date.now() < deadline) await page.waitForTimeout(100);
+  };
+  // Distinct colors in a rectangle of the page: a still has many, a card's flat fill one.
+  const colors = async (clip) => {
+    const png = (await page.screenshot({ clip })).toString('base64');
+    return page.evaluate(async (data) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${data}`;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context2d = canvas.getContext('2d');
+      context2d.drawImage(image, 0, 0);
+      const pixels = new Uint32Array(context2d.getImageData(0, 0, image.width, image.height).data.buffer);
+      return new Set(pixels).size;
+    }, png);
+  };
+  // The middle of each card's picture on the first page, DEMO to EVO.
+  const pictures = [130, 568, 1006, 1444].map((x) => ({ x: x + 40, y: 440, width: 260, height: 160 }));
+  const checks = {};
+  await after_frames(30);
+  const counts = [];
+  for (const clip of pictures) counts.push(await colors(clip));
+  checks['cards: every still drawn'] = counts.every((count) => count >= 8) ? 'ok' : `colors per picture ${counts.join(', ')}`;
+  // DEMO opens Demo's page on its last page; the pointer then rests on its first card, FLEET,
+  // whose overlay plays the scene once its preview has drawn.
+  await page.mouse.move(303, 560);
+  await after_frames(5);
+  await page.mouse.click(303, 560);
+  await after_frames(10);
+  await page.mouse.move(303, 1);
+  await page.mouse.move(303, 560);
+  await after_frames(60);
+  const overlay = { x: 100, y: 360, width: 440, height: 260 };
+  const first = await page.screenshot({ clip: overlay });
+  await after_frames(10);
+  checks['cards: the overlay plays'] = first.equals(await page.screenshot({ clip: overlay }))
+    ? 'two frames 10 apart were the same in the overlay'
+    : 'ok';
+  checks['cards: no error'] = errors.length === 0 ? 'ok' : errors.join('; ');
+  await page.close();
+  return checks;
+}
+
 for (const [name, state] of Object.entries(await key_check())) {
+  console.log(`${state === 'ok' ? 'PASS' : 'FAIL'} ${name}${state === 'ok' ? '' : `: ${state}`}`);
+  rows.push(`| ${name} | ${state === 'ok' ? 'pass' : 'FAIL'} | | | |`);
+  failed ||= state !== 'ok';
+}
+
+for (const [name, state] of Object.entries(await card_check())) {
   console.log(`${state === 'ok' ? 'PASS' : 'FAIL'} ${name}${state === 'ok' ? '' : `: ${state}`}`);
   rows.push(`| ${name} | ${state === 'ok' ? 'pass' : 'FAIL'} | | | |`);
   failed ||= state !== 'ok';

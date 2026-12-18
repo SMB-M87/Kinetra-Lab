@@ -6,7 +6,7 @@ How to change a Demo scene or a Dotio balance in a text editor and run it, witho
 
 - [In short](#in-short)
 - [Where your scenes live](#where-your-scenes-live)
-- [Start from a built-in](#start-from-a-built-in)
+- [Start from an example](#start-from-an-example)
 - [Run a file](#run-a-file)
 - [Demo's scene file](#demos-scene-file)
 - [Dotio's balance file](#dotios-balance-file)
@@ -18,33 +18,31 @@ How to change a Demo scene or a Dotio balance in a text editor and run it, witho
 
 ```mermaid
 flowchart LR
-    Built["A built-in: CORRIDOR, HARD, ..."] -->|"SAVE AS FILE"| File["demo/scenes/corridor.json<br/>in the data folder"]
+    Example["An example: this page's,<br/>or labs/demo/tests/data/two-groups.json"] -->|"copy"| File["corridor.json,<br/>wherever you like"]
     File -->|"a text editor"| Changed["Your changes"]
-    Changed -->|"the launcher starts again"| Mine["MY SCENES: it plays,<br/>or shows its problems"]
     Changed -->|"kinetra --scene FILE"| Run["It plays at once,<br/>or the problems are printed"]
 ```
 
-*Takeaway:* SAVE AS FILE gives you a file to change; MY SCENES and `--scene` run it.
+*Takeaway:* start from an example, change it, and run it with `--scene`. Since the launcher became a shelf of cards (#937), it has no MY SCENES or SAVE AS FILE card; they return with the `+` card ([#919](https://github.com/SMB-M87/Kinetra-Lab/issues/919)).
 
 ## Where your scenes live
 
-In the launcher's data folder, which also keeps your settings:
+A file you run with `--scene` can be anywhere. The launcher's data folder, which keeps your settings, also has a place for scenes, which the launcher will list again with the `+` card:
 
 | Computer | Folder |
 | --- | --- |
 | Windows | `%APPDATA%\Kinetra-Lab` |
 | Linux and others | `$XDG_DATA_HOME/kinetra-lab`, or `~/.local/share/kinetra-lab` |
 
-Demo's scenes are the files `demo/scenes/*.json` there, Dotio's `dotio/scenes/*.json`. Another folder: `kinetra --data DIR`. With `--data memory` nothing is kept, and a saved scene is gone when the program ends. A file you put there yourself is listed too when its name has only lowercase letters, digits, `.`, `_` and `-`, and ends in `.json`: `my-corridor.json` is listed, `My Corridor.json` is not.
+Demo's scenes are the files `demo/scenes/*.json` there, Dotio's `dotio/scenes/*.json`. Another folder: `kinetra --data DIR`. With `--data memory` nothing is kept. A file there needs a name of only lowercase letters, digits, `.`, `_` and `-`, ending in `.json`, to be listed: `my-corridor.json` will be, `My Corridor.json` will not.
 
-## Start from a built-in
+## Start from an example
 
-1. In the launcher, open DEMO, then BUILD, then SAVE AS FILE; or DOTIO, then SAVE AS FILE.
-2. Pick a built-in, such as CORRIDOR or HARD. It is written as a file named after it, such as `demo/scenes/corridor.json`; when that name is taken, a number is added (`corridor-2.json`), so a file of yours is never written over. A panel shows where the file went.
-3. Open that file in a text editor, change it and save it.
-4. Start the launcher again: the scene is under MY SCENES (DEMO, BUILD, MY SCENES; or DOTIO, MY SCENES). The menu lists the files as they were when it started.
+1. Copy an example: Demo's scene under [Demo's scene file](#demos-scene-file) or [two-groups.json](../labs/demo/tests/data/two-groups.json), Dotio's balance under [Dotio's balance file](#dotios-balance-file) or [swarm.json](../labs/dotio/tests/data/swarm.json).
+2. Save it as a `.json` file and change it in a text editor.
+3. Run it: `kinetra --scene corridor.json` ([Run a file](#run-a-file)).
 
-A file with problems is listed too, but does not start: its card lists what is wrong. A round on your own Dotio balance does not count for the difficulty's record. When the data folder cannot be read or written, MY SCENES or the panel after SAVE AS FILE says why, and the launcher goes on.
+A file with problems does not start: the program prints what is wrong. A round on your own Dotio balance does not count for the difficulty's record. A `--scene` file is on no card of the launcher, so it has no still of its own.
 
 On the web page, the browser keeps its data in its own storage, which no text editor opens. To bring a scene file there, such as one a friend sent you, open the settings panel of any lab, press IMPORT, and choose the file: a Demo scene (`"format": "demo.scene"`) goes to `demo/scenes/`, a Dotio balance (`"format": "dotio.balance"`) to `dotio/scenes/`, named after the scene's `name`, with a number added when that name is taken. A file of any other format is refused, and a browser without room keeps nothing; either way the panel says so. For now the launcher does not list your own scenes: an imported scene is kept in the browser and appears under MY SCENES once the launcher lists your scenes again ([#919](https://github.com/SMB-M87/Kinetra-Lab/issues/919)).
 
