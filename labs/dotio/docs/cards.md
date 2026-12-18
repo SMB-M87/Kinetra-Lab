@@ -787,9 +787,9 @@ try: Raise STRENGTH in a crowd and look for spikes.
 
 ```card id=dotio.hud.end_screen
 title: End screen
-what: How the round ended: what hit you, from where, your numbers against your record, and the maze's seed.
-why: Only rounds without cheats, debug tuning or slow time count for each difficulty's record. The same seed plays the same maze, so a seed can be shared.
-try: Wait half a second, then press Space or tap to play the same maze again, or type another seed first.
+what: How the round ended: what hit you, from where, your numbers and record, the maze's seed.
+why: Only rounds without cheats, debug tuning or slow time count for each difficulty's record.
+try: Wait half a second, then press Space or tap to play this maze again, or type a seed first.
 ```
 
 ```card id=dotio.hud.help
