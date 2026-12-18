@@ -15,6 +15,8 @@
 #include "evo/open_world.h"
 #include "evo/presentation/presentation.h"
 #include "evo/presentation/session.h"
+#include "evo/presentation/theme.h"
+#include "kinetra_lab/settings.h"
 
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/view/synthetic_input.h>
@@ -423,7 +425,7 @@ TEST_CASE("every world shows nothing without an explain card, and names its conf
         run(*session, input, camera, 30);
         CHECK(unexplained(*session) == 0);
         // The habitat's title, and the ground under the pointer, carry the world's card; in
-        // Ada's line the ladder's chips take the title's place, and her ring shows (#1032).
+        // one line the ladder's chips take the title's place, and the founder's ring shows (#1032).
         if (configuration == evo::Configuration::one_line) {
             for (const auto chip :
                  {"evo.line.child", "evo.line.camp", "evo.line.fire", "evo.line.hut", "evo.line.field"})
@@ -580,7 +582,7 @@ TEST_CASE("the ? button, the hand's toolbar and the habitat's title keep apart o
     }
 }
 
-TEST_CASE("Ada's ladder keeps to the top row: after the hand's toolbar, inside the window and clear of "
+TEST_CASE("one line's ladder keeps to the top row: after the hand's toolbar, inside the window and clear of "
           "the top-right lines, in the launcher's smallest window and a large one (#1032)") {
     for (const Vec2 viewport : {Vec2{640, 480}, Vec2{1280, 800}}) {
         INFO(viewport.x);
@@ -647,7 +649,8 @@ TEST_CASE("a dimmed HUNTERS says why: a stored world without a hunter founder ha
             const auto absent = std::ranges::count_if(session->explained().entries(), [](const auto &entry) {
                 return entry.card == "evo.hand.hunters_absent";
             });
-            CHECK(absent == 2);
+            // The toolbar's cell, the touch button and the name beside it (#1053).
+            CHECK(absent == 3);
         }
     }
     const auto cards = evo::evo_cards();
@@ -1260,15 +1263,20 @@ TEST_CASE("the touch controls have cards, clear the statistics' lines, and rest 
                  {"evo.hud.move_stick", "evo.hand.food_button", "evo.hand.fire_button",
                   "evo.hand.stone_button", "evo.hand.drought_button", "evo.hand.hunters_button"}) {
                 INFO(control);
-                const auto shown = rect_of(*session, control);
-                REQUIRE(shown.has_value());
-                for (const auto &entry : session->explained().entries())
-                    if (!entry.world && (entry.card == "evo.hud.time" || entry.card == "evo.hud.generation" ||
-                                         entry.card == "evo.hud.camps")) {
-                        INFO(entry.card);
-                        CHECK_FALSE(overlap(*shown, entry.rect));
-                        CHECK(entry.rect.corner.y + entry.rect.size.y <= viewport.y);
-                    }
+                REQUIRE(rect_of(*session, control).has_value());
+                // Every element with the control's card: the button, and a tool's name beside it.
+                for (const auto &shown : session->explained().entries()) {
+                    if (shown.world || shown.card != control)
+                        continue;
+                    for (const auto &entry : session->explained().entries())
+                        if (!entry.world &&
+                            (entry.card == "evo.hud.time" || entry.card == "evo.hud.generation" ||
+                             entry.card == "evo.hud.camps")) {
+                            INFO(entry.card);
+                            CHECK_FALSE(overlap(shown.rect, entry.rect));
+                            CHECK(entry.rect.corner.y + entry.rect.size.y <= viewport.y);
+                        }
+                }
             }
             // A key hides them again, and the corner panels come back.
             input.tap(kinetra::Key::w);
@@ -1519,7 +1527,29 @@ TEST_CASE("Evo's toolbar holds SETTINGS and ?, DEBUG beside ? in debug mode only
     }
 }
 
-TEST_CASE("Ada's line explains her first child's mark, and a click opens the brain of whom it shows") {
+TEST_CASE("one line shows its founder by the seed's name in its first frame, and its chronicle in the "
+          "window (#1050)") {
+    auto session =
+        evo::create_session(1, evo::graduate_founders(evo::stored_schools()), evo::one_line_settings(),
+                            std::make_shared<kinetra_lab::GuideMemory>(), std::nullopt);
+    auto &application = session->application();
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    run(*session, input, camera, 1);
+    // The founder's name is drawn above it from the first frame: seed 1's YARA.
+    REQUIRE(application.selected());
+    CHECK(application.name_of(application.selected()->id) == "YARA");
+    CHECK(shows(*session, "evo.object.name"));
+    CHECK(shows(*session, "evo.line.ring", true));
+    // The chronicle, whose lines feed_origin() tells of "Yara's line", is drawn in this world.
+    REQUIRE(
+        run_until(*session, input, camera, [&] { return !application.world().chronicle().empty(); }, 7200));
+    run(*session, input, camera, 1);
+    CHECK(shows(*session, "evo.hud.chronicle"));
+}
+
+TEST_CASE("one line explains its first child's mark, and a click opens the brain of whom it shows") {
     auto session =
         evo::create_session(1, evo::graduate_founders(evo::stored_schools()), evo::one_line_settings(),
                             std::make_shared<kinetra_lab::GuideMemory>(), std::nullopt);
@@ -1531,7 +1561,7 @@ TEST_CASE("Ada's line explains her first child's mark, and a click opens the bra
     run(*session, input, camera, 1);
     CHECK(unexplained(*session) == 0);
     CHECK(shows(*session, "evo.line.first_child"));
-    // The camera's own follow keeps the brain panel closed; a click on ADA opens it.
+    // The camera's own follow keeps the brain panel closed; a click on the founder opens it.
     CHECK_FALSE(shows(*session, "evo.brain.panel"));
     const auto *ada = application.selected();
     REQUIRE(ada);
@@ -1540,4 +1570,419 @@ TEST_CASE("Ada's line explains her first child's mark, and a click opens the bra
     CHECK_FALSE(application.following_line());
     CHECK(shows(*session, "evo.brain.panel"));
     CHECK(unexplained(*session) == 0);
+}
+
+TEST_CASE("on a phone one finger does three things: a hold places the picked tool, a drag pans, a tap "
+          "selects (#1053)") {
+    auto session = session_of(evo::Configuration::open_world, std::make_shared<kinetra_lab::GuideMemory>());
+    auto &application = session->application();
+    application.time().set_paused(true);
+    auto camera = window({390, 844});
+    SyntheticInput input;
+    const Vec2 meadow{195, 420};
+    input.touch_tap(1, meadow);
+    run(*session, input, camera);
+    application.clear_selection();
+    const auto fire = rect_of(*session, "evo.hand.fire_button");
+    REQUIRE(fire.has_value());
+    // A frame of 1/60 s: 0.4 s are 24 frames.
+    constexpr int hold_frames = 30, short_frames = 12;
+    const auto fires = [&] { return application.world().tally().hand_fires; };
+    const auto creature_on_screen = [&] {
+        for (const auto &creature : application.world().creatures()) {
+            const auto at = camera.world_to_screen(application.drawn(creature).position);
+            if (at.x > 60 && at.x < 300 && at.y > 340 && at.y < 600)
+                return std::optional{std::pair{creature.id, at}};
+        }
+        return std::optional<std::pair<std::uint32_t, Vec2>>{};
+    };
+
+    INFO("a tap on FIRE picks it, with one thumb");
+    input.touch_down(2, fire->center());
+    run(*session, input, camera, 2);
+    input.touch_up(2);
+    run(*session, input, camera, 2);
+    REQUIRE(application.hand_tool == evo::HandTool::fire);
+    REQUIRE(fires() == 0);
+
+    SUBCASE("held still for 0.4 s the finger lights a fire there, once") {
+        input.touch_down(3, meadow);
+        run(*session, input, camera, short_frames);
+        CHECK_MESSAGE(fires() == 0, "a finger down for 0.2 s places nothing yet");
+        run(*session, input, camera, hold_frames);
+        CHECK(fires() == 1);
+        run(*session, input, camera, hold_frames);
+        CHECK_MESSAGE(fires() == 1, "a hold places once");
+        input.touch_up(3);
+        run(*session, input, camera, 2);
+        CHECK(fires() == 1);
+    }
+    SUBCASE("a hold over a creature places there, and its lift selects nothing") {
+        // FOOD, which lands on a creature too; a camp fire wants free ground.
+        const auto food = rect_of(*session, "evo.hand.food_button");
+        REQUIRE(food.has_value());
+        input.touch_down(4, food->center());
+        run(*session, input, camera, 2);
+        input.touch_up(4);
+        run(*session, input, camera, 2);
+        REQUIRE(application.hand_tool == evo::HandTool::food);
+        const auto target = creature_on_screen();
+        REQUIRE(target.has_value());
+        input.touch_down(3, target->second);
+        run(*session, input, camera, hold_frames);
+        CHECK(application.world().tally().scattered > 0);
+        const auto cues = session->sounds().size();
+        input.touch_up(3);
+        run(*session, input, camera, 2);
+        CHECK_MESSAGE(!application.selected(), "the lift of a hold is no tap: it selects nothing");
+        CHECK_MESSAGE(session->sounds().size() == cues,
+                      "the lift of a hold is a press on the world: no click");
+    }
+    SUBCASE("a quick tap selects the creature under it and places nothing") {
+        const auto target = creature_on_screen();
+        REQUIRE(target.has_value());
+        input.touch_down(3, target->second);
+        run(*session, input, camera, short_frames);
+        input.touch_up(3);
+        run(*session, input, camera, 2);
+        REQUIRE(application.selected());
+        CHECK(application.selected()->id == target->first);
+        CHECK(fires() == 0);
+    }
+    SUBCASE("a drag moves the camera with the finger, places nothing and selects nothing") {
+        run(*session, input, camera, 2);
+        const auto start = camera.position;
+        const float units = 100 / camera.pixels_per_unit;
+        input.touch_down(3, meadow);
+        run(*session, input, camera, 1);
+        for (int step = 1; step <= 10; ++step) {
+            input.touch_move(3, meadow + Vec2{10.f * static_cast<float>(step), 0});
+            run(*session, input, camera, 1);
+        }
+        // Held still at the end of the drag for longer than a hold: a drag stays a drag.
+        run(*session, input, camera, hold_frames);
+        input.touch_up(3);
+        run(*session, input, camera, 2);
+        // The first tap slop's 10 pixels are no drag yet (kinetra::GestureThresholds).
+        CHECK(camera.position.x == doctest::Approx(start.x - 0.9f * units).epsilon(0.01));
+        CHECK(camera.position.y == doctest::Approx(start.y).epsilon(0.01));
+        CHECK(fires() == 0);
+        CHECK_FALSE(application.selected());
+    }
+    SUBCASE("a finger that held and placed then moves pans nothing") {
+        input.touch_down(3, meadow);
+        run(*session, input, camera, hold_frames);
+        REQUIRE(fires() == 1);
+        const auto start = camera.position;
+        input.touch_move(3, meadow + Vec2{80, 0});
+        run(*session, input, camera, 2);
+        input.touch_up(3);
+        run(*session, input, camera, 2);
+        CHECK(camera.position.x == start.x);
+    }
+    SUBCASE("with a thumb on the move stick, a hold on the meadow still places") {
+        // FOOD, which lands anywhere: the stick pans the camera off the hearths meanwhile.
+        application.hand_tool = evo::HandTool::food;
+        const auto scattered = [&] { return application.world().tally().scattered; };
+        const auto stick = rect_of(*session, "evo.hud.move_stick");
+        REQUIRE(stick.has_value());
+        input.touch_down(5, stick->center());
+        run(*session, input, camera, 1);
+        input.touch_move(5, stick->center() + Vec2{stick->size.x / 2, 0});
+        const auto start = camera.position;
+        input.touch_down(3, meadow);
+        run(*session, input, camera, hold_frames);
+        CHECK(scattered() > 0);
+        const auto once = scattered();
+        CHECK_MESSAGE(camera.position.x > start.x, "the stick goes on panning");
+        input.touch_up(3);
+        run(*session, input, camera, 2);
+        input.touch_up(5);
+        run(*session, input, camera, 2);
+        CHECK(scattered() == once);
+        CHECK_FALSE(application.selected());
+    }
+    SUBCASE("a hold on a tool button or the top bar places nothing") {
+        input.touch_down(3, fire->center());
+        run(*session, input, camera, hold_frames);
+        input.touch_up(3);
+        run(*session, input, camera, 2);
+        input.touch_down(4, {200, 10});
+        run(*session, input, camera, hold_frames);
+        input.touch_up(4);
+        run(*session, input, camera, 2);
+        CHECK(fires() == 0);
+    }
+    SUBCASE("a hold on a tool's name beside its button places nothing") {
+        // The name explains as its button does: the second element with the button's card.
+        std::vector<kinetra::ui::Rect> food;
+        for (const auto &entry : session->explained().entries())
+            if (!entry.world && entry.card == "evo.hand.food_button")
+                food.push_back(entry.rect);
+        REQUIRE(food.size() == 2);
+        input.touch_down(4, food[0].center());
+        run(*session, input, camera, 2);
+        input.touch_up(4);
+        run(*session, input, camera, 2);
+        REQUIRE(application.hand_tool == evo::HandTool::food);
+        const auto before = application.world().tally().scattered;
+        input.touch_down(5, food[1].center());
+        run(*session, input, camera, hold_frames);
+        input.touch_up(5);
+        run(*session, input, camera, 2);
+        CHECK(application.world().tally().scattered == before);
+    }
+    SUBCASE("a right drag of the mouse pans nothing: the right button places, as before") {
+        const auto start = camera.position;
+        input.move_to(meadow).press_button(kinetra::MouseButton::right);
+        run(*session, input, camera, 1);
+        input.move_to(meadow + Vec2{80, 0});
+        run(*session, input, camera, 2);
+        input.release_button(kinetra::MouseButton::right);
+        run(*session, input, camera, 1);
+        CHECK(camera.position.x == start.x);
+        CHECK(fires() == 1);
+    }
+}
+
+TEST_CASE("on a phone a tap reaches the map's fold button, the overlays' legend, SETTINGS and the debug "
+          "menu's time rows (#1053)") {
+    auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+    auto session = session_of(evo::Configuration::open_world, guide);
+    auto &application = session->application();
+    auto camera = window({390, 844});
+    SyntheticInput input;
+    const Vec2 meadow{195, 600};
+    // A finger's tap as a thumb makes it: down in one frame, up in a later one.
+    const auto tap = [&](Vec2 at) {
+        input.touch_down(9, at);
+        run(*session, input, camera, 1);
+        input.touch_up(9);
+        run(*session, input, camera, 2);
+    };
+    tap(meadow);
+    REQUIRE(session->device() == kinetra::Device::touch);
+
+    SUBCASE("the map folds to its title row and opens again") {
+        const auto open = evo::map_layout(application, evo::theme(), camera.viewport);
+        REQUIRE(open.has_value());
+        const auto fold = rect_of(*session, "evo.hud.map_fold");
+        REQUIRE(fold.has_value());
+        tap(fold->center());
+        CHECK(application.map_folded);
+        const auto folded = evo::map_layout(application, evo::theme(), camera.viewport);
+        REQUIRE(folded.has_value());
+        CHECK(folded->bounds.size.y < open->bounds.size.y / 3);
+        CHECK_MESSAGE(count_shown(*session, "evo.hud.map") == 1, "folded, only the panel's title row shows");
+        CHECK(unexplained(*session) == 0);
+        // The meadow the map covered takes a hold now.
+        application.hand_tool = evo::HandTool::food;
+        const auto scattered = application.world().tally().scattered;
+        input.touch_down(9, open->map.center());
+        run(*session, input, camera, 30);
+        input.touch_up(9);
+        run(*session, input, camera, 2);
+        CHECK(application.world().tally().scattered > scattered);
+        tap(rect_of(*session, "evo.hud.map_fold")->center());
+        CHECK_FALSE(application.map_folded);
+        CHECK(count_shown(*session, "evo.hud.map") == 2);
+    }
+    SUBCASE("the overlays' legend folds by a tap on its title") {
+        application.debug = true;
+        application.overlays.territory = true;
+        run(*session, input, camera, 2);
+        const auto legend = rect_of(*session, "evo.overlay.legend");
+        REQUIRE(legend.has_value());
+        REQUIRE(application.legend_open);
+        const auto selected = application.selected();
+        // The title row, at the legend's top.
+        tap(legend->corner + Vec2{legend->size.x / 2, 6});
+        CHECK_FALSE(application.legend_open);
+        CHECK(application.selected() == selected);
+    }
+    SUBCASE("SETTINGS, DEBUG MODE, DEBUG, then RUNNING pauses and SINGLE TICK steps") {
+        kinetra::Accessibility accessibility;
+        kinetra::SoundSettings sound;
+        const auto data = kinetra_lab::data_rows_of(guide);
+        const auto mirror = evo::make_settings(application, accessibility, sound, data);
+        const auto settings = rect_of(*session, "evo.settings.settings_button");
+        REQUIRE(settings.has_value());
+        tap(settings->center());
+        REQUIRE(rect_of(*session, "evo.settings.resume").has_value());
+        tap(mirror.row_point(camera.viewport, kinetra_lab::settings_row("DEBUG MODE", data.size())));
+        CHECK(application.debug);
+        tap(rect_of(*session, "evo.settings.resume")->center());
+        const auto debug = rect_of(*session, "evo.settings.debug_button");
+        REQUIRE(debug.has_value());
+        tap(debug->center());
+        const auto running = rect_of(*session, "evo.menu.running");
+        REQUIRE(running.has_value());
+        REQUIRE_FALSE(application.time().paused());
+        tap(running->center());
+        CHECK(application.time().paused());
+        const auto ticks = application.world().ticks();
+        tap(rect_of(*session, "evo.menu.single_tick")->center());
+        CHECK(application.world().ticks() == ticks + 1);
+        tap(rect_of(*session, "evo.menu.running")->center());
+        CHECK_FALSE(application.time().paused());
+    }
+}
+
+namespace {
+/// A session of the stored open world on a phone, paused, whose first tap made the device touch,
+/// with FOOD in the hand: each placement scatters food (World::Tally::scattered), wherever it lands.
+struct PhoneHand {
+    std::unique_ptr<evo::Session> session =
+        session_of(evo::Configuration::open_world, std::make_shared<kinetra_lab::GuideMemory>());
+    evo::Application &application = session->application();
+    kinetra::Camera2D camera = window({390, 844});
+    SyntheticInput input;
+    static constexpr Vec2 meadow{195, 420};
+    /// 1/60 s frames: more than the 0.4 s of a hold.
+    static constexpr int hold_frames = 30;
+
+    PhoneHand() {
+        application.time().set_paused(true);
+        input.touch_tap(1, meadow);
+        run(*session, input, camera);
+        application.clear_selection();
+        application.hand_tool = evo::HandTool::food;
+    }
+    std::uint64_t scattered() const { return application.world().tally().scattered; }
+    void frames(int count) { run(*session, input, camera, count); }
+    /// One finger down at `from`, dragged 60 pixels right and down, then lifted.
+    void drag_from(Vec2 from) {
+        input.touch_down(3, from);
+        frames(1);
+        for (int step = 1; step <= 6; ++step) {
+            input.touch_move(3, from + Vec2{10, 10} * static_cast<float>(step));
+            frames(1);
+        }
+        input.touch_up(3);
+        frames(2);
+    }
+};
+} // namespace
+
+TEST_CASE("on a phone a drag that starts on the map, the HAND toolbar or the brain panel moves no camera "
+          "(#1053)") {
+    PhoneHand phone;
+    auto &application = phone.application;
+    const auto map = evo::map_layout(application, evo::theme(), phone.camera.viewport);
+    REQUIRE(map.has_value());
+    const auto still = [&](Vec2 from) {
+        const auto start = phone.camera.position;
+        phone.drag_from(from);
+        CHECK(phone.camera.position.x == start.x);
+        CHECK(phone.camera.position.y == start.y);
+    };
+    SUBCASE("the map's title row") {
+        still(map->bounds.corner + Vec2{30, 6});
+    }
+    SUBCASE("NEXT GROUP") {
+        still(map->button.center());
+    }
+    SUBCASE("the HAND toolbar") {
+        still({200, 10});
+    }
+    SUBCASE("the brain panel") {
+        const auto &creature = application.world().creatures().front();
+        application.follow(creature.id);
+        phone.frames(2);
+        REQUIRE(application.chosen());
+        const auto panel = evo::brain_panel(phone.camera.viewport);
+        still((panel.bounds.min + panel.bounds.max) * 0.5f);
+        CHECK(application.chosen());
+    }
+}
+
+TEST_CASE("on a phone two fingers that place one after the other each place once, and the first, still "
+          "down, places nothing more and pans nothing (#1053)") {
+    PhoneHand phone;
+    constexpr Vec2 second{120, 520};
+    phone.input.touch_down(3, PhoneHand::meadow);
+    phone.frames(PhoneHand::hold_frames);
+    const auto first = phone.scattered();
+    REQUIRE_MESSAGE(first > 0, "the first finger's hold places");
+    phone.input.touch_down(4, second);
+    phone.frames(PhoneHand::hold_frames);
+    const auto both = phone.scattered();
+    REQUIRE_MESSAGE(both > first, "the second finger's hold places");
+    SUBCASE("the first finger rests on") {
+        phone.frames(2 * PhoneHand::hold_frames);
+        CHECK_MESSAGE(phone.scattered() == both, "each finger places once");
+    }
+    SUBCASE("the first finger moves") {
+        const auto start = phone.camera.position;
+        for (int step = 1; step <= 6; ++step) {
+            phone.input.touch_move(3, PhoneHand::meadow + Vec2{10, 10} * static_cast<float>(step));
+            phone.frames(1);
+        }
+        CHECK(phone.camera.position.x == start.x);
+        CHECK(phone.camera.position.y == start.y);
+        CHECK(phone.scattered() == both);
+    }
+    phone.input.touch_up(3);
+    phone.input.touch_up(4);
+    phone.frames(2);
+    CHECK(phone.scattered() == both);
+    CHECK_FALSE(phone.application.chosen());
+}
+
+TEST_CASE("on a phone a finger that lands beside a held tool button places once, also when it then rests "
+          "(#1053)") {
+    PhoneHand phone;
+    const auto food = rect_of(*phone.session, "evo.hand.food_button");
+    REQUIRE(food.has_value());
+    phone.input.touch_down(5, food->center());
+    phone.frames(2);
+    const auto before = phone.scattered();
+    phone.input.touch_down(3, PhoneHand::meadow);
+    phone.frames(2);
+    const auto landed = phone.scattered();
+    REQUIRE_MESSAGE(landed > before, "the landing finger places, as a right click");
+    phone.frames(PhoneHand::hold_frames);
+    CHECK_MESSAGE(phone.scattered() == landed, "one finger, one placement: its rest places nothing more");
+    phone.input.touch_up(3);
+    phone.input.touch_up(5);
+    phone.frames(2);
+    CHECK(phone.scattered() == landed);
+}
+
+TEST_CASE("on a phone a hold places nothing after a pinch, after a focus loss or in explain mode (#1053)") {
+    PhoneHand phone;
+    auto &input = phone.input;
+    SUBCASE("a pinch, then one finger left at rest: no hold, and its lift selects nothing") {
+        input.touch_down(3, PhoneHand::meadow);
+        input.touch_down(4, PhoneHand::meadow + Vec2{60, 0});
+        phone.frames(1);
+        input.touch_move(4, PhoneHand::meadow + Vec2{120, 0});
+        phone.frames(2);
+        input.touch_up(4);
+        phone.frames(PhoneHand::hold_frames);
+        input.touch_up(3);
+        phone.frames(2);
+        CHECK(phone.scattered() == 0);
+        CHECK_FALSE(phone.application.selected());
+    }
+    SUBCASE("a focus loss ends the hold: the next touch starts its 0.4 s anew") {
+        input.touch_down(3, PhoneHand::meadow);
+        phone.frames(18);
+        input.lose_focus();
+        phone.frames(1);
+        input.touch_down(4, PhoneHand::meadow);
+        phone.frames(12);
+        CHECK_MESSAGE(phone.scattered() == 0, "0.3 s, then 0.2 s, are no hold");
+        phone.frames(PhoneHand::hold_frames);
+        CHECK(phone.scattered() > 0);
+    }
+    SUBCASE("in explain mode a hold explains and places nothing") {
+        input.touch_tap(9, help_button);
+        phone.frames(2);
+        input.touch_down(3, PhoneHand::meadow);
+        phone.frames(PhoneHand::hold_frames);
+        input.touch_up(3);
+        phone.frames(2);
+        CHECK(phone.scattered() == 0);
+    }
 }

@@ -6,6 +6,7 @@
 
 #include <kinetra/runtime/hud_text.h>
 #include <kinetra/runtime/ui/draw.h>
+#include <kinetra/runtime/ui/grip.h>
 #include <kinetra/simulation/collision_grid.h>
 
 #include <algorithm>
@@ -17,7 +18,13 @@ namespace {
 
 using kinetra::Vec2;
 
-constexpr std::string_view map_card = "evo.hud.map", next_group_card = "evo.hud.next_group";
+constexpr std::string_view map_card = "evo.hud.map", next_group_card = "evo.hud.next_group",
+                           fold_card = "evo.hud.map_fold";
+
+/// The glyph of the map's fold button: `-` folds the open map, `+` opens the folded one.
+std::string_view fold_glyph(const Application &application) {
+    return application.map_folded ? "+" : "-";
+}
 constexpr std::string_view next_group_label = "NEXT GROUP  G";
 /// The radius of a group's dot, in panel pixels: smallest_dot for one creature among many, and
 /// dot_growth more for the largest group, in proportion to the count between.
@@ -65,7 +72,10 @@ std::optional<MapLayout> map_layout(const Application &application, const kinetr
     const float height = chrome + shown_height;
     MapLayout layout;
     layout.bounds = {{kinetra::hud::margin, flows_panel_clear_top},
-                     {map_width * scale + 2 * padding, height}};
+                     {map_width * scale + 2 * padding, application.map_folded ? row : height}};
+    layout.fold = kinetra::ui::title_button_rect(frame, layout.bounds, 0);
+    if (application.map_folded)
+        return layout;
     const auto content = kinetra::ui::panel(frame, layout.bounds, "Map", map_card);
     layout.map = {content.corner, {content.size.x, shown_height}};
     layout.button = {{content.left(), content.bottom() - row}, {content.size.x, row}};
@@ -116,10 +126,13 @@ MapPress press_map(const Application &application, const kinetra::Input &input,
     const auto content = map_content(application, theme, camera_view(camera));
     kinetra::ui::Frame frame(input, theme, kinetra::DebugMenu::scale(camera.viewport), state);
     kinetra::ui::panel(frame, layout->bounds, "Map", map_card);
-    press.look_at = kinetra::ui::minimap(frame, layout->map, content.view(), map_card);
-    press.next_cluster = kinetra::ui::button(frame, layout->button, next_group_label, next_group_card);
+    press.fold = kinetra::ui::title_button(frame, layout->bounds, 0, fold_glyph(application), fold_card);
+    if (!application.map_folded && !press.fold) {
+        press.look_at = kinetra::ui::minimap(frame, layout->map, content.view(), map_card);
+        press.next_cluster = kinetra::ui::button(frame, layout->button, next_group_label, next_group_card);
+    }
     const auto actions = kinetra::ui_actions(input);
-    press.taken = press.look_at.has_value() || press.next_cluster ||
+    press.taken = press.fold || press.look_at.has_value() || press.next_cluster ||
                   (actions.point.started && layout->bounds.contains(actions.point.position));
     return press;
 }
@@ -135,6 +148,9 @@ void draw_map(kinetra::Runtime &runtime, const Application &application) {
     kinetra::ui::FrameState state;
     kinetra::ui::Frame frame(none, theme, kinetra::DebugMenu::scale(viewport), state, &runtime);
     kinetra::ui::panel(frame, layout->bounds, "Map", map_card);
+    kinetra::ui::title_button(frame, layout->bounds, 0, fold_glyph(application), fold_card);
+    if (application.map_folded)
+        return;
     kinetra::ui::minimap(frame, layout->map, content.view(), map_card);
     kinetra::ui::button(frame, layout->button, next_group_label, next_group_card);
 }

@@ -61,8 +61,20 @@ inline constexpr DroughtLook drought_look = DroughtLook::frame;
 /// `figures`, the user's pick of 2026-12-12: the pack reads as creatures before a word is read.
 enum class PackLook : std::uint8_t { figures, number, hint };
 inline constexpr PackLook pack_look = PackLook::figures;
+/// The share of a long press (kinetra::LongPress) from which its ring shows: a quick tap
+/// flashes none.
+inline constexpr float hold_ring_from = 0.25f;
+/// The ring around a finger held on the meadow at `at` (logical window pixels), filled to
+/// `share` of the hold that places the hand's tool (#1053), in the accent color.
+void draw_hold_ring(kinetra::Runtime &runtime, kinetra::Vec2 at, float share);
+/// Whether the screen point `at` lies on a tool's name beside its touch button (#1053), while
+/// `controls` show in a window of `viewport` drawn in `theme`: a hold there is no placement.
+bool on_tool_name(const kinetra::ui::TouchControls<PlayAction> &controls, const kinetra::ui::Theme &theme,
+                  kinetra::Vec2 viewport, kinetra::Vec2 at);
 /// Evo's bindings: the Lab's move (WASD or the arrow keys, kinetra_lab::bindings()) and the
-/// keys of PlayAction, written out so they do not follow Kinetra's defaults.
+/// keys of PlayAction, written out so they do not follow Kinetra's defaults. No mouse button
+/// pans (Bindings::pan is empty): the right button places the hand's tool, so a drag pans by
+/// one finger only (#1053).
 const kinetra::Bindings<PlayAction> &bindings();
 /// Evo's on-screen controls for touch: the move stick bottom left, which pans; bottom right
 /// FOOD `1` in the corner, then upward FIRE `2`, STONE `3`, DROUGHT `4` and HUNTERS `5` on
@@ -204,6 +216,9 @@ inline constexpr kinetra::Color light_flow_color{0.95f, 0.85f, 0.35f}, plants_fl
 /// Meadow, Maze, Rift or Open; otherwise the lab whose school they went to, Demo, Dotio or i4sim;
 /// `Tribe <number>` past those.
 std::string tribe_origin(const World &world, std::uint8_t tribe);
+/// Whom a line of the chronicle is about: in a world of one line once its founder has a name,
+/// the line by that name, "Yara's line" (#1050); else tribe_origin().
+std::string feed_origin(const Application &application, std::uint8_t tribe);
 
 /// One living tribe in the census panel: its number, its name of origin (tribe_origin()), its
 /// living grazers, and the crafts any of them knows, a bit per Craft.
@@ -254,11 +269,13 @@ inline constexpr float census_width = 236;
 /// of the viewport while Application::statistics is off. While `controls` show, only the
 /// statistics' lines, between them (statistics_place()).
 float statistics_top(const Application &application, kinetra::Vec2 viewport,
-                     const kinetra::ui::TouchControls<PlayAction> *controls = nullptr);
+                     const kinetra::ui::TouchControls<PlayAction> *controls = nullptr,
+                     const kinetra::ui::Theme &theme = kinetra::ui::default_theme());
 
 /// Where the statistics' lines are drawn: the left edge of their text and its scale. At the
 /// left margin at kinetra::hud::text_scale; while `controls` show, centered between the left
-/// and the right corner's controls, scaled down where the widest line would not fit there.
+/// and the right corner's controls and the tools' names beside them (drawn in `theme`), scaled
+/// down where the widest line would not fit there.
 struct StatisticsPlace {
     float left{};
     float scale{};
@@ -267,7 +284,8 @@ struct StatisticsPlace {
     float line_top(kinetra::Vec2 viewport, int line) const;
 };
 StatisticsPlace statistics_place(const Application &application, kinetra::Vec2 viewport,
-                                 const kinetra::ui::TouchControls<PlayAction> *controls = nullptr);
+                                 const kinetra::ui::TouchControls<PlayAction> *controls = nullptr,
+                                 const kinetra::ui::Theme &theme = kinetra::ui::default_theme());
 
 /// The chronicle feed (#629): how many of the newest events it shows, and how its entries fade
 /// with age: whole for feed_hold_seconds of simulated time, then over feed_fade_seconds (times
@@ -331,9 +349,9 @@ float overlay_legend_width(const kinetra::ui::Theme &theme, std::span<const kine
 /// (statistics_top()); rows that do not fit are left out.
 kinetra::ui::Rect overlay_legend_rect(const Application &application, const kinetra::ui::Theme &theme,
                                       kinetra::Vec2 viewport, std::span<const kinetra::ui::LegendRow> rows);
-/// Gives a press of `input` on the overlays' legend to it: folds or opens the legend, or hides or
-/// shows a row's colors (Application::legend_hidden). A right click on it is taken and changes
-/// nothing, so it drops no food. Returns whether the press was the legend's.
+/// Gives a press of `input` on the overlays' legend to it, a left click or a finger's tap: folds
+/// or opens the legend, or hides or shows a row's colors (Application::legend_hidden). A right click on it is
+/// taken and changes nothing, so it drops no food. Returns whether the press was the legend's.
 bool press_overlay_legend(Application &application, const kinetra::Input &input,
                           const kinetra::Camera2D &camera, const kinetra::ui::Theme &theme);
 
@@ -344,9 +362,12 @@ bool press_overlay_legend(Application &application, const kinetra::Input &input,
 /// clear of the touch controls, which take the bottom corners, and of the brain panel at the
 /// top right; the
 /// overlays' legend and the flows panel start below it (map_clear_top()). None while
-/// Application::statistics is off or the world has walls, whose habitat fits the window.
+/// Application::statistics is off or the world has walls, whose habitat fits the window. The
+/// title row holds the button that folds the map (`fold`, `-`, and `+` to open it again):
+/// while Application::map_folded the panel keeps its width and only its title row, and `map`
+/// and `button` are empty (#1053).
 struct MapLayout {
-    kinetra::ui::Rect bounds, map, button;
+    kinetra::ui::Rect bounds, map, button, fold;
 };
 inline constexpr float map_width = 200, map_height = 140;
 std::optional<MapLayout> map_layout(const Application &application, const kinetra::ui::Theme &theme,
@@ -378,11 +399,13 @@ void draw_map(kinetra::Runtime &runtime, const Application &application);
 /// drag that follows while the button stays down, give the world point to look at; a press on
 /// NEXT GROUP asks for the next group. `taken` for any press on the panel and through a drag
 /// of the map, so that no creature behind it is selected. `state` is the caller's, kept from
-/// frame to frame for the drag.
+/// frame to frame for the drag. `fold` when the title row's button was pressed: the caller
+/// toggles Application::map_folded.
 struct MapPress {
     bool taken{};
     std::optional<kinetra::Vec2> look_at;
     bool next_cluster{};
+    bool fold{};
 };
 MapPress press_map(const Application &application, const kinetra::Input &input,
                    const kinetra::Camera2D &camera, const kinetra::ui::Theme &theme,
