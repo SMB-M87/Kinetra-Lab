@@ -60,6 +60,7 @@ The bundled launcher's DOTIO card opens a page of three cards, EASY, MEDIUM and 
 | DEBUG / Shift+Ctrl | Open the debug menu, which switches Debug Mode on |
 | Wheel, ZOOM row | Zoom in Debug Mode: 2.5–50 px/unit, 25–50 outside it |
 | M, click or tap on the small map | Open the large map of this life, while the world runs on; M or any click closes it ([minimap](#the-minimap)) |
+| Click or tap - on the small map's title | Fold the small map to its title row; + or its title opens it again ([HUD places](#hud-places)) |
 | Touch: left stick | Move the player |
 | Touch: FIRE stick | Aim along the stick and shoot while it points |
 
@@ -107,7 +108,7 @@ flowchart LR
 | `frame/` | `GameTick`, and the snapshots drawing blends between ticks |
 | `debug/` | The layers, the menu rows and the AIDS trails |
 | top level: `record.h` | The record: the best round per difficulty (`RecordBook`) and when a round (`RoundNumbers`) beats it |
-| `presentation/` | Session and drawing, the minimap (`map.cpp`), the record's file (`record_file.h`), the balance file (`balance_file.h`), and what explain mode registers (`explain_screen`) with the guide; needs `Kinetra::Runtime` |
+| `presentation/` | Session and drawing, the minimap (`map.cpp`), the record's file (`record_file.h`), the balance file (`balance_file.h`), the HUD's places (`hud_file.h`), and what explain mode registers (`explain_screen`) with the guide; needs `Kinetra::Runtime` |
 | `src/cards.h` | The explain cards, generated from its [cards page](docs/cards.md) |
 
 ## How it works
@@ -143,8 +144,19 @@ flowchart LR
 - **How much is kept.** Every cell seen since the last death, in absolute cells, so streaming does not move them: per 32 x 32 district one bit for seen and one for the wall, 256 bytes, allocated when its first cell is seen. A death forgets them; a new world starts with a new `Application`.
 - **The style.** `dotio::map_style` holds the three picks of the mockups, one line each: where the map shows (`MapPlacement`: the small map, the large one on M, or both), which enemies show (`MapEnemies`: none, those on screen, or every simulated one) and the fog (`MapFog`: dark, fading for cells out of view, or the maze's own colors). The values are the advised ones until the user picks (#489).
 - **The small map** shows `corner_columns` x `corner_rows` cells (40 x 28) around the camera, top right below the toolbar, below the frame-time graph while it shows; it gives way to the inspector, which takes that corner. In a small window it takes at most 40% of the width and 35% of the height.
+- **Minimize.** The - button at the right of the small map's title folds it to its title row; + or a press elsewhere on the title opens it again. The button takes its press: it never opens the large map or shoots. M still opens the large map. The state is saved ([HUD places](#hud-places)).
 - **The large map** shows every cell seen in this life and the camera's view, in 80% of the window over the darkened world. It is part of play: the world runs on while it shows (#942), and a world paused in debug mode stays paused; M or any press closes it, and no press on a map reaches the world as a shot.
 - **The dots.** Enemies in the color of their [AI state](#ai-states), 2.5 panel pixels; the player last, in the player's color, 3.5. The camera's view is the kit's accent outline.
+
+### HUD places
+
+The small map and the bars (health, mana and bullet speed as one group) can each sit elsewhere and fade (#943). `dotio::HudPlaces` ([hud_file.h](include/dotio/presentation/hud_file.h)) holds, for each, a `kinetra::ui::Placement` or none for its automatic place, and an opacity from 0.3 to 1; for the map also whether it is minimized.
+
+- **A place is an anchor and an offset** (Kinetra's `kinetra/view/ui/placement.h`): the element ties to one of nine points of the window and keeps its offset from there in panel pixels (`DebugMenu::scale()`), so it stays against the same edge in another window. `map_layout()` and `hud_layout()` take the places; each frame the element is kept inside the window below the settings toolbar (`hud_area()`, `hud_bounds()`). `HudLayout::bars_group` is the rectangle the bars' placement moves.
+- **Unmoved, an element keeps today's place:** the map top right, the bars bottom left or between the touch sticks. A moved element keeps its place in both input modes.
+- **Opacity** fades the whole element, panel, map, button and text, through one `kinetra::ScopedOpacity` in `draw_map()` and `render()`.
+- **Kept in `dotio/hud.json`**, format `dotio.hud` version 1, while `kinetra_lab::saved_settings` holds `SavedSetting::dotio_hud`: `map` and `bars` each with `opacity` and, when moved, `anchor` and `offset`; `map` with `minimized`. The session reads it from the run's store when it starts, only when the run keeps its settings (`GuideMemory::settings`), and writes it when the minimize button changes the map, never per frame. A file that does not decode is set aside and the automatic places are used; a newer build's file is kept untouched. Captures, the tour, the bench and the tests keep their own memory, so they show the automatic places.
+- **No edit mode yet:** step 4 of #943 adds SETTINGS → EDIT HUD to drag and fade the elements; until then only the minimize button changes a place.
 
 ### AI states
 

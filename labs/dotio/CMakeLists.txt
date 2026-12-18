@@ -90,7 +90,7 @@ if(BUILD_TESTING)
         PASS_REGULAR_EXPRESSION "Every run equals the recording")
 endif()
 if(KINETRA_BUILD_RUNTIME)
-    add_library(kinetra_dotio_presentation src/presentation/balance_file.cpp src/presentation/map.cpp
+    add_library(kinetra_dotio_presentation src/presentation/balance_file.cpp src/presentation/hud_file.cpp src/presentation/map.cpp
         src/presentation/presentation.cpp src/presentation/record_file.cpp src/presentation/session.cpp
         src/presentation/settings_file.cpp)
     # kinetra_lab_storage: the files of Dotio's record, balance and settings (dotio/presentation/).
@@ -104,6 +104,9 @@ if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     # Dotio's saved difficulty (dotio/presentation/settings_file.h).
     kinetra_add_doctest(kinetra_dotio_settings_file_tests PREFIX kinetra_dotio_settings_file
         SOURCES tests/settings_file_tests.cpp LIBRARIES kinetra_dotio_presentation)
+    # Dotio's saved HUD places (dotio/presentation/hud_file.h).
+    kinetra_add_doctest(kinetra_dotio_hud_file_tests PREFIX kinetra_dotio_hud_file
+        SOURCES tests/hud_file_tests.cpp LIBRARIES kinetra_dotio_presentation nlohmann_json::nlohmann_json)
     # Dotio's balance as a scene file a person edits (dotio/presentation/balance_file.h).
     kinetra_add_doctest(kinetra_dotio_balance_file_tests PREFIX kinetra_dotio_balance_file
         SOURCES tests/balance_file_tests.cpp LIBRARIES kinetra_dotio_presentation)

@@ -9,6 +9,7 @@
 #include <kinetra/runtime/frame_time_graph.h>
 #include <kinetra/runtime/hud_text.h>
 #include <kinetra/runtime/inspector_layout.h>
+#include <kinetra/runtime/renderer.h>
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/runtime/ui/draw.h>
 #include <kinetra/runtime/ui/widgets.h>
@@ -24,12 +25,17 @@ using kinetra::Aabb;
 using kinetra::Vec2;
 namespace ui = kinetra::ui;
 
-constexpr std::string_view map_card = "dotio.hud.map", large_map_card = "dotio.hud.large_map";
+constexpr std::string_view map_card = "dotio.hud.map", large_map_card = "dotio.hud.large_map",
+                           minimize_card = "dotio.hud.map_minimize";
 constexpr std::string_view large_title = "Map of this life  M closes";
 
 /// The small map's title: with the key that opens the large map, where the style has one.
 std::string_view corner_title(const MapStyle &style) {
     return style.placement == MapPlacement::corner_and_large ? "Map  M" : "Map";
+}
+/// The label of the small map's button: - minimizes, + restores.
+std::string_view minimize_label(const MapLayout &layout) {
+    return layout.minimized ? "+" : "-";
 }
 /// The small map's size in panel pixels, at DebugMenu::scale(): the aspect of corner_columns to
 /// corner_rows.
@@ -127,7 +133,7 @@ void add_cells(MapContent &content, Application &application, const ui::Theme &t
 } // namespace
 
 MapLayout map_layout(const Application &application, const ui::Theme &theme, Vec2 viewport, bool inspecting,
-                     const MapStyle &style) {
+                     const HudPlaces &places, const MapStyle &style) {
     MapLayout layout;
     const float scale = kinetra::DebugMenu::scale(viewport);
     const float title = theme.metrics.row_height * scale, padding = theme.metrics.padding * scale;
@@ -144,15 +150,25 @@ MapLayout map_layout(const Application &application, const ui::Theme &theme, Vec
         const float fit = std::min({1.f, viewport.x * corner_window_share.x / (corner_width * scale),
                                     viewport.y * corner_window_share.y / (corner_height * scale)});
         const Vec2 map = Vec2{corner_width, corner_height} * (scale * fit);
-        const Vec2 size = map + Vec2{2 * padding, title + 2 * padding};
-        // Below the toolbar, which reaches far right in a narrow window, and below the
-        // frame-time graph, which takes the top right corner while it shows (draw_inspector()).
-        const float top = application.frame_times
-                              ? kinetra::FrameTimeGraph::origin(viewport).y +
-                                    kinetra::FrameTimeGraph::total_height + kinetra::inspector_margin
-                              : kinetra::SettingsOverlay::toolbar_height + kinetra::hud::margin;
-        layout.corner = ui::Rect{{viewport.x - kinetra::hud::margin - size.x, top}, size};
-        layout.corner_map = {layout.corner->corner + Vec2{padding, title + padding}, map};
+        layout.minimized = places.map_minimized;
+        // Minimized, the panel keeps its width and only its title row.
+        const Vec2 size = layout.minimized ? Vec2{map.x + 2 * padding, title}
+                                           : map + Vec2{2 * padding, title + 2 * padding};
+        if (places.map.placement) {
+            layout.corner =
+                ui::placed(*places.map.placement, size, hud_area(viewport), scale, hud_bounds(viewport));
+        } else {
+            // Below the toolbar, which reaches far right in a narrow window, and below the
+            // frame-time graph, which takes the top right corner while it shows (draw_inspector()).
+            const float top = application.frame_times
+                                  ? kinetra::FrameTimeGraph::origin(viewport).y +
+                                        kinetra::FrameTimeGraph::total_height + kinetra::inspector_margin
+                                  : kinetra::SettingsOverlay::toolbar_height + kinetra::hud::margin;
+            layout.corner = ui::Rect{{viewport.x - kinetra::hud::margin - size.x, top}, size};
+        }
+        layout.corner_map = {layout.corner->corner + Vec2{padding, title + padding},
+                             layout.minimized ? Vec2{} : map};
+        layout.minimize = {{layout.corner->right() - title, layout.corner->top()}, {title, title}};
     }
     return layout;
 }
@@ -192,9 +208,9 @@ MapContent map_content(Application &application, const ui::Theme &theme, const k
 
 MapPress press_map(Application &application, const ui::Theme &theme, const kinetra::Input &input,
                    const kinetra::Camera2D &camera, bool inspecting, ui::FrameState &state,
-                   const MapStyle &style) {
+                   const HudPlaces &places, const MapStyle &style) {
     MapPress press;
-    const auto layout = map_layout(application, theme, camera.viewport, inspecting, style);
+    const auto layout = map_layout(application, theme, camera.viewport, inspecting, places, style);
     const auto actions = kinetra::ui_actions(input);
     if (layout.large) {
         // Any press closes the large map, wherever it lies.
@@ -209,26 +225,40 @@ MapPress press_map(Application &application, const ui::Theme &theme, const kinet
     }
     ui::Frame frame(input, theme, kinetra::DebugMenu::scale(camera.viewport), state);
     ui::panel(frame, *layout.corner, corner_title(style), map_card);
+    // The button takes its press first: it never opens the large map.
+    const bool on_button = ui::button(frame, layout.minimize, minimize_label(layout), minimize_card);
+    const bool on_panel = actions.point.started && layout.corner->contains(actions.point.position);
+    if (on_button || layout.minimized) {
+        // A press anywhere on a minimized map's title restores it.
+        press.minimize = on_button || on_panel;
+        press.taken = on_button || on_panel;
+        return press;
+    }
     const auto content = map_content(application, theme, camera, false, style);
     const bool on_map = ui::minimap(frame, layout.corner_map, content.view(), map_card).has_value();
-    const bool on_panel = actions.point.started && layout.corner->contains(actions.point.position);
     // The large map opens on the press; a drag that the press started stays the map's.
     press.toggle = style.placement == MapPlacement::corner_and_large && on_panel;
     press.taken = on_map || on_panel;
     return press;
 }
 
-void draw_map(kinetra::Runtime &runtime, Application &application, bool inspecting, const MapStyle &style) {
+void draw_map(kinetra::Runtime &runtime, Application &application, bool inspecting, const HudPlaces &places,
+              const MapStyle &style) {
     const auto &theme = runtime.theme();
     const auto viewport = runtime.camera.viewport;
-    const auto layout = map_layout(application, theme, viewport, inspecting, style);
+    const auto layout = map_layout(application, theme, viewport, inspecting, places, style);
     const kinetra::Input none{};
     ui::FrameState state;
     ui::Frame frame(none, theme, kinetra::DebugMenu::scale(viewport), state, &runtime);
     if (layout.corner) {
+        // The panel, the map and the button fade as one.
+        const kinetra::ScopedOpacity faded(runtime.renderer(), places.map.opacity);
         ui::panel(frame, *layout.corner, corner_title(style), map_card);
-        const auto content = map_content(application, theme, runtime.camera, false, style);
-        ui::minimap(frame, layout.corner_map, content.view(), map_card);
+        ui::button(frame, layout.minimize, minimize_label(layout), minimize_card);
+        if (!layout.minimized) {
+            const auto content = map_content(application, theme, runtime.camera, false, style);
+            ui::minimap(frame, layout.corner_map, content.view(), map_card);
+        }
     }
     if (layout.large) {
         const auto view = camera_view(runtime.camera);

@@ -22,6 +22,9 @@ enum class SavedSetting {
     sound,
     /// Dotio's last difficulty, in Dotio's own file (dotio/presentation/settings_file.h).
     dotio_difficulty,
+    /// Dotio's HUD places: the small map's and the bars' places, opacity and the map minimized,
+    /// in Dotio's own file (dotio/presentation/hud_file.h).
+    dotio_hud,
 };
 
 /// A set of SavedSetting values: which settings a run saves.
@@ -55,7 +58,7 @@ class SavedSet {
 /// STATISTICS, DEBUG MODE, FRAME TIMES, the debug menu's overlay rows and its cheats (Dotio's
 /// INVULNERABLE).
 inline constexpr SavedSet saved_settings{SavedSetting::calm_mode, SavedSetting::sound,
-                                         SavedSetting::dotio_difficulty};
+                                         SavedSetting::dotio_difficulty, SavedSetting::dotio_hud};
 
 /// Whether `setting` is in saved_settings.
 constexpr bool saved(SavedSetting setting) {

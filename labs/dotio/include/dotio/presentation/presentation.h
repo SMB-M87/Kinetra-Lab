@@ -1,5 +1,6 @@
 #pragma once
 #include "dotio/application.h"
+#include "dotio/presentation/hud_file.h"
 #include <kinetra/runtime/bitmap_text.h>
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/settings_view.h>
@@ -92,7 +93,7 @@ kinetra::Vec2 drawn_camera_shift(Application &application);
 void render(kinetra::Runtime &runtime, Application &application, const kinetra::SettingsOverlay &settings,
             const kinetra::DebugMenu &menu, const kinetra::InspectorView *inspector = nullptr,
             const std::function<void(const kinetra::Camera2D &)> &on_top = {},
-            const kinetra::ui::TouchControls<Action> *controls = nullptr);
+            const kinetra::ui::TouchControls<Action> *controls = nullptr, const HudPlaces &places = {});
 
 /// Where the minimap shows (#489): a small map of the cells around the camera in the top right
 /// corner, always; a large map of everything explored in this life, opened with M or a press on
@@ -119,20 +120,26 @@ inline constexpr MapStyle map_style{
 };
 /// Where the minimap's panels go in a window of `viewport` logical pixels.
 struct MapLayout {
-    /// The small map's panel and the map in it, top right; none where the style has no small
-    /// map, while the large map is open, and while the inspector shows, which takes that corner.
-    /// Below the frame-time graph while FRAME TIMES shows it.
+    /// The small map's panel and the map in it; none where the style has no small map, while the
+    /// large map is open, and while the inspector shows, which takes a corner of its own. At its
+    /// HudPlaces::map placement, else top right, below the frame-time graph while FRAME TIMES
+    /// shows it. Minimized, the panel is its title row and the map has no size.
     std::optional<kinetra::ui::Rect> corner{};
     kinetra::ui::Rect corner_map{};
+    /// Whether the small map is minimized (HudPlaces::map_minimized), and its button at the
+    /// right of its title row: - minimizes, + restores.
+    bool minimized{};
+    kinetra::ui::Rect minimize{};
     /// The large map's panel and the map in it, in the middle of the window, while it is open.
     std::optional<kinetra::ui::Rect> large{};
     kinetra::ui::Rect large_map{};
 };
 /// The layout of the minimap for `application` in `viewport`, with its large map open or not
 /// (Application::large_map) and the inspector showing or not, at `theme`'s sizes and
-/// DebugMenu::scale().
+/// DebugMenu::scale(). A small map at a placement (`places`) is tied to the window
+/// (kinetra::ui::placed()) and kept inside it below the settings toolbar.
 MapLayout map_layout(const Application &application, const kinetra::ui::Theme &theme, kinetra::Vec2 viewport,
-                     bool inspecting, const MapStyle &style = map_style);
+                     bool inspecting, const HudPlaces &places = {}, const MapStyle &style = map_style);
 /// What a map shows, in world units, as the UI kit's minimap takes it: the explored cells of
 /// this life (Application::explored()) as runs of wall and floor, the enemies the style shows in
 /// the color of their state, the player last, and the camera's view.
@@ -158,16 +165,20 @@ struct MapPress {
     /// Whether the press lay on a map's panel or the large map was open, so the world does not
     /// take it as a shot.
     bool taken{};
+    /// A press on the small map's - or + button, or on a minimized map's title: minimize or
+    /// restore it (HudPlaces::map_minimized). Never with `toggle`.
+    bool minimize{};
 };
 /// The minimap's answer to `input` (the session's, before the world's) with `camera` as render()
 /// draws and `theme` as the runtime has it; `state` is the session's, so a press held across
 /// frames stays one press.
 MapPress press_map(Application &application, const kinetra::ui::Theme &theme, const kinetra::Input &input,
                    const kinetra::Camera2D &camera, bool inspecting, kinetra::ui::FrameState &state,
-                   const MapStyle &style = map_style);
-/// Draws the minimap where map_layout() puts it, the large one over a dimmed world.
+                   const HudPlaces &places = {}, const MapStyle &style = map_style);
+/// Draws the minimap where map_layout() puts it, the large one over a dimmed world; the small
+/// one at its HudPlaces::map opacity (kinetra::ScopedOpacity).
 void draw_map(kinetra::Runtime &runtime, Application &application, bool inspecting,
-              const MapStyle &style = map_style);
+              const HudPlaces &places = {}, const MapStyle &style = map_style);
 /// Where render() draws the HUD in a window of `viewport` logical pixels, with text as wide as
 /// `width` measures it at scale 1: the HEALTH, MANA and BULLET SPEED bars, and the statistics'
 /// rows while STATISTICS is on (the population row in Debug Mode only).
@@ -175,6 +186,8 @@ struct HudLayout {
     /// The bars' scale; the statistics have their own (statistics_scale).
     float scale{};
     std::array<kinetra::ui::Rect, 3> bars{};
+    /// The rectangle around the three bars, which HudPlaces::bars places.
+    kinetra::ui::Rect bars_group{};
     /// The rows' text, empty for a row not shown, and where each is drawn.
     std::string rates{}, population{};
     float statistics_scale{};
@@ -182,6 +195,10 @@ struct HudLayout {
     /// The rectangles around the rows' text, for explain mode.
     kinetra::ui::Rect rates_rect{}, population_rect{};
 };
+/// The window of `viewport` logical pixels, which a moved HUD element is tied to, and the part
+/// of it the element is kept inside: all of it below the settings toolbar.
+kinetra::ui::Rect hud_area(kinetra::Vec2 viewport);
+kinetra::ui::Rect hud_bounds(kinetra::Vec2 viewport);
 /// Width of `text` in the HUD's font at scale 1, in screen pixels, without a window: Dotio's
 /// theme (dotio::theme(), the pixel font). The `width` hud_layout() measures with where no
 /// Runtime is at hand; render() measures as it draws.
@@ -189,10 +206,13 @@ float hud_text_width(std::string_view text);
 /// While `controls` show (kinetra::ui::TouchControls::shown()), the bars sit in the bottom
 /// middle between the sticks, scaled down where the window leaves too little room, the
 /// statistics stand above the FIRE stick at the window's scale. Keyboard and mouse players see
-/// the bars bottom left.
+/// the bars bottom left. Bars at a placement (HudPlaces::bars) sit there in both input modes,
+/// tied to the window with offsets in DebugMenu::scale()'s panel pixels and kept inside it below
+/// the settings toolbar.
 HudLayout hud_layout(Application &application, kinetra::Vec2 viewport,
                      const std::function<float(std::string_view)> &width,
-                     const kinetra::ui::TouchControls<Action> *controls = nullptr);
+                     const kinetra::ui::TouchControls<Action> *controls = nullptr,
+                     const HudPlaces &places = {});
 
 /// The card of `enemy`'s AI state (labs/dotio/docs/cards.md, "AI states").
 std::string_view state_card(const Enemy &enemy);
@@ -205,7 +225,8 @@ std::string_view state_card(const Enemy &enemy);
 void explain_screen(kinetra::ui::Frame &frame, Application &application,
                     const kinetra::SettingsOverlay &settings, const kinetra::DebugMenu &menu,
                     const kinetra::InspectorView *inspector, const kinetra::Camera2D &camera,
-                    const kinetra::ui::TouchControls<Action> *controls = nullptr);
+                    const kinetra::ui::TouchControls<Action> *controls = nullptr,
+                    const HudPlaces &places = {});
 /// State summary for DotioSession::status(): difficulty, pause, health, mana, kills, the
 /// debug and ghost modes and, while a system of the game tick is off, the `systems off` line
 /// (kinetra_lab::systems_off_line).
