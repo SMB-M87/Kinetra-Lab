@@ -7,10 +7,11 @@ from __future__ import annotations
 
 import io
 import json
+import shutil
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -103,6 +104,101 @@ class PaceTests(unittest.TestCase):
         self.assertEqual([found.seed for found in pace.paces(self.output)], [2, 10])
         with tempfile.TemporaryDirectory() as empty, redirect_stderr(io.StringIO()):
             self.assertEqual(pace.main([empty]), 2)
+
+
+class PaceContractTests(unittest.TestCase):
+    """Cases from the contract in tools/evo_observe/README.md#the-pace-of-one-line."""
+
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.output = Path(self.temporary.name)
+
+    def tearDown(self):
+        self.temporary.cleanup()
+
+    def found(self, lineage: list[dict], events: list[dict] = (), tribes: list[dict] = ()) -> pace.Pace:
+        write_seed(self.output, 1, lineage, list(events), list(tribes))
+        [found] = pace.paces(self.output)
+        return found
+
+    def test_only_a_lit_fire_is_fire_and_only_what_is_built_is_a_hut_or_a_field(self):
+        found = self.found(
+            [creature(0, "present", 1)],
+            [
+                {"tick": 100, "kind": "craft_found", "craft": "fire"},
+                {"tick": 200, "kind": "craft_found", "craft": "building"},
+                {"tick": 250, "kind": "craft_found", "craft": "farming"},
+                {"tick": 300, "kind": "fire_lit"},
+                {"tick": 400, "kind": "built", "craft": "building"},
+                {"tick": 500, "kind": "built", "craft": "farming"},
+            ],
+        )
+        self.assertEqual(found.steps["FIRE"], (30.0, 0))
+        self.assertEqual(found.steps["HUT"], (40.0, 0))
+        self.assertEqual(found.steps["FIELD"], (50.0, 0))
+
+    def test_a_hunter_born_is_no_child_of_the_line_and_no_part_of_its_front(self):
+        found = self.found(
+            [
+                creature(0, "present", 1),
+                creature(0, "present", 9, role="hunter"),
+                creature(10, "born", 10, 5, role="hunter"),
+                creature(80, "born", 2, 1),
+            ],
+            [{"tick": 50, "kind": "camp_founded"}],
+        )
+        self.assertEqual(found.steps["CHILD"], (8.0, 1))
+        self.assertEqual(found.steps["CAMP"], (5.0, 0))
+        self.assertEqual((found.living, found.max_generation), (2, 1))
+
+    def test_a_birth_in_the_tick_its_parent_dies_keeps_the_line_alive(self):
+        # The observatory writes a tick's deaths before its births (observatory.cpp).
+        found = self.found(
+            [
+                creature(0, "present", 1),
+                {"tick": 100, "event": "died", "id": 1},
+                creature(100, "born", 2, 1),
+            ]
+        )
+        self.assertEqual(found.living, 1)
+        self.assertIsNone(found.died_out)
+        self.assertIn("1 living, gen 1", pace.report([found]))
+
+    def test_a_run_that_ends_between_minutes_counts_no_minute_it_did_not_observe(self):
+        # A run of 630 s: minutes 1 to 10, then the end. A run of 570 s never sees minute 10.
+        minutes = [{"seconds": 60.0000031 * minute, "role": "grazer", "living": minute} for minute in range(1, 11)]
+        end = {"seconds": 630.0, "role": "grazer", "living": 99}
+        found = self.found([creature(0, "present", 1)], tribes=minutes + [end])
+        self.assertEqual(found.living_at[10], 10)
+        shutil.rmtree(self.output / "seed-1")
+        found = self.found(
+            [creature(0, "present", 1)], tribes=minutes[:9] + [{"seconds": 570.0, "role": "grazer", "living": 99}]
+        )
+        self.assertNotIn(10, found.living_at)
+
+    def test_the_marks_hold_at_their_second_and_move_with_night_and_deadline(self):
+        write_seed(
+            self.output,
+            1,
+            [creature(0, "present", 1)],
+            [{"tick": 2400, "kind": "fire_lit"}, {"tick": 6000, "kind": "built", "craft": "building"}],
+            [],
+        )
+        write_seed(
+            self.output,
+            2,
+            [creature(0, "present", 1)],
+            [{"tick": 2401, "kind": "fire_lit"}, {"tick": 6001, "kind": "built", "craft": "building"}],
+            [],
+        )
+        text = pace.report(pace.paces(self.output))
+        self.assertIn("- FIRE before the first night (240 s): 1 of 2 seeds", text)
+        self.assertIn("- HUT within 600 s: 1 of 2 seeds", text)
+        printed = io.StringIO()
+        with redirect_stdout(printed):
+            self.assertEqual(pace.main([str(self.output), "--night", "239", "--deadline", "601"]), 0)
+        self.assertIn("- FIRE before the first night (239 s): 0 of 2 seeds", printed.getvalue())
+        self.assertIn("- HUT within 601 s: 2 of 2 seeds", printed.getvalue())
 
 
 if __name__ == "__main__":
