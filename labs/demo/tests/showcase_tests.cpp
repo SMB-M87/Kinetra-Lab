@@ -547,7 +547,7 @@ TEST_CASE("a showcase gives a slot's velocity only to the awake, holding agents 
     CHECK_THROWS_AS(shuttle.slot_position(0), std::out_of_range);
 }
 
-TEST_CASE("a holding agent moves its hold point to a tracked slot; any other agent keeps its goal") {
+TEST_CASE("a holding agent moves its hold point to a tracked slot, any other agent keeps its goal") {
     auto agents = holding_agents({{1, 1}});
     agents[0].hold_at({3, 4});
     CHECK(agents[0].goal() == Vec2{3, 4});

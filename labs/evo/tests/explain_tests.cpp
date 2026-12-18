@@ -565,7 +565,7 @@ TEST_CASE("the ? button, the hand's toolbar and the habitat's title keep apart o
     }
 }
 
-TEST_CASE("a dimmed HUNTERS says why: a stored world without a hunter founder has no hunter to release; "
+TEST_CASE("a dimmed HUNTERS says why: a stored world without a hunter founder has no hunter to release, "
           "the release's world has the one stored with it (#694, #910)") {
     for (const bool offered : {false, true}) {
         INFO(offered);

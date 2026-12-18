@@ -308,7 +308,7 @@ TEST_CASE("a single step queued while Dotio's run is frozen runs no tick and sta
     CHECK_FALSE(application->time().step_pending());
 }
 
-TEST_CASE("Dotio's card of a record won on kills at the same second ties the time; a gain of a minute reads "
+TEST_CASE("Dotio's card of a record won on kills at the same second ties the time, a gain of a minute reads "
           "m:ss (#476)") {
     // More kills at the same whole second beats the record (RecordBook::offer): the time ties.
     auto kills = counted_round();

@@ -5144,7 +5144,7 @@ TEST_CASE("a participant that stops, is held or comes under traffic control ends
     }
 }
 
-TEST_CASE("a new goal outside a plan keeps a failed pair's retry wait; one inside a plan imposes none") {
+TEST_CASE("a new goal outside a plan keeps a failed pair's retry wait, one inside a plan imposes none") {
     SUBCASE("outside a plan") {
         PassingBench bench;
         const auto tick = bench.scenario.ticks();
