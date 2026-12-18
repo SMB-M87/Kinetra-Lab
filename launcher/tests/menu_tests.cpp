@@ -999,7 +999,9 @@ TEST_CASE("a scene removed while a later one runs leaves the menu's focus on the
     host.return_to_menu();
     host.refresh(demo_row, menu);
     CHECK(menu.configuration() == *b);
-    const auto *mine = row_named(host.choices()[demo_row].entries, launcher::my_scenes_row);
+    // host.choices() returns copies: keep the one the card points into.
+    const auto demo = host.choices()[demo_row];
+    const auto *mine = row_named(demo.entries, launcher::my_scenes_row);
     REQUIRE((mine && mine->entries.size() == 3));
     CHECK(mine->entries[1].configuration == b);
 }
