@@ -7,7 +7,8 @@
 # docs/github.md#what-a-cloud-session-reaches and tools/README.md#prune_branchespy.
 #
 # Weekly, and by hand with dry_run (true by default for a run by hand). A pull request that
-# changes this workflow runs it as a dry run.
+# changes this workflow or moves the external/Kinetra pointer runs it as a dry run, so a new
+# version of the script is tried in Lab before its weekly run.
 name: Prune branches
 
 on:
@@ -22,6 +23,7 @@ on:
   pull_request:
     paths:
       - .github/workflows/prune-branches.yml
+      - external/Kinetra
 
 # contents: write deletes a branch; pull-requests: read lists the open pull requests whose heads
 # and bases are kept.
@@ -64,5 +66,7 @@ jobs:
           set -euo pipefail
           flags=()
           if [ "$DRY_RUN" = true ]; then flags+=(--dry-run); fi
-          python3 -B kinetra/tools/prune_branches.py --repo "$REPO" "${flags[@]}" | tee prune.log
+          status=0
+          python3 -B kinetra/tools/prune_branches.py --repo "$REPO" "${flags[@]}" 2>&1 | tee prune.log || status=$?
           { echo '```'; cat prune.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
