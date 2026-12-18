@@ -5,8 +5,8 @@
 
 #include "dotio/round.h"
 
-#include <kinetra/simulation/math.h>
 #include <kinetra/runtime/ui/end_screen.h>
+#include <kinetra/simulation/math.h>
 #include <kinetra/view/slowdown.h>
 
 #include <string>

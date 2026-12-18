@@ -731,7 +731,9 @@ const std::vector<Scene> &scenes() {
             shot("dotio-aids", dotio_aids),
             clip("dotio-clip", dotio_clip),
             clip("dotio-debug-clip", dotio_debug_clip),
-            clip("dotio-end-screen-clip", dotio_end_screen),
+            // For the release video only (#476, D9): rendered by name, no docs/media file.
+            {"dotio-end-screen-clip", SceneKind::clip, clip_width, clip_height, dotio_end_screen,
+             Gallery::style},
             shot("i4sim", i4sim),
             shot("i4sim-debug", i4sim_debug),
             shot("i4sim-aids", i4sim_aids),

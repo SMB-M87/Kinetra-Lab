@@ -28,6 +28,7 @@
 #include <kinetra/runtime/sound.h>
 #include <kinetra/view/debug_arrow.h>
 #include <kinetra/view/synthetic_input.h>
+#include <kinetra/view/ui/explain.h>
 
 #include <doctest/doctest.h>
 #include <glad/glad.h>
@@ -1383,6 +1384,22 @@ TEST_CASE("Dotio's sound moments: a hit, a catch, a death and a new kamikaze eac
     CHECK_MESSAGE(moments_of(moments, world, 3.0).empty(), "an unfrozen kamikaze beeps not");
 }
 
+TEST_CASE("Dotio's death sound plays at the death in AfterDeath::wait, and the continue is silent (#476)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    REQUIRE(world.after_death() == dotio::AfterDeath::wait);
+    dotio::SoundMoments moments;
+    CHECK(moments_of(moments, world).empty());
+    world.get_player().health = 0;
+    world.end_round(dotio::DeathCause::arrow, {1, 0});
+    auto cues = moments_of(moments, world);
+    REQUIRE(cues.size() == 1);
+    CHECK_MESSAGE(same_effect(cues[0].effect, kinetra::sounds::death()), "a death plays no hit too");
+    CHECK_MESSAGE(moments_of(moments, world).empty(), "the dying ticks play nothing more");
+    world.continue_round();
+    CHECK_MESSAGE(moments_of(moments, world).empty(), "the new round's full bars are no catch and no death");
+}
+
 TEST_CASE("Dotio's sound moments expect a frame's regeneration at a high UPS") {
     auto session = dotio::create_session(42, dotio::default_difficulty);
     auto &world = session->application().simulation();
@@ -1761,7 +1778,9 @@ TEST_CASE("in calm mode a Dotio death freezes the world at once and shows the en
 
 TEST_CASE("Dotio's end screen says what hit, from where, the round's numbers and why it does not count") {
     dotio::RoundEnd end;
-    end.numbers = {.difficulty = dotio::Difficulty::hard, .seconds_survived = 102.7f, .kills = 37,
+    end.numbers = {.difficulty = dotio::Difficulty::hard,
+                   .seconds_survived = 102.7f,
+                   .kills = 37,
                    .highest_bolt_speed = 9.25f};
     end.cause = dotio::DeathCause::kamikaze;
     end.from = {0, 1};
@@ -1778,7 +1797,8 @@ TEST_CASE("Dotio's end screen says what hit, from where, the round's numbers and
     CHECK(figures[3].value == "HARD");
     for (const auto &figure : figures)
         CHECK_MESSAGE(figure.comparison.empty(), "no record to compare with yet");
-    CHECK(std::get<kinetra::ui::EndSeries>(screen.sections[1]).samples.size() == dotio::RoundEnd::trace_samples);
+    CHECK(std::get<kinetra::ui::EndSeries>(screen.sections[1]).samples.size() ==
+          dotio::RoundEnd::trace_samples);
 
     end.invulnerable_used = true;
     screen = dotio::end_screen_of(end, {.slowed = true, .stepped = true});
@@ -1812,6 +1832,8 @@ TEST_CASE("a Dotio round played in slow motion is not counted on its end screen,
     die(*session);
     REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
     CHECK_MESSAGE(end_screen_shows(*session), "the end screen is registered with its card");
+    CHECK_MESSAGE(kinetra::ui::unexplained(session->explained(), session->cards()).empty(),
+                  "Dotio's cards hold the end screen's");
     const auto slowed = notes();
     CHECK(std::ranges::find(slowed, "Time ran slower than real time.") != slowed.end());
     for (int frame = 0; frame < 40; ++frame)

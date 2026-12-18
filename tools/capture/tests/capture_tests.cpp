@@ -416,7 +416,6 @@ TEST_CASE("the scenes are the expected list, each once") {
                                                  "dotio-aids",
                                                  "dotio-clip",
                                                  "dotio-debug-clip",
-                                                 "dotio-end-screen-clip",
                                                  "i4sim",
                                                  "i4sim-debug",
                                                  "i4sim-aids",
@@ -509,11 +508,11 @@ TEST_CASE("the style mockups and the labs' explain mode are rendered only by nam
             names.push_back(scene.name);
         }
     CHECK(names == std::vector<std::string_view>{
-                       "style-calm", "demo-explain-clip", "i4sim-explain-clip", "dotio-explain-clip",
-                       "evo-explain-brain", "evo-explain-camp", "dotio-enemy-states", "lab-accents-a",
-                       "lab-accents-b", "lab-accents-c", "lab-extras", "launcher-cards-a-labs",
-                       "launcher-cards-a-demo", "launcher-cards-b-labs", "launcher-cards-b-demo",
-                       "launcher-cards-c-labs", "launcher-cards-c-demo"});
+                       "dotio-end-screen-clip", "style-calm", "demo-explain-clip", "i4sim-explain-clip",
+                       "dotio-explain-clip", "evo-explain-brain", "evo-explain-camp", "dotio-enemy-states",
+                       "lab-accents-a", "lab-accents-b", "lab-accents-c", "lab-extras",
+                       "launcher-cards-a-labs", "launcher-cards-a-demo", "launcher-cards-b-labs",
+                       "launcher-cards-b-demo", "launcher-cards-c-labs", "launcher-cards-c-demo"});
     CHECK_FALSE(capture::in_docs_media(capture::Gallery::style));
     // The pick is Kinetra's default_theme() since SMB-M87/Kinetra#317: slightly round corners.
     CHECK(capture::calm_theme().metrics.corner_radius > 0);

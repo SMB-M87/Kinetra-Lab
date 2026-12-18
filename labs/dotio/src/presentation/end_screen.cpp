@@ -60,13 +60,21 @@ kinetra::ui::EndScreen end_screen_of(const RoundEnd &end, RoundTime time) {
                                                      : "A kamikaze" + from + " blew up beside you.";
     char speed[32];
     std::snprintf(speed, sizeof speed, "%.1f", double(end.numbers.highest_bolt_speed));
-    screen.sections.emplace_back(ui::EndFigures{
-        {{"SURVIVED", survival_time(end.numbers.seconds_survived)},
-         {"KILLS", std::to_string(end.numbers.kills)},
-         {"TOP BULLET SPEED", speed},
-         {"DIFFICULTY", std::string(settings_for(end.numbers.difficulty).name)}}});
-    screen.sections.emplace_back(ui::EndSeries{
-        "HEALTH, LAST 5 SECONDS", std::vector<float>(end.health_trace.begin(), end.health_trace.end()), 0, 1});
+    // Without comparisons until the record is shown (#476 step 3).
+    const auto figure = [](std::string label, std::string value) {
+        ui::EndFigure shown;
+        shown.label = std::move(label);
+        shown.value = std::move(value);
+        return shown;
+    };
+    ui::EndFigures figures;
+    figures.figures = {figure("SURVIVED", survival_time(end.numbers.seconds_survived)),
+                       figure("KILLS", std::to_string(end.numbers.kills)), figure("TOP BULLET SPEED", speed),
+                       figure("DIFFICULTY", std::string(settings_for(end.numbers.difficulty).name))};
+    screen.sections.emplace_back(std::move(figures));
+    screen.sections.emplace_back(
+        ui::EndSeries{"HEALTH, LAST 5 SECONDS",
+                      std::vector<float>(end.health_trace.begin(), end.health_trace.end()), 0, 1});
     if (auto reasons = not_counted_reasons(end, time); !reasons.empty()) {
         reasons.insert(reasons.begin(), "Not counted for the record:");
         screen.sections.emplace_back(ui::EndNotes{std::move(reasons)});

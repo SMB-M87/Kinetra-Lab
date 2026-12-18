@@ -20,8 +20,10 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.hud.end_screen",
             "End screen",
-            "How the round ended: what hit you and from where, your numbers and your last 5 seconds of health.",
-            "The world slows to a stop first, so you see the hit; a round with INVULNERABLE or slowed time does not count.",
+            "How the round ended: what hit you and from where, your numbers and your last 5 seconds of "
+            "health.",
+            "The world slows to a stop first, so you see the hit; a round with INVULNERABLE or slowed time "
+            "does not count.",
             "Wait half a second, then press Space or tap to play again.",
             "labs/dotio/docs/cards.md#the-rest-of-the-screen",
         },

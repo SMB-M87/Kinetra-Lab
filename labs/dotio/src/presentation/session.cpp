@@ -258,8 +258,8 @@ class DotioSession final : public Session {
         kinetra::Camera2D drawn = camera;
         drawn.position = drawn.position + drawn_camera_shift(application_);
         // A press that a panel took is no press on the end screen.
-        const bool go_on =
-            ui_frame(modal || captured ? kinetra_lab::without_presses(pointer) : pointer, drawn, elapsed, nullptr);
+        const bool go_on = ui_frame(modal || captured ? kinetra_lab::without_presses(pointer) : pointer,
+                                    drawn, elapsed, nullptr);
         guide_.remember_shown(pointer);
         if (go_on)
             continue_round();
