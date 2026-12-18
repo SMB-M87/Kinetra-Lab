@@ -9,6 +9,7 @@
 #include "dotio/entities/neighbors.h"
 #include "dotio/testing/worlds.h"
 #include "kinetra_lab/inspector_trace.h"
+#include "kinetra_lab/testing/menu_ids.h"
 
 // The header-only panel, to click the rows the way the session does; it needs no window.
 #include <kinetra/runtime/debug_menu.h>
@@ -2905,4 +2906,13 @@ TEST_CASE("one seed at LEGENDARY gives the same game twice, and not HARD's game"
     const auto legendary = scripted_run(42, 20, nullptr, dotio::Difficulty::legendary);
     CHECK(legendary == scripted_run(42, 20, nullptr, dotio::Difficulty::legendary));
     CHECK(legendary != scripted_run(42, 20, nullptr, dotio::Difficulty::hard));
+}
+
+TEST_CASE("every row of every section and list of the debug menu has its own valid id (#424)") {
+    dotio::Application application(42);
+    const auto found = kinetra_lab::testing::menu_ids([&] { return application.debug_entries(); });
+    for (const auto &problem : found.problems)
+        FAIL_CHECK(problem);
+    CHECK(found.labels.size() > 30);
+    CHECK(found.labels.contains("dotio.systems.move_enemies"));
 }

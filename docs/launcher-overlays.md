@@ -121,12 +121,12 @@ One section is open at a time (`kinetra::DebugFolds`). The rows of each applicat
 
 ### Switching systems off
 
-Switching a system of a tick off is a debug function, never a setting: only the SYSTEMS rows do it, not a blueprint, a sweep or the command line ([refactor program](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-refactor-program#the-pipeline)). An application lists its systems once as `kinetra_lab::SystemSwitch` values (label, index in the pipeline, whether it has a row) and builds the section with `kinetra_lab::add_system_rows` ([kinetra_lab/debug.h](../labs/shared/include/kinetra_lab/debug.h)). A system gets a row when the systems after it read nothing of its output without a guard; the application's README says why each may be off. While at least one is off, the run says so, and only then, so ordinary runs and their recordings stay as they were:
+Switching a system of a tick off is a debug function, never a setting: only the SYSTEMS rows do it, not a blueprint, a sweep or the command line ([refactor program](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-refactor-program#the-pipeline)). An application lists its systems once as `kinetra::SystemSwitch` values (label, index in the pipeline, whether it has a row) and builds the section with `kinetra::add_system_rows` ([debug_steer.h](../external/Kinetra/include/kinetra/view/debug_steer.h)), whose rows have the ids `<lab>.systems.<name>`, by which a program also switches a system (`kinetra::switch_system`). A system gets a row when the systems after it read nothing of its output without a guard; the application's README says why each may be off. While at least one is off, the run says so, and only then, so ordinary runs and their recordings stay as they were:
 
-- its summary, `Session::status()`, ends in ` | systems off: ` and the labels in tick order (`kinetra_lab::systems_off_line`);
+- its summary, `Session::status()`, ends in ` | systems off: ` and the labels in tick order (`kinetra::systems_off_line`);
 - each record of its `--inspect` trace holds `"systems off"`, the same labels as a JSON array (`kinetra_lab::write_inspector_tick`).
 
-RESET PARAMETERS switches every system of the list on again (`kinetra_lab::enable_systems`), those without a row included, so after a reset the run names no system off.
+RESET PARAMETERS switches every system of the list on again (`kinetra::enable_systems`), those without a row included, so after a reset the run names no system off.
 
 **Zoom** is a debug tool. The ZOOM row (`kinetra::ZoomControl` in [zoom_control.h](../external/Kinetra/include/kinetra/view/zoom_control.h), with Lab's label and depth from `kinetra_lab::zoom_entry` in [kinetra_lab/debug.h](../labs/shared/include/kinetra_lab/debug.h)) and the wheel both zoom through `kinetra::zoom` with the application's limits; the wheel only in Debug Mode and not over a panel. Leaving Debug Mode clamps the zoom to the normal range.
 

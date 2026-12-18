@@ -185,10 +185,10 @@ std::vector<kinetra::DebugEntry> debug_menu(Application &application) {
                    "dotio.menu.enemies"},
                   {"SPAWNING", [&application](auto &rows) { add_spawning_entries(application, rows); },
                    "dotio.menu.spawning"},
-                  {std::string(kinetra_lab::systems_section),
+                  {std::string(kinetra::systems_section),
                    [&application](auto &rows) {
                        const auto first = rows.size();
-                       kinetra_lab::add_system_rows(rows, application.game_tick(), game_systems);
+                       kinetra::add_system_rows(rows, application.game_tick(), game_systems, "dotio.systems");
                        name_cards(rows, first, system_cards);
                    },
                    "dotio.menu.systems"}});
@@ -199,10 +199,11 @@ std::vector<kinetra::DebugEntry> debug_menu(Application &application) {
                                application.simulation().reset_tuning();
                                application.simulation().set_passing(false);
                                application.ups = Application::real_time_ups;
-                               kinetra_lab::enable_systems(application.game_tick(), game_systems);
+                               kinetra::enable_systems(application.game_tick(), game_systems);
                            },
                        .rule_above = true});
     name_cards(entries, first, bottom_cards);
+    kinetra_lab::name_rows(entries, "dotio");
     return entries;
 }
 } // namespace dotio

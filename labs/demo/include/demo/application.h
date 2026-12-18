@@ -50,7 +50,7 @@ class Application {
     /// The labels of the systems of tick_systems that are off, in tick order; empty while every
     /// one runs. The summary (status_text) and the `--inspect` trace name them.
     std::vector<std::string_view> systems_off() const {
-        return kinetra_lab::systems_off(simulation_.tick_pipeline(), tick_systems);
+        return kinetra::systems_off(simulation_.tick_pipeline(), tick_systems);
     }
     /// Whether gravity is chosen: the debug menu's GRAVITY, which starts on in Gravity alone.
     /// The one store of it: advance() gives the world the Demo's falling gravity while it is

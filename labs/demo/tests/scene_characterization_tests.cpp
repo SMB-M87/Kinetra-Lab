@@ -483,7 +483,7 @@ void click_system_rows_twice(Application &application) {
             }
         FAIL("The debug menu has no row " << label);
     };
-    click(kinetra_lab::systems_section);
+    click(kinetra::systems_section);
     for (const auto &system : demo::tick_systems)
         if (system.row) {
             click(system.label);

@@ -8,8 +8,11 @@
 #include "dotio/debug/menu.h"
 #include "dotio/difficulty.h"
 #include "dotio/presentation/session.h"
+#include "kinetra_lab/session.h"
 
 #include <kinetra/runtime/settings_view.h>
+#include <kinetra/simulation/log.h>
+#include <kinetra/view/debug_steer.h>
 #include <kinetra/view/synthetic_input.h>
 #include <kinetra/view/ui/explain.h>
 
@@ -17,6 +20,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <set>
@@ -425,4 +429,58 @@ TEST_CASE("explain mode shows the HUD's grips, its opacity buttons and RESET HUD
     CHECK(count_shown(*session, "dotio.settings.reset_hud") >= 1);
     CHECK(count_shown(*session, "dotio.hud.map_grip") == 0);
     CHECK(unexplained(*session) == 0);
+}
+
+TEST_CASE(
+    "a switch through the debug menu in a window is a swap record at the tick and frame it takes effect "
+    "before (#424)") {
+    kinetra::Log log(kinetra::LogLevel::trace);
+    const auto &ring = log.add_sink<kinetra::RingLogSink>(100);
+    auto session = dotio::create_session(42, 0, std::make_shared<kinetra_lab::GuideMemory>());
+    session->attach_log(&log);
+    auto &application = session->application();
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    // The ticks and frames run so far, as the session counts them for the log's time.
+    std::uint64_t ticks = 0, frames = 0;
+    const auto frame = [&] {
+        session->advance(1.0 / 60, input.next_frame(), camera);
+        ticks += application.ticks_run();
+        ++frames;
+    };
+    for (int at = 0; at < 30; ++at)
+        frame();
+    REQUIRE(ticks > 0);
+    application.debug = true;
+    frame();
+    const auto card = rect_of(*session, "dotio.settings.debug_button");
+    REQUIRE(card.has_value());
+    input.move_to(card->center()).click();
+    frame();
+    input.move_to(rest);
+    frame();
+    const auto click = [&](std::string_view label) {
+        input.move_to(kinetra_lab::debug_row_point(camera.viewport, session->debug_rows(), label)).click();
+        frame();
+    };
+    click(kinetra::systems_section);
+    for (const auto &record : ring.records())
+        CHECK_MESSAGE(record.category != kinetra::swap_category, "opening a section is no swap");
+    const auto tick_before = ticks, frame_before = frames;
+    click("MOVE ENEMIES");
+    std::vector<kinetra::LogRecord> swaps;
+    for (const auto &record : ring.records())
+        if (record.category == kinetra::swap_category)
+            swaps.push_back(record);
+    REQUIRE(swaps.size() == 1);
+    const auto &swap = swaps.front();
+    CHECK(swap.message == "swap");
+    CHECK(swap.time == kinetra::LogTime{tick_before, frame_before});
+    REQUIRE(swap.fields.size() == 5);
+    CHECK(swap.fields[0] == kinetra::LogField("id", std::string("dotio.systems.move_enemies")));
+    CHECK(swap.fields[1] == kinetra::LogField("label", std::string("MOVE ENEMIES")));
+    CHECK(swap.fields[2] == kinetra::LogField("op", std::string("action")));
+    CHECK(swap.fields[3] == kinetra::LogField("old", true));
+    CHECK(swap.fields[4] == kinetra::LogField("new", false));
 }

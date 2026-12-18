@@ -253,7 +253,7 @@ void ControllerMenu::add_motion_entries(std::vector<kinetra::DebugEntry> &entrie
                                settings.horizon = defaults.horizon;
                                blueprint_.change_step(settings, defaults.steps_per_second);
                                // Every motion system the SYSTEMS rows switched off runs again.
-                               kinetra_lab::enable_systems(switches_, detail::motion_systems);
+                               kinetra::enable_systems(switches_, detail::motion_systems);
                            },
                        .depth = 1});
     kinetra_lab::name_cards(entries, first, motion_cards);
@@ -282,7 +282,7 @@ void ControllerMenu::add_traffic_entries(std::vector<kinetra::DebugEntry> &entri
 
 void ControllerMenu::add_system_entries(std::vector<kinetra::DebugEntry> &entries) {
     const auto first = entries.size();
-    kinetra_lab::add_system_rows(entries, switches_, detail::motion_systems);
+    kinetra::add_system_rows(entries, switches_, detail::motion_systems, "i4sim.systems");
     kinetra_lab::name_cards(entries, first, system_cards);
 }
 
@@ -294,8 +294,9 @@ std::vector<kinetra::DebugEntry> ControllerMenu::entries(const LayerColors &colo
          {"LAYERS", [this, &colors](auto &rows) { add_layer_entries(rows, colors); }, "i4sim.menu.layers"},
          {"MOTION", [this](auto &rows) { add_motion_entries(rows); }, "i4sim.menu.motion"},
          {"TRAFFIC", [this](auto &rows) { add_traffic_entries(rows); }, "i4sim.menu.traffic"},
-         {std::string(kinetra_lab::systems_section), [this](auto &rows) { add_system_entries(rows); },
+         {std::string(kinetra::systems_section), [this](auto &rows) { add_system_entries(rows); },
           "i4sim.menu.systems"}});
+    kinetra_lab::name_rows(entries, "i4sim");
     return entries;
 }
 } // namespace i4sim
