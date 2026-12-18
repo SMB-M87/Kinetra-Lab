@@ -30,6 +30,28 @@ execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files "${TEST_DIR}/second.
 if(NOT result EQUAL 0)
     message(FATAL_ERROR "The world that went on from its file is not the world that ran the whole time")
 endif()
+# Without a file or a directory, --save-world and --save keep the world and the generations in
+# the run's store (--data), under evo/: the same world, byte for byte.
+execute_process(COMMAND "${PROGRAM}" ${world} --seconds 30 --save --save-every 10 --save-world
+        --data "${TEST_DIR}/data"
+    RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+if(NOT result EQUAL 0 OR NOT output MATCHES "\nStored 3 generations in [^\n]*data\n"
+        OR NOT output MATCHES "\nStored the world at tick 1800 as evo/worlds/[0-9]+-[0-9]+-tick000000001800.world in ")
+    message(FATAL_ERROR "The run's store did not keep the world:\n${output}")
+endif()
+file(GLOB stored_worlds "${TEST_DIR}/data/evo/worlds/*-tick000000001800.world")
+file(GLOB stored_generations "${TEST_DIR}/data/evo/generations/*-seed3-*s.evo")
+list(LENGTH stored_generations generations)
+if(NOT generations EQUAL 3)
+    message(FATAL_ERROR "The run's store holds ${generations} generations, not 3: ${stored_generations}")
+endif()
+# A file of --save-world FILE is written in text mode (CRLF on Windows), a store's entry byte for
+# byte (LF everywhere), so their lines are compared.
+execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files --ignore-eol ${stored_worlds} "${TEST_DIR}/whole.world"
+    RESULT_VARIABLE result)
+if(NOT result EQUAL 0)
+    message(FATAL_ERROR "The world in the run's store is not the world of the file: ${stored_worlds}")
+endif()
 # A file that is no world, and options that are the stored world's own.
 file(WRITE "${TEST_DIR}/broken.world" "evo-world 2\nsenses 1 2 3\n")
 execute_process(COMMAND "${PROGRAM}" --load-world "${TEST_DIR}/broken.world" --seconds 5

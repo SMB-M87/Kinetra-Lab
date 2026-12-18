@@ -55,9 +55,9 @@ const std::size_t demo_sim_lines = 5, demo_debug_lines = 3 + time_lines,
                   dotio_sim_lines = 3 + (dotio::map_style.placement != dotio::MapPlacement::corner ? 1 : 0),
                   dotio_debug_lines = 4 + time_lines, i4sim_sim_lines = 5, i4sim_debug_lines = 5 + time_lines,
                   evo_sim_lines = 5, evo_debug_lines = 2 + time_lines;
-/// Cards of the launcher's list (the four labs and MY DATA), of Dotio's difficulty page, of
+/// Cards of the launcher's list (the four labs), of Dotio's difficulty page, of
 /// Demo's page of scenes and of Evo's page of worlds.
-constexpr std::size_t launcher_cards = 5, difficulty_cards = dotio::difficulty_presets.size(),
+constexpr std::size_t launcher_cards = 4, difficulty_cards = dotio::difficulty_presets.size(),
                       evo_cards = launcher::evo_habitat_count;
 /// The launcher's cards, from the first.
 constexpr std::size_t demo_row = 0, dotio_row = 1, i4sim_row = 2, evo_row = 3;

@@ -66,13 +66,13 @@ The [Evo guide's starting points](README.md#run-it) build `kinetra_evo` and open
 | `--report N` | Simulated seconds between two lines of the census | 30 |
 | `--record FILE.gif` | Film the run into an animated GIF and exit; `--seconds` is then the simulated time filmed | 120 seconds |
 | `--speed N` | With `--record`: simulated seconds per second of film, 1 to 1000 | 4 |
-| `--save DIR` | With `--seconds`: store the generation in `DIR` at every interval and at the end, as `evo-seed<seed>-<seconds>s.evo` | off |
+| `--save [DIR]` | With `--seconds`: store the generation in `DIR` at every interval and at the end, as `evo-seed<seed>-<seconds>s.evo`; without `DIR`, in the run's store (`--data`) as `evo/generations/<start>-seed<seed>-<seconds>s.evo`, within Evo's 200 MB, the oldest removed first ([saved data](../README.md#saved-data)) | off |
 | `--save-every N` | Simulated seconds between two stored generations | 60 |
 | `--load FILE` | Start from a stored generation and skip school: in the window, in a film or without a window | school |
 | `--observe DIR` | With `--seconds`: write what happens to `DIR`, made if missing, as lines of JSON ([observed runs](#observed-runs)). Not with `--tournament` or `--hold-school` | off |
-| `--save-world FILE` | With `--seconds`: store the whole world at the end of the run. Not with `--duel` or `--load` | off |
+| `--save-world [FILE]` | With `--seconds`: store the whole world at the end of the run; without `FILE`, in the run's store as `evo/worlds/<start>-tick<ticks>.world` (ticks padded to 12 digits), within the same 200 MB. Not with `--duel` or `--load` | off |
 | `--open-world` | Go on with the stored open world of this release, as `--load-world` does with a file | a new world |
-| `--admit-graduates` | With `--open-world --seconds N --save-world FILE`, top up depleted schools after the run and before saving the next release world | ordinary play and saves follow the simulation |
+| `--admit-graduates` | With `--open-world --seconds N --save-world [FILE]`, top up depleted schools after the run and before saving the next release world | ordinary play and saves follow the simulation |
 | `--load-world FILE` | Go on with a stored world, in the window, in a film or with `--seconds N` for N more seconds without one. The seed, habitat, founders and shape are the stored world's, so it takes none of the options that set them; `--imitation` and `--experience` apply | a new world |
 | `--imitation` | Creatures imitate their best fed neighbor during their life (not inherited) | off |
 | `--experience` | Creatures reinforce exploratory movements that bring them food during their life | off |
@@ -107,9 +107,9 @@ The [Evo guide's starting points](README.md#run-it) build `kinetra_evo` and open
 
 The window shows the world from above: the creatures, the ground and what lies on it, the tribes' camps, panels of statistics at its edges, the hand's toolbar on the top row and, on a click, a creature's brain. Everything it draws has an explain card ([cards](docs/cards.md)). A build without the runtime needs `--seconds`.
 
-![Evo's meadow from above: grazers as discs in their tribes' orange, blue and green, many inside the pale circle of a call, among green food and gray rocks, with SETTINGS, the hand's toolbar and MEADOW on the top row](../../docs/media/evo-preview.png)
+![Evo's meadow from above: grazers as discs in their tribes' orange, blue and green, some inside the pale circle of a call, among green food and gray rocks](../../launcher/previews/evo-meadow.png)
 
-*The meadow as the launcher previews it, without the statistics: a tribe is a color, food is green and rocks are gray.*
+*The meadow as the launcher's still shows it, the middle of the window without its panels: a tribe is a color, food is green and rocks are gray.*
 
 ### Creatures
 

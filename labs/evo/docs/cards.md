@@ -979,6 +979,27 @@ why: Clicks sound when a button takes them; the creatures live the same either w
 try: Turn it off, then open another lab: it stays off for the run.
 ```
 
+```card id=evo.settings.data_folder
+title: Data folder
+what: Names the folder where the launcher keeps your settings, Dotio's records and your scene files.
+why: They are plain files: copy the folder to the same place on another computer to take them along.
+try: Press it to read how to move or forget them.
+```
+
+```card id=evo.settings.export
+title: Export
+what: Downloads everything this browser keeps for Kinetra-Lab as one file.
+why: A browser keeps its data for itself; a file carries it to another browser or computer.
+try: Export, then choose IMPORT in another browser.
+```
+
+```card id=evo.settings.import
+title: Import
+what: Takes a file of EXPORT, or a scene file of Demo or Dotio, from your computer.
+why: It replaces what this browser keeps under the same names, then the page starts again.
+try: Import the file you exported elsewhere.
+```
+
 ```card id=evo.settings.sim_controls
 title: Controls
 what: The keys and clicks of Evo: follow, pick and use the hand, pan, and the time keys of every lab.

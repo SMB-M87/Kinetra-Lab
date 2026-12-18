@@ -106,6 +106,12 @@ struct Options {
     /// DATA offers EXPORT and IMPORT of `store`; null (the desktop, captures and tests) gives it
     /// one row that names the data folder (my_data.h, #475 step 5).
     std::shared_ptr<kinetra_lab::PageFiles> page_files{};
+    /// Whether every lab's settings panel has MY DATA's rows over `store` and `page_files`, and its
+    /// sessions show their notices (MyData and WithMyData in my_data.h, #937): on in the program a
+    /// person starts. Off (captures and tests), the sessions are the labs' own and their panels have
+    /// no MY DATA. Only for the memories applications() makes itself: with a given `guide`, which
+    /// keeps its own rows, the flag does nothing, and the sessions are not wrapped either.
+    bool my_data{};
 };
 
 /// Lab's launcher keys: no menu action and no Escape shutdown. Sessions leave through their
@@ -129,6 +135,10 @@ inline const kinetra::LauncherBindings bindings{.menu_action = false, .escape_cl
 /// MY SCENES, read when this is called: a playable one starts from the file as it is then, a broken one only
 /// shows its problems. Their configurations go on after the built-ins: one per playable scene, then one per
 /// SAVE AS FILE row, then the scene file of the options, if any.
+///
+/// Every registration has a preview factory for the menu's overlay (README, "How it works"): on
+/// kinetra_lab::preview_memory(), silent and writing nothing; null for Evo's worlds, MY DATA, a
+/// person's scenes, SAVE AS FILE and i4sim's blueprint screen, which keep their stills.
 std::vector<kinetra::ApplicationRegistration> applications(const Options &options);
 
 /// The name and store entry under which SAVE AS FILE writes the built-in `label` of lab `lab`:

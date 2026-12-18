@@ -9,6 +9,7 @@
 #include <kinetra/simulation/math.h>
 
 #include <array>
+#include <optional>
 
 namespace dotio {
 class Crates;
@@ -42,13 +43,18 @@ class Projectiles {
     void clear();
 
     /// Moves the arrows over `delta` updates and stops each at the first wall, crate or player
-    /// hit; a player hit costs 10 health (none when `invulnerable`), a crate hit pushes it.
-    /// Returns true, at once, when a hit left the player without health: the caller resets.
-    bool update_arrows(float delta, bool invulnerable, Player &player, const Grid &grid, Crates &crates);
+    /// hit; a player hit costs 10 health (none when `invulnerable` or `inert`), a crate hit
+    /// pushes it. Returns the velocity of the arrow, at once, when its hit left the player without
+    /// health and the player is not `inert` (the dying ticks of Simulation::round_over()): the
+    /// caller ends the round.
+    std::optional<kinetra::Vec2> update_arrows(float delta, bool invulnerable, bool inert, Player &player,
+                                               const Grid &grid, Crates &crates);
     /// Moves the bolts over `delta` updates and stops each at the first wall, crate or enemy
     /// hit, sweeping the enemies' own movement since record_enemies(); a lethal hit rewards the
-    /// player with health, mana for a recovering or kamikaze enemy, and a kill.
-    void update_bolts(float delta, Tracker<Enemy> &enemies, Player &player, const Grid &grid, Crates &crates);
+    /// player with health, mana for a recovering or kamikaze enemy, and a kill, none of them
+    /// while the player is `inert`. Returns the number of enemies the bolts killed.
+    int update_bolts(float delta, bool inert, Tracker<Enemy> &enemies, Player &player, const Grid &grid,
+                     Crates &crates);
 
   private:
     TrackerData<Arrow, 666> arrows_;

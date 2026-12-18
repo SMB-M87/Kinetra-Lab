@@ -2,8 +2,15 @@
 
 #include "launcher/notice.h"
 
+#include "demo/presentation/scene_file.h"
+#include "dotio/presentation/balance_file.h"
+
+#include <nlohmann/json.hpp>
+
 #include <kinetra/view/input.h>
 
+#include <algorithm>
+#include <array>
 #include <cstdio>
 #include <filesystem>
 #include <stdexcept>
@@ -31,7 +38,7 @@ std::string size_text(std::size_t bytes) {
     return text;
 }
 
-/// The text of DATA FOLDER's card, and of its notice.
+/// The text of DATA FOLDER's notice.
 std::string folder_text(const kinetra_lab::Store &store) {
     if (dynamic_cast<const kinetra_lab::FolderStore *>(&store))
         return "Your settings, Dotio's records and your scene files are files in\n" + data_place(store) +
@@ -51,45 +58,70 @@ std::string data_place(const kinetra_lab::Store &store) {
     return "this browser's storage";
 }
 
-kinetra::ApplicationRegistration my_data(const Options &options) {
-    const auto store = options.store;
-    const auto files = options.page_files;
-    if (!store)
+MyData::MyData(std::shared_ptr<kinetra_lab::Store> store, std::shared_ptr<kinetra_lab::PageFiles> files)
+    : store_(std::move(store)), files_(std::move(files)) {
+    if (!store_)
         throw std::invalid_argument("MY DATA needs the run's store");
-    kinetra::LaunchChoice choice{std::string(my_data_name), {}, {}, 0, nullptr};
-    if (files) {
-        choice.description =
-            "Your settings and Dotio's records, kept in this browser: export them to a file, "
-            "or import one from another browser or computer.";
-        choice.configurations = {"EXPORT", "IMPORT"};
-        choice.entries = {
-            {.configuration = my_data_export,
-             .text = "Downloads everything this browser keeps for Kinetra-Lab, your settings and Dotio's "
-                     "records, as one file: " +
-                     std::string(kinetra_lab::export_entry) +
-                     ". Open Kinetra-Lab in another browser or on another computer and choose IMPORT there."},
-            {.configuration = my_data_import,
-             .text = "Opens a file of EXPORT, " + std::string(kinetra_lab::export_entry) +
-                     ", from your computer. What it holds replaces what this browser keeps under the same "
-                     "names; the rest stays. The page then starts again with it."}};
-    } else {
-        choice.description = "Where the launcher keeps your settings, Dotio's records and your scene files "
-                             "between runs.";
-        // A row that only informs; its configuration is started by no row.
-        choice.configurations = {"DATA FOLDER"};
-        choice.entries = {{.name = "DATA FOLDER", .text = folder_text(*store)}};
+}
+
+std::vector<kinetra::ActionRow> MyData::rows() {
+    // A press leaves its notice for take(); a row that outlives its MyData does nothing.
+    const auto pressed = [self = weak_from_this()](std::size_t row) {
+        return [self, row] {
+            if (const auto data = self.lock())
+                data->pending_ = data->press(row);
+        };
+    };
+    if (files_)
+        return {{.label = "EXPORT", .on_press = pressed(my_data_export), .info = "TO A FILE"},
+                {.label = "IMPORT", .on_press = pressed(my_data_import), .info = "FROM A FILE"}};
+    // The folder's path; a memory store keeps nothing, which the press explains.
+    const bool folder = dynamic_cast<const kinetra_lab::FolderStore *>(store_.get()) != nullptr;
+    return {
+        {.label = "DATA FOLDER", .on_press = pressed(0), .info = folder ? data_place(*store_) : "NOT KEPT"}};
+}
+
+std::unique_ptr<kinetra::Session> MyData::press(std::size_t row) {
+    if (!files_)
+        return std::make_unique<Notice>("DATA FOLDER", folder_text(*store_), window());
+    if (row == my_data_export)
+        return export_data(*store_, *files_);
+    // In the frame of the click or key that pressed IMPORT, as the browser demands.
+    files_->choose();
+    return std::make_unique<ImportWait>(store_, files_);
+}
+
+WithMyData::WithMyData(std::unique_ptr<kinetra::Session> lab, std::shared_ptr<MyData> data)
+    : lab_(std::move(lab)), data_(std::move(data)) {
+    if (!lab_ || !data_)
+        throw std::invalid_argument("WithMyData needs a lab session and MY DATA");
+}
+
+void WithMyData::advance(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera) {
+    if (notice_) {
+        notice_->advance(elapsed, input, camera);
+        // A notice asks only to leave: back to the lab, whose panel is still open.
+        if (notice_->request() != kinetra::SessionRequest::none)
+            notice_.reset();
+        return;
     }
-    return {std::move(choice),
-            [store, files](kinetra::Camera2D &, std::size_t index) -> std::unique_ptr<kinetra::Session> {
-                if (!files)
-                    return std::make_unique<Notice>("DATA FOLDER", folder_text(*store), window());
-                if (index == my_data_export)
-                    return export_data(*store, *files);
-                // In the frame of the click or key that chose IMPORT, as the browser demands.
-                files->choose();
-                return std::make_unique<ImportWait>(store, files);
-            },
-            std::nullopt};
+    lab_->advance(elapsed, input, camera);
+    notice_ = data_->take();
+}
+
+void WithMyData::render(kinetra::Runtime &runtime) {
+    if (notice_)
+        notice_->render(runtime);
+    else
+        lab_->render(runtime);
+}
+
+kinetra::SessionRequest WithMyData::request() const {
+    return notice_ ? kinetra::SessionRequest::none : lab_->request();
+}
+
+bool WithMyData::close_on_escape() const {
+    return notice_ ? notice_->close_on_escape() : lab_->close_on_escape();
 }
 
 std::unique_ptr<kinetra::Session> export_data(const kinetra_lab::Store &store,
@@ -119,6 +151,51 @@ std::unique_ptr<kinetra::Session> export_data(const kinetra_lab::Store &store,
     return std::make_unique<Notice>("EXPORTED", std::move(text), window());
 }
 
+kinetra_lab::ImportResult import_file(kinetra_lab::Store &store, std::string_view text) {
+    const auto document = nlohmann::json::parse(text, nullptr, false);
+    const auto format = [&document]() -> std::string {
+        if (!document.is_object())
+            return {};
+        const auto found = document.find("format");
+        return found != document.end() && found->is_string() ? found->get<std::string>() : std::string();
+    }();
+    // The labs whose scene files IMPORT takes, by their envelope's format.
+    struct SceneLab {
+        std::string_view format, lab, title;
+    };
+    constexpr std::array scene_labs{SceneLab{demo::scene_format, demo::scene_lab, "Demo"},
+                                    SceneLab{dotio::balance_format, dotio::scene_lab, "Dotio"}};
+    const auto scene = std::ranges::find(scene_labs, format, &SceneLab::format);
+    if (scene == scene_labs.end()) {
+        if (format == kinetra_lab::export_format)
+            return kinetra_lab::import_bundle(store, text);
+        kinetra_lab::ImportResult refused;
+        refused.message =
+            "This is neither a Kinetra-Lab export nor a scene file of Demo or Dotio: nothing was "
+            "imported.";
+        return refused;
+    }
+    // A name of only blanks is no name: the scene is then "Scene", as one without a name.
+    const auto found = document.find("name");
+    const auto label =
+        found != document.end() && found->is_string() &&
+                found->get_ref<const std::string &>().find_first_not_of(" \t\n\r") != std::string::npos
+            ? found->get<std::string>()
+            : std::string("Scene");
+    const auto [name, entry] = free_scene_entry(store, scene->lab, label);
+    kinetra_lab::ImportResult result;
+    if (!store.write(entry, text)) {
+        result.full.push_back(entry);
+        result.message = "This browser has no room for the scene " + name + ": nothing was imported.";
+        return result;
+    }
+    result.status = kinetra_lab::ImportResult::Status::imported;
+    result.added.push_back(entry);
+    result.message = "Imported " + std::string(scene->title) + "'s scene " + name + " as " + entry +
+                     ". It is kept in this browser; the launcher lists your own scenes in a later version.";
+    return result;
+}
+
 ImportWait::ImportWait(std::shared_ptr<kinetra_lab::Store> store,
                        std::shared_ptr<kinetra_lab::PageFiles> files)
     : store_(std::move(store)), files_(std::move(files)) {
@@ -134,14 +211,14 @@ void ImportWait::advance(double, const kinetra::Input &input, kinetra::Camera2D 
         std::string text;
         switch (files_->chosen(text)) {
         case kinetra_lab::PageFiles::Choice::waiting:
-            leaving_ = input.hit(Key::escape);
+            leaving_ = input.hit(Key::escape) || input.hit(Key::pad_b);
             return;
         case kinetra_lab::PageFiles::Choice::cancelled:
             leaving_ = true;
             return;
         case kinetra_lab::PageFiles::Choice::chosen:
             try {
-                result_ = kinetra_lab::import_bundle(*store_, text);
+                result_ = import_file(*store_, text);
             } catch (const std::exception &error) {
                 kinetra_lab::ImportResult failed;
                 failed.message = std::string("Could not keep the file in this browser: ") + error.what();
@@ -151,7 +228,8 @@ void ImportWait::advance(double, const kinetra::Input &input, kinetra::Camera2D 
         }
         return;
     }
-    if (input.hit(Key::enter) || input.hit(Key::space) || input.hit(Key::escape) || input.clicked) {
+    if (input.hit(Key::enter) || input.hit(Key::space) || input.hit(Key::escape) || input.hit(Key::pad_a) ||
+        input.hit(Key::pad_b) || input.clicked) {
         leaving_ = true;
         if (restarts())
             files_->restart();
@@ -172,7 +250,7 @@ std::string ImportWait::text() const {
     if (!result_)
         return "Choose " + std::string(kinetra_lab::export_entry) +
                " in the browser's window. What it holds replaces what this browser keeps under the same "
-               "names.";
+               "names. A scene file of Demo or Dotio is kept among that lab's scenes.";
     return result_->message + (restarts() ? "\nThe page starts again to use it." : "");
 }
 

@@ -44,7 +44,7 @@ The logic (`kinetra_dotio_logic`) is headless and builds without the runtime; th
 
 ## Start
 
-The bundled launcher asks for Easy, Medium or Hard, then offers MY SCENES, a person's [balance files](#the-balance-file), and SAVE AS FILE, which writes a difficulty as one ([difficulty page](../../docs/media/launcher-difficulty.png)); DIFFICULTY in the settings panel returns there. `--variant dotio --difficulty hard` skips the menu. `kinetra_dotio` accepts `--difficulty`, `--scene FILE` (a [balance file](#the-balance-file) instead of a difficulty), `--frames`, `--seed N` and `--data DIR|memory` (where the run keeps its saved data, [saved data](../README.md#saved-data)); both executables print the seed they play, and the same seed and input give the same game.
+The bundled launcher's DOTIO card opens a page of three cards, EASY, MEDIUM and HARD, each with its still and its line ([difficulty page](../../docs/media/launcher-difficulty.png)); resting on one plays it in the card's overlay, and DIFFICULTY in the settings panel returns there. `--variant dotio --difficulty hard` skips the menu. `kinetra_dotio` accepts `--difficulty`, `--scene FILE` (a [balance file](#the-balance-file) instead of a difficulty), `--frames`, `--seed N` and `--data DIR|memory` (where the run keeps its saved data, [saved data](../README.md#saved-data)); both executables print the seed they play, and the same seed and input give the same game.
 
 `kinetra_dotio --seed N --ticks N --inspect SLOT-GENERATION` writes the inspector of one enemy (title ENEMY 0-1 → `--inspect 0-1`) as one JSON record per update, without a window.
 
@@ -59,7 +59,7 @@ The bundled launcher asks for Easy, Medium or Hard, then offers MY SCENES, a per
 | Space, T, V, in debug mode | Pause and play, run one update, and slow motion (1, 1/2, 1/4, 1/8 of the UPS): the [time controls](../../docs/launcher-overlays.md#time-controls) every lab shares, held in `Application::time()`. Everything slows, the player too: a held key acts on each update that runs, a stepped one included |
 | DEBUG / Shift+Ctrl | Open the debug menu, which switches Debug Mode on |
 | Wheel, ZOOM row | Zoom in Debug Mode: 2.5–50 px/unit, 25–50 outside it |
-| M, click or tap on the small map | Open the large map of this life, which holds the world; M or any click closes it ([minimap](#the-minimap)) |
+| M, click or tap on the small map | Open the large map of this life, while the world runs on; M or any click closes it ([minimap](#the-minimap)) |
 | Touch: left stick | Move the player |
 | Touch: FIRE stick | Aim along the stick and shoot while it points |
 
@@ -143,7 +143,7 @@ flowchart LR
 - **How much is kept.** Every cell seen since the last death, in absolute cells, so streaming does not move them: per 32 x 32 district one bit for seen and one for the wall, 256 bytes, allocated when its first cell is seen. A death forgets them; a new world starts with a new `Application`.
 - **The style.** `dotio::map_style` holds the three picks of the mockups, one line each: where the map shows (`MapPlacement`: the small map, the large one on M, or both), which enemies show (`MapEnemies`: none, those on screen, or every simulated one) and the fog (`MapFog`: dark, fading for cells out of view, or the maze's own colors). The values are the advised ones until the user picks (#489).
 - **The small map** shows `corner_columns` x `corner_rows` cells (40 x 28) around the camera, top right below the toolbar, below the frame-time graph while it shows; it gives way to the inspector, which takes that corner. In a small window it takes at most 40% of the width and 35% of the height.
-- **The large map** shows every cell seen in this life and the camera's view, in 80% of the window over the darkened world. While it shows the world waits, as behind the settings panel (`kinetra::ModalPause`), so a world the player paused stays paused after it; M or any press closes it, and no press on a map reaches the world as a shot.
+- **The large map** shows every cell seen in this life and the camera's view, in 80% of the window over the darkened world. It is part of play: the world runs on while it shows (#942), and a world paused in debug mode stays paused; M or any press closes it, and no press on a map reaches the world as a shot.
 - **The dots.** Enemies in the color of their [AI state](#ai-states), 2.5 panel pixels; the player last, in the player's color, 3.5. The camera's view is the kit's accent outline.
 
 ### AI states
@@ -227,7 +227,7 @@ The [presets](include/dotio/difficulty.h) vary hits to kill, spawn admission, ra
 
 ### The balance file
 
-A person changes Dotio's balance in a JSON file and runs it without a build: `kinetra_dotio --scene swarm.json`, or `kinetra --scene swarm.json`; the launcher lists a person's files under MY SCENES and writes a difficulty as one with SAVE AS FILE ([Your own scenes](../../docs/scenes.md), the person's guide). [balance_file.h](include/dotio/presentation/balance_file.h) reads and writes it in presentation, in the envelope every lab's scene files share ([scene_file.h](../shared/include/kinetra_lab/scene_file.h)): format `dotio.balance`, version 1. Its `data` holds three things, each optional:
+A person changes Dotio's balance in a JSON file and runs it without a build: `kinetra_dotio --scene swarm.json`, or `kinetra --scene swarm.json`; the launcher will list a person's files again with the `+` card (#919) ([Your own scenes](../../docs/scenes.md), the person's guide). [balance_file.h](include/dotio/presentation/balance_file.h) reads and writes it in presentation, in the envelope every lab's scene files share ([scene_file.h](../shared/include/kinetra_lab/scene_file.h)): format `dotio.balance`, version 1. Its `data` holds three things, each optional:
 
 | Field | Values | Absent |
 | --- | --- | --- |
@@ -252,6 +252,17 @@ The ranges are `dotio::validate`'s ([difficulty.h](include/dotio/difficulty.h)).
 ```
 
 What the shorter form leaves out takes Hard's preset and the default forces. `balance_file()` writes every field, with each number as its shortest decimal, and every built-in balance written and read back is equal (`balance_file_tests.cpp`).
+
+### The round's end
+
+At health zero an arrow (`Simulation::update_arrows`) or a kamikaze's bump (`Enemy::player_bumped_into_enemy`) calls `Simulation::end_round(cause, from)`. It records the round in a `RoundEnd` ([round.h](include/dotio/round.h)): its `RoundNumbers` (difficulty, simulated seconds survived, the enemies its bolts killed without the 100-kill cap of `Player::kills`, the speed of the fastest bolt in legacy pixels per update), the cause, the unit direction from the player toward the hit (against the arrow's velocity, or toward the kamikaze), the health of the last 5 simulated seconds at 10 samples a second ending at 0, and whether INVULNERABLE was on or the balance left its preset in any tick; `RoundEnd::counts()` is neither. `Simulation::last_round()` keeps it.
+
+What follows is the world's `AfterDeath`:
+
+- **`restart`**, the default: `reset()` at once, at the point of the tick where the player died, as before the round's end existed. The bench, Evo's teacher, the captures and the tour play their rounds this way, and the fingerprints hold bit for bit.
+- **`wait`**: the round stays over (`round_over()` returns the `RoundEnd`) until `continue_round()`, which calls `reset()`. Meanwhile the world runs on and the player is inert, the dying ticks: it does not move, shoot, regenerate, take damage or bump, its bolts in flight earn nothing, and `survival_seconds()` stands. Dotio's interactive session will set it with its end screen (#476 step 2b); until then every world restarts.
+
+`reset_count()` counts the rounds that ended and were followed by a new one, in either mode.
 
 ### The record
 
@@ -292,8 +303,9 @@ A bolt's kill plays nothing: with the fire button held it would drown the rest. 
 - **Units.** Logic positions are legacy pixels of the resident window, plus `world_offset()` for anything kept across streaming; `Commands` and the camera are in world units.
 - **Tuning within limits.** `settings()` and `enemy_tuning()` are not checked when written; the debug rows stay inside `dotio::validate`.
 - **Headless logic.** `kinetra_dotio_logic` includes no runtime header, and links no storage: the record's rule is logic, its file presentation.
+- **A death ends the round once.** `end_round()` draws no random number before `reset()`, so `AfterDeath::restart` keeps every recorded run; while `round_over()` it does nothing, and nothing harms the inert player.
 - **The record's format is a contract.** A change to the fields of `dotio.record` adds a version with its migration to `record_format()`; a saved record is never dropped silently.
-- **The map only reads.** `ExploredMap` and the minimap read the world and change nothing in it, so the fingerprint and the recordings do not see them; only the large map holds time, through the session, as the settings panel does.
+- **The map only reads.** `ExploredMap` and the minimap read the world and change nothing in it, so the fingerprint and the recordings do not see them; the large map holds no time either, and the world runs on while it shows.
 
 ## Changing this module
 

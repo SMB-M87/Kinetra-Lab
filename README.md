@@ -90,7 +90,7 @@ The [showcase scenes](labs/i4sim/blueprints/README.md#showcase-scenes), each one
 
 ### Evo
 
-Creatures imitate Demo's agents, Dotio's enemies or i4sim's movers before competing for food and passing on their brains with mutations. Each tribe wears its school's color: orange for Demo, sky blue for Dotio and green for i4sim. EVO in the launcher offers LEARN, where the creatures learned, and PLAY, the worlds to start ([how to run it](labs/evo/README.md#run-it)). [Evo guide](labs/evo/README.md)
+Creatures imitate Demo's agents, Dotio's enemies or i4sim's movers before competing for food and passing on their brains with mutations. Each tribe wears its school's color: orange for Demo, sky blue for Dotio and green for i4sim. EVO in the launcher opens a card per world ([how to run it](labs/evo/README.md#run-it)). [Evo guide](labs/evo/README.md)
 
 The meadow and maze clips use the same seed and follow the three tribes for 96 simulated seconds; the census panel at the left counts each tribe.
 

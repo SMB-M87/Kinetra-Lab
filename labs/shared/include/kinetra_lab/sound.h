@@ -42,8 +42,11 @@ class SoundCues {
         float gain{1.0f};
     };
 
-    /// `settings` must not be null; the session shares it with its SOUND row.
-    explicit SoundCues(std::shared_ptr<kinetra::SoundSettings> settings) : settings_(std::move(settings)) {}
+    /// `settings` must not be null; the session shares it with its SOUND row. A `silent` queue
+    /// (a launcher preview's, GuideMemory::silent) still queues, for tests, but flush() plays
+    /// nothing and leaves the runtime's audio as it is.
+    explicit SoundCues(std::shared_ptr<kinetra::SoundSettings> settings, bool silent = false)
+        : settings_(std::move(settings)), silent_(silent) {}
 
     /// The run's sound settings, which the SOUND row borrows.
     kinetra::SoundSettings &settings() { return *settings_; }
@@ -71,8 +74,12 @@ class SoundCues {
 
     /// Applies the settings to `runtime`'s audio when they changed since the last call (the
     /// SOUND row toggles them), then plays every queued cue and empties the queue. Call once per
-    /// render(), before anything that can throw is drawn.
+    /// render(), before anything that can throw is drawn. A silent queue only empties.
     void flush(kinetra::Runtime &runtime) {
+        if (silent_) {
+            count_ = 0;
+            return;
+        }
         kinetra::Audio &audio = runtime.audio();
         const kinetra::SoundSettings &now = audio.settings();
         if (now.on != settings_->on || now.volume != settings_->volume)
@@ -84,6 +91,7 @@ class SoundCues {
 
   private:
     std::shared_ptr<kinetra::SoundSettings> settings_;
+    bool silent_{};
     std::array<Cue, capacity> cues_{};
     std::size_t count_{};
 };

@@ -480,6 +480,147 @@ TEST_CASE("a date is the UTC day of a time") {
     CHECK(kinetra_lab::iso_date(system_clock::time_point{}) == "1970-01-01");
 }
 
+TEST_CASE("a time stamp is the UTC second of a time, valid in an entry name") {
+    using namespace std::chrono;
+    const auto stamp = kinetra_lab::time_stamp(sys_days{2026y / December / 17d} + 23h + 45min + 7s + 900ms);
+    CHECK(stamp == "20261217-234507");
+    CHECK(kinetra_lab::valid_entry_name("evo/worlds/" + stamp + ".world"));
+    CHECK(kinetra_lab::time_stamp(system_clock::time_point{}) == "19700101-000000");
+}
+
+namespace {
+/// The names of `store`'s entries, sorted.
+std::vector<std::string> names(const kinetra_lab::Store &store) {
+    std::vector<std::string> result;
+    for (const auto &entry : store.entries())
+        result.push_back(entry.name);
+    return result;
+}
+} // namespace
+
+TEST_CASE("a budget removes its family's oldest entries first, never a pinned one or another family's") {
+    kinetra_lab::MemoryStore store;
+    store.write("dotio/record.json", std::string(100, 'r'));
+    for (const auto *name : {"r/1", "r/2", "r/3", "r/4"})
+        store.write(name, std::string(10, 'x'));
+    // Too many: keep 3 of them.
+    CHECK(kinetra_lab::trim(store, {"r/", 1000, 3, {}}) == std::vector<std::string>{"r/1"});
+    // Too large: 30 bytes in 25, with the oldest pinned.
+    CHECK(kinetra_lab::trim(store, {"r/", 25, 0, {"r/2"}}) == std::vector<std::string>{"r/3"});
+    CHECK(names(store) == std::vector<std::string>{"dotio/record.json", "r/2", "r/4"});
+    // Within the budget: nothing goes.
+    CHECK(kinetra_lab::trim(store, {"r/", 20, 2, {}}).empty());
+    // Only pinned ones and the spared one left: they stay, though the family is too large.
+    CHECK(kinetra_lab::trim(store, {"r/", 5, 0, {"r/2"}}, "r/4").empty());
+    CHECK(names(store).size() == 3);
+}
+
+TEST_CASE("a write within a budget makes room for itself and refuses what can never fit") {
+    kinetra_lab::MemoryStore store;
+    const kinetra_lab::Budget budget{"evo/", 25, 0, {}};
+    CHECK(kinetra_lab::write_within(store, budget, "evo/a", std::string(10, 'a')));
+    CHECK(kinetra_lab::write_within(store, budget, "evo/b", std::string(10, 'b')));
+    CHECK(kinetra_lab::write_within(store, budget, "evo/c", std::string(10, 'c')));
+    CHECK(names(store) == std::vector<std::string>{"evo/b", "evo/c"});
+    // The newest is spared even where it is not last by name.
+    CHECK(kinetra_lab::write_within(store, budget, "evo/0", std::string(20, '0')));
+    CHECK(names(store) == std::vector<std::string>{"evo/0"});
+    CHECK_FALSE(kinetra_lab::write_within(store, budget, "evo/d", std::string(26, 'd')));
+    CHECK(names(store) == std::vector<std::string>{"evo/0"});
+    CHECK_THROWS_AS(kinetra_lab::write_within(store, budget, "dotio/x", "x"), std::invalid_argument);
+}
+
+TEST_CASE("the large entries' budgets are O4's advice") {
+    using namespace kinetra_lab::budgets;
+    CHECK(evo().prefix == "evo/");
+    CHECK(evo().bytes == 200 * megabyte);
+    CHECK(dotio_replays(true).bytes == 2 * megabyte);
+    CHECK(dotio_replays(false, {"dotio/replays/best-hard"}).keep == 10);
+    CHECK(dotio_replays(false, {"dotio/replays/best-hard"}).pinned.size() == 1);
+}
+
+TEST_CASE("time stamps sort by name as their times sort, across a year and before 1970") {
+    using namespace std::chrono;
+    const auto new_year = sys_days{2027y / January / 1d};
+    CHECK(kinetra_lab::time_stamp(new_year - 1s) == "20261231-235959");
+    CHECK(kinetra_lab::time_stamp(new_year) == "20270101-000000");
+    CHECK(kinetra_lab::time_stamp(new_year - 1s) < kinetra_lab::time_stamp(new_year));
+    CHECK(kinetra_lab::time_stamp(sys_days{2028y / February / 29d} + 12h) == "20280229-120000");
+    // The second a time falls in, also before the epoch: never the next one.
+    CHECK(kinetra_lab::time_stamp(system_clock::time_point{} - 1ms) == "19691231-235959");
+}
+
+TEST_CASE("a budget's bytes and count are bounds it may reach, and a count of 0 bounds nothing") {
+    kinetra_lab::MemoryStore store;
+    for (const auto *name : {"r/1", "r/2", "r/3"})
+        store.write(name, std::string(10, 'x'));
+    CHECK(kinetra_lab::trim(store, {"r/", 30, 3, {}}).empty());
+    CHECK(kinetra_lab::trim(store, {"r/", 30, 0, {}}).empty());
+    CHECK(names(store).size() == 3);
+    // One byte over: only as many as it takes go, oldest first.
+    CHECK(kinetra_lab::trim(store, {"r/", 29, 0, {}}) == std::vector<std::string>{"r/1"});
+    store.write("r/1", std::string(10, 'x'));
+    CHECK(kinetra_lab::trim(store, {"r/", 10, 0, {}}) == std::vector<std::string>{"r/1", "r/2"});
+    CHECK(names(store) == std::vector<std::string>{"r/3"});
+}
+
+TEST_CASE("a budget's family is the entries under its prefix, not those whose names merely begin alike") {
+    kinetra_lab::MemoryStore store;
+    store.write("evo", "e");
+    store.write("evolution/old", std::string(50, 'o'));
+    store.write("evo/a", std::string(10, 'a'));
+    store.write("evo/b", std::string(10, 'b'));
+    CHECK(kinetra_lab::trim(store, {"evo/", 20, 0, {}}).empty());
+    CHECK(names(store) == std::vector<std::string>{"evo", "evo/a", "evo/b", "evolution/old"});
+}
+
+TEST_CASE(
+    "a write within a budget of exactly its size stays, and replacing an entry counts its new size only") {
+    kinetra_lab::MemoryStore store;
+    const kinetra_lab::Budget budget{"evo/", 20, 0, {}};
+    CHECK(kinetra_lab::write_within(store, budget, "evo/a", std::string(5, 'a')));
+    CHECK(kinetra_lab::write_within(store, budget, "evo/b", std::string(15, 'b')));
+    CHECK(names(store) == std::vector<std::string>{"evo/a", "evo/b"});
+    // The same name again, as large: the old text does not count, so nothing else goes.
+    CHECK(kinetra_lab::write_within(store, budget, "evo/b", std::string(15, 'B')));
+    CHECK(names(store) == std::vector<std::string>{"evo/a", "evo/b"});
+    CHECK(store.read("evo/b") == std::string(15, 'B'));
+    // Exactly the budget: it stays, and everything older makes room for it.
+    CHECK(kinetra_lab::write_within(store, budget, "evo/c", std::string(20, 'c')));
+    CHECK(names(store) == std::vector<std::string>{"evo/c"});
+}
+
+namespace {
+/// A store whose backend has no room for any write, as a full browser storage.
+class FullStore final : public kinetra_lab::Store {
+  public:
+    std::map<std::string, std::string> kept;
+
+  private:
+    [[nodiscard]] std::optional<std::string> load(const std::string &name) const override {
+        const auto found = kept.find(name);
+        return found == kept.end() ? std::nullopt : std::optional<std::string>(found->second);
+    }
+    bool save(const std::string &, std::string_view) override { return false; }
+    void erase(const std::string &name) override { kept.erase(name); }
+    [[nodiscard]] std::vector<StoreEntry> list() const override {
+        std::vector<StoreEntry> result;
+        for (const auto &[name, text] : kept)
+            result.push_back({name, text.size()});
+        return result;
+    }
+};
+} // namespace
+
+TEST_CASE("a write within a budget that the backend has no room for removes nothing") {
+    FullStore store;
+    store.kept = {{"evo/a", std::string(10, 'a')}, {"evo/b", std::string(10, 'b')}};
+    CHECK_FALSE(kinetra_lab::write_within(store, {"evo/", 15, 0, {}}, "evo/c", "c"));
+    CHECK_FALSE(kinetra_lab::write_within(store, {"evo/", 15, 1, {}}, "evo/a", "a"));
+    CHECK(names(store) == std::vector<std::string>{"evo/a", "evo/b"});
+    CHECK(store.read("evo/a") == std::string(10, 'a'));
+}
+
 namespace {
 /// An environment of exactly `variables`, as data_folder reads one.
 kinetra_lab::EnvironmentVariable environment(std::map<std::string, std::string> variables) {
