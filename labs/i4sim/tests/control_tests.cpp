@@ -68,3 +68,40 @@ TEST_CASE("a scripted i4sim session pauses, steps, sets, runs to a tick, inspect
         swaps += record.category == "debug.swap";
     CHECK(swaps == 1);
 }
+
+TEST_CASE("an i4sim run-to stops on its tick at any rate and the simulation stays paused there") {
+    for (const char *ups : {"100", "400"}) {
+        CAPTURE(ups);
+        i4sim::ControlledRun run(corridor, 42, 200);
+        kinetra::ControlInterpreter control(run.target());
+        const auto start = run.controller().simulation().ticks();
+        const auto target = std::to_string(start + 17);
+        const auto answers = session(
+            run, control, {"pause", std::string("set i4sim.simulation.ups ") + ups, "run-to " + target});
+        REQUIRE(answers.size() == 3);
+        CHECK(answers[1].starts_with(R"({"ok":true)"));
+        CHECK(answers[2] == R"({"ok":true,"tick":)" + target + R"(,"command":"run-to"})");
+        CHECK(run.controller().simulation().ticks() == start + 17);
+        for (int frame = 0; frame < 60; ++frame)
+            run.frame();
+        CHECK(run.controller().simulation().ticks() == start + 17);
+        CHECK(run.controller().time().paused());
+        // A step after the run-to still runs exactly its ticks.
+        CHECK(session(run, control, {"step 2"}).front() ==
+              R"({"ok":true,"tick":)" + std::to_string(start + 19) + R"(,"command":"step","ticks":2})");
+    }
+}
+
+TEST_CASE("an i4sim run-to a tick already passed is refused and runs nothing") {
+    i4sim::ControlledRun run(corridor, 42, 200);
+    kinetra::ControlInterpreter control(run.target());
+    const auto start = run.controller().simulation().ticks();
+    const auto now = std::to_string(start + 4);
+    const auto answers = session(run, control, {"pause", "step 4", "run-to " + std::to_string(start)});
+    REQUIRE(answers.size() == 3);
+    CHECK(answers[2] == R"({"ok":false,"tick":)" + now + R"(,"command":"run-to","error":"tick )" +
+                            std::to_string(start) + R"( has passed"})");
+    for (int frame = 0; frame < 20; ++frame)
+        run.frame();
+    CHECK(run.controller().simulation().ticks() == start + 4);
+}

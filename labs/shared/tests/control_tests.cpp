@@ -143,3 +143,55 @@ TEST_CASE("a headless run under the channel starts paused, ticks only when asked
     CHECK(ticks == 30);
     CHECK(time.paused());
 }
+
+TEST_CASE("--control-port refuses text around the number") {
+    kinetra_lab::ControlOptions options;
+    for (const char *text : {"", " 80", "80 ", "+80", "0x50", "80.0", "99999999999"}) {
+        CAPTURE(text);
+        CHECK_THROWS_AS(kinetra_lab::control_argument("--control-port", text, options),
+                        std::invalid_argument);
+    }
+    CHECK_FALSE(options.port);
+}
+
+TEST_CASE("a headless run under the channel pauses a running time before its first frame") {
+    kinetra::TimeControl time;
+    REQUIRE_FALSE(time.paused());
+    std::uint64_t ticks = 0;
+    bool quit = false;
+    kinetra::ControlInterpreter interpreter(
+        {.time = &time, .tick = [&] { return ticks; }, .quit = [&] { quit = true; }});
+    // Each running frame runs four ticks, so a run that did not start paused shows them.
+    const auto frame = [&] {
+        if (time.mode() == kinetra::RunMode::running)
+            ticks += 4;
+    };
+    kinetra::ControlSocket socket(0);
+    std::thread run([&] { kinetra_lab::run_controlled(socket, interpreter, time, quit, frame); });
+    {
+        Client agent(socket.port());
+        agent.send("quit\n");
+        CHECK(agent.line() == R"({"ok":true,"tick":0,"command":"quit"})");
+    }
+    run.join();
+    CHECK(ticks == 0);
+}
+
+TEST_CASE("a headless run under the channel runs no frame after quit") {
+    kinetra::TimeControl time;
+    bool quit = false;
+    bool frame_after_quit = false;
+    kinetra::ControlInterpreter interpreter(
+        {.time = &time, .tick = [] { return std::uint64_t{0}; }, .quit = [&] { quit = true; }});
+    kinetra::ControlSocket socket(0);
+    std::thread run([&] {
+        kinetra_lab::run_controlled(socket, interpreter, time, quit, [&] { frame_after_quit |= quit; });
+    });
+    {
+        Client agent(socket.port());
+        agent.send("quit\n");
+        CHECK(agent.line() == R"({"ok":true,"tick":0,"command":"quit"})");
+    }
+    run.join();
+    CHECK_FALSE(frame_after_quit);
+}

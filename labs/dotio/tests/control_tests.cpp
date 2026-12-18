@@ -70,3 +70,35 @@ TEST_CASE("a Dotio session names its enemy as --inspect does, and refuses anothe
     CHECK(control.execute("quit") == R"({"ok":true,"tick":0,"command":"quit"})");
     CHECK(run.quit());
 }
+
+TEST_CASE("a Dotio run-to stops on its tick at any rate and stays there") {
+    for (const char *ups : {"30", "60", "240"}) {
+        CAPTURE(ups);
+        dotio::ControlledRun run(7, dotio::Difficulty::medium);
+        kinetra::ControlInterpreter control(run.target());
+        const auto answers =
+            session(run, control, {"pause", std::string("set dotio.simulation.ups ") + ups, "run-to 7"});
+        REQUIRE(answers.size() == 3);
+        CHECK(answers[1].starts_with(R"({"ok":true)"));
+        CHECK(answers[2] == R"({"ok":true,"tick":7,"command":"run-to"})");
+        CHECK(run.ticks() == 7);
+        for (int frame = 0; frame < 30; ++frame)
+            run.frame();
+        CHECK(run.ticks() == 7);
+        CHECK(run.application().time().paused());
+    }
+}
+
+TEST_CASE("a Dotio session refuses a malformed enemy without stopping") {
+    dotio::ControlledRun run(42, dotio::Difficulty::medium);
+    kinetra::ControlInterpreter control(run.target());
+    for (const char *object : {"0-", "-1", "0-1-2", "x-1", "0-1x", "0--1"}) {
+        CAPTURE(object);
+        const auto answer = control.execute(std::string("inspect ") + object).value();
+        // Refused as text that names no enemy, not looked up as some other enemy.
+        CHECK(answer.starts_with(
+            R"({"ok":false,"tick":0,"command":"inspect","error":"Invalid numeric argument: )"));
+    }
+    CHECK(session(run, control, {"step 1"}) ==
+          std::vector<std::string>{R"({"ok":true,"tick":1,"command":"step","ticks":1})"});
+}
