@@ -5,6 +5,7 @@
 #include "demo/world/tuning.h"
 
 #include <kinetra/simulation/math.h>
+#include <kinetra/simulation/state_text.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -88,6 +89,12 @@ class ShuttleScript {
     /// alone, every agent that has held for the pause, to its own next stop.
     void update(float dt, std::span<Agent> agents, ShowcaseLegs &legs);
 
+    /// Writes the script to `out`, its rules included, as lines of state text
+    /// (kinetra/simulation/state_text.h), for Simulation::store().
+    void store_state(kinetra::StateWriter &out) const;
+    /// The script store_state() wrote. Throws std::runtime_error for text it did not write.
+    static ShuttleScript restored_state(kinetra::StateReader &in);
+
   private:
     std::vector<std::vector<kinetra::Vec2>> stops_;
     /// Per agent, the index into its stops of the stop it heads for or holds at.
@@ -121,6 +128,12 @@ class RoamScript {
     /// Sends every agent that has held for the pause to the next random point; the points
     /// are drawn in agent order, x before y, only for the agents sent.
     void update(float dt, std::span<Agent> agents, ShowcaseLegs &legs);
+
+    /// Writes the script to `out`, its rules included, as lines of state text
+    /// (kinetra/simulation/state_text.h), for Simulation::store().
+    void store_state(kinetra::StateWriter &out) const;
+    /// The script store_state() wrote. Throws std::runtime_error for text it did not write.
+    static RoamScript restored_state(kinetra::StateReader &in);
 
   private:
     std::size_t agents_;
@@ -179,6 +192,12 @@ class FollowScript {
     /// Share of the current assignment's total cost by which a new assignment must be cheaper
     /// to replace it, so agents do not swap slots for a hair (the design's D8).
     static constexpr double reassign_margin = 0.1;
+
+    /// Writes the script to `out`, its rules included, as lines of state text
+    /// (kinetra/simulation/state_text.h), for Simulation::store().
+    void store_state(kinetra::StateWriter &out) const;
+    /// The script store_state() wrote. Throws std::runtime_error for text it did not write.
+    static FollowScript restored_state(kinetra::StateReader &in);
 
   private:
     /// Seconds between two commands of a following agent.

@@ -74,7 +74,8 @@ std::size_t FlowFields::update(const kinetra::Navigation &navigation, kinetra::C
             // One cell around each grid point of the navigation, covering its area; a cell is
             // blocked where the clearance envelope covers its point.
             origin_ = grid.origin;
-            raster_.emplace(area.max - area.min + grid.cell * 1.25f, grid.cell);
+            raster_extent_ = area.max - area.min + grid.cell * 1.25f;
+            raster_.emplace(raster_extent_, grid.cell);
             for (int cell = 0; cell < raster_->width() * raster_->height(); ++cell) {
                 const kinetra::Vec2 point = raster_->center(cell) + origin_;
                 if (!navigation.clear(point, point))

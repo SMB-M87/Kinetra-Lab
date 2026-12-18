@@ -5,6 +5,7 @@
 
 #include <kinetra/simulation/navigation.h>
 #include <kinetra/simulation/route_follower.h>
+#include <kinetra/simulation/state_text.h>
 
 #include <optional>
 #include <span>
@@ -57,6 +58,13 @@ class PlayerWalker {
     /// Ends the walk when the player at `position` reached the goal; called after the
     /// player steered in the tick.
     void arrive(kinetra::Vec2 position) { walk_.arrive(position); }
+
+    /// Writes what changes while it runs to `out`, as lines of state text
+    /// (kinetra/simulation/state_text.h), for Simulation::store().
+    void store_state(kinetra::StateWriter &out) const;
+    /// Reads what store_state() wrote into one built with the same rules. Throws
+    /// std::runtime_error for text it did not write.
+    void restore_state(kinetra::StateReader &in);
 
   private:
     /// The walk; follows nothing while the player does not walk.

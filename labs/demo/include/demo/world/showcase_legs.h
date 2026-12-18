@@ -2,6 +2,8 @@
 
 #include "demo/world/agent.h"
 
+#include <kinetra/simulation/state_text.h>
+
 #include <cstddef>
 #include <span>
 #include <vector>
@@ -47,6 +49,13 @@ class ShowcaseLegs {
         legs_[index].held = 0;
         agent.retarget(goal());
     }
+
+    /// Writes what changes while it runs to `out`, as lines of state text
+    /// (kinetra/simulation/state_text.h), for Simulation::store().
+    void store_state(kinetra::StateWriter &out) const;
+    /// Reads what store_state() wrote into one built with the same rules. Throws
+    /// std::runtime_error for text it did not write.
+    void restore_state(kinetra::StateReader &in);
 
   private:
     struct Leg {

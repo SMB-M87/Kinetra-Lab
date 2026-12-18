@@ -4,6 +4,7 @@
 #include "demo/world/body_store.h"
 
 #include <kinetra/simulation/math.h>
+#include <kinetra/simulation/state_text.h>
 
 #include <cstddef>
 #include <optional>
@@ -36,6 +37,13 @@ class Selection {
     /// Index into `agents` of the selected agent: the first whose home lies within 0.001
     /// units of the selected one. None when nothing is selected or the agent is gone.
     std::optional<std::size_t> index(std::span<const Agent> agents) const;
+
+    /// Writes what changes while it runs to `out`, as lines of state text
+    /// (kinetra/simulation/state_text.h), for Simulation::store().
+    void store_state(kinetra::StateWriter &out) const;
+    /// Reads what store_state() wrote into one built with the same rules. Throws
+    /// std::runtime_error for text it did not write.
+    void restore_state(kinetra::StateReader &in);
 
   private:
     std::optional<kinetra::Vec2> home_;

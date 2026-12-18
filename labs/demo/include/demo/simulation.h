@@ -28,7 +28,9 @@
 
 #include <array>
 #include <cstdint>
+#include <istream>
 #include <optional>
+#include <ostream>
 #include <span>
 #include <string>
 #include <utility>
@@ -88,6 +90,21 @@ class Simulation {
     /// the Showcase's factory throws for the script; a layout that demo::read_scene() reads
     /// without problems never throws.
     Simulation(const SceneLayout &layout, std::uint32_t seed, std::string name, float length_scale = 1);
+
+    /// Writes the whole simulation to `out` as state text (kinetra/simulation/state_text.h):
+    /// a version line, the rules it was built with, the settings and every part's state, so
+    /// that restored() builds one that goes on tick for tick as this one would. Not written:
+    /// what the last tick recorded for the debug views (steering_record(), refill_record()),
+    /// which the next tick fills again, and the caches that follow from the rest (the
+    /// navigation, the terrain's chunks and index, the flow fields' distances).
+    void store(std::ostream &out) const;
+    /// The simulation store() wrote. Throws std::runtime_error for anything that is not such a
+    /// state, of another version, or whose parts do not agree.
+    static Simulation restored(std::istream &in);
+    /// One number for the state that decides how the simulation goes on
+    /// (kinetra::Fingerprinted): every body of the world, the agents' goals and activities and
+    /// the player's walk.
+    std::uint64_t fingerprint() const;
 
     // Views of the parts, each with the part's own queries. A reference stays valid as long
     // as the simulation, what it returns until the next stream(), arrange() or update().
@@ -294,6 +311,9 @@ class Simulation {
     void update(float dt, const PlayerControl &control);
 
   private:
+    /// For restored(): the parts built with `length_scale` and `seed`, holding nothing yet.
+    Simulation(float length_scale, std::uint32_t seed);
+
     /// World units per unit of the simulation's own lengths; before the parts built with it.
     float length_scale_;
     /// The world: the movers and the loaded terrain.

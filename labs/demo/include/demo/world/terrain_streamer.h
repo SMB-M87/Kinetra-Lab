@@ -6,6 +6,7 @@
 #include <kinetra/simulation/navigation.h>
 #include <kinetra/simulation/path_smoothing.h>
 #include <kinetra/simulation/spatial_grid.h>
+#include <kinetra/simulation/state_text.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -108,6 +109,13 @@ class TerrainStreamer {
     /// obstacle moves by the difference of the two corners. The index follows; the navigation
     /// is the caller's to rebuild (load()), since it covers an area of the caller's.
     void rebase(Terrain::Coordinate origin, BodyStore &bodies);
+
+    /// Writes what changes while it runs to `out`, as lines of state text
+    /// (kinetra/simulation/state_text.h), for Simulation::store().
+    void store_state(kinetra::StateWriter &out) const;
+    /// Reads what store_state() wrote into one built with the same rules, the seed and length scale. Throws
+    /// std::runtime_error for text it did not write.
+    void restore_state(kinetra::StateReader &in);
 
   private:
     /// A loaded chunk body: its chunk and its index there.

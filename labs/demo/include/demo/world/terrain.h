@@ -2,8 +2,11 @@
 
 #include <kinetra/simulation/chunk_cache.h>
 #include <kinetra/simulation/physics.h>
+#include <kinetra/simulation/state_text.h>
 
 #include <cstdint>
+#include <optional>
+#include <utility>
 #include <vector>
 
 namespace demo {
@@ -54,9 +57,19 @@ class Terrain {
     /// coordinates are fine.
     bool update(kinetra::Aabb view, int margin = 1);
 
+    /// Writes what changes while it runs to `out`, as lines of state text
+    /// (kinetra/simulation/state_text.h), for Simulation::store().
+    void store_state(kinetra::StateWriter &out) const;
+    /// Reads what store_state() wrote into one built with the same rules, the seed. Throws
+    /// std::runtime_error for text it did not write.
+    void restore_state(kinetra::StateReader &in);
+
   private:
     std::uint32_t seed_;
     kinetra::ChunkCache<std::vector<kinetra::Body>> cache_{chunk_size, coordinate_limit, maximum_chunks};
+    /// The view and margin of the last update(), which made the resident chunks exactly those
+    /// of its range: a restore updates to it again, and the chunks come back as they were.
+    std::optional<std::pair<kinetra::Aabb, int>> view_;
 
     /// Seed each chunk separately so exploration order cannot affect generation.
     /// Keep shapes inside their chunk and preserve an obstacle-free spawn clearing.

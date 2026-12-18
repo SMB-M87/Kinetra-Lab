@@ -9,6 +9,7 @@
 #include <kinetra/simulation/random.h>
 #include <kinetra/simulation/route_follower.h>
 #include <kinetra/simulation/state_machine.h>
+#include <kinetra/simulation/state_text.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -150,6 +151,13 @@ class Agent {
     /// Returns whether it arrived. advance_navigation() calls it first; a caller may call it
     /// after a move, so that an arrival counts at the state that reached it.
     bool arrive(const kinetra::Body &body);
+
+    /// Writes what changes while it runs to `out`, as lines of state text
+    /// (kinetra/simulation/state_text.h), for Simulation::store().
+    void store_state(kinetra::StateWriter &out) const;
+    /// The agent store_state() wrote, its length scale included. Throws std::runtime_error for
+    /// text it did not write.
+    static Agent restored_state(kinetra::StateReader &in);
 
   private:
     /// The agent wanders around its home, by steering or along short routes.

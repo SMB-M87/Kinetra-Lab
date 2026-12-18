@@ -4,6 +4,7 @@
 #include "demo/world/tick.h"
 
 #include <kinetra/simulation/passing_coordinator.h>
+#include <kinetra/simulation/state_text.h>
 
 #include <cstddef>
 #include <span>
@@ -64,6 +65,14 @@ class PassingAdapter {
     /// `tick.tuning` in units per tick. While passing is off it only forgets the events of
     /// the last tick, which the ShowcaseRunner cleared already unless SYSTEMS switched it off.
     void run(TickContext &tick);
+
+    /// Writes what changes while it runs to `out`, as lines of state text
+    /// (kinetra/simulation/state_text.h), for Simulation::store().
+    void store_state(kinetra::StateWriter &out) const;
+    /// Reads what store_state() wrote into one built with the same rules, whose movers are
+    /// bodies of `world`. Throws std::runtime_error, changing nothing, for text it did not
+    /// write and for a mover that names no body of `world`.
+    void restore_state(kinetra::StateReader &in, const kinetra::World &world);
 
   private:
     bool on_{};

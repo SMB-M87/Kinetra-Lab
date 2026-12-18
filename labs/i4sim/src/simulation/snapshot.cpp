@@ -313,11 +313,11 @@ Simulation Simulation::restored(std::istream &in) {
     s.traffic_.restore_state(state, s.fleet_.movers.size());
     s.passing_.restore_state(state);
     s.production_.restore_state(state, s.fleet_.movers.size());
-    s.motion_step_.restore_state(state);
+    s.motion_step_.restore_state(state, s.fleet_.movers.size());
     s.shuttle_.restore_state(state, s.fleet_.movers.size());
-    s.stalls_.restore_state(state);
+    s.stalls_.restore_state(state, s.fleet_.movers.size());
     s.waiting_.restore_state(state);
-    s.make_way_.restore_state(state);
+    s.make_way_.restore_state(state, s.fleet_.movers.size());
     state.line("end");
     state.end_line();
     return simulation;

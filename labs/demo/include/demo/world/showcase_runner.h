@@ -5,6 +5,8 @@
 #include "demo/world/showcase.h"
 #include "demo/world/tick.h"
 
+#include <kinetra/simulation/state_text.h>
+
 #include <cstddef>
 #include <optional>
 #include <span>
@@ -44,6 +46,13 @@ class ShowcaseRunner {
     /// the agents that track their slots, each of which then holds at its slot
     /// (Agent::hold_at()). Throws what Showcase::update() throws.
     void run(TickContext &tick);
+
+    /// Writes what changes while it runs to `out`, as lines of state text
+    /// (kinetra/simulation/state_text.h), for Simulation::store().
+    void store_state(kinetra::StateWriter &out) const;
+    /// Reads what store_state() wrote into one built with the same rules. Throws
+    /// std::runtime_error for text it did not write.
+    void restore_state(kinetra::StateReader &in);
 
   private:
     std::optional<Showcase> showcase_;
