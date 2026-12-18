@@ -297,3 +297,51 @@ TEST_CASE("--log ./data names a folder called data, not the data folder's logs")
     REQUIRE(options.folder);
     CHECK(*options.folder == std::filesystem::path("./data"));
 }
+
+// Cases from the tester session (SMB-M87/Kinetra-Lab#1029). The failing case uses
+// expected_failures(1): its one deliberate failed check makes the evidence be written, and every
+// check after it still counts.
+
+namespace {
+
+std::string bytes_of(const std::filesystem::path &file) {
+    std::ifstream in(file, std::ios::binary);
+    std::ostringstream text;
+    text << in.rdbuf();
+    return text.str();
+}
+
+} // namespace
+
+TEST_CASE("A failed case keeps its RunLog files under their own names, a same-second -2 one too" *
+          doctest::expected_failures(1)) {
+    TemporaryFolder runs("evidence-runs");
+    TemporaryFolder root("evidence-root");
+    LogOptions options;
+    options.folder = runs.path;
+    std::ostringstream errors;
+    std::filesystem::path first, second;
+    {
+        kinetra::testing::FailureArtifacts evidence(root.path, "case");
+        evidence.seed(4294967295U);
+        {
+            RunLog one(options, "evo", 4294967295U, errors);
+            RunLog two(options, "evo", 4294967295U, errors);
+            two.log().error("evo.run", "failed", {{"reason", "test"}});
+            first = *one.file();
+            second = *two.file();
+        }
+        evidence.copy(first);
+        evidence.copy(second);
+        CHECK_MESSAGE(false, "fails on purpose: the one expected failure");
+    }
+    const auto folder = root.path / "case";
+    REQUIRE(first.filename() != second.filename());
+    for (const auto &file : {first, second}) {
+        CAPTURE(file);
+        REQUIRE(std::filesystem::is_regular_file(folder / file.filename()));
+        CHECK(bytes_of(folder / file.filename()) == bytes_of(file));
+    }
+    CHECK(bytes_of(folder / "seed.txt") == "4294967295\n");
+    CHECK(bytes_of(folder / "evidence.json").find(R"("seed":4294967295)") != std::string::npos);
+}
