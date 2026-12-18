@@ -16,6 +16,7 @@
 #include "i4sim/blueprint/blueprint.h"
 #include "i4sim/presentation/theme.h"
 #include "kinetra_lab/scene_file.h"
+#include "kinetra_lab/settings.h"
 #include "kinetra_lab/storage.h"
 #include "launcher/alone.h"
 #include "launcher/applications.h"
@@ -1426,4 +1427,40 @@ TEST_CASE("a run without MY DATA, as a capture's, starts the labs' own sessions"
     kinetra::Camera2D camera;
     const auto session = registrations[std::size_t(Variant::demo)].create(camera, 0);
     CHECK(dynamic_cast<launcher::WithMyData *>(session.get()) == nullptr);
+}
+
+TEST_CASE("the tallest settings panel with MY DATA, measured against the overlay's scale") {
+    // kinetra::SettingsOverlay::scale() sizes the panel for 228 x 315 panel pixels. i4sim's panel is
+    // Lab's tallest: five lines of SIM CONTROLS, three of its own and five shared under DEBUG
+    // CONTROLS. With both help sections open it was 361 high before MY DATA and is at most 410 with
+    // it (DATA FOLDER's path wraps under its button): taller than 315, so in a window under about
+    // 820 pixels high it reaches past the window until scale() assumes the taller panel (#937).
+    // With the sections closed, or SIM CONTROLS alone open, it fits 315.
+    const std::vector<std::string> sim(5, "WASD / ARROWS  MOVE"), debug(3, "1 - 6  TOGGLE LAYERS");
+    const auto long_folder = fs::path("/home/someone/.local/share/kinetra-lab/profiles/default/data");
+    for (const auto &data :
+         {data_row(std::make_shared<kinetra_lab::FolderStore>(long_folder)),
+          data_row(std::make_shared<kinetra_lab::MemoryStore>(), std::make_shared<FakeFiles>())}) {
+        CAPTURE(data.rows[0].label);
+        bool statistics{}, debug_mode{}, frame_times{};
+        kinetra::Accessibility accessibility;
+        kinetra::SoundSettings sound;
+        kinetra::SettingsOverlay overlay(kinetra_lab::settings_rows(statistics, debug_mode, frame_times,
+                                                                    accessibility, sound, sim, debug, data.rows),
+                                         &debug_mode);
+        kinetra::Camera2D camera;
+        camera.viewport = {1280, 800};
+        kinetra::SyntheticInput input;
+        overlay.update(input.tap(kinetra::Key::control).next_frame(), camera);
+        CHECK(2 * overlay.half_extent().x <= 228);
+        CHECK(2 * overlay.half_extent().y <= 315);
+        for (const auto *label : {"SIM CONTROLS", "DEBUG CONTROLS"}) {
+            const auto row = kinetra_lab::settings_row(label, data.rows.size());
+            overlay.update(input.move_to(overlay.row_point(camera.viewport, row)).click().next_frame(), camera);
+            REQUIRE(overlay.expanded(row));
+            if (std::string_view(label) == "SIM CONTROLS")
+                CHECK(2 * overlay.half_extent().y <= 315);
+        }
+        CHECK(2 * overlay.half_extent().y <= 410);
+    }
 }

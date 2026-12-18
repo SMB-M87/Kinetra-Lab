@@ -73,8 +73,8 @@ std::vector<kinetra::ActionRow> MyData::rows() {
         };
     };
     if (files_)
-        return {{.label = "EXPORT", .on_press = pressed(my_data_export), .info = "YOUR DATA AS A FILE"},
-                {.label = "IMPORT", .on_press = pressed(my_data_import), .info = "A FILE OF EXPORT OR A SCENE"}};
+        return {{.label = "EXPORT", .on_press = pressed(my_data_export), .info = "TO A FILE"},
+                {.label = "IMPORT", .on_press = pressed(my_data_import), .info = "FROM A FILE"}};
     // The folder's path; a memory store keeps nothing, which the press explains.
     const bool folder = dynamic_cast<const kinetra_lab::FolderStore *>(store_.get()) != nullptr;
     return {{.label = "DATA FOLDER", .on_press = pressed(0), .info = folder ? data_place(*store_) : "NOT KEPT"}};
