@@ -331,18 +331,23 @@ TEST_CASE("the PNG reader inflates stored blocks of any split and fixed-Huffman 
         // 40 × 30 pixels of one grey: each row's first pixel as literals, then the rest of the
         // row a copy at distance 3, the overlap that a run makes; then each row a copy of the
         // row above at distance 121, in matches of up to 258 bytes.
-        const std::size_t w = 40, h = 30, stride = (w * 3) + 1;
+        const unsigned w = 40, h = 30, stride = (w * 3) + 1, copied = stride * (h - 1);
         Bytes flat;
-        std::vector<Token> tokens{std::uint8_t{0}, std::uint8_t{77}, std::uint8_t{77}, std::uint8_t{77},
-                                  Match{static_cast<unsigned>(stride - 4), 3}};
-        tokens.emplace_back(
-            Match{static_cast<unsigned>(stride * (h - 1)) % 258, static_cast<unsigned>(stride)});
-        for (unsigned left = static_cast<unsigned>(stride * (h - 1)) - ((stride * (h - 1)) % 258); left > 0;
-             left -= 258)
-            tokens.emplace_back(Match{258, static_cast<unsigned>(stride)});
+        // All tokens are reserved up front: four literals, the run, the short copy and the full
+        // ones. Growing a vector built from a braced list made g++ 16 at -O2 (MSYS2 UCRT64) report
+        // a write past that list's array, which the code never does (#970).
+        std::vector<Token> tokens;
+        tokens.reserve(6 + (copied / 258));
+        for (const std::uint8_t literal :
+             {std::uint8_t{0}, std::uint8_t{77}, std::uint8_t{77}, std::uint8_t{77}})
+            tokens.emplace_back(literal);
+        tokens.emplace_back(Match{stride - 4, 3});
+        tokens.emplace_back(Match{copied % 258, stride});
+        for (unsigned left = copied - (copied % 258); left > 0; left -= 258)
+            tokens.emplace_back(Match{258, stride});
         for (std::size_t y = 0; y < h; ++y) {
             flat.push_back(0);
-            flat.insert(flat.end(), w * 3, 77);
+            flat.insert(flat.end(), std::size_t{w} * 3, 77);
         }
         const auto png = launcher::read_png(rgb_file(w, h, fixed(tokens, flat)));
         REQUIRE(png.rgba.size() == w * h * 4);
