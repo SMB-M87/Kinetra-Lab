@@ -27,7 +27,8 @@ enum class Variant { demo, dotio, i4sim, evo };
 /// meadow and maze have hunter variants, the rift has a tools variant, and grazers settle in
 /// the meadow with camps, among hunters, and as the settlers, without; the open world is the
 /// world of the release. The settlers start on seed 1 whatever the launcher's seed: the
-/// settling run of the release film, in which a tribe climbs from fire to an engine.
+/// settling run of the release film, in which a tribe climbs from fire to an engine. Ada's line
+/// is the settlers' meadow founded by one grazer, the first step of Evo's redesign (#945).
 enum class EvoHabitat {
     meadow,
     meadow_with_hunters,
@@ -37,18 +38,22 @@ enum class EvoHabitat {
     rift_with_tools,
     meadow_with_camps,
     open_world,
-    settlers
+    settlers,
+    one_line
 };
 /// Number of Evo's configurations.
-inline constexpr auto evo_habitat_count = static_cast<std::size_t>(EvoHabitat::settlers) + 1;
+inline constexpr auto evo_habitat_count = static_cast<std::size_t>(EvoHabitat::one_line) + 1;
 /// The seed the settlers start on: the release film's (SMB-M87/Kinetra-Lab#636).
 inline constexpr std::uint32_t evo_settlers_seed = 1;
-/// Evo's configuration page, a card per world, in order: the open world and the two worlds of
-/// camps first, where the release's story is, then the meadow, maze and rift with their variants.
+/// Evo's configuration page, a card per world, in order: Ada's line first, where Evo starts
+/// (#1032), then the open world and the two worlds of camps, where the release's story is, then
+/// the meadow, maze and rift with their variants.
 inline constexpr std::array<EvoHabitat, evo_habitat_count> evo_cards{
-    EvoHabitat::open_world,          EvoHabitat::settlers, EvoHabitat::meadow_with_camps, EvoHabitat::meadow,
-    EvoHabitat::meadow_with_hunters, EvoHabitat::maze,     EvoHabitat::maze_with_hunters, EvoHabitat::rift,
-    EvoHabitat::rift_with_tools};
+    EvoHabitat::one_line, EvoHabitat::open_world,
+    EvoHabitat::settlers, EvoHabitat::meadow_with_camps,
+    EvoHabitat::meadow,   EvoHabitat::meadow_with_hunters,
+    EvoHabitat::maze,     EvoHabitat::maze_with_hunters,
+    EvoHabitat::rift,     EvoHabitat::rift_with_tools};
 /// The card of `habitat` on Evo's configuration page.
 constexpr std::size_t evo_card(EvoHabitat habitat) {
     std::size_t card = 0;

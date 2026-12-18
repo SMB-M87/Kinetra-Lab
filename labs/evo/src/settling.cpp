@@ -6,6 +6,26 @@
 #include <span>
 
 namespace evo {
+
+BuiltWords built_words(Craft craft) {
+    switch (craft) {
+    case Craft::fire:
+        return {"lit", "fire", "a"};
+    case Craft::building:
+        return {"raised", "hut", "a"};
+    case Craft::farming:
+        return {"laid out", "field", "a"};
+    case Craft::wheel:
+        return {"made", "cart", "a"};
+    case Craft::smelting:
+        return {"built", "kiln", "a"};
+    case Craft::engine:
+        return {"made", "engine", "an"};
+    case Craft::mining:
+        return {"opened", "mine", "a"};
+    }
+    return {"built", "thing", "a"};
+}
 namespace {
 /// A creature picks up a loose piece within this many body radii of its center.
 constexpr float pickup_reach = 2;

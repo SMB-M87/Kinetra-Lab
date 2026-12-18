@@ -75,6 +75,13 @@ why: With nothing to flee, a tribe climbs the ladder of crafts, from fire to kil
 try: Watch the chronicle above the graph: each craft a tribe finds is listed with its second.
 ```
 
+```card id=evo.habitat.one_line
+title: Ada's line
+what: One grazer, Ada, in a sparse meadow where her family settles: nobody walks in, so her line may die out.
+why: Her line climbs the ladder at the top, from her first child to a camp, a fire, a hut and a field.
+try: Feed her with FOOD and watch her ring fill until she splits; the camera follows her, and her eldest when she dies.
+```
+
 ```card id=evo.habitat.open_world
 title: Open world
 what: The world of the release: four tribes, one per habitat's school, going on from a save.

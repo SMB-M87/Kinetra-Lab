@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string_view>
 
 namespace evo {
 
@@ -139,5 +140,13 @@ struct Event {
     std::uint8_t tribe{};
     Craft craft{Craft::fire};
 };
+
+/// How the chronicle says that a camp built something with `craft` (EventKind::built): the
+/// verb, the thing and its article, as "raised", "hut" and "a". Every craft has its own words,
+/// so a craft is never told as another (#1007): fire is "lit a fire", the wheel "made a cart".
+struct BuiltWords {
+    std::string_view verb, thing, article;
+};
+BuiltWords built_words(Craft craft);
 
 } // namespace evo

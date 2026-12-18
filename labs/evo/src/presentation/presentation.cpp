@@ -2509,13 +2509,12 @@ std::vector<FeedEntry> chronicle_feed(std::span<const Event> chronicle, float no
         case EventKind::fire_out:
             words = "lost a fire";
             break;
-        case EventKind::built:
-            words = event.craft == Craft::farming    ? "laid out a field"
-                    : event.craft == Craft::smelting ? "built a kiln"
-                    : event.craft == Craft::engine   ? "made an engine"
-                    : event.craft == Craft::mining   ? "opened a mine"
-                                                     : "raised a hut";
+        case EventKind::built: {
+            const auto built = built_words(event.craft);
+            words =
+                std::string(built.verb) + " " + std::string(built.article) + " " + std::string(built.thing);
             break;
+        }
         case EventKind::camp_left:
             words = "left a camp";
             break;

@@ -9,6 +9,7 @@
 #include "dotio/presentation/theme.h"
 #include "dotio/zoom.h"
 #include "evo/configuration.h"
+#include "evo/graduates.h"
 #include "evo/open_world.h"
 #include "evo/presentation/session.h"
 #include "evo/presentation/theme.h"
@@ -59,6 +60,9 @@ struct EvoStart {
     bool release{};
     /// The release film's settling run, on evo_settlers_seed whatever the launcher's seed.
     bool film{};
+    /// Ada's line (evo::one_line_settings()): one graduate of the stored schools founds it, so
+    /// it starts without a school, and the hand has no hunters.
+    bool line{};
 };
 /// Indexed by EvoHabitat.
 constexpr EvoStart evo_starts[]{{"MEADOW", evo::Habitat::meadow, false},
@@ -69,7 +73,8 @@ constexpr EvoStart evo_starts[]{{"MEADOW", evo::Habitat::meadow, false},
                                 {"RIFT WITH TOOLS", evo::Habitat::rift, false, true},
                                 {"MEADOW WITH CAMPS", evo::Habitat::meadow, true, false, true},
                                 {"OPEN WORLD", evo::Habitat::open, false, false, true, true},
-                                {"SETTLERS", evo::Habitat::meadow, false, false, true, false, true}};
+                                {"SETTLERS", evo::Habitat::meadow, false, false, true, false, true},
+                                {"ADA'S LINE", evo::Habitat::meadow, false, false, true, false, false, true}};
 static_assert(std::size(evo_starts) == evo_habitat_count);
 // The launcher's rows are Evo's configurations, which name the window and its card.
 static_assert(evo::configurations.size() == evo_habitat_count);
@@ -79,6 +84,8 @@ static_assert(static_cast<std::size_t>(evo::Configuration::meadow_with_camps) ==
               static_cast<std::size_t>(EvoHabitat::meadow_with_camps));
 static_assert(static_cast<std::size_t>(evo::Configuration::settlers) ==
               static_cast<std::size_t>(EvoHabitat::settlers));
+static_assert(static_cast<std::size_t>(evo::Configuration::one_line) ==
+              static_cast<std::size_t>(EvoHabitat::one_line));
 
 /// What the settlers' row adds to their card: that it is the film's run, and what to watch for.
 // Measured with `kinetra_evo --seed 1 --settle --seconds 1800` on 2026-12-11: fire at 224 s, a
@@ -125,6 +132,11 @@ std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t inde
     // from where the release stored it; its hand releases the hunter stored with it (#910).
     if (start.release)
         return evo::create_session(evo::stored_open_world(settings), guide, evo::stored_open_world_hunter());
+    // Ada's line is founded by the first graduate of the stored schools, compiled in, so it
+    // starts at once, on the web too; its hand has no hunter founder, so HUNTERS is dimmed.
+    if (start.line)
+        return evo::create_session(seed, evo::graduate_founders(evo::stored_schools()),
+                                   evo::one_line_settings(), guide, std::nullopt);
     // A habitat founded here moves as the program's founded worlds do (#713); the stored world
     // above keeps the movement it was stored with.
     settings.movement = evo::default_movement;

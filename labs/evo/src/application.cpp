@@ -1,10 +1,13 @@
 #include "evo/application.h"
+#include "evo/configuration.h"
 
 #include "kinetra_lab/debug.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace evo {
@@ -134,6 +137,7 @@ void Application::rename_selected(std::string_view text) {
 }
 
 void Application::follow(std::uint32_t id) {
+    following_line_ = false;
     selected_.reset();
     for (const auto &creature : world_.creatures())
         if (creature.id == id)
@@ -141,7 +145,67 @@ void Application::follow(std::uint32_t id) {
     camera_locked_ = selected_.has_value();
 }
 
+namespace {
+/// The names the camera gives at a hand-over (Application::one_line()), in turn; past the
+/// last, they start again with a number: TOLA 2.
+constexpr std::array<std::string_view, 8> hand_over_names{"TOLA", "KAI", "MIRA", "ODE",
+                                                          "SAGE", "IVO", "LUMA", "REN"};
+} // namespace
+
+bool Application::one_line() const {
+    return configuration_of(world_.settings()) == Configuration::one_line;
+}
+
+void Application::take_up_line(kinetra::Camera2D &camera) {
+    if (line_taken_ || !one_line() || world_.creatures().empty())
+        return;
+    line_taken_ = true;
+    const auto &founder = world_.creatures().front();
+    line_founder_ = founder.id;
+    follow(founder.id);
+    following_line_ = true;
+    names_.insert_or_assign(founder.id, "ADA");
+    camera.pixels_per_unit = line_zoom;
+    camera.position = founder.position;
+    zoom.observe(camera);
+}
+
+void Application::follow_line() {
+    if (!line_taken_)
+        return;
+    if (!first_child_)
+        for (const auto &creature : world_.creatures())
+            if (creature.parent == line_founder_ && creature.id != line_founder_) {
+                first_child_ = Birth{creature.id, creature.position, world_.ticks()};
+                names_.try_emplace(creature.id, "BO");
+                break;
+            }
+    if (!following_line_ || selected())
+        return;
+    // The followed creature died: the oldest living grazer takes the camera, the first born
+    // among equals.
+    const Creature *oldest = nullptr;
+    for (const auto &creature : world_.creatures())
+        if (creature.role == Role::grazer && (!oldest || creature.age > oldest->age))
+            oldest = &creature;
+    if (!oldest) {
+        following_line_ = false;
+        return;
+    }
+    selected_ = oldest->id;
+    camera_locked_ = true;
+    if (!names_.contains(oldest->id)) {
+        const auto round = hand_overs_ / hand_over_names.size();
+        std::string name(hand_over_names[hand_overs_ % hand_over_names.size()]);
+        if (round > 0)
+            name += " " + std::to_string(round + 1);
+        names_.emplace(oldest->id, std::move(name));
+        ++hand_overs_;
+    }
+}
+
 void Application::select(kinetra::Vec2 point) {
+    following_line_ = false;
     selected_.reset();
     float nearest = settings_.creature_radius * select_radii;
     for (const auto &creature : world_.creatures()) {
@@ -176,6 +240,11 @@ void Application::restart() {
     territory_.clear();
     return_to_overview_ = false;
     names_.clear();
+    ladder_.clear();
+    line_taken_ = false;
+    following_line_ = false;
+    first_child_.reset();
+    hand_overs_ = 0;
     trail_starts_.clear();
     previous_.clear();
     older_.clear();
@@ -340,18 +409,21 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
     kinetra::zoom(camera, commands.zoom_steps + zoom.take_steps(),
                   {std::min(fit / 2, closest_zoom), std::max(fit, closest_zoom)});
     zoom.observe(camera);
+    take_up_line(camera);
     // An enclosed habitat has an overview to return to; the open world has none.
     const bool from_overview =
         !world_.open_terrain() && camera.position == overview_position(fit) && camera.pixels_per_unit == fit;
     const bool was_locked = camera_locked_;
     if (commands.pan != kinetra::Vec2{}) {
         camera_locked_ = false;
+        following_line_ = false;
         return_to_overview_ = false;
     }
     camera.position +=
         kinetra::normalized(commands.pan) * kinetra::pan_step(camera, elapsed, pan_pixels_per_second);
     if (const auto target = jump_target(commands)) {
         camera_locked_ = false;
+        following_line_ = false;
         return_to_overview_ = false;
         camera.position = *target;
     }
@@ -381,8 +453,10 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
             break;
         }
     }
-    if (commands.toggle_camera_lock && selected_)
+    if (commands.toggle_camera_lock && selected_) {
         camera_locked_ = !camera_locked_;
+        following_line_ = false;
+    }
     if (camera_locked_ && !was_locked)
         return_to_overview_ = from_overview;
     // A queued single tick runs in a paused meadow: exactly one, whatever time has passed. Slow
@@ -405,6 +479,8 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         if (tick + 1 == ticks)
             remember_poses();
         world_.tick();
+        if (line_taken_)
+            ladder_.observe(world_);
         territory_.observe(world_);
         if (world_.ticks() >= next_sample_tick_)
             sample();
@@ -427,6 +503,7 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         camera.position = overview_position(camera.pixels_per_unit);
         zoom.observe(camera);
     }
+    follow_line();
     follow_gait();
     if (const auto *creature = selected()) {
         if (camera_locked_)

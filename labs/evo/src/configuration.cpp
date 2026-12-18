@@ -22,6 +22,7 @@ constexpr std::array<Named, configurations.size()> named{{
     {"MEADOW WITH CAMPS", "evo.habitat.meadow_with_camps"},
     {"OPEN WORLD", "evo.habitat.open_world"},
     {"SETTLERS", "evo.habitat.settlers"},
+    {"ADA'S LINE", "evo.habitat.one_line"},
 }};
 } // namespace
 
@@ -36,9 +37,28 @@ Configuration configuration_of(const WorldSettings &settings) {
     case Habitat::meadow:
         break;
     }
+    if (settings.settling && settings.founders == 1 && settings.rescue_below == 0 && settings.hunters == 0)
+        return Configuration::one_line;
     if (settings.settling)
         return settings.hunters > 0 ? Configuration::meadow_with_camps : Configuration::settlers;
     return settings.hunters > 0 ? Configuration::meadow_with_hunters : Configuration::meadow;
+}
+
+void found_one_line(WorldSettings &settings) {
+    settings.founders = 1;
+    settings.rescue_below = 0;
+    settings.food_per_second = one_line_food_per_second;
+    settings.food_at_start = one_line_food_at_start;
+    settings.food_limit = one_line_food_limit;
+}
+
+WorldSettings one_line_settings() {
+    WorldSettings settings;
+    settings.habitat = Habitat::meadow;
+    settings.settling = true;
+    settings.movement = default_movement;
+    found_one_line(settings);
+    return settings;
 }
 
 std::string_view configuration_label(Configuration configuration) {
