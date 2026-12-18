@@ -1,0 +1,174 @@
+#include "evo/configuration.h"
+#include "evo/graduates.h"
+#include "evo/world.h"
+
+#include <kinetra/simulation/clock.h>
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <stdexcept>
+#include <vector>
+
+namespace {
+
+/// The settings of Ada's line with night and day (#1048), sheltered or not.
+evo::WorldSettings night_settings(bool shelter = true) {
+    auto settings = evo::one_line_settings();
+    settings.night.on = true;
+    settings.night.shelter = shelter;
+    settings.hunter_rescue_below = 0;
+    return settings;
+}
+
+evo::World world_of(const evo::WorldSettings &settings, std::uint32_t seed) {
+    return {settings, seed, evo::graduate_founders(evo::stored_schools())};
+}
+
+std::uint64_t ticks_of(const evo::WorldSettings &settings, float seconds) {
+    return kinetra::ticks_in(seconds, 1.0 / static_cast<double>(settings.tick_seconds));
+}
+
+void run_to(evo::World &world, std::uint64_t tick) {
+    while (world.ticks() < tick)
+        world.tick();
+}
+
+std::size_t hunters_in(const evo::World &world) {
+    return static_cast<std::size_t>(
+        std::ranges::count(world.creatures(), evo::Role::hunter, &evo::Creature::role));
+}
+
+} // namespace
+
+TEST_CASE("night falls after the day's seconds and lasts the night's, again each day") {
+    const auto settings = night_settings();
+    auto world = world_of(settings, 1);
+    const auto day = ticks_of(settings, settings.night.day_seconds);
+    const auto whole = day + ticks_of(settings, settings.night.night_seconds);
+    CHECK_FALSE(world.night());
+    run_to(world, day - 1);
+    CHECK_FALSE(world.night());
+    run_to(world, day);
+    CHECK(world.night());
+    run_to(world, whole - 1);
+    CHECK(world.night());
+    run_to(world, whole);
+    CHECK_FALSE(world.night());
+    run_to(world, whole + day);
+    CHECK(world.night());
+    CHECK(world.tally().nights == 2);
+}
+
+TEST_CASE("a world without nights has no night and no hunters by night") {
+    auto world = world_of(evo::one_line_settings(), 1);
+    run_to(world, ticks_of(world.settings(), 260));
+    CHECK_FALSE(world.night());
+    CHECK(hunters_in(world) == 0);
+    CHECK(world.tally().nights == 0);
+}
+
+TEST_CASE("the night changes nothing in a world of one line before it falls") {
+    for (const std::uint32_t seed : {1u, 2u, 3u}) {
+        CAPTURE(seed);
+        const auto settings = night_settings();
+        auto with = world_of(settings, seed);
+        auto without = world_of(evo::one_line_settings(), seed);
+        const auto before = ticks_of(settings, settings.night.day_seconds) - 1;
+        run_to(with, before);
+        run_to(without, before);
+        REQUIRE(with.creatures().size() == without.creatures().size());
+        for (std::size_t index = 0; index < with.creatures().size(); ++index) {
+            CHECK(with.creatures()[index].position == without.creatures()[index].position);
+            CHECK(with.creatures()[index].energy == without.creatures()[index].energy);
+        }
+        CHECK(std::ranges::equal(with.food(), without.food()));
+        CHECK(with.camps().size() == without.camps().size());
+        CHECK(with.tally().fires_lit == without.tally().fires_lit);
+    }
+}
+
+TEST_CASE("a pack walks in at nightfall at the world's edge and every hunter leaves at dawn") {
+    const auto settings = night_settings();
+    auto world = world_of(settings, 1);
+    const auto day = ticks_of(settings, settings.night.day_seconds);
+    run_to(world, day);
+    REQUIRE(hunters_in(world) == static_cast<std::size_t>(settings.night.pack));
+    CHECK(world.tally().night_hunters == static_cast<std::uint64_t>(settings.night.pack));
+    const auto bounds = world.bounds();
+    for (const auto &creature : world.creatures()) {
+        if (creature.role != evo::Role::hunter)
+            continue;
+        const float inside =
+            std::min({creature.position.x - bounds.min.x, bounds.max.x - creature.position.x,
+                      creature.position.y - bounds.min.y, bounds.max.y - creature.position.y});
+        CHECK(inside <= settings.night.edge + 1e-4f);
+    }
+    std::size_t left = 0;
+    const auto dawn = day + ticks_of(settings, settings.night.night_seconds);
+    while (world.ticks() < dawn) {
+        world.tick();
+        left += static_cast<std::size_t>(
+            std::ranges::count(world.deaths(), evo::Cause::left, &evo::Death::cause));
+    }
+    CHECK(hunters_in(world) == 0);
+    CHECK(left == static_cast<std::size_t>(settings.night.pack));
+}
+
+TEST_CASE("a hunter of the night pays no energy and has no children") {
+    const auto settings = night_settings();
+    auto world = world_of(settings, 3);
+    const auto day = ticks_of(settings, settings.night.day_seconds);
+    run_to(world, day);
+    const auto dawn = day + ticks_of(settings, settings.night.night_seconds);
+    std::vector<float> least;
+    for (const auto &creature : world.creatures())
+        if (creature.role == evo::Role::hunter)
+            least.push_back(creature.energy);
+    while (world.ticks() + 1 < dawn) {
+        world.tick();
+        std::size_t at = 0;
+        for (const auto &creature : world.creatures()) {
+            if (creature.role != evo::Role::hunter)
+                continue;
+            REQUIRE(at < least.size());
+            CHECK(creature.energy >= least[at]);
+            CHECK(creature.children == 0);
+            least[at++] = creature.energy;
+        }
+        CHECK(at == least.size());
+    }
+}
+
+TEST_CASE("a fire's light keeps the night's hunters off, unless the night is unsheltered") {
+    for (const bool shelter : {true, false}) {
+        CAPTURE(shelter);
+        const auto settings = night_settings(shelter);
+        auto world = world_of(settings, 1);
+        run_to(world, ticks_of(settings, settings.night.day_seconds));
+        const auto burning =
+            std::ranges::find_if(world.camps(), [](const evo::Camp &camp) { return camp.fire; });
+        REQUIRE(burning != world.camps().end());
+        CHECK(world.lit(burning->center));
+        CHECK(world.sheltered(burning->center) == shelter);
+    }
+}
+
+TEST_CASE("a night needs no hunters of the world's own and food in pieces") {
+    auto settings = night_settings();
+    CHECK_NOTHROW(evo::validate(settings));
+    auto own = settings;
+    own.hunters = 2;
+    CHECK_THROWS_AS(evo::validate(own), std::invalid_argument);
+    auto rescued = settings;
+    rescued.hunter_rescue_below = 2;
+    CHECK_THROWS_AS(evo::validate(rescued), std::invalid_argument);
+    auto empty = settings;
+    empty.night.pack = 0;
+    CHECK_THROWS_AS(evo::validate(empty), std::invalid_argument);
+    auto wide = settings;
+    wide.night.edge = settings.half_extents.y;
+    CHECK_THROWS_AS(evo::validate(wide), std::invalid_argument);
+}

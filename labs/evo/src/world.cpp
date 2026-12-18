@@ -318,11 +318,13 @@ void validate(const WorldSettings &s) {
         throw std::invalid_argument("Unknown ecology");
     if (s.ecology == Ecology::flow)
         validate_flow(s);
-    if (s.night.on && !(positive(s.night.day_seconds) && positive(s.night.night_seconds) && s.night.pack >= 1 &&
-                        positive(s.night.edge) && 2 * s.night.edge < std::min(s.half_extents.x, s.half_extents.y) &&
-                        s.hunters == 0 && s.hunter_rescue_below == 0 && s.ecology == Ecology::pieces))
-        throw std::invalid_argument("A night needs a positive day and night, a pack, an edge within the meadow, "
-                                    "no hunters of the world's own, and food in pieces");
+    if (s.night.on &&
+        !(positive(s.night.day_seconds) && positive(s.night.night_seconds) && s.night.pack >= 1 &&
+          positive(s.night.edge) && 2 * s.night.edge < std::min(s.half_extents.x, s.half_extents.y) &&
+          s.hunters == 0 && s.hunter_rescue_below == 0 && s.ecology == Ecology::pieces))
+        throw std::invalid_argument(
+            "A night needs a positive day and night, a pack, an edge within the meadow, "
+            "no hunters of the world's own, and food in pieces");
     if (s.food_patches == 0)
         return;
     if (!std::isfinite(s.patch_radius) || s.patch_radius <= s.food_radius || s.patch_pieces < 1)
@@ -334,7 +336,6 @@ void validate(const WorldSettings &s) {
     if (!fits)
         throw std::invalid_argument("The patches need more room");
 }
-
 
 WorldSettings with_patches(WorldSettings settings) {
     settings.food_patches = regime_patches;
@@ -1631,7 +1632,8 @@ void World::tick() {
         // A hunter of the night pays nothing: it leaves at dawn whatever it caught.
         if (!(settings_.night.on && creature.role == Role::hunter))
             creature.energy -=
-                (rest + settings_.speed_cost * scale.kleiber * share * share + settings_.call_cost * call) * dt;
+                (rest + settings_.speed_cost * scale.kleiber * share * share + settings_.call_cost * call) *
+                dt;
         if (plants_)
             plants_->book_body(held, creature.energy, 0, false, level_of(creature.role));
         creature.age += dt;

@@ -1069,9 +1069,9 @@ int main(int argc, char **argv) {
                 night = arguments[++i];
                 if (*night != "on" && *night != "unsheltered" && *night != "off")
                     throw std::invalid_argument("--night takes on, unsheltered or off");
-            }
-            else if (option == "--night-pack" && i + 1 < arguments.size())
-                night_pack = kinetra_lab::number_argument<int>(arguments[++i], "Invalid pack of night hunters", 1, 64);
+            } else if (option == "--night-pack" && i + 1 < arguments.size())
+                night_pack =
+                    kinetra_lab::number_argument<int>(arguments[++i], "Invalid pack of night hunters", 1, 64);
             else if (option == "--settle")
                 settle = true;
             else if (option == "--crafts" && i + 1 < arguments.size())
