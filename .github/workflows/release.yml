@@ -1,8 +1,9 @@
 # Builds a ready-to-run Windows zip (launcher, applications, SDL2.dll, i4sim blueprints,
 # licenses) and publishes it with a version, so trying Kinetra-Lab needs no compiler. Next to
 # it, the web page: the launcher built with Emscripten, attached to a version's release as
-# Kinetra-Lab-web.zip and published on GitHub Pages by site.yml, next to the progress page, once
-# the user switched Pages on (jobs web, web-asset and site). See tools/release/README.md.
+# Kinetra-Lab-web.zip; the site on GitHub Pages shows main's newest merge instead
+# (SMB-M87/Kinetra-Lab#1013), and a version calls site.yml to bring its notes into the progress
+# page (jobs web, web-asset and site). See tools/release/README.md.
 #
 # - A tag v* publishes the zip in the version's release, with its text and its discussion.
 #   Nothing else publishes: a release is a version, with its text and its zip (the user's
@@ -270,8 +271,8 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  # The version's web page as its release asset Kinetra-Lab-web.zip, which site.yml publishes
-  # on Pages and anyone can download (tools/progress/README.md). A tag attaches it once publish
+  # The version's web page as its release asset Kinetra-Lab-web.zip, which anyone can download
+  # and serve (tools/release/README.md#the-web-page). A tag attaches it once publish
   # made the release; workflow_dispatch's input tag attaches it to that version's release, which
   # must exist.
   web-asset:
@@ -292,9 +293,9 @@ jobs:
       - name: Attach the web page to the version's release
         run: gh release upload "$TAG" "$PACKAGE_WEB.zip" --clobber --repo "$GITHUB_REPOSITORY"
 
-  # Every version publishes its web page (the user's decision of 2026-12-11), previews too: Pages
-  # holds one site, the newest version's game with the progress page, and site.yml is the only
-  # workflow that deploys it.
+  # Every version publishes the site again, previews too, so that the progress page counts from
+  # the new tag: Pages holds one site, main's newest merge with the progress page
+  # (SMB-M87/Kinetra-Lab#1013), and site.yml is the only workflow that deploys it.
   site:
     needs: web-asset
     if: ${{ !cancelled() && needs.web-asset.result == 'success' }}
