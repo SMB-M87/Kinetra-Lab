@@ -173,7 +173,9 @@ async function key_check() {
 // the overlay of the card under the pointer plays its scene. The rectangles are measured on
 // that screenshot; a change of kinetra::MenuLayout moves them.
 async function card_check() {
-  const page = await context.newPage({ viewport: { width: 1920, height: 1080 } });
+  // A context's newPage() takes no options, so the size is set before the page loads.
+  const page = await context.newPage();
+  await page.setViewportSize({ width: 1920, height: 1080 });
   const errors = [];
   page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
   page.on('pageerror', (error) => errors.push(error.message));
