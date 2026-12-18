@@ -586,7 +586,7 @@ class Observer {
     std::vector<kinetra::Aabb> boxes_;
     kinetra::BoundsCache bounds_;
     kinetra::OverlapSweep sweep_;
-    kinetra_lab::testing::Fingerprint fingerprint_;
+    kinetra::Fingerprint fingerprint_;
     /// The pairs of moving bodies that touched after the last tick and after this one, by
     /// handle_key(), sorted.
     std::vector<std::pair<std::uint64_t, std::uint64_t>> touching_, touching_now_;

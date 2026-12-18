@@ -82,7 +82,7 @@ evo::WorldSettings settling_crowd(int population) {
 /// Everything a tick of a crowd changes: the creatures with what they sensed, heard,
 /// learned and carry, the food in its order, and the tally.
 std::uint64_t crowd_fingerprint(const evo::World &world) {
-    kinetra_lab::testing::Fingerprint hash;
+    kinetra::Fingerprint hash;
     for (const auto &creature : world.creatures()) {
         hash.add(creature.position);
         hash.add(creature.velocity);

@@ -105,7 +105,7 @@ template <typename Done> bool run_until(evo::World &world, double seconds, Done 
 }
 
 std::uint64_t fingerprint(const evo::World &world) {
-    kinetra_lab::testing::Fingerprint hash;
+    kinetra::Fingerprint hash;
     for (const auto &creature : world.creatures()) {
         hash.add(creature.position);
         hash.add(creature.energy);
@@ -130,7 +130,7 @@ std::uint64_t fingerprint(const evo::World &world) {
 
 /// fingerprint() and what the crafts after fire add to a world.
 std::uint64_t village_fingerprint(const evo::World &world) {
-    kinetra_lab::testing::Fingerprint hash;
+    kinetra::Fingerprint hash;
     hash.add(fingerprint(world));
     for (const auto &creature : world.creatures())
         hash.add(std::uint64_t{creature.cart});
@@ -152,7 +152,7 @@ std::uint64_t village_fingerprint(const evo::World &world) {
 /// village_fingerprint() and how much each creature works.
 /// village_fingerprint() and what smelting and the engine add to a world.
 std::uint64_t industry_fingerprint(const evo::World &world) {
-    kinetra_lab::testing::Fingerprint hash;
+    kinetra::Fingerprint hash;
     hash.add(village_fingerprint(world));
     for (const auto &camp : world.camps()) {
         hash.add(static_cast<std::uint64_t>(camp.metal));
@@ -168,7 +168,7 @@ std::uint64_t industry_fingerprint(const evo::World &world) {
 }
 
 std::uint64_t drifting_fingerprint(const evo::World &world) {
-    kinetra_lab::testing::Fingerprint hash;
+    kinetra::Fingerprint hash;
     hash.add(village_fingerprint(world));
     for (const auto &creature : world.creatures())
         hash.add(creature.temperament.diligence);

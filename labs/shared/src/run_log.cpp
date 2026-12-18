@@ -2,6 +2,7 @@
 
 #include "kinetra_lab/storage.h"
 
+#include <exception>
 #include <stdexcept>
 #include <system_error>
 
@@ -35,9 +36,11 @@ std::string log_file_name(std::string_view lab, std::uint32_t seed,
     return std::string(lab) + '-' + std::to_string(seed) + '-' + time_stamp(time) + ".jsonl";
 }
 
-RunLog::RunLog(const LogOptions &options, std::string_view lab, std::uint32_t seed, std::ostream &errors) {
+RunLog::RunLog(const LogOptions &options, std::string_view lab, std::uint32_t seed, std::ostream &errors)
+    : lab_(lab), seed_(seed), start_(std::chrono::system_clock::now()) {
     if (lab.empty())
         throw std::invalid_argument("A run log needs the lab's name");
+    ring_ = &log_.add_sink<kinetra::RingLogSink>(fault_records);
     for (const auto &[category, level] : options.levels) {
         if (category.empty())
             log_.set_level(level);
@@ -51,7 +54,7 @@ RunLog::RunLog(const LogOptions &options, std::string_view lab, std::uint32_t se
         if (error)
             throw std::runtime_error("Cannot make the log folder " + utf8_text(options.folder->u8string()) +
                                      ": " + error.message());
-        const auto name = log_file_name(lab, seed, std::chrono::system_clock::now());
+        const auto name = log_file_name(lab, seed, start_);
         auto path = *options.folder / utf8_path(name);
         const auto stem = name.substr(0, name.size() - std::string_view(".jsonl").size());
         for (int number = 2; std::filesystem::exists(path); ++number)
@@ -65,6 +68,48 @@ RunLog::RunLog(const LogOptions &options, std::string_view lab, std::uint32_t se
     const auto category = std::string(lab) + ".run";
     log_.info(category, "started",
               {{"seed", seed}, {"file", file_ ? utf8_text(file_->generic_u8string()) : std::string()}});
+}
+
+std::optional<std::filesystem::path> RunLog::write_fault(std::string_view what,
+                                                         const std::function<void(std::ostream &)> &store) noexcept {
+    const auto category = lab_ + ".run";
+    try {
+        std::filesystem::path stem;
+        if (file_) {
+            stem = *file_;
+            stem.replace_extension();
+        } else {
+            const auto folder = data_folder() / "logs";
+            std::filesystem::create_directories(folder);
+            const auto name = log_file_name(lab_, seed_, start_);
+            stem = folder / utf8_path(name.substr(0, name.size() - std::string_view(".jsonl").size()));
+        }
+        auto records_path = stem, snapshot_path = stem;
+        records_path += ".fault.jsonl";
+        snapshot_path += ".snapshot.txt";
+        std::ofstream records(records_path, std::ios::binary), snapshot(snapshot_path, std::ios::binary);
+        if (!records || !snapshot)
+            throw std::runtime_error("cannot open " + utf8_text(records_path.u8string()));
+        struct Stored {
+            const std::function<void(std::ostream &)> &write;
+            void store(std::ostream &out) const { write(out); }
+        };
+        kinetra::write_fault(what, log_.time(), *ring_, Stored{store}, records, snapshot);
+        if (!records || !snapshot)
+            throw std::runtime_error("cannot write " + utf8_text(snapshot_path.u8string()));
+        log_.error(category, "fault", {{"what", std::string(what)},
+                                       {"records", utf8_text(records_path.generic_u8string())},
+                                       {"snapshot", utf8_text(snapshot_path.generic_u8string())}});
+        return snapshot_path;
+    } catch (const std::exception &error) {
+        try {
+            log_.error(category, "fault not written", {{"what", std::string(what)}, {"why", error.what()}});
+        } catch (...) {
+        }
+        return std::nullopt;
+    } catch (...) {
+        return std::nullopt;
+    }
 }
 
 } // namespace kinetra_lab

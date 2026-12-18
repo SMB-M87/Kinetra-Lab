@@ -345,3 +345,76 @@ TEST_CASE("A failed case keeps its RunLog files under their own names, a same-se
     CHECK(bytes_of(folder / "seed.txt") == "4294967295\n");
     CHECK(bytes_of(folder / "evidence.json").find(R"("seed":4294967295)") != std::string::npos);
 }
+
+namespace {
+/// A state for the fault tests: a number whose snapshot is one line.
+struct Counter {
+    int value{};
+    void store(std::ostream &out) const { out << "counter " << value << '\n'; }
+};
+} // namespace
+
+TEST_CASE("A RunLog writes a fault's ring and snapshot next to the run's file") {
+    TemporaryFolder folder("fault");
+    LogOptions options;
+    REQUIRE(log_argument("--log", kinetra_lab::utf8_text(folder.path.u8string()), options));
+    std::ostringstream errors;
+    RunLog run(options, "evo", 7, errors);
+    REQUIRE(run.file());
+    run.log().set_time({12, 0});
+    run.log().info("evo.world", "tick");
+    const Counter counter{41};
+    const auto snapshot = run.write_fault("bad \"tick\"", [&](std::ostream &out) { counter.store(out); });
+    REQUIRE(snapshot);
+    auto stem = *run.file();
+    stem.replace_extension();
+    auto expected = stem;
+    expected += ".snapshot.txt";
+    CHECK(*snapshot == expected);
+    CHECK(lines_of(*snapshot) == std::vector<std::string>{"counter 41"});
+    const auto records = lines_of(std::filesystem::path(stem) += ".fault.jsonl");
+    REQUIRE(records.size() == 3);
+    CHECK(records[0].find(R"("message":"started")") != std::string::npos);
+    CHECK(records[1].find(R"("message":"tick")") != std::string::npos);
+    CHECK(records[2] ==
+          R"({"tick":12,"frame":0,"level":"error","category":"simulation.fault","message":"bad \"tick\"","fields":{}})");
+    // The run's own log says where the fault went, on the errors stream too.
+    CHECK(run.ring().records().back().message == "fault");
+    CHECK(errors.str().find("evo.run: fault") != std::string::npos);
+}
+
+TEST_CASE("guarded_tick writes the fault only when the tick throws, and rethrows") {
+    TemporaryFolder folder("guarded");
+    LogOptions options;
+    REQUIRE(log_argument("--log", kinetra_lab::utf8_text(folder.path.u8string()), options));
+    std::ostringstream errors;
+    RunLog run(options, "i4sim", 3, errors);
+    Counter counter{1};
+    CHECK(kinetra_lab::guarded_tick(&run, counter, [&] { return ++counter.value; }) == 2);
+    auto stem = *run.file();
+    stem.replace_extension();
+    const auto snapshot = std::filesystem::path(stem) += ".snapshot.txt";
+    CHECK_FALSE(std::filesystem::exists(snapshot));
+    CHECK_THROWS_WITH_AS(kinetra_lab::guarded_tick(&run, counter,
+                                                   [&] {
+                                                       counter.value = 9;
+                                                       throw std::logic_error("broken");
+                                                   }),
+                         "broken", std::logic_error);
+    CHECK(lines_of(snapshot) == std::vector<std::string>{"counter 9"});
+    // Without a run log the exception passes as it is and nothing is written.
+    CHECK_THROWS_AS(kinetra_lab::guarded_tick(static_cast<RunLog *>(nullptr), counter,
+                                              [] { throw std::runtime_error("no log"); }),
+                    std::runtime_error);
+}
+
+TEST_CASE("A RunLog reports a fault it cannot write and does not throw") {
+    TemporaryFolder folder("unwritable");
+    LogOptions options;
+    REQUIRE(log_argument("--log", kinetra_lab::utf8_text(folder.path.u8string()), options));
+    std::ostringstream errors;
+    RunLog run(options, "dotio", 5, errors);
+    CHECK_FALSE(run.write_fault("store fails", [](std::ostream &) { throw std::runtime_error("no store"); }));
+    CHECK(errors.str().find("fault not written") != std::string::npos);
+    CHECK(errors.str().find("no store") != std::string::npos);
+}
