@@ -33,7 +33,6 @@ COUNTED_MINUTES = (1, 4, 10)
 @dataclass
 class Pace:
     seed: int
-    seconds: float
     # Per step reached: (simulated second, highest generation born by then).
     steps: dict[str, tuple[float, int]] = field(default_factory=dict)
     # The second the last grazer died, or None while the line lives.
@@ -84,9 +83,7 @@ def pace_of(seed_dir: Path, seed: int) -> Pace:
             front = max(front, generation)
         return front
 
-    last_tick = max([line["tick"] for line in lineage] + [event["tick"] for event in events] + [0])
-    observed = [line.get("seconds") for line in tribes if line.get("seconds") is not None]
-    pace = Pace(seed=seed, seconds=max(observed + [last_tick * tick_seconds]))
+    pace = Pace(seed=seed)
 
     def reach(step: str, tick: int) -> None:
         if step not in pace.steps:
@@ -99,19 +96,29 @@ def pace_of(seed_dir: Path, seed: int) -> Pace:
         if step:
             reach(step, event["tick"])
 
+    # The observatory writes a tick's deaths before its births, so the line is counted only
+    # once each tick is whole: a parent that dies in the tick its child is born leaves a line.
     living = 0
-    for line in sorted(lineage, key=lambda line: line["tick"]):
+    ordered = sorted(lineage, key=lambda line: line["tick"])
+    for index, line in enumerate(ordered):
         if line["event"] in ("present", "born", "founded"):
             living += 1
         elif line["event"] == "died" and line["id"] not in hunters:
             living -= 1
-            if living == 0:
+        tick_ends = index + 1 == len(ordered) or ordered[index + 1]["tick"] != line["tick"]
+        if tick_ends:
+            if living == 0 and pace.died_out is None:
                 pace.died_out = line["tick"] * tick_seconds
+            elif living > 0:
+                pace.died_out = None
     pace.living = living
+    # tribes.jsonl has a line per tribe every observation (`observation_seconds` in run.json,
+    # 60) and one at the run's end; only those at a whole minute are counted.
     for line in tribes:
         if line.get("role") == "grazer" and line.get("seconds") is not None:
             minute = round(line["seconds"] / 60)
-            pace.living_at[minute] = pace.living_at.get(minute, 0) + line["living"]
+            if abs(line["seconds"] - 60 * minute) < 1e-3:
+                pace.living_at[minute] = pace.living_at.get(minute, 0) + line["living"]
     pace.max_generation = max([generation for _, generation in births] + [0])
     return pace
 
