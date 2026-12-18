@@ -932,11 +932,6 @@ TEST_CASE("a game tick runs all its systems and the enemies decide in every thir
     }
 }
 
-// Pins a whole seeded game, so a refactor that changes any enemy decision, route or random
-// draw shows here. When a deliberate behavior change moves it, record the new value and say
-// why in the commit. It holds on every platform CI tests because the logic takes sin, cos,
-// atan2 and asin from kinetra/simulation/math.h, which round the same on every C library in
-// practice (the rare double-rounding exception is described there).
 // Pins a run with many deaths, recorded before the round's end (#476 step 1): the restart mode
 // of Simulation::AfterDeath must end and start rounds exactly as reset() did, tick for tick.
 TEST_CASE("a seeded run with deaths reproduces its recorded characterization in the restart mode") {
@@ -946,6 +941,11 @@ TEST_CASE("a seeded run with deaths reproduces its recorded characterization in 
     CHECK(hash == 0xb4cfe9d66b94bfddull);
 }
 
+// Pins a whole seeded game, so a refactor that changes any enemy decision, route or random
+// draw shows here. When a deliberate behavior change moves it, record the new value and say
+// why in the commit. It holds on every platform CI tests because the logic takes sin, cos,
+// atan2 and asin from kinetra/simulation/math.h, which round the same on every C library in
+// practice (the rare double-rounding exception is described there).
 TEST_CASE("a seeded game reproduces its recorded fingerprint") {
     CHECK(scripted_run(42, 30) == 0x554d8d0ba828357aull);
     // Slow motion cycled through every speed and back to 1 before the first update leaves no
