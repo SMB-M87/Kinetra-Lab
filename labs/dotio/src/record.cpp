@@ -10,7 +10,7 @@ namespace {
 
 std::size_t slot(Difficulty difficulty) {
     const auto index = static_cast<std::size_t>(difficulty);
-    if (index >= 3)
+    if (index >= difficulty_count)
         throw std::invalid_argument("Unsupported Dotio difficulty");
     return index;
 }

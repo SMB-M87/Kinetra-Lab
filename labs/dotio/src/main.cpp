@@ -1,5 +1,4 @@
 #include "dotio/application.h"
-#include "dotio/presentation/balance_file.h"
 #include "dotio/presentation/session.h"
 #include "dotio/presentation/settings_file.h"
 #include "dotio/zoom.h"
@@ -9,33 +8,14 @@
 #include "launcher/alone.h"
 #include <cstddef>
 #include <cstdint>
-#include <fstream>
 #include <iostream>
 #include <memory>
 #include <optional>
 #include <random>
-#include <sstream>
 #include <stdexcept>
 #include <string>
 
 namespace {
-/// The balance file at `path`, or nothing after printing every problem as `<path><where>: <message>`.
-std::optional<dotio::Balance> read_scene(const std::string &path) {
-    std::ifstream file(kinetra_lab::utf8_path(path), std::ios::binary);
-    if (!file) {
-        std::cerr << path << ": could not be read\n";
-        return std::nullopt;
-    }
-    std::ostringstream text;
-    text << file.rdbuf();
-    auto decoded = dotio::read_balance(text.str());
-    for (const auto &problem : decoded.problems)
-        std::cerr << path << problem.where << ": " << problem.message << '\n';
-    if (!decoded.playable())
-        return std::nullopt;
-    return decoded.balance;
-}
-
 void trace_enemy(std::uint32_t seed, const dotio::Balance &balance, std::uint64_t ticks,
                  const std::string &id) {
     using kinetra_lab::inspector_argument;
@@ -70,7 +50,6 @@ int main(int argc, char **argv) {
         std::uint64_t ticks = 0;
         std::optional<std::string> inspect;
         std::optional<std::string> data;
-        std::optional<std::string> scene;
         for (std::size_t i = 1; i < arguments.size(); ++i) {
             const std::string &option = arguments[i];
             if (option == "--difficulty" && i + 1 < arguments.size()) {
@@ -86,37 +65,22 @@ int main(int argc, char **argv) {
                 inspect = arguments[++i];
             else if (option == "--data" && i + 1 < arguments.size())
                 data = arguments[++i];
-            else if (option == "--scene" && i + 1 < arguments.size())
-                scene = arguments[++i];
             else
-                throw std::invalid_argument(
-                    "Usage: kinetra_dotio [--difficulty easy|medium|hard | --scene FILE] "
-                    "[--seed N] [--data DIR|memory] "
-                    "[--frames N | --ticks N --inspect SLOT-GENERATION]");
-        }
-        if (scene && difficulty_given)
-            throw std::invalid_argument(
-                "--scene and --difficulty exclude each other: a balance file names its base");
-        // A person's balance file: every problem printed, and exit code 2 on any.
-        auto balance = dotio::Balance(static_cast<dotio::Difficulty>(difficulty));
-        if (scene) {
-            const auto read = read_scene(*scene);
-            if (!read)
-                return 2;
-            balance = *read;
-            difficulty = static_cast<std::size_t>(balance.difficulty);
+                throw std::invalid_argument("Usage: kinetra_dotio [--difficulty easy|medium|hard|legendary] "
+                                            "[--seed N] [--data DIR|memory] "
+                                            "[--frames N | --ticks N --inspect SLOT-GENERATION]");
         }
         if (inspect || ticks) {
             if (!inspect || ticks == 0 || !seed || frames)
                 throw std::invalid_argument(
                     "--inspect requires --seed N and positive --ticks N instead of --frames");
-            trace_enemy(*seed, balance, ticks, *inspect);
+            trace_enemy(*seed, dotio::Balance(static_cast<dotio::Difficulty>(difficulty)), ticks, *inspect);
             return 0;
         }
         // The run's store, made before the window opens, so a refused `--data` opens none.
         const auto store = kinetra_lab::run_store(data);
         // Without `--difficulty`, the difficulty last started (dotio/presentation/settings_file.h).
-        if (!difficulty_given && !scene)
+        if (!difficulty_given)
             difficulty = dotio::saved_difficulty(*store).value_or(difficulty);
         kinetra::Runtime runtime("Dotio");
         runtime.camera.pixels_per_unit = dotio::initial_zoom;
@@ -130,9 +94,7 @@ int main(int argc, char **argv) {
                                         .guide = kinetra_lab::guide_memory(store, "dotio"),
                                         .store = store};
         launcher::run_alone(runtime, launcher::Variant::dotio, options,
-                            scene ? dotio::create_session(chosen, balance, true, options.guide)
-                                  : dotio::create_session(chosen, difficulty, options.guide),
-                            frames);
+                            dotio::create_session(chosen, difficulty, options.guide), frames);
     } catch (const std::exception &error) {
         std::cerr << error.what() << '\n';
         return 1;

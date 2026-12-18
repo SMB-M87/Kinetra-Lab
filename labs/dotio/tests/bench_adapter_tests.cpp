@@ -153,8 +153,9 @@ TEST_CASE("an adapter plays the experiment's seconds at 60 updates per second, r
 }
 
 TEST_CASE("an adapter names what is wrong with its experiment") {
-    const std::string known = "; Dotio knows easy, medium and hard, each with :mixed, :evader or :kiter, and "
-                              "capture-1, capture-2 and capture-3";
+    const std::string known =
+        "; Dotio knows easy, medium, hard and legendary, each with :mixed, :evader or :kiter, and "
+        "capture-1, capture-2 and capture-3";
     CHECK(fault({"nightmare"}, {{"a", "{}"}}) == "Unknown scenario nightmare" + known);
     CHECK(fault({"Easy"}, {{"a", "{}"}}) == "Unknown scenario Easy" + known);
     CHECK(fault({"capture-4"}, {{"a", "{}"}}) == "Unknown scenario capture-4" + known);

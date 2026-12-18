@@ -12,8 +12,9 @@
 namespace dotio {
 namespace {
 
-constexpr std::array<Difficulty, 3> difficulties{Difficulty::easy, Difficulty::medium, Difficulty::hard};
-constexpr std::array<const char *, 3> difficulty_keys{"easy", "medium", "hard"};
+constexpr std::array<Difficulty, difficulty_count> difficulties{Difficulty::easy, Difficulty::medium,
+                                                                Difficulty::hard, Difficulty::legendary};
+constexpr std::array<const char *, difficulty_count> difficulty_keys{"easy", "medium", "hard", "legendary"};
 
 float non_negative(const nlohmann::json &record, const char *field) {
     const auto &number = record.at(field);

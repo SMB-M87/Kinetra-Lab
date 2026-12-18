@@ -1,6 +1,5 @@
 #include "demo/presentation/scene_file.h"
 #include "demo/presentation/session.h"
-#include "dotio/presentation/balance_file.h"
 #include "dotio/presentation/session.h"
 #include "dotio/presentation/settings_file.h"
 #include "kinetra_lab/arguments.h"
@@ -36,12 +35,11 @@ std::uint32_t seed_argument(const std::string &value) {
     return kinetra_lab::number_argument<std::uint32_t>(value, "Invalid seed");
 }
 
-/// The exit code of a scene file that cannot be read or has problems, as kinetra_demo's and
-/// kinetra_dotio's.
+/// The exit code of a scene file that cannot be read or has problems, as kinetra_demo's.
 constexpr int broken_scene = 2;
 
-/// Reads the scene file at `path` into `options` by its format, Demo's scene or Dotio's balance;
-/// or prints why it cannot play, every problem as `<path><where>: <message>`, and returns false.
+/// Reads Demo's scene file at `path` into `options`; or prints why it cannot play, every problem as
+/// `<path><where>: <message>`, and returns false.
 bool read_scene_file(const std::string &path, launcher::Options &options) {
     std::ifstream file(kinetra_lab::utf8_path(path), std::ios::binary);
     if (!file) {
@@ -55,23 +53,14 @@ bool read_scene_file(const std::string &path, launcher::Options &options) {
     const auto format = json.is_object() && json.contains("format") && json["format"].is_string()
                             ? json["format"].get<std::string>()
                             : std::string();
-    std::vector<kinetra_lab::SceneProblem> problems;
-    if (format == dotio::balance_format) {
-        auto balance = dotio::read_balance(text);
-        problems = balance.problems;
-        if (balance.playable())
-            options.dotio_file = std::move(balance);
-    } else {
-        // Demo's reader names broken JSON's line and column; a file of neither lab is a problem
-        // at its format.
-        auto scene = demo::read_scene(text);
-        problems = scene.problems;
-        if (json.is_object() && format != demo::scene_format)
-            problems = {{"/format", "is not " + std::string(demo::scene_format) + " or " +
-                                        std::string(dotio::balance_format)}};
-        else if (scene.playable())
-            options.demo_file = std::move(scene);
-    }
+    // Demo's reader names broken JSON's line and column; a file of another format is a problem
+    // at its format. Dotio has difficulties, no scene files (#941).
+    auto scene = demo::read_scene(text);
+    auto problems = scene.problems;
+    if (json.is_object() && format != demo::scene_format)
+        problems = {{"/format", "is not " + std::string(demo::scene_format)}};
+    else if (scene.playable())
+        options.demo_file = std::move(scene);
     for (const auto &problem : problems)
         std::cerr << path << problem.where << ": " << problem.message << '\n';
     return problems.empty();
@@ -123,17 +112,16 @@ int main(int argc, char **argv) {
             else
                 throw std::invalid_argument(
                     "Usage: kinetra [--variant demo|dotio|i4sim|evo] [--difficulty "
-                    "easy|medium|hard] [--scenario terrain|gravity|maze|doorway|corridor|"
+                    "easy|medium|hard|legendary] [--scenario terrain|gravity|maze|doorway|corridor|"
                     "crossing|circle|bottleneck|chaos|fleet|swarm] [--agents 0..300] "
                     "[--seed 0..4294967295] [--frames 1..100000] [--data DIR|memory] [--scene FILE]");
         }
-        // A scene file names its lab, and is read before anything opens, so a broken one stops
-        // here with every problem.
+        // Demo's scene file, read before anything opens, so a broken one stops here with every
+        // problem.
         if (scene) {
             if (initial_variant || demo_scenario || difficulty_given)
-                throw std::invalid_argument(
-                    "--scene starts the lab its file names: no --variant, --scenario or "
-                    "--difficulty with it");
+                throw std::invalid_argument("--scene starts Demo's scene file: no --variant, --scenario or "
+                                            "--difficulty with it");
             if (!read_scene_file(*scene, options))
                 return broken_scene;
         }
@@ -160,7 +148,7 @@ int main(int argc, char **argv) {
         std::cout << "World seed: " << options.seed << '\n';
 #ifdef __EMSCRIPTEN__
         // The page's storage is no folder a person copies: MY DATA exports and imports a file, and
-        // IMPORT takes a scene file of Demo or Dotio into that lab's scenes (#502, step 6).
+        // IMPORT takes a scene file of Demo into its scenes (#502, step 6).
         options.page_files = kinetra_lab::page_files();
 #endif
         // MY DATA in every lab's settings panel (#937).

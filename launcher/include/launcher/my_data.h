@@ -88,8 +88,8 @@ std::string data_place(const kinetra_lab::Store &store);
 std::unique_ptr<kinetra::Session> export_data(const kinetra_lab::Store &store, kinetra_lab::PageFiles &files);
 
 /// What IMPORT does with the text of the chosen file: an export bundle goes through
-/// kinetra_lab::import_bundle(); a scene file of Demo (`demo.scene`) or Dotio (`dotio.balance`) is
-/// written as it is under that lab's `scenes/`, at free_scene_entry() of its envelope's name, so it
+/// kinetra_lab::import_bundle(); a scene file of Demo (`demo.scene`) is
+/// written as it is under Demo's `scenes/`, at free_scene_entry() of its envelope's name, so it
 /// never replaces a person's file and its problems, if any, show where the lab lists it. Any other
 /// text is refused, and a store without room keeps nothing (`full`). Throws what the store throws
 /// when it cannot read or write for another reason than room.

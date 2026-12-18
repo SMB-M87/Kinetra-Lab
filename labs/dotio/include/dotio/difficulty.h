@@ -8,7 +8,8 @@
 #include <string_view>
 
 namespace dotio {
-enum class Difficulty { easy, medium, hard };
+/// The difficulties in launcher order; LEGENDARY is the fourth, past HARD (#941).
+enum class Difficulty { easy, medium, hard, legendary };
 
 /// Session-owned balancing policy; geometry, player abilities and spawn exclusion are invariant.
 struct DifficultySettings {
@@ -53,7 +54,23 @@ inline constexpr std::array difficulty_presets{DifficultySettings{.name = "EASY"
                                                                   .projectile_speed = 15,
                                                                   .prediction = 1.f,
                                                                   .pursuit_cycles = 16,
-                                                                  .enemy_hits = 3}};
+                                                                  .enemy_hits = 3},
+                                               // HARD's steps continued (#941): more and faster
+                                               // enemies that fire sooner and plan further.
+                                               DifficultySettings{.name = "LEGENDARY",
+                                                                  .active_spawn_limit = 24,
+                                                                  .spawn_rate_multiplier = 2.5f,
+                                                                  .crowd_load_multiplier = 0.4f,
+                                                                  .spawn_spacing = 250,
+                                                                  .movement_multiplier = 1.2f,
+                                                                  .fire_interval_multiplier = 0.65f,
+                                                                  .projectile_speed = 17,
+                                                                  .prediction = 1.f,
+                                                                  .pursuit_cycles = 22,
+                                                                  .enemy_hits = 4}};
+/// The number of difficulties, one preset each.
+inline constexpr std::size_t difficulty_count = difficulty_presets.size();
+static_assert(difficulty_count == static_cast<std::size_t>(Difficulty::legendary) + 1);
 
 inline const DifficultySettings &settings_for(Difficulty difficulty) {
     const auto index = static_cast<std::size_t>(difficulty);
@@ -68,7 +85,9 @@ inline Difficulty parse_difficulty(std::string_view name) {
         return Difficulty::medium;
     if (name == "hard")
         return Difficulty::hard;
-    throw std::invalid_argument("Difficulty must be easy, medium or hard");
+    if (name == "legendary")
+        return Difficulty::legendary;
+    throw std::invalid_argument("Difficulty must be easy, medium, hard or legendary");
 }
 
 /// How an enemy moves while it is in its WANDER state.

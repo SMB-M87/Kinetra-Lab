@@ -70,6 +70,7 @@ TEST_CASE("the record file round-trips through a store") {
     RecordBook book;
     CHECK(book.offer(round_of(Difficulty::easy, 12.25f, 3, 11.5f), true, "2026-12-10"));
     CHECK(book.offer(round_of(Difficulty::hard, 0.1f, 0, 15), true, "2026-12-12"));
+    CHECK(book.offer(round_of(Difficulty::legendary, 4.5f, 1, 15), true, "2026-12-18"));
     CHECK(dotio::save_records(store, book));
     CHECK(store.entries().size() == 1);
     CHECK(store.entries().front().name == dotio::record_entry);
@@ -85,6 +86,8 @@ TEST_CASE("the record file round-trips through a store") {
     CHECK(document.at("data").at("easy").at("kills") == 3);
     CHECK(document.at("data").at("easy").at("date") == "2026-12-10");
     CHECK(!document.at("data").contains("medium"));
+    // LEGENDARY's record under its own name (#941).
+    CHECK(document.at("data").at("legendary").at("kills") == 1);
 }
 
 TEST_CASE("a record file that is no record book is set aside, and a newer one is kept") {
