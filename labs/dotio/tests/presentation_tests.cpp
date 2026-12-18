@@ -1881,7 +1881,7 @@ void idle(dotio::Session &session, SyntheticInput &input, kinetra::Camera2D &cam
 }
 } // namespace
 
-TEST_CASE("the settings panel over Dotio's end screen holds its lock and takes its clicks (#476)") {
+TEST_CASE("the settings panel stays closed under Dotio's end screen, and the lock runs on (#1056)") {
     auto session = dotio::create_session(42, dotio::default_difficulty);
     auto &world = session->application().simulation();
     auto camera = end_camera();
@@ -1889,21 +1889,91 @@ TEST_CASE("the settings panel over Dotio's end screen holds its lock and takes i
     session->advance(end_frame, input.next_frame(), camera);
     die(*session);
     REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
-    // Ctrl opens the settings at once; a second of the panel and a click while it is open leave
-    // the card.
+    // Ctrl, which opens the panel during play, and the debug chord open nothing under the card.
     session->advance(end_frame, input.tap(Key::control).next_frame(), camera);
-    idle(*session, input, camera, 60);
-    session->advance(end_frame, input.move_to({8, 792}).click().next_frame(), camera);
-    idle(*session, input, camera, 2);
-    CHECK_MESSAGE(world.round_over(), "a click while the settings panel is open does not continue");
-    session->advance(end_frame, input.tap(Key::control).next_frame(), camera);
-    CHECK(world.round_over());
-    // The lock stood still while the panel was open: Space right after it closes does nothing.
-    session->advance(end_frame, input.tap(Key::space).next_frame(), camera);
-    CHECK_MESSAGE(world.round_over(), "the lock of 0.5 s did not run behind the panel");
+    session->advance(end_frame, input.press(Key::shift).tap(Key::control).next_frame(), camera);
+    session->advance(end_frame, input.release(Key::shift).next_frame(), camera);
+    CHECK(session->request() == kinetra::SessionRequest::none);
+    CHECK_FALSE(session->application().time().paused());
+    // The lock ran on: an open panel would have held it and taken Space.
     idle(*session, input, camera, 40);
+    CHECK(world.round_over());
     session->advance(end_frame, input.tap(Key::space).next_frame(), camera);
-    CHECK_FALSE(world.round_over());
+    CHECK_FALSE_MESSAGE(world.round_over(), "no panel opened behind the card");
+    CHECK(session->request() == kinetra::SessionRequest::none);
+}
+
+namespace {
+/// Where LAUNCHER lies on the end screen `session` shows, as its headless frame lays it out.
+kinetra::ui::Rect launcher_on(const dotio::Session &session, const kinetra::Camera2D &camera) {
+    SyntheticInput none;
+    kinetra::ui::FrameState state;
+    const auto theme = kinetra::ui::default_theme();
+    const kinetra::ui::Frame frame(none.next_frame(), theme, kinetra::DebugMenu::scale(camera.viewport),
+                                   state, nullptr);
+    return dotio::launcher_layout(frame, {{0, 0}, camera.viewport}, *session.end_screen());
+}
+} // namespace
+
+TEST_CASE("LAUNCHER on Dotio's end screen leaves by click, tap or Escape, only after the lock (#1056)") {
+    enum class Way { click, tap, escape };
+    for (const Way way : {Way::click, Way::tap, Way::escape}) {
+        CAPTURE(static_cast<int>(way));
+        auto session = dotio::create_session(42, dotio::default_difficulty);
+        auto &world = session->application().simulation();
+        auto camera = end_camera();
+        SyntheticInput input;
+        session->advance(end_frame, input.next_frame(), camera);
+        die(*session);
+        REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+        const auto launcher = launcher_on(*session, camera);
+        REQUIRE(launcher.size.x > 0);
+        const auto take = [&] {
+            switch (way) {
+            case Way::click:
+                input.move_to(launcher.center()).click();
+                break;
+            case Way::tap:
+                input.touch_tap(1, launcher.center());
+                break;
+            case Way::escape:
+                input.tap(Key::escape);
+                break;
+            }
+            session->advance(end_frame, input.next_frame(), camera);
+            idle(*session, input, camera, 1);
+        };
+        // During the lock nothing leaves the screen, nor plays again.
+        take();
+        CHECK(session->request() == kinetra::SessionRequest::none);
+        CHECK(world.round_over());
+        idle(*session, input, camera, 40);
+        take();
+        CHECK(session->request() == kinetra::SessionRequest::menu);
+        CHECK_MESSAGE(world.round_over(), "LAUNCHER does not also play again");
+    }
+}
+
+TEST_CASE("Escape while the seed is being typed ends the edit, not the end screen (#1056)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto camera = end_camera();
+    SyntheticInput input;
+    session->advance(end_frame, input.next_frame(), camera);
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+    idle(*session, input, camera, 40);
+    kinetra::ui::FrameState state;
+    const auto theme = kinetra::ui::default_theme();
+    const kinetra::ui::Frame frame(input.next_frame(), theme, kinetra::DebugMenu::scale(camera.viewport),
+                                   state, nullptr);
+    const auto rects = dotio::seed_entry_layout(frame, {{0, 0}, camera.viewport}, *session->end_screen());
+    REQUIRE(rects);
+    session->advance(end_frame, input.move_to(rects->field.center()).click().next_frame(), camera);
+    idle(*session, input, camera, 1);
+    session->advance(end_frame, input.tap(Key::escape).next_frame(), camera);
+    CHECK(session->request() == kinetra::SessionRequest::none);
+    session->advance(end_frame, input.tap(Key::escape).next_frame(), camera);
+    CHECK_MESSAGE(session->request() == kinetra::SessionRequest::menu, "a second Escape leaves");
 }
 
 TEST_CASE("a Dotio round with a single step is not counted, a paused one is (#476)") {
@@ -1998,7 +2068,7 @@ TEST_CASE("a single step queued on the end screen does not reach the next round 
     CHECK_MESSAGE(end_notes(*session).empty(), "the next round counts");
 }
 
-TEST_CASE("after the lock, input that the settings panel or `?` holds does not continue the round (#476)") {
+TEST_CASE("after the lock, a click the guide's `?` holds does not continue the round (#476)") {
     auto session = dotio::create_session(42, dotio::default_difficulty);
     auto &world = session->application().simulation();
     auto camera = end_camera();
@@ -2007,17 +2077,7 @@ TEST_CASE("after the lock, input that the settings panel or `?` holds does not c
     die(*session);
     REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
     idle(*session, input, camera, 60);
-    // The settings panel open over the card, with the lock long over: its keys and taps stay its.
-    session->advance(end_frame, input.tap(Key::control).next_frame(), camera);
-    REQUIRE(session->application().time().paused());
-    session->advance(end_frame, input.tap(Key::space).next_frame(), camera);
-    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
-    session->advance(end_frame, input.touch_tap(7, {640, 400}).next_frame(), camera);
-    idle(*session, input, camera, 2);
-    CHECK_MESSAGE(world.round_over(), "Space, Enter or a tap on the open settings panel does not continue");
-    session->advance(end_frame, input.tap(Key::control).next_frame(), camera);
-    idle(*session, input, camera, 2);
-    REQUIRE(world.round_over());
+    // The settings panel no longer opens over the card (#1056): its own test above.
     // A click on the guide's `?` turns explain mode on and leaves the card.
     const auto help = kinetra_lab::Guide::help_rect().center();
     session->advance(end_frame, input.move_to(help).click().next_frame(), camera);

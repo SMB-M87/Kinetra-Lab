@@ -162,6 +162,22 @@ std::optional<SeedEntryLayout> seed_entry_layout(const kinetra::ui::Frame &frame
         row, {row.corner, {field, row.size.y}}, {{row.right() - fresh, row.top()}, {fresh, row.size.y}}};
 }
 
+kinetra::ui::Rect launcher_layout(const kinetra::ui::Frame &frame, kinetra::ui::Rect area,
+                                  const kinetra::ui::EndScreen &screen) {
+    namespace ui = kinetra::ui;
+    const ui::EndScreenLayout layout = ui::end_screen_layout(frame, area, screen);
+    const auto &metrics = frame.theme().metrics;
+    const float scale = frame.scale();
+    // The card's padding and the space between its parts, as ui::end_screen() lays them out.
+    const float left = layout.card.left() + 2 * metrics.padding * scale;
+    const float gap = 2 * metrics.gap * scale;
+    const float wanted =
+        (ui::text_width(frame.theme(), ui::TextRole::body, launcher_label) + 4 * metrics.padding) * scale;
+    const float room = std::max(0.f, layout.action.left() - gap - left);
+    const float width = std::min(wanted, room);
+    return {{layout.action.left() - gap - width, layout.action.top()}, {width, layout.action.size.y}};
+}
+
 kinetra::ui::EndScreen end_screen_of(const RoundEnd &end, RoundTime time, const RecordShown &record,
                                      std::optional<std::uint32_t> seed) {
     namespace ui = kinetra::ui;

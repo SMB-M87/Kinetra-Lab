@@ -38,7 +38,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "End screen",
             "How the round ended: what hit you, from where, your numbers and record, the maze's seed.",
             "Only rounds without cheats, debug tuning or slow time count for each difficulty's record.",
-            "Wait half a second, then press Space or tap to play this maze again, or type a seed first.",
+            "Wait half a second, then press Space or tap to play this maze again; LAUNCHER or Esc leaves.",
             "labs/dotio/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{

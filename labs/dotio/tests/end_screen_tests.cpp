@@ -7,6 +7,7 @@
 #include "dotio/round.h"
 #include "dotio/zoom.h"
 
+#include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/ui/draw.h>
 #include <kinetra/runtime/ui/end_screen.h>
 #include <kinetra/runtime/ui/frame.h>
@@ -452,5 +453,34 @@ TEST_CASE("the seed field and NEW lie in the card's seed section, under its labe
         CHECK(small->row.right() <= room.right() + 0.001f);
         CHECK(small->row.bottom() <= room.bottom() + 0.001f);
         CHECK(small->field.right() <= small->fresh.left());
+    }
+}
+
+TEST_CASE(
+    "LAUNCHER stands left of PLAY AGAIN inside the card, with room for its label, on any window (#1056)") {
+    kinetra::SyntheticInput synthetic;
+    const auto none = synthetic.next_frame();
+    const auto theme = kinetra::ui::default_theme();
+    const auto screen = dotio::end_screen_of(counted_round(), {}, {}, 42);
+    // Desktop, phones upright and on their side, a small window, as the session scales them.
+    for (const kinetra::Vec2 size :
+         {kinetra::Vec2{1280, 800}, kinetra::Vec2{390, 844}, kinetra::Vec2{844, 390}, kinetra::Vec2{360, 640},
+          kinetra::Vec2{320, 568}, kinetra::Vec2{568, 320}, kinetra::Vec2{3840, 2160}}) {
+        CAPTURE(size.x);
+        CAPTURE(size.y);
+        kinetra::ui::FrameState state;
+        const kinetra::ui::Frame frame(none, theme, kinetra::DebugMenu::scale(size), state, nullptr);
+        const kinetra::ui::Rect area{{0, 0}, size};
+        const auto layout = kinetra::ui::end_screen_layout(frame, area, screen);
+        const auto launcher = dotio::launcher_layout(frame, area, screen);
+        CHECK(launcher.left() >= layout.card.left());
+        CHECK(launcher.right() < layout.action.left());
+        CHECK(launcher.top() == layout.action.top());
+        CHECK(launcher.size.y == layout.action.size.y);
+        CHECK(launcher.bottom() <= area.bottom());
+        CHECK_MESSAGE(launcher.size.x >=
+                          kinetra::ui::text_width(theme, kinetra::ui::TextRole::body, dotio::launcher_label) *
+                              frame.scale(),
+                      "the label fits");
     }
 }

@@ -83,8 +83,9 @@ std::shared_ptr<kinetra_lab::Store> record_store_of(const std::shared_ptr<kinetr
     return store;
 }
 
-/// What the end screen's frame took: nothing, PLAY AGAIN (with the seed field's entry), or NEW.
-enum class EndChoice { none, play, new_maze };
+/// What the end screen's frame took: nothing, PLAY AGAIN (with the seed field's entry), NEW, or
+/// LAUNCHER (#1056).
+enum class EndChoice { none, play, new_maze, launcher };
 
 /// A seed nobody chose, for NEW and an empty entry.
 std::uint32_t random_seed() {
@@ -156,6 +157,8 @@ class DotioSession final : public Session {
     /// the player types; and whether the last entry was refused.
     ui::TextFieldState seed_field_;
     bool seed_refused_{};
+    /// The end screen's LAUNCHER (or Escape) was taken: request() asks for the menu.
+    bool leave_{};
 
     /// Starts the slow-down at a death, runs it by `elapsed` real seconds and shows the card
     /// once it is done. Nothing runs while `modal`: the settings panel holds the moment.
@@ -213,6 +216,10 @@ class DotioSession final : public Session {
     void take(EndChoice choice) {
         if (choice == EndChoice::none)
             return;
+        if (choice == EndChoice::launcher) {
+            leave_ = true;
+            return;
+        }
         const auto entry =
             choice == EndChoice::play ? dotio::parse_seed_entry(seed_field_.text) : dotio::SeedEntry{};
         if (entry.kind == dotio::SeedEntry::Kind::refused) {
@@ -269,15 +276,20 @@ class DotioSession final : public Session {
         const auto actions = kinetra::ui_actions(frame.input());
         const kinetra::Vec2 pointer = actions.point.position;
         const bool typing = rects && seed_field_.focused;
+        const ui::Rect launcher = dotio::launcher_layout(frame, area, *end_screen_);
         bool submitted = false;
         // The guide's `?` comes after the card in the frame: covered, it keeps its press. Where
-        // the pointer is on the seed's row, the row is covered instead: the field and NEW come
-        // after the card too.
-        frame.cover(rects && rects->row.contains(pointer) ? rects->row : kinetra_lab::Guide::help_rect());
+        // the pointer is on the seed's row or on LAUNCHER, that is covered instead: the field,
+        // NEW and LAUNCHER come after the card too.
+        frame.cover(rects && rects->row.contains(pointer) ? rects->row
+                    : launcher.contains(pointer)          ? launcher
+                                                          : kinetra_lab::Guide::help_rect());
         const bool go_on = ui::end_screen(frame, area, *end_screen_, end_state_);
+        frame.cover({});
+        const bool leave =
+            launcher.size.x > 0 && ui::button(frame, launcher, dotio::launcher_label, dotio::end_screen_card);
         bool fresh = false;
         if (rects) {
-            frame.cover({});
             ui::TextFieldState copy = seed_field_;
             auto &field = drawn_only ? copy : seed_field_;
             const auto edit = ui::text_field(frame, rects->field, "RANDOM", field, dotio::end_screen_card);
@@ -287,10 +299,13 @@ class DotioSession final : public Session {
                 dotio::show_seed_refused(*end_screen_, false);
             }
             fresh = ui::button(frame, rects->fresh, "NEW", dotio::end_screen_card);
-            frame.cover(kinetra_lab::Guide::help_rect());
         }
+        frame.cover(kinetra_lab::Guide::help_rect());
         if (drawn_only || !end_state_.unlocked())
             return EndChoice::none;
+        // Escape leaves as LAUNCHER does, but not while it ends an edit of the seed field.
+        if (leave || (!typing && frame.input().hit(kinetra::Key::escape)))
+            return EndChoice::launcher;
         if (fresh)
             return EndChoice::new_maze;
         // ui::end_screen() reads the confirm keys whatever the field does with them.
@@ -349,11 +364,17 @@ class DotioSession final : public Session {
         // The panels come first: an open settings panel takes the whole frame, and the debug
         // menu takes the pointer while it is over the menu.
         // While the seed field takes the keys, the panels and the game get none (Escape ends the edit).
-        const bool modal = settings_.update(typing() ? kinetra::without_keys(input) : input, camera);
+        // Under the end screen the panels get nothing but the pointer's place (#1056): neither
+        // the panel nor its rows that leave the run open there; the card offers the ways on.
+        kinetra::Input behind_card;
+        behind_card.mouse = input.mouse;
+        const kinetra::Input panels = end_screen_ ? behind_card
+                                      : typing()  ? kinetra::without_keys(input)
+                                                  : input;
+        const bool modal = settings_.update(panels, camera);
         const auto entries =
             logged(kinetra::entries_while_visible(menu_, [this] { return application_.debug_entries(); }));
-        const bool captured = settings_.update_debug(typing() ? kinetra::without_keys(input) : input,
-                                                     camera.viewport, menu_, entries);
+        const bool captured = settings_.update_debug(panels, camera.viewport, menu_, entries);
         // The inspector first, where it shows: it draws over the HUD, so a press on it is its
         // own. Not under the large map, which takes every press.
         const auto *before = application_.selected_enemy();
@@ -483,8 +504,10 @@ class DotioSession final : public Session {
             &controls_, shown_places(runtime.camera.viewport));
     }
     /// The settings panel's DIFFICULTY, which asks for the launcher's page of difficulties,
-    /// and EXIT.
-    kinetra::SessionRequest request() const override { return settings_.request(); }
+    /// and EXIT; the end screen's LAUNCHER, which asks for the launcher's front page (#1056).
+    kinetra::SessionRequest request() const override {
+        return leave_ ? kinetra::SessionRequest::menu : settings_.request();
+    }
     std::string title() override { return "Dotio"; }
     std::string status() override { return dotio::status_text(application_); }
     std::vector<kinetra::DebugRowLabel> debug_rows() override {
