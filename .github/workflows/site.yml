@@ -2,11 +2,11 @@
 # root, the progress page at /progress/ (SMB-M87/Kinetra-Lab#503), main's coverage report at
 # /coverage/ (SMB-M87/Kinetra-Lab#530) and the experiment history at /bench/
 # (SMB-M87/Kinetra-Lab#531). Pages holds one site and every deploy replaces all of it, so this
-# is the only workflow that deploys: on every push to main, which refreshes the progress page
-# within minutes of a merge; from after-ci.yml when CI's run of that push completes, about 20
-# minutes later, which brings its coverage report and, appended to the branch bench-data just
-# before, its experiment point; and from release.yml after a version attached its web page,
-# which brings the new game. See tools/progress/README.md.
+# is the only workflow that deploys: from after-ci.yml when CI's run of a push to main
+# completes, about 20 minutes after the merge, which brings its coverage report and, appended
+# to the branch bench-data just before, its experiment point; and from release.yml after a
+# version attached its web page, which brings the new game. Not on the push itself: a merge
+# publishes once, after its CI run (SMB-M87/Kinetra-Lab#1001). See tools/progress/README.md.
 #
 # This workflow needs no write access to the repository: release.yml calls it with contents:
 # read, and GitHub refuses a called workflow whose jobs ask for more than the caller grants.
@@ -31,8 +31,6 @@
 name: Site
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
   # From release.yml after a version attached its web page, and from after-ci.yml when CI's run
   # of a push to main completed, which made main's coverage report and experiment point; the

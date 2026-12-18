@@ -1,6 +1,6 @@
 # Progress page
 
-`build_page.py` writes the progress page: what merged in Kinetra-Lab and Kinetra since the last version, the newest clips of `docs/media/`, and one line per earlier version. The [Site workflow](../../.github/workflows/site.yml) publishes it on every push to `main` at [smb-m87.github.io/Kinetra-Lab/progress/](https://smb-m87.github.io/Kinetra-Lab/progress/), next to the [web page](../release/README.md#the-web-page) of the launcher at the root (SMB-M87/Kinetra-Lab#503) and `main`'s [coverage report](../coverage/README.md) at `/coverage/` (SMB-M87/Kinetra-Lab#530).
+`build_page.py` writes the progress page: what merged in Kinetra-Lab and Kinetra since the last version, the newest clips of `docs/media/`, and one line per earlier version. The [Site workflow](../../.github/workflows/site.yml) publishes it after CI's run of every push to `main` at [smb-m87.github.io/Kinetra-Lab/progress/](https://smb-m87.github.io/Kinetra-Lab/progress/), next to the [web page](../release/README.md#the-web-page) of the launcher at the root (SMB-M87/Kinetra-Lab#503) and `main`'s [coverage report](../coverage/README.md) at `/coverage/` (SMB-M87/Kinetra-Lab#530).
 
 ## Table of contents
 
@@ -34,7 +34,6 @@ GitHub Pages holds one site per repository, and every deploy replaces all of it.
 
 ```mermaid
 flowchart LR
-    Push["push to main"] --> Site["site.yml"]
     CI["CI of a push to main completed:<br/>after-ci.yml (workflow_run)"] --> BenchData["bench-data: CI's point<br/>→ branch bench-data"]
     BenchData -->|"then calls"| Site
     Version["tag v* or Release's input tag:<br/>release.yml web, web-asset"] -->|"Kinetra-Lab-web.zip on the release,<br/>then calls"| Site
@@ -51,11 +50,11 @@ flowchart LR
     History --> Deploy
 ```
 
-*Takeaway:* a merge refreshes the page within minutes without rebuilding the game, and its coverage report follows when CI's run of the merge completes; a version brings the new game, and the page and the report come along.
+*Takeaway:* a merge publishes the site once, when CI's run of the merge completes, with the merge's page, coverage report and experiment point and without rebuilding the game; a version brings the new game, and the page and the report come along.
 
 - **The game** is the `Kinetra-Lab-web.zip` of the newest non-draft release that has it, by version number, previews included. `release.yml` attaches it to every version (job `web-asset`), so anyone can also download it and serve it offline.
 - **The page** is built from `main`, also when a version's run calls the workflow, so it always lists what merged since the newest version.
-- **The coverage report** is the `coverage-report` artifact of the newest CI run of a push to `main` in this repository that has one: CI makes it about 20 minutes after a merge, so [after-ci.yml](../../.github/workflows/after-ci.yml) starts when such a run completes (`workflow_run`) and calls `site.yml`, which publishes the site again with the merge's own report. The `switch` job lets through only a CI run of a push to `main` in this repository, and the report is looked up only among those runs, so a pull request's or a fork's never reaches the site. It is unzipped into `/coverage/` as data; nothing in it runs. CI keeps `main`'s report 90 days, so a quiet month does not lose it; without one, the site is published without `/coverage/`, with the notice *No coverage report*, and the page does not link it. So each merge deploys twice: at the push, with the previous merge's report, and when its CI run completes.
+- **The coverage report** is the `coverage-report` artifact of the newest CI run of a push to `main` in this repository that has one: CI makes it about 20 minutes after a merge, so [after-ci.yml](../../.github/workflows/after-ci.yml) starts when such a run completes (`workflow_run`) and calls `site.yml`, which publishes the site again with the merge's own report. The `switch` job lets through only a CI run of a push to `main` in this repository, and the report is looked up only among those runs, so a pull request's or a fork's never reaches the site. It is unzipped into `/coverage/` as data; nothing in it runs. CI keeps `main`'s report 90 days, so a quiet month does not lose it; without one, the site is published without `/coverage/`, with the notice *No coverage report*, and the page does not link it. So each merge deploys once, about 20 minutes after it lands: `site.yml` has no `push` trigger, because a second deploy at the push only showed the previous merge's report and, before [#957](https://github.com/SMB-M87/Kinetra-Lab/issues/957), doubled the failed publications ([#1001](https://github.com/SMB-M87/Kinetra-Lab/issues/1001)).
 - **The experiment history** at `/bench/` is drawn from the branch `bench-data`, to which `after-ci.yml`'s `bench-data` job appends the point CI measured before it calls `site.yml`, whether Pages is on or not ([experiment history](../bench/history/README.md#how-a-point-gets-there)). Without the branch, the site is published without `/bench/` and the page does not link it.
 - **One unit.** The `site` job picks the game and the report, builds the page and deploys, in the concurrency group `pages`: one run at a time, and a newer waiting run replaces an older waiting one. So a run that picked the previous version's game, just before a new version attached its zip, can never deploy after the version's own run.
 - **Before the user's switch** (Pages on with the source GitHub Actions) the `switch` job writes a notice and nothing is built, so no run makes the `github-pages` environment. While no release has the zip, the `site` job builds the site, keeps it as the artifact `github-pages-<run_attempt>` (one per attempt of the run) and deploys nothing, so the published game never goes offline.
@@ -83,5 +82,5 @@ The checkout needs its whole history and tags (`git fetch --unshallow --tags`), 
 
 - Tests: `python3 -B -m unittest discover -s tools/progress/tests`, the CTest case `kinetra_progress_page` ([impact table](../verify/impact.md)). They build a Lab and a Kinetra as temporary git repositories and read fixture pull requests, offline.
 - The page is plain HTML with its style inline: keep it without scripts, and escape everything that comes from GitHub (`html.escape`).
-- `site.yml` runs only on `main` and from `release.yml` and `after-ci.yml`; check a change to it on a branch with *Run workflow* only after the user's go, because it deploys.
+- `site.yml` runs only from `after-ci.yml`, `release.yml` and *Run workflow*; check a change to it on a branch with *Run workflow* only after the user's go, because it deploys.
 - `site.yml` asks for no more than its callers grant: `release.yml` and `after-ci.yml` call it, and GitHub refuses a called workflow at load time when one of its jobs asks for a permission the caller's job lacks, even a job whose `if` is false, while a pull request's CI never loads the callers. A job that writes belongs in the caller, as `after-ci.yml`'s `bench-data` does.

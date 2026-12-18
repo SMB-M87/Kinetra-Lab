@@ -1,4 +1,5 @@
-# The unit tests of windows_watch.py and of the prune-branches workflow as one CTest case
+# The unit tests of windows_watch.py, of the prune-branches workflow and of the Pages
+# publication (one deploy per merge) as one CTest case
 # (tools/ci/README.md). They need Python 3 and run on Linux, where the After CI workflow runs
 # the script; the Windows builds skip them.
 find_package(Python3 COMPONENTS Interpreter)
