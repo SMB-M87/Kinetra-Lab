@@ -962,6 +962,180 @@ TEST_CASE("without scene files, the launcher's default, Demo and Dotio list thei
         CHECK(dotio_page(with_files)[card].configuration == card);
 }
 
+namespace {
+/// A playable Demo scene file named `name`.
+std::string demo_scene(const std::string &name) {
+    return demo::scene_json(demo::builtin_layout(demo::Scenario::maze), name, "");
+}
+/// Options that list the person's scenes of `store`.
+launcher::Options listing(std::shared_ptr<kinetra_lab::Store> store) {
+    launcher::Options options{0, 42, 0};
+    options.scene_files = true;
+    options.store = std::move(store);
+    return options;
+}
+} // namespace
+
+TEST_CASE("Demo's page opened again without a change lists the same scenes on the same configurations") {
+    auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    (void)store->write("demo/scenes/one.json", demo_scene("One"));
+    (void)store->write("demo/scenes/two.json", demo_scene("Two"));
+    const auto registrations = launcher::applications(listing(store));
+    const auto &demo = registrations[demo_row];
+    REQUIRE(demo.refresh);
+    const auto save_rows = row_named(demo.choice.entries, launcher::save_as_file_row)->entries.size();
+    // The built-ins, a configuration per SAVE AS FILE row, and one per scene: never one more.
+    const auto expected = demo::scenario_labels().size() + save_rows + 2;
+    CHECK(demo.choice.configurations.size() == expected);
+    for (int opening = 0; opening < 3; ++opening) {
+        const auto again = demo.refresh();
+        CHECK(again.configurations == demo.choice.configurations);
+        CHECK(row_named(again.entries, launcher::my_scenes_row)->entries.size() == 2);
+        CHECK(my_scene(again, "ONE") == my_scene(demo.choice, "ONE"));
+        CHECK(my_scene(again, "TWO") == my_scene(demo.choice, "TWO"));
+    }
+}
+
+TEST_CASE("a scene file removed and put back returns to its own configuration") {
+    auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    (void)store->write("demo/scenes/kept.json", demo_scene("Kept"));
+    (void)store->write("demo/scenes/away.json", demo_scene("Away"));
+    const auto registrations = launcher::applications(listing(store));
+    const auto &demo = registrations[demo_row];
+    const auto away = my_scene(demo.choice, "AWAY");
+    REQUIRE(away);
+    const auto count = demo.choice.configurations.size();
+
+    store->remove("demo/scenes/away.json");
+    const auto without = demo.refresh();
+    CHECK_FALSE(my_scene(without, "AWAY"));
+    CHECK(without.configurations.size() == count);
+
+    // The same file in the data folder again, under another scene name: the run listed it
+    // before, so it takes its old configuration and none is added.
+    (void)store->write("demo/scenes/away.json", demo_scene("Back"));
+    const auto back = demo.refresh();
+    CHECK(my_scene(back, "BACK") == away);
+    CHECK(back.configurations.size() == count);
+    CHECK(start(demo, *away)->title().find("Back") != std::string::npos);
+}
+
+TEST_CASE("a scene broken when the run starts has a configuration, which starts it once it is fixed") {
+    auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    (void)store->write("demo/scenes/later.json", broken_demo);
+    const auto registrations = launcher::applications(listing(store));
+    const auto &demo = registrations[demo_row];
+    const auto count = demo.choice.configurations.size();
+    const auto *broken =
+        row_named(row_named(demo.choice.entries, launcher::my_scenes_row)->entries, "BROKEN");
+    REQUIRE(broken);
+    CHECK_FALSE(broken->configuration);
+
+    (void)store->write("demo/scenes/later.json", demo_scene("Later"));
+    const auto fixed = demo.refresh();
+    const auto later = my_scene(fixed, "LATER");
+    REQUIRE(later);
+    // Fixing a listed file adds no configuration: it had one from the first listing.
+    CHECK(fixed.configurations.size() == count);
+    CHECK(*later == count - 1);
+    CHECK(start(demo, *later)->title().find("Later") != std::string::npos);
+}
+
+TEST_CASE("a data folder that cannot be listed keeps every configuration, and lists them again when it can") {
+    auto store = std::make_shared<FailingStore>();
+    (void)store->kept.write("demo/scenes/mine.json", demo_scene("Mine"));
+    const auto registrations = launcher::applications(listing(store));
+    const auto &demo = registrations[demo_row];
+    const auto mine = my_scene(demo.choice, "MINE");
+    REQUIRE(mine);
+    const auto configurations = demo.choice.configurations;
+
+    store->fail_list = true;
+    kinetra::LaunchChoice unlisted;
+    REQUIRE_NOTHROW(unlisted = demo.refresh());
+    const auto *row = row_named(unlisted.entries, launcher::my_scenes_row);
+    REQUIRE(row);
+    CHECK(row->entries.empty());
+    CHECK(row->text.find("Cannot list your scene files") == 0);
+    // The menu's focus follows an index: no configuration goes while the folder cannot be listed.
+    CHECK(unlisted.configurations.size() == configurations.size());
+
+    store->fail_list = false;
+    const auto relisted = demo.refresh();
+    CHECK(relisted.configurations == configurations);
+    CHECK(my_scene(relisted, "MINE") == mine);
+}
+
+TEST_CASE("a scene file given to the launcher keeps its configuration while the person's scenes change") {
+    auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    (void)store->write("demo/scenes/first.json", demo_scene("First"));
+    auto options = listing(store);
+    options.demo_file = demo::read_scene(demo_scene("Given"));
+    REQUIRE(options.demo_file->playable());
+    const auto registrations = launcher::applications(options);
+    const auto &demo = registrations[demo_row];
+    const auto selection = launcher::scene_selection(options, registrations);
+
+    (void)store->write("demo/scenes/aaa.json", demo_scene("Aaa"));
+    store->remove("demo/scenes/first.json");
+    const auto changed = demo.refresh();
+    REQUIRE(my_scene(changed, "AAA"));
+    CHECK(changed.configurations.at(selection.configuration) == "GIVEN");
+    CHECK(start(demo, selection.configuration)->title().find("Given") != std::string::npos);
+}
+
+TEST_CASE("back from a person's scene by the menu key, the page is on that scene although a new file sorts "
+          "before it") {
+    auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    (void)store->write("demo/scenes/zebra.json", demo_scene("Zebra"));
+    kinetra::SessionHost host(launcher::applications(listing(store)));
+    kinetra::LaunchMenu menu(host.choices());
+    const auto zebra = my_scene(host.choices()[demo_row], "ZEBRA");
+    REQUIRE(zebra);
+    // The person picks ZEBRA under MY SCENES and plays it.
+    menu.show_configurations({demo_row, *zebra});
+    kinetra::SyntheticInput input;
+    const kinetra::Vec2 viewport{1280, 720};
+    const auto played = menu.update(input.tap(kinetra::Key::enter).next_frame(), viewport);
+    REQUIRE(played);
+    REQUIRE(played->configuration == *zebra);
+    kinetra::Camera2D camera;
+    host.start(*played, camera);
+
+    // While it runs, a file whose card sorts first comes into the data folder. The launcher's
+    // menu key ends the scene and refreshes Demo, as run_launcher() does.
+    (void)store->write("demo/scenes/aardvark.json", demo_scene("Aardvark"));
+    host.return_to_menu();
+    host.refresh(demo_row, menu);
+    REQUIRE(my_scene(host.choices()[demo_row], "AARDVARK"));
+    CHECK(menu.application() == demo_row);
+    CHECK(menu.configuration() == *zebra);
+    // Enter, through the cards that led to it, starts the scene that ran, not the new one.
+    std::optional<kinetra::LaunchSelection> again;
+    for (int press = 0; press < 4 && !again; ++press)
+        again = menu.update(input.tap(kinetra::Key::enter).next_frame(), viewport);
+    REQUIRE(again);
+    CHECK(again->configuration == *zebra);
+    host.start(*again, camera);
+    REQUIRE(host.session());
+    CHECK(host.session()->title().find("Zebra") != std::string::npos);
+}
+
+TEST_CASE("a scene listed after the run started keeps the card's still in the overlay") {
+    auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    const auto registrations = launcher::applications(listing(store));
+    const auto &demo = registrations[demo_row];
+    REQUIRE(demo.preview);
+    (void)store->write("demo/scenes/new.json", demo_scene("New"));
+    const auto listed = demo.refresh();
+    const auto added = my_scene(listed, "NEW");
+    REQUIRE(added);
+    kinetra::Camera2D camera;
+    CHECK_FALSE(demo.preview(camera, *added));
+    // A built-in still plays.
+    CHECK(demo.preview(camera, 0));
+}
+
 TEST_CASE("a label whose slug is already the longest still finds a free entry") {
     kinetra_lab::MemoryStore store;
     const std::string label(60, 'a');
