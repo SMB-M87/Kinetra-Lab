@@ -739,6 +739,23 @@ std::string scene_place(const kinetra_lab::Store &store, const std::string &entr
     return entry + " in the browser's storage";
 }
 
+std::string evo_habitat_name(EvoHabitat habitat) {
+    constexpr std::string_view lab = "evo";
+    return still_name(lab, evo_starts[static_cast<std::size_t>(habitat)].label).substr(lab.size() + 1);
+}
+
+EvoHabitat evo_habitat_named(std::string_view name) {
+    std::string names;
+    for (std::size_t index = 0; index < evo_habitat_count; ++index) {
+        const auto habitat = static_cast<EvoHabitat>(index);
+        const auto known = evo_habitat_name(habitat);
+        if (name == known)
+            return habitat;
+        names += (index == 0 ? "" : index + 1 == evo_habitat_count ? " or " : ", ") + known;
+    }
+    throw std::invalid_argument("Habitat must be " + names);
+}
+
 kinetra::LaunchSelection selection(Variant variant, const Options &options) {
     const auto application = static_cast<std::size_t>(variant);
     switch (variant) {
@@ -749,8 +766,8 @@ kinetra::LaunchSelection selection(Variant variant, const Options &options) {
     case Variant::i4sim:
         return {application, 0};
     case Variant::evo:
-        // Evo opens on Ada's line (#1032).
-        return {application, static_cast<std::size_t>(EvoHabitat::one_line)};
+        // Evo opens on Ada's line (#1032), unless `--habitat` names another world.
+        return {application, static_cast<std::size_t>(options.evo_habitat)};
     }
     return {application, 0};
 }

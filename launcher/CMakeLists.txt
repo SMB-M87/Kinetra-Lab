@@ -50,8 +50,11 @@ if(KINETRA_LAB_BUILD_RUNTIME)
     kinetra_lab_add_smoke(launcher-demo kinetra --variant demo --agents 12 --seed 42)
     kinetra_lab_add_smoke(launcher-dotio kinetra --variant dotio --difficulty medium --seed 42)
     kinetra_lab_add_smoke(launcher-i4sim kinetra --variant i4sim --seed 42)
-    # Evo's founders go to school first, which a Release build does in about two seconds.
+    # Evo opens on Ada's line, founded by a compiled-in graduate without a school (#1032).
     kinetra_lab_add_smoke(launcher-evo kinetra --variant evo --seed 42)
+    # The meadow's founders go to school first (AT SCHOOL), which a Release build does in about
+    # two seconds.
+    kinetra_lab_add_smoke(launcher-evo-school kinetra --habitat meadow --seed 42)
     # Demo's scene file, started by the launcher (#502).
     kinetra_lab_add_smoke(launcher-scene-demo kinetra --scene
         "${CMAKE_CURRENT_SOURCE_DIR}/../labs/demo/tests/data/two-groups.json" --seed 42)
@@ -94,6 +97,11 @@ if(KINETRA_LAB_BUILD_RUNTIME)
             "Kinetra: Argument outside supported range" --frames abc)
         kinetra_lab_add_argument_check(kinetra_launcher:agents-too-many kinetra
             "Kinetra: Argument outside supported range" --agents 301)
+        # --habitat names one of Evo's worlds and starts Evo; another name lists them all.
+        kinetra_lab_add_argument_check(kinetra_launcher:habitat-unknown kinetra
+            "Kinetra: Habitat must be meadow, .* or ada-s-line" --habitat lake)
+        kinetra_lab_add_argument_check(kinetra_launcher:habitat-and-variant kinetra
+            "Kinetra: --habitat is available for Evo" --variant dotio --habitat meadow)
         # Demo's scene file (--scene, #502); a broken one prints every problem and exits with 2
         # before a window, as kinetra_demo does. Dotio has no scene files (#941): its old balance
         # file is a file of another format.

@@ -314,6 +314,25 @@ TEST_CASE("Evo offers its habitats in order and starts with Ada's line") {
     CHECK(selection.configuration == std::size_t(EvoHabitat::one_line));
 }
 
+TEST_CASE("--habitat names each of Evo's worlds by its label in lower case, and starts the one named") {
+    using launcher::EvoHabitat;
+    CHECK(launcher::evo_habitat_name(EvoHabitat::meadow) == "meadow");
+    CHECK(launcher::evo_habitat_name(EvoHabitat::meadow_with_hunters) == "meadow-with-hunters");
+    CHECK(launcher::evo_habitat_name(EvoHabitat::open_world) == "open-world");
+    CHECK(launcher::evo_habitat_name(EvoHabitat::one_line) == "ada-s-line");
+    for (std::size_t index = 0; index < launcher::evo_habitat_count; ++index) {
+        const auto habitat = static_cast<EvoHabitat>(index);
+        CHECK(launcher::evo_habitat_named(launcher::evo_habitat_name(habitat)) == habitat);
+    }
+    CHECK_THROWS_AS(launcher::evo_habitat_named("lake"), std::invalid_argument);
+    CHECK_THROWS_AS(launcher::evo_habitat_named("MEADOW"), std::invalid_argument);
+    launcher::Options options{0, 42, dotio::default_difficulty};
+    options.evo_habitat = EvoHabitat::meadow;
+    const auto selection = launcher::selection(Variant::evo, options);
+    CHECK(selection.application == evo_row);
+    CHECK(selection.configuration == std::size_t(EvoHabitat::meadow));
+}
+
 TEST_CASE("Evo's page is a card per world, Ada's line, the open world and the camps first") {
     const kinetra::Vec2 viewport{1280, 800};
     auto menu = lab_menu();

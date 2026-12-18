@@ -43,6 +43,12 @@ enum class EvoHabitat {
 };
 /// Number of Evo's configurations.
 inline constexpr auto evo_habitat_count = static_cast<std::size_t>(EvoHabitat::one_line) + 1;
+/// The name `kinetra --habitat` takes for `habitat`: its label's words in lower case, joined by
+/// '-' as still_name() joins them: "meadow", "meadow-with-hunters", "ada-s-line".
+std::string evo_habitat_name(EvoHabitat habitat);
+/// The habitat named `name` (evo_habitat_name()); throws std::invalid_argument, naming them
+/// all, for any other name.
+EvoHabitat evo_habitat_named(std::string_view name);
 /// The seed the settlers start on: the release film's (SMB-M87/Kinetra-Lab#636).
 inline constexpr std::uint32_t evo_settlers_seed = 1;
 /// Evo's configuration page, a card per world, in order: Ada's line first, where Evo starts
@@ -84,6 +90,8 @@ struct Options {
     std::size_t dotio_difficulty{};
     /// Default Demo scenario, an index into demo::scenario_labels().
     std::size_t demo_scenario{};
+    /// The world `--variant evo` starts (`kinetra --habitat`): Ada's line unless given (#1032).
+    EvoHabitat evo_habitat{EvoHabitat::one_line};
     /// The helper memory (the run's CALM MODE, SOUND and store) of every start of the lab, for a
     /// lab started alone, whose first session the executable built with it (alone.h).
     /// Null gives each of them a memory of its own for the run, as the launcher does, all
@@ -165,7 +173,7 @@ std::pair<std::string, std::string> free_scene_entry(const kinetra_lab::Store &s
 std::string scene_place(const kinetra_lab::Store &store, const std::string &entry);
 
 /// The selection that starts `variant` directly with its configured scenario or difficulty;
-/// Evo with its first habitat, the meadow without hunters; i4sim with its blueprint screen.
+/// Evo with Options::evo_habitat, Ada's line unless given; i4sim with its blueprint screen.
 kinetra::LaunchSelection selection(Variant variant, const Options &options);
 /// The selection that starts the scene file of `options` (Options::demo_file) in `registrations`, those of
 /// applications(options); throws std::invalid_argument without one.
