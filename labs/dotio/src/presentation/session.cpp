@@ -260,10 +260,14 @@ class DotioSession final : public Session {
     }
     /// The end screen over `area` with the seed field and NEW over its seed (#477), and what it
     /// took this frame. `drawn_only` is render()'s frame, whose input repeats advance()'s: it
-    /// draws the field from a copy and takes nothing.
+    /// draws the field from a copy and takes nothing. While the field has the keys they are the
+    /// field's: Space types a space, and only Enter (the field's submit) or a press plays.
     EndChoice end_screen_frame(ui::Frame &frame, ui::Rect area, bool drawn_only) {
         const auto rects = seed_rects(frame, area);
-        const kinetra::Vec2 pointer = kinetra::ui_actions(frame.input()).point.position;
+        const auto actions = kinetra::ui_actions(frame.input());
+        const kinetra::Vec2 pointer = actions.point.position;
+        const bool typing = rects && seed_field_.focused;
+        bool submitted = false;
         // The guide's `?` comes after the card in the frame: covered, it keeps its press. Where
         // the pointer is on the seed's row, the row is covered instead: the field and NEW come
         // after the card too.
@@ -275,6 +279,7 @@ class DotioSession final : public Session {
             ui::TextFieldState copy = seed_field_;
             auto &field = drawn_only ? copy : seed_field_;
             const auto edit = ui::text_field(frame, rects->field, "RANDOM", field, dotio::end_screen_card);
+            submitted = edit == ui::TextFieldEvent::submitted;
             if (!drawn_only && edit == ui::TextFieldEvent::changed && seed_refused_) {
                 seed_refused_ = false;
                 dotio::show_seed_refused(*end_screen_, false);
@@ -286,7 +291,9 @@ class DotioSession final : public Session {
             return EndChoice::none;
         if (fresh)
             return EndChoice::new_maze;
-        return go_on ? EndChoice::play : EndChoice::none;
+        // ui::end_screen() reads the confirm keys whatever the field does with them.
+        const bool taken = typing ? submitted || (go_on && actions.point.started) : go_on;
+        return taken ? EndChoice::play : EndChoice::none;
     }
 
     /// The frame of the UI kit over `input`, with `camera` as render() draws: what this frame

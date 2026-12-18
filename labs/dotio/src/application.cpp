@@ -51,6 +51,8 @@ void Application::restart(std::uint32_t seed, const dotio::Balance &balance) noe
     after_tick_.clear();
     selected_enemy_.reset();
     ticks_total_ = 0;
+    system_times_ = {};
+    slowest_decision_ = 0;
     trails_ = AidTrails{trail_seconds};
     explored_.clear();
     explored_life_ = 0;

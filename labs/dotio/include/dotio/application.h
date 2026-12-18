@@ -207,8 +207,8 @@ class Application {
     /// Starts over in a fresh world for `seed` with `balance`, as a new Application(seed, balance)
     /// would (#477, same maze again): a new Simulation at the same address, so simulation() stays
     /// valid (reset_count() back to zero), and the tick count, the run clock, the selection, the
-    /// trails and the explored map of the old world dropped. The viewer's settings stay: debug
-    /// flags, layers, UPS, speed and pause, the systems switched off in the debug menu's SYSTEMS
+    /// trails, the explored map and the decision timings of the old world dropped. The viewer's settings
+    /// stay: debug flags, layers, UPS, speed and pause, the systems switched off in the debug menu's SYSTEMS
     /// rows, and the world's after_death(). The same seed and
     /// balance then give the same run for the same commands. References to enemies, the player
     /// and other parts of the old world are invalid afterwards. `balance.difficulty` must be a

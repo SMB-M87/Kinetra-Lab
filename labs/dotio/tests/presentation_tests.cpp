@@ -2335,9 +2335,39 @@ TEST_CASE("an entry on Dotio's end screen that is no seed is refused on the card
     clear_seed_field(*session, input, camera);
     CHECK(seed_figure(*session).comparison == dotio::seed_tip);
     session->advance(end_frame, input.type("0").next_frame(), camera);
-    session->advance(end_frame, input.tap(Key::space).next_frame(), camera);
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
     REQUIRE_FALSE(session->end_screen());
     CHECK(session->seed() == 0);
+}
+
+TEST_CASE("Space typed into Dotio's seed field is the field's: it starts nothing, and a space inside is "
+          "refused (#477)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    auto camera = end_camera();
+    SyntheticInput input;
+    to_open_card(*session, input, camera);
+    clear_seed_field(*session, input, camera);
+    session->advance(end_frame, input.type("12").next_frame(), camera);
+    session->advance(end_frame, input.tap(Key::space).type(" ").next_frame(), camera);
+    REQUIRE(session->end_screen());
+    CHECK(world.round_over());
+    CHECK(session->seed() == 42);
+    session->advance(end_frame, input.type("34").next_frame(), camera);
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    REQUIRE(session->end_screen());
+    CHECK(session->seed() == 42);
+    CHECK(seed_figure(*session).comparison == dotio::seed_refusal);
+    // Once the field has let go of the keys (Enter did), Space plays again; here the refused
+    // entry, so it still starts nothing.
+    session->advance(end_frame, input.tap(Key::space).next_frame(), camera);
+    CHECK(world.round_over());
+    // A click on the card while the field has the keys plays what it holds.
+    clear_seed_field(*session, input, camera);
+    session->advance(end_frame, input.type("7").next_frame(), camera);
+    session->advance(end_frame, input.move_to({640, 790}).click().next_frame(), camera);
+    REQUIRE_FALSE(session->end_screen());
+    CHECK(session->seed() == 7);
 }
 
 TEST_CASE("NEW and an empty seed field on Dotio's end screen start a fresh maze on another seed (#477)") {
