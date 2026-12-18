@@ -14,6 +14,7 @@ What the Evo lab measured, with the commands to measure it again. The [Evo guide
 - [Food in patches](#food-in-patches)
 - [Deaf and mute lines](#deaf-and-mute-lines)
 - [The world of the release](#the-world-of-the-release)
+- [The pace of one line](#the-pace-of-one-line)
 - [The v0.3.0 batch](#the-v030-batch)
 - [The crafts](#the-crafts)
 - [Industry](#industry)
@@ -31,6 +32,7 @@ What the Evo lab measured, with the commands to measure it again. The [Evo guide
 - **[Evolution beats its start](#evolution-against-its-start).** The most fertile creature after 15 minutes won all nine duels against the creature its run began with, and the graduates of every [habitat school](#habitat-schools) won 48 of 48 duels against the pupils they began as.
 - **[Calling is a habit, not a profit](#deaf-and-mute-lines).** A brain that evolved among callers often loses to its own deaf or mute twin, but a line that never heard does as well as one that did, in the meadow and among patches.
 - **[Fire is what pays against hunters](#the-crafts).** Fire is found in every run, and with it a meadow with hunters held almost half more grazers, with a quarter fewer caught; fields feed a tenth more without hunters.
+- **[One grazer founds a village in minutes](#the-pace-of-one-line).** A meadow founded by one grazer lit its first fire within 36 to 151 seconds and raised its first hut within 54 to 374 on all ten seeds, but it held some 170 grazers by the fourth minute: for Evo's redesign the line's growth is too fast, not its crafts too slow.
 - **[Work pays the tribe, not the worker](#diligence).** Diligent grazers keep a meadow with hunters fuller (110 against 78), yet when diligence evolves it falls from every start: inside a tribe the one that works less has more children.
 
 ## School
@@ -156,6 +158,33 @@ Read together: a brain that evolves among callers comes to lean on what it hears
 ## The world of the release
 
 What becomes of the four tribes, measured on 2026-12-06 with `--graduates --habitat open --settle --seconds 1800` on the seeds 1 to 12: the schools do not share a world for long. After ten minutes two or three tribes are left on eleven of the seeds, and after thirty one tribe has the world on eight seeds of twelve and two tribes share it on four. Which school's tribe is the largest differs with the seed: the meadow's on six, the maze's on four and the open world's on two, and on seed 4 the open world's and the rift's still live side by side, 70 and 48 grazers. That is the measurement of the schools once more: their graduates are level, so the seed decides. Seed 4 is the world's seed because on it the four tribes live together longest: all four at ten minutes, three at fifteen.
+
+## The pace of one line
+
+**Whether a line from one creature climbs fast enough for Evo's redesign.** Measured on 2026-12-18 for [issue 945](https://github.com/SMB-M87/Kinetra-Lab/issues/945) on the branch of [pull request 992](https://github.com/SMB-M87/Kinetra-Lab/pull/992), based on 4a59a62, which adds `--one-founder`, in a Release build: a settling meadow founded by one grazer, the meadow school's graduate, with no rescue (`--graduates --settle --one-founder`), seeds 1 to 10, ten simulated minutes each, no hunters. A step is reached at its first sign: the first child born, the first camp founded, the first fire lit, the first hut raised and the first field laid out; its generation is the line's front then, the highest born by that second ([pace.py](../../tools/evo_observe/README.md#the-pace-of-one-line)). The [redesign](docs/redesign.md) asks for FIRE before the first night, at minute four, and HUT within ten minutes.
+
+| Seed | CHILD | CAMP | FIRE | HUT | FIELD | Living at 1 min | Living at 4 min | Living at 10 min | End |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 3 s (gen 1) | 16 s (gen 2) | 58 s (gen 8) | 215 s (gen 15) | 297 s (gen 19) | 167 | 162 | 180 | 180 living, gen 26 |
+| 2 | 5 s (gen 1) | 29 s (gen 4) | 59 s (gen 7) | 88 s (gen 8) | 232 s (gen 11) | 137 | 181 | 171 | 171 living, gen 20 |
+| 3 | 4 s (gen 1) | 12 s (gen 2) | 38 s (gen 5) | 54 s (gen 6) | 312 s (gen 12) | 130 | 162 | 179 | 179 living, gen 19 |
+| 4 | 5 s (gen 1) | 7 s (gen 1) | 58 s (gen 8) | 132 s (gen 11) | — | 117 | 172 | 164 | 164 living, gen 24 |
+| 5 | 4 s (gen 1) | 12 s (gen 1) | 132 s (gen 13) | 374 s (gen 20) | 514 s (gen 26) | 54 | 183 | 174 | 174 living, gen 27 |
+| 6 | 5 s (gen 1) | 13 s (gen 2) | 49 s (gen 8) | 127 s (gen 10) | 235 s (gen 13) | 199 | 168 | 196 | 196 living, gen 21 |
+| 7 | 5 s (gen 1) | 25 s (gen 3) | 71 s (gen 10) | 317 s (gen 16) | 546 s (gen 21) | 120 | 176 | 165 | 165 living, gen 21 |
+| 8 | 9 s (gen 1) | 9 s (gen 1) | 37 s (gen 4) | 103 s (gen 10) | 232 s (gen 14) | 114 | 165 | 166 | 166 living, gen 24 |
+| 9 | 5 s (gen 1) | 25 s (gen 3) | 36 s (gen 4) | 71 s (gen 9) | 360 s (gen 14) | 103 | 184 | 186 | 186 living, gen 21 |
+| 10 | 6 s (gen 1) | 14 s (gen 1) | 151 s (gen 12) | 214 s (gen 14) | 328 s (gen 15) | 42 | 182 | 165 | 165 living, gen 22 |
+
+- **The pace is met, with room to spare.** FIRE burned before minute four on all ten seeds, after 36 to 151 seconds (median 58), and HUT stood within ten minutes on all ten, after 54 to 374 seconds (median 129). FIELD came on nine seeds, after 232 to 546 seconds. No line died out; at ten minutes each had 164 to 196 grazers and its front was at generation 19 to 27.
+- **The line grows far faster than the mockups show.** One grazer becomes 42 to 199 within the first minute and 162 to 184 by the fourth, near the meadow's limit, where the mockups show Ada and one child in the first minute and a family of eleven on the first night. The 160 pieces of food a meadow starts with feed a split every few seconds: the first child comes after 3 to 9 seconds and the first camp after 7 to 29, at generation 1 to 4.
+- **So the rule to tune is the line's growth, not the crafts.** Before anything is drawn, the next step slows the first minutes, through the food near the start (a meadow that starts sparse), so that a newcomer can follow Ada and her first children; then it measures again that FIRE still comes before the first night. The pace of the crafts and the founder's diligence need no change for D. The night's hunters are not in this measurement: today's world has no night, and hunters from the first second would meet a line of one.
+
+```sh
+cmake --build --preset release --target kinetra_evo
+tools/evo_observe/observe_seeds.py --seeds 1-10 --seconds 600 --output /tmp/pace -- --graduates --settle --one-founder
+tools/evo_observe/pace.py /tmp/pace
+```
 
 ## The v0.3.0 batch
 

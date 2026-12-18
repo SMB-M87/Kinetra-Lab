@@ -291,6 +291,22 @@ kinetra_lab_add_argument_check(kinetra_evo_arguments:speed-zero kinetra_evo
     "^Invalid speed" --record film.gif --speed 0)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:handicap-unknown kinetra_evo
     "^Unknown handicap blind" --handicap blind --seconds 5)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:one-founder-stored kinetra_evo
+    "^--one-founder founds a new world" --one-founder --open-world --seconds 1)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:one-founder-load kinetra_evo
+    "^--one-founder founds a new world" --one-founder --load x.code --seconds 1)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:one-founder-duel kinetra_evo
+    "^--one-founder founds a new world" --one-founder --duel a b --seconds 1)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:one-founder-load-world kinetra_evo
+    "^--one-founder founds a new world" --one-founder --load-world x.world --seconds 1)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:one-founder-tournament kinetra_evo
+    "^--one-founder founds a new world" --one-founder --tournament --seconds 1)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:one-founder-hold-school kinetra_evo
+    "^--one-founder founds a new world" --one-founder --hold-school x.school --seconds 1)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:one-founder-hold-hunter kinetra_evo
+    "^--one-founder founds a new world" --one-founder --hold-hunter x.school --seconds 1)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:one-founder-school-exam kinetra_evo
+    "^--one-founder founds a new world" --one-founder --school-exam 3 --seconds 1)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:crafts-alone kinetra_evo
     "^--crafts, --diligence and --drift are for --settle" --unschooled --crafts 2 --seconds 5)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:drift-alone kinetra_evo
@@ -389,6 +405,16 @@ if(BUILD_TESTING)
     add_test(NAME kinetra_evo_arguments:patches COMMAND kinetra_evo --unschooled --patches --seconds 1)
     set_tests_properties(kinetra_evo_arguments:patches PROPERTIES LABELS unit TIMEOUT 30
         PASS_REGULAR_EXPRESSION "Food: in 3 patches\n[^\n]*\n +0 +48 +48 +0 +0 +160 ")
+    # One line (#945): one grazer at the start, and none walks in when it is the only one.
+    add_test(NAME kinetra_evo_arguments:one-founder COMMAND kinetra_evo --unschooled --one-founder --seconds 2)
+    set_tests_properties(kinetra_evo_arguments:one-founder PROPERTIES LABELS unit TIMEOUT 30
+        PASS_REGULAR_EXPRESSION "Founders: one grazer, no rescue\n.*\n +0 +1 +1 .*\n +2 +[0-9]+ [^\n]* +0 +0 +0 +[0-9]+ +1.00 +1.00\n")
+    # One line beside hunters (#945): the grazers get no rescue, but hunters that die out
+    # still walk in, so the rescued column counts them.
+    add_test(NAME kinetra_evo_arguments:one-founder-hunters COMMAND kinetra_evo --unschooled --one-founder
+        --hunters random --hunter-count 3 --seed 1 --seconds 120 --report 120)
+    set_tests_properties(kinetra_evo_arguments:one-founder-hunters PROPERTIES LABELS unit TIMEOUT 60
+        PASS_REGULAR_EXPRESSION "Founders: one grazer, no rescue\n.*\n +120 [^\n]* +[1-9][0-9]* +[0-9]+ +[0-9]+ +[0-9]+ +[0-9.]+ +[0-9.]+\n")
     # A meadow of the mute: after two seconds, the last column counts nobody calling.
     add_test(NAME kinetra_evo_arguments:handicap COMMAND kinetra_evo --unschooled --handicap mute --seconds 2)
     set_tests_properties(kinetra_evo_arguments:handicap PROPERTIES LABELS unit TIMEOUT 30

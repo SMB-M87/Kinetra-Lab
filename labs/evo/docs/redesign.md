@@ -85,10 +85,12 @@ Start with one creature and grow her family into a village: a ladder of goals fr
 ## Cost and risk
 
 - **Cost:** the largest of the four in presentation, but no new rule as large as C's seasons: the new rules are night, WOOD, hand charges and the river map; the rest draws what the world already holds.
-- **Risk:** the pace. Today a world finds no hut in ten minutes ([findings](../findings.md#the-world-of-the-release)), and a line that starts from one creature is slower still. A headless measurement of the steps' times comes before any drawing.
+- **Risk:** the pace. Measured on 2026-12-18 ([findings](../findings.md#the-pace-of-one-line)): a line from one grazer lights its first fire after a median 58 seconds and raises its first hut after 129, on all ten seeds, but it is some 170 grazers by the fourth minute. The risk is that the line grows too fast to follow, not that it climbs too slowly.
 - **Risk:** THEN AND NOW must show a real difference: generation 12 must find the ford more directly than generation 1, measured across seeds, or the picture would be a claim the world does not make.
 - **Risk:** a lot at once. The ladder brings it in one step at a time: the first minute is only Ada and food.
 
 ## First buildable step
 
 Measure the pace before anything is drawn, without a window: `kinetra_evo` gets a way to start a settling meadow from one grazer founder, with no rescue founders walking in (a rescue would be another line), and a report of the time and generation at which the line reaches each step it can reach today: CHILD, CAMP, FIRE, HUT and FIELD, or dies out. Run over ten seeds for ten simulated minutes and record the result in the [findings](../findings.md). Done when the findings say whether a newcomer would see FIRE before the first night and HUT within ten minutes, and, if not, which rule (pace of the crafts, food near the start, the founder's diligence) the next step tunes. The river, the night, THEN AND NOW and every drawing follow from that measurement.
+
+Measured on 2026-12-18 with `--one-founder` ([findings](../findings.md#the-pace-of-one-line)): FIRE before the first night and HUT within ten minutes on all ten seeds, but a line of some 170 grazers by minute four. The next step therefore tunes the food near the start, so that the first minutes show Ada and her first children, and measures the pace again.
