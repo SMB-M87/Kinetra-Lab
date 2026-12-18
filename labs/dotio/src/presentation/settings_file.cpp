@@ -13,7 +13,7 @@
 namespace dotio {
 namespace {
 
-constexpr std::array<const char *, 4> difficulty_keys{"easy", "medium", "hard", "legendary"};
+constexpr std::array<const char *, difficulty_count> difficulty_keys{"easy", "medium", "hard", "legendary"};
 static_assert(difficulty_keys.size() == difficulty_presets.size());
 
 /// The saved difficulty, and whether the file did not decode.

@@ -5,7 +5,7 @@
 // computer. In the web build, whose storage is no folder, it is EXPORT, a download of every entry
 // as one bundle (kinetra_lab::export_bundle, kinetra-lab-data.json), and IMPORT, which takes such a
 // file back through the browser's file picker and starts the page again with it. IMPORT also takes
-// one scene file of Demo or Dotio, a friend's download, into that lab's `scenes/` (#502, step 6).
+// one scene file of Demo, a friend's download, into Demo's `scenes/` (#502, step 6).
 // A press leaves a notice (Notice, ImportWait) that WithMyData shows over the lab's session.
 
 #include "launcher/applications.h"

@@ -247,7 +247,7 @@ std::string ImportWait::text() const {
     if (!result_)
         return "Choose " + std::string(kinetra_lab::export_entry) +
                " in the browser's window. What it holds replaces what this browser keeps under the same "
-               "names. A scene file of Demo or Dotio is kept among that lab's scenes.";
+               "names. A scene file of Demo is kept among Demo's scenes.";
     return result_->message + (restarts() ? "\nThe page starts again to use it." : "");
 }
 
