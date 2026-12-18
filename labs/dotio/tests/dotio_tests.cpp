@@ -607,6 +607,79 @@ TEST_CASE("a world restarted on a seed runs as a new world of that seed and diff
           scripted_run(7, 20, nullptr, dotio::Difficulty::easy, restarted(42, dotio::Difficulty::hard)));
 }
 
+// Written by a tester from the contract of Application::restart() (#477), not from the code.
+TEST_CASE(
+    "a world restarted on a tuned balance runs with that balance, not the old world's or its preset (#477)") {
+    dotio::Balance tuned(dotio::Difficulty::hard);
+    tuned.settings.active_spawn_limit = 3;
+    tuned.settings.projectile_speed = 21;
+    tuned.tuning.wander = dotio::WanderMode::path;
+    const auto as_tuned = [&tuned](dotio::Application &application) {
+        application.simulation().settings() = tuned.settings;
+        application.simulation().enemy_tuning() = tuned.tuning;
+    };
+    const auto restarted = [&tuned](dotio::Application &application) {
+        // The old world tuned otherwise by the debug menu, then restarted mid-round.
+        application.simulation().settings().active_spawn_limit = 30;
+        application.simulation().enemy_tuning().wander = dotio::WanderMode::steering;
+        kinetra::Camera2D camera;
+        camera.viewport = {1280, 720};
+        camera.pixels_per_unit = dotio::initial_zoom;
+        for (int frame = 0; frame < 120; ++frame)
+            application.advance(1.0 / 60, {}, camera);
+        application.restart(42, tuned);
+        CHECK(application.simulation().settings() == tuned.settings);
+        CHECK(application.simulation().enemy_tuning() == tuned.tuning);
+    };
+    CHECK(scripted_run(42, 15, nullptr, dotio::Difficulty::hard, as_tuned) ==
+          scripted_run(7, 15, nullptr, dotio::Difficulty::easy, restarted));
+}
+
+TEST_CASE(
+    "a restart keeps the viewer's settings and drops the old world's selection and explored map (#477)") {
+    auto application = std::make_unique<dotio::Application>(42, dotio::Difficulty::medium);
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 720};
+    camera.pixels_per_unit = dotio::initial_zoom;
+    for (int frame = 0; frame < 30; ++frame)
+        application->advance(1.0 / 60, {}, camera);
+    REQUIRE(application->explored().bounds());
+    auto &enemy = application->simulation().get_enemies()[0];
+    enemy.reset();
+    enemy.body.position = application->simulation().get_player().body.position + kinetra::Vec2{100, 0};
+    application->select_enemy(dotio::to_world(enemy.body.position));
+    REQUIRE(application->selected_enemy() == &enemy);
+    application->debug = application->invulnerable = application->ghost = true;
+    application->statistics = application->frame_times = application->camera_locked = true;
+    application->ups = 30;
+    application->time().slower();
+    application->time().set_paused(true);
+    application->layers.toggle(dotio::Layer::trail);
+    const auto layers = application->layers;
+    REQUIRE(layers != dotio::starting_layers);
+    const double speed = application->time().speed();
+    REQUIRE(speed != 1.0);
+
+    application->restart(42, dotio::Balance(dotio::Difficulty::medium));
+    CHECK(application->debug);
+    CHECK(application->invulnerable);
+    CHECK(application->ghost);
+    CHECK(application->statistics);
+    CHECK(application->frame_times);
+    CHECK(application->camera_locked);
+    CHECK(application->ups == 30);
+    CHECK(application->time().paused());
+    CHECK(application->time().speed() == speed);
+    CHECK(application->layers == layers);
+    // The old world's run is gone: nothing selected, nothing seen of the new maze yet.
+    CHECK(application->selected_enemy() == nullptr);
+    CHECK_FALSE(application->inspect_enemy());
+    CHECK_FALSE(application->explored().bounds());
+    // Not even once the new world's enemy in the old one's slot comes alive the same way.
+    application->simulation().get_enemies()[0].reset();
+    CHECK(application->selected_enemy() == nullptr);
+}
+
 namespace {
 /// A random free cell of `world`'s grid at least three cells inside the window and in the
 /// connected part of the generated floor (rows and columns below 128), drawn from `random`.

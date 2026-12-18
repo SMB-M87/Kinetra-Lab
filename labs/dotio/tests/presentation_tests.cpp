@@ -2375,3 +2375,37 @@ TEST_CASE("NEW on Dotio's end screen waits for the lock like the card's action (
     CHECK(session->end_screen());
     CHECK(session->seed() == 42);
 }
+
+// Written by a tester from the contract and the pull request's decisions (#477), not from the code.
+TEST_CASE("a seed typed with leading zeros on Dotio's end screen plays that seed and shows it without them "
+          "(#477)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto camera = end_camera();
+    SyntheticInput input;
+    to_open_card(*session, input, camera);
+    clear_seed_field(*session, input, camera);
+    session->advance(end_frame, input.type("0000000010").next_frame(), camera);
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    REQUIRE_FALSE(session->end_screen());
+    CHECK(session->seed() == 10); // Decimal, not octal.
+    to_open_card(*session, input, camera);
+    CHECK(seed_figure(*session).value == "10");
+}
+
+TEST_CASE("PLAY AGAIN on Dotio's end screen drops the debug menu's tuning for the session's balance (#477)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    const auto settings = world.settings();
+    const auto tuning = world.enemy_tuning();
+    auto camera = end_camera();
+    SyntheticInput input;
+    // The debug menu's rows tune the world in place during the round.
+    world.settings().active_spawn_limit = settings.active_spawn_limit + 5;
+    world.settings().projectile_speed = settings.projectile_speed + 3;
+    world.enemy_tuning().strength = tuning.strength + 1;
+    to_open_card(*session, input, camera);
+    session->advance(end_frame, input.tap(Key::space).next_frame(), camera);
+    REQUIRE_FALSE(session->end_screen());
+    CHECK(world.settings() == settings);
+    CHECK(world.enemy_tuning() == tuning);
+}

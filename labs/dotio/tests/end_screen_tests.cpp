@@ -7,7 +7,9 @@
 #include "dotio/round.h"
 #include "dotio/zoom.h"
 
+#include <kinetra/runtime/ui/draw.h>
 #include <kinetra/runtime/ui/end_screen.h>
+#include <kinetra/runtime/ui/frame.h>
 #include <kinetra/view/camera.h>
 
 #include <doctest/doctest.h>
@@ -375,4 +377,78 @@ TEST_CASE("Dotio's card shows the world's seed with its tip, and a refusal in it
     const auto sections = plain.sections.size();
     dotio::show_seed_refused(plain, true);
     CHECK(plain.sections.size() == sections);
+}
+
+// Written by a tester from the contract of end_screen.h (#477), not from the code.
+TEST_CASE("Dotio's card shows seed zero and the largest seed as they are typed (#477)") {
+    for (const std::uint32_t seed : {0u, 4294967295u}) {
+        CAPTURE(seed);
+        const auto screen = dotio::end_screen_of(counted_round(), {}, {}, seed);
+        const auto index = dotio::seed_section(screen);
+        REQUIRE(index);
+        const auto &shown = std::get<kinetra::ui::EndFigures>(screen.sections[*index]).figures.at(0);
+        CHECK(shown.value == std::to_string(seed));
+        // What the card shows reads back as that seed.
+        const auto read = dotio::parse_seed_entry(shown.value);
+        CHECK(read.kind == dotio::SeedEntry::Kind::seed);
+        CHECK(read.seed == seed);
+    }
+}
+
+TEST_CASE("a typed seed of ten digits with spaces around it still reads as that seed (#477)") {
+    using Kind = dotio::SeedEntry::Kind;
+    for (const std::string_view text : {"  4294967295  ", " 0000000000", "4294967295 "}) {
+        CAPTURE(text);
+        CHECK(dotio::parse_seed_entry(text).kind == Kind::seed);
+    }
+    CHECK(dotio::parse_seed_entry("  4294967295  ").seed == 4294967295u);
+    CHECK(dotio::parse_seed_entry(" 0000000000").seed == 0);
+    // Eleven characters that are digits but one: still refused, spaces or not.
+    CHECK(dotio::parse_seed_entry(" 42949672950 ").kind == Kind::refused);
+}
+
+TEST_CASE("the seed field and NEW lie in the card's seed section, under its label, side by side (#477)") {
+    const kinetra::Input none;
+    kinetra::ui::FrameState state;
+    const auto theme = kinetra::ui::default_theme();
+    const kinetra::ui::Frame frame(none, theme, 1.0f, state, nullptr);
+    const kinetra::ui::Rect area{{0, 0}, {1280, 720}};
+    CHECK_FALSE(dotio::seed_entry_layout(frame, area, dotio::end_screen_of(counted_round(), {})));
+
+    const auto screen = dotio::end_screen_of(counted_round(), {}, {}, 4294967295u);
+    const auto layout = dotio::seed_entry_layout(frame, area, screen);
+    REQUIRE(layout);
+    const auto section =
+        kinetra::ui::end_screen_layout(frame, area, screen).sections.at(*dotio::seed_section(screen));
+    // The row lies in the section, below its top (the label), and holds the field and NEW.
+    CHECK(layout->row.left() >= section.left());
+    CHECK(layout->row.right() <= section.right());
+    CHECK(layout->row.top() > section.top());
+    CHECK(layout->row.bottom() <= section.bottom());
+    CHECK(layout->field.left() == layout->row.left());
+    CHECK(layout->fresh.right() == layout->row.right());
+    CHECK(layout->field.right() <= layout->fresh.left());
+    CHECK(layout->field.top() == layout->row.top());
+    CHECK(layout->fresh.top() == layout->row.top());
+    CHECK(layout->field.size.x > 0);
+    CHECK(layout->fresh.size.x > 0);
+    // Room for the longest seed in the field on a card of this size.
+    CHECK(layout->field.size.x >= kinetra::ui::text_width(theme, kinetra::ui::TextRole::body, "4294967295"));
+
+    // On any window, a row it gives stays within its section.
+    for (const kinetra::Vec2 size :
+         {kinetra::Vec2{320, 240}, kinetra::Vec2{200, 900}, kinetra::Vec2{3840, 2160}}) {
+        CAPTURE(size.x);
+        CAPTURE(size.y);
+        const kinetra::ui::Rect window{{0, 0}, size};
+        const auto small = dotio::seed_entry_layout(frame, window, screen);
+        if (!small)
+            continue;
+        const auto room =
+            kinetra::ui::end_screen_layout(frame, window, screen).sections.at(*dotio::seed_section(screen));
+        CHECK(small->row.left() >= room.left());
+        CHECK(small->row.right() <= room.right() + 0.001f);
+        CHECK(small->row.bottom() <= room.bottom() + 0.001f);
+        CHECK(small->field.right() <= small->fresh.left());
+    }
 }
