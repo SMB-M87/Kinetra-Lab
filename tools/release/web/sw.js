@@ -23,27 +23,32 @@ self.addEventListener('activate', (event) => {
 // Network first, the cache when offline: the site's root shows main's newest merge
 // (SMB-M87/Kinetra-Lab#1013), so a new publication must never be hidden behind an older build
 // in the cache. Asked with no-cache, so the browser's HTTP cache, which Pages fills for ten
-// minutes, revalidates too. A page file that arrives also refreshes the cache, so offline gets
-// the last build seen; the rest of the site (/progress/, /coverage/, ...) passes through
-// uncached. The query (?arg=...) selects a world, not a file, so it is ignored.
+// minutes, revalidates too; a page file that arrives also refreshes the cache, so offline gets
+// the last build seen. Only the page's own files are answered: every other request of the site
+// (/progress/ and its clips, /coverage/, a slash-less /progress that Pages redirects) goes to the
+// network untouched, with its redirect mode and headers. The query (?arg=...) selects a world,
+// not a file, so it is ignored.
 const page_files = new Set(files.map((file) => new URL(file, self.registration.scope).href));
 
 self.addEventListener('fetch', (event) => {
   const request = event.request;
-  if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
+  if (request.method !== 'GET') return;
   const url = new URL(request.url);
   url.search = '';
-  const page_file = page_files.has(url.href);
+  if (!page_files.has(url.href)) return;
   event.respondWith(
-    // A navigation's Request cannot be copied with options, so the fetch is made from its URL.
+    // A navigation's Request cannot be copied with options, so the fetch is made from its URL;
+    // the page's files are plain files that Pages serves without a redirect, and a redirected
+    // answer falls back to the request as the browser made it.
     fetch(request.url, { cache: 'no-cache', credentials: 'same-origin' })
       .then((response) => {
-        if (page_file && response.ok) {
+        if (response.redirected) return fetch(request);
+        if (response.ok) {
           const copy = response.clone();
           event.waitUntil(caches.open(cache_name).then((cache) => cache.put(url.href, copy)));
         }
         return response;
       })
-      .catch(() => caches.match(request, { ignoreSearch: true }).then((cached) => cached ?? Response.error())),
+      .catch(() => caches.match(url.href).then((cached) => cached ?? Response.error())),
   );
 });

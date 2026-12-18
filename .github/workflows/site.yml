@@ -16,8 +16,9 @@
 # - The game is the kinetra-lab-web artifact of CI's newest green run of a push to main, stamped
 #   with its commit and time by tools/progress/main_page.py; a version keeps its own page as
 #   Kinetra-Lab-web.zip on its release (the user on 2026-12-18, SMB-M87/Kinetra-Lab#1013).
-#   Without such a build, the run builds the site but deploys nothing, so the published game
-#   never goes offline.
+#   Without such a build, the newest release's Kinetra-Lab-web.zip stands in; without that
+#   either, the run builds the site but deploys nothing, so the published game never goes
+#   offline.
 # - The job that picks the game, builds the page and deploys is one unit in the concurrency
 #   group pages, so a run that picked an older game can never deploy after a newer one; a
 #   waiting run is replaced by a newer one, which picks the game again.
@@ -114,33 +115,48 @@ jobs:
       # The game: the kinetra-lab-web artifact of CI's newest green run of a push to main in this
       # repository (kept 14 days; a docs-only push builds none, so an older merge's stays), never
       # a pull request's or a fork's (SMB-M87/Kinetra-Lab#1013). The artifact is data: unzipped
-      # into site/, nothing in it runs, and main_page.py from main checks the run's commit and
-      # time before it writes them into the page. Without such a build, or when the lookup, the
-      # download or the stamp fails, the run deploys nothing and the published site stays.
+      # into a folder of its own, nothing in it runs, and main_page.py from main checks the run's
+      # commit and time before it writes them into the page. A build that fails to download or
+      # stamp is cleared and the next older run is tried. Without any, the newest release's
+      # Kinetra-Lab-web.zip stands in, which never expires, so the site never freezes; without
+      # that either, the run deploys nothing and the published site stays.
       - name: Unpack main's newest web build
         id: game
         run: |
           mkdir -p site
-          runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=30" \
+          runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=100" \
             --jq ".workflow_runs[] | select(.head_repository.full_name == \"$GITHUB_REPOSITORY\") | \"\(.id) \(.head_sha) \(.updated_at)\"")" || {
-            echo "::warning title=Game not read::The green CI runs of main could not be listed, so this run deploys nothing and the published site stays."
-            exit 0
+            echo "::warning title=Main's runs not read::The green CI runs of main could not be listed; trying the newest release's web page."
+            runs=""
           }
           while read -r run sha built; do
             [[ -n $run ]] || continue
             found="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?name=kinetra-lab-web" \
               --jq '[.artifacts[] | select(.expired | not)] | length')" || found=0
             (( found > 0 )) || continue
-            if gh run download "$run" --repo "$GITHUB_REPOSITORY" --name kinetra-lab-web --dir site \
-              && python3 -B tools/progress/main_page.py --site site --commit "$sha" --built "$built"; then
-              echo "commit=$sha" >> "$GITHUB_OUTPUT"
+            build="$RUNNER_TEMP/game-$run"
+            if gh run download "$run" --repo "$GITHUB_REPOSITORY" --name kinetra-lab-web --dir "$build" \
+              && python3 -B tools/progress/main_page.py --site "$build" --commit "$sha" --built "$built"; then
+              cp -R "$build/." site/
+              echo "found=true" >> "$GITHUB_OUTPUT"
               echo "Game: the web build of ${sha::7} from CI run $run" >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
-            echo "::warning title=Game not published::The kinetra-lab-web of CI run $run could not be downloaded or stamped, so this run deploys nothing and the published site stays."
-            exit 0
+            rm -rf "$build"
+            echo "::warning title=Build skipped::The kinetra-lab-web of CI run $run could not be downloaded or stamped; trying an older run."
           done <<< "$runs"
-          echo "::notice title=No game to publish::No green CI run of a push to main has an unexpired kinetra-lab-web, so this run deploys nothing and the published site stays. The next merge that changes the game brings one. See tools/progress/README.md."
+          tag="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq "
+            [.[] | select(.draft | not) | select(any(.assets[]; .name == \"Kinetra-Lab-web.zip\"))]
+            | sort_by(.tag_name | ltrimstr(\"v\") | split(\".\") | map(tonumber? // 0)) | last | .tag_name // empty")" || tag=""
+          if [[ -n $tag ]] && gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern Kinetra-Lab-web.zip --dir "$RUNNER_TEMP" \
+            && unzip -q "$RUNNER_TEMP/Kinetra-Lab-web.zip" -d site && test -f site/index.html; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Root shows a version::No green CI run of a push to main has a usable kinetra-lab-web, so the root shows the web page of $tag until the next merge that changes the game. See tools/progress/README.md."
+            echo "Game: the web page of $tag (no build of main)" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          find site -mindepth 1 -delete
+          echo "::notice title=No game to publish::Neither a green CI run of main nor a release has a web page, so this run deploys nothing and the published site stays. See tools/progress/README.md."
 
       # Only CI's runs of a push to main in this repository, newest first; the first with an
       # unexpired report. The artifact is data: unzipped into site/coverage/, nothing in it runs.
@@ -208,7 +224,7 @@ jobs:
       # of the second try fails the job.
       - name: Publish the site
         id: deploy
-        if: ${{ steps.game.outputs.commit != '' }}
+        if: ${{ steps.game.outputs.found == 'true' }}
         continue-on-error: true
         uses: actions/deploy-pages@v5
         with:
