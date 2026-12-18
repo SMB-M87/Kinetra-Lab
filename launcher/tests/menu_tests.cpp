@@ -16,6 +16,7 @@
 #include "i4sim/blueprint/blueprint.h"
 #include "i4sim/presentation/theme.h"
 #include "kinetra_lab/scene_file.h"
+#include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
 #include "kinetra_lab/storage.h"
 #include "launcher/alone.h"
@@ -37,6 +38,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <memory>
 #include <optional>
@@ -44,6 +46,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -1463,5 +1466,180 @@ TEST_CASE("the tallest settings panel with MY DATA, measured against the overlay
                 CHECK(2 * overlay.half_extent().y <= 315);
         }
         CHECK(2 * overlay.half_extent().y <= 410);
+    }
+}
+
+namespace {
+/// A lab's session that counts its frames, asks for `asks`, and on frame `press_on` presses
+/// `row` of MY DATA, as its settings panel would.
+struct FakeLab final : kinetra::Session {
+    int frames{0}, press_on{-1};
+    std::function<void()> row;
+    kinetra::SessionRequest asks{kinetra::SessionRequest::none};
+    bool escape_closes{true};
+
+    void advance(double, const kinetra::Input &, kinetra::Camera2D &) override {
+        if (++frames == press_on && row)
+            row();
+    }
+    void render(kinetra::Runtime &) override {}
+    std::string title() override { return "FAKE LAB"; }
+    kinetra::SessionRequest request() const override { return asks; }
+    bool close_on_escape() const override { return escape_closes; }
+};
+
+/// Registrations of a run a person started on the web page: MY DATA over `store` and `files`.
+std::vector<kinetra::ApplicationRegistration> web_run(std::shared_ptr<kinetra_lab::Store> store,
+                                                      std::shared_ptr<FakeFiles> files) {
+    launcher::Options options{0, 42, 0};
+    options.store = std::move(store);
+    options.page_files = std::move(files);
+    options.my_data = true;
+    return launcher::applications(options);
+}
+} // namespace
+
+TEST_CASE("WithMyData refuses a missing lab or a missing MY DATA") {
+    const auto data =
+        std::make_shared<launcher::MyData>(std::make_shared<kinetra_lab::MemoryStore>(), nullptr);
+    CHECK_THROWS_AS(launcher::WithMyData(nullptr, data), std::invalid_argument);
+    CHECK_THROWS_AS(launcher::WithMyData(std::make_unique<FakeLab>(), nullptr), std::invalid_argument);
+}
+
+TEST_CASE("WithMyData passes the lab's title, request and Escape through while no notice shows") {
+    const auto data =
+        std::make_shared<launcher::MyData>(std::make_shared<kinetra_lab::MemoryStore>(), nullptr);
+    auto owned = std::make_unique<FakeLab>();
+    auto &lab = *owned;
+    launcher::WithMyData with(std::move(owned), data);
+    kinetra::SyntheticInput input;
+    step(with, input.next_frame());
+    CHECK(lab.frames == 1);
+    CHECK(with.title() == "FAKE LAB");
+    CHECK_FALSE(with.notice());
+    CHECK(&with.lab() == &lab);
+    CHECK(with.close_on_escape());
+    lab.escape_closes = false;
+    CHECK_FALSE(with.close_on_escape());
+    for (const auto request : {kinetra::SessionRequest::menu, kinetra::SessionRequest::configurations,
+                               kinetra::SessionRequest::exit}) {
+        lab.asks = request;
+        CHECK(with.request() == request);
+    }
+}
+
+TEST_CASE("while a notice of MY DATA shows, the lab stands still and nothing leaves the lab") {
+    const auto data =
+        std::make_shared<launcher::MyData>(std::make_shared<kinetra_lab::MemoryStore>(), nullptr);
+    auto rows = data->rows();
+    auto owned = std::make_unique<FakeLab>();
+    auto &lab = *owned;
+    lab.press_on = 2;
+    lab.row = rows.at(0).on_press;
+    launcher::WithMyData with(std::move(owned), data);
+    kinetra::SyntheticInput input;
+    step(with, input.next_frame());
+    CHECK_FALSE(with.notice());
+    // The frame of the press already ends with the notice in the lab's place.
+    step(with, input.next_frame());
+    REQUIRE(with.notice());
+    CHECK(lab.frames == 2);
+    // The lab asking to leave does not end the notice or the run while the notice shows.
+    lab.asks = kinetra::SessionRequest::menu;
+    CHECK(with.request() == kinetra::SessionRequest::none);
+    CHECK_FALSE(with.close_on_escape());
+    CHECK(with.title() == "FAKE LAB");
+    for (int frame = 0; frame < 5; ++frame)
+        step(with, input.next_frame());
+    CHECK(lab.frames == 2);
+    REQUIRE(with.notice());
+    // Escape leaves the notice for the lab, which runs on from where it stood.
+    step(with, input.tap(kinetra::Key::escape).next_frame());
+    CHECK_FALSE(with.notice());
+    CHECK(lab.frames == 2);
+    CHECK(with.request() == kinetra::SessionRequest::menu);
+    lab.asks = kinetra::SessionRequest::none;
+    step(with, input.next_frame());
+    CHECK(lab.frames == 3);
+    CHECK_FALSE(with.notice());
+}
+
+TEST_CASE("a lab's IMPORT on the web page opens the picker in the frame of the press, and Escape goes back "
+          "to the lab") {
+    auto files = std::make_shared<FakeFiles>();
+    auto registrations = web_run(std::make_shared<kinetra_lab::MemoryStore>(), files);
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    auto session = registrations[demo_row].create(camera, 0);
+    auto *with = dynamic_cast<launcher::WithMyData *>(session.get());
+    REQUIRE(with);
+    const auto frame = [&](const kinetra::Input &input) { session->advance(1.0 / 60, input, camera); };
+    kinetra::SyntheticInput input;
+    frame(input.tap(kinetra::Key::control).next_frame());
+    // EXPORT is the sixth row, IMPORT the seventh, both after SOUND; the focus starts on none.
+    for (int row = 0; row < 7; ++row)
+        frame(input.tap(kinetra::Key::down).next_frame());
+    CHECK(files->chosen_count == 0);
+    frame(input.tap(kinetra::Key::enter).next_frame());
+    CHECK(files->chosen_count == 1);
+    REQUIRE(with->notice());
+    const auto *wait = dynamic_cast<const launcher::ImportWait *>(with->notice());
+    REQUIRE(wait);
+    CHECK(wait->heading() == "IMPORT");
+    CHECK_FALSE(session->close_on_escape());
+    // Escape while the picker is open: back to the lab, not to Demo's page.
+    frame(input.next_frame());
+    frame(input.tap(kinetra::Key::escape).next_frame());
+    CHECK_FALSE(with->notice());
+    CHECK(session->request() == kinetra::SessionRequest::none);
+    CHECK(files->restarts == 0);
+    CHECK(files->downloads.empty());
+}
+
+TEST_CASE("a lab's EXPORT on the web page downloads the run's data in the frame of the press") {
+    auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    REQUIRE(store->write("test/kept.txt", "{\"kept\": true}"));
+    auto files = std::make_shared<FakeFiles>();
+    auto registrations = web_run(store, files);
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    auto session = registrations[dotio_row].create(camera, 0);
+    auto *with = dynamic_cast<launcher::WithMyData *>(session.get());
+    REQUIRE(with);
+    const auto frame = [&](const kinetra::Input &input) { session->advance(1.0 / 60, input, camera); };
+    kinetra::SyntheticInput input;
+    frame(input.tap(kinetra::Key::control).next_frame());
+    for (int row = 0; row < 6; ++row)
+        frame(input.tap(kinetra::Key::down).next_frame());
+    frame(input.tap(kinetra::Key::enter).next_frame());
+    REQUIRE(files->downloads.size() == 1);
+    CHECK(files->downloads[0].first == std::string(kinetra_lab::export_entry));
+    CHECK(files->downloads[0].second.find("test/kept.txt") != std::string::npos);
+    CHECK(files->chosen_count == 0);
+    REQUIRE(with->notice());
+    const auto *shown = dynamic_cast<const launcher::Notice *>(with->notice());
+    REQUIRE(shown);
+    CHECK(shown->heading() == "EXPORTED");
+}
+
+TEST_CASE("every lab's cards page explains MY DATA's rows") {
+    launcher::Options options{0, 42, 0};
+    options.my_data = true;
+    auto registrations = launcher::applications(options);
+    // Evo's worlds start with their school (SchoolWait), which holds no cards: Evo is in its explain tests.
+    const std::vector<std::tuple<std::size_t, std::size_t, std::string>> labs{
+        {demo_row, 0, "demo"}, {dotio_row, 0, "dotio"}, {i4sim_row, 1, "i4sim"}};
+    for (const auto &[lab, configuration, name] : labs) {
+        CAPTURE(name);
+        kinetra::Camera2D camera;
+        auto session = registrations[lab].create(camera, configuration);
+        auto *with = dynamic_cast<launcher::WithMyData *>(session.get());
+        REQUIRE(with);
+        const auto *own = dynamic_cast<const kinetra_lab::Session *>(&with->lab());
+        REQUIRE(own);
+        for (const auto *row : {"data_folder", "export", "import"}) {
+            CAPTURE(row);
+            CHECK(own->cards().contains(name + ".settings." + row));
+        }
     }
 }
