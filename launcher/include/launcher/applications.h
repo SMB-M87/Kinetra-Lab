@@ -27,7 +27,8 @@ enum class Variant { demo, dotio, i4sim, evo };
 /// meadow and maze have hunter variants, the rift has a tools variant, and grazers settle in
 /// the meadow with camps, among hunters, and as the settlers, without; the open world is the
 /// world of the release. The settlers start on seed 1 whatever the launcher's seed: the
-/// settling run of the release film, in which a tribe climbs from fire to an engine.
+/// settling run of the release film, in which a tribe climbs from fire to an engine. Ada's line
+/// is the settlers' meadow founded by one grazer, the first step of Evo's redesign (#945).
 enum class EvoHabitat {
     meadow,
     meadow_with_hunters,
@@ -37,18 +38,28 @@ enum class EvoHabitat {
     rift_with_tools,
     meadow_with_camps,
     open_world,
-    settlers
+    settlers,
+    one_line
 };
 /// Number of Evo's configurations.
-inline constexpr auto evo_habitat_count = static_cast<std::size_t>(EvoHabitat::settlers) + 1;
+inline constexpr auto evo_habitat_count = static_cast<std::size_t>(EvoHabitat::one_line) + 1;
+/// The name `kinetra --habitat` takes for `habitat`: its label's words in lower case, joined by
+/// '-' as still_name() joins them: "meadow", "meadow-with-hunters", "ada-s-line".
+std::string evo_habitat_name(EvoHabitat habitat);
+/// The habitat named `name` (evo_habitat_name()); throws std::invalid_argument, naming them
+/// all, for any other name.
+EvoHabitat evo_habitat_named(std::string_view name);
 /// The seed the settlers start on: the release film's (SMB-M87/Kinetra-Lab#636).
 inline constexpr std::uint32_t evo_settlers_seed = 1;
-/// Evo's configuration page, a card per world, in order: the open world and the two worlds of
-/// camps first, where the release's story is, then the meadow, maze and rift with their variants.
+/// Evo's configuration page, a card per world, in order: Ada's line first, where Evo starts
+/// (#1032), then the open world and the two worlds of camps, where the release's story is, then
+/// the meadow, maze and rift with their variants.
 inline constexpr std::array<EvoHabitat, evo_habitat_count> evo_cards{
-    EvoHabitat::open_world,          EvoHabitat::settlers, EvoHabitat::meadow_with_camps, EvoHabitat::meadow,
-    EvoHabitat::meadow_with_hunters, EvoHabitat::maze,     EvoHabitat::maze_with_hunters, EvoHabitat::rift,
-    EvoHabitat::rift_with_tools};
+    EvoHabitat::one_line, EvoHabitat::open_world,
+    EvoHabitat::settlers, EvoHabitat::meadow_with_camps,
+    EvoHabitat::meadow,   EvoHabitat::meadow_with_hunters,
+    EvoHabitat::maze,     EvoHabitat::maze_with_hunters,
+    EvoHabitat::rift,     EvoHabitat::rift_with_tools};
 /// The card of `habitat` on Evo's configuration page.
 constexpr std::size_t evo_card(EvoHabitat habitat) {
     std::size_t card = 0;
@@ -79,6 +90,8 @@ struct Options {
     std::size_t dotio_difficulty{};
     /// Default Demo scenario, an index into demo::scenario_labels().
     std::size_t demo_scenario{};
+    /// The world `--variant evo` starts (`kinetra --habitat`): Ada's line unless given (#1032).
+    EvoHabitat evo_habitat{EvoHabitat::one_line};
     /// The helper memory (the run's CALM MODE, SOUND and store) of every start of the lab, for a
     /// lab started alone, whose first session the executable built with it (alone.h).
     /// Null gives each of them a memory of its own for the run, as the launcher does, all
@@ -165,7 +178,7 @@ std::pair<std::string, std::string> free_scene_entry(const kinetra_lab::Store &s
 std::string scene_place(const kinetra_lab::Store &store, const std::string &entry);
 
 /// The selection that starts `variant` directly with its configured scenario or difficulty;
-/// Evo with its first habitat, the meadow without hunters; i4sim with its blueprint screen.
+/// Evo with Options::evo_habitat, Ada's line unless given; i4sim with its blueprint screen.
 kinetra::LaunchSelection selection(Variant variant, const Options &options);
 /// The selection that starts the scene file of `options` (Options::demo_file) in `registrations`, those of
 /// applications(options); throws std::invalid_argument without one.

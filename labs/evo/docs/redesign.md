@@ -14,6 +14,7 @@ What Evo becomes, chosen by the user on 2026-12-18 ([issue 945](https://github.c
 - [From today's Evo](#from-todays-evo)
 - [Cost and risk](#cost-and-risk)
 - [First buildable step](#first-buildable-step)
+- [The first minute on screen](#the-first-minute-on-screen)
 
 [Evo](../README.md) · [Parent guide](../../README.md) · [Documentation index](../../../docs/README.md)
 
@@ -80,7 +81,7 @@ Start with one creature and grow her family into a village: a ladder of goals fr
 
 | Stays | Goes | New |
 | --- | --- | --- |
-| The world's rules: eating, energy, breeding by mutation, hunters, rocks; settling in full (camps, fire, the seven crafts, know-how at the fire, diligence); following and naming a creature; the brain panel, behind a click; the hand's FOOD and STONE | The schools and AT SCHOOL, the census, flows and chronicle panels, the LEARN page, the nine worlds as they are; DROUGHT, FIRE and HUNTERS as hand tools | Your creature and your line (by its `parent` number, already stored); the family strip and tree; the ladder of steps; night and day; WOOD for the hand; hand charges; the river map with fords; trails per generation and THEN AND NOW; firsts as labels; the end screens |
+| The world's rules: eating, energy, breeding by mutation, hunters, rocks; settling in full (camps, fire, the seven crafts, know-how at the fire, diligence); following and naming a creature; the brain panel, behind a click; the hand's FOOD and STONE | The schools and AT SCHOOL, the census, flows and chronicle panels, the LEARN page, the worlds as they are; DROUGHT, FIRE and HUNTERS as hand tools | Your creature and your line (by its `parent` number, already stored); the family strip and tree; the ladder of steps; night and day; WOOD for the hand; hand charges; the river map with fords; trails per generation and THEN AND NOW; firsts as labels; the end screens |
 
 ## Cost and risk
 
@@ -96,3 +97,13 @@ Measure the pace before anything is drawn, without a window: `kinetra_evo` gets 
 Measured on 2026-12-18 with `--one-founder` ([findings](../findings.md#the-pace-of-one-line)): FIRE before the first night and HUT within ten minutes on all ten seeds, but a line of some 170 grazers by minute four. The next step therefore tunes the food near the start, so that the first minutes show Ada and her first children, and measures the pace again.
 
 Tuned on 2026-12-18 ([findings](../findings.md#a-sparse-meadow-for-one-line), [issue 999](https://github.com/SMB-M87/Kinetra-Lab/issues/999)): a world founded with `--one-founder` starts with 60 pieces of food, grows 2 a second and holds at most 160. At minute four the line is 3 to 18 grazers (median 10), FIRE still burns before the first night on all ten seeds and HUT stands within ten minutes on nine, and no line dies out.
+
+## The first minute on screen
+
+Step 2 ([issue 1032](https://github.com/SMB-M87/Kinetra-Lab/issues/1032)) puts the first minute on screen: the world of one founder as a card of the launcher, the founder named ADA and followed, her energy ring, her first child BO as it is born, and the ladder CHILD, CAMP, FIRE, HUT and FIELD at the top, from the same events as the measurement above. Three looks were drawn by Evo itself on seed 1, from a prototype that was thrown away, at the first child (7 s) and after the first fire (95 s, when Ada has died of age and the prototype's camera has lost her). The user chose **A** on 2026-12-18, and that the camera passes to the oldest living grazer when the one it follows dies; ADA'S LINE is now the first card of Evo's page ([reference](../reference.md#adas-line)):
+
+| | At the first child | After the first fire |
+| --- | --- | --- |
+| **A: chips.** The ladder as five chips that fill with their time; the name above her in large letters; a thin ring that fills clockwise | ![A at the first child: chips at the top, ADA in large letters over a thin ring, BO just born with FIRST CHILD above](../../../docs/media/2026-12-18-evo-d-step2-a-first-child.png) | ![A after the first fire: CHILD, CAMP and FIRE filled with their times, HUT next](../../../docs/media/2026-12-18-evo-d-step2-a-first-fire.png) |
+| **B: steps.** The ladder as a line of five steps with time and generation under each one reached; the name in a tag with its generation; a ring of ten segments | ![B at the first child: a line of steps, ADA GEN 0 in a tag over a ring of segments, BO GEN 1](../../../docs/media/2026-12-18-evo-d-step2-b-first-child.png) | ![B after the first fire: three steps reached with times and generations](../../../docs/media/2026-12-18-evo-d-step2-b-first-fire.png) |
+| **C: a line.** The ladder as one line of what is done, what is next and how many of five; the name in a callout beside her, with her energy as a bar in it and no ring | ![C at the first child: one line at the top, a callout ADA with a bar, BO with a smaller one](../../../docs/media/2026-12-18-evo-d-step2-c-first-child.png) | ![C after the first fire: the line says CHILD, CAMP and FIRE with times and NEXT: HUT](../../../docs/media/2026-12-18-evo-d-step2-c-first-fire.png) |

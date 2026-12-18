@@ -2,6 +2,8 @@
 // in their colors, and a click that selects a creature and opens its brain. The checks share
 // one Runtime, because only one may exist at a time. CTest labels the suite `graphics`.
 #include "evo/application.h"
+#include "evo/configuration.h"
+#include "evo/graduates.h"
 #include "evo/open_world.h"
 #include "evo/presentation/presentation.h"
 #include "evo/presentation/recording.h"
@@ -427,6 +429,59 @@ TEST_CASE("the brain panel names a followed creature and Escape cancels the draf
     CHECK(session->close_on_escape());
     CHECK_FALSE(application.time().paused());
     CHECK(application.selected_name() == "Nova-8");
+}
+
+TEST_CASE("while Ada's line is followed, the hidden brain panel's area belongs to the world") {
+    kinetra::Runtime runtime("Evo line", 1280, 800);
+    const auto open = [&] {
+        return evo::create_session(1, evo::graduate_founders(evo::stored_schools()),
+                                   evo::one_line_settings());
+    };
+    kinetra::SyntheticInput input;
+    const auto frame = [&](evo::Session &session) {
+        REQUIRE(runtime.poll(false));
+        session.advance(0, input.next_frame(), runtime.camera);
+        session.render(runtime);
+    };
+    const auto panel = evo::brain_panel(runtime.camera.viewport);
+
+    SUBCASE("the name button's place opens no name draft: the click hands the camera over") {
+        auto session = open();
+        auto &application = session->application();
+        frame(*session);
+        REQUIRE(application.following_line());
+        REQUIRE(application.chosen() == nullptr);
+        input.move_to(panel.name_button.center()).click();
+        frame(*session);
+        CHECK(session->close_on_escape());
+        CHECK_FALSE(application.time().paused());
+        CHECK_FALSE(application.following_line());
+        CHECK(application.selected() == nullptr);
+    }
+    SUBCASE("the camera button's place selects on the world instead of toggling the lock") {
+        auto session = open();
+        auto &application = session->application();
+        frame(*session);
+        REQUIRE(application.camera_locked());
+        input.move_to(panel.camera_button.center()).click();
+        frame(*session);
+        CHECK_FALSE(application.following_line());
+        CHECK(application.selected() == nullptr);
+        CHECK_FALSE(application.camera_locked());
+    }
+    SUBCASE("once a click chose Ada, her panel takes the pointer again") {
+        auto session = open();
+        auto &application = session->application();
+        frame(*session);
+        const auto ada = application.selected()->position;
+        input.move_to(runtime.camera.world_to_screen(ada)).click();
+        frame(*session);
+        REQUIRE(application.chosen() != nullptr);
+        input.move_to(panel.name_button.center()).click();
+        frame(*session);
+        CHECK_FALSE(session->close_on_escape());
+        CHECK(application.time().paused());
+    }
 }
 
 TEST_CASE("a session of a restored world draws that world where it stands") {
