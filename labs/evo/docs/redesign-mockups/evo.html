@@ -1,0 +1,485 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+html,body{margin:0;background:#070a10}
+canvas{display:block}
+</style></head><body><canvas id="c" width="1600" height="900"></canvas>
+<script>
+const W = 1600, H = 900;
+const c = document.getElementById('c');
+const g = c.getContext('2d');
+const FONT = 'Inter, "DejaVu Sans", sans-serif';
+
+// Evo's look: dark ground, green food, gray rocks, discs with a tribe rim.
+const C = {
+  bg: '#070a10', ground: '#0f1a0e', groundEdge: '#24301f', food: '#7bd148',
+  rock: '#4b5057', text: '#dfe5ee', dim: '#8a94a6', panel: 'rgba(16,21,31,0.94)',
+  panelEdge: '#2c3548', accent: '#4a90e2', gold: '#f2b632', orange: '#e8892c',
+  sky: '#5aaee8', green: '#3cc08a', hunter: '#d9453a', wood: '#8a5a2b', stone: '#9aa1a9',
+  water: '#16324a', waterEdge: '#2a5878', night: 'rgba(3,6,14,0.72)'
+};
+
+function rng(seed) {
+  return function () {
+    seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+function rrect(x, y, w, h, r) {
+  g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r);
+  g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r);
+  g.closePath();
+}
+function panel(x, y, w, h, edge) {
+  rrect(x, y, w, h, 6); g.fillStyle = C.panel; g.fill();
+  g.lineWidth = edge ? 2 : 1; g.strokeStyle = edge || C.panelEdge; g.stroke();
+}
+function text(s, x, y, o = {}) {
+  g.font = `${o.weight || 500} ${o.size || 16}px ${FONT}`;
+  g.fillStyle = o.color || C.text; g.textAlign = o.align || 'left'; g.textBaseline = o.base || 'middle';
+  g.fillText(s, x, y);
+}
+function button(label, x, y, w, h, o = {}) {
+  rrect(x, y, w, h, 5); g.fillStyle = o.fill || 'rgba(24,31,45,0.96)'; g.fill();
+  g.lineWidth = o.lit ? 2 : 1; g.strokeStyle = o.lit ? C.accent : C.panelEdge; g.stroke();
+  text(label, x + w / 2, y + h / 2 + 1, { align: 'center', size: o.size || 15, color: o.color });
+}
+function disc(x, y, r, fill, rim, heading) {
+  g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fillStyle = fill; g.fill();
+  g.lineWidth = Math.max(2, r * 0.32); g.strokeStyle = rim; g.stroke();
+  if (heading !== undefined) {
+    g.beginPath(); g.moveTo(x + Math.cos(heading) * r * 0.2, y + Math.sin(heading) * r * 0.2);
+    g.lineTo(x + Math.cos(heading) * r * 1.9, y + Math.sin(heading) * r * 1.9);
+    g.lineWidth = Math.max(1.5, r * 0.22); g.strokeStyle = rim; g.stroke();
+  }
+}
+function hunter(x, y, r, heading) {
+  g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fillStyle = '#20100f'; g.fill();
+  g.lineWidth = r * 0.45; g.strokeStyle = C.hunter; g.stroke();
+  if (heading !== undefined) {
+    g.beginPath(); g.moveTo(x + Math.cos(heading) * r, y + Math.sin(heading) * r);
+    g.lineTo(x + Math.cos(heading) * r * 2.1, y + Math.sin(heading) * r * 2.1);
+    g.lineWidth = r * 0.3; g.strokeStyle = C.hunter; g.stroke();
+  }
+}
+function food(x, y, r) { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fillStyle = C.food; g.fill(); }
+function rock(x, y, r) { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fillStyle = C.rock; g.fill(); }
+function ground(x, y, w, h) {
+  g.fillStyle = C.ground; g.fillRect(x, y, w, h);
+  g.lineWidth = 2; g.strokeStyle = C.groundEdge; g.strokeRect(x, y, w, h);
+}
+function label(s, x, y, o = {}) {
+  g.font = `${o.weight || 600} ${o.size || 14}px ${FONT}`;
+  const w = g.measureText(s).width + 16;
+  rrect(x - w / 2, y - 13, w, 26, 13); g.fillStyle = o.fill || 'rgba(10,14,22,0.88)'; g.fill();
+  g.lineWidth = 1.5; g.strokeStyle = o.edge || C.panelEdge; g.stroke();
+  text(s, x, y + 1, { align: 'center', size: o.size || 14, weight: o.weight || 600, color: o.color || C.text });
+}
+function pointer(x, y) {
+  g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 22); g.lineTo(x + 6, y + 16); g.lineTo(x + 11, y + 26);
+  g.lineTo(x + 15, y + 24); g.lineTo(x + 10, y + 15); g.lineTo(x + 17, y + 15); g.closePath();
+  g.fillStyle = '#ffffff'; g.fill(); g.lineWidth = 1.5; g.strokeStyle = '#000'; g.stroke();
+}
+function ring(x, y, r, color, width, dash) {
+  g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.lineWidth = width || 2; g.strokeStyle = color;
+  g.setLineDash(dash || []); g.stroke(); g.setLineDash([]);
+}
+function arc(x, y, r, from, to, color, width) {
+  g.beginPath(); g.arc(x, y, r, from, to); g.lineWidth = width; g.strokeStyle = color; g.lineCap = 'round'; g.stroke(); g.lineCap = 'butt';
+}
+function topbar(title) {
+  button('SETTINGS', 16, 14, 110, 34); button('?', 134, 14, 34, 34);
+  if (title) label(title, W / 2, 31, { size: 15 });
+}
+function toolbar(tools, x, y) {
+  // The hand: one button per tool, its key, and dots for its charges.
+  let cx = x;
+  for (const t of tools) {
+    const w = t.w || 130;
+    button('', cx, y, w, 46, { lit: t.lit });
+    text(t.key, cx + 14, y + 23, { size: 13, color: C.dim });
+    text(t.name, cx + 32, y + 17, { size: 15, weight: 600 });
+    if (t.charges !== undefined) {
+      for (let i = 0; i < t.max; i++) {
+        g.beginPath(); g.arc(cx + 38 + i * 13, y + 33, 4, 0, Math.PI * 2);
+        g.fillStyle = i < t.charges ? C.gold : '#39414f'; g.fill();
+      }
+    } else if (t.note) text(t.note, cx + 32, y + 33, { size: 12, color: C.dim });
+    cx += w + 8;
+  }
+}
+function caption(lines, x, y, w) {
+  // The mockup's own notes, in a different style from the game's UI.
+  const h = 18 + lines.length * 22;
+  rrect(x, y, w, h, 8); g.fillStyle = 'rgba(250,246,226,0.95)'; g.fill();
+  lines.forEach((s, i) => text(s, x + 14, y + 20 + i * 22, { size: 15, color: '#26211a', weight: i === 0 ? 700 : 500 }));
+}
+function scatterFood(r, x, y, w, h, n, size) {
+  for (let i = 0; i < n; i++) food(x + r() * w, y + r() * h, size || 3);
+}
+function trail(points, color, width, alpha) {
+  g.globalAlpha = alpha === undefined ? 1 : alpha;
+  g.beginPath(); g.moveTo(points[0][0], points[0][1]);
+  for (const p of points.slice(1)) g.lineTo(p[0], p[1]);
+  g.lineWidth = width; g.strokeStyle = color; g.lineJoin = 'round'; g.stroke(); g.globalAlpha = 1;
+}
+
+// ---------------------------------------------------------------- A: LINEAGE
+function lineage1() {
+  const r = rng(11);
+  g.fillStyle = C.bg; g.fillRect(0, 0, W, H);
+  ground(0, 0, W, H);
+  scatterFood(r, 20, 70, W - 40, H - 200, 70, 5);
+  rock(300, 240, 46); rock(1270, 620, 58); rock(1050, 170, 34);
+  // Rivals of other lines.
+  const rivals = [[220, 520, C.sky], [380, 640, C.sky], [520, 170, C.green], [1150, 320, C.green],
+    [1330, 450, C.sky], [960, 690, C.green], [700, 720, C.sky], [1450, 230, C.green]];
+  for (const [x, y, col] of rivals) disc(x, y, 11, col, col === C.sky ? '#2d6ea0' : '#1f7a55', r() * 6.28);
+  // The hunter at the edge: a warning where it walks in.
+  hunter(1560, 520, 12, Math.PI);
+  arc(1600, 520, 60, Math.PI * 0.6, Math.PI * 1.4, C.hunter, 4);
+  label('A HUNTER IS COMING', 1440, 470, { color: '#ffb4ac', edge: C.hunter });
+  // Ada, her energy ring nearly full, and Bo just born beside her.
+  const ax = 760, ay = 430;
+  g.beginPath(); g.arc(ax, ay, 60, 0, Math.PI * 2); g.fillStyle = 'rgba(242,182,50,0.08)'; g.fill();
+  arc(ax, ay, 30, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * 0.35, C.gold, 5);
+  ring(ax, ay, 30, 'rgba(242,182,50,0.25)', 5);
+  disc(ax, ay, 15, C.gold, '#b07a12', -0.4);
+  label('ADA', ax, ay - 52, { color: C.gold, edge: '#7a5a12' });
+  const bx = 830, by = 500;
+  g.beginPath(); g.moveTo(ax + 12, ay + 12); g.lineTo(bx - 9, by - 9); g.setLineDash([4, 5]);
+  g.lineWidth = 2; g.strokeStyle = 'rgba(242,182,50,0.6)'; g.stroke(); g.setLineDash([]);
+  disc(bx, by, 11, '#f5c45a', '#b07a12', 0.8);
+  label('BO, HER CHILD  +1', bx + 20, by + 34, { color: C.gold, edge: '#7a5a12' });
+  // Food just dropped by the hand, under the pointer.
+  for (let i = 0; i < 9; i++) food(600 + Math.cos(i) * 26 + r() * 10, 300 + Math.sin(i * 1.7) * 22, 5);
+  ring(605, 300, 42, 'rgba(255,255,255,0.35)', 2, [5, 5]);
+  pointer(620, 312);
+  // Top: the goal and where the line stands.
+  topbar();
+  panel(W / 2 - 230, 12, 460, 62);
+  text('KEEP ADA\'S LINE ALIVE', W / 2, 33, { align: 'center', size: 20, weight: 700, color: C.gold });
+  text('YOUR LINE 2 ALIVE   ·   GENERATION 2   ·   0:48', W / 2, 58, { align: 'center', size: 14, color: C.dim });
+  // Bottom: the family strip and the hand.
+  panel(16, H - 116, 520, 100);
+  text('ADA\'S FAMILY', 32, H - 96, { size: 13, color: C.dim, weight: 600 });
+  disc(60, H - 52, 15, C.gold, '#b07a12'); text('ADA', 85, H - 60, { size: 15, weight: 600 });
+  text('gen 1, founder', 85, H - 40, { size: 13, color: C.dim });
+  g.beginPath(); g.moveTo(210, H - 52); g.lineTo(250, H - 52); g.strokeStyle = C.dim; g.lineWidth = 2; g.stroke();
+  disc(280, H - 52, 12, '#f5c45a', '#b07a12'); text('BO', 302, H - 60, { size: 15, weight: 600 });
+  text('gen 2, just born', 302, H - 40, { size: 13, color: C.dim });
+  toolbar([
+    { key: '1', name: 'FOOD', charges: 2, max: 3, lit: true },
+    { key: '2', name: 'SHELTER', charges: 1, max: 1 },
+    { key: '3', name: 'HUNTERS', charges: 0, max: 1, w: 140 }], 980, H - 62);
+  caption(['First minute', 'You see: Ada, her energy ring filling as she eats.',
+    'You do: right-click drops food where she will find it.', 'The ring is full: she splits, and Bo is her child.'], 1000, 96, 470);
+}
+
+function lineage2() {
+  const r = rng(23);
+  g.fillStyle = C.bg; g.fillRect(0, 0, W, H);
+  ground(0, 0, W, H);
+  scatterFood(r, 20, 90, W - 40, H - 200, 120, 3);
+  rock(300, 260, 30); rock(1100, 600, 38); rock(820, 180, 24); rock(560, 640, 28);
+  // Ada's line: gold, spread over two groups, hues drifting.
+  const golds = ['#f2b632', '#f5c45a', '#e9a92a', '#f7cf6c', '#eeb440', '#e0a020'];
+  for (let i = 0; i < 46; i++) {
+    const grp = i < 28 ? [480, 420, 210] : [900, 330, 150];
+    const a = r() * 6.28, d = Math.sqrt(r()) * grp[2];
+    disc(grp[0] + Math.cos(a) * d * 1.3, grp[1] + Math.sin(a) * d, 7, golds[i % 6], '#a8740f', r() * 6.28);
+  }
+  for (let i = 0; i < 26; i++) { const a = r() * 6.28, d = Math.sqrt(r()) * 170; disc(1280 + Math.cos(a) * d * 0.8, 380 + Math.sin(a) * d * 1.4, 7, C.sky, '#2d6ea0', r() * 6.28); }
+  for (let i = 0; i < 12; i++) { const a = r() * 6.28, d = Math.sqrt(r()) * 120; disc(980 + Math.cos(a) * d * 1.4, 680 + Math.sin(a) * d * 0.6, 7, C.green, '#1f7a55', r() * 6.28); }
+  hunter(700, 520, 8, 2.4); hunter(1160, 250, 8, 0.2); hunter(220, 700, 8, -1);
+  // One of the line, with what changed.
+  disc(905, 330, 6, '#ffd36a', '#a8740f', 0.5); ring(905, 330, 20, C.gold, 2);
+  label('KAI, GEN 11: SMALLER AND FASTER THAN ADA', 905, 296, { color: C.gold, edge: '#7a5a12' });
+  topbar();
+  // The share of the meadow per line, the goal.
+  panel(W / 2 - 330, 12, 660, 70);
+  text('HOLD THE WHOLE MEADOW', W / 2, 32, { align: 'center', size: 18, weight: 700, color: C.gold });
+  const bx = W / 2 - 310, bw = 620;
+  g.fillStyle = C.gold; g.fillRect(bx, 50, bw * 0.55, 18);
+  g.fillStyle = C.sky; g.fillRect(bx + bw * 0.55, 50, bw * 0.31, 18);
+  g.fillStyle = C.green; g.fillRect(bx + bw * 0.86, 50, bw * 0.14, 18);
+  text('ADA 55%', bx + 8, 60, { size: 12, weight: 700, color: '#2a1e05' });
+  text('BLUE 31%', bx + bw * 0.55 + 8, 60, { size: 12, weight: 700, color: '#08223a' });
+  text('14%', bx + bw * 0.86 + 8, 60, { size: 12, weight: 700, color: '#052a1c' });
+  label('DROUGHT IN 0:20', W - 110, 31, { color: '#e8d9a0', edge: '#7a6a2a' });
+  // The family tree: dead branches dim, living tips bright.
+  panel(16, H - 330, 330, 314);
+  text('ADA\'S FAMILY   GEN 11   46 ALIVE   231 BORN', 30, H - 310, { size: 12, color: C.dim, weight: 600 });
+  const tr = rng(5);
+  // Leaves first: every branch of Ada's line, living ones reach generation 11.
+  const top = H - 290, bottom = H - 40, x0 = 40, step = 27;
+  const leaves = [];
+  function grow(gen, live) {
+    const node = { gen, kids: [] };
+    if (gen === 11) { node.alive = true; leaves.push(node); return node; }
+    if (!live && gen > 2 && tr() < 0.4) { node.alive = false; leaves.push(node); return node; }
+    const n = gen < 3 || tr() < (live ? 0.55 : 0.3) ? 2 : 1;
+    for (let i = 0; i < n; i++) node.kids.push(grow(gen + 1, live && (i === 0 || tr() < 0.6)));
+    return node;
+  }
+  const root = grow(1, true);
+  leaves.forEach((l, i) => l.y = top + (i + 0.5) * (bottom - top) / leaves.length);
+  function place(n) { if (n.kids.length) { n.kids.forEach(place); n.y = n.kids.reduce((a, k) => a + k.y, 0) / n.kids.length; } n.alive = n.alive || n.kids.some(k => k.alive); }
+  place(root);
+  function draw(n) {
+    const x = x0 + (n.gen - 1) * step;
+    for (const k of n.kids) {
+      const kx = x0 + (k.gen - 1) * step;
+      g.beginPath(); g.moveTo(x, n.y); g.lineTo(x + step / 2, n.y); g.lineTo(x + step / 2, k.y); g.lineTo(kx, k.y);
+      g.lineWidth = k.alive ? 2 : 1.5; g.strokeStyle = k.alive ? 'rgba(242,182,50,0.85)' : 'rgba(140,145,160,0.4)'; g.stroke();
+      draw(k);
+    }
+    if (!n.kids.length) {
+      if (n.alive) disc(x, n.y, 4, C.gold, '#a8740f');
+      else { g.fillStyle = '#6a7080'; g.fillRect(x - 3, n.y - 3, 6, 6); }
+    }
+  }
+  draw(root); disc(x0, root.y, 6, C.gold, '#a8740f');
+  text('gold: alive   gray: died out', 30, H - 24, { size: 11, color: C.dim });
+  text('ADA', x0 - 8, root.y - 16, { size: 11, color: C.gold, weight: 700 });
+  toolbar([
+    { key: '1', name: 'FOOD', charges: 3, max: 3 },
+    { key: '2', name: 'SHELTER', charges: 1, max: 1 },
+    { key: '3', name: 'HUNTERS', charges: 1, max: 1, w: 140, lit: true }], 980, H - 62);
+  caption(['After ten minutes', 'You see: Ada\'s line holds half the meadow, the tree shows',
+    'which branches lasted, and how Kai differs from Ada.', 'You do: set hunters on the blue line, shelter your own.'], 1080, 470, 500);
+}
+
+// ---------------------------------------------------------------- B: VILLAGE
+function tree(x, y, s) {
+  g.fillStyle = '#4a3420'; g.fillRect(x - s * 0.15, y, s * 0.3, s * 0.7);
+  g.beginPath(); g.arc(x, y - s * 0.1, s * 0.6, 0, Math.PI * 2); g.fillStyle = '#1f4a22'; g.fill();
+  g.beginPath(); g.arc(x - s * 0.2, y - s * 0.25, s * 0.35, 0, Math.PI * 2); g.fillStyle = '#2a5e2c'; g.fill();
+}
+function stones(x, y) { for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(x + i * 7 - 7, y + (i % 2) * 4, 5, 0, 6.28); g.fillStyle = C.stone; g.fill(); } }
+function hut(x, y) {
+  g.fillStyle = '#6b4a2a'; g.fillRect(x - 14, y - 6, 28, 18);
+  g.beginPath(); g.moveTo(x - 18, y - 6); g.lineTo(x, y - 22); g.lineTo(x + 18, y - 6); g.closePath(); g.fillStyle = '#9a6a3a'; g.fill();
+}
+function field(x, y, w, h) {
+  g.fillStyle = '#3a3016'; g.fillRect(x, y, w, h);
+  for (let i = 0; i < w; i += 10) { g.fillStyle = '#9ccf4a'; g.fillRect(x + i + 3, y + 4, 3, h - 8); }
+}
+function fire(x, y, light) {
+  if (light) {
+    const grd = g.createRadialGradient(x, y, 10, x, y, light);
+    grd.addColorStop(0, 'rgba(255,190,90,0.38)'); grd.addColorStop(1, 'rgba(255,170,60,0)');
+    g.fillStyle = grd; g.beginPath(); g.arc(x, y, light, 0, 6.28); g.fill();
+  }
+  g.beginPath(); g.moveTo(x - 7, y + 6); g.quadraticCurveTo(x, y - 18, x + 7, y + 6); g.fillStyle = '#ff9a2a'; g.fill();
+  g.beginPath(); g.moveTo(x - 3, y + 6); g.quadraticCurveTo(x, y - 6, x + 3, y + 6); g.fillStyle = '#ffe27a'; g.fill();
+}
+function ladder(steps, current, progress, x, y) {
+  const names = ['FIRE', 'HUT', 'FIELD', 'CART', 'KILN', 'ENGINE', 'MINE'];
+  panel(x, y, 760, 74);
+  names.forEach((n, i) => {
+    const cx = x + 54 + i * 109;
+    if (i < 6) { g.fillStyle = i < current ? C.gold : '#39414f'; g.fillRect(cx + 18, y + 27, 73, 3); }
+    g.beginPath(); g.arc(cx, y + 28, 15, 0, 6.28);
+    g.fillStyle = i < current ? C.gold : (i === current ? 'rgba(242,182,50,0.15)' : '#1b2230'); g.fill();
+    g.lineWidth = 2; g.strokeStyle = i <= current ? C.gold : '#39414f'; g.stroke();
+    if (i < current) text('✓', cx, y + 29, { align: 'center', size: 15, weight: 800, color: '#2a1e05' });
+    if (i === current) arc(cx, y + 28, 15, -Math.PI / 2, -Math.PI / 2 + 6.28 * progress, C.gold, 4);
+    text(n, cx, y + 58, { align: 'center', size: 13, weight: 600, color: i <= current ? C.text : C.dim });
+  });
+}
+function village1() {
+  const r = rng(31);
+  g.fillStyle = C.bg; g.fillRect(0, 0, W, H);
+  ground(0, 0, W, H);
+  scatterFood(r, 20, 120, W - 40, H - 220, 40, 4);
+  const trees = [[300, 260], [360, 300], [1180, 200], [1240, 240], [1130, 270], [880, 680], [940, 720], [1400, 620], [520, 720]];
+  for (const [x, y] of trees) tree(x, y, 30);
+  const st = [[700, 250], [1020, 560], [1330, 420], [420, 520]];
+  for (const [x, y] of st) stones(x, y);
+  // The band walks in from the left edge, one carrying wood.
+  const band = [[90, 400], [130, 430], [160, 380], [210, 450], [70, 470], [240, 410], [120, 500], [190, 520]];
+  band.forEach(([x, y], i) => {
+    trail([[x - 80, y + 10], [x - 40, y + 4], [x, y]], 'rgba(232,137,44,0.35)', 3);
+    disc(x, y, 10, C.orange, '#9a4f10', 0.1);
+  });
+  // A camp is founded: its ring, a pile of two wood and one stone.
+  const cx = 640, cy = 430;
+  ring(cx, cy, 70, C.orange, 3);
+  g.fillStyle = C.wood; g.fillRect(cx - 18, cy - 6, 22, 7); g.fillRect(cx - 14, cy + 4, 22, 7);
+  g.beginPath(); g.arc(cx + 18, cy + 4, 6, 0, 6.28); g.fillStyle = C.stone; g.fill();
+  disc(cx + 52, cy - 40, 10, C.orange, '#9a4f10', 2.6);
+  g.fillStyle = C.wood; g.fillRect(cx + 44, cy - 62, 18, 6);
+  disc(330, 330, 10, C.orange, '#9a4f10', 0.3); g.fillStyle = C.wood; g.fillRect(322, 308, 18, 6);
+  label('CAMP FOUNDED', cx, cy - 96, { color: '#ffd2a8', edge: '#9a4f10' });
+  label('FIRE: WOOD 2/3   STONE 1/3', cx, cy + 100, { size: 13 });
+  // The hand drops stones near the camp.
+  stones(510, 340); ring(510, 342, 30, 'rgba(255,255,255,0.35)', 2, [5, 5]); pointer(522, 352);
+  topbar();
+  ladder(7, 0, 0.3, W / 2 - 380, 10);
+  label('DAY 1   ·   NIGHT IN 1:10', W - 140, 31, { color: '#e8d9a0', edge: '#7a6a2a' });
+  toolbar([
+    { key: '1', name: 'WOOD', charges: 3, max: 3 },
+    { key: '2', name: 'STONE', charges: 2, max: 3, lit: true },
+    { key: '3', name: 'FOOD', charges: 3, max: 3 }], 1040, H - 62);
+  caption(['First minute', 'You see: a band of eight walks in and founds a camp.',
+    'You do: right-click drops wood or stone near it.', 'Goal: the first fire before the first night.'], 40, H - 142, 470);
+}
+function village2() {
+  const r = rng(41);
+  g.fillStyle = C.bg; g.fillRect(0, 0, W, H);
+  ground(0, 0, W, H);
+  scatterFood(r, 20, 120, W - 40, H - 220, 30, 3);
+  const trees = [[150, 200], [200, 240], [1460, 760], [1500, 700], [90, 720], [1380, 160]];
+  for (const [x, y] of trees) tree(x, y, 26);
+  field(470, 560, 170, 70); field(860, 230, 140, 60);
+  // Night falls over everything but the fires' light.
+  g.fillStyle = C.night; g.fillRect(0, 0, W, H);
+  const camps = [[560, 450], [930, 360], [1260, 560]];
+  camps.forEach(([x, y], i) => {
+    fire(x, y, i === 2 ? 0 : 170);
+    if (i < 2) ring(x, y, 70, C.orange, 3); else ring(x, y, 70, C.sky, 3);
+  });
+  fire(1260, 560, 150);
+  hut(500, 400); hut(620, 395); hut(600, 510); hut(990, 320); hut(880, 420);
+  hut(1210, 520); hut(1320, 600);
+  // A cart on the way between the camps.
+  g.fillStyle = '#8a6a3a'; g.fillRect(740, 395, 30, 16); ring(746, 414, 5, '#ccc', 2); ring(764, 414, 5, '#ccc', 2);
+  for (let i = 0; i < 30; i++) {
+    const [x, y] = camps[i % 2]; const a = r() * 6.28, d = 20 + r() * 110;
+    disc(x + Math.cos(a) * d, y + Math.sin(a) * d * 0.8, 8, C.orange, '#9a4f10', r() * 6.28);
+  }
+  for (let i = 0; i < 10; i++) { const a = r() * 6.28, d = 20 + r() * 100; disc(1260 + Math.cos(a) * d, 560 + Math.sin(a) * d, 8, C.sky, '#2d6ea0', r() * 6.28); }
+  // Hunters at the edge of the light.
+  hunter(330, 300, 9, 0.4); hunter(760, 620, 9, -1.8); hunter(1100, 200, 9, 2.2); hunter(400, 700, 9, -0.6);
+  label('FIRST FIELD', 555, 655, { color: '#d9f5a8', edge: '#4a7a1a' });
+  label('A CART!', 755, 372, { color: '#ffd2a8', edge: '#9a4f10' });
+  label('RIVAL TRIBE', 1260, 680, { color: '#bfe0fa', edge: '#2d6ea0' });
+  topbar();
+  ladder(7, 3, 0.6, W / 2 - 380, 10);
+  label('NIGHT 4   ·   STAY IN THE LIGHT', W - 160, 31, { color: '#e8d9a0', edge: '#7a6a2a' });
+  toolbar([
+    { key: '1', name: 'WOOD', charges: 1, max: 3 },
+    { key: '2', name: 'STONE', charges: 3, max: 3 },
+    { key: '3', name: 'FOOD', charges: 2, max: 3, lit: true }], 1040, H - 62);
+  caption(['After ten minutes', 'You see: two camps of huts and fields, a cart on the road,',
+    'hunters waiting at the edge of the light at night.', 'Goal: the cart is next on the ladder; the mine is the end.'], 40, H - 142, 520);
+}
+
+// ---------------------------------------------------------------- C: PROVING GROUND
+function course(walls) {
+  g.fillStyle = C.bg; g.fillRect(0, 0, W, H);
+  ground(0, 0, W, H);
+  // The far bank, rich with food; the den at the left; the stream with three fords.
+  g.fillStyle = '#142a12'; g.fillRect(1180, 0, 420, H);
+  const r = rng(51);
+  scatterFood(r, 1200, 100, 380, H - 220, 90, 4);
+  g.fillStyle = C.water; g.fillRect(860, 0, 120, H);
+  g.fillStyle = C.waterEdge; g.fillRect(860, 0, 3, H); g.fillRect(977, 0, 3, H);
+  for (const fy of [210, 470, 720]) {
+    g.fillStyle = '#3a4a3a'; g.fillRect(860, fy - 28, 120, 56);
+    for (let i = 0; i < 4; i++) rock(878 + i * 28, fy + (i % 2 ? 8 : -8), 9);
+  }
+  g.beginPath(); g.arc(150, 470, 70, 0, 6.28); g.fillStyle = '#2a2418'; g.fill(); ring(150, 470, 70, '#6a5a3a', 3);
+  text('DEN', 150, 470, { align: 'center', size: 16, weight: 700, color: '#bfae88' });
+  rock(520, 300, 40); rock(600, 620, 50);
+  if (walls) { for (let i = 0; i < 6; i++) rock(700, 390 + i * 34, 18); }
+}
+function wander(r, x0, y0, n, bias) {
+  const pts = [[x0, y0]]; let x = x0, y = y0, a = (r() - 0.5) * 2;
+  for (let i = 0; i < n; i++) {
+    a += (r() - 0.5) * 1.2 + bias * (0 - a) * 0.1;
+    x += Math.cos(a) * 22; y += Math.sin(a) * 22;
+    if (x > 860 && x < 980 && !((y > 182 && y < 238) || (y > 442 && y < 498) || (y > 692 && y < 748))) { x -= Math.cos(a) * 40; a += 3; }
+    pts.push([x, y]);
+  }
+  return pts;
+}
+function proving1() {
+  course(false);
+  const r = rng(61);
+  const cols = [C.orange, C.sky, C.green];
+  for (let i = 0; i < 12; i++) {
+    const pts = wander(r, 150 + (r() - 0.5) * 60, 470 + (r() - 0.5) * 60, 24 + Math.floor(r() * 10), 0);
+    const col = cols[i % 3];
+    trail(pts, col, 2.5, 0.5);
+    const p = pts[pts.length - 1];
+    disc(p[0], p[1], 9, col, '#222', 0);
+  }
+  // Two that made it.
+  const win = [[150, 470], [300, 420], [460, 380], [640, 300], [800, 230], [920, 210], [1060, 230], [1240, 260]];
+  trail(win, C.orange, 3, 0.9); disc(1240, 260, 10, C.orange, '#9a4f10', 0); ring(1240, 260, 18, C.gold, 2);
+  const win2 = [[150, 470], [260, 560], [420, 520], [560, 480], [760, 470], [900, 470], [1030, 500], [1260, 540]];
+  trail(win2, C.green, 3, 0.9); disc(1260, 540, 10, C.green, '#1f7a55', 0); ring(1260, 540, 18, C.gold, 2);
+  label('ATE: 2 CHILDREN NEXT SEASON', 1270, 300, { color: C.gold, edge: '#7a5a12' });
+  topbar();
+  panel(W / 2 - 220, 12, 440, 62);
+  text('SEASON 1   ·   0:21 LEFT', W / 2, 33, { align: 'center', size: 19, weight: 700 });
+  text('CROSSED 2 OF 12', W / 2, 58, { align: 'center', size: 14, color: C.gold });
+  panel(W - 340, 12, 324, 62);
+  text('CHALLENGE 1 OF 8', W - 324, 32, { size: 12, color: C.dim, weight: 600 });
+  text('TEN ACROSS IN ONE SEASON', W - 324, 55, { size: 16, weight: 700 });
+  // Crossers per season, the graph that rises.
+  panel(16, H - 120, 360, 104);
+  text('CROSSED PER SEASON', 30, H - 102, { size: 12, color: C.dim, weight: 600 });
+  g.fillStyle = C.gold; g.fillRect(34, H - 32 - 12, 14, 12);
+  toolbar([
+    { key: '1', name: 'ROCK', note: 'between seasons' },
+    { key: '2', name: 'FOOD', note: 'between seasons' },
+    { key: '3', name: 'HUNTER', note: 'between seasons', w: 150 }], 980, H - 62);
+  caption(['First minute', 'You see: twelve leave the den and mostly wander.',
+    'Two cross a ford and eat: only they have children.', 'Goal: the challenge at the top right.'], 400, H - 140, 430);
+}
+function proving2() {
+  course(true);
+  const r = rng(71);
+  // Season 1's trails as a gray ghost, for comparison.
+  for (let i = 0; i < 12; i++) trail(wander(r, 150, 470, 28, 0), '#8a94a6', 2, 0.22);
+  // Now: nearly straight to the upper ford, around the wall, away from the hunter.
+  const cols = ['#e8892c', '#ef9a3c', '#e07a20', '#f0a850'];
+  for (let i = 0; i < 12; i++) {
+    const j = (i - 6) * 6;
+    const up = i < 9;
+    const pts = up
+      ? [[150, 470 + j], [330, 390 + j], [520, 240 + j * 0.5], [700, 205 + j * 0.3], [860, 210], [980, 212], [1120, 200 + j * 2], [1260 + (i % 3) * 30, 150 + i * 20]]
+      : [[150, 470 + j], [360, 600 + j], [560, 740], [760, 735], [900, 720], [1000, 722], [1150, 700 - j], [1280 + i * 10, 640 - i * 6]];
+    const jr = rng(100 + i); for (const q of pts.slice(1, -1)) { if (q[0] < 850 || q[0] > 990) { q[0] += (jr() - 0.5) * 30; q[1] += (jr() - 0.5) * 30; } }
+    const done = i !== 4;
+    trail(done ? pts : pts.slice(0, 5), cols[i % 4], 2.5, 0.85);
+    const p = done ? pts[pts.length - 1] : pts[4];
+    disc(p[0], p[1], 9, cols[i % 4], '#9a4f10', 0);
+  }
+  hunter(920, 470, 11, Math.PI);
+  label('YOUR HUNTER AT THE MIDDLE FORD', 920, 420, { color: '#ffb4ac', edge: C.hunter });
+  label('YOUR WALL', 700, 610, { size: 13 });
+  label('GRAY: SEASON 1', 330, 130, { color: '#c8cfdb' });
+  topbar();
+  panel(W / 2 - 220, 12, 440, 62);
+  text('SEASON 18   ·   0:09 LEFT', W / 2, 33, { align: 'center', size: 19, weight: 700 });
+  text('CROSSED 11 OF 12', W / 2, 58, { align: 'center', size: 14, color: C.gold });
+  panel(W - 340, 12, 324, 86);
+  text('CHALLENGE 3 OF 8   ✓ ✓', W - 324, 32, { size: 12, color: C.dim, weight: 600 });
+  text('PAST A HUNTER AT THE FORD', W - 324, 55, { size: 16, weight: 700 });
+  text('nine seasons in a row', W - 324, 78, { size: 13, color: C.dim });
+  panel(16, H - 120, 360, 104);
+  text('CROSSED PER SEASON', 30, H - 102, { size: 12, color: C.dim, weight: 600 });
+  const bars = [2, 3, 2, 4, 5, 5, 7, 6, 8, 9, 10, 4, 5, 7, 9, 10, 11, 11];
+  bars.forEach((b, i) => { g.fillStyle = i === 11 ? C.hunter : C.gold; g.fillRect(34 + i * 18, H - 32 - b * 5, 13, b * 5); });
+  text('hunter placed', 34 + 11 * 18 - 10, H - 92, { size: 11, color: '#ffb4ac' });
+  toolbar([
+    { key: '1', name: 'ROCK', note: 'between seasons' },
+    { key: '2', name: 'FOOD', note: 'between seasons' },
+    { key: '3', name: 'HUNTER', note: 'between seasons', w: 150, lit: true }], 980, H - 62);
+  caption(['After ten minutes', 'You see: season 18 runs straight for the safe ford;',
+    'one line took over; gray is season 1, for comparison.', 'You do: set the next obstacle, and watch them adapt.'], 400, H - 140, 460);
+}
+
+const scenes = { lineage1, lineage2, village1, village2, proving1, proving2 };
+document.fonts.load(`600 16px Inter`).then(() => {
+  const name = new URLSearchParams(location.search).get('scene') || 'lineage1';
+  scenes[name]();
+  document.title = 'done';
+});
+</script></body></html>
