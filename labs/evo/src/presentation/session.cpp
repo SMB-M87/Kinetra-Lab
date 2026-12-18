@@ -69,13 +69,25 @@ class EvoSession final : public Session {
 
     /// Whether the screen point `at` lies on the meadow, where a long press places: below the
     /// top bar (SETTINGS, `?`, the HAND toolbar), off the map, the overlays' legend, the tools'
-    /// names beside their touch buttons and the brain panel while it shows.
-    bool on_meadow(kinetra::Vec2 at, const kinetra::Camera2D &camera) const {
+    /// names beside their touch buttons, the brain panel and the debug menu while they show.
+    bool on_meadow(kinetra::Vec2 at, const kinetra::Camera2D &camera) {
         const kinetra::Aabb point{at, at};
         const auto map = map_layout(application_, theme_, camera.viewport);
         return at.y > HandToolbar::bounds().max.y && !(map && map->bounds.contains(at)) &&
                !on_legend(at, camera) && !on_tool_name(controls_, theme_, camera.viewport, at) &&
-               !(application_.chosen() && brain_panel(camera.viewport).bounds.overlaps(point));
+               !(application_.chosen() && brain_panel(camera.viewport).bounds.overlaps(point)) &&
+               !on_debug_menu(at, camera.viewport);
+    }
+
+    /// Whether the screen point `at` lies on the debug menu's panel while it shows.
+    bool on_debug_menu(kinetra::Vec2 at, kinetra::Vec2 viewport) {
+        if (!menu_.visible)
+            return false;
+        const auto rows = application_.debug_entries().size();
+        const auto corner = menu_.screen_point(viewport, {});
+        const auto far =
+            menu_.screen_point(viewport, {kinetra::DebugMenu::panel_width, kinetra::DebugMenu::height(rows)});
+        return kinetra::ui::Rect{corner, far - corner}.contains(at);
     }
 
     /// The frame of the UI kit over `input`, with `camera` as render() draws: what this frame
@@ -160,8 +172,7 @@ class EvoSession final : public Session {
         // on-screen control never drags, and two fingers pinch. A drag that starts on the map,
         // the top bar, the legend or the brain panel is theirs, not the meadow's.
         const auto drags_meadow = [&](const kinetra::Finger &finger) {
-            return (finger.down || finger.ended) && !controls_.holds(finger.id) &&
-                   on_meadow(finger.start, camera);
+            return finger.down && !controls_.holds(finger.id) && on_meadow(finger.start, camera);
         };
         if (actions.panning && std::ranges::any_of(input.fingers, drags_meadow))
             commands.drag = actions.pan;
@@ -256,7 +267,8 @@ class EvoSession final : public Session {
     }
     void advance(double elapsed, const kinetra::Input &pointer, kinetra::Camera2D &camera) override {
         // The `?` button takes the press where it lies.
-        kinetra::Input input = guide_.world_input(pointer, settings_.visible());
+        const kinetra::Input world = guide_.world_input(pointer, settings_.visible());
+        kinetra::Input input = world;
         // A touch that placed is dropped once no finger carries it any more.
         std::erase_if(placing_touches_, [&](std::uint64_t touch) {
             return std::ranges::none_of(
@@ -280,8 +292,10 @@ class EvoSession final : public Session {
                 kinetra::entries_while_visible(menu_, [this] { return application_.debug_entries(); }));
             captured = settings_.update_debug(input, camera.viewport, menu_, entries);
         }
+        // Against the world's input before the placing fingers left it: the lift of a hold
+        // that placed is a press on the world, which plays nothing.
         sound_.click_if(kinetra_lab::pointer_pressed(pointer) &&
-                        (!kinetra_lab::pointer_pressed(input) || modal || captured));
+                        (!kinetra_lab::pointer_pressed(world) || modal || captured));
         // While a name is typed or a number into the menu, the keys are theirs. Behind the
         // settings panel the world gets nothing but the pointer where it is: an empty frame's
         // pointer at the origin would read as a mouse move and hide the touch controls.

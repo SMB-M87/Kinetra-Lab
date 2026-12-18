@@ -1261,15 +1261,20 @@ TEST_CASE("the touch controls have cards, clear the statistics' lines, and rest 
                  {"evo.hud.move_stick", "evo.hand.food_button", "evo.hand.fire_button",
                   "evo.hand.stone_button", "evo.hand.drought_button", "evo.hand.hunters_button"}) {
                 INFO(control);
-                const auto shown = rect_of(*session, control);
-                REQUIRE(shown.has_value());
-                for (const auto &entry : session->explained().entries())
-                    if (!entry.world && (entry.card == "evo.hud.time" || entry.card == "evo.hud.generation" ||
-                                         entry.card == "evo.hud.camps")) {
-                        INFO(entry.card);
-                        CHECK_FALSE(overlap(*shown, entry.rect));
-                        CHECK(entry.rect.corner.y + entry.rect.size.y <= viewport.y);
-                    }
+                REQUIRE(rect_of(*session, control).has_value());
+                // Every element with the control's card: the button, and a tool's name beside it.
+                for (const auto &shown : session->explained().entries()) {
+                    if (shown.world || shown.card != control)
+                        continue;
+                    for (const auto &entry : session->explained().entries())
+                        if (!entry.world &&
+                            (entry.card == "evo.hud.time" || entry.card == "evo.hud.generation" ||
+                             entry.card == "evo.hud.camps")) {
+                            INFO(entry.card);
+                            CHECK_FALSE(overlap(shown.rect, entry.rect));
+                            CHECK(entry.rect.corner.y + entry.rect.size.y <= viewport.y);
+                        }
+                }
             }
             // A key hides them again, and the corner panels come back.
             input.tap(kinetra::Key::w);
@@ -1602,9 +1607,12 @@ TEST_CASE("on a phone one finger does three things: a hold places the picked too
         input.touch_down(3, target->second);
         run(*session, input, camera, hold_frames);
         CHECK(application.world().tally().scattered > 0);
+        const auto cues = session->sounds().size();
         input.touch_up(3);
         run(*session, input, camera, 2);
         CHECK_MESSAGE(!application.selected(), "the lift of a hold is no tap: it selects nothing");
+        CHECK_MESSAGE(session->sounds().size() == cues,
+                      "the lift of a hold is a press on the world: no click");
     }
     SUBCASE("a quick tap selects the creature under it and places nothing") {
         const auto target = creature_on_screen();

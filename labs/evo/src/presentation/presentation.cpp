@@ -1130,7 +1130,7 @@ void draw_tool_names(Runtime &runtime, const kinetra::ui::TouchControls<PlayActi
 void draw_statistics(Runtime &runtime, const Application &application,
                      const kinetra::ui::TouchControls<PlayAction> *controls) {
     const auto viewport = runtime.camera.viewport;
-    const auto place = statistics_place(application, viewport, controls);
+    const auto place = statistics_place(application, viewport, controls, kinetra::ui::overlay_theme(runtime));
     for (const auto &line : statistics_text(application))
         kinetra::draw_text(runtime, line.text, {place.left, place.line_top(viewport, line.line)}, place.scale,
                            line.color);
@@ -2629,7 +2629,8 @@ float StatisticsPlace::line_top(Vec2 viewport, int line) const {
 }
 
 StatisticsPlace statistics_place(const Application &application, Vec2 viewport,
-                                 const kinetra::ui::TouchControls<PlayAction> *controls) {
+                                 const kinetra::ui::TouchControls<PlayAction> *controls,
+                                 const kinetra::ui::Theme &theme) {
     if (!touch_shown(controls))
         return {kinetra::hud::margin, kinetra::hud::text_scale};
     float widest = 0;
@@ -2642,6 +2643,15 @@ StatisticsPlace statistics_place(const Application &application, Vec2 viewport,
             left = std::max(left, state.center.x + state.radius);
         else
             right = std::min(right, state.center.x - state.radius);
+    // The tools' names beside their buttons (#1053) are the controls' too.
+    const float name_scale = kinetra::DebugMenu::scale(viewport);
+    for_each_tool_button(*controls, [&](const kinetra::ui::TouchControlState &button, std::string_view name) {
+        const auto rect = tool_name_rect(theme, name_scale, button, name);
+        if (button.center.x < viewport.x / 2)
+            left = std::max(left, rect.corner.x + rect.size.x);
+        else
+            right = std::min(right, rect.corner.x);
+    });
     const float room = std::max(0.f, right - left);
     const float scale =
         widest > 0 ? std::clamp((room - 2 * kinetra::hud::margin) / widest, 0.f, kinetra::hud::text_scale)
@@ -2650,14 +2660,15 @@ StatisticsPlace statistics_place(const Application &application, Vec2 viewport,
 }
 
 float statistics_top(const Application &application, Vec2 viewport,
-                     const kinetra::ui::TouchControls<PlayAction> *controls) {
+                     const kinetra::ui::TouchControls<PlayAction> *controls,
+                     const kinetra::ui::Theme &theme) {
     if (!application.statistics)
         return viewport.y;
     if (touch_shown(controls)) {
         int highest = 0;
         for (const auto &line : statistics_text(application))
             highest = std::max(highest, line.line);
-        return statistics_place(application, viewport, controls).line_top(viewport, highest);
+        return statistics_place(application, viewport, controls, theme).line_top(viewport, highest);
     }
     const auto &world = application.world();
     // The census panel as the default theme lays it out (the runtime's theme by default).
@@ -2982,7 +2993,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     }
     // The screen, as render() draws it.
     if (application.statistics) {
-        const auto place = statistics_place(application, viewport, controls);
+        const auto place = statistics_place(application, viewport, controls, frame.theme());
         for (const auto &line : statistics_text(application))
             frame.explain({{place.left, place.line_top(viewport, line.line)},
                            {kinetra::text_width(line.text) * place.scale,

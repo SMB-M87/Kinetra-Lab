@@ -266,11 +266,13 @@ inline constexpr float census_width = 236;
 /// of the viewport while Application::statistics is off. While `controls` show, only the
 /// statistics' lines, between them (statistics_place()).
 float statistics_top(const Application &application, kinetra::Vec2 viewport,
-                     const kinetra::ui::TouchControls<PlayAction> *controls = nullptr);
+                     const kinetra::ui::TouchControls<PlayAction> *controls = nullptr,
+                     const kinetra::ui::Theme &theme = kinetra::ui::default_theme());
 
 /// Where the statistics' lines are drawn: the left edge of their text and its scale. At the
 /// left margin at kinetra::hud::text_scale; while `controls` show, centered between the left
-/// and the right corner's controls, scaled down where the widest line would not fit there.
+/// and the right corner's controls and the tools' names beside them (drawn in `theme`), scaled
+/// down where the widest line would not fit there.
 struct StatisticsPlace {
     float left{};
     float scale{};
@@ -279,7 +281,8 @@ struct StatisticsPlace {
     float line_top(kinetra::Vec2 viewport, int line) const;
 };
 StatisticsPlace statistics_place(const Application &application, kinetra::Vec2 viewport,
-                                 const kinetra::ui::TouchControls<PlayAction> *controls = nullptr);
+                                 const kinetra::ui::TouchControls<PlayAction> *controls = nullptr,
+                                 const kinetra::ui::Theme &theme = kinetra::ui::default_theme());
 
 /// The chronicle feed (#629): how many of the newest events it shows, and how its entries fade
 /// with age: whole for feed_hold_seconds of simulated time, then over feed_fade_seconds (times
