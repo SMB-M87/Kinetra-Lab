@@ -1,6 +1,7 @@
 #include "dotio/presentation/session.h"
 #include "../cards.h"
 #include "dotio/difficulty.h"
+#include "dotio/presentation/hud_file.h"
 #include "dotio/presentation/presentation.h"
 #include "dotio/presentation/settings_file.h"
 #include "dotio/presentation/sound.h"
@@ -35,10 +36,21 @@ std::vector<std::string> sim_controls() {
     return lines;
 }
 
+/// The saved settings a session of `guide` reads and writes: those of its run, or none for a
+/// memory whose settings last only the run (a test's, a capture's), like the difficulty.
+kinetra_lab::SavedSet saved_of(const std::shared_ptr<kinetra_lab::GuideMemory> &guide) {
+    return guide && guide->settings ? guide->settings->which() : kinetra_lab::SavedSet{};
+}
+
 class DotioSession final : public Session {
     dotio::Application application_;
     /// Whether the balance is a person's own (Session::own_scene).
     bool own_scene_;
+    /// The run's store and the settings it keeps, for the HUD's places (hud_file.h), and the
+    /// places, read when the session starts.
+    std::shared_ptr<kinetra_lab::Store> store_;
+    kinetra_lab::SavedSet saved_;
+    dotio::HudPlaces places_;
     kinetra::TickBudget budget_;
     /// The run's accessibility settings, which the CALM MODE row borrows.
     std::shared_ptr<kinetra::Accessibility> accessibility_;
@@ -76,14 +88,15 @@ class DotioSession final : public Session {
     void ui_frame(const kinetra::Input &input, const kinetra::Camera2D &camera, double elapsed,
                   kinetra::Runtime *runtime) {
         guide_.frame(input, camera, elapsed, runtime, settings_.visible(), [&](ui::Frame &frame) {
-            explain_screen(frame, application_, settings_, menu_, &inspector_, camera, &controls_);
+            explain_screen(frame, application_, settings_, menu_, &inspector_, camera, &controls_, places_);
         });
     }
 
   public:
     DotioSession(std::uint32_t seed, const dotio::Balance &balance, bool own_scene,
                  std::shared_ptr<kinetra_lab::GuideMemory> guide)
-        : application_(seed, balance), own_scene_(own_scene),
+        : application_(seed, balance), own_scene_(own_scene), store_(kinetra_lab::store_of(guide)),
+          saved_(saved_of(guide)), places_(dotio::saved_hud(*store_, saved_)),
           accessibility_(kinetra_lab::accessibility_of(guide)), my_data_(kinetra_lab::data_rows_of(guide)),
           sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
           guide_(ui::CardCatalog{dotio_cards()}, std::move(guide), "dotio.hud.help") {}
@@ -105,9 +118,13 @@ class DotioSession final : public Session {
         if (!modal && !captured) {
             const bool inspecting = application_.inspect_enemy().has_value();
             map = dotio::press_map(application_, kinetra::ui::theme_for(*accessibility_, dotio::theme()),
-                                   input, camera, inspecting, map_state_);
+                                   input, camera, inspecting, map_state_, places_);
             if (map.toggle)
                 application_.large_map = !application_.large_map;
+            if (map.minimize) {
+                places_.map_minimized = !places_.map_minimized;
+                dotio::save_hud(*store_, places_, saved_);
+            }
         }
         sound_.click_if(kinetra_lab::pointer_pressed(pointer) &&
                         (!kinetra_lab::pointer_pressed(input) || modal || captured || map.taken));
@@ -185,7 +202,7 @@ class DotioSession final : public Session {
             [this, &runtime](const kinetra::Camera2D &camera) {
                 ui_frame(guide_.shown_input(), camera, 0, &runtime);
             },
-            &controls_);
+            &controls_, places_);
     }
     /// The settings panel's DIFFICULTY, which asks for the launcher's page of difficulties,
     /// and EXIT.

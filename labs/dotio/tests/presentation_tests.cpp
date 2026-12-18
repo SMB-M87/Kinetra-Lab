@@ -6,6 +6,7 @@
 // start over the enemy, the width of a path, and the color of an enemy's body in and outside
 // Debug Mode, and Dotio's sound: which moment queues which effect, and that a run with sound
 // reaches the same states as one without. CTest labels the suite `graphics`.
+#include "dotio/presentation/hud_file.h"
 #include "dotio/presentation/presentation.h"
 #include "dotio/presentation/session.h"
 #include "dotio/presentation/sound.h"
@@ -17,8 +18,10 @@
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
 #include "kinetra_lab/sound.h"
+#include "kinetra_lab/storage.h"
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/font.h>
+#include <kinetra/runtime/hud_text.h>
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/runtime/sound.h>
 #include <kinetra/view/debug_arrow.h>
@@ -32,6 +35,7 @@
 #include <bit>
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
 #include <initializer_list>
 #include <memory>
 #include <optional>
@@ -1473,4 +1477,139 @@ TEST_CASE("Dotio reaches the same states with sound on, with sound off, and neve
     }
     CHECK_MESSAGE(heard >= 10, "the loud world played its hits");
     CHECK(runtime.audio().settings().on == false);
+}
+
+TEST_CASE("Dotio's moved bars sit at their placement in both input modes, inside the window (#943)") {
+    dotio::Application application(42);
+    const auto width = [](std::string_view text) { return kinetra::text_width(text); };
+    using kinetra::ui::Anchor;
+    using kinetra::ui::Placement;
+    for (const Vec2 viewport : {Vec2{1920, 1080}, Vec2{1280, 800}, Vec2{390, 844}, Vec2{844, 390}}) {
+        CAPTURE(viewport.x);
+        CAPTURE(viewport.y);
+        const float scale = DebugMenu::scale(viewport);
+        auto controls = dotio::touch_controls();
+        controls.read(SyntheticInput{}.next_frame(), dotio::bindings(), {}, viewport);
+        dotio::Actions touched;
+        touched.device = kinetra::Device::touch;
+        for (const bool touch : {false, true}) {
+            CAPTURE(touch);
+            if (touch)
+                controls.read(SyntheticInput{}.next_frame(), dotio::bindings(), touched, viewport);
+            REQUIRE(controls.shown() == touch);
+            // Without places: today's layout exactly.
+            const auto automatic = dotio::hud_layout(application, viewport, width, &controls);
+            const auto none = dotio::hud_layout(application, viewport, width, &controls, dotio::HudPlaces{});
+            CHECK(none.bars == automatic.bars);
+            CHECK(automatic.bars_group.corner == automatic.bars[0].corner);
+            CHECK(automatic.bars_group.bottom() == doctest::Approx(automatic.bars[2].bottom()));
+            CHECK(automatic.bars_group.right() == doctest::Approx(automatic.bars[2].right()));
+
+            dotio::HudPlaces places;
+            places.bars.placement = Placement{Anchor::top, {0, 20}};
+            const auto moved = dotio::hud_layout(application, viewport, width, &controls, places);
+            CHECK(moved.bars_group.size == automatic.bars_group.size);
+            CHECK(moved.bars_group.center().x == doctest::Approx(viewport.x / 2));
+            CHECK(moved.bars_group.top() == doctest::Approx(20 * scale));
+            for (std::size_t i = 0; i < moved.bars.size(); ++i) {
+                CHECK(moved.bars[i].size == automatic.bars[i].size);
+                CHECK(moved.bars[i].corner.x - moved.bars_group.corner.x ==
+                      doctest::Approx(automatic.bars[i].corner.x - automatic.bars_group.corner.x));
+                CHECK(moved.bars[i].corner.y - moved.bars_group.corner.y ==
+                      doctest::Approx(automatic.bars[i].corner.y - automatic.bars_group.corner.y));
+            }
+            // A place past the window is kept inside it, below the toolbar.
+            places.bars.placement = Placement{Anchor::bottom_right, {300, 300}};
+            const auto clamped = dotio::hud_layout(application, viewport, width, &controls, places);
+            CHECK(clamped.bars_group.left() >= 0);
+            CHECK(clamped.bars_group.right() <= viewport.x + 0.01f);
+            CHECK(clamped.bars_group.bottom() <= viewport.y + 0.01f);
+            CHECK(clamped.bars_group.top() >= SettingsOverlay::toolbar_height);
+        }
+    }
+}
+
+namespace {
+/// The rectangle of the first screen element with `card` in the last frame of `session`.
+std::optional<kinetra::ui::Rect> shown_rect(const kinetra_lab::Session &session, std::string_view card) {
+    for (const auto &entry : session.explained().entries())
+        if (!entry.world && entry.card == card)
+            return entry.rect;
+    return std::nullopt;
+}
+} // namespace
+
+TEST_CASE("a restarted Dotio session shows the saved places; a capture's memory shows today's (#943)") {
+    const auto folder = std::filesystem::temp_directory_path() / "kinetra_dotio_hud_restart";
+    std::filesystem::remove_all(folder);
+    const auto store = std::make_shared<kinetra_lab::FolderStore>(folder);
+    dotio::HudPlaces places;
+    places.map.placement = kinetra::ui::Placement{kinetra::ui::Anchor::bottom_left, {10, -10}};
+    places.bars.placement = kinetra::ui::Placement{kinetra::ui::Anchor::top, {0, 40}};
+    REQUIRE(dotio::save_hud(*store, places));
+
+    Camera2D camera;
+    camera.viewport = {1280, 800};
+    camera.pixels_per_unit = dotio::initial_zoom;
+    const float scale = DebugMenu::scale(camera.viewport);
+    const auto shown = [&](std::shared_ptr<kinetra_lab::GuideMemory> memory) {
+        auto session = dotio::create_session(42, dotio::default_difficulty, std::move(memory));
+        SyntheticInput input;
+        input.move_to({600, 500});
+        for (int frame = 0; frame < 3; ++frame)
+            session->advance(1.0 / 60, input.next_frame(), camera);
+        const auto map = shown_rect(*session, "dotio.hud.map");
+        const auto health = shown_rect(*session, "dotio.hud.health");
+        REQUIRE(map.has_value());
+        REQUIRE(health.has_value());
+        return std::pair{*map, *health};
+    };
+    const auto [map, health] = shown(kinetra_lab::guide_memory(store, "dotio"));
+    CHECK(map.left() == doctest::Approx(10 * scale));
+    CHECK(map.bottom() == doctest::Approx(camera.viewport.y - 10 * scale));
+    CHECK(health.top() == doctest::Approx(40 * scale));
+
+    // A capture's or the tour's memory reads no saved settings, even over the same store.
+    auto capture = std::make_shared<kinetra_lab::GuideMemory>();
+    capture->store = store;
+    const auto [today_map, today_health] = shown(capture);
+    CHECK(today_map.right() == doctest::Approx(camera.viewport.x - kinetra::hud::margin));
+    CHECK(today_health.left() < camera.viewport.x / 4);
+    CHECK(today_health.top() > camera.viewport.y / 2);
+    std::filesystem::remove_all(folder);
+}
+
+TEST_CASE("the map's and the bars' opacity reach their drawing (#943)") {
+    Runtime runtime("Dotio HUD opacity", 640, 400);
+    runtime.reader().read_back(true);
+    const auto theme = dotio::theme();
+    const auto pixels = [&](float opacity) {
+        const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+        dotio::HudPlaces places;
+        places.map.opacity = opacity;
+        places.bars.opacity = opacity;
+        if (opacity != 1)
+            REQUIRE(dotio::save_hud(*store, places));
+        auto session = dotio::create_session(42, dotio::default_difficulty, kinetra_lab::guide_memory(store, "dotio"));
+        SyntheticInput input;
+        input.move_to({300, 200});
+        session->advance(0, input.next_frame(), runtime.camera);
+        session->render(runtime);
+        const auto map = dotio::map_layout(session->application(), theme, runtime.camera.viewport, false);
+        const auto hud = dotio::hud_layout(
+            session->application(), runtime.camera.viewport,
+            [](std::string_view text) { return dotio::hud_text_width(text); });
+        const auto &frame = runtime.reader().frame();
+        REQUIRE(map.corner.has_value());
+        const auto at = [&](Vec2 point) {
+            const auto pixel = frame.pixel(int(point.x), int(point.y));
+            return std::array{pixel[0], pixel[1], pixel[2]};
+        };
+        // The map's title bar left of its button, and the health bar's right end.
+        return std::pair{at({map.minimize.left() - 3, map.corner->top() + 3}),
+                         at({hud.bars[0].right() - 3, hud.bars[0].center().y})};
+    };
+    const auto opaque = pixels(1), faded = pixels(0.3f);
+    CHECK_MESSAGE(opaque.first != faded.first, "the map must fade");
+    CHECK_MESSAGE(opaque.second != faded.second, "the bars must fade");
 }

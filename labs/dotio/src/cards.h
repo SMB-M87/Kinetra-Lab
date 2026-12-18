@@ -6,7 +6,7 @@
 
 namespace dotio {
 
-/// The 103 explain cards of these docs, sorted by id.
+/// The 104 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog dotio_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -71,6 +71,14 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "The maze around you as far as you have seen it in this life; unseen cells stay dark.",
             "The maze has no end and no landmarks, so the way back is easy to lose.",
             "Press M or click the map to see everything you explored.",
+            "labs/dotio/docs/cards.md#the-rest-of-the-screen",
+        },
+        kinetra::ui::ExplainCard{
+            "dotio.hud.map_minimize",
+            "Minimize the map",
+            "Folds the small map down to its title row, or opens it again; the game remembers it.",
+            "The map covers a corner of the maze; folded, it leaves you more to see.",
+            "Click - to fold the map, then + or its title to open it.",
             "labs/dotio/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{

@@ -11,6 +11,7 @@
 #include <kinetra/runtime/hud_text.h>
 #include <kinetra/runtime/inspector_layout.h>
 #include <kinetra/runtime/inspector_view.h>
+#include <kinetra/runtime/renderer.h>
 #include <kinetra/runtime/ui/explain_mode.h>
 #include <kinetra/view/camera.h>
 
@@ -282,7 +283,8 @@ Vec2 drawn_camera_shift(Application &application) {
 
 void render(Runtime &runtime, Application &application, const SettingsOverlay &settings,
             const DebugMenu &menu, const InspectorView *inspector,
-            const std::function<void(const Camera2D &)> &on_top, const ui::TouchControls<Action> *controls) {
+            const std::function<void(const Camera2D &)> &on_top, const ui::TouchControls<Action> *controls,
+            const HudPlaces &places) {
     auto &world = application.simulation();
     // The camera follows the drawn player, or the drawn enemy it is locked on, not the
     // simulated one; Ghost moves per frame and needs no correction. Restored after the frame.
@@ -489,9 +491,12 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
         [&runtime](std::string_view text) {
             return ui::drawn_text_width(runtime, runtime.theme(), ui::TextRole::body, text);
         },
-        controls);
+        controls, places);
     const std::array values{player.health / player.max_health, player.mana / player.max_mana,
                             static_cast<float>(player.kills - 1) / player.max_bullet_kills};
+    {
+    // The bars fade as one, their panels and labels by the same amount.
+    const kinetra::ScopedOpacity faded(runtime.renderer(), places.bars.opacity);
     for (std::size_t i = 0; i < values.size(); ++i) {
         const auto &bar = hud.bars[i];
         panel(runtime, bar.center(), bar.size / 2, runtime.theme().colors.surface);
@@ -502,6 +507,7 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
         ui::draw_text(runtime, runtime.theme(), ui::TextRole::body, bar_labels[i],
                       bar.corner + Vec2{4, 4} * hud.scale, hud.scale, runtime.theme().colors.bright);
     }
+    }
     if (!hud.population.empty())
         ui::draw_text(runtime, runtime.theme(), ui::TextRole::body, hud.population, hud.population_origin,
                       hud.statistics_scale, hud::statistics_color);
@@ -511,7 +517,7 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
     if (controls)
         controls->draw(runtime, runtime.theme());
     // Over the touch controls: the world runs on under the large map, and any press closes it.
-    draw_map(runtime, application, snapshot.has_value());
+    draw_map(runtime, application, snapshot.has_value(), places);
     if (menu.visible)
         menu.draw(runtime, application.debug_entries());
     kinetra::draw_inspector(runtime, menu, inspector, snapshot ? &*snapshot : nullptr,
@@ -527,9 +533,18 @@ float hud_text_width(std::string_view text) {
     return ui::text_width(dotio::theme(), ui::TextRole::body, text);
 }
 
+ui::Rect hud_area(Vec2 viewport) {
+    return {{0, 0}, viewport};
+}
+
+ui::Rect hud_bounds(Vec2 viewport) {
+    const float top = std::min(viewport.y, SettingsOverlay::toolbar_height);
+    return {{0, top}, {viewport.x, viewport.y - top}};
+}
+
 HudLayout hud_layout(Application &application, Vec2 viewport,
                      const std::function<float(std::string_view)> &width,
-                     const ui::TouchControls<Action> *controls) {
+                     const ui::TouchControls<Action> *controls, const HudPlaces &places) {
     HudLayout hud;
     const float window_scale = std::min({2.f, viewport.x / 270, viewport.y / 240});
     hud.scale = window_scale;
@@ -551,6 +566,14 @@ HudLayout hud_layout(Application &application, Vec2 viewport,
         const float y = viewport.y - (62.f - static_cast<float>(i) * 18) * hud.scale;
         const float x = touch ? (left + right) / 2 - 92 * hud.scale : 8 * hud.scale;
         hud.bars[i] = {{x, y - 7 * hud.scale}, Vec2{184, 14} * hud.scale};
+    }
+    hud.bars_group = {hud.bars[0].corner, Vec2{184, 50} * hud.scale};
+    if (places.bars.placement) {
+        const auto moved = ui::placed(*places.bars.placement, hud.bars_group.size, hud_area(viewport),
+                                      DebugMenu::scale(viewport), hud_bounds(viewport));
+        for (auto &bar : hud.bars)
+            bar.corner += moved.corner - hud.bars_group.corner;
+        hud.bars_group = moved;
     }
     if (!application.statistics)
         return hud;
@@ -598,7 +621,7 @@ std::string_view state_card(const Enemy &enemy) {
 
 void explain_screen(ui::Frame &frame, Application &application, const SettingsOverlay &settings,
                     const DebugMenu &menu, const InspectorView *inspector, const Camera2D &camera,
-                    const ui::TouchControls<Action> *controls) {
+                    const ui::TouchControls<Action> *controls, const HudPlaces &places) {
     auto &world = application.simulation();
     const auto circle = [&frame](Vec2 center, float radius, std::string_view card) {
         const std::array core{to_world(center)};
@@ -634,7 +657,7 @@ void explain_screen(ui::Frame &frame, Application &application, const SettingsOv
     }
     const auto viewport = camera.viewport;
     const auto hud = hud_layout(
-        application, viewport, [](std::string_view text) { return hud_text_width(text); }, controls);
+        application, viewport, [](std::string_view text) { return hud_text_width(text); }, controls, places);
     for (std::size_t i = 0; i < hud.bars.size(); ++i)
         frame.explain(hud.bars[i], bar_cards[i]);
     if (!hud.population.empty())
@@ -653,9 +676,11 @@ void explain_screen(ui::Frame &frame, Application &application, const SettingsOv
     }
     // The minimap, over the touch controls, as render() draws it.
     const bool inspecting = inspector && !settings.visible() && application.inspect_enemy();
-    const auto map = map_layout(application, frame.theme(), viewport, inspecting);
-    if (map.corner)
+    const auto map = map_layout(application, frame.theme(), viewport, inspecting, places);
+    if (map.corner) {
         frame.explain(*map.corner, "dotio.hud.map");
+        frame.explain(map.minimize, "dotio.hud.map_minimize");
+    }
     if (map.large)
         frame.explain(*map.large, "dotio.hud.large_map");
     if (menu.visible)

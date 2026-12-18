@@ -28,11 +28,12 @@ std::string file_of(const std::string &data, int version = 1) {
 
 } // namespace
 
-TEST_CASE("the list names the settings of decision O3") {
+TEST_CASE("the list names the settings of decision O3 and Dotio's HUD places") {
     CHECK(kinetra_lab::saved_settings == kinetra_lab::SavedSet{SavedSetting::calm_mode, SavedSetting::sound,
-                                                               SavedSetting::dotio_difficulty});
-    for (const auto setting :
-         {SavedSetting::calm_mode, SavedSetting::sound, SavedSetting::dotio_difficulty}) {
+                                                               SavedSetting::dotio_difficulty,
+                                                               SavedSetting::dotio_hud});
+    for (const auto setting : {SavedSetting::calm_mode, SavedSetting::sound, SavedSetting::dotio_difficulty,
+                               SavedSetting::dotio_hud}) {
         CHECK(kinetra_lab::saved(setting));
         CHECK_FALSE(kinetra_lab::saved_settings.without(setting).has(setting));
     }

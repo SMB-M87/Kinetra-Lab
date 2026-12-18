@@ -729,6 +729,13 @@ why: The maze has no end and no landmarks, so the way back is easy to lose.
 try: Press M or click the map to see everything you explored.
 ```
 
+```card id=dotio.hud.map_minimize
+title: Minimize the map
+what: Folds the small map down to its title row, or opens it again; the game remembers it.
+why: The map covers a corner of the maze; folded, it leaves you more to see.
+try: Click - to fold the map, then + or its title to open it.
+```
+
 ```card id=dotio.hud.large_map
 title: Map of this life
 what: Every cell you have seen since your last death; the game runs on while it shows.

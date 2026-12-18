@@ -1,11 +1,18 @@
 // Window-free tests of Dotio's minimap (#489): where its panels sit, what each style shows, and
 // what a press, M and a click do through the session.
 #include "dotio/application.h"
+#include "dotio/presentation/hud_file.h"
 #include "dotio/presentation/presentation.h"
 #include "dotio/presentation/session.h"
 #include "dotio/presentation/theme.h"
 
+#include "kinetra_lab/guide.h"
+#include "kinetra_lab/storage.h"
+
+#include <kinetra/runtime/debug_menu.h>
+#include <kinetra/runtime/hud_text.h>
 #include <kinetra/runtime/settings_view.h>
+#include <kinetra/view/ui/placement.h>
 #include <kinetra/view/synthetic_input.h>
 
 #include <doctest/doctest.h>
@@ -13,6 +20,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string_view>
 
@@ -124,11 +132,11 @@ TEST_CASE("the small map goes below the frame-time graph and gives way to the in
     // Each placement keeps to its own panels.
     const MapStyle corner_only{MapPlacement::corner, MapEnemies::none, MapFog::dark};
     const MapStyle large_only{MapPlacement::large, MapEnemies::none, MapFog::dark};
-    CHECK(dotio::map_layout(application, theme, viewport, false, corner_only).corner.has_value());
-    CHECK_FALSE(dotio::map_layout(application, theme, viewport, false, corner_only).large.has_value());
-    CHECK(dotio::map_layout(application, theme, viewport, false, large_only).large.has_value());
+    CHECK(dotio::map_layout(application, theme, viewport, false, {}, corner_only).corner.has_value());
+    CHECK_FALSE(dotio::map_layout(application, theme, viewport, false, {}, corner_only).large.has_value());
+    CHECK(dotio::map_layout(application, theme, viewport, false, {}, large_only).large.has_value());
     application.large_map = false;
-    CHECK_FALSE(dotio::map_layout(application, theme, viewport, false, large_only).corner.has_value());
+    CHECK_FALSE(dotio::map_layout(application, theme, viewport, false, {}, large_only).corner.has_value());
 }
 
 /// The ticks `session` runs in `frames` frames of 1/60 s.
@@ -364,4 +372,125 @@ TEST_CASE("the settings panel pauses Dotio over the large map, and its resume ru
     CHECK(application.large_map);
     CHECK_FALSE(application.paused());
     CHECK(ticks_in(*session, input, camera, 6) > 0);
+}
+
+TEST_CASE("a moved small map sits at its placement in every window, inside it below the toolbar (#943)") {
+    dotio::Application application(42);
+    const auto theme = dotio::theme();
+    using kinetra::ui::Anchor;
+    using kinetra::ui::Placement;
+    for (const Vec2 viewport : {Vec2{1920, 1080}, Vec2{1280, 800}, Vec2{390, 844}, Vec2{844, 390}}) {
+        CAPTURE(viewport.x);
+        CAPTURE(viewport.y);
+        const float scale = kinetra::DebugMenu::scale(viewport);
+        // Without places: today's layout, top right below the toolbar.
+        const auto automatic = dotio::map_layout(application, theme, viewport, false);
+        REQUIRE(automatic.corner.has_value());
+        CHECK(automatic.corner->right() == doctest::Approx(viewport.x - kinetra::hud::margin));
+        CHECK(automatic.corner->top() ==
+              doctest::Approx(kinetra::SettingsOverlay::toolbar_height + kinetra::hud::margin));
+        CHECK_FALSE(automatic.minimized);
+
+        dotio::HudPlaces places;
+        places.map.placement = Placement{Anchor::bottom_left, {10, -10}};
+        const auto moved = dotio::map_layout(application, theme, viewport, false, places);
+        REQUIRE(moved.corner.has_value());
+        CHECK(moved.corner->size == automatic.corner->size);
+        CHECK(moved.corner->left() == doctest::Approx(10 * scale));
+        CHECK(moved.corner->bottom() == doctest::Approx(viewport.y - 10 * scale));
+        CHECK(inside(*moved.corner, viewport));
+        CHECK(moved.corner_map.corner.x - moved.corner->corner.x ==
+              doctest::Approx(automatic.corner_map.corner.x - automatic.corner->corner.x));
+        const auto back =
+            kinetra::ui::placement_of(*moved.corner, dotio::hud_area(viewport), scale);
+        CHECK(back.anchor == Anchor::bottom_left);
+        CHECK(back.offset.x == doctest::Approx(10));
+        CHECK(back.offset.y == doctest::Approx(-10));
+
+        // A place past the window, or over the toolbar, is kept inside, below the toolbar.
+        places.map.placement = Placement{Anchor::top_right, {500, -500}};
+        const auto clamped = dotio::map_layout(application, theme, viewport, false, places);
+        REQUIRE(clamped.corner.has_value());
+        CHECK(inside(*clamped.corner, viewport));
+        CHECK(clamped.corner->top() >= kinetra::SettingsOverlay::toolbar_height);
+
+        // The inspector and the large map still hide it.
+        CHECK_FALSE(dotio::map_layout(application, theme, viewport, true, places).corner.has_value());
+    }
+}
+
+TEST_CASE("a minimized small map is its title row with the button in it (#943)") {
+    dotio::Application application(42);
+    const auto theme = dotio::theme();
+    const Vec2 viewport{1280, 800};
+    const float row = theme.metrics.row_height * kinetra::DebugMenu::scale(viewport);
+    const auto open = dotio::map_layout(application, theme, viewport, false);
+    REQUIRE(open.corner.has_value());
+    CHECK(open.corner->contains(open.minimize.center()));
+    CHECK(open.minimize.top() == doctest::Approx(open.corner->top()));
+    CHECK(open.minimize.right() == doctest::Approx(open.corner->right()));
+    CHECK(open.minimize.size.y == doctest::Approx(row));
+
+    dotio::HudPlaces places;
+    places.map_minimized = true;
+    const auto minimized = dotio::map_layout(application, theme, viewport, false, places);
+    REQUIRE(minimized.corner.has_value());
+    CHECK(minimized.minimized);
+    CHECK(minimized.corner->size.y == doctest::Approx(row));
+    CHECK(minimized.corner->size.x == doctest::Approx(open.corner->size.x));
+    CHECK(minimized.corner->corner == open.corner->corner);
+    CHECK(minimized.corner_map.size == Vec2{});
+    CHECK(minimized.minimize == open.minimize);
+}
+
+TEST_CASE("the map's - button minimizes it and + restores it without the large map or a shot (#943)") {
+    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    auto session = dotio::create_session(42, dotio::default_difficulty, kinetra_lab::guide_memory(store, "dotio"));
+    auto &application = session->application();
+    auto &player = application.simulation().get_player();
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    run(*session, input, camera);
+    const auto open = rect_of(*session, "dotio.hud.map");
+    const auto button = rect_of(*session, "dotio.hud.map_minimize");
+    REQUIRE(open.has_value());
+    REQUIRE(button.has_value());
+
+    const auto press = [&](Vec2 at) {
+        player.cooldown = 0;
+        player.mana = player.max_mana;
+        input.move_to(at).click();
+        run(*session, input, camera, 1);
+        input.move_to(rest);
+        run(*session, input, camera);
+        CHECK_FALSE(application.large_map);
+        CHECK_MESSAGE(player.cooldown == 0, "a press on the map's button must not shoot");
+    };
+    press(button->center());
+    const auto minimized = rect_of(*session, "dotio.hud.map");
+    REQUIRE(minimized.has_value());
+    CHECK(minimized->size.y < open->size.y / 3);
+    CHECK(dotio::saved_hud(*store).map_minimized);
+
+    // + restores it.
+    press(button->center());
+    CHECK(rect_of(*session, "dotio.hud.map")->size.y == doctest::Approx(open->size.y));
+    CHECK_FALSE(dotio::saved_hud(*store).map_minimized);
+
+    // A press elsewhere on the minimized title restores it too.
+    press(button->center());
+    REQUIRE(rect_of(*session, "dotio.hud.map")->size.y < open->size.y / 3);
+    press({open->left() + 4, open->top() + 4});
+    CHECK(rect_of(*session, "dotio.hud.map")->size.y == doctest::Approx(open->size.y));
+
+    // A memory whose settings last only the run, as a test's or a capture's, saves nothing.
+    const auto own = std::make_shared<kinetra_lab::GuideMemory>();
+    session = dotio::create_session(42, dotio::default_difficulty, own);
+    input.move_to(rest);
+    run(*session, input, camera);
+    input.move_to(button->center()).click();
+    run(*session, input, camera, 1);
+    CHECK(rect_of(*session, "dotio.hud.map")->size.y < open->size.y / 3);
+    CHECK(own->store->entries().empty());
 }
