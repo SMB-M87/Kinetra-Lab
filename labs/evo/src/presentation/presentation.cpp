@@ -1099,8 +1099,8 @@ bool touch_shown(const kinetra::ui::TouchControls<PlayAction> *controls) {
 
 /// Where the name of the tool of `button`, a tool button of touch_controls(), stands: left of
 /// it, centered on its middle, in the small role of `theme` at `scale` (#1053).
-kinetra::ui::Rect tool_name_rect(const kinetra::ui::Theme &theme, float scale, const kinetra::ui::TouchControlState &button,
-                                 std::string_view name) {
+kinetra::ui::Rect tool_name_rect(const kinetra::ui::Theme &theme, float scale,
+                                 const kinetra::ui::TouchControlState &button, std::string_view name) {
     const Vec2 size{kinetra::ui::text_width(theme, kinetra::ui::TextRole::small, name) * scale,
                     kinetra::ui::text_height(theme, kinetra::ui::TextRole::small) * scale};
     const float gap = theme.metrics.gap * scale;
@@ -1975,8 +1975,8 @@ void draw_hold_ring(Runtime &runtime, Vec2 at, float share) {
     constexpr float radius_pixels = 34, width_pixels = 5;
     const auto &colors = runtime.theme().colors;
     const auto &camera = runtime.camera;
-    draw_ring(runtime, camera.screen_to_world(at), radius_pixels / camera.pixels_per_unit, share, width_pixels,
-              colors.accent, scaled(colors.border, 0.8f));
+    draw_ring(runtime, camera.screen_to_world(at), radius_pixels / camera.pixels_per_unit, share,
+              width_pixels, colors.accent, scaled(colors.border, 0.8f));
 }
 
 namespace {
@@ -3077,12 +3077,13 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
                                                                   : control_cards[i]);
         // Each tool's name beside its button explains as the button does.
         std::size_t button = 1;
-        for_each_tool_button(*controls, [&](const kinetra::ui::TouchControlState &state, std::string_view name) {
-            frame.explain(tool_name_rect(frame.theme(), frame.scale(), state, name),
-                          button == hunters_button && !hunters_offered ? "evo.hand.hunters_absent"
-                                                                       : control_cards[button]);
-            ++button;
-        });
+        for_each_tool_button(
+            *controls, [&](const kinetra::ui::TouchControlState &state, std::string_view name) {
+                frame.explain(tool_name_rect(frame.theme(), frame.scale(), state, name),
+                              button == hunters_button && !hunters_offered ? "evo.hand.hunters_absent"
+                                                                           : control_cards[button]);
+                ++button;
+            });
     }
     if (menu.visible)
         menu.explain(frame, viewport, application.debug_entries(), "evo.menu.panel");

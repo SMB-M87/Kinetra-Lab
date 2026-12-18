@@ -71,7 +71,8 @@ class EvoSession final : public Session {
     bool on_meadow(kinetra::Vec2 at, const kinetra::Camera2D &camera) const {
         const kinetra::Aabb point{at, at};
         const auto map = map_layout(application_, theme_, camera.viewport);
-        return at.y > HandToolbar::bounds().max.y && !(map && map->bounds.contains(at)) && !on_legend(at, camera) &&
+        return at.y > HandToolbar::bounds().max.y && !(map && map->bounds.contains(at)) &&
+               !on_legend(at, camera) &&
                !(application_.chosen() && brain_panel(camera.viewport).bounds.overlaps(point));
     }
 
@@ -245,7 +246,8 @@ class EvoSession final : public Session {
         kinetra::Input input = guide_.world_input(pointer, settings_.visible());
         const auto long_pressed = long_press_.update(input, elapsed);
         if (placing_finger_) {
-            std::erase_if(input.fingers, [&](const kinetra::Finger &finger) { return finger.id == *placing_finger_; });
+            std::erase_if(input.fingers,
+                          [&](const kinetra::Finger &finger) { return finger.id == *placing_finger_; });
             if (!long_press_.pressed(*placing_finger_))
                 placing_finger_.reset();
         }
@@ -304,7 +306,8 @@ class EvoSession final : public Session {
         evo::render(
             runtime, application_, settings_, menu_, name_draft, guide_.explaining(),
             [this, &runtime](const kinetra::Camera2D &camera) {
-                if (const auto &pressing = long_press_.pressing(); pressing && pressing->share >= hold_ring_from)
+                if (const auto &pressing = long_press_.pressing();
+                    pressing && pressing->share >= hold_ring_from)
                     draw_hold_ring(runtime, pressing->at, pressing->share);
                 ui_frame(guide_.shown_input(), camera, 0, &runtime);
             },

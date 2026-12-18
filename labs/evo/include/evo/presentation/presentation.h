@@ -336,8 +336,8 @@ float overlay_legend_width(const kinetra::ui::Theme &theme, std::span<const kine
 kinetra::ui::Rect overlay_legend_rect(const Application &application, const kinetra::ui::Theme &theme,
                                       kinetra::Vec2 viewport, std::span<const kinetra::ui::LegendRow> rows);
 /// Gives a press of `input` on the overlays' legend to it, a left click or a finger's tap: folds
-/// or opens the legend, or hides or shows a row's colors (Application::legend_hidden). A right click on it is taken and changes
-/// nothing, so it drops no food. Returns whether the press was the legend's.
+/// or opens the legend, or hides or shows a row's colors (Application::legend_hidden). A right click on it is
+/// taken and changes nothing, so it drops no food. Returns whether the press was the legend's.
 bool press_overlay_legend(Application &application, const kinetra::Input &input,
                           const kinetra::Camera2D &camera, const kinetra::ui::Theme &theme);
 
