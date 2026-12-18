@@ -210,14 +210,12 @@ Every Lab executable (`kinetra`, `kinetra_demo`, `kinetra_dotio`, `kinetra_i4sim
 
 ### Snapshots
 
-Every lab's state keeps Kinetra's snapshot contract (`kinetra::Snapshot`, [workbench](../external/Kinetra/docs/workbench.md#fingerprints-and-snapshots)): `fingerprint()`, `store()` and `restored()`, so that store, restore and run on gives the same fingerprints as running on. A snapshot's first line is `kinetra-snapshot 1 <lab> <version> tick <tick> fingerprint <16 hex>`; the lab's `restored_snapshot()` refuses another lab, another version, or a restored state whose fingerprint is not the header's. Evo stores its state; i4sim, the Demo and Dotio store how they got there and replay it, which costs as much as the run did, and a fault's snapshot replays into the tick that threw, which then throws again. What only shows (the selection, trails, layers) is not stored, and changes made past the journal (i4sim's mover-step switches, `motion().steps()`) make the restore refuse.
+Evo's and i4sim's states keep Kinetra's snapshot contract (`kinetra::Snapshot`, [workbench](../external/Kinetra/docs/workbench.md#fingerprints-and-snapshots)): `fingerprint()`, `store()` and `restored()`, so that store, restore and run on gives the same fingerprints as running on; the Demo and Dotio follow in the second step of SMB-M87/Kinetra#426. A snapshot's first line is `kinetra-snapshot 1 <lab> <version> tick <tick> fingerprint <16 hex>`; the lab's `restored_snapshot()` refuses another lab, another version, or a restored state whose fingerprint is not the header's. Each lab stores its whole state, never a replay: what each part changes while it runs, in Kinetra's state text (`kinetra::StateWriter`, one tagged line of exact numbers per record), and the engine's mechanisms a lab holds store their own (`store_state()`, `restore_state()`). What only shows or diagnoses (the selection, trails, layers, i4sim's event log and steering diagnosis) is not stored, nor what each tick refills before it reads it.
 
 | Lab | Snapshot | Stored as |
 | --- | --- | --- |
 | Evo | `evo` 1, `evo::store_snapshot()` | the header line, then `World::store()`: the whole world |
-| i4sim | `i4sim` 1, `i4sim::store_snapshot()` | the header line, then `Simulation::store()`: `i4sim-journal 1`, the seed, the blueprint and every command with the ticks between |
-| Demo | `demo` 1, `demo::store_snapshot()` | the header line, then `Application::store()`: `demo-journal 1`, the scenario or the scene file's layout, and every frame with its ticks, camera and commands |
-| Dotio | `dotio` 1, `dotio::store_snapshot()` | the header line, then `Application::store()`: `dotio-journal 1`, the seed and balance, and every frame with its ticks, camera and commands |
+| i4sim | `i4sim` 1, `i4sim::store_snapshot()` | the header line, then `Simulation::store()`: `i4sim-state 1`, the seed, the blueprint, the motion settings, then the state of the run, the clock, the heatmap, every mover, the traffic, the passing plans, the production with its random engine, the motion systems, the shuttle, the stalls, the waiting and make-way, and `end` |
 
 ## Build and run
 

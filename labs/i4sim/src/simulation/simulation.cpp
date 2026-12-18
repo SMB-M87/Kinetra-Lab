@@ -2,7 +2,6 @@
 #include "i4sim/simulation/detail/routing.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
 #include "i4sim/simulation/flow_metrics.h"
-#include "journal_text.h"
 
 #include <kinetra/simulation/box_route.h>
 #include <nlohmann/json.hpp>
@@ -155,33 +154,26 @@ void Simulation::configure_motion(MotionSettings settings) {
             m.goal_source = goal;
         }
     }
-    journal(motion_line(motion_));
 }
 void Simulation::single_step() {
     if (state_ != RunState::paused)
         return;
-    journal("step");
     state_ = RunState::running;
-    step_tick();
+    tick();
     if (state_ == RunState::running)
         state_ = RunState::paused;
 }
 void Simulation::run() {
-    if (state_ != RunState::paused)
-        return;
-    journal("run");
-    state_ = RunState::running;
+    if (state_ == RunState::paused)
+        state_ = RunState::running;
 }
 void Simulation::pause() {
-    if (state_ != RunState::running)
-        return;
-    journal("pause");
-    state_ = RunState::paused;
+    if (state_ == RunState::running)
+        state_ = RunState::paused;
 }
 void Simulation::updates_per_second(unsigned rate) {
     if (rate < 1 || rate > most_updates_per_second)
         throw std::invalid_argument("UPS must be in 1.." + std::to_string(most_updates_per_second));
-    journal("ups " + std::to_string(rate));
     ups_ = rate;
     run_.rate(rate);
     // The new clock starts with no accumulated time; blending from the last tick's start
@@ -229,31 +221,25 @@ void Simulation::advance(double elapsed, kinetra::RunMode mode, double speed, st
     motion_step_.refill_steering(fleet_.movers);
 }
 std::uint64_t Simulation::add_product(ProductKind kind) {
-    const auto id = production_.add_product(kind, fleet_.movers.size(), ticks_);
-    journal("product " + std::to_string(int(kind)));
-    return id;
+    return production_.add_product(kind, fleet_.movers.size(), ticks_);
 }
 void Simulation::toggle_mover(std::size_t index) {
     auto &m = fleet_.movers.at(index);
-    journal("toggle_mover " + std::to_string(index));
     m.operator_held = !m.operator_held;
     if (m.operator_held)
         m.body.velocity = {};
 }
 void Simulation::toggle_producer(std::size_t index) {
     production_.toggle_producer(index);
-    journal("toggle_producer " + std::to_string(index));
 }
 GoalResult Simulation::move_to(std::size_t index, Vec2 target) {
     const auto result = send_manual(index, target);
-    journal("move_to " + std::to_string(index) + ' ' + point_text(target));
     if (result)
         shuttle_.leave(index);
     return result;
 }
 GoalResult Simulation::shuttle(std::size_t index, Vec2 target) {
     const auto start = fleet_.movers.at(index).body.position;
-    journal("shuttle " + std::to_string(index) + ' ' + point_text(target));
     const auto result = send_manual(index, target);
     if (result)
         shuttle_.join(index, start, fleet_.movers[index].destination);
@@ -286,10 +272,6 @@ GoalResult Simulation::send_manual(std::size_t index, Vec2 target) {
 void Simulation::tick() {
     if (!running())
         return;
-    ++journal_ticks_;
-    step_tick();
-}
-void Simulation::step_tick() {
     if (ticks_ >= finishing_tick()) {
         state_ = RunState::finished;
         return;
@@ -397,7 +379,6 @@ bool Simulation::system_on(std::size_t index) const {
 void Simulation::switch_system(std::size_t index, bool on) {
     if (on == motion_step_.system_on(index))
         return;
-    journal("system " + std::to_string(index) + (on ? " 1" : " 0"));
     motion_step_.switch_system(index, on);
     if (on)
         return;
@@ -441,7 +422,6 @@ bool Simulation::workload() const {
     return workload_;
 }
 void Simulation::set_workload(bool enabled) {
-    journal(enabled ? "workload 1" : "workload 0");
     workload_ = enabled;
 }
 unsigned Simulation::updates_per_second() const {

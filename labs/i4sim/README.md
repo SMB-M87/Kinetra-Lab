@@ -240,7 +240,7 @@ Each is off by default, in DEBUG → TRAFFIC; the exact rules are in the [archit
 - **Observation does not decide.** Stall detection, the event log, `FlowMetrics` and drawing change no decision.
 - **Controller.** Calls that touch the simulation require `loaded()`; a load, restart or close invalidates `simulation()`. A failed load changes nothing.
 - **Layers.** The logic library uses `Kinetra::Simulation` and only `input.h` and `debug.h` of `kinetra_lab` ([Lab boundaries](../../.agents/README.md#lab-boundaries)).
-- **A snapshot is a journal.** `Simulation` journals every command and the ticks between them; `i4sim::store_snapshot()` writes Kinetra's snapshot header, the blueprint, the seed and that journal, and `i4sim::restored_snapshot()` builds and runs it again and refuses a result whose `fingerprint()` is not the header's ([snapshots](../README.md#snapshots)). A new command of `Simulation` joins the journal.
+- **A snapshot is the whole state.** `i4sim::store_snapshot()` writes Kinetra's snapshot header and `Simulation::store()`: the blueprint, the seed and the motion settings, from which `Simulation::restored()` builds the simulation, then what each part changes while it runs (`store_state()` in `src/simulation/state.cpp`, and the engine's mechanisms their own); `i4sim::restored_snapshot()` refuses a result whose `fingerprint()` is not the header's ([snapshots](../README.md#snapshots)). A part that gains a member that changes while running stores it, or the snapshot test, which compares the whole state of the restored run with the original's as both go on, fails.
 
 ## Changing this module
 

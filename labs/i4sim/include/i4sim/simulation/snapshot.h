@@ -8,12 +8,12 @@
 #include <string_view>
 
 /// i4sim's snapshot (SMB-M87/Kinetra#426): a simulation in Kinetra's snapshot contract
-/// (`kinetra/simulation/snapshot.h`), stored as its blueprint, seed and journal
-/// (Simulation::store()) and restored by running that journal again.
+/// (`kinetra/simulation/snapshot.h`), stored as its whole state (Simulation::store()) and
+/// restored from it without running again.
 namespace i4sim {
 
 /// The kind and version in the header line of i4sim's snapshot (kinetra::SnapshotHeader).
-/// Version 1 is the header line followed by Simulation::store()'s journal, which has its own
+/// Version 1 is the header line followed by Simulation::store()'s state, which has its own
 /// version.
 inline constexpr std::string_view snapshot_kind = "i4sim";
 inline constexpr std::uint32_t snapshot_version = 1;

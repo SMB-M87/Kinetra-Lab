@@ -1,10 +1,11 @@
-// The simulation's fingerprint, its journal and its snapshot (SMB-M87/Kinetra#426).
+// The simulation's fingerprint, its stored state and its snapshot (SMB-M87/Kinetra#426).
 #include "i4sim/simulation/snapshot.h"
 #include "i4sim/simulation/simulation.h"
-#include "journal_text.h"
+#include "state.h"
 
 #include <kinetra/simulation/fingerprint.h>
 #include <kinetra/simulation/snapshot.h>
+#include <kinetra/simulation/state_text.h>
 
 #include <cstddef>
 #include <istream>
@@ -22,15 +23,40 @@ using namespace detail;
 
 namespace {
 
-/// The first line of a journal, with its version.
-constexpr std::string_view journal_heading = "i4sim-journal 1";
+using kinetra::double_of;
+using kinetra::double_text;
+using kinetra::flag_of;
+using kinetra::flag_text;
+using kinetra::float_of;
+using kinetra::float_text;
+using kinetra::number_of;
+using kinetra::point_text;
+
+/// The first line of a stored state, with its version.
+constexpr std::string_view state_heading = "i4sim-state 1";
+
+/// The line of `motion`: `motion` and every field of MotionSettings, in declaration order. A
+/// new field of MotionSettings, NumericsSettings or GeometrySettings joins it and motion_of(),
+/// and the state's version goes up.
+std::string motion_line(const MotionSettings &motion) {
+    const auto flag = flag_text;
+    return "motion " + std::to_string(int(motion.profile)) + flag(motion.path_planning) +
+           flag(motion.heatmap) + flag(motion.route_recovery) + flag(motion.parking_traffic) +
+           flag(motion.junction_traffic) + flag(motion.corridor_traffic) + flag(motion.predictive_passing) +
+           ' ' + double_text(motion.speed) + ' ' + double_text(motion.acceleration_limit) + ' ' +
+           double_text(motion.horizon) + ' ' + std::to_string(motion.steps_per_second) +
+           flag(motion.make_way) + flag(motion.departure_check) + flag(motion.right_of_way) +
+           flag(motion.safety_stop) + flag(motion.geometry.exact_predicates) +
+           flag(motion.geometry.guaranteed_avoidance) + ' ' +
+           std::to_string(int(motion.geometry.guarantee_mutation));
+}
 
 /// Text as its length in bytes, a space and the bytes, so it may hold anything.
 std::string text_of(std::string_view text) {
     return std::to_string(text.size()) + ' ' + std::string(text);
 }
 
-/// Reads the words and texts of a journal, line by line.
+/// Reads the words and texts of a stored blueprint, line by line.
 class Reader {
   public:
     explicit Reader(std::istream &in) : in_(in) {}
@@ -38,7 +64,7 @@ class Reader {
     /// The next line, split into words; throws at the end of the stream.
     const std::vector<std::string_view> &line(std::string_view expected_first = {}) {
         if (!std::getline(in_, line_))
-            throw std::runtime_error("i4sim journal: ends early");
+            throw std::runtime_error("i4sim state: ends early");
         words_.clear();
         std::string_view rest = line_;
         while (!rest.empty()) {
@@ -51,42 +77,41 @@ class Reader {
             rest.remove_prefix(end);
         }
         if (words_.empty())
-            throw std::runtime_error("i4sim journal: an empty line");
+            throw std::runtime_error("i4sim state: an empty line");
         if (!expected_first.empty() && words_[0] != expected_first)
-            throw std::runtime_error("i4sim journal: expected '" + std::string(expected_first) + "', not '" +
+            throw std::runtime_error("i4sim state: expected '" + std::string(expected_first) + "', not '" +
                                      line_ + "'");
         return words_;
     }
     /// The words of the last line, checked to be `count`.
     const std::vector<std::string_view> &words(std::size_t count) const {
         if (words_.size() != count)
-            throw std::runtime_error("i4sim journal: malformed line '" + line_ + "'");
+            throw std::runtime_error("i4sim state: malformed line '" + line_ + "'");
         return words_;
     }
     /// A text written by text_of() after `key`, on its own line.
     std::string text(std::string_view key) {
         if (!std::getline(in_, line_))
-            throw std::runtime_error("i4sim journal: ends early");
+            throw std::runtime_error("i4sim state: ends early");
         const std::string prefix = std::string(key) + ' ';
         if (!line_.starts_with(prefix))
-            throw std::runtime_error("i4sim journal: expected '" + std::string(key) + "', not '" + line_ +
-                                     "'");
+            throw std::runtime_error("i4sim state: expected '" + std::string(key) + "', not '" + line_ + "'");
         std::string_view rest = std::string_view(line_).substr(prefix.size());
         const auto space = rest.find(' ');
         if (space == std::string_view::npos)
-            throw std::runtime_error("i4sim journal: malformed text in '" + line_ + "'");
+            throw std::runtime_error("i4sim state: malformed text in '" + line_ + "'");
         const auto size = number_of<std::size_t>(rest.substr(0, space), "text length");
         std::string text(rest.substr(space + 1));
         // A text may hold line breaks: read on until it has its length.
         while (text.size() < size) {
             std::string more;
             if (!std::getline(in_, more))
-                throw std::runtime_error("i4sim journal: a text ends early");
+                throw std::runtime_error("i4sim state: a text ends early");
             text += '\n';
             text += more;
         }
         if (text.size() != size)
-            throw std::runtime_error("i4sim journal: a text is longer than its length");
+            throw std::runtime_error("i4sim state: a text is longer than its length");
         return text;
     }
 
@@ -120,7 +145,7 @@ void write_blueprint(std::ostream &out, const Blueprint &blueprint) {
 Model model_of(std::string_view word) {
     const auto value = number_of<int>(word, "model");
     if (value < 0 || value > int(Model::manuel))
-        throw std::runtime_error("i4sim journal: unknown model " + std::string(word));
+        throw std::runtime_error("i4sim state: unknown model " + std::string(word));
     return Model(value);
 }
 
@@ -131,7 +156,7 @@ std::size_t count_of(Reader &reader, std::string_view key) {
     reader.line(key);
     const auto count = number_of<std::size_t>(reader.words(2)[1], "count");
     if (count > most_units)
-        throw std::runtime_error("i4sim journal: too many " + std::string(key));
+        throw std::runtime_error("i4sim state: too many " + std::string(key));
     return count;
 }
 
@@ -179,7 +204,7 @@ Blueprint read_blueprint(Reader &reader) {
 
 MotionSettings motion_of(const std::vector<std::string_view> &words) {
     if (words.size() != 20)
-        throw std::runtime_error("i4sim journal: malformed motion line");
+        throw std::runtime_error("i4sim state: malformed motion line");
     MotionSettings motion;
     motion.profile = SteeringProfile(number_of<int>(words[1], "profile"));
     motion.path_planning = flag_of(words[2]);
@@ -201,24 +226,12 @@ MotionSettings motion_of(const std::vector<std::string_view> &words) {
     motion.geometry.guaranteed_avoidance = flag_of(words[18]);
     const auto mutation = number_of<int>(words[19], "guarantee mutation");
     if (mutation < 0 || mutation > int(kinetra::GuaranteeMutation::minimax_relaxation))
-        throw std::runtime_error("i4sim journal: invalid guarantee mutation");
+        throw std::runtime_error("i4sim state: invalid guarantee mutation");
     motion.geometry.guarantee_mutation = kinetra::GuaranteeMutation(mutation);
     return motion;
 }
 
-Vec2 point_of(const std::vector<std::string_view> &words) {
-    return {float_of(words[2], "point"), float_of(words[3], "point")};
-}
-
 } // namespace
-
-void Simulation::journal(std::string line) {
-    if (journal_ticks_ > 0) {
-        journal_.push_back("ticks " + std::to_string(journal_ticks_));
-        journal_ticks_ = 0;
-    }
-    journal_.push_back(std::move(line));
-}
 
 std::uint64_t Simulation::fingerprint() const {
     kinetra::Fingerprint hash;
@@ -247,84 +260,60 @@ std::uint64_t Simulation::fingerprint() const {
 }
 
 void Simulation::store(std::ostream &out) const {
-    out << journal_heading << '\n' << "seed " << seed_ << '\n';
+    out << state_heading << '\n' << "seed " << seed_ << '\n';
     write_blueprint(out, blueprint_);
-    out << "journal\n";
-    for (const auto &line : journal_)
-        out << line << '\n';
-    if (journal_ticks_ > 0)
-        out << "ticks " << journal_ticks_ << '\n';
-    out << "end\n";
+    out << motion_line(motion_) << '\n';
+    kinetra::StateWriter state(out);
+    state.line("run") << state_ << workload_ << ups_ << ticks_ << time_at_step_change_
+                      << ticks_at_step_change_;
+    run_.store_state(state);
+    floor_.store_state(state);
+    store_fleet(state, fleet_);
+    traffic_.store_state(state);
+    passing_.store_state(state);
+    production_.store_state(state);
+    motion_step_.store_state(state);
+    shuttle_.store_state(state);
+    stalls_.store_state(state);
+    waiting_.store_state(state);
+    make_way_.store_state(state);
+    state.line("end");
 }
 
 Simulation Simulation::restored(std::istream &in) {
     Reader reader(in);
     {
         std::string heading;
-        if (!std::getline(in, heading) || heading != journal_heading)
-            throw std::runtime_error("Not an i4sim journal of version 1: '" + heading + "'");
+        if (!std::getline(in, heading) || heading != state_heading)
+            throw std::runtime_error("Not an i4sim state of version 1: '" + heading + "'");
     }
     reader.line("seed");
     const auto seed = number_of<std::uint32_t>(reader.words(2)[1], "seed");
     Simulation simulation(read_blueprint(reader), seed);
-    reader.line("journal");
-    reader.words(1);
-    for (;;) {
-        const auto &words = reader.line();
-        const auto command = words[0];
-        if (command == "end") {
-            reader.words(1);
-            break;
-        }
-        if (command == "ticks") {
-            reader.words(2);
-            const auto ticks = number_of<std::uint64_t>(words[1], "ticks");
-            if (!simulation.running())
-                throw std::runtime_error("i4sim journal: ticks while not running");
-            for (std::uint64_t i = 0; i < ticks; ++i)
-                simulation.tick();
-        } else if (command == "motion")
-            simulation.configure_motion(motion_of(words));
-        else if (command == "system") {
-            reader.words(3);
-            simulation.switch_system(number_of<std::size_t>(words[1], "system"), flag_of(words[2]));
-        } else if (command == "run" || command == "pause" || command == "step") {
-            reader.words(1);
-            if (command == "run")
-                simulation.run();
-            else if (command == "pause")
-                simulation.pause();
-            else
-                simulation.single_step();
-        } else if (command == "workload") {
-            reader.words(2);
-            simulation.set_workload(flag_of(words[1]));
-        } else if (command == "ups") {
-            reader.words(2);
-            simulation.updates_per_second(number_of<unsigned>(words[1], "ups"));
-        } else if (command == "product") {
-            reader.words(2);
-            const auto kind = number_of<int>(words[1], "product kind");
-            if (kind < 0 || kind > int(ProductKind::personalized))
-                throw std::runtime_error("i4sim journal: unknown product kind");
-            simulation.add_product(ProductKind(kind));
-        } else if (command == "toggle_mover" || command == "toggle_producer") {
-            reader.words(2);
-            const auto index = number_of<std::size_t>(words[1], "index");
-            if (command == "toggle_mover")
-                simulation.toggle_mover(index);
-            else
-                simulation.toggle_producer(index);
-        } else if (command == "move_to" || command == "shuttle") {
-            reader.words(4);
-            const auto index = number_of<std::size_t>(words[1], "index");
-            if (command == "move_to")
-                simulation.move_to(index, point_of(words));
-            else
-                simulation.shuttle(index, point_of(words));
-        } else
-            throw std::runtime_error("i4sim journal: unknown command '" + std::string(command) + "'");
-    }
+    // The settings as configure_motion() leaves them; the state below holds what it changes.
+    auto &s = simulation;
+    const auto motion = motion_of(reader.line("motion"));
+    s.configure_motion(motion);
+    kinetra::StateReader state(in);
+    state.line("run");
+    s.state_ = state.choice(RunState::finished);
+    state >> s.workload_ >> s.ups_ >> s.ticks_ >> s.time_at_step_change_ >> s.ticks_at_step_change_;
+    if (s.ups_ < 1 || s.ups_ > most_updates_per_second)
+        throw std::runtime_error("i4sim state: invalid UPS");
+    s.run_.rate(s.ups_);
+    s.run_.restore_state(state);
+    s.floor_.restore_state(state);
+    restore_fleet(state, s.fleet_, s.floor_.zones().size());
+    s.traffic_.restore_state(state);
+    s.passing_.restore_state(state);
+    s.production_.restore_state(state, s.fleet_.movers.size());
+    s.motion_step_.restore_state(state);
+    s.shuttle_.restore_state(state);
+    s.stalls_.restore_state(state);
+    s.waiting_.restore_state(state);
+    s.make_way_.restore_state(state);
+    state.line("end");
+    state.end_line();
     return simulation;
 }
 
