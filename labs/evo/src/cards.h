@@ -6,7 +6,7 @@
 
 namespace evo {
 
-/// The 155 explain cards of these docs, sorted by id.
+/// The 156 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog evo_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -436,9 +436,9 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.hand.drought_button",
             "Drought button",
-            "Picks DROUGHT, as 4 does; hold it and tap anywhere to start a drought.",
-            "One drought runs at a time; while it runs a tap does nothing.",
-            "Hold it and tap the ground, then watch the countdown at the top right.",
+            "Picks DROUGHT, as 4 does; then hold a finger still anywhere to start a drought.",
+            "One drought runs at a time; while it runs a hold does nothing.",
+            "Hold a finger on the ground, then watch the countdown at the top right.",
             "labs/evo/docs/cards.md#the-hand",
         },
         kinetra::ui::ExplainCard{
@@ -468,9 +468,9 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.hand.fire_button",
             "Fire button",
-            "Picks FIRE, as 2 does; hold it and tap a cold hearth to light it.",
+            "Picks FIRE, as 2 does; then hold a finger still on a cold hearth to light it.",
             "FIRE works only in a settling world; elsewhere the button does nothing.",
-            "In MEADOW WITH CAMPS, hold it and tap a camp's hearth.",
+            "In MEADOW WITH CAMPS, hold a finger on a camp's hearth until its ring closes.",
             "labs/evo/docs/cards.md#the-hand",
         },
         kinetra::ui::ExplainCard{
@@ -484,9 +484,9 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.hand.food_button",
             "Food button",
-            "Picks FOOD, as 1 does; hold it and tap the ground to scatter food there.",
-            "A tap alone follows a creature; the held button makes the touch the hand's.",
-            "Hold it and tap far from everyone, then watch who finds the food.",
+            "Picks FOOD, as 1 does; then hold a finger still on the ground to scatter food there.",
+            "A tap follows a creature and a drag moves the camera; a finger held still is the hand's.",
+            "Hold a finger far from everyone until its ring closes, then watch who finds the food.",
             "labs/evo/docs/cards.md#the-hand",
         },
         kinetra::ui::ExplainCard{
@@ -508,9 +508,9 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.hand.hunters_button",
             "Hunters button",
-            "Picks HUNTERS, as 5 does; hold it and tap the ground to release a pack there.",
+            "Picks HUNTERS, as 5 does; then hold a finger still on the ground to release a pack.",
             "A grazer in the light of a fire or by a hut is safe from the pack.",
-            "Hold it and tap near a group of grazers.",
+            "Hold a finger near a group of grazers until its ring closes.",
             "labs/evo/docs/cards.md#the-hand",
         },
         kinetra::ui::ExplainCard{
@@ -524,9 +524,9 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.hand.stone_button",
             "Stone button",
-            "Picks STONE, as 3 does; hold it and tap a camp to give it stone.",
+            "Picks STONE, as 3 does; then hold a finger still on a camp to give it stone.",
             "STONE works only in a settling world; elsewhere the button does nothing.",
-            "In MEADOW WITH CAMPS, hold it and tap a camp.",
+            "In MEADOW WITH CAMPS, hold a finger on a camp until its ring closes.",
             "labs/evo/docs/cards.md#the-hand",
         },
         kinetra::ui::ExplainCard{
@@ -647,6 +647,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The explored world, a dot per group in its largest tribe's color, and the view in mint.",
             "The world has no edge and creatures wander off; the map shows where each group lives.",
             "Click a dot to look there, or drag across the map.",
+            "labs/evo/docs/cards.md#the-statistics",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.hud.map_fold",
+            "Fold the map",
+            "Folds the map to its title row, and opens it again; - folds, + opens.",
+            "On a phone the map takes a third of the meadow; folded, the meadow is yours.",
+            "Fold the map, follow a group, then open it to see where you went.",
             "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{

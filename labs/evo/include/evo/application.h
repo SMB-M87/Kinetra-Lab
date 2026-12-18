@@ -38,6 +38,9 @@ struct Commands {
     float zoom_steps{};
     /// Direction the camera pans in, in world axes; zero stands still.
     kinetra::Vec2 pan{};
+    /// How far a finger dragged the meadow this frame, in logical window pixels (Y down): the
+    /// camera follows, so the ground under the finger stays under it (#1053).
+    kinetra::Vec2 drag{};
     bool toggle_camera_lock{};
     /// G, or NEXT GROUP under the map: centers the camera on the next group of creatures
     /// (Application::clusters()), largest first (#631).
@@ -135,6 +138,8 @@ class Application {
     /// base rate that slow motion (time()) is a factor on, and the most ticks one advance() may
     /// run follow below.
     bool statistics{true}, debug{}, frame_times{};
+    /// Whether the open world's map is folded to its title row (map_layout(), #1053).
+    bool map_folded{};
     /// The hand's selected tool, which a right click uses; FOOD until another is picked.
     HandTool hand_tool{HandTool::food};
     /// Gives the hand the hunter founder its HUNTERS releases copies of (World::release_hunters),
