@@ -81,7 +81,7 @@ Start with one creature and grow her family into a village: a ladder of goals fr
 
 | Stays | Goes | New |
 | --- | --- | --- |
-| The world's rules: eating, energy, breeding by mutation, hunters, rocks; settling in full (camps, fire, the seven crafts, know-how at the fire, diligence); following and naming a creature; the brain panel, behind a click; the hand's FOOD and STONE | The schools and AT SCHOOL, the census, flows and chronicle panels, the LEARN page, the nine worlds as they are; DROUGHT, FIRE and HUNTERS as hand tools | Your creature and your line (by its `parent` number, already stored); the family strip and tree; the ladder of steps; night and day; WOOD for the hand; hand charges; the river map with fords; trails per generation and THEN AND NOW; firsts as labels; the end screens |
+| The world's rules: eating, energy, breeding by mutation, hunters, rocks; settling in full (camps, fire, the seven crafts, know-how at the fire, diligence); following and naming a creature; the brain panel, behind a click; the hand's FOOD and STONE | The schools and AT SCHOOL, the census, flows and chronicle panels, the LEARN page, the worlds as they are; DROUGHT, FIRE and HUNTERS as hand tools | Your creature and your line (by its `parent` number, already stored); the family strip and tree; the ladder of steps; night and day; WOOD for the hand; hand charges; the river map with fords; trails per generation and THEN AND NOW; firsts as labels; the end screens |
 
 ## Cost and risk
 
