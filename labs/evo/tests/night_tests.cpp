@@ -89,8 +89,10 @@ TEST_CASE("the chronicle tells each nightfall whether a fire burned, and a line 
     REQUIRE_FALSE(lit.chronicle().empty());
     CHECK(lit.chronicle().back().kind == evo::EventKind::night_lit);
     CHECK(lit.chronicle().back().tick == lit.ticks());
-    // Seed 5's family is three at nightfall; unsheltered, the hunters take it before dawn.
-    auto taken = world_of(night_settings(false), 5);
+    // Seed 5's family is three at nightfall; unsheltered, a pack of three takes it before dawn.
+    auto unsheltered = night_settings(false);
+    unsheltered.night.pack = 3;
+    auto taken = world_of(unsheltered, 5);
     run_to(taken, ticks_of(settings, settings.night.day_seconds + settings.night.night_seconds));
     const auto chronicle = taken.chronicle();
     const auto died = std::ranges::find(chronicle, evo::EventKind::died_in_night, &evo::Event::kind);
@@ -134,8 +136,10 @@ TEST_CASE("a pack walks in at nightfall at the world's edge and every hunter lea
     auto world = world_of(settings, 1);
     const auto day = ticks_of(settings, settings.night.day_seconds);
     run_to(world, day);
-    REQUIRE(hunters_in(world) == static_cast<std::size_t>(settings.night.pack));
-    CHECK(world.tally().night_hunters == static_cast<std::uint64_t>(settings.night.pack));
+    const auto pack = hunters_in(world);
+    REQUIRE(pack >= 1);
+    REQUIRE(pack <= static_cast<std::size_t>(settings.night.pack_limit));
+    CHECK(world.tally().night_hunters == pack);
     const auto bounds = world.bounds();
     for (const auto &creature : world.creatures()) {
         if (creature.role != evo::Role::hunter)
@@ -153,7 +157,49 @@ TEST_CASE("a pack walks in at nightfall at the world's edge and every hunter lea
             std::ranges::count(world.deaths(), evo::Cause::left, &evo::Death::cause));
     }
     CHECK(hunters_in(world) == 0);
-    CHECK(left == static_cast<std::size_t>(settings.night.pack));
+    CHECK(left == pack);
+}
+
+TEST_CASE("the pack is set, or drawn for each grazer, at least one and at most the limit") {
+    auto fixed = night_settings();
+    fixed.night.pack = 3;
+    auto set = world_of(fixed, 1);
+    run_to(set, ticks_of(fixed, fixed.night.day_seconds));
+    CHECK(hunters_in(set) == 3);
+    // Every grazer draws: with a share of one the pack is the family, up to the limit.
+    auto all = night_settings();
+    all.night.pack_share = 1;
+    all.night.pack_limit = 64;
+    auto drawn = world_of(all, 1);
+    run_to(drawn, ticks_of(all, all.night.day_seconds));
+    const auto family = drawn.creatures().size() - hunters_in(drawn);
+    CHECK(hunters_in(drawn) == std::min<std::size_t>(family, 64));
+    auto capped = all;
+    capped.night.pack_limit = 2;
+    auto few = world_of(capped, 1);
+    run_to(few, ticks_of(capped, capped.night.day_seconds));
+    CHECK(hunters_in(few) == 2);
+    // The same seed draws the same pack.
+    auto again = world_of(night_settings(), 4), other = world_of(night_settings(), 4);
+    run_to(again, ticks_of(all, all.night.day_seconds));
+    run_to(other, ticks_of(all, all.night.day_seconds));
+    CHECK(hunters_in(again) == hunters_in(other));
+}
+
+TEST_CASE("a seed's nights alternate between moonlit and dark, and the day has no moon") {
+    const auto settings = night_settings();
+    const auto day = ticks_of(settings, settings.night.day_seconds);
+    const auto whole = day + ticks_of(settings, settings.night.night_seconds);
+    for (const std::uint32_t seed : {1u, 2u}) {
+        CAPTURE(seed);
+        auto world = world_of(settings, seed);
+        CHECK_FALSE(world.night_clock()->moonlit);
+        run_to(world, day);
+        const bool first = world.night_clock()->moonlit;
+        CHECK(first == (seed % 2 == 1));
+        run_to(world, whole + day);
+        CHECK(world.night_clock()->moonlit != first);
+    }
 }
 
 TEST_CASE("a hunter of the night pays no energy and has no children") {
@@ -204,9 +250,15 @@ TEST_CASE("a night needs no hunters of the world's own and food in pieces") {
     auto rescued = settings;
     rescued.hunter_rescue_below = 2;
     CHECK_THROWS_AS(evo::validate(rescued), std::invalid_argument);
-    auto empty = settings;
-    empty.night.pack = 0;
-    CHECK_THROWS_AS(evo::validate(empty), std::invalid_argument);
+    auto negative = settings;
+    negative.night.pack = -1;
+    CHECK_THROWS_AS(evo::validate(negative), std::invalid_argument);
+    auto none = settings;
+    none.night.pack_share = 0;
+    CHECK_THROWS_AS(evo::validate(none), std::invalid_argument);
+    auto unlimited = settings;
+    unlimited.night.pack_limit = 0;
+    CHECK_THROWS_AS(evo::validate(unlimited), std::invalid_argument);
     auto wide = settings;
     wide.night.edge = settings.half_extents.y;
     CHECK_THROWS_AS(evo::validate(wide), std::invalid_argument);

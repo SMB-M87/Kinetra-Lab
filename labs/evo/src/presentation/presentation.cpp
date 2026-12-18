@@ -95,19 +95,28 @@ Color mixed(Color from, Color to, float share) {
     return {red_green.x, red_green.y, blue.x, from.a};
 }
 
-/// By night (World::night(), #1048, the user's look B): the floor of a world of pieces at this
-/// share of its daylight; outside a fire's light grazers and food at `unlit_share` of their
-/// colors, so the family by the fire stands out of the dark; the fire's light brighter; and a
-/// hunter, which keeps its colors, ringed in red.
-constexpr float night_floor_share = 0.3f, unlit_share = 0.22f, glow_by_night = 1.6f;
+/// By night (World::night(), #1048): the nights alternate, as the user asked, between a
+/// moonlit night (their mockup A) and a dark one (B). The floor of a world of pieces at this
+/// share of its daylight; outside a fire's light grazers and food at the unlit share of their
+/// colors, so the family by the fire stands out; a hunter keeps its colors, ringed in red.
+constexpr float moonlit_floor = 0.7f, moonlit_unlit = 0.5f, dark_floor = 0.3f, dark_unlit = 0.22f;
+/// A moonlit floor takes this share of the moon's silver, so it reads as moonlight beside a dark night.
+constexpr Color moon_silver{0.30f, 0.34f, 0.42f};
+constexpr float moon_share = 0.3f;
 constexpr Color hunter_by_night{0.95f, 0.25f, 0.20f};
 constexpr Color clock_by_night{0.95f, 0.75f, 0.35f};
+/// The fire by night is cosier than by day: its light a little brighter, and two rings of
+/// warmer ground toward the hearth that flicker with its flame.
+constexpr float glow_by_night = 1.4f;
+constexpr Color warm_glow{0.34f, 0.17f, 0.05f}, hearth_glow{0.48f, 0.24f, 0.06f};
 
-/// `color` as a thing at `point` shows by night: dimmed outside a fire's light.
+/// `color` as a thing at `point` shows by night: dimmed outside a fire's light, more on a
+/// dark night than on a moonlit one.
 Color by_night(const World &world, Vec2 point, Color color) {
-    if (!world.night() || world.lit(point))
+    const auto clock = world.night_clock();
+    if (!clock || !clock->night || world.lit(point))
         return color;
-    return scaled(color, unlit_share);
+    return scaled(color, clock->moonlit ? moonlit_unlit : dark_unlit);
 }
 
 /// Under the flow ecology (#653): ground paler where its soil is poor, greener where plants
@@ -196,10 +205,18 @@ void draw_camp_grounds(Runtime &runtime, const World &world) {
                 renderer.circle(camp.kiln->center, settings.smoke_reach, smoke_floor);
             kinetra::draw_debug_circle(runtime, camp.kiln->center, settings.smoke_reach, smoke_color);
         }
-    for (const auto &camp : world.camps())
-        if (camp.fire)
-            renderer.circle(camp.center, settings.fire_glow,
-                            world.night() ? scaled(glow_floor, glow_by_night) : glow_floor);
+    for (const auto &camp : world.camps()) {
+        if (!camp.fire)
+            continue;
+        if (!world.night()) {
+            renderer.circle(camp.center, settings.fire_glow, glow_floor);
+            continue;
+        }
+        const float flame = flame_flicker(world.ticks(), runtime.theme().motion.flashes);
+        renderer.circle(camp.center, settings.fire_glow, scaled(glow_floor, glow_by_night));
+        renderer.circle(camp.center, settings.fire_glow * 0.66f, scaled(warm_glow, flame));
+        renderer.circle(camp.center, settings.fire_glow * 0.4f, scaled(hearth_glow, flame));
+    }
     for (const auto &camp : world.camps()) {
         renderer.circle(camp.center, settings.camp_radius, camp_floor);
         kinetra::draw_debug_circle(runtime, camp.center, settings.camp_radius, tribe_color(camp.tribe));
@@ -443,10 +460,13 @@ void draw_meadow(Runtime &runtime, const Application &application) {
     } else {
         const float edge = 4 / runtime.camera.pixels_per_unit;
         renderer.box(bounds.center(), bounds.half_extents() + Vec2{edge, edge}, 0, border);
+        const auto clock = world.night_clock();
         const float daylight = world.plants() ? night_share + (1 - night_share) * world.plants()->star().light
-                               : world.night() ? night_floor_share
-                                               : 1.f;
-        renderer.box(bounds.center(), bounds.half_extents(), 0, scaled(floor_color, daylight));
+                               : clock && clock->night ? (clock->moonlit ? moonlit_floor : dark_floor)
+                                                       : 1.f;
+        const auto ground = scaled(floor_color, daylight);
+        renderer.box(bounds.center(), bounds.half_extents(), 0,
+                     clock && clock->moonlit ? mixed(ground, moon_silver, moon_share) : ground);
         draw_plants(runtime, world, bounds);
     }
     if (const auto beyond = world.beyond_rift())

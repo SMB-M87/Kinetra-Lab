@@ -1396,8 +1396,10 @@ int main(int argc, char **argv) {
             start.settings.night.pack = night_pack.value_or(start.settings.night.pack);
             if (start.settings.night.on) {
                 std::cout << "Night: " << start.settings.night.day_seconds << " s of day, "
-                          << start.settings.night.night_seconds << " s of night, a pack of "
-                          << start.settings.night.pack << " hunters"
+                          << start.settings.night.night_seconds << " s of night, "
+                          << (start.settings.night.pack > 0
+                                  ? "a pack of " + std::to_string(start.settings.night.pack) + " hunters"
+                                  : std::string("a pack of hunters that grows with the family"))
                           << (start.settings.night.shelter ? "" : " that no fire or hut keeps off") << '\n';
             }
             start.settings.diligence = diligence.value_or(start.settings.diligence);

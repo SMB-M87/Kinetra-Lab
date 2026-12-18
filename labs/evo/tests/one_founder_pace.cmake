@@ -1,8 +1,9 @@
 # Runs kinetra_evo with --graduates --settle --one-founder on seeds 1 to 10 for ten minutes
 # (#999, direction D of #945). Checks the issue's promise: at minute four the line is a family
 # of 8 to 20 on most seeds (6 or more of 10: the tester's reading of "most"), FIRE within 240 s
-# and a HUT within 600 s on at least 8 of 10, and no line dies out before the first night. The
-# nights of #1048 cost seed 5 its hut, which the user agreed to (9 of 10 before).
+# and a HUT within 600 s on at least 8 of 10, and no line dies out before the first night. With
+# the nights of #1048 the pace held on 9 of 10 (findings.md); a pack of three cost seed 5 its
+# hut, so 8 leaves room for a rule of the night that the user tunes.
 set(in_range 0)
 set(on_pace 0)
 set(table "")

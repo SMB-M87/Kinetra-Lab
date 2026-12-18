@@ -32,9 +32,10 @@ class Night:
     # Seconds at nightfall and at dawn.
     falls: float
     dawn: float
-    # Whether a fire burned at nightfall, the grazers living then and at dawn, and the grazers
-    # born and caught in between.
+    # Whether a fire burned at nightfall, the hunters that came, the grazers living then and at
+    # dawn, and the grazers born and caught in between.
     fire: bool = False
+    hunters: int = 0
     at_dusk: int = 0
     born: int = 0
     caught: int = 0
@@ -97,6 +98,12 @@ def seed_of(seed_dir: Path, seed: int) -> Seed:
         night = Night(falls=falls, dawn=dawn, fire=fire_at(falls), at_dusk=living_at(falls), at_dawn=living_at(dawn))
         during = [line for line in grazers if falls - 1e-9 <= line["tick"] * tick < dawn - 1e-9]
         night.born = sum(1 for line in during if line["event"] == "born")
+        night.hunters = sum(
+            1
+            for line in lines
+            if line.get("role") == "hunter" and line["event"] in ("founded", "born")
+            and falls - 1e-9 <= line["tick"] * tick < dawn - 1e-9
+        )
         night.caught = sum(1 for line in during if line["event"] == "died" and line.get("cause") == "caught")
         result.nights.append(night)
     return result
@@ -118,7 +125,7 @@ def night_cell(night: Night | None) -> str:
     if night is None:
         return "—"
     fire = "fire" if night.fire else "no fire"
-    return f"{fire}: {night.at_dusk} at dusk, {night.caught} caught, {night.at_dawn} at dawn"
+    return f"{fire}, {night.hunters} hunters: {night.at_dusk} at dusk, {night.caught} caught, {night.at_dawn} at dawn"
 
 
 def report(found: list[Seed]) -> str:

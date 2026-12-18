@@ -676,8 +676,8 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.hud.night_clock",
             "Night and day",
-            "The clock of Ada's line: four minutes of day, then one of night, again and again.",
-            "By night hunters walk in from the edge; only a fire's light or a hut keeps them off.",
+            "The clock of a line: four minutes of day, then one of night, moonlit or dark in turn.",
+            "By night hunters walk in from the edge, more for a larger family; only a fire's light or a hut keeps them off.",
             "Feed the fire before the clock says NIGHT.",
             "labs/evo/docs/cards.md#the-statistics",
         },

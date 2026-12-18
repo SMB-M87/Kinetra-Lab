@@ -69,6 +69,7 @@ class NightTests(unittest.TestCase):
         self.assertEqual((first.falls, first.dawn), (20.0, 30.0))
         self.assertTrue(first.fire)
         self.assertEqual((first.at_dusk, first.born, first.caught, first.at_dawn), (3, 1, 1, 2))
+        self.assertEqual((first.hunters, second.hunters), (1, 1))
         self.assertAlmostEqual(first.share_lost(), 1 / 4)
         self.assertFalse(second.fire)  # it went out at 45 s
         self.assertEqual((second.at_dusk, second.caught, second.at_dawn), (2, 2, 0))
@@ -87,8 +88,8 @@ class NightTests(unittest.TestCase):
         with redirect_stdout(printed):
             self.assertEqual(night.main([str(self.output)]), 0)
         text = printed.getvalue()
-        self.assertIn("| 2 | 10 s | — | fire: 2 at dusk, 1 caught, 1 at dawn |", text)
-        self.assertIn("| 5 | — | — | no fire: 1 at dusk, 1 caught, 0 at dawn |", text)
+        self.assertIn("| 2 | 10 s | — | fire, 0 hunters: 2 at dusk, 1 caught, 1 at dawn |", text)
+        self.assertIn("| 5 | — | — | no fire, 0 hunters: 1 at dusk, 1 caught, 0 at dawn |", text)
         self.assertIn("- FIRE before the first night: 1 of 2", text)
         self.assertIn("- Died out: 1 of 2: seed 5 at 22 s", text)
         self.assertIn("- Night 1, no fire at nightfall: 1 seeds", text)

@@ -92,7 +92,9 @@ enum class Handicap : std::uint8_t { none, deaf, mute };
 /// `food_energy`. Defaults are the lab's own game.
 /// Night and day (#1048): a world turns day into night and back on a clock of whole ticks from
 /// tick 0, `day_seconds` of light and then `night_seconds` of night. At each nightfall a pack of
-/// `pack` hunters walks in, mutated copies of the hunter stored with the release's open world
+/// hunters walks in: `pack` when above zero, else one draw of `pack_share` for each grazer then
+/// living, at least one and at most `pack_limit`, so a larger family draws a larger pack. They
+/// are mutated copies of the hunter stored with the release's open world
 /// (evo::stored_open_world_hunter()), each at a free point within `edge` of the world's edge;
 /// by night a hunter neither pays energy nor has children, and at dawn every hunter leaves
 /// (Cause::left). Off by default; a world of one line has it (evo::found_one_line()). It needs
@@ -101,7 +103,9 @@ enum class Handicap : std::uint8_t { none, deaf, mute };
 struct NightSettings {
     bool on{false};
     float day_seconds{240}, night_seconds{60};
-    int pack{3};
+    int pack{0};
+    float pack_share{1.f / 6};
+    int pack_limit{8};
     float edge{6};
     /// Whether the light of a burning fire and a hut keep the night's hunters off, as they
     /// keep off every hunter. Off only to measure a line without that shelter
@@ -651,9 +655,12 @@ class World {
     bool night() const;
     /// The clock of a world with nights (NightSettings), nothing without: whether it is night,
     /// which day or night it is, counted from 1, and the whole seconds until the next nightfall or
-    /// dawn, rounded up.
+    /// dawn, rounded up; and whether the night is moonlit: every other night, the first of them
+    /// set by the seed, so a seed's nights alternate between moonlit and dark (the user, #1048).
+    /// The moon is for the eye: it changes no rule.
     struct NightClock {
         bool night{};
+        bool moonlit{};
         int count{};
         int seconds_left{};
     };

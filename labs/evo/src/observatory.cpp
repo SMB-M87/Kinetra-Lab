@@ -293,6 +293,7 @@ Observatory::Observatory(const std::filesystem::path &directory, const World &wo
         .number("day_seconds", settings.night.day_seconds)
         .number("night_seconds", settings.night.night_seconds)
         .whole("night_pack", static_cast<std::uint64_t>(settings.night.pack))
+        .number("night_pack_share", settings.night.pack_share)
         .flag("night_shelter", settings.night.shelter)
         .number("diligence_drift", settings.diligence_drift)
         .number("body_drift", settings.body_drift)

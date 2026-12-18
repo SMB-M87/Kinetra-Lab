@@ -240,10 +240,28 @@ tools/evo_observe/pace.py /tmp/pace
 - **The line survives the first night, with a fire.** FIRE burned before the first night on all ten seeds, and a fire was burning at nightfall on all ten. The first night's hunters caught 0 to 8 grazers (median 2.5), 0 to 24 percent of those that lived that night, the night's births counted (median 6 percent); the second night 0 to 21 percent (median 10). No line died out. HUT stood within ten minutes on 8 seeds instead of 9: seed 5, whose fire came last (166 s) and whose family was 3 at nightfall, no longer raised its hut at 549 s.
 - **Without the fire's shelter the night is the line's great danger.** Unsheltered, the same seeds lost 1 to 18 grazers on the first night (median 11), 7 to 82 percent of those that lived that night (median 36), and 23 to 34 percent on the second; seed 5, three grazers at nightfall, died out at 272 s, 32 s into the first night. HUT stood on 9 seeds.
 - **The family grows through the night.** At dawn the line counts 7 to 41 grazers, more than at nightfall on all ten: the sparse meadow has regrown by minute four, and births outrun the catches. The mockup's eleven around the fire is the family at nightfall, not at dawn.
-- **After the first night the line climbs on its own path.** Seed 1, whose steps up to HUT come before the night, lays out its FIELD at 324 s (gen 14) instead of 298 s (gen 13); the window's ladder is checked against those times (`tests/ladder_tests.cpp`).
+- **After the first night the line climbs on its own path.** Seed 1, whose steps up to HUT come before the night, lays out its FIELD at 324 s (gen 14) instead of 298 s (gen 13) with a pack of three, and at 311 s (gen 13) with the drawn pack below; the window's ladder is checked against the drawn pack's times (`tests/ladder_tests.cpp`).
 - **On twenty more seeds it holds.** On seeds 11 to 30 a fire burned before the first night on all 20 and at nightfall on 19; the one line lost is seed 25 at 223 s, before the first night, as without the night. The first night took a median of 7 percent (at most 43), HUT stood on 18. Unsheltered, three lines died (seeds 11, 25 and 28, at 289, 223 and 271 s) and HUT stood on 17.
 - **A pack of two is the gentler alternative.** With `--night-pack 2` the first night takes 0 to 19 percent (median 9), the second 0 to 14 (median 8), HUT stands on 9 of seeds 1 to 10 and 18 of 11 to 30, and no line dies at night. It costs the line less but makes the night's threat harder to see: two hunters at the edge of a camp's light.
-- **The user's choice** (2026-12-18, [#1048](https://github.com/SMB-M87/Kinetra-Lab/issues/1048)): a pack of three, the rules as above, and the look of a deep night, only the fire's light bright and the hunters ringed in red. ADA'S LINE and `--one-founder` have the night since.
+- **The user's choice** (2026-12-18, [#1048](https://github.com/SMB-M87/Kinetra-Lab/issues/1048), a form answered twice, the second answer counts): the rules as above, but a pack that is random and grows with the family, and nights that alternate between the moonlit look and the dark one, the fire cosier. ADA'S LINE and `--one-founder` have the night since.
+
+**The pack the user chose: drawn, one chance in six per grazer.** At each nightfall every living grazer draws, with a chance of one in six, a hunter into the pack: at least one, at most eight. Measured the same way, on the branch after 075c436f, with the night of a world of one founder:
+
+| Seed | FIRE | HUT | Night 1 | Night 2 | End |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 87 s | 167 s | fire, 2 hunters: 13 at dusk, 3 caught, 44 at dawn | fire, 6 hunters: 31 at dusk, 4 caught, 37 at dawn | 37 living, gen 21 |
+| 2 | 84 s | 298 s | fire, 3 hunters: 18 at dusk, 2 caught, 44 at dawn | fire, 7 hunters: 33 at dusk, 7 caught, 7 at dawn | 7 living, gen 14 |
+| 3 | 37 s | 68 s | fire, 3 hunters: 8 at dusk, 5 caught, 45 at dawn | fire, 5 hunters: 37 at dusk, 6 caught, 36 at dawn | 36 living, gen 20 |
+| 4 | 76 s | 380 s | fire, 1 hunters: 10 at dusk, 1 caught, 36 at dawn | fire, 8 hunters: 43 at dusk, 14 caught, 9 at dawn | 9 living, gen 15 |
+| 5 | 166 s | 569 s | fire, 1 hunters: 3 at dusk, 0 caught, 27 at dawn | fire, 3 hunters: 31 at dusk, 1 caught, 15 at dawn | 15 living, gen 21 |
+| 6 | 79 s | 329 s | fire, 1 hunters: 16 at dusk, 3 caught, 27 at dawn | fire, 2 hunters: 15 at dusk, 1 caught, 14 at dawn | 14 living, gen 15 |
+| 7 | 74 s | 306 s | fire, 1 hunters: 10 at dusk, 0 caught, 38 at dawn | fire, 3 hunters: 31 at dusk, 2 caught, 7 at dawn | 7 living, gen 16 |
+| 8 | 72 s | — | fire, 1 hunters: 5 at dusk, 0 caught, 23 at dawn | fire, 4 hunters: 32 at dusk, 4 caught, 12 at dawn | 12 living, gen 16 |
+| 9 | 43 s | 153 s | fire, 1 hunters: 13 at dusk, 0 caught, 37 at dawn | fire, 8 hunters: 44 at dusk, 6 caught, 29 at dawn | 29 living, gen 17 |
+| 10 | 150 s | 543 s | fire, 3 hunters: 6 at dusk, 4 caught, 24 at dawn | fire, 8 hunters: 41 at dusk, 13 caught, 13 at dawn | 13 living, gen 18 |
+
+- **The first night is gentle, the second is the test.** The first night's pack is 1 to 3 hunters (1 on six seeds), for a family of 3 to 18 at nightfall; the hunters caught 0 to 12 percent of the grazers that lived that night (median 3). By the second night the family is 15 to 44 and its pack 2 to 8: 2 to 29 percent caught (median 9). No line died out; HUT stood on 9 of 10, as without the night. On seeds 11 to 30: HUT on 18, the first night 0 to 35 percent (median 6), the second 4 to 33 (median 11); seed 25 died before the night and seed 11 at 484 s, by day.
+- **Without a fire's shelter the second night kills.** Unsheltered, the first night takes 0 to 36 percent (median 14) and no line; the second takes 7 to 85 percent (median 50), and three lines die in it (seeds 2, 6 and 7, at 590 to 598 s).
 - **So no rule needs tuning for the pace.** A newcomer's line survives the first night and reaches HUT within ten minutes on 8 of 10 seeds with a pack of three and 9 of 10 with two; which pack, and how the night looks, are the user's choice ([the mockups](https://github.com/SMB-M87/Kinetra-Lab/pull/1049)).
 
 ```sh

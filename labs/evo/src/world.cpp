@@ -319,7 +319,8 @@ void validate(const WorldSettings &s) {
     if (s.ecology == Ecology::flow)
         validate_flow(s);
     if (s.night.on &&
-        !(positive(s.night.day_seconds) && positive(s.night.night_seconds) && s.night.pack >= 1 &&
+        !(positive(s.night.day_seconds) && positive(s.night.night_seconds) && s.night.pack >= 0 &&
+          positive(s.night.pack_share) && s.night.pack_share <= 1 && s.night.pack_limit >= 1 &&
           positive(s.night.edge) && 2 * s.night.edge < std::min(s.half_extents.x, s.half_extents.y) &&
           s.hunters == 0 && s.hunter_rescue_below == 0 && s.ecology == Ecology::pieces))
         throw std::invalid_argument(
@@ -1686,6 +1687,7 @@ std::optional<World::NightClock> World::night_clock() const {
     NightClock clock;
     clock.night = phase >= day;
     clock.count = static_cast<int>(ticks_ / whole) + 1;
+    clock.moonlit = clock.night && (static_cast<std::uint64_t>(clock.count) + seed_) % 2 == 0;
     const auto left = (clock.night ? whole : day) - phase;
     const auto second = std::max<std::uint64_t>(kinetra::ticks_in(1.0, per_second), 1);
     clock.seconds_left = static_cast<int>((left + second - 1) / second);
@@ -1742,8 +1744,20 @@ void World::turn_night() {
             camps_, [tribe](const Camp &camp) { return camp.tribe == tribe && camp.fire; });
         chronicle_.push_back({ticks_, burning ? EventKind::night_lit : EventKind::night_dark, tribe});
     }
+    // The pack: as set, or one draw for each grazer living, so it grows with the family.
+    int pack = settings_.night.pack;
+    if (pack == 0) {
+        for (const auto &creature : creatures_) {
+            if (creature.role != Role::grazer)
+                continue;
+            const float draw = kinetra::uniform_between(placement_, 0, 1);
+            if (draw < settings_.night.pack_share)
+                ++pack;
+        }
+        pack = std::clamp(pack, 1, settings_.night.pack_limit);
+    }
     const float margin = settings_.creature_radius * night_hunter_->body.size;
-    for (int hunter = 0; hunter < settings_.night.pack; ++hunter) {
+    for (int hunter = 0; hunter < pack; ++hunter) {
         if (creatures_.size() >= static_cast<std::size_t>(settings_.population_limit))
             break;
         const int side = kinetra::uniform_index(placement_, 4);
