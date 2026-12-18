@@ -51,6 +51,7 @@
 #include <system_error>
 #include <tuple>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace {
@@ -1781,6 +1782,103 @@ TEST_CASE("every lab's settings panel has MY DATA, whose notice shows in the lab
         CHECK_FALSE(with->notice());
         CHECK(session->request() == kinetra::SessionRequest::none);
     }
+}
+
+namespace {
+/// The lab's own session behind a registration's `session`: past MY DATA and, for Evo, the
+/// schools' wait, which `camera` finishes. Null when it is no kinetra_lab::Session.
+kinetra_lab::Session *lab_session(kinetra::Session &session, kinetra::Camera2D &camera) {
+    kinetra::Session *lab = &session;
+    if (auto *with = dynamic_cast<launcher::WithMyData *>(lab))
+        lab = &with->lab();
+    if (auto *school = dynamic_cast<launcher::SchoolWait *>(lab)) {
+        school->finish(camera);
+        lab = school->world();
+    }
+    return dynamic_cast<kinetra_lab::Session *>(lab);
+}
+
+/// The labs as their registrations start them, with the name their cards begin with.
+const std::vector<std::tuple<std::size_t, std::size_t, std::string>> lab_starts{
+    {demo_row, 0, "demo"}, {dotio_row, 0, "dotio"}, {i4sim_row, 1, "i4sim"}, {evo_row, 0, "evo"}};
+} // namespace
+
+TEST_CASE("every lab has an explain card for each row of its settings panel, VOLUME included (#355)") {
+    launcher::Options options{0, 42, 0};
+    const auto registrations = launcher::applications(options);
+    bool statistics{}, debug{}, frame_times{};
+    kinetra::Accessibility accessibility;
+    kinetra::SoundSettings sound;
+    for (const auto &[row, configuration, lab] : lab_starts) {
+        CAPTURE(lab);
+        kinetra::Camera2D camera;
+        camera.viewport = {1280, 800};
+        auto session = registrations[row].create(camera, configuration);
+        const auto *own = lab_session(*session, camera);
+        REQUIRE(own);
+        const auto rows = kinetra_lab::with_cards(
+            kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound, {}, {}), lab);
+        CHECK(own->cards().contains(lab + ".settings.volume"));
+        for (const auto &each : rows)
+            std::visit(
+                [&](const auto &labelled) {
+                    if constexpr (requires { labelled.card; }) {
+                        CAPTURE(labelled.card);
+                        CHECK(own->cards().contains(labelled.card));
+                    }
+                },
+                each);
+    }
+}
+
+TEST_CASE("VOLUME set with the keys in a lab's settings panel is the run's, keeps SOUND on and "
+          "lasts a restart (#355)") {
+    namespace fs = std::filesystem;
+    const fs::path folder =
+        fs::temp_directory_path() /
+        ("kinetra-volume-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::remove_all(folder);
+    {
+        launcher::Options first{0, 42, 0};
+        first.store = std::make_shared<kinetra_lab::FolderStore>(folder);
+        first.settings = std::make_shared<kinetra_lab::RunSettings>(first.store);
+        const auto registrations = launcher::applications(first);
+        REQUIRE(first.settings->sound()->volume == doctest::Approx(0.3f));
+        kinetra::Camera2D camera;
+        camera.viewport = {1280, 800};
+        auto session = registrations[dotio_row].create(camera, 0);
+        const auto frame = [&](const kinetra::Input &input) { session->advance(1.0 / 60, input, camera); };
+        kinetra::SyntheticInput input;
+        frame(input.tap(kinetra::Key::control).next_frame());
+        // The focus starts on none: the first Down focuses the first row.
+        for (std::size_t row = 0; row <= kinetra_lab::settings_row("VOLUME"); ++row)
+            frame(input.tap(kinetra::Key::down).next_frame());
+        frame(input.tap(kinetra::Key::right).next_frame());
+        // One notch is 0.05.
+        CHECK(first.settings->sound()->volume == doctest::Approx(0.35f));
+        // Far past zero, it stops at silent and SOUND stays on.
+        for (int notch = 0; notch < 30; ++notch)
+            frame(input.tap(kinetra::Key::left).next_frame());
+        CHECK(first.settings->sound()->volume == 0.0f);
+        CHECK(first.settings->sound()->on);
+        for (int notch = 0; notch < 3; ++notch)
+            frame(input.tap(kinetra::Key::right).next_frame());
+        CHECK(first.settings->sound()->volume == doctest::Approx(0.15f));
+        // Another lab of the run starts at the same volume.
+        session = registrations[demo_row].create(camera, 0);
+        frame(input.next_frame());
+        CHECK(first.settings->sound()->volume == doctest::Approx(0.15f));
+    }
+    {
+        launcher::Options second{0, 42, 0};
+        second.store = std::make_shared<kinetra_lab::FolderStore>(folder);
+        const kinetra_lab::RunSettings settings(second.store);
+        CHECK(settings.status() == kinetra_lab::Document::Read::read);
+        CHECK(settings.sound()->volume == doctest::Approx(0.15f));
+        CHECK(settings.sound()->on);
+    }
+    std::error_code ignored;
+    fs::remove_all(folder, ignored);
 }
 
 TEST_CASE("the gamepad closes MY DATA's notices: A or B a notice, B the wait for IMPORT's file") {
