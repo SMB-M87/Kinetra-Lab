@@ -148,24 +148,12 @@ class DotioSession final : public Session {
             actions_, played, camera, dotio::to_world(application_.simulation().get_player().body.position));
         commands.zoom_steps =
             application_.debug && !modal && !captured && !examination.captured ? input.wheel : 0;
-        // Space, T and V hold the run's time in debug mode; then the world waits behind the
-        // settings panel and while the large map shows. The large map takes no time keys, and
-        // drops a tick the debug menu queued behind it: resuming drops a queued tick, and
-        // the pause comes straight back, so the world shows no tick it did not run.
+        // Space, T and V hold the run's time in debug mode only; the world waits behind the
+        // settings panel. The large map is part of play: the world runs on while it shows (#942).
         auto &time = application_.time();
-        if (!application_.large_map)
-            kinetra_lab::read_time_keys(played, time, application_.debug);
-        if (const bool paused = pause_.update(settings_.visible() || application_.large_map, time.paused());
-            paused != time.paused())
+        kinetra_lab::read_time_keys(played, time, application_.debug);
+        if (const bool paused = pause_.update(settings_.visible(), time.paused()); paused != time.paused())
             time.set_paused(paused);
-        // The large map holds the world against the debug menu's RUNNING row too: ModalPause
-        // pauses only on the frame it opens.
-        if (application_.large_map && !time.paused())
-            time.set_paused(true);
-        if (application_.large_map && time.step_pending()) {
-            time.set_paused(false);
-            time.set_paused(true);
-        }
         if (captured || examination.captured || map.taken) {
             commands.shoot = false;
             commands.teleport = false;

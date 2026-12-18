@@ -710,9 +710,9 @@ try: Press M or click the map to see everything you explored.
 
 ```card id=dotio.hud.large_map
 title: Map of this life
-what: Every cell you have seen since your last death; the world waits while it shows.
+what: Every cell you have seen since your last death; the game runs on while it shows.
 why: A long trip leaves the small map behind; this one shows the whole way back.
-try: Press M or click anywhere to play on.
+try: Press M or click anywhere to close it.
 ```
 
 ```card id=dotio.hud.frame_times
