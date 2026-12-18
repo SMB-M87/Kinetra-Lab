@@ -294,6 +294,58 @@ TEST_CASE("the names of a line are short capitals, apart from one another, BO an
     CHECK(evo::written_name("YARA") == "Yara");
 }
 
+TEST_CASE("every name of the list is given by some seed, and the ends of the seed range give one") {
+    // A draw that leaves out a name of the list (one too few, an off-by-one) would leave it to
+    // no seed: over 4800 seeds, 100 for each name on average, each of the 48 appears.
+    std::set<std::string_view> seen;
+    for (std::uint32_t seed = 0; seed < 4800; ++seed)
+        seen.insert(evo::line_name(seed));
+    CHECK(seen.size() == evo::line_names.size());
+    // The seed wraps with the name's offset: the last seed names a founder from the list too.
+    for (const auto seed : {std::uint32_t{0}, UINT32_MAX})
+        CHECK(std::ranges::find(evo::line_names, evo::line_name(seed)) != evo::line_names.end());
+}
+
+TEST_CASE("a restart forgets the founder's name until the line is taken up again") {
+    auto application = line_session(1);
+    auto camera = window();
+    CHECK(application.line_name().empty());
+    application.advance(0, {}, camera);
+    REQUIRE(application.line_name() == evo::line_name(1));
+    application.restart();
+    // The next world has no founder named yet: the old seed's name does not show for a frame.
+    CHECK(application.line_name().empty());
+    application.advance(0, {}, camera);
+    CHECK(application.line_name() == evo::line_name(2));
+    application.restart();
+    application.advance(0, {}, camera);
+    CHECK(application.seed() == 3);
+    CHECK(application.line_name() == evo::line_name(3));
+    CHECK(application.selected_name() == evo::line_name(3));
+}
+
+TEST_CASE("a restart of a standing world of one line keeps its seed and its founder's name") {
+    evo::Application application(one_line(5));
+    auto camera = window();
+    application.advance(0, {}, camera);
+    REQUIRE(application.line_name() == evo::line_name(5));
+    application.advance(5, {}, camera);
+    application.restart();
+    application.advance(0, {}, camera);
+    CHECK(application.seed() == 5);
+    CHECK(application.line_name() == evo::line_name(5));
+    CHECK(application.selected_name() == evo::line_name(5));
+}
+
+TEST_CASE("a world not of one line names no founder") {
+    evo::Application application(1, evo::graduate_founders(evo::stored_schools()), evo::WorldSettings{});
+    auto camera = window();
+    application.advance(0, {}, camera);
+    application.advance(5, {}, camera);
+    CHECK(application.line_name().empty());
+    CHECK(application.selected_name().empty());
+}
+
 TEST_CASE("drawing the founder's name leaves the world's run as it was") {
     auto application = line_session(1);
     auto camera = window();
