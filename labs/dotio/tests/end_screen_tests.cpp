@@ -484,3 +484,50 @@ TEST_CASE(
                       "the label fits");
     }
 }
+
+// Cases written by a tester from the contract (#1056): LAUNCHER on the fullest card, where the
+// seed's row, the notes and the badge take the room, on the windows where room is scarcest.
+TEST_CASE("LAUNCHER on Dotio's fullest card stays in the window and the card and overlaps neither "
+          "PLAY AGAIN nor the seed's row (#1056)") {
+    kinetra::SyntheticInput synthetic;
+    const auto none = synthetic.next_frame();
+    const auto theme = kinetra::ui::default_theme();
+    dotio::RoundEnd end = counted_round();
+    end.invulnerable_used = true;
+    dotio::RecordShown record;
+    record.before = dotio::Record{};
+    record.new_record = true;
+    record.save_failed = true;
+    auto screen = dotio::end_screen_of(end, {.slowed = true, .stepped = true}, record, 4294967295u);
+    dotio::show_seed_refused(screen, true);
+    const auto overlaps = [](kinetra::ui::Rect a, kinetra::ui::Rect b) {
+        return a.left() < b.right() && b.left() < a.right() && a.top() < b.bottom() && b.top() < a.bottom();
+    };
+    for (const kinetra::Vec2 size :
+         {kinetra::Vec2{320, 480}, kinetra::Vec2{320, 568}, kinetra::Vec2{480, 320}, kinetra::Vec2{375, 667},
+          kinetra::Vec2{412, 915}}) {
+        CAPTURE(size.x);
+        CAPTURE(size.y);
+        kinetra::ui::FrameState state;
+        const kinetra::ui::Frame frame(none, theme, kinetra::DebugMenu::scale(size), state, nullptr);
+        const kinetra::ui::Rect area{{0, 0}, size};
+        const auto layout = kinetra::ui::end_screen_layout(frame, area, screen);
+        const auto launcher = dotio::launcher_layout(frame, area, screen);
+        // A way back on every phone: a button the label fits on, inside the window and the card.
+        CHECK(launcher.size.x >=
+              kinetra::ui::text_width(theme, kinetra::ui::TextRole::body, dotio::launcher_label) *
+                  frame.scale());
+        CHECK(launcher.size.y > 0);
+        CHECK(launcher.left() >= area.left());
+        CHECK(launcher.top() >= area.top());
+        CHECK(launcher.right() <= area.right());
+        CHECK(launcher.bottom() <= area.bottom());
+        CHECK(launcher.left() >= layout.card.left());
+        CHECK(launcher.bottom() <= layout.card.bottom());
+        CHECK_FALSE(overlaps(launcher, layout.action));
+        if (const auto seed = dotio::seed_entry_layout(frame, area, screen))
+            CHECK_FALSE(overlaps(launcher, seed->row));
+        for (const auto &section : layout.sections)
+            CHECK_FALSE(overlaps(launcher, section));
+    }
+}

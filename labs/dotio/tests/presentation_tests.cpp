@@ -2502,3 +2502,107 @@ TEST_CASE("PLAY AGAIN on Dotio's end screen drops the debug menu's tuning for th
     CHECK(world.settings() == settings);
     CHECK(world.enemy_tuning() == tuning);
 }
+
+// Cases written by a tester from the contract (#1056): the panel's gate lifts with the card, a
+// held key or button from the lock does not leave, and the card's ways on hold on a second card.
+namespace {
+/// Whether `session`'s last frame showed the settings panel, by the card of its RESET HUD row.
+bool settings_panel_shows(const kinetra_lab::Session &session) {
+    return std::ranges::any_of(session.explained().entries(), [](const auto &entry) {
+        return !entry.world && entry.card == "dotio.settings.reset_hud";
+    });
+}
+} // namespace
+
+TEST_CASE("under Dotio's end screen Ctrl opens no panel whose EXIT or DIFFICULTY could leave, and after "
+          "PLAY AGAIN Ctrl opens it again (#1056)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    auto camera = end_camera();
+    SyntheticInput input;
+    // Ctrl opens the panel during play (on its release), and closes it again.
+    session->advance(end_frame, input.tap(Key::control).next_frame(), camera);
+    idle(*session, input, camera, 1);
+    REQUIRE(settings_panel_shows(*session));
+    session->advance(end_frame, input.tap(Key::control).next_frame(), camera);
+    idle(*session, input, camera, 1);
+    REQUIRE_FALSE(settings_panel_shows(*session));
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+    idle(*session, input, camera, 40);
+    // Under the card, after the lock: Ctrl, then a click where the open panel's EXIT and its
+    // DIFFICULTY stand. Neither may ask to leave the run.
+    const auto mirror = settings_for(session->application());
+    for (const float x : {kinetra::SettingsOverlay::exit_x, kinetra::SettingsOverlay::leave_x}) {
+        CAPTURE(x);
+        REQUIRE(world.round_over());
+        session->advance(end_frame, input.tap(Key::control).next_frame(), camera);
+        idle(*session, input, camera, 1);
+        const Vec2 row = mirror.screen_point(camera.viewport, {x, mirror.actions_y() + 3});
+        REQUIRE_FALSE(launcher_on(*session, camera).contains(row));
+        session->advance(end_frame, input.move_to(row).click().next_frame(), camera);
+        idle(*session, input, camera, 1);
+        CHECK(session->request() == kinetra::SessionRequest::none);
+        if (!world.round_over()) {
+            // The click was the card's: PLAY AGAIN. Die again for the next probe.
+            die(*session);
+            REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+            idle(*session, input, camera, 40);
+        }
+    }
+    // The next round: the card is gone, and Ctrl opens the panel as before.
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    REQUIRE_FALSE(world.round_over());
+    idle(*session, input, camera, 1);
+    REQUIRE(session->end_screen() == nullptr);
+    session->advance(end_frame, input.tap(Key::control).next_frame(), camera);
+    idle(*session, input, camera, 1);
+    CHECK_MESSAGE(settings_panel_shows(*session), "the gate lifts with the card");
+}
+
+TEST_CASE("Escape or a press on LAUNCHER held from the lock does not leave Dotio's end screen, a new one "
+          "does (#1056)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    auto camera = end_camera();
+    SyntheticInput input;
+    session->advance(end_frame, input.next_frame(), camera);
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+    const auto launcher = launcher_on(*session, camera);
+    REQUIRE(launcher.size.x > 0);
+    // Pressed in the card's first frame, held past the lock, released.
+    input.press(Key::escape).move_to(launcher.center()).press_button(MouseButton::left);
+    idle(*session, input, camera, 60);
+    input.release(Key::escape).release_button(MouseButton::left);
+    idle(*session, input, camera, 2);
+    CHECK(session->request() == kinetra::SessionRequest::none);
+    CHECK(world.round_over());
+    REQUIRE(session->end_screen() != nullptr);
+    // A fresh press leaves.
+    session->advance(end_frame, input.tap(Key::escape).next_frame(), camera);
+    CHECK(session->request() == kinetra::SessionRequest::menu);
+}
+
+TEST_CASE("PLAY AGAIN and NEW never ask for the launcher, and LAUNCHER leaves from a session's second "
+          "card (#1056)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto camera = end_camera();
+    SyntheticInput input;
+    to_open_card(*session, input, camera);
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    REQUIRE_FALSE(session->application().simulation().round_over());
+    idle(*session, input, camera, 2);
+    CHECK(session->request() == kinetra::SessionRequest::none);
+    to_open_card(*session, input, camera);
+    session->advance(end_frame,
+                     input.move_to(seed_entry(*session, camera).fresh.center()).click().next_frame(), camera);
+    REQUIRE_FALSE(session->application().simulation().round_over());
+    idle(*session, input, camera, 2);
+    CHECK(session->request() == kinetra::SessionRequest::none);
+    to_open_card(*session, input, camera);
+    session->advance(end_frame, input.move_to(launcher_on(*session, camera).center()).click().next_frame(),
+                     camera);
+    CHECK(session->request() == kinetra::SessionRequest::menu);
+    CHECK(session->application().simulation().round_over());
+}
