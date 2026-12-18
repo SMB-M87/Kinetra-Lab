@@ -1676,6 +1676,18 @@ TEST_CASE("a scene file given to the launcher keeps its still in the overlay") {
     CHECK_FALSE(registrations[demo_row].preview(camera, selection.configuration));
 }
 
+TEST_CASE("a lab started alone gives its first session the run's log") {
+    kinetra::Log log;
+    launcher::Options options{0, 42, dotio::default_difficulty};
+    options.log = &log;
+    auto first = dotio::create_session(42, dotio::default_difficulty);
+    const kinetra_lab::Session *lab = first.get();
+    REQUIRE(lab->log() == nullptr);
+    const auto registrations = launcher::alone(Variant::dotio, options, std::move(first));
+    REQUIRE(registrations.size() == 1);
+    CHECK(lab->log() == &log);
+}
+
 TEST_CASE("a lab started alone previews its cards without handing out its first session or saving") {
     // `kinetra_dotio`: the executable built the first session with the run's memory, which keeps
     // its settings; the menu's overlay must neither take that session nor write the difficulty.
@@ -2038,7 +2050,11 @@ TEST_CASE("every lab's start from the launcher goes into the run's log by its ow
     for (const auto &[variant, configuration, category] : starts) {
         const auto &registration = registrations.at(static_cast<std::size_t>(variant));
         const auto before = ring.records().size();
-        CHECK(registration.create(camera, configuration) != nullptr);
+        const auto session = registration.create(camera, configuration);
+        // The session writes to the run's log too: its time, its swaps and its events.
+        const auto *lab = dynamic_cast<const kinetra_lab::Session *>(session.get());
+        REQUIRE(lab != nullptr);
+        CHECK(lab->log() == &log);
         REQUIRE(ring.records().size() == before + 1);
         const auto &record = ring.records().back();
         CAPTURE(category);

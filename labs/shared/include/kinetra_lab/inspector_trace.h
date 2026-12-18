@@ -21,7 +21,7 @@ template <typename Number> Number inspector_argument(std::string_view value) {
 
 /// Write one JSON record for the completed tick. A missing snapshot writes null groups
 /// for a requested agent that is absent at this tick. While a system of the tick is off
-/// (kinetra_lab::systems_off), the record also holds `"systems off"`, the labels of those
+/// (kinetra::systems_off), the record also holds `"systems off"`, the labels of those
 /// systems in tick order; a record of a run with every system on has no such field.
 inline void write_inspector_tick(std::ostream &output, std::uint64_t tick, std::string_view id,
                                  const kinetra::InspectorSnapshot *snapshot,

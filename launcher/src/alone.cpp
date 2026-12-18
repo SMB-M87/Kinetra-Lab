@@ -12,6 +12,8 @@ std::vector<kinetra::ApplicationRegistration> alone(Variant variant, const Optio
                                                     std::unique_ptr<kinetra::Session> first) {
     if (!first)
         throw std::invalid_argument("A lab started alone needs its first session");
+    // The launcher's own starts attach the log in applications(); the first session is the caller's.
+    attach_log(first.get(), options.log);
     auto registrations = applications(options);
     auto own = std::move(registrations.at(static_cast<std::size_t>(variant)));
     // The factory is copied by std::function, so the first session is shared, and handed out once.

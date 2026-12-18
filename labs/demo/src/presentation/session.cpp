@@ -70,6 +70,8 @@ class DemoSession final : public Session {
     // read the next frame from.
     kinetra::ui::TouchControls<demo::Action> controls_{demo::touch_controls()};
     demo::Actions actions_{};
+    /// The ticks the session has run, for the log's time.
+    std::uint64_t ticks_{};
     std::vector<kinetra::DebugEntry> menu_rows() {
         return kinetra::entries_while_visible(menu_,
                                               [this] { return demo::debug_menu(application_, choices_); });
@@ -123,6 +125,7 @@ class DemoSession final : public Session {
     void advance(double elapsed, const kinetra::Input &pointer, kinetra::Camera2D &camera) override {
         // The `?` button takes the press where it lies.
         const kinetra::Input input = guide_.world_input(pointer, settings_.visible());
+        log_time(ticks_);
         // A wheel over the open settings panel zooms nothing.
         fps_.count();
         fps_.advance(elapsed);
@@ -130,7 +133,7 @@ class DemoSession final : public Session {
         // The panels come first: an open settings panel takes the whole frame, and the debug
         // menu takes the pointer while it is over the menu.
         const bool modal = settings_.update(input, camera);
-        const auto entries = menu_rows();
+        const auto entries = logged(menu_rows());
         const bool captured = settings_.update_debug(input, camera.viewport, menu_, entries);
         sound_.click_if(kinetra_lab::pointer_pressed(pointer) &&
                         (!kinetra_lab::pointer_pressed(input) || modal || captured));
@@ -166,6 +169,7 @@ class DemoSession final : public Session {
             application_.advance(elapsed, commands, camera);
             return application_.ticks_run();
         })));
+        ticks_ += application_.ticks_run();
         const auto after = application_.simulation().selection().home();
         if (before != after)
             inspector_.reset();

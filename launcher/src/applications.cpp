@@ -16,6 +16,7 @@
 #include "i4sim/presentation/session.h"
 #include "i4sim/presentation/theme.h"
 #include "kinetra_lab/scene_file.h"
+#include "kinetra_lab/session.h"
 #include "kinetra_lab/storage.h"
 #include "launcher/my_data.h"
 #include "launcher/notice.h"
@@ -653,15 +654,8 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
          evo::theme(),
          // Evo's worlds keep their stills: their schools take seconds (#945 redesigns Evo).
          [](kinetra::Camera2D &, std::size_t) -> std::unique_ptr<kinetra::Session> { return nullptr; }});
-    // A press of a MY DATA row shows its notice in the lab's place (WithMyData).
-    if (data)
-        for (auto &registration : result)
-            registration.create = [create = std::move(registration.create), data](kinetra::Camera2D &camera,
-                                                                                  std::size_t configuration) {
-                return std::unique_ptr<kinetra::Session>(
-                    std::make_unique<WithMyData>(create(camera, configuration), data));
-            };
-    // Each start of a lab goes into the run's log, by the lab's own category. A Variant's
+    // Each start of a lab goes into the run's log, by the lab's own category, and the session
+    // writes to it (attach_log), before MY DATA wraps it. A Variant's
     // registration is at the Variant's value, as selection() reads it.
     if (options.log) {
         constexpr std::array<std::pair<Variant, std::string_view>, 4> labs{{{Variant::demo, "demo.session"},
@@ -675,6 +669,7 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
                  category = std::string(lab_category), names = registration.choice.configurations,
                  seed = options.seed](kinetra::Camera2D &camera, std::size_t configuration) {
                     auto session = create(camera, configuration);
+                    attach_log(session.get(), log);
                     log->info(category, "started",
                               {{"configuration", configuration},
                                // A refresh only appends, so an index the first choice lists keeps its name.
@@ -684,7 +679,20 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
                 };
         }
     }
+    // A press of a MY DATA row shows its notice in the lab's place (WithMyData).
+    if (data)
+        for (auto &registration : result)
+            registration.create = [create = std::move(registration.create), data](kinetra::Camera2D &camera,
+                                                                                  std::size_t configuration) {
+                return std::unique_ptr<kinetra::Session>(
+                    std::make_unique<WithMyData>(create(camera, configuration), data));
+            };
     return result;
+}
+
+void attach_log(kinetra::Session *session, kinetra::Log *log) {
+    if (auto *lab = dynamic_cast<kinetra_lab::Session *>(session))
+        lab->attach_log(log);
 }
 
 std::size_t demo_card(std::size_t scenario) {

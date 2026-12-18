@@ -115,6 +115,11 @@ class FactoryController {
     /// The simulation of the loaded blueprint. The reference is valid until the next
     /// load(), begin_frame() or handle_input().
     const Simulation &simulation() const { return blueprint_.simulation(); }
+    /// Starts or stops the event log of the loaded blueprint's simulation
+    /// (Simulation::record_events), for a session that writes the events to the run's log. A
+    /// blueprint loaded or restarted anew starts without, so call it every frame. Requires a
+    /// loaded blueprint.
+    void record_events(bool on) { blueprint_.simulation().record_events(on); }
     /// The scenario's description line; empty without a scenario or a description.
     std::string_view description() const { return blueprint_.description(); }
     /// Whether the blueprint waits for its first run: a load() or an R restart left it paused
