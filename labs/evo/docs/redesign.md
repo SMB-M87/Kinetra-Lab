@@ -1,6 +1,6 @@
-# Evo redesign, proposal D: one line, from a creature to a village
+# Evo redesign: one line, from a creature to a village
 
-The combination the user asked for on 2026-12-18 ("Ik denk dat een combinatie van alle opties heel goed kan zijn"), from [A: Lineage](redesign-a-lineage.md), [B: Village](redesign-b-village.md) and [C: Proving ground](redesign-c-proving-ground.md). You start with one creature, as in A; her family becomes a tribe that settles, lights its first fire before the first night and climbs the crafts, as in B; and what the line learned over the generations is shown side by side, generation 1 against now, as in C. One run, one map, one ladder of goals. A proposal of [issue 945](https://github.com/SMB-M87/Kinetra-Lab/issues/945).
+What Evo becomes, chosen by the user on 2026-12-18 ([issue 945](https://github.com/SMB-M87/Kinetra-Lab/issues/945)) as the combination of three proposals, A: Lineage, B: Village and C: Proving ground, whose pages and mockups are in [pull request 985](https://github.com/SMB-M87/Kinetra-Lab/pull/985). You start with one creature, as in A; her family becomes a tribe that settles, lights its first fire before the first night and climbs the crafts, as in B; and what the line learned over the generations is shown side by side, generation 1 against now, as in C. One run, one map, one ladder of goals. Until it is built, the rest of Evo's pages describe Evo as it is.
 
 ## Table of contents
 
@@ -13,6 +13,7 @@ The combination the user asked for on 2026-12-18 ("Ik denk dat een combinatie va
 - [Against the user's constraints](#against-the-users-constraints)
 - [From today's Evo](#from-todays-evo)
 - [Cost and risk](#cost-and-risk)
+- [First buildable step](#first-buildable-step)
 
 [Evo](../README.md) · [Parent guide](../../README.md) · [Documentation index](../../../docs/README.md)
 
@@ -32,7 +33,7 @@ Start with one creature and grow her family into a village: a ladder of goals fr
 
 ![D, first minute: Ada in the middle of the meadow with her energy ring, Bo just born beside her, food dropped near the pointer; the ladder at the top has CHILD done and CAMP next; the river with its fords and the stone on the far bank at the right](../../../docs/media/2026-12-18-evo-d-first-minute.png)
 
-*The mockup's notes are the pale box; everything else is what the window shows.*
+*The mockups were drawn, not captured: the pale box is the mockup's note, everything else is what the window would show.*
 
 | | |
 | --- | --- |
@@ -87,3 +88,7 @@ Start with one creature and grow her family into a village: a ladder of goals fr
 - **Risk:** the pace. Today a world finds no hut in ten minutes ([findings](../findings.md#the-world-of-the-release)), and a line that starts from one creature is slower still. A headless measurement of the steps' times comes before any drawing.
 - **Risk:** THEN AND NOW must show a real difference: generation 12 must find the ford more directly than generation 1, measured across seeds, or the picture would be a claim the world does not make.
 - **Risk:** a lot at once. The ladder brings it in one step at a time: the first minute is only Ada and food.
+
+## First buildable step
+
+Measure the pace before anything is drawn, without a window: `kinetra_evo` gets a way to start a settling meadow from one grazer founder, with no rescue founders walking in (a rescue would be another line), and a report of the time and generation at which the line reaches each step it can reach today: CHILD, CAMP, FIRE, HUT and FIELD, or dies out. Run over ten seeds for ten simulated minutes and record the result in the [findings](../findings.md). Done when the findings say whether a newcomer would see FIRE before the first night and HUT within ten minutes, and, if not, which rule (pace of the crafts, food near the start, the founder's diligence) the next step tunes. The river, the night, THEN AND NOW and every drawing follow from that measurement.
