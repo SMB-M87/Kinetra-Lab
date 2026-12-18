@@ -67,9 +67,15 @@ std::string_view event_name(EventKind kind) {
     case EventKind::built:
         return "built";
     case EventKind::camp_left:
+        return "camp_left";
+    case EventKind::night_lit:
+        return "night_lit";
+    case EventKind::night_dark:
+        return "night_dark";
+    case EventKind::died_in_night:
         break;
     }
-    return "camp_left";
+    return "died_in_night";
 }
 
 /// One JSON object, written field by field. Keys and text are the program's own words and

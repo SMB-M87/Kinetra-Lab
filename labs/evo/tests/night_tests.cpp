@@ -14,12 +14,17 @@
 
 namespace {
 
-/// The settings of Ada's line with night and day (#1048), sheltered or not.
+/// The settings of Ada's line, which has night and day (#1048), sheltered or not.
 evo::WorldSettings night_settings(bool shelter = true) {
     auto settings = evo::one_line_settings();
-    settings.night.on = true;
     settings.night.shelter = shelter;
-    settings.hunter_rescue_below = 0;
+    return settings;
+}
+
+/// Ada's line without the night, as it was before #1048.
+evo::WorldSettings without_night() {
+    auto settings = evo::one_line_settings();
+    settings.night.on = false;
     return settings;
 }
 
@@ -60,12 +65,46 @@ TEST_CASE("night falls after the day's seconds and lasts the night's, again each
     run_to(world, whole + day);
     CHECK(world.night());
     CHECK(world.tally().nights == 2);
+    const auto clock = world.night_clock();
+    REQUIRE(clock);
+    CHECK(clock->night);
+    CHECK(clock->count == 2);
+    CHECK(clock->seconds_left == static_cast<int>(settings.night.night_seconds));
+}
+
+TEST_CASE("the clock counts the day and the seconds to nightfall from the start") {
+    const auto settings = night_settings();
+    const auto world = world_of(settings, 1);
+    const auto clock = world.night_clock();
+    REQUIRE(clock);
+    CHECK_FALSE(clock->night);
+    CHECK(clock->count == 1);
+    CHECK(clock->seconds_left == static_cast<int>(settings.night.day_seconds));
+}
+
+TEST_CASE("the chronicle tells each nightfall whether a fire burned, and a line the night took") {
+    const auto settings = night_settings();
+    auto lit = world_of(settings, 1);
+    run_to(lit, ticks_of(settings, settings.night.day_seconds));
+    REQUIRE_FALSE(lit.chronicle().empty());
+    CHECK(lit.chronicle().back().kind == evo::EventKind::night_lit);
+    CHECK(lit.chronicle().back().tick == lit.ticks());
+    // Seed 5's family is three at nightfall; unsheltered, the hunters take it before dawn.
+    auto taken = world_of(night_settings(false), 5);
+    run_to(taken, ticks_of(settings, settings.night.day_seconds + settings.night.night_seconds));
+    const auto chronicle = taken.chronicle();
+    const auto died = std::ranges::find(chronicle, evo::EventKind::died_in_night, &evo::Event::kind);
+    REQUIRE(died != chronicle.end());
+    CHECK(std::ranges::count(chronicle, evo::EventKind::died_in_night, &evo::Event::kind) == 1);
+    CHECK(std::ranges::none_of(
+        taken.creatures(), [](const evo::Creature &creature) { return creature.role == evo::Role::grazer; }));
 }
 
 TEST_CASE("a world without nights has no night and no hunters by night") {
-    auto world = world_of(evo::one_line_settings(), 1);
+    auto world = world_of(without_night(), 1);
     run_to(world, ticks_of(world.settings(), 260));
     CHECK_FALSE(world.night());
+    CHECK_FALSE(world.night_clock());
     CHECK(hunters_in(world) == 0);
     CHECK(world.tally().nights == 0);
 }
@@ -75,7 +114,7 @@ TEST_CASE("the night changes nothing in a world of one line before it falls") {
         CAPTURE(seed);
         const auto settings = night_settings();
         auto with = world_of(settings, seed);
-        auto without = world_of(evo::one_line_settings(), seed);
+        auto without = world_of(without_night(), seed);
         const auto before = ticks_of(settings, settings.night.day_seconds) - 1;
         run_to(with, before);
         run_to(without, before);

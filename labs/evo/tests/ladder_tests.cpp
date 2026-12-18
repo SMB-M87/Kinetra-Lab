@@ -133,6 +133,12 @@ TEST_CASE("a settling meadow of one founder without rescue or hunters is ADA'S L
     CHECK(settings.founders == 1);
     CHECK(settings.rescue_below == 0);
     CHECK(settings.food_at_start == evo::one_line_food_at_start);
+    // Night and day (#1048): hunters come only by night, none of the world's own.
+    CHECK(settings.night.on);
+    CHECK(settings.night.shelter);
+    CHECK(settings.hunters == 0);
+    CHECK(settings.hunter_rescue_below == 0);
+    CHECK_NOTHROW(evo::validate(settings));
     auto rescued = settings;
     rescued.rescue_below = 6;
     CHECK(evo::configuration_of(rescued) == evo::Configuration::settlers);

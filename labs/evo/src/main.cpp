@@ -1378,12 +1378,23 @@ int main(int argc, char **argv) {
             if (start.settings.ecology == evo::Ecology::flow)
                 std::cout << "Ecology: flow, a star and plants that bear the food\n";
             start.settings.crafts = crafts.value_or(start.settings.crafts);
-            if (night && *night != "off") {
+            // A world of one line has night and day (found_one_line()), but not with hunters of its
+            // own, which keep their rescue, nor under flow, whose star keeps its own night.
+            if (start.settings.night.on && !night &&
+                (start.settings.hunters > 0 || start.settings.ecology == evo::Ecology::flow)) {
+                start.settings.night.on = false;
+                start.settings.hunter_rescue_below = evo::WorldSettings{}.hunter_rescue_below;
+            }
+            if (night) {
                 // Night and day (#1048): hunters come only by night, so none of the world's own.
-                start.settings.night.on = true;
-                start.settings.night.shelter = *night == "on";
-                start.settings.night.pack = night_pack.value_or(start.settings.night.pack);
-                start.settings.hunter_rescue_below = 0;
+                // A world of one line has them already (found_one_line()); off turns them off.
+                start.settings.night.on = *night != "off";
+                start.settings.night.shelter = *night != "unsheltered";
+                if (start.settings.night.on)
+                    start.settings.hunter_rescue_below = 0;
+            }
+            start.settings.night.pack = night_pack.value_or(start.settings.night.pack);
+            if (start.settings.night.on) {
                 std::cout << "Night: " << start.settings.night.day_seconds << " s of day, "
                           << start.settings.night.night_seconds << " s of night, a pack of "
                           << start.settings.night.pack << " hunters"

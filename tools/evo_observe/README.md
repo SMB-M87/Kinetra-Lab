@@ -131,10 +131,10 @@ The generation is the line's front at that tick: the highest generation born by 
 
 ### The night of one line
 
-`night.py` reads the same seeds, run with `--night on` or `--night unsheltered` ([issue 1048](https://github.com/SMB-M87/Kinetra-Lab/issues/1048)), and prints per seed when FIRE and HUT came and, per night that fell in the run, whether a fire burned at nightfall, the grazers living at nightfall, those the hunters caught that night and those living at dawn; then on how many seeds FIRE came before the first night and HUT by 600 s, which lines died out and when, and per night the share of the grazers that lived that night, its births counted, that the hunters caught, for the seeds with and without a fire at nightfall. The nights come from `run.json` (`night`, `day_seconds`, `night_seconds`); a hunter that leaves at dawn (`"cause": "left"`) leaves the line's count alone. It runs nothing and uses the standard library only ([findings](../../labs/evo/findings.md#night-and-day-for-one-line)).
+`night.py` reads the same seeds, whose world of one founder has the night (or run with `--night unsheltered`) ([issue 1048](https://github.com/SMB-M87/Kinetra-Lab/issues/1048)), and prints per seed when FIRE and HUT came and, per night that fell in the run, whether a fire burned at nightfall, the grazers living at nightfall, those the hunters caught that night and those living at dawn; then on how many seeds FIRE came before the first night and HUT by 600 s, which lines died out and when, and per night the share of the grazers that lived that night, its births counted, that the hunters caught, for the seeds with and without a fire at nightfall. The nights come from `run.json` (`night`, `day_seconds`, `night_seconds`); a hunter that leaves at dawn (`"cause": "left"`) leaves the line's count alone. It runs nothing and uses the standard library only ([findings](../../labs/evo/findings.md#night-and-day-for-one-line)).
 
 ```sh
-tools/evo_observe/observe_seeds.py --seeds 1-10 --seconds 600 --output /tmp/night -- --graduates --settle --one-founder --night on
+tools/evo_observe/observe_seeds.py --seeds 1-10 --seconds 600 --output /tmp/night -- --graduates --settle --one-founder
 tools/evo_observe/night.py /tmp/night
 ```
 

@@ -1651,6 +1651,7 @@ void World::tick() {
     if (rift_gate_ && rift_damage() == rift_hits_to_open)
         open_rift(*rift_gate_);
     breed_and_die();
+    tell_night_deaths();
     if (plants_)
         grow_plants();
     else
@@ -1671,12 +1672,43 @@ void World::tick() {
 }
 
 bool World::night() const {
+    const auto clock = night_clock();
+    return clock && clock->night;
+}
+
+std::optional<World::NightClock> World::night_clock() const {
     if (!settings_.night.on)
-        return false;
+        return std::nullopt;
     const double per_second = 1.0 / static_cast<double>(settings_.tick_seconds);
     const auto day = kinetra::ticks_in(settings_.night.day_seconds, per_second);
     const auto whole = day + kinetra::ticks_in(settings_.night.night_seconds, per_second);
-    return ticks_ % whole >= day;
+    const auto phase = ticks_ % whole;
+    NightClock clock;
+    clock.night = phase >= day;
+    clock.count = static_cast<int>(ticks_ / whole) + 1;
+    const auto left = (clock.night ? whole : day) - phase;
+    const auto second = std::max<std::uint64_t>(kinetra::ticks_in(1.0, per_second), 1);
+    clock.seconds_left = static_cast<int>((left + second - 1) / second);
+    return clock;
+}
+
+void World::tell_night_deaths() {
+    if (!night())
+        return;
+    // A tribe whose last grazer a hunter caught in this tick died in the night: told once.
+    for (const auto &death : deaths_) {
+        if (death.cause != Cause::caught || death.role != Role::grazer)
+            continue;
+        const bool lives = std::ranges::any_of(creatures_, [&](const Creature &creature) {
+            return creature.role == Role::grazer && creature.tribe == death.tribe;
+        });
+        const bool told = std::ranges::any_of(chronicle_, [&](const Event &event) {
+            return event.tick == ticks_ && event.kind == EventKind::died_in_night &&
+                   event.tribe == death.tribe;
+        });
+        if (!lives && !told)
+            chronicle_.push_back({ticks_, EventKind::died_in_night, death.tribe});
+    }
 }
 
 void World::turn_night() {
@@ -1697,8 +1729,19 @@ void World::turn_night() {
     }
     if (phase != day)
         return;
-    // Nightfall: a pack walks in, each hunter on a side of the meadow it draws, within the edge.
+    // Nightfall: each living tribe is told whether a fire of its own burns; then a pack walks
+    // in, each hunter on a side of the meadow it draws, within the edge.
     ++tally_.nights;
+    std::vector<std::uint8_t> tribes;
+    for (const auto &creature : creatures_)
+        if (creature.role == Role::grazer && std::ranges::find(tribes, creature.tribe) == tribes.end())
+            tribes.push_back(creature.tribe);
+    std::ranges::sort(tribes);
+    for (const auto tribe : tribes) {
+        const bool burning = std::ranges::any_of(
+            camps_, [tribe](const Camp &camp) { return camp.tribe == tribe && camp.fire; });
+        chronicle_.push_back({ticks_, burning ? EventKind::night_lit : EventKind::night_dark, tribe});
+    }
     const float margin = settings_.creature_radius * night_hunter_->body.size;
     for (int hunter = 0; hunter < settings_.night.pack; ++hunter) {
         if (creatures_.size() >= static_cast<std::size_t>(settings_.population_limit))

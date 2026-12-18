@@ -1,7 +1,8 @@
 # Runs kinetra_evo with --graduates --settle --one-founder on seeds 1 to 10 for ten minutes
 # (#999, direction D of #945). Checks the issue's promise: at minute four the line is a family
 # of 8 to 20 on most seeds (6 or more of 10: the tester's reading of "most"), FIRE within 240 s
-# and a HUT within 600 s on at least 9 of 10, and no line dies out before the first night.
+# and a HUT within 600 s on at least 8 of 10, and no line dies out before the first night. The
+# nights of #1048 cost seed 5 its hut, which the user agreed to (9 of 10 before).
 set(in_range 0)
 set(on_pace 0)
 set(table "")
@@ -32,8 +33,8 @@ foreach(seed RANGE 1 10)
     endif()
     string(APPEND table "seed ${seed}: ${living} at 240 s, fire ${fire} s, hut ${hut} s\n")
 endforeach()
-if(in_range LESS 6 OR on_pace LESS 9)
+if(in_range LESS 6 OR on_pace LESS 8)
     message(FATAL_ERROR "${in_range} of 10 seeds have a family of 8 to 20 (want 6 or more), "
-        "${on_pace} of 10 keep the pace (want 9 or more):\n${table}")
+        "${on_pace} of 10 keep the pace (want 8 or more):\n${table}")
 endif()
 message(STATUS "${in_range} of 10 in range, ${on_pace} of 10 on pace:\n${table}")

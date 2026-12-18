@@ -1027,7 +1027,7 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     for (auto &event : chronicle) {
         Line line(in, "e");
         event.tick = line.whole(most64);
-        event.kind = line.as<EventKind>(static_cast<std::uint64_t>(EventKind::camp_left));
+        event.kind = line.as<EventKind>(static_cast<std::uint64_t>(EventKind::died_in_night));
         event.tribe = line.as<std::uint8_t>(255);
         event.craft = line.as<Craft>(255);
         if (std::ranges::find(ladder, event.craft) == ladder.end())

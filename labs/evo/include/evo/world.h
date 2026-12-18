@@ -649,6 +649,15 @@ class World {
     bool sheltered(kinetra::Vec2 point) const;
     /// Whether it is night now (NightSettings): never in a world without nights.
     bool night() const;
+    /// The clock of a world with nights (NightSettings), nothing without: whether it is night,
+    /// which day or night it is, counted from 1, and the whole seconds until the next nightfall or
+    /// dawn, rounded up.
+    struct NightClock {
+        bool night{};
+        int count{};
+        int seconds_left{};
+    };
+    std::optional<NightClock> night_clock() const;
     /// Whether `point` lies in the smoke of a kiln that works: no food grows there.
     bool smoky(kinetra::Vec2 point) const;
     const Tally &tally() const { return tally_; }
@@ -810,6 +819,7 @@ class World {
     /// Clips a single-axis displacement against the maze walls.
     kinetra::Vec2 clear_maze_step(kinetra::Vec2 position, kinetra::Vec2 step, float radius) const;
     void turn_night();
+    void tell_night_deaths();
     void grow_food();
     /// Under Ecology::flow: the plants' slice of this tick, and the fruit they bore as food.
     void grow_plants();

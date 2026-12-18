@@ -242,14 +242,16 @@ tools/evo_observe/pace.py /tmp/pace
 - **The family grows through the night.** At dawn the line counts 7 to 41 grazers, more than at nightfall on all ten: the sparse meadow has regrown by minute four, and births outrun the catches. The mockup's eleven around the fire is the family at nightfall, not at dawn.
 - **On twenty more seeds it holds.** On seeds 11 to 30 a fire burned before the first night on all 20 and at nightfall on 19; the one line lost is seed 25 at 223 s, before the first night, as without the night. The first night took a median of 7 percent (at most 43), HUT stood on 18. Unsheltered, three lines died (seeds 11, 25 and 28, at 289, 223 and 271 s) and HUT stood on 17.
 - **A pack of two is the gentler alternative.** With `--night-pack 2` the first night takes 0 to 19 percent (median 9), the second 0 to 14 (median 8), HUT stands on 9 of seeds 1 to 10 and 18 of 11 to 30, and no line dies at night. It costs the line less but makes the night's threat harder to see: two hunters at the edge of a camp's light.
+- **The user's choice** (2026-12-18, [#1048](https://github.com/SMB-M87/Kinetra-Lab/issues/1048)): a pack of three, the rules as above, and the look of a deep night, only the fire's light bright and the hunters ringed in red. ADA'S LINE and `--one-founder` have the night since.
 - **So no rule needs tuning for the pace.** A newcomer's line survives the first night and reaches HUT within ten minutes on 8 of 10 seeds with a pack of three and 9 of 10 with two; which pack, and how the night looks, are the user's choice ([the mockups](https://github.com/SMB-M87/Kinetra-Lab/pull/1049)).
 
 ```sh
 cmake --build --preset release --target kinetra_evo
-tools/evo_observe/observe_seeds.py --seeds 1-10 --seconds 600 --output /tmp/night -- --graduates --settle --one-founder --night on
+tools/evo_observe/observe_seeds.py --seeds 1-10 --seconds 600 --output /tmp/night -- --graduates --settle --one-founder
 tools/evo_observe/night.py /tmp/night
+# A world of one founder has the night since #1048 (--night off for the world before it).
 # Without a fire's shelter, and the gentler pack:
-#   ... --night unsheltered      ... --night on --night-pack 2
+#   ... --night unsheltered      ... --night-pack 2
 ```
 
 ## The v0.3.0 batch
