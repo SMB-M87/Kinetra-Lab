@@ -270,7 +270,7 @@ The session plays Kinetra's effects (`kinetra::sounds::`) from presentation code
 | An enemy caught by contact | mana rose by more than 5 in one frame (+20, or +40 from a recovering enemy) | `pickup()` at 0.8 |
 | Death | the world reset (`Simulation::reset_count()`) | `death()` |
 | A hunter: an enemy turns kamikaze | more simulated enemies are kamikaze than the frame before; at most once per 2 s | `warning()` at 0.8 |
-| A click the interface takes | the guide, the settings toolbar or panel, the debug menu | `click()` |
+| A click the interface takes | the guide, the settings toolbar or panel, the debug menu; only with UI sounds on (`SoundSettings::ui`, off by default, [#946](https://github.com/SMB-M87/Kinetra-Lab/issues/946)) | `click()` |
 
 A bolt's kill plays nothing: with the fire button held it would drown the rest. A full mana bar hides a catch.
 
