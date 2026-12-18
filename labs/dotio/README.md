@@ -59,7 +59,7 @@ The bundled launcher asks for Easy, Medium or Hard, then offers MY SCENES, a per
 | Space, T, V, in debug mode | Pause and play, run one update, and slow motion (1, 1/2, 1/4, 1/8 of the UPS): the [time controls](../../docs/launcher-overlays.md#time-controls) every lab shares, held in `Application::time()`. Everything slows, the player too: a held key acts on each update that runs, a stepped one included |
 | DEBUG / Shift+Ctrl | Open the debug menu, which switches Debug Mode on |
 | Wheel, ZOOM row | Zoom in Debug Mode: 2.5–50 px/unit, 25–50 outside it |
-| M, click or tap on the small map | Open the large map of this life, which holds the world; M or any click closes it ([minimap](#the-minimap)) |
+| M, click or tap on the small map | Open the large map of this life, while the world runs on; M or any click closes it ([minimap](#the-minimap)) |
 | Touch: left stick | Move the player |
 | Touch: FIRE stick | Aim along the stick and shoot while it points |
 
@@ -143,7 +143,7 @@ flowchart LR
 - **How much is kept.** Every cell seen since the last death, in absolute cells, so streaming does not move them: per 32 x 32 district one bit for seen and one for the wall, 256 bytes, allocated when its first cell is seen. A death forgets them; a new world starts with a new `Application`.
 - **The style.** `dotio::map_style` holds the three picks of the mockups, one line each: where the map shows (`MapPlacement`: the small map, the large one on M, or both), which enemies show (`MapEnemies`: none, those on screen, or every simulated one) and the fog (`MapFog`: dark, fading for cells out of view, or the maze's own colors). The values are the advised ones until the user picks (#489).
 - **The small map** shows `corner_columns` x `corner_rows` cells (40 x 28) around the camera, top right below the toolbar, below the frame-time graph while it shows; it gives way to the inspector, which takes that corner. In a small window it takes at most 40% of the width and 35% of the height.
-- **The large map** shows every cell seen in this life and the camera's view, in 80% of the window over the darkened world. While it shows the world waits, as behind the settings panel (`kinetra::ModalPause`), so a world the player paused stays paused after it; M or any press closes it, and no press on a map reaches the world as a shot.
+- **The large map** shows every cell seen in this life and the camera's view, in 80% of the window over the darkened world. It is part of play: the world runs on while it shows (#942), and a world paused in debug mode stays paused; M or any press closes it, and no press on a map reaches the world as a shot.
 - **The dots.** Enemies in the color of their [AI state](#ai-states), 2.5 panel pixels; the player last, in the player's color, 3.5. The camera's view is the kit's accent outline.
 
 ### AI states
@@ -293,7 +293,7 @@ A bolt's kill plays nothing: with the fire button held it would drown the rest. 
 - **Tuning within limits.** `settings()` and `enemy_tuning()` are not checked when written; the debug rows stay inside `dotio::validate`.
 - **Headless logic.** `kinetra_dotio_logic` includes no runtime header, and links no storage: the record's rule is logic, its file presentation.
 - **The record's format is a contract.** A change to the fields of `dotio.record` adds a version with its migration to `record_format()`; a saved record is never dropped silently.
-- **The map only reads.** `ExploredMap` and the minimap read the world and change nothing in it, so the fingerprint and the recordings do not see them; only the large map holds time, through the session, as the settings panel does.
+- **The map only reads.** `ExploredMap` and the minimap read the world and change nothing in it, so the fingerprint and the recordings do not see them; the large map holds no time either, and the world runs on while it shows.
 
 ## Changing this module
 

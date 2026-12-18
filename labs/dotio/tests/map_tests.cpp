@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string_view>
 
@@ -130,7 +131,18 @@ TEST_CASE("the small map goes below the frame-time graph and gives way to the in
     CHECK_FALSE(dotio::map_layout(application, theme, viewport, false, large_only).corner.has_value());
 }
 
-TEST_CASE("a click on the small map opens the large map, which holds the world, and M or a click closes it") {
+/// The ticks `session` runs in `frames` frames of 1/60 s.
+std::uint64_t ticks_in(dotio::Session &session, SyntheticInput &input, kinetra::Camera2D &camera,
+                       int frames = 3) {
+    std::uint64_t ticks = 0;
+    for (int frame = 0; frame < frames; ++frame) {
+        session.advance(1.0 / 60, input.next_frame(), camera);
+        ticks += session.application().ticks_run();
+    }
+    return ticks;
+}
+
+TEST_CASE("a click on the small map opens the large map, the world runs on, and M or a click closes it") {
     auto session = dotio::create_session(42, dotio::default_difficulty);
     auto &application = session->application();
     auto camera = window();
@@ -146,24 +158,12 @@ TEST_CASE("a click on the small map opens the large map, which holds the world, 
     input.move_to(map->center()).click();
     run(*session, input, camera, 1);
     input.move_to(rest);
-    run(*session, input, camera);
+    CHECK(ticks_in(*session, input, camera) > 0);
     CHECK(application.large_map);
-    CHECK(application.paused());
+    CHECK_FALSE(application.paused());
     CHECK_MESSAGE(player.cooldown == 0, "the click on the map must not shoot");
     CHECK(rect_of(*session, "dotio.hud.large_map").has_value());
     CHECK_FALSE(rect_of(*session, "dotio.hud.map").has_value());
-
-    // The time keys do not run the world under the map: Space does not resume it, T runs no tick.
-    input.tap(Key::space);
-    run(*session, input, camera);
-    CHECK(application.large_map);
-    CHECK(application.paused());
-    CHECK(application.ticks_run() == 0);
-    input.tap(Key::t);
-    run(*session, input, camera, 1);
-    CHECK(application.ticks_run() == 0);
-    run(*session, input, camera);
-    CHECK(application.paused());
 
     input.tap(Key::m);
     run(*session, input, camera);
@@ -177,16 +177,45 @@ TEST_CASE("a click on the small map opens the large map, which holds the world, 
     run(*session, input, camera, 1);
     CHECK_FALSE(application.large_map);
     CHECK_MESSAGE(player.cooldown == 0, "the click that closes the map must not shoot");
-    run(*session, input, camera);
-    CHECK_FALSE(application.paused());
 
-    // A world paused by the player stays paused after the map.
+    // A world paused in debug mode stays paused with the map open and after it.
     application.time().set_paused(true);
     input.tap(Key::m);
     run(*session, input, camera);
+    CHECK(application.large_map);
+    CHECK(application.paused());
     input.tap(Key::m);
     run(*session, input, camera);
     CHECK(application.paused());
+}
+
+TEST_CASE("with debug mode off, Space, T, V and the large map leave Dotio's clock running (#942)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &application = session->application();
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    run(*session, input, camera);
+    REQUIRE_FALSE(application.debug);
+    REQUIRE(dotio::map_style.placement != dotio::MapPlacement::corner);
+
+    const double started = application.simulation().survival_seconds();
+    for (const Key key : {Key::space, Key::t, Key::v, Key::m}) {
+        CAPTURE(static_cast<int>(key));
+        input.tap(key);
+        CHECK(ticks_in(*session, input, camera, 6) > 0);
+        CHECK_FALSE(application.paused());
+        CHECK(application.time().speed() == 1.0);
+    }
+    CHECK(application.large_map);
+    // Press each key again with the large map open: the clock still runs.
+    for (const Key key : {Key::space, Key::t, Key::v}) {
+        CAPTURE(static_cast<int>(key));
+        input.tap(key);
+        CHECK(ticks_in(*session, input, camera, 6) > 0);
+        CHECK_FALSE(application.paused());
+    }
+    CHECK(application.simulation().survival_seconds() > started);
 }
 
 TEST_CASE("the map shows the explored cells in the style's fog, the style's enemies and the player last") {
@@ -262,4 +291,77 @@ TEST_CASE("the map shows the explored cells in the style's fog, the style's enem
     CHECK(later.world.min.x <= later.camera->min.x);
     CHECK(later.world.max.x >= later.camera->max.x);
     CHECK(later.world.max.x - later.world.min.x > 3000.f / 25);
+}
+
+namespace {
+/// Clicks the first screen element with `card` in the last frame of `session`, then rests.
+void click_card(kinetra_lab::Session &session, SyntheticInput &input, kinetra::Camera2D &camera,
+                std::string_view card) {
+    INFO(card);
+    const auto rect = rect_of(session, card);
+    REQUIRE(rect.has_value());
+    input.move_to(rect->center()).click();
+    run(session, input, camera, 1);
+    input.move_to(rest);
+}
+} // namespace
+
+TEST_CASE("in debug mode Space, T and V hold the time with the large map open (#942)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &application = session->application();
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    run(*session, input, camera);
+    application.debug = true;
+    auto &time = application.time();
+    input.tap(Key::m);
+    run(*session, input, camera);
+    REQUIRE(application.large_map);
+    REQUIRE_FALSE(time.paused());
+
+    input.tap(Key::space);
+    run(*session, input, camera, 1);
+    CHECK_MESSAGE(time.paused(), "Space pauses with the map open");
+    CHECK(ticks_in(*session, input, camera, 6) == 0);
+
+    input.tap(Key::t);
+    CHECK_MESSAGE(ticks_in(*session, input, camera, 1) == 1, "T runs exactly one tick under the map");
+    CHECK(time.paused());
+    CHECK(ticks_in(*session, input, camera, 6) == 0);
+
+    input.tap(Key::v);
+    run(*session, input, camera, 1);
+    CHECK(time.speed() == 0.5);
+
+    input.tap(Key::space);
+    run(*session, input, camera, 1);
+    CHECK_FALSE(time.paused());
+    CHECK(ticks_in(*session, input, camera, 12) > 0);
+    CHECK(application.large_map);
+}
+
+TEST_CASE("the settings panel pauses Dotio over the large map, and its resume runs it on with the map "
+          "still open (#942)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &application = session->application();
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    run(*session, input, camera);
+    REQUIRE_FALSE(application.debug);
+    input.tap(Key::m);
+    run(*session, input, camera);
+    REQUIRE(application.large_map);
+
+    click_card(*session, input, camera, "dotio.settings.settings_button");
+    REQUIRE(rect_of(*session, "dotio.settings.panel").has_value());
+    CHECK(application.paused());
+    CHECK(ticks_in(*session, input, camera, 6) == 0);
+
+    click_card(*session, input, camera, "dotio.settings.resume");
+    REQUIRE_FALSE(rect_of(*session, "dotio.settings.panel").has_value());
+    CHECK(application.large_map);
+    CHECK_FALSE(application.paused());
+    CHECK(ticks_in(*session, input, camera, 6) > 0);
 }

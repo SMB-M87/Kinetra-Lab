@@ -52,9 +52,9 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.hud.large_map",
             "Map of this life",
-            "Every cell you have seen since your last death; the world waits while it shows.",
+            "Every cell you have seen since your last death; the game runs on while it shows.",
             "A long trip leaves the small map behind; this one shows the whole way back.",
-            "Press M or click anywhere to play on.",
+            "Press M or click anywhere to close it.",
             "labs/dotio/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
