@@ -61,13 +61,14 @@ class SoundCues {
         cues_[count_++] = Cue{effect, gain};
     }
 
-    /// Queues kinetra::sounds::click() when `taken`: for a frame where the pointer pressed
-    /// (pointer_pressed()) and the lab's interface took the press (the guide, the settings
-    /// toolbar or panel, the debug menu), never for a press on the world. A UI cue: it queues
-    /// nothing while the settings' `ui` is off, Kinetra's default (SMB-M87/Kinetra-Lab#946).
+    /// Queues kinetra::sounds::ui::click(), the UI kit's felt click, when `taken`: for a frame
+    /// where the pointer pressed (pointer_pressed()) and the lab's interface took the press (the
+    /// guide, the settings toolbar or panel, the debug menu), never for a press on the world. A UI
+    /// cue: it queues nothing while the settings' `ui` is off (on by default since
+    /// SMB-M87/Kinetra-Lab#946).
     void click_if(bool taken) {
         if (taken && settings_->ui)
-            play(kinetra::sounds::click());
+            play(kinetra::sounds::ui::click());
     }
 
     /// The cues queued since the last flush(), oldest first; for tests.
