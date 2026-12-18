@@ -537,6 +537,10 @@ float hud_text_width(std::string_view text) {
     return ui::text_width(dotio::theme(), ui::TextRole::body, text);
 }
 
+float hud_grip_size(Vec2 viewport) {
+    return dotio::theme().metrics.row_height * DebugMenu::scale(viewport);
+}
+
 ui::Rect hud_area(Vec2 viewport) {
     return {{0, 0}, viewport};
 }
@@ -566,9 +570,14 @@ HudLayout hud_layout(Application &application, Vec2 viewport,
         }
         hud.scale = std::min(hud.scale, std::max(0.f, right - left) / 200);
     }
+    // The bars' grip (hud_grips.h) stands left of them, so it covers no label: bottom left the
+    // bars start one grip further right; between the sticks the grip and the bars are centered
+    // together where the room allows, else the bars alone, with the grip just inside them.
+    const float grip = hud_grip_size(viewport);
+    const float grip_shift = touch ? (right - left >= 184 * hud.scale + grip ? grip / 2 : 0) : grip;
     for (std::size_t i = 0; i < hud.bars.size(); ++i) {
         const float y = viewport.y - (62.f - static_cast<float>(i) * 18) * hud.scale;
-        const float x = touch ? (left + right) / 2 - 92 * hud.scale : 8 * hud.scale;
+        const float x = (touch ? (left + right) / 2 - 92 * hud.scale : 8 * hud.scale) + grip_shift;
         hud.bars[i] = {{x, y - 7 * hud.scale}, Vec2{184, 14} * hud.scale};
     }
     hud.bars_group = {hud.bars[0].corner, Vec2{184, 50} * hud.scale};

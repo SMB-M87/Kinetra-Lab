@@ -209,16 +209,20 @@ struct HudLayout {
 /// of it the element is kept inside: all of it below the settings toolbar.
 kinetra::ui::Rect hud_area(kinetra::Vec2 viewport);
 kinetra::ui::Rect hud_bounds(kinetra::Vec2 viewport);
+/// The side of a HUD grip in a window of `viewport` (kinetra::ui::grip_rect()): Dotio's row
+/// height at DebugMenu::scale().
+float hud_grip_size(kinetra::Vec2 viewport);
 /// Width of `text` in the HUD's font at scale 1, in screen pixels, without a window: Dotio's
 /// theme (dotio::theme(), the pixel font). The `width` hud_layout() measures with where no
 /// Runtime is at hand; render() measures as it draws.
 float hud_text_width(std::string_view text);
 /// While `controls` show (kinetra::ui::TouchControls::shown()), the bars sit in the bottom
 /// middle between the sticks, scaled down where the window leaves too little room, the
-/// statistics stand above the FIRE stick at the window's scale. Keyboard and mouse players see
-/// the bars bottom left. Bars at a placement (HudPlaces::bars) sit there in both input modes,
-/// tied to the window with offsets in DebugMenu::scale()'s panel pixels and kept inside it below
-/// the settings toolbar.
+/// statistics stand above the FIRE stick at the window's scale; with their grip (hud_grip_size())
+/// centered beside them where the room allows. Keyboard and mouse players see the bars bottom
+/// left, one grip right of the margin, so the grip stands beside them. Bars at a placement (HudPlaces::bars)
+/// sit there in both input modes, tied to the window with offsets in DebugMenu::scale()'s panel pixels and
+/// kept inside it below the settings toolbar.
 HudLayout hud_layout(Application &application, kinetra::Vec2 viewport,
                      const std::function<float(std::string_view)> &width,
                      const kinetra::ui::TouchControls<Action> *controls = nullptr,
