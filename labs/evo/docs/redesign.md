@@ -100,7 +100,7 @@ Tuned on 2026-12-18 ([findings](../findings.md#a-sparse-meadow-for-one-line), [i
 
 ## The first minute on screen
 
-Step 2 ([issue 1032](https://github.com/SMB-M87/Kinetra-Lab/issues/1032)) puts the first minute on screen: the world of one founder as a card of the launcher, the founder named ADA and followed, her energy ring, her first child BO as it is born, and the ladder CHILD, CAMP, FIRE, HUT and FIELD at the top, from the same events as the measurement above. Three looks were drawn by Evo itself on seed 1, from a prototype that was thrown away, at the first child (7 s) and after the first fire (95 s, when Ada has died of age and the camera has lost her):
+Step 2 ([issue 1032](https://github.com/SMB-M87/Kinetra-Lab/issues/1032)) puts the first minute on screen: the world of one founder as a card of the launcher, the founder named ADA and followed, her energy ring, her first child BO as it is born, and the ladder CHILD, CAMP, FIRE, HUT and FIELD at the top, from the same events as the measurement above. Three looks were drawn by Evo itself on seed 1, from a prototype that was thrown away, at the first child (7 s) and after the first fire (95 s, when Ada has died of age and the prototype's camera has lost her). The user chose **A** on 2026-12-18, and that the camera passes to the oldest living grazer when the one it follows dies; ADA'S LINE is now the first card of Evo's page ([reference](../reference.md#adas-line)):
 
 | | At the first child | After the first fire |
 | --- | --- | --- |
