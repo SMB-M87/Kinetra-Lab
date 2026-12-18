@@ -5,7 +5,7 @@ The explain cards of everything Evo draws, as `card` blocks: Kinetra's [make_car
 ## Table of contents
 
 - [The worlds](#the-worlds)
-- [Ada's line](#adas-line)
+- [One line](#one-line)
 - [The objects](#the-objects)
 - [Camps and crafts](#camps-and-crafts)
 - [The statistics](#the-statistics)
@@ -77,10 +77,10 @@ try: Watch the chronicle above the graph: each craft a tribe finds is listed wit
 ```
 
 ```card id=evo.habitat.one_line
-title: Ada's line
-what: One grazer, Ada, in a sparse meadow where her family settles; nobody walks in, so it may end.
-why: Her line climbs the ladder at the top: her first child, a camp, a fire, a hut and a field.
-try: Feed her with FOOD and watch her ring fill until she splits; when she dies, her eldest leads.
+title: One line
+what: One grazer, named by the seed, in a sparse meadow where its family settles; nobody walks in.
+why: Its line climbs the ladder at the top: its first child, a camp, a fire, a hut and a field.
+try: Feed it with FOOD and watch its ring fill until it splits; when it dies, its eldest leads.
 ```
 
 ```card id=evo.habitat.open_world
@@ -90,15 +90,15 @@ why: Each tribe's founders graduated in their own habitat; here they meet and se
 try: Pan with WASD: the land goes on, and creatures reveal it as they travel.
 ```
 
-## Ada's line
+## One line
 
-In ADA'S LINE the ladder takes the habitat's title at the top, and the creature the camera follows wears a ring ([redesign](redesign.md#the-first-minute-on-screen)).
+In ONE LINE the ladder takes the habitat's title at the top, the founder carries the name its seed drew (YARA on seed 1), and the creature the camera follows wears a ring ([redesign](redesign.md#the-first-minute-on-screen)).
 
 ```card id=evo.line.child
 title: CHILD
 what: The first step of the ladder: the line's first child, with the second it was born once it is.
 why: A line that never has a child dies with its founder; every other step needs a family.
-try: Drop FOOD near the founder: a full ring splits her into two.
+try: Drop FOOD near the founder: a full ring splits it into two.
 ```
 
 ```card id=evo.line.camp

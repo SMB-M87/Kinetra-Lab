@@ -12,7 +12,7 @@ The checks of Kinetra-Lab's [web page](../release/README.md#the-web-page): the l
 
 ## web_smoke.mjs
 
-Serves a folder and opens the launcher's page in headless Chromium, with WebGL 2 on SwiftShader, so no GPU is needed: once for the launcher's menu and once for each lab (Demo, Dotio, i4sim and Evo), each with the seeds of the native smoke tests and `--frames 120`; Evo twice, as `--variant evo` opens it on ADA'S LINE, which needs no school, and as `--habitat meadow`, which shows PREPARING EVO while its schools run on the page's one thread. A run passes when the page drew its 120 frames and its loop ended, without a console error.
+Serves a folder and opens the launcher's page in headless Chromium, with WebGL 2 on SwiftShader, so no GPU is needed: once for the launcher's menu and once for each lab (Demo, Dotio, i4sim and Evo), each with the seeds of the native smoke tests and `--frames 120`; Evo twice, as `--variant evo` opens it on ONE LINE, which needs no school, and as `--habitat meadow`, which shows PREPARING EVO while its schools run on the page's one thread. A run passes when the page drew its 120 frames and its loop ended, without a console error.
 
 On the web the launcher's loop never returns to `main()` (Kinetra's `detail::run_frames`), so `kinetra` prints no frames line there. The script counts the frames itself: before the page's scripts run, it wraps `requestAnimationFrame`, which the loop asks for once per frame, and a loop that asked for none in 1.5 s after its 120th frame has ended. The same wrapper times each frame; the longest is reported, which for Evo is its school on the page's one thread.
 
