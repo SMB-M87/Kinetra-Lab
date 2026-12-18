@@ -30,8 +30,9 @@ dotio::HudPlaces moved() {
 
 /// A folder of its own for one test, removed at the end.
 struct Folder {
-    fs::path path = fs::temp_directory_path() /
-                    ("dotio_hud_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::path path =
+        fs::temp_directory_path() /
+        ("dotio_hud_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     ~Folder() {
         std::error_code ignored;
         fs::remove_all(path, ignored);
@@ -48,7 +49,8 @@ TEST_CASE("Dotio's HUD places survive a write and a read in a memory and a folde
     Folder folder;
     kinetra_lab::MemoryStore memory;
     kinetra_lab::FolderStore files(folder.path);
-    for (kinetra_lab::Store *store : {static_cast<kinetra_lab::Store *>(&memory), static_cast<kinetra_lab::Store *>(&files)}) {
+    for (kinetra_lab::Store *store :
+         {static_cast<kinetra_lab::Store *>(&memory), static_cast<kinetra_lab::Store *>(&files)}) {
         CHECK(dotio::saved_hud(*store) == dotio::HudPlaces{});
         // The automatic places need no file.
         CHECK_FALSE(dotio::save_hud(*store, {}));
@@ -105,8 +107,9 @@ TEST_CASE("Dotio's HUD places left out of the saved settings are neither read no
 
 TEST_CASE("a broken HUD file of Dotio is set aside, and a newer build's is kept") {
     for (const std::string data :
-         {R"({"map":{"opacity":0.1}})", R"({"map":{"opacity":"half"}})", R"({"bars":{"anchor":"middle","offset":[0,0]}})",
-          R"({"bars":{"anchor":"top"}})", R"({"bars":{"offset":[1,2]}})", R"({"map":{"anchor":"top","offset":[1]}})",
+         {R"({"map":{"opacity":0.1}})", R"({"map":{"opacity":"half"}})",
+          R"({"bars":{"anchor":"middle","offset":[0,0]}})", R"({"bars":{"anchor":"top"}})",
+          R"({"bars":{"offset":[1,2]}})", R"({"map":{"anchor":"top","offset":[1]}})",
           R"({"map":{"minimized":1}})", R"({"map":[]})", R"(["map"])", R"("map")"}) {
         CAPTURE(data);
         kinetra_lab::MemoryStore broken;

@@ -155,7 +155,8 @@ MapLayout map_layout(const Application &application, const ui::Theme &theme, Vec
         const Vec2 size = layout.minimized ? Vec2{map.x + 2 * padding, title}
                                            : map + Vec2{2 * padding, title + 2 * padding};
         if (places.map.placement) {
-            layout.corner = ui::placed(*places.map.placement, size, hud_area(viewport), scale, hud_bounds(viewport));
+            layout.corner =
+                ui::placed(*places.map.placement, size, hud_area(viewport), scale, hud_bounds(viewport));
         } else {
             // Below the toolbar, which reaches far right in a narrow window, and below the
             // frame-time graph, which takes the top right corner while it shows (draw_inspector()).

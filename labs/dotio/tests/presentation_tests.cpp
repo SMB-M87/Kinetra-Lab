@@ -1590,15 +1590,15 @@ TEST_CASE("the map's and the bars' opacity reach their drawing (#943)") {
         places.bars.opacity = opacity;
         if (opacity != 1)
             REQUIRE(dotio::save_hud(*store, places));
-        auto session = dotio::create_session(42, dotio::default_difficulty, kinetra_lab::guide_memory(store, "dotio"));
+        auto session =
+            dotio::create_session(42, dotio::default_difficulty, kinetra_lab::guide_memory(store, "dotio"));
         SyntheticInput input;
         input.move_to({300, 200});
         session->advance(0, input.next_frame(), runtime.camera);
         session->render(runtime);
         const auto map = dotio::map_layout(session->application(), theme, runtime.camera.viewport, false);
-        const auto hud = dotio::hud_layout(
-            session->application(), runtime.camera.viewport,
-            [](std::string_view text) { return dotio::hud_text_width(text); });
+        const auto hud = dotio::hud_layout(session->application(), runtime.camera.viewport,
+                                           [](std::string_view text) { return dotio::hud_text_width(text); });
         const auto &frame = runtime.reader().frame();
         REQUIRE(map.corner.has_value());
         const auto at = [&](Vec2 point) {

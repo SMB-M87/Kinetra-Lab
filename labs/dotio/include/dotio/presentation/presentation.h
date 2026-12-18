@@ -177,8 +177,8 @@ MapPress press_map(Application &application, const kinetra::ui::Theme &theme, co
                    const HudPlaces &places = {}, const MapStyle &style = map_style);
 /// Draws the minimap where map_layout() puts it, the large one over a dimmed world; the small
 /// one at its HudPlaces::map opacity (kinetra::ScopedOpacity).
-void draw_map(kinetra::Runtime &runtime, Application &application, bool inspecting, const HudPlaces &places = {},
-              const MapStyle &style = map_style);
+void draw_map(kinetra::Runtime &runtime, Application &application, bool inspecting,
+              const HudPlaces &places = {}, const MapStyle &style = map_style);
 /// Where render() draws the HUD in a window of `viewport` logical pixels, with text as wide as
 /// `width` measures it at scale 1: the HEALTH, MANA and BULLET SPEED bars, and the statistics'
 /// rows while STATISTICS is on (the population row in Debug Mode only).
@@ -211,7 +211,8 @@ float hud_text_width(std::string_view text);
 /// the settings toolbar.
 HudLayout hud_layout(Application &application, kinetra::Vec2 viewport,
                      const std::function<float(std::string_view)> &width,
-                     const kinetra::ui::TouchControls<Action> *controls = nullptr, const HudPlaces &places = {});
+                     const kinetra::ui::TouchControls<Action> *controls = nullptr,
+                     const HudPlaces &places = {});
 
 /// The card of `enemy`'s AI state (labs/dotio/docs/cards.md, "AI states").
 std::string_view state_card(const Enemy &enemy);
@@ -224,7 +225,8 @@ std::string_view state_card(const Enemy &enemy);
 void explain_screen(kinetra::ui::Frame &frame, Application &application,
                     const kinetra::SettingsOverlay &settings, const kinetra::DebugMenu &menu,
                     const kinetra::InspectorView *inspector, const kinetra::Camera2D &camera,
-                    const kinetra::ui::TouchControls<Action> *controls = nullptr, const HudPlaces &places = {});
+                    const kinetra::ui::TouchControls<Action> *controls = nullptr,
+                    const HudPlaces &places = {});
 /// State summary for DotioSession::status(): difficulty, pause, health, mana, kills, the
 /// debug and ghost modes and, while a system of the game tick is off, the `systems off` line
 /// (kinetra_lab::systems_off_line).

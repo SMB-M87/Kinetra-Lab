@@ -12,8 +12,8 @@
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/hud_text.h>
 #include <kinetra/runtime/settings_view.h>
-#include <kinetra/view/ui/placement.h>
 #include <kinetra/view/synthetic_input.h>
+#include <kinetra/view/ui/placement.h>
 
 #include <doctest/doctest.h>
 
@@ -401,8 +401,7 @@ TEST_CASE("a moved small map sits at its placement in every window, inside it be
         CHECK(inside(*moved.corner, viewport));
         CHECK(moved.corner_map.corner.x - moved.corner->corner.x ==
               doctest::Approx(automatic.corner_map.corner.x - automatic.corner->corner.x));
-        const auto back =
-            kinetra::ui::placement_of(*moved.corner, dotio::hud_area(viewport), scale);
+        const auto back = kinetra::ui::placement_of(*moved.corner, dotio::hud_area(viewport), scale);
         CHECK(back.anchor == Anchor::bottom_left);
         CHECK(back.offset.x == doctest::Approx(10));
         CHECK(back.offset.y == doctest::Approx(-10));
@@ -445,7 +444,8 @@ TEST_CASE("a minimized small map is its title row with the button in it (#943)")
 
 TEST_CASE("the map's - button minimizes it and + restores it without the large map or a shot (#943)") {
     const auto store = std::make_shared<kinetra_lab::MemoryStore>();
-    auto session = dotio::create_session(42, dotio::default_difficulty, kinetra_lab::guide_memory(store, "dotio"));
+    auto session =
+        dotio::create_session(42, dotio::default_difficulty, kinetra_lab::guide_memory(store, "dotio"));
     auto &application = session->application();
     auto &player = application.simulation().get_player();
     auto camera = window();

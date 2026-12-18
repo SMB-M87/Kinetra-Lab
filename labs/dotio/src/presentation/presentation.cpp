@@ -495,18 +495,18 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
     const std::array values{player.health / player.max_health, player.mana / player.max_mana,
                             static_cast<float>(player.kills - 1) / player.max_bullet_kills};
     {
-    // The bars fade as one, their panels and labels by the same amount.
-    const kinetra::ScopedOpacity faded(runtime.renderer(), places.bars.opacity);
-    for (std::size_t i = 0; i < values.size(); ++i) {
-        const auto &bar = hud.bars[i];
-        panel(runtime, bar.center(), bar.size / 2, runtime.theme().colors.surface);
-        const float width = bar.size.x * std::clamp(values[i], 0.f, 1.f);
-        if (width > 0)
-            panel(runtime, {bar.corner.x + width / 2, bar.center().y}, {width / 2, bar.size.y / 2},
-                  hud_bar_colors[i]);
-        ui::draw_text(runtime, runtime.theme(), ui::TextRole::body, bar_labels[i],
-                      bar.corner + Vec2{4, 4} * hud.scale, hud.scale, runtime.theme().colors.bright);
-    }
+        // The bars fade as one, their panels and labels by the same amount.
+        const kinetra::ScopedOpacity faded(runtime.renderer(), places.bars.opacity);
+        for (std::size_t i = 0; i < values.size(); ++i) {
+            const auto &bar = hud.bars[i];
+            panel(runtime, bar.center(), bar.size / 2, runtime.theme().colors.surface);
+            const float width = bar.size.x * std::clamp(values[i], 0.f, 1.f);
+            if (width > 0)
+                panel(runtime, {bar.corner.x + width / 2, bar.center().y}, {width / 2, bar.size.y / 2},
+                      hud_bar_colors[i]);
+            ui::draw_text(runtime, runtime.theme(), ui::TextRole::body, bar_labels[i],
+                          bar.corner + Vec2{4, 4} * hud.scale, hud.scale, runtime.theme().colors.bright);
+        }
     }
     if (!hud.population.empty())
         ui::draw_text(runtime, runtime.theme(), ui::TextRole::body, hud.population, hud.population_origin,
