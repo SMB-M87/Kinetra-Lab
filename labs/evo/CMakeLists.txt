@@ -240,6 +240,9 @@ kinetra_lab_add_argument_check(kinetra_evo_arguments:save-world-without-seconds 
     "^--save-world \\[FILE\\] is for a run without a window" --save-world open.world)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:save-world-of-a-duel kinetra_evo
     "^--save-world stores a world that lives by the lab's own rules" --duel a b --seconds 5 --save-world duel.world)
+# A stored world would lose the food and the missing rescue of one line (#999).
+kinetra_lab_add_argument_check(kinetra_evo_arguments:save-world-of-one-founder kinetra_evo
+    "^--save-world stores a world that lives by the lab's own rules" --one-founder --seconds 5 --save-world one.world)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:load-world-missing kinetra_evo
     "^Cannot read no-such-file.world" --load-world no-such-file.world --seconds 5)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:open-world-and-seed kinetra_evo
@@ -421,11 +424,11 @@ if(BUILD_TESTING)
         --seed 1 --seconds 120 --report 60)
     set_tests_properties(kinetra_evo_arguments:one-founder-food-limit PROPERTIES LABELS unit TIMEOUT 30
         PASS_REGULAR_EXPRESSION "\n +60 +[0-9]+ +[0-9]+ +0 +0 +160 [^\n]*\n +120 +0 +0 +0 +0 +160 ")
-    # A stored world of one line goes on with its own food and without rescue (#999).
-    add_test(NAME kinetra_evo_arguments:one-founder-world COMMAND ${CMAKE_COMMAND}
-        "-DPROGRAM=$<TARGET_FILE:kinetra_evo>" "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/one-founder-world"
-        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/one_founder.cmake")
-    set_tests_properties(kinetra_evo_arguments:one-founder-world PROPERTIES LABELS unit TIMEOUT 60)
+    # Under flow the plants bear the food (#999): the line names only the food at the start.
+    add_test(NAME kinetra_evo_arguments:one-founder-flow COMMAND kinetra_evo --unschooled --one-founder
+        --ecology flow --seconds 1)
+    set_tests_properties(kinetra_evo_arguments:one-founder-flow PROPERTIES LABELS unit TIMEOUT 30
+        PASS_REGULAR_EXPRESSION "Founders: one grazer, no rescue\nFood: 60 pieces at the start\n")
     # The issue's promise on seeds 1 to 10 (#999): a family at minute four, with FIRE and HUT on time.
     add_test(NAME kinetra_evo_arguments:one-founder-pace COMMAND ${CMAKE_COMMAND}
         "-DPROGRAM=$<TARGET_FILE:kinetra_evo>" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/one_founder_pace.cmake")

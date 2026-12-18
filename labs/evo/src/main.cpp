@@ -1182,9 +1182,11 @@ int main(int argc, char **argv) {
         if (keep_world && (!seconds || record))
             throw std::invalid_argument(
                 "--save-world [FILE] is for a run without a window: pass --seconds N");
-        if (keep_world && (duel || load))
+        // A world of one line has its own food and no rescue, which a stored world does not keep
+        // (#999): loaded again, it would go on by the lab's own rules.
+        if (keep_world && (duel || load || one_founder))
             throw std::invalid_argument("--save-world stores a world that lives by the lab's own rules, so "
-                                        "not one of --duel or --load");
+                                        "not one of --duel, --load or --one-founder");
         if (from_world && open_world)
             throw std::invalid_argument("--open-world is the stored world of the release and --load-world "
                                         "one of a file: pass one of them");
@@ -1312,9 +1314,12 @@ int main(int argc, char **argv) {
                 start.settings.food_at_start = one_founder_food_at_start;
                 start.settings.food_limit = one_founder_food_limit;
                 std::cout << "Founders: one grazer, no rescue\n"
-                          << "Food: " << one_founder_food_at_start << " pieces at the start, "
-                          << one_founder_food_per_second << " a second, at most " << one_founder_food_limit
-                          << '\n';
+                          << "Food: " << one_founder_food_at_start << " pieces at the start";
+                // Under flow the plants bear the food, at their own rate and up to their own limit.
+                if (ecology.value_or(evo::Ecology::pieces) == evo::Ecology::pieces)
+                    std::cout << ", " << one_founder_food_per_second << " a second, at most "
+                              << one_founder_food_limit;
+                std::cout << '\n';
             }
             start.settings.habitat = habitat;
             // Founders of minds (a code or a generation) found a world of minds unless told otherwise.

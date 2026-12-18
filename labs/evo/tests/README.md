@@ -338,7 +338,8 @@ Where each area is tested, before the cases one by one.
 - **`kinetra_evo_arguments:world`, bodies**: it stores a meadow of bodies, loads it on as bodies and refuses `--movement glide` for it.
 - **`kinetra_evo_arguments:world`, flow**: it stores a world of flow with the program, goes on from the file byte for byte as one run of the whole time and refuses `--ecology pieces` for it.
 - **`kinetra_evo_arguments:one-founder-regrowth`, `one-founder-food-limit`**: the sparse meadow of one line grows 2 pieces a second and holds at most 160.
-- **`kinetra_evo_arguments:one-founder-world`** (`one_founder.cmake`): a stored world of one line goes on from the file with its own food and no rescue, byte for byte as one run of the whole time.
+- **`kinetra_evo_arguments:one-founder-flow`**: under `--ecology flow` the food line of one line names only the 60 pieces at the start, since the plants bear the rest.
+- **`kinetra_evo_arguments:save-world-of-one-founder`**: `--save-world` refuses a world of one line, which a stored world would not keep.
 - **`kinetra_evo_arguments:one-founder-pace`** (`one_founder_pace.cmake`, `slow`): on seeds 1 to 10, a family of 8 to 20 at minute four on 6 or more, FIRE within 240 s and a HUT within 600 s on 9 or more, and no line lost before the first night.
 - **`kinetra_evo_arguments:open-world`**: it runs the release's world through the program.
 - **`kinetra_evo_arguments:observe`**: it observes a settling meadow through the program.
