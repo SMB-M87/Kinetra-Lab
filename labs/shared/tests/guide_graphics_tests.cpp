@@ -54,11 +54,13 @@ TEST_CASE("the guide lays out and draws in the runtime's theme, and keeps it in 
 TEST_CASE("sound cues apply the run's settings to the Runtime's audio and empty their queue") {
     kinetra::Runtime runtime("Kinetra sound cues", 320, 240);
     const auto settings = std::make_shared<kinetra::SoundSettings>();
+    settings->ui = true;
     kinetra_lab::SoundCues cues(settings);
     cues.click_if(true);
     cues.flush(runtime);
     CHECK(cues.pending().empty());
     CHECK(runtime.audio().settings().on);
+    CHECK_MESSAGE(runtime.audio().settings().ui, "flush() applies the UI-sound switch too");
     CHECK(runtime.audio().settings().volume == doctest::Approx(0.3f));
     // The SOUND row switches the shared value; the next render applies it.
     settings->on = false;

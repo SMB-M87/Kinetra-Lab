@@ -1408,7 +1408,22 @@ TEST_CASE("Dotio's sound moments expect a frame's regeneration at a high UPS") {
 
 TEST_CASE("Dotio clicks for a click its settings toolbar takes, not for a shot") {
     Runtime runtime("Dotio clicks", 1280, 800);
-    auto session = dotio::create_session(42, dotio::default_difficulty);
+    // UI sounds are off by default (SoundSettings::ui, SMB-M87/Kinetra-Lab#946).
+    auto quiet = dotio::create_session(42, dotio::default_difficulty);
+    SyntheticInput quiet_input;
+    quiet->advance(0, quiet_input.next_frame(), runtime.camera);
+    quiet->advance(0,
+                   quiet_input
+                       .move_to({kinetra::SettingsOverlay::settings_button_right / 2,
+                                 kinetra::SettingsOverlay::toolbar_height / 2})
+                       .click()
+                       .next_frame(),
+                   runtime.camera);
+    CHECK_MESSAGE(quiet->sounds().empty(), "a default start plays no UI click");
+
+    auto memory = std::make_shared<kinetra_lab::GuideMemory>();
+    memory->sound->ui = true;
+    auto session = dotio::create_session(42, dotio::default_difficulty, memory);
     SyntheticInput input;
     session->advance(0, input.next_frame(), runtime.camera);
     session->render(runtime);

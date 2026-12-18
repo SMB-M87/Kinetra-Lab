@@ -499,6 +499,9 @@ TEST_CASE("sound cues queue clicks the interface took and keep as many as the mi
     kinetra_lab::SoundCues cues(settings);
     CHECK(&cues.settings() == settings.get());
     CHECK(cues.pending().empty());
+    cues.click_if(true);
+    CHECK_MESSAGE(cues.pending().empty(), "UI sounds are off by default (SoundSettings::ui)");
+    settings->ui = true;
     cues.click_if(false);
     CHECK_MESSAGE(cues.pending().empty(), "a click on the world plays nothing");
     cues.click_if(true);
