@@ -58,6 +58,11 @@ struct GuideMemory {
     /// Whether the sessions of this memory are silent (SoundCues): a launcher preview's, which
     /// plays in the menu's card overlay and must not sound or change the run's audio.
     bool silent{};
+    /// MY DATA's rows of the settings panel (SMB-M87/Kinetra-Lab#937): EXPORT and IMPORT on the web
+    /// page, DATA FOLDER on the desktop. The launcher fills it for the memory of every lab of a run a
+    /// person started; empty (the default) for a memory of a test, a capture or a preview, whose
+    /// panels have no MY DATA. Called each time a session builds its settings panel.
+    std::function<std::vector<kinetra::ActionRow>()> data_rows{};
 };
 
 /// The run's saved settings (kinetra_lab/saved_settings.h): CALM MODE and SOUND, one value of
@@ -149,6 +154,12 @@ inline std::shared_ptr<kinetra::Accessibility> accessibility_of(const std::share
 /// session started without a memory. A session keeps the pointer: its SOUND row borrows the flag.
 inline std::shared_ptr<kinetra::SoundSettings> sound_of(const std::shared_ptr<GuideMemory> &memory) {
     return memory ? memory->sound : std::make_shared<kinetra::SoundSettings>();
+}
+
+/// MY DATA's rows of the settings panel in `memory` (GuideMemory::data_rows); none without a
+/// memory or without rows. A session passes them to settings_rows() (kinetra_lab/settings.h).
+inline std::vector<kinetra::ActionRow> data_rows_of(const std::shared_ptr<GuideMemory> &memory) {
+    return memory && memory->data_rows ? memory->data_rows() : std::vector<kinetra::ActionRow>{};
 }
 
 /// Whether `memory` silences its sessions (GuideMemory::silent); false without a memory.

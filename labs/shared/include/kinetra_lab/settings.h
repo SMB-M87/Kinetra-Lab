@@ -25,7 +25,9 @@ inline const std::vector<std::string> time_controls_help = {"SPACE  PAUSE / PLAY
                                                             "V  SLOW MOTION"};
 
 /// The settings rows every Lab application shows, in Lab's order: STATISTICS, DEBUG MODE,
-/// FRAME TIMES, CALM MODE, SOUND, SIM CONTROLS and DEBUG CONTROLS. The frame rate is the FPS row of
+/// FRAME TIMES, CALM MODE, SOUND, the action rows `data` (MY DATA's, GuideMemory::data_rows in
+/// kinetra_lab/guide.h: EXPORT and IMPORT on the web page, DATA FOLDER on the desktop, none in a
+/// test or a capture), SIM CONTROLS and DEBUG CONTROLS. The frame rate is the FPS row of
 /// the debug menu (kinetra::FrameRateSetting). CALM MODE and SOUND are Kinetra's rows
 /// (kinetra::calm_mode_row(), kinetra::sound_row()) over the run's `accessibility` and `sound`,
 /// which the launcher shares with every lab (GuideMemory in kinetra_lab/guide.h).
@@ -40,16 +42,20 @@ inline std::vector<kinetra::SettingsRow> settings_rows(bool &statistics, bool &d
                                                        kinetra::Accessibility &accessibility,
                                                        kinetra::SoundSettings &sound,
                                                        std::vector<std::string> sim_controls,
-                                                       std::vector<std::string> debug_controls) {
+                                                       std::vector<std::string> debug_controls,
+                                                       std::vector<kinetra::ActionRow> data = {}) {
     debug_controls.insert(debug_controls.begin(), time_controls_help.begin(), time_controls_help.end());
     debug_controls.insert(debug_controls.begin(), {debug_menu_help, wheel_zoom_help});
-    return {kinetra::ToggleRow{"STATISTICS", &statistics},
-            kinetra::ToggleRow{"DEBUG MODE", &debug},
-            kinetra::ToggleRow{"FRAME TIMES", &frame_times},
-            kinetra::calm_mode_row(accessibility),
-            kinetra::sound_row(sound),
-            kinetra::HelpSection{"SIM CONTROLS", std::move(sim_controls)},
-            kinetra::HelpSection{"DEBUG CONTROLS", std::move(debug_controls)}};
+    std::vector<kinetra::SettingsRow> rows{kinetra::ToggleRow{"STATISTICS", &statistics},
+                                           kinetra::ToggleRow{"DEBUG MODE", &debug},
+                                           kinetra::ToggleRow{"FRAME TIMES", &frame_times},
+                                           kinetra::calm_mode_row(accessibility), kinetra::sound_row(sound)};
+    // Action rows go before the help sections (kinetra::SettingsOverlay).
+    for (auto &row : data)
+        rows.emplace_back(std::move(row));
+    rows.emplace_back(kinetra::HelpSection{"SIM CONTROLS", std::move(sim_controls)});
+    rows.emplace_back(kinetra::HelpSection{"DEBUG CONTROLS", std::move(debug_controls)});
+    return rows;
 }
 
 /// `rows` with each row of settings_rows() given the explain card `<lab>.settings.<label>`,
@@ -74,12 +80,15 @@ inline std::vector<kinetra::SettingsRow> with_cards(std::vector<kinetra::Setting
 /// Index of the row labelled `label` among the rows of settings_rows(), for a test or a tool
 /// that clicks a settings row by its label ("STATISTICS", "DEBUG MODE", "FRAME TIMES",
 /// "CALM MODE", "SOUND", "SIM CONTROLS", "DEBUG CONTROLS") instead of by a number kept up to date by hand.
+/// `data` is the number of MY DATA's action rows in the panel (data_rows_of(), kinetra_lab/guide.h),
+/// which come before the help sections: none in a test or a capture.
 /// Throws std::runtime_error that names the label when no row has it.
-inline std::size_t settings_row(std::string_view label) {
+inline std::size_t settings_row(std::string_view label, std::size_t data = 0) {
     bool statistics{}, debug{}, frame_times{};
     kinetra::Accessibility accessibility;
     kinetra::SoundSettings sound;
-    const auto rows = settings_rows(statistics, debug, frame_times, accessibility, sound, {}, {});
+    const auto rows = settings_rows(statistics, debug, frame_times, accessibility, sound, {}, {},
+                                    std::vector<kinetra::ActionRow>(data, kinetra::ActionRow{"DATA", [] {}}));
     for (std::size_t index = 0; index < rows.size(); ++index) {
         const bool found = std::visit(
             [label](const auto &row) {

@@ -412,12 +412,19 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
     // run's saved settings, which share one accessibility value, one sound value and the run's
     // one store, so CALM MODE and SOUND hold in every lab and outlive the run.
     auto settings = options.settings;
-    const auto memory = [&options, &settings](std::string lab) {
+    // MY DATA's rows in every lab's settings panel, for a run a person started (Options::my_data).
+    const auto data = options.my_data && !options.guide
+                          ? std::make_shared<MyData>(options.store, options.page_files)
+                          : nullptr;
+    const auto memory = [&options, &settings, &data](std::string lab) {
         if (options.guide)
             return options.guide;
         if (!settings)
             settings = std::make_shared<kinetra_lab::RunSettings>(options.store);
-        return kinetra_lab::lab_memory(settings, std::move(lab));
+        auto made = kinetra_lab::lab_memory(settings, std::move(lab));
+        if (data)
+            made->data_rows = [data] { return data->rows(); };
+        return made;
     };
     const auto &run_store = *options.store;
     // Demo: the built-ins, then a person's scenes and SAVE AS FILE when listed (#502).
@@ -635,7 +642,14 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
          evo::theme(),
          // Evo's worlds keep their stills: their schools take seconds (#945 redesigns Evo).
          [](kinetra::Camera2D &, std::size_t) -> std::unique_ptr<kinetra::Session> { return nullptr; }});
-    result.push_back(my_data(options));
+    // A press of a MY DATA row shows its notice in the lab's place (WithMyData).
+    if (data)
+        for (auto &registration : result)
+            registration.create = [create = std::move(registration.create),
+                                   data](kinetra::Camera2D &camera, std::size_t configuration) {
+                return std::unique_ptr<kinetra::Session>(
+                    std::make_unique<WithMyData>(create(camera, configuration), data));
+            };
     return result;
 }
 

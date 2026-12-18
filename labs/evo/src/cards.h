@@ -6,7 +6,7 @@
 
 namespace evo {
 
-/// The 139 explain cards of these docs, sorted by id.
+/// The 142 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog evo_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -1026,6 +1026,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "labs/evo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
+            "evo.settings.data_folder",
+            "Data folder",
+            "Names the folder where the launcher keeps your settings, Dotio's records and your scene files.",
+            "They are plain files: copy the folder to the same place on another computer to take them along.",
+            "Press it to read how to move or forget them.",
+            "labs/evo/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
             "evo.settings.debug_button",
             "Debug button",
             "Opens the debug menu, in Debug Mode; Shift+Ctrl does too.",
@@ -1058,6 +1066,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "labs/evo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
+            "evo.settings.export",
+            "Export",
+            "Downloads everything this browser keeps for Kinetra-Lab as one file.",
+            "A browser keeps its data for itself; a file carries it to another browser or computer.",
+            "Export, then choose IMPORT in another browser.",
+            "labs/evo/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
             "evo.settings.frame_times",
             "Frame times",
             "Shows the graph of recent frame times at the top right.",
@@ -1071,6 +1087,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Back to the launcher's page of Evo's worlds, to start another.",
             "Each world tests one thing; comparing them is the point of the habitats.",
             "Start the maze after the meadow and compare who wins.",
+            "labs/evo/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.settings.import",
+            "Import",
+            "Takes a file of EXPORT, or a scene file of Demo or Dotio, from your computer.",
+            "What it holds replaces what this browser keeps under the same names; the page then starts again with it.",
+            "Import the file you exported elsewhere.",
             "labs/evo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{

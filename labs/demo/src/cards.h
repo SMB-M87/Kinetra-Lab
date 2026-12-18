@@ -6,7 +6,7 @@
 
 namespace demo {
 
-/// The 77 explain cards of these docs, sorted by id.
+/// The 80 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog demo_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -530,6 +530,14 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "labs/demo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
+            "demo.settings.data_folder",
+            "Data folder",
+            "Names the folder where the launcher keeps your settings, Dotio's records and your scene files.",
+            "They are plain files: copy the folder to the same place on another computer to take them along.",
+            "Press it to read how to move or forget them.",
+            "labs/demo/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
             "demo.settings.debug_button",
             "Debug",
             "Shows or hides the debug menu; Shift+Ctrl does the same.",
@@ -562,11 +570,27 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "labs/demo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
+            "demo.settings.export",
+            "Export",
+            "Downloads everything this browser keeps for Kinetra-Lab as one file.",
+            "A browser keeps its data for itself; a file carries it to another browser or computer.",
+            "Export, then choose IMPORT in another browser.",
+            "labs/demo/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
             "demo.settings.frame_times",
             "Frame times",
             "Shows the graph of how long each frame took.",
             "A spike in the graph is a frame that took longer, such as a chunk loading.",
             "Turn it on in Terrain and walk to load new chunks.",
+            "labs/demo/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
+            "demo.settings.import",
+            "Import",
+            "Takes a file of EXPORT, or a scene file of Demo or Dotio, from your computer.",
+            "What it holds replaces what this browser keeps under the same names; the page then starts again with it.",
+            "Import the file you exported elsewhere.",
             "labs/demo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{

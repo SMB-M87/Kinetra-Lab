@@ -613,6 +613,27 @@ why: Hits, catches, deaths and a kamikaze's warning sound too; the game runs the
 try: Turn it off, then open another lab: it stays off for the run.
 ```
 
+```card id=dotio.settings.data_folder
+title: Data folder
+what: Names the folder where the launcher keeps your settings, Dotio's records and your scene files.
+why: They are plain files: copy the folder to the same place on another computer to take them along.
+try: Press it to read how to move or forget them.
+```
+
+```card id=dotio.settings.export
+title: Export
+what: Downloads everything this browser keeps for Kinetra-Lab as one file.
+why: A browser keeps its data for itself; a file carries it to another browser or computer.
+try: Export, then choose IMPORT in another browser.
+```
+
+```card id=dotio.settings.import
+title: Import
+what: Takes a file of EXPORT, or a scene file of Demo or Dotio, from your computer.
+why: What it holds replaces what this browser keeps under the same names; the page then starts again with it.
+try: Import the file you exported elsewhere.
+```
+
 ```card id=dotio.settings.sim_controls
 title: Sim controls
 what: The keys and clicks that move you and shoot.
