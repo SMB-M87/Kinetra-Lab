@@ -571,6 +571,10 @@ class World {
     /// malformed line, a number out of range, a value that is not finite), and
     /// std::invalid_argument as the constructor does for settings it refuses.
     static World restored(std::istream &in, const WorldSettings &rules);
+    /// A hash of everything store() writes (kinetra::Fingerprint over its text): equal for a
+    /// world and the one restored() makes of it, and for two runs that went alike. It stores
+    /// the world to hash it, so it costs as much as store().
+    std::uint64_t fingerprint() const;
 
     /// The seed the world was made for.
     std::uint32_t seed() const { return seed_; }

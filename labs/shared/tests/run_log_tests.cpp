@@ -390,12 +390,12 @@ TEST_CASE("guarded_tick writes the fault only when the tick throws, and rethrows
     std::ostringstream errors;
     RunLog run(options, "i4sim", 3, errors);
     Counter counter{1};
-    CHECK(kinetra_lab::guarded_tick(&run, counter, [&] { return ++counter.value; }) == 2);
+    CHECK(kinetra_lab::guarded_tick(&run, [&](std::ostream &out) { counter.store(out); }, [&] { return ++counter.value; }) == 2);
     auto stem = *run.file();
     stem.replace_extension();
     const auto snapshot = std::filesystem::path(stem) += ".snapshot.txt";
     CHECK_FALSE(std::filesystem::exists(snapshot));
-    CHECK_THROWS_WITH_AS(kinetra_lab::guarded_tick(&run, counter,
+    CHECK_THROWS_WITH_AS(kinetra_lab::guarded_tick(&run, [&](std::ostream &out) { counter.store(out); },
                                                    [&] {
                                                        counter.value = 9;
                                                        throw std::logic_error("broken");
@@ -403,7 +403,7 @@ TEST_CASE("guarded_tick writes the fault only when the tick throws, and rethrows
                          "broken", std::logic_error);
     CHECK(lines_of(snapshot) == std::vector<std::string>{"counter 9"});
     // Without a run log the exception passes as it is and nothing is written.
-    CHECK_THROWS_AS(kinetra_lab::guarded_tick(static_cast<RunLog *>(nullptr), counter,
+    CHECK_THROWS_AS(kinetra_lab::guarded_tick(static_cast<RunLog *>(nullptr), [](std::ostream &) {},
                                               [] { throw std::runtime_error("no log"); }),
                     std::runtime_error);
 }

@@ -25,7 +25,7 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS worlds/open.world
 file(READ worlds/open.hunter EVO_STORED_OPEN_HUNTER)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS worlds/open.hunter)
 configure_file(src/stored_open_world_text.cpp.in stored_open_world_text.cpp @ONLY)
-add_library(kinetra_evo_logic src/application.cpp src/archive.cpp src/clusters.cpp src/hand.cpp src/brain.cpp src/code.cpp src/configuration.cpp src/crafting.cpp src/crowd.cpp src/ecology.cpp src/genes.cpp src/graduates.cpp src/lessons.cpp src/observatory.cpp src/open_terrain.cpp src/open_world.cpp src/overlays.cpp src/random_state.cpp src/school_summaries.cpp src/senses.cpp src/settling.cpp src/stored_schools.cpp src/trials.cpp src/world.cpp src/world_state.cpp
+add_library(kinetra_evo_logic src/application.cpp src/archive.cpp src/clusters.cpp src/hand.cpp src/brain.cpp src/code.cpp src/configuration.cpp src/crafting.cpp src/crowd.cpp src/ecology.cpp src/genes.cpp src/graduates.cpp src/lessons.cpp src/observatory.cpp src/open_terrain.cpp src/open_world.cpp src/overlays.cpp src/random_state.cpp src/school_summaries.cpp src/senses.cpp src/settling.cpp src/snapshot.cpp src/stored_schools.cpp src/trials.cpp src/world.cpp src/world_state.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/stored_open_world_text.cpp ${CMAKE_CURRENT_BINARY_DIR}/stored_school_texts.cpp)
 # stored_school_texts.cpp is written into the build tree and includes its header from src.
 target_include_directories(kinetra_evo_logic PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)

@@ -111,14 +111,14 @@ class RunLog {
 };
 
 /// Runs `tick()` and returns what it returns. When it throws a std::exception and `log` is not
-/// null, writes the fault with `state`'s snapshot (RunLog::write_fault(), `state.store(out)`)
-/// first; the exception then propagates as it was.
-template <class State, class Tick> decltype(auto) guarded_tick(RunLog *log, const State &state, Tick &&tick) {
+/// null, writes the fault first (RunLog::write_fault()), with `store(out)` writing the state's
+/// snapshot; the exception then propagates as it was.
+template <class Store, class Tick> decltype(auto) guarded_tick(RunLog *log, Store &&store, Tick &&tick) {
     try {
         return std::forward<Tick>(tick)();
     } catch (const std::exception &error) {
         if (log)
-            log->write_fault(error.what(), [&state](std::ostream &out) { state.store(out); });
+            log->write_fault(error.what(), store);
         throw;
     }
 }

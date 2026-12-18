@@ -1,6 +1,7 @@
 // A world stored whole and restored (World::store, World::restored): it goes on tick for
 // tick as the stored world would have, in every habitat and with every kind of state.
 #include "evo/open_world.h"
+#include "evo/snapshot.h"
 #include "evo/world.h"
 #include "test_worlds.h"
 
@@ -468,3 +469,45 @@ TEST_CASE("a world whose mutation factors adapt is stored as version 5, keeps th
     wrong.replace(genes + 8 * word, word, "41200000"); // 10, above the range's 8
     check_refused(wrong, "holds a gene of a body, a temperament or a mutation out of its range");
 }
+
+TEST_CASE("an Evo snapshot restores the world, which goes on with the same fingerprints") {
+    evo::WorldSettings settings;
+    settings.hunters = 4;
+    evo::World world(settings, 11, founders(11));
+    evo::testing::run(world, 600);
+    std::stringstream snapshot;
+    evo::store_snapshot(snapshot, world);
+    CHECK(snapshot.str().starts_with("kinetra-snapshot 1 evo 1 tick 600 fingerprint "));
+    auto again = evo::restored_snapshot(snapshot, settings);
+    CHECK(again.fingerprint() == world.fingerprint());
+    for (int tick = 0; tick < 300; ++tick) {
+        world.tick();
+        again.tick();
+        if (tick % 50 == 49)
+            REQUIRE(again.fingerprint() == world.fingerprint());
+    }
+    // A world that ran on has another fingerprint than the stored one.
+    std::istringstream stored_text(snapshot.str());
+    CHECK(evo::restored_snapshot(stored_text, settings).fingerprint() != world.fingerprint());
+}
+
+TEST_CASE("an Evo snapshot refuses another kind and a world that is not the one stored") {
+    evo::World world(evo::testing::bare(3, 1), 5, founders(5));
+    evo::testing::run(world, 100);
+    std::ostringstream out;
+    evo::store_snapshot(out, world);
+    const auto text = out.str();
+    const auto refused = [](const std::string &snapshot) {
+        std::istringstream in(snapshot);
+        return evo::restored_snapshot(in, {});
+    };
+    CHECK_THROWS_WITH_AS(refused(changed(text, " evo 1 ", " i4sim 1 ")), doctest::Contains("not of evo"),
+                         std::runtime_error);
+    CHECK_THROWS_WITH_AS(refused(changed(text, " evo 1 ", " evo 2 ")), doctest::Contains("version 2"),
+                         std::runtime_error);
+    CHECK_THROWS_WITH_AS(refused(changed(text, " tick 100 fingerprint ", " tick 100 fingerprint f")),
+                         doctest::Contains("fingerprint"), std::runtime_error);
+    // World::store() without the header line is no snapshot.
+    CHECK_THROWS_AS(refused(stored(world)), std::runtime_error);
+}
+

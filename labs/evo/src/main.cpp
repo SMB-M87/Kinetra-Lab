@@ -10,6 +10,7 @@
 #include "evo/school/founders.h"
 #include "evo/school/habitat_school.h"
 #include "evo/school/i4sim_teacher.h"
+#include "evo/snapshot.h"
 #include "evo/trials.h"
 #include "evo/world.h"
 #include "kinetra_lab/arguments.h"
@@ -820,11 +821,13 @@ class Saves {
 /// `keep_every` simulated seconds and at the end, or in `saves` when `keep` is empty
 /// (evo::saves); with a directory in `observe`, writes what happens there (evo::Observatory).
 /// Returns the meadow as it ends.
-/// Writes to `log` the rift's opening and, through the observatory, what it observes.
+/// Writes to `run_log` the rift's opening and, through the observatory, what it observes; a tick
+/// that throws leaves the run log's fault files (kinetra_lab::RunLog::write_fault()).
 evo::World print_run(evo::World world, std::uint64_t seconds, std::uint64_t report,
                      const std::optional<std::string> &keep, std::uint64_t keep_every,
                      const std::optional<std::string> &observe, TribeNames tribes, const Saves &saves,
-                     kinetra::Log &log) {
+                     kinetra_lab::RunLog &run_log) {
+    auto &log = run_log.log();
     std::optional<evo::Observatory> observatory;
     if (observe)
         observatory.emplace(kinetra_lab::utf8_path(*observe), world, tribes, &log);
@@ -840,7 +843,9 @@ evo::World print_run(evo::World world, std::uint64_t seconds, std::uint64_t repo
     while (world.seconds() < end) {
         // The running tick, which the chronicle's events carry too.
         log.set_time({world.ticks(), 0});
-        world.tick();
+        // A tick that throws leaves the log's last records and the world's snapshot behind.
+        kinetra_lab::guarded_tick(
+            &run_log, [&world](std::ostream &out) { evo::store_snapshot(out, world); }, [&world] { world.tick(); });
         if (observatory)
             observatory->observe(world);
         if (!rift_reported && world.beyond_rift()) {
@@ -1393,7 +1398,7 @@ int main(int argc, char **argv) {
             auto world = print_run(
                 stored ? std::move(*stored) : evo::World(start.settings, seed, start.founders), *seconds,
                 report.value_or(default_report), keep, keep_every.value_or(default_keep), observe,
-                of_graduates ? TribeNames{habitat_schools} : TribeNames{lab_schools}, saves, run_log.log());
+                of_graduates ? TribeNames{habitat_schools} : TribeNames{lab_schools}, saves, run_log);
             run_log.log().set_time({world.ticks(), 0});
             run_log.log().info("evo.run", "ended",
                                {{"ticks", world.ticks()},
