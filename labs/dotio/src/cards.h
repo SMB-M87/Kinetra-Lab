@@ -6,7 +6,7 @@
 
 namespace dotio {
 
-/// The 110 explain cards of these docs, sorted by id.
+/// The 111 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog dotio_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -847,6 +847,14 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "Shows or hides the rates at the bottom right.",
             "The rates count what costs time, so a slow frame can be traced.",
             "Turn it on in a large fight.",
+            "labs/dotio/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
+            "dotio.settings.volume",
+            "Volume",
+            "Sets how loud every sound plays, from 0 (silent) to 1; it starts at 0.3.",
+            "Softer hits and warnings, the same ones; the game runs the same at any volume.",
+            "Drag it to 0: everything is silent while SOUND stays on, and it holds for the run.",
             "labs/dotio/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{

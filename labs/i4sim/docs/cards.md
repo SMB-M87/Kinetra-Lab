@@ -705,6 +705,13 @@ why: Clicks sound when a button takes them; the movers run the same either way.
 try: Turn it off, then open another lab: it stays off for the run.
 ```
 
+```card id=i4sim.settings.volume
+title: Volume
+what: Sets how loud every sound plays, from 0 (silent) to 1; it starts at 0.3.
+why: Softer clicks, the same clicks; the movers run the same at any volume.
+try: Drag it to 0: everything is silent while SOUND stays on, and it holds for the run.
+```
+
 ```card id=i4sim.settings.data_folder
 title: Data folder
 what: Names the folder where the launcher keeps your settings, Dotio's records and your scene files.

@@ -175,7 +175,7 @@ TEST_CASE("the settings rows come in Lab's order without a zoom row") {
     kinetra::SoundSettings sound;
     const auto rows = kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound,
                                                  {"MOVE"}, {"TELEPORT"});
-    REQUIRE(rows.size() == 7);
+    REQUIRE(rows.size() == 8);
     const std::pair<const char *, bool *> toggles[]{{"STATISTICS", &statistics},
                                                     {"DEBUG MODE", &debug},
                                                     {"FRAME TIMES", &frame_times},
@@ -187,10 +187,13 @@ TEST_CASE("the settings rows come in Lab's order without a zoom row") {
         CHECK(toggle->label == toggles[i].first);
         CHECK(toggle->value == toggles[i].second);
     }
-    const auto &sim = std::get<kinetra::HelpSection>(rows[5]);
+    const auto &volume = std::get<kinetra::SliderRow>(rows[5]);
+    CHECK(volume.label == "VOLUME");
+    CHECK(volume.value == &sound.volume);
+    const auto &sim = std::get<kinetra::HelpSection>(rows[6]);
     CHECK(sim.label == "SIM CONTROLS");
     CHECK(sim.lines == std::vector<std::string>{"MOVE"});
-    const auto &controls = std::get<kinetra::HelpSection>(rows[6]);
+    const auto &controls = std::get<kinetra::HelpSection>(rows[7]);
     CHECK(controls.label == "DEBUG CONTROLS");
     std::vector<std::string> expected{kinetra_lab::debug_menu_help, kinetra_lab::wheel_zoom_help};
     expected.insert(expected.end(), kinetra_lab::time_controls_help.begin(),
@@ -205,8 +208,9 @@ TEST_CASE("a settings row is found by its label, in the order of settings_rows")
     CHECK(kinetra_lab::settings_row("FRAME TIMES") == 2);
     CHECK(kinetra_lab::settings_row("CALM MODE") == 3);
     CHECK(kinetra_lab::settings_row("SOUND") == 4);
-    CHECK(kinetra_lab::settings_row("SIM CONTROLS") == 5);
-    CHECK(kinetra_lab::settings_row("DEBUG CONTROLS") == 6);
+    CHECK(kinetra_lab::settings_row("VOLUME") == 5);
+    CHECK(kinetra_lab::settings_row("SIM CONTROLS") == 6);
+    CHECK(kinetra_lab::settings_row("DEBUG CONTROLS") == 7);
     try {
         kinetra_lab::settings_row("ZOOM");
         FAIL("a missing settings label was found");
@@ -215,7 +219,7 @@ TEST_CASE("a settings row is found by its label, in the order of settings_rows")
     }
 }
 
-TEST_CASE("MY DATA's action rows come after SOUND and before the help sections, in their own order") {
+TEST_CASE("MY DATA's action rows come after VOLUME and before the help sections, in their own order") {
     bool statistics{}, debug{}, frame_times{};
     kinetra::Accessibility accessibility;
     kinetra::SoundSettings sound;
@@ -224,10 +228,11 @@ TEST_CASE("MY DATA's action rows come after SOUND and before the help sections, 
         statistics, debug, frame_times, accessibility, sound, {"MOVE"}, {"TELEPORT"},
         {kinetra::ActionRow{"EXPORT", [&exported] { ++exported; }, "TO A FILE"},
          kinetra::ActionRow{"IMPORT", [&imported] { ++imported; }, "FROM A FILE"}});
-    REQUIRE(rows.size() == 9);
+    REQUIRE(rows.size() == 10);
     CHECK(std::get<kinetra::ToggleRow>(rows[4]).label == "SOUND");
-    const auto &first = std::get<kinetra::ActionRow>(rows[5]);
-    const auto &second = std::get<kinetra::ActionRow>(rows[6]);
+    CHECK(std::get<kinetra::SliderRow>(rows[5]).label == "VOLUME");
+    const auto &first = std::get<kinetra::ActionRow>(rows[6]);
+    const auto &second = std::get<kinetra::ActionRow>(rows[7]);
     CHECK(first.label == "EXPORT");
     CHECK(first.info == "TO A FILE");
     CHECK(second.label == "IMPORT");
@@ -235,13 +240,14 @@ TEST_CASE("MY DATA's action rows come after SOUND and before the help sections, 
     first.on_press();
     CHECK(exported == 1);
     CHECK(imported == 0);
-    CHECK(std::get<kinetra::HelpSection>(rows[7]).label == "SIM CONTROLS");
-    CHECK(std::get<kinetra::HelpSection>(rows[8]).label == "DEBUG CONTROLS");
-    // A row found by its label counts MY DATA's rows before the help sections, and none before SOUND.
+    CHECK(std::get<kinetra::HelpSection>(rows[8]).label == "SIM CONTROLS");
+    CHECK(std::get<kinetra::HelpSection>(rows[9]).label == "DEBUG CONTROLS");
+    // A row found by its label counts MY DATA's rows before the help sections, and none before VOLUME.
     CHECK(kinetra_lab::settings_row("SOUND", 2) == 4);
-    CHECK(kinetra_lab::settings_row("SIM CONTROLS", 1) == 6);
-    CHECK(kinetra_lab::settings_row("SIM CONTROLS", 2) == 7);
-    CHECK(kinetra_lab::settings_row("DEBUG CONTROLS", 2) == 8);
+    CHECK(kinetra_lab::settings_row("VOLUME", 2) == 5);
+    CHECK(kinetra_lab::settings_row("SIM CONTROLS", 1) == 7);
+    CHECK(kinetra_lab::settings_row("SIM CONTROLS", 2) == 8);
+    CHECK(kinetra_lab::settings_row("DEBUG CONTROLS", 2) == 9);
 }
 
 TEST_CASE("with_cards names MY DATA's rows' cards after their labels") {
@@ -252,7 +258,8 @@ TEST_CASE("with_cards names MY DATA's rows' cards after their labels") {
         kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound, {}, {},
                                    {kinetra::ActionRow{"DATA FOLDER", [] {}, "/somewhere"}}),
         "demo");
-    CHECK(std::get<kinetra::ActionRow>(rows[5]).card == "demo.settings.data_folder");
+    CHECK(std::get<kinetra::SliderRow>(rows[5]).card == "demo.settings.volume");
+    CHECK(std::get<kinetra::ActionRow>(rows[6]).card == "demo.settings.data_folder");
 }
 
 TEST_CASE("a debug-menu row is found by its label and a missing label names the rows that are there") {

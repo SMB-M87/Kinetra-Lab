@@ -6,7 +6,7 @@
 
 namespace i4sim {
 
-/// The 110 explain cards of these docs, sorted by id.
+/// The 111 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog i4sim_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -887,6 +887,14 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Shows or hides the two HUD lines at the bottom.",
             "Hidden, they still keep their place, so the message does not jump.",
             "Switch it off for a clean screenshot.",
+            "labs/i4sim/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
+            "i4sim.settings.volume",
+            "Volume",
+            "Sets how loud every sound plays, from 0 (silent) to 1; it starts at 0.3.",
+            "Softer clicks, the same clicks; the movers run the same at any volume.",
+            "Drag it to 0: everything is silent while SOUND stays on, and it holds for the run.",
             "labs/i4sim/docs/cards.md#the-settings-panel",
         },
     });
