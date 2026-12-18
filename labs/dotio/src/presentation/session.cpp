@@ -5,6 +5,7 @@
 #include "dotio/presentation/hud_file.h"
 #include "dotio/presentation/hud_grips.h"
 #include "dotio/presentation/presentation.h"
+#include "dotio/presentation/record_file.h"
 #include "dotio/presentation/settings_file.h"
 #include "dotio/presentation/sound.h"
 #include "dotio/presentation/theme.h"
@@ -21,8 +22,11 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstdint>
+#include <exception>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -67,6 +71,16 @@ kinetra_lab::SavedSet saved_of(const std::shared_ptr<kinetra_lab::GuideMemory> &
     return guide && guide->settings ? guide->settings->which() : kinetra_lab::SavedSet{};
 }
 
+/// The store a session keeps Dotio's record in: `store`, the run's, unless `guide` is a capture's
+/// or the tour's memory (it reads no saved settings), whose rounds must not touch a person's
+/// record; those get a MemoryStore of their own.
+std::shared_ptr<kinetra_lab::Store> record_store_of(const std::shared_ptr<kinetra_lab::GuideMemory> &guide,
+                                                    std::shared_ptr<kinetra_lab::Store> store) {
+    if (guide && !guide->settings)
+        return std::make_shared<kinetra_lab::MemoryStore>();
+    return store;
+}
+
 class DotioSession final : public Session {
     dotio::Application application_;
     /// The run's store and the settings it keeps, for the HUD's places (hud_file.h), and the
@@ -74,6 +88,9 @@ class DotioSession final : public Session {
     std::shared_ptr<kinetra_lab::Store> store_;
     kinetra_lab::SavedSet saved_;
     dotio::HudPlaces places_;
+    /// Where the record is kept (record_store_of()) and the book, read when the session starts.
+    std::shared_ptr<kinetra_lab::Store> record_store_;
+    dotio::RecordBook records_;
     /// The grips that move the map and the bars in play, and their drags.
     dotio::HudGrips grips_;
     /// Whether the mouse's press went down on the HUD (a grip, a button, the small map): it is
@@ -133,11 +150,26 @@ class DotioSession final : public Session {
             slowdown_.advance(elapsed);
         }
         if (slowdown_.done() && !end_screen_) {
-            end_screen_ = end_screen_of(*over, round_time_);
+            end_screen_ = end_screen_of(*over, round_time_, keep_record(*over));
             end_state_ = end_screen_state(accessibility_->calm);
         } else if (end_screen_ && !modal) {
             end_state_.advance(elapsed);
         }
+    }
+    /// Offers the round of `end` to the record book and saves the book when it changed, once per
+    /// round, as its card is built; returns what the card shows of it. The one place a round's
+    /// end reaches the record (#477 keeps the round's replay here).
+    dotio::RecordShown keep_record(const dotio::RoundEnd &end) {
+        dotio::RecordShown shown{records_.best(end.numbers.difficulty)};
+        try {
+            shown.new_record = records_.offer(end.numbers, dotio::counts(end, round_time_),
+                                              kinetra_lab::iso_date(std::chrono::system_clock::now()));
+            shown.save_failed = shown.new_record && !dotio::save_records(*record_store_, records_);
+        } catch (const std::exception &) {
+            // A store that throws (a full disk) or numbers the book refuses: the round still ends.
+            shown.save_failed = shown.new_record;
+        }
+        return shown;
     }
     /// What the end screen may act on this frame: nothing but the pointer's place while the
     /// settings panel is open or the debug menu holds the pointer (keys, fingers and presses are
@@ -214,8 +246,9 @@ class DotioSession final : public Session {
     DotioSession(std::uint32_t seed, const dotio::Balance &balance,
                  std::shared_ptr<kinetra_lab::GuideMemory> guide)
         : application_(seed, balance), store_(kinetra_lab::store_of(guide)), saved_(saved_of(guide)),
-          places_(dotio::saved_hud(*store_, saved_)), accessibility_(kinetra_lab::accessibility_of(guide)),
-          my_data_(kinetra_lab::data_rows_of(guide)),
+          places_(dotio::saved_hud(*store_, saved_)), record_store_(record_store_of(guide, store_)),
+          records_(dotio::load_records(*record_store_).book),
+          accessibility_(kinetra_lab::accessibility_of(guide)), my_data_(kinetra_lab::data_rows_of(guide)),
           sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
           guide_(ui::CardCatalog{dotio_cards()}, std::move(guide), "dotio.hud.help") {}
     DotioSession(const DotioSession &) = delete;

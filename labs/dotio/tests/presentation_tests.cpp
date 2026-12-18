@@ -11,6 +11,7 @@
 #include "dotio/presentation/hud_file.h"
 #include "dotio/presentation/hud_grips.h"
 #include "dotio/presentation/presentation.h"
+#include "dotio/presentation/record_file.h"
 #include "dotio/presentation/session.h"
 #include "dotio/presentation/sound.h"
 #include "dotio/presentation/theme.h"
@@ -2019,4 +2020,83 @@ TEST_CASE("after the lock, input that the settings panel or `?` holds does not c
     CHECK_MESSAGE(world.round_over(), "a click on ? does not continue");
     session->advance(end_frame, input.move_to({640, 700}).click().next_frame(), camera);
     CHECK_FALSE(world.round_over());
+}
+
+namespace {
+/// Plays a round of `frames` frames in a new session over `memory` at the difficulty with index
+/// `difficulty`, with INVULNERABLE on throughout when `invulnerable`, dies to an arrow and
+/// returns the end screen's card.
+kinetra::ui::EndScreen card_of_round(std::shared_ptr<kinetra_lab::GuideMemory> memory, std::size_t difficulty,
+                                     int frames, bool invulnerable = false) {
+    auto session = dotio::create_session(42, difficulty, std::move(memory));
+    session->application().debug = invulnerable;
+    session->application().invulnerable = invulnerable;
+    auto camera = end_camera();
+    SyntheticInput input;
+    for (int frame = 0; frame < frames; ++frame)
+        session->advance(end_frame, input.next_frame(), camera);
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+    return *session->end_screen();
+}
+
+/// The record of `difficulty` saved in `store`.
+std::optional<dotio::Record> saved_record(kinetra_lab::Store &store, dotio::Difficulty difficulty) {
+    return dotio::load_records(store).book.best(difficulty);
+}
+
+/// Whether `screen` has a notes line `line`.
+bool card_says(const kinetra::ui::EndScreen &screen, std::string_view line) {
+    return std::ranges::any_of(screen.sections, [line](const auto &section) {
+        const auto *notes = std::get_if<kinetra::ui::EndNotes>(&section);
+        return notes && std::ranges::find(notes->lines, line) != notes->lines.end();
+    });
+}
+} // namespace
+
+TEST_CASE("a Dotio round that beats the record is saved, shown after a restart, per difficulty (#476)") {
+    const auto folder = std::filesystem::temp_directory_path() / "kinetra_dotio_record_restart";
+    std::filesystem::remove_all(folder);
+    const std::vector<std::shared_ptr<kinetra_lab::Store>> stores{
+        std::make_shared<kinetra_lab::MemoryStore>(), std::make_shared<kinetra_lab::FolderStore>(folder)};
+    const auto medium = dotio::default_difficulty;
+    const auto medium_difficulty = dotio::Difficulty::medium;
+    REQUIRE(dotio::difficulty_names().at(medium) == "MEDIUM");
+    for (const auto &store : stores) {
+        CAPTURE(store->entries().size());
+        // A first counted round is the record, saved in the run's store.
+        const auto first = card_of_round(kinetra_lab::guide_memory(store, "dotio"), medium, 90);
+        CHECK(first.badge == "NEW RECORD");
+        const auto record = saved_record(*store, medium_difficulty);
+        REQUIRE(record.has_value());
+        CHECK(record->seconds_survived > 1.0f);
+        CHECK(record->date.size() == 10);
+
+        // A new session on the same store, as after a restart, compares a shorter round with it.
+        const auto shorter = card_of_round(kinetra_lab::guide_memory(store, "dotio"), medium, 70);
+        CHECK(shorter.badge.empty());
+        const auto *figures = std::get_if<kinetra::ui::EndFigures>(&shorter.sections.front());
+        REQUIRE(figures);
+        CHECK(figures->figures[0].comparison == "ties 0:01");
+        CHECK(saved_record(*store, medium_difficulty) == record);
+
+        // A longer round with INVULNERABLE does not count: the note, and the book stays.
+        const auto cheated = card_of_round(kinetra_lab::guide_memory(store, "dotio"), medium, 150, true);
+        CHECK(cheated.badge.empty());
+        CHECK(card_says(cheated, "INVULNERABLE was on."));
+        CHECK(saved_record(*store, medium_difficulty) == record);
+
+        // A capture's memory over the same store keeps its rounds out of the person's book.
+        auto capture = std::make_shared<kinetra_lab::GuideMemory>();
+        capture->store = store;
+        CHECK(card_of_round(capture, medium, 150).badge == "NEW RECORD");
+        CHECK(saved_record(*store, medium_difficulty) == record);
+
+        // Each difficulty has its own record: EASY's first round is a new record of its own.
+        const auto easy = card_of_round(kinetra_lab::guide_memory(store, "dotio"), 0, 10);
+        CHECK(easy.badge == "NEW RECORD");
+        CHECK(saved_record(*store, dotio::Difficulty::easy).has_value());
+        CHECK(saved_record(*store, medium_difficulty) == record);
+    }
+    std::filesystem::remove_all(folder);
 }
