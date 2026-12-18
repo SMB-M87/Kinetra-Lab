@@ -104,6 +104,10 @@ if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     # Dotio's saved difficulty (dotio/presentation/settings_file.h).
     kinetra_add_doctest(kinetra_dotio_settings_file_tests PREFIX kinetra_dotio_settings_file
         SOURCES tests/settings_file_tests.cpp LIBRARIES kinetra_dotio_presentation)
+    # The end of a round without a window (dotio/presentation/end_screen.h): the card, the
+    # slow-down, and Application::run_factor that the slow-down feeds (#476).
+    kinetra_add_doctest(kinetra_dotio_end_screen_tests PREFIX kinetra_dotio_end_screen
+        SOURCES tests/end_screen_tests.cpp LIBRARIES kinetra_dotio_presentation)
     # Dotio's saved HUD places (dotio/presentation/hud_file.h).
     kinetra_add_doctest(kinetra_dotio_hud_file_tests PREFIX kinetra_dotio_hud_file
         SOURCES tests/hud_file_tests.cpp LIBRARIES kinetra_dotio_presentation nlohmann_json::nlohmann_json)

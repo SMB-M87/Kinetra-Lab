@@ -1845,3 +1845,124 @@ TEST_CASE("a Dotio round played in slow motion is not counted on its end screen,
     REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
     CHECK_MESSAGE(notes().empty(), "a round at full speed counts");
 }
+
+// Cases written by a tester from the contract (#476 step 2b): the settings over the card, the
+// session's own reasons for the record, and a second death in one session.
+namespace {
+/// The notes of the end screen `session` shows, empty without notes; requires the screen.
+std::vector<std::string> end_notes(const dotio::Session &session) {
+    REQUIRE(session.end_screen());
+    for (const auto &section : session.end_screen()->sections)
+        if (const auto *lines = std::get_if<kinetra::ui::EndNotes>(&section))
+            return lines->lines;
+    return {};
+}
+
+/// Whether `lines` holds a line containing `part`.
+bool mentions(const std::vector<std::string> &lines, std::string_view part) {
+    return std::ranges::any_of(
+        lines, [part](const std::string &line) { return line.find(part) != std::string::npos; });
+}
+
+/// Plays `frames` frames of `session` without input.
+void idle(dotio::Session &session, SyntheticInput &input, kinetra::Camera2D &camera, int frames) {
+    for (int frame = 0; frame < frames; ++frame)
+        session.advance(end_frame, input.next_frame(), camera);
+}
+} // namespace
+
+TEST_CASE("the settings panel over Dotio's end screen holds its lock and takes its clicks (#476)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    auto camera = end_camera();
+    SyntheticInput input;
+    session->advance(end_frame, input.next_frame(), camera);
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+    // Ctrl opens the settings at once; a second of the panel and a click while it is open leave
+    // the card.
+    session->advance(end_frame, input.tap(Key::control).next_frame(), camera);
+    idle(*session, input, camera, 60);
+    session->advance(end_frame, input.move_to({8, 792}).click().next_frame(), camera);
+    idle(*session, input, camera, 2);
+    CHECK_MESSAGE(world.round_over(), "a click while the settings panel is open does not continue");
+    session->advance(end_frame, input.tap(Key::control).next_frame(), camera);
+    CHECK(world.round_over());
+    // The lock stood still while the panel was open: Space right after it closes does nothing.
+    session->advance(end_frame, input.tap(Key::space).next_frame(), camera);
+    CHECK_MESSAGE(world.round_over(), "the lock of 0.5 s did not run behind the panel");
+    idle(*session, input, camera, 40);
+    session->advance(end_frame, input.tap(Key::space).next_frame(), camera);
+    CHECK_FALSE(world.round_over());
+}
+
+TEST_CASE("a Dotio round with a single step is not counted, a paused one is (#476)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    auto camera = end_camera();
+    SyntheticInput input;
+    // Paused for a second, then running again: pausing is allowed.
+    session->application().time().set_paused(true);
+    idle(*session, input, camera, 60);
+    session->application().time().set_paused(false);
+    idle(*session, input, camera, 2);
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+    CHECK_MESSAGE(end_notes(*session).empty(), "a paused round still counts");
+    idle(*session, input, camera, 40);
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    REQUIRE_FALSE(world.round_over());
+
+    // One single tick, then the run resumes.
+    session->application().time().request_step();
+    idle(*session, input, camera, 2);
+    session->application().time().set_paused(false);
+    idle(*session, input, camera, 2);
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+    const auto notes = end_notes(*session);
+    CHECK(mentions(notes, "stepped"));
+    CHECK_FALSE_MESSAGE(mentions(notes, "slower"), "a step is not a slower speed");
+}
+
+TEST_CASE("a Dotio round at a UPS below real time is not counted (#476)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto camera = end_camera();
+    SyntheticInput input;
+    session->application().ups = 30;
+    idle(*session, input, camera, 2);
+    session->application().ups = dotio::Application::real_time_ups;
+    idle(*session, input, camera, 2);
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+    CHECK(mentions(end_notes(*session), "slower"));
+}
+
+TEST_CASE("a second Dotio death in one session slows down and shows the end screen again (#476)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    auto camera = end_camera();
+    SyntheticInput input;
+    for (int round = 0; round < 2; ++round) {
+        CAPTURE(round);
+        idle(*session, input, camera, 5);
+        die(*session);
+        std::uint64_t ticks = 0;
+        for (int frame = 0; frame < 60; ++frame) {
+            session->advance(end_frame, input.next_frame(), camera);
+            ticks += session->application().ticks_run();
+            CHECK_FALSE(session->end_screen());
+        }
+        CHECK_MESSAGE(ticks >= 17, "the world slows down again, it does not freeze at once");
+        CHECK(ticks <= 22);
+        REQUIRE(frames_until_end_screen(*session, input, camera) <= 30);
+        // A fresh lock: Space at once does nothing, after half a second it continues.
+        session->advance(end_frame, input.tap(Key::space).next_frame(), camera);
+        CHECK(world.round_over());
+        idle(*session, input, camera, 35);
+        session->advance(end_frame, input.tap(Key::space).next_frame(), camera);
+        REQUIRE_FALSE(world.round_over());
+        session->advance(end_frame, input.next_frame(), camera);
+        CHECK_MESSAGE(session->application().ticks_run() == 1, "the new round runs at full speed");
+    }
+}
