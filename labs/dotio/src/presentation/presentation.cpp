@@ -510,7 +510,7 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
                       hud.statistics_scale, hud::statistics_color);
     if (controls)
         controls->draw(runtime, runtime.theme());
-    // Over the touch controls: the large map holds the world, and the sticks do nothing then.
+    // Over the touch controls: the world runs on under the large map, and any press closes it.
     draw_map(runtime, application, snapshot.has_value());
     if (menu.visible)
         menu.draw(runtime, application.debug_entries());
