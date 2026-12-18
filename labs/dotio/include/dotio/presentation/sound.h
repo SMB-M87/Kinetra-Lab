@@ -33,7 +33,8 @@ class SoundMoments {
     static constexpr double warning_gap = 2.0;
 
     /// Compares `simulation`, after a frame that ran `ticks` ticks, with the last call and queues
-    /// on `cues`: death() when the world reset (the player died), else hit() when health is
+    /// on `cues`: death() when the player died (the round ended in AfterDeath::wait, or the world
+    /// reset in restart; the reset that continue_round() makes is silent), else hit() when health is
     /// below what `ticks` of regeneration leave and pickup() at 0.8 when mana is above it; and
     /// warning() at 0.8 when more enemies are kamikaze than before, frozen ones included so that
     /// one coming back into the active area beeps not, at most once per warning_gap of
@@ -41,15 +42,16 @@ class SoundMoments {
     void observe(Simulation &simulation, std::uint64_t ticks, double elapsed, kinetra_lab::SoundCues &cues) {
         const Player &player = simulation.get_player();
         const std::uint64_t resets = simulation.reset_count();
+        const bool over = simulation.round_over() != nullptr;
         std::size_t kamikazes = 0;
         for (const Enemy &enemy : simulation.get_enemies())
             if (enemy.is_active && enemy.is<Kamikaze>())
                 ++kamikazes;
         since_warning_ += elapsed;
         if (seen_) {
-            if (resets != resets_) {
+            if (!over_ && (over || resets != resets_)) {
                 cues.play(kinetra::sounds::death());
-            } else {
+            } else if (!over && resets == resets_) {
                 const auto regenerated = [ticks](float before, float rate, float most) {
                     return std::min(before + rate * static_cast<float>(ticks), most);
                 };
@@ -67,6 +69,7 @@ class SoundMoments {
         health_ = player.health;
         mana_ = player.mana;
         resets_ = resets;
+        over_ = over;
         kamikazes_ = kamikazes;
     }
 
@@ -75,6 +78,7 @@ class SoundMoments {
     float health_{};
     float mana_{};
     std::uint64_t resets_{};
+    bool over_{};
     std::size_t kamikazes_{};
     double since_warning_{warning_gap};
 };

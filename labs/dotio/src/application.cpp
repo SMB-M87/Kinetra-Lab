@@ -101,7 +101,11 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
     const double rate = time_.rate(double(ups));
     const bool rate_changed = run_.rate() != rate;
     run_.follow_rate(rate);
-    const int steps = static_cast<int>(run_.advance(elapsed, tick_limit, time_.mode()));
+    // The slow-down after a death scales the run's time; at zero the world stands still and a
+    // queued single step waits for the next round.
+    const double factor = std::clamp(std::isfinite(run_factor) ? run_factor : 1.0, 0.0, 1.0);
+    const auto mode = factor > 0 ? time_.mode() : kinetra::RunMode::paused;
+    const int steps = static_cast<int>(run_.advance(elapsed * factor, tick_limit, mode));
     // Lifecycle bounds do not shrink when the player zooms in, avoiding spawn churn.
     // Legacy coordinates use 25 pixels per world unit: 0.9 * 25 / (2 * 2.5) = 4.5.
     simulation_->stream_enemies(center, {camera.viewport.x * 0.5f, camera.viewport.y * 0.5f},

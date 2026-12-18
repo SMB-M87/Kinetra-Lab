@@ -6,7 +6,7 @@
 
 namespace dotio {
 
-/// The 109 explain cards of these docs, sorted by id.
+/// The 110 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog dotio_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -34,6 +34,14 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "labs/dotio/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
+            "dotio.hud.end_screen",
+            "End screen",
+            "How the round ended: what hit you, from where, your numbers and your last health.",
+            "The world slows to a stop first, so you see the hit. Cheats and slow time do not count.",
+            "Wait half a second, then press Space or tap to play again.",
+            "labs/dotio/docs/cards.md#the-rest-of-the-screen",
+        },
+        kinetra::ui::ExplainCard{
             "dotio.hud.fire_stick",
             "Fire stick",
             "Aims along the way you point it and fires while it points.",
@@ -52,7 +60,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.hud.health",
             "Health",
-            "Your health; at zero the game starts over.",
+            "Your health; at zero the round ends.",
             "It regenerates over time, so a retreat behind a wall heals.",
             "Hide from attackers and watch it refill.",
             "labs/dotio/docs/cards.md#the-rest-of-the-screen",

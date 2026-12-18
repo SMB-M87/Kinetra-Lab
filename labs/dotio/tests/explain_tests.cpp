@@ -150,6 +150,8 @@ TEST_CASE("each difficulty shows nothing without an explain card") {
         INFO(dotio::difficulty_names()[difficulty]);
         auto session = dotio::create_session(42, difficulty, std::make_shared<kinetra_lab::GuideMemory>());
         auto &application = session->application();
+        // The HUD and the world, not the end screen of a death (the end screen's own cases).
+        application.simulation().set_after_death(dotio::AfterDeath::restart);
         auto camera = window();
         SyntheticInput input;
         input.move_to(rest);

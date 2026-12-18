@@ -5,7 +5,9 @@
 // its forces over it, the player's vector over the enemies, that an enemy's vector and force
 // start over the enemy, the width of a path, and the color of an enemy's body in and outside
 // Debug Mode, and Dotio's sound: which moment queues which effect, and that a run with sound
-// reaches the same states as one without. CTest labels the suite `graphics`.
+// reaches the same states as one without. Last, the end of a round: the slow-down, the end
+// screen and the continue (#476). CTest labels the suite `graphics`.
+#include "dotio/presentation/end_screen.h"
 #include "dotio/presentation/hud_file.h"
 #include "dotio/presentation/hud_grips.h"
 #include "dotio/presentation/presentation.h"
@@ -27,6 +29,7 @@
 #include <kinetra/runtime/sound.h>
 #include <kinetra/view/debug_arrow.h>
 #include <kinetra/view/synthetic_input.h>
+#include <kinetra/view/ui/explain.h>
 
 #include <doctest/doctest.h>
 #include <glad/glad.h>
@@ -43,6 +46,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace {
@@ -1384,6 +1388,22 @@ TEST_CASE("Dotio's sound moments: a hit, a catch, a death and a new kamikaze eac
     CHECK_MESSAGE(moments_of(moments, world, 3.0).empty(), "an unfrozen kamikaze beeps not");
 }
 
+TEST_CASE("Dotio's death sound plays at the death in AfterDeath::wait, and the continue is silent (#476)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    REQUIRE(world.after_death() == dotio::AfterDeath::wait);
+    dotio::SoundMoments moments;
+    CHECK(moments_of(moments, world).empty());
+    world.get_player().health = 0;
+    world.end_round(dotio::DeathCause::arrow, {1, 0});
+    auto cues = moments_of(moments, world);
+    REQUIRE(cues.size() == 1);
+    CHECK_MESSAGE(same_effect(cues[0].effect, kinetra::sounds::death()), "a death plays no hit too");
+    CHECK_MESSAGE(moments_of(moments, world).empty(), "the dying ticks play nothing more");
+    world.continue_round();
+    CHECK_MESSAGE(moments_of(moments, world).empty(), "the new round's full bars are no catch and no death");
+}
+
 TEST_CASE("Dotio's sound moments expect a frame's regeneration at a high UPS") {
     auto session = dotio::create_session(42, dotio::default_difficulty);
     auto &world = session->application().simulation();
@@ -1633,4 +1653,370 @@ TEST_CASE("the map's and the bars' opacity reach their drawing (#943)") {
     const auto opaque = pixels(1), faded = pixels(0.3f);
     CHECK_MESSAGE(opaque.first != faded.first, "the map must fade");
     CHECK_MESSAGE(opaque.second != faded.second, "the bars must fade");
+}
+
+namespace {
+/// A frame of the end-screen cases: 60 a second.
+constexpr double end_frame = 1.0 / 60.0;
+
+/// A window of a desktop size for the end-screen cases.
+kinetra::Camera2D end_camera() {
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    camera.pixels_per_unit = dotio::initial_zoom;
+    return camera;
+}
+
+/// Whether the last frame of `session` showed the end screen.
+bool end_screen_shows(const kinetra_lab::Session &session) {
+    return std::ranges::any_of(session.explained().entries(),
+                               [](const auto &entry) { return entry.card == dotio::end_screen_card; });
+}
+
+/// Whether `session` shows its end screen, by what it says and by its registered card alike.
+bool end_screen_shows(const dotio::Session &session) {
+    const bool registered = end_screen_shows(static_cast<const kinetra_lab::Session &>(session));
+    CHECK(registered == (session.end_screen() != nullptr));
+    return session.end_screen() != nullptr;
+}
+
+/// Ends the round of `session` as an arrow from the left does in a tick.
+void die(dotio::Session &session) {
+    session.application().simulation().end_round(dotio::DeathCause::arrow, {-1, 0});
+}
+
+/// Runs frames of `session` until its end screen shows, at most `limit`; returns how many ran.
+int frames_until_end_screen(dotio::Session &session, SyntheticInput &input, kinetra::Camera2D &camera,
+                            int limit = 240) {
+    int frames = 0;
+    while (frames < limit && !session.end_screen()) {
+        session.advance(end_frame, input.next_frame(), camera);
+        ++frames;
+    }
+    return frames;
+}
+} // namespace
+
+TEST_CASE("a Dotio death slows the world to a stop, freezes it and then shows the end screen (#476)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    CHECK_MESSAGE(world.after_death() == dotio::AfterDeath::wait, "a person's session waits at the death");
+    auto camera = end_camera();
+    SyntheticInput input;
+    for (int frame = 0; frame < 10; ++frame)
+        session->advance(end_frame, input.next_frame(), camera);
+    CHECK_FALSE(end_screen_shows(*session));
+    die(*session);
+    REQUIRE(world.round_over());
+    // 1.0 s of slowing runs about a third of a second of the world, 20 ticks at 60 UPS, with
+    // fewer ticks a frame toward the end; then the world stands still.
+    std::uint64_t slowed = 0, first_half = 0;
+    for (int frame = 0; frame < 60; ++frame) {
+        session->advance(end_frame, input.next_frame(), camera);
+        slowed += session->application().ticks_run();
+        if (frame < 30)
+            first_half += session->application().ticks_run();
+        CHECK_FALSE(end_screen_shows(*session));
+    }
+    CHECK(slowed >= 17);
+    CHECK(slowed <= 22);
+    CHECK_MESSAGE(first_half > slowed - first_half, "the world slows down, it does not stop at once");
+    for (int frame = 0; frame < 15; ++frame) {
+        session->advance(end_frame, input.next_frame(), camera);
+        CHECK_MESSAGE(session->application().ticks_run() == 0, "frozen during the hold");
+        CHECK_FALSE(end_screen_shows(*session));
+    }
+    CHECK(frames_until_end_screen(*session, input, camera) <= 5);
+    CHECK(session->application().ticks_run() == 0);
+
+    // Space during the lock does nothing; after it, Space starts the next round.
+    const auto resets = world.reset_count();
+    session->advance(end_frame, input.tap(Key::space).next_frame(), camera);
+    CHECK(world.round_over());
+    for (int frame = 0; frame < 30; ++frame)
+        session->advance(end_frame, input.next_frame(), camera);
+    CHECK(world.round_over());
+    CHECK_FALSE(session->application().time().paused());
+    session->advance(end_frame, input.tap(Key::space).next_frame(), camera);
+    CHECK_FALSE(world.round_over());
+    CHECK(world.reset_count() == resets + 1);
+    CHECK(world.get_player().health == world.get_player().max_health);
+    session->advance(end_frame, input.next_frame(), camera);
+    CHECK_FALSE(end_screen_shows(*session));
+    CHECK_MESSAGE(session->application().ticks_run() == 1, "the new round runs at full speed");
+}
+
+TEST_CASE("a fire button held from before a Dotio death does not skip the end screen; a tap does (#476)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    auto camera = end_camera();
+    SyntheticInput input;
+    input.move_to({900, 300}).press_button(MouseButton::left).press(Key::d);
+    session->advance(end_frame, input.next_frame(), camera);
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+    for (int frame = 0; frame < 60; ++frame)
+        session->advance(end_frame, input.next_frame(), camera);
+    CHECK_MESSAGE(world.round_over(), "the button and the key held since the death take no action");
+    input.release_button(MouseButton::left).release(Key::d);
+    session->advance(end_frame, input.next_frame(), camera);
+    CHECK(world.round_over());
+    session->advance(end_frame, input.touch_tap(1, {640, 200}).next_frame(), camera);
+    CHECK_FALSE_MESSAGE(world.round_over(), "a tap on the screen continues");
+}
+
+TEST_CASE("in calm mode a Dotio death freezes the world at once and shows the end screen (#476)") {
+    auto memory = std::make_shared<kinetra_lab::GuideMemory>();
+    memory->accessibility->calm = true;
+    auto session = dotio::create_session(42, dotio::default_difficulty, memory);
+    auto camera = end_camera();
+    SyntheticInput input;
+    session->advance(end_frame, input.next_frame(), camera);
+    die(*session);
+    session->advance(end_frame, input.next_frame(), camera);
+    CHECK_MESSAGE(session->application().ticks_run() == 0, "no slow-down: the picture freezes at the death");
+    const int frames = frames_until_end_screen(*session, input, camera);
+    CHECK(frames >= 16);
+    CHECK(frames <= 20);
+}
+
+TEST_CASE("Dotio's end screen says what hit, from where, the round's numbers and why it does not count") {
+    dotio::RoundEnd end;
+    end.numbers = {.difficulty = dotio::Difficulty::hard,
+                   .seconds_survived = 102.7f,
+                   .kills = 37,
+                   .highest_bolt_speed = 9.25f};
+    end.cause = dotio::DeathCause::kamikaze;
+    end.from = {0, 1};
+    end.health_trace.fill(0.5f);
+    auto screen = dotio::end_screen_of(end, {});
+    CHECK(screen.subtitle == "A kamikaze from below blew up beside you.");
+    CHECK(screen.card == dotio::end_screen_card);
+    REQUIRE(screen.sections.size() == 2);
+    const auto &figures = std::get<kinetra::ui::EndFigures>(screen.sections[0]).figures;
+    REQUIRE(figures.size() == 4);
+    CHECK(figures[0].value == "1:42");
+    CHECK(figures[1].value == "37");
+    CHECK(figures[2].value == "9.2");
+    CHECK(figures[3].value == "HARD");
+    for (const auto &figure : figures)
+        CHECK_MESSAGE(figure.comparison.empty(), "no record to compare with yet");
+    CHECK(std::get<kinetra::ui::EndSeries>(screen.sections[1]).samples.size() ==
+          dotio::RoundEnd::trace_samples);
+
+    end.invulnerable_used = true;
+    screen = dotio::end_screen_of(end, {.slowed = true, .stepped = true});
+    REQUIRE(screen.sections.size() == 3);
+    const auto &notes = std::get<kinetra::ui::EndNotes>(screen.sections[2]).lines;
+    CHECK(notes.size() == 4);
+
+    CHECK(dotio::hit_side({-1, 0.2f}) == "the left");
+    CHECK(dotio::hit_side({0.9f, -0.2f}) == "the right");
+    CHECK(dotio::hit_side({0.1f, -1}) == "above");
+    CHECK(dotio::hit_side({}).empty());
+    CHECK(dotio::survival_time(59.9f) == "0:59");
+    CHECK(dotio::survival_time(-1) == "0:00");
+}
+
+TEST_CASE("a Dotio round played in slow motion is not counted on its end screen, the next one is (#476)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    auto camera = end_camera();
+    SyntheticInput input;
+    const auto notes = [&session]() -> std::vector<std::string> {
+        REQUIRE(session->end_screen());
+        for (const auto &section : session->end_screen()->sections)
+            if (const auto *lines = std::get_if<kinetra::ui::EndNotes>(&section))
+                return lines->lines;
+        return {};
+    };
+    session->application().time().slower();
+    session->advance(end_frame, input.next_frame(), camera);
+    session->application().time().faster();
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+    CHECK_MESSAGE(end_screen_shows(*session), "the end screen is registered with its card");
+    CHECK_MESSAGE(kinetra::ui::unexplained(session->explained(), session->cards()).empty(),
+                  "Dotio's cards hold the end screen's");
+    const auto slowed = notes();
+    CHECK(std::ranges::find(slowed, "Time ran slower than real time.") != slowed.end());
+    for (int frame = 0; frame < 40; ++frame)
+        session->advance(end_frame, input.next_frame(), camera);
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    REQUIRE_FALSE(world.round_over());
+    session->advance(end_frame, input.next_frame(), camera);
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+    CHECK_MESSAGE(notes().empty(), "a round at full speed counts");
+}
+
+// Cases written by a tester from the contract (#476 step 2b): the settings over the card, the
+// session's own reasons for the record, and a second death in one session.
+namespace {
+/// The notes of the end screen `session` shows, empty without notes; requires the screen.
+std::vector<std::string> end_notes(const dotio::Session &session) {
+    REQUIRE(session.end_screen());
+    for (const auto &section : session.end_screen()->sections)
+        if (const auto *lines = std::get_if<kinetra::ui::EndNotes>(&section))
+            return lines->lines;
+    return {};
+}
+
+/// Whether `lines` holds a line containing `part`.
+bool mentions(const std::vector<std::string> &lines, std::string_view part) {
+    return std::ranges::any_of(
+        lines, [part](const std::string &line) { return line.find(part) != std::string::npos; });
+}
+
+/// Plays `frames` frames of `session` without input.
+void idle(dotio::Session &session, SyntheticInput &input, kinetra::Camera2D &camera, int frames) {
+    for (int frame = 0; frame < frames; ++frame)
+        session.advance(end_frame, input.next_frame(), camera);
+}
+} // namespace
+
+TEST_CASE("the settings panel over Dotio's end screen holds its lock and takes its clicks (#476)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    auto camera = end_camera();
+    SyntheticInput input;
+    session->advance(end_frame, input.next_frame(), camera);
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+    // Ctrl opens the settings at once; a second of the panel and a click while it is open leave
+    // the card.
+    session->advance(end_frame, input.tap(Key::control).next_frame(), camera);
+    idle(*session, input, camera, 60);
+    session->advance(end_frame, input.move_to({8, 792}).click().next_frame(), camera);
+    idle(*session, input, camera, 2);
+    CHECK_MESSAGE(world.round_over(), "a click while the settings panel is open does not continue");
+    session->advance(end_frame, input.tap(Key::control).next_frame(), camera);
+    CHECK(world.round_over());
+    // The lock stood still while the panel was open: Space right after it closes does nothing.
+    session->advance(end_frame, input.tap(Key::space).next_frame(), camera);
+    CHECK_MESSAGE(world.round_over(), "the lock of 0.5 s did not run behind the panel");
+    idle(*session, input, camera, 40);
+    session->advance(end_frame, input.tap(Key::space).next_frame(), camera);
+    CHECK_FALSE(world.round_over());
+}
+
+TEST_CASE("a Dotio round with a single step is not counted, a paused one is (#476)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    auto camera = end_camera();
+    SyntheticInput input;
+    // Paused for a second, then running again: pausing is allowed.
+    session->application().time().set_paused(true);
+    idle(*session, input, camera, 60);
+    session->application().time().set_paused(false);
+    idle(*session, input, camera, 2);
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+    CHECK_MESSAGE(end_notes(*session).empty(), "a paused round still counts");
+    idle(*session, input, camera, 40);
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    REQUIRE_FALSE(world.round_over());
+
+    // One single tick, then the run resumes.
+    session->application().time().request_step();
+    idle(*session, input, camera, 2);
+    session->application().time().set_paused(false);
+    idle(*session, input, camera, 2);
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+    const auto notes = end_notes(*session);
+    CHECK(mentions(notes, "stepped"));
+    CHECK_FALSE_MESSAGE(mentions(notes, "slower"), "a step is not a slower speed");
+}
+
+TEST_CASE("a Dotio round at a UPS below real time is not counted (#476)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto camera = end_camera();
+    SyntheticInput input;
+    session->application().ups = 30;
+    idle(*session, input, camera, 2);
+    session->application().ups = dotio::Application::real_time_ups;
+    idle(*session, input, camera, 2);
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+    CHECK(mentions(end_notes(*session), "slower"));
+}
+
+TEST_CASE("a second Dotio death in one session slows down and shows the end screen again (#476)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    auto camera = end_camera();
+    SyntheticInput input;
+    for (int round = 0; round < 2; ++round) {
+        CAPTURE(round);
+        idle(*session, input, camera, 5);
+        die(*session);
+        std::uint64_t ticks = 0;
+        for (int frame = 0; frame < 60; ++frame) {
+            session->advance(end_frame, input.next_frame(), camera);
+            ticks += session->application().ticks_run();
+            CHECK_FALSE(session->end_screen());
+        }
+        CHECK_MESSAGE(ticks >= 17, "the world slows down again, it does not freeze at once");
+        CHECK(ticks <= 22);
+        REQUIRE(frames_until_end_screen(*session, input, camera) <= 30);
+        // A fresh lock: Space at once does nothing, after half a second it continues.
+        session->advance(end_frame, input.tap(Key::space).next_frame(), camera);
+        CHECK(world.round_over());
+        idle(*session, input, camera, 35);
+        session->advance(end_frame, input.tap(Key::space).next_frame(), camera);
+        REQUIRE_FALSE(world.round_over());
+        session->advance(end_frame, input.next_frame(), camera);
+        CHECK_MESSAGE(session->application().ticks_run() == 1, "the new round runs at full speed");
+    }
+}
+
+TEST_CASE("a single step queued on the end screen does not reach the next round (#476)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    auto camera = end_camera();
+    SyntheticInput input;
+    idle(*session, input, camera, 2);
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+    session->application().time().request_step();
+    idle(*session, input, camera, 40);
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    REQUIRE_FALSE(world.round_over());
+    CHECK_FALSE(session->application().time().paused());
+    CHECK_FALSE(session->application().time().step_pending());
+    idle(*session, input, camera, 2);
+    CHECK_MESSAGE(session->application().ticks_run() == 1, "the new round runs at full speed");
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+    CHECK_MESSAGE(end_notes(*session).empty(), "the next round counts");
+}
+
+TEST_CASE("after the lock, input that the settings panel or `?` holds does not continue the round (#476)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    auto camera = end_camera();
+    SyntheticInput input;
+    session->advance(end_frame, input.next_frame(), camera);
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+    idle(*session, input, camera, 60);
+    // The settings panel open over the card, with the lock long over: its keys and taps stay its.
+    session->advance(end_frame, input.tap(Key::control).next_frame(), camera);
+    REQUIRE(session->application().time().paused());
+    session->advance(end_frame, input.tap(Key::space).next_frame(), camera);
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    session->advance(end_frame, input.touch_tap(7, {640, 400}).next_frame(), camera);
+    idle(*session, input, camera, 2);
+    CHECK_MESSAGE(world.round_over(), "Space, Enter or a tap on the open settings panel does not continue");
+    session->advance(end_frame, input.tap(Key::control).next_frame(), camera);
+    idle(*session, input, camera, 2);
+    REQUIRE(world.round_over());
+    // A click on the guide's `?` turns explain mode on and leaves the card.
+    const auto help = kinetra_lab::Guide::help_rect().center();
+    session->advance(end_frame, input.move_to(help).click().next_frame(), camera);
+    idle(*session, input, camera, 2);
+    CHECK_MESSAGE(world.round_over(), "a click on ? does not continue");
+    session->advance(end_frame, input.move_to({640, 700}).click().next_frame(), camera);
+    CHECK_FALSE(world.round_over());
 }
