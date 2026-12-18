@@ -151,9 +151,11 @@ kinetra_lab::ImportResult import_file(kinetra_lab::Store &store, std::string_vie
             "imported.";
         return refused;
     }
+    // A name of only blanks is no name: the scene is then "Scene", as one without a name.
     const auto found = document.find("name");
     const auto label =
-        found != document.end() && found->is_string() && !found->get_ref<const std::string &>().empty()
+        found != document.end() && found->is_string() &&
+                found->get_ref<const std::string &>().find_first_not_of(" \t\n\r") != std::string::npos
             ? found->get<std::string>()
             : std::string("Scene");
     const auto [name, entry] = free_scene_entry(store, scene->lab, label);

@@ -1037,6 +1037,11 @@ TEST_CASE("MY DATA's IMPORT puts a scene file of Demo or Dotio under that lab's 
     // A broken scene still lands, so the lab lists it with its problems; a nameless one is "Scene".
     const auto broken = launcher::import_file(store, R"({"format": "demo.scene", "version": 1, "data": {}})");
     CHECK(broken.added == std::vector<std::string>{"demo/scenes/scene.json"});
+    // A name of only blanks is no name either.
+    const auto blank = launcher::import_file(
+        store, R"({"format": "demo.scene", "version": 1, "name": "  \t ", "data": {}})");
+    CHECK(blank.added == std::vector<std::string>{"demo/scenes/scene-2.json"});
+    CHECK(blank.message == "Imported Demo's scene Scene 2 as demo/scenes/scene-2.json.");
 }
 
 TEST_CASE("MY DATA's IMPORT refuses a file of another format, and says when the browser is full") {
