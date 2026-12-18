@@ -376,8 +376,11 @@ int run_with(const Adapter &adapter, const bench::ExperimentFile &experiment, co
         if constexpr (takes_log) {
             if (options.log) {
                 // A log of the run's own, so the threads share nothing.
-                std::ofstream file(*options.log / adapter.event_file(run).replace_extension(".jsonl"),
-                                   std::ios::binary);
+                const auto path = *options.log / adapter.event_file(run).replace_extension(".jsonl");
+                std::ofstream file(path, std::ios::binary);
+                // A log that cannot be written would make the log look free.
+                if (!file)
+                    throw std::runtime_error("Cannot write the run log " + path.string());
                 kinetra::Log run_log;
                 run_log.add_sink<kinetra::JsonLinesLogSink>(file);
                 run_log.info("bench.run", "started",

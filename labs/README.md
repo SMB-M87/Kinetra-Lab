@@ -186,7 +186,7 @@ Every Lab executable (`kinetra`, `kinetra_demo`, `kinetra_dotio`, `kinetra_i4sim
 
 | Option | Effect |
 | --- | --- |
-| `--log DIR` | Writes the run's records as JSON lines to a new file in `DIR`, made if missing: `<lab>-<seed>-<YYYYMMDD-HHMMSS>.jsonl` (UTC, `-2`, `-3`, ... when two runs start in the same second). `--log data` writes to `logs` in the [data folder](#saved-data); `./data` names a folder `data` |
+| `--log DIR` | Writes the run's records as JSON lines to a new file in `DIR`, made if missing: `<lab>-<seed>-<YYYYMMDD-HHMMSS>.jsonl` (UTC, `-2`, `-3`, ... when two runs start in the same second). `--log data` writes to `logs` in the default [data folder](#saved-data), not in `--data`'s folder; `./data` names a folder `data` |
 | `--log-level LEVEL` | The level of every category without its own: `off`, `error`, `warn`, `info` (the default), `debug` or `trace` |
 | `--log-level CATEGORY=LEVEL` | The level of a category and those below it: `i4sim=debug` covers `i4sim.events`; repeatable, the longest matching category wins |
 
@@ -196,10 +196,10 @@ Every Lab executable (`kinetra`, `kinetra_demo`, `kinetra_dotio`, `kinetra_i4sim
 
 | Category | Level | What |
 | --- | --- | --- |
-| `i4sim.events` | info | Every event of the simulation's event log (passing, contact, stall, MAKE WAY, right of way, SAFETY STOP) at its tick, the kind as the message and its movers, plan, end and stall reason as fields (`i4sim::log_entry()`); `--ticks` turns the event log on only when this category is at `info` or below. The windowed session does not log them yet |
+| `i4sim.events` | info | Every event of the simulation's event log (passing, contact, stall, MAKE WAY, right of way, SAFETY STOP) at its tick, the kind as the message and its movers, plan, end and stall reason as fields (`i4sim::log_entry()`); `--ticks` turns the event log on only when this category is at `info` or below, and the events then stay in memory for the whole run (the simulation's event log is never cleared): for a run of many millions of ticks, `--log-level i4sim.events=off` keeps it off. The windowed session does not log them yet |
 | `evo.observatory` | info, debug | With `--observe DIR`, every line of the observatory's `events.jsonl` again (its kind, tribe, school and craft), and each observation at `debug`; the observatory's files stay as they are |
 | `evo.world` | info | The rift's opening, with its hits and useful wedges |
-| `demo.inspect`, `dotio.inspect` | debug, info | With `--inspect`: the agent's or enemy's coming and going |
+| `demo.inspect`, `dotio.inspect` | info | With `--inspect`: whether the agent or enemy is there at the first tick (`agent present`, `agent absent`, `enemy present`, `enemy absent`), then each change, once, not every tick |
 
 - **Never global.** The program owns its `RunLog` and passes `kinetra::Log &` down: to `kinetra::Runtime`, to `launcher::Options::log`, to `evo::Observatory`, and in the bench to i4sim's `MotionRunOptions::log`.
 - **The bench.** `kinetra_bench run ... --log DIR` writes each run's log for a lab whose adapter takes one (i4sim), to measure what a log turned on costs ([bench](../tools/bench/README.md#use)).

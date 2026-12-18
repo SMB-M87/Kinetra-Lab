@@ -42,7 +42,8 @@ inline constexpr int window_height = 800;
 
 /// Reads `value` into `options` when `option` is `--log` or `--log-level`, and returns whether
 /// it was one of them. `--log DIR` takes a folder, made when the run starts, or `data` for
-/// `<data folder>/logs` (data_folder()); `--log-level` takes `LEVEL` for the default or
+/// `<data folder>/logs` (the default data_folder(), not a `--data DIR`, which the option does
+/// not see); `--log-level` takes `LEVEL` for the default or
 /// `CATEGORY=LEVEL`, a level of kinetra::parse_log_level(). Throws std::invalid_argument for an
 /// unknown level or a malformed category, so a typo stops the program before it starts.
 bool log_argument(std::string_view option, std::string_view value, LogOptions &options);

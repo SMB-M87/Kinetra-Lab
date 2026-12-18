@@ -39,12 +39,16 @@ void trace_agent(demo::Scenario scenario, std::uint32_t seed, std::uint64_t tick
     camera.pixels_per_unit = demo::initial_zoom;
     const auto id = "AGENT " + coordinates;
     const double step = demo::tick_seconds;
+    std::optional<bool> present;
     for (std::uint64_t tick = 0; tick < ticks; ++tick) {
         log.set_time({tick + 1, 0});
         application.advance(step, {}, camera);
         const auto snapshot = demo::inspect_agent(application.simulation(), home);
-        if (!snapshot)
-            log.debug("demo.inspect", "no agent at the home", {{"agent", id}});
+        // Whether the agent is there at the first tick, then its coming and going, once each time.
+        if (present != snapshot.has_value()) {
+            present = snapshot.has_value();
+            log.info("demo.inspect", *present ? "agent present" : "agent absent", {{"agent", id}});
+        }
         kinetra_lab::write_inspector_tick(std::cout, tick + 1, id, snapshot ? &*snapshot : nullptr,
                                           application.systems_off());
     }

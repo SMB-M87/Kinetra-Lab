@@ -99,6 +99,14 @@ if(KINETRA_BUILD_RUNTIME)
             "-DARGS=--seed;42;--ticks;3;--inspect;12345,67890"
             "-DTICKS=3" "-DEXPECTED=AGENT 12345,67890" "-DFIRST_EXPECTED=groups\":null"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/../shared/tests/inspector_trace.cmake")
+        # The run log of an `--inspect` run: a home without an agent is logged absent once, at the
+        # first tick, not at each of the 50 (SMB-M87/Kinetra#402).
+        add_test(NAME kinetra_demo_arguments:inspect-log COMMAND ${CMAKE_COMMAND}
+            "-DPROGRAM=$<TARGET_FILE:kinetra_demo>" "-DLAB=demo" "-DSEED=42" "-DTICKS=50"
+            "-DARGS=--inspect;12345,67890" "-DEXPECTED=agent absent@1"
+            "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/inspect-log"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/../shared/tests/inspect_log.cmake")
+        set_tests_properties(kinetra_demo_arguments:inspect-log PROPERTIES LABELS unit TIMEOUT 120)
         add_test(NAME kinetra_demo_inspector_trace_doorway COMMAND ${CMAKE_COMMAND}
             "-DPROGRAM=$<TARGET_FILE:kinetra_demo>"
             "-DARGS=--scenario;doorway;--seed;42;--ticks;3;--inspect;@SELECTOR@"

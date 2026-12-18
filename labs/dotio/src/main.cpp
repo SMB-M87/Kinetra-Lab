@@ -31,15 +31,15 @@ void trace_enemy(std::uint32_t seed, const dotio::Balance &balance, std::uint64_
     kinetra::Camera2D camera;
     camera.pixels_per_unit = dotio::initial_zoom;
     const auto title = "ENEMY " + id;
-    bool present = true;
+    std::optional<bool> present;
     for (std::uint64_t tick = 0; tick < ticks; ++tick) {
         log.set_time({tick + 1, 0});
         application.advance(dotio::Application::tick_seconds, {}, camera);
         const auto snapshot = application.inspect_enemy(slot, generation);
-        // The enemy's coming and going, once each time, not every tick.
-        if (snapshot.has_value() != present) {
+        // Whether the enemy is there at the first tick, then its coming and going, once each time.
+        if (present != snapshot.has_value()) {
             present = snapshot.has_value();
-            log.info("dotio.inspect", present ? "enemy present" : "enemy gone", {{"enemy", id}});
+            log.info("dotio.inspect", *present ? "enemy present" : "enemy absent", {{"enemy", id}});
         }
         kinetra_lab::write_inspector_tick(std::cout, tick + 1, title, snapshot ? &*snapshot : nullptr,
                                           application.systems_off());
