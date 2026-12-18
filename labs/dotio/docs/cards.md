@@ -671,11 +671,11 @@ try: Start again with the seed it printed.
 
 ## The rest of the screen
 
-The bars, the statistics, the touch sticks, the minimap, the frame-time graph, the inspector and the `?` button.
+The bars, the statistics, the touch sticks, the minimap, the frame-time graph, the inspector, the end screen and the `?` button.
 
 ```card id=dotio.hud.health
 title: Health
-what: Your health; at zero the game starts over.
+what: Your health; at zero the round ends.
 why: It regenerates over time, so a retreat behind a wall heals.
 try: Hide from attackers and watch it refill.
 ```
@@ -748,6 +748,13 @@ title: Frame-time graph
 what: How long each recent frame took, newest at the right.
 why: A steady line is smooth motion; a spike is a frame that came late.
 try: Raise STRENGTH in a crowd and look for spikes.
+```
+
+```card id=dotio.hud.end_screen
+title: End screen
+what: How the round ended: what hit you and from where, your numbers and your last 5 seconds of health.
+why: The world slows to a stop first, so you see the hit; a round with INVULNERABLE or slowed time does not count.
+try: Wait half a second, then press Space or tap to play again.
 ```
 
 ```card id=dotio.hud.help

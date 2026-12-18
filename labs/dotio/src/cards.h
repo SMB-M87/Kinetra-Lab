@@ -6,7 +6,7 @@
 
 namespace dotio {
 
-/// The 104 explain cards of these docs, sorted by id.
+/// The 105 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog dotio_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -15,6 +15,14 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "How fast your bolts fly, raised by every kill.",
             "Kills raise it up to the cap of 100 kills; it resets when you die.",
             "Watch it fill as you clear a crowd.",
+            "labs/dotio/docs/cards.md#the-rest-of-the-screen",
+        },
+        kinetra::ui::ExplainCard{
+            "dotio.hud.end_screen",
+            "End screen",
+            "How the round ended: what hit you and from where, your numbers and your last 5 seconds of health.",
+            "The world slows to a stop first, so you see the hit; a round with INVULNERABLE or slowed time does not count.",
+            "Wait half a second, then press Space or tap to play again.",
             "labs/dotio/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
@@ -36,7 +44,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.hud.health",
             "Health",
-            "Your health; at zero the game starts over.",
+            "Your health; at zero the round ends.",
             "It regenerates over time, so a retreat behind a wall heals.",
             "Hide from attackers and watch it refill.",
             "labs/dotio/docs/cards.md#the-rest-of-the-screen",

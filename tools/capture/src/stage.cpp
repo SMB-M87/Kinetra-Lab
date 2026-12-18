@@ -2,6 +2,7 @@
 
 #include "capture/png.h"
 #include "demo/presentation/session.h"
+#include "dotio/application.h"
 #include "dotio/presentation/session.h"
 #include "dotio/zoom.h"
 #include "evo/presentation/session.h"
@@ -71,6 +72,9 @@ void Stage::start(launcher::Variant variant, std::optional<std::size_t> configur
         launcher::schooled(registrations.at(selection.application)
                                .create(runtime_.camera, configuration.value_or(selection.configuration)),
                            runtime_.camera);
+    // A capture plays its Dotio rounds without a person: they start over at once (#476).
+    if (auto *played = dynamic_cast<dotio::Session *>(session_.get()))
+        played->application().simulation().set_after_death(dotio::AfterDeath::restart);
     run_every_due_tick(session_.get());
 }
 
@@ -82,6 +86,8 @@ void Stage::start_dotio() {
     runtime_.camera.pixels_per_unit = dotio::initial_zoom;
     auto session = dotio::create_session(capture_seed, dotio::default_difficulty);
     dotio_ = &session->application();
+    // As in start(): the rounds start over at once; dotio-end-screen-clip asks for the wait itself.
+    dotio_->simulation().set_after_death(dotio::AfterDeath::restart);
     session_ = std::move(session);
     run_every_due_tick(session_.get());
 }

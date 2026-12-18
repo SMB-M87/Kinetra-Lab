@@ -133,6 +133,12 @@ class Application {
     /// The most ticks the next advance() may run; a longer backlog is dropped. The session
     /// sets it from its kinetra::TickBudget.
     std::uint64_t tick_limit{default_tick_limit};
+    /// A factor on the real time advance() runs the world for, from 1 (all of it) down to 0 (no
+    /// tick at all, as if paused): the session's slow-down after a death (#476, D4). It scales
+    /// the elapsed time instead of the rate, because a new rate drops the fraction of a tick
+    /// already accumulated (kinetra::TickClock::rate), and a rate that changes every frame
+    /// would then run no tick at all. Values outside [0, 1] are clamped.
+    double run_factor{1};
     /// The debug menu's FPS row; the session applies it to the runtime once per drawn frame.
     kinetra::FrameRateSetting frame_rate_setting;
     /// Which section and which list of the debug menu are open.
