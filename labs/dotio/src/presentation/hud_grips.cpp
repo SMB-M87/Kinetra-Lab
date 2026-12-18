@@ -22,7 +22,9 @@ HudGripLayout hud_grip_layout(Application &application, const ui::Theme &theme, 
                               const HudPlaces &places) {
     HudGripLayout layout;
     layout.scale = kinetra::DebugMenu::scale(viewport);
-    layout.area = {hud_area(viewport), hud_bounds(viewport), kinetra::hud::margin, 12};
+    // GripArea takes panel pixels; the HUD's margin is in logical pixels, where today's map
+    // stands, so a drop beside today's place snaps back onto it.
+    layout.area = {hud_area(viewport), hud_bounds(viewport), kinetra::hud::margin / layout.scale, 12};
     const auto map = map_layout(application, theme, viewport, inspecting, places);
     if (map.corner && !map.minimized)
         layout.map = *map.corner;

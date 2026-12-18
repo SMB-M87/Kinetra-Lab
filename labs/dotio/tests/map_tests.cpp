@@ -731,7 +731,7 @@ TEST_CASE(
     CHECK(rect_of(*again, "dotio.hud.health")->corner.y == doctest::Approx(moved_bars->corner.y));
 }
 
-TEST_CASE("a click on a grip keeps the automatic place; a finger drags a grip as the mouse does (#943)") {
+TEST_CASE("a click on a grip keeps the automatic place, and a finger drags a grip as the mouse does (#943)") {
     const auto store = std::make_shared<kinetra_lab::MemoryStore>();
     auto camera = window();
     auto session =
@@ -742,7 +742,8 @@ TEST_CASE("a click on a grip keeps the automatic place; a finger drags a grip as
     run(*session, input, camera);
     drag_grip(*session, input, camera, "dotio.hud.map_grip", {});
     CHECK_FALSE(dotio::saved_hud(*store).map.placement.has_value());
-    CHECK(store->entries().empty());
+    // The session wrote its difficulty when it started (dotio/settings.json), never the HUD.
+    CHECK_FALSE(store->read(dotio::hud_entry).has_value());
 
     const auto grip = rect_of(*session, "dotio.hud.bars_grip");
     const auto bars = rect_of(*session, "dotio.hud.health");
@@ -1087,10 +1088,14 @@ TEST_CASE("keys move the player while a grip is held, and a click beside the gri
     input.move_to(rest);
     run(*session, input, camera);
 
-    // The grip lets go of the pointer: the next press over the world is a shot again.
+    // The grip lets go of the pointer: the next press over the world is a shot again. Beside
+    // the grips: the drag may have left the bars' grip or button under `rest`.
+    constexpr Vec2 beside{850, 420};
+    for (const auto card : {"dotio.hud.bars_grip", "dotio.hud.bars_opacity", "dotio.hud.map_grip"})
+        REQUIRE_FALSE(rect_of(*session, card)->contains(beside));
     player.cooldown = 0;
     player.mana = player.max_mana;
-    input.press_button(kinetra::MouseButton::left);
+    input.move_to(beside).press_button(kinetra::MouseButton::left);
     run(*session, input, camera, 3);
     input.release_button(kinetra::MouseButton::left);
     CHECK(player.cooldown > 0);
