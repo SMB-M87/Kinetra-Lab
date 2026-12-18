@@ -319,6 +319,8 @@ class Application {
     /// Takes up a world of one line on the first advance(), names its first child once born,
     /// and hands the camera on when the followed creature died (one_line()).
     void take_up_line(kinetra::Camera2D &camera);
+    /// Names the founder's first child BO in the tick it is born.
+    void find_first_child();
     void follow_line();
     std::vector<HistorySample> history_;
     std::uint64_t next_sample_tick_{};

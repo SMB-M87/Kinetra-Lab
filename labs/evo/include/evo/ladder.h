@@ -16,8 +16,8 @@ namespace evo {
 enum class Rung : std::uint8_t { child, camp, fire, hut, field };
 inline constexpr std::size_t rung_count = 5;
 /// Every rung, in order.
-inline constexpr std::array<Rung, rung_count> rungs{Rung::child, Rung::camp, Rung::fire, Rung::hut,
-                                                    Rung::field};
+inline constexpr std::array<Rung, rung_count> all_rungs{Rung::child, Rung::camp, Rung::fire, Rung::hut,
+                                                        Rung::field};
 
 /// The rung's name as the window shows it: CHILD, CAMP, FIRE, HUT, FIELD.
 std::string_view rung_name(Rung rung);

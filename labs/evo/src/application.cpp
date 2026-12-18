@@ -170,16 +170,20 @@ void Application::take_up_line(kinetra::Camera2D &camera) {
     zoom.observe(camera);
 }
 
+void Application::find_first_child() {
+    if (first_child_ || world_.tally().births == 0)
+        return;
+    for (const auto &creature : world_.creatures())
+        if (creature.parent == line_founder_ && creature.id != line_founder_) {
+            first_child_ = Birth{creature.id, creature.position, world_.ticks()};
+            names_.try_emplace(creature.id, "BO");
+            return;
+        }
+}
+
 void Application::follow_line() {
     if (!line_taken_)
         return;
-    if (!first_child_)
-        for (const auto &creature : world_.creatures())
-            if (creature.parent == line_founder_ && creature.id != line_founder_) {
-                first_child_ = Birth{creature.id, creature.position, world_.ticks()};
-                names_.try_emplace(creature.id, "BO");
-                break;
-            }
     if (!following_line_ || selected())
         return;
     // The followed creature died: the oldest living grazer takes the camera, the first born
@@ -479,8 +483,10 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         if (tick + 1 == ticks)
             remember_poses();
         world_.tick();
-        if (line_taken_)
+        if (line_taken_) {
             ladder_.observe(world_);
+            find_first_child();
+        }
         territory_.observe(world_);
         if (world_.ticks() >= next_sample_tick_)
             sample();

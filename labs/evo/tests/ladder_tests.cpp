@@ -1,9 +1,11 @@
+#include "evo/application.h"
 #include "evo/configuration.h"
 #include "evo/graduates.h"
 #include "evo/ladder.h"
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -14,6 +16,24 @@ namespace {
 /// A world of one line, as the launcher's ADA'S LINE founds it, on `seed`.
 evo::World one_line(std::uint32_t seed) {
     return {evo::one_line_settings(), seed, evo::graduate_founders(evo::stored_schools())};
+}
+
+/// A session of Ada's line, as the launcher starts it, on `seed`.
+evo::Application line_session(std::uint32_t seed) {
+    return {seed, evo::graduate_founders(evo::stored_schools()), evo::one_line_settings()};
+}
+
+kinetra::Camera2D window() {
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    return camera;
+}
+
+/// Runs `application` a second at a time until `done` or `seconds` of world time have passed.
+template <typename Done>
+void run_until(evo::Application &application, kinetra::Camera2D &camera, double seconds, Done done) {
+    while (!done() && application.world().seconds() < seconds)
+        application.advance(1, {}, camera);
 }
 
 } // namespace
@@ -65,7 +85,7 @@ TEST_CASE("a line's ladder marks each rung at the tick of its first sign, as pac
     for (const auto rung : {evo::Rung::child, evo::Rung::camp, evo::Rung::fire})
         CHECK(ladder.reached(rung).has_value());
     std::uint32_t generation = 0;
-    for (const auto rung : evo::rungs) {
+    for (const auto rung : evo::all_rungs) {
         const auto &reached = ladder.reached(rung);
         CHECK(reached.has_value() == first[static_cast<std::size_t>(rung)].has_value());
         if (!reached)
@@ -121,4 +141,107 @@ TEST_CASE("a settling meadow of one founder without rescue or hunters is ADA'S L
     auto unsettled = settings;
     unsettled.settling = false;
     CHECK(evo::configuration_of(unsettled) == evo::Configuration::meadow);
+}
+
+TEST_CASE("Ada's line follows its founder as ADA from the first frame, zoomed in, without inspecting her") {
+    auto application = line_session(1);
+    auto camera = window();
+    REQUIRE(application.one_line());
+    const auto founder = application.world().creatures().front().id;
+    application.advance(0, {}, camera);
+    REQUIRE(application.selected());
+    CHECK(application.selected()->id == founder);
+    CHECK(application.selected_name() == "ADA");
+    CHECK(application.following_line());
+    CHECK(application.camera_locked());
+    CHECK(camera.pixels_per_unit == doctest::Approx(evo::Application::line_zoom));
+    CHECK(application.ladder().next() == evo::Rung::child);
+}
+
+TEST_CASE("Ada's first child is named BO in the tick it is born, the tick of CHILD") {
+    auto application = line_session(1);
+    auto camera = window();
+    run_until(application, camera, 60, [&] { return application.first_child().has_value(); });
+    REQUIRE(application.first_child());
+    const auto &child = *application.first_child();
+    CHECK(application.name_of(child.id) == "BO");
+    REQUIRE(application.ladder().reached(evo::Rung::child));
+    CHECK(application.ladder().reached(evo::Rung::child)->tick == child.tick);
+    // The camera stays with ADA.
+    CHECK(application.selected_name() == "ADA");
+}
+
+TEST_CASE("when the followed creature dies, the camera follows the oldest living grazer, named") {
+    auto application = line_session(1);
+    auto camera = window();
+    application.advance(0, {}, camera);
+    const auto founder = application.selected()->id;
+    const auto alive = [&](std::uint32_t id) {
+        return std::ranges::any_of(application.world().creatures(),
+                                   [id](const evo::Creature &creature) { return creature.id == id; });
+    };
+    // Ada dies of age within the first two minutes on seed 1.
+    run_until(application, camera, 300, [&] { return !alive(founder); });
+    REQUIRE_FALSE(alive(founder));
+    const auto *followed = application.selected();
+    REQUIRE(followed);
+    CHECK(application.following_line());
+    CHECK(application.camera_locked());
+    for (const auto &creature : application.world().creatures())
+        if (creature.role == evo::Role::grazer)
+            CHECK(creature.age <= followed->age);
+    const auto name = application.selected_name();
+    CHECK((name == "BO" || name == "TOLA"));
+}
+
+TEST_CASE("a click hands a line's camera to the user, and no hand-over follows") {
+    auto application = line_session(1);
+    auto camera = window();
+    run_until(application, camera, 60, [&] { return application.first_child().has_value(); });
+    REQUIRE(application.first_child());
+    const auto *child = [&]() -> const evo::Creature * {
+        for (const auto &creature : application.world().creatures())
+            if (creature.id == application.first_child()->id)
+                return &creature;
+        return nullptr;
+    }();
+    REQUIRE(child);
+    evo::Commands click;
+    click.select = child->position;
+    application.advance(0, click, camera);
+    REQUIRE(application.selected());
+    CHECK(application.selected_name() == "BO");
+    CHECK_FALSE(application.following_line());
+    // A pan ends the lock; the selection stays, and nobody takes over when it ends.
+    evo::Commands pan;
+    pan.pan = {1, 0};
+    application.advance(0.1, pan, camera);
+    CHECK_FALSE(application.camera_locked());
+    CHECK_FALSE(application.following_line());
+}
+
+TEST_CASE("only a world of one line is followed by itself or keeps a ladder") {
+    auto settings = evo::one_line_settings();
+    settings.rescue_below = 6;
+    evo::Application application(1, evo::graduate_founders(evo::stored_schools()), settings);
+    auto camera = window();
+    application.advance(0, {}, camera);
+    application.advance(5, {}, camera);
+    CHECK_FALSE(application.one_line());
+    CHECK_FALSE(application.selected());
+    CHECK_FALSE(application.following_line());
+    CHECK_FALSE(application.ladder().reached(evo::Rung::child));
+}
+
+TEST_CASE("a restart takes the line up again from its founder") {
+    auto application = line_session(3);
+    auto camera = window();
+    run_until(application, camera, 30, [&] { return application.first_child().has_value(); });
+    REQUIRE(application.first_child());
+    application.restart();
+    CHECK_FALSE(application.first_child());
+    CHECK_FALSE(application.ladder().reached(evo::Rung::child));
+    application.advance(0, {}, camera);
+    CHECK(application.selected_name() == "ADA");
+    CHECK(application.following_line());
 }

@@ -5,6 +5,7 @@ The explain cards of everything Evo draws, as `card` blocks: Kinetra's [make_car
 ## Table of contents
 
 - [The worlds](#the-worlds)
+- [Ada's line](#adas-line)
 - [The objects](#the-objects)
 - [Camps and crafts](#camps-and-crafts)
 - [The statistics](#the-statistics)
@@ -87,6 +88,59 @@ title: Open world
 what: The world of the release: four tribes, one per habitat's school, going on from a save.
 why: Each tribe's founders graduated in their own habitat; here they meet and settle.
 try: Pan with WASD: the land goes on, and creatures reveal it as they travel.
+```
+
+## Ada's line
+
+In ADA'S LINE the ladder takes the habitat's title at the top, and the creature the camera follows wears a ring ([redesign](redesign.md#the-first-minute-on-screen)).
+
+```card id=evo.line.child
+title: CHILD
+what: The first step of the ladder: the line's first child, with the second it was born once it is.
+why: A line that never has a child dies with its founder; every other step needs a family.
+try: Drop FOOD near the founder: a full ring splits her into two.
+```
+
+```card id=evo.line.camp
+title: CAMP
+what: The second step: the line's first camp, a ring where its grazers bring wood and stone.
+why: A camp is where the crafts happen: a fire is lit there, and huts and a field stand there.
+try: Watch where the family gathers loose wood; the camp is founded where it piles up.
+```
+
+```card id=evo.line.fire
+title: FIRE
+what: The third step: the line's first fire, lit at a camp's hearth once a grazer found fire.
+why: The redesign asks for it before the first night, at minute four.
+try: Pick STONE or FIRE on the toolbar to help a camp that has its wood.
+```
+
+```card id=evo.line.hut
+title: HUT
+what: The fourth step: the line's first hut, raised at a camp from stone by a grazer who knows building.
+why: The redesign asks for it within ten minutes; it needs fire first.
+try: Give a camp stone with the hand's STONE.
+```
+
+```card id=evo.line.field
+title: FIELD
+what: The fifth step: the line's first field, laid out beside a camp, where food is sown.
+why: A field feeds the camp without walking far; it needs a hut first.
+try: Raise UPS in the debug menu to see the line get there sooner.
+```
+
+```card id=evo.line.ring
+title: Energy ring
+what: The ring around the creature the camera follows fills with its energy, clockwise from the top.
+why: At full it splits: a child is born beside it and the ring starts again at half.
+try: Drop FOOD in its way and watch the ring grow as it eats.
+```
+
+```card id=evo.line.first_child
+title: First child
+what: The founder's first child, just born where the ring widens, named BO.
+why: The split is the line's first step; every creature of the line comes from it.
+try: Click BO to follow it instead, with its brain open.
 ```
 
 ## The objects

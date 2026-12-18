@@ -30,7 +30,7 @@ std::optional<Rung> rung_of(const Event &event) {
 }
 
 std::optional<Rung> Ladder::next() const {
-    for (const auto rung : rungs)
+    for (const auto rung : all_rungs)
         if (!reached(rung))
             return rung;
     return std::nullopt;
