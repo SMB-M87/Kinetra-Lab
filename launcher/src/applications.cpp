@@ -191,7 +191,7 @@ std::vector<kinetra::LaunchEntry> demo_entries() {
     return cards;
 }
 /// Demo's segment of the store: its scene files are `demo/scenes/<slug>.json`.
-constexpr std::string_view demo_lab = "demo";
+constexpr std::string_view demo_lab = demo::scene_lab;
 
 /// What a configuration of Demo or Dotio past its built-ins starts (#502).
 struct SceneStart {

@@ -16,6 +16,8 @@
 /// from. The format and its limits are in labs/demo/README.md, "Scene files".
 namespace demo {
 
+/// The lab name of Demo's scene entries: a person's scenes are `demo/scenes/<slug>.json`.
+inline constexpr std::string_view scene_lab = "demo";
 /// The envelope's format of a Demo scene file, and its current version.
 inline constexpr std::string_view scene_format = "demo.scene";
 inline constexpr int scene_version = 1;

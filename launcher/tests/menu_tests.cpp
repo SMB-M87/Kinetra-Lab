@@ -994,6 +994,185 @@ TEST_CASE("MY DATA's IMPORT refuses a newer bundle and goes back without startin
     CHECK(wait.request() == kinetra::SessionRequest::configurations);
 }
 
+namespace {
+/// A browser's storage that is full: every write is refused for room.
+class FullStore final : public kinetra_lab::Store {
+  private:
+    std::optional<std::string> load(const std::string &) const override { return std::nullopt; }
+    bool save(const std::string &, std::string_view) override { return false; }
+    void erase(const std::string &) override {}
+    std::vector<kinetra_lab::StoreEntry> list() const override { return {}; }
+};
+} // namespace
+
+TEST_CASE("MY DATA's IMPORT puts a scene file of Demo or Dotio under that lab's scenes (#502, step 6)") {
+    kinetra_lab::MemoryStore store;
+    const auto demo_text =
+        demo::scene_json(demo::builtin_layout(demo::Scenario::corridor), "Big Maze #2", "");
+    auto demo = launcher::import_file(store, demo_text);
+    CHECK(demo.status == kinetra_lab::ImportResult::Status::imported);
+    CHECK(demo.added == std::vector<std::string>{"demo/scenes/big-maze-2.json"});
+    CHECK(demo.message == "Imported Demo's scene Big Maze #2 as demo/scenes/big-maze-2.json. It is kept in "
+                          "this browser; the launcher lists your own scenes in a later version.");
+    CHECK(store.read("demo/scenes/big-maze-2.json") == demo_text);
+    // The same file again never replaces the first: it gets the next free name.
+    const auto again = launcher::import_file(store, demo_text);
+    CHECK(again.added == std::vector<std::string>{"demo/scenes/big-maze-2-2.json"});
+    CHECK(store.read("demo/scenes/big-maze-2.json") == demo_text);
+
+    const auto dotio_text = dotio::balance_file(dotio::Balance(dotio::Difficulty::hard), "Friend's hard");
+    const auto dotio = launcher::import_file(store, dotio_text);
+    CHECK(dotio.added == std::vector<std::string>{"dotio/scenes/friend-s-hard.json"});
+    CHECK(store.read("dotio/scenes/friend-s-hard.json") == dotio_text);
+
+    // Each lab lists what came in as one of the person's scenes, playable.
+    const auto demo_scenes =
+        kinetra_lab::user_scenes(store, "demo", demo::scene_format, {}, demo::read_scene_data);
+    REQUIRE(demo_scenes.size() == 2);
+    CHECK(demo_scenes[0].problems.empty());
+    const auto dotio_scenes = kinetra_lab::user_scenes(store, dotio::scene_lab, dotio::balance_format,
+                                                       dotio::balance_migrations(), dotio::check_balance);
+    REQUIRE(dotio_scenes.size() == 1);
+    CHECK(dotio_scenes[0].problems.empty());
+
+    // A broken scene still lands, so the lab lists it with its problems; a nameless one is "Scene".
+    const auto broken = launcher::import_file(store, R"({"format": "demo.scene", "version": 1, "data": {}})");
+    CHECK(broken.added == std::vector<std::string>{"demo/scenes/scene.json"});
+    // A name of only blanks is no name either.
+    const auto blank = launcher::import_file(
+        store, R"({"format": "demo.scene", "version": 1, "name": "  \t ", "data": {}})");
+    CHECK(blank.added == std::vector<std::string>{"demo/scenes/scene-2.json"});
+    CHECK(blank.message == "Imported Demo's scene Scene 2 as demo/scenes/scene-2.json. It is kept in this "
+                           "browser; the launcher lists your own scenes in a later version.");
+}
+
+TEST_CASE("MY DATA's IMPORT refuses a file of another format, and says when the browser is full") {
+    kinetra_lab::MemoryStore store;
+    for (const auto *text : {R"({"format": "i4sim.blueprint", "version": 1, "name": "Line", "data": {}})",
+                             "not json", "[1, 2]", R"({"format": 3})"}) {
+        CAPTURE(text);
+        const auto refused = launcher::import_file(store, text);
+        CHECK(refused.status == kinetra_lab::ImportResult::Status::unreadable);
+        CHECK(
+            refused.message ==
+            "This is neither a Kinetra-Lab export nor a scene file of Demo or Dotio: nothing was imported.");
+    }
+    CHECK(store.entries().empty());
+
+    FullStore full;
+    const auto none =
+        launcher::import_file(full, dotio::balance_file(dotio::Balance(dotio::Difficulty::easy), "Calm"));
+    CHECK(none.status == kinetra_lab::ImportResult::Status::unreadable);
+    CHECK(none.added.empty());
+    CHECK(none.full == std::vector<std::string>{"dotio/scenes/calm.json"});
+    CHECK(none.message == "This browser has no room for the scene Calm: nothing was imported.");
+}
+
+TEST_CASE("MY DATA's IMPORT of a scene file says what it did and starts the page again") {
+    auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    auto files = std::make_shared<FakeFiles>();
+    auto registration = data_row(store, files);
+    kinetra::Camera2D camera;
+    auto session = registration.create(camera, launcher::my_data_import);
+    auto &wait = dynamic_cast<launcher::ImportWait &>(*session);
+    files->file = dotio::balance_file(dotio::Balance(dotio::Difficulty::hard), "Hard");
+    files->pick = kinetra_lab::PageFiles::Choice::chosen;
+    kinetra::SyntheticInput input;
+    step(wait, input.next_frame());
+    CHECK(wait.heading() == "IMPORTED");
+    CHECK(wait.text() ==
+          "Imported Dotio's scene Hard as dotio/scenes/hard.json. It is kept in this browser; the launcher "
+          "lists your own scenes in a later version.\nThe page starts again to use it.");
+    step(wait, input.tap(kinetra::Key::enter).next_frame());
+    CHECK(files->restarts == 1);
+}
+
+TEST_CASE("MY DATA's IMPORT keeps a scene inside its lab's scenes, whatever its envelope's name says") {
+    kinetra_lab::MemoryStore store;
+    (void)store.write("demo/settings.json", "mine");
+    (void)store.write("demo/scenes/big-maze-2.json", "my own Big Maze 2");
+    const auto scene = [](std::string_view name) {
+        return R"({"format": "demo.scene", "version": 1, "name": )" + std::string(name) + R"(, "data": {}})";
+    };
+    // A name that reads as a path stays a name: the file lands under demo/scenes/, nowhere else.
+    const auto climbing = launcher::import_file(store, scene(R"("../../settings")"));
+    CHECK(climbing.added == std::vector<std::string>{"demo/scenes/settings.json"});
+    CHECK(store.read("demo/settings.json") == "mine");
+    // A person's own file whose name shares the slug is never replaced by a friend's.
+    const auto shared = launcher::import_file(store, scene(R"("Big Maze #2")"));
+    CHECK(shared.added == std::vector<std::string>{"demo/scenes/big-maze-2-2.json"});
+    CHECK(store.read("demo/scenes/big-maze-2.json") == "my own Big Maze 2");
+    // An empty name, or one that is no text, is "Scene" in the message as in the entry.
+    for (const auto *name : {R"("")", "42", "null", R"(["Maze"])"}) {
+        CAPTURE(name);
+        kinetra_lab::MemoryStore fresh;
+        const auto nameless = launcher::import_file(fresh, scene(name));
+        CHECK(nameless.status == kinetra_lab::ImportResult::Status::imported);
+        CHECK(nameless.added == std::vector<std::string>{"demo/scenes/scene.json"});
+        CHECK(nameless.message == "Imported Demo's scene Scene as demo/scenes/scene.json. It is kept in this "
+                                  "browser; the launcher lists your own scenes in a later version.");
+    }
+    // Only the exact format of a lab is taken.
+    for (const auto *format : {"Demo.Scene", "demo.scene ", "dotio.scene"}) {
+        CAPTURE(format);
+        const auto refused = launcher::import_file(store, R"({"format": ")" + std::string(format) +
+                                                              R"(", "version": 1, "name": "X", "data": {}})");
+        CHECK(refused.added.empty());
+    }
+    CHECK(store.entries().size() == 4);
+}
+
+TEST_CASE("MY DATA's IMPORT passes on a store that cannot be written, and the page says so and stays") {
+    FailingStore broken;
+    broken.fail_write = true;
+    const auto text = dotio::balance_file(dotio::Balance(dotio::Difficulty::easy), "Calm");
+    CHECK_THROWS_AS(launcher::import_file(broken, text), std::runtime_error);
+    CHECK(broken.kept.entries().empty());
+
+    auto store = std::make_shared<FailingStore>();
+    store->fail_write = true;
+    auto files = std::make_shared<FakeFiles>();
+    auto registration = data_row(store, files);
+    kinetra::Camera2D camera;
+    auto session = registration.create(camera, launcher::my_data_import);
+    auto &wait = dynamic_cast<launcher::ImportWait &>(*session);
+    files->file = text;
+    files->pick = kinetra_lab::PageFiles::Choice::chosen;
+    kinetra::SyntheticInput input;
+    step(wait, input.next_frame());
+    CHECK(wait.heading() == "NOT IMPORTED");
+    CHECK(wait.text() == "Could not keep the file in this browser: Cannot write dotio/scenes/calm.json");
+    step(wait, input.tap(kinetra::Key::enter).next_frame());
+    CHECK(files->restarts == 0);
+    CHECK(wait.request() == kinetra::SessionRequest::configurations);
+}
+
+TEST_CASE("MY DATA's IMPORT of a refused file or into a full browser does not start the page again") {
+    const std::array<std::pair<std::shared_ptr<kinetra_lab::Store>, std::string>, 2> cases{{
+        {std::make_shared<kinetra_lab::MemoryStore>(),
+         R"({"format": "i4sim.blueprint", "version": 1, "name": "Line", "data": {}})"},
+        {std::make_shared<FullStore>(), dotio::balance_file(dotio::Balance(dotio::Difficulty::easy), "Calm")},
+    }};
+    for (const auto &[store, file] : cases) {
+        CAPTURE(file);
+        auto files = std::make_shared<FakeFiles>();
+        auto registration = data_row(store, files);
+        kinetra::Camera2D camera;
+        auto session = registration.create(camera, launcher::my_data_import);
+        auto &wait = dynamic_cast<launcher::ImportWait &>(*session);
+        files->file = file;
+        files->pick = kinetra_lab::PageFiles::Choice::chosen;
+        kinetra::SyntheticInput input;
+        step(wait, input.next_frame());
+        CHECK(wait.heading() == "NOT IMPORTED");
+        CHECK(wait.text().find("nothing was imported.") != std::string::npos);
+        CHECK(wait.text().find("starts again") == std::string::npos);
+        step(wait, input.tap(kinetra::Key::enter).next_frame());
+        CHECK(files->restarts == 0);
+        CHECK(store->entries().empty());
+    }
+}
+
 TEST_CASE("MY DATA's IMPORT goes back when the picker closes without a file, or on Escape") {
     auto files = std::make_shared<FakeFiles>();
     auto registration = data_row(std::make_shared<kinetra_lab::MemoryStore>(), files);

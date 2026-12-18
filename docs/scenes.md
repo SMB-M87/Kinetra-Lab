@@ -46,7 +46,7 @@ Demo's scenes are the files `demo/scenes/*.json` there, Dotio's `dotio/scenes/*.
 
 A file with problems is listed too, but does not start: its card lists what is wrong. A round on your own Dotio balance does not count for the difficulty's record. When the data folder cannot be read or written, MY SCENES or the panel after SAVE AS FILE says why, and the launcher goes on.
 
-On the web page, MY SCENES and SAVE AS FILE are not there yet: the browser keeps its data in its own storage, which no text editor opens.
+On the web page, the browser keeps its data in its own storage, which no text editor opens. To bring a scene file there, such as one a friend sent you, open MY DATA, then IMPORT, and choose the file: a Demo scene (`"format": "demo.scene"`) goes to `demo/scenes/`, a Dotio balance (`"format": "dotio.balance"`) to `dotio/scenes/`, named after the scene's `name`, with a number added when that name is taken. A file of any other format is refused, and a browser without room keeps nothing; either way the panel says so. For now the launcher does not list your own scenes: an imported scene is kept in the browser and appears under MY SCENES once the launcher lists your scenes again ([#919](https://github.com/SMB-M87/Kinetra-Lab/issues/919)).
 
 ## Run a file
 
