@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <limits>
+#include <optional>
 
 namespace dotio {
 void Projectiles::add_arrow(kinetra::Vec2 position, kinetra::Vec2 velocity) {
@@ -41,8 +42,9 @@ void Projectiles::clear() {
         bolt.is_active = false;
 }
 
-bool Projectiles::update_arrows(const float delta, const bool invulnerable, Player &player, const Grid &grid,
-                                Crates &crates) {
+std::optional<kinetra::Vec2> Projectiles::update_arrows(const float delta, const bool invulnerable,
+                                                        const bool inert, Player &player, const Grid &grid,
+                                                        Crates &crates) {
     for (auto &arrow : arrows()) {
         if (!arrow.is_active)
             continue;
@@ -63,21 +65,24 @@ bool Projectiles::update_arrows(const float delta, const bool invulnerable, Play
         } else if (hits_player && (!blocked || kinetra::length(hit - segment.start) <
                                                    kinetra::length(wall - segment.start))) {
             arrow.is_active = false;
+            if (inert)
+                continue;
             if (!invulnerable)
                 player.health -= 10;
             if (player.health <= 0)
-                return true;
+                return arrow.body.velocity;
         } else if (blocked) {
             arrow.is_active = false;
         } else {
             arrow.update(delta);
         }
     }
-    return false;
+    return std::nullopt;
 }
 
-void Projectiles::update_bolts(const float delta, Tracker<Enemy> &enemies, Player &player, const Grid &grid,
-                               Crates &crates) {
+int Projectiles::update_bolts(const float delta, const bool inert, Tracker<Enemy> &enemies, Player &player,
+                              const Grid &grid, Crates &crates) {
+    int kills = 0;
     for (auto &bolt : bolts()) {
         if (!bolt.is_active)
             continue;
@@ -115,12 +120,15 @@ void Projectiles::update_bolts(const float delta, Tracker<Enemy> &enemies, Playe
             bolt.is_active = false;
             if (--victim->hits_remaining > 0)
                 continue;
+            victim->is_active = false;
+            if (inert)
+                continue;
+            ++kills;
             const float health = victim->is<Recover>() ? 40.f : victim->is<Kamikaze>() ? 20.f : 10.f;
             player.health = std::min(player.max_health, player.health + health);
             if (victim->is<Recover>() || victim->is<Kamikaze>())
                 player.mana = std::min(player.max_mana, player.mana + health);
             player.kills = std::min(int(player.max_bullet_kills) + 1, player.kills + 1);
-            victim->is_active = false;
         } else if (blocked) {
             bolt.is_active = false;
         } else {
@@ -128,5 +136,6 @@ void Projectiles::update_bolts(const float delta, Tracker<Enemy> &enemies, Playe
         }
     }
     enemies_moved_ = false;
+    return kills;
 }
 } // namespace dotio

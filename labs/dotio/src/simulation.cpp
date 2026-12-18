@@ -49,6 +49,9 @@ void Simulation::initialize(std::uint32_t seed, Difficulty difficulty) {
     seed_ = seed;
     spawn_credit_ = 0;
     survival_seconds_ = 0;
+    last_round_.reset();
+    waiting_ = false;
+    start_round();
     random_.seed(seed);
     pursuit_.forget(*this);
     offset_row_ = offset_column_ = 0;
@@ -143,8 +146,10 @@ void Simulation::stream_enemies(kinetra::Vec2 center, kinetra::Vec2 normal_half,
     // Distance memberships count nearby threats smoothly, independent of player resources.
     // An admission limit prevents new spawns when the near-player spawn area is already busy.
     const auto &settings = difficulty_settings();
-    // Survival expands placement, while admission and fuzzy pressure stay local.
-    survival_seconds_ += elapsed;
+    // Survival expands placement, while admission and fuzzy pressure stay local. The dying ticks
+    // of a round that is over do not count.
+    if (!waiting_)
+        survival_seconds_ += elapsed;
     const auto placement_half = spawn_half(normal_half, active_half);
     const auto admission_half = normal_half * 1.75f;
     int nearby_count = 0;
@@ -219,8 +224,67 @@ void Simulation::reset_tuning() {
     balance_.reset();
 }
 
+void Simulation::start_round() {
+    round_kills_ = 0;
+    highest_bolt_speed_ = 0;
+    round_ticks_ = 0;
+    trace_count_ = 0;
+    invulnerable_used_ = false;
+    balance_changed_ = false;
+}
+
+void Simulation::end_round(DeathCause cause, kinetra::Vec2 from) {
+    if (waiting_)
+        return;
+    balance_changed_ = balance_changed_ || balance_.settings != settings_for(balance_.difficulty) ||
+                       balance_.tuning != EnemyTuning{};
+    RoundEnd end;
+    end.numbers = {.difficulty = balance_.difficulty,
+                   .seconds_survived = float(survival_seconds_),
+                   .kills = round_kills_,
+                   .highest_bolt_speed = highest_bolt_speed_};
+    end.cause = cause;
+    end.from = kinetra::length(from) > 0 ? kinetra::normalized(from) : kinetra::Vec2{};
+    // The ring holds the last trace_count_ samples, the newest at (trace_count_ - 1) % size.
+    const std::size_t kept = std::min(trace_count_, trace_.size());
+    const std::size_t padding = trace_.size() - kept;
+    std::fill(end.health_trace.begin(), end.health_trace.begin() + std::ptrdiff_t(padding), 1.f);
+    for (std::size_t i = 0; i < kept; ++i)
+        end.health_trace[padding + i] = trace_[(trace_count_ - kept + i) % trace_.size()];
+    end.health_trace.back() = 0;
+    end.invulnerable_used = invulnerable_used_;
+    end.balance_changed = balance_changed_;
+    last_round_ = end;
+    if (after_death_ == AfterDeath::restart) {
+        reset();
+        return;
+    }
+    waiting_ = true;
+    player_.body.velocity = {};
+}
+
+void Simulation::continue_round() {
+    if (!waiting_)
+        return;
+    waiting_ = false;
+    reset();
+}
+
+void Simulation::finish_tick(bool invulnerable) {
+    if (waiting_)
+        return;
+    invulnerable_used_ = invulnerable_used_ || invulnerable;
+    balance_changed_ = balance_changed_ || balance_.settings != settings_for(balance_.difficulty) ||
+                       balance_.tuning != EnemyTuning{};
+    if (++round_ticks_ % 6 == 0) {
+        trace_[trace_count_ % trace_.size()] = std::clamp(player_.health / player_.max_health, 0.f, 1.f);
+        ++trace_count_;
+    }
+}
+
 void Simulation::reset() {
     ++resets_;
+    start_round();
     passing_.end(get_enemies(), grid_, false);
     pursuit_.forget(*this);
     spawn_credit_ = 0;
@@ -270,6 +334,7 @@ void Simulation::add_arrow(const kinetra::Vec2 position, const kinetra::Vec2 vel
 }
 
 void Simulation::add_bolt(const kinetra::Vec2 position, const kinetra::Vec2 velocity) {
+    highest_bolt_speed_ = std::max(highest_bolt_speed_, kinetra::length(velocity));
     projectiles_.add_bolt(position, velocity);
 }
 
@@ -307,12 +372,13 @@ Tracker<Enemy> &Simulation::get_enemies() {
 }
 
 void Simulation::update_arrows(const float delta, const bool invulnerable) {
-    if (projectiles_.update_arrows(delta, invulnerable, player_, grid_, crates_))
-        reset();
+    invulnerable_used_ = invulnerable_used_ || (invulnerable && !waiting_);
+    if (const auto lethal = projectiles_.update_arrows(delta, invulnerable, waiting_, player_, grid_, crates_))
+        end_round(DeathCause::arrow, -*lethal);
 }
 
 void Simulation::update_bolts(const float delta) {
-    projectiles_.update_bolts(delta, get_enemies(), player_, grid_, crates_);
+    round_kills_ += projectiles_.update_bolts(delta, waiting_, get_enemies(), player_, grid_, crates_);
 }
 
 Tracker<Arrow> &Simulation::get_arrows() {
