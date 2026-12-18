@@ -243,6 +243,17 @@ class WatchTests(unittest.TestCase):
         body = w.issue_body(REPO, 1, RED_SHA, [("windows (UCRT64)", "s")], GREEN_SHA, pulls)
         self.assertIn("and 5 more", body)
 
+    def test_the_issue_sends_the_worker_to_its_own_run_not_to_a_label(self) -> None:
+        # Every pull request runs both entries (#1000), so no label is needed to reproduce.
+        body = w.issue_body(REPO, 1, RED_SHA, [("windows (UCRT64)", "s")], GREEN_SHA, [])
+        self.assertNotIn("label `windows`", body)
+        self.assertNotIn("runs only `windows (CLANG64)`", body)
+        self.assertIn("docs/windows.md#continuous-integration", body)
+
+    def test_the_issue_links_a_heading_that_exists(self) -> None:
+        docs = Path(__file__).resolve().parents[3] / "docs" / "windows.md"
+        self.assertIn("\n## Continuous integration\n", docs.read_text(encoding="utf-8"))
+
 
 
 # Job and step names as ci.yml gives them in the jobs API (recorded from runs of main on

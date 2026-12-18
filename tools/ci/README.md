@@ -1,6 +1,6 @@
 # CI tools
 
-`windows_watch.py` watches every CI run of `main`. A pull request runs only the CLANG64 entry of CI's `windows` job and none of the `linux` entries `sanitizers`, `fuzz` and `coverage` or the soak and slow tests; `main` runs them all, so a break that only those show is first seen after the merge (SMB-M87/Kinetra-Lab#504, widened from the Windows entries to every job by SMB-M87/Kinetra#429). The script turns that red run into one issue, `CI red on main`, and closes the issue again at the next green run. While it is open, Kinetra's [merge_pr.py](../../external/Kinetra/tools/README.md#merge_prpy) merges only its repair, docs-only and pointer-only pull requests.
+`windows_watch.py` watches every CI run of `main`. Every pull request runs both entries of CI's `windows` job (SMB-M87/Kinetra-Lab#1000), but none of the `linux` entries `sanitizers`, `fuzz` and `coverage` or the soak and slow tests; `main` runs them all. So the watch (SMB-M87/Kinetra-Lab#504, widened from the Windows entries to every job by SMB-M87/Kinetra#429) catches a break of `main` that no pull request's run showed: one that only those jobs show, or a compiler that MSYS2 updated after the last pull request. The script turns that red run into one issue, `CI red on main`, and closes the issue again at the next green run. While it is open, Kinetra's [merge_pr.py](../../external/Kinetra/tools/README.md#merge_prpy) merges only its repair, docs-only and pointer-only pull requests.
 
 ## Table of contents
 
@@ -17,10 +17,10 @@
 
 | Run | `windows (CLANG64)` | `windows (UCRT64)` |
 | --- | --- | --- |
-| Pull request | yes | only with the label `windows` |
+| Pull request that builds | yes | yes |
 | Push to `main`, manual run | yes | yes |
 
-The `changes` job of [ci.yml](../../.github/workflows/ci.yml) chooses the entries and writes them as its output `windows`; the `windows` job takes its matrix from that output, and both entries when it is empty. The label is read from the event, so it counts from the pull request's next push. The required `checks` needs every entry that ran: with CLANG64 alone, the `windows` result is that entry's. When to set the label is in [docs/windows.md](../../docs/windows.md#continuous-integration).
+The `windows` job of [ci.yml](../../.github/workflows/ci.yml) runs both entries whenever it runs; a pull request that `changes` proves docs-only skips it. The required `checks` needs both. Only `main` and a manual run add the soak and slow tests ([docs/windows.md](../../docs/windows.md#continuous-integration)).
 
 ## What the watch does
 
@@ -44,13 +44,13 @@ The setup of MSYS2 in CI is tried twice, 10 minutes each within the job's 45, si
 
 ## Who repairs a break
 
-The issue carries the label `now`, so the orchestrator sees it at its next check-in and starts a worker on it as the next pull request, before other code pull requests merge. The worker reproduces the break with the label `windows` on its pull request, which runs both entries. Once that merges and `main`'s next run is green, the watch closes the issue.
+The issue carries the label `now`, so the orchestrator sees it at its next check-in and starts a worker on it as the next pull request, before other code pull requests merge. The worker's pull request runs both entries, so its own run reproduces the break; when MSYS2 updated a compiler or package since the last green run, that is the usual cause. Once that merges and `main`'s next run is green, the watch closes the issue.
 
 ## Decisions
 
 | Decision | Choice | Why |
 | --- | --- | --- |
-| Entries per pull request | CLANG64; both on `main`, on a manual run and with the label `windows` | Decided by the orchestrator on 2026-12-12 on the measurement in SMB-M87/Kinetra-Lab#882: all four breaks that only Windows showed from 2026-12-06 to 2026-12-11 were in CLANG64, and dropping UCRT64 saves about 5 of the 17 job minutes of a pull request run |
+| Entries per pull request | Both, UCRT64 and CLANG64, as on `main` | Decided with the user on 2026-12-18 (SMB-M87/Kinetra#428, SMB-M87/Kinetra-Lab#1000), replacing CLANG64 alone (#882): `main` was red on `windows (UCRT64)` for 18 runs in a row, from 2026-12-17 23:24 to 2026-12-18 07:47 UTC, while 17 pull requests merged (#970, repaired by #988 for g++ 16). MSYS2 is rolling and installs with `update: true`, so a new compiler shows in the next pull request instead of as a break of `main` nobody made. The saving of #882 was job minutes, free on a public repository; the entries run side by side, so the wait grows only by their difference |
 | Who finds a break of `main` | This watch, one issue at a time | A red run of `main` was seen by chance before |
 | Which jobs | Every job of CI on `main` but `bench` and `checks` (SMB-M87/Kinetra#429) | 18 runs of `main` in a row were red on 2026-12-17/18 while 17 pull requests merged; the sanitizers, fuzzer, coverage and soak tests run only on `main` too. `bench` never turns `main` red; `checks` only repeats the others |
 | Title | `CI red on main`; an open `Windows red on main` still counts | Kinetra's `merge_pr.py` refuses other merges while an issue with either title is open |
@@ -64,7 +64,7 @@ The script needs only Python's standard library and `gh`. Keep the title `TITLE`
 
 ## Tests
 
-`tests/test_windows_watch.py` runs the watch against recorded job lists through a stub of `gh api` that records the writes: a red run opens one issue with the range and the pull requests, a red run with an open issue writes nothing, a green run closes it, a cancelled or docs-only run writes nothing, a setup that stalled twice counts as red and is named, a break after a repaired first setup names the break, and a rerun of an older run decides nothing. `tests/test_prune_branches_workflow.py` guards the safety of the `prune-branches` workflow (SMB-M87/Kinetra#443): it evaluates the workflow's `DRY_RUN` for each event and runs its step in bash with a stand-in for `python3`, so a pull request and a run by hand with the default only read, the weekly run and a run by hand with `dry_run` false delete, no other event starts it, a failing script fails the step, and the script comes from the Kinetra commit Lab records; it needs PyYAML and skips without it outside CI. `tests/test_pages_publication.py` guards how often the Pages site is published (SMB-M87/Kinetra-Lab#1001): it reads every workflow, evaluates each job's `if` for the runs a merge, a version tag and a pull request's or a fork's CI run start, and counts the jobs that deploy, so a merge deploys exactly once, after its CI run (also when that run or the experiment point failed), a version tag exactly once, the push itself and a pull request's or a fork's run never, only `site.yml` deploys, only `after-ci.yml` and `release.yml` call it, and every deploy waits in the concurrency group `pages`; it needs PyYAML too. CTest runs all three as `kinetra_ci_windows_watch` on Linux.
+`tests/test_windows_watch.py` runs the watch against recorded job lists through a stub of `gh api` that records the writes: a red run opens one issue with the range and the pull requests, a red run with an open issue writes nothing, a green run closes it, a cancelled or docs-only run writes nothing, a setup that stalled twice counts as red and is named, a break after a repaired first setup names the break, and a rerun of an older run decides nothing. `tests/test_ci_workflow.py` reads `ci.yml` and runs the `checks` script under bash: the `windows` matrix stays the literal pair `[UCRT64, CLANG64]` with no include or exclude, no pull request label decides a job, every output of `changes` that a job reads exists, and `checks` fails a build run without both entries green (it skips without `python3-yaml`). `tests/test_prune_branches_workflow.py` guards the safety of the `prune-branches` workflow (SMB-M87/Kinetra#443): it evaluates the workflow's `DRY_RUN` for each event and runs its step in bash with a stand-in for `python3`, so a pull request and a run by hand with the default only read, the weekly run and a run by hand with `dry_run` false delete, no other event starts it, a failing script fails the step, and the script comes from the Kinetra commit Lab records; it needs PyYAML and skips without it outside CI. `tests/test_pages_publication.py` guards how often the Pages site is published (SMB-M87/Kinetra-Lab#1001): it reads every workflow, evaluates each job's `if` for the runs a merge, a version tag and a pull request's or a fork's CI run start, and counts the jobs that deploy, so a merge deploys exactly once, after its CI run (also when that run or the experiment point failed), a version tag exactly once, the push itself and a pull request's or a fork's run never, only `site.yml` deploys, only `after-ci.yml` and `release.yml` call it, and every deploy waits in the concurrency group `pages`; it needs PyYAML too. CTest runs all four as `kinetra_ci_windows_watch` on Linux.
 
 ```bash
 python3 -B -m unittest discover -s tools/ci/tests

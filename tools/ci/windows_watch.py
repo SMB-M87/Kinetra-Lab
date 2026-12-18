@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Turns a red run of CI on main into one issue, and closes that issue at the next green one
-(SMB-M87/Kinetra-Lab#504, widened to every job by SMB-M87/Kinetra#429). A pull request runs only
-the CLANG64 entry of CI's windows job and none of the sanitizers, the fuzzer, coverage or the soak
-and slow tests, so a break that only those show is found here, after the merge. While the issue
-is open, Kinetra's merge_pr.py merges only its repair. See tools/ci/README.md.
+(SMB-M87/Kinetra-Lab#504, widened to every job by SMB-M87/Kinetra#429). Every pull request runs
+both entries of CI's windows job (#1000) but none of the sanitizers, the fuzzer, coverage or the
+soak and slow tests, so this catches a break of main that no pull request's run showed: one that
+only those show, or a compiler MSYS2 updated after the last pull request. While the issue is
+open, Kinetra's merge_pr.py merges only its repair. See tools/ci/README.md.
 
 Usage: tools/ci/windows_watch.py --repo OWNER/NAME --run RUN_ID --sha HEAD_SHA
 
@@ -140,13 +141,14 @@ def issue_body(repo: str, run: int, sha: str, failed: list[tuple[str, str]],
         lines.append(f"No green run among the last {LOOKBACK} runs of `main`.")
     lines += [
         "",
-        "A pull request runs only `windows (CLANG64)` and neither the sanitizers, the fuzzer, coverage "
-        "nor the soak and slow tests; `main` runs them all. Repair it in the next pull request, which "
-        "says `Closes` this issue: while it is open, Kinetra's `merge_pr.py` merges only that repair, "
-        "docs-only and pointer-only pull requests. For a Windows entry, reproduce with the label "
-        f"`windows` on it, which runs both entries ([docs/windows.md]({server}/{repo}/blob/main/docs/windows.md"
-        "#continuous-integration)). The setup of MSYS2 is retried once, so a failure in the step "
-        "\"MSYS2 again after a stalled mirror\" is a mirror that stalled twice: rerun the failed jobs.",
+        "A pull request runs both Windows entries but neither the sanitizers, the fuzzer, coverage "
+        "nor the soak and slow tests; `main` runs them all. A Windows break here is usually a compiler "
+        "or package that MSYS2 updated since the last green run. Repair it in the next pull request, "
+        "which says `Closes` this issue: while it is open, Kinetra's `merge_pr.py` merges only that "
+        "repair, docs-only and pointer-only pull requests. Its own run reproduces a Windows break "
+        f"([docs/windows.md]({server}/{repo}/blob/main/docs/windows.md#continuous-integration)); a manual "
+        "run of CI on its branch runs the jobs of `main`. The setup of MSYS2 is retried once, so a failure "
+        "in the step \"MSYS2 again after a stalled mirror\" is a mirror that stalled twice: rerun the failed jobs.",
         "",
         "This issue closes itself at the next green run of `main`; later red runs add "
         "nothing to it. Opened by `windows-watch` in `.github/workflows/after-ci.yml`.",
