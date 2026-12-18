@@ -307,3 +307,24 @@ TEST_CASE("a single step queued while Dotio's run is frozen runs no tick and sta
     CHECK_MESSAGE(application->ticks_run() == 1, "the queued step runs once the factor is back");
     CHECK_FALSE(application->time().step_pending());
 }
+
+TEST_CASE("Dotio's card of a record won on kills at the same second ties the time; a gain of a minute reads "
+          "m:ss (#476)") {
+    // More kills at the same whole second beats the record (RecordBook::offer): the time ties.
+    auto kills = counted_round();
+    kills.numbers.seconds_survived = 261.9f;
+    kills.numbers.kills = 62;
+    const auto screen = dotio::end_screen_of(kills, {}, {.before = long_record(), .new_record = true});
+    CHECK(screen.badge == "NEW RECORD");
+    const auto &figures = figures_of(screen);
+    CHECK(figures[0].comparison == "ties 4:21");
+    CHECK(figures[1].comparison == "record 61");
+    CHECK(figures[1].trend == kinetra::ui::Trend::better);
+
+    // A gain of a minute or more reads as m:ss, as the shortfall does.
+    auto longer = counted_round();
+    longer.numbers.seconds_survived = 326.5f;
+    const auto gained = dotio::end_screen_of(longer, {}, {.before = long_record(), .new_record = true});
+    CHECK(figures_of(gained)[0].comparison == "+1:05");
+    CHECK(figures_of(gained)[0].trend == kinetra::ui::Trend::better);
+}
