@@ -865,7 +865,12 @@ TEST_CASE("Demo's page lists the scene files as they are when it opens, each on 
     CHECK_FALSE(my_scene(third, "RENAMED"));
     CHECK(third.configurations.size() == second.configurations.size());
     CHECK(my_scene(third, "ADDED") == added);
-    CHECK(row_named(third.entries, launcher::my_scenes_row)->entries.size() == 2);
+    // The removed scene's card keeps its place and says the file is gone.
+    const auto &third_cards = row_named(third.entries, launcher::my_scenes_row)->entries;
+    REQUIRE(third_cards.size() == 3);
+    CHECK(third_cards[0].name == "RENAMED");
+    CHECK_FALSE(third_cards[0].configuration);
+    CHECK(third_cards[0].text.find("no longer exists") != std::string::npos);
     const auto gone = start(demo, *middle);
     REQUIRE(notice(gone));
     CHECK(notice(gone)->text().find("no longer exists") != std::string::npos);
@@ -975,6 +980,40 @@ launcher::Options listing(std::shared_ptr<kinetra_lab::Store> store) {
     return options;
 }
 } // namespace
+
+TEST_CASE("a scene removed while a later one runs leaves the menu's focus on the one that ran") {
+    auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    for (const auto *name : {"A", "B", "C"})
+        (void)store->write("demo/scenes/" + std::string(1, static_cast<char>(name[0] - 'A' + 'a')) + ".json",
+                           demo_scene(name));
+    kinetra::SessionHost host(launcher::applications(listing(store)));
+    kinetra::LaunchMenu menu(host.choices());
+    const auto b = my_scene(host.choices()[demo_row], "B");
+    REQUIRE(b);
+    kinetra::Camera2D camera;
+    kinetra::SyntheticInput input;
+    menu.show_configurations({demo_row, *b});
+    host.start({demo_row, *b}, camera);
+    store->remove("demo/scenes/a.json");
+    // As the menu key does: back to the menu, which lists the scenes anew.
+    host.return_to_menu();
+    host.refresh(demo_row, menu);
+    CHECK(menu.configuration() == *b);
+    const auto *mine = row_named(host.choices()[demo_row].entries, launcher::my_scenes_row);
+    REQUIRE((mine && mine->entries.size() == 3));
+    CHECK(mine->entries[1].configuration == b);
+}
+
+TEST_CASE("Demo started alone keeps the refresh that lists a person's scenes") {
+    auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    const auto options = listing(store);
+    auto registrations = launcher::alone(launcher::Variant::demo, options,
+                                         std::make_unique<launcher::Notice>("FIRST", "", "Demo"));
+    REQUIRE(registrations.size() == 1);
+    REQUIRE(registrations[0].refresh);
+    (void)store->write("demo/scenes/late.json", demo_scene("Late"));
+    CHECK(my_scene(registrations[0].refresh(), "LATE"));
+}
 
 TEST_CASE("Demo's page opened again without a change lists the same scenes on the same configurations") {
     auto store = std::make_shared<kinetra_lab::MemoryStore>();

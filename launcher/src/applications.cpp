@@ -256,8 +256,8 @@ std::string problem_lines(const std::vector<kinetra_lab::SceneProblem> &problems
 /// configurations after them never move during a run (#919): the scene file of the options, named
 /// `file_name`, when there is one; one per SAVE AS FILE row; then one per scene of `known`, which
 /// gains the scenes listed for the first time at its end; MY SCENES's cards follow `known`'s order. A
-/// scene listed before and gone now keeps its configuration, which says it no longer exists, but no
-/// card. A non-empty `unlisted` is why
+/// scene listed before and gone now keeps its configuration, which says it no longer exists, and a
+/// card in its place that says so. A non-empty `unlisted` is why
 /// the store could not list the scenes, which MY SCENES then says; without `saveable` (the web
 /// build) MY SCENES names IMPORT as the way a scene comes in.
 SceneRows scene_rows(const kinetra_lab::Store &store, std::string_view lab,
@@ -298,11 +298,18 @@ SceneRows scene_rows(const kinetra_lab::Store &store, std::string_view lab,
         rows.starts.push_back({.kind = SceneStart::Kind::mine, .entry = scene.entry});
     }
     std::size_t broken = 0;
-    for (std::size_t index = 0; index < known.size(); ++index) {
+    // A store that cannot list shows no cards: MY SCENES says why instead.
+    for (std::size_t index = 0; unlisted.empty() && index < known.size(); ++index) {
         const auto scene = std::ranges::find(scenes, known[index].entry, &kinetra_lab::UserScene::entry);
-        // Gone from the store: no card.
-        if (scene == scenes.end())
+        // Gone from the store: a card that says so keeps its place, so the cards after it never
+        // move under the menu's focus.
+        if (scene == scenes.end()) {
+            rows.mine.entries.push_back(
+                {.name = known[index].name,
+                 .text = "This scene file no longer exists: " + scene_place(store, known[index].entry) +
+                         ". The launcher lists it here until it starts again."});
             continue;
+        }
         const auto place = "\nFile: " + scene_place(store, scene->entry);
         if (!scene->problems.empty()) {
             ++broken;
