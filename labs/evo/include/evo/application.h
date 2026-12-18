@@ -38,6 +38,9 @@ struct Commands {
     float zoom_steps{};
     /// Direction the camera pans in, in world axes; zero stands still.
     kinetra::Vec2 pan{};
+    /// How far a finger dragged the meadow this frame, in logical window pixels (Y down): the
+    /// camera follows, so the ground under the finger stays under it (#1053).
+    kinetra::Vec2 drag{};
     bool toggle_camera_lock{};
     /// G, or NEXT GROUP under the map: centers the camera on the next group of creatures
     /// (Application::clusters()), largest first (#631).

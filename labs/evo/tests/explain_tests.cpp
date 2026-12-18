@@ -1539,3 +1539,132 @@ TEST_CASE("Ada's line explains her first child's mark, and a click opens the bra
     CHECK(shows(*session, "evo.brain.panel"));
     CHECK(unexplained(*session) == 0);
 }
+
+TEST_CASE("on a phone one finger does three things: a hold places the picked tool, a drag pans, a tap "
+          "selects (#1053)") {
+    auto session = session_of(evo::Configuration::open_world, std::make_shared<kinetra_lab::GuideMemory>());
+    auto &application = session->application();
+    application.time().set_paused(true);
+    auto camera = window({390, 844});
+    SyntheticInput input;
+    const Vec2 meadow{195, 420};
+    input.touch_tap(1, meadow);
+    run(*session, input, camera);
+    application.clear_selection();
+    const auto fire = rect_of(*session, "evo.hand.fire_button");
+    REQUIRE(fire.has_value());
+    // A frame of 1/60 s: 0.4 s are 24 frames.
+    constexpr int hold_frames = 30, short_frames = 12;
+    const auto fires = [&] { return application.world().tally().hand_fires; };
+    const auto creature_on_screen = [&] {
+        for (const auto &creature : application.world().creatures()) {
+            const auto at = camera.world_to_screen(application.drawn(creature).position);
+            if (at.x > 60 && at.x < 300 && at.y > 340 && at.y < 600)
+                return std::optional{std::pair{creature.id, at}};
+        }
+        return std::optional<std::pair<std::uint32_t, Vec2>>{};
+    };
+
+    INFO("a tap on FIRE picks it, with one thumb");
+    input.touch_down(2, fire->center());
+    run(*session, input, camera, 2);
+    input.touch_up(2);
+    run(*session, input, camera, 2);
+    REQUIRE(application.hand_tool == evo::HandTool::fire);
+    REQUIRE(fires() == 0);
+
+    SUBCASE("held still for 0.4 s the finger lights a fire there, once") {
+        input.touch_down(3, meadow);
+        run(*session, input, camera, short_frames);
+        CHECK_MESSAGE(fires() == 0, "a finger down for 0.2 s places nothing yet");
+        run(*session, input, camera, hold_frames);
+        CHECK(fires() == 1);
+        run(*session, input, camera, hold_frames);
+        CHECK_MESSAGE(fires() == 1, "a hold places once");
+        input.touch_up(3);
+        run(*session, input, camera, 2);
+        CHECK(fires() == 1);
+    }
+    SUBCASE("a hold over a creature places there, and its lift selects nothing") {
+        // FOOD, which lands on a creature too; a camp fire wants free ground.
+        const auto food = rect_of(*session, "evo.hand.food_button");
+        REQUIRE(food.has_value());
+        input.touch_down(4, food->center());
+        run(*session, input, camera, 2);
+        input.touch_up(4);
+        run(*session, input, camera, 2);
+        REQUIRE(application.hand_tool == evo::HandTool::food);
+        const auto target = creature_on_screen();
+        REQUIRE(target.has_value());
+        input.touch_down(3, target->second);
+        run(*session, input, camera, hold_frames);
+        CHECK(application.world().tally().scattered > 0);
+        input.touch_up(3);
+        run(*session, input, camera, 2);
+        CHECK_MESSAGE(!application.selected(), "the lift of a hold is no tap: it selects nothing");
+    }
+    SUBCASE("a quick tap selects the creature under it and places nothing") {
+        const auto target = creature_on_screen();
+        REQUIRE(target.has_value());
+        input.touch_down(3, target->second);
+        run(*session, input, camera, short_frames);
+        input.touch_up(3);
+        run(*session, input, camera, 2);
+        REQUIRE(application.selected());
+        CHECK(application.selected()->id == target->first);
+        CHECK(fires() == 0);
+    }
+    SUBCASE("a drag moves the camera with the finger, places nothing and selects nothing") {
+        run(*session, input, camera, 2);
+        const auto start = camera.position;
+        const float units = 100 / camera.pixels_per_unit;
+        input.touch_down(3, meadow);
+        run(*session, input, camera, 1);
+        for (int step = 1; step <= 10; ++step) {
+            input.touch_move(3, meadow + Vec2{10.f * static_cast<float>(step), 0});
+            run(*session, input, camera, 1);
+        }
+        // Held still at the end of the drag for longer than a hold: a drag stays a drag.
+        run(*session, input, camera, hold_frames);
+        input.touch_up(3);
+        run(*session, input, camera, 2);
+        // The first tap slop's 10 pixels are no drag yet (kinetra::GestureThresholds).
+        CHECK(camera.position.x == doctest::Approx(start.x - 0.9f * units).epsilon(0.01));
+        CHECK(camera.position.y == doctest::Approx(start.y).epsilon(0.01));
+        CHECK(fires() == 0);
+        CHECK_FALSE(application.selected());
+    }
+    SUBCASE("a finger that held and placed then moves pans nothing") {
+        input.touch_down(3, meadow);
+        run(*session, input, camera, hold_frames);
+        REQUIRE(fires() == 1);
+        const auto start = camera.position;
+        input.touch_move(3, meadow + Vec2{80, 0});
+        run(*session, input, camera, 2);
+        input.touch_up(3);
+        run(*session, input, camera, 2);
+        CHECK(camera.position.x == start.x);
+    }
+    SUBCASE("a hold on a tool button or the top bar places nothing") {
+        input.touch_down(3, fire->center());
+        run(*session, input, camera, hold_frames);
+        input.touch_up(3);
+        run(*session, input, camera, 2);
+        input.touch_down(4, {200, 10});
+        run(*session, input, camera, hold_frames);
+        input.touch_up(4);
+        run(*session, input, camera, 2);
+        CHECK(fires() == 0);
+    }
+    SUBCASE("a right drag of the mouse pans nothing: the right button places, as before") {
+        const auto start = camera.position;
+        input.move_to(meadow).press_button(kinetra::MouseButton::right);
+        run(*session, input, camera, 1);
+        input.move_to(meadow + Vec2{80, 0});
+        run(*session, input, camera, 2);
+        input.release_button(kinetra::MouseButton::right);
+        run(*session, input, camera, 1);
+        CHECK(camera.position.x == start.x);
+        CHECK(fires() == 1);
+    }
+}

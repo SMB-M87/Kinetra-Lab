@@ -418,13 +418,17 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
     const bool from_overview =
         !world_.open_terrain() && camera.position == overview_position(fit) && camera.pixels_per_unit == fit;
     const bool was_locked = camera_locked_;
-    if (commands.pan != kinetra::Vec2{}) {
+    if (commands.pan != kinetra::Vec2{} || commands.drag != kinetra::Vec2{}) {
         camera_locked_ = false;
         following_line_ = false;
         return_to_overview_ = false;
     }
     camera.position +=
         kinetra::normalized(commands.pan) * kinetra::pan_step(camera, elapsed, pan_pixels_per_second);
+    // The ground under the finger moves with it: the camera moves by the world distance the
+    // drag spans, the other way.
+    if (commands.drag != kinetra::Vec2{})
+        camera.position += camera.screen_to_world({}) - camera.screen_to_world(commands.drag);
     if (const auto target = jump_target(commands)) {
         camera_locked_ = false;
         following_line_ = false;

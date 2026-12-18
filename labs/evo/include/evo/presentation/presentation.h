@@ -61,8 +61,16 @@ inline constexpr DroughtLook drought_look = DroughtLook::frame;
 /// `figures`, the user's pick of 2026-12-12: the pack reads as creatures before a word is read.
 enum class PackLook : std::uint8_t { figures, number, hint };
 inline constexpr PackLook pack_look = PackLook::figures;
+/// The share of a long press (kinetra::LongPress) from which its ring shows: a quick tap
+/// flashes none.
+inline constexpr float hold_ring_from = 0.25f;
+/// The ring around a finger held on the meadow at `at` (logical window pixels), filled to
+/// `share` of the hold that places the hand's tool (#1053), in the accent color.
+void draw_hold_ring(kinetra::Runtime &runtime, kinetra::Vec2 at, float share);
 /// Evo's bindings: the Lab's move (WASD or the arrow keys, kinetra_lab::bindings()) and the
-/// keys of PlayAction, written out so they do not follow Kinetra's defaults.
+/// keys of PlayAction, written out so they do not follow Kinetra's defaults. No mouse button
+/// pans (Bindings::pan is empty): the right button places the hand's tool, so a drag pans by
+/// one finger only (#1053).
 const kinetra::Bindings<PlayAction> &bindings();
 /// Evo's on-screen controls for touch: the move stick bottom left, which pans; bottom right
 /// FOOD `1` in the corner, then upward FIRE `2`, STONE `3`, DROUGHT `4` and HUNTERS `5` on

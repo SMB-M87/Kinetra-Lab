@@ -1940,6 +1940,15 @@ kinetra::Aabb history_box(Vec2 viewport) {
 
 } // namespace
 
+void draw_hold_ring(Runtime &runtime, Vec2 at, float share) {
+    // Around the finger's tip, wider than a fingertip, in screen pixels.
+    constexpr float radius_pixels = 34, width_pixels = 5;
+    const auto &colors = runtime.theme().colors;
+    const auto &camera = runtime.camera;
+    draw_ring(runtime, camera.screen_to_world(at), radius_pixels / camera.pixels_per_unit, share, width_pixels,
+              colors.accent, scaled(colors.border, 0.8f));
+}
+
 namespace {
 /// overlay_legend_rows() for the overlays `shown`.
 std::vector<kinetra::ui::LegendRow> legend_rows(const Application &application,
@@ -2543,6 +2552,8 @@ const kinetra::Bindings<PlayAction> &bindings() {
         using kinetra::Key;
         kinetra::Bindings<PlayAction> result;
         result.move = kinetra_lab::bindings().move;
+        // A drag pans by touch only: the right button places the hand's tool (#1053).
+        result.pan = {};
         for (std::size_t index = 0; index < hand_tools.size(); ++index)
             result[tool_action(hand_tools[index])] = {{{tool_keys[index]}}, {}};
         result[PlayAction::next_cluster] = {{{Key::g}}, {}};
