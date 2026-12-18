@@ -39,7 +39,7 @@ if(BUILD_TESTING)
     target_link_libraries(kinetra_dotio_testing INTERFACE kinetra_dotio_logic kinetra_lab_testing)
     kinetra_add_doctest(kinetra_dotio_tests PREFIX kinetra_dotio
         SOURCES tests/dotio_tests.cpp tests/explored_tests.cpp tests/passing_tests.cpp tests/pursuit_search_tests.cpp
-            tests/round_tests.cpp
+            tests/round_tests.cpp tests/game_over_tests.cpp
         LIBRARIES kinetra_dotio_testing nlohmann_json::nlohmann_json)
     # Dotio's record: which round beats it. Headless, like the rest of the logic's suites.
     kinetra_add_doctest(kinetra_dotio_record_tests PREFIX kinetra_dotio_record
