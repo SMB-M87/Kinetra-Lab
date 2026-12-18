@@ -1,6 +1,6 @@
 # CI tools
 
-`windows_watch.py` watches the Windows runs of `main`. A pull request runs only the CLANG64 entry of CI's `windows` job; `main` runs both entries, so a break that only UCRT64 shows is first seen after the merge (SMB-M87/Kinetra-Lab#504). The script turns that red run into one issue and closes the issue again at the next green run.
+`windows_watch.py` watches the Windows runs of `main`. Every pull request runs both entries of CI's `windows` job (SMB-M87/Kinetra-Lab#1000), so the watch (SMB-M87/Kinetra-Lab#504) catches a break of `main` that no pull request's run showed, such as a compiler that MSYS2 updated after the last pull request. The script turns that red run into one issue and closes the issue again at the next green run.
 
 ## Table of contents
 
