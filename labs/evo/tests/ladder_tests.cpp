@@ -7,9 +7,13 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace {
 
@@ -244,4 +248,135 @@ TEST_CASE("a restart takes the line up again from its founder") {
     application.advance(0, {}, camera);
     CHECK(application.selected_name() == "ADA");
     CHECK(application.following_line());
+}
+
+// The tester's cases (#1034): what the issue and the contract promise, from outside the code.
+
+namespace {
+
+bool lives(const evo::Application &application, std::uint32_t id) {
+    return std::ranges::any_of(application.world().creatures(),
+                               [id](const evo::Creature &creature) { return creature.id == id; });
+}
+
+/// A rung's time as the chips and pace.py show it: whole seconds.
+long seconds_of(const evo::Application &application, evo::Rung rung) {
+    const auto &reached = application.ladder().reached(rung);
+    REQUIRE(reached);
+    return std::lround(static_cast<double>(reached->tick) *
+                       static_cast<double>(application.world().settings().tick_seconds));
+}
+
+/// Takes up a session of Ada's line on `seed` and returns her id.
+std::uint32_t take_up(evo::Application &application, kinetra::Camera2D &camera) {
+    application.advance(0, {}, camera);
+    REQUIRE(application.selected());
+    REQUIRE(application.following_line());
+    return application.selected()->id;
+}
+
+/// Runs until the founder `ada` dies, at most ten minutes, and requires that she did.
+void run_until_dead(evo::Application &application, kinetra::Camera2D &camera, std::uint32_t ada) {
+    run_until(application, camera, 600, [&] { return !lives(application, ada); });
+    REQUIRE_FALSE(lives(application, ada));
+}
+
+/// Whether any creature of the world carries a name from the hand-over list's start.
+bool handed_over(const evo::Application &application) {
+    return std::ranges::any_of(application.world().creatures(), [&](const evo::Creature &creature) {
+        return application.name_of(creature.id) == "TOLA";
+    });
+}
+
+} // namespace
+
+TEST_CASE("the window's line climbs at the times and generations the measurement gives for seed 1") {
+    // findings.md, a sparse meadow for one line: seed 1 of `--graduates --settle --one-founder`
+    // reaches CHILD at 5 s (gen 1), CAMP 28 s (gen 2), FIRE 87 s (gen 5), HUT 167 s (gen 7) and
+    // FIELD 298 s (gen 13). The issue's Done when: the window gives the measurement's times.
+    auto application = line_session(1);
+    auto camera = window();
+    run_until(application, camera, 310, [&] { return !application.ladder().next(); });
+    constexpr std::array<std::pair<long, std::uint32_t>, evo::rung_count> measured{
+        {{5, 1}, {28, 2}, {87, 5}, {167, 7}, {298, 13}}};
+    for (const auto rung : evo::all_rungs) {
+        CAPTURE(evo::rung_name(rung));
+        const auto [seconds, generation] = measured[static_cast<std::size_t>(rung)];
+        CHECK(seconds_of(application, rung) == seconds);
+        CHECK(application.ladder().reached(rung)->generation == generation);
+    }
+}
+
+TEST_CASE("a creature the user clicked is not handed over when it dies") {
+    auto application = line_session(1);
+    auto camera = window();
+    const auto ada = take_up(application, camera);
+    evo::Commands click;
+    click.select = application.selected()->position;
+    application.advance(0, click, camera);
+    REQUIRE(application.selected());
+    REQUIRE(application.selected()->id == ada);
+    CHECK_FALSE(application.following_line());
+    run_until_dead(application, camera, ada);
+    CHECK_FALSE(application.selected());
+    CHECK_FALSE(application.following_line());
+    CHECK_FALSE(handed_over(application));
+}
+
+TEST_CASE("the lock button hands a line's camera to the user, and no hand-over follows") {
+    auto application = line_session(1);
+    auto camera = window();
+    const auto ada = take_up(application, camera);
+    evo::Commands lock;
+    lock.toggle_camera_lock = true;
+    application.advance(0, lock, camera);
+    CHECK_FALSE(application.camera_locked());
+    CHECK_FALSE(application.following_line());
+    REQUIRE(application.selected());
+    CHECK(application.selected()->id == ada);
+    run_until_dead(application, camera, ada);
+    CHECK_FALSE(application.selected());
+    CHECK_FALSE(handed_over(application));
+}
+
+TEST_CASE("a pan hands a followed line's camera to the user, and no hand-over follows") {
+    auto application = line_session(1);
+    auto camera = window();
+    const auto ada = take_up(application, camera);
+    evo::Commands pan;
+    pan.pan = {1, 0};
+    application.advance(0.1, pan, camera);
+    CHECK_FALSE(application.camera_locked());
+    CHECK_FALSE(application.following_line());
+    run_until_dead(application, camera, ada);
+    CHECK_FALSE(application.selected());
+    CHECK_FALSE(handed_over(application));
+}
+
+TEST_CASE("hand-overs follow living grazers and name the unnamed from the list, TOLA first") {
+    auto application = line_session(1);
+    auto camera = window();
+    take_up(application, camera);
+    std::vector<std::uint32_t> followed;
+    std::vector<std::string> given;
+    while (application.world().seconds() < 600 && given.size() < 2) {
+        application.advance(1, {}, camera);
+        if (!application.following_line())
+            break;
+        const auto *creature = application.selected();
+        REQUIRE(creature);
+        CHECK(creature->role == evo::Role::grazer);
+        CHECK(application.camera_locked());
+        if (followed.empty() || followed.back() != creature->id) {
+            followed.push_back(creature->id);
+            const auto name = std::string(application.selected_name());
+            CHECK_FALSE(name.empty());
+            if (name != "ADA" && name != "BO")
+                given.push_back(name);
+        }
+    }
+    // Seed 1's line lives past two hand-overs to creatures without a name.
+    REQUIRE(given.size() == 2);
+    CHECK(given[0] == "TOLA");
+    CHECK(given[1] == "KAI");
 }
