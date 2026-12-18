@@ -129,6 +129,10 @@ inline const kinetra::LauncherBindings bindings{.menu_action = false, .escape_cl
 /// MY SCENES, read when this is called: a playable one starts from the file as it is then, a broken one only
 /// shows its problems. Their configurations go on after the built-ins: one per playable scene, then one per
 /// SAVE AS FILE row, then the scene file of the options, if any.
+///
+/// Every registration has a preview factory for the menu's overlay (README, "How it works"): on
+/// kinetra_lab::preview_memory(), silent and writing nothing; null for Evo's worlds, MY DATA, a
+/// person's scenes, SAVE AS FILE and i4sim's blueprint screen, which keep their stills.
 std::vector<kinetra::ApplicationRegistration> applications(const Options &options);
 
 /// The name and store entry under which SAVE AS FILE writes the built-in `label` of lab `lab`:

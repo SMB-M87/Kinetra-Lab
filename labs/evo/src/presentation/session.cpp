@@ -170,7 +170,8 @@ class EvoSession final : public Session {
     EvoSession(std::uint32_t seed, std::vector<Founder> founders, const WorldSettings &settings,
                const std::shared_ptr<kinetra_lab::GuideMemory> &guide, std::optional<Founder> hunter)
         : application_(seed, std::move(founders), settings),
-          accessibility_(kinetra_lab::accessibility_of(guide)), sound_(kinetra_lab::sound_of(guide)),
+          accessibility_(kinetra_lab::accessibility_of(guide)),
+          sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
           guide_(ui::CardCatalog{evo_cards()}, guide, "evo.hud.help") {
         if (hunter)
             application_.give_hunter_founder(std::move(*hunter));
@@ -178,7 +179,8 @@ class EvoSession final : public Session {
     EvoSession(World world, const std::shared_ptr<kinetra_lab::GuideMemory> &guide,
                std::optional<Founder> hunter)
         : application_(std::move(world)), accessibility_(kinetra_lab::accessibility_of(guide)),
-          sound_(kinetra_lab::sound_of(guide)), guide_(ui::CardCatalog{evo_cards()}, guide, "evo.hud.help") {
+          sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
+          guide_(ui::CardCatalog{evo_cards()}, guide, "evo.hud.help") {
         if (hunter)
             application_.give_hunter_founder(std::move(*hunter));
     }
