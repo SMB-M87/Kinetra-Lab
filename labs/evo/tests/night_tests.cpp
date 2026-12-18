@@ -390,3 +390,23 @@ TEST_CASE(
     for (const auto id : hand)
         CHECK(std::ranges::find(out, id) != out.end());
 }
+
+TEST_CASE("a world full when night falls has an empty pack, and stored by night keeps the hand's hunters") {
+    // Room for the family and the hand's hunters only, so no hunter of the night comes in.
+    auto settings = short_nights();
+    settings.population_limit = 4;
+    auto world = world_of(settings, 1);
+    run_to(world, 1);
+    const auto corner = world.bounds().min + kinetra::Vec2{4, 4};
+    REQUIRE(world.release_hunters(corner, evo::stored_open_world_hunter()) >= 1);
+    REQUIRE(world.creatures().size() == 4);
+    run_to(world, ticks_of(settings, 4.5f));
+    REQUIRE(world.night());
+    REQUIRE(world.tally().night_hunters == 0);
+    const auto hunters = hunters_in(world);
+    REQUIRE(hunters >= 1);
+    // Restored, the hand's hunters are no pack: they pay energy and stay at dawn alike.
+    evo::testing::restore_and_compare(world, settings, 2, [](bool same) { REQUIRE(same); });
+    REQUIRE_FALSE(world.night());
+    CHECK(hunters_in(world) == hunters);
+}

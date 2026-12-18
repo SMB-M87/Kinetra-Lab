@@ -40,8 +40,9 @@ constexpr std::string_view magic = "evo-world", kind = "world";
 /// hand's counts above zero, such as `hand stones 4` or `hand hunters 3` (each_hand_count()). A later tool
 /// adds a key, not a version; a count whose key is missing reads as zero. A world without those counts is
 /// written as before. The line also holds the one piece of the world's state a tool leaves: `drought_ticks
-/// n`, the ticks a running drought has left, only while one runs; and while a pack of the night is
-/// out, `night_first n night_pack m`, so the pack is told from the hunters the hand released.
+/// n`, the ticks a running drought has left, only while one runs; and by night, `night_first n
+/// night_pack m`, tonight's pack (m zero when no room was left for it), so the pack is told from the hunters
+/// the hand released.
 constexpr int original_version = 2, hand_fire_version = 3, hand_food_version = 4, genes_version = 5,
               mind_version = 6, body_version = 7, flow_version = 8, hand_version = 9;
 /// More of anything than a world holds; a file that claims more is refused before memory is.
@@ -208,7 +209,7 @@ template <class Counts, class Visit> void each_hand_count(Counts &tally, Visit v
 constexpr std::string_view drought_key = "drought_ticks";
 
 /// The keys of tonight's pack on the line `hand`: the id of its first hunter and how many it
-/// has. Written only while a pack is out in a world the hand touched, where a hunter the hand
+/// has. Written by night in a world the hand touched, an empty pack too, where a hunter the hand
 /// released may be out with it; without them every hunter out by night is the pack's.
 constexpr std::string_view night_first_key = "night_first", night_pack_key = "night_pack";
 
@@ -746,7 +747,7 @@ void World::store(std::ostream &out) const {
     const bool minds = settings_.brain_kind == BrainKind::mind;
     const bool bodies = settings_.movement == Movement::body;
     const bool with_hand = with_hand_counts(tally_) || drought_ticks_ > 0;
-    const bool with_pack = with_hand && night_pack_ > 0;
+    const bool with_pack = with_hand && night();
     const bool with_genes = with_hand || flow || minds || bodies || !std::ranges::all_of(founders_, plain) ||
                             !std::ranges::all_of(creatures_, plain) ||
                             genome_ != std::mt19937(seed_ + genome_stream);
