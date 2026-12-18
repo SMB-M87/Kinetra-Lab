@@ -11,6 +11,7 @@
 
 #include "demo/application.h"
 #include "demo/scenario.h"
+#include "dotio/presentation/session.h"
 #include "i4sim/blueprint/blueprint.h"
 #include "launcher/applications.h"
 
@@ -374,7 +375,7 @@ void dotio_settings(Stage &stage) {
     stage.start(Variant::dotio);
     stage.wait(warm_up_seconds);
     stage.open_settings();
-    stage.click_setting("SIM CONTROLS");
+    stage.click_setting("SIM CONTROLS", dotio::settings_action_rows);
     stage.point_at(stage.viewport() - Vec2{2, 2});
     stage.shot();
 }

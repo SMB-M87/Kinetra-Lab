@@ -137,8 +137,10 @@ class Stage {
     /// Opens the settings panel with a tap of Ctrl, or closes an open one, and leaves it so.
     void open_settings();
     /// Clicks the row labelled `label` of the open settings panel; same layout requirement as
-    /// toggle_setting(). Throws std::runtime_error when no settings row has that label.
-    void click_setting(std::string_view label);
+    /// toggle_setting(), with `actions` action rows before the help sections (such as Dotio's
+    /// RESET HUD, dotio::settings_action_rows). Throws std::runtime_error when no settings row
+    /// has that label.
+    void click_setting(std::string_view label, std::size_t actions = 0);
     /// Clicks the first debug-menu row whose label is `label`, as the session lists its rows
     /// now, on its label. Throws std::runtime_error when no row has that label or the row is
     /// below the window (kinetra_lab::debug_row_point), and std::logic_error when the session lists no
@@ -176,8 +178,8 @@ class Stage {
     /// What is down now, read from a copy of the device, so no event is consumed.
     kinetra::Input state() const;
     /// Where a click acts on the settings row labelled `label` of the collapsed panel, in
-    /// logical window pixels.
-    kinetra::Vec2 settings_point(std::string_view label) const;
+    /// logical window pixels, with `actions` action rows before the help sections.
+    kinetra::Vec2 settings_point(std::string_view label, std::size_t actions = 0) const;
     void save(const std::filesystem::path &path) const;
 
     kinetra::Runtime &runtime_;

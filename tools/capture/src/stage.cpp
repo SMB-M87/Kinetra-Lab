@@ -231,15 +231,16 @@ void Stage::point_at(Vec2 point) {
     step();
 }
 
-Vec2 Stage::settings_point(std::string_view label) const {
-    // A panel with the same Lab rows has the same layout; the flags and help lines do not
-    // move collapsed rows.
+Vec2 Stage::settings_point(std::string_view label, std::size_t actions) const {
+    // A panel with the same Lab rows and as many action rows has the same layout; the flags and
+    // help lines do not move collapsed rows.
     bool statistics{}, debug{}, frame_times{};
     kinetra::Accessibility accessibility;
     kinetra::SoundSettings sound;
     const kinetra::SettingsOverlay panel(
-        kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound, {"LINE"}, {"LINE"}));
-    return panel.row_point(viewport(), kinetra_lab::settings_row(label));
+        kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound, {"LINE"}, {"LINE"},
+                                   std::vector<kinetra::ActionRow>(actions, kinetra::ActionRow{"ACTION", [] {}})));
+    return panel.row_point(viewport(), kinetra_lab::settings_row(label, actions));
 }
 
 void Stage::toggle_debug_menu() {
@@ -256,8 +257,8 @@ void Stage::open_settings() {
     advance();
 }
 
-void Stage::click_setting(std::string_view label) {
-    click(settings_point(label));
+void Stage::click_setting(std::string_view label, std::size_t actions) {
+    click(settings_point(label, actions));
 }
 
 void Stage::toggle_setting(std::string_view label) {

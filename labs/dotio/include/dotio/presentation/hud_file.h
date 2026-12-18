@@ -14,9 +14,19 @@
 /// kinetra_lab::SavedSetting::dotio_hud.
 namespace dotio {
 
-/// The least opacity of a HUD element, so a faded element can still be found; and the step the
-/// edit mode changes it by.
+/// The least opacity of a HUD element, so a faded element can still be found; and the step its
+/// opacity is counted in.
 inline constexpr float least_hud_opacity = 0.3f, hud_opacity_step = 0.1f;
+
+/// The opacity after `opacity` on a press of an opacity button: three hud_opacity_step lower,
+/// and back to 1 where that would go below least_hud_opacity, so 1, 0.7, 0.4, 1.
+constexpr float next_hud_opacity(float opacity) {
+    // Counted in whole steps, so the values stay those of 1, 0.7 and 0.4 and do not drift.
+    const float steps = (1 - opacity) / hud_opacity_step;
+    const int lowered = static_cast<int>(steps + 0.5f) + 3;
+    const float next = 1 - static_cast<float>(lowered) * hud_opacity_step;
+    return next < least_hud_opacity - hud_opacity_step / 2 ? 1.f : next;
+}
 
 /// One movable element of the HUD: where it sits, or nothing for its automatic place (today's
 /// layout), and how opaque it draws, least_hud_opacity to 1.

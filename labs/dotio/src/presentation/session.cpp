@@ -2,6 +2,7 @@
 #include "../cards.h"
 #include "dotio/difficulty.h"
 #include "dotio/presentation/hud_file.h"
+#include "dotio/presentation/hud_grips.h"
 #include "dotio/presentation/presentation.h"
 #include "dotio/presentation/settings_file.h"
 #include "dotio/presentation/sound.h"
@@ -18,6 +19,7 @@
 #include <kinetra/view/timing.h>
 
 #include <array>
+#include <functional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -36,6 +38,21 @@ std::vector<std::string> sim_controls() {
     return lines;
 }
 
+/// MY DATA's action rows `data` with RESET HUD after them, which calls `reset`: Dotio's action
+/// rows of the settings panel.
+std::vector<kinetra::ActionRow> with_reset_hud(std::vector<kinetra::ActionRow> data, std::function<void()> reset) {
+    data.push_back({"RESET HUD", std::move(reset), "MAP AND BARS"});
+    return data;
+}
+
+/// `input` without the pointer's presses and fingers, which a grip has taken: the keys still move.
+kinetra::Input without_pointer(kinetra::Input input) {
+    input.clicked = input.mouse_down = false;
+    input.right_clicked = input.right_mouse_down = false;
+    input.fingers.clear();
+    return input;
+}
+
 /// The saved settings a session of `guide` reads and writes: those of its run, or none for a
 /// memory whose settings last only the run (a test's, a capture's), like the difficulty.
 kinetra_lab::SavedSet saved_of(const std::shared_ptr<kinetra_lab::GuideMemory> &guide) {
@@ -49,6 +66,8 @@ class DotioSession final : public Session {
     std::shared_ptr<kinetra_lab::Store> store_;
     kinetra_lab::SavedSet saved_;
     dotio::HudPlaces places_;
+    /// The grips that move the map and the bars in play, and their drags.
+    dotio::HudGrips grips_;
     kinetra::TickBudget budget_;
     /// The run's accessibility settings, which the CALM MODE row borrows.
     std::shared_ptr<kinetra::Accessibility> accessibility_;
@@ -63,7 +82,8 @@ class DotioSession final : public Session {
         kinetra_lab::with_cards(
             kinetra_lab::settings_rows(application_.statistics, application_.debug, application_.frame_times,
                                        *accessibility_, sound_.settings(), sim_controls(),
-                                       {"GHOST CLICK  TELEPORT", "SHIFT + RIGHT CLICK  INSPECT"}, my_data_),
+                                       {"GHOST CLICK  TELEPORT", "SHIFT + RIGHT CLICK  INSPECT"},
+                                       with_reset_hud(my_data_, [this] { reset_hud(); })),
             "dotio"),
         &application_.debug,
         {"DIFFICULTY", kinetra::SessionRequest::configurations}};
@@ -86,8 +106,19 @@ class DotioSession final : public Session {
     void ui_frame(const kinetra::Input &input, const kinetra::Camera2D &camera, double elapsed,
                   kinetra::Runtime *runtime) {
         guide_.frame(input, camera, elapsed, runtime, settings_.visible(), [&](ui::Frame &frame) {
-            explain_screen(frame, application_, settings_, menu_, &inspector_, camera, &controls_, places_);
+            explain_screen(frame, application_, settings_, menu_, &inspector_, camera, &controls_,
+                           shown_places(camera.viewport));
         });
+    }
+    /// The HUD's places with a running drag shown, as render() draws them.
+    dotio::HudPlaces shown_places(kinetra::Vec2 viewport) const {
+        return dotio::shown_places(grips_, places_, viewport);
+    }
+    /// RESET HUD: every element back to its automatic place at full opacity, the map unfolded.
+    void reset_hud() {
+        places_ = {};
+        grips_ = {};
+        dotio::save_hud(*store_, places_, saved_);
     }
 
   public:
@@ -112,17 +143,28 @@ class DotioSession final : public Session {
         const bool captured = settings_.update_debug(input, camera.viewport, menu_, entries);
         // The minimap: a press on the small map opens the large one, and any press closes it;
         // neither reaches the world.
+        // The HUD's grips come before the map, so a press they take opens no large map.
         dotio::MapPress map;
+        dotio::HudPress hud;
         if (!modal && !captured) {
             const bool inspecting = application_.inspect_enemy().has_value();
-            map = dotio::press_map(application_, kinetra::ui::theme_for(*accessibility_, dotio::theme()),
-                                   input, camera, inspecting, map_state_, places_);
+            const auto theme = kinetra::ui::theme_for(*accessibility_, dotio::theme());
+            hud = dotio::press_hud(application_, theme, input, camera.viewport, inspecting, &controls_, grips_,
+                                   places_);
+            if (!hud.taken)
+                map = dotio::press_map(application_, theme, input, camera, inspecting, map_state_, places_);
             if (map.toggle)
                 application_.large_map = !application_.large_map;
-            if (map.minimize) {
+            if (map.minimize)
                 places_.map_minimized = !places_.map_minimized;
+            if (map.fade)
+                places_.map.opacity = dotio::next_hud_opacity(places_.map.opacity);
+            if (hud.changed || map.minimize || map.fade)
                 dotio::save_hud(*store_, places_, saved_);
-            }
+            map.taken = map.taken || hud.taken;
+        } else {
+            // Behind a panel the grips let go of a drag without a drop.
+            grips_ = {};
         }
         sound_.click_if(kinetra_lab::pointer_pressed(pointer) &&
                         (!kinetra_lab::pointer_pressed(input) || modal || captured || map.taken));
@@ -155,8 +197,10 @@ class DotioSession final : public Session {
         // the origin would read as a mouse move and hide the touch controls after the panel.
         kinetra::Input idle;
         idle.mouse = input.mouse;
+        // A press a grip holds moves no stick and fires nothing.
         const kinetra::Input played = modal                   ? idle
                                       : menu_.keys_captured() ? kinetra::without_keys(input)
+                                      : hud.taken             ? without_pointer(input)
                                                               : input;
         actions_ = controls_.read(played, dotio::bindings(), actions_, camera.viewport);
         if (actions_[dotio::Action::map].started && dotio::map_style.placement != dotio::MapPlacement::corner)
@@ -200,7 +244,7 @@ class DotioSession final : public Session {
             [this, &runtime](const kinetra::Camera2D &camera) {
                 ui_frame(guide_.shown_input(), camera, 0, &runtime);
             },
-            &controls_, places_);
+            &controls_, shown_places(runtime.camera.viewport));
     }
     /// The settings panel's DIFFICULTY, which asks for the launcher's page of difficulties,
     /// and EXIT.

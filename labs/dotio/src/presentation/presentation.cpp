@@ -1,4 +1,5 @@
 #include "dotio/presentation/presentation.h"
+#include "dotio/presentation/hud_grips.h"
 #include "dotio/ai/wander.h"
 #include "dotio/presentation/theme.h"
 #include "kinetra_lab/input.h"
@@ -518,6 +519,9 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
         controls->draw(runtime, runtime.theme());
     // Over the touch controls: the world runs on under the large map, and any press closes it.
     draw_map(runtime, application, snapshot.has_value(), places);
+    // The grips over the HUD, at full opacity; behind the settings panel the world takes no press.
+    if (!settings.visible())
+        draw_hud_grips(runtime, application, snapshot.has_value(), controls, places);
     if (menu.visible)
         menu.draw(runtime, application.debug_entries());
     kinetra::draw_inspector(runtime, menu, inspector, snapshot ? &*snapshot : nullptr,
@@ -679,10 +683,13 @@ void explain_screen(ui::Frame &frame, Application &application, const SettingsOv
     const auto map = map_layout(application, frame.theme(), viewport, inspecting, places);
     if (map.corner) {
         frame.explain(*map.corner, "dotio.hud.map");
+        frame.explain(map.opacity, "dotio.hud.map_opacity");
         frame.explain(map.minimize, "dotio.hud.map_minimize");
     }
     if (map.large)
         frame.explain(*map.large, "dotio.hud.large_map");
+    if (!settings.visible())
+        explain_hud_grips(frame, application, viewport, inspecting, controls, places);
     if (menu.visible)
         menu.explain(frame, viewport, application.debug_entries(), "dotio.menu.panel");
     // Where draw_inspector() puts the inspector and the frame-time graph.

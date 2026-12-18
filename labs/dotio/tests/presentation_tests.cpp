@@ -8,6 +8,7 @@
 // reaches the same states as one without. CTest labels the suite `graphics`.
 #include "dotio/presentation/hud_file.h"
 #include "dotio/presentation/presentation.h"
+#include "dotio/presentation/hud_grips.h"
 #include "dotio/presentation/session.h"
 #include "dotio/presentation/sound.h"
 #include "dotio/presentation/theme.h"
@@ -51,7 +52,8 @@ kinetra::SettingsOverlay settings_for(dotio::Application &application) {
     static kinetra::SoundSettings sound;
     return kinetra::SettingsOverlay(kinetra_lab::settings_rows(application.statistics, application.debug,
                                                                application.frame_times, accessibility, sound,
-                                                               {}, {}),
+                                                               {}, {},
+                                                               {kinetra::ActionRow{"RESET HUD", [] {}}}),
                                     &application.debug);
 }
 } // namespace
@@ -1622,8 +1624,8 @@ TEST_CASE("the map's and the bars' opacity reach their drawing (#943)") {
             const auto pixel = frame.pixel(int(point.x), int(point.y));
             return std::array{pixel[0], pixel[1], pixel[2]};
         };
-        // The map's title bar left of its button, and the health bar's right end.
-        return std::pair{at({map.minimize.left() - 3, map.corner->top() + 3}),
+        // The map's title bar left of its buttons, and the health bar's right end.
+        return std::pair{at({map.opacity.left() - 3, map.corner->top() + 3}),
                          at({hud.bars[0].right() - 3, hud.bars[0].center().y})};
     };
     const auto opaque = pixels(1), faded = pixels(0.3f);
