@@ -1,6 +1,9 @@
 #include "evo/configuration.h"
 #include "evo/graduates.h"
+#include "evo/open_world.h"
 #include "evo/world.h"
+
+#include "test_worlds.h"
 
 #include <kinetra/simulation/clock.h>
 
@@ -9,6 +12,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <sstream>
 #include <stdexcept>
 #include <vector>
 
@@ -39,6 +43,14 @@ std::uint64_t ticks_of(const evo::WorldSettings &settings, float seconds) {
 void run_to(evo::World &world, std::uint64_t tick) {
     while (world.ticks() < tick)
         world.tick();
+}
+
+/// Ada's line with a short day and night, of 4 s and 2 s, so a test sees several in a few seconds.
+evo::WorldSettings short_nights() {
+    auto settings = night_settings();
+    settings.night.day_seconds = 4;
+    settings.night.night_seconds = 2;
+    return settings;
 }
 
 std::size_t hunters_in(const evo::World &world) {
@@ -262,4 +274,86 @@ TEST_CASE("a night needs no hunters of the world's own and food in pieces") {
     auto wide = settings;
     wide.night.edge = settings.half_extents.y;
     CHECK_THROWS_AS(evo::validate(wide), std::invalid_argument);
+}
+
+// Tests from the tester session (#1048): the clock's rounding, a world stored by night, and the
+// hand's hunters in a world with nights.
+
+TEST_CASE("the clock rounds the seconds left up and counts the second day and night as the second") {
+    const auto settings = short_nights();
+    auto world = world_of(settings, 1);
+    const auto day = ticks_of(settings, 4), whole = ticks_of(settings, 6);
+    const auto clock = [&] {
+        const auto now = world.night_clock();
+        REQUIRE(now);
+        return *now;
+    };
+    run_to(world, 1);
+    CHECK_FALSE(clock().night);
+    CHECK(clock().seconds_left == 4);
+    run_to(world, day - 1);
+    CHECK_FALSE(clock().night);
+    CHECK(clock().seconds_left == 1);
+    run_to(world, day);
+    CHECK(clock().night);
+    CHECK(clock().count == 1);
+    CHECK(clock().seconds_left == 2);
+    run_to(world, day + 1);
+    CHECK(clock().seconds_left == 2);
+    run_to(world, whole - 1);
+    CHECK(clock().night);
+    CHECK(clock().seconds_left == 1);
+    run_to(world, whole);
+    CHECK_FALSE(clock().night);
+    CHECK(clock().count == 2);
+    CHECK(clock().seconds_left == 4);
+    CHECK(world.tally().nights == 1);
+    run_to(world, whole + day);
+    CHECK(clock().night);
+    CHECK(clock().count == 2);
+    CHECK(world.tally().nights == 2);
+}
+
+TEST_CASE("a world stored by night keeps its pack and its clock, and goes on through dawn and nightfall") {
+    const auto settings = short_nights();
+    auto world = world_of(settings, 2);
+    run_to(world, ticks_of(settings, 4.5f));
+    REQUIRE(world.night());
+    REQUIRE(hunters_in(world) >= 1);
+    {
+        std::istringstream in(evo::testing::stored(world));
+        const auto back = evo::World::restored(in, settings);
+        CHECK(back.night());
+        CHECK(hunters_in(back) == hunters_in(world));
+        CHECK(back.night_clock()->moonlit == world.night_clock()->moonlit);
+    }
+    // Through dawn, a day, the next nightfall and its pack: the same world, tick for tick.
+    evo::testing::restore_and_compare(world, settings, 8, [](bool same) { REQUIRE(same); });
+    CHECK(world.tally().nights == 2);
+}
+
+TEST_CASE("a hunter the hand releases by day in a world with nights pays energy as it moves") {
+    // Only a hunter of the night pays nothing (NightSettings); the hand's pack lives or dies by
+    // itself (World::release_hunters).
+    const auto settings = night_settings();
+    auto world = world_of(settings, 1);
+    REQUIRE_FALSE(world.night());
+    // In a corner, far from the family, so no catch feeds the pack in the second it is watched.
+    const auto corner = world.bounds().min + kinetra::Vec2{4, 4};
+    REQUIRE(world.release_hunters(corner, evo::stored_open_world_hunter()) >= 1);
+    std::vector<float> start;
+    for (const auto &creature : world.creatures())
+        if (creature.role == evo::Role::hunter)
+            start.push_back(creature.energy);
+    run_to(world, world.ticks() + ticks_of(settings, 1));
+    REQUIRE_FALSE(world.night());
+    REQUIRE(world.tally().caught == 0);
+    std::size_t at = 0;
+    for (const auto &creature : world.creatures()) {
+        if (creature.role != evo::Role::hunter)
+            continue;
+        REQUIRE(at < start.size());
+        CHECK(creature.energy < start[at++]);
+    }
+    CHECK(at == start.size());
 }
