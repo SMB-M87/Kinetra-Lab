@@ -392,7 +392,7 @@ TEST_CASE("a flow meadow is deterministic and its fingerprint is recorded") {
     evo::World first(flow_meadow(), 4, founders), second(flow_meadow(), 4, founders);
     run(first, 60 * ticks_per_second);
     run(second, 60 * ticks_per_second);
-    kinetra_lab::testing::Fingerprint hash;
+    kinetra::Fingerprint hash;
     for (const auto &creature : first.creatures()) {
         hash.add(creature.position);
         hash.add(creature.velocity);
@@ -421,7 +421,7 @@ TEST_CASE("a settling open world of flow is deterministic and its fingerprint is
     evo::World first(settings, 6, founders), second(settings, 6, founders);
     run(first, 120 * ticks_per_second);
     run(second, 120 * ticks_per_second);
-    kinetra_lab::testing::Fingerprint hash;
+    kinetra::Fingerprint hash;
     for (const auto &creature : first.creatures()) {
         hash.add(creature.position);
         hash.add(creature.energy);

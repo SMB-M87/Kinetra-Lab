@@ -6,6 +6,7 @@
 #include <kinetra/simulation/math.h>
 #include <kinetra/simulation/physics.h>
 #include <kinetra/simulation/spatial_grid.h>
+#include <kinetra/simulation/state_text.h>
 #include <kinetra/simulation/weighted_grid.h>
 
 #include <cstddef>
@@ -89,6 +90,11 @@ class FloorPlan {
     /// Sets each cell's route cost from the movers whose footprint corners lie in it, or to
     /// zero when `enabled` is false.
     void update_heatmap(std::span<const Mover> movers, bool enabled);
+
+    /// What changes while it runs, as lines of state text (kinetra/simulation/state_text.h), and
+    /// back into one built from the same blueprint and settings (Simulation::store()).
+    void store_state(kinetra::StateWriter &out) const;
+    void restore_state(kinetra::StateReader &in);
 
   private:
     kinetra::WeightedGrid grid_;

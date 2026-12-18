@@ -1,6 +1,6 @@
 # Agents
 
-The rule kernel for Kinetra-Lab: what binds a session here beyond [Kinetra's kernel](external/Kinetra/AGENTS.md), which applies in full, with its word list and its routing table under `external/Kinetra/`. Read both at the start, nothing else; open another page when a table names it for your task. [Lab's agent guide](.agents/README.md) holds each rule's detail and reason. Explicit user instructions take precedence. The skills are Kinetra's, in [external/Kinetra/.agents/skills](external/Kinetra/.agents/skills/README.md). If `external/Kinetra` is empty, run `git submodule update --init --recursive`.
+The rule kernel for Kinetra-Lab: what binds a session here beyond [Kinetra's kernel](external/Kinetra/AGENTS.md), which applies in full, with its word list and its routing table under `external/Kinetra/`. Read both at the start, nothing else; open another page when a table names it for your task. [Lab's agent guide](.agents/README.md) holds each rule's detail and reason. Explicit user instructions take precedence. The skills are Kinetra's, in [external/Kinetra/.agents/skills](https://github.com/SMB-M87/Kinetra/wiki/Skills). If `external/Kinetra` is empty, run `git submodule update --init --recursive`.
 
 ## Rules
 

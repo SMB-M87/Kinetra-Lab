@@ -4,7 +4,7 @@
 # publishes the rest of the documentation there (tools/wiki_publish.py), and opens a pull
 # request that removes the moved files and points every link at the wiki, with auto-merge
 # on, so GitHub merges it once CI passes. Kinetra runs the same script in a workflow of its
-# own. See external/Kinetra/tools/README.md#wiki_historypy and #wiki_publishpy.
+# own. See https://github.com/SMB-M87/Kinetra/wiki/Tools#wiki_historypy and #wiki_publishpy.
 #
 # Needs the repository secret WIKI_TOKEN: a fine-grained token for this repository only, with
 # Contents and Pull requests read and write, which pushes the pull request's branch and opens

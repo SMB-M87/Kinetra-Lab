@@ -19,10 +19,12 @@
 #include "i4sim/simulation/events.h"
 #include "i4sim/simulation/model.h"
 #include "i4sim/simulation/motion_aids.h"
+#include <istream>
 #include <kinetra/simulation/clock.h>
 #include <kinetra/simulation/progress_windows.h>
 #include <kinetra/simulation/steering.h>
 #include <kinetra/simulation/weighted_grid.h>
+#include <ostream>
 
 #include <cstdint>
 #include <filesystem>
@@ -271,6 +273,25 @@ class Simulation {
     /// Takes over `other`'s state; `other` is left moved-from.
     Simulation &operator=(Simulation &&other) noexcept;
     ~Simulation();
+
+    // The snapshot (SMB-M87/Kinetra#426, i4sim/simulation/snapshot.h).
+
+    /// A hash of what decides how the simulation goes on: the run state, the ticks, the
+    /// workload, the seed, every mover's place, motion, goal, product and hold, and every
+    /// product's state and step (kinetra::Fingerprint). Equal for two simulations that ran
+    /// alike, and for one and the simulation restored() makes of what it store()d.
+    std::uint64_t fingerprint() const;
+    /// Writes the simulation's whole state: its blueprint and seed, its motion settings and
+    /// switches, and what each of its parts changes while it runs (every mover, the traffic,
+    /// the passing plans, the production and its random engine, the right of way, the stalls,
+    /// make-way, the contacts, the clock). What only records or shows (the event log, the
+    /// kept steering inputs, the force diagnosis and the aids) is not stored. Text, every
+    /// number exact; begins with the line `i4sim-state 1`.
+    void store(std::ostream &out) const;
+    /// The simulation store() wrote: built from its blueprint and seed, then given the stored
+    /// settings and state, so it goes on as the stored one would. Throws std::runtime_error
+    /// that says what is wrong for anything that is not such a state.
+    static Simulation restored(std::istream &in);
 
   private:
     /// The goal view over this simulation's components at the current tick.

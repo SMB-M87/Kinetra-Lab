@@ -40,7 +40,7 @@ class Recorder {
     }
 
     /// The fingerprint of the trajectory recorded so far.
-    kinetra_lab::testing::Fingerprint trajectory() const { return trajectory_; }
+    kinetra::Fingerprint trajectory() const { return trajectory_; }
 
     /// Reduces the totals, the recorded trajectory and the open work to one line.
     std::string summary(const Simulation &simulation) const {
@@ -69,14 +69,14 @@ class Recorder {
     }
 
   private:
-    kinetra_lab::testing::Fingerprint trajectory_;
+    kinetra::Fingerprint trajectory_;
 };
 
 /// A fingerprint of a whole event log: every field of every event, in the log's order, so a
 /// changed, added, dropped or reordered event shows. An absent value counts as all ones.
-inline kinetra_lab::testing::Fingerprint event_log_fingerprint(std::span<const SimulationEvent> events) {
+inline kinetra::Fingerprint event_log_fingerprint(std::span<const SimulationEvent> events) {
     constexpr std::uint64_t none = ~std::uint64_t{};
-    kinetra_lab::testing::Fingerprint log;
+    kinetra::Fingerprint log;
     for (const auto &event : events) {
         log.add(event.tick);
         log.add(std::uint64_t(event.kind));

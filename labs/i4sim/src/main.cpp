@@ -3,6 +3,7 @@
 #include "i4sim/simulation/event_log_entry.h"
 #include "i4sim/simulation/inspector.h"
 #include "i4sim/simulation/simulation.h"
+#include "i4sim/simulation/snapshot.h"
 #include "kinetra_lab/arguments.h"
 #include "kinetra_lab/control.h"
 #include "kinetra_lab/inspector_trace.h"
@@ -139,7 +140,10 @@ int main(int argc, char **argv) {
             const auto started = std::chrono::steady_clock::now();
             const auto first_tick = simulation.ticks();
             for (std::uint64_t i = 0; i < ticks && simulation.running(); ++i) {
-                simulation.tick();
+                // A tick that throws leaves the log's last records and the simulation's snapshot.
+                kinetra_lab::guarded_tick(
+                    &run_log, [&simulation](std::ostream &out) { i4sim::store_snapshot(out, simulation); },
+                    [&simulation] { simulation.tick(); });
                 // The tick just run, which its events carry too (SimulationEvent::tick).
                 log.set_time({simulation.ticks(), 0});
                 if (log_events) {

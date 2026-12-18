@@ -12,7 +12,7 @@
 - [Changing this tool](#changing-this-tool)
 - [Tests](#tests)
 
-[Agent rules](../../.agents/README.md#verification-in-lab) · [CI](../../.github/workflows/ci.yml) · [Kinetra's editor and tools](../../external/Kinetra/docs/development.md#editor-and-tools)
+[Agent rules](../../.agents/README.md#verification-in-lab) · [CI](../../.github/workflows/ci.yml) · [Kinetra's editor and tools](https://github.com/SMB-M87/Kinetra/wiki/Work-development#editor-and-tools)
 
 ## Use
 
@@ -42,7 +42,7 @@ The `.h` and `.cpp` files under `labs/`, `launcher/` and `tools/`; Kinetra in `e
 
 ## The checks
 
-`.clang-tidy` holds a curated set: `bugprone-*`, `performance-*` and a few `modernize-*` and `readability-*` checks, and the naming of the [conventions](../../external/Kinetra/docs/conventions.md#naming). Its comments give the reason for every check that is left out: either it disagrees with a convention, such as `performance-enum-size`, which asks for 8-bit enums where the conventions use the default, or it reported only false positives on this code.
+`.clang-tidy` holds a curated set: `bugprone-*`, `performance-*` and a few `modernize-*` and `readability-*` checks, and the naming of the [conventions](https://github.com/SMB-M87/Kinetra/wiki/Work-conventions#naming). Its comments give the reason for every check that is left out: either it disagrees with a convention, such as `performance-enum-size`, which asks for 8-bit enums where the conventions use the default, or it reported only false positives on this code.
 
 ## When it fails
 

@@ -40,8 +40,8 @@ using demo::PointerAction;
 using demo::PointerCommand;
 using demo::Scenario;
 using kinetra::Camera2D;
+using kinetra::Fingerprint;
 using kinetra::Vec2;
-using kinetra_lab::testing::Fingerprint;
 
 /// Seed of every authored run; Chaos takes its roaming points from it.
 constexpr std::uint32_t authored_seed = 42;

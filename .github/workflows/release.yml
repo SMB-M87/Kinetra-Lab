@@ -156,7 +156,7 @@ jobs:
             case "$exe" in *_tests.exe) continue ;; esac
             imports="$(x86_64-w64-mingw32-objdump -p "$exe" | sed -n 's/^\s*DLL Name: //p' | tr 'A-Z' 'a-z' | sort -u)"
             echo "$exe: $(echo $imports)"
-            unexpected="$(echo "$imports" | grep -Ev '^(sdl2\.dll|kernel32\.dll|user32\.dll|gdi32\.dll|shell32\.dll|advapi32\.dll|ole32\.dll|opengl32\.dll|msvcrt\.dll|api-ms-win-.*\.dll)$' || true)"
+            unexpected="$(echo "$imports" | grep -Ev '^(sdl2\.dll|kernel32\.dll|user32\.dll|gdi32\.dll|shell32\.dll|advapi32\.dll|ole32\.dll|opengl32\.dll|msvcrt\.dll|ws2_32\.dll|api-ms-win-.*\.dll)$' || true)"
             if [ -n "$unexpected" ]; then echo "unexpected DLL imports in $exe: $unexpected"; exit 1; fi
           done
 

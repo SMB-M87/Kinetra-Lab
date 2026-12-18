@@ -3,7 +3,7 @@
 # at the commit Lab records, does
 # the work with the workflow's own token, so a post appears as github-actions[bot] and never
 # under a person's name. The run's log and summary name who started it and link the post.
-# See external/Kinetra/tools/README.md#discussionpy and Kinetra's docs/github.md.
+# See https://github.com/SMB-M87/Kinetra/wiki/Tools#discussionpy and https://github.com/SMB-M87/Kinetra/wiki/Work-github.
 #
 # Start it from a session, with the text in a file:
 #   gh api -X POST repos/<owner>/<repo>/actions/workflows/discussion.yml/dispatches \

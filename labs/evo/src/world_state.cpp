@@ -4,6 +4,8 @@
 #include "random_state.h"
 #include "record_lines.h"
 
+#include <kinetra/simulation/fingerprint.h>
+
 #include <algorithm>
 #include <bit>
 #include <charconv>
@@ -869,6 +871,14 @@ void World::store(std::ostream &out) const {
     if (flow)
         out << "stream " << random_state::text_of(plants_->state().random) << '\n';
     out << "end\n";
+}
+
+std::uint64_t World::fingerprint() const {
+    std::ostringstream out;
+    store(out);
+    kinetra::Fingerprint hash;
+    hash.add(std::string_view(out.view()));
+    return hash.value();
 }
 
 World World::restored(std::istream &in, const WorldSettings &rules) {

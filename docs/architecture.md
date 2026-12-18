@@ -146,7 +146,7 @@ An arrow means the same in every application ([design](https://github.com/SMB-M8
 | Dotio | The speed the enemy's steering limit settles at under friction; the player's own; a crate, which has no limit, the player's | The enemy's steering limit: its state's force times the movement multiplier | STATE, PASSING, SEPARATION, RESULT | 2.4 units, three body radii (`dotio::arrow_reference`) |
 | i4sim | SPEED | FORCE | SEEK, COLLISION, BORDER, PREDICTIVE, RESULT | The blueprint's largest mover extent (`i4sim::arrow_reference`) |
 
-Arrows scale with the world: their length and their strokes are world lengths (Kinetra's [arrow styles](../external/Kinetra/docs/engine/launcher-overlays.md#presentation-helpers)), so the picture is the same at every zoom and far zoomed out an arrow is as small as its body; only a shaft thinner than one pixel is widened to one. While VELOCITY or FORCES is on, a ring of the reference length around the selected agent, enemy or mover shows where an arrow at its limit ends. i4sim's target arrows are not shares of a limit: they end at their target.
+Arrows scale with the world: their length and their strokes are world lengths (Kinetra's [arrow styles](https://github.com/SMB-M87/Kinetra/wiki/Engine-launcher-overlays#presentation-helpers)), so the picture is the same at every zoom and far zoomed out an arrow is as small as its body; only a shaft thinner than one pixel is widened to one. While VELOCITY or FORCES is on, a ring of the reference length around the selected agent, enemy or mover shows where an arrow at its limit ends. i4sim's target arrows are not shares of a limit: they end at their target.
 
 ### Motion aids
 
