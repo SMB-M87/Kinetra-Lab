@@ -169,6 +169,19 @@ class WatchTests(unittest.TestCase):
         self.assertIn(f"`windows (UCRT64)`: step \"{RETRY}\" (infrastructure)", body)
         self.assertIn("Every failure is infrastructure", body)
 
+    def test_a_timed_out_job_names_the_running_step_and_is_a_break(self) -> None:
+        soak = "Soak and slow tests (main and manual runs only)"
+        hung = job("linux (build)", "timed_out", steps=[("Install Ubuntu's packages", "success"),
+                                                         (soak, "cancelled")])
+        stub = Stub({59: [hung], 54: GREEN}, earlier=[(59, RED_SHA), (54, GREEN_SHA)])
+        self.assertEqual(run(stub, 59), "open")
+        body = stub.writes[0][2]["body"]
+        self.assertIn(f"`linux (build)`: step \"{soak} (timed out)\"\n", body)
+        self.assertNotIn("infrastructure", body)
+        self.assertEqual(w.failures([job("web", "timed_out", steps=[])]), [("web", "(timed out)")])
+        self.assertFalse(w.is_infra("(timed out)"))
+        self.assertTrue(w.is_infra("MSYS2 again after a stalled mirror (timed out)"))
+
     def test_a_break_beside_a_stall_is_not_only_infrastructure(self) -> None:
         jobs = STALL + [job("linux (sanitizers)", "failure",
                             steps=[("AddressSanitizer and UndefinedBehaviorSanitizer", "failure")])]

@@ -40,6 +40,8 @@ Api = Callable[..., object]
 
 
 RED = ("failure", "timed_out")
+NO_STEP = "(no step named)"
+TIMED_OUT = "(timed out)"
 
 
 def watched_jobs(jobs: list[dict]) -> list[dict]:
@@ -78,13 +80,20 @@ def failures(jobs: list[dict]) -> list[tuple[str, str]]:
         # A setup step that failed after the break (a cache save or an upload under !cancelled())
         # is not the cause: name the last failed step that is not one, when there is one.
         cause = [step for step in steps if not is_infra(step)] or steps
-        out.append((j["name"], cause[-1] if cause else "(no step named)"))
+        if j.get("conclusion") == "timed_out" and not cause:
+            # The job ran past its timeout-minutes: the step that was running ends cancelled. A
+            # hung test or a soak run that outgrew the job is a break, not infrastructure.
+            running = [s.get("name", "") for s in j.get("steps") or [] if s.get("conclusion") == "cancelled"]
+            cause = [f"{running[-1]} (timed out)" if running else TIMED_OUT]
+        out.append((j["name"], cause[-1] if cause else NO_STEP))
     return out
 
 
 def is_infra(step: str) -> bool:
     """A failure in a step that sets up the machine, or in no step at all (a lost runner)."""
-    return step == "(no step named)" or step.startswith(INFRA_STEPS)
+    if step.endswith("(timed out)"):
+        return step != TIMED_OUT and step.startswith(INFRA_STEPS)
+    return step == NO_STEP or step.startswith(INFRA_STEPS)
 
 
 def decide(state: str, open_issue: int | None) -> str | None:

@@ -17,8 +17,8 @@
 # - site runs also when bench-data failed or found no point: the coverage report still comes.
 # - windows-watch (#504, every job since SMB-M87/Kinetra#429) turns a red run of main into one
 #   issue, "CI red on main", and closes it at the next green one: a pull request runs only CI's
-#   CLANG64 entry and no sanitizers, fuzzer, coverage or soak tests, so such a break is found here. It writes only issues, reads the run's jobs and
-#   main's earlier runs through the API, and runs the script from main, nothing from the run.
+#   CLANG64 entry and no sanitizers, fuzzer, coverage or soak tests, so such a break is found
+#   here. It writes only issues, reads the run's jobs and main's earlier runs through the API, and runs the script from main, nothing from the run.
 #   See tools/ci/README.md.
 name: After CI
 
