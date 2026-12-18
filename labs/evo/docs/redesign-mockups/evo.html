@@ -478,8 +478,10 @@ function proving2() {
 
 const scenes = { lineage1, lineage2, village1, village2, proving1, proving2 };
 document.fonts.load(`600 16px Inter`).then(() => {
-  const name = new URLSearchParams(location.search).get('scene') || 'lineage1';
-  scenes[name]();
+  // Only a scene this page defines: the name comes from the URL.
+  const asked = new URLSearchParams(location.search).get('scene');
+  const draw = Object.keys(scenes).includes(asked) ? scenes[asked] : scenes.lineage1;
+  draw();
   document.title = 'done';
 });
 </script></body></html>
