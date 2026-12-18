@@ -51,6 +51,32 @@ TEST_CASE("the guide lays out and draws in the runtime's theme, and keeps it in 
                   "a frame without a runtime keeps the theme of the last drawn one");
 }
 
+TEST_CASE("sound cues hand the run's UI-sound switch to the Runtime's audio both ways") {
+    // The launcher's own click reads Runtime::audio().settings().ui (SMB-M87/Kinetra#417), so the
+    // value a lab's run holds reaches the audio, off as well as on.
+    kinetra::Runtime runtime("Kinetra UI sound switch", 320, 240);
+    const auto settings = std::make_shared<kinetra::SoundSettings>();
+    kinetra_lab::SoundCues cues(settings);
+    settings->ui = true;
+    cues.flush(runtime);
+    REQUIRE(runtime.audio().settings().ui);
+    settings->ui = false;
+    cues.flush(runtime);
+    CHECK_FALSE_MESSAGE(runtime.audio().settings().ui,
+                        "a run that switches UI sounds off silences the launcher too");
+    CHECK(runtime.audio().settings().on);
+    CHECK(runtime.audio().settings().volume == doctest::Approx(0.3f));
+
+    // A launcher preview's silent queue leaves the runtime's switch as it is.
+    const auto preview = std::make_shared<kinetra::SoundSettings>();
+    preview->ui = true;
+    kinetra_lab::SoundCues silent(preview, true);
+    silent.click_if(true);
+    silent.flush(runtime);
+    CHECK_FALSE(runtime.audio().settings().ui);
+    CHECK(silent.pending().empty());
+}
+
 TEST_CASE("sound cues apply the run's settings to the Runtime's audio and empty their queue") {
     kinetra::Runtime runtime("Kinetra sound cues", 320, 240);
     const auto settings = std::make_shared<kinetra::SoundSettings>();

@@ -494,6 +494,26 @@ TEST_CASE("a number argument refuses every other text with the caller's message"
     }
 }
 
+TEST_CASE("sound cues keep a lab's game cues while its UI sounds are off") {
+    // SoundSettings::ui switches only the interface's click (SMB-M87/Kinetra-Lab#946): a game
+    // cue such as Dotio's hit() still queues with the default settings.
+    auto settings = std::make_shared<kinetra::SoundSettings>();
+    REQUIRE_FALSE(settings->ui);
+    kinetra_lab::SoundCues cues(settings);
+    cues.click_if(true);
+    cues.play(kinetra::sounds::hit(), 0.5f);
+    cues.click_if(true);
+    REQUIRE(cues.pending().size() == 1);
+    CHECK(cues.pending()[0].effect.tones[0].start_hz == kinetra::sounds::hit().tones[0].start_hz);
+    CHECK(cues.pending()[0].gain == doctest::Approx(0.5f));
+    // The run switches UI sounds off again through the shared settings: the next click is silent.
+    settings->ui = true;
+    cues.click_if(true);
+    settings->ui = false;
+    cues.click_if(true);
+    CHECK(cues.pending().size() == 2);
+}
+
 TEST_CASE("sound cues queue clicks the interface took and keep as many as the mixer sounds") {
     auto settings = std::make_shared<kinetra::SoundSettings>();
     kinetra_lab::SoundCues cues(settings);

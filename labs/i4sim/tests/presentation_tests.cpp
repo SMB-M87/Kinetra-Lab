@@ -1424,7 +1424,17 @@ TEST_CASE("i4sim clicks for a press its settings toolbar takes, not for one on t
     CHECK(session->sounds()[0].effect.count == kinetra::sounds::click().count);
     CHECK(session->sounds()[0].effect.tones[0].start_hz == kinetra::sounds::click().tones[0].start_hz);
 
-    // The `?` button is the guide's: the session hears it on another line.
+    // The `?` button is the guide's: the session hears it on another line, which also stays
+    // silent by default.
+    auto quiet_guided = i4sim::create_session(42, i4sim::default_blueprint_directory(),
+                                              i4sim::test::showcase_blueprint("corridor-passing"));
+    kinetra::SyntheticInput quiet_guide_input;
+    quiet_guided->advance(0, quiet_guide_input.next_frame(), camera);
+    quiet_guided->advance(
+        0, quiet_guide_input.move_to(kinetra_lab::Guide::help_rect().center()).click().next_frame(), camera);
+    CHECK_MESSAGE(quiet_guided->sounds().empty(), "a default start plays no click for the guide's `?`");
+
+    // With UI sounds on, the guide's press clicks.
     auto guided_memory = std::make_shared<kinetra_lab::GuideMemory>();
     guided_memory->sound->ui = true;
     auto guided =
