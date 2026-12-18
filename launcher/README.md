@@ -78,7 +78,7 @@ What the launcher keeps between runs ([saved data](../labs/README.md#saved-data)
 
 Each lab's cards page has the rows' cards (`<lab>.settings.data_folder`, `.export`, `.import`). The capture tool and the tour count four cards in the launcher's list (`launcher_cards`).
 
-**The panel's height.** `kinetra::SettingsOverlay::scale()` sizes the panel for 228 x 315 panel pixels. i4sim's panel, Lab's tallest, is 361 high with both help sections open without MY DATA, and 397 (web) or 407 (desktop, the folder's path wraps under its button) with it; with SIM CONTROLS alone open it fits 315. In a window under about 820 pixels high, both sections open reach past the window until `scale()` assumes the taller panel (`menu_tests.cpp` measures it).
+**The panel's height.** `kinetra::SettingsOverlay::scale()` sizes the panel for 228 x 420 panel pixels (SMB-M87/Kinetra#411). i4sim's panel, Lab's tallest, is 361 high with both help sections open without MY DATA, and 397 (web) or 407 (desktop, the folder's path wraps under its button) with it; so it fits in every window, and the scale never changes when a section opens (`menu_tests.cpp` measures it).
 
 ## Arguments
 
