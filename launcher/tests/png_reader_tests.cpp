@@ -437,7 +437,10 @@ TEST_CASE("the PNG reader refuses a broken file") {
         auto longer = raw;
         longer.push_back(13);
         check_refused(rgb_file(2, 2, stored(longer)));
-        std::vector<Token> tokens(raw.begin(), raw.end());
+        // Reserved up front, as in the overlap subcase above, so g++ 16 sees no growth (#970).
+        std::vector<Token> tokens;
+        tokens.reserve(raw.size() + 1);
+        tokens.assign(raw.begin(), raw.end());
         tokens.emplace_back(Match{3, 3});
         check_refused(rgb_file(2, 2, fixed(tokens, raw)));
     }
