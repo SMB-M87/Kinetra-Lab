@@ -1776,3 +1776,129 @@ TEST_CASE("on a phone a tap reaches the map's fold button, the overlays' legend,
         CHECK_FALSE(application.time().paused());
     }
 }
+
+namespace {
+/// A session of the stored open world on a phone, paused, whose first tap made the device touch,
+/// with FOOD in the hand: each placement scatters food (World::Tally::scattered), wherever it lands.
+struct PhoneHand {
+    std::unique_ptr<evo::Session> session =
+        session_of(evo::Configuration::open_world, std::make_shared<kinetra_lab::GuideMemory>());
+    evo::Application &application = session->application();
+    kinetra::Camera2D camera = window({390, 844});
+    SyntheticInput input;
+    static constexpr Vec2 meadow{195, 420};
+    /// 1/60 s frames: more than the 0.4 s of a hold.
+    static constexpr int hold_frames = 30;
+
+    PhoneHand() {
+        application.time().set_paused(true);
+        input.touch_tap(1, meadow);
+        run(*session, input, camera);
+        application.clear_selection();
+        application.hand_tool = evo::HandTool::food;
+    }
+    std::uint64_t scattered() const { return application.world().tally().scattered; }
+    void frames(int count) { run(*session, input, camera, count); }
+    /// One finger down at `from`, dragged 60 pixels right and down, then lifted.
+    void drag_from(Vec2 from) {
+        input.touch_down(3, from);
+        frames(1);
+        for (int step = 1; step <= 6; ++step) {
+            input.touch_move(3, from + Vec2{10, 10} * static_cast<float>(step));
+            frames(1);
+        }
+        input.touch_up(3);
+        frames(2);
+    }
+};
+} // namespace
+
+TEST_CASE("on a phone a drag that starts on the map, the HAND toolbar or the brain panel moves no camera "
+          "(#1053)") {
+    PhoneHand phone;
+    auto &application = phone.application;
+    const auto map = evo::map_layout(application, evo::theme(), phone.camera.viewport);
+    REQUIRE(map.has_value());
+    const auto still = [&](Vec2 from) {
+        const auto start = phone.camera.position;
+        phone.drag_from(from);
+        CHECK(phone.camera.position.x == start.x);
+        CHECK(phone.camera.position.y == start.y);
+    };
+    SUBCASE("the map's title row") {
+        still(map->bounds.corner + Vec2{30, 6});
+    }
+    SUBCASE("NEXT GROUP") {
+        still(map->button.center());
+    }
+    SUBCASE("the HAND toolbar") {
+        still({200, 10});
+    }
+    SUBCASE("the brain panel") {
+        const auto &creature = application.world().creatures().front();
+        application.follow(creature.id);
+        phone.frames(2);
+        REQUIRE(application.chosen());
+        const auto panel = evo::brain_panel(phone.camera.viewport);
+        still((panel.bounds.min + panel.bounds.max) * 0.5f);
+        CHECK(application.chosen());
+    }
+}
+
+TEST_CASE("on a phone a finger that lands beside a held tool button places once, also when it then rests "
+          "(#1053)") {
+    PhoneHand phone;
+    const auto food = rect_of(*phone.session, "evo.hand.food_button");
+    REQUIRE(food.has_value());
+    phone.input.touch_down(5, food->center());
+    phone.frames(2);
+    const auto before = phone.scattered();
+    phone.input.touch_down(3, PhoneHand::meadow);
+    phone.frames(2);
+    const auto landed = phone.scattered();
+    REQUIRE_MESSAGE(landed > before, "the landing finger places, as a right click");
+    phone.frames(PhoneHand::hold_frames);
+    CHECK_MESSAGE(phone.scattered() == landed, "one finger, one placement: its rest places nothing more");
+    phone.input.touch_up(3);
+    phone.input.touch_up(5);
+    phone.frames(2);
+    CHECK(phone.scattered() == landed);
+}
+
+TEST_CASE("on a phone a hold places nothing after a pinch, after a focus loss or in explain mode (#1053)") {
+    PhoneHand phone;
+    auto &input = phone.input;
+    SUBCASE("a pinch, then one finger left at rest: no hold, and its lift selects nothing") {
+        input.touch_down(3, PhoneHand::meadow);
+        input.touch_down(4, PhoneHand::meadow + Vec2{60, 0});
+        phone.frames(1);
+        input.touch_move(4, PhoneHand::meadow + Vec2{120, 0});
+        phone.frames(2);
+        input.touch_up(4);
+        phone.frames(PhoneHand::hold_frames);
+        input.touch_up(3);
+        phone.frames(2);
+        CHECK(phone.scattered() == 0);
+        CHECK_FALSE(phone.application.selected());
+    }
+    SUBCASE("a focus loss ends the hold: the next touch starts its 0.4 s anew") {
+        input.touch_down(3, PhoneHand::meadow);
+        phone.frames(18);
+        input.lose_focus();
+        phone.frames(1);
+        input.touch_down(4, PhoneHand::meadow);
+        phone.frames(12);
+        CHECK_MESSAGE(phone.scattered() == 0, "0.3 s, then 0.2 s, are no hold");
+        phone.frames(PhoneHand::hold_frames);
+        CHECK(phone.scattered() > 0);
+    }
+    SUBCASE("in explain mode a hold explains and places nothing") {
+        input.touch_tap(9, help_button);
+        phone.frames(2);
+        input.touch_down(3, PhoneHand::meadow);
+        phone.frames(PhoneHand::hold_frames);
+        input.touch_up(3);
+        phone.frames(2);
+        CHECK(phone.scattered() == 0);
+    }
+}
