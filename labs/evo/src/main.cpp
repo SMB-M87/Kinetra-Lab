@@ -51,7 +51,7 @@ constexpr const char *usage =
     "[--habitat "
     "meadow|maze|rift|open] [--tools] [--patches] [--no-bodies] [--body-drift X] [--temperament-drift X] "
     "[--evolve-mutation] [--brain-kind reflex|mind [--reward X]] [--movement glide|body] [--ecology "
-    "pieces|flow] [--one-founder] [--settle [--crafts "
+    "pieces|flow] [--one-founder] [--night on|unsheltered|off [--night-pack N]] [--settle [--crafts "
     "N] "
     "[--diligence X] "
     "[--drift X]] "
@@ -939,6 +939,8 @@ int main(int argc, char **argv) {
         bool brain = false, code = false, imitation = false, experience = false, tools = false;
         bool patches = false, settle = false, no_bodies = false, evolve_mutation = false;
         bool one_founder = false;
+        std::optional<std::string> night;
+        std::optional<int> night_pack;
         std::optional<int> crafts;
         std::optional<float> diligence, drift, body_drift, temperament_drift, reward;
         std::optional<evo::Handicap> handicap;
@@ -1063,6 +1065,13 @@ int main(int argc, char **argv) {
                 patches = true;
             else if (option == "--one-founder")
                 one_founder = true;
+            else if (option == "--night" && i + 1 < arguments.size()) {
+                night = arguments[++i];
+                if (*night != "on" && *night != "unsheltered" && *night != "off")
+                    throw std::invalid_argument("--night takes on, unsheltered or off");
+            } else if (option == "--night-pack" && i + 1 < arguments.size())
+                night_pack =
+                    kinetra_lab::number_argument<int>(arguments[++i], "Invalid pack of night hunters", 1, 64);
             else if (option == "--settle")
                 settle = true;
             else if (option == "--crafts" && i + 1 < arguments.size())
@@ -1369,6 +1378,30 @@ int main(int argc, char **argv) {
             if (start.settings.ecology == evo::Ecology::flow)
                 std::cout << "Ecology: flow, a star and plants that bear the food\n";
             start.settings.crafts = crafts.value_or(start.settings.crafts);
+            // A world of one line has night and day (found_one_line()), but not with hunters of its
+            // own, which keep their rescue, nor under flow, whose star keeps its own night.
+            if (start.settings.night.on && !night &&
+                (start.settings.hunters > 0 || start.settings.ecology == evo::Ecology::flow)) {
+                start.settings.night.on = false;
+                start.settings.hunter_rescue_below = evo::WorldSettings{}.hunter_rescue_below;
+            }
+            if (night) {
+                // Night and day (#1048): hunters come only by night, so none of the world's own.
+                // A world of one line has them already (found_one_line()); off turns them off.
+                start.settings.night.on = *night != "off";
+                start.settings.night.shelter = *night != "unsheltered";
+                if (start.settings.night.on)
+                    start.settings.hunter_rescue_below = 0;
+            }
+            start.settings.night.pack = night_pack.value_or(start.settings.night.pack);
+            if (start.settings.night.on) {
+                std::cout << "Night: " << start.settings.night.day_seconds << " s of day, "
+                          << start.settings.night.night_seconds << " s of night, "
+                          << (start.settings.night.pack > 0
+                                  ? "a pack of " + std::to_string(start.settings.night.pack) + " hunters"
+                                  : std::string("a pack of hunters that grows with the family"))
+                          << (start.settings.night.shelter ? "" : " that no fire or hut keeps off") << '\n';
+            }
             start.settings.diligence = diligence.value_or(start.settings.diligence);
             start.settings.diligence_drift = drift.value_or(start.settings.diligence_drift);
             if (habitat != evo::Habitat::meadow)

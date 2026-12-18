@@ -6,7 +6,7 @@
 
 namespace evo {
 
-/// The 151 explain cards of these docs, sorted by id.
+/// The 155 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog evo_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -306,6 +306,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
+            "evo.chronicle.died_in_night",
+            "Died in the night",
+            "A hunter caught the last grazer of the tribe by night.",
+            "No fire's light or hut kept the hunters off where the last of the family stood.",
+            "Look back in the chronicle for the fire it lacked.",
+            "labs/evo/docs/cards.md#the-statistics",
+        },
+        kinetra::ui::ExplainCard{
             "evo.chronicle.fire_lit",
             "Fire lit",
             "A camp lit its fire from wood its grazers brought.",
@@ -319,6 +327,22 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A camp's fire burned its last wood and went out.",
             "Fires need feeding; a lost fire stalls the camp until it burns again.",
             "Watch the camp's wood pile before its fire goes out.",
+            "labs/evo/docs/cards.md#the-statistics",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.chronicle.night_dark",
+            "Night without a fire",
+            "Night fell on a tribe with no fire burning; hunters walk in from the edge until dawn.",
+            "Only a fire's light or a hut keeps hunters off: in the dark they catch whom they reach.",
+            "Count the family at dawn against nightfall.",
+            "labs/evo/docs/cards.md#the-statistics",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.chronicle.night_lit",
+            "Night with a fire",
+            "Night fell while a fire of the tribe burned; hunters walk in from the edge until dawn.",
+            "In a fire's light no hunter smells or catches a grazer, so the family sleeps safe by it.",
+            "Watch the hunters stop at the edge of the light.",
             "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
@@ -647,6 +671,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Moves the camera to the next group of creatures, largest first, as G does.",
             "Creatures within two sense reaches of each other form a group; jumps find every one.",
             "Press G a few times and watch the groups shrink.",
+            "labs/evo/docs/cards.md#the-statistics",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.hud.night_clock",
+            "Night and day",
+            "The clock of a line: four minutes of day, then one of night, moonlit or dark in turn.",
+            "By night hunters come from the edge, more for a big family; only firelight or a hut stops them.",
+            "Feed the fire before the clock says NIGHT.",
             "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{

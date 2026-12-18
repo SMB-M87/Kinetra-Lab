@@ -61,10 +61,12 @@ kinetra::ui::ExplainCard configuration_explain_card(Configuration configuration)
 /// Makes `settings` a world of one line (#945, #1032): one grazer founder, no grazer walks in
 /// when the line thins, so it may die out, and a sparse meadow that grows back slowly, which
 /// keeps the line a family of about ten by the first night with FIRE and HUT on time (#999,
-/// findings.md#a-sparse-meadow-for-one-line). The program's `--one-founder` and the launcher's
-/// ADA'S LINE both found their world with it. Leaves everything else alone.
+/// findings.md#a-sparse-meadow-for-one-line); and night and day with the hunters that come by
+/// night, kept off by a fire's light (NightSettings, #1048, findings.md#night-and-day-for-one-line),
+/// so no hunter of its own and no hunter rescue. The program's `--one-founder` and the
+/// launcher's ADA'S LINE both found their world with it. Leaves everything else alone.
 void found_one_line(WorldSettings &settings);
-/// The settings of ADA'S LINE as the launcher founds it: the settling meadow without hunters,
+/// The settings of ADA'S LINE as the launcher founds it: the settling meadow without hunters by day,
 /// moving as founded worlds do (default_movement), made one line by found_one_line(). The same
 /// world as `kinetra_evo --graduates --settle --one-founder` founds, given the same founders.
 WorldSettings one_line_settings();

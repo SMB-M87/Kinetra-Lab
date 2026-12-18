@@ -24,6 +24,9 @@ std::optional<Rung> rung_of(const Event &event) {
     case EventKind::craft_found:
     case EventKind::fire_out:
     case EventKind::camp_left:
+    case EventKind::night_lit:
+    case EventKind::night_dark:
+    case EventKind::died_in_night:
         return std::nullopt;
     }
     return std::nullopt;

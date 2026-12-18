@@ -130,6 +130,12 @@ enum class EventKind : std::uint8_t {
     built,
     /// A camp was left: the last grazer of its tribe died.
     camp_left,
+    /// Night fell (NightSettings) on a tribe with a fire burning at one of its camps, or on
+    /// one without: then nothing keeps the night's hunters off but a hut.
+    night_lit,
+    night_dark,
+    /// A hunter caught the last grazer of a tribe by night.
+    died_in_night,
 };
 
 /// One line of the chronicle: what happened, at which tick, to which tribe, and for

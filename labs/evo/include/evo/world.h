@@ -90,6 +90,29 @@ enum class Handicap : std::uint8_t { none, deaf, mute };
 
 /// The rules of a meadow, in world units, seconds and units of energy; one piece of food is
 /// `food_energy`. Defaults are the lab's own game.
+/// Night and day (#1048): a world turns day into night and back on a clock of whole ticks from
+/// tick 0, `day_seconds` of light and then `night_seconds` of night. At each nightfall a pack of
+/// hunters walks in: `pack` when above zero, else one draw of `pack_share` for each grazer then
+/// living, at least one and at most `pack_limit`, so a larger family draws a larger pack. They
+/// are mutated copies of the hunter stored with the release's open world
+/// (evo::stored_open_world_hunter()), each at a free point within `edge` of the world's edge;
+/// by night a hunter neither pays energy nor has children, and at dawn every hunter leaves
+/// (Cause::left). Off by default; a world of one line has it (evo::found_one_line()). It needs
+/// no hunters of the world's own (no `hunters`, no `hunter_rescue_below`) and food in pieces,
+/// since a hunter that leaves takes its energy out of a world of `flow`'s ledger.
+struct NightSettings {
+    bool on{false};
+    float day_seconds{240}, night_seconds{60};
+    int pack{0};
+    float pack_share{1.f / 6};
+    int pack_limit{8};
+    float edge{6};
+    /// Whether the light of a burning fire and a hut keep the night's hunters off, as they
+    /// keep off every hunter. Off only to measure a line without that shelter
+    /// (`kinetra_evo --night unsheltered`): then a hunter smells and catches a grazer anywhere.
+    bool shelter{true};
+};
+
 struct WorldSettings {
     /// Half the starting meadow's width and height; its center is the origin.
     kinetra::Vec2 half_extents{32, 20};
@@ -152,6 +175,8 @@ struct WorldSettings {
     /// stored generation that is looked at again. A rescued founder is always a mutated copy.
     int founders{48}, hunters{0};
     bool mutate_founders{true};
+    /// Night and day, with the hunters that come by night (#1048).
+    NightSettings night{};
     /// A creature starts with `birth_energy`, which its parent pays, and has a child as soon
     /// as it holds `breed_energy`. It stores at most `energy_limit` and eats nothing beyond.
     float birth_energy{2}, breed_energy{4}, energy_limit{5};
@@ -419,7 +444,9 @@ struct Creature {
 };
 
 /// Why a creature died.
-enum class Cause : std::uint8_t { starved, aged, caught };
+/// Why a creature left the world: it starved, died of age, was caught by a hunter, or, a
+/// hunter of the night, left at dawn (NightSettings).
+enum class Cause : std::uint8_t { starved, aged, caught, left };
 
 /// Who died in a world's last tick and why, for an observer: what the creature was when it
 /// died. Its body, brain and load are gone.
@@ -462,6 +489,8 @@ struct Tally {
     std::uint64_t droughts{};
     /// Hunters the hand released (World::release_hunters).
     std::uint64_t hand_hunters{};
+    /// Nights that fell, and hunters that came at nightfall (NightSettings).
+    std::uint64_t nights{}, night_hunters{};
 
     /// Whether a hand touched the world with any tool: what is counted in it is then no longer
     /// the lab's own measurement.
@@ -619,8 +648,23 @@ class World {
     std::span<const Death> deaths() const { return deaths_; }
     /// Whether `point` lies in the light of a burning fire.
     bool lit(kinetra::Vec2 point) const;
-    /// Whether a grazer at `point` is out of a hunter's reach: in the light of a fire, or by a hut.
+    /// Whether a grazer at `point` is out of a hunter's reach: in the light of a fire, or by a
+    /// hut; nowhere in a world whose night's hunters ignore shelter (NightSettings::shelter).
     bool sheltered(kinetra::Vec2 point) const;
+    /// Whether it is night now (NightSettings): never in a world without nights.
+    bool night() const;
+    /// The clock of a world with nights (NightSettings), nothing without: whether it is night,
+    /// which day or night it is, counted from 1, and the whole seconds until the next nightfall or
+    /// dawn, rounded up; and whether the night is moonlit: every other night, the first of them
+    /// set by the seed, so a seed's nights alternate between moonlit and dark (the user, #1048).
+    /// The moon is for the eye: it changes no rule.
+    struct NightClock {
+        bool night{};
+        bool moonlit{};
+        int count{};
+        int seconds_left{};
+    };
+    std::optional<NightClock> night_clock() const;
     /// Whether `point` lies in the smoke of a kiln that works: no food grows there.
     bool smoky(kinetra::Vec2 point) const;
     const Tally &tally() const { return tally_; }
@@ -676,6 +720,11 @@ class World {
     /// The rocks and walls as the shapes sense() takes.
     std::vector<kinetra::ConvexShape> obstacles_;
     Tally tally_;
+    /// The hunter whose copies come by night, in a world with nights (NightSettings).
+    std::optional<Founder> night_hunter_;
+    /// The ids of the pack out tonight, night_pack_ from night_first_ on; none by day. A hunter
+    /// the hand releases is no part of it (night_hunter()).
+    std::uint32_t night_first_{}, night_pack_{};
     std::uint64_t ticks_{};
     std::uint32_t next_id_{1};
     /// The founder each role takes next, in turn.
@@ -779,6 +828,11 @@ class World {
     std::optional<std::size_t> nearest_stone(kinetra::Vec2 position, float reach) const;
     /// Clips a single-axis displacement against the maze walls.
     kinetra::Vec2 clear_maze_step(kinetra::Vec2 position, kinetra::Vec2 step, float radius) const;
+    void turn_night();
+    /// Whether this creature is a hunter of tonight's pack, which pays no energy, has no children
+    /// and leaves at dawn.
+    bool night_hunter(const Creature &creature) const;
+    void tell_night_deaths();
     void grow_food();
     /// Under Ecology::flow: the plants' slice of this tick, and the fruit they bore as food.
     void grow_plants();

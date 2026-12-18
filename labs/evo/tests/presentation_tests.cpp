@@ -1875,6 +1875,26 @@ TEST_CASE("the overlays' legend is wide enough for every row's note (#629)") {
     CHECK(outside == 0);
 }
 
+TEST_CASE("the chronicle tells a night with a fire, one without, and a line that died in it (#1048)") {
+    const std::vector<evo::Event> chronicle{{2400, evo::EventKind::night_lit, 0},
+                                            {2400, evo::EventKind::night_dark, 1},
+                                            {2700, evo::EventKind::died_in_night, 1}};
+    const auto feed = evo::chronicle_feed(chronicle, 270, 0.1f, kinetra::ui::Motion{});
+    REQUIRE(feed.size() == 3);
+    CHECK(feed[0].words == "died out in the night: no fire kept the hunters off");
+    CHECK(feed[0].card == "evo.chronicle.died_in_night");
+    CHECK(feed[1].words == "had no fire as night fell: hunters come");
+    CHECK(feed[1].card == "evo.chronicle.night_dark");
+    CHECK(feed[2].words == "kept a fire as night fell");
+    CHECK(feed[2].card == "evo.chronicle.night_lit");
+}
+
+TEST_CASE("the night's clock counts down to dawn by night and to nightfall by day (#1048)") {
+    CHECK(evo::night_clock_text({.night = true, .count = 1, .seconds_left = 43}) == "NIGHT 1  DAWN IN 0:43");
+    CHECK(evo::night_clock_text({.night = false, .count = 2, .seconds_left = 200}) == "DAY 2  NIGHT IN 3:20");
+    CHECK(evo::night_clock_text({.night = false, .count = 1, .seconds_left = 240}) == "DAY 1  NIGHT IN 4:00");
+}
+
 TEST_CASE("the chronicle feed shows the last five events, newest first, with their times (#629)") {
     const std::vector<evo::Event> chronicle{{10, evo::EventKind::camp_founded, 0},
                                             {20, evo::EventKind::fire_lit, 0},
