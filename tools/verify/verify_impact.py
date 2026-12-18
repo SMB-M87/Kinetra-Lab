@@ -11,7 +11,7 @@ the level, the targets and CTest regex per preset, and the commands. A moved ext
 pointer is classified by its Kinetra range, with Kinetra's table in the same format at
 external/Kinetra/tools/verify/impact.md when it exists. A path that no row names is Full.
 
---run runs the commands: the docs and copies checks, then every build, and the tests of the
+--run runs the commands: the docs, copies and comments checks, then every build, and the tests of the
 dev rows (graphics tests only with --graphics; the fuzz rows, which need Clang with libFuzzer,
 only with --fuzz). Exit status: 0, or 1 when a check failed
 under --run (2 on a usage, table or Git error).
@@ -315,6 +315,7 @@ def commands_for(
     for term in terms:
         copies += ["--term", term]
     commands.append(Command(copies, label="copies"))
+    commands.append(Command(["python3", f"{KINETRA}/tools/check_comments.py", "--root", ".", "--base", base], label="comments"))
     if plan.level != "Docs":
         commands += build_and_test(plan.lab_rows(), ".", dev_preset, graphics, fuzz)
         commands += build_and_test(plan.kinetra_rows, KINETRA, dev_preset, graphics, fuzz)

@@ -1,6 +1,6 @@
 # Verification by impact
 
-`verify_impact.py` reads the changed paths of a branch and shows, or with `--run` runs, the verification that [Verification in Lab](../../.agents/README.md#verification-in-lab) asks for: the level, the build targets and CTest regex per preset, and the docs and copies checks. It takes the targets from one table, [impact.md](impact.md), which the agent rules link, so an agent, the `verify` skill and a developer choose the same checks.
+`verify_impact.py` reads the changed paths of a branch and shows, or with `--run` runs, the verification that [Verification in Lab](../../.agents/README.md#verification-in-lab) asks for: the level, the build targets and CTest regex per preset, and the docs, copies and comments checks. It takes the targets from one table, [impact.md](impact.md), which the agent rules link, so an agent, the `verify` skill and a developer choose the same checks.
 
 ## Table of contents
 
