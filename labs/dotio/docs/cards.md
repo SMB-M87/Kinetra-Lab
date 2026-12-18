@@ -752,8 +752,8 @@ try: Raise STRENGTH in a crowd and look for spikes.
 
 ```card id=dotio.hud.end_screen
 title: End screen
-what: How the round ended: what hit you and from where, your numbers and your last 5 seconds of health.
-why: The world slows to a stop first, so you see the hit; a round with INVULNERABLE or slowed time does not count.
+what: How the round ended: what hit you, from where, your numbers and your last health.
+why: The world slows to a stop first, so you see the hit. Cheats and slow time do not count.
 try: Wait half a second, then press Space or tap to play again.
 ```
 
