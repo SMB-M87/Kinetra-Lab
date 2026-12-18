@@ -340,9 +340,9 @@ jobs:
           launcher/tests labs/demo/tests labs/dotio/tests labs/i4sim/tests labs/shared/tests tools/capture
 
       # A failed test writes its log ring, seed and run log into $KINETRA_ARTIFACTS/<test>/, and
-      # each smoke run its log into kinetra_smoke.<name>/ there (Kinetra's docs/workbench.md,
-      # evidence of a failed test); the last step keeps the folder when the job fails. Set before
-      # the first configure, which reads it for the smoke runs.
+      # each smoke run that starts a program directly its log into kinetra_smoke.<name>/ there
+      # (Kinetra's docs/workbench.md, evidence of a failed test); the last step keeps the folder
+      # when the job fails. Set before the first configure, which reads it for the smoke runs.
       - name: Folder for a failed test's evidence
         if: matrix.check == 'build'
         run: echo "KINETRA_ARTIFACTS=$GITHUB_WORKSPACE/failure-evidence" >> "$GITHUB_ENV"

@@ -100,18 +100,21 @@ if(KINETRA_BUILD_RUNTIME)
     kinetra_lab_add_smoke(evo kinetra_evo --unschooled)
     # A short film of a run, written next to the build's other test output.
     if(BUILD_TESTING AND KINETRA_TEST_GRAPHICS)
+        kinetra_lab_smoke_log(evo-record record_log)
+        kinetra_lab_smoke_log(evo-open-world-hunter hunter_log)
+        kinetra_lab_smoke_log(evo-load-world-no-hunter no_hunter_log)
         add_test(NAME kinetra_smoke:evo-record COMMAND kinetra_evo --unschooled --seconds 6 --speed 4 --brain
-            --record ${CMAKE_CURRENT_BINARY_DIR}/evo-smoke.gif)
+            --record ${CMAKE_CURRENT_BINARY_DIR}/evo-smoke.gif ${record_log})
         set_tests_properties(kinetra_smoke:evo-record PROPERTIES LABELS "graphics;unit" TIMEOUT 120
             PASS_REGULAR_EXPRESSION "Filmed 31 frames")
         # The hand's hunter of a stored world in a window (#910): the release's world gets the
         # hunter stored with it; the same file loaded as any stored world has none to release.
         add_test(NAME kinetra_smoke:evo-open-world-hunter
-            COMMAND kinetra_evo --open-world --data memory --frames 2)
+            COMMAND kinetra_evo --open-world --data memory --frames 2 ${hunter_log})
         set_tests_properties(kinetra_smoke:evo-open-world-hunter PROPERTIES LABELS "graphics;unit" TIMEOUT 120
             PASS_REGULAR_EXPRESSION "Hand: HUNTERS releases the hunter stored with the release's world")
         add_test(NAME kinetra_smoke:evo-load-world-no-hunter
-            COMMAND kinetra_evo --load-world ${CMAKE_CURRENT_SOURCE_DIR}/worlds/open.world --data memory --frames 2)
+            COMMAND kinetra_evo --load-world ${CMAKE_CURRENT_SOURCE_DIR}/worlds/open.world --data memory --frames 2 ${no_hunter_log})
         set_tests_properties(kinetra_smoke:evo-load-world-no-hunter PROPERTIES LABELS "graphics;unit" TIMEOUT 120
             PASS_REGULAR_EXPRESSION "Hand: no HUNTERS, this world was stored without a hunter founder")
     endif()
