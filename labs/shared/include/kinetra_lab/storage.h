@@ -11,6 +11,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 /// What a Lab program keeps between runs: named entries of text in a `Store` (in memory, in a
@@ -338,5 +339,52 @@ inline constexpr std::string_view memory_data = "memory";
 
 /// The UTC day of `time` as `YYYY-MM-DD`, as saved records date their rounds.
 [[nodiscard]] std::string iso_date(std::chrono::system_clock::time_point time);
+/// The UTC second of `time` as `YYYYMMDD-HHMMSS`, valid in an entry name: large entries begin
+/// their file names (the part after the last `/`) with it, so that their order by file name is
+/// their order by age (`Budget`).
+[[nodiscard]] std::string time_stamp(std::chrono::system_clock::time_point time);
+
+/// The room of a family of large entries (replays, saved worlds, recordings): the entries whose
+/// names begin with `prefix` hold `bytes` at most, and `keep` of them at most when it is not 0.
+/// Too much is made room for by removing the oldest first, where the oldest is the first by file
+/// name, the part after the last `/` (so such entries begin it with time_stamp()), then by whole
+/// name; so a family may keep its entries in folders, such as Evo's `evo/generations/` and
+/// `evo/worlds/`. Never a name of `pinned`, which counts toward the room but stays.
+struct Budget {
+    std::string prefix;
+    std::size_t bytes{};
+    std::size_t keep{};
+    std::vector<std::string> pinned{};
+};
+
+/// Removes the oldest entries of `budget`'s family, never a pinned one nor `spare`, until the
+/// family fits, or only those are left. Returns the names removed, oldest first.
+std::vector<std::string> trim(Store &store, const Budget &budget, std::string_view spare = {});
+
+/// Stores `text` as `name`, which begins with `budget.prefix`, and then trims the family with
+/// `name` spared. False, with nothing written or removed, when `text` alone is larger than the
+/// budget or the backend has no room for it.
+bool write_within(Store &store, const Budget &budget, std::string_view name, std::string_view text);
+
+/// The budgets of the Lab's large entries, in one place: the advice of O4 (#475), until a
+/// measurement says otherwise. Evo's saved generations and worlds share 200 MB. Dotio keeps its
+/// last 10 replays, in 2 MB at most in a browser's storage (`web`), and its best replay per
+/// difficulty pinned (#477 writes them).
+namespace budgets {
+inline constexpr std::size_t megabyte = std::size_t{1} << 20U;
+inline constexpr std::size_t evo_bytes = 200 * megabyte;
+inline constexpr std::size_t dotio_replays_kept = 10;
+inline constexpr std::size_t dotio_replay_bytes = 200 * megabyte;
+inline constexpr std::size_t dotio_web_replay_bytes = 2 * megabyte;
+/// Evo's saved generations and worlds, under `evo/`.
+[[nodiscard]] inline Budget evo() {
+    return {"evo/", evo_bytes, 0, {}};
+}
+/// Dotio's replays under `dotio/replays/`, with `pinned` (its best per difficulty) kept.
+[[nodiscard]] inline Budget dotio_replays(bool web, std::vector<std::string> pinned = {}) {
+    return {"dotio/replays/", web ? dotio_web_replay_bytes : dotio_replay_bytes, dotio_replays_kept,
+            std::move(pinned)};
+}
+} // namespace budgets
 
 } // namespace kinetra_lab
