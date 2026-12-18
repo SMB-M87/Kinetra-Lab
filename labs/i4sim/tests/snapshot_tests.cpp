@@ -27,6 +27,20 @@ Simulation showcase(std::string_view name) {
     return simulation;
 }
 
+/// "factory": the bundled 1680x960+ floor, the one scene here with producers, with every
+/// traffic policy on (right of way, route recovery, the departure check); else a showcase scene.
+Simulation scene_named(const std::string &name) {
+    if (name != "factory")
+        return showcase(name);
+    Simulation simulation(i4sim::load_blueprint(i4sim::test::blueprint_directory() / "1680x960+.json"), 7);
+    auto motion = simulation.motion_settings();
+    motion.right_of_way = true;
+    motion.route_recovery = true;
+    motion.departure_check = true;
+    simulation.configure_motion(motion);
+    return simulation;
+}
+
 /// Runs `simulation` with every kind of command between its ticks.
 void drive(Simulation &simulation) {
     // Products drawn at random before the snapshot, so its random engine is no longer as seeded.
@@ -84,10 +98,10 @@ Simulation restored(const std::string &text) {
 } // namespace
 
 TEST_CASE("an i4sim snapshot restores the simulation, which goes on with the same fingerprints") {
-    for (const std::string scene :
-         {"corridor-passing", "corridor-recovery", "junction-crossing", "make-way", "predictive-passing"}) {
+    for (const std::string scene : {"factory", "corridor-passing", "corridor-recovery", "junction-crossing",
+                                    "make-way", "predictive-passing"}) {
         CAPTURE(scene);
-        auto simulation = showcase(scene);
+        auto simulation = scene_named(scene);
         drive(simulation);
         const auto text = snapshot_of(simulation);
         CHECK(
@@ -121,11 +135,12 @@ TEST_CASE("an i4sim snapshot restores the simulation, which goes on with the sam
 
 TEST_CASE("an i4sim snapshot taken at any tick goes on as the run does") {
     // A snapshot every 40 ticks catches each part in its passing states: a corridor recovery,
-    // a passing plan, a make-way trip, a right-of-way grant, a stall episode.
-    for (const std::string scene :
-         {"corridor-recovery", "corridor-passing", "junction-crossing", "make-way", "predictive-passing"}) {
+    // a passing plan, a make-way trip, a right-of-way grant, a stall episode, and in the
+    // factory products queued, carried and processed.
+    for (const std::string scene : {"factory", "corridor-recovery", "corridor-passing", "junction-crossing",
+                                    "make-way", "predictive-passing"}) {
         CAPTURE(scene);
-        auto simulation = showcase(scene);
+        auto simulation = scene_named(scene);
         simulation.set_workload(true);
         simulation.run();
         for (int tick = 0; tick < 1200; ++tick) {
@@ -223,7 +238,43 @@ TEST_CASE("an i4sim snapshot refuses what is not one, and a state that does not 
     }
     CHECK_THROWS_WITH_AS(restored(replaced("\nmover ", "\nrover ")), doctest::Contains("mover"),
                          std::runtime_error);
+    // A blueprint the loader would refuse: its first mover of a producer's model.
+    {
+        const auto at = text.find("\nmover ");
+        REQUIRE(at != std::string::npos);
+        const auto model_end = text.find(' ', at + 7);
+        CHECK_THROWS_WITH_AS(restored(replaced(text.substr(at, model_end - at), "\nmover 7")),
+                             doctest::Contains("mover model"), std::runtime_error);
+    }
+    // Motion settings configure_motion() refuses: a steering profile that does not exist.
+    {
+        const auto at = text.find("\nmotion ");
+        REQUIRE(at != std::string::npos);
+        const auto profile_end = text.find(' ', at + 8);
+        CHECK_THROWS_WITH_AS(restored(replaced(text.substr(at, profile_end - at), "\nmotion 9")),
+                             doctest::Contains("motion settings"), std::runtime_error);
+    }
     CHECK_THROWS_AS(restored(text.substr(0, text.size() / 2)), std::runtime_error);
+}
+
+TEST_CASE("an i4sim snapshot refuses a mover index beyond the fleet") {
+    auto simulation = showcase("corridor-passing");
+    simulation.run();
+    simulation.shuttle(0, simulation.blueprint().dimension * 0.25f);
+    for (int i = 0; i < 20; ++i)
+        simulation.tick();
+    const auto text = snapshot_of(simulation);
+    // The shuttle line: `shuttle <arrived> <members> <mover> ...`.
+    const auto at = text.find("\nshuttle ");
+    REQUIRE(at != std::string::npos);
+    std::istringstream words(text.substr(at + 1, text.find('\n', at + 1) - at - 1));
+    std::string tag, arrived, members, mover;
+    words >> tag >> arrived >> members >> mover;
+    REQUIRE(members != "0");
+    const auto prefix = "\nshuttle " + arrived + ' ' + members + ' ';
+    auto changed = text;
+    changed.replace(at, prefix.size() + mover.size(), prefix + "99");
+    CHECK_THROWS_WITH_AS(restored(changed), doctest::Contains("shuttle mover"), std::runtime_error);
 }
 
 TEST_CASE("Simulation::store holds a name and ids with spaces and line breaks") {
