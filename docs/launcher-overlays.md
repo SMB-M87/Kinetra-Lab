@@ -33,6 +33,7 @@ flowchart LR
 - `--variant` starts an application directly through `launcher::selection()`. `--scenario` selects a Demo layout and `--difficulty` a Dotio difficulty.
 - The application list shows an embedded screenshot and a short description for the highlighted lab. The pointer and arrow keys use the same selection.
 - Dotio's world is a singleton. `SessionHost` destroys the old session before the factory creates the next one, so two Dotio worlds never coexist.
+- **Previews.** A highlighted card's overlay plays its configuration through each registration's `preview` factory ([launcher README](../launcher/README.md#how-it-works)), on `kinetra_lab::preview_memory()`: silent, with a store of its own and no saved settings, so a preview writes nothing a person keeps. Evo's worlds, MY DATA, a person's scenes, SAVE AS FILE and i4sim's blueprint screen return null and keep the card's still; a factory that throws keeps the still too. The host releases the preview before it starts a session, so a preview and a session never coexist (Dotio's singleton included).
 
 ## Navigation
 

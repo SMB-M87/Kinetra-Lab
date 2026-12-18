@@ -1198,3 +1198,167 @@ TEST_CASE("MY DATA's EXPORT says when there is nothing to export or the browser 
     files->refuse_download = true;
     CHECK(notice(registration.create(camera, launcher::my_data_export))->heading() == "NOT EXPORTED");
 }
+
+TEST_CASE("a preview plays each lab's built-ins on a memory that writes nothing, and Evo keeps its stills") {
+    // A run over a store that remembers its settings, as a person's: a preview must neither become
+    // Dotio's last difficulty nor write a settings file, a scene file or anything else.
+    launcher::Options options{0, 42, 0};
+    options.scene_files = true;
+    options.settings = std::make_shared<kinetra_lab::RunSettings>(options.store);
+    (void)options.store->write(
+        kinetra_lab::scene_entry("demo", "mine"),
+        demo::scene_json(demo::builtin_layout(demo::Scenario::gravity), "Mine", "A person's scene"));
+    const auto before = options.store->entries();
+    const auto registrations = launcher::applications(options);
+    REQUIRE(registrations.size() == evo_row + 2);
+    kinetra::SyntheticInput input;
+    for (std::size_t application = 0; application < registrations.size(); ++application) {
+        const auto &registration = registrations[application];
+        REQUIRE(registration.preview);
+        const auto &configurations = registration.choice.configurations;
+        for (std::size_t index = 0; index < configurations.size(); ++index) {
+            CAPTURE(registration.choice.name);
+            CAPTURE(configurations[index]);
+            kinetra::Camera2D camera;
+            camera.viewport = {640, 360};
+            auto preview = registration.preview(camera, index);
+            // The built-ins of Demo and Dotio and i4sim's blueprints play; a person's scenes, SAVE AS
+            // FILE, i4sim's blueprint screen, Evo's worlds and MY DATA keep the still.
+            const bool plays = (application == demo_row && index < demo::scenario_labels().size()) ||
+                               (application == dotio_row && index < dotio::difficulty_names().size()) ||
+                               (application == i4sim_row && index > 0);
+            REQUIRE(static_cast<bool>(preview) == plays);
+            if (!preview)
+                continue;
+            for (int frame = 0; frame < 3; ++frame)
+                preview->advance(1.0 / 60.0, input.next_frame(), camera);
+        }
+    }
+    CHECK(options.store->entries() == before);
+    CHECK(options.settings->writes() == 0);
+}
+
+TEST_CASE("a preview's memory is silent and shares nothing it could change") {
+    const auto run = kinetra_lab::guide_memory(std::make_shared<kinetra_lab::MemoryStore>(), "demo");
+    const auto preview = kinetra_lab::preview_memory(run);
+    CHECK(preview->silent);
+    CHECK(kinetra_lab::silent_of(preview));
+    CHECK_FALSE(kinetra_lab::silent_of(run));
+    CHECK_FALSE(kinetra_lab::silent_of(nullptr));
+    CHECK(preview->settings == nullptr);
+    CHECK(preview->store != run->store);
+    CHECK(preview->store->entries().empty());
+    // CALM MODE is the run's; SOUND is a copy, which the preview cannot switch for the run.
+    CHECK(preview->accessibility == run->accessibility);
+    CHECK(preview->sound != run->sound);
+    CHECK(preview->sound->volume == run->sound->volume);
+}
+
+namespace {
+/// Every card of `registrations` that plays in the overlay, played through kinetra::SessionHost as
+/// the launcher's menu does, for `frames` frames of 1/60 s each.
+std::size_t play_every_preview(std::vector<kinetra::ApplicationRegistration> registrations, int frames) {
+    std::vector<kinetra::LaunchSelection> cards;
+    for (std::size_t application = 0; application < registrations.size(); ++application)
+        for (std::size_t index = 0; index < registrations[application].choice.configurations.size(); ++index)
+            cards.push_back({application, index});
+    kinetra::SessionHost host(std::move(registrations));
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 720};
+    std::size_t played = 0;
+    for (const auto &card : cards) {
+        host.preview(card, 1.0 / 60.0, camera);
+        if (!host.preview_session())
+            continue;
+        ++played;
+        for (int frame = 0; frame < frames; ++frame)
+            host.preview(card, 1.0 / 60.0, camera);
+        REQUIRE(host.preview_session());
+    }
+    host.preview(std::nullopt, 0, camera);
+    CHECK_FALSE(host.preview_session());
+    return played;
+}
+} // namespace
+
+TEST_CASE("previews that play for seconds in the menu leave the run's store and settings alone") {
+    // Four seconds per card through the host, as a person resting the pointer on one, after the
+    // menu went over every card: a few frames of a session made by hand are not that.
+    launcher::Options options{0, 42, 0};
+    options.scene_files = true;
+    options.settings = std::make_shared<kinetra_lab::RunSettings>(options.store);
+    const auto before = options.store->entries();
+    const auto played = play_every_preview(launcher::applications(options), 240);
+    CHECK(played == demo::scenario_labels().size() + dotio::difficulty_names().size() +
+                        launcher::applications(options)[i4sim_row].choice.configurations.size() - 1);
+    CHECK(options.store->entries() == before);
+    CHECK(options.settings->writes() == 0);
+}
+
+TEST_CASE("a scene file given to the launcher keeps its still in the overlay") {
+    // `kinetra --scene FILE`: a person's own scene, as MY SCENES' are, so it does not play.
+    launcher::Options options{0, 42, 0};
+    options.demo_file =
+        demo::read_scene(demo::scene_json(demo::builtin_layout(demo::Scenario::maze), "Mine", ""));
+    auto registrations = launcher::applications(options);
+    auto selection = launcher::scene_selection(options, registrations);
+    kinetra::Camera2D camera;
+    CHECK_FALSE(registrations[demo_row].preview(camera, selection.configuration));
+
+    options.demo_file.reset();
+    options.dotio_file =
+        dotio::read_balance(dotio::balance_file(dotio::Balance(dotio::Difficulty::easy), "Calm"));
+    registrations = launcher::applications(options);
+    selection = launcher::scene_selection(options, registrations);
+    CHECK_FALSE(registrations[dotio_row].preview(camera, selection.configuration));
+}
+
+TEST_CASE("a lab started alone previews its cards without handing out its first session or saving") {
+    // `kinetra_dotio`: the executable built the first session with the run's memory, which keeps
+    // its settings; the menu's overlay must neither take that session nor write the difficulty.
+    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    auto guide = kinetra_lab::guide_memory(store, "dotio");
+    launcher::Options options{0, 42, dotio::default_difficulty};
+    options.guide = guide;
+    auto first = dotio::create_session(42, dotio::default_difficulty, guide);
+    const auto *first_address = first.get();
+    const auto before = store->entries();
+    auto registrations = launcher::alone(Variant::dotio, options, std::move(first));
+    REQUIRE(registrations.size() == 1);
+    kinetra::SessionHost host(std::move(registrations));
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 720};
+    const std::size_t other = dotio::default_difficulty == 0 ? 1 : 0;
+    for (const std::size_t difficulty : {dotio::default_difficulty, other}) {
+        const kinetra::LaunchSelection card{0, difficulty};
+        for (int frame = 0; frame < 120; ++frame)
+            host.preview(card, 1.0 / 60.0, camera);
+        REQUIRE(host.preview_session());
+        CHECK(host.preview_session() != first_address);
+    }
+    CHECK(store->entries() == before);
+    CHECK(guide->settings->writes() == 0);
+    host.start({0, dotio::default_difficulty}, camera);
+    CHECK(host.session() == first_address);
+    CHECK_FALSE(host.preview_session());
+}
+
+TEST_CASE("an i4sim blueprint still starts after its card played in the overlay") {
+    // The preview and the start share the blueprint files: previewing must not use them up.
+    auto registrations = launcher::applications({0, 42, 0});
+    const auto cards = registrations[i4sim_row].choice.configurations.size();
+    REQUIRE(cards > 1);
+    kinetra::SessionHost host(std::move(registrations));
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 720};
+    for (std::size_t index = 1; index < cards; ++index)
+        host.preview(kinetra::LaunchSelection{i4sim_row, index}, 1.0 / 60.0, camera);
+    host.preview(kinetra::LaunchSelection{i4sim_row, 0}, 1.0 / 60.0, camera);
+    CHECK_FALSE(host.preview_session());
+    for (std::size_t index = 0; index < cards; ++index) {
+        CAPTURE(index);
+        host.start({i4sim_row, index}, camera);
+        REQUIRE(host.session());
+        host.return_to_menu();
+    }
+}
