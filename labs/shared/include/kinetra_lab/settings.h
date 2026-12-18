@@ -25,7 +25,7 @@ inline const std::vector<std::string> time_controls_help = {"SPACE  PAUSE / PLAY
                                                             "V  SLOW MOTION"};
 
 /// The settings rows every Lab application shows, in Lab's order: STATISTICS, DEBUG MODE,
-/// FRAME TIMES, CALM MODE, SOUND, the action rows `data` (MY DATA's, GuideMemory::data_rows in
+/// FRAME TIMES, CALM MODE, SOUND, VOLUME, the action rows `data` (MY DATA's, GuideMemory::data_rows in
 /// kinetra_lab/guide.h: EXPORT and IMPORT on the web page, DATA FOLDER on the desktop, none in a
 /// test or a capture), SIM CONTROLS and DEBUG CONTROLS. The frame rate is the FPS row of
 /// the debug menu (kinetra::FrameRateSetting). CALM MODE, SOUND and VOLUME are Kinetra's rows

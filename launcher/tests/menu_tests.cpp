@@ -1864,17 +1864,20 @@ TEST_CASE("VOLUME set with the keys in a lab's settings panel is the run's, keep
         for (int notch = 0; notch < 3; ++notch)
             frame(input.tap(kinetra::Key::right).next_frame());
         CHECK(first.settings->sound()->volume == doctest::Approx(0.15f));
-        // Another lab of the run starts at the same volume.
+        // Another lab's VOLUME row moves the same value: one notch up from 0.15 is 0.2.
         session = registrations[demo_row].create(camera, 0);
-        frame(input.next_frame());
-        CHECK(first.settings->sound()->volume == doctest::Approx(0.15f));
+        frame(input.tap(kinetra::Key::control).next_frame());
+        for (std::size_t row = 0; row <= kinetra_lab::settings_row("VOLUME"); ++row)
+            frame(input.tap(kinetra::Key::down).next_frame());
+        frame(input.tap(kinetra::Key::right).next_frame());
+        CHECK(first.settings->sound()->volume == doctest::Approx(0.2f));
     }
     {
         launcher::Options second{0, 42, 0};
         second.store = std::make_shared<kinetra_lab::FolderStore>(folder);
         const kinetra_lab::RunSettings settings(second.store);
         CHECK(settings.status() == kinetra_lab::Document::Read::read);
-        CHECK(settings.sound()->volume == doctest::Approx(0.15f));
+        CHECK(settings.sound()->volume == doctest::Approx(0.2f));
         CHECK(settings.sound()->on);
     }
     std::error_code ignored;
