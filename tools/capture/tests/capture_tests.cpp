@@ -48,6 +48,7 @@
 #include <optional>
 #include <random>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -314,6 +315,49 @@ TEST_CASE("every scene has its file in its docs/media and media guide, and every
             if (clip)
                 CHECK(readme.find("docs/media/" + file) != std::string::npos);
         }
+    }
+}
+
+TEST_CASE("every image in Lab's docs/media is a scene's, a video's picture or a design shot taken by hand") {
+    // The reverse of the case above: a capture whose scene is gone (the launcher's *-preview
+    // stills and Evo's LEARN and PLAY pages, #937) leaves no file behind that no refresh renders.
+    // The media guide lists the files that no scene renders: Evo's clips, which its commands
+    // record with `record_evo`, and in two rows of their own the videos' pictures and the
+    // screenshots taken by hand for design documents.
+    std::set<std::string> rendered, by_hand;
+    for (const auto &scene : capture::scenes())
+        if (scene.gallery == capture::Gallery::lab)
+            rendered.insert(std::string(scene.name) +
+                            (scene.kind == capture::SceneKind::clip ? ".gif" : ".png"));
+    std::istringstream guide(source_text("docs/media/README.md"));
+    int rows = 0;
+    for (std::string line; std::getline(guide, line);) {
+        if (const auto at = line.find("record_evo "); at != std::string::npos) {
+            std::istringstream words(line.substr(at + std::string_view("record_evo ").size()));
+            std::string name;
+            words >> name;
+            rendered.insert(name + ".gif");
+            continue;
+        }
+        if (line.find("taken by hand") == std::string::npos &&
+            line.find("-thumbnail.png](") == std::string::npos)
+            continue;
+        ++rows;
+        for (auto at = line.find("]("); at != std::string::npos; at = line.find("](", at + 2)) {
+            const auto end = line.find(')', at);
+            const auto file = line.substr(at + 2, end - at - 2);
+            if (file.find('/') == std::string::npos)
+                by_hand.insert(file);
+        }
+    }
+    REQUIRE(rows == 2);
+    const auto media = std::filesystem::path(KINETRA_LAB_SOURCE_DIR) / "docs/media";
+    for (const auto &entry : std::filesystem::directory_iterator(media)) {
+        const auto file = entry.path().filename().string();
+        if (file == "README.md")
+            continue;
+        CAPTURE(file);
+        CHECK((rendered.contains(file) || by_hand.contains(file)));
     }
 }
 
