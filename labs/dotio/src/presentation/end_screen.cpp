@@ -1,6 +1,7 @@
 #include "dotio/presentation/end_screen.h"
 #include "dotio/difficulty.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -31,7 +32,9 @@ std::string hit_side(kinetra::Vec2 from) {
 }
 
 std::string survival_time(float seconds) {
-    const long whole = std::isfinite(seconds) && seconds > 0 ? static_cast<long>(seconds) : 0;
+    // Capped at 100 000 hours, so the cast stays in range for any float.
+    constexpr float most = 3.6e8f;
+    const long whole = std::isfinite(seconds) && seconds > 0 ? static_cast<long>(std::min(seconds, most)) : 0;
     char text[32];
     std::snprintf(text, sizeof text, "%ld:%02ld", whole / 60, whole % 60);
     return text;

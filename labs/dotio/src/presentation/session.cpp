@@ -109,9 +109,12 @@ class DotioSession final : public Session {
             end_state_.advance(elapsed);
         }
     }
-    /// Starts the next round after the card: the world, the slow-down and the round's time.
+    /// Starts the next round after the card: the world, the slow-down and the round's time. The
+    /// new round runs: a pause or a single step queued while the world stood still is dropped,
+    /// so it does not count against the new round.
     void continue_round() {
         application_.simulation().continue_round();
+        application_.time().set_paused(false);
         application_.run_factor = 1;
         slowdown_ = end_slowdown(accessibility_->calm);
         end_screen_.reset();

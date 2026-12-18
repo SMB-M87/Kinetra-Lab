@@ -1966,3 +1966,24 @@ TEST_CASE("a second Dotio death in one session slows down and shows the end scre
         CHECK_MESSAGE(session->application().ticks_run() == 1, "the new round runs at full speed");
     }
 }
+
+TEST_CASE("a single step queued on the end screen does not reach the next round (#476)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    auto camera = end_camera();
+    SyntheticInput input;
+    idle(*session, input, camera, 2);
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+    session->application().time().request_step();
+    idle(*session, input, camera, 40);
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    REQUIRE_FALSE(world.round_over());
+    CHECK_FALSE(session->application().time().paused());
+    CHECK_FALSE(session->application().time().step_pending());
+    idle(*session, input, camera, 2);
+    CHECK_MESSAGE(session->application().ticks_run() == 1, "the new round runs at full speed");
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+    CHECK_MESSAGE(end_notes(*session).empty(), "the next round counts");
+}

@@ -43,7 +43,8 @@ kinetra::ui::EndScreenState end_screen_state(bool calm);
 /// The side the hit came from, in legacy coordinates (+Y down) as RoundEnd::from holds it:
 /// `the left`, `the right`, `above` or `below` by its larger component; empty for zero.
 std::string hit_side(kinetra::Vec2 from);
-/// `m:ss` for whole seconds, rounded down; negative and non-finite read as zero.
+/// `m:ss` for whole seconds, rounded down; negative and non-finite read as zero, and the time is
+/// capped at 100 000 hours.
 std::string survival_time(float seconds);
 /// Why the round does not count for the record, one line each, in a fixed order: INVULNERABLE,
 /// a changed balance, a slower speed, a single step. Empty when it counts.
