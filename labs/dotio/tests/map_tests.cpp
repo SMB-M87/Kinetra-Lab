@@ -292,3 +292,76 @@ TEST_CASE("the map shows the explored cells in the style's fog, the style's enem
     CHECK(later.world.max.x >= later.camera->max.x);
     CHECK(later.world.max.x - later.world.min.x > 3000.f / 25);
 }
+
+namespace {
+/// Clicks the first screen element with `card` in the last frame of `session`, then rests.
+void click_card(kinetra_lab::Session &session, SyntheticInput &input, kinetra::Camera2D &camera,
+                std::string_view card) {
+    INFO(card);
+    const auto rect = rect_of(session, card);
+    REQUIRE(rect.has_value());
+    input.move_to(rect->center()).click();
+    run(session, input, camera, 1);
+    input.move_to(rest);
+}
+} // namespace
+
+TEST_CASE("in debug mode Space, T and V hold the time with the large map open (#942)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &application = session->application();
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    run(*session, input, camera);
+    application.debug = true;
+    auto &time = application.time();
+    input.tap(Key::m);
+    run(*session, input, camera);
+    REQUIRE(application.large_map);
+    REQUIRE_FALSE(time.paused());
+
+    input.tap(Key::space);
+    run(*session, input, camera, 1);
+    CHECK_MESSAGE(time.paused(), "Space pauses with the map open");
+    CHECK(ticks_in(*session, input, camera, 6) == 0);
+
+    input.tap(Key::t);
+    CHECK_MESSAGE(ticks_in(*session, input, camera, 1) == 1, "T runs exactly one tick under the map");
+    CHECK(time.paused());
+    CHECK(ticks_in(*session, input, camera, 6) == 0);
+
+    input.tap(Key::v);
+    run(*session, input, camera, 1);
+    CHECK(time.speed() == 0.5);
+
+    input.tap(Key::space);
+    run(*session, input, camera, 1);
+    CHECK_FALSE(time.paused());
+    CHECK(ticks_in(*session, input, camera, 12) > 0);
+    CHECK(application.large_map);
+}
+
+TEST_CASE("the settings panel pauses Dotio over the large map, and its resume runs it on with the map "
+          "still open (#942)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &application = session->application();
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    run(*session, input, camera);
+    REQUIRE_FALSE(application.debug);
+    input.tap(Key::m);
+    run(*session, input, camera);
+    REQUIRE(application.large_map);
+
+    click_card(*session, input, camera, "dotio.settings.settings_button");
+    REQUIRE(rect_of(*session, "dotio.settings.panel").has_value());
+    CHECK(application.paused());
+    CHECK(ticks_in(*session, input, camera, 6) == 0);
+
+    click_card(*session, input, camera, "dotio.settings.resume");
+    REQUIRE_FALSE(rect_of(*session, "dotio.settings.panel").has_value());
+    CHECK(application.large_map);
+    CHECK_FALSE(application.paused());
+    CHECK(ticks_in(*session, input, camera, 6) > 0);
+}
