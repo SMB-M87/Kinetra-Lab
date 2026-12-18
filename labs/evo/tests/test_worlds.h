@@ -70,7 +70,7 @@ inline std::string stored(const World &world) {
 /// A hash of what a tick changes most: the creatures' places, motion, energy, grains and
 /// actions, the food, and under flow every count of the ledger; cheap enough for every tick.
 inline std::uint64_t pulse(const World &world) {
-    kinetra_lab::testing::Fingerprint hash;
+    kinetra::Fingerprint hash;
     for (const auto &creature : world.creatures()) {
         hash.add(creature.position);
         hash.add(creature.velocity);

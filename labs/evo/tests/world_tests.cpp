@@ -28,7 +28,7 @@ std::vector<evo::Founder> wanderers(std::uint32_t seed) {
 }
 
 std::uint64_t fingerprint(const evo::World &world) {
-    kinetra_lab::testing::Fingerprint hash;
+    kinetra::Fingerprint hash;
     for (const auto &creature : world.creatures()) {
         hash.add(creature.position);
         hash.add(creature.velocity);
@@ -1109,7 +1109,7 @@ TEST_CASE("a body's genes drift from a stream of their own, as recorded (#650)")
     // one recorded with it, on every platform.
     CHECK(world.creatures().size() == 118);
     CHECK(fingerprint(world) == 9420238336750586537u);
-    kinetra_lab::testing::Fingerprint bodies;
+    kinetra::Fingerprint bodies;
     std::size_t changed = 0;
     for (const auto &creature : world.creatures()) {
         const auto &body = creature.body;
@@ -1282,7 +1282,7 @@ TEST_CASE("mutation factors adapt at birth, before a body's and temperament's dr
     // Recorded with adaptation on, held on every platform: the meadow and the factors.
     CHECK(world.creatures().size() == 101);
     CHECK(fingerprint(world) == 7048460367099910354u);
-    kinetra_lab::testing::Fingerprint factors;
+    kinetra::Fingerprint factors;
     std::size_t changed = 0;
     for (const auto &creature : world.creatures()) {
         changed += evo::usual(creature.mutation) ? 0u : 1u;
@@ -1330,7 +1330,7 @@ TEST_CASE("a temperament's genes drift after the body's, as recorded (#650)") {
     // every platform.
     CHECK(world.creatures().size() == 111);
     CHECK(fingerprint(world) == 9216600500558168296u);
-    kinetra_lab::testing::Fingerprint temperaments;
+    kinetra::Fingerprint temperaments;
     std::size_t changed = 0;
     for (const auto &creature : world.creatures()) {
         CHECK(creature.body == evo::Body{});

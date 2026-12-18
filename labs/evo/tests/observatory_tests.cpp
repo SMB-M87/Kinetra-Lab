@@ -178,8 +178,10 @@ TEST_CASE(
     const auto &ring = log.add_sink<kinetra::RingLogSink>(100000);
     kinetra::testing::FailureArtifacts evidence;
     evidence.log(ring);
+    // The seed is the stored world's, known before either run, so a run that throws still
+    // leaves it in the evidence.
+    evidence.seed(evo::stored_open_world().seed());
     const auto one = observed(plain, 70), other = observed(logged, 70, &log);
-    evidence.seed(other.seed());
     for (const auto &file : {"run.json", "tribes.jsonl", "camps.jsonl", "events.jsonl", "lineage.jsonl"}) {
         CAPTURE(file);
         CHECK(text_of(plain / file) == text_of(logged / file));

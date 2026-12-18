@@ -4,6 +4,7 @@
 #include "i4sim/simulation/detail/per_tick_settings.h"
 
 #include <kinetra/simulation/stall_detector.h>
+#include <kinetra/simulation/state_text.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -27,6 +28,11 @@ class StallDetector {
     void observe(const Fleet &fleet, const PerTickSettings &motion, std::uint64_t tick, EventLog &log);
     /// Current episode's onset diagnosis. Throws std::out_of_range for an unknown mover.
     std::optional<StallDetails> details(std::size_t mover) const;
+
+    /// What changes while it runs, as lines of state text (kinetra/simulation/state_text.h), and
+    /// back into one built from the same blueprint and settings (Simulation::store()).
+    void store_state(kinetra::StateWriter &out) const;
+    void restore_state(kinetra::StateReader &in);
 
   private:
     std::size_t movers_;

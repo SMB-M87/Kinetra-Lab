@@ -7,6 +7,7 @@
 #include <kinetra/simulation/math.h>
 #include <kinetra/simulation/route_follower.h>
 #include <kinetra/simulation/spatial_grid.h>
+#include <kinetra/simulation/state_text.h>
 #include <kinetra/simulation/traffic.h>
 
 #include <cstddef>
@@ -65,6 +66,12 @@ class Traffic {
     /// Where `mover` retreats in an active corridor recovery, if it is the yielding mover;
     /// nothing for any other index.
     std::optional<Vec2> retreat_target(std::size_t mover) const;
+
+    /// What changes while it runs, as lines of state text (kinetra/simulation/state_text.h), and
+    /// back into one built from the same blueprint and settings (Simulation::store()).
+    void store_state(kinetra::StateWriter &out) const;
+    /// `movers` is the fleet's size: a mover index the state names must be below it.
+    void restore_state(kinetra::StateReader &in, std::size_t movers);
 
   private:
     /// Exit space reserved for the admitted mover `agent`.

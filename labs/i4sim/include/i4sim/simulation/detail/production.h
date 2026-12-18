@@ -6,6 +6,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <kinetra/simulation/state_text.h>
 #include <map>
 #include <optional>
 #include <random>
@@ -45,6 +46,12 @@ class Production {
     /// One production tick: counts idle producers, advances every open product, and
     /// removes the completed ones.
     void update(Goals &goals);
+
+    /// What changes while it runs, as lines of state text (kinetra/simulation/state_text.h), and
+    /// back into one built from the same blueprint and settings (Simulation::store()).
+    void store_state(kinetra::StateWriter &out) const;
+    /// `movers` is the fleet's size, which a product's mover must fit.
+    void restore_state(kinetra::StateReader &in, std::size_t movers);
 
   private:
     /// Every interaction of `Interaction`, which ends with `remove_assy`.

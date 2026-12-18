@@ -14,6 +14,7 @@ Applications and experiments built on the public Kinetra APIs. Each lab owns its
   - [Saved data](#saved-data)
   - [Scene files](#scene-files)
   - [Run log](#run-log)
+  - [Snapshots](#snapshots)
   - [Agent channel](#agent-channel)
 - [Build and run](#build-and-run)
 - [Verification](#verification)
@@ -60,7 +61,7 @@ Code shared between applications stays application-neutral ([Lab boundaries](../
 | `Store`, `MemoryStore`, `FolderStore`, `WebStore`, `PageStorage`, `Document`, `Budget`, `trim`, `write_within`, `budgets`, `iso_date`, `time_stamp`, `data_folder`, `run_store`, `utf8_text`, `utf8_path`, `utf8_arguments` | [storage.h](shared/include/kinetra_lab/storage.h) | What a program keeps between runs: named text entries with checked names, in memory, in a folder with an atomic write or in the browser's `localStorage`, and versioned JSON documents with migrations, which keep a newer build's entry and set an unreadable one aside; the data folder and the run's store for `--data` ([saved data](#saved-data)); the command line and its paths in UTF-8, read wide on Windows, for every executable. Target `kinetra_lab_storage`, not header-only; its tests are `kinetra_lab_storage_tests`. Needs no window |
 | `SavedSetting`, `SavedSet`, `saved_settings`, `saved`, `Settings`, `load_settings`, `save_settings` | [saved_settings.h](shared/include/kinetra_lab/saved_settings.h) | The one list of the settings a run saves, and the run's settings file `settings.json` (format `kinetra-lab.settings`) with its broken and newer files ([saved settings](#saved-settings)). Target `kinetra_lab_storage`; its tests are `kinetra_lab_saved_settings_tests`. Needs no window |
 | `SceneProblem`, `SceneValue`, `SceneFields`, `decode_scene`, `encode_scene`, `scene_slug`, `scene_entry`, `user_scenes` | [scene_file.h](shared/include/kinetra_lab/scene_file.h) | Scene files a person edits: one envelope for every lab, read purely and strictly, every problem with its JSON pointer; a scene's store entry and a person's scenes of one lab ([scene files](#scene-files)). Target `kinetra_lab_storage`; its tests are `kinetra_lab_scene_file_tests`. Needs no window |
-| `LogOptions`, `log_argument`, `log_usage`, `log_file_name`, `RunLog` | [run_log.h](shared/include/kinetra_lab/run_log.h) | `--log` and `--log-level` for every executable, and the log of one run over Kinetra's `kinetra::Log` ([run log](#run-log)) |
+| `LogOptions`, `log_argument`, `log_usage`, `log_file_name`, `RunLog`, `fault_records`, `guarded_tick` | [run_log.h](shared/include/kinetra_lab/run_log.h) | `--log` and `--log-level` for every executable, and the log of one run over Kinetra's `kinetra::Log` ([run log](#run-log)); its ring of the last `fault_records` records, which `RunLog::write_fault()` leaves with a snapshot when a headless tick throws in `guarded_tick()` |
 | `ControlOptions`, `control_argument`, `run_controlled` | [control.h](shared/include/kinetra_lab/control.h) | `--control-port` for every lab with a run without a window, and that run under Kinetra's agent channel ([agent channel](#agent-channel)) |
 | `write_inspector_tick` | [inspector_trace.h](shared/include/kinetra_lab/inspector_trace.h) | One JSON record per tick for `--inspect`, with null groups for an agent absent at that tick |
 
@@ -70,7 +71,7 @@ The test programs share header-only helpers in [shared/tests/include/kinetra_lab
 
 | Header | Purpose |
 | --- | --- |
-| [test_support.h](shared/tests/include/kinetra_lab/testing/test_support.h) | The `Fingerprint` of a seeded run and the `PassingTally` of a passing coordinator's events |
+| [test_support.h](shared/tests/include/kinetra_lab/testing/test_support.h) | The `PassingTally` of a passing coordinator's events, and Kinetra's `kinetra::Fingerprint` included for the tests that hash a seeded run |
 | [path_measure.h](shared/tests/include/kinetra_lab/testing/path_measure.h) | How a run's paths look for the [bench](../tools/bench/README.md): turning per length, peak curvature and path length per leg |
 | [guarantee_mutation_names.h](shared/tests/include/kinetra_lab/testing/guarantee_mutation_names.h) | `kinetra::GuaranteeMutation`'s values by the names a bench variant gives them (i4sim and Demo) |
 | [path_smoothing_names.h](shared/tests/include/kinetra_lab/testing/path_smoothing_names.h) | `kinetra::PathSmoothing`'s values by the names a bench variant gives them (Demo and Dotio) |
@@ -205,7 +206,17 @@ Every Lab executable (`kinetra`, `kinetra_demo`, `kinetra_dotio`, `kinetra_i4sim
 
 - **Never global.** The program owns its `RunLog` and passes `kinetra::Log &` down: to `kinetra::Runtime`, to `launcher::Options::log`, to `evo::Observatory`, and in the bench to i4sim's `MotionRunOptions::log`.
 - **Swaps in the log.** Every row of every lab's debug menu has an id, `<lab>.<section>.<name>` (`kinetra::DebugEntry::id`), which `kinetra_lab::name_rows()` derives from the row's place and label: `demo.sections.motion` for a section heading, `dotio.commands.reset_parameters` below the sections, `dotio.systems.move_enemies` in a section, `demo.motion.avoidance.reciprocal` for a list's value. A session wraps the rows a click acts on with `kinetra::log_swaps()` (`kinetra_lab::Session::logged()`), so RESET PARAMETERS, a layer, a list's pick and a system switched off each write a `swap` record: its `id`, `label`, `op`, and the `old` and `new` value ([Kinetra's swap record](../external/Kinetra/include/kinetra/view/debug_steer.h)). A difficulty is no row: a new one starts a session, which `dotio.session` `started` names. A test per lab walks every section and list and requires every id to be valid and unique (`kinetra_lab::testing::menu_ids()`).
+- **A fault leaves the state behind** (SMB-M87/Kinetra#426). A `RunLog` keeps its last 1000 records in a ring; when a tick of a headless run throws (`kinetra_lab::guarded_tick()`, so far `kinetra_evo --seconds` and `kinetra_i4sim --ticks`), `RunLog::write_fault()` writes `<run file stem>.fault.jsonl` (the ring, then a `simulation.fault` error record with the exception's text) and `<run file stem>.snapshot.txt` (the lab's [snapshot](#snapshots) as the throw left it) beside the run's file, or in the data folder's `logs` without `--log`, and an `<lab>.run` `fault` error record names both; the exception then ends the run as before.
 - **The bench.** `kinetra_bench run ... --log DIR` writes each run's log for a lab whose adapter takes one (i4sim), to measure what a log turned on costs ([bench](../tools/bench/README.md#use)).
+
+### Snapshots
+
+Evo's and i4sim's states keep Kinetra's snapshot contract (`kinetra::Snapshot`, [workbench](../external/Kinetra/docs/workbench.md#fingerprints-and-snapshots)): `fingerprint()`, `store()` and `restored()`, so that store, restore and run on gives the same fingerprints as running on; the Demo and Dotio follow in the second step of SMB-M87/Kinetra#426. A snapshot's first line is `kinetra-snapshot 1 <lab> <version> tick <tick> fingerprint <16 hex>`; the lab's `restored_snapshot()` refuses another lab, another version, or a restored state whose fingerprint is not the header's. Each lab stores its whole state, never a replay: what each part changes while it runs, in Kinetra's state text (`kinetra::StateWriter`, one tagged line of exact numbers per record), and the engine's mechanisms a lab holds store their own (`store_state()`, `restore_state()`). What only shows or diagnoses (the selection, trails, layers, i4sim's event log and steering diagnosis) is not stored, nor what each tick refills before it reads it.
+
+| Lab | Snapshot | Stored as |
+| --- | --- | --- |
+| Evo | `evo` 1, `evo::store_snapshot()` | the header line, then `World::store()`: the whole world |
+| i4sim | `i4sim` 1, `i4sim::store_snapshot()` | the header line, then `Simulation::store()`: `i4sim-state 1`, the seed, the blueprint, the motion settings, then the state of the run, the clock, the heatmap, every mover, the traffic, the passing plans, the production with its random engine, the motion systems, the shuttle, the stalls, the waiting and make-way, and `end` |
 
 ### Agent channel
 

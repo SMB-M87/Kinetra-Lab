@@ -6,6 +6,7 @@
 #include <kinetra/simulation/math.h>
 #include <kinetra/simulation/right_of_way.h>
 #include <kinetra/simulation/stall_detector.h>
+#include <kinetra/simulation/state_text.h>
 
 #include <cstdint>
 #include <optional>
@@ -28,6 +29,11 @@ class RightOfWayAdapter {
     /// Ends every right of way at once, with an event per holder; for turning RIGHT OF WAY off
     /// or choosing a profile that ignores it.
     void end(Fleet &fleet, std::uint64_t tick, EventLog &log);
+
+    /// What changes while it runs, as lines of state text (kinetra/simulation/state_text.h), and
+    /// back into one built from the same blueprint and settings (Simulation::store()).
+    void store_state(kinetra::StateWriter &out) const;
+    void restore_state(kinetra::StateReader &in);
 
   private:
     /// Which pushed-back movers the others do not count on to make room.

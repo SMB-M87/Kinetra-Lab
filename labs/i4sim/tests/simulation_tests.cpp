@@ -19,6 +19,7 @@
 #include "i4sim/simulation/flow_metrics.h"
 #include "i4sim/simulation/inspector.h"
 #include "i4sim/simulation/simulation.h"
+#include "i4sim/simulation/snapshot.h"
 #include "i4sim/testing/event_counts.h"
 #include "i4sim/testing/recorder.h"
 #include "i4sim/testing/showcase.h"
@@ -2368,6 +2369,22 @@ TEST_CASE("departure check lets a mover sealed in for good depart after the wait
         simulation.tick();
     CHECK(simulation.ticks() - head == departure_wait_steps);
     CHECK(simulation.fleet().movers[0].moving());
+}
+
+TEST_CASE("a snapshot of a mover waiting on the departure check departs at the same tick") {
+    // The wait's start is stored: restored halfway, the mover departs at the wait limit
+    // counted from the original start, not from the restore (SMB-M87/Kinetra#426).
+    auto simulation = start_sealed_departure(true);
+    const auto head = simulation.ticks();
+    for (std::uint64_t tick = 0; tick < departure_wait_steps / 2; ++tick)
+        simulation.tick();
+    REQUIRE_FALSE(simulation.fleet().movers[0].moving());
+    std::stringstream stored;
+    i4sim::store_snapshot(stored, simulation);
+    auto again = i4sim::restored_snapshot(stored);
+    while (!again.fleet().movers[0].moving() && again.ticks() < head + 2 * departure_wait_steps)
+        again.tick();
+    CHECK(again.ticks() - head == departure_wait_steps);
 }
 
 TEST_CASE("departure check also holds back a product rescheduled after a blocked producer") {

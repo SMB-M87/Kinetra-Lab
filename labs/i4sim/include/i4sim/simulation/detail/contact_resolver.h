@@ -6,6 +6,7 @@
 #include <kinetra/simulation/contacts.h>
 #include <kinetra/simulation/math.h>
 #include <kinetra/simulation/physics.h>
+#include <kinetra/simulation/state_text.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -35,6 +36,11 @@ class ContactResolver {
     std::uint64_t contact_ticks() const { return contact_ticks_; }
     /// Of contact_ticks(), those of mover-border pairs.
     std::uint64_t border_contact_ticks() const { return border_contact_ticks_; }
+
+    /// What changes while it runs, as lines of state text (kinetra/simulation/state_text.h), and
+    /// back into one built from the same blueprint and settings (Simulation::store()).
+    void store_state(kinetra::StateWriter &out) const;
+    void restore_state(kinetra::StateReader &in);
 
   private:
     /// Which pairs touch, from tick to tick, by id: a mover's index, or `movers + border
