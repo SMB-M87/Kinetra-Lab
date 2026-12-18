@@ -98,6 +98,11 @@ constexpr std::uint64_t default_report = 30;
 constexpr std::uint64_t default_keep = 60;
 /// The first unseen seed of a pupil's exam (--school-exam), and the most exam seeds.
 constexpr std::uint32_t exam_first_seed = 101;
+// The food of a world founded by one grazer (--one-founder, #999): fewer pieces at the start,
+// regrowth at a seventh of the default, and a lower limit, so the line stays a family through
+// the first minutes (measured in findings.md#the-pace-of-one-line).
+constexpr float one_founder_food_per_second = 2;
+constexpr int one_founder_food_at_start = 60, one_founder_food_limit = 160;
 constexpr std::uint32_t max_exam_seeds = 100;
 
 void print_heading(TribeNames tribes) {
@@ -1177,9 +1182,11 @@ int main(int argc, char **argv) {
         if (keep_world && (!seconds || record))
             throw std::invalid_argument(
                 "--save-world [FILE] is for a run without a window: pass --seconds N");
-        if (keep_world && (duel || load))
+        // A world of one line has its own food and no rescue, which a stored world does not keep
+        // (#999): loaded again, it would go on by the lab's own rules.
+        if (keep_world && (duel || load || one_founder))
             throw std::invalid_argument("--save-world stores a world that lives by the lab's own rules, so "
-                                        "not one of --duel or --load");
+                                        "not one of --duel, --load or --one-founder");
         if (from_world && open_world)
             throw std::invalid_argument("--open-world is the stored world of the release and --load-world "
                                         "one of a file: pass one of them");
@@ -1298,10 +1305,21 @@ int main(int argc, char **argv) {
             }
             if (one_founder) {
                 // One line (#945): the first grazer founder alone, and no grazer walks in when the
-                // line thins, so the line may die out.
+                // line thins, so the line may die out. A sparse meadow that grows back slowly keeps
+                // the line a family of about ten by the first night, with FIRE and HUT on time
+                // (#999, findings.md#the-pace-of-one-line).
                 start.settings.founders = 1;
                 start.settings.rescue_below = 0;
-                std::cout << "Founders: one grazer, no rescue\n";
+                start.settings.food_per_second = one_founder_food_per_second;
+                start.settings.food_at_start = one_founder_food_at_start;
+                start.settings.food_limit = one_founder_food_limit;
+                std::cout << "Founders: one grazer, no rescue\n"
+                          << "Food: " << one_founder_food_at_start << " pieces at the start";
+                // Under flow the plants bear the food, at their own rate and up to their own limit.
+                if (ecology.value_or(evo::Ecology::pieces) == evo::Ecology::pieces)
+                    std::cout << ", " << one_founder_food_per_second << " a second, at most "
+                              << one_founder_food_limit;
+                std::cout << '\n';
             }
             start.settings.habitat = habitat;
             // Founders of minds (a code or a generation) found a world of minds unless told otherwise.

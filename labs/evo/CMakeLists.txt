@@ -240,6 +240,9 @@ kinetra_lab_add_argument_check(kinetra_evo_arguments:save-world-without-seconds 
     "^--save-world \\[FILE\\] is for a run without a window" --save-world open.world)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:save-world-of-a-duel kinetra_evo
     "^--save-world stores a world that lives by the lab's own rules" --duel a b --seconds 5 --save-world duel.world)
+# A stored world would lose the food and the missing rescue of one line (#999).
+kinetra_lab_add_argument_check(kinetra_evo_arguments:save-world-of-one-founder kinetra_evo
+    "^--save-world stores a world that lives by the lab's own rules" --one-founder --seconds 5 --save-world one.world)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:load-world-missing kinetra_evo
     "^Cannot read no-such-file.world" --load-world no-such-file.world --seconds 5)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:open-world-and-seed kinetra_evo
@@ -405,10 +408,31 @@ if(BUILD_TESTING)
     add_test(NAME kinetra_evo_arguments:patches COMMAND kinetra_evo --unschooled --patches --seconds 1)
     set_tests_properties(kinetra_evo_arguments:patches PROPERTIES LABELS unit TIMEOUT 30
         PASS_REGULAR_EXPRESSION "Food: in 3 patches\n[^\n]*\n +0 +48 +48 +0 +0 +160 ")
-    # One line (#945): one grazer at the start, and none walks in when it is the only one.
+    # One line (#945): one grazer at the start, and none walks in when it is the only one. Its
+    # meadow starts sparse (#999): 60 pieces of food, not 160.
     add_test(NAME kinetra_evo_arguments:one-founder COMMAND kinetra_evo --unschooled --one-founder --seconds 2)
     set_tests_properties(kinetra_evo_arguments:one-founder PROPERTIES LABELS unit TIMEOUT 30
-        PASS_REGULAR_EXPRESSION "Founders: one grazer, no rescue\n.*\n +0 +1 +1 .*\n +2 +[0-9]+ [^\n]* +0 +0 +0 +[0-9]+ +1.00 +1.00\n")
+        PASS_REGULAR_EXPRESSION "Founders: one grazer, no rescue\nFood: 60 pieces at the start, 2 a second, at most 160\n.*\n +0 +1 +1 +0 +0 +60 [^\n]*\n +2 +[0-9]+ [^\n]* +0 +0 +0 +[0-9]+ +1.00 +1.00\n")
+    # The sparse meadow of one line (#999) grows 2 pieces a second: 60 + 2 * 2 = 64 after two
+    # seconds in which the founder eats none.
+    add_test(NAME kinetra_evo_arguments:one-founder-regrowth COMMAND kinetra_evo --unschooled --one-founder --seconds 2)
+    set_tests_properties(kinetra_evo_arguments:one-founder-regrowth PROPERTIES LABELS unit TIMEOUT 30
+        PASS_REGULAR_EXPRESSION "\n +2 +1 +1 +0 +0 +64 ")
+    # ... and holds at most 160 pieces: the line of seed 1 dies out within a minute, and the
+    # food stops at the limit, not at the default 260.
+    add_test(NAME kinetra_evo_arguments:one-founder-food-limit COMMAND kinetra_evo --unschooled --one-founder
+        --seed 1 --seconds 120 --report 60)
+    set_tests_properties(kinetra_evo_arguments:one-founder-food-limit PROPERTIES LABELS unit TIMEOUT 30
+        PASS_REGULAR_EXPRESSION "\n +60 +[0-9]+ +[0-9]+ +0 +0 +160 [^\n]*\n +120 +0 +0 +0 +0 +160 ")
+    # Under flow the plants bear the food (#999): the line names only the food at the start.
+    add_test(NAME kinetra_evo_arguments:one-founder-flow COMMAND kinetra_evo --unschooled --one-founder
+        --ecology flow --seconds 1)
+    set_tests_properties(kinetra_evo_arguments:one-founder-flow PROPERTIES LABELS unit TIMEOUT 30
+        PASS_REGULAR_EXPRESSION "Founders: one grazer, no rescue\nFood: 60 pieces at the start\n")
+    # The issue's promise on seeds 1 to 10 (#999): a family at minute four, with FIRE and HUT on time.
+    add_test(NAME kinetra_evo_arguments:one-founder-pace COMMAND ${CMAKE_COMMAND}
+        "-DPROGRAM=$<TARGET_FILE:kinetra_evo>" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/one_founder_pace.cmake")
+    set_tests_properties(kinetra_evo_arguments:one-founder-pace PROPERTIES LABELS slow TIMEOUT 600)
     # One line beside hunters (#945): the grazers get no rescue, but hunters that die out
     # still walk in, so the rescued column counts them.
     add_test(NAME kinetra_evo_arguments:one-founder-hunters COMMAND kinetra_evo --unschooled --one-founder
