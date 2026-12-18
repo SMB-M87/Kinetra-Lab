@@ -32,6 +32,7 @@
 
 #include <kinetra/experiment/cma_es.h>
 #include <kinetra/experiment/runner.h>
+#include <kinetra/simulation/log.h>
 
 #include <algorithm>
 #include <chrono>
@@ -53,7 +54,7 @@ namespace {
 constexpr std::string_view program = "kinetra_bench";
 constexpr std::string_view usage =
     "Usage: kinetra_bench run EXPERIMENT.json [--jobs N] [--output DIR] [--events] [--compare DIR] "
-    "[--recorded FILE] [--variant NAME ...] [--scenario NAME ...] [--seed N ...]\n"
+    "[--recorded FILE] [--log DIR] [--variant NAME ...] [--scenario NAME ...] [--seed N ...]\n"
     "       kinetra_bench compare BASELINE_DIR CANDIDATE_DIR [--output DIR]\n"
     "       kinetra_bench tune TUNING.json --output DIR [--jobs N]";
 
@@ -160,6 +161,9 @@ int write_comparison(const bench::Objective &objective, std::span<const bench::P
 struct RunOptions {
     std::filesystem::path file;
     std::optional<std::filesystem::path> output, compare, recorded;
+    /// `--log DIR`: each run's log (kinetra/simulation/log.h) as JSON lines in DIR, at info, for a
+    /// lab whose adapter takes a log; the cost of a log turned on (SMB-M87/Kinetra#402, D7).
+    std::optional<std::filesystem::path> log;
     unsigned jobs = kinetra::default_jobs();
     bool events = false;
     kinetra::ExperimentFilter filter;
@@ -196,6 +200,8 @@ RunOptions parse_run_options(int argc, char **argv) {
             options.compare = std::filesystem::path(value());
         } else if (option == "--recorded") {
             options.recorded = std::filesystem::path(value());
+        } else if (option == "--log") {
+            options.log = std::filesystem::path(value());
         } else if (option == "--variant") {
             options.filter.variants.emplace_back(value());
         } else if (option == "--scenario") {
@@ -354,10 +360,34 @@ int run_with(const Adapter &adapter, const bench::ExperimentFile &experiment, co
               << std::flush; // shown before the runs start
     const auto started_at = bench::utc_now();
     const auto started = std::chrono::steady_clock::now();
+    constexpr bool takes_log = requires(const kinetra::ExperimentRun &run, kinetra::Log *log) {
+        adapter.run(run, std::optional<std::filesystem::path>{}, log);
+    };
+    if (options.log) {
+        if (!takes_log)
+            throw std::invalid_argument("--log: " + experiment.lab + " writes no run log yet");
+        for (const auto &run : runs)
+            std::filesystem::create_directories((*options.log / adapter.event_file(run)).parent_path());
+    }
     const auto results = kinetra::run_experiment(runs, options.jobs, [&](const kinetra::ExperimentRun &run) {
         std::optional<std::filesystem::path> log;
         if (events)
             log = *events / adapter.event_file(run);
+        if constexpr (takes_log) {
+            if (options.log) {
+                // A log of the run's own, so the threads share nothing.
+                const auto path = *options.log / adapter.event_file(run).replace_extension(".jsonl");
+                std::ofstream file(path, std::ios::binary);
+                // A log that cannot be written would make the log look free.
+                if (!file)
+                    throw std::runtime_error("Cannot write the run log " + path.string());
+                kinetra::Log run_log;
+                run_log.add_sink<kinetra::JsonLinesLogSink>(file);
+                run_log.info("bench.run", "started",
+                             {{"variant", run.variant}, {"scenario", run.scenario}, {"seed", run.seed}});
+                return adapter.run(run, log, &run_log);
+            }
+        }
         return adapter.run(run, log);
     });
     const std::chrono::duration<double> seconds = std::chrono::steady_clock::now() - started;

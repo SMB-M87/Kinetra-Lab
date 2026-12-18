@@ -142,6 +142,14 @@ if(KINETRA_BUILD_RUNTIME)
             "-DARGS=--seed;42;--ticks;300;--inspect;0-2"
             "-DTICKS=300" "-DEXPECTED=ENEMY 0-2" "-DALL_ABSENT=ON"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/../shared/tests/inspector_trace.cmake")
+        # The run log of an `--inspect` run: enemy 0-1 is absent at the first tick and comes at
+        # tick 123, each logged once (SMB-M87/Kinetra#402).
+        add_test(NAME kinetra_dotio_arguments:inspect-log COMMAND ${CMAKE_COMMAND}
+            "-DPROGRAM=$<TARGET_FILE:kinetra_dotio>" "-DLAB=dotio" "-DSEED=42" "-DTICKS=300"
+            "-DARGS=--inspect;0-1" "-DEXPECTED=enemy absent@1;enemy present@123"
+            "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/inspect-log"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/../shared/tests/inspect_log.cmake")
+        set_tests_properties(kinetra_dotio_arguments:inspect-log PROPERTIES LABELS unit TIMEOUT 120)
     endif()
     # Window-free: a number that is not one stops kinetra_dotio with its own words.
     kinetra_lab_add_argument_check(kinetra_dotio_arguments:frames-text kinetra_dotio

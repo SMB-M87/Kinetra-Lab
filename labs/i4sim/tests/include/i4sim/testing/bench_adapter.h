@@ -114,9 +114,10 @@ class BenchAdapter {
     /// Runs `run` (indices into variants() and floors(), and its seed) with run_motion(), on its
     /// floor transformed as its variant says, and
     /// writes its event log to `event_log` when given, which the result then does not keep.
-    /// Throws what run_motion() and write_events() throw.
-    MotionRun run(const kinetra::ExperimentRun &run,
-                  const std::optional<std::filesystem::path> &event_log) const;
+    /// With a `log`, every tick's events also go there (MotionRunOptions::log). Throws what
+    /// run_motion() and write_events() throw.
+    MotionRun run(const kinetra::ExperimentRun &run, const std::optional<std::filesystem::path> &event_log,
+                  kinetra::Log *log = nullptr) const;
 
     /// Writes the result columns of `result`, those of `columns` after the key, comma-separated.
     void write_values(std::ostream &out, const MotionRun &result) const;

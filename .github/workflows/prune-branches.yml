@@ -1,0 +1,72 @@
+# Prunes branches that hold no commits of their own (SMB-M87/Kinetra#443). A branch disappears
+# when its pull request merges; one pushed without commits and never given a pull request stays,
+# and agent sessions cannot delete it (their proxy refuses a branch delete). Kinetra's
+# tools/prune_branches.py, at the commit Lab records, deletes a branch only when it is not the
+# default branch and not protected, no open pull request has it as its head or base, it is 0
+# commits ahead of the default branch, and its head commit is older than 7 days. See Kinetra's
+# docs/github.md#what-a-cloud-session-reaches and tools/README.md#prune_branchespy.
+#
+# Weekly, and by hand with dry_run (true by default for a run by hand). A pull request that
+# changes this workflow or moves the external/Kinetra pointer runs it as a dry run, so a new
+# version of the script is tried in Lab before its weekly run.
+name: Prune branches
+
+on:
+  schedule:
+    - cron: "47 4 * * 1"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only say what would be deleted
+        type: boolean
+        default: true
+  pull_request:
+    paths:
+      - .github/workflows/prune-branches.yml
+      - external/Kinetra
+
+# contents: write deletes a branch; pull-requests: read lists the open pull requests whose heads
+# and bases are kept.
+permissions:
+  contents: write
+  pull-requests: read
+
+concurrency:
+  group: prune-branches-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: false
+
+jobs:
+  prune:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .gitmodules
+          persist-credentials: false
+
+      - name: Find the Kinetra commit Lab records
+        id: kinetra
+        run: echo "commit=$(git ls-tree HEAD external/Kinetra | awk '{print $3}')" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        with:
+          repository: SMB-M87/Kinetra
+          ref: ${{ steps.kinetra.outputs.commit }}
+          path: kinetra
+          sparse-checkout: tools
+          persist-credentials: false
+
+      - name: Prune empty branches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DRY_RUN: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+        run: |
+          set -euo pipefail
+          flags=()
+          if [ "$DRY_RUN" = true ]; then flags+=(--dry-run); fi
+          status=0
+          python3 -B kinetra/tools/prune_branches.py --repo "$REPO" "${flags[@]}" 2>&1 | tee prune.log || status=$?
+          { echo '```'; cat prune.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"

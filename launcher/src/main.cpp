@@ -4,9 +4,11 @@
 #include "dotio/presentation/settings_file.h"
 #include "kinetra_lab/arguments.h"
 #include "kinetra_lab/guide.h"
+#include "kinetra_lab/run_log.h"
 #include "kinetra_lab/scene_file.h"
 #include "kinetra_lab/storage.h"
 #include "launcher/applications.h"
+#include <array>
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
@@ -34,6 +36,9 @@ int argument(std::string_view value, int minimum, int maximum) {
 std::uint32_t seed_argument(const std::string &value) {
     return kinetra_lab::number_argument<std::uint32_t>(value, "Invalid seed");
 }
+
+/// The names of `--variant`, in launcher::Variant's order.
+const std::array<std::string, 4> variant_names{"demo", "dotio", "i4sim", "evo"};
 
 /// The exit code of a scene file that cannot be read or has problems, as kinetra_demo's.
 constexpr int broken_scene = 2;
@@ -80,6 +85,7 @@ int main(int argc, char **argv) {
         std::optional<std::string> data;
         std::optional<std::string> scene;
         bool difficulty_given = false;
+        kinetra_lab::LogOptions log_options;
         for (std::size_t i = 1; i < arguments.size(); ++i) {
             const std::string &option = arguments[i];
             if (option == "--variant" && i + 1 < arguments.size()) {
@@ -109,12 +115,16 @@ int main(int argc, char **argv) {
                 data = arguments[++i];
             else if (option == "--scene" && i + 1 < arguments.size())
                 scene = arguments[++i];
+            else if (i + 1 < arguments.size() &&
+                     kinetra_lab::log_argument(option, arguments[i + 1], log_options))
+                ++i;
             else
                 throw std::invalid_argument(
                     "Usage: kinetra [--variant demo|dotio|i4sim|evo] [--difficulty "
                     "easy|medium|hard|legendary] [--scenario terrain|gravity|maze|doorway|corridor|"
                     "crossing|circle|bottleneck|chaos|fleet|swarm] [--agents 0..300] "
-                    "[--seed 0..4294967295] [--frames 1..100000] [--data DIR|memory] [--scene FILE]");
+                    "[--seed 0..4294967295] [--frames 1..100000] [--data DIR|memory] [--scene FILE] " +
+                    std::string(kinetra_lab::log_usage));
         }
         // Demo's scene file, read before anything opens, so a broken one stops here with every
         // problem.
@@ -139,12 +149,25 @@ int main(int argc, char **argv) {
         if (!difficulty_given)
             options.dotio_difficulty =
                 dotio::saved_difficulty(*options.store).value_or(options.dotio_difficulty);
-        kinetra::Runtime runtime{std::string(kinetra::launcher_window_title)};
-        // The menu's clicks sound as the saved SOUND says before any lab applies it.
-        runtime.audio().apply(*options.settings->sound());
         // The same seed starts every application with the same world; print it so a run can
         // be repeated with --seed.
         options.seed = seed ? *seed : std::random_device{}();
+        // The run's log, before the window, so the runtime's warnings land in it.
+        kinetra_lab::RunLog run_log(log_options, "launcher", options.seed, std::cerr);
+        run_log.log().info(
+            "launcher.run", "configuration",
+            {{"variant",
+              initial_variant ? variant_names.at(static_cast<std::size_t>(*initial_variant)) : std::string()},
+             {"agents", options.agents},
+             {"difficulty", options.dotio_difficulty},
+             {"scenario", options.demo_scenario},
+             {"scene", scene.value_or(std::string())},
+             {"frames", frame_limit}});
+        options.log = &run_log.log();
+        kinetra::Runtime runtime{std::string(kinetra::launcher_window_title), kinetra_lab::window_width,
+                                 kinetra_lab::window_height, &run_log.log()};
+        // The menu's clicks sound as the saved SOUND says before any lab applies it.
+        runtime.audio().apply(*options.settings->sound());
         std::cout << "World seed: " << options.seed << '\n';
 #ifdef __EMSCRIPTEN__
         // The page's storage is no folder a person copies: MY DATA exports and imports a file, and

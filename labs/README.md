@@ -13,6 +13,7 @@ Applications and experiments built on the public Kinetra APIs. Each lab owns its
   - [Sound](#sound)
   - [Saved data](#saved-data)
   - [Scene files](#scene-files)
+  - [Run log](#run-log)
 - [Build and run](#build-and-run)
 - [Verification](#verification)
 
@@ -58,6 +59,7 @@ Code shared between applications stays application-neutral ([Lab boundaries](../
 | `Store`, `MemoryStore`, `FolderStore`, `WebStore`, `PageStorage`, `Document`, `Budget`, `trim`, `write_within`, `budgets`, `iso_date`, `time_stamp`, `data_folder`, `run_store`, `utf8_text`, `utf8_path`, `utf8_arguments` | [storage.h](shared/include/kinetra_lab/storage.h) | What a program keeps between runs: named text entries with checked names, in memory, in a folder with an atomic write or in the browser's `localStorage`, and versioned JSON documents with migrations, which keep a newer build's entry and set an unreadable one aside; the data folder and the run's store for `--data` ([saved data](#saved-data)); the command line and its paths in UTF-8, read wide on Windows, for every executable. Target `kinetra_lab_storage`, not header-only; its tests are `kinetra_lab_storage_tests`. Needs no window |
 | `SavedSetting`, `SavedSet`, `saved_settings`, `saved`, `Settings`, `load_settings`, `save_settings` | [saved_settings.h](shared/include/kinetra_lab/saved_settings.h) | The one list of the settings a run saves, and the run's settings file `settings.json` (format `kinetra-lab.settings`) with its broken and newer files ([saved settings](#saved-settings)). Target `kinetra_lab_storage`; its tests are `kinetra_lab_saved_settings_tests`. Needs no window |
 | `SceneProblem`, `SceneValue`, `SceneFields`, `decode_scene`, `encode_scene`, `scene_slug`, `scene_entry`, `user_scenes` | [scene_file.h](shared/include/kinetra_lab/scene_file.h) | Scene files a person edits: one envelope for every lab, read purely and strictly, every problem with its JSON pointer; a scene's store entry and a person's scenes of one lab ([scene files](#scene-files)). Target `kinetra_lab_storage`; its tests are `kinetra_lab_scene_file_tests`. Needs no window |
+| `LogOptions`, `log_argument`, `log_usage`, `log_file_name`, `RunLog` | [run_log.h](shared/include/kinetra_lab/run_log.h) | `--log` and `--log-level` for every executable, and the log of one run over Kinetra's `kinetra::Log` ([run log](#run-log)) |
 | `write_inspector_tick` | [inspector_trace.h](shared/include/kinetra_lab/inspector_trace.h) | One JSON record per tick for `--inspect`, with null groups for an agent absent at that tick |
 
 The mechanisms behind these helpers are Kinetra's since 2026-11-30 ([engine or application](../external/Kinetra/docs/conventions.md#engine-or-application)): `without_keys`, `ModalPause`, `ZoomControl`, `debug_layer`, `DebugFolds::sections` and `DebugFolds::choices`, `entries_while_visible`, `timed_ticks`, `ScopedCameraShift`, `polyline_within`, `draw_debug_arrow_within`, `draw_debug_line_within` and the inspector's layout (`inspector_area`, `draw_inspector`). Each application's FPS row is Kinetra's `FrameRateSetting`. The settings rows, back paths and generic debug-menu rows are described in [launcher and overlays](../docs/launcher-overlays.md#settings-policy).
@@ -172,6 +174,35 @@ flowchart LR
 - **Strict fields, every problem.** A lab reads `data` with `SceneFields(&data, "/data", problems)`: `number`, `integer`, `boolean`, `text`, `choice`, `vec2` (a point `[x, y]` inside an area), `object` and `array`, each with its range and the fallback an absent field takes, then `finish()`, which reports every field not asked for. A wrong type, a non-finite number or a value out of range is a problem and takes the fallback; reading goes on, so a person fixes the whole file in one go. `where` is a JSON pointer: the object's pointer, `/`, the field's name (`~` and `/` as `~0` and `~1`), and `/<index>` for an array's element.
 - **One text per value.** `encode_scene` writes the envelope's keys in a fixed order and those of `data` sorted, two-space indented, so a written file diffs well and a built-in written and read back is equal.
 - **Where a person's scenes live.** `scene_entry(lab, name)` is `<lab>/scenes/<slug>.json` in the run's store; the slug is the name in `a-z 0-9` with every other run of characters one `-`, at most 40 characters. `user_scenes(store, lab, format, migrations, check)` lists them by name with their problems, the lab's `check` adding those of the data; captures and tests keep a `MemoryStore`, so no person's scene reaches them. The launcher lists them under MY SCENES and writes a built-in with SAVE AS FILE, never over an entry that exists ([launcher](../launcher/README.md#how-it-works)); the person's guide is [Your own scenes](../docs/scenes.md).
+
+### Run log
+
+Every Lab executable (`kinetra`, `kinetra_demo`, `kinetra_dotio`, `kinetra_i4sim`, `kinetra_evo`) keeps a log of its run by level and category ([SMB-M87/Kinetra#402](https://github.com/SMB-M87/Kinetra/issues/402)): the log, its levels, sinks and record format are Kinetra's `kinetra::Log` ([log.h](../external/Kinetra/include/kinetra/simulation/log.h)); the options, the file and its folder are Lab's `kinetra_lab::RunLog` ([run_log.h](shared/include/kinetra_lab/run_log.h)).
+
+```sh
+./build-dev/kinetra_i4sim --blueprint labs/i4sim/blueprints/3840x2400.json --ticks 4000 --log /tmp/logs
+./build-dev/kinetra_evo --seconds 600 --settle --observe /tmp/meadow --log data --log-level evo=debug
+```
+
+| Option | Effect |
+| --- | --- |
+| `--log DIR` | Writes the run's records as JSON lines to a new file in `DIR`, made if missing: `<lab>-<seed>-<YYYYMMDD-HHMMSS>.jsonl` (UTC, `-2`, `-3`, ... when two runs start in the same second). `--log data` writes to `logs` in the default [data folder](#saved-data), not in `--data`'s folder; `./data` names a folder `data` |
+| `--log-level LEVEL` | The level of every category without its own: `off`, `error`, `warn`, `info` (the default), `debug` or `trace` |
+| `--log-level CATEGORY=LEVEL` | The level of a category and those below it: `i4sim=debug` covers `i4sim.events`; repeatable, the longest matching category wins |
+
+- **Off by default.** Without `--log` the run writes no file; warnings and errors go to the standard error as readable lines, as before, unless `--log-level` sets their category to `error` or `off`. A record below the levels costs one comparison and is never formatted (D7).
+- **One record per line**, with the keys `tick`, `frame`, `level`, `category`, `message` and `fields` in that order; `tick` is the simulation's tick where a headless run has one (the tick an event carries), 0 before the first and in the windowed session, whose ticks the log does not follow yet.
+- **Categories.** `<lab>.run` (`demo`, `dotio`, `i4sim`, `evo`, `launcher`): `started` with the seed and the file, `configuration` with the options that shape the run (the mode, scenario, difficulty, blueprint, habitat, seconds or ticks), and `ended` in a headless run. `<lab>.session`: `started` for every lab session a window starts, with its configuration and seed. `runtime.window` and `runtime.pacer`: the runtime's warnings. A lab's own events:
+
+| Category | Level | What |
+| --- | --- | --- |
+| `i4sim.events` | info | Every event of the simulation's event log (passing, contact, stall, MAKE WAY, right of way, SAFETY STOP) at its tick, the kind as the message and its movers, plan, end and stall reason as fields (`i4sim::log_entry()`); `--ticks` turns the event log on only when this category is at `info` or below, and the events then stay in memory for the whole run (the simulation's event log is never cleared): for a run of many millions of ticks, `--log-level i4sim.events=off` keeps it off. The windowed session does not log them yet |
+| `evo.observatory` | info, debug | With `--observe DIR`, every line of the observatory's `events.jsonl` again (its kind, tribe, school and craft), and each observation at `debug`; the observatory's files stay as they are |
+| `evo.world` | info | The rift's opening, with its hits and useful wedges |
+| `demo.inspect`, `dotio.inspect` | info | With `--inspect`: whether the agent or enemy is there at the first tick (`agent present`, `agent absent`, `enemy present`, `enemy absent`), then each change, once, not every tick |
+
+- **Never global.** The program owns its `RunLog` and passes `kinetra::Log &` down: to `kinetra::Runtime`, to `launcher::Options::log`, to `evo::Observatory`, and in the bench to i4sim's `MotionRunOptions::log`.
+- **The bench.** `kinetra_bench run ... --log DIR` writes each run's log for a lab whose adapter takes one (i4sim), to measure what a log turned on costs ([bench](../tools/bench/README.md#use)).
 
 ## Build and run
 

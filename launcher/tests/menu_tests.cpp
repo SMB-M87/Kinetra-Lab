@@ -27,6 +27,7 @@
 #include "launcher/school_wait.h"
 #include "launcher/stills.h"
 
+#include <kinetra/simulation/log.h>
 #include <kinetra/view/color_vision.h>
 #include <kinetra/view/synthetic_input.h>
 
@@ -2015,4 +2016,39 @@ TEST_CASE("every lab's cards page explains MY DATA's rows") {
             CHECK(own->cards().contains(name + ".settings." + row));
         }
     }
+}
+
+TEST_CASE("every lab's start from the launcher goes into the run's log by its own category (#402)") {
+    kinetra::Log log(kinetra::LogLevel::trace);
+    const auto &ring = log.add_sink<kinetra::RingLogSink>(100);
+    launcher::Options options{0, 42, 0};
+    options.log = &log;
+    const auto registrations = launcher::applications(options);
+    // A configuration of each lab that starts at once: Evo's OPEN WORLD needs no school.
+    const std::array<std::tuple<Variant, std::size_t, std::string_view>, 4> starts{
+        {{Variant::demo, 2, "demo.session"},
+         {Variant::dotio, 1, "dotio.session"},
+         {Variant::i4sim, 0, "i4sim.session"},
+         {Variant::evo, static_cast<std::size_t>(evo::Configuration::open_world), "evo.session"}}};
+    kinetra::Camera2D camera;
+    for (const auto &[variant, configuration, category] : starts) {
+        const auto &registration = registrations.at(static_cast<std::size_t>(variant));
+        const auto before = ring.records().size();
+        CHECK(registration.create(camera, configuration) != nullptr);
+        REQUIRE(ring.records().size() == before + 1);
+        const auto &record = ring.records().back();
+        CAPTURE(category);
+        CHECK(record.category == category);
+        CHECK(record.message == "started");
+        CHECK(record.level == kinetra::LogLevel::info);
+        REQUIRE(record.fields.size() == 3);
+        CHECK(record.fields[0] == kinetra::LogField("configuration", configuration));
+        CHECK(record.fields[1] ==
+              kinetra::LogField("name", registration.choice.configurations.at(configuration)));
+        CHECK(record.fields[2] == kinetra::LogField("seed", std::uint32_t{42}));
+    }
+    // Without a log the registrations write nowhere and start the same.
+    const auto quiet = launcher::applications({0, 42, 0});
+    CHECK(quiet.at(static_cast<std::size_t>(Variant::dotio)).create(camera, 1) != nullptr);
+    CHECK(ring.records().size() == 4);
 }
