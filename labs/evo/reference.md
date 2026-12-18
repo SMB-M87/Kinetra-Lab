@@ -72,7 +72,7 @@ The [Evo guide's starting points](README.md#run-it) build `kinetra_evo` and open
 | `--observe DIR` | With `--seconds`: write what happens to `DIR`, made if missing, as lines of JSON ([observed runs](#observed-runs)). Not with `--tournament` or `--hold-school` | off |
 | `--save-world [FILE]` | With `--seconds`: store the whole world at the end of the run; without `FILE`, in the run's store as `evo/worlds/<start>-tick<ticks>.world` (ticks padded to 12 digits), within the same 200 MB. Not with `--duel` or `--load` | off |
 | `--open-world` | Go on with the stored open world of this release, as `--load-world` does with a file | a new world |
-| `--admit-graduates` | With `--open-world --seconds N --save-world FILE`, top up depleted schools after the run and before saving the next release world | ordinary play and saves follow the simulation |
+| `--admit-graduates` | With `--open-world --seconds N --save-world [FILE]`, top up depleted schools after the run and before saving the next release world | ordinary play and saves follow the simulation |
 | `--load-world FILE` | Go on with a stored world, in the window, in a film or with `--seconds N` for N more seconds without one. The seed, habitat, founders and shape are the stored world's, so it takes none of the options that set them; `--imitation` and `--experience` apply | a new world |
 | `--imitation` | Creatures imitate their best fed neighbor during their life (not inherited) | off |
 | `--experience` | Creatures reinforce exploratory movements that bring them food during their life | off |

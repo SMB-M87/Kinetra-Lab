@@ -24,6 +24,9 @@ namespace evo::saves {
 /// share one budget, whose age order is by file name, so both begin it with the stamp.
 [[nodiscard]] std::string world_name(const std::string &stamp, std::uint64_t ticks);
 
+/// Two runs started in the same UTC second with the same seed, saving into one store, name their
+/// entries alike, and the later write replaces the earlier.
+
 /// Stores the creatures of `world` (evo::snapshot) as generation_name(); the name, or empty
 /// when the generation is larger than the budget or the store has no room for it.
 std::string save_generation(kinetra_lab::Store &store, const World &world, const std::string &stamp,

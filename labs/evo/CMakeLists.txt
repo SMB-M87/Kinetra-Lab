@@ -41,10 +41,10 @@ add_library(kinetra_evo_school src/school/curricula.cpp src/school/demo_teacher.
 find_package(Threads REQUIRED)
 target_link_libraries(kinetra_evo_school PUBLIC kinetra_evo_logic Threads::Threads
     PRIVATE kinetra_demo_logic kinetra_dotio_logic kinetra_i4sim_logic)
-# The film: an animated GIF writer for recordings of a run. It needs nothing, not even Kinetra.
 # Evo's saved generations and worlds in the run's store (evo/saves.h): presentation, not logic.
 add_library(kinetra_evo_saves src/saves.cpp)
 target_link_libraries(kinetra_evo_saves PUBLIC kinetra_evo_logic kinetra_lab_storage)
+# The film: an animated GIF writer for recordings of a run. It needs nothing, not even Kinetra.
 add_library(kinetra_evo_film src/film/gif.cpp)
 target_compile_features(kinetra_evo_film PUBLIC cxx_std_20)
 target_include_directories(kinetra_evo_film PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -180,6 +180,12 @@ if(BUILD_TESTING)
     add_test(NAME kinetra_evo_arguments:ecology-flow COMMAND kinetra_evo --unschooled --ecology flow --seconds 2)
     set_tests_properties(kinetra_evo_arguments:ecology-flow PROPERTIES LABELS unit TIMEOUT 60
         PASS_REGULAR_EXPRESSION "Ecology: flow, a star and plants that bear the food\n +seconds +creatures ")
+    # --save and --save-world without a value in a store kept in memory say that it keeps nothing.
+    add_test(NAME kinetra_evo_arguments:save-in-memory
+        COMMAND kinetra_evo --unschooled --seconds 2 --save --save-world --data memory)
+    set_tests_properties(kinetra_evo_arguments:save-in-memory PROPERTIES LABELS unit TIMEOUT 60
+        PASS_REGULAR_EXPRESSION
+        "\nStored 1 generations in memory, kept nothing past the run\nStored the world at tick [0-9]+ as evo/worlds/[0-9]+-[0-9]+-tick[0-9]+\\.world in memory, kept nothing past the run\n")
     # A founded world moves as bodies unless told otherwise (#713), and glides when told.
     add_test(NAME kinetra_evo_arguments:movement-default COMMAND kinetra_evo --unschooled --seconds 1)
     set_tests_properties(kinetra_evo_arguments:movement-default PROPERTIES LABELS unit TIMEOUT 30

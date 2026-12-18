@@ -795,7 +795,7 @@ class Saves {
     [[nodiscard]] std::string where() const {
         if (const auto *folder = dynamic_cast<const kinetra_lab::FolderStore *>(store_.get()))
             return kinetra_lab::utf8_text(folder->root().u8string());
-        return "the run's store";
+        return "memory, kept nothing past the run";
     }
 
   private:
