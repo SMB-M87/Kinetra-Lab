@@ -48,6 +48,7 @@
 #include <optional>
 #include <random>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -317,6 +318,49 @@ TEST_CASE("every scene has its file in its docs/media and media guide, and every
     }
 }
 
+TEST_CASE("every image in Lab's docs/media is a scene's, a video's picture or a design shot taken by hand") {
+    // The reverse of the case above: a capture whose scene is gone (the launcher's *-preview
+    // stills and Evo's LEARN and PLAY pages, #937) leaves no file behind that no refresh renders.
+    // The media guide lists the files that no scene renders: Evo's clips, which its commands
+    // record with `record_evo`, and in two rows of their own the videos' pictures and the
+    // screenshots taken by hand for design documents.
+    std::set<std::string> rendered, by_hand;
+    for (const auto &scene : capture::scenes())
+        if (scene.gallery == capture::Gallery::lab)
+            rendered.insert(std::string(scene.name) +
+                            (scene.kind == capture::SceneKind::clip ? ".gif" : ".png"));
+    std::istringstream guide(source_text("docs/media/README.md"));
+    int rows = 0;
+    for (std::string line; std::getline(guide, line);) {
+        if (const auto at = line.find("record_evo "); at != std::string::npos) {
+            std::istringstream words(line.substr(at + std::string_view("record_evo ").size()));
+            std::string name;
+            words >> name;
+            rendered.insert(name + ".gif");
+            continue;
+        }
+        if (line.find("taken by hand") == std::string::npos &&
+            line.find("-thumbnail.png](") == std::string::npos)
+            continue;
+        ++rows;
+        for (auto at = line.find("]("); at != std::string::npos; at = line.find("](", at + 2)) {
+            const auto end = line.find(')', at);
+            const auto file = line.substr(at + 2, end - at - 2);
+            if (file.find('/') == std::string::npos)
+                by_hand.insert(file);
+        }
+    }
+    REQUIRE(rows == 2);
+    const auto media = std::filesystem::path(KINETRA_LAB_SOURCE_DIR) / "docs/media";
+    for (const auto &entry : std::filesystem::directory_iterator(media)) {
+        const auto file = entry.path().filename().string();
+        if (file == "README.md")
+            continue;
+        CAPTURE(file);
+        CHECK((rendered.contains(file) || by_hand.contains(file)));
+    }
+}
+
 TEST_CASE("the tool writes Kinetra's scenes into their own subdirectory") {
     CHECK(capture::output_subdirectory(capture::Gallery::lab).empty());
     CHECK(capture::output_subdirectory(capture::Gallery::kinetra) == "kinetra");
@@ -354,7 +398,6 @@ TEST_CASE("the scenes are the expected list, each once") {
                                                  "demo",
                                                  "demo-debug",
                                                  "demo-aids",
-                                                 "demo-preview",
                                                  "demo-clip",
                                                  "demo-debug-clip",
                                                  "demo-gravity-clip",
@@ -368,7 +411,6 @@ TEST_CASE("the scenes are the expected list, each once") {
                                                  "demo-fleet-clip",
                                                  "demo-swarm-clip",
                                                  "dotio",
-                                                 "dotio-preview",
                                                  "dotio-debug",
                                                  "dotio-settings",
                                                  "dotio-aids",
@@ -377,7 +419,6 @@ TEST_CASE("the scenes are the expected list, each once") {
                                                  "i4sim",
                                                  "i4sim-debug",
                                                  "i4sim-aids",
-                                                 "i4sim-preview",
                                                  "i4sim-clip",
                                                  "i4sim-debug-clip",
                                                  "i4sim-showcase-junction-crossing-clip",
@@ -386,7 +427,6 @@ TEST_CASE("the scenes are the expected list, each once") {
                                                  "i4sim-showcase-predictive-passing-clip",
                                                  "i4sim-showcase-h-crossing-clip",
                                                  "i4sim-showcase-make-way-clip",
-                                                 "evo-preview",
                                                  "ui-launcher",
                                                  "ui-settings",
                                                  "ui-debug-menu",
@@ -596,15 +636,6 @@ TEST_CASE("driving_movers counts the captured floor's movers step by step, the s
     CHECK_THROWS_AS(capture::driving_movers(captured_floor(), -1), std::invalid_argument);
     CHECK_THROWS_AS(capture::driving_movers(captured_floor().parent_path() / "no-such-floor.json", 1),
                     std::runtime_error);
-}
-
-TEST_CASE("the i4sim preview floor loads and sets movers off within the minute the preview searches") {
-    // The preview shows the moment most movers drive; a floor whose movers stay parked
-    // would show a still floor.
-    const auto floor = i4sim::default_blueprint_directory() / capture::i4sim_preview_blueprint;
-    const auto driving = capture::driving_movers(
-        floor, static_cast<int>(capture::i4sim_preview_search_seconds / capture::Stage::step_seconds));
-    CHECK(*std::max_element(driving.begin(), driving.end()) > 0);
 }
 
 TEST_CASE("the Dotio debug clicks find their rows and turn on every layer but not the ghost camera") {
@@ -1280,7 +1311,7 @@ TEST_CASE("a captured session runs every tick that falls due, not what its tick 
     // i4sim's session shows no tick count; the flag is what the capture tool sets.
     const auto directory = i4sim::default_blueprint_directory();
     const auto factory = i4sim::create_session(capture::capture_seed, directory,
-                                               directory / std::string(capture::i4sim_preview_blueprint));
+                                               directory / std::string(capture::i4sim_capture_blueprint));
     capture::run_every_due_tick(factory.get());
     CHECK(factory->runs_every_due_tick());
 

@@ -18,6 +18,8 @@ On the web the launcher's loop never returns to `main()` (Kinetra's `detail::run
 
 Then a key check (SMB-M87/Kinetra-Lab#728): Demo's Crossing runs on, the script presses Space, T, V and Space again, and passes when the middle of the view changes between frames before the first Space, stays the same after it, changes again after the second, the page has not scrolled and no error was logged. So the shared time keys reach the application in the browser, and Space does not scroll the page.
 
+Then a card check (#937), in a 1920 x 1080 page whose menu has the layout of [launcher.png](../../docs/media/launcher.png): each of the four cards of the application list shows its still (a rectangle of its picture has at least eight colors, where a card without its still has its flat fill), and on Demo's page, opened by a click on DEMO, the overlay of the card under the pointer plays its scene (the overlay's picture changes between frames). The rectangles are measured on that screenshot, so a change of `kinetra::MenuLayout` moves them.
+
 With `--site` the folder is a packaged site, served from `index.html`, and three more checks follow: the manifest the page links loads with a name and icons, a service worker becomes active, and a reload with the network off draws its frames from the worker's cache.
 
 ```sh

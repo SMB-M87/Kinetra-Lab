@@ -107,9 +107,9 @@ The [Evo guide's starting points](README.md#run-it) build `kinetra_evo` and open
 
 The window shows the world from above: the creatures, the ground and what lies on it, the tribes' camps, panels of statistics at its edges, the hand's toolbar on the top row and, on a click, a creature's brain. Everything it draws has an explain card ([cards](docs/cards.md)). A build without the runtime needs `--seconds`.
 
-![Evo's meadow from above: grazers as discs in their tribes' orange, blue and green, many inside the pale circle of a call, among green food and gray rocks, with SETTINGS, the hand's toolbar and MEADOW on the top row](../../docs/media/evo-preview.png)
+![Evo's meadow from above: grazers as discs in their tribes' orange, blue and green, some inside the pale circle of a call, among green food and gray rocks](../../launcher/previews/evo-meadow.png)
 
-*The meadow as the launcher previews it, without the statistics: a tribe is a color, food is green and rocks are gray.*
+*The meadow as the launcher's still shows it, the middle of the window without its panels: a tribe is a color, food is green and rocks are gray.*
 
 ### Creatures
 

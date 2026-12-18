@@ -48,13 +48,14 @@ using namespace kinetra;
 namespace {
 using launcher::Variant;
 
-/// Creates the session of `variant` exactly as the launcher does, including the camera reset.
 /// Number of showcase scenes, the first cards of i4sim's blueprint screen.
 std::size_t showcase_scenes() {
     const auto cards = i4sim::catalog_cards(i4sim::default_blueprint_directory());
     return static_cast<std::size_t>(
         std::count_if(cards.begin(), cards.end(), [](const auto &card) { return card.showcase; }));
 }
+
+/// Creates the session of `variant` exactly as the launcher does, including the camera reset.
 std::unique_ptr<Session> start(Variant variant, Camera2D &camera,
                                std::size_t difficulty = dotio::default_difficulty) {
     const launcher::Options options{0, 42, difficulty};

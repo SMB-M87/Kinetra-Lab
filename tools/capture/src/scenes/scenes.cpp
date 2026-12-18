@@ -54,10 +54,6 @@ using launcher::Variant;
 /// Window size of a screenshot, and of a clip: clips are rendered at their final size, so
 /// small text stays legible in the GIF.
 constexpr int shot_width = 1920, shot_height = 1080, clip_width = 960, clip_height = 540;
-/// Window size of a launcher preview: twice the 480 x 270 still that capture_media.sh scales
-/// it down to, so the still keeps sharp edges, and a view small enough that the shapes are
-/// larger than in the 1920 x 1080 screenshots.
-constexpr int preview_width = 960, preview_height = 540;
 /// Length of a clip in frames: four seconds at 15 frames per second.
 constexpr int clip_frames = 60;
 /// Lengths of the Demo scenario clips from their start: Gravity until its shapes rest (8 s),
@@ -126,7 +122,14 @@ constexpr std::size_t row(Variant variant) {
 }
 
 void launcher_page(Stage &stage) {
-    launcher_menu(stage);
+    // The pointer rests on DEMO: its overlay grows over the card with the card's still.
+    kinetra::LaunchMenu menu(launcher_choices());
+    kinetra::SyntheticInput input;
+    input.move_to(menu.layout(stage.viewport()).card(row(Variant::demo)).center());
+    for (int frame = 0; frame < clip_fps; ++frame)
+        menu.update(input.next_frame(), stage.viewport());
+    menu.draw(stage.runtime());
+    stage.write_frame();
 }
 
 void launcher_demo_scenarios(Stage &stage) {
@@ -170,24 +173,6 @@ void demo_debug(Stage &stage) {
     stage.toggle_debug_menu();
     stage.click_debug_label(demo_motion_click);
     stage.point_at(stage.viewport() - Vec2{2, 2});
-    stage.shot();
-}
-
-/// Seconds of Doorway the Demo preview runs from its start: the two groups meet in the
-/// opening and squeeze past each other.
-constexpr double demo_preview_seconds = 2.3;
-/// Wheel notches the Demo preview zooms in, from Demo's starting zoom of 17 to 33 pixels per
-/// unit: the opening and both groups fill the window, where the agents would stay small.
-constexpr float demo_preview_zoom_in = 7;
-
-/// The launcher's Demo still: Doorway at the moment its groups cross, in Debug Mode as the
-/// session starts, so their routes and velocity vectors show, without the statistics line. Debug
-/// Mode also lets the wheel zoom.
-void demo_preview(Stage &stage) {
-    stage.start(Variant::demo, static_cast<std::size_t>(demo::Scenario::doorway));
-    stage.scroll(demo_preview_zoom_in);
-    stage.toggle_setting("STATISTICS");
-    stage.wait(demo_preview_seconds);
     stage.shot();
 }
 
@@ -349,23 +334,6 @@ void dotio(Stage &stage) {
     dotio_shot(stage);
 }
 
-/// Wheel notches the Dotio preview zooms in from Dotio's starting zoom of 25 pixels per unit:
-/// eight reach its closest zoom, 50.
-constexpr float dotio_preview_zoom_in = 8;
-
-/// The launcher's Dotio still, in a full-size window: the game at Dotio's closest zoom, which
-/// the wheel reaches only in Debug Mode. A fourfold reduction then keeps the player and its
-/// enemies as large as a 960 x 540 window would, while the HUD, whose scale stops at 2, takes
-/// a quarter of the share it would take there.
-void dotio_preview(Stage &stage) {
-    stage.start_dotio();
-    stage.toggle_setting("DEBUG MODE");
-    stage.scroll(dotio_preview_zoom_in);
-    stage.point_at(at(stage, .7f, .45f));
-    stage.play(dotio_warm_up_frames, [&](int frame) { dotio_play(stage, frame); });
-    dotio_shot(stage);
-}
-
 void dotio_debug(Stage &stage) {
     dotio_start(stage, true);
     dotio_shot(stage);
@@ -438,9 +406,8 @@ void dotio_debug_clip(Stage &stage) {
     });
 }
 
-// i4sim: the screenshots and clips show the captured blueprint (i4sim_capture_blueprint), the
-// launcher preview i4sim_preview_blueprint; all with the Reciprocal profile and plain A*,
-// running at the session's own rate. Debug Mode is on at the start.
+// i4sim: the screenshots and clips show the captured blueprint (i4sim_capture_blueprint), with
+// the Reciprocal profile and plain A*, running at the session's own rate. Debug Mode is on at the start.
 
 /// What an i4sim capture shows around the floor.
 enum class I4simView {
@@ -521,51 +488,6 @@ void i4sim_aids(Stage &stage) {
     // Three seconds for whole trails.
     stage.wait(3);
     stage.point_at(stage.viewport() - Vec2{2, 2});
-    stage.shot();
-}
-
-/// Wheel notches the i4sim preview zooms in from the session's fit, which keeps room for HUD
-/// lines that the preview does not show. The floor then fills most of the window and leaves
-/// the SETTINGS button in the top-left corner beside it.
-constexpr float i4sim_preview_zoom_in = 2;
-
-/// The step after Space at which most movers of the preview floor drive, the earliest when
-/// several are equal; measured headless as i4sim_busy_start() is.
-int i4sim_preview_start() {
-    const auto driving = driving_movers(i4sim::default_blueprint_directory() / i4sim_preview_blueprint,
-                                        i4sim_preview_search_seconds * steps_per_second);
-    const int busiest = busiest_window_start(driving, 1, 1);
-    if (driving[std::size_t(busiest)] == 0)
-        std::cerr << "kinetra_capture: no i4sim mover drove within " << i4sim_preview_search_seconds
-                  << " s; i4sim-preview shows the floor at rest\n";
-    return busiest + 1;
-}
-
-/// The launcher's i4sim still: the small preview floor whole, at the moment most of its
-/// movers drive, with Debug Mode off and without the statistics lines. Only Debug Mode lets
-/// the wheel zoom, so the zoom comes before it goes off.
-void i4sim_preview(Stage &stage) {
-    i4sim_load(stage, i4sim_preview_blueprint, I4simView::debug);
-    stage.scroll(i4sim_preview_zoom_in);
-    stage.toggle_setting("STATISTICS");
-    i4sim_run(stage, I4simView::normal);
-    stage.steps(i4sim_preview_start());
-    stage.shot();
-}
-
-/// Seconds Evo's meadow lives before the launcher's still, so its three tribes have spread
-/// over it and the first children are born.
-constexpr double evo_preview_seconds = 20;
-/// Wheel notches the still zooms in, so a creature is as large as in the other stills.
-constexpr float evo_preview_zoom_in = 5;
-
-/// The launcher's Evo still: the meadow after evo_preview_seconds, with its three tribes, its
-/// food and the graph of the population, without the statistics line.
-void evo_preview(Stage &stage) {
-    stage.start(Variant::evo, static_cast<std::size_t>(launcher::EvoHabitat::meadow));
-    stage.toggle_setting("STATISTICS");
-    stage.scroll(evo_preview_zoom_in);
-    stage.wait(evo_preview_seconds);
     stage.shot();
 }
 
@@ -710,13 +632,6 @@ Scene clip(std::string_view name, void (*script)(Stage &)) {
     return {name, SceneKind::clip, clip_width, clip_height, script};
 }
 
-/// A launcher preview, which capture_media.sh also scales down to the launcher's still, in a
-/// window of `width` x `height`.
-Scene preview(std::string_view name, void (*script)(Stage &), int width = preview_width,
-              int height = preview_height) {
-    return {name, SceneKind::screenshot, width, height, script};
-}
-
 /// A screenshot of the UI study, at the gallery screenshots' size.
 Scene study(std::string_view name, void (*script)(Stage &)) {
     return {name, SceneKind::screenshot, shot_width, shot_height, script, Gallery::study};
@@ -738,7 +653,6 @@ const std::vector<Scene> &scenes() {
             shot("demo", demo),
             shot("demo-debug", demo_debug),
             shot("demo-aids", demo_aids),
-            preview("demo-preview", demo_preview),
             clip("demo-clip", demo_clip),
             clip("demo-debug-clip", demo_debug_clip),
             clip("demo-gravity-clip",
@@ -772,7 +686,6 @@ const std::vector<Scene> &scenes() {
             clip("demo-swarm-clip",
                  [](Stage &stage) { demo_scenario_clip(stage, demo::Scenario::swarm, demo_free_frames); }),
             shot("dotio", dotio),
-            preview("dotio-preview", dotio_preview, shot_width, shot_height),
             shot("dotio-debug", dotio_debug),
             shot("dotio-settings", dotio_settings),
             shot("dotio-aids", dotio_aids),
@@ -781,7 +694,6 @@ const std::vector<Scene> &scenes() {
             shot("i4sim", i4sim),
             shot("i4sim-debug", i4sim_debug),
             shot("i4sim-aids", i4sim_aids),
-            preview("i4sim-preview", i4sim_preview),
             clip("i4sim-clip", i4sim_clip),
             clip("i4sim-debug-clip", i4sim_debug_clip),
             clip("i4sim-showcase-junction-crossing-clip",
@@ -794,7 +706,6 @@ const std::vector<Scene> &scenes() {
                  [](Stage &stage) { i4sim_showcase(stage, "predictive-passing"); }),
             clip("i4sim-showcase-h-crossing-clip", [](Stage &stage) { i4sim_showcase(stage, "h-crossing"); }),
             clip("i4sim-showcase-make-way-clip", [](Stage &stage) { i4sim_showcase(stage, "make-way"); }),
-            preview("evo-preview", evo_preview),
             ui_clip("ui-launcher", ui_launcher),
             ui_clip("ui-settings", ui_settings),
             ui_clip("ui-debug-menu", ui_debug_menu),
