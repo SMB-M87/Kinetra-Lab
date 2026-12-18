@@ -380,6 +380,6 @@ The [regression and benchmark guide](../labs/i4sim/tests/README.md) describes co
 
 ## Verification
 
-See [i4sim tests](../labs/i4sim/tests/README.md), [Lab integration commands](../README.md#tests-and-resources) and [independent engine checks](https://github.com/SMB-M87/Kinetra/wiki/Development). Validation must include all original blueprints, complete recipes, a loaded factory under local workload, existing applications, graphics input, and the public engine consumer.
+See [i4sim tests](../labs/i4sim/tests/README.md), [Lab integration commands](../README.md#tests-and-resources) and [independent engine checks](https://github.com/SMB-M87/Kinetra/wiki/Work-development). Validation must include all original blueprints, complete recipes, a loaded factory under local workload, existing applications, graphics input, and the public engine consumer.
 
 Contact episodes are counted per unordered mover pair or mover-boundary segment before physical correction. Pair/segment duration is tracked separately in ticks. The 0.001 mm artificial thickness of wall collision proxies is excluded; touching a wall without physical penetration is not a contact. Forces use a shared pre-step snapshot; contacts use the integrated snapshot and are resolved once per pair. Manual goals reserve free movers until arrival without interrupting other assignments; a manual goal near a wall or a blocked cell moves to the nearest point of its cell where the mover fits (Kinetra's `fitting_point`).

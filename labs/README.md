@@ -64,7 +64,7 @@ Code shared between applications stays application-neutral ([Lab boundaries](../
 | `ControlOptions`, `control_argument`, `run_controlled` | [control.h](shared/include/kinetra_lab/control.h) | `--control-port` for every lab with a run without a window, and that run under Kinetra's agent channel ([agent channel](#agent-channel)) |
 | `write_inspector_tick` | [inspector_trace.h](shared/include/kinetra_lab/inspector_trace.h) | One JSON record per tick for `--inspect`, with null groups for an agent absent at that tick |
 
-The mechanisms behind these helpers are Kinetra's since 2026-11-30 ([engine or application](https://github.com/SMB-M87/Kinetra/wiki/Conventions#engine-or-application)): `without_keys`, `ModalPause`, `ZoomControl`, `debug_layer`, `DebugFolds::sections` and `DebugFolds::choices`, `entries_while_visible`, `timed_ticks`, `ScopedCameraShift`, `polyline_within`, `draw_debug_arrow_within`, `draw_debug_line_within` and the inspector's layout (`inspector_area`, `draw_inspector`). Each application's FPS row is Kinetra's `FrameRateSetting`. The settings rows, back paths and generic debug-menu rows are described in [launcher and overlays](../docs/launcher-overlays.md#settings-policy).
+The mechanisms behind these helpers are Kinetra's since 2026-11-30 ([engine or application](https://github.com/SMB-M87/Kinetra/wiki/Work-conventions#engine-or-application)): `without_keys`, `ModalPause`, `ZoomControl`, `debug_layer`, `DebugFolds::sections` and `DebugFolds::choices`, `entries_while_visible`, `timed_ticks`, `ScopedCameraShift`, `polyline_within`, `draw_debug_arrow_within`, `draw_debug_line_within` and the inspector's layout (`inspector_area`, `draw_inspector`). Each application's FPS row is Kinetra's `FrameRateSetting`. The settings rows, back paths and generic debug-menu rows are described in [launcher and overlays](../docs/launcher-overlays.md#settings-policy).
 
 The test programs share header-only helpers in [shared/tests/include/kinetra_lab/testing](shared/tests/include/kinetra_lab/testing/) (target `kinetra_lab_testing`, built only with `BUILD_TESTING`):
 
@@ -209,7 +209,7 @@ Every Lab executable (`kinetra`, `kinetra_demo`, `kinetra_dotio`, `kinetra_i4sim
 
 ### Agent channel
 
-A program drives a lab without pixels through Kinetra's agent channel ([Control](https://github.com/SMB-M87/Kinetra/wiki/Control), SMB-M87/Kinetra#425): one command per line, one JSON line per answer, over a socket on 127.0.0.1. The commands and the answer's keys are written once, in the table of `kinetra::ControlInterpreter` ([interpreter.h](../external/Kinetra/include/kinetra/control/interpreter.h)).
+A program drives a lab without pixels through Kinetra's agent channel ([Control](https://github.com/SMB-M87/Kinetra/wiki/Engine-control), SMB-M87/Kinetra#425): one command per line, one JSON line per answer, over a socket on 127.0.0.1. The commands and the answer's keys are written once, in the table of `kinetra::ControlInterpreter` ([interpreter.h](../external/Kinetra/include/kinetra/control/interpreter.h)).
 
 ```bash
 ./build-dev/kinetra_demo --seed 42 --scenario doorway --control-port 0    # prints "Control port: N" on stderr

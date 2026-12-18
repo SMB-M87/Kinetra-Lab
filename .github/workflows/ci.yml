@@ -332,7 +332,7 @@ jobs:
         if: matrix.check == 'build'
         run: python3 external/Kinetra/tools/check_docs.py
 
-      # Kinetra's rule for tests (https://github.com/SMB-M87/Kinetra/wiki/Testing#rules-for-tests): every
+      # Kinetra's rule for tests (https://github.com/SMB-M87/Kinetra/wiki/Tools-testing#rules-for-tests): every
       # Input comes from a kinetra::SyntheticInput.
       - name: Tests and the capture tool take their input from a SyntheticInput
         if: matrix.check == 'build'

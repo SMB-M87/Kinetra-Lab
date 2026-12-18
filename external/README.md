@@ -36,7 +36,7 @@ When Kinetra sources change, rebuilding Lab rebuilds the affected engine targets
 
 ## Rules for changes across both repositories
 
-The order of branches, pushes, pull requests and merges is defined in [Git with the engine submodule](../.agents/README.md#git-with-the-engine-submodule) and in the Kinetra workflow's [changes across Kinetra and Lab](https://github.com/SMB-M87/Kinetra/wiki/Workflow#changes-across-kinetra-and-lab). In short: commit the engine change in Kinetra on its own branch, push it and open its pull request, then commit the pointer in Lab. The Lab pull request links the Kinetra one, and Kinetra merges first with a merge commit. The steps below are those rules as commands.
+The order of branches, pushes, pull requests and merges is defined in [Git with the engine submodule](../.agents/README.md#git-with-the-engine-submodule) and in the Kinetra workflow's [changes across Kinetra and Lab](https://github.com/SMB-M87/Kinetra/wiki/Work-workflow#changes-across-kinetra-and-lab). In short: commit the engine change in Kinetra on its own branch, push it and open its pull request, then commit the pointer in Lab. The Lab pull request links the Kinetra one, and Kinetra merges first with a merge commit. The steps below are those rules as commands.
 
 Inspect `git status` in both repositories before switching branches or updating the submodule, and preserve local work first. Stage explicit paths only.
 
@@ -54,7 +54,7 @@ The submodule fetches over HTTPS. To push engine branches with an SSH key, let G
 git config --global url."git@github.com:".pushInsteadOf "https://github.com/"
 ```
 
-Edit `external/Kinetra`, then build and test the changed areas, in the engine and in Lab against the same sources, at the targeted level: Lab's table in [verification in Lab](../.agents/README.md#verification-in-lab), Kinetra's in [choosing targeted tests](https://github.com/SMB-M87/Kinetra/wiki/Testing#choosing-targeted-tests). The Full level is the pull requests' CI, graphics cases included; run `ci`, `headless`, `graphics` or `windows` locally only to reproduce a CI failure.
+Edit `external/Kinetra`, then build and test the changed areas, in the engine and in Lab against the same sources, at the targeted level: Lab's table in [verification in Lab](../.agents/README.md#verification-in-lab), Kinetra's in [choosing targeted tests](https://github.com/SMB-M87/Kinetra/wiki/Tools-testing#choosing-targeted-tests). The Full level is the pull requests' CI, graphics cases included; run `ci`, `headless`, `graphics` or `windows` locally only to reproduce a CI failure.
 
 ```sh
 cmake --build --preset dev --target <targets>

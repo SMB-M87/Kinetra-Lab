@@ -135,7 +135,7 @@ flowchart TD
 
 *Takeaway:* everything that decides is headless and tested without a window; the presentation orders a frame, shows panels and draws, and the drawing only reads the simulation.
 
-Folders follow the [topic layout](https://github.com/SMB-M87/Kinetra/wiki/Conventions#directory-layout), the same under `include/i4sim/` and `src/`:
+Folders follow the [topic layout](https://github.com/SMB-M87/Kinetra/wiki/Work-conventions#directory-layout), the same under `include/i4sim/` and `src/`:
 
 | Path | Holds |
 | --- | --- |
@@ -190,7 +190,7 @@ The contexts in [motion_tick.h](include/i4sim/simulation/detail/motion_tick.h) o
 
 **Switching a system off** is a debug function of the SYSTEMS section, never a setting ([switching systems off](../../docs/launcher-overlays.md#switching-systems-off)); `detail::motion_systems` lists every system with its label. Two have a row: off, `PrepareRoutes` lets each mover follow its route in its own step, after coordination read the routes as the last tick left them, and `ContactResolver` neither counts nor resolves contacts (no mover shows one). RIGHT OF WAY and SAFETY STOP have none: their settings are their switches and give the same run. The others hand later systems what they read without a guard (the snapshot and its spatial index, a mover's surroundings), or would leave the last tick's stop lines and controls in force. R and a scene's replay keep the switches, as they keep the settings; RESET PARAMETERS switches every system on again (`kinetra::enable_systems`), and a new blueprint starts with every system on. While one is off, the session's summary ends in ` | systems off: …`; the command line cannot switch one, so `--inspect` records never name one.
 
-Diagnostic forces and aids are computed only when shown and never change a run; under `keep_steering()`, which the controller turns on (about 4 % of the ticks per second), a choice made while paused refills them at once ([`RefillDiagnostics`](https://github.com/SMB-M87/Kinetra/wiki/Simulation#diagnostics-of-a-paused-simulation)).
+Diagnostic forces and aids are computed only when shown and never change a run; under `keep_steering()`, which the controller turns on (about 4 % of the ticks per second), a choice made while paused refills them at once ([`RefillDiagnostics`](https://github.com/SMB-M87/Kinetra/wiki/Engine-simulation#diagnostics-of-a-paused-simulation)).
 
 ### Waiting for a producer
 

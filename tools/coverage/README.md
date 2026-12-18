@@ -10,7 +10,7 @@
 - [Changing this tool](#changing-this-tool)
 - [Tests](#tests)
 
-[Agent rules](../../.agents/README.md#verification-in-lab) · [CI](../../.github/workflows/ci.yml) · [Kinetra's test kinds](https://github.com/SMB-M87/Kinetra/wiki/Testing#test-kinds)
+[Agent rules](../../.agents/README.md#verification-in-lab) · [CI](../../.github/workflows/ci.yml) · [Kinetra's test kinds](https://github.com/SMB-M87/Kinetra/wiki/Tools-testing#test-kinds)
 
 ## Use
 
