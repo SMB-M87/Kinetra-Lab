@@ -163,6 +163,8 @@ int main(int argc, char **argv) {
         // IMPORT takes a scene file of Demo or Dotio into that lab's scenes (#502, step 6).
         options.page_files = kinetra_lab::page_files();
 #endif
+        // MY DATA in every lab's settings panel (#937).
+        options.my_data = true;
         auto registrations = launcher::applications(options);
         std::optional<kinetra::LaunchSelection> initial;
         if (initial_variant)

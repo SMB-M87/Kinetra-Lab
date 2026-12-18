@@ -41,14 +41,15 @@ namespace ui = kinetra::ui;
 /// the time keys every lab shares are debug controls (kinetra_lab::settings_rows()).
 std::vector<SettingsRow> settings_panel_rows(bool &statistics, bool &debug, bool &frame_times,
                                              kinetra::Accessibility &accessibility,
-                                             kinetra::SoundSettings &sound) {
+                                             kinetra::SoundSettings &sound,
+                                             std::vector<kinetra::ActionRow> my_data) {
     std::vector<std::string> sim_controls{"WASD / ARROWS  MOVE", "CLICK SELECT / RIGHT BLOCK",
                                           "SHIFT + RIGHT CLICK  INSPECT", "SHIFT CLICK FREE MOVER GOAL",
                                           "R  RESET"};
     return kinetra_lab::with_cards(
         kinetra_lab::settings_rows(
             statistics, debug, frame_times, accessibility, sound, sim_controls,
-            {"1 - 6  TOGGLE LAYERS", "Q / E  HALVE / DOUBLE UPS", "G WORKLOAD / F FIT"}),
+            {"1 - 6  TOGGLE LAYERS", "Q / E  HALVE / DOUBLE UPS", "G WORKLOAD / F FIT"}, std::move(my_data)),
         "i4sim");
 }
 
@@ -70,7 +71,7 @@ class FactorySession final : public kinetra_lab::Session {
                    const std::optional<std::filesystem::path> &initial, bool running, unsigned ups,
                    std::shared_ptr<kinetra_lab::GuideMemory> guide)
         : controller_(seed, running, ups), screen_(directory),
-          accessibility_(kinetra_lab::accessibility_of(guide)),
+          accessibility_(kinetra_lab::accessibility_of(guide)), my_data_(kinetra_lab::data_rows_of(guide)),
           sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
           guide_(ui::CardCatalog{i4sim_cards()}, std::move(guide), "i4sim.hud.help") {
         refresh_catalog();
@@ -365,11 +366,13 @@ class FactorySession final : public kinetra_lab::Session {
     bool start_lit_{};
     /// The run's accessibility settings, which the CALM MODE row borrows.
     std::shared_ptr<kinetra::Accessibility> accessibility_;
+    /// MY DATA's rows of the run (kinetra_lab::data_rows_of()), which the settings panel copies.
+    std::vector<kinetra::ActionRow> my_data_;
     /// The run's sound settings, which the SOUND row borrows, and the clicks queued for render().
     kinetra_lab::SoundCues sound_;
     // Declared after the flags it borrows.
     SettingsOverlay settings_{
-        settings_panel_rows(statistics_, debug_, frame_times_, *accessibility_, sound_.settings()),
+        settings_panel_rows(statistics_, debug_, frame_times_, *accessibility_, sound_.settings(), my_data_),
         &debug_,
         {"BLUEPRINTS", SessionRequest::configurations}};
     // Explain mode and the `?` button (labs/i4sim/docs/cards.md).

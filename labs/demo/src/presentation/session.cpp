@@ -47,13 +47,15 @@ class DemoSession final : public Session {
     bool debug_{true}, statistics_{true}, frame_times_{};
     /// The run's accessibility settings, which the CALM MODE row borrows.
     std::shared_ptr<kinetra::Accessibility> accessibility_;
+    /// MY DATA's rows of the run (kinetra_lab::data_rows_of()), which the settings panel copies.
+    std::vector<kinetra::ActionRow> my_data_;
     // The run's sound settings, which the SOUND row borrows, and the clicks queued for render().
     kinetra_lab::SoundCues sound_;
     // Declared after the flags it borrows.
     kinetra::SettingsOverlay settings_{
         kinetra_lab::with_cards(kinetra_lab::settings_rows(statistics_, debug_, frame_times_, *accessibility_,
                                                            sound_.settings(), sim_controls(),
-                                                           {"GHOST CLICK  TELEPORT"}),
+                                                           {"GHOST CLICK  TELEPORT"}, my_data_),
                                 "demo"),
         &debug_,
         {"SCENARIOS", kinetra::SessionRequest::configurations}};
@@ -113,6 +115,7 @@ class DemoSession final : public Session {
     template <class Make>
     DemoSession(Make make, std::shared_ptr<GuideMemory> guide)
         : application_(make()), accessibility_(kinetra_lab::accessibility_of(guide)),
+          my_data_(kinetra_lab::data_rows_of(guide)),
           sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
           guide_(ui::CardCatalog{demo_cards()}, std::move(guide), "demo.hud.help") {}
     DemoSession(const DemoSession &) = delete;

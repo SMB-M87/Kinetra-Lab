@@ -67,7 +67,9 @@ class SchoolWait : public kinetra::Session {
 };
 
 /// The session `session` shows: the world inside a SchoolWait once it is there, otherwise
-/// `session` itself; null for null. For a caller that casts to the lab's session type.
+/// `session` itself; null for null. For a caller that casts to the lab's session type. Like
+/// schooled(), it does not look inside a WithMyData (my_data.h): its callers, the capture tool and
+/// the tests, run without Options::my_data.
 kinetra::Session *shown(kinetra::Session *session);
 /// `session` with its founders out of school: a SchoolWait finished (SchoolWait::finish())
 /// and replaced by its world, any other session as it is. For a caller that owns the session

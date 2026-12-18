@@ -106,6 +106,12 @@ struct Options {
     /// DATA offers EXPORT and IMPORT of `store`; null (the desktop, captures and tests) gives it
     /// one row that names the data folder (my_data.h, #475 step 5).
     std::shared_ptr<kinetra_lab::PageFiles> page_files{};
+    /// Whether every lab's settings panel has MY DATA's rows over `store` and `page_files`, and its
+    /// sessions show their notices (MyData and WithMyData in my_data.h, #937): on in the program a
+    /// person starts. Off (captures and tests), the sessions are the labs' own and their panels have
+    /// no MY DATA. Only for the memories applications() makes itself: with a given `guide`, which
+    /// keeps its own rows, the flag does nothing, and the sessions are not wrapped either.
+    bool my_data{};
 };
 
 /// Lab's launcher keys: no menu action and no Escape shutdown. Sessions leave through their

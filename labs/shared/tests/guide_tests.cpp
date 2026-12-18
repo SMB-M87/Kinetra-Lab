@@ -213,6 +213,24 @@ TEST_CASE("a guide memory holds the run's accessibility, and a session without o
     CHECK(alone != memory->accessibility);
 }
 
+TEST_CASE("MY DATA's rows of a memory: none without a memory or rows, and asked anew for each panel") {
+    CHECK(kinetra_lab::data_rows_of(nullptr).empty());
+    const auto memory = std::make_shared<GuideMemory>();
+    CHECK(kinetra_lab::data_rows_of(memory).empty());
+    int asked = 0;
+    memory->data_rows = [&asked] {
+        ++asked;
+        return std::vector<kinetra::ActionRow>{{"EXPORT", [] {}}, {"IMPORT", [] {}}};
+    };
+    const auto rows = kinetra_lab::data_rows_of(memory);
+    REQUIRE(rows.size() == 2);
+    CHECK(rows[0].label == "EXPORT");
+    CHECK(rows[1].label == "IMPORT");
+    CHECK(asked == 1);
+    (void)kinetra_lab::data_rows_of(memory);
+    CHECK(asked == 2);
+}
+
 TEST_CASE("a guide memory holds the run's sound, on at volume 0.3, and a session without one gets its own") {
     const auto memory = std::make_shared<GuideMemory>();
     REQUIRE(memory->sound);

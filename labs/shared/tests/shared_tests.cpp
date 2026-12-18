@@ -214,6 +214,46 @@ TEST_CASE("a settings row is found by its label, in the order of settings_rows")
     }
 }
 
+TEST_CASE("MY DATA's action rows come after SOUND and before the help sections, in their own order") {
+    bool statistics{}, debug{}, frame_times{};
+    kinetra::Accessibility accessibility;
+    kinetra::SoundSettings sound;
+    int exported = 0, imported = 0;
+    const auto rows = kinetra_lab::settings_rows(
+        statistics, debug, frame_times, accessibility, sound, {"MOVE"}, {"TELEPORT"},
+        {kinetra::ActionRow{"EXPORT", [&exported] { ++exported; }, "TO A FILE"},
+         kinetra::ActionRow{"IMPORT", [&imported] { ++imported; }, "FROM A FILE"}});
+    REQUIRE(rows.size() == 9);
+    CHECK(std::get<kinetra::ToggleRow>(rows[4]).label == "SOUND");
+    const auto &first = std::get<kinetra::ActionRow>(rows[5]);
+    const auto &second = std::get<kinetra::ActionRow>(rows[6]);
+    CHECK(first.label == "EXPORT");
+    CHECK(first.info == "TO A FILE");
+    CHECK(second.label == "IMPORT");
+    CHECK(second.info == "FROM A FILE");
+    first.on_press();
+    CHECK(exported == 1);
+    CHECK(imported == 0);
+    CHECK(std::get<kinetra::HelpSection>(rows[7]).label == "SIM CONTROLS");
+    CHECK(std::get<kinetra::HelpSection>(rows[8]).label == "DEBUG CONTROLS");
+    // A row found by its label counts MY DATA's rows before the help sections, and none before SOUND.
+    CHECK(kinetra_lab::settings_row("SOUND", 2) == 4);
+    CHECK(kinetra_lab::settings_row("SIM CONTROLS", 1) == 6);
+    CHECK(kinetra_lab::settings_row("SIM CONTROLS", 2) == 7);
+    CHECK(kinetra_lab::settings_row("DEBUG CONTROLS", 2) == 8);
+}
+
+TEST_CASE("with_cards names MY DATA's rows' cards after their labels") {
+    bool statistics{}, debug{}, frame_times{};
+    kinetra::Accessibility accessibility;
+    kinetra::SoundSettings sound;
+    const auto rows = kinetra_lab::with_cards(
+        kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound, {}, {},
+                                   {kinetra::ActionRow{"DATA FOLDER", [] {}, "/somewhere"}}),
+        "demo");
+    CHECK(std::get<kinetra::ActionRow>(rows[5]).card == "demo.settings.data_folder");
+}
+
 TEST_CASE("a debug-menu row is found by its label and a missing label names the rows that are there") {
     const std::vector<kinetra::DebugRowLabel> rows{
         {"SIMULATION", 0}, {"RUNNING", 1}, {"ZOOM", 0}, {"RUNNING", 1}};

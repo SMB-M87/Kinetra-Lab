@@ -6,7 +6,7 @@
 
 namespace i4sim {
 
-/// The 107 explain cards of these docs, sorted by id.
+/// The 110 explain cards of these docs, sorted by id.
 inline kinetra::ui::CardCatalog i4sim_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
@@ -778,6 +778,14 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "labs/i4sim/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
+            "i4sim.settings.data_folder",
+            "Data folder",
+            "Names the folder where the launcher keeps your settings, Dotio's records and your scene files.",
+            "They are plain files: copy the folder to the same place on another computer to take them along.",
+            "Press it to read how to move or forget them.",
+            "labs/i4sim/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
             "i4sim.settings.debug_button",
             "Debug button",
             "Shows or hides the debug menu, as Shift + Ctrl does.",
@@ -810,11 +818,27 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "labs/i4sim/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
+            "i4sim.settings.export",
+            "Export",
+            "Downloads everything this browser keeps for Kinetra-Lab as one file.",
+            "A browser keeps its data for itself; a file carries it to another browser or computer.",
+            "Export, then choose IMPORT in another browser.",
+            "labs/i4sim/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
             "i4sim.settings.frame_times",
             "Frame times",
             "Shows a graph of how long each recent frame took.",
             "A spike is a frame that came late; ticks still run on time.",
             "Switch it on and raise UPS.",
+            "labs/i4sim/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
+            "i4sim.settings.import",
+            "Import",
+            "Takes a file of EXPORT, or a scene file of Demo or Dotio, from your computer.",
+            "It replaces what this browser keeps under the same names, then the page starts again.",
+            "Import the file you exported elsewhere.",
             "labs/i4sim/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{

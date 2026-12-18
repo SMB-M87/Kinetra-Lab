@@ -385,9 +385,11 @@ MapPress press_map(const Application &application, const kinetra::Input &input,
                    kinetra::ui::FrameState &state);
 
 /// Builds the Evo settings panel, borrowing flags from `application` and the run's `accessibility` and
-/// `sound` (its CALM MODE and SOUND rows) for its lifetime.
+/// `sound` (its CALM MODE and SOUND rows) for its lifetime, with MY DATA's action rows `my_data`
+/// (kinetra_lab::data_rows_of(); none in a test or a capture).
 kinetra::SettingsOverlay make_settings(Application &application, kinetra::Accessibility &accessibility,
-                                       kinetra::SoundSettings &sound);
+                                       kinetra::SoundSettings &sound,
+                                       std::vector<kinetra::ActionRow> my_data = {});
 
 /// Draws one frame of `application`: the meadow and everything in it, the selected
 /// creature's senses and brain, the overlays and their legend while Application::debug is on,
