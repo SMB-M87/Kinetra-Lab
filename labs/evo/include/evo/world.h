@@ -722,6 +722,9 @@ class World {
     Tally tally_;
     /// The hunter whose copies come by night, in a world with nights (NightSettings).
     std::optional<Founder> night_hunter_;
+    /// The ids of the pack out tonight, night_pack_ from night_first_ on; none by day. A hunter
+    /// the hand releases is no part of it (night_hunter()).
+    std::uint32_t night_first_{}, night_pack_{};
     std::uint64_t ticks_{};
     std::uint32_t next_id_{1};
     /// The founder each role takes next, in turn.
@@ -826,6 +829,9 @@ class World {
     /// Clips a single-axis displacement against the maze walls.
     kinetra::Vec2 clear_maze_step(kinetra::Vec2 position, kinetra::Vec2 step, float radius) const;
     void turn_night();
+    /// Whether this creature is a hunter of tonight's pack, which pays no energy, has no children
+    /// and leaves at dawn.
+    bool night_hunter(const Creature &creature) const;
     void tell_night_deaths();
     void grow_food();
     /// Under Ecology::flow: the plants' slice of this tick, and the fruit they bore as food.

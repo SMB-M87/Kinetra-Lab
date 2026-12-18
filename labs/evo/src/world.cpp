@@ -1331,7 +1331,7 @@ void World::breed_and_die() {
         // A body breeds, and pays for a child, in proportion to its mass.
         const float mass = scale_of(creatures_[index].body).mass;
         // A hunter of the night has no children.
-        if (caught_[index] || (settings_.night.on && creatures_[index].role == Role::hunter) ||
+        if (caught_[index] || night_hunter(creatures_[index]) ||
             creatures_[index].energy < settings_.breed_energy * mass ||
             creatures_.size() >= static_cast<std::size_t>(settings_.population_limit))
             continue;
@@ -1631,7 +1631,7 @@ void World::tick() {
             settings_.rest_cost * scale.kleiber * (lit(creature.position) ? settings_.fire_rest_share : 1);
         const float held = creature.energy;
         // A hunter of the night pays nothing: it leaves at dawn whatever it caught.
-        if (!(settings_.night.on && creature.role == Role::hunter))
+        if (!night_hunter(creature))
             creature.energy -=
                 (rest + settings_.speed_cost * scale.kleiber * share * share + settings_.call_cost * call) *
                 dt;
@@ -1720,13 +1720,15 @@ void World::turn_night() {
     const auto day = kinetra::ticks_in(settings_.night.day_seconds, per_second);
     const auto phase = ticks_ % (day + kinetra::ticks_in(settings_.night.night_seconds, per_second));
     if (phase == 0) {
-        // Dawn: every hunter leaves, as a death of its own cause, so an observer sees it go.
+        // Dawn: the pack leaves, as a death of its own cause, so an observer sees it go; a hunter
+        // the hand released stays.
         std::erase_if(creatures_, [&](const Creature &creature) {
-            if (creature.role != Role::hunter)
+            if (!night_hunter(creature))
                 return false;
             record_death(creature, Cause::left);
             return true;
         });
+        night_first_ = night_pack_ = 0;
         return;
     }
     if (phase != day)
@@ -1757,6 +1759,8 @@ void World::turn_night() {
         pack = std::clamp(pack, 1, settings_.night.pack_limit);
     }
     const float margin = settings_.creature_radius * night_hunter_->body.size;
+    night_first_ = next_id_;
+    night_pack_ = 0;
     for (int hunter = 0; hunter < pack; ++hunter) {
         if (creatures_.size() >= static_cast<std::size_t>(settings_.population_limit))
             break;
@@ -1772,8 +1776,14 @@ void World::turn_night() {
         else
             strip.min.y = strip.max.y - edge;
         creatures_.push_back(make_founder_creature(*night_hunter_, true, free_point(margin, strip)));
+        ++night_pack_;
         ++tally_.night_hunters;
     }
+}
+
+bool World::night_hunter(const Creature &creature) const {
+    return creature.role == Role::hunter && night_pack_ > 0 && creature.id >= night_first_ &&
+           creature.id - night_first_ < night_pack_;
 }
 
 bool World::start_drought() {

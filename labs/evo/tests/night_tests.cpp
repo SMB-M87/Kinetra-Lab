@@ -357,3 +357,36 @@ TEST_CASE("a hunter the hand releases by day in a world with nights pays energy 
     }
     CHECK(at == start.size());
 }
+
+TEST_CASE(
+    "a hunter the hand releases by night stays at dawn, and a world stored with both goes on the same") {
+    const auto settings = short_nights();
+    auto world = world_of(settings, 2);
+    run_to(world, ticks_of(settings, 4.5f));
+    REQUIRE(world.night());
+    const auto hunter_ids = [&] {
+        std::vector<std::uint32_t> ids;
+        for (const auto &creature : world.creatures())
+            if (creature.role == evo::Role::hunter)
+                ids.push_back(creature.id);
+        return ids;
+    };
+    const auto pack = hunter_ids();
+    REQUIRE_FALSE(pack.empty());
+    const auto corner = world.bounds().min + kinetra::Vec2{4, 4};
+    REQUIRE(world.release_hunters(corner, evo::stored_open_world_hunter()) >= 1);
+    std::vector<std::uint32_t> hand;
+    for (const auto id : hunter_ids())
+        if (std::ranges::find(pack, id) == pack.end())
+            hand.push_back(id);
+    REQUIRE_FALSE(hand.empty());
+    // The line `hand` names the pack, so the restored world tells it from the hand's hunters
+    // and goes on the same through dawn.
+    evo::testing::restore_and_compare(world, settings, 2, [](bool same) { REQUIRE(same); });
+    REQUIRE_FALSE(world.night());
+    const auto out = hunter_ids();
+    for (const auto id : pack)
+        CHECK(std::ranges::find(out, id) == out.end());
+    for (const auto id : hand)
+        CHECK(std::ranges::find(out, id) != out.end());
+}
