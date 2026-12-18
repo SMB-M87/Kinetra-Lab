@@ -75,6 +75,13 @@ if(BUILD_TESTING)
                 -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/capture-smoke -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/smoke.cmake)
         # Slow: about 20 seconds on Linux and 40 on Windows, so pull requests leave it to main.
         set_tests_properties(kinetra_capture_smoke PROPERTIES LABELS "graphics;unit;slow")
+        # The launcher card mockups (#937), rendered twice by name: 1920 x 1080, the same bytes.
+        # About 6 seconds on Linux, so pull requests run it.
+        add_test(NAME kinetra_capture_launcher_cards
+            COMMAND ${CMAKE_COMMAND} -DTOOL=$<TARGET_FILE:kinetra_capture>
+                -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/capture-launcher-cards
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/launcher_cards.cmake)
+        set_tests_properties(kinetra_capture_launcher_cards PROPERTIES LABELS "graphics;unit")
         # The flash check of calm mode: each lab's first seconds with CALM MODE on, through the
         # stage (#501).
         kinetra_add_doctest(kinetra_capture_flash_tests PREFIX kinetra_capture_flash

@@ -518,6 +518,32 @@ TEST_CASE("the style mockups and the labs' explain mode are rendered only by nam
     CHECK(capture::calm_theme().metrics.corner_radius > 0);
 }
 
+TEST_CASE("the launcher card mockups are six 1920 x 1080 screenshots, rendered only by name") {
+    // #937's design record: layouts A, B and C, each as the first page and Demo's page, like the
+    // lab-accents mockups: Gallery::style, never in a docs/media refresh, written to the output itself.
+    const std::vector<std::string> names{"launcher-cards-a-labs", "launcher-cards-a-demo",
+                                         "launcher-cards-b-labs", "launcher-cards-b-demo",
+                                         "launcher-cards-c-labs", "launcher-cards-c-demo"};
+    std::size_t listed = 0;
+    for (const auto &scene : capture::scenes())
+        listed += scene.name.starts_with("launcher-cards-");
+    CHECK(listed == names.size());
+    const auto selected = capture::select_scenes(names);
+    REQUIRE(selected.size() == names.size());
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        CAPTURE(names[i]);
+        CHECK(selected[i]->name == names[i]);
+        CHECK(selected[i]->kind == capture::SceneKind::screenshot);
+        CHECK(selected[i]->width == 1920);
+        CHECK(selected[i]->height == 1080);
+        CHECK(selected[i]->gallery == capture::Gallery::style);
+        CHECK(selected[i]->script != nullptr);
+        CHECK(capture::output_subdirectory(selected[i]->gallery).empty());
+    }
+    for (const auto *scene : capture::select_scenes({}))
+        CHECK_FALSE(scene->name.starts_with("launcher-cards-"));
+}
+
 TEST_CASE("select_scenes picks named scenes in order, all without names, and rejects unknown names") {
     std::size_t gallery_scenes = 0;
     for (const auto &scene : capture::scenes())
