@@ -6,6 +6,8 @@
 #include <vector>
 
 namespace demo {
+/// Initial agents of a Demo started without an --agents option.
+inline constexpr int default_agent_count = 48;
 /// Demo environments in launcher order. Terrain runs the streamed sandbox; from Maze on, every
 /// scenario is a showcase whose agents repeat their motion on their own.
 enum class Scenario {

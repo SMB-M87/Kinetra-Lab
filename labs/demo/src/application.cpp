@@ -164,7 +164,9 @@ void Application::advance(double elapsed, const FrameCommands &commands, kinetra
     const double rate = time_.rate(double(commands.ups));
     const bool rate_changed = run_.rate() != rate;
     run_.follow_rate(rate);
-    const auto steps = run_.advance(elapsed, commands.tick_limit, time_.mode());
+    // A run to a tick (the agent channel's run-to) stops there: no frame runs past it.
+    const auto steps = run_.advance(elapsed, time_.limit(commands.tick_limit), time_.mode());
+    time_.ran(steps);
     // Snapshots from before a pause would draw the first running frames behind the state
     // shown while paused, and those from before a change of rate, which starts the blend from
     // zero, a tick behind; start from the current state instead.
