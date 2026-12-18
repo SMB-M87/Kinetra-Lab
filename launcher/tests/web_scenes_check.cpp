@@ -98,9 +98,9 @@ struct Import {
     std::shared_ptr<kinetra_lab::Store> store;
     std::shared_ptr<kinetra_lab::PageFiles> files;
     std::shared_ptr<launcher::MyData> data{std::make_shared<launcher::MyData>(store, files)};
-    std::unique_ptr<kinetra::Session> wait;
-    kinetra::Camera2D camera;
-    kinetra::SyntheticInput input;
+    std::unique_ptr<kinetra::Session> wait{};
+    kinetra::Camera2D camera{};
+    kinetra::SyntheticInput input{};
 };
 
 void finish(int status) {
