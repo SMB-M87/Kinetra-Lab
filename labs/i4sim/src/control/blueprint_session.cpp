@@ -89,8 +89,9 @@ void BlueprintSession::hold(bool paused) {
 }
 
 void BlueprintSession::follow_time() {
-    // A finished simulation ignores both and stays finished.
-    if (time_.paused())
+    // A finished simulation ignores both and stays finished. A run to a tick (the agent
+    // channel's run-to) runs, though the run counts as paused until it stops there.
+    if (time_.paused() && !time_.running_to())
         simulation_->pause();
     else
         simulation_->run();
@@ -196,7 +197,11 @@ bool BlueprintSession::restart_when_due() {
 
 bool BlueprintSession::advance(double elapsed) {
     follow_time();
-    simulation_->advance(elapsed, time_.mode(), time_.speed(), tick_limit_);
+    // A run to a tick (the agent channel's run-to) stops there: no frame runs past it.
+    const auto before = simulation_->ticks();
+    simulation_->advance(elapsed, time_.mode(), time_.speed(), time_.limit(tick_limit_));
+    const auto after = simulation_->ticks();
+    time_.ran(after > before ? after - before : 0);
     return restart_when_due();
 }
 } // namespace i4sim
