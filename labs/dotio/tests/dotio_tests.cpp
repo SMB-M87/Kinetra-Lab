@@ -576,6 +576,37 @@ TEST_CASE("one seed and one command sequence give the same run and another seed 
     CHECK_MESSAGE(first != scripted_run(43, 30), "Two seeds gave the same run");
 }
 
+TEST_CASE("a world restarted on a seed runs as a new world of that seed and difficulty (#477)") {
+    // Another seed played for a while, its round over and waiting, then restarted on 42.
+    const auto restarted = [](std::uint32_t seed, dotio::Difficulty difficulty) {
+        return [seed, difficulty](dotio::Application &application) {
+            auto &world = application.simulation();
+            world.set_after_death(dotio::AfterDeath::wait);
+            kinetra::Camera2D camera;
+            camera.viewport = {1280, 720};
+            camera.pixels_per_unit = dotio::initial_zoom;
+            dotio::Commands commands;
+            commands.direction = {1, 0};
+            commands.shoot = true;
+            for (int tick = 0; tick < 600; ++tick)
+                application.advance(1.0 / 60, commands, camera);
+            world.end_round(dotio::DeathCause::arrow, {-1, 0});
+            REQUIRE(world.round_over());
+            application.restart(seed, dotio::Balance(difficulty));
+            CHECK(&application.simulation() == &world);
+            CHECK(application.simulation().reset_count() == 0);
+            CHECK_FALSE(application.simulation().round_over());
+            CHECK(application.simulation().after_death() == dotio::AfterDeath::wait);
+            // The scripted run's own worlds restart at a death, as a new Application's do.
+            world.set_after_death(dotio::AfterDeath::restart);
+        };
+    };
+    CHECK(scripted_run(42, 20) ==
+          scripted_run(7, 20, nullptr, dotio::Difficulty::medium, restarted(42, dotio::Difficulty::medium)));
+    CHECK(scripted_run(42, 20, nullptr, dotio::Difficulty::hard) ==
+          scripted_run(7, 20, nullptr, dotio::Difficulty::easy, restarted(42, dotio::Difficulty::hard)));
+}
+
 namespace {
 /// A random free cell of `world`'s grid at least three cells inside the window and in the
 /// connected part of the generated floor (rows and columns below 128), drawn from `random`.
