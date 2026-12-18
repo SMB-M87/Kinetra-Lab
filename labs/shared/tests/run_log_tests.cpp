@@ -145,3 +145,150 @@ TEST_CASE("A RunLog needs a lab's name") {
     std::ostringstream errors;
     CHECK_THROWS_AS((RunLog{LogOptions{}, "", 1, errors}), std::invalid_argument);
 }
+
+// Tests from the tester session of SMB-M87/Kinetra-Lab#1010: what the contract promises past the
+// cases above.
+
+TEST_CASE("A later --log-level replaces an earlier one for the same category") {
+    LogOptions options;
+    REQUIRE(log_argument("--log-level", "debug", options));
+    REQUIRE(log_argument("--log-level", "warn", options));
+    REQUIRE(log_argument("--log-level", "evo.world=trace", options));
+    REQUIRE(log_argument("--log-level", "evo.world=error", options));
+    std::ostringstream errors;
+    RunLog run(options, "evo", 1, errors);
+    CHECK_FALSE(run.log().enabled("evo.run", LogLevel::info));
+    CHECK(run.log().level("evo.run") == LogLevel::warn);
+    CHECK(run.log().level("evo.world") == LogLevel::error);
+}
+
+TEST_CASE("A RunLog applies a category's level and the default level together") {
+    TemporaryFolder folder("together");
+    LogOptions options;
+    options.folder = folder.path;
+    REQUIRE(log_argument("--log-level", "warn", options));
+    REQUIRE(log_argument("--log-level", "i4sim.events=trace", options));
+    std::ostringstream errors;
+    std::filesystem::path file;
+    {
+        RunLog run(options, "i4sim", 3, errors);
+        REQUIRE(run.file());
+        file = *run.file();
+        run.log().trace("i4sim.events", "kept");
+        run.log().info("i4sim.goals", "dropped");
+    }
+    const auto lines = lines_of(file);
+    // `started` is info in i4sim.run, below the default warn: only the trace event remains.
+    REQUIRE(lines.size() == 1);
+    CHECK(lines[0] ==
+          R"({"tick":0,"frame":0,"level":"trace","category":"i4sim.events","message":"kept","fields":{}})");
+}
+
+TEST_CASE("A RunLog at trace writes only warnings and errors to the standard error") {
+    TemporaryFolder folder("stderr");
+    LogOptions options;
+    options.folder = folder.path;
+    REQUIRE(log_argument("--log-level", "trace", options));
+    std::ostringstream errors;
+    std::filesystem::path file;
+    {
+        RunLog run(options, "dotio", 5, errors);
+        file = *run.file();
+        run.log().trace("dotio.inspect", "t-line");
+        run.log().debug("dotio.inspect", "d-line");
+        run.log().info("dotio.inspect", "i-line");
+        run.log().warn("dotio.inspect", "w-line");
+        run.log().error("dotio.inspect", "e-line");
+    }
+    const auto text = errors.str();
+    CHECK(text.find("t-line") == std::string::npos);
+    CHECK(text.find("d-line") == std::string::npos);
+    CHECK(text.find("i-line") == std::string::npos);
+    CHECK(text.find("started") == std::string::npos);
+    CHECK(text.find("warn dotio.inspect: w-line") != std::string::npos);
+    CHECK(text.find("error dotio.inspect: e-line") != std::string::npos);
+    // The file has every record: `started` and the five.
+    CHECK(lines_of(file).size() == 6);
+}
+
+TEST_CASE("Runs in the same second get -2 and -3 before .jsonl") {
+    TemporaryFolder folder("numbers");
+    LogOptions options;
+    options.folder = folder.path;
+    std::ostringstream errors;
+    // The three runs must start in one second; a run that crosses a second boundary tries again.
+    bool checked = false;
+    for (int attempt = 0; attempt < 5 && !checked; ++attempt) {
+        std::filesystem::remove_all(folder.path);
+        RunLog first(options, "demo", 9, errors);
+        RunLog second(options, "demo", 9, errors);
+        RunLog third(options, "demo", 9, errors);
+        const auto name = first.file()->filename().string();
+        const auto stem = name.substr(0, name.size() - std::string(".jsonl").size());
+        if (second.file()->filename().string().find(stem) != 0 ||
+            third.file()->filename().string().find(stem) != 0)
+            continue;
+        CHECK(name.starts_with("demo-9-"));
+        CHECK(second.file()->filename() == stem + "-2.jsonl");
+        CHECK(third.file()->filename() == stem + "-3.jsonl");
+        checked = true;
+    }
+    CHECK(checked);
+}
+
+TEST_CASE("A RunLog's started record names its seed and its file") {
+    TemporaryFolder folder("started");
+    LogOptions options;
+    options.folder = folder.path;
+    std::ostringstream errors;
+    std::filesystem::path file;
+    {
+        RunLog run(options, "evo", 4294967295U, errors);
+        file = *run.file();
+    }
+    const auto lines = lines_of(file);
+    REQUIRE(lines.size() == 1);
+    CHECK(
+        lines[0] ==
+        R"({"tick":0,"frame":0,"level":"info","category":"evo.run","message":"started","fields":{"seed":4294967295,"file":")" +
+            kinetra_lab::utf8_text(file.generic_u8string()) + R"("}})");
+}
+
+TEST_CASE("A RunLog's error record is in the file before the run ends") {
+    TemporaryFolder folder("flush");
+    LogOptions options;
+    options.folder = folder.path;
+    std::ostringstream errors;
+    RunLog run(options, "i4sim", 1, errors);
+    run.log().error("i4sim.run", "failed", {{"reason", "test"}});
+    // Read while the run still holds its file: a crash right after the error keeps it.
+    const auto lines = lines_of(*run.file());
+    REQUIRE(lines.size() == 2);
+    CHECK(lines[1].find(R"("level":"error","category":"i4sim.run","message":"failed")") != std::string::npos);
+}
+
+TEST_CASE("A RunLog makes a missing nested folder and refuses a folder that is a file") {
+    TemporaryFolder folder("nested");
+    std::ostringstream errors;
+    {
+        LogOptions options;
+        options.folder = folder.path / "a" / "b";
+        RunLog run(options, "demo", 1, errors);
+        REQUIRE(run.file());
+        CHECK(std::filesystem::is_regular_file(*run.file()));
+        CHECK(run.file()->parent_path() == folder.path / "a" / "b");
+    }
+    std::filesystem::create_directories(folder.path);
+    const auto blocker = folder.path / "file";
+    std::ofstream(blocker) << "not a folder";
+    LogOptions options;
+    options.folder = blocker;
+    CHECK_THROWS_AS((RunLog{options, "demo", 1, errors}), std::runtime_error);
+}
+
+TEST_CASE("--log ./data names a folder called data, not the data folder's logs") {
+    LogOptions options;
+    REQUIRE(log_argument("--log", "./data", options));
+    REQUIRE(options.folder);
+    CHECK(*options.folder == std::filesystem::path("./data"));
+}
