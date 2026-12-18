@@ -7,6 +7,7 @@
 #include "demo/presentation/session.h"
 #include "demo/presentation/theme.h"
 #include "demo/world/scene_layout.h"
+#include "dotio/application.h"
 #include "dotio/presentation/session.h"
 #include "dotio/presentation/settings_file.h"
 #include "dotio/presentation/theme.h"
@@ -253,6 +254,37 @@ TEST_CASE("dotio offers its difficulties with the configured default") {
     CHECK(dotio_choice.default_configuration == 2);
     CHECK(launcher::selection(Variant::dotio, {0, 42, 2}).configuration == 2);
     CHECK(launcher::selection(Variant::demo, {0, 42, 2}).configuration == 0);
+}
+
+TEST_CASE("Dotio's last card plays LEGENDARY in one pick and saves it as the last difficulty") {
+    launcher::Options options{0, 42, dotio::default_difficulty};
+    options.store = std::make_shared<kinetra_lab::MemoryStore>();
+    options.settings = std::make_shared<kinetra_lab::RunSettings>(options.store);
+    // Without a person's scenes and with them, the page is the four difficulties alone.
+    for (const bool scene_files : {false, true}) {
+        options.scene_files = scene_files;
+        const auto registrations = launcher::applications(options);
+        const auto &cards = registrations[dotio_row].choice.entries;
+        REQUIRE(cards.size() == 4);
+        for (const auto &card : cards) {
+            CHECK(card.entries.empty());
+            CHECK(card.name != launcher::my_scenes_row);
+            CHECK(card.name != launcher::save_as_file_row);
+        }
+        REQUIRE(cards.back().configuration);
+        CHECK(registrations[dotio_row].choice.configurations.at(*cards.back().configuration) == "LEGENDARY");
+        kinetra::Camera2D camera;
+        auto session = registrations[dotio_row].create(camera, *cards.back().configuration);
+        kinetra::Session *lab = session.get();
+        if (const auto *with = dynamic_cast<launcher::WithMyData *>(lab))
+            lab = &with->lab();
+        auto *dotio_session = dynamic_cast<dotio::Session *>(lab);
+        REQUIRE(dotio_session);
+        CHECK(dotio_session->application().simulation().difficulty_settings().name == "LEGENDARY");
+        kinetra::SyntheticInput input;
+        session->advance(0, input.next_frame(), camera);
+        CHECK(dotio::saved_difficulty(*options.store) == 3);
+    }
 }
 
 TEST_CASE("Evo offers its habitats in order and starts with the meadow") {

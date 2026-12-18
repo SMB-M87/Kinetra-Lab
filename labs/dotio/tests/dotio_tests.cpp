@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -2719,4 +2720,81 @@ TEST_CASE("an aided enemy keeps a trail and LOCKED keeps the camera on it unless
     application->advance(dotio::Application::tick_seconds, {}, camera);
     CHECK(camera.position == dotio::to_world(application->simulation().get_player().body.position));
     CHECK(application->trail(slot) == nullptr);
+}
+
+TEST_CASE("LEGENDARY's enemies take four hits, one per bolt, and its world starts with its preset (#941)") {
+    const auto difficulty = dotio::Difficulty::legendary;
+    const auto constructed = std::make_unique<dotio::Simulation>(difficulty);
+    CHECK(constructed->settings() == dotio::settings_for(difficulty));
+    CHECK(dotio::settings_for(difficulty).name == "LEGENDARY");
+    auto world = std::make_unique<dotio::Simulation>();
+    world->initialize(42, difficulty);
+    CHECK(world->settings() == dotio::settings_for(difficulty));
+    open_map(world->grid());
+    auto &enemy = world->get_enemies()[0];
+    enemy.reset();
+    enemy.body.position = {850, 550};
+    world->get_player().body.position = {550, 550};
+    world->get_player().health = 50;
+    const int kills = world->get_player().kills;
+    CHECK(enemy.hits_remaining == 4);
+    for (int shot = 1; shot <= 4; ++shot) {
+        world->add_bolt({550, 550}, {600, 0});
+        world->update_bolts(1);
+        CHECK(enemy.hits_remaining == 4 - shot);
+        CHECK(enemy.is_active == (shot < 4));
+        CHECK(world->get_player().kills == kills + (shot == 4));
+    }
+    // A death keeps the difficulty: the next life is at LEGENDARY too.
+    world->reset();
+    CHECK(world->difficulty_settings().name == "LEGENDARY");
+}
+
+TEST_CASE("LEGENDARY's enemies fire sooner, faster and move faster than HARD's, and still pursue") {
+    const auto hard = encounter(dotio::Difficulty::hard), legendary = encounter(dotio::Difficulty::legendary);
+    CHECK(legendary.cooldown < hard.cooldown);
+    CHECK(legendary.speed > hard.speed);
+    CHECK(legendary.acceleration > hard.acceleration);
+    CHECK(legendary.shots >= hard.shots);
+    CHECK(legendary.pursuing);
+}
+
+TEST_CASE("each difficulty is at least as hard as the one before it on every value, LEGENDARY last") {
+    REQUIRE(dotio::difficulty_presets.size() == 4);
+    CHECK(dotio::difficulty_presets.back().name == "LEGENDARY");
+    for (std::size_t level = 1; level < dotio::difficulty_presets.size(); ++level) {
+        const auto &easier = dotio::difficulty_presets[level - 1];
+        const auto &harder = dotio::difficulty_presets[level];
+        INFO(easier.name, " then ", harder.name);
+        CHECK(harder.active_spawn_limit > easier.active_spawn_limit);
+        CHECK(harder.enemy_hits > easier.enemy_hits);
+        CHECK(harder.spawn_rate_multiplier > easier.spawn_rate_multiplier);
+        CHECK(harder.crowd_load_multiplier < easier.crowd_load_multiplier);
+        CHECK(harder.spawn_spacing < easier.spawn_spacing);
+        CHECK(harder.movement_multiplier > easier.movement_multiplier);
+        CHECK(harder.fire_interval_multiplier < easier.fire_interval_multiplier);
+        CHECK(harder.projectile_speed > easier.projectile_speed);
+        CHECK(harder.prediction >= easier.prediction);
+        CHECK(harder.pursuit_cycles > easier.pursuit_cycles);
+    }
+}
+
+TEST_CASE("every difficulty's name parses back to it, and a name past LEGENDARY is refused") {
+    for (std::size_t level = 0; level < dotio::difficulty_count; ++level) {
+        std::string name(dotio::difficulty_presets[level].name);
+        std::ranges::transform(name, name.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+        CHECK(dotio::parse_difficulty(name) == static_cast<dotio::Difficulty>(level));
+    }
+    for (const auto *name : {"epic", "LEGENDARY", "legend", ""})
+        CHECK_THROWS_AS(dotio::parse_difficulty(name), std::invalid_argument);
+    CHECK_THROWS_AS(dotio::settings_for(static_cast<dotio::Difficulty>(dotio::difficulty_count)),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(dotio::Balance(static_cast<dotio::Difficulty>(dotio::difficulty_count)),
+                    std::invalid_argument);
+}
+
+TEST_CASE("one seed at LEGENDARY gives the same game twice, and not HARD's game") {
+    const auto legendary = scripted_run(42, 20, nullptr, dotio::Difficulty::legendary);
+    CHECK(legendary == scripted_run(42, 20, nullptr, dotio::Difficulty::legendary));
+    CHECK(legendary != scripted_run(42, 20, nullptr, dotio::Difficulty::hard));
 }

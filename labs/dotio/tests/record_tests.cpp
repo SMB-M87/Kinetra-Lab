@@ -73,3 +73,26 @@ TEST_CASE("a round with impossible numbers is refused") {
     CHECK_THROWS_AS(book.offer(round_of(Difficulty::easy, 1, 0, nan), true, ""), std::invalid_argument);
     CHECK(book == RecordBook{});
 }
+
+TEST_CASE("LEGENDARY keeps a record of its own, apart from HARD's (#941)") {
+    RecordBook book;
+    CHECK(book.offer(round_of(Difficulty::hard, 40, 6), true, "2026-12-17"));
+    CHECK(book.offer(round_of(Difficulty::legendary, 9, 2, 17), true, "2026-12-18"));
+    CHECK(book.best(Difficulty::legendary) ==
+          Record{.seconds_survived = 9, .kills = 2, .highest_bolt_speed = 17, .date = "2026-12-18"});
+    // A shorter LEGENDARY round than HARD's record still sets LEGENDARY's, and leaves HARD's.
+    CHECK(book.best(Difficulty::hard)->seconds_survived == 40);
+    CHECK(!book.offer(round_of(Difficulty::legendary, 8, 9), true, "2026-12-19"));
+    CHECK(book.offer(round_of(Difficulty::hard, 41, 0), true, "2026-12-19"));
+    CHECK(book.best(Difficulty::legendary)->seconds_survived == 9);
+    CHECK(!book.best(Difficulty::easy));
+    CHECK(!book.best(Difficulty::medium));
+}
+
+TEST_CASE("a difficulty past LEGENDARY has no record") {
+    RecordBook book;
+    const auto past = static_cast<Difficulty>(dotio::difficulty_count);
+    CHECK_THROWS_AS(book.offer(round_of(past, 1, 0), true, ""), std::invalid_argument);
+    CHECK_THROWS_AS(static_cast<void>(book.best(past)), std::invalid_argument);
+    CHECK(book == RecordBook{});
+}
