@@ -1,7 +1,7 @@
 // Window-free tests for the policy shared by the Lab applications
 // (labs/shared/include/kinetra_lab/): the shared actions and their key binding (input.h), the
-// labels and limits of the debug-menu rows every application shows (debug.h), including the SYSTEMS
-// rows over a tick pipeline, the settings rows (settings.h), numbers from the command line
+// labels and limits of the debug-menu rows every application shows and their ids (debug.h),
+// the session's log of its swaps (session.h), the settings rows (settings.h), numbers from the command line
 // (arguments.h) and the inspector trace's records (inspector_trace.h). The mechanisms these rows
 // and bindings use are Kinetra's and are tested there.
 #include "kinetra_lab/arguments.h"
@@ -15,7 +15,8 @@
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/runtime/sound.h>
-#include <kinetra/simulation/pipeline.h>
+#include <kinetra/simulation/log.h>
+#include <kinetra/view/debug_steer.h>
 #include <kinetra/view/synthetic_input.h>
 
 #include <doctest/doctest.h>
