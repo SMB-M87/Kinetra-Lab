@@ -12,7 +12,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.hud.bars_grip",
             "Move the bars",
-            "Drag this grip to put health, mana and bullet speed anywhere, as one group; they stay there.",
+            "Drag this grip to put health, mana and bullet speed anywhere, as one group.",
             "On a phone or a wide screen the bars read best where your eyes already are.",
             "Drag the grip to the top middle; RESET HUD in SETTINGS puts them back.",
             "labs/dotio/docs/cards.md#the-rest-of-the-screen",
@@ -20,7 +20,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.hud.bars_opacity",
             "Bars strength",
-            "Fades the bars to 70 and 40 percent, then back to full; the grip and this button stay at full strength.",
+            "Fades the bars to 70 and 40 percent, then back to full; the grip and this button stay full.",
             "Faded bars still warn you while the maze shows through them.",
             "Click % under the grip three times to go through 70, 40 and back to 100 percent.",
             "labs/dotio/docs/cards.md#the-rest-of-the-screen",
@@ -92,7 +92,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.hud.map_grip",
             "Move the map",
-            "Drag this grip to put the small map anywhere; it snaps to the edges and the middle, and stays there.",
+            "Drag this grip to put the small map anywhere; it snaps to the edges and the middle.",
             "The map sits where it covers the least of your play, in every next game and window size.",
             "Drag the grip to the bottom left; RESET HUD in SETTINGS puts it back.",
             "labs/dotio/docs/cards.md#the-rest-of-the-screen",
@@ -108,7 +108,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.hud.map_opacity",
             "Map strength",
-            "Fades the small map to 70 and 40 percent, then back to full; its buttons stay at full strength.",
+            "Fades the small map to 70 and 40 percent, then back to full; its buttons stay full.",
             "A faded map still shows the way while you see the maze through it.",
             "Click % three times to go through 70, 40 and back to 100 percent.",
             "labs/dotio/docs/cards.md#the-rest-of-the-screen",

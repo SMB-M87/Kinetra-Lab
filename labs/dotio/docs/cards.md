@@ -745,28 +745,28 @@ try: Click - to fold the map, then + or its title to open it.
 
 ```card id=dotio.hud.map_opacity
 title: Map strength
-what: Fades the small map to 70 and 40 percent, then back to full; its buttons stay at full strength.
+what: Fades the small map to 70 and 40 percent, then back to full; its buttons stay full.
 why: A faded map still shows the way while you see the maze through it.
 try: Click % three times to go through 70, 40 and back to 100 percent.
 ```
 
 ```card id=dotio.hud.map_grip
 title: Move the map
-what: Drag this grip to put the small map anywhere; it snaps to the edges and the middle, and stays there.
+what: Drag this grip to put the small map anywhere; it snaps to the edges and the middle.
 why: The map sits where it covers the least of your play, in every next game and window size.
 try: Drag the grip to the bottom left; RESET HUD in SETTINGS puts it back.
 ```
 
 ```card id=dotio.hud.bars_grip
 title: Move the bars
-what: Drag this grip to put health, mana and bullet speed anywhere, as one group; they stay there.
+what: Drag this grip to put health, mana and bullet speed anywhere, as one group.
 why: On a phone or a wide screen the bars read best where your eyes already are.
 try: Drag the grip to the top middle; RESET HUD in SETTINGS puts them back.
 ```
 
 ```card id=dotio.hud.bars_opacity
 title: Bars strength
-what: Fades the bars to 70 and 40 percent, then back to full; the grip and this button stay at full strength.
+what: Fades the bars to 70 and 40 percent, then back to full; the grip and this button stay full.
 why: Faded bars still warn you while the maze shows through them.
 try: Click % under the grip three times to go through 70, 40 and back to 100 percent.
 ```
