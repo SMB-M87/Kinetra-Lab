@@ -2050,6 +2050,7 @@ TEST_CASE("every lab's start from the launcher goes into the run's log by its ow
         CHECK(record.fields[1] ==
               kinetra::LogField("name", registration.choice.configurations.at(configuration)));
         CHECK(record.fields[2] == kinetra::LogField("seed", std::uint32_t{42}));
+        CHECK(record.message == "made to fail on purpose (throwaway proof, SMB-M87/Kinetra#423)");
     }
     // Without a log the registrations write nowhere and start the same.
     const auto quiet = launcher::applications({0, 42, 0});

@@ -734,6 +734,23 @@ jobs:
           path: .cache/ccache
           key: ccache-windows-${{ matrix.msystem }}-${{ github.run_id }}-${{ github.run_attempt }}
 
+  # Throwaway proof (SMB-M87/Kinetra#423): read the evidence the failed jobs uploaded.
+  read-evidence:
+    needs: [linux, windows]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: failure-evidence-*
+          path: evidence
+      - name: What the failed jobs left
+        run: |
+          find evidence -type f | sort
+          for f in evidence/*/*/evidence.json; do echo "== $f"; cat "$f"; echo; done
+          for f in evidence/*/*/log.jsonl; do echo "== $f"; head -n 5 "$f"; done
+          for f in evidence/*/kinetra_smoke.*/*.jsonl; do echo "== $f"; head -n 3 "$f"; done
+
   # The web page (#483): the launcher built with Emscripten (the web preset), packaged as the
   # site GitHub Pages serves (tools/release/package_web.sh), and run in headless Chromium for
   # the launcher and each lab, with the manifest, the service worker and an offline reload
