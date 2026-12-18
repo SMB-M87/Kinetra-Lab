@@ -120,7 +120,11 @@ void write_stills(const std::filesystem::path &directory, std::span<const std::s
         if (!names.empty() && std::find(names.begin(), names.end(), card.name) == names.end())
             continue;
         // One Runtime per still, as per scene in main.cpp; only one may exist at a time.
-        const auto look = framing(card.variant);
+        auto look = framing(card.variant);
+        // At 20 s on the capture seed LEGENDARY's player has just died and starts again where
+        // HARD's does, so the two stills were the same frame; at 14 s two enemies close in (#941).
+        if (card.name == "dotio-legendary")
+            look.seconds = 14;
         kinetra::Runtime runtime("Kinetra capture", static_cast<int>(look.zoom * region_width),
                                  static_cast<int>(look.zoom * region_height));
         runtime.pacer().limit_frames(false);

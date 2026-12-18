@@ -44,7 +44,7 @@ The logic (`kinetra_dotio_logic`) is headless and builds without the runtime; th
 
 ## Start
 
-The bundled launcher's DOTIO card opens a page of three cards, EASY, MEDIUM and HARD, each with its still and its line ([difficulty page](../../docs/media/launcher-difficulty.png)); resting on one plays it in the card's overlay, and DIFFICULTY in the settings panel returns there. `--variant dotio --difficulty hard` skips the menu. `kinetra_dotio` accepts `--difficulty`, `--scene FILE` (a [balance file](#the-balance-file) instead of a difficulty), `--frames`, `--seed N` and `--data DIR|memory` (where the run keeps its saved data, [saved data](../README.md#saved-data)); both executables print the seed they play, and the same seed and input give the same game.
+The bundled launcher's DOTIO card opens a page of four cards, EASY, MEDIUM, HARD and LEGENDARY, each with its still and its line, and a pick plays: Dotio has no scenes or files to choose (#941) ([difficulty page](../../docs/media/launcher-difficulty.png)); resting on one plays it in the card's overlay, and DIFFICULTY in the settings panel returns there. `--variant dotio --difficulty hard` skips the menu. `kinetra_dotio` accepts `--difficulty easy|medium|hard|legendary`, `--frames`, `--seed N` and `--data DIR|memory` (where the run keeps its saved data, [saved data](../README.md#saved-data)); both executables print the seed they play, and the same seed and input give the same game.
 
 `kinetra_dotio --seed N --ticks N --inspect SLOT-GENERATION` writes the inspector of one enemy (title ENEMY 0-1 → `--inspect 0-1`) as one JSON record per update, without a window.
 
@@ -108,7 +108,7 @@ flowchart LR
 | `frame/` | `GameTick`, and the snapshots drawing blends between ticks |
 | `debug/` | The layers, the menu rows and the AIDS trails |
 | top level: `record.h` | The record: the best round per difficulty (`RecordBook`) and when a round (`RoundNumbers`) beats it |
-| `presentation/` | Session and drawing, the minimap (`map.cpp`), the record's file (`record_file.h`), the balance file (`balance_file.h`), the HUD's places (`hud_file.h`), and what explain mode registers (`explain_screen`) with the guide; needs `Kinetra::Runtime` |
+| `presentation/` | Session and drawing, the minimap (`map.cpp`), the record's file (`record_file.h`), the HUD's places (`hud_file.h`), and what explain mode registers (`explain_screen`) with the guide; needs `Kinetra::Runtime` |
 | `src/cards.h` | The explain cards, generated from its [cards page](docs/cards.md) |
 
 ## How it works
@@ -237,33 +237,7 @@ Enemies carry ten arrows. The player's health and mana regenerate, shooting cost
 
 The [presets](include/dotio/difficulty.h) vary hits to kill, spawn admission, rate, spacing and load, enemy speed, shot interval, arrow speed, predictive lead and pursuit cycles; player abilities, the maze and spawn exclusion are shared. A world starts from a copy of its preset, which the debug menu changes while it runs.
 
-### The balance file
-
-A person changes Dotio's balance in a JSON file and runs it without a build: `kinetra_dotio --scene swarm.json`, or `kinetra --scene swarm.json`; the launcher will list a person's files again with the `+` card (#919) ([Your own scenes](../../docs/scenes.md), the person's guide). [balance_file.h](include/dotio/presentation/balance_file.h) reads and writes it in presentation, in the envelope every lab's scene files share ([scene_file.h](../shared/include/kinetra_lab/scene_file.h)): format `dotio.balance`, version 1. Its `data` holds three things, each optional:
-
-| Field | Values | Absent |
-| --- | --- | --- |
-| `base` | `easy`, `medium` or `hard`: the difficulty the round belongs to | `medium` |
-| `settings` | `activeSpawnLimit` (enemies at once, at least 0), `spawnRateMultiplier`, `crowdLoadMultiplier`, `spawnSpacing`, `fireIntervalMultiplier` and `prediction` (at least 0), `movementMultiplier` (0 to 4), `projectileSpeed` (above 0), `pursuitCycles` and `enemyHits` (whole numbers, at least 1) | the base's preset value |
-| `tuning` | `wander` (`steering` or `path`), `forces` (`wander`, `attack`, `pursue`, `recover`, `kamikaze`: 0 to 3 each) and `strength` (0 to 4) | the defaults |
-
-The ranges are `dotio::validate`'s ([difficulty.h](include/dotio/difficulty.h)). A file is read whole: every value out of range, every wrong type and every name Dotio does not know is a problem, printed as `<file><where>: <message>` with a JSON pointer (`swarm.json/data/settings/movementMultiplier: 9 is above 4`), and a file with any problem does not run: `kinetra_dotio` exits with 2. `--scene` and `--difficulty` exclude each other, because the file names its base. A round on a person's balance is the session's `own_scene()`, which the end screen (#476) reads so that it does not count for the base's record. The debug menu's reset returns to the base's preset. [swarm.json](tests/data/swarm.json) is an example with every field; its shorter form, equal to it:
-
-```json
-{
-  "format": "dotio.balance",
-  "version": 1,
-  "name": "Swarm",
-  "summary": "Hard's world with 30 enemies at once that fall to one hit and move a little faster",
-  "data": {
-    "base": "hard",
-    "settings": {"activeSpawnLimit": 30, "enemyHits": 1, "movementMultiplier": 1.3},
-    "tuning": {"forces": {"attack": 0.85, "wander": 0.75}, "strength": 0, "wander": "steering"}
-  }
-}
-```
-
-What the shorter form leaves out takes Hard's preset and the default forces. `balance_file()` writes every field, with each number as its shortest decimal, and every built-in balance written and read back is equal (`balance_file_tests.cpp`).
+LEGENDARY (#941) continues HARD's steps from EASY to HARD: 24 enemies at once (8, 12, 18), spawn rate 2.5 and crowd load 0.4, spacing 250, movement 1.2, fire interval 0.65, arrows at 17, pursuit search over 22 cycles and 4 hits to kill; prediction stays at HARD's full lead of 1. On the bench (12 seeds of 300 s, Release) the scripted walker dies 0, 16, 32.7 and 54.5 times per 10 minutes on EASY to LEGENDARY, and the mixed player 2, 18.2, 35.8 and 55.3: each step about as large as HARD's over MEDIUM. [standard.json](experiments/standard.json) records LEGENDARY's games too.
 
 ### The round's end
 
@@ -280,11 +254,11 @@ What follows is the world's `AfterDeath`:
 
 [record.h](include/dotio/record.h) keeps the best round per difficulty. `RecordBook::offer` takes a finished round's numbers (`RoundNumbers`: difficulty, seconds survived, kills, highest bolt speed) and makes it its difficulty's record when it counts and beats the record: a longer time survived, or the same time with more kills; an equal round keeps the old record and its date. The caller decides whether a round counts (cheats or debug settings, Dotio's game over in #476) and passes the day, because logic has no clock.
 
-The record is kept in a Lab store ([storage.h](../shared/include/kinetra_lab/storage.h)) by [record_file.h](include/dotio/presentation/record_file.h), in presentation, so logic stays without JSON and files: the entry `dotio/record.json`, format `dotio.record` version 1, its `data` an object per difficulty with a record (`easy`, `medium`, `hard`), each with `seconds_survived`, `kills`, `highest_bolt_speed` and `date`. A file that does not decode is set aside as `dotio/record.json.unreadable` and the book starts empty; a newer build's file is kept untouched, and the book is then not saved this run.
+The record is kept in a Lab store ([storage.h](../shared/include/kinetra_lab/storage.h)) by [record_file.h](include/dotio/presentation/record_file.h), in presentation, so logic stays without JSON and files: the entry `dotio/record.json`, format `dotio.record` version 1, its `data` an object per difficulty with a record (`easy`, `medium`, `hard`, `legendary`), each with `seconds_survived`, `kills`, `highest_bolt_speed` and `date`. A file that does not decode is set aside as `dotio/record.json.unreadable` and the book starts empty; a newer build's file is kept untouched, and the book is then not saved this run.
 
 ### Saved difficulty
 
-[settings_file.h](include/dotio/presentation/settings_file.h) keeps the difficulty last started, while `kinetra_lab::saved_settings` names it ([saved settings](../README.md#saved-settings)): `create_session()` at a difficulty saves it in the run's store when the run keeps its settings (`GuideMemory::settings`), and `kinetra` and `kinetra_dotio` start Dotio at it when no `--difficulty` is given. The entry is `dotio/settings.json`, format `dotio.settings` version 1, its `data` holding `difficulty` (`easy`, `medium` or `hard`); it is written only when the difficulty changes. A file that does not decode is set aside and the default, MEDIUM, is used; a newer build's file is kept untouched. A session from a balance file (`--scene`) saves nothing.
+[settings_file.h](include/dotio/presentation/settings_file.h) keeps the difficulty last started, while `kinetra_lab::saved_settings` names it ([saved settings](../README.md#saved-settings)): `create_session()` at a difficulty saves it in the run's store when the run keeps its settings (`GuideMemory::settings`), and `kinetra` and `kinetra_dotio` start Dotio at it when no `--difficulty` is given. The entry is `dotio/settings.json`, format `dotio.settings` version 1, its `data` holding `difficulty` (`easy`, `medium`, `hard` or `legendary`); it is written only when the difficulty changes. A file that does not decode is set aside and the default, MEDIUM, is used; a newer build's file is kept untouched.
 
 ### Sound
 
