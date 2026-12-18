@@ -1,5 +1,6 @@
 #include "demo/application.h"
 #include "demo/control.h"
+#include "demo/snapshot.h"
 #include "demo/world/inspector.h"
 #include "demo/zoom.h"
 #include "kinetra_lab/arguments.h"
@@ -31,8 +32,9 @@
 
 namespace {
 void trace_agent(demo::Scenario scenario, std::uint32_t seed, std::uint64_t ticks,
-                 const std::string &coordinates, kinetra::Log &log) {
+                 const std::string &coordinates, kinetra_lab::RunLog &run_log) {
     const auto home = demo::inspected_home(coordinates);
+    kinetra::Log &log = run_log.log();
     demo::Application application(demo::default_agent_count, seed, scenario);
     kinetra::Camera2D camera;
     camera.pixels_per_unit = demo::initial_zoom;
@@ -41,7 +43,13 @@ void trace_agent(demo::Scenario scenario, std::uint32_t seed, std::uint64_t tick
     std::optional<bool> present;
     for (std::uint64_t tick = 0; tick < ticks; ++tick) {
         log.set_time({tick + 1, 0});
-        application.advance(step, {}, camera);
+        // A tick that throws leaves the log's last records and the snapshot as the throw left it.
+        kinetra_lab::guarded_tick(
+            &run_log,
+            [&application, tick](std::ostream &out) {
+                demo::store_snapshot(out, application.simulation(), tick);
+            },
+            [&] { application.advance(step, {}, camera); });
         const auto snapshot = demo::inspect_agent(application.simulation(), home);
         // Whether the agent is there at the first tick, then its coming and going, once each time.
         if (present != snapshot.has_value()) {
@@ -163,7 +171,7 @@ int main(int argc, char **argv) {
                                 {"scenario", std::string(demo::scenario_label(scenario))},
                                 {"ticks", ticks},
                                 {"agent", *inspect}});
-            trace_agent(scenario, *seed, ticks, *inspect, run_log.log());
+            trace_agent(scenario, *seed, ticks, *inspect, run_log);
             run_log.log().info("demo.run", "ended", {{"ticks", ticks}});
             return 0;
         }

@@ -1,0 +1,548 @@
+// The world's stored state, its fingerprint and the application's snapshot
+// (SMB-M87/Kinetra#426): each part writes what changes while it runs as state text
+// (kinetra/simulation/state_text.h) and reads it back in place.
+#include "dotio/snapshot.h"
+#include "dotio/ai/passing.h"
+#include "dotio/ai/pursuit_search.h"
+#include "dotio/ai/state.h"
+#include "dotio/application.h"
+#include "dotio/difficulty.h"
+#include "dotio/entities/crates.h"
+#include "dotio/entities/enemy.h"
+#include "dotio/entities/player.h"
+#include "dotio/entities/projectiles.h"
+#include "dotio/entities/weapon.h"
+#include "dotio/navigation/grid.h"
+#include "dotio/round.h"
+#include "dotio/simulation.h"
+
+#include <kinetra/simulation/clock.h>
+#include <kinetra/simulation/fingerprint.h>
+#include <kinetra/simulation/physics.h>
+#include <kinetra/simulation/random.h>
+#include <kinetra/simulation/snapshot.h>
+#include <kinetra/simulation/state_text.h>
+
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <istream>
+#include <memory>
+#include <optional>
+#include <ostream>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace dotio {
+
+using kinetra::StateReader;
+using kinetra::StateWriter;
+
+namespace {
+
+/// The first line of a stored world, with the version of its own format.
+constexpr std::string_view state_tag = "dotio-state";
+constexpr std::uint32_t state_version = 1;
+
+[[noreturn]] void invalid(const std::string &what) {
+    throw std::runtime_error("Invalid dotio state: " + what);
+}
+
+void write(StateWriter &out, math::GridEntry cell) {
+    out << cell.row << cell.column;
+}
+math::GridEntry read_cell(StateReader &in) {
+    const int row = in.value<int>();
+    const int column = in.value<int>();
+    return {row, column};
+}
+void write(StateWriter &out, const std::optional<math::GridEntry> &cell) {
+    out << cell.has_value();
+    if (cell)
+        write(out, *cell);
+}
+std::optional<math::GridEntry> read_optional_cell(StateReader &in) {
+    if (!in.value<bool>())
+        return std::nullopt;
+    return read_cell(in);
+}
+
+/// A pooled object's activity and body.
+void store_object(StateWriter &out, const StaticObject &object) {
+    out.line("object") << object.is_active;
+    kinetra::store_state(out, object.body);
+}
+void restore_object(StateReader &in, StaticObject &object) {
+    in.line("object") >> object.is_active;
+    kinetra::restore_state(in, object.body);
+}
+
+template <class T, std::size_t Size>
+void store_pool(StateWriter &out, std::string_view tag, const TrackerData<T, Size> &pool) {
+    out.line(tag) << pool.next();
+    for (std::size_t i = 0; i < Size; ++i)
+        pool.at(i).store_state(out);
+}
+template <class T, std::size_t Size>
+void restore_pool(StateReader &in, std::string_view tag, TrackerData<T, Size> &pool) {
+    const auto next = in.line(tag).value<std::size_t>();
+    if (next >= Size)
+        invalid(std::string(tag) + " next slot");
+    in.end_line();
+    pool.get_tracker().set_next(next);
+    for (std::size_t i = 0; i < Size; ++i)
+        pool[i].restore_state(in);
+}
+
+void store_level(StateWriter &out, const StrengthLevel &level) {
+    out << level.group_size << level.budget << level.monte_carlo_from << level.noise
+        << level.reaction_decisions;
+}
+StrengthLevel read_level(StateReader &in) {
+    StrengthLevel level{};
+    in >> level.group_size >> level.budget >> level.monte_carlo_from >> level.noise >>
+        level.reaction_decisions;
+    return level;
+}
+
+void store_balance(StateWriter &out, const Balance &balance) {
+    const auto &s = balance.settings;
+    out.line("balance") << balance.difficulty << s.active_spawn_limit << s.spawn_rate_multiplier
+                        << s.crowd_load_multiplier << s.spawn_spacing << s.movement_multiplier
+                        << s.fire_interval_multiplier << s.projectile_speed << s.prediction
+                        << s.pursuit_cycles << s.enemy_hits;
+    const auto &t = balance.tuning;
+    out.line("tuning") << t.wander << t.wander_force << t.attack_force << t.pursue_force << t.recover_force
+                       << t.kamikaze_force << t.paths.smoothing << t.paths.pursuit << t.strength;
+}
+Balance restore_balance(StateReader &in) {
+    in.line("balance");
+    Balance balance(in.choice(Difficulty::legendary));
+    auto &s = balance.settings;
+    in >> s.active_spawn_limit >> s.spawn_rate_multiplier >> s.crowd_load_multiplier >> s.spawn_spacing >>
+        s.movement_multiplier >> s.fire_interval_multiplier >> s.projectile_speed >> s.prediction >>
+        s.pursuit_cycles >> s.enemy_hits;
+    auto &t = balance.tuning;
+    in.line("tuning");
+    t.wander = in.choice(WanderMode::path);
+    in >> t.wander_force >> t.attack_force >> t.pursue_force >> t.recover_force >> t.kamikaze_force;
+    t.paths.smoothing = in.choice(kinetra::PathSmoothing::funnel_catmull_rom);
+    in >> t.paths.pursuit >> t.strength;
+    try {
+        validate(s);
+        validate(t);
+    } catch (const std::invalid_argument &error) {
+        invalid(std::string("balance: ") + error.what());
+    }
+    return balance;
+}
+
+void store_shelter(StateWriter &out, const std::optional<ShelterSearch> &shelter) {
+    out << shelter.has_value();
+    if (shelter)
+        out << shelter->enemy_cell << shelter->player_cell << shelter->fear << shelter->walls
+            << shelter->generation;
+}
+std::optional<ShelterSearch> read_shelter(StateReader &in) {
+    if (!in.value<bool>())
+        return std::nullopt;
+    ShelterSearch shelter{};
+    in >> shelter.enemy_cell >> shelter.player_cell >> shelter.fear >> shelter.walls >> shelter.generation;
+    return shelter;
+}
+
+} // namespace
+
+void Weapon::store_state(StateWriter &out) const {
+    out.line("weapon") << arrows_fired_ << cooldown_;
+}
+void Weapon::restore_state(StateReader &in) {
+    in.line("weapon") >> arrows_fired_ >> cooldown_;
+}
+
+void Arrow::store_state(StateWriter &out) const {
+    store_object(out, *this);
+}
+void Arrow::restore_state(StateReader &in) {
+    restore_object(in, *this);
+}
+void Bolt::store_state(StateWriter &out) const {
+    store_object(out, *this);
+}
+void Bolt::restore_state(StateReader &in) {
+    restore_object(in, *this);
+}
+
+// An enemy: its state machine as the index of its state, that state's fields and the memory
+// Recover keeps between visits.
+void Enemy::store_state(StateWriter &out) const {
+    store_object(out, *this);
+    weapon_.store_state(out);
+    out.line("enemy") << generation_ << target << target_velocity << pursuit_goal << passing_target << fear
+                      << hits_remaining << line_of_sight << invulnerable << frozen << wander_heading
+                      << wander_side;
+    write(out, route_via);
+    out << states_.index();
+    if (const auto *pursue = states_.get_if<Pursue>())
+        out << pursue->cycles_used;
+    store_shelter(out, states_.memory<Recover>().failed_shelter);
+    route.store_state(out);
+}
+void Enemy::restore_state(StateReader &in) {
+    restore_object(in, *this);
+    weapon_.restore_state(in);
+    in.line("enemy") >> generation_ >> target >> target_velocity >> pursuit_goal >> passing_target >> fear >>
+        hits_remaining >> line_of_sight >> invulnerable >> frozen >> wander_heading >> wander_side;
+    route_via = read_optional_cell(in);
+    const auto state = in.value<std::size_t>();
+    std::optional<int> cycles;
+    if (state == EnemyStates::index_of<Pursue>)
+        cycles = in.value<int>();
+    Recover::Memory memory{read_shelter(in)};
+    switch (state) {
+    case EnemyStates::index_of<Wander>:
+        states_ = EnemyStates{Wander{}};
+        break;
+    case EnemyStates::index_of<Attack>:
+        states_ = EnemyStates{Attack{}};
+        break;
+    case EnemyStates::index_of<Pursue>:
+        states_ = EnemyStates{Pursue{*cycles}};
+        break;
+    case EnemyStates::index_of<Recover>:
+        states_ = EnemyStates{Recover{memory}};
+        break;
+    case EnemyStates::index_of<Kamikaze>:
+        states_ = EnemyStates{Kamikaze{}};
+        break;
+    default:
+        invalid("an enemy's state");
+    }
+    states_.memory<Recover>() = memory;
+    route.restore_state(in);
+    steering_ = separation_ = wanted_ = {};
+    steered_passing_ = false;
+    searched_.reset();
+    contacts_.clear();
+}
+
+void Player::store_state(StateWriter &out) const {
+    store_object(out, *this);
+    out.line("player") << speed << health << max_health << mana << max_mana << cooldown << max_cooldown
+                       << bolt_speed << kills << max_bullet_kills << heading;
+}
+void Player::restore_state(StateReader &in) {
+    restore_object(in, *this);
+    in.line("player") >> speed >> health >> max_health >> mana >> max_mana >> cooldown >> max_cooldown >>
+        bolt_speed >> kills >> max_bullet_kills >> heading;
+}
+
+void Grid::store_state(StateWriter &out) const {
+    raster_.store_state(out);
+}
+void Grid::restore_state(StateReader &in) {
+    raster_.restore_state(in);
+}
+
+void Crates::store_state(StateWriter &out) const {
+    out.count("crates", crates_.size());
+    for (const auto &crate : crates_) {
+        out.line("crate") << crate.row << crate.column;
+        kinetra::store_state(out, crate.body);
+    }
+}
+void Crates::restore_state(StateReader &in) {
+    std::vector<Crate> crates(in.count("crates"));
+    for (auto &crate : crates) {
+        in.line("crate") >> crate.row >> crate.column;
+        kinetra::restore_state(in, crate.body);
+    }
+    crates_ = std::move(crates);
+}
+
+void Projectiles::store_state(StateWriter &out) const {
+    store_pool(out, "arrows", arrows_);
+    store_pool(out, "bolts", bolts_);
+    out.line("projectiles") << enemies_moved_;
+    if (enemies_moved_)
+        out.list("projectiles.previous",
+                 std::vector(previous_enemy_positions_.begin(), previous_enemy_positions_.end()));
+}
+void Projectiles::restore_state(StateReader &in) {
+    restore_pool(in, "arrows", arrows_);
+    restore_pool(in, "bolts", bolts_);
+    in.line("projectiles") >> enemies_moved_;
+    if (enemies_moved_) {
+        const auto previous =
+            in.list<kinetra::Vec2>("projectiles.previous", previous_enemy_positions_.size());
+        if (previous.size() != previous_enemy_positions_.size())
+            invalid("projectiles.previous count");
+        std::copy(previous.begin(), previous.end(), previous_enemy_positions_.begin());
+    }
+}
+
+void EnemyPassing::store_state(StateWriter &out) const {
+    out.line("passing") << on_;
+    coordinator_.store_state(out);
+    out.list("passing.generations", std::vector(generations_.begin(), generations_.end()));
+}
+void EnemyPassing::restore_state(StateReader &in) {
+    in.line("passing") >> on_;
+    coordinator_.restore_state(in);
+    const auto generations = in.list<std::uint64_t>("passing.generations", generations_.size());
+    if (generations.size() != generations_.size())
+        invalid("passing.generations count");
+    std::copy(generations.begin(), generations.end(), generations_.begin());
+    events_.clear();
+}
+
+void PursuitPlanner::store_state(StateWriter &out) const {
+    out.line("pursuit") << ring_.size();
+    for (const auto &cell : ring_)
+        write(out, cell);
+    out << goals_set_ << override_.has_value();
+    if (override_)
+        store_level(out, *override_);
+    out << window_.has_value();
+    if (window_) {
+        write(out, window_->center());
+        out << window_->revision();
+    }
+    out << key_.has_value();
+    if (key_) {
+        out << key_->player;
+        store_level(out, key_->level);
+        out.list("pursuit.members", key_->members);
+    }
+    out.line("pursuit.plan") << plan_.depth << plan_.value << plan_.nodes << plan_.monte_carlo;
+    out.list("pursuit.goals", plan_.goals);
+    out.list("pursuit.line", plan_.line);
+    out.count("pursuit.paths", plan_.paths.size());
+    for (const auto &path : plan_.paths)
+        out.list("pursuit.path", path);
+    out.list("pursuit.slots", planned_slots_);
+}
+void PursuitPlanner::restore_state(StateReader &in, const Grid &grid) {
+    std::vector<std::optional<math::GridEntry>> ring(in.line("pursuit").value<std::size_t>());
+    if (ring.size() > ring_size)
+        invalid("pursuit ring");
+    for (auto &cell : ring)
+        cell = read_optional_cell(in);
+    const auto goals_set = in.value<bool>();
+    std::optional<StrengthLevel> level;
+    if (in.value<bool>())
+        level = read_level(in);
+    std::optional<SearchWindow> window;
+    if (in.value<bool>()) {
+        const auto center = read_cell(in);
+        window.emplace(grid, center, in.value<std::uint64_t>());
+    }
+    std::optional<Key> key;
+    if (in.value<bool>()) {
+        Key read;
+        in >> read.player;
+        read.level = read_level(in);
+        read.members = in.list<std::size_t>("pursuit.members");
+        key = std::move(read);
+    }
+    PursuitPlan plan;
+    in.line("pursuit.plan") >> plan.depth >> plan.value >> plan.nodes >> plan.monte_carlo;
+    plan.goals = in.list<std::size_t>("pursuit.goals");
+    plan.line = in.list<std::size_t>("pursuit.line");
+    plan.paths.resize(in.count("pursuit.paths"));
+    for (auto &path : plan.paths)
+        path = in.list<std::size_t>("pursuit.path");
+    auto slots = in.list<std::size_t>("pursuit.slots");
+    // Every vertex of the plan is one of the window's, and every member a slot of the pool.
+    const auto vertices = window ? window->vertex_count() : 0;
+    const auto in_window = [&](const std::vector<std::size_t> &list) {
+        return std::all_of(list.begin(), list.end(), [&](std::size_t v) { return v < vertices; });
+    };
+    bool fits = in_window(plan.goals) && in_window(plan.line) && plan.paths.size() == slots.size();
+    for (const auto &path : plan.paths)
+        fits = fits && in_window(path);
+    for (const auto slot : slots)
+        fits = fits && slot < 666;
+    if (!fits)
+        invalid("a pursuit plan outside its window or pool");
+    ring_ = std::move(ring);
+    goals_set_ = goals_set;
+    override_ = level;
+    window_ = std::move(window);
+    ranking_.reset();
+    key_ = std::move(key);
+    plan_ = std::move(plan);
+    planned_slots_ = std::move(slots);
+    group_.reset();
+}
+
+void Simulation::store(std::ostream &out) const {
+    StateWriter state(out);
+    state.line(state_tag) << state_version << seed_ << after_death_;
+    store_balance(state, balance_);
+    state.line("world") << spawn_credit_ << survival_seconds_ << resets_ << smoothing_fallbacks_
+                        << offset_row_ << offset_column_ << waiting_ << round_kills_ << highest_bolt_speed_
+                        << round_ticks_ << trace_count_ << invulnerable_used_ << balance_changed_;
+    state.list("resident", std::vector(resident_cells_.begin(), resident_cells_.end()));
+    state.list("trace", std::vector(trace_.begin(), trace_.end()));
+    state.line("round") << last_round_.has_value();
+    if (last_round_) {
+        const auto &r = *last_round_;
+        state << r.numbers.difficulty << r.numbers.seconds_survived << r.numbers.kills
+              << r.numbers.highest_bolt_speed << r.cause << r.from << r.invulnerable_used
+              << r.balance_changed;
+        state.list("round.trace", std::vector(r.health_trace.begin(), r.health_trace.end()));
+    }
+    kinetra::store_state(state, "random.population", random_.population);
+    kinetra::store_state(state, "random.wander", random_.wander);
+    kinetra::store_state(state, "random.behavior", random_.behavior);
+    kinetra::store_state(state, "random.placement", random_.placement);
+    kinetra::store_state(state, "random.search", random_.search);
+    player_.store_state(state);
+    ghost_.store_state(state);
+    store_pool(state, "enemies", enemies_);
+    grid_.store_state(state);
+    crates_.store_state(state);
+    projectiles_.store_state(state);
+    passing_.store_state(state);
+    pursuit_.store_state(state);
+    state.line("end");
+}
+
+void Simulation::restore(std::istream &in) {
+    StateReader state(in);
+    const auto version = state.line(state_tag).value<std::uint32_t>();
+    if (version != state_version)
+        invalid("version " + std::to_string(version) + " is not supported, only " +
+                std::to_string(state_version));
+    state >> seed_;
+    after_death_ = state.choice(AfterDeath::wait);
+    balance_ = restore_balance(state);
+    state.line("world") >> spawn_credit_ >> survival_seconds_ >> resets_ >> smoothing_fallbacks_ >>
+        offset_row_ >> offset_column_ >> waiting_ >> round_kills_ >> highest_bolt_speed_ >> round_ticks_ >>
+        trace_count_ >> invulnerable_used_ >> balance_changed_;
+    const auto resident = state.list<int>("resident", resident_cells_.size());
+    const auto trace = state.list<float>("trace", trace_.size());
+    if (resident.size() != resident_cells_.size() || trace.size() != trace_.size())
+        invalid("resident cells or trace count");
+    std::copy(resident.begin(), resident.end(), resident_cells_.begin());
+    std::copy(trace.begin(), trace.end(), trace_.begin());
+    if (state.line("round").value<bool>()) {
+        RoundEnd r;
+        r.numbers.difficulty = state.choice(Difficulty::legendary);
+        state >> r.numbers.seconds_survived >> r.numbers.kills >> r.numbers.highest_bolt_speed;
+        r.cause = state.choice(DeathCause::kamikaze);
+        state >> r.from >> r.invulnerable_used >> r.balance_changed;
+        const auto health = state.list<float>("round.trace", r.health_trace.size());
+        if (health.size() != r.health_trace.size())
+            invalid("round trace count");
+        std::copy(health.begin(), health.end(), r.health_trace.begin());
+        last_round_ = r;
+    } else {
+        last_round_.reset();
+    }
+    kinetra::restore_state(state, "random.population", random_.population);
+    kinetra::restore_state(state, "random.wander", random_.wander);
+    kinetra::restore_state(state, "random.behavior", random_.behavior);
+    kinetra::restore_state(state, "random.placement", random_.placement);
+    kinetra::restore_state(state, "random.search", random_.search);
+    player_.restore_state(state);
+    ghost_.restore_state(state);
+    restore_pool(state, "enemies", enemies_);
+    grid_.restore_state(state);
+    crates_.restore_state(state);
+    projectiles_.restore_state(state);
+    passing_.restore_state(state);
+    pursuit_.restore_state(state, grid_);
+    state.line("end");
+    state.end_line();
+}
+
+std::uint64_t Simulation::fingerprint() const {
+    kinetra::Fingerprint hash;
+    const auto add_object = [&](const StaticObject &object) {
+        hash.add(object.is_active);
+        if (!object.is_active)
+            return;
+        hash.add(object.body.position);
+        hash.add(object.body.velocity);
+    };
+    add_object(player_);
+    hash.add(player_.health);
+    hash.add(player_.kills);
+    for (std::size_t i = 0; i < 666; ++i) {
+        const auto &enemy = enemies_.at(i);
+        add_object(enemy);
+        hash.add(enemy.generation());
+        if (enemy.is_active)
+            hash.add(enemy.states().index());
+    }
+    for (std::size_t i = 0; i < 666; ++i)
+        add_object(projectiles_.arrow_pool().at(i));
+    for (std::size_t i = 0; i < 20; ++i)
+        add_object(projectiles_.bolt_pool().at(i));
+    hash.add(grid_.revision());
+    hash.add(offset_row_);
+    hash.add(offset_column_);
+    hash.add(survival_seconds_);
+    hash.add(waiting_);
+    hash.add(resets_);
+    return hash.value();
+}
+
+void Application::store(std::ostream &out) const {
+    {
+        StateWriter state(out);
+        state.line("dotio-application") << simulation_->seed() << ticks_total_;
+        tick_.store_switches(state, "systems");
+        tick_.system<decide_system>().store_state(state, "decide");
+        run_.store_state(state);
+    }
+    simulation_->store(out);
+}
+
+std::unique_ptr<Application> Application::restored(std::istream &in) {
+    std::uint32_t seed{};
+    std::uint64_t ticks{};
+    StateReader state(in);
+    state.line("dotio-application") >> seed >> ticks;
+    auto application = std::make_unique<Application>(seed);
+    application->ticks_total_ = ticks;
+    application->tick_.restore_switches(state, "systems");
+    application->tick_.system<decide_system>().restore_state(state, "decide");
+    application->run_.restore_state(state);
+    state.end_line();
+    application->simulation_->restore(in);
+    application->before_tick_ = application->after_tick_ = application->moving_positions();
+    return application;
+}
+
+std::uint64_t Application::fingerprint() const {
+    kinetra::Fingerprint hash;
+    hash.add(simulation_->fingerprint());
+    for (std::size_t i = 0; i < GameTick::size; ++i)
+        hash.add(tick_.enabled(i));
+    hash.add(tick_.system<decide_system>().phase());
+    return hash.value();
+}
+
+void store_snapshot(std::ostream &out, const Application &application, std::uint64_t tick) {
+    kinetra::write_snapshot_header(
+        out, {std::string(snapshot_kind), snapshot_version, tick, application.fingerprint()});
+    application.store(out);
+}
+
+std::unique_ptr<Application> restored_snapshot(std::istream &in) {
+    const auto header = kinetra::read_snapshot_header(in, snapshot_kind);
+    if (header.version != snapshot_version)
+        throw std::runtime_error("Dotio snapshot version " + std::to_string(header.version) +
+                                 " is not supported, only " + std::to_string(snapshot_version));
+    auto application = Application::restored(in);
+    kinetra::check_restored(header, *application);
+    return application;
+}
+
+} // namespace dotio

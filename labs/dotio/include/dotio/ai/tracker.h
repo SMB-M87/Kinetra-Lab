@@ -6,6 +6,7 @@
 
 #include <concepts>
 #include <cstddef>
+#include <stdexcept>
 
 namespace dotio {
 /// A pooled object: it has an `is_active` flag that marks a slot in use.
@@ -61,6 +62,16 @@ struct Tracker {
     Tracker end() { return Tracker(&instances_[size_]); }
 
     [[nodiscard]] size_t get_capacity() const { return size_; };
+
+    /// The slot the next add_instance() fills, for a stored state.
+    [[nodiscard]] size_t next() const { return index_; }
+    /// Sets the slot the next add_instance() fills. Throws std::out_of_range for a slot past
+    /// the end.
+    void set_next(size_t index) {
+        if (index >= size_)
+            throw std::out_of_range("Tracker slot out of range");
+        index_ = index;
+    }
 };
 
 /// Owns a fixed pool of `size` slots and the Tracker that views it. Slot addresses never
@@ -78,5 +89,9 @@ template <typename T, size_t size> struct TrackerData {
     TrackerData() : tracker_(objects_, size, 0) {}
 
     [[nodiscard]] Tracker<T> &get_tracker() { return tracker_; }
+    /// Object `index`, read-only; the index wraps as operator[]'s does.
+    const T &at(const std::size_t index) const { return objects_[index % size]; }
+    /// The slot the next added object fills (Tracker::next()).
+    [[nodiscard]] std::size_t next() const { return tracker_.next(); }
 };
 } // namespace dotio

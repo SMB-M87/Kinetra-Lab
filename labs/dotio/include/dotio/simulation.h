@@ -21,7 +21,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <istream>
 #include <optional>
+#include <ostream>
 #include <random>
 #include <span>
 #include <vector>
@@ -106,6 +108,22 @@ class Simulation {
     /// same run. Throws std::invalid_argument for a difficulty without a preset, before
     /// anything changes.
     void initialize(std::uint32_t seed, Difficulty difficulty = Difficulty::medium);
+    /// Writes the whole world to `out` as state text (kinetra/simulation/state_text.h): a
+    /// version line, its seed, balance and settings and every part's state, so that restore()
+    /// gives a world that goes on tick for tick as this one would. Not written: what only the
+    /// debug views read (the enemies' last steering and contacts, the passing events, the
+    /// pursuit group shown), and the caches that follow from the rest (the neighbor index,
+    /// the terrain districts, the pursuit ranking and search tables).
+    void store(std::ostream &out) const;
+    /// Replaces this world by the one store() wrote, in place, so that every enemy and player
+    /// keeps pointing at it. Throws std::runtime_error for anything that is not such a state;
+    /// the world is then left part way and must be initialized or restored again.
+    void restore(std::istream &in);
+    /// One number for the state that decides how the world goes on (kinetra::Fingerprinted):
+    /// the player, every active enemy, arrow, bolt and crate, the grid's revision and the round.
+    std::uint64_t fingerprint() const;
+    /// The seed the world was initialized with.
+    std::uint32_t seed() const { return seed_; }
     /// The balance this world runs with. It starts as the preset of the difficulty and
     /// follows every change made through settings().
     const DifficultySettings &difficulty_settings() const { return balance_.settings; }

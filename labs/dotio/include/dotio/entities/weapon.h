@@ -1,5 +1,7 @@
 #pragma once
 
+#include <kinetra/simulation/state_text.h>
+
 namespace dotio {
 /// An enemy's bow: the arrows it fired since its last reload and the cooldown until it may
 /// shoot or reload again. A plain value; the enemy's AI states decide when to fire, reload
@@ -36,6 +38,13 @@ class Weapon {
         if (cooldown_ < 0.0f)
             cooldown_ = 0.0f;
     }
+
+    /// Writes what changes while it runs to `out` as lines of state text
+    /// (kinetra/simulation/state_text.h), for Simulation::store().
+    void store_state(kinetra::StateWriter &out) const;
+    /// Reads what store_state() wrote into one built with the same rules. Throws
+    /// std::runtime_error for text it did not write.
+    void restore_state(kinetra::StateReader &in);
 
   private:
     int arrows_fired_{1};

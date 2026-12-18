@@ -27,6 +27,7 @@ add_library(kinetra_dotio_logic
     src/navigation/route.cpp
     src/record.cpp
     src/simulation.cpp
+    src/snapshot.cpp
 )
 target_compile_features(kinetra_dotio_logic PUBLIC cxx_std_20)
 target_include_directories(kinetra_dotio_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -45,6 +46,8 @@ if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_dotio_control_tests PREFIX kinetra_dotio_control
         SOURCES tests/control_tests.cpp LIBRARIES kinetra_dotio_logic Kinetra::Control)
     # Dotio's record: which round beats it. Headless, like the rest of the logic's suites.
+    kinetra_add_doctest(kinetra_dotio_snapshot_tests PREFIX kinetra_dotio_snapshot
+        SOURCES tests/snapshot_tests.cpp LIBRARIES kinetra_dotio_logic)
     kinetra_add_doctest(kinetra_dotio_record_tests PREFIX kinetra_dotio_record
         SOURCES tests/record_tests.cpp LIBRARIES kinetra_dotio_logic)
     # Metamorphic relations on authored arenas: turned, moved and relabeled arenas give the same

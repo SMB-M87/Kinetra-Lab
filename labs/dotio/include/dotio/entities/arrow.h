@@ -17,5 +17,11 @@ struct Arrow : MovingObject {
     Arrow();
 
     void update(float delta);
+
+    /// Writes the pooled object's activity and body to `out` as lines of state text
+    /// (kinetra/simulation/state_text.h), for Simulation::store().
+    void store_state(kinetra::StateWriter &out) const;
+    /// Reads what store_state() wrote. Throws std::runtime_error for text it did not write.
+    void restore_state(kinetra::StateReader &in);
 };
 } // namespace dotio
