@@ -488,6 +488,32 @@ std::string evo_status_after(std::unique_ptr<Session> session, int seconds, Came
 }
 } // namespace
 
+TEST_CASE("Evo starts Ada's line at once, from a stored graduate, as the world the program measures") {
+    using launcher::EvoHabitat;
+    Runtime runtime("Launcher integration", 160, 120);
+    runtime.poll(false);
+    constexpr std::uint32_t seed = 42;
+    const auto registrations = launcher::applications({0, seed, dotio::default_difficulty});
+    const auto &registration = registrations.at(static_cast<std::size_t>(Variant::evo));
+    auto session = registration.create(runtime.camera, static_cast<std::size_t>(EvoHabitat::one_line));
+    // No school: the founder is compiled in, so no wait shows, on the web either (#1032).
+    REQUIRE(dynamic_cast<launcher::SchoolWait *>(session.get()) == nullptr);
+    const auto &application = dynamic_cast<evo::Session &>(*session).application();
+    CHECK(application.seed() == seed);
+    CHECK(application.one_line());
+    CHECK(evo::configuration_of(application.world().settings()) == evo::Configuration::one_line);
+    CHECK_FALSE(application.tool_available(evo::HandTool::hunters));
+    // The world `kinetra_evo --graduates --settle --one-founder` founds on the seed.
+    const evo::World measured(evo::one_line_settings(), seed, evo::graduate_founders(evo::stored_schools()));
+    const auto &world = application.world();
+    REQUIRE(world.creatures().size() == 1);
+    REQUIRE(measured.creatures().size() == 1);
+    CHECK(world.creatures().front().position == measured.creatures().front().position);
+    CHECK(world.creatures().front().brain.genome() == measured.creatures().front().brain.genome());
+    CHECK(world.food().size() == measured.food().size());
+    CHECK(world.settings().food_per_second == measured.settings().food_per_second);
+}
+
 TEST_CASE("Evo starts each launcher configuration with its schooled tribes and its selected settings") {
     using launcher::EvoHabitat;
     Runtime runtime("Launcher integration", 160, 120);

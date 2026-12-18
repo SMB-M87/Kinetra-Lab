@@ -416,6 +416,12 @@ if(BUILD_TESTING)
     add_test(NAME kinetra_evo_arguments:one-founder COMMAND kinetra_evo --unschooled --one-founder --seconds 2)
     set_tests_properties(kinetra_evo_arguments:one-founder PROPERTIES LABELS unit TIMEOUT 30
         PASS_REGULAR_EXPRESSION "Founders: one grazer, no rescue\nFood: 60 pieces at the start, 2 a second, at most 160\n.*\n +0 +1 +1 +0 +0 +60 [^\n]*\n +2 +[0-9]+ [^\n]* +0 +0 +0 +[0-9]+ +1.00 +1.00\n")
+    # Ada's line (#1032): a settling meadow of one graduate prints the ladder the window's chips
+    # show, at the times tools/evo_observe/pace.py reads for seed 1 (findings.md, the sparse meadow).
+    add_test(NAME kinetra_evo_arguments:one-line-ladder
+        COMMAND kinetra_evo --seed 1 --graduates --settle --one-founder --seconds 30)
+    set_tests_properties(kinetra_evo_arguments:one-line-ladder PROPERTIES LABELS unit TIMEOUT 60
+        PASS_REGULAR_EXPRESSION "\nLadder: CHILD 5 s \\(gen 1\\), CAMP 28 s \\(gen 2\\), FIRE -, HUT -, FIELD -\n")
     # The sparse meadow of one line (#999) grows 2 pieces a second: 60 + 2 * 2 = 64 after two
     # seconds in which the founder eats none.
     add_test(NAME kinetra_evo_arguments:one-founder-regrowth COMMAND kinetra_evo --unschooled --one-founder --seconds 2)

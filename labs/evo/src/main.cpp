@@ -2,6 +2,7 @@
 #include "evo/code.h"
 #include "evo/configuration.h"
 #include "evo/crowd.h"
+#include "evo/ladder.h"
 #include "evo/lessons.h"
 #include "evo/observatory.h"
 #include "evo/open_world.h"
@@ -138,6 +139,22 @@ void print_census(const evo::World &world, TribeNames tribes) {
     cell(count.calling);
     cell(count.mutation_chance);
     cell(count.mutation_strength);
+    std::cout << '\n';
+}
+
+/// The ladder of a world of one line, as the window's chips show it: each rung reached with
+/// its time, rounded to whole seconds as tools/evo_observe/pace.py prints it, and the line's
+/// generation then: `Ladder: CHILD 5 s (gen 1), CAMP 28 s (gen 2), FIRE -, HUT -, FIELD -`.
+void print_ladder(const evo::Ladder &ladder, float tick_seconds) {
+    std::cout << "Ladder:";
+    for (const auto rung : evo::all_rungs) {
+        std::cout << (rung == evo::Rung::child ? " " : ", ") << evo::rung_name(rung) << ' ';
+        if (const auto &reached = ladder.reached(rung))
+            std::cout << std::lround(static_cast<double>(reached->tick) * static_cast<double>(tick_seconds))
+                      << " s (gen " << reached->generation << ')';
+        else
+            std::cout << "-";
+    }
     std::cout << '\n';
 }
 
@@ -830,10 +847,15 @@ evo::World print_run(evo::World world, std::uint64_t seconds, std::uint64_t repo
     auto next_report = report, next_keep = keep_every;
     std::uint64_t kept = 0;
     bool rift_reported = false;
+    // A world of one line climbs the ladder that Evo's window shows (#1032).
+    const bool one_line = evo::configuration_of(world.settings()) == evo::Configuration::one_line;
+    evo::Ladder ladder;
     while (world.seconds() < end) {
         // The running tick, which the chronicle's events carry too.
         log.set_time({world.ticks(), 0});
         world.tick();
+        if (one_line)
+            ladder.observe(world);
         if (observatory)
             observatory->observe(world);
         if (!rift_reported && world.beyond_rift()) {
@@ -875,6 +897,8 @@ evo::World print_run(evo::World world, std::uint64_t seconds, std::uint64_t repo
     }
     if (world.settings().settling)
         print_settling(world);
+    if (one_line)
+        print_ladder(ladder, world.settings().tick_seconds);
     return world;
 }
 

@@ -651,7 +651,9 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
         habitats.emplace_back(start.label);
     kinetra::LaunchChoice evo{
         "EVO", "Watch creatures with a neural network learn from the other labs and then evolve.",
-        std::move(habitats), 0};
+        std::move(habitats),
+        // Evo opens on Ada's line (#1032): `--variant evo` starts it, and its card is selected.
+        static_cast<std::size_t>(EvoHabitat::one_line)};
     evo.entries = evo_entries();
     attach_stills(evo, "evo", "MEADOW");
     result.push_back(
@@ -745,8 +747,10 @@ kinetra::LaunchSelection selection(Variant variant, const Options &options) {
     case Variant::dotio:
         return {application, options.dotio_difficulty};
     case Variant::i4sim:
-    case Variant::evo:
         return {application, 0};
+    case Variant::evo:
+        // Evo opens on Ada's line (#1032).
+        return {application, static_cast<std::size_t>(EvoHabitat::one_line)};
     }
     return {application, 0};
 }
