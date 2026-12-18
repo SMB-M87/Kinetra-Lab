@@ -78,9 +78,9 @@ try: Watch the chronicle above the graph: each craft a tribe finds is listed wit
 
 ```card id=evo.habitat.one_line
 title: Ada's line
-what: One grazer, Ada, in a sparse meadow where her family settles: nobody walks in, so her line may die out.
-why: Her line climbs the ladder at the top, from her first child to a camp, a fire, a hut and a field.
-try: Feed her with FOOD and watch her ring fill until she splits; the camera follows her, and her eldest when she dies.
+what: One grazer, Ada, in a sparse meadow where her family settles; nobody walks in, so it may end.
+why: Her line climbs the ladder at the top: her first child, a camp, a fire, a hut and a field.
+try: Feed her with FOOD and watch her ring fill until she splits; when she dies, her eldest leads.
 ```
 
 ```card id=evo.habitat.open_world
@@ -117,7 +117,7 @@ try: Pick STONE or FIRE on the toolbar to help a camp that has its wood.
 
 ```card id=evo.line.hut
 title: HUT
-what: The fourth step: the line's first hut, raised at a camp from stone by a grazer who knows building.
+what: The fourth step: the line's first hut, raised from stone at a camp by a grazer who can build.
 why: The redesign asks for it within ten minutes; it needs fire first.
 try: Give a camp stone with the hand's STONE.
 ```

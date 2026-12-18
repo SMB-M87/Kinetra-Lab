@@ -364,9 +364,9 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.habitat.one_line",
             "Ada's line",
-            "One grazer, Ada, in a sparse meadow where her family settles: nobody walks in, so her line may die out.",
-            "Her line climbs the ladder at the top, from her first child to a camp, a fire, a hut and a field.",
-            "Feed her with FOOD and watch her ring fill until she splits; the camera follows her, and her eldest when she dies.",
+            "One grazer, Ada, in a sparse meadow where her family settles; nobody walks in, so it may end.",
+            "Her line climbs the ladder at the top: her first child, a camp, a fire, a hut and a field.",
+            "Feed her with FOOD and watch her ring fill until she splits; when she dies, her eldest leads.",
             "labs/evo/docs/cards.md#the-worlds",
         },
         kinetra::ui::ExplainCard{
@@ -756,7 +756,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.line.hut",
             "HUT",
-            "The fourth step: the line's first hut, raised at a camp from stone by a grazer who knows building.",
+            "The fourth step: the line's first hut, raised from stone at a camp by a grazer who can build.",
             "The redesign asks for it within ten minutes; it needs fire first.",
             "Give a camp stone with the hand's STONE.",
             "labs/evo/docs/cards.md#adas-line",
