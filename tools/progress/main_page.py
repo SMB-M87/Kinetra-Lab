@@ -75,7 +75,10 @@ def check_time(built: str) -> dt.datetime:
     """GitHub's time of a run, such as 2026-12-18T12:37:05Z, in UTC."""
     if not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", built):
         raise PageError(f"not a UTC time like 2026-12-18T12:37:05Z: {built!r}")
-    return dt.datetime.strptime(built, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc)
+    try:
+        return dt.datetime.strptime(built, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc)
+    except ValueError as error:  # the form is right, the date is not, such as 2026-02-30
+        raise PageError(f"not a real time: {built!r}") from error
 
 
 def js_string(text: str) -> str:
