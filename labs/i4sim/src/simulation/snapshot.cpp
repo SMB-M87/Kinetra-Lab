@@ -176,12 +176,6 @@ Blueprint read_blueprint(Reader &reader) {
     return blueprint;
 }
 
-bool flag_of(std::string_view word) {
-    if (word != "0" && word != "1")
-        throw std::runtime_error("i4sim journal: invalid flag '" + std::string(word) + "'");
-    return word == "1";
-}
-
 MotionSettings motion_of(const std::vector<std::string_view> &words) {
     if (words.size() != 20)
         throw std::runtime_error("i4sim journal: malformed motion line");

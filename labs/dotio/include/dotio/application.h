@@ -19,6 +19,8 @@
 #include <kinetra/view/time_control.h>
 #include <kinetra/view/timing.h>
 #include <kinetra/view/trail.h>
+#include <istream>
+#include <ostream>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -106,6 +108,27 @@ class Application {
     /// Marks the enemies whose aids the next updates record: the selected one, or with ALL
     /// BODIES every one, while AIDS shows.
     void mark_aided();
+    /// The world part of advance(): one frame of `commands` with `steps` ticks, on a camera
+    /// already zoomed. What restored() runs again for each frame of the journal.
+    void play(double elapsed, int steps, const Commands &commands, kinetra::Camera2D &camera, bool fresh);
+    /// Starts the journal of store() over for a world of `seed` and `difficulty`, with the
+    /// balance it has now.
+    void start_journal(std::uint32_t seed, Difficulty difficulty) noexcept;
+    /// Adds a frame of advance() to the journal.
+    void journal_frame(double elapsed, int steps, const Commands &commands, const kinetra::Camera2D &camera);
+    /// Adds to the journal each setting of the world that changed since the journal last
+    /// named it: the balance, PASSING, what follows a death and the systems switched off.
+    void journal_changes();
+    /// The journal of store() (SMB-M87/Kinetra#426): the seed and balance the world started
+    /// with, its lines since, and what they last named, to see what changed.
+    std::uint32_t journal_seed_{};
+    Balance journal_balance_{};
+    std::vector<std::string> journal_;
+    DifficultySettings journaled_settings_{journal_balance_.settings};
+    EnemyTuning journaled_tuning_{};
+    bool journaled_passing_{};
+    AfterDeath journaled_after_death_{AfterDeath::restart};
+    std::array<bool, GameTick::size> journaled_systems_{};
     /// Marks the cells of the player's normal view in a window of `viewport` pixels as seen,
     /// after forgetting them at a new life (explored()).
     void explore(kinetra::Vec2 viewport);
@@ -195,12 +218,14 @@ class Application {
     /// A world for `seed` at `difficulty`; the same seed and the same commands give the same run.
     explicit Application(std::uint32_t seed, dotio::Difficulty difficulty = dotio::Difficulty::medium) {
         simulation_->initialize(seed, difficulty);
+        start_journal(seed, difficulty);
     }
     /// A world for `seed` that runs with `balance`: its difficulty's world, then its settings and
     /// enemy tuning, unchecked (see dotio::validate). The debug menu's reset restores the preset.
     Application(std::uint32_t seed, const dotio::Balance &balance) : Application(seed, balance.difficulty) {
         simulation_->settings() = balance.settings;
         simulation_->enemy_tuning() = balance.tuning;
+        start_journal(seed, balance.difficulty);
     }
     /// Starts over in a fresh world for `seed` with `balance`, as a new Application(seed, balance)
     /// would (#477, same maze again): a new Simulation at the same address, so simulation() stays
@@ -258,6 +283,8 @@ class Application {
         return {std::max(0, int(viewport.y * 0.5f)) / cell + 1,
                 std::max(0, int(viewport.x * 0.5f)) / cell + 1};
     }
+    /// Ticks run since the world started or last restarted.
+    std::uint64_t ticks_total() const { return ticks_total_; }
     /// Ticks the last advance() ran, for the session's tick budget; a single tick counts.
     std::uint64_t ticks_run() const { return run_.ticks(); }
     /// Reject destinations overlapping terrain, physical props or active enemies. `point` and
@@ -270,5 +297,25 @@ class Application {
     /// runs, a stepped one included, and in slow motion the player slows with everything else.
     /// Throws std::invalid_argument, before anything changes, for a UPS of zero.
     void advance(double elapsed, const Commands &commands, kinetra::Camera2D &camera);
+
+    // The snapshot (SMB-M87/Kinetra#426, dotio/snapshot.h).
+
+    /// A hash of what decides how the world goes on: the ticks since the start, the deaths, the
+    /// survival time, the window's corner, the player's health and mana, and the place and
+    /// motion of the player and every enemy, arrow and bolt slot (kinetra::Fingerprint). Equal
+    /// for two applications that ran alike, and for one and the application restored() makes of
+    /// what it store()d.
+    std::uint64_t fingerprint() const;
+    /// Writes the world as its recipe and its journal since it started or last restarted: the
+    /// seed and balance, then every frame of advance() with its ticks, commands, camera and
+    /// debug flags, and each change of the balance, PASSING, what follows a death and the
+    /// systems between frames. Text, every number exact; begins with the line `dotio-journal 1`.
+    /// The selection, the layers and what only shows are not stored.
+    void store(std::ostream &out) const;
+    /// The application store() wrote: a new world of its seed and balance given its journal
+    /// again, so it stands where the stored one stood. Costs as much as the stored run did.
+    /// Behind a pointer, as an application cannot move. Throws std::runtime_error that says what
+    /// is wrong for anything that is not such a journal.
+    static std::unique_ptr<Application> restored(std::istream &in);
 };
 } // namespace dotio
