@@ -840,6 +840,52 @@ TEST_CASE("every session reports the rows of its debug menu") {
     }
 }
 
+TEST_CASE("SAVE AS FILE, then Demo's page: the saved scene is there and runs (#919)") {
+    Runtime runtime("Saved scene", 640, 480);
+    runtime.poll(false);
+    launcher::Options options{12, 42, dotio::default_difficulty};
+    options.scene_files = true;
+    constexpr auto demo = std::size_t(Variant::demo);
+    SessionHost host(launcher::applications(options));
+    LaunchMenu menu(host.choices());
+    // A scene card under MY SCENES whose configuration is named `name`, as the menu shows it.
+    const auto my_scene = [&](const std::string &name) -> std::optional<std::size_t> {
+        const auto choice = host.choices()[demo];
+        const auto mine =
+            std::ranges::find(choice.entries, std::string(launcher::my_scenes_row), &LaunchEntry::name);
+        REQUIRE(mine != choice.entries.end());
+        for (const auto &card : mine->entries)
+            if (card.configuration && choice.configurations.at(*card.configuration) == name)
+                return card.configuration;
+        return std::nullopt;
+    };
+    REQUIRE_FALSE(my_scene("CROSSING"));
+    const auto configurations = host.choices()[demo].configurations;
+    const auto save =
+        std::ranges::find(configurations, std::string(launcher::save_as_file_row) + " CROSSING");
+    REQUIRE(save != configurations.end());
+    const auto save_index = std::size_t(save - configurations.begin());
+
+    // The notice of SAVE AS FILE draws, and Enter leaves it for Demo's page, which lists the scene.
+    SyntheticInput input;
+    host.start({demo, save_index}, runtime.camera);
+    CHECK(host.step(0, input.next_frame(), runtime.camera, menu) == SessionStep::running);
+    host.session()->render(runtime);
+    CHECK(host.step(0, input.tap(Key::enter).next_frame(), runtime.camera, menu) == SessionStep::menu);
+    menu.update(input.next_frame(), runtime.camera.viewport);
+    runtime.begin();
+    menu.draw(runtime);
+    runtime.end();
+    const auto saved = my_scene("CROSSING");
+    REQUIRE(saved);
+    host.start({demo, *saved}, runtime.camera);
+    for (int frame = 0; frame < 10; ++frame) {
+        CHECK(host.step(1.0 / 60, input.next_frame(), runtime.camera, menu) == SessionStep::running);
+        host.session()->render(runtime);
+    }
+    CHECK(host.session()->title().find("CROSSING") != std::string::npos);
+}
+
 TEST_CASE("lab bindings keep m and escape inside the running session") {
     Runtime runtime("Launcher bindings", 160, 120);
     struct LoopSession final : kinetra_lab::Session {

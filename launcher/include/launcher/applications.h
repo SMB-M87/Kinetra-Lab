@@ -129,9 +129,14 @@ inline const kinetra::LauncherBindings bindings{.menu_action = false, .escape_cl
 ///
 /// Dotio's page holds its difficulties alone, a pick plays (#941). With Options::scene_files, Demo
 /// lists a person's scene files of `store` (kinetra_lab::user_scenes(): `demo/scenes/*.json`) under
-/// MY SCENES, read when this is called: a playable one starts from the file as it is then, a broken one only
-/// shows its problems. Their configurations go on after the built-ins: one per playable scene, then one per
-/// SAVE AS FILE row, then the scene file of the options, if any.
+/// MY SCENES, anew whenever Demo's page opens and whenever a session of Demo returns to the menu
+/// (ApplicationRegistration::refresh, #919), so a scene SAVE AS FILE wrote, or a file added or changed
+/// in the data folder, shows at once: a playable one starts from the file as it is then, a broken one
+/// only shows its problems. SAVE AS FILE shows only on a store that is a folder, not with
+/// Options::page_files (the web build). The configurations after the built-ins keep their indices for
+/// the run: the scene file of the options, if any, then one per SAVE AS FILE row, then one per scene
+/// in the order the run first listed them, which MY SCENES's cards follow too; a scene gone from the store
+/// keeps its configuration, which then says so, and its card's place, where a card says so.
 ///
 /// Every registration has a preview factory for the menu's overlay (README, "How it works"): on
 /// kinetra_lab::preview_memory(), silent and writing nothing; null for Evo's worlds, MY DATA, a

@@ -23,7 +23,9 @@ std::vector<kinetra::ApplicationRegistration> alone(Variant variant, const Optio
         return fresh(camera, configuration);
     };
     std::vector<kinetra::ApplicationRegistration> result;
-    result.push_back({std::move(own.choice), std::move(create), own.theme, std::move(own.preview)});
+    // Every field of the registration, Demo's refresh of a person's scenes included (#919).
+    result.push_back({std::move(own.choice), std::move(create), own.theme, std::move(own.preview),
+                      std::move(own.refresh)});
     return result;
 }
 
