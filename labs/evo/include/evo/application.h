@@ -38,6 +38,9 @@ struct Commands {
     float zoom_steps{};
     /// Direction the camera pans in, in world axes; zero stands still.
     kinetra::Vec2 pan{};
+    /// How far a finger dragged the meadow this frame, in logical window pixels (Y down): the
+    /// camera follows, so the ground under the finger stays under it (#1053).
+    kinetra::Vec2 drag{};
     bool toggle_camera_lock{};
     /// G, or NEXT GROUP under the map: centers the camera on the next group of creatures
     /// (Application::clusters()), largest first (#631).
@@ -135,6 +138,8 @@ class Application {
     /// base rate that slow motion (time()) is a factor on, and the most ticks one advance() may
     /// run follow below.
     bool statistics{true}, debug{}, frame_times{};
+    /// Whether the open world's map is folded to its title row (map_layout(), #1053).
+    bool map_folded{};
     /// The hand's selected tool, which a right click uses; FOOD until another is picked.
     HandTool hand_tool{HandTool::food};
     /// Gives the hand the hunter founder its HUNTERS releases copies of (World::release_hunters),
@@ -253,8 +258,8 @@ class Application {
     void follow(std::uint32_t id);
 
     /// Whether this world is one line (Configuration::one_line, #1032), which the session
-    /// follows by itself: on the first advance() it names the founder ADA, follows her and
-    /// zooms in (line_zoom); it names her first child BO when it is born (first_child()); and
+    /// follows by itself: on the first advance() it names the founder line_name(seed()), follows
+    /// it and zooms in (line_zoom); it names its first child BO when it is born (first_child()); and
     /// when the creature it follows dies, it follows the oldest living grazer, named from a
     /// short list (TOLA first) if it has no name. A click, a pan, a jump or the lock button
     /// hands the camera to the user, and the session follows by itself no more.
@@ -262,6 +267,9 @@ class Application {
     /// Whether the selected creature is followed by the session (one_line()) rather than chosen
     /// by a click: the window then keeps its brain panel and senses closed.
     bool following_line() const { return following_line_; }
+    /// The name the seed gave the line's founder (evo::line_name(), #1050) once the line is
+    /// taken up, in capitals; empty before that and in other worlds.
+    std::string_view line_name() const { return line_name_; }
     /// The creature the user chose with a click, whose brain panel the window shows and whose
     /// area takes the pointer: selected(), or null while the session follows the line.
     const Creature *chosen() const { return following_line_ ? nullptr : selected(); }
@@ -313,10 +321,11 @@ class Application {
     std::optional<std::uint32_t> selected_;
     std::unordered_map<std::uint32_t, std::string> names_;
     /// One line (one_line()): its ladder, whether the line was taken up, whether the session
-    /// still follows it, its founder, her first child, and the names given at hand-overs.
+    /// still follows it, its founder and its name, its first child, and the names given at hand-overs.
     Ladder ladder_;
     bool line_taken_{}, following_line_{};
     std::uint32_t line_founder_{};
+    std::string_view line_name_;
     std::optional<Birth> first_child_;
     std::size_t hand_overs_{};
     /// Takes up a world of one line on the first advance(), names its first child once born,

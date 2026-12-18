@@ -8,7 +8,7 @@ Which build targets and CTest cases a changed path calls for, by area. [verify_i
 - [Reading the table](#reading-the-table)
 - [Changing the table](#changing-the-table)
 
-[Tool](README.md) · [Agent rules](../../.agents/README.md#verification-in-lab) · [Kinetra testing](../../external/Kinetra/docs/testing.md#verification-levels)
+[Tool](README.md) · [Agent rules](../../.agents/README.md#verification-in-lab) · [Kinetra testing](https://github.com/SMB-M87/Kinetra/wiki/Tools-testing#verification-levels)
 
 ## Table
 
@@ -71,7 +71,7 @@ Which build targets and CTest cases a changed path calls for, by area. [verify_i
 | release | `tools/release/**` `.github/workflows/release.yml` | Docs | dev | | | Plus the local cross build and `package_windows.sh` from the [release tool](../release/README.md#build-the-zip-locally); the workflow itself runs only after a merge on `main` or a tag |
 | web | `tools/web/**` `labs/shared/tests/web_store_check.cpp` `launcher/tests/web_scenes_check.cpp` | Docs | dev | `kinetra_lab_web_store_check` `kinetra_lab_web_scenes_check` | | Plus the web build, `package_web.sh`, `web_smoke.mjs --site` from the [web page](../release/README.md#build-the-web-page-locally) and `web_store.mjs build-web` on the pages of the storage and scenes checks, `kinetra_lab_web_store_check` and `kinetra_lab_web_scenes_check`, which only the `web` preset builds; CI's `web` job runs them |
 | windows | `cmake/toolchains/**` `cmake/WindowsDependencies.cmake` `cmake/FetchJson.cmake` | Full | dev | | | CI's `windows` job builds and tests natively with GCC and with Clang ([Windows CI](../../docs/windows.md#continuous-integration)); a change to the WSL cross build also needs `cmake --workflow --preset windows` from WSL ([Windows](../../docs/windows.md)) |
-| ci | `.github/**` `!.github/workflows/release.yml` | Full | dev | | | Kinetra's [continuous integration](../../external/Kinetra/docs/testing.md#continuous-integration) |
+| ci | `.github/**` `!.github/workflows/release.yml` | Full | dev | | | Kinetra's [continuous integration](https://github.com/SMB-M87/Kinetra/wiki/Tools-testing#continuous-integration) |
 
 ## Reading the table
 

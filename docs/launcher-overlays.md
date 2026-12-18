@@ -1,6 +1,6 @@
 # Launcher and overlays
 
-How Lab composes Kinetra's launcher, session requests and settings overlay into one program, and which overlay policy every Lab application shares. The mechanisms themselves (menu, `SessionHost`, `run_launcher`, `SettingsOverlay`, `DebugMenu`) are Kinetra's; their contracts are in [launcher, sessions and overlays](../external/Kinetra/docs/engine/launcher-overlays.md).
+How Lab composes Kinetra's launcher, session requests and settings overlay into one program, and which overlay policy every Lab application shares. The mechanisms themselves (menu, `SessionHost`, `run_launcher`, `SettingsOverlay`, `DebugMenu`) are Kinetra's; their contracts are in [launcher, sessions and overlays](https://github.com/SMB-M87/Kinetra/wiki/Engine-launcher-overlays).
 
 ## Table of contents
 
@@ -58,9 +58,9 @@ Each session owns a `kinetra::SettingsOverlay` built by `kinetra_lab::settings_r
 
 | Row | Effect |
 | --- | --- |
-| STATISTICS | The application's statistics lines, in the yellow of Kinetra's [HUD style](../external/Kinetra/docs/engine/launcher-overlays.md#hud-text-and-errors); Demo and i4sim also use its scale and lines, while Dotio keeps its own window-fitted scale and right alignment. An error message uses the same style in red, directly above them; i4sim is the only application that shows one so far |
+| STATISTICS | The application's statistics lines, in the yellow of Kinetra's [HUD style](https://github.com/SMB-M87/Kinetra/wiki/Engine-launcher-overlays#hud-text-and-errors); Demo and i4sim also use its scale and lines, while Dotio keeps its own window-fitted scale and right alignment. An error message uses the same style in red, directly above them; i4sim is the only application that shows one so far |
 | DEBUG MODE | The debug layers, the DEBUG toolbar button and the debug zoom range. Shift+Ctrl switches it on as well |
-| FRAME TIMES | Off by default. Draws Kinetra's frame-time graph in the top-right corner: the time between the last 240 presented frames and what paces them, to tell a stalled frame from uneven presentation by the compositor ([runtime guide](../external/Kinetra/docs/engine/runtime.md#sessions-and-timing)) |
+| FRAME TIMES | Off by default. Draws Kinetra's frame-time graph in the top-right corner: the time between the last 240 presented frames and what paces them, to tell a stalled frame from uneven presentation by the compositor ([runtime guide](https://github.com/SMB-M87/Kinetra/wiki/Engine-runtime#sessions-and-timing)) |
 | CALM MODE | Off by default. Kinetra's row (`kinetra::calm_mode_row`) over the run's `kinetra::Accessibility`: no flashes, no screen shake and no fast transitions (SMB-M87/Kinetra-Lab#501). The launcher keeps one value for the run in every lab's `kinetra_lab::GuideMemory`, so the setting holds in every lab it starts; each session sets the Runtime's theme to `ui::theme_for` it at the start of every render (`kinetra_lab::apply_accessibility`), and drawings read `Runtime::theme().motion`. In Evo the campfires burn steady and the brain panel's surprise frame holds its full color. The capture tool's flash check (`kinetra_capture_flash_tests`) draws every lab's first seconds with it on and fails on more than three flashes a second |
 | SOUND | On by default, at volume 0.3; UI sounds are on by default too (`SoundSettings::ui`, no row; the felt `sounds::ui::click()` for a press the interface takes, SMB-M87/Kinetra-Lab#946), and switching them off leaves the labs' game cues playing. Kinetra's row (`kinetra::sound_row`) over the run's `kinetra::SoundSettings`, shared like CALM MODE through `kinetra_lab::GuideMemory`; each session applies it to `Runtime::audio()` in render (`kinetra_lab::SoundCues::flush`) and plays its effects from presentation code only ([labs](../labs/README.md#sound), SMB-M87/Kinetra-Lab#828) |
 | VOLUME | 0.3 by default, from 0 to 1 in steps of 0.05, below SOUND: Kinetra's slider row (`kinetra::volume_row`) over the same `kinetra::SoundSettings::volume`, for every sound, UI sounds included; 0 is silent without switching SOUND off. Dragging applies at once through `kinetra_lab::SoundCues::flush` (SMB-M87/Kinetra#355) |
@@ -90,7 +90,7 @@ Every application's debug menu has a UPS and an FPS row in its SIMULATION sectio
 
 ## Time controls
 
-A lab's simulation time is paused, stepped and slowed by one headless state, Kinetra's `kinetra::TimeControl` ([its guide](../external/Kinetra/docs/engine/runtime.md#sessions-and-timing)), which the lab owns next to its `RunClock`. Each frame passes `time.mode()` and `time.rate(base)` to the clock, where `base` is the lab's UPS: the speed is a factor on that rate, so a tick keeps its length and a run at ¼ shows in four times the frames exactly the ticks of a run at 1. A rule given in seconds keeps `ticks_in(seconds, base)` on the base rate, never on `time.rate(base)`. A pause stops the ticks, not the drawing: the camera, pan, zoom, hints and the inspector keep working.
+A lab's simulation time is paused, stepped and slowed by one headless state, Kinetra's `kinetra::TimeControl` ([its guide](https://github.com/SMB-M87/Kinetra/wiki/Engine-runtime#sessions-and-timing)), which the lab owns next to its `RunClock`. Each frame passes `time.mode()` and `time.rate(base)` to the clock, where `base` is the lab's UPS: the speed is a factor on that rate, so a tick keeps its length and a run at ¼ shows in four times the frames exactly the ticks of a run at 1. A rule given in seconds keeps `ticks_in(seconds, base)` on the base rate, never on `time.rate(base)`. A pause stops the ticks, not the drawing: the camera, pan, zoom, hints and the inspector keep working.
 
 Three writers share that one state, so they never disagree:
 

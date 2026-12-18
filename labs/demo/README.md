@@ -40,7 +40,7 @@ It is not a collision-free crowd simulation: steering and navigation use conserv
 | Awake / dormant agent | An awake agent steers, plans and takes commands; a dormant one stands as a fixed obstacle, asleep in the world, keeping activity, goal and timers but no route |
 | Activity | Wander, commanded travel or hold: a state of `Agent`'s `kinetra::StateMachine`, apart from being awake |
 | Home range | Where an agent was placed, and the distance (12 units, tunable) beyond which it turns back |
-| Trip, walk | An agent's travel or wander leg, and the player's walk to a click: each a Kinetra [`RouteFollower`](../../external/Kinetra/docs/engine/navigation.md#route-following) |
+| Trip, walk | An agent's travel or wander leg, and the player's walk to a click: each a Kinetra [`RouteFollower`](https://github.com/SMB-M87/Kinetra/wiki/Engine-navigation#route-following) |
 | Ghost camera | A debug camera free of the player; it streams only a drawing preview, never physics or population |
 | Reciprocal / legacy | The two avoidance models: Kinetra's `reciprocal_steer` (velocity obstacles, shared responsibility), or `steer` with obstacle probes and separation |
 
@@ -283,7 +283,7 @@ Sleep is no state: it drops a trip's route and keeps activity, goal and timers, 
 | Commanded travel | Always a planned route, since the goal can lie behind obstacles; an occupied click goes to the nearest free node |
 | Replan | Every two seconds and after terrain changes; a replan without a route drops the route and keeps the goal |
 
-Navigation is Kinetra's [planner](../../external/Kinetra/docs/engine/navigation.md) with one-unit spacing and a conservative 0.85-unit envelope; outward recovery lets a body pushed into the margin leave it.
+Navigation is Kinetra's [planner](https://github.com/SMB-M87/Kinetra/wiki/Engine-navigation) with one-unit spacing and a conservative 0.85-unit envelope; outward recovery lets a body pushed into the margin leave it.
 
 ### Showcases
 
@@ -295,7 +295,7 @@ A scene other than Terrain is a value, `demo::SceneLayout` ([scene_layout.h](inc
 
 ### Passing and rules in seconds
 
-**Passing.** With PASSING on (off by default), Kinetra's [`PassingCoordinator`](../../external/Kinetra/docs/engine/navigation.md#predictive-passing) gets the snapshot's movers by mover index. Only agents on commanded travel are free: a wanderer's leg is too short and random to agree on lanes. Lanes are checked against the terrain with a box sweep; an agent whose plan ends replans. Every change of mover indices (eviction, `arrange`, `place_agents`, PASSING off) first ends every plan. With PASSING off a tick computes exactly what it did before.
+**Passing.** With PASSING on (off by default), Kinetra's [`PassingCoordinator`](https://github.com/SMB-M87/Kinetra/wiki/Engine-navigation#predictive-passing) gets the snapshot's movers by mover index. Only agents on commanded travel are free: a wanderer's leg is too short and random to agree on lanes. Lanes are checked against the terrain with a box sweep; an agent whose plan ends replans. Every change of mover indices (eviction, `arrange`, `place_agents`, PASSING off) first ends every plan. With PASSING off a tick computes exactly what it did before.
 
 **Rules in seconds** (#244, S5). The rules that once counted in ticks keep their values at 120 ticks per second, the reference tick of 1/120 s (`reference_tick_seconds`), at every tick rate: the passing lane guard samples another mover's path every 4 reference ticks, rounded to whole ticks of the run; a passing plan's progress is a share of one reference tick's travel at the top speed; reciprocal avoidance asks an overlapping pair to come apart within one reference tick (`AvoidanceSettings::overlap_horizon`); a steering wanderer's angle drifts by one draw per reference tick of time; and a follow script (Fleet, Swarm) commands its agents every quarter second, keeping the remainder. Every rounding guard of Kinetra's steering, avoidance and contacts is relative to the magnitudes it compares (`kinetra::ToleranceMode::relative`, D7), so none is scaled with `length_scale`. Demo itself runs at 120 ticks per second; another rate is a bench variant's `ticksPerSecond` ([convergence](tests/README.md#convergence)).
 
@@ -304,7 +304,7 @@ A scene other than Terrain is a value, `demo::SceneLayout` ([scene_layout.h](inc
 - **Its look is its theme.** Demo's look is Calm itself (`demo::theme()` in [theme.h](include/demo/presentation/theme.h)), the neutral one among the labs, handed over as in every lab ([its look is its theme](../README.md#its-look-is-its-theme)).
 - **Determinism.** A seed fixes terrain, the population and every agent's random sequence, drawn from a seeded `std::mt19937`; the same seed, viewport and commands repeat exactly, on Linux and Windows, by the Lab's [determinism rules](../README.md#determinism).
 - **Handles name bodies.** Every world body is a mover of `BodyStore::movers()` or a terrain body of `TerrainStreamer::handles()`; only `BodyStore` changes the world, and a removal changes no other handle.
-- **Two orders.** Mover order (the order added, which eviction keeps) drives the snapshot, avoidance ids, passing and the steering record. The world's order is what physics visits and follows only from the order of calls, so a run repeats exactly, but the same bodies in another world order can step differently ([indices and handles](../../external/Kinetra/docs/engine/math-physics.md#bodies-in-a-world-indices-and-handles)).
+- **Two orders.** Mover order (the order added, which eviction keeps) drives the snapshot, avoidance ids, passing and the steering record. The world's order is what physics visits and follows only from the order of calls, so a run repeats exactly, but the same bodies in another world order can step differently ([indices and handles](https://github.com/SMB-M87/Kinetra/wiki/Engine-math-physics#bodies-in-a-world-indices-and-handles)).
 - **Sleep is the world's.** The sleep flag lives on `kinetra::World` and moves with the body; `NavigateAgents` sets it before every step, and Demo keeps no copy.
 - **Trips.** The player's walk and an agent's trip are each a `RouteFollower`, and nothing else changes their goal, route or replan time.
 - **Ghost isolation.** A ghost camera changes what is drawn, never what is simulated.
