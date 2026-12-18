@@ -88,7 +88,9 @@ void Enemy::tick() {
 }
 
 void Enemy::player_bumped_into_enemy() {
-    if (sqrt(pow(body.position.x - simulation_->get_player().body.position.x, 2) +
+    // The dying ticks: a player whose round is over bumps into nothing.
+    if (!simulation_->round_over() &&
+        sqrt(pow(body.position.x - simulation_->get_player().body.position.x, 2) +
              pow(body.position.y - simulation_->get_player().body.position.y, 2)) < (body.radius * 2)) {
         if (is<Kamikaze>()) {
             if (!invulnerable)
@@ -96,7 +98,8 @@ void Enemy::player_bumped_into_enemy() {
             if (invulnerable && simulation_->get_player().health <= 0.0f)
                 simulation_->get_player().health = 0.1f;
             else if (simulation_->get_player().health <= 0.0f)
-                simulation_->reset();
+                simulation_->end_round(DeathCause::kamikaze,
+                                       body.position - simulation_->get_player().body.position);
         } else {
             if (simulation_->get_player().mana < simulation_->get_player().max_mana)
                 simulation_->get_player().mana += is<Recover>() ? 40.0f : 20.0f;

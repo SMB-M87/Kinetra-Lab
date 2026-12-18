@@ -34,7 +34,8 @@ struct TickContext {
 // The systems of a game tick, in the order GameTick runs them. Each is one part of the tick
 // on a TickContext and keeps no state of its own.
 
-/// The player takes the input's heading and moves one update.
+/// The player takes the input's heading and moves one update; not while the round is over
+/// (Simulation::round_over()).
 struct MovePlayer {
     void run(TickContext &tick);
 };
@@ -46,7 +47,7 @@ struct StreamWindow {
 struct ConstrainPlayer {
     void run(TickContext &tick);
 };
-/// The player fires a bolt at the aim when the input asks for it.
+/// The player fires a bolt at the aim when the input asks for it, while the round runs.
 struct ShootBolt {
     void run(TickContext &tick);
 };
@@ -79,7 +80,8 @@ struct MoveArrows {
     void run(TickContext &tick);
 };
 /// The player's health and mana are clamped to their maximum, after the rewards of contact
-/// kills and projectile kills.
+/// kills and projectile kills; then the tick ends for the round's numbers
+/// (Simulation::finish_tick()).
 struct ClampPlayer {
     void run(TickContext &tick);
 };

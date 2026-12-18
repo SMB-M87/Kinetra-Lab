@@ -12,6 +12,7 @@
 #include "dotio/entities/player.h"
 #include "dotio/entities/projectiles.h"
 #include "dotio/navigation/grid.h"
+#include "dotio/round.h"
 
 #include <kinetra/simulation/passing_coordinator.h>
 
@@ -71,6 +72,24 @@ class Simulation {
     /// update_enemies().
     Neighbors neighbors_;
 
+    AfterDeath after_death_{AfterDeath::restart};
+    /// The last round that ended, in either mode; waiting_ while it is over in AfterDeath::wait.
+    std::optional<RoundEnd> last_round_;
+    bool waiting_{};
+    /// The running round: bolt kills, the fastest bolt shot, the ticks finished and the health
+    /// samples (a ring of the last RoundEnd::trace_samples - 1, `trace_count_` in all), and what
+    /// keeps it from counting.
+    int round_kills_{};
+    float highest_bolt_speed_{};
+    std::uint64_t round_ticks_{};
+    std::array<float, RoundEnd::trace_samples - 1> trace_{};
+    std::size_t trace_count_{};
+    bool invulnerable_used_{};
+    bool balance_changed_{};
+
+    /// Starts the running round's counters anew, for initialize() and reset().
+    void start_round();
+
   public:
     /// Throws std::invalid_argument for a difficulty without a preset.
     explicit Simulation(Difficulty difficulty = Difficulty::medium) : balance_(difficulty) {}
@@ -118,15 +137,42 @@ class Simulation {
     /// Starts a new life after the player's death: respawns the player and retires every
     /// enemy and projectile. Difficulty, settings() and enemy_tuning() stay as they are.
     void reset();
-    /// Number of reset() calls so far. A reset moves the player to a new spawn point, so
-    /// drawing must not blend across one.
+    /// Number of reset() calls so far: the rounds that ended and were followed by a new one. A
+    /// reset moves the player to a new spawn point, so drawing must not blend across one.
     std::uint64_t reset_count() const { return resets_; }
+
+    /// What the world does at the player's death. A new world restarts at once
+    /// (AfterDeath::restart); Dotio's interactive session sets AfterDeath::wait. Kept across
+    /// initialize() and reset().
+    AfterDeath after_death() const { return after_death_; }
+    void set_after_death(AfterDeath after_death) { after_death_ = after_death; }
+    /// Ends the round at the player's death by `cause`, the hit coming from direction `from`
+    /// (see RoundEnd::from; it is normalized here): records last_round(), then in
+    /// AfterDeath::restart calls reset() at once, and in AfterDeath::wait makes round_over() the
+    /// round's end until continue_round(). Draws no random number before reset(). Does nothing
+    /// while round_over(). The arrows and kamikazes call it when health reaches zero.
+    void end_round(DeathCause cause, kinetra::Vec2 from);
+    /// The round's end while it is over in AfterDeath::wait, or null while a round runs. While
+    /// it is set, the player is inert (the dying ticks): it does not move, shoot, regenerate,
+    /// take damage or bump into enemies, its bolts still in flight earn nothing, and
+    /// survival_seconds() stands; enemies, arrows, bolts and crates run on.
+    const RoundEnd *round_over() const { return waiting_ ? &*last_round_ : nullptr; }
+    /// The last round that ended, in either mode, or nothing before the first death.
+    const std::optional<RoundEnd> &last_round() const { return last_round_; }
+    /// Starts the next round after round_over(): calls reset(), so reset_count() counts it. Does
+    /// nothing while a round runs.
+    void continue_round();
+    /// The end of one game tick, which dotio::ClampPlayer calls: counts the tick, takes a health
+    /// sample every sixth one (10 a second at 60 Hz) and notes whether `invulnerable` was on and
+    /// the balance left its preset. Does nothing while round_over().
+    void finish_tick(bool invulnerable);
     /// Spans of the enemies' routes that path smoothing sent back to the unsmoothed route since
     /// the simulation was made (#247, kinetra::SmoothedPath::fallbacks); zero with smoothing off.
     std::uint64_t smoothing_fallbacks() const { return smoothing_fallbacks_; }
     /// Adds `fallbacks`, zero or more, to smoothing_fallbacks(); Enemy::smoothed() calls it.
     void count_smoothing_fallbacks(int fallbacks) { smoothing_fallbacks_ += std::uint64_t(fallbacks); }
-    /// Simulated seconds since the start or the last reset; pauses do not count.
+    /// Simulated seconds since the start or the last reset; pauses and the dying ticks of
+    /// round_over() do not count.
     double survival_seconds() const { return survival_seconds_; }
     /// Half extents of the spawn rectangle around the player, in legacy pixels: 1.75 times
     /// `normal_half` at the start, growing to `active_half` after five simulated minutes.
@@ -193,6 +239,8 @@ class Simulation {
 
     void add_arrow(kinetra::Vec2 position, kinetra::Vec2 velocity);
 
+    /// Fills the next bolt slot. Every bolt counts as shot by the player: the fastest one of the
+    /// round is RoundNumbers::highest_bolt_speed.
     void add_bolt(const kinetra::Vec2 position, const kinetra::Vec2 velocity);
 
     /// The passing step of one update, which runs before update_enemies(): forgets the passing
@@ -233,11 +281,13 @@ class Simulation {
     std::span<const kinetra::PassingEvent> passing_events() const { return passing_.events(); }
 
     /// Moves the arrows and stops each at the first wall, crate or player hit; a player hit
-    /// costs 10 health (none when `invulnerable`), and resets the world at zero.
+    /// costs 10 health (none when `invulnerable` or round_over()), and ends the round at zero
+    /// (end_round()).
     void update_arrows(const float delta, const bool invulnerable);
 
     /// Moves the bolts and stops each at the first wall, crate or enemy hit, sweeping the
-    /// enemies' own movement since the last update; a lethal hit rewards the player.
+    /// enemies' own movement since the last update; a lethal hit rewards the player and counts
+    /// as a kill of the round, except while round_over().
     void update_bolts(const float delta);
 
     [[nodiscard]] Tracker<Enemy> &get_enemies();

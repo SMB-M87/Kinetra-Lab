@@ -253,6 +253,17 @@ The ranges are `dotio::validate`'s ([difficulty.h](include/dotio/difficulty.h)).
 
 What the shorter form leaves out takes Hard's preset and the default forces. `balance_file()` writes every field, with each number as its shortest decimal, and every built-in balance written and read back is equal (`balance_file_tests.cpp`).
 
+### The round's end
+
+At health zero an arrow (`Simulation::update_arrows`) or a kamikaze's bump (`Enemy::player_bumped_into_enemy`) calls `Simulation::end_round(cause, from)`. It records the round in a `RoundEnd` ([round.h](include/dotio/round.h)): its `RoundNumbers` (difficulty, simulated seconds survived, the enemies its bolts killed without the 100-kill cap of `Player::kills`, the speed of the fastest bolt in legacy pixels per update), the cause, the unit direction from the player toward the hit (against the arrow's velocity, or toward the kamikaze), the health of the last 5 simulated seconds at 10 samples a second ending at 0, and whether INVULNERABLE was on or the balance left its preset in any tick; `RoundEnd::counts()` is neither. `Simulation::last_round()` keeps it.
+
+What follows is the world's `AfterDeath`:
+
+- **`restart`**, the default: `reset()` at once, at the point of the tick where the player died, as before the round's end existed. The bench, Evo's teacher, the captures and the tour play their rounds this way, and the fingerprints hold bit for bit.
+- **`wait`**: the round stays over (`round_over()` returns the `RoundEnd`) until `continue_round()`, which calls `reset()`. Meanwhile the world runs on and the player is inert, the dying ticks: it does not move, shoot, regenerate, take damage or bump, its bolts in flight earn nothing, and `survival_seconds()` stands. Dotio's interactive session will set it with its end screen (#476 step 2b); until then every world restarts.
+
+`reset_count()` counts the rounds that ended and were followed by a new one, in either mode.
+
 ### The record
 
 [record.h](include/dotio/record.h) keeps the best round per difficulty. `RecordBook::offer` takes a finished round's numbers (`RoundNumbers`: difficulty, seconds survived, kills, highest bolt speed) and makes it its difficulty's record when it counts and beats the record: a longer time survived, or the same time with more kills; an equal round keeps the old record and its date. The caller decides whether a round counts (cheats or debug settings, Dotio's game over in #476) and passes the day, because logic has no clock.
@@ -292,6 +303,7 @@ A bolt's kill plays nothing: with the fire button held it would drown the rest. 
 - **Units.** Logic positions are legacy pixels of the resident window, plus `world_offset()` for anything kept across streaming; `Commands` and the camera are in world units.
 - **Tuning within limits.** `settings()` and `enemy_tuning()` are not checked when written; the debug rows stay inside `dotio::validate`.
 - **Headless logic.** `kinetra_dotio_logic` includes no runtime header, and links no storage: the record's rule is logic, its file presentation.
+- **A death ends the round once.** `end_round()` draws no random number before `reset()`, so `AfterDeath::restart` keeps every recorded run; while `round_over()` it does nothing, and nothing harms the inert player.
 - **The record's format is a contract.** A change to the fields of `dotio.record` adds a version with its migration to `record_format()`; a saved record is never dropped silently.
 - **The map only reads.** `ExploredMap` and the minimap read the world and change nothing in it, so the fingerprint and the recordings do not see them; the large map holds no time either, and the world runs on while it shows.
 
