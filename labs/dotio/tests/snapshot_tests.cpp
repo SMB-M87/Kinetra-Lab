@@ -148,3 +148,108 @@ TEST_CASE("a dotio snapshot refuses what is not one, and a state that does not f
     CHECK_THROWS_AS(restored(changed("arrows", "arrows 666")), std::runtime_error);
     CHECK_THROWS_AS(restored(changed("pursuit.line", "pursuit.line 1 999999")), std::runtime_error);
 }
+
+// The tester's cases (SMB-M87/Kinetra-Lab#1065): edges the scripted run above does not reach.
+
+namespace {
+
+/// The commands of frame `at` with the player walking along a slow circle.
+Commands walking(int at) {
+    const float angle = float(at) * 0.01f;
+    Commands commands;
+    commands.direction = {std::cos(angle), std::sin(angle)};
+    commands.shoot = at % 30 < 15;
+    return commands;
+}
+
+/// Runs `run` and `again`, seen by `view`, on `frames` frames beside each other at `elapsed`
+/// seconds per frame from frame `from`; each runs as many ticks per frame as the other and
+/// they end in the same state.
+void run_on_beside(Application &run, Application &again, const kinetra::Camera2D &view, int from, int frames,
+                   double elapsed) {
+    auto view_run = view;
+    auto view_again = view;
+    for (int i = 1; i <= frames; ++i) {
+        CAPTURE(i);
+        run.advance(elapsed, walking(from + i), view_run);
+        again.advance(elapsed, walking(from + i), view_again);
+        REQUIRE(again.ticks_run() == run.ticks_run());
+    }
+    REQUIRE(again.fingerprint() == run.fingerprint());
+    REQUIRE(state_of(again) == state_of(run));
+}
+
+} // namespace
+
+TEST_CASE("a dotio snapshot goes on as the run does at every phase of the decision interval") {
+    // The enemies decide on every third tick; a snapshot after 240 to 245 frames of one tick
+    // each catches the count to the next decision at each of its values.
+    for (int at = 240; at < 246; ++at) {
+        CAPTURE(at);
+        auto run = busy_run(42, 1);
+        auto view = camera();
+        for (int i = 0; i < at; ++i)
+            run->advance(1.0 / 60, walking(i), view);
+        auto again = restored(snapshot_of(*run, std::uint64_t(at)));
+        run_on_beside(*run, *again, view, at, 20, 1.0 / 60);
+    }
+}
+
+TEST_CASE("a dotio snapshot keeps the run clock's fraction of a tick at an uneven frame time") {
+    // At 45 frames a second a frame is worth one and a third ticks, so the clock owes a part of
+    // a tick between frames; a restored run must run its next frames' ticks as the original.
+    for (int at = 60; at < 63; ++at) {
+        CAPTURE(at);
+        auto run = busy_run(11, 0);
+        auto view = camera();
+        for (int i = 0; i < at; ++i)
+            run->advance(1.0 / 45, walking(i), view);
+        auto again = restored(snapshot_of(*run, std::uint64_t(at)));
+        run_on_beside(*run, *again, view, at, 30, 1.0 / 45);
+    }
+}
+
+TEST_CASE("a dotio snapshot keeps the systems that are switched off") {
+    auto run = busy_run(3, 0);
+    auto view = camera();
+    for (int at = 0; at < 120; ++at)
+        run->advance(1.0 / 60, walking(at), view);
+    const auto all_on = run->fingerprint();
+    // The last system of the tick off: the fingerprint follows, and the restored run has it off.
+    const auto last = GameTick::size - 1;
+    run->game_tick().disable(last);
+    CHECK(run->fingerprint() != all_on);
+    auto again = restored(snapshot_of(*run, 120));
+    CHECK(again->systems_off() == run->systems_off());
+    CHECK_FALSE(again->game_tick().enabled(last));
+    run_on_beside(*run, *again, view, 120, 60, 1.0 / 60);
+}
+
+TEST_CASE("storing a dotio run changes nothing in it") {
+    // A run stored and fingerprinted on every frame goes on as one that is never stored.
+    auto stored = busy_run(42, 3);
+    auto plain = busy_run(42, 3);
+    auto view_stored = camera();
+    auto view_plain = camera();
+    for (int at = 0; at < 400; ++at) {
+        stored->advance(1.0 / 60, walking(at), view_stored);
+        plain->advance(1.0 / 60, walking(at), view_plain);
+        (void)snapshot_of(*stored, std::uint64_t(at));
+    }
+    CHECK(stored->fingerprint() == plain->fingerprint());
+    CHECK(state_of(*stored) == state_of(*plain));
+}
+
+TEST_CASE("a dotio snapshot after a restart keeps the new seed and difficulty") {
+    auto run = busy_run(1, 0);
+    auto view = camera();
+    for (int at = 0; at < 90; ++at)
+        run->advance(1.0 / 60, walking(at), view);
+    run->restart(1234, Balance(Difficulty::hard));
+    for (int at = 0; at < 150; ++at)
+        run->advance(1.0 / 60, walking(at), view);
+    auto again = restored(snapshot_of(*run, 150));
+    CHECK(again->simulation().seed() == 1234);
+    CHECK(again->simulation().difficulty_settings().name == "HARD");
+    run_on_beside(*run, *again, view, 150, 150, 1.0 / 60);
+}
