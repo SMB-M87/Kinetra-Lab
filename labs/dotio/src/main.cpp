@@ -60,7 +60,7 @@ int main(int argc, char **argv) {
         // UTF-8 on every platform: the narrow argv holds the code page on Windows (#925).
         const auto arguments = kinetra_lab::utf8_arguments(argc, argv);
         int frames = 0;
-        auto difficulty = dotio::default_difficulty;
+        auto difficulty = static_cast<std::size_t>(dotio::Difficulty::medium);
         [[maybe_unused]] bool difficulty_given = false;
         std::optional<std::uint32_t> seed;
         std::uint64_t ticks = 0;
@@ -71,7 +71,7 @@ int main(int argc, char **argv) {
         for (std::size_t i = 1; i < arguments.size(); ++i) {
             const std::string &option = arguments[i];
             if (option == "--difficulty" && i + 1 < arguments.size()) {
-                difficulty = dotio::difficulty_index(arguments[++i]);
+                difficulty = static_cast<std::size_t>(dotio::parse_difficulty(arguments[++i]));
                 difficulty_given = true;
             } else if (option == "--frames" && i + 1 < arguments.size())
                 frames = kinetra_lab::number_argument<int>(arguments[++i], "Invalid frame count", 1);
