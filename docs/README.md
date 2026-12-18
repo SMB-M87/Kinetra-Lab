@@ -2,7 +2,7 @@
 
 Kinetra-Lab is where the [Kinetra](https://github.com/SMB-M87/Kinetra) engine is put to work: four labs (Demo, Dotio, i4sim and Evo) and the launcher `kinetra` that starts them. New here? Read the [project overview](../README.md) first, with its videos and quick start, then pick one lab and read its page. The guides below explain the design behind the labs; how to play a lab and where its parts come from live on the lab's own page.
 
-All of it can be read in Lab's [wiki](https://github.com/SMB-M87/Kinetra-Lab/wiki), where this page is the home page. It is written here and published after each merge to `main` ([how](../external/Kinetra/docs/documentation.md#the-wiki)).
+All of it can be read in Lab's [wiki](https://github.com/SMB-M87/Kinetra-Lab/wiki), where this page is the home page. It is written here and published after each merge to `main` ([how](https://github.com/SMB-M87/Kinetra/wiki/Work-documentation#the-wiki)).
 
 ## Table of contents
 
@@ -45,7 +45,7 @@ flowchart TD
 | How does the local C++ factory simulation divide engine and application responsibilities? | [Factory simulation architecture](factory-simulation-architecture.md) |
 | How do registration, session transitions and overlay capture work? | [Launcher and overlays](launcher-overlays.md) |
 | How do I build and run the applications on Windows? | [Windows](windows.md): cross build from WSL, native MSYS2 build, tests and CI |
-| Why are the boundaries the way they are? | Kinetra's [architecture](../external/Kinetra/docs/architecture.md#system-context) and [conventions](../external/Kinetra/docs/conventions.md#engine-or-application); the why is in each pull request's *Decisions*, and older decisions in the [decision index](https://github.com/SMB-M87/Kinetra/wiki/2026-12-01-decision-index) (0002 to 0007 are Demo and Dotio's) |
+| Why are the boundaries the way they are? | Kinetra's [architecture](https://github.com/SMB-M87/Kinetra/wiki/Engine-architecture#system-context) and [conventions](https://github.com/SMB-M87/Kinetra/wiki/Work-conventions#engine-or-application); the why is in each pull request's *Decisions*, and older decisions in the [decision index](https://github.com/SMB-M87/Kinetra/wiki/2026-12-01-decision-index) (0002 to 0007 are Demo and Dotio's) |
 | Where do the applications spend their time, and how do I measure a change? | [Performance](performance.md) |
 | How do I change Kinetra from Lab, update the submodule pointer, or get the submodule off its detached HEAD? | [External dependencies](../external/README.md) |
 
@@ -58,10 +58,10 @@ Planning, reviews, releases and how agents and the user share the work. A newcom
 | What is changing now, and why? | The open pull requests and issues labelled `now`; earlier changes under [Design documents](https://github.com/SMB-M87/Kinetra-Lab/wiki/Design-documents) |
 | Which mistakes did reviews find before? | The [review checklist](../external/Kinetra/.agents/skills/pr-review/checklist.md); its history in Lab's [review lessons](https://github.com/SMB-M87/Kinetra-Lab/wiki/Review-lessons) and [Kinetra's](https://github.com/SMB-M87/Kinetra/wiki/Review-lessons) |
 | What is planned next, and which ideas are waiting? | Lab's [issues](https://github.com/SMB-M87/Kinetra-Lab/issues) and [Kinetra's](https://github.com/SMB-M87/Kinetra/issues) by label (`next`, `later`, `idea`; `with-kinetra` or `with-lab` for both), milestones per version, and the [roadmap board](https://github.com/users/SMB-M87/projects/8) |
-| How do agents and the user work together, and what is Lab's own in it? | [How agents work in Lab](agents.md), and Kinetra's [How agents work here](https://github.com/SMB-M87/Kinetra/blob/main/docs/agents.md) |
-| Which file or module holds a name or a capability, in one line each? | The agent maps `docs/agent-map.md` and `external/Kinetra/docs/agent-map.md`, written at a session's start by [agent_map.py](../external/Kinetra/tools/README.md#agent_mappy) |
-| How do we work (cycle, conventions, tests, docs)? | [Agent rules](../.agents/README.md), and in Kinetra: [workflow](../external/Kinetra/docs/workflow.md), [conventions](../external/Kinetra/docs/conventions.md), [testing](../external/Kinetra/docs/testing.md), [documentation guide](../external/Kinetra/docs/documentation.md) |
-| How do issues, discussions, the board, checks and releases fit together, and how is the work of agents traced? | [GitHub in the process](../external/Kinetra/docs/github.md), in Kinetra |
+| How do agents and the user work together, and what is Lab's own in it? | [How agents work in Lab](agents.md), and Kinetra's [How agents work here](https://github.com/SMB-M87/Kinetra/wiki/Work-agents) |
+| Which file or module holds a name or a capability, in one line each? | The agent maps `docs/agent-map.md` and `external/Kinetra/docs/agent-map.md`, written at a session's start by [agent_map.py](https://github.com/SMB-M87/Kinetra/wiki/Tools#agent_mappy) |
+| How do we work (cycle, conventions, tests, docs)? | [Agent rules](../.agents/README.md), and in Kinetra: [workflow](https://github.com/SMB-M87/Kinetra/wiki/Work-workflow), [conventions](https://github.com/SMB-M87/Kinetra/wiki/Work-conventions), [testing](https://github.com/SMB-M87/Kinetra/wiki/Tools-testing), [documentation guide](https://github.com/SMB-M87/Kinetra/wiki/Work-documentation) |
+| How do issues, discussions, the board, checks and releases fit together, and how is the work of agents traced? | [GitHub in the process](https://github.com/SMB-M87/Kinetra/wiki/Work-github), in Kinetra |
 | How is a version made and released? | [Releases](releases/README.md#the-version-process) |
 | How do I report a vulnerability? | [Security policy](../SECURITY.md) |
 | How can I contribute? | [CONTRIBUTING.md](../CONTRIBUTING.md) |
@@ -85,4 +85,4 @@ Planning, reviews, releases and how agents and the user share the work. A newcom
 - [Experiment history](../tools/bench/history/README.md): the standard experiments' results per commit of `main`, kept on the branch `bench-data` and charted on GitHub Pages at `/bench/`.
 - [Coverage report](../tools/coverage/README.md): the logic suites' line and branch coverage per module, in the summary of every CI run on `main`, and `main`'s report per file on GitHub Pages at `/coverage/`.
 - [CI runs of `main`](../tools/ci/README.md): which Windows entries of CI a pull request runs, and the watch that turns a red run of any CI job of `main` into one issue, `CI red on main`.
-- [Core architecture](../external/Kinetra/docs/architecture.md) for reusable engine contracts.
+- [Core architecture](https://github.com/SMB-M87/Kinetra/wiki/Engine-architecture) for reusable engine contracts.

@@ -65,7 +65,7 @@ Code shared between applications stays application-neutral ([Lab boundaries](../
 | `ControlOptions`, `control_argument`, `run_controlled` | [control.h](shared/include/kinetra_lab/control.h) | `--control-port` for every lab with a run without a window, and that run under Kinetra's agent channel ([agent channel](#agent-channel)) |
 | `write_inspector_tick` | [inspector_trace.h](shared/include/kinetra_lab/inspector_trace.h) | One JSON record per tick for `--inspect`, with null groups for an agent absent at that tick |
 
-The mechanisms behind these helpers are Kinetra's since 2026-11-30 ([engine or application](../external/Kinetra/docs/conventions.md#engine-or-application)): `without_keys`, `ModalPause`, `ZoomControl`, `debug_layer`, `DebugFolds::sections` and `DebugFolds::choices`, `entries_while_visible`, `timed_ticks`, `ScopedCameraShift`, `polyline_within`, `draw_debug_arrow_within`, `draw_debug_line_within` and the inspector's layout (`inspector_area`, `draw_inspector`). Each application's FPS row is Kinetra's `FrameRateSetting`. The settings rows, back paths and generic debug-menu rows are described in [launcher and overlays](../docs/launcher-overlays.md#settings-policy).
+The mechanisms behind these helpers are Kinetra's since 2026-11-30 ([engine or application](https://github.com/SMB-M87/Kinetra/wiki/Work-conventions#engine-or-application)): `without_keys`, `ModalPause`, `ZoomControl`, `debug_layer`, `DebugFolds::sections` and `DebugFolds::choices`, `entries_while_visible`, `timed_ticks`, `ScopedCameraShift`, `polyline_within`, `draw_debug_arrow_within`, `draw_debug_line_within` and the inspector's layout (`inspector_area`, `draw_inspector`). Each application's FPS row is Kinetra's `FrameRateSetting`. The settings rows, back paths and generic debug-menu rows are described in [launcher and overlays](../docs/launcher-overlays.md#settings-policy).
 
 The test programs share header-only helpers in [shared/tests/include/kinetra_lab/testing](shared/tests/include/kinetra_lab/testing/) (target `kinetra_lab_testing`, built only with `BUILD_TESTING`):
 
@@ -80,7 +80,7 @@ An application's own test helpers sit in its `tests/include/<name>/testing/`, as
 
 ### Explain cards
 
-Everything a lab draws has an explain card: the `?` button beside SETTINGS on the toolbar turns explain mode on, and resting the pointer on anything for a moment shows what it is, why it behaves so, and what to try. The cards are `card id=<lab>.<kind>.<name>` blocks in the lab's Markdown, compiled into the lab by Kinetra's [make_cards.py](../external/Kinetra/tools/README.md#make_cardspy) into its `src/cards.h`; CI's "Explain cards are current" step fails when the header is stale. After an edit to a card, regenerate the header from the repository root, with the page that holds the lab's card blocks:
+Everything a lab draws has an explain card: the `?` button beside SETTINGS on the toolbar turns explain mode on, and resting the pointer on anything for a moment shows what it is, why it behaves so, and what to try. The cards are `card id=<lab>.<kind>.<name>` blocks in the lab's Markdown, compiled into the lab by Kinetra's [make_cards.py](https://github.com/SMB-M87/Kinetra/wiki/Tools#make_cardspy) into its `src/cards.h`; CI's "Explain cards are current" step fails when the header is stale. After an edit to a card, regenerate the header from the repository root, with the page that holds the lab's card blocks:
 
 ```sh
 python3 external/Kinetra/tools/make_cards.py --root . --out labs/<lab>/src/cards.h \
@@ -211,7 +211,7 @@ Every Lab executable (`kinetra`, `kinetra_demo`, `kinetra_dotio`, `kinetra_i4sim
 
 ### Snapshots
 
-Evo's and i4sim's states keep Kinetra's snapshot contract (`kinetra::Snapshot`, [workbench](../external/Kinetra/docs/workbench.md#fingerprints-and-snapshots)): `fingerprint()`, `store()` and `restored()`, so that store, restore and run on gives the same fingerprints as running on; the Demo and Dotio follow in the second step of SMB-M87/Kinetra#426. A snapshot's first line is `kinetra-snapshot 1 <lab> <version> tick <tick> fingerprint <16 hex>`; the lab's `restored_snapshot()` refuses another lab, another version, or a restored state whose fingerprint is not the header's. Each lab stores its whole state, never a replay: what each part changes while it runs, in Kinetra's state text (`kinetra::StateWriter`, one tagged line of exact numbers per record), and the engine's mechanisms a lab holds store their own (`store_state()`, `restore_state()`). What only shows or diagnoses (the selection, trails, layers, i4sim's event log and steering diagnosis) is not stored, nor what each tick refills before it reads it.
+Evo's and i4sim's states keep Kinetra's snapshot contract (`kinetra::Snapshot`, [workbench](https://github.com/SMB-M87/Kinetra/wiki/Work-workbench#fingerprints-and-snapshots)): `fingerprint()`, `store()` and `restored()`, so that store, restore and run on gives the same fingerprints as running on; the Demo and Dotio follow in the second step of SMB-M87/Kinetra#426. A snapshot's first line is `kinetra-snapshot 1 <lab> <version> tick <tick> fingerprint <16 hex>`; the lab's `restored_snapshot()` refuses another lab, another version, or a restored state whose fingerprint is not the header's. Each lab stores its whole state, never a replay: what each part changes while it runs, in Kinetra's state text (`kinetra::StateWriter`, one tagged line of exact numbers per record), and the engine's mechanisms a lab holds store their own (`store_state()`, `restore_state()`). What only shows or diagnoses (the selection, trails, layers, i4sim's event log and steering diagnosis) is not stored, nor what each tick refills before it reads it.
 
 | Lab | Snapshot | Stored as |
 | --- | --- | --- |
@@ -220,7 +220,7 @@ Evo's and i4sim's states keep Kinetra's snapshot contract (`kinetra::Snapshot`, 
 
 ### Agent channel
 
-A program drives a lab without pixels through Kinetra's agent channel ([Control](../external/Kinetra/src/control/README.md), SMB-M87/Kinetra#425): one command per line, one JSON line per answer, over a socket on 127.0.0.1. The commands and the answer's keys are written once, in the table of `kinetra::ControlInterpreter` ([interpreter.h](../external/Kinetra/include/kinetra/control/interpreter.h)).
+A program drives a lab without pixels through Kinetra's agent channel ([Control](https://github.com/SMB-M87/Kinetra/wiki/Engine-control), SMB-M87/Kinetra#425): one command per line, one JSON line per answer, over a socket on 127.0.0.1. The commands and the answer's keys are written once, in the table of `kinetra::ControlInterpreter` ([interpreter.h](../external/Kinetra/include/kinetra/control/interpreter.h)).
 
 ```bash
 ./build-dev/kinetra_demo --seed 42 --scenario doorway --control-port 0    # prints "Control port: N" on stderr
