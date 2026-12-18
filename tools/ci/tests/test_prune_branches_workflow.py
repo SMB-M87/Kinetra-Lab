@@ -145,6 +145,8 @@ class PruneBranchesWorkflowTest(unittest.TestCase):
         # without `shell: bash` has no pipefail of its own.
         run = Run(self.data, "true", exit_code=1)
         self.assertNotEqual(run.returncode, 0)
+        # The log still reaches the run's summary, on exactly the runs where it matters.
+        self.assertIn("would delete 0", run.summary)
 
     def test_the_script_runs_at_the_recorded_kinetra_commit(self) -> None:
         steps = self.data["jobs"]["prune"]["steps"]
