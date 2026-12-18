@@ -1510,7 +1510,9 @@ TEST_CASE("Dotio's moved bars sit at their placement in both input modes, inside
             const auto moved = dotio::hud_layout(application, viewport, width, &controls, places);
             CHECK(moved.bars_group.size == automatic.bars_group.size);
             CHECK(moved.bars_group.center().x == doctest::Approx(viewport.x / 2));
-            CHECK(moved.bars_group.top() == doctest::Approx(20 * scale));
+            // Never over the settings toolbar.
+            CHECK(moved.bars_group.top() ==
+                  doctest::Approx(std::max(20 * scale, SettingsOverlay::toolbar_height)));
             for (std::size_t i = 0; i < moved.bars.size(); ++i) {
                 CHECK(moved.bars[i].size == automatic.bars[i].size);
                 CHECK(moved.bars[i].corner.x - moved.bars_group.corner.x ==
