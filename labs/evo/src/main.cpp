@@ -1,6 +1,8 @@
 #include "evo/archive.h"
 #include "evo/code.h"
+#include "evo/configuration.h"
 #include "evo/crowd.h"
+#include "evo/ladder.h"
 #include "evo/lessons.h"
 #include "evo/observatory.h"
 #include "evo/open_world.h"
@@ -100,11 +102,6 @@ constexpr std::uint64_t default_report = 30;
 constexpr std::uint64_t default_keep = 60;
 /// The first unseen seed of a pupil's exam (--school-exam), and the most exam seeds.
 constexpr std::uint32_t exam_first_seed = 101;
-// The food of a world founded by one grazer (--one-founder, #999): fewer pieces at the start,
-// regrowth at a seventh of the default, and a lower limit, so the line stays a family through
-// the first minutes (measured in findings.md#the-pace-of-one-line).
-constexpr float one_founder_food_per_second = 2;
-constexpr int one_founder_food_at_start = 60, one_founder_food_limit = 160;
 constexpr std::uint32_t max_exam_seeds = 100;
 
 void print_heading(TribeNames tribes) {
@@ -143,6 +140,22 @@ void print_census(const evo::World &world, TribeNames tribes) {
     cell(count.calling);
     cell(count.mutation_chance);
     cell(count.mutation_strength);
+    std::cout << '\n';
+}
+
+/// The ladder of a world of one line, as the window's chips show it: each rung reached with
+/// its time, rounded to whole seconds as tools/evo_observe/pace.py prints it, and the line's
+/// generation then: `Ladder: CHILD 5 s (gen 1), CAMP 28 s (gen 2), FIRE -, HUT -, FIELD -`.
+void print_ladder(const evo::Ladder &ladder, float tick_seconds) {
+    std::cout << "Ladder:";
+    for (const auto rung : evo::all_rungs) {
+        std::cout << (rung == evo::Rung::child ? " " : ", ") << evo::rung_name(rung) << ' ';
+        if (const auto &reached = ladder.reached(rung))
+            std::cout << std::lround(static_cast<double>(reached->tick) * static_cast<double>(tick_seconds))
+                      << " s (gen " << reached->generation << ')';
+        else
+            std::cout << "-";
+    }
     std::cout << '\n';
 }
 
@@ -191,13 +204,10 @@ void print_settling(const evo::World &world) {
             words = "founded its first camp";
         else if (event.kind == evo::EventKind::fire_lit)
             words = "lit its first fire";
-        else if (event.kind == evo::EventKind::built)
-            words = event.craft == evo::Craft::farming    ? "laid out its first field"
-                    : event.craft == evo::Craft::smelting ? "built its first kiln"
-                    : event.craft == evo::Craft::engine   ? "made its first engine"
-                    : event.craft == evo::Craft::mining   ? "opened its first mine"
-                                                          : "raised its first hut";
-        else if (event.kind == evo::EventKind::craft_found)
+        else if (event.kind == evo::EventKind::built) {
+            const auto built = evo::built_words(event.craft);
+            words = std::string(built.verb) + " its first " + std::string(built.thing);
+        } else if (event.kind == evo::EventKind::craft_found)
             for (std::size_t rung = 0; rung < evo::craft_count; ++rung)
                 if (evo::ladder[rung] == event.craft)
                     words = "found " + std::string(craft_names[rung]);
@@ -840,6 +850,9 @@ evo::World print_run(evo::World world, std::uint64_t seconds, std::uint64_t repo
     auto next_report = report, next_keep = keep_every;
     std::uint64_t kept = 0;
     bool rift_reported = false;
+    // A world of one line climbs the ladder that Evo's window shows (#1032).
+    const bool one_line = evo::configuration_of(world.settings()) == evo::Configuration::one_line;
+    evo::Ladder ladder;
     while (world.seconds() < end) {
         // The running tick, which the chronicle's events carry too.
         log.set_time({world.ticks(), 0});
@@ -847,6 +860,8 @@ evo::World print_run(evo::World world, std::uint64_t seconds, std::uint64_t repo
         kinetra_lab::guarded_tick(
             &run_log, [&world](std::ostream &out) { evo::store_snapshot(out, world); },
             [&world] { world.tick(); });
+        if (one_line)
+            ladder.observe(world);
         if (observatory)
             observatory->observe(world);
         if (!rift_reported && world.beyond_rift()) {
@@ -888,6 +903,8 @@ evo::World print_run(evo::World world, std::uint64_t seconds, std::uint64_t repo
     }
     if (world.settings().settling)
         print_settling(world);
+    if (one_line)
+        print_ladder(ladder, world.settings().tick_seconds);
     return world;
 }
 
@@ -1327,17 +1344,13 @@ int main(int argc, char **argv) {
                 // line thins, so the line may die out. A sparse meadow that grows back slowly keeps
                 // the line a family of about ten by the first night, with FIRE and HUT on time
                 // (#999, findings.md#the-pace-of-one-line).
-                start.settings.founders = 1;
-                start.settings.rescue_below = 0;
-                start.settings.food_per_second = one_founder_food_per_second;
-                start.settings.food_at_start = one_founder_food_at_start;
-                start.settings.food_limit = one_founder_food_limit;
+                evo::found_one_line(start.settings);
                 std::cout << "Founders: one grazer, no rescue\n"
-                          << "Food: " << one_founder_food_at_start << " pieces at the start";
+                          << "Food: " << evo::one_line_food_at_start << " pieces at the start";
                 // Under flow the plants bear the food, at their own rate and up to their own limit.
                 if (ecology.value_or(evo::Ecology::pieces) == evo::Ecology::pieces)
-                    std::cout << ", " << one_founder_food_per_second << " a second, at most "
-                              << one_founder_food_limit;
+                    std::cout << ", " << evo::one_line_food_per_second << " a second, at most "
+                              << evo::one_line_food_limit;
                 std::cout << '\n';
             }
             start.settings.habitat = habitat;

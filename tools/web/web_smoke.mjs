@@ -4,7 +4,8 @@
 // console error. On the web the launcher's loop never returns to main() (Kinetra's
 // detail::run_frames), so main() prints no frames line: the script counts the frames the
 // page asks the browser for (requestAnimationFrame), and a loop that ended asks for no more.
-// It also reports the longest frame, which for Evo is its school on the page's one thread.
+// It also reports the longest frame, which for Evo's meadow is its school on the page's one
+// thread (PREPARING EVO); `--variant evo` opens on Ada's line, which needs no school.
 // With --site it also checks what makes the published page installable: the manifest, the
 // service worker, and a second load that draws with the network off.
 //
@@ -57,6 +58,7 @@ const runs = [
   { name: 'dotio', args: ['--variant', 'dotio', '--difficulty', 'medium', '--seed', '42'] },
   { name: 'i4sim', args: ['--variant', 'i4sim', '--seed', '42'] },
   { name: 'evo', args: ['--variant', 'evo', '--seed', '42'] },
+  { name: 'evo-school', args: ['--habitat', 'meadow', '--seed', '42'] },
 ];
 const query = (args) =>
   [...args, '--frames', String(frames)].map((arg) => `arg=${encodeURIComponent(arg)}`).join('&');

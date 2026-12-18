@@ -1,0 +1,61 @@
+#include "evo/ladder.h"
+
+#include <algorithm>
+
+namespace evo {
+
+std::string_view rung_name(Rung rung) {
+    constexpr std::array<std::string_view, rung_count> names{"CHILD", "CAMP", "FIRE", "HUT", "FIELD"};
+    return names.at(static_cast<std::size_t>(rung));
+}
+
+std::optional<Rung> rung_of(const Event &event) {
+    switch (event.kind) {
+    case EventKind::camp_founded:
+        return Rung::camp;
+    case EventKind::fire_lit:
+        return Rung::fire;
+    case EventKind::built:
+        if (event.craft == Craft::building)
+            return Rung::hut;
+        if (event.craft == Craft::farming)
+            return Rung::field;
+        return std::nullopt;
+    case EventKind::craft_found:
+    case EventKind::fire_out:
+    case EventKind::camp_left:
+        return std::nullopt;
+    }
+    return std::nullopt;
+}
+
+std::optional<Rung> Ladder::next() const {
+    for (const auto rung : all_rungs)
+        if (!reached(rung))
+            return rung;
+    return std::nullopt;
+}
+
+void Ladder::observe(const World &world) {
+    if (world.ticks() < tick_ || world.chronicle().size() < chronicle_read_)
+        clear();
+    tick_ = world.ticks();
+    // The line's front: a child is born into the creatures, so the highest generation living
+    // after a tick is the highest born by then, as pace.py counts it.
+    for (const auto &creature : world.creatures())
+        if (creature.role == Role::grazer)
+            front_ = std::max(front_, creature.generation);
+    const auto reach = [&](Rung rung, std::uint64_t tick) {
+        auto &step = reached_[static_cast<std::size_t>(rung)];
+        if (!step)
+            step = Reached{tick, front_};
+    };
+    if (world.tally().births > 0)
+        reach(Rung::child, world.ticks());
+    const auto chronicle = world.chronicle();
+    for (; chronicle_read_ < chronicle.size(); ++chronicle_read_)
+        if (const auto rung = rung_of(chronicle[chronicle_read_]))
+            reach(*rung, chronicle[chronicle_read_].tick);
+}
+
+} // namespace evo
