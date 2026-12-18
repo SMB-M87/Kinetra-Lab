@@ -49,6 +49,7 @@ Why Lab's GitHub workflows in [.github/workflows](../.github/workflows) are buil
 - A pull request that changes `needs_build.sh` must make its own copy decide to build, since the script is not documentation. Otherwise a broken copy would decide every pull request after the merge.
 - `No new mathematics in the applications`: new mathematics in an application fails here; it belongs in Kinetra ([math check](../tools/math_check/README.md)). The script and the allowlist are the pull request's own, and the allowlist's `current` lines may not count more than at the merge base. The step runs whether or not the decision succeeded, on every pull request and push: it needs no build and no submodule.
 - `Explain cards are current`: the explain cards compiled into Demo, i4sim, Dotio and Evo come from the card blocks of `labs/<lab>/docs/cards.md`, through Kinetra's `tools/make_cards.py`. A card change that leaves the generated header stale fails here, whether or not the build runs.
+- `No comments in own source`: Kinetra's `check_comments.py --root .` over the whole tree, on every run that is not cancelled, so a docs-only pull request is gated too; its exceptions live in that script ([rule](../.agents/README.md#documentation-in-lab)). It needs no build, only the submodule, which it initialises itself.
 
 ### linux
 

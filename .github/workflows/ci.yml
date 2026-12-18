@@ -108,7 +108,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           git submodule update --init external/Kinetra
-          python3 external/Kinetra/tools/check_comments.py --root . --base HEAD^1
+          python3 external/Kinetra/tools/check_comments.py --root .
 
       - name: Documentation links (no build needed)
         if: steps.decide.outputs.skip_build == 'true'

@@ -68,8 +68,7 @@ class CommentGateTests(unittest.TestCase):
         self._dir = tempfile.TemporaryDirectory()
         self.repo = Path(self._dir.name)
         git(self.repo, "init", "-q", "-b", "main")
-        commit(self.repo, {"labs/demo/src/old.cpp": OLD_CPP,
-                           "labs/demo/src/application.cpp": CLEAN_CPP}, "main")
+        commit(self.repo, {"labs/demo/src/application.cpp": CLEAN_CPP}, "main")
 
     def tearDown(self) -> None:
         self._dir.cleanup()
@@ -120,16 +119,20 @@ class CommentGateTests(unittest.TestCase):
         self.assertNotEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertIn("labs/demo/CMakeLists.txt:1:", done.stdout)
 
-    def test_a_comment_free_pull_request_passes_while_main_holds_old_comments(self) -> None:
+    def test_a_comment_free_pull_request_passes(self) -> None:
         done = self.pull_request({"labs/demo/src/application.cpp":
                                   CLEAN_CPP + "int more() { return 4; }\n"})
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
-    def test_a_comment_main_gained_after_the_fork_does_not_fail_the_pull_request(self) -> None:
+    def test_the_whole_tree_is_checked_not_only_the_added_lines(self) -> None:
         done = self.pull_request(
             {"labs/demo/src/application.cpp": CLEAN_CPP + "int more() { return 4; }\n"},
-            main_moves_on={"labs/dotio/src/late.cpp": "// merged on main meanwhile\nint late();\n"})
-        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+            main_moves_on={"labs/demo/src/old.cpp": OLD_CPP})
+        self.assertNotEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("labs/demo/src/old.cpp:", done.stdout)
+
+    def test_the_step_checks_the_whole_tree(self) -> None:
+        self.assertNotIn("--base", comment_step()["run"])
 
     def test_a_push_to_main_checks_the_pushed_commit(self) -> None:
         commit(self.repo, {"tools/ci/extra.py": "import sys\n# a reason\nprint(sys.argv)\n"},
