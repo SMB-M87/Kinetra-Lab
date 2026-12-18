@@ -217,13 +217,16 @@ void PredictivePassing::restore_state(StateReader &in) {
 void Production::store_state(StateWriter &out) const {
     out.line("production") << completed_ << next_product_ << availability_;
     {
-        // The engine as the standard library writes it: its numbers, in order.
+        // The engine as the standard library writes it: its numbers, in order. How many differs
+        // between libraries (libstdc++ adds the position to the 624 words, libc++ does not), so
+        // the list keeps its count; a snapshot restores with the library that wrote it.
         std::ostringstream text;
         text << random_;
         std::istringstream numbers(text.str());
-        out.line("random");
+        std::vector<std::uint64_t> words;
         for (std::uint64_t number; numbers >> number;)
-            out << number;
+            words.push_back(number);
+        out.list("random", words);
     }
     out.line("producers") << producers_.size();
     for (const auto &p : producers_) {
@@ -251,10 +254,9 @@ void Production::restore_state(StateReader &in, std::size_t movers) {
     in.line("production") >> completed_ >> next_product_ >> availability_;
     {
         std::ostringstream text;
-        in.line("random");
-        // std::mt19937's state: its 624 words and its position.
-        for (std::size_t i = 0; i < 625; ++i)
-            text << in.value<std::uint64_t>() << ' ';
+        // std::mt19937's state as the standard library wrote it.
+        for (const auto word : in.list<std::uint64_t>("random", 1000))
+            text << word << ' ';
         std::istringstream numbers(text.str());
         numbers >> random_;
         if (!numbers)
