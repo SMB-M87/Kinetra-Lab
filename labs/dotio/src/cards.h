@@ -36,9 +36,9 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.hud.end_screen",
             "End screen",
-            "How the round ended: what hit you, from where, your numbers against your record.",
-            "Only rounds without cheats, debug tuning or slow time count for each difficulty's record.",
-            "Wait half a second, then press Space or tap to play again.",
+            "How the round ended: what hit you, from where, your numbers against your record, and the maze's seed.",
+            "Only rounds without cheats, debug tuning or slow time count for each difficulty's record. The same seed plays the same maze, so a seed can be shared.",
+            "Wait half a second, then press Space or tap to play the same maze again, or type another seed first.",
             "labs/dotio/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
