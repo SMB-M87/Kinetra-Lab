@@ -28,8 +28,9 @@ inline constexpr float statistics_space = 70;
 
 /// Base of every Lab session. Lab applications leave through their settings panel (the
 /// application's SCENARIOS, DIFFICULTY or BLUEPRINTS, or EXIT), the LAUNCHER button of the
-/// page that leads to, or the window's close button, never through Escape, which their
-/// screens use themselves.
+/// page that leads to, an end screen's own LAUNCHER (Dotio's, #1056, which Escape takes too while
+/// the card shows), or the window's close button; Escape never closes the window, because their
+/// screens use it themselves.
 class Session : public kinetra::Session {
   public:
     bool close_on_escape() const override { return false; }

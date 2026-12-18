@@ -103,6 +103,17 @@ struct SeedEntryLayout {
 std::optional<SeedEntryLayout> seed_entry_layout(const kinetra::ui::Frame &frame, kinetra::ui::Rect area,
                                                  const kinetra::ui::EndScreen &screen);
 
+/// The end screen's second way on (#1056): LAUNCHER, back to the launcher's front page. The
+/// settings panel takes no input while the card shows, so the card itself offers the ways on:
+/// PLAY AGAIN (the card's action), NEW and LAUNCHER (also Escape, once the lock is over and the
+/// seed field is not being edited).
+inline constexpr std::string_view launcher_label = "LAUNCHER";
+/// Where the session draws LAUNCHER on `screen` over `area` in `frame`: in the action's row, left
+/// of PLAY AGAIN, within the card's padding, as high as the action and as wide as its label
+/// needs or the room left of the action allows.
+kinetra::ui::Rect launcher_layout(const kinetra::ui::Frame &frame, kinetra::ui::Rect area,
+                                  const kinetra::ui::EndScreen &screen);
+
 /// The card for `end`: the cause with its side, the figures (time survived, kills, highest
 /// bullet speed, difficulty), each but the difficulty compared with `record.before` when there
 /// is one (`39 s short of 4:21`, `+11 s`, `record 61`), the badge NEW RECORD for a new record,
