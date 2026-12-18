@@ -96,8 +96,8 @@ class RunLog {
     /// `.jsonl`, or, without a folder, log_file_name()'s stem in the data folder's `logs`
     /// folder. Reports the files, or why they could not be written, on the errors stream as an
     /// error record and returns the snapshot's path or std::nullopt; never throws.
-    std::optional<std::filesystem::path> write_fault(std::string_view what,
-                                                     const std::function<void(std::ostream &)> &store) noexcept;
+    std::optional<std::filesystem::path>
+    write_fault(std::string_view what, const std::function<void(std::ostream &)> &store) noexcept;
 
   private:
     // Declared before the log, so the log and its sinks go first.

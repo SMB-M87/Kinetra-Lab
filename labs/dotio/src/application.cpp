@@ -129,7 +129,8 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
     play(elapsed, steps, commands, camera, run_.resumed() || rate_changed);
 }
 
-void Application::play(double elapsed, int steps, const Commands &commands, kinetra::Camera2D &camera, bool fresh) {
+void Application::play(double elapsed, int steps, const Commands &commands, kinetra::Camera2D &camera,
+                       bool fresh) {
     if (debug && ghost && commands.teleport) {
         auto &player = simulation_->get_player();
         const auto candidate = from_world(commands.teleport_target);

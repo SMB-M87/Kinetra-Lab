@@ -68,7 +68,8 @@ void check_goes_on(Application &application) {
     kinetra::Camera2D camera;
     drive(application, camera, 0, 130);
     const auto text = snapshot_of(application);
-    CHECK(text.starts_with("kinetra-snapshot 1 demo 1 tick " + std::to_string(application.ticks_total()) + " "));
+    CHECK(text.starts_with("kinetra-snapshot 1 demo 1 tick " + std::to_string(application.ticks_total()) +
+                           " "));
     const auto again = restored(text);
     REQUIRE(again->fingerprint() == application.fingerprint());
     CHECK(snapshot_of(*again) == text);
@@ -115,13 +116,14 @@ TEST_CASE("a Demo snapshot refuses what is not one, and a journal that does not 
     };
     const auto last = text.rfind("frame ");
     const auto end = text.find('\n', last);
-    CHECK_THROWS_WITH_AS(restored(text.substr(0, last) + text.substr(end + 1)), doctest::Contains("fingerprint"),
-                         std::runtime_error);
+    CHECK_THROWS_WITH_AS(restored(text.substr(0, last) + text.substr(end + 1)),
+                         doctest::Contains("fingerprint"), std::runtime_error);
     CHECK_THROWS_WITH_AS(restored(replaced(" demo 1 ", " dotio 1 ")), doctest::Contains("not of demo"),
                          std::runtime_error);
     CHECK_THROWS_WITH_AS(restored(replaced("demo-journal 1", "demo-journal 3")), doctest::Contains("journal"),
                          std::runtime_error);
-    CHECK_THROWS_WITH_AS(restored(replaced("\nend\n", "\n")), doctest::Contains("ends early"), std::runtime_error);
+    CHECK_THROWS_WITH_AS(restored(replaced("\nend\n", "\n")), doctest::Contains("ends early"),
+                         std::runtime_error);
     CHECK_THROWS_WITH_AS(restored(replaced("\nframe ", "\nfly ")), doctest::Contains("unknown command"),
                          std::runtime_error);
     CHECK_THROWS_AS(restored(replaced("\nscenario 6 3 ", "\nscenario 6 3 99 ")), std::runtime_error);

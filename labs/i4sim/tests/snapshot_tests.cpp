@@ -82,7 +82,8 @@ TEST_CASE("an i4sim snapshot restores the simulation, which goes on with the sam
         auto simulation = showcase(scene);
         drive(simulation);
         const auto text = snapshot_of(simulation);
-        CHECK(text.starts_with("kinetra-snapshot 1 i4sim 1 tick " + std::to_string(simulation.ticks()) + " "));
+        CHECK(
+            text.starts_with("kinetra-snapshot 1 i4sim 1 tick " + std::to_string(simulation.ticks()) + " "));
         auto again = restored(text);
         REQUIRE(again.fingerprint() == simulation.fingerprint());
         CHECK(again.ticks() == simulation.ticks());
@@ -142,13 +143,14 @@ TEST_CASE("an i4sim snapshot refuses what is not one, and a journal that does no
                          std::runtime_error);
     CHECK_THROWS_WITH_AS(restored(replaced(" i4sim 1 ", " i4sim 2 ")), doctest::Contains("version 2"),
                          std::runtime_error);
-    CHECK_THROWS_WITH_AS(restored(replaced("i4sim-journal 1", "i4sim-journal 9")), doctest::Contains("journal"),
-                         std::runtime_error);
+    CHECK_THROWS_WITH_AS(restored(replaced("i4sim-journal 1", "i4sim-journal 9")),
+                         doctest::Contains("journal"), std::runtime_error);
     CHECK_THROWS_WITH_AS(restored(replaced("\nrun\n", "\nfly\n")), doctest::Contains("unknown command"),
                          std::runtime_error);
     CHECK_THROWS_WITH_AS(restored(replaced("\nrun\n", "\n")), doctest::Contains("ticks while not running"),
                          std::runtime_error);
-    CHECK_THROWS_WITH_AS(restored(replaced("\nend\n", "\n")), doctest::Contains("ends early"), std::runtime_error);
+    CHECK_THROWS_WITH_AS(restored(replaced("\nend\n", "\n")), doctest::Contains("ends early"),
+                         std::runtime_error);
     CHECK_THROWS_WITH_AS(restored(replaced("\nseed 7\n", "\nseed seven\n")), doctest::Contains("seed"),
                          std::runtime_error);
     CHECK_THROWS_AS(restored(text.substr(0, text.size() / 2)), std::runtime_error);

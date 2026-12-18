@@ -60,7 +60,8 @@ class Reader {
         if (words_.empty())
             throw std::runtime_error("Demo journal: an empty line");
         if (!key.empty() && words_[0] != key)
-            throw std::runtime_error("Demo journal: expected '" + std::string(key) + "', not '" + line_ + "'");
+            throw std::runtime_error("Demo journal: expected '" + std::string(key) + "', not '" + line_ +
+                                     "'");
         if (count != 0)
             expect(count);
         return words_;
@@ -82,7 +83,8 @@ class Reader {
             throw std::runtime_error("Demo journal: ends early");
         const std::string prefix = std::string(key) + ' ';
         if (!line_.starts_with(prefix))
-            throw std::runtime_error("Demo journal: expected '" + std::string(key) + "', not '" + line_ + "'");
+            throw std::runtime_error("Demo journal: expected '" + std::string(key) + "', not '" + line_ +
+                                     "'");
         const std::string_view rest = std::string_view(line_).substr(prefix.size());
         const auto space = rest.find(' ');
         if (space == std::string_view::npos)
@@ -134,8 +136,8 @@ std::string tuning_text(const Tuning &tuning) {
            flag_text(geometry.rotational_sweep) + flag_text(geometry.guaranteed_avoidance) + ' ' +
            std::to_string(int(geometry.guarantee_mutation)) + ' ' + std::to_string(int(wander.mode)) + ' ' +
            float_text(wander.range) + ' ' + float_text(wander.reach) + ' ' + float_text(wander.jitter) + ' ' +
-           std::to_string(int(paths.smoothing)) + flag_text(paths.pursuit) + flag_text(paths.flow_fields) + ' ' +
-           std::to_string(paths.flow_field_agents) + ' ' + float_text(paths.flow_field_radius) +
+           std::to_string(int(paths.smoothing)) + flag_text(paths.pursuit) + flag_text(paths.flow_fields) +
+           ' ' + std::to_string(paths.flow_field_agents) + ' ' + float_text(paths.flow_field_radius) +
            flag_text(paths.slot_assignment);
 }
 constexpr std::size_t tuning_words = 24;
@@ -254,12 +256,14 @@ SceneLayout read_layout(Reader &reader) {
 
 std::string layout_recipe(std::uint32_t seed, const std::string &name, const SceneLayout &layout) {
     std::ostringstream out;
-    out << "layout " << seed << '\n' << "name " << text_of(name) << '\n' << "walls " << layout.walls.size() << '\n';
+    out << "layout " << seed << '\n'
+        << "name " << text_of(name) << '\n'
+        << "walls " << layout.walls.size() << '\n';
     for (const auto &wall : layout.walls)
-        out << "wall " << int(wall.shape) << ' ' << point_text(wall.center) << ' ' << point_text(wall.half_size)
-            << ' ' << float_text(wall.radius) << '\n';
-    out << "player " << point_text(layout.player) << ' ' << float_text(layout.radius) << flag_text(layout.props)
-        << '\n';
+        out << "wall " << int(wall.shape) << ' ' << point_text(wall.center) << ' '
+            << point_text(wall.half_size) << ' ' << float_text(wall.radius) << '\n';
+    out << "player " << point_text(layout.player) << ' ' << float_text(layout.radius)
+        << flag_text(layout.props) << '\n';
     write_points(out, "homes", layout.homes);
     if (!layout.script)
         out << "script none\n";
@@ -316,14 +320,15 @@ void Application::journal_frame(double elapsed, std::uint64_t steps, const Frame
                                 const kinetra::Camera2D &camera) {
     const auto &pointer = commands.pointer;
     journal_.push_back(
-        "frame " + double_text(elapsed) + ' ' + std::to_string(steps) + ' ' + point_text(camera.position) + ' ' +
-        float_text(camera.pixels_per_unit) + ' ' + point_text(camera.viewport) + ' ' +
+        "frame " + double_text(elapsed) + ' ' + std::to_string(steps) + ' ' + point_text(camera.position) +
+        ' ' + float_text(camera.pixels_per_unit) + ' ' + point_text(camera.viewport) + ' ' +
         point_text(commands.player.direction) + flag_text(commands.player.turn_left) +
         flag_text(commands.player.turn_right) + ' ' + point_text(commands.camera_pan) + ' ' +
         float_text(commands.zoom_steps) + flag_text(commands.debug) + flag_text(commands.ghost) +
         flag_text(commands.forces) + ' ' + std::to_string(int(commands.aids)) + flag_text(commands.trails) +
-        flag_text(commands.toggle_lock) + flag_text(commands.reciprocal_avoidance) + flag_text(commands.passing) +
-        ' ' + std::to_string(commands.ups) + ' ' + std::to_string(commands.tick_limit) +
+        flag_text(commands.toggle_lock) + flag_text(commands.reciprocal_avoidance) +
+        flag_text(commands.passing) + ' ' + std::to_string(commands.ups) + ' ' +
+        std::to_string(commands.tick_limit) +
         (pointer ? " " + std::to_string(int(pointer->action)) + ' ' + point_text(pointer->screen_position)
                  : std::string(" -")));
 }
@@ -412,8 +417,8 @@ std::unique_ptr<Application> Application::restored(std::istream &in) {
             commands.ups = number_of<std::uint64_t>(words[23], "ups");
             commands.tick_limit = number_of<std::uint64_t>(words[24], "tick limit");
             if (words.size() == 28)
-                commands.pointer = PointerCommand{enum_of(words[25], PointerAction::clear_selection, "pointer"),
-                                                  point_of(words, 26)};
+                commands.pointer = PointerCommand{
+                    enum_of(words[25], PointerAction::clear_selection, "pointer"), point_of(words, 26)};
             else if (words[25] != "-")
                 throw std::runtime_error("Demo journal: malformed frame '" + reader.raw() + "'");
             application->play(elapsed, steps, commands, camera, true);
@@ -444,16 +449,16 @@ std::unique_ptr<Application> Application::restored(std::istream &in) {
 }
 
 void store_snapshot(std::ostream &out, const Application &application) {
-    kinetra::write_snapshot_header(out, {std::string(snapshot_kind), snapshot_version, application.ticks_total(),
-                                         application.fingerprint()});
+    kinetra::write_snapshot_header(out, {std::string(snapshot_kind), snapshot_version,
+                                         application.ticks_total(), application.fingerprint()});
     application.store(out);
 }
 
 std::unique_ptr<Application> restored_snapshot(std::istream &in) {
     const auto header = kinetra::read_snapshot_header(in, snapshot_kind);
     if (header.version != snapshot_version)
-        throw std::runtime_error("Demo snapshot version " + std::to_string(header.version) + " is not supported, only " +
-                                 std::to_string(snapshot_version));
+        throw std::runtime_error("Demo snapshot version " + std::to_string(header.version) +
+                                 " is not supported, only " + std::to_string(snapshot_version));
     auto application = Application::restored(in);
     kinetra::check_restored(header, *application);
     return application;

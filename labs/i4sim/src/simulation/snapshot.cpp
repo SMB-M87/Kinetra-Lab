@@ -69,7 +69,8 @@ class Reader {
             throw std::runtime_error("i4sim journal: ends early");
         const std::string prefix = std::string(key) + ' ';
         if (!line_.starts_with(prefix))
-            throw std::runtime_error("i4sim journal: expected '" + std::string(key) + "', not '" + line_ + "'");
+            throw std::runtime_error("i4sim journal: expected '" + std::string(key) + "', not '" + line_ +
+                                     "'");
         std::string_view rest = std::string_view(line_).substr(prefix.size());
         const auto space = rest.find(' ');
         if (space == std::string_view::npos)

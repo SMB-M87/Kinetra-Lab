@@ -160,8 +160,8 @@ void Application::advance(double elapsed, const FrameCommands &commands, kinetra
     play(elapsed, steps, commands, camera, run_.resumed() || rate_changed);
 }
 
-void Application::play(double elapsed, std::uint64_t steps, const FrameCommands &commands, kinetra::Camera2D &camera,
-                       bool fresh) {
+void Application::play(double elapsed, std::uint64_t steps, const FrameCommands &commands,
+                       kinetra::Camera2D &camera, bool fresh) {
     simulation_.set_reciprocal_avoidance(commands.reciprocal_avoidance);
     simulation_.set_passing(commands.passing);
     apply_actions(commands);

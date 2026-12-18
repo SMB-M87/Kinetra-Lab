@@ -24,13 +24,15 @@ using kinetra::point_text;
 /// motion_of(), and the journal's version goes up.
 inline std::string motion_line(const MotionSettings &motion) {
     const auto flag = flag_text;
-    return "motion " + std::to_string(int(motion.profile)) + flag(motion.path_planning) + flag(motion.heatmap) +
-           flag(motion.route_recovery) + flag(motion.parking_traffic) + flag(motion.junction_traffic) +
-           flag(motion.corridor_traffic) + flag(motion.predictive_passing) + ' ' + double_text(motion.speed) + ' ' +
-           double_text(motion.acceleration_limit) + ' ' + double_text(motion.horizon) + ' ' +
-           std::to_string(motion.steps_per_second) + flag(motion.make_way) + flag(motion.departure_check) +
-           flag(motion.right_of_way) + flag(motion.safety_stop) + flag(motion.geometry.exact_predicates) +
-           flag(motion.geometry.guaranteed_avoidance) + ' ' + std::to_string(int(motion.geometry.guarantee_mutation));
+    return "motion " + std::to_string(int(motion.profile)) + flag(motion.path_planning) +
+           flag(motion.heatmap) + flag(motion.route_recovery) + flag(motion.parking_traffic) +
+           flag(motion.junction_traffic) + flag(motion.corridor_traffic) + flag(motion.predictive_passing) +
+           ' ' + double_text(motion.speed) + ' ' + double_text(motion.acceleration_limit) + ' ' +
+           double_text(motion.horizon) + ' ' + std::to_string(motion.steps_per_second) +
+           flag(motion.make_way) + flag(motion.departure_check) + flag(motion.right_of_way) +
+           flag(motion.safety_stop) + flag(motion.geometry.exact_predicates) +
+           flag(motion.geometry.guaranteed_avoidance) + ' ' +
+           std::to_string(int(motion.geometry.guarantee_mutation));
 }
 
 } // namespace i4sim::detail

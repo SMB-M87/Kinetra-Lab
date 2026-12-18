@@ -12,6 +12,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <istream>
 #include <kinetra/simulation/clock.h>
 #include <kinetra/view/camera.h>
 #include <kinetra/view/frame_rate.h>
@@ -19,10 +20,9 @@
 #include <kinetra/view/time_control.h>
 #include <kinetra/view/timing.h>
 #include <kinetra/view/trail.h>
-#include <istream>
-#include <ostream>
 #include <memory>
 #include <optional>
+#include <ostream>
 #include <stdexcept>
 #include <string>
 #include <string_view>

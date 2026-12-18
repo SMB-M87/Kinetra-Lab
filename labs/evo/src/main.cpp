@@ -845,7 +845,8 @@ evo::World print_run(evo::World world, std::uint64_t seconds, std::uint64_t repo
         log.set_time({world.ticks(), 0});
         // A tick that throws leaves the log's last records and the world's snapshot behind.
         kinetra_lab::guarded_tick(
-            &run_log, [&world](std::ostream &out) { evo::store_snapshot(out, world); }, [&world] { world.tick(); });
+            &run_log, [&world](std::ostream &out) { evo::store_snapshot(out, world); },
+            [&world] { world.tick(); });
         if (observatory)
             observatory->observe(world);
         if (!rift_reported && world.beyond_rift()) {

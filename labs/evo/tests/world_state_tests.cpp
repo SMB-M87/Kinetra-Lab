@@ -510,4 +510,3 @@ TEST_CASE("an Evo snapshot refuses another kind and a world that is not the one 
     // World::store() without the header line is no snapshot.
     CHECK_THROWS_AS(refused(stored(world)), std::runtime_error);
 }
-

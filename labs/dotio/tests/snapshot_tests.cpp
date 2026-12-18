@@ -71,8 +71,8 @@ TEST_CASE("a Dotio snapshot restores the world, which goes on with the same fing
         kinetra::Camera2D camera;
         drive(application, camera, 0, 160);
         const auto text = snapshot_of(application);
-        CHECK(text.starts_with("kinetra-snapshot 1 dotio 1 tick " + std::to_string(application.ticks_total()) +
-                               " "));
+        CHECK(text.starts_with("kinetra-snapshot 1 dotio 1 tick " +
+                               std::to_string(application.ticks_total()) + " "));
         const auto again = restored(text);
         REQUIRE(again->fingerprint() == application.fingerprint());
         CHECK(snapshot_of(*again) == text);
@@ -120,13 +120,14 @@ TEST_CASE("a Dotio snapshot refuses what is not one, and a journal that does not
     // Without the last frame the restored world is not the stored one.
     const auto last = text.rfind("frame ");
     const auto end = text.find('\n', last);
-    CHECK_THROWS_WITH_AS(restored(text.substr(0, last) + text.substr(end + 1)), doctest::Contains("fingerprint"),
-                         std::runtime_error);
+    CHECK_THROWS_WITH_AS(restored(text.substr(0, last) + text.substr(end + 1)),
+                         doctest::Contains("fingerprint"), std::runtime_error);
     CHECK_THROWS_WITH_AS(restored(replaced(" dotio 1 ", " i4sim 1 ")), doctest::Contains("not of dotio"),
                          std::runtime_error);
-    CHECK_THROWS_WITH_AS(restored(replaced("dotio-journal 1", "dotio-journal 2")), doctest::Contains("journal"),
+    CHECK_THROWS_WITH_AS(restored(replaced("dotio-journal 1", "dotio-journal 2")),
+                         doctest::Contains("journal"), std::runtime_error);
+    CHECK_THROWS_WITH_AS(restored(replaced("\nend\n", "\n")), doctest::Contains("ends early"),
                          std::runtime_error);
-    CHECK_THROWS_WITH_AS(restored(replaced("\nend\n", "\n")), doctest::Contains("ends early"), std::runtime_error);
     CHECK_THROWS_WITH_AS(restored(replaced("\nframe ", "\nfly ")), doctest::Contains("unknown command"),
                          std::runtime_error);
     CHECK_THROWS_AS(restored(replaced("\nstart 3 ", "\nstart 3 9 ")), std::runtime_error);

@@ -70,8 +70,8 @@ RunLog::RunLog(const LogOptions &options, std::string_view lab, std::uint32_t se
               {{"seed", seed}, {"file", file_ ? utf8_text(file_->generic_u8string()) : std::string()}});
 }
 
-std::optional<std::filesystem::path> RunLog::write_fault(std::string_view what,
-                                                         const std::function<void(std::ostream &)> &store) noexcept {
+std::optional<std::filesystem::path>
+RunLog::write_fault(std::string_view what, const std::function<void(std::ostream &)> &store) noexcept {
     const auto category = lab_ + ".run";
     try {
         std::filesystem::path stem;
@@ -97,9 +97,10 @@ std::optional<std::filesystem::path> RunLog::write_fault(std::string_view what,
         kinetra::write_fault(what, log_.time(), *ring_, Stored{store}, records, snapshot);
         if (!records || !snapshot)
             throw std::runtime_error("cannot write " + utf8_text(snapshot_path.u8string()));
-        log_.error(category, "fault", {{"what", std::string(what)},
-                                       {"records", utf8_text(records_path.generic_u8string())},
-                                       {"snapshot", utf8_text(snapshot_path.generic_u8string())}});
+        log_.error(category, "fault",
+                   {{"what", std::string(what)},
+                    {"records", utf8_text(records_path.generic_u8string())},
+                    {"snapshot", utf8_text(snapshot_path.generic_u8string())}});
         return snapshot_path;
     } catch (const std::exception &error) {
         try {

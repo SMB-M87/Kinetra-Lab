@@ -53,10 +53,11 @@ void expect(const std::vector<std::string_view> &words, std::size_t count, std::
 
 /// The words of a balance: its difficulty, then every number of DifficultySettings but the
 /// name, then every field of EnemyTuning. A new field of either joins it and balance_of().
-std::string balance_text(Difficulty difficulty, const DifficultySettings &settings, const EnemyTuning &tuning) {
+std::string balance_text(Difficulty difficulty, const DifficultySettings &settings,
+                         const EnemyTuning &tuning) {
     return std::to_string(int(difficulty)) + ' ' + std::to_string(settings.active_spawn_limit) + ' ' +
-           float_text(settings.spawn_rate_multiplier) + ' ' + float_text(settings.crowd_load_multiplier) + ' ' +
-           float_text(settings.spawn_spacing) + ' ' + float_text(settings.movement_multiplier) + ' ' +
+           float_text(settings.spawn_rate_multiplier) + ' ' + float_text(settings.crowd_load_multiplier) +
+           ' ' + float_text(settings.spawn_spacing) + ' ' + float_text(settings.movement_multiplier) + ' ' +
            float_text(settings.fire_interval_multiplier) + ' ' + float_text(settings.projectile_speed) + ' ' +
            float_text(settings.prediction) + ' ' + std::to_string(settings.pursuit_cycles) + ' ' +
            std::to_string(settings.enemy_hits) + ' ' + std::to_string(int(tuning.wander)) + ' ' +
@@ -152,13 +153,13 @@ void Application::journal_changes() {
 }
 
 void Application::journal_frame(double elapsed, int steps, const Commands &commands,
-                                 const kinetra::Camera2D &camera) {
+                                const kinetra::Camera2D &camera) {
     journal_.push_back("frame " + double_text(elapsed) + ' ' + std::to_string(steps) + ' ' +
                        point_text(commands.direction) + ' ' + point_text(commands.camera_pan) + ' ' +
-                       point_text(commands.aim) + flag_text(commands.shoot) + flag_text(commands.teleport) + ' ' +
-                       point_text(commands.teleport_target) + ' ' + point_text(camera.position) + ' ' +
-                       float_text(camera.pixels_per_unit) + ' ' + point_text(camera.viewport) + flag_text(debug) +
-                       flag_text(ghost) + flag_text(invulnerable));
+                       point_text(commands.aim) + flag_text(commands.shoot) + flag_text(commands.teleport) +
+                       ' ' + point_text(commands.teleport_target) + ' ' + point_text(camera.position) + ' ' +
+                       float_text(camera.pixels_per_unit) + ' ' + point_text(camera.viewport) +
+                       flag_text(debug) + flag_text(ghost) + flag_text(invulnerable));
 }
 
 std::uint64_t Application::fingerprint() const {
@@ -184,7 +185,8 @@ std::uint64_t Application::fingerprint() const {
 void Application::store(std::ostream &out) const {
     out << journal_heading << '\n'
         << "start " << journal_seed_ << ' '
-        << balance_text(journal_balance_.difficulty, journal_balance_.settings, journal_balance_.tuning) << '\n';
+        << balance_text(journal_balance_.difficulty, journal_balance_.settings, journal_balance_.tuning)
+        << '\n';
     for (const auto &line : journal_)
         out << line << '\n';
     out << "end\n";
@@ -200,7 +202,8 @@ std::unique_ptr<Application> Application::restored(std::istream &in) {
     expect(words, 2 + balance_words, line);
     if (words[0] != "start")
         throw std::runtime_error("Dotio journal: expected 'start', not '" + line + "'");
-    auto restored = std::make_unique<Application>(number_of<std::uint32_t>(words[1], "seed"), balance_of(words, 2));
+    auto restored =
+        std::make_unique<Application>(number_of<std::uint32_t>(words[1], "seed"), balance_of(words, 2));
     auto &application = *restored;
     for (;;) {
         if (!std::getline(in, line))
@@ -270,8 +273,8 @@ std::unique_ptr<Application> Application::restored(std::istream &in) {
 }
 
 void store_snapshot(std::ostream &out, const Application &application) {
-    kinetra::write_snapshot_header(out, {std::string(snapshot_kind), snapshot_version, application.ticks_total(),
-                                         application.fingerprint()});
+    kinetra::write_snapshot_header(out, {std::string(snapshot_kind), snapshot_version,
+                                         application.ticks_total(), application.fingerprint()});
     application.store(out);
 }
 
