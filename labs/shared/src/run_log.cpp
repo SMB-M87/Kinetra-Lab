@@ -72,8 +72,9 @@ RunLog::RunLog(const LogOptions &options, std::string_view lab, std::uint32_t se
 
 std::optional<std::filesystem::path>
 RunLog::write_fault(std::string_view what, const std::function<void(std::ostream &)> &store) noexcept {
-    const auto category = lab_ + ".run";
+    std::string category, why;
     try {
+        category = lab_ + ".run";
         std::filesystem::path stem;
         if (file_) {
             stem = *file_;
@@ -103,14 +104,17 @@ RunLog::write_fault(std::string_view what, const std::function<void(std::ostream
                     {"snapshot", utf8_text(snapshot_path.generic_u8string())}});
         return snapshot_path;
     } catch (const std::exception &error) {
-        try {
-            log_.error(category, "fault not written", {{"what", std::string(what)}, {"why", error.what()}});
-        } catch (...) {
-        }
-        return std::nullopt;
+        why = error.what();
+    } catch (...) {
+        why = "an exception of an unknown type";
+    }
+    // Reporting must not throw out of a noexcept function either.
+    try {
+        log_.error(category, "fault not written", {{"what", std::string(what)}, {"why", why}});
     } catch (...) {
         return std::nullopt;
     }
+    return std::nullopt;
 }
 
 } // namespace kinetra_lab
