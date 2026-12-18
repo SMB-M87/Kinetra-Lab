@@ -239,3 +239,33 @@ TEST_CASE("Simulation::store holds a name and ids with spaces and line breaks") 
     CHECK(again.blueprint().movers[0].id == "a b\nc");
     CHECK(again.fingerprint() == simulation.fingerprint());
 }
+
+TEST_CASE("a paused i4sim snapshot restores paused, and once run goes on as the run does") {
+    for (const std::string scene : {"h-crossing", "make-way"}) {
+        CAPTURE(scene);
+        auto simulation = showcase(scene);
+        // Before its first tick, and after single steps while paused.
+        for (int round = 0; round < 2; ++round) {
+            CAPTURE(round);
+            REQUIRE(simulation.state() == i4sim::RunState::paused);
+            const auto text = snapshot_of(simulation);
+            std::istringstream header_text(text);
+            const auto header = kinetra::read_snapshot_header(header_text, i4sim::snapshot_kind);
+            CHECK(header.version == i4sim::snapshot_version);
+            CHECK(header.tick == simulation.ticks());
+            CHECK(header.fingerprint == simulation.fingerprint());
+            auto again = restored(text);
+            CHECK(again.state() == i4sim::RunState::paused);
+            auto ran_on = simulation;
+            ran_on.run();
+            again.run();
+            for (int i = 0; i < 300; ++i) {
+                ran_on.tick();
+                again.tick();
+            }
+            REQUIRE(snapshot_of(again) == snapshot_of(ran_on));
+            for (int i = 0; i < 5; ++i)
+                simulation.single_step();
+        }
+    }
+}
