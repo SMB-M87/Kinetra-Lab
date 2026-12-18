@@ -1410,8 +1410,9 @@ TEST_CASE("i4sim clicks for a press its settings toolbar takes, not for one on t
 
     auto memory = std::make_shared<kinetra_lab::GuideMemory>();
     memory->sound->ui = true;
-    auto session = i4sim::create_session(42, i4sim::default_blueprint_directory(),
-                                         i4sim::test::showcase_blueprint("corridor-passing"), false, 200, memory);
+    auto session =
+        i4sim::create_session(42, i4sim::default_blueprint_directory(),
+                              i4sim::test::showcase_blueprint("corridor-passing"), false, 200, memory);
     kinetra::SyntheticInput input;
     session->advance(0, input.next_frame(), camera);
     session->advance(0, input.move_to({900, 500}).click().next_frame(), camera);
@@ -1426,9 +1427,9 @@ TEST_CASE("i4sim clicks for a press its settings toolbar takes, not for one on t
     // The `?` button is the guide's: the session hears it on another line.
     auto guided_memory = std::make_shared<kinetra_lab::GuideMemory>();
     guided_memory->sound->ui = true;
-    auto guided = i4sim::create_session(42, i4sim::default_blueprint_directory(),
-                                        i4sim::test::showcase_blueprint("corridor-passing"), false, 200,
-                                        guided_memory);
+    auto guided =
+        i4sim::create_session(42, i4sim::default_blueprint_directory(),
+                              i4sim::test::showcase_blueprint("corridor-passing"), false, 200, guided_memory);
     kinetra::SyntheticInput guide_input;
     guided->advance(0, guide_input.next_frame(), camera);
     guided->advance(0, guide_input.move_to(kinetra_lab::Guide::help_rect().center()).click().next_frame(),

@@ -74,8 +74,9 @@ class SoundCues {
     std::span<const Cue> pending() const { return {cues_.data(), count_}; }
 
     /// Applies the settings to `runtime`'s audio when they changed since the last call (the
-    /// SOUND row toggles `on` and `volume`; `ui` has no row), then plays every queued cue and empties the queue. Call once per
-    /// render(), before anything that can throw is drawn. A silent queue only empties.
+    /// SOUND row toggles `on` and `volume`; `ui` has no row), then plays every queued cue and
+    /// empties the queue. Call once per render(), before anything that can throw is drawn. A
+    /// silent queue only empties.
     void flush(kinetra::Runtime &runtime) {
         if (silent_) {
             count_ = 0;
