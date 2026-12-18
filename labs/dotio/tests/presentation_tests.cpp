@@ -1740,7 +1740,9 @@ TEST_CASE("a Dotio death slows the world to a stop, freezes it and then shows th
     CHECK_FALSE(session->application().time().paused());
     session->advance(end_frame, input.tap(Key::space).next_frame(), camera);
     CHECK_FALSE(world.round_over());
-    CHECK(world.reset_count() == resets + 1);
+    // PLAY AGAIN starts a fresh world on the run's seed (#477): its count of resets starts over.
+    CHECK(resets == 0);
+    CHECK(world.reset_count() == 0);
     CHECK(world.get_player().health == world.get_player().max_health);
     session->advance(end_frame, input.next_frame(), camera);
     CHECK_FALSE(end_screen_shows(*session));
@@ -2210,4 +2212,230 @@ TEST_CASE("a Dotio round of another difficulty is not compared with MEDIUM's rec
     CHECK(easy.badge == "NEW RECORD");
     for (const auto &figure : card_figures(easy))
         CHECK_MESSAGE(figure.comparison.empty(), "EASY has no record yet: " << figure.label);
+}
+
+namespace {
+/// Where the seed field and NEW lie on `session`'s end screen in `camera`'s window, as its
+/// frames pick them without a render (the default theme).
+dotio::SeedEntryLayout seed_entry(const dotio::Session &session, const kinetra::Camera2D &camera) {
+    SyntheticInput synthetic;
+    const auto none = synthetic.next_frame();
+    kinetra::ui::FrameState state;
+    const auto theme = kinetra::ui::default_theme();
+    const kinetra::ui::Frame frame(none, theme, kinetra::DebugMenu::scale(camera.viewport), state, nullptr);
+    REQUIRE(session.end_screen());
+    const auto layout = dotio::seed_entry_layout(frame, {{0, 0}, camera.viewport}, *session.end_screen());
+    REQUIRE(layout);
+    return *layout;
+}
+
+/// The seed's figure on `session`'s end screen.
+kinetra::ui::EndFigure seed_figure(const dotio::Session &session) {
+    REQUIRE(session.end_screen());
+    const auto index = dotio::seed_section(*session.end_screen());
+    REQUIRE(index);
+    return std::get<kinetra::ui::EndFigures>(session.end_screen()->sections[*index]).figures.at(0);
+}
+
+/// Ends a round of `session` after a few frames and waits until its card has faded in and its
+/// lock is over.
+void to_open_card(dotio::Session &session, SyntheticInput &input, kinetra::Camera2D &camera) {
+    idle(session, input, camera, 5);
+    die(session);
+    REQUIRE(frames_until_end_screen(session, input, camera) <= 120);
+    idle(session, input, camera, 40);
+}
+
+/// Clicks into the seed field of `session`'s card and erases what it holds.
+void clear_seed_field(dotio::Session &session, SyntheticInput &input, kinetra::Camera2D &camera) {
+    input.move_to(seed_entry(session, camera).field.center()).click();
+    session.advance(end_frame, input.next_frame(), camera);
+    // The click puts the caret where it lands: to the end first.
+    for (int step = 0; step < int(dotio::seed_digits); ++step)
+        session.advance(end_frame, input.tap(Key::right).next_frame(), camera);
+    for (int erase = 0; erase < int(dotio::seed_digits); ++erase)
+        session.advance(end_frame, input.tap(Key::backspace).next_frame(), camera);
+}
+} // namespace
+
+TEST_CASE("Dotio's end screen shows the run's seed, and PLAY AGAIN plays that maze from its start (#477)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto fresh = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    auto camera = end_camera();
+    SyntheticInput input, fresh_input;
+    // A while of play first, so the world is no longer where it started.
+    idle(*session, input, camera, 120);
+    to_open_card(*session, input, camera);
+    CHECK(session->seed() == 42);
+    CHECK(seed_figure(*session).value == "42");
+    CHECK(seed_figure(*session).comparison == dotio::seed_tip);
+    session->advance(end_frame, input.tap(Key::space).next_frame(), camera);
+    REQUIRE_FALSE(session->end_screen());
+    CHECK_FALSE(world.round_over());
+    CHECK(session->seed() == 42);
+    CHECK(world.reset_count() == 0);
+    // The same maze from the same start: the run goes as a new session's on that seed.
+    for (int frame = 0; frame < 90; ++frame) {
+        session->advance(end_frame, input.next_frame(), camera);
+        fresh->advance(end_frame, fresh_input.next_frame(), camera);
+    }
+    const auto &player = world.get_player(), &other = fresh->application().simulation().get_player();
+    CHECK(player.body.position.x == other.body.position.x);
+    CHECK(player.body.position.y == other.body.position.y);
+    CHECK(world.survival_seconds() == fresh->application().simulation().survival_seconds());
+    // The next card shows the same seed again.
+    to_open_card(*session, input, camera);
+    CHECK(seed_figure(*session).value == "42");
+}
+
+TEST_CASE("a seed typed on Dotio's end screen plays that maze and shows on the next card (#477)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto camera = end_camera();
+    SyntheticInput input;
+    to_open_card(*session, input, camera);
+    clear_seed_field(*session, input, camera);
+    // Typed letters stay out of the game: M opens no map while the field has the keys.
+    session->advance(end_frame, input.type("1234").next_frame(), camera);
+    session->advance(end_frame, input.tap(Key::m).type("m").next_frame(), camera);
+    CHECK_FALSE(session->application().large_map);
+    session->advance(end_frame, input.tap(Key::backspace).next_frame(), camera);
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    REQUIRE_FALSE(session->end_screen());
+    CHECK(session->seed() == 1234);
+    const auto start = session->application().simulation().get_player().body.position;
+    auto fresh = dotio::create_session(1234, dotio::default_difficulty);
+    CHECK(start.x == fresh->application().simulation().get_player().body.position.x);
+    CHECK(start.y == fresh->application().simulation().get_player().body.position.y);
+    to_open_card(*session, input, camera);
+    CHECK(seed_figure(*session).value == "1234");
+}
+
+TEST_CASE("an entry on Dotio's end screen that is no seed is refused on the card and starts nothing (#477)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    auto camera = end_camera();
+    SyntheticInput input;
+    to_open_card(*session, input, camera);
+    for (const std::string_view entry : {"12a", "4294967296", "99999999999"}) {
+        CAPTURE(entry);
+        clear_seed_field(*session, input, camera);
+        session->advance(end_frame, input.type(entry).next_frame(), camera);
+        session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+        REQUIRE(session->end_screen());
+        CHECK(world.round_over());
+        CHECK(session->seed() == 42);
+        CHECK(seed_figure(*session).comparison == dotio::seed_refusal);
+        CHECK(seed_figure(*session).trend == kinetra::ui::Trend::worse);
+        // A click on the backdrop, away from the guide's `?`, does not start it either.
+        session->advance(end_frame, input.move_to({640, 790}).click().next_frame(), camera);
+        CHECK(world.round_over());
+    }
+    // An edit takes the refusal back; a seed then plays.
+    clear_seed_field(*session, input, camera);
+    CHECK(seed_figure(*session).comparison == dotio::seed_tip);
+    session->advance(end_frame, input.type("0").next_frame(), camera);
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    REQUIRE_FALSE(session->end_screen());
+    CHECK(session->seed() == 0);
+}
+
+TEST_CASE("Space typed into Dotio's seed field is the field's: it starts nothing, and a space inside is "
+          "refused (#477)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    auto camera = end_camera();
+    SyntheticInput input;
+    to_open_card(*session, input, camera);
+    clear_seed_field(*session, input, camera);
+    session->advance(end_frame, input.type("12").next_frame(), camera);
+    session->advance(end_frame, input.tap(Key::space).type(" ").next_frame(), camera);
+    REQUIRE(session->end_screen());
+    CHECK(world.round_over());
+    CHECK(session->seed() == 42);
+    session->advance(end_frame, input.type("34").next_frame(), camera);
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    REQUIRE(session->end_screen());
+    CHECK(session->seed() == 42);
+    CHECK(seed_figure(*session).comparison == dotio::seed_refusal);
+    // Once the field has let go of the keys (Enter did), Space plays again; here the refused
+    // entry, so it still starts nothing.
+    session->advance(end_frame, input.tap(Key::space).next_frame(), camera);
+    CHECK(world.round_over());
+    // A click on the card while the field has the keys plays what it holds.
+    clear_seed_field(*session, input, camera);
+    session->advance(end_frame, input.type("7").next_frame(), camera);
+    session->advance(end_frame, input.move_to({640, 790}).click().next_frame(), camera);
+    REQUIRE_FALSE(session->end_screen());
+    CHECK(session->seed() == 7);
+}
+
+TEST_CASE("NEW and an empty seed field on Dotio's end screen start a fresh maze on another seed (#477)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    auto camera = end_camera();
+    SyntheticInput input;
+    to_open_card(*session, input, camera);
+    input.move_to(seed_entry(*session, camera).fresh.center()).click();
+    session->advance(end_frame, input.next_frame(), camera);
+    REQUIRE_FALSE(session->end_screen());
+    // A random seed: 42 again is a chance of one in 4294967296.
+    CHECK(session->seed() != 42);
+    CHECK(world.reset_count() == 0);
+    const auto drawn = session->seed();
+    to_open_card(*session, input, camera);
+    CHECK(seed_figure(*session).value == std::to_string(drawn));
+    clear_seed_field(*session, input, camera);
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    REQUIRE_FALSE(session->end_screen());
+    CHECK(session->seed() != drawn);
+}
+
+TEST_CASE("NEW on Dotio's end screen waits for the lock like the card's action (#477)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto camera = end_camera();
+    SyntheticInput input;
+    idle(*session, input, camera, 5);
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) <= 120);
+    // Once faded in (0.25 s) the field and NEW show, while the lock (0.5 s) still holds.
+    idle(*session, input, camera, 20);
+    input.move_to(seed_entry(*session, camera).fresh.center()).click();
+    session->advance(end_frame, input.next_frame(), camera);
+    CHECK(session->end_screen());
+    CHECK(session->seed() == 42);
+}
+
+// Written by a tester from the contract and the pull request's decisions (#477), not from the code.
+TEST_CASE("a seed typed with leading zeros on Dotio's end screen plays that seed and shows it without them "
+          "(#477)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto camera = end_camera();
+    SyntheticInput input;
+    to_open_card(*session, input, camera);
+    clear_seed_field(*session, input, camera);
+    session->advance(end_frame, input.type("0000000010").next_frame(), camera);
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    REQUIRE_FALSE(session->end_screen());
+    CHECK(session->seed() == 10); // Decimal, not octal.
+    to_open_card(*session, input, camera);
+    CHECK(seed_figure(*session).value == "10");
+}
+
+TEST_CASE("PLAY AGAIN on Dotio's end screen drops the debug menu's tuning for the session's balance (#477)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    const auto settings = world.settings();
+    const auto tuning = world.enemy_tuning();
+    auto camera = end_camera();
+    SyntheticInput input;
+    // The debug menu's rows tune the world in place during the round.
+    world.settings().active_spawn_limit = settings.active_spawn_limit + 5;
+    world.settings().projectile_speed = settings.projectile_speed + 3;
+    world.enemy_tuning().strength = tuning.strength + 1;
+    to_open_card(*session, input, camera);
+    session->advance(end_frame, input.tap(Key::space).next_frame(), camera);
+    REQUIRE_FALSE(session->end_screen());
+    CHECK(world.settings() == settings);
+    CHECK(world.enemy_tuning() == tuning);
 }

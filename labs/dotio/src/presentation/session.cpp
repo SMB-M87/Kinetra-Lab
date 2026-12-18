@@ -16,6 +16,7 @@
 #include "kinetra_lab/settings.h"
 #include "kinetra_lab/sound.h"
 #include <kinetra/runtime/inspector_layout.h>
+#include <kinetra/runtime/ui/widgets.h>
 #include <kinetra/simulation/clock.h>
 #include <kinetra/view/modal_pause.h>
 #include <kinetra/view/timing.h>
@@ -28,6 +29,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <random>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -81,7 +83,19 @@ std::shared_ptr<kinetra_lab::Store> record_store_of(const std::shared_ptr<kinetr
     return store;
 }
 
+/// What the end screen's frame took: nothing, PLAY AGAIN (with the seed field's entry), or NEW.
+enum class EndChoice { none, play, new_maze };
+
+/// A seed nobody chose, for NEW and an empty entry.
+std::uint32_t random_seed() {
+    return std::random_device{}();
+}
+
 class DotioSession final : public Session {
+    /// The seed of the world that runs and the balance the session started with: PLAY AGAIN on
+    /// the same seed starts this world over (#477). Declared before the application they make.
+    std::uint32_t seed_;
+    dotio::Balance balance_;
     dotio::Application application_;
     /// The run's store and the settings it keeps, for the HUD's places (hud_file.h), and the
     /// places, read when the session starts.
@@ -136,6 +150,10 @@ class DotioSession final : public Session {
     ui::EndScreenState end_state_;
     dotio::RoundTime round_time_;
     std::uint64_t round_resets_{};
+    /// The end screen's seed field (#477): the seed of the run when the card shows, then what
+    /// the player types; and whether the last entry was refused.
+    ui::TextFieldState seed_field_;
+    bool seed_refused_{};
 
     /// Starts the slow-down at a death, runs it by `elapsed` real seconds and shows the card
     /// once it is done. Nothing runs while `modal`: the settings panel holds the moment.
@@ -150,8 +168,13 @@ class DotioSession final : public Session {
             slowdown_.advance(elapsed);
         }
         if (slowdown_.done() && !end_screen_) {
-            end_screen_ = end_screen_of(*over, round_time_, keep_record(*over));
+            end_screen_ = end_screen_of(*over, round_time_, keep_record(*over), seed_);
             end_state_ = end_screen_state(accessibility_->calm);
+            seed_field_ = {};
+            seed_field_.text = std::to_string(seed_);
+            seed_field_.caret = seed_field_.text.size();
+            seed_field_.max_length = dotio::seed_digits;
+            seed_refused_ = false;
         } else if (end_screen_ && !modal) {
             end_state_.advance(elapsed);
         }
@@ -182,15 +205,33 @@ class DotioSession final : public Session {
         }
         return menu_.keys_captured() ? kinetra::without_keys(pointer) : pointer;
     }
-    /// Starts the next round after the card: the world, the slow-down and the round's time. The
-    /// new round runs: a pause or a single step queued while the world stood still is dropped,
-    /// so it does not count against the new round.
-    void continue_round() {
-        application_.simulation().continue_round();
+    /// Takes the end screen's `choice`: PLAY AGAIN starts the seed in the field (a random one for
+    /// an empty field) and NEW a random one; an entry that is no seed starts nothing and says so
+    /// on the card.
+    void take(EndChoice choice) {
+        if (choice == EndChoice::none)
+            return;
+        const auto entry =
+            choice == EndChoice::play ? dotio::parse_seed_entry(seed_field_.text) : dotio::SeedEntry{};
+        if (entry.kind == dotio::SeedEntry::Kind::refused) {
+            seed_refused_ = true;
+            dotio::show_seed_refused(*end_screen_, true);
+            return;
+        }
+        start_run(entry.kind == dotio::SeedEntry::Kind::seed ? entry.seed : random_seed());
+    }
+    /// Starts a fresh world for `seed` with the session's balance after the card (#477): the
+    /// world, the slow-down and the round's time. The new round runs: a pause or a single step
+    /// queued while the world stood still is dropped, so it does not count against the new round.
+    void start_run(std::uint32_t seed) {
+        seed_ = seed;
+        application_.restart(seed_, balance_);
+        inspector_.reset();
         application_.time().set_paused(false);
         application_.run_factor = 1;
         slowdown_ = end_slowdown(accessibility_->calm);
         end_screen_.reset();
+        seed_field_.focused = false;
         round_time_ = {};
         round_resets_ = application_.simulation().reset_count();
     }
@@ -210,31 +251,76 @@ class DotioSession final : public Session {
             round_time_.stepped = true;
     }
 
+    /// Where the seed field and NEW lie on the end screen in `area`, once the card has faded in:
+    /// before, the card's own figure shows the seed.
+    std::optional<dotio::SeedEntryLayout> seed_rects(const ui::Frame &frame, ui::Rect area) const {
+        if (!end_screen_ || end_state_.opacity() < 1)
+            return std::nullopt;
+        return dotio::seed_entry_layout(frame, area, *end_screen_);
+    }
+    /// The end screen over `area` with the seed field and NEW over its seed (#477), and what it
+    /// took this frame. `drawn_only` is render()'s frame, whose input repeats advance()'s: it
+    /// draws the field from a copy and takes nothing. While the field has the keys they are the
+    /// field's: Space types a space, and only Enter (the field's submit) or a press plays.
+    EndChoice end_screen_frame(ui::Frame &frame, ui::Rect area, bool drawn_only) {
+        const auto rects = seed_rects(frame, area);
+        const auto actions = kinetra::ui_actions(frame.input());
+        const kinetra::Vec2 pointer = actions.point.position;
+        const bool typing = rects && seed_field_.focused;
+        bool submitted = false;
+        // The guide's `?` comes after the card in the frame: covered, it keeps its press. Where
+        // the pointer is on the seed's row, the row is covered instead: the field and NEW come
+        // after the card too.
+        frame.cover(rects && rects->row.contains(pointer) ? rects->row : kinetra_lab::Guide::help_rect());
+        const bool go_on = ui::end_screen(frame, area, *end_screen_, end_state_);
+        bool fresh = false;
+        if (rects) {
+            frame.cover({});
+            ui::TextFieldState copy = seed_field_;
+            auto &field = drawn_only ? copy : seed_field_;
+            const auto edit = ui::text_field(frame, rects->field, "RANDOM", field, dotio::end_screen_card);
+            submitted = edit == ui::TextFieldEvent::submitted;
+            if (!drawn_only && edit == ui::TextFieldEvent::changed && seed_refused_) {
+                seed_refused_ = false;
+                dotio::show_seed_refused(*end_screen_, false);
+            }
+            fresh = ui::button(frame, rects->fresh, "NEW", dotio::end_screen_card);
+            frame.cover(kinetra_lab::Guide::help_rect());
+        }
+        if (drawn_only || !end_state_.unlocked())
+            return EndChoice::none;
+        if (fresh)
+            return EndChoice::new_maze;
+        // ui::end_screen() reads the confirm keys whatever the field does with them.
+        const bool taken = typing ? submitted || (go_on && actions.point.started) : go_on;
+        return taken ? EndChoice::play : EndChoice::none;
+    }
+
     /// The frame of the UI kit over `input`, with `camera` as render() draws: what this frame
     /// shows, registered for explain mode, then the guide. Draws with `runtime`, or nothing
     /// without one.
-    /// While the end screen shows it is the frame's only widget before the guide's `?`: the HUD
-    /// under its backdrop takes no press (kinetra::ui::end_screen()). Returns whether the
-    /// screen's action was taken; `input` without presses takes none.
-    bool ui_frame(const kinetra::Input &input, const kinetra::Camera2D &camera, double elapsed,
-                  kinetra::Runtime *runtime) {
-        bool go_on = false;
+    /// While the end screen shows it is the frame's only widget before the guide's `?`, with its
+    /// seed field and NEW: the HUD under its backdrop takes no press (kinetra::ui::end_screen()).
+    /// Returns what the screen took; `input` without presses takes no press.
+    EndChoice ui_frame(const kinetra::Input &input, const kinetra::Camera2D &camera, double elapsed,
+                       kinetra::Runtime *runtime) {
+        EndChoice choice = EndChoice::none;
         guide_.frame(input, camera, elapsed, runtime, settings_.visible(), [&](ui::Frame &frame) {
             if (end_screen_) {
-                // The guide's `?` comes after the card in the frame: covered, it keeps its press.
-                frame.cover(kinetra_lab::Guide::help_rect());
-                go_on = ui::end_screen(frame, {{0, 0}, camera.viewport}, *end_screen_, end_state_);
+                choice = end_screen_frame(frame, {{0, 0}, camera.viewport}, runtime != nullptr);
             } else {
                 explain_screen(frame, application_, settings_, menu_, &inspector_, camera, &controls_,
                                shown_places(camera.viewport));
             }
         });
-        return go_on;
+        return choice;
     }
     /// The HUD's places with a running drag shown, as render() draws them.
     dotio::HudPlaces shown_places(kinetra::Vec2 viewport) const {
         return dotio::shown_places(grips_, places_, viewport);
     }
+    /// Whether the end screen's seed field takes the keys.
+    bool typing() const { return end_screen_ && seed_field_.focused; }
     /// RESET HUD: every element back to its automatic place at full opacity, the map unfolded.
     void reset_hud() {
         places_ = {};
@@ -245,9 +331,9 @@ class DotioSession final : public Session {
   public:
     DotioSession(std::uint32_t seed, const dotio::Balance &balance,
                  std::shared_ptr<kinetra_lab::GuideMemory> guide)
-        : application_(seed, balance), store_(kinetra_lab::store_of(guide)), saved_(saved_of(guide)),
-          places_(dotio::saved_hud(*store_, saved_)), record_store_(record_store_of(guide, store_)),
-          records_(dotio::load_records(*record_store_).book),
+        : seed_(seed), balance_(balance), application_(seed_, balance_), store_(kinetra_lab::store_of(guide)),
+          saved_(saved_of(guide)), places_(dotio::saved_hud(*store_, saved_)),
+          record_store_(record_store_of(guide, store_)), records_(dotio::load_records(*record_store_).book),
           accessibility_(kinetra_lab::accessibility_of(guide)), my_data_(kinetra_lab::data_rows_of(guide)),
           sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
           guide_(ui::CardCatalog{dotio_cards()}, std::move(guide), "dotio.hud.help") {}
@@ -259,10 +345,12 @@ class DotioSession final : public Session {
         const bool was_ghost = application_.ghost;
         // The panels come first: an open settings panel takes the whole frame, and the debug
         // menu takes the pointer while it is over the menu.
-        const bool modal = settings_.update(input, camera);
+        // While the seed field takes the keys, the panels and the game get none (Escape ends the edit).
+        const bool modal = settings_.update(typing() ? kinetra::without_keys(input) : input, camera);
         const auto entries =
             kinetra::entries_while_visible(menu_, [this] { return application_.debug_entries(); });
-        const bool captured = settings_.update_debug(input, camera.viewport, menu_, entries);
+        const bool captured = settings_.update_debug(typing() ? kinetra::without_keys(input) : input,
+                                                     camera.viewport, menu_, entries);
         // The inspector first, where it shows: it draws over the HUD, so a press on it is its
         // own. Not under the large map, which takes every press.
         const auto *before = application_.selected_enemy();
@@ -331,10 +419,10 @@ class DotioSession final : public Session {
         kinetra::Input idle;
         idle.mouse = input.mouse;
         // A press a grip holds moves no stick and fires nothing.
-        const kinetra::Input played = modal                   ? idle
-                                      : menu_.keys_captured() ? kinetra::without_keys(input)
-                                      : hud_holds             ? without_pointer(input, hud.fingers)
-                                                              : input;
+        const kinetra::Input played = modal                               ? idle
+                                      : menu_.keys_captured() || typing() ? kinetra::without_keys(input)
+                                      : hud_holds ? without_pointer(input, hud.fingers)
+                                                  : input;
         actions_ = controls_.read(played, dotio::bindings(), actions_, camera.viewport);
         if (actions_[dotio::Action::map].started && dotio::map_style.placement != dotio::MapPlacement::corner)
             application_.large_map = !application_.large_map;
@@ -371,13 +459,12 @@ class DotioSession final : public Session {
         // The camera render() draws with, so a card rests on what the pointer is over there.
         kinetra::Camera2D drawn = camera;
         drawn.position = drawn.position + drawn_camera_shift(application_);
-        const bool go_on = ui_frame(end_screen_         ? end_screen_input(pointer, modal, captured)
-                                    : modal || captured ? kinetra_lab::without_presses(pointer)
-                                                        : pointer,
-                                    drawn, elapsed, nullptr);
+        const EndChoice choice = ui_frame(end_screen_         ? end_screen_input(pointer, modal, captured)
+                                          : modal || captured ? kinetra_lab::without_presses(pointer)
+                                                              : pointer,
+                                          drawn, elapsed, nullptr);
         guide_.remember_shown(pointer);
-        if (go_on)
-            continue_round();
+        take(choice);
     }
     std::span<const kinetra_lab::SoundCues::Cue> sounds() const override { return sound_.pending(); }
     void render(kinetra::Runtime &runtime) override {
@@ -400,6 +487,7 @@ class DotioSession final : public Session {
         return kinetra::debug_row_labels(application_.debug_entries());
     }
     Application &application() override { return application_; }
+    std::uint32_t seed() const override { return seed_; }
     const ui::EndScreen *end_screen() const override { return end_screen_ ? &*end_screen_ : nullptr; }
     const ui::ExplainRegistry &explained() const override { return guide_.explained(); }
     const ui::CardCatalog &cards() const override { return guide_.cards(); }

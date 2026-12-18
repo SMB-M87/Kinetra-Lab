@@ -10,6 +10,8 @@
 #include <kinetra/simulation/math.h>
 #include <kinetra/view/slowdown.h>
 
+#include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -63,11 +65,51 @@ std::vector<std::string> not_counted_reasons(const RoundEnd &end, RoundTime time
 /// Whether the round of `end` counts for the record: RoundEnd::counts() and the session's
 /// `time` neither slowed nor stepped.
 bool counts(const RoundEnd &end, RoundTime time);
+/// The seed entry of the end screen (#477): the most digits a seed has (4294967295), which the
+/// field takes, the label of its figure, the line under it, and the line that replaces it when
+/// an entry is refused.
+inline constexpr std::size_t seed_digits = 10;
+inline constexpr std::string_view seed_label = "SEED";
+inline constexpr std::string_view seed_tip = "Same seed, same maze. Empty or NEW: a new maze.";
+inline constexpr std::string_view seed_refusal = "Not a seed: a whole number from 0 to 4294967295.";
+
+/// What a typed seed asks for: a random seed (an empty entry, spaces only), that seed, or
+/// nothing because it is no seed.
+struct SeedEntry {
+    enum class Kind { random, seed, refused };
+    Kind kind{Kind::random};
+    /// The seed for Kind::seed, zero otherwise.
+    std::uint32_t seed{};
+};
+/// Reads `text` as a seed entry: spaces around it ignored, empty is Kind::random, one to
+/// seed_digits decimal digits up to 4294967295 (leading zeros allowed) are Kind::seed, and
+/// anything else (a sign, a letter, a space inside, a larger number, more digits) is
+/// Kind::refused.
+SeedEntry parse_seed_entry(std::string_view text);
+/// The section of `screen` that shows the seed: the figures whose only figure is seed_label;
+/// nothing when it shows none.
+std::optional<std::size_t> seed_section(const kinetra::ui::EndScreen &screen);
+/// Shows on `screen` whether the last entry was refused: seed_refusal in the bad-news color under
+/// the seed, or seed_tip again. Does nothing to a screen without a seed.
+void show_seed_refused(kinetra::ui::EndScreen &screen, bool refused);
+
+/// Where the session draws the seed field and NEW on `screen` over `area` in `frame`: `row`
+/// over the value of the seed's figure, under its label; `field` its left part, as wide as
+/// seed_digits digits where the card allows, and `fresh` (NEW) right after it. Nothing when `screen` shows no
+/// seed or the card left no room for the row (the card's own figure shows the seed then).
+struct SeedEntryLayout {
+    kinetra::ui::Rect row, field, fresh;
+};
+std::optional<SeedEntryLayout> seed_entry_layout(const kinetra::ui::Frame &frame, kinetra::ui::Rect area,
+                                                 const kinetra::ui::EndScreen &screen);
+
 /// The card for `end`: the cause with its side, the figures (time survived, kills, highest
 /// bullet speed, difficulty), each but the difficulty compared with `record.before` when there
 /// is one (`39 s short of 4:21`, `+11 s`, `record 61`), the badge NEW RECORD for a new record,
-/// the health of the last 5 seconds, the reasons the round does not count, if any, and a note
-/// when the record could not be saved.
-kinetra::ui::EndScreen end_screen_of(const RoundEnd &end, RoundTime time, const RecordShown &record = {});
+/// the health of the last 5 seconds, the world's `seed` with seed_tip under it when given (the
+/// session draws its field over the value), the reasons the round does not count, if any, and a
+/// note when the record could not be saved.
+kinetra::ui::EndScreen end_screen_of(const RoundEnd &end, RoundTime time, const RecordShown &record = {},
+                                     std::optional<std::uint32_t> seed = {});
 
 } // namespace dotio

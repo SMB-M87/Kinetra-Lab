@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <vector>
@@ -25,6 +26,36 @@ std::vector<dotio::StaticObject *> Application::moving_objects() {
 
 std::vector<std::optional<kinetra::Vec2>> Application::moving_positions() {
     return dotio::moving_positions(*simulation_);
+}
+
+void Application::restart(std::uint32_t seed, const dotio::Balance &balance) noexcept {
+    // A new world at the old one's address: the enemies and the state objects point at their
+    // world, and callers keep a reference to it across frames. noexcept: a throw between the two
+    // calls would leave no world there.
+    const AfterDeath after_death = simulation_->after_death();
+    dotio::Simulation *world = simulation_.get();
+    std::destroy_at(world);
+    std::construct_at(world);
+    world->initialize(seed, balance.difficulty);
+    world->settings() = balance.settings;
+    world->enemy_tuning() = balance.tuning;
+    world->set_after_death(after_death);
+    run_ = kinetra::RunClock{double(real_time_ups)};
+    // A fresh count to the enemies' next decision; the systems the viewer switched off stay off.
+    const GameTick before = tick_;
+    tick_ = {};
+    for (std::size_t system = 0; system < GameTick::size; ++system)
+        if (!before.enabled(system))
+            tick_.disable(system);
+    before_tick_.clear();
+    after_tick_.clear();
+    selected_enemy_.reset();
+    ticks_total_ = 0;
+    system_times_ = {};
+    slowest_decision_ = 0;
+    trails_ = AidTrails{trail_seconds};
+    explored_.clear();
+    explored_life_ = 0;
 }
 
 Application::AgentCounts Application::agent_counts() const {

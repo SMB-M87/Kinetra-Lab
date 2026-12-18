@@ -41,6 +41,9 @@ class Session : public kinetra_lab::Session {
     /// The end screen while it shows after a death, or null while a round runs or the world
     /// slows to a stop (#476): what a tool or a test reads of it between two advance() calls.
     virtual const kinetra::ui::EndScreen *end_screen() const = 0;
+    /// The seed of the world that runs: the one the session was created with, until the end
+    /// screen starts another (#477). The end screen shows it.
+    virtual std::uint32_t seed() const = 0;
 };
 
 /// Creates a Dotio session at the difficulty with index `difficulty`; throws
