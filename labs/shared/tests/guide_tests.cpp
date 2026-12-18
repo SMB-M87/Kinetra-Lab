@@ -293,6 +293,27 @@ TEST_CASE("the run's settings start from the settings file, and every lab's memo
     CHECK(fresh.sound()->volume == doctest::Approx(kinetra::SoundSettings{}.volume));
 }
 
+TEST_CASE("a run's sound keeps Kinetra's UI-sound default, with or without a settings file") {
+    // The settings file holds SOUND's on and volume only; SoundSettings::ui has no row and is
+    // Kinetra's default (on since SMB-M87/Kinetra-Lab#946), so no run of the labs silences the
+    // UI's clicks by reading its settings.
+    const kinetra_lab::RunSettings fresh(std::make_shared<kinetra_lab::MemoryStore>());
+    CHECK(fresh.sound()->ui == kinetra::SoundSettings{}.ui);
+    CHECK(fresh.sound()->ui);
+
+    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    {
+        kinetra_lab::RunSettings first(store);
+        first.sound()->on = false;
+        first.sound()->volume = 0.7f;
+        first.keep();
+    }
+    const kinetra_lab::RunSettings loaded(store);
+    REQUIRE_FALSE(loaded.sound()->on);
+    CHECK(loaded.sound()->volume == doctest::Approx(0.7f));
+    CHECK_MESSAGE(loaded.sound()->ui, "a saved SOUND row leaves the UI sounds at Kinetra's default");
+}
+
 TEST_CASE("the guide writes the settings file once per change: CALM MODE and SOUND") {
     const auto store = std::make_shared<kinetra_lab::MemoryStore>();
     const auto settings = std::make_shared<kinetra_lab::RunSettings>(store);
