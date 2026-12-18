@@ -576,6 +576,7 @@ std::vector<kinetra::DebugEntry> Application::debug_entries() {
         entries.push_back(kinetra::debug_check("ENERGY", overlays.energy));
     }
     kinetra_lab::name_cards(entries, overlays_first, overlay_cards);
+    kinetra_lab::name_rows(entries, "evo");
     return entries;
 }
 

@@ -3,6 +3,7 @@
 #include "evo/open_world.h"
 
 #include "kinetra_lab/debug.h"
+#include "kinetra_lab/testing/menu_ids.h"
 
 #include <kinetra/view/synthetic_input.h>
 
@@ -1150,4 +1151,13 @@ TEST_CASE("under flow the application keeps the flows of each whole minute, from
         pieces.advance(1, {}, camera);
     CHECK(pieces.world().seconds() >= 60);
     CHECK_FALSE(pieces.minute_flows());
+}
+
+TEST_CASE("every row of every section and list of the debug menu has its own valid id (#424)") {
+    evo::Application application(1, wanderers());
+    const auto found = kinetra_lab::testing::menu_ids([&] { return application.debug_entries(); });
+    for (const auto &problem : found.problems)
+        FAIL_CHECK(problem);
+    CHECK(found.labels.size() > 15);
+    CHECK(found.labels.contains("evo.layers.terrain"));
 }

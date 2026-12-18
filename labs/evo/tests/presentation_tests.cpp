@@ -2086,15 +2086,18 @@ TEST_CASE("Evo clicks for a press its settings toolbar takes, not for one on the
     camera.viewport = {1280, 800};
     const kinetra::Vec2 settings{kinetra::SettingsOverlay::settings_button_right / 2,
                                  kinetra::SettingsOverlay::toolbar_height / 2};
-    // UI sounds are off by default (SoundSettings::ui, SMB-M87/Kinetra-Lab#946).
-    auto quiet = evo::create_session(3, wanderers(1));
+    // UI sounds are on by default since the user chose the felt set (SoundSettings::ui,
+    // SMB-M87/Kinetra-Lab#946); a run that switches them off hears no UI click.
+    auto quiet_memory = std::make_shared<kinetra_lab::GuideMemory>();
+    quiet_memory->sound->ui = false;
+    auto quiet = evo::create_session(3, wanderers(1), {}, quiet_memory);
     kinetra::SyntheticInput quiet_input;
     quiet->advance(0, quiet_input.next_frame(), camera);
     quiet->advance(0, quiet_input.move_to(settings).click().next_frame(), camera);
-    CHECK_MESSAGE(quiet->sounds().empty(), "a default start plays no UI click");
+    CHECK_MESSAGE(quiet->sounds().empty(), "UI sounds off play no UI click");
 
     auto memory = std::make_shared<kinetra_lab::GuideMemory>();
-    memory->sound->ui = true;
+    REQUIRE_MESSAGE(memory->sound->ui, "UI sounds are on by default");
     auto session = evo::create_session(3, wanderers(1), {}, memory);
     kinetra::SyntheticInput input;
     session->advance(0, input.next_frame(), camera);
@@ -2102,6 +2105,6 @@ TEST_CASE("Evo clicks for a press its settings toolbar takes, not for one on the
     CHECK_MESSAGE(session->sounds().empty(), "a click on the world plays nothing");
     session->advance(0, input.move_to(settings).click().next_frame(), camera);
     REQUIRE(session->sounds().size() == 1);
-    CHECK(session->sounds()[0].effect.count == kinetra::sounds::click().count);
-    CHECK(session->sounds()[0].effect.tones[0].start_hz == kinetra::sounds::click().tones[0].start_hz);
+    CHECK(session->sounds()[0].effect.count == kinetra::sounds::ui::click().count);
+    CHECK(session->sounds()[0].effect.tones[0].start_hz == kinetra::sounds::ui::click().tones[0].start_hz);
 }

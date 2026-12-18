@@ -1,9 +1,8 @@
 #pragma once
 
-#include "kinetra_lab/debug.h"
-
 #include <kinetra/simulation/math.h>
 #include <kinetra/simulation/pipeline.h>
+#include <kinetra/view/debug_steer.h>
 
 #include <array>
 
@@ -103,7 +102,7 @@ using GameTick = kinetra::Pipeline<TickContext, MovePlayer, StreamWindow, Constr
 /// and the `systems off` line give it. Each may be switched off as a debug function: none
 /// writes what a later system needs without a guard in its reader. PassEnemies has no row,
 /// because the PASSING setting (ENEMIES) is its switch.
-inline constexpr std::array<kinetra_lab::SystemSwitch, GameTick::size> game_systems{{
+inline constexpr std::array<kinetra::SystemSwitch, GameTick::size> game_systems{{
     {"MOVE PLAYER", 0},
     {"STREAM WINDOW", 1},
     {"CONSTRAIN PLAYER", 2},

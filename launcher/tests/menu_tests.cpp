@@ -1699,6 +1699,18 @@ TEST_CASE("a scene file given to the launcher keeps its still in the overlay") {
     CHECK_FALSE(registrations[demo_row].preview(camera, selection.configuration));
 }
 
+TEST_CASE("a lab started alone gives its first session the run's log") {
+    kinetra::Log log;
+    launcher::Options options{0, 42, dotio::default_difficulty};
+    options.log = &log;
+    auto first = dotio::create_session(42, dotio::default_difficulty);
+    const kinetra_lab::Session *lab = first.get();
+    REQUIRE(lab->log() == nullptr);
+    const auto registrations = launcher::alone(Variant::dotio, options, std::move(first));
+    REQUIRE(registrations.size() == 1);
+    CHECK(lab->log() == &log);
+}
+
 TEST_CASE("a lab started alone previews its cards without handing out its first session or saving") {
     // `kinetra_dotio`: the executable built the first session with the run's memory, which keeps
     // its settings; the menu's overlay must neither take that session nor write the difficulty.
@@ -2061,7 +2073,11 @@ TEST_CASE("every lab's start from the launcher goes into the run's log by its ow
     for (const auto &[variant, configuration, category] : starts) {
         const auto &registration = registrations.at(static_cast<std::size_t>(variant));
         const auto before = ring.records().size();
-        CHECK(registration.create(camera, configuration) != nullptr);
+        const auto session = registration.create(camera, configuration);
+        // The session writes to the run's log too: its time, its swaps and its events.
+        const auto *lab = dynamic_cast<const kinetra_lab::Session *>(session.get());
+        REQUIRE(lab != nullptr);
+        CHECK(lab->log() == &log);
         REQUIRE(ring.records().size() == before + 1);
         const auto &record = ring.records().back();
         CAPTURE(category);
@@ -2078,4 +2094,36 @@ TEST_CASE("every lab's start from the launcher goes into the run's log by its ow
     const auto quiet = launcher::applications({0, 42, 0});
     CHECK(quiet.at(static_cast<std::size_t>(Variant::dotio)).create(camera, 1) != nullptr);
     CHECK(ring.records().size() == 4);
+}
+
+TEST_CASE("every lab session the launcher starts sets the run's log time each frame, under MY DATA and after "
+          "Evo's school (#424)") {
+    kinetra::Log log(kinetra::LogLevel::trace);
+    launcher::Options options{0, 42, 0};
+    options.my_data = true;
+    options.log = &log;
+    const auto registrations = launcher::applications(options);
+    // Demo, Dotio, i4sim's factory and Evo's first world, whose founders go to school first.
+    const std::array<std::pair<Variant, std::size_t>, 4> starts{
+        {{Variant::demo, 0}, {Variant::dotio, 0}, {Variant::i4sim, 1}, {Variant::evo, 0}}};
+    for (const auto &[variant, configuration] : starts) {
+        const auto &registration = registrations.at(static_cast<std::size_t>(variant));
+        CAPTURE(registration.choice.name);
+        kinetra::Camera2D camera;
+        camera.viewport = {1280, 800};
+        auto session = registration.create(camera, configuration);
+        auto *with = dynamic_cast<launcher::WithMyData *>(session.get());
+        REQUIRE(with);
+        auto *school = dynamic_cast<launcher::SchoolWait *>(&with->lab());
+        if (school)
+            school->finish(camera);
+        log.set_time({});
+        kinetra::SyntheticInput input;
+        for (int frame = 0; frame < 3; ++frame)
+            session->advance(1.0 / 60, input.next_frame(), camera);
+        // The session's frames count from 0, one per frame, whatever wraps it. finish() builds
+        // Evo's world and runs its first frame (SchoolWait::found()), with the log already
+        // attached: that is frame 0, so the three frames here are 1 to 3.
+        CHECK(log.time().frame == (school ? 3U : 2U));
+    }
 }

@@ -737,7 +737,7 @@ namespace {
 /// The `systems off` part of the summary, with its separator; empty while every system runs.
 std::string systems_off_text(const Application &application) {
     const auto off = application.systems_off();
-    return off.empty() ? std::string() : " | " + kinetra_lab::systems_off_line(off);
+    return off.empty() ? std::string() : " | " + kinetra::systems_off_line(off);
 }
 
 /// The speed part of the status, with its separator: empty at the base rate, else the factor,

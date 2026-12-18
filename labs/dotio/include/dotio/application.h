@@ -165,9 +165,7 @@ class Application {
     GameTick &game_tick() { return tick_; }
     /// The labels of the systems of game_systems that are off, in tick order; empty while every
     /// one runs. The summary (status_text) and the `--inspect` trace name them.
-    std::vector<std::string_view> systems_off() const {
-        return kinetra_lab::systems_off(tick_, game_systems);
-    }
+    std::vector<std::string_view> systems_off() const { return kinetra::systems_off(tick_, game_systems); }
     /// Times every decision of the enemies (the DECIDE system) from now on, or stops, for
     /// #248's column `slowest_decision_ms`: a clock read around that system (kinetra::SystemTimes),
     /// which changes nothing in the game. Off in a new application.

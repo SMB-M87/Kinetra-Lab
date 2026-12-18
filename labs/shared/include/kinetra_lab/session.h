@@ -6,6 +6,7 @@
 #include <kinetra/runtime/session.h>
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/simulation/clock.h>
+#include <kinetra/simulation/log.h>
 #include <kinetra/view/actions.h>
 #include <kinetra/view/debug_menu.h>
 #include <kinetra/view/ui/explain.h>
@@ -73,6 +74,15 @@ class Session : public kinetra::Session {
     void run_every_due_tick() { every_due_tick_ = true; }
     /// Whether run_every_due_tick() was called.
     bool runs_every_due_tick() const { return every_due_tick_; }
+    /// Gives the session the run's log (kinetra_lab::RunLog), which the program owns and keeps
+    /// alive while the session runs; null, the default, logs nothing. The launcher attaches it
+    /// to every lab session it starts (launcher::Options::log). With it, the session sets the
+    /// log's time every frame (log_time()), writes every change made through its debug menu as
+    /// a swap record (logged()) and, in i4sim and Evo, its events, as the runs without a window
+    /// do.
+    void attach_log(kinetra::Log *log) { log_ = log; }
+    /// The log attach_log() gave; null for none.
+    kinetra::Log *log() const { return log_; }
 
   protected:
     /// The most ticks a frame of `interval` seconds may run: what `budget` allows in
@@ -83,8 +93,28 @@ class Session : public kinetra::Session {
         return every_due_tick_ ? std::numeric_limits<std::uint64_t>::max() : allowed;
     }
 
+    /// Sets the attached log's time to `ticks`, the ticks the simulation has run, and the
+    /// session's frame, which counts up by one per call: call it once per frame before the
+    /// frame's input acts, and the records of a change made through the menu then carry the tick
+    /// the change takes effect before. Does nothing without a log.
+    void log_time(std::uint64_t ticks) {
+        if (log_)
+            log_->set_time({ticks, frame_});
+        ++frame_;
+    }
+    /// `rows`, a debug menu's rows with their ids (kinetra_lab::name_rows()), each change
+    /// through them written to the attached log as a `debug.swap` record at the log's time
+    /// (kinetra::log_swaps()); `rows` unchanged without a log. Wrap the rows a click acts on.
+    std::vector<kinetra::DebugEntry> logged(std::vector<kinetra::DebugEntry> rows) const {
+        if (log_)
+            kinetra::log_swaps(rows, *log_);
+        return rows;
+    }
+
   private:
     bool every_due_tick_{};
+    kinetra::Log *log_{};
+    std::uint64_t frame_{};
 };
 
 /// Where a click acts on the debug-menu row labelled `label` among `rows` (a session's

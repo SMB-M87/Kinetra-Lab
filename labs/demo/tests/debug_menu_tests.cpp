@@ -4,6 +4,7 @@
 #include "../src/cards.h"
 #include "demo/debug/menu.h"
 #include "kinetra_lab/inspector_trace.h"
+#include "kinetra_lab/testing/menu_ids.h"
 
 #include <doctest/doctest.h>
 
@@ -748,4 +749,14 @@ TEST_CASE("every row of the debug menu has an explain card") {
                     }
             }
         }
+}
+
+TEST_CASE("every row of every section and list of the debug menu has its own valid id (#424)") {
+    Fixture f;
+    const auto found =
+        kinetra_lab::testing::menu_ids([&] { return demo::debug_menu(f.application, f.choices); });
+    for (const auto &problem : found.problems)
+        FAIL_CHECK(problem);
+    CHECK(found.labels.size() > 40);
+    CHECK(found.labels.contains("demo.commands.reset_parameters"));
 }

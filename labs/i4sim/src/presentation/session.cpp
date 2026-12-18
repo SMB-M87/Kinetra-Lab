@@ -6,6 +6,7 @@
 #include "i4sim/presentation/detail/hud.h"
 #include "i4sim/presentation/detail/world_view.h"
 #include "i4sim/presentation/theme.h"
+#include "i4sim/simulation/event_log_entry.h"
 #include "i4sim/simulation/inspector.h"
 
 #include "kinetra_lab/debug.h"
@@ -24,6 +25,7 @@
 #include <kinetra/view/timing.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -143,8 +145,33 @@ class FactorySession final : public kinetra_lab::Session {
     kinetra::Device device() const override { return guide_.device(); }
 
   private:
+    /// Writes the events of this frame's ticks to the attached log (`i4sim.events`), as a run
+    /// without a window does, when the log takes them; each carries its own tick. The events are
+    /// recorded only while it does: recording only observes. The events written are dropped, so
+    /// a long run keeps none in memory.
+    void log_events() {
+        auto *log = this->log();
+        if (!log || !controller_.loaded())
+            return;
+        const auto &simulation = controller_.simulation();
+        if (log->enabled(events_category, kinetra::LogLevel::info)) {
+            // Each at its own tick, as the run without a window writes them tick by tick.
+            const auto frame = log->time().frame;
+            for (const auto &event : simulation.event_log().events()) {
+                log->set_time({event.tick, frame});
+                kinetra::write_events(*log, kinetra::LogLevel::info, events_category, std::span(&event, 1),
+                                      log_entry);
+            }
+            log->set_time({simulation.ticks(), frame});
+        }
+        controller_.clear_events();
+    }
     /// One frame of the panels and the factory over `input`, which the guide already filtered.
     void advance_factory(double elapsed, const Input &input, Camera2D &camera) {
+        if (controller_.loaded()) {
+            log_time(controller_.simulation().ticks());
+            controller_.record_events(log() && log()->enabled(events_category, kinetra::LogLevel::info));
+        }
         // The panels come first: an open settings panel takes the whole frame, and the
         // debug menu takes the pointer while it is over the menu.
         const bool modal = settings_.update(input, camera);
@@ -157,7 +184,7 @@ class FactorySession final : public kinetra_lab::Session {
             settings_.clear_request();
         }
         const auto entries =
-            kinetra::entries_while_visible(menu_, [this] { return controller_.menu(layer_color); });
+            logged(kinetra::entries_while_visible(menu_, [this] { return controller_.menu(layer_color); }));
         const bool captured = settings_.update_debug(input, camera.viewport, menu_, entries);
         sound_.click_if(kinetra_lab::pointer_pressed(input) && (modal || captured));
         // While a number is typed into the menu, the keys are the menu's. Behind the settings
@@ -217,6 +244,7 @@ class FactorySession final : public kinetra_lab::Session {
             return last_tick >= first_tick ? last_tick - first_tick : last_tick;
         })));
         ups_.advance(elapsed);
+        log_events();
         if (before != controller_.selected_mover())
             inspector_.reset();
     }
@@ -246,7 +274,7 @@ class FactorySession final : public kinetra_lab::Session {
         const auto &simulation = controller_.simulation();
         const auto off = simulation.systems_off();
         return simulation.blueprint().name + (simulation.running() ? " | RUNNING" : " | PAUSED") +
-               (off.empty() ? std::string() : " | " + kinetra_lab::systems_off_line(off));
+               (off.empty() ? std::string() : " | " + kinetra::systems_off_line(off));
     }
 
   private:
