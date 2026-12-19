@@ -85,12 +85,18 @@ kinetra_lab_add_control_session(kinetra_i4sim_control_session kinetra_i4sim
     --blueprint ${CMAKE_CURRENT_SOURCE_DIR}/blueprints/showcase/corridor-passing.json)
 kinetra_lab_add_record_session(kinetra_i4sim_control_record_session kinetra_i4sim
     --blueprint labs/i4sim/blueprints/showcase/corridor-passing.json)
+kinetra_lab_add_record_session(kinetra_i4sim_control_record_session:slow-restart kinetra_i4sim
+    --blueprint labs/i4sim/blueprints/1680x960+.json
+    SESSION "input tap q|step 5|run-to 30|pause|input tap r|step 10|run-to 20" PART 40 WHOLE 50)
 kinetra_lab_add_replay(kinetra_i4sim_control_replay:1680x960-5 kinetra_i4sim labs/i4sim/tests/records/1680x960-5.run 200)
 kinetra_lab_add_argument_check(kinetra_i4sim_arguments:replay-missing kinetra_i4sim
     "Cannot read the run record" --replay missing.run)
 kinetra_lab_add_argument_check(kinetra_i4sim_arguments:replay-blueprint kinetra_i4sim
     "--replay FILE takes its blueprint, seed and ups from the record"
     --replay ${CMAKE_CURRENT_SOURCE_DIR}/tests/records/1680x960-5.run --ups 100)
+kinetra_lab_add_argument_check(kinetra_i4sim_arguments:replay-elsewhere kinetra_i4sim
+    "a relative blueprint is read from the directory the run was recorded in"
+    --replay ${CMAKE_CURRENT_SOURCE_DIR}/tests/records/1680x960-5.run)
 kinetra_lab_add_argument_check(kinetra_i4sim_arguments:log-level-unknown kinetra_i4sim
     "i4sim: --log-level takes off, error, warn, info, debug or trace, not 'loud'" --log-level loud)
 if(BUILD_TESTING)

@@ -48,6 +48,12 @@ int replay(const kinetra_lab::RecordOptions &options, const kinetra_lab::LogOpti
                        {{"mode", "replay"},
                         {"blueprint", kinetra_lab::utf8_text(blueprint.generic_u8string())},
                         {"ups", static_cast<std::uint64_t>(ups)}});
+    if (blueprint.is_relative() && !std::filesystem::exists(blueprint))
+        throw std::runtime_error("Run record blueprint " +
+                                 kinetra_lab::utf8_text(blueprint.generic_u8string()) +
+                                 " is not found from " +
+                                 kinetra_lab::utf8_text(std::filesystem::current_path().generic_u8string()) +
+                                 ": a relative blueprint is read from the directory the run was recorded in");
     i4sim::ControlledRun run(blueprint, seed, ups, &run_log.log());
     const int code =
         kinetra_lab::replay_and_report(run, record, options.to, record_path(options.record), std::cout);
@@ -145,7 +151,7 @@ int main(int argc, char **argv) {
                            {"ups", std::to_string(ups)}}};
             kinetra_lab::control_and_record(run, *control_options.port, record_path(record_options.record),
                                             std::move(header), std::cerr);
-            run_log.log().info("i4sim.run", "ended", {{"ticks", run.controller().simulation().ticks()}});
+            run_log.log().info("i4sim.run", "ended", {{"ticks", run.ticks()}});
             return 0;
         }
         if (inspect && !ticks)

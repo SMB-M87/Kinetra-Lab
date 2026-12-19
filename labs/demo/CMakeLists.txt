@@ -116,6 +116,8 @@ kinetra_lab_add_argument_check(kinetra_demo_arguments:control-port-ticks kinetra
     "Demo: --control-port runs a --scenario without a window" --control-port 0 --ticks 3)
 kinetra_lab_add_control_session(kinetra_demo_control_session kinetra_demo --seed 7)
 kinetra_lab_add_record_session(kinetra_demo_control_record_session kinetra_demo --seed 7)
+kinetra_lab_add_record_session(kinetra_demo_control_record_session:slow kinetra_demo --seed 7
+    SESSION "set demo.simulation.ups 30|step 5|run-to 30|pause|step 10|run-to 60" PART 40 WHOLE 60)
 kinetra_lab_add_replay(kinetra_demo_control_replay:terrain-7 kinetra_demo labs/demo/tests/records/terrain-7.run 250)
 kinetra_lab_add_argument_check(kinetra_demo_arguments:to-without-replay kinetra_demo
     "Demo: --to TICK is for --replay FILE" --to 5)

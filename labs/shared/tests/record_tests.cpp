@@ -114,7 +114,7 @@ TEST_CASE("a run recorded through the shared helpers replays to a tick and re-re
     CHECK(record.commands ==
           std::vector<kinetra::RunCommand>{{0, "set counter.world.step 4"}, {0, "step 5"}});
     CHECK(record.setting("mode") == "plain");
-    CHECK(record.frames.back().tick == 5);
+    CHECK(record.frames.back().state.tick == 5);
     Counter again;
     const auto result = kinetra_lab::replay_run(again, record, 3, nullptr);
     CHECK(result.passed());
@@ -201,9 +201,9 @@ TEST_CASE("a replay to a tick re-recorded to a file ends there, reports one line
     CHECK(out.str().find('\n') == out.str().size() - 1);
     const auto fresh = kinetra_lab::read_record(path, "counter", 3);
     std::filesystem::remove(path);
-    CHECK(fresh.ended);
+    CHECK(fresh.end);
     REQUIRE_FALSE(fresh.frames.empty());
-    CHECK(fresh.frames.back().tick == 3);
+    CHECK(fresh.frames.back().state.tick == 3);
     CHECK(fresh.seed == record.seed);
     CHECK(fresh.config == record.config);
     CHECK(fresh.start == record.start);

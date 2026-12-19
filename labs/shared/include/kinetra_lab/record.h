@@ -49,6 +49,11 @@ inline std::filesystem::path record_file_path(std::string_view text) {
     return std::filesystem::absolute(std::filesystem::path(utf8)).lexically_normal();
 }
 
+inline std::string record_path_text(const std::filesystem::path &path) {
+    const auto units = path.u8string();
+    return {units.begin(), units.end()};
+}
+
 inline bool same_file(std::string_view one, std::string_view other) {
     const auto first = record_file_path(one);
     const auto second = record_file_path(other);
@@ -73,7 +78,7 @@ inline kinetra::RunRecord read_record(const std::filesystem::path &path, std::st
                                       std::uint32_t version) {
     std::ifstream in(path, std::ios::binary);
     if (!in)
-        throw std::runtime_error("Cannot read the run record " + path.string());
+        throw std::runtime_error("Cannot read the run record " + record_path_text(path));
     auto record = kinetra::read_run_record(in, kind);
     if (record.version != version)
         throw std::runtime_error("Run record version " + std::to_string(record.version) + " of " +
@@ -98,7 +103,7 @@ class RecordFile {
   public:
     explicit RecordFile(const std::filesystem::path &path) : out_(path, std::ios::binary | std::ios::trunc) {
         if (!out_)
-            throw std::runtime_error("Cannot write the run record " + path.string());
+            throw std::runtime_error("Cannot write the run record " + record_path_text(path));
     }
     RecordFile(const RecordFile &) = delete;
     RecordFile &operator=(const RecordFile &) = delete;
@@ -144,17 +149,8 @@ template <RecordedRun Run> kinetra::ControlTarget recorded_target(Run &run, kine
 
 template <RecordedRun Run> void recorded_frame(Run &run, kinetra::RunRecorder *recorder) {
     run.frame();
-    if (recorder)
+    if (recorder && !run.quit_flag())
         recorder->frame(run.ticks(), run.fingerprint());
-}
-
-template <RecordedRun Run>
-void run_controlled(Run &run, std::uint16_t port, kinetra::RunRecorder *recorder, std::ostream &out) {
-    kinetra::ControlInterpreter interpreter(recorded_target(run, recorder));
-    run_controlled(
-        port, interpreter, run.time(), run.quit_flag(), [&] { recorded_frame(run, recorder); }, out);
-    if (recorder)
-        recorder->end();
 }
 
 template <RecordedRun Run>
@@ -181,6 +177,7 @@ inline int replay_exit_code(const kinetra::ReplayResult &result, bool rerecorded
 template <RecordedRun Run>
 void control_and_record(Run &run, std::uint16_t port, const std::optional<std::filesystem::path> &record_path,
                         kinetra::RunRecord header, std::ostream &out) {
+    kinetra::ControlSocket socket(port);
     std::optional<RecordFile> file;
     kinetra::RunRecorder *recorder = nullptr;
     if (record_path) {
@@ -188,7 +185,11 @@ void control_and_record(Run &run, std::uint16_t port, const std::optional<std::f
         header.start = {run.ticks(), run.fingerprint()};
         recorder = &file->start(header);
     }
-    run_controlled(run, port, recorder, out);
+    out << "Control port: " << socket.port() << '\n' << std::flush;
+    kinetra::ControlInterpreter interpreter(recorded_target(run, recorder));
+    run_controlled(socket, interpreter, run.time(), run.quit_flag(), [&] { recorded_frame(run, recorder); });
+    if (recorder)
+        recorder->end();
 }
 
 template <RecordedRun Run>

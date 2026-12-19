@@ -64,15 +64,26 @@ TEST_CASE("an Evo run recorded from its seed replays to a tick with the recorded
     const auto result = kinetra::replay(record, target(world), {.to_tick = 240});
     CHECK(result.passed());
     CHECK(world.ticks() == 240);
-    CHECK(result.reached == record.frames[239]);
+    CHECK(result.reached == record.frames[239].state);
 }
 
-TEST_CASE("an Evo replay with other rules names its first divergent tick") {
+TEST_CASE("an Evo replay that runs one tick too many at tick 50 names that tick") {
     const auto record = read(recorded(13, 120));
-    evo::WorldSettings other = settings(record);
-    other.hunters = 3;
-    evo::World world(other, 13, founders(13));
-    const auto result = kinetra::replay(record, target(world));
+    evo::World world(settings(record), 13, founders(13));
+    const kinetra::ReplayTarget hurried{.frame =
+                                            [&world](std::uint64_t) {
+                                                world.tick();
+                                                if (world.ticks() == 50)
+                                                    world.tick();
+                                            },
+                                        .tick = [&world] { return world.ticks(); },
+                                        .fingerprint = [&world] { return world.fingerprint(); }};
+    const auto result = kinetra::replay(record, hurried);
     REQUIRE(result.divergence);
+    CHECK(result.divergence->frame == 49);
+    CHECK(result.divergence->reason == "tick");
+    CHECK(result.divergence->expected == record.frames[49].state);
+    CHECK(result.divergence->actual.tick == 51);
+    CHECK(result.frames == 50);
     CHECK_FALSE(result.passed());
 }
