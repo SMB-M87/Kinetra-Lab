@@ -1,0 +1,11 @@
+# Theme folders: <folder>: <prefix> <index page> (tools/check_docs.py --wiki, SMB-M87/Kinetra-Lab#1054).
+demo: Demo Demo
+dotio: Dotio Dotio
+evo: Evo Evo
+i4sim: I4sim I4sim
+launcher: Launcher Launcher
+shared: Shared Labs
+tools: Tools Tools
+releases: Releases Releases
+history: History History
+way-of-working: Work Work
