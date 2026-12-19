@@ -1,0 +1,7 @@
+"Profile, step","Tier 1, cuts in mover-seconds (gate)","Tier 2, products per hour (gate)","Tier 3, waiting (gate)","Cuts in ticks, tier 1 until 2026-12-04 (reported)",Verdict
+"Reciprocal, 200","1.06 against 0 per run [+1.01, +1.12], worse","+0.5 % [-0.1, +1.1], inconclusive","-49.1 % [-68.3, -32.7], better","212 against 0, worse",**worse**
+"Reciprocal, 400","0 against 0, equivalent","+0.1 % [-0.6, +0.8], equivalent","+7.6 % [-14.8, +29.1], inconclusive","0, equivalent",inconclusive
+"Reciprocal, 800","0 against 0, equivalent","-0.1 % [-0.8, +0.6], equivalent","-0.3 % [-19.4, +17.3], equivalent","0, equivalent",**equivalent**
+"Improved, 200","+196.7 % [+65.7, +378.0], worse","-0.6 % [-1.1, -0.2], worse","+360.1 % [+150.2, +732.4], worse","-62.9 % [-117.2, -19.7], *better*",**worse**
+"Improved, 400","+5.5 % [-55.9, +59.7], inconclusive","-0.3 % [-0.6, 0.0], equivalent","-40.3 % [-83.4, -7.4], inconclusive","-73.6 % [-122.2, -41.2], *better*",inconclusive
+"Improved, 800","+44.6 % [-29.3, +139.4], inconclusive","-0.1 % [-0.3, +0.2], equivalent","-31.8 % [-69.9, +1.6], inconclusive","-27.7 % [-76.7, +22.4]",inconclusive

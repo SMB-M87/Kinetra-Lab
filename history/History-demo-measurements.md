@@ -24,49 +24,17 @@ At 120 the contact gate is inconclusive by Maze, Bottleneck and Chaos, with one 
 
 [paths.json](https://github.com/SMB-M87/Kinetra-Lab/blob/ac5778a1fa40f36620ac2b5266030adeec47c358/labs/demo/experiments/paths.json), today's routes against Demo's choice, measured on 2026-12-04 (Linux, GCC, Release, 30 seeds of 60 s): every gate passes.
 
-| Gate | Change, 95 % interval | Verdict |
-| --- | --- | --- |
-| Turning per unit on routes, *better* beyond 5 % | −8.7 % [−9.3, −8.2] | *better* |
-| Peak curvature on routes, *better* beyond 10 % | −12.4 % [−13.1, −11.7] | *better* |
-| Path length per leg | −0.9 % [−1.0, −0.8] | *not worse* |
-| Tier 1 | 0 against 0 | *not worse* |
-| Contact episodes | −6.8 % [−17.4, +3.3] | *not worse* |
-| Legs per minute | +6.5 % [+5.9, +7.0] | *not worse* |
+*Table 1: [History-demo-measurements-1.csv](History-demo-measurements-1.csv), 6 rows. Columns: Gate; Change, 95 % interval; Verdict.*
 
 Waiting by displacement falls 76 %. Per scenario, today's routes → Demo's choice, the means over the seeds:
 
-| Scenario | Turning (rad per unit) | Peak curvature (rad per unit) | Path length per leg | Contact episodes, interval of the difference | Legs per minute |
-| --- | --- | --- | --- | --- | --- |
-| Maze | 0.297 → 0.240 | 1.264 → 0.802 | 1.549 → 1.511 | 0.90 → 1.33 [−0.13, +0.97] | 22.5 → 24.0 |
-| Doorway | 0.056 → 0.048 | 0.317 → 0.190 | 1.012 → 1.007 | 0 → 0 | 42.0 → 42.0 |
-| Corridor | 0.033 → 0.028 | 0.095 → 0.122 | 1.004 → 1.002 | 0 → 0 | 48.0 → 60.0 |
-| Crossing | 0.009 → 0.009 | 0.027 → 0.027 | 1.001 → 1.001 | 0 → 0 | 66.0 → 66.0 |
-| Circle | 0.060 → 0.060 | 0.340 → 0.340 | 1.044 → 1.044 | 0 → 0 | 96.0 → 96.0 |
-| Bottleneck | 0.159 → 0.107 | 1.194 → 0.729 | 1.092 → 1.047 | 8.07 → 5.13 [−4.23, −1.53] | 68.0 → 79.9 |
-| Chaos | 0.139 → 0.148 | 1.129 → 1.165 | 1.075 → 1.077 | 1.43 → 1.63 [−0.43, +0.80] | 433.8 → 434.2 |
-| Fleet | 0.419 → 0.424 | 1.912 → 1.877 | 1.004 → 1.004 | 0 → 0 | 2021.1 → 2065.1 |
-| Swarm | 0.250 → 0.261 | 1.036 → 1.038 | 1.001 → 1.001 | 8.40 → 9.23 [−0.80, +2.27] | 3177.8 → 3491.5 |
-| Terrain, 24 agents | no routes | no routes | no legs | 2.67 → 2.67 | no legs |
+*Table 2: [History-demo-measurements-2.csv](History-demo-measurements-2.csv), 10 rows. Columns: Scenario; Turning (rad per unit); Peak curvature (rad per unit); Path length per leg; Contact episodes, interval of the difference; Legs per minute.*
 
 Turning falls where the route decides it, in Maze, Doorway, Corridor and Bottleneck; Crossing and Circle plan straight routes, and in Fleet, Swarm and Chaos agents turn on their routes by avoidance and by their scripts' quarter-second legs, so the pooled gain stays below the design's 10 %, and the gate asks 5 %. No scenario has more contact episodes beyond its interval; Maze, Chaos and Swarm have more on average, within it.
 
 Every method, each with Demo's visible route target and with pure pursuit, by [paths-methods.json](https://github.com/SMB-M87/Kinetra-Lab/blob/ac5778a1fa40f36620ac2b5266030adeec47c358/labs/demo/experiments/paths-methods.json) (2026-12-04, 3,900 runs, 400 s), against today's routes, pooled; the last column names the scenarios whose contact episodes rise beyond their interval:
 
-| Method | Turning | Peak curvature | Path length | Contact episodes | Legs per minute | Fallbacks per run | More contact |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| `shortcut` | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0 | — |
-| `funnel` | +1.0 % [+0.4, +1.7] | +1.7 % [+0.8, +2.7] | 0.0 % | +4.8 % [−7.5, +16.6] | −5.1 % [−6.1, −4.2] | 113 | Chaos |
-| `catmull_rom` | −1.9 % [−2.5, −1.2] | −7.2 % [−8.1, −6.4] | −0.2 % | +11.5 % [−2.5, +25.9] | +0.8 % [−0.1, +1.7] | 5 | — |
-| `funnel_catmull_rom` | −1.9 % [−2.5, −1.3] | −6.9 % [−7.8, −6.1] | −0.3 % | +11.0 % [−1.1, +23.1] | +1.0 % [+0.2, +1.8] | 121 | Bottleneck, Chaos |
-| `chaikin` | −3.3 % [−3.9, −2.8] | −3.8 % [−4.5, −3.2] | −0.3 % | +3.3 % [−10.6, +16.9] | +0.6 % [−0.2, +1.3] | 35 | — |
-| `fillet` | −1.1 % [−1.7, −0.6] | −1.2 % [−1.9, −0.3] | −0.2 % | +7.0 % [−6.4, +21.7] | 0.0 % [−0.8, +0.7] | 0 | — |
-| `none`, pursuit | −6.1 % [−6.7, −5.4] | −10.0 % [−10.8, −9.2] | −1.2 % | −21.6 % [−36.5, −7.8] | +0.1 % [−0.6, +1.0] | 0 | — |
-| `shortcut`, pursuit | −6.1 % [−6.7, −5.4] | −10.0 % [−10.8, −9.2] | −1.2 % | −21.6 % [−36.3, −7.9] | +0.1 % [−0.6, +1.0] | 0 | — |
-| `funnel`, pursuit | −5.3 % [−5.9, −4.7] | −8.0 % [−8.9, −7.1] | −1.2 % | +2.6 % [−13.4, +18.0] | +4.1 % [+3.0, +5.2] | 138 | Maze |
-| `catmull_rom`, pursuit | −10.3 % [−10.8, −9.8] | −13.4 % [−14.1, −12.6] | −0.4 % | −10.2 % [−23.9, +2.6] | +6.0 % [+5.2, +6.8] | 4 | Maze |
-| **`funnel_catmull_rom`, pursuit** | −8.7 % [−9.3, −8.2] | −12.4 % [−13.1, −11.7] | −0.9 % | −6.8 % [−22.2, +7.3] | +6.5 % [+5.7, +7.3] | 112 | — |
-| `chaikin`, pursuit | −7.7 % [−8.3, −7.1] | −10.2 % [−11.0, −9.4] | −1.3 % | −14.8 % [−27.2, −3.0] | +4.9 % [+3.6, +6.1] | 35 | — |
-| `fillet`, pursuit | −7.6 % [−8.2, −7.0] | −9.8 % [−10.6, −9.0] | −1.2 % | −5.9 % [−18.8, +6.5] | +4.9 % [+3.5, +6.1] | 0 | — |
+*Table 3: [History-demo-measurements-3.csv](History-demo-measurements-3.csv), 13 rows. Columns: Method; Turning; Peak curvature; Path length; Contact episodes; Legs per minute; Fallbacks per run; More contact.*
 
 With Demo's visible route target, the smoothed routes turn barely less, since `route_target()` already skips every waypoint in sight, and the splines bring more contact into Bottleneck and Chaos: their agents cut the samples towards the corners of the gap. Pure pursuit follows the curve and removes most of it: Bottleneck turns 33 % less with 36 % fewer contact episodes. `shortcut` changes nothing, since `Navigation::path()` already pulls its route taut by line of sight.
 
@@ -74,14 +42,7 @@ With Demo's visible route target, the smoothed routes turn barely less, since `r
 
 Measured on 2026-12-05 (Linux, GCC, Release, 30 seeds of 60 s), routes against fields:
 
-| | Rally | Bottleneck |
-| --- | --- | --- |
-| Tier 1 | 0 against 0 | 0 against 0 |
-| Contact episodes | 8.53 → 0.03, −99.6 % | 8.07 → 0, −100 % |
-| Legs per minute | 203 → 174, −14.9 % [−19.1, −10.7] (reported) | 68.0 → 78.8, +16.0 % [+12.2, +19.6] (gate, *not worse*) |
-| Routes planned per minute | 998 → 329, −67 % (gate, *better*) | 409 → 184, −55 % (gate, *better*) |
-| Fields built per run | 30 | 21 |
-| Wall time per tick, `--jobs 1`, median | 123 → 133 µs, +8 % | 29.5 → 33.3 µs, +13 % |
+*Table 4: [History-demo-measurements-4.csv](History-demo-measurements-4.csv), 6 rows. Columns: (row name); Rally; Bottleneck.*
 
 Before settling Rally's gates, the user had one more attempt measured: the field ending at the group's edge, and kept, not built again, while its crowd arrives. Each source and radius was measured:
 
@@ -97,14 +58,7 @@ None held within 5 %.
 
 Measured on 2026-12-05 (Linux, GCC, Release, 30 seeds of 60 s), `fixed` against `assigned`:
 
-| | Fleet | Swarm | Pooled |
-| --- | --- | --- | --- |
-| Tier 1 | 0 against 0 | 0 against 0 | not worse (gate) |
-| Contact episodes | 0 → 0 | 8.4 → 2.77 | −67.1 % [−80.6, −54.4] (gate, *not worse*) |
-| `slot_error` | 0.382 → 0.300, −21.6 % | 1.096 → 0.448, −59.1 % | −49.4 % [−52.0, −46.9] (gate, *better* beyond 10 %) |
-| `formation_error` | 1.300 → 1.458, +12 % | 1.945 → 1.743, −10 % | −1.4 % [−2.7, −0.1] (reported) |
-| Legs per minute | 2021 → 12 | 3178 → 30 | reported: only the first legs, to the slots of the start |
-| Ticks per wall-clock second | −8 % | −3 % | reported |
+*Table 5: [History-demo-measurements-5.csv](History-demo-measurements-5.csv), 6 rows. Columns: (row name); Fleet; Swarm; Pooled.*
 
 ## The comparison (2026-12-03 and 2026-12-04)
 
@@ -131,16 +85,7 @@ Why the guarantee falls short, found with a trace of each tick's `kinetra::Avoid
 
 **With Kinetra `d0a82da`** ([Kinetra#200](https://github.com/SMB-M87/Kinetra/pull/200)), which answers the last three: cooperative pairs keep their simultaneous braking trajectories apart, so a follower keeps about two radii, the clearance and twice its travel over the tick; terrain beside a route is `hard_only`; and the guarantee computes with `StepDisplacement::world_step`. Remeasured on 2026-12-04 (`guarantee.json`, Linux, GCC, Release), still **failing** both gates, by much less:
 
-| Scenario | Agent-pair episodes per run, off / on | Legs per minute, off / on |
-| --- | --- | --- |
-| Maze | 0.9 / 0 | 22.5 / 21.9 |
-| Doorway | 0 / 0 | 42 / 36 |
-| Corridor, Crossing, Circle | 0 / 0 | 48, 66, 96 / the same |
-| Bottleneck | 8.07 / 0 | 68 / 56.6 |
-| Chaos | 1.43 / 0 | 433.8 / 407.9 |
-| Fleet | 0 / 0 | 2021 / 1960 |
-| Swarm | 8.4 / 2.77 | 3178 / 2717 |
-| Terrain | 0 / 0 | none |
+*Table 6: [History-demo-measurements-6.csv](History-demo-measurements-6.csv), 8 rows. Columns: Scenario; Agent-pair episodes per run, off / on; Legs per minute, off / on.*
 
 - Agent pairs: 1.88 against 0.28 episodes per run; every one is in Swarm and falls in its first six ticks (each seed counts as many in 0.05 s as in 60 s), from its authored overlapping start. Every other scenario has none in any run.
 - Tier 2 *better*, −73.8 % [−81.0, −66.8]; tier 1 zero on both sides.

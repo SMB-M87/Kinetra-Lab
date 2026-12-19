@@ -1,0 +1,7 @@
+,Rally,Bottleneck
+Tier 1,0 against 0,0 against 0
+Contact episodes,"8.53 → 0.03, −99.6 %","8.07 → 0, −100 %"
+Legs per minute,"203 → 174, −14.9 % [−19.1, −10.7] (reported)","68.0 → 78.8, +16.0 % [+12.2, +19.6] (gate, *not worse*)"
+Routes planned per minute,"998 → 329, −67 % (gate, *better*)","409 → 184, −55 % (gate, *better*)"
+Fields built per run,30,21
+"Wall time per tick, `--jobs 1`, median","123 → 133 µs, +8 %","29.5 → 33.3 µs, +13 %"

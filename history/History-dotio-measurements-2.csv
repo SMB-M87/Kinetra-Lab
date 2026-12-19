@@ -1,0 +1,7 @@
+Scenario,Pursuit success,Pursuit (s),"Spread of a paired difference, success / duration",Player deaths per 10 min,Slowest decision (ms)
+`easy`,71.3 %,3.99,±7.6 % / ±8.1 %,0.0,0.35
+`medium`,91.6 %,2.95,±3.0 % / ±8.2 %,14.8,0.26
+`hard`,98.6 %,2.05,±0.7 % / ±7.6 %,33.4,0.20
+`easy:mixed`,88.5 %,2.26,±9.9 % / ±22.0 %,5.1,0.31
+`medium:mixed`,97.0 %,1.80,±2.9 % / ±21.8 %,19.8,1.10
+`hard:mixed`,99.5 %,1.45,±0.6 % / ±17.2 %,37.3,0.34

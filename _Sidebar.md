@@ -108,13 +108,15 @@
 </details>
 
 <details>
-<summary><b>History</b> (9)</summary>
+<summary><b>History</b> (11)</summary>
 
 - [Overview](History)
 - [Bench comparison history](History-bench-comparison)
 - [Demo measurement history](History-demo-measurements)
 - [Dotio measurement history](History-dotio-measurements)
 - [Evo decision log](History-evo-decision-log)
+- [Evo decision log, v0.2](History-evo-decision-log-v0_2)
+- [Evo decision log, v0.3](History-evo-decision-log-v0_3)
 - [Evo speed history](History-evo-speed)
 - [i4sim measurement history](History-i4sim-measurements)
 - [i4sim motion benchmark baselines](History-i4sim-motion-baselines)

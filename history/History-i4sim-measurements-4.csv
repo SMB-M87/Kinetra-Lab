@@ -1,0 +1,6 @@
+Step,Tier 1 `at_most 0`,"Products per hour, 893.4 baseline","Waiting per goal-hour, 94.9 baseline",Ticks per second,"Unguarded, mover-s per run"
+200,"0 in every run, passes","+1.2 % [+0.3, +1.9], not worse","+67.0 % [+43.7, +98.9]",−20.0 %,0.044
+400,passes,"+1.2 % [+0.2, +2.1], not worse","+66.7 % [+41.6, +102.1]",−11.1 %,0.065
+800,passes,"+1.3 % [+0.6, +2.0], not worse","+48.5 % [+33.9, +62.7]",−11.9 %,0.049
+"1600, 30 seeds",passes,"−0.2 % [−3.2, +1.6], inconclusive within 1 %","+87.6 % [+55.5, +136.3]",−10.7 %,0.028
+"1600, 60 seeds (`guarantee-1600.json`)","0 in all 300 runs, passes","−0.1 % [−1.9, +1.2] of 892.8, not worse within 2 %","+97.4 % [+71.0, +131.3]",,
