@@ -47,7 +47,9 @@ Each lab's entry page says what it shows, how to play it and how it is built; it
 ## Shared code and launcher
 
 - [Labs](Labs): the code every lab shares, from the key binding to the run's store.
-- [System architecture](Shared-architecture): how Lab, the engine and the build targets fit together. Why the boundaries are as they are: Kinetra's [architecture](https://github.com/SMB-M87/Kinetra/wiki/Engine-architecture#system-context) and [conventions](https://github.com/SMB-M87/Kinetra/wiki/Work-conventions#engine-or-application); the why of a change is in its pull request's *Decisions*, older ones in the [decision index](https://github.com/SMB-M87/Kinetra/wiki/2026-12-01-decision-index) (0002 to 0007 are Demo and Dotio's).
+- [System architecture](Shared-architecture): how a lab's layers, the composition roots and the engine's targets fit together, how a session runs, and what the debug layers draw. Why the boundaries are as they are: Kinetra's [architecture](https://github.com/SMB-M87/Kinetra/wiki/Engine-architecture#system-context) and [conventions](https://github.com/SMB-M87/Kinetra/wiki/Work-conventions#engine-or-application); the why of a change is in its pull request's *Decisions*, older ones in the [decision index](https://github.com/SMB-M87/Kinetra/wiki/2026-12-01-decision-index) (0002 to 0007 are Demo and Dotio's).
+- [Saved data](Shared-saved-data): the run's store and data folder, versioned documents, the saved settings and the scene files a person edits.
+- [Diagnostics](Shared-diagnostics): the run log, snapshots, the agent channel and the inspector trace.
 - [External dependencies](Shared-external): changing Kinetra from Lab, the submodule pointer and its detached HEAD.
 - [Performance](Shared-performance): where the applications spend their time, and how to measure a change.
 - [Windows](Shared-windows): the cross build from WSL, the native MSYS2 build, tests and CI.
