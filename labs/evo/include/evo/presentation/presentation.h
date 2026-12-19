@@ -147,6 +147,7 @@ struct StatisticsBand {
     kinetra::ui::Rect bounds, fold;
     float scale{};
     std::vector<StatisticsRow> rows;
+    bool yields_map{};
 };
 inline constexpr float statistics_smallest_scale = 1, statistics_band_room = 300;
 inline constexpr int statistics_folded_lines = 2;
@@ -211,6 +212,8 @@ float map_clear_top(const Application &application, const kinetra::ui::Theme &th
                     const kinetra::ui::TouchControls<PlayAction> *controls = nullptr);
 std::optional<float> folded_map_clear_top(const Application &application, const kinetra::ui::Theme &theme,
                                           kinetra::Vec2 viewport);
+std::optional<float> open_map_clear_top(const Application &application, const kinetra::ui::Theme &theme,
+                                        kinetra::Vec2 viewport);
 
 struct MapContent {
     kinetra::Aabb world{}, camera{};

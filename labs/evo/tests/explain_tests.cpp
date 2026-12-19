@@ -2188,54 +2188,68 @@ TEST_CASE("on a phone the Statistics panel takes no pointer path from another co
         run(*phone.session, phone.input, phone.camera, 2);
         CHECK(application.world().tally().scattered == scattered);
     }
-    SUBCASE("on a short screen the open panel stays below the top row and the map's title row, and drops "
-            "whole lines but never time and generations") {
+    SUBCASE("on a short screen the panel stays below the top row and the map's title row, keeps its rows "
+            "inside, and drops whole lines but never time and generations") {
         const std::array<std::pair<std::string_view, std::string_view>, 6> labels{{
-            {"evo.hud.time", "TIME "},
-            {"evo.hud.generation", "GENERATION "},
-            {"evo.hud.rift", "RIFT "},
-            {"evo.hud.tools", "STONES "},
-            {"evo.hud.camps", "CAMPS "},
-            {"evo.hud.mines", "MINES "},
+            {"evo.hud.time", "TIME"},
+            {"evo.hud.generation", "GENERATION"},
+            {"evo.hud.rift", "RIFT"},
+            {"evo.hud.tools", "STONES"},
+            {"evo.hud.camps", "CAMPS"},
+            {"evo.hud.mines", "MINES"},
         }};
         bool cut = false;
         for (const Vec2 viewport :
              {Vec2{320, 480}, Vec2{480, 320}, Vec2{320, 568}, Vec2{320, 440}, Vec2{360, 480}, Vec2{320, 420},
               Vec2{300, 400}, Vec2{360, 440}, Vec2{320, 380}}) {
-            INFO(viewport.x);
-            INFO(viewport.y);
-            PhoneScreen phone(evo::Configuration::open_world, viewport);
-            auto &application = phone.application();
-            application.statistics_folded = false;
-            run(*phone.session, phone.input, phone.camera);
-            const auto band = rect_of(*phone.session, "evo.hud.statistics");
-            REQUIRE(band.has_value());
-            CHECK(band->top() >= evo::HandToolbar::height);
-            CHECK(band->bottom() <= viewport.y);
-            for (const auto &entry : phone.session->explained().entries())
-                if (!entry.world && (entry.card == "evo.hud.map" || entry.card == "evo.hud.map_fold"))
-                    CHECK_FALSE(overlap(entry.rect, *band));
+            for (const bool folded : {true, false}) {
+                INFO(viewport.x);
+                INFO(viewport.y);
+                INFO(folded);
+                PhoneScreen phone(evo::Configuration::open_world, viewport);
+                auto &application = phone.application();
+                application.statistics_folded = folded;
+                run(*phone.session, phone.input, phone.camera);
+                const auto band = rect_of(*phone.session, "evo.hud.statistics");
+                REQUIRE(band.has_value());
+                CHECK(band->top() >= evo::HandToolbar::height);
+                CHECK(band->bottom() <= viewport.y);
+                for (const auto &entry : phone.session->explained().entries())
+                    if (!entry.world && (entry.card == "evo.hud.map" || entry.card == "evo.hud.map_fold"))
+                        CHECK_FALSE(overlap(entry.rect, *band));
+                for (const auto &entry : phone.session->explained().entries())
+                    if (!entry.world &&
+                        std::ranges::find(labels, entry.card,
+                                          &std::pair<std::string_view, std::string_view>::first) !=
+                            labels.end())
+                        CHECK(inside(entry.rect, *band));
 
-            auto controls = evo::touch_controls();
-            kinetra::Actions<evo::PlayAction> touched;
-            touched.device = kinetra::Device::touch;
-            touched.read = true;
-            controls.read(SyntheticInput{}.next_frame(), evo::bindings(), touched, viewport);
-            const auto rows = evo::statistics_band(application, viewport, &controls, evo::theme());
-            REQUIRE(rows.has_value());
-            std::vector<std::string_view> cards;
-            for (const auto &row : rows->rows)
-                if (std::ranges::find(cards, row.card) == cards.end()) {
-                    cards.push_back(row.card);
-                    const auto label = std::ranges::find(
-                        labels, row.card, &std::pair<std::string_view, std::string_view>::first);
-                    REQUIRE(label != labels.end());
-                    CHECK_MESSAGE(row.text.starts_with(label->second),
-                                  "a line shows from its start: " << row.text);
-                }
-            CHECK(std::ranges::find(cards, std::string_view{"evo.hud.time"}) != cards.end());
-            CHECK(std::ranges::find(cards, std::string_view{"evo.hud.generation"}) != cards.end());
-            cut = cut || std::ranges::find(cards, std::string_view{"evo.hud.camps"}) == cards.end();
+                auto controls = evo::touch_controls();
+                kinetra::Actions<evo::PlayAction> touched;
+                touched.device = kinetra::Device::touch;
+                touched.read = true;
+                controls.read(SyntheticInput{}.next_frame(), evo::bindings(), touched, viewport);
+                const auto rows = evo::statistics_band(application, viewport, &controls, evo::theme());
+                REQUIRE(rows.has_value());
+                std::vector<std::string_view> cards;
+                for (const auto &row : rows->rows)
+                    if (std::ranges::find(cards, row.card) == cards.end()) {
+                        cards.push_back(row.card);
+                        const auto label = std::ranges::find(
+                            labels, row.card, &std::pair<std::string_view, std::string_view>::first);
+                        REQUIRE(label != labels.end());
+                        CHECK_MESSAGE(row.text.starts_with(label->second),
+                                      "a line shows from its start: " << row.text);
+                    }
+                for (const auto &row : rows->rows)
+                    CHECK_MESSAGE(row.corner.x + kinetra::text_width(row.text) * rows->scale <=
+                                      rows->bounds.right() + 0.5f,
+                                  "a row stays inside the panel: " << row.text);
+                CHECK(std::ranges::find(cards, std::string_view{"evo.hud.time"}) != cards.end());
+                CHECK(std::ranges::find(cards, std::string_view{"evo.hud.generation"}) != cards.end());
+                cut = cut ||
+                      (!folded && std::ranges::find(cards, std::string_view{"evo.hud.camps"}) == cards.end());
+            }
         }
         CHECK_MESSAGE(cut, "at least one size is short enough that a line drops");
     }

@@ -25,6 +25,20 @@ constexpr float smallest_dot = 2, dot_growth = 5;
 constexpr float smallest_map_height = 60;
 constexpr float below_map = 6;
 
+struct OpenMapHeights {
+    float shown, whole;
+};
+
+OpenMapHeights open_map_heights(const kinetra::ui::Theme &theme, kinetra::Vec2 viewport) {
+    const float scale = map_scale(theme, viewport);
+    const float row = theme.metrics.row_height * scale, gap = theme.metrics.gap * scale,
+                padding = theme.metrics.padding * scale;
+    const float chrome = row + 2 * padding + gap + row;
+    const float room = viewport.y / 2 - flows_panel_clear_top - chrome;
+    const float shown = std::clamp(room, smallest_map_height * scale, map_height * scale);
+    return {shown, chrome + shown};
+}
+
 std::vector<kinetra::Aabb> explored_runs(const OpenTerrain &terrain) {
     std::vector<kinetra::Aabb> runs;
     for (const auto cell : terrain.revealed()) {
@@ -55,17 +69,13 @@ std::optional<MapLayout> map_layout(const Application &application, const kinetr
     const kinetra::Input none{};
     kinetra::ui::FrameState state;
     kinetra::ui::Frame frame(none, theme, scale, state);
-    const float row = theme.metrics.row_height * scale, gap = theme.metrics.gap * scale,
-                padding = theme.metrics.padding * scale;
-    const float chrome = row + 2 * padding + gap + row;
-    const float room = viewport.y / 2 - flows_panel_clear_top - chrome;
-    const float shown_height = std::clamp(room, smallest_map_height * scale, map_height * scale);
-    const float height = chrome + shown_height;
+    const float row = theme.metrics.row_height * scale, padding = theme.metrics.padding * scale;
+    const auto [shown_height, height] = open_map_heights(theme, viewport);
     MapLayout layout;
     layout.folded = application.map_folded;
-    if (!layout.folded && !application.statistics_folded)
+    if (!layout.folded)
         if (const auto band = statistics_band(application, viewport, controls, theme);
-            band && band->bounds.top() < flows_panel_clear_top + height + below_map) {
+            band && band->yields_map) {
             layout.folded = true;
             layout.yielded = true;
         }
@@ -92,6 +102,13 @@ std::optional<float> folded_map_clear_top(const Application &application, const 
     if (!application.statistics || !application.world().open_terrain())
         return std::nullopt;
     return flows_panel_clear_top + theme.metrics.row_height * map_scale(theme, viewport) + below_map;
+}
+
+std::optional<float> open_map_clear_top(const Application &application, const kinetra::ui::Theme &theme,
+                                        Vec2 viewport) {
+    if (!application.statistics || !application.world().open_terrain() || application.map_folded)
+        return std::nullopt;
+    return flows_panel_clear_top + open_map_heights(theme, viewport).whole + below_map;
 }
 
 MapContent map_content(const Application &application, const kinetra::ui::Theme &theme, kinetra::Aabb view) {

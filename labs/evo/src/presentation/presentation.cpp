@@ -2465,18 +2465,30 @@ namespace {
 std::vector<std::string> wrapped(std::string_view line, float width) {
     std::vector<std::string> rows;
     std::string row;
+    const auto add = [&](std::string_view word, std::string_view between) {
+        std::string longer = row.empty() ? std::string(word) : row + std::string(between) + std::string(word);
+        if (!row.empty() && kinetra::text_width(longer) > width) {
+            rows.push_back(std::move(row));
+            row = std::string(word);
+        } else {
+            row = std::move(longer);
+        }
+    };
     constexpr std::string_view between = "  ";
     while (!line.empty()) {
         const auto end = line.find(between);
-        const auto piece = line.substr(0, end);
+        auto piece = line.substr(0, end);
         line = end == std::string_view::npos ? std::string_view{} : line.substr(end + between.size());
-        std::string longer =
-            row.empty() ? std::string(piece) : row + std::string(between) + std::string(piece);
-        if (!row.empty() && kinetra::text_width(longer) > width) {
-            rows.push_back(row);
-            row = std::string(piece);
-        } else {
-            row = std::move(longer);
+        if (kinetra::text_width(piece) <= width) {
+            add(piece, between);
+            continue;
+        }
+        std::string_view gap = between;
+        while (!piece.empty()) {
+            const auto space = piece.find(' ');
+            add(piece.substr(0, space), gap);
+            gap = " ";
+            piece = space == std::string_view::npos ? std::string_view{} : piece.substr(space + 1);
         }
     }
     if (!row.empty())
@@ -2510,8 +2522,6 @@ std::optional<StatisticsBand> statistics_band(const Application &application, Ve
     const float margin = kinetra::hud::margin;
     const float chrome_scale = kinetra::DebugMenu::scale(viewport);
     const float padding = theme.metrics.padding * chrome_scale, bar = theme.metrics.row_height * chrome_scale;
-    const float ceiling =
-        folded_map_clear_top(application, theme, viewport).value_or(HandToolbar::height + margin);
 
     auto lines = statistics_text(application);
     std::erase_if(lines, [&](const StatisticsLine &line) {
@@ -2539,37 +2549,56 @@ std::optional<StatisticsBand> statistics_band(const Application &application, Ve
         return static_cast<float>(std::ranges::count_if(
             rows, [](const auto &row) { return row.second->line <= statistics_folded_lines; }));
     };
-    float above_scale = 0;
-    const auto above = rows_within(margin, viewport.x - margin, above_scale);
-    const bool above_fits =
-        top - margin - ceiling >= bar + 2 * padding + kept_rows(above) * row_height_at(above_scale);
-    const bool between = right - left - 2 * margin >= statistics_band_room || !above_fits;
-    const float band_left = between ? left + margin : margin;
-    const float band_right = between ? right - margin : viewport.x - margin;
-    const float bottom = between ? viewport.y - margin : top - margin;
+    const auto under = [&](float ceiling, std::size_t &shown, bool &fits) {
+        float above_scale = 0;
+        const auto above = rows_within(margin, viewport.x - margin, above_scale);
+        const bool above_fits =
+            top - margin - ceiling >= bar + 2 * padding + kept_rows(above) * row_height_at(above_scale);
+        const bool between = right - left - 2 * margin >= statistics_band_room || !above_fits;
+        const float band_left = between ? left + margin : margin;
+        const float band_right = between ? right - margin : viewport.x - margin;
+        const float bottom = between ? viewport.y - margin : top - margin;
 
-    StatisticsBand band;
-    auto rows = between ? rows_within(band_left, band_right, band.scale) : above;
-    if (!between)
-        band.scale = above_scale;
-    const float row_height = row_height_at(band.scale);
-    const float fitting = (bottom - ceiling - bar - 2 * padding) / row_height;
-    while (static_cast<float>(rows.size()) > fitting && !rows.empty() &&
-           rows.front().second->line > statistics_folded_lines) {
-        const auto *line = rows.front().second;
-        std::erase_if(rows, [&](const auto &row) { return row.second == line; });
-    }
-    const float height = bar + 2 * padding + static_cast<float>(rows.size()) * row_height;
-    band.bounds = {{band_left, bottom - height}, {band_right - band_left, height}};
-    const kinetra::Input none{};
-    kinetra::ui::FrameState state;
-    kinetra::ui::Frame frame(none, theme, chrome_scale, state);
-    band.fold = kinetra::ui::title_button_rect(frame, band.bounds, 0);
-    const auto content = kinetra::ui::panel(frame, band.bounds, "Statistics", statistics_card);
-    float at = content.top();
-    for (auto &[text, line] : rows) {
-        band.rows.push_back({std::move(text), {content.left(), at}, line->color, line->card});
-        at += row_height;
+        StatisticsBand band;
+        auto rows = between ? rows_within(band_left, band_right, band.scale) : above;
+        if (!between)
+            band.scale = above_scale;
+        const float row_height = row_height_at(band.scale);
+        const float fitting = (bottom - ceiling - bar - 2 * padding) / row_height;
+        shown = lines.size();
+        while (static_cast<float>(rows.size()) > fitting && !rows.empty() &&
+               rows.front().second->line > statistics_folded_lines) {
+            const auto *line = rows.front().second;
+            std::erase_if(rows, [&](const auto &row) { return row.second == line; });
+            --shown;
+        }
+        fits = static_cast<float>(rows.size()) <= fitting;
+        const float height = bar + 2 * padding + static_cast<float>(rows.size()) * row_height;
+        band.bounds = {{band_left, bottom - height}, {band_right - band_left, height}};
+        const kinetra::Input none{};
+        kinetra::ui::FrameState state;
+        kinetra::ui::Frame frame(none, theme, chrome_scale, state);
+        band.fold = kinetra::ui::title_button_rect(frame, band.bounds, 0);
+        const auto content = kinetra::ui::panel(frame, band.bounds, "Statistics", statistics_card);
+        float at = content.top();
+        for (auto &[text, line] : rows) {
+            band.rows.push_back({std::move(text), {content.left(), at}, line->color, line->card});
+            at += row_height;
+        }
+        return band;
+    };
+    std::size_t shown = 0;
+    bool fits = false;
+    auto band =
+        under(folded_map_clear_top(application, theme, viewport).value_or(HandToolbar::height + margin),
+              shown, fits);
+    if (const auto open = open_map_clear_top(application, theme, viewport)) {
+        std::size_t shown_below = 0;
+        bool fits_below = false;
+        auto below = under(*open, shown_below, fits_below);
+        if (fits_below && shown_below >= shown)
+            return below;
+        band.yields_map = true;
     }
     return band;
 }
