@@ -148,7 +148,8 @@ class PruneBranchesWorkflowTest(unittest.TestCase):
         self.assertIn('"--dry-run"', text)
 
     def test_permissions_are_the_least_it_needs(self) -> None:
-        self.assertEqual(self.data["permissions"],
+        self.assertEqual(self.data["permissions"], {})
+        self.assertEqual(self.data["jobs"]["prune"]["permissions"],
                          {"contents": "write", "pull-requests": "read"})
 
 

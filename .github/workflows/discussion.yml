@@ -29,12 +29,13 @@ on:
         required: false
         default: ""
 
-permissions:
-  contents: read
-  discussions: write
+permissions: {}
 
 jobs:
   post:
+    permissions:
+      contents: read
+      discussions: write
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
