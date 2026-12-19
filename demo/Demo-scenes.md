@@ -26,12 +26,7 @@ flowchart LR
 
 ## Where your scenes live
 
-A file you run with `--scene` can be anywhere. The launcher's data folder, which keeps your settings, also has a place for scenes, which the launcher will list again with the `+` card:
-
-| Computer | Folder |
-| --- | --- |
-| Windows | `%APPDATA%\Kinetra-Lab` |
-| Linux and others | `$XDG_DATA_HOME/kinetra-lab`, or `~/.local/share/kinetra-lab` |
+A file you run with `--scene` can be anywhere. The launcher's data folder, which keeps your settings, also has a place for scenes, which the launcher will list again with the `+` card: `%APPDATA%\Kinetra-Lab` on Windows, `~/.local/share/kinetra-lab` on Linux ([the data folder](Shared-saved-data#the-runs-store) has the whole rule).
 
 Demo's scenes are the files `demo/scenes/*.json` there. Another folder: `kinetra --data DIR`. With `--data memory` nothing is kept. A file there needs a name of only lowercase letters, digits, `.`, `_` and `-`, ending in `.json`, to be listed: `my-corridor.json` will be, `My Corridor.json` will not.
 
