@@ -21,6 +21,7 @@ add_library(kinetra_dotio_logic
     src/entities/player.cpp
     src/entities/static_object.cpp
     src/inspector.cpp
+    src/killcam.cpp
     src/navigation/cell.cpp
     src/navigation/explored.cpp
     src/navigation/grid.cpp
@@ -43,7 +44,7 @@ if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_dotio_control_tests PREFIX kinetra_dotio_control
         SOURCES tests/control_tests.cpp LIBRARIES kinetra_dotio_logic Kinetra::Control)
     kinetra_add_doctest(kinetra_dotio_snapshot_tests PREFIX kinetra_dotio_snapshot
-        SOURCES tests/snapshot_tests.cpp LIBRARIES kinetra_dotio_logic)
+        SOURCES tests/snapshot_tests.cpp tests/killcam_tests.cpp LIBRARIES kinetra_dotio_logic)
     kinetra_add_doctest(kinetra_dotio_record_tests PREFIX kinetra_dotio_record
         SOURCES tests/record_tests.cpp LIBRARIES kinetra_dotio_logic)
     kinetra_add_doctest(kinetra_dotio_metamorphic_tests PREFIX kinetra_dotio_metamorphic
