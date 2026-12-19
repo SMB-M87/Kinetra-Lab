@@ -38,18 +38,19 @@ Where each area is tested, before the cases one by one.
 | The hand and speed | `open_world_tests.cpp`, `world_state_tests.cpp`, `application_tests.cpp`, `plants_tests.cpp`, `kinetra_evo_graphics:` | Food from the hand stays far from every creature and in a stored world; stone from the hand reaches a camp and a stored world, of pieces and of flow, as version 9; a drought halves the growth of food and of the wild plants for its minute and is stored with the ticks it has left; the hand's hunters are stored with their count; a frame keeps where each creature stood for its trail, which the window draws; the window draws each creature between its last two ticks, paired by id, with a gait that follows the distance it went, leaning into its turn and swinging its tail |
 | Movement | `movement_tests.cpp`, `world_tests.cpp`, `kinetra_evo_arguments:world` | A body's limits from size and elongation; full thrust reaches the top speed; left realized as centripetal acceleration within the turn rate and the rate beyond; the turn radius grows with elongation; a body at rest reverses its heading in bounded time; a world of bodies stored mid-turn goes on tick for tick, as version 7, minds too; a world of gliders read as bodies; a recorded meadow of bodies; a stored world of bodies stays one and refuses `--movement glide` |
 | Ecology | `plants_tests.cpp`, `settling_tests.cpp`, `presentation_tests.cpp`, `observatory_tests.cpp`, `kinetra_evo_arguments:ecology-*`, `kinetra_evo_arguments:world` | A world of flow stored mid-life goes on tick for tick, also with sleeping squares and a working kiln, and damaged files are refused; the ledger's levels and flows; `ledger.jsonl`; The star's night, noon and lag; Arrhenius' doubling; growth by day and dieback by night; spread from a sown cell; no growth without grains; fruit only on ground; the books summed again every tick for ten minutes on seeds 1 to 3, with hunters and the hand, in the maze and rift, and in the settling open world; a recorded flow meadow; the refusals; sowing, field and engine growth, smoke, erosion and weathering; squares that sleep and wake; a kiln's smoke that pales a camp's ground; the layer at noon and at midnight, and the open world's |
-| Bodies | `world_tests.cpp` | Creatures pressed toward one point keep apart with bodies and pile up without; the meadow's fingerprint with and without |
+| Bodies | `world_tests.cpp`, `body_tests.cpp` | Creatures pressed toward one point keep apart with bodies and pile up without; the meadow's fingerprint with and without |
 | Genes beside the brain | `world_tests.cpp`, `code_tests.cpp`, `world_state_tests.cpp`, archive cases, `kinetra_evo_graphics:` | A recorded fingerprint of drifting hues and patterns over the unchanged meadow; bodies in codes, stored worlds and generations, old files read with today's bodies; hue and pattern read from a drawn frame |
-| Stored worlds and generations | `world_state_tests.cpp`, `random_state_tests.cpp`, archive cases | A restored world goes on bit for bit; damaged files are refused with the reason |
+| Stored worlds and generations | `world_state_tests.cpp`, `random_state_tests.cpp`, archive cases, `saves_tests.cpp` | A restored world goes on bit for bit; damaged files are refused with the reason; the run's store names entries by age and removes the oldest first |
 | Settling, crafts, industry, diligence | `settling_tests.cpp` | Each craft's cost and effect, know-how, and four fingerprints |
 | Habitat schools and the release's world | `graduates_tests.cpp`, `trials_tests.cpp`, `open_world_tests.cpp` | Graduates, exams, records, and the stored world under today's rules |
 | The window | `kinetra_evo_graphics:` (`kinetra_evo_presentation_tests`) | Drawn frames read back; the hand, names and calls in a session |
 | The program | `kinetra_evo_arguments:`, `kinetra_evo_duel`, `kinetra_evo_generations`, `kinetra_smoke:evo` | Options, refusals, duels, tournaments, films |
+| Night and day | `night_tests.cpp` | The clock, the pack and its shelter, the moon, the chronicle and a world stored by night |
 | One line | `ladder_tests.cpp`, `presentation_tests.cpp`, `explain_tests.cpp`, `kinetra_evo_arguments:one-line-ladder` | The ladder by pace.py's rule and at the measured times, the camera that follows the line and hands it over, the window's ladder, ring, names and first child, and the founder's name drawn from the seed |
 
 ## The meadow, the brain and the window
 
-`kinetra_evo_tests` (cases `kinetra_evo:`) holds the cases below file by file, `kinetra_evo_graphics:` (suite `kinetra_evo_presentation_tests`) the window's, and the program's cases close the section.
+`kinetra_evo_tests` (cases `kinetra_evo:`) holds the cases below file by file, `kinetra_evo_graphics:` (suite `kinetra_evo_presentation_tests`) the window's, and the program's cases close the section. The tests of the world and of settling share `test_worlds.h`: a brain that steers to its attractor, one that acts exactly as asked, a small meadow without rocks, food or rescue, a cheap hash of what a tick changes, and a check that a restored world stays alike with the one it came from, every tick and every second.
 
 ### Brain and senses (`brain_tests.cpp`)
 
@@ -122,6 +123,12 @@ Where each area is tested, before the cases one by one.
 - **Flocks again**: the same course gives the same lessons, held to a fingerprint recorded on every platform, and another seed others.
 - **Flocks refused**: a course without time or with a count of flocks or boids out of range is refused.
 
+### Schools on a thread (`school_run_tests.cpp`)
+
+- **The seed's founders**: two runs of one seed at once, their threads interleaving as the machine pleases, give the founders of the seed.
+- **Errors and leaving**: a run gives what its job threw, and its founders once; a run that is left stops at its next graduation.
+- **Without a thread**: as on the web page, nothing runs before `wait()`, which then does the job with the same founders.
+
 ### Minds (`mind_tests.cpp`)
 
 - **Converted reflex brain** ([issue 651](https://github.com/SMB-M87/Kinetra-Lab/issues/651)): it decides as before over 500 random senses, bit for bit.
@@ -169,6 +176,16 @@ Where each area is tested, before the cases one by one.
 - **Stored mid-turn**: a world of bodies, of reflex brains or minds, stored mid-turn is version 7 and goes on tick for tick, and stays bodies under the rules of gliders.
 - **Gliders read as bodies**: a world of gliders read as bodies starts with angular velocities zero.
 - **Facing**: a stored creature with a facing of zero is refused.
+
+### Bodies of other sizes (`body_tests.cpp`)
+
+A scenario per claim of `BodyScale` ([bodies and ecology](Evo-bodies-and-ecology#concepts)), on a wide meadow with one creature that neither eats nor breeds:
+
+- **The plain body**: size 1 and elongation 1 scale every rule by exactly 1, so every recorded fingerprint holds.
+- **Kleiber**: mass 4 burns about 2.83 times as much at rest, mass 1/4 about 0.35 times; energy at birth and in store grows with mass.
+- **Speed**: each body reaches its own top speed; a small one gets there sooner, and an elongated one gains less sideways and more straight ahead.
+- **Lifetime**: of age alone a body lives its lifespan times mass^(1/4); of hunger alone it stores mass times as much and burns mass^(3/4) as fast.
+- **Parting**: chasers of three sizes pressed toward one point keep apart by their own radii, to within a tenth of a plain body's width.
 
 ### Ecology (`plants_tests.cpp`)
 
@@ -250,6 +267,12 @@ Where each area is tested, before the cases one by one.
 - **Drifting bodies**: a world whose bodies drift is version 5, keeps every body and goes on bit for bit, refuses a gene out of range and reads a body of fewer genes.
 - **Version 4**: a world of version 4 reads with today's bodies, is written as it was and may drift from then on.
 - **Mutation factors**: a stored world of other factors keeps them exactly, and files of the steps before read with factors of 1.
+
+### The run's store (`saves_tests.cpp`)
+
+- **Names**: generations and worlds are entries under `evo/` whose names sort by a run's age, past a day of seconds and up to the largest padded tick.
+- **Read back**: a world and a generation saved in a memory store read back as the same world and the same creatures.
+- **Budget**: Evo's budget removes the oldest entry first, a generation or a world alike; a save into a store with no room says so with an empty name.
 
 ### Random streams (`random_state_tests.cpp`)
 
@@ -337,7 +360,7 @@ Where each area is tested, before the cases one by one.
 
 - **`kinetra_evo_arguments:`**: it checks the program's refusals and a census with hunters, `kinetra_evo_arguments:speed-table` among them.
 - **`kinetra_evo_arguments:school-cells`**: the option and its refusal.
-- **`kinetra_evo_arguments:world`**: it stores a world with the program, goes on from the file and compares the result, byte for byte, with one run of the whole time.
+- **`kinetra_evo_arguments:world`** (`world.cmake`): it stores a world with the program, goes on from the file and compares the result, byte for byte, with one run of the whole time.
 - **`kinetra_evo_arguments:world`, bodies**: it stores a meadow of bodies, loads it on as bodies and refuses `--movement glide` for it.
 - **`kinetra_evo_arguments:world`, flow**: it stores a world of flow with the program, goes on from the file byte for byte as one run of the whole time and refuses `--ecology pieces` for it.
 - **`kinetra_evo_arguments:one-founder-regrowth`, `one-founder-food-limit`**: the sparse meadow of one line grows 2 pieces a second and holds at most 160.
@@ -353,9 +376,9 @@ Where each area is tested, before the cases one by one.
 - **`kinetra_evo_arguments:reward`**: it and its refusals run the option.
 - **`kinetra_evo_arguments:ecology-load-world`**: it refuses `--ecology flow` for the release's world of pieces.
 - **`kinetra_evo_arguments:ecology-*`**: they run the option and its refusals.
-- **`kinetra_evo_arguments:tournament`**: it compares both legs of each pairing to separate duels and checks scoring, ties and input validation.
-- **`kinetra_evo_generations`**: it runs the program twice, storing and then loading.
-- **`kinetra_evo_duel`**: it prints a creature's code and duels it, once as text and once from a file, against itself.
+- **`kinetra_evo_arguments:tournament`** (`tournament.cmake`): it compares both legs of each pairing to separate duels and checks scoring, ties and input validation.
+- **`kinetra_evo_generations`** (`generations.cmake`): it runs the program twice, storing and then loading.
+- **`kinetra_evo_duel`** (`duel.cmake`): it prints a creature's code and duels it, once as text and once from a file, against itself.
 - **`kinetra_smoke:evo`**: it runs the window for 120 frames.
 - **`kinetra_smoke:evo-record`**: it films six simulated seconds into the build directory.
 - **`kinetra_smoke:evo-open-world-hunter`** and **`kinetra_smoke:evo-load-world-no-hunter`**: the release's world in a window gives the hand the hunter stored with it, and the same file loaded as any stored world gives none (#910).
@@ -482,6 +505,19 @@ Not covered: what the crafts, industry and diligence are worth, which is [measur
 - **Following**: the founder is followed by its seed's name from the first frame, zoomed in, without its brain panel; its first child is BO in the tick of CHILD; when the followed creature dies, the camera follows the oldest living grazer, named from the list, TOLA then KAI; a restart takes the line up again from its founder, named by the next seed.
 - **The user's camera**: a click, the lock button or a pan hands the camera to the user, and no hand-over follows, also when the creature the user clicked dies.
 - **The measured times**: the window's line on seed 1 reaches CHILD, CAMP, FIRE, HUT and FIELD at the times and generations of [findings](Evo-findings#a-sparse-meadow-for-one-line).
+
+### Night and day (`night_tests.cpp`)
+
+On one line, and on a short day of 4 s and night of 2 s so a case sees several ([night and day](Evo-habitats#night-and-day)):
+
+- **The clock**: night falls after the day's seconds and lasts the night's, again each day; the seconds left round up, and the days and nights count from 1.
+- **Nothing before it falls**: a world without nights has no night and no pack, and one line is the world it was before nights until the first nightfall.
+- **The pack**: it walks in at the edge at nightfall and leaves at dawn; it is the set number, or one draw per grazer, at least one and at most the limit, the same for a seed; a full world gets an empty pack.
+- **Its hunters**: they pay no energy and have no children; a hunter the hand releases pays and stays, also after a restore.
+- **Shelter**: a fire's light keeps the pack off, unless the night is unsheltered, when seed 5's family of three is taken before dawn.
+- **The moon** alternates by seed and changes no rule; **the chronicle** tells each nightfall whether a fire burned, and a line the night took.
+- **Refusals**: a night with hunters of the world's own or under flow.
+- **Stored by night**: the world keeps its pack and its clock and goes on through dawn and the next nightfall tick for tick.
 
 ### The window (`presentation_tests.cpp`)
 

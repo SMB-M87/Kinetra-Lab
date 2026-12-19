@@ -408,14 +408,7 @@ A *stored generation* (`--save`, `--load`) keeps who the creatures were: their b
 
 ## Tests
 
-```sh
-cmake --build --preset dev --target kinetra_evo_tests kinetra_evo kinetra_evo_explain_tests
-ctest --preset dev -R '^kinetra_evo'
-cmake --build --preset graphics --target kinetra_evo_presentation_tests kinetra_evo
-ctest --preset graphics -R 'kinetra_evo_graphics|kinetra_smoke:evo'
-```
-
-Every area and case is in the [tests guide](Evo-tests). Not covered: how well a whole curriculum teaches, how evolution goes over long runs, and what the options are worth; those are [measured](Evo-findings), not asserted.
+The commands, every area and every case are in the [tests guide](Evo-tests#commands). Not covered: how well a whole curriculum teaches, how evolution goes over long runs, and what the options are worth; those are [measured](Evo-findings), not asserted.
 
 ## Open points
 
