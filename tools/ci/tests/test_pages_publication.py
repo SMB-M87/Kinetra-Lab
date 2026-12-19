@@ -5,6 +5,7 @@ import re
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 try:
@@ -351,6 +352,12 @@ class PagesGate(unittest.TestCase):
     def test_a_gate_that_cannot_read_mains_head_fails_and_writes_no_output(self) -> None:
         code, output = self.run_with_gh("echo 'HTTP 502' >&2\nexit 1\n", "d" * 40)
         self.assertNotEqual(code, 0)
+        self.assertEqual(output, "")
+
+    def test_a_gate_without_gh_fails_with_an_error_line_and_writes_no_output(self) -> None:
+        with mock.patch.object(pages_gate.subprocess, "run", side_effect=FileNotFoundError("gh")):
+            code, output = self.run_with_gh("exit 0\n", "d" * 40)
+        self.assertEqual(code, 1)
         self.assertEqual(output, "")
 
 

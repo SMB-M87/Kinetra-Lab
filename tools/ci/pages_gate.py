@@ -36,6 +36,9 @@ def main(argv: list[str]) -> int:
     except subprocess.CalledProcessError as error:
         print(f"::error title=Main's head not read::{error.stderr.strip()}")
         return 1
+    except FileNotFoundError:
+        print("::error title=Main's head not read::the gh command is not installed")
+        return 1
     reason = reason_to_skip(args.sha, head, args.attempt)
     publish = "false" if reason else "true"
     if reason:
