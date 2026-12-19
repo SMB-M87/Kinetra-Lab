@@ -51,15 +51,18 @@ class EvoSession final : public Session {
     kinetra::LongPress long_press_;
     std::vector<std::uint64_t> placing_touches_;
 
-    bool on_meadow(kinetra::Vec2 at, const kinetra::Camera2D &camera) {
-        const kinetra::Aabb point{at, at};
+    bool on_chrome(kinetra::Vec2 at, const kinetra::Camera2D &camera) {
         const auto map = map_layout(application_, theme_, camera.viewport, &controls_);
         const auto band = statistics_band(application_, camera.viewport, &controls_, theme_);
-        return at.y > HandToolbar::bounds().max.y && !(map && map->bounds.contains(at)) &&
-               !(band && band->bounds.contains(at)) && !on_legend(at, camera) &&
+        return (map && map->bounds.contains(at)) || (band && band->bounds.contains(at)) ||
+               on_legend(at, camera) || on_debug_menu(at, camera.viewport);
+    }
+
+    bool on_meadow(kinetra::Vec2 at, const kinetra::Camera2D &camera) {
+        const kinetra::Aabb point{at, at};
+        return at.y > HandToolbar::bounds().max.y && !on_chrome(at, camera) &&
                !on_tool_name(controls_, theme_, camera.viewport, at) &&
-               !(application_.chosen() && brain_panel(camera.viewport).bounds.overlaps(point)) &&
-               !on_debug_menu(at, camera.viewport);
+               !(application_.chosen() && brain_panel(camera.viewport).bounds.overlaps(point));
     }
 
     bool on_debug_menu(kinetra::Vec2 at, kinetra::Vec2 viewport) {
@@ -119,7 +122,6 @@ class EvoSession final : public Session {
                         const kinetra::Camera2D &camera, bool captured,
                         const std::optional<kinetra::LongPressed> &long_pressed) {
         Commands commands;
-        commands.pan = actions.move;
         commands.next_cluster = actions[PlayAction::next_cluster].started;
         if (captured || press_overlay_legend(application_, input, camera, theme_, &controls_))
             return commands;
@@ -155,7 +157,8 @@ class EvoSession final : public Session {
         const auto drags_meadow = [&](const kinetra::Finger &finger) {
             return finger.down && !controls_.holds(finger.id) && on_meadow(finger.start, camera);
         };
-        if (actions.panning && std::ranges::any_of(input.fingers, drags_meadow))
+        const bool mouse_drags_meadow = actions.dragging && on_meadow(*actions.drag_from, camera);
+        if (actions.panning && (mouse_drags_meadow || std::ranges::any_of(input.fingers, drags_meadow)))
             commands.drag = actions.pan;
         if (long_pressed && on_meadow(long_pressed->at, camera)) {
             placing_touches_.push_back(long_pressed->touch);
@@ -235,7 +238,8 @@ class EvoSession final : public Session {
         }
         rift_open_ = open;
     }
-    void advance(double elapsed, const kinetra::Input &pointer, kinetra::Camera2D &camera) override {
+    void advance(double elapsed, const kinetra::Input &raw, kinetra::Camera2D &camera) override {
+        const kinetra::Input pointer = kinetra_lab::pointer_only(raw);
         const kinetra::Input world = guide_.world_input(pointer, settings_.visible());
         kinetra::Input input = world;
         std::erase_if(placing_touches_, [&](std::uint64_t touch) {
@@ -266,7 +270,10 @@ class EvoSession final : public Session {
         const kinetra::Input played = naming || modal         ? idle
                                       : menu_.keys_captured() ? kinetra::without_keys(input)
                                                               : input;
+        const bool grabbing = actions_.drag_from.has_value();
         actions_ = controls_.read(played, bindings(), actions_, camera.viewport);
+        if (actions_.drag_from && !grabbing && (captured || on_chrome(*actions_.drag_from, camera)))
+            actions_.drag_from.reset();
         const auto long_pressed = long_press_.update(actions_.press, elapsed);
         if (!naming && !modal)
             commands = play_input(actions_, input, camera, captured,

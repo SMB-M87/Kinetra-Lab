@@ -514,10 +514,13 @@ TEST_CASE("the open world paints new ground and its optional terrain debug layer
         session->render(runtime);
     };
     frame(0);
-    input.press(kinetra::Key::d);
-    for (int step = 0; step < 16; ++step)
-        session->advance(0.1, input.next_frame(), runtime.camera);
-    input.release(kinetra::Key::d);
+    const Vec2 grip = runtime.camera.viewport / 2;
+    input.move_to(grip).press_button(kinetra::MouseButton::left);
+    session->advance(0.1, input.next_frame(), runtime.camera);
+    for (int step = 1; step <= 16; ++step)
+        session->advance(0.1, input.move_to(grip - Vec2{40.f * static_cast<float>(step), 0}).next_frame(),
+                         runtime.camera);
+    input.release_button(kinetra::MouseButton::left);
     frame(0);
     const auto center = runtime.camera.position;
     CHECK(center.x > application.world().bounds().max.x);
@@ -1861,7 +1864,7 @@ TEST_CASE("Evo draws its touch controls only while touch is the device, with the
     input.move_to({422, 195});
     auto layout = evo::touch_controls();
     layout.read(kinetra::SyntheticInput{}.next_frame(), evo::bindings(), {}, runtime.camera.viewport);
-    const auto pause = layout.states()[1];
+    const auto pause = layout.states()[0];
     const auto frame_at = [&](const kinetra::Input &frame_input) {
         REQUIRE(runtime.poll(false));
         session->advance(0, frame_input, runtime.camera);
@@ -1883,8 +1886,12 @@ TEST_CASE("Evo draws its touch controls only while touch is the device, with the
     REQUIRE(shown.shown());
     const auto band = evo::statistics_band(session->application(), runtime.camera.viewport, &shown);
     REQUIRE(band.has_value());
-    const auto stick = shown.states()[0];
-    CHECK(band->bounds.left() >= stick.center.x + stick.radius);
+    const auto states = shown.states();
+    const auto left = std::ranges::find_if(states, [&](const kinetra::ui::TouchControlState &state) {
+        return state.center.x < runtime.camera.viewport.x / 2;
+    });
+    REQUIRE(left != states.end());
+    CHECK(band->bounds.left() >= left->center.x + left->radius);
     CHECK(band->scale >= evo::statistics_smallest_scale);
     CHECK(band->scale <= kinetra::hud::text_scale);
     CHECK_FALSE(evo::statistics_band(session->application(), runtime.camera.viewport, &layout).has_value());

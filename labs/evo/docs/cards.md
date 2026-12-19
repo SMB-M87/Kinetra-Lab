@@ -87,7 +87,7 @@ try: Feed it with FOOD and watch its ring fill until it splits; when it dies, it
 title: Open world
 what: The world of the release: four tribes, one per habitat's school, going on from a save.
 why: Each tribe's founders graduated in their own habitat; here they meet and settle.
-try: Pan with WASD: the land goes on, and creatures reveal it as they travel.
+try: Drag to pan: the land goes on, and creatures reveal it as they travel.
 ```
 
 ## One line
@@ -233,7 +233,7 @@ try: Follow a creature through the passage.
 title: Square of land
 what: A square of the open world, revealed when a creature or the view first reached it.
 why: About half the squares are shaded at random, so you can see the land pass as you pan.
-try: Pan with WASD to the edge of the shaded squares and watch new ones appear.
+try: Drag to the edge of the shaded squares and watch new ones appear.
 ```
 
 ```card id=evo.object.carried
@@ -592,13 +592,6 @@ title: Frame times
 what: How long each recent frame took, against the frame budget.
 why: A world of many creatures at high UPS can take longer than a frame.
 try: Raise UPS and watch the bars grow.
-```
-
-```card id=evo.hud.move_stick
-title: Move stick
-what: Pans the free camera the way you push it, as WASD does.
-why: It shows on a touch screen from your first touch, and hides when you use a key or the mouse.
-try: Follow a creature, then push the stick to let it go.
 ```
 
 ```card id=evo.hud.help
@@ -1121,7 +1114,7 @@ try: Import the file you exported elsewhere.
 title: Controls
 what: The keys and clicks of Evo: follow, pick and use the hand, pan, and the time keys of every lab.
 why: The hand and the camera are all a watcher needs.
-try: Click a creature, then pan away with WASD.
+try: Click a creature, then drag the land to pan away.
 ```
 
 ```card id=evo.settings.debug_controls
