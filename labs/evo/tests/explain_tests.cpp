@@ -1283,6 +1283,77 @@ TEST_CASE("a drag pans by mouse and by touch, no key or gamepad does, and a held
     }
 }
 
+TEST_CASE("no arrow key or gamepad button walks Evo's settings to a row and sets it; a click does (#1075)") {
+    auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+    auto session = session_of(evo::Configuration::meadow, guide);
+    auto &application = session->application();
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    run(*session, input, camera);
+    input.tap(kinetra::Key::control);
+    run(*session, input, camera, 1);
+    REQUIRE(rect_of(*session, "evo.settings.resume").has_value());
+    REQUIRE_FALSE(application.debug);
+    const auto data = kinetra_lab::data_rows_of(guide);
+    const std::size_t debug_row = kinetra_lab::settings_row("DEBUG MODE", data.size());
+    const std::array<std::pair<kinetra::Key, kinetra::Key>, 2> walks{
+        std::pair{kinetra::Key::down, kinetra::Key::enter},
+        std::pair{kinetra::Key::pad_down, kinetra::Key::pad_a}};
+    for (const auto &[next, confirm] : walks) {
+        for (std::size_t step = 0; step <= debug_row; ++step) {
+            input.tap(next);
+            run(*session, input, camera, 1);
+        }
+        input.tap(confirm);
+        run(*session, input, camera, 1);
+    }
+    CHECK_FALSE_MESSAGE(application.debug,
+                        "no arrow or pad focuses DEBUG MODE, so neither Enter nor A sets it");
+    REQUIRE(rect_of(*session, "evo.settings.resume").has_value());
+
+    kinetra::Accessibility accessibility;
+    kinetra::SoundSettings sound;
+    const auto mirror = evo::make_settings(application, accessibility, sound, data);
+    input.move_to(mirror.row_point(camera.viewport, debug_row)).click();
+    run(*session, input, camera, 1);
+    CHECK_MESSAGE(application.debug, "a click on DEBUG MODE sets it");
+}
+
+TEST_CASE(
+    "a mouse click held a moment picks a hand tool at its release; a drag from the toolbar picks and pans "
+    "nothing (#1075)") {
+    auto session = session_of(evo::Configuration::meadow, std::make_shared<kinetra_lab::GuideMemory>());
+    auto &application = session->application();
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    run(*session, input, camera);
+    const auto drought = rect_of(*session, "evo.hand.drought");
+    const auto food = rect_of(*session, "evo.hand.food");
+    REQUIRE(drought.has_value());
+    REQUIRE(food.has_value());
+    REQUIRE(application.hand_tool != evo::HandTool::drought);
+
+    input.move_to(drought->center()).press_button(kinetra::MouseButton::left);
+    run(*session, input, camera, 6);
+    input.release_button(kinetra::MouseButton::left);
+    run(*session, input, camera, 2);
+    CHECK(application.hand_tool == evo::HandTool::drought);
+
+    const auto start = camera.position;
+    input.move_to(food->center()).press_button(kinetra::MouseButton::left);
+    run(*session, input, camera, 1);
+    for (const float down : {40.f, 120.f, 200.f}) {
+        input.move_to(food->center() + Vec2{0, down});
+        run(*session, input, camera, 1);
+    }
+    input.release_button(kinetra::MouseButton::left);
+    run(*session, input, camera, 2);
+    CHECK(application.hand_tool == evo::HandTool::drought);
+    CHECK_MESSAGE(camera.position == start, "a drag pans only from the meadow");
+}
+
 TEST_CASE(
     "Space, T and V, the Lab's time keys, pause, step and slow the meadow in debug mode only, as RUNNING "
     "shows (#939)") {
