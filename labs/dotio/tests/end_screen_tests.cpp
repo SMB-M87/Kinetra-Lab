@@ -1,4 +1,5 @@
 #include "dotio/application.h"
+#include "dotio/killcam.h"
 #include "dotio/presentation/end_screen.h"
 #include "dotio/round.h"
 #include "dotio/zoom.h"
@@ -504,4 +505,100 @@ TEST_CASE("LAUNCHER on Dotio's fullest card stays in the window and the card and
         for (const auto &section : layout.sections)
             CHECK_FALSE(overlaps(launcher, section));
     }
+}
+
+TEST_CASE(
+    "Dotio's card with a killcam puts it beside the health of the same seconds, from its start (#477)") {
+    auto screen = dotio::end_screen_of(counted_round(), {}, {}, 42u);
+    const auto index = dotio::killcam_section(screen);
+    REQUIRE(index);
+    dotio::show_killcam(screen, dotio::killcam_seconds);
+    const auto &series = std::get<kinetra::ui::EndSeries>(screen.sections[*index]);
+    REQUIRE(series.view);
+    CHECK(series.view->label == dotio::killcam_label);
+    CHECK(series.label == dotio::killcam_health_label);
+    CHECK(series.samples.size() == dotio::RoundEnd::trace_samples);
+    REQUIRE(series.marker);
+    CHECK(*series.marker == doctest::Approx(0));
+
+    auto short_run = dotio::end_screen_of(counted_round(), {}, {}, 42u);
+    dotio::show_killcam(short_run, 2);
+    const auto &whole = std::get<kinetra::ui::EndSeries>(short_run.sections[*index]);
+    CHECK(whole.view->label == dotio::killcam_whole_label);
+    CHECK(*whole.marker == doctest::Approx(0.6f));
+}
+
+TEST_CASE("the killcam's playhead walks the health line's last seconds and stays on it (#477)") {
+    CHECK(dotio::killcam_marker(0, 5) == doctest::Approx(0));
+    CHECK(dotio::killcam_marker(0.5, 5) == doctest::Approx(0.5f));
+    CHECK(dotio::killcam_marker(1, 5) == doctest::Approx(1));
+    CHECK(dotio::killcam_marker(0, 1) == doctest::Approx(0.8f));
+    CHECK(dotio::killcam_marker(1, 1) == doctest::Approx(1));
+    CHECK(dotio::killcam_marker(-1, 5) == doctest::Approx(0));
+    CHECK(dotio::killcam_marker(2, 5) == doctest::Approx(1));
+    CHECK(dotio::killcam_marker(std::numeric_limits<double>::quiet_NaN(), 5) == doctest::Approx(0));
+    CHECK(dotio::killcam_marker(0, 9) == doctest::Approx(0));
+
+    auto plain = dotio::end_screen_of(counted_round(), {}, {}, 42u);
+    dotio::show_killcam_at(plain, 0.5, 5);
+    CHECK_FALSE(std::get<kinetra::ui::EndSeries>(plain.sections[*dotio::killcam_section(plain)]).marker);
+    dotio::show_killcam(plain, 5);
+    dotio::show_killcam_at(plain, 0.25, 5);
+    CHECK(*std::get<kinetra::ui::EndSeries>(plain.sections[*dotio::killcam_section(plain)]).marker ==
+          doctest::Approx(0.25f));
+}
+
+TEST_CASE("the killcam's view lies in the card beside the plot, and the seed, LAUNCHER and PLAY AGAIN keep "
+          "clear of it (#477)") {
+    kinetra::SyntheticInput synthetic;
+    const auto none = synthetic.next_frame();
+    const auto theme = kinetra::ui::default_theme();
+    auto screen = dotio::end_screen_of(counted_round(), {}, {}, 42u);
+    kinetra::ui::FrameState plain_state;
+    const kinetra::ui::Frame plain_frame(none, theme, 1, plain_state, nullptr);
+    CHECK_FALSE(dotio::killcam_view(plain_frame, {{0, 0}, {1280, 800}}, screen));
+    dotio::show_killcam(screen, 5);
+    const auto overlaps = [](kinetra::ui::Rect a, kinetra::ui::Rect b) {
+        return a.left() < b.right() && b.left() < a.right() && a.top() < b.bottom() && b.top() < a.bottom();
+    };
+    for (const kinetra::Vec2 size :
+         {kinetra::Vec2{1280, 800}, kinetra::Vec2{1920, 1080}, kinetra::Vec2{412, 915}}) {
+        CAPTURE(size.x);
+        kinetra::ui::FrameState state;
+        const kinetra::ui::Frame frame(none, theme, kinetra::DebugMenu::scale(size), state, nullptr);
+        const kinetra::ui::Rect area{{0, 0}, size};
+        const auto layout = kinetra::ui::end_screen_layout(frame, area, screen);
+        const auto view = dotio::killcam_view(frame, area, screen);
+        REQUIRE(view);
+        const auto section = layout.sections[*dotio::killcam_section(screen)];
+        CHECK(view->left() >= section.left());
+        CHECK(view->right() <= section.right());
+        CHECK(view->top() >= section.top());
+        CHECK(view->bottom() <= section.bottom());
+        CHECK(view->size.x / view->size.y == doctest::Approx(16.f / 9.f).epsilon(0.05));
+        if (layout.card.size.x >= screen.narrow_width)
+            CHECK(view->size.x < 0.55f * section.size.x);
+        CHECK_FALSE(overlaps(*view, layout.action));
+        CHECK_FALSE(overlaps(*view, dotio::launcher_layout(frame, area, screen)));
+        if (const auto seed = dotio::seed_entry_layout(frame, area, screen))
+            CHECK_FALSE(overlaps(*view, seed->row));
+    }
+}
+
+TEST_CASE("the killcam's camera follows the re-run's player and shows a wider piece of the world than the "
+          "panel would at the game's zoom (#477)") {
+    dotio::Application shown(42, dotio::Difficulty::medium);
+    kinetra::Camera2D live;
+    live.viewport = {1280, 800};
+    live.pixels_per_unit = dotio::initial_zoom;
+    const kinetra::ui::Rect view{{100, 100}, {320, 180}};
+    const auto camera = dotio::killcam_camera(shown, view, live);
+    CHECK(camera.viewport.x == view.size.x);
+    CHECK(camera.viewport.y == view.size.y);
+    CHECK(camera.position.x ==
+          doctest::Approx(dotio::to_world(shown.simulation().get_player().body.position).x));
+    CHECK(camera.position.y ==
+          doctest::Approx(dotio::to_world(shown.simulation().get_player().body.position).y));
+    CHECK(camera.viewport.x / camera.pixels_per_unit ==
+          doctest::Approx(dotio::killcam_screen_share * live.viewport.x / live.pixels_per_unit));
 }

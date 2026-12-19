@@ -1,6 +1,7 @@
 #include "dotio/presentation/session.h"
 #include "../cards.h"
 #include "dotio/difficulty.h"
+#include "dotio/killcam.h"
 #include "dotio/presentation/end_screen.h"
 #include "dotio/presentation/hud_file.h"
 #include "dotio/presentation/hud_grips.h"
@@ -119,6 +120,8 @@ class DotioSession final : public Session {
     std::uint64_t round_resets_{};
     ui::TextFieldState seed_field_;
     bool seed_refused_{};
+    dotio::Killcam killcam_;
+    kinetra::Camera2D killcam_live_;
     bool leave_{};
 
     void follow_round_end(double elapsed, bool modal) {
@@ -128,12 +131,15 @@ class DotioSession final : public Session {
         if (!slowdown_.started()) {
             slowdown_ = end_slowdown(accessibility_->calm);
             slowdown_.start();
+            killcam_.start(application_);
         } else if (!modal) {
             slowdown_.advance(elapsed);
         }
         if (slowdown_.done() && !end_screen_) {
             end_screen_ = end_screen_of(*over, round_time_, keep_record(*over), seed_);
             end_state_ = end_screen_state(accessibility_->calm);
+            if (killcam_.ready())
+                dotio::show_killcam(*end_screen_, killcam_.window_seconds());
             seed_field_ = {};
             seed_field_.text = std::to_string(seed_);
             seed_field_.caret = seed_field_.text.size();
@@ -141,6 +147,10 @@ class DotioSession final : public Session {
             seed_refused_ = false;
         } else if (end_screen_ && !modal) {
             end_state_.advance(elapsed);
+            if (killcam_.ready()) {
+                killcam_.advance(elapsed);
+                dotio::show_killcam_at(*end_screen_, killcam_.progress(), killcam_.window_seconds());
+            }
         }
     }
     dotio::RecordShown keep_record(const dotio::RoundEnd &end) {
@@ -192,6 +202,7 @@ class DotioSession final : public Session {
         application_.run_factor = 1;
         slowdown_ = end_slowdown(accessibility_->calm);
         end_screen_.reset();
+        killcam_.clear();
         seed_field_.focused = false;
         round_time_ = {};
         round_resets_ = application_.simulation().reset_count();
@@ -227,6 +238,9 @@ class DotioSession final : public Session {
                     : launcher.contains(pointer)          ? launcher
                                                           : kinetra_lab::Guide::help_rect());
         const bool go_on = ui::end_screen(frame, area, *end_screen_, end_state_);
+        if (drawn_only && killcam_.ready() && end_state_.opacity() >= 1)
+            if (const auto view = dotio::killcam_view(frame, area, *end_screen_))
+                dotio::draw_killcam(frame, *view, *killcam_.shown(), killcam_live_, killcam_.progress());
         frame.cover({});
         const bool leave =
             launcher.size.x > 0 && ui::button(frame, launcher, dotio::launcher_label, dotio::end_screen_card);
@@ -377,10 +391,14 @@ class DotioSession final : public Session {
         follow_round_end(elapsed, modal);
         application_.run_factor = slowdown_.started() ? slowdown_.rate_factor() : 1;
         application_.tick_limit = frame_tick_limit(budget_, application_.frame_rate_setting.interval());
+        killcam_.before_frame(application_);
         kinetra::timed_ticks(budget_, [&] {
             application_.advance(elapsed, commands, camera);
             return application_.ticks_run();
         });
+        killcam_.after_frame(application_);
+        if (!end_screen_)
+            killcam_live_ = camera;
         ticks_ += application_.ticks_run();
         follow_round_end(0, modal);
         moments_.observe(application_.simulation(), application_.ticks_run(), elapsed, sound_);

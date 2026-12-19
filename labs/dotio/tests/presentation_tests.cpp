@@ -2587,3 +2587,62 @@ TEST_CASE("PLAY AGAIN and NEW never ask for the launcher, and LAUNCHER leaves fr
     CHECK(session->request() == kinetra::SessionRequest::menu);
     CHECK(session->application().simulation().round_over());
 }
+
+namespace {
+int killcam_chip_pixels(const Runtime &runtime) {
+    const auto &frame = runtime.reader().frame();
+    const auto danger = dotio::theme().colors.danger;
+    const auto near = [](std::uint8_t channel, float value) {
+        return std::abs(float(channel) - value * 255) <= 3;
+    };
+    int count = 0;
+    for (int y = 0; y < frame.height; ++y)
+        for (int x = 0; x < frame.width; ++x) {
+            const auto pixel = frame.pixel(x, y);
+            count += near(pixel[0], danger.r) && near(pixel[1], danger.g) && near(pixel[2], danger.b);
+        }
+    return count;
+}
+
+const kinetra::ui::EndSeries &killcam_series(const dotio::Session &session) {
+    const auto *screen = session.end_screen();
+    REQUIRE(screen);
+    const auto index = dotio::killcam_section(*screen);
+    REQUIRE(index);
+    return std::get<kinetra::ui::EndSeries>(screen->sections[*index]);
+}
+}
+
+TEST_CASE("a Dotio death plays its last seconds again in the end card, and a new run clears it (#477)") {
+    Runtime runtime("Dotio killcam", 1280, 800);
+    runtime.reader().read_back(true);
+    runtime.camera.pixels_per_unit = dotio::initial_zoom;
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    session->application().simulation().get_player().health = 1;
+    SyntheticInput input;
+    int frames = 0;
+    while (!session->end_screen() && frames < 60 * 300) {
+        session->advance(end_frame, input.next_frame(), runtime.camera);
+        ++frames;
+    }
+    REQUIRE(session->end_screen());
+    const auto &shown = killcam_series(*session);
+    REQUIRE(shown.view);
+    REQUIRE(shown.marker);
+    const float start = *shown.marker;
+    for (int frame = 0; frame < 60; ++frame)
+        session->advance(end_frame, input.next_frame(), runtime.camera);
+    CHECK_MESSAGE(*killcam_series(*session).marker > start, "the playhead walks with the killcam");
+    session->render(runtime);
+    CHECK_MESSAGE(killcam_chip_pixels(runtime) > 0, "the KILLCAM chip is drawn on the panel");
+
+    session->advance(end_frame, input.tap(Key::space).next_frame(), runtime.camera);
+    REQUIRE_FALSE(session->end_screen());
+    for (int frame = 0; frame < 10; ++frame)
+        session->advance(end_frame, input.next_frame(), runtime.camera);
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, runtime.camera) < 240);
+    CHECK_FALSE_MESSAGE(killcam_series(*session).view, "a death the re-run cannot reach shows no killcam");
+    session->render(runtime);
+    CHECK(killcam_chip_pixels(runtime) == 0);
+}
