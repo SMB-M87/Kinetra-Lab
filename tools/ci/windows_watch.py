@@ -124,7 +124,7 @@ def issue_body(repo: str, run: int, sha: str, failed: list[tuple[str, str]],
         "or package that MSYS2 updated since the last green run. Repair it in the next pull request, "
         "which says `Closes` this issue: while it is open, Kinetra's `merge_pr.py` merges only that "
         "repair, docs-only and pointer-only pull requests. Its own run reproduces a Windows break "
-        f"([Windows]({server}/{repo}/wiki/Windows#continuous-integration)); a manual "
+        f"([Windows]({server}/{repo}/wiki/Shared-windows#continuous-integration)); a manual "
         "run of CI on its branch runs the jobs of `main`. The setup of MSYS2 is retried once, so a failure "
         "in the step \"MSYS2 again after a stalled mirror\" is a mirror that stalled twice: rerun the failed jobs.",
         "",

@@ -92,7 +92,7 @@ try: Pan with WASD: the land goes on, and creatures reveal it as they travel.
 
 ## One line
 
-In ONE LINE the ladder takes the habitat's title at the top, the founder carries the name its seed drew (YARA on seed 1), and the creature the camera follows wears a ring ([redesign](https://github.com/SMB-M87/Kinetra-Lab/wiki/Evo-docs-redesign#the-first-minute-on-screen)).
+In ONE LINE the ladder takes the habitat's title at the top, the founder carries the name its seed drew (YARA on seed 1), and the creature the camera follows wears a ring ([redesign](https://github.com/SMB-M87/Kinetra-Lab/wiki/Evo-redesign#the-first-minute-on-screen)).
 
 ```card id=evo.line.child
 title: CHILD
