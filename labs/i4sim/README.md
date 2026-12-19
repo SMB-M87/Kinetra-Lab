@@ -73,18 +73,18 @@ The session opens on the **blueprint screen**, the catalog that CMake copies to 
 | Space, T, V, in debug mode | Pause and run, run one tick, and slow motion (1, 1/2, 1/4, 1/8 of the UPS): the [time controls](../../docs/launcher-overlays.md#time-controls) every lab shares, held in `FactoryController::time()`. Space also ends the wait for RUN |
 | Q / E | Halve / double the ticks per second, i4sim's own fast-forward; slow motion is a factor on it |
 | 1–6 | Toggle the Grid, Heatmap, Paths, Forces, Borders and Detection layers (Debug Mode) |
-| WASD / arrows, wheel or pinch, F | Pan, zoom (Debug Mode), fit the floor |
+| Left drag, wheel or pinch, F | Pan (a press that stays still is a click), zoom (Debug Mode), fit the floor |
 | Left / right click | Inspect a mover or producer / also hold the mover or block the producer; Shift + right click only inspects |
 | Shift + left click | Send the selected mover there as a manual goal |
 | Escape / M | On the blueprint screen, leave i4sim |
 | Enter / Space | On the blueprint screen's error page, retry the load |
 | SETTINGS / Ctrl | Open the settings panel, with BLUEPRINTS back to the blueprint screen; the simulation pauses |
 | DEBUG / Shift+Ctrl | Open the debug menu, which switches Debug Mode on |
-| Touch: left stick | Pan |
+| Touch: drag one finger | Pan, as a left drag |
 | Touch: `R` button | Restart |
 | Touch: tap | As a left click: inspect, or press RUN |
 
-i4sim reads its actions through its own bindings (`i4sim::bindings()`: the Lab's move, and the keys above, written out) and its on-screen controls (`i4sim::touch_controls()`), which show and hide as in every lab ([touch controls](../README.md#touch-controls)); while they show, all the HUD's text moves between them ([the HUD](docs/cards.md#the-hud) says how).
+i4sim reads its actions through its own bindings (`i4sim::bindings()`: no move, a left drag that clicks within the tap slop and pans past it, and the keys above, written out) and its on-screen controls (`i4sim::touch_controls()`), which show and hide as in every lab ([touch controls](../README.md#touch-controls)); while they show, all the HUD's text moves between them ([the HUD](docs/cards.md#the-hud) says how). The arrow keys, WASD and a gamepad do nothing in i4sim, also in its menus and panels: the session drops them from its input (`kinetra_lab::pointer_only()`, [issue 1075](https://github.com/SMB-M87/Kinetra-Lab/issues/1075)).
 
 SETTINGS and DEBUG open the [settings panel](../../docs/launcher-overlays.md#settings-policy) and the [debug menu](../../docs/launcher-overlays.md#debug-menu) every lab shares; i4sim's rows are listed with their cards ([cards](docs/cards.md#the-debug-menu)), its own code in [controller_menu.cpp](src/control/controller_menu.cpp).
 
