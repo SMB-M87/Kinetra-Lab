@@ -14,6 +14,7 @@ The factory application lives in Lab and consumes reusable simulation capabiliti
   - [Corridor traffic](#corridor-traffic)
   - [Corridor recovery](#corridor-recovery)
   - [Routing and departures](#routing-and-departures)
+  - [Stall diagnosis](#stall-diagnosis)
   - [Route recovery](#route-recovery)
   - [The loader](#the-loader)
 - [Compatibility and fidelity](#compatibility-and-fidelity)
@@ -40,17 +41,19 @@ The factory application lives in Lab and consumes reusable simulation capabiliti
 
 ```mermaid
 flowchart TD
-    Launcher[Lab launcher] --> Screen[i4sim Loadscreen]
-    Screen --> Blueprint[Lab JSON validation and group expansion]
-    Blueprint --> Simulation[Lab products, movers and producers]
-    Simulation --> Grid[Kinetra weighted grid and spatial queries]
-    Simulation --> Steering[Kinetra priority steering]
-    Simulation --> Recovery[Kinetra geometric Navigation]
-    Simulation --> Physics[Kinetra contacts and collision resolution]
-    Simulation --> Summary[Lab metrics export]
-    Simulation --> Presentation[Lab inspection and overlays]
-    Presentation --> Runtime[Kinetra Runtime]
+    Launcher["Lab launcher"] --> Session["Lab session<br/>blueprint screen, HUD, overlays"]
+    Session --> Blueprint["Lab loader<br/>JSON validation, group expansion"]
+    Blueprint --> Simulation["Lab simulation<br/>products, movers, producers, tick order"]
+    Simulation --> Grid["Kinetra weighted grid,<br/>spatial grid, box routes"]
+    Simulation --> Steering["Kinetra steering: priority,<br/>seek-and-avoid, tangent, reciprocal"]
+    Simulation --> Coordinators["Kinetra coordinators: traffic gate, passing,<br/>right of way, making way, stall detection"]
+    Simulation --> Recovery["Kinetra Navigation"]
+    Simulation --> Physics["Kinetra contacts, time of impact"]
+    Simulation --> Summary["Lab summary.json"]
+    Session --> Runtime["Kinetra Runtime, LaunchMenu"]
 ```
+
+*Takeaway:* i4sim's own code is the loader, the simulation's choices and the session; every mechanism it calls (the right-hand nodes) is Kinetra's, used with i4sim's values.
 
 Kinetra never imports factory models or Lab headers. Priority steering is a separate engine mode next to `steer` and `Navigation`, so Demo keeps its own tuning. The controller reads the engine's right-button input state, and the blueprint screen draws its list with `LaunchMenu`'s optional heading, and its message in `LaunchMenu`'s error panel.
 
@@ -83,6 +86,7 @@ flowchart TD
     P --> G
     M --> G
     M -->|Check live reservations| MW
+    M -->|Travelled distance| P
     G --> T[Traffic]
     G --> PP[PredictivePassing]
     G --> R[Routing]
@@ -98,6 +102,7 @@ flowchart TD
     MW --> G
     MW --> R
     MW --> E
+    MW -->|Shuttling movers are no blockers| Sh[Shuttle]
 ```
 
 *Takeaway:* dependencies point down to the floor and the fleet, without a cycle. Only `Goals` gives a mover a new goal, so a new goal always ends the mover's corridor recovery and passing plans. `MotionStep` reaches traffic and passing through the same `Goals` view, which the context of its pipeline carries to every system of a motion tick. Components store no references to each other: `Simulation` passes what each call needs, so copying a simulation cannot leave a reference into the original.
@@ -114,6 +119,22 @@ flowchart TD
 8. Observe stall episodes, give stranded yielding movers back to the factory, then advance MAKE WAY trips.
 9. Update waiting counters.
 10. At the tick whose step reaches the blueprint's time cap, change to `RunState::finished`.
+
+**Rules in seconds.** Every rule with a time or a length is named once in [simulation_constants.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/include/i4sim/simulation/detail/simulation_constants.h) and converted to steps in `per_tick_settings()`, at least one step each. The ones a reader meets most:
+
+| Rule | Value | Where it acts |
+| --- | --- | --- |
+| `stall_seconds` | 0.6 s | A mover without route progress counts as stalled; corridor recovery and passing retry after as long |
+| `obstruction_seconds`, `replan_seconds` | 0.5 s | A route is refined around standing movers, or planned again |
+| `right_of_way_seconds`, `stranded_seconds` | 2.4 s, 1.2 s | The longest right of way; a yielding mover stranded after its trip goes back to the factory |
+| `departure_wait_seconds`, `make_way_timeout_seconds` | 6 s each | DEPARTURE CHECK's longest wait; a MAKE WAY trip that cleared nothing ends |
+| `passing_timeout_seconds`, `passing_resume_seconds` | 1.2 s, 0.1 s | A passing plan without progress, or waiting for a mover in its lane, ends; a lane clear this long resumes |
+| `heatmap_period_seconds`, `generation_seconds` | 0.05 s, 0.005 s | The heatmap refresh; at most one new product per period |
+| `processing_seconds` | 5 s | One interaction of a recipe |
+| `clearance_mm`, `same_point_mm`, `arrival_distance_mm` | 2 mm, 0.05 mm, 0.1 mm | The gap of footprint checks and avoidance; two places that count as one; the distance of an arrival snap |
+| `stop_speed_mm_s`, `negligible_cut_mm_s` | 10 mm/s, 2 mm/s | Below it a mover stands; a SAFETY STOP cut no larger is not a stop |
+
+Lengths are multiplied by the blueprint's `length_scale`; times are not.
 
 **Mover state.** Each axis of a mover's state is one value. The lifecycle:
 
@@ -134,7 +155,28 @@ The goal kind says who chose the goal: `automatic` (production, parking), `manua
 
 ### The tick
 
-A fixed tick generates bounded local workload, refreshes occupancy, moves agents using a consistent neighbor snapshot, and advances products through waiting, transport, queue and processing states. Recipes retain their mover until completion. A producer reserves a bounded queue slot before transport starts. Queue heads own the processing position; other reservations wait outside it. Consecutive supported interactions retain the same station reservation. Other completed interactions release the processor and clear its approach area. Blocked producer/mover controls retain products for resumption or retry; no network services participate.
+A fixed tick generates bounded local workload, refreshes occupancy, moves agents using a consistent neighbor snapshot, and advances products through their states; no network services participate.
+
+```mermaid
+stateDiagram-v2
+    [*] --> waiting: opened, at most one per 0.005 s, fewer open than movers
+    waiting --> transporting: a producer of its next step and a mover found
+    transporting --> queued: its mover arrived, at the processing place or a holding place
+    queued --> transporting: head of the queue, its mover leaves the holding place
+    queued --> processing: head of the queue at the processing place
+    processing --> processing: the next step at the same producer
+    processing --> waiting: the next step at another producer
+    queued --> waiting: producer blocked, the mover heads home
+    transporting --> waiting: producer blocked
+    processing --> completed: recipe done
+    completed --> [*]: leaves the open products at the end of the tick
+```
+
+*Takeaway:* a product keeps its mover from its first transport to its completion; only the head of a queue holds the processing place.
+
+- **Choosing a producer.** The cheapest producer that supports the step, weighing its queue against the transport distance; a producer reserves a bounded queue slot (`producerMaxQueue`) before transport starts. A product that found every supporting producer blocked or full is not searched for again until a queue or a block changes (`Production`'s availability count), and is then scheduled in the tick after.
+- **Choosing a mover.** The nearest free automatic mover that can depart toward the producer, the first by index among equally near ones; movers are tried nearest first, and the first with a departure route wins. A mover at an enclosed parking place counts one mover length farther, so an outer mover goes first.
+- **At the producer.** Consecutive interactions at the same station keep its reservation; any other completed interaction releases the processor and clears its approach. Each interaction takes 5 s. A blocked producer pauses its processing and takes no product; a held mover keeps its product, and both resume.
 
 ### Occupancy and steering
 
@@ -305,8 +347,12 @@ CHECK on, that departure needs the refined route; without one the mover keeps
 waiting at its holding place for at most 6 s, then departs as before
 ([departure check](I4sim#traffic-policies)). A mover whose parking
 place is enclosed by its parked neighbors is allocated after the outer ones and, while
-its product waits, holds elsewhere ([waiting for a producer](I4sim#waiting-for-a-producer)). Other moving
+its product waits, holds elsewhere ([waiting for a producer](I4sim#waiting-for-a-producer)).
 Other moving traffic still uses local avoidance. Optional geometric recovery is a separate policy.
+
+### Stall diagnosis
+
+`StallDetector` observes, after every tick, each mover on its own route outside any coordination; a mover under another control (a traffic wait, a corridor retreat, a passing plan, a MAKE WAY trip) moves unobserved, and one that stands still is a stationary blocker to the others. At an episode's onset it names a reason with Kinetra's [stall detection](https://github.com/SMB-M87/Kinetra/wiki/Engine-navigation#stall-detection): a stationary blocker on the leg within braking reach, an opposing mover (legs more than about 143 degrees apart), a neighbor pushing the mover back (within 1.6 times the two half diagonals and about 78 degrees of the leg), oscillation (two reversals of more than 2 mm, larger than the small adjustments of stationary steering), or none found. The inspector shows it, the event log carries it, and MAKE WAY and RIGHT OF WAY act on it.
 
 ### Route recovery
 
