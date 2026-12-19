@@ -77,7 +77,7 @@ try: Press F to fit the floor, then zoom in on a junction.
 
 The two statistics lines at the bottom show the run's totals and its motion settings; a counter of a policy shows only while the policy is on.
 
-While the on-screen controls show, all the HUD's text moves from the bottom left to the bottom middle, between them, scaled down where it would not fit (in a narrow portrait window the statistics get small: there is no lower bound, as the lines would otherwise run under the controls); a long message starts at the left of that room and wraps at its right. Debug Mode, the debug menu, the layers and the inspector stay mouse and keyboard; a finger that lands on the debug menu or the inspector reaches neither the floor nor a touch control below the panel, and a tap beside them plays as anywhere else. The blueprint screen reads Kinetra's overlay actions: back (Escape) or menu (M) leaves, and on its error page confirm (Enter or Space) retries.
+While the on-screen controls show, all the HUD's text moves from the bottom left to the bottom middle, between them, scaled down where it would not fit (in a narrow portrait window the statistics get small: there is no lower bound, as the lines would otherwise run under the controls); a long message starts at the left of that room and wraps at its right. Debug Mode, the debug menu, the layers and the inspector stay mouse and keyboard; a finger that lands on the debug menu or the inspector reaches neither the floor nor a touch control below the panel, even once it slides off, and a tap beside them plays as anywhere else. A drag pans by where it began: one from the floor, by finger or mouse, keeps panning while it crosses a panel. The blueprint screen reads Kinetra's overlay actions: back (Escape) or menu (M) leaves, and on its error page confirm (Enter or Space) retries.
 
 ```card id=i4sim.hud.time
 title: Time
@@ -769,13 +769,6 @@ try: Restart with the same seed and see the same run.
 ```
 
 ## The rest of the screen
-
-```card id=i4sim.hud.move_stick
-title: Move stick
-what: Pans the camera the way you push it, at the speed the keys give.
-why: It shows on a touch screen from your first touch, and hides when you use a key or the mouse.
-try: Push it toward a producer, then tap the producer.
-```
 
 ```card id=i4sim.hud.restart_button
 title: Restart button

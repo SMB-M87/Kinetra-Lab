@@ -395,7 +395,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Open world",
             "The world of the release: four tribes, one per habitat's school, going on from a save.",
             "Each tribe's founders graduated in their own habitat; here they meet and settle.",
-            "Pan with WASD: the land goes on, and creatures reveal it as they travel.",
+            "Drag to pan: the land goes on, and creatures reveal it as they travel.",
             "labs/evo/docs/cards.md#the-worlds",
         },
         kinetra::ui::ExplainCard{
@@ -660,14 +660,6 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Mines and stone mined; a tribe's pick icon in the census shows it knows mining.",
             "Mining is the last rung of the ladder of crafts.",
             "Watch the first mine open in the open world.",
-            "labs/evo/docs/cards.md#the-statistics",
-        },
-        kinetra::ui::ExplainCard{
-            "evo.hud.move_stick",
-            "Move stick",
-            "Pans the free camera the way you push it, as WASD does.",
-            "It shows on a touch screen from your first touch, and hides when you use a key or the mouse.",
-            "Follow a creature, then push the stick to let it go.",
             "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
@@ -1035,7 +1027,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Square of land",
             "A square of the open world, revealed when a creature or the view first reached it.",
             "About half the squares are shaded at random, so you can see the land pass as you pan.",
-            "Pan with WASD to the edge of the shaded squares and watch new ones appear.",
+            "Drag to the edge of the shaded squares and watch new ones appear.",
             "labs/evo/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
@@ -1243,7 +1235,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Controls",
             "The keys and clicks of Evo: follow, pick and use the hand, pan, and the time keys of every lab.",
             "The hand and the camera are all a watcher needs.",
-            "Click a creature, then pan away with WASD.",
+            "Click a creature, then drag the land to pan away.",
             "labs/evo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{

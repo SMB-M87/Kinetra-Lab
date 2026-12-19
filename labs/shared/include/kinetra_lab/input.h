@@ -4,6 +4,8 @@
 #include <kinetra/view/input.h>
 #include <kinetra/view/time_control.h>
 
+#include <array>
+
 namespace kinetra_lab {
 
 enum class LabAction { pause, step, slow_motion, count };
@@ -43,6 +45,16 @@ inline void apply_time_actions(const Actions &actions, kinetra::TimeControl &tim
 inline void read_time_keys(const kinetra::Input &input, kinetra::TimeControl &time, bool debug) {
     if (debug)
         apply_time_actions(actions(input), time);
+}
+
+inline constexpr std::array<kinetra::Key, 14> steering_keys{
+    kinetra::Key::w,        kinetra::Key::a,        kinetra::Key::s,      kinetra::Key::d,
+    kinetra::Key::up,       kinetra::Key::down,     kinetra::Key::left,   kinetra::Key::right,
+    kinetra::Key::pad_a,    kinetra::Key::pad_b,    kinetra::Key::pad_up, kinetra::Key::pad_down,
+    kinetra::Key::pad_left, kinetra::Key::pad_right};
+
+inline kinetra::Input pointer_only(const kinetra::Input &input) {
+    return kinetra::without_keys(input, steering_keys);
 }
 
 inline kinetra::Vec2 direction(const kinetra::Input &input) {

@@ -757,13 +757,14 @@ void i4sim_part(Tour &tour) {
     tour.chapter("i4sim: the operator's view",
                  "Zoom and pan over the running floor, and the same floor with Debug Mode off, as an "
                  "operator sees it.");
-    tour.caption("THE WHEEL ZOOMS, W A S D MOVES THE VIEW");
-    tour.say("Back to plain language. The wheel zooms and the keys move the view. Frame Scene fits "
+    tour.caption("THE WHEEL ZOOMS, A DRAG MOVES THE VIEW");
+    tour.say("Back to plain language. The wheel zooms and a drag moves the view. Frame Scene fits "
              "the floor in the window again.");
     tour.move_to(at(tour, .56f, .52f));
     tour.scroll(9);
-    tour.hold({Key::d}, 1.2);
-    tour.hold({Key::s}, 0.8);
+    tour.press_mouse(true);
+    tour.move_to(at(tour, .36f, .40f));
+    tour.press_mouse(false);
     tour.wait(2.0);
     tour.caption("FRAME SCENE FITS THE FLOOR IN THE WINDOW AGAIN");
     tour.click_row("SIMULATION");

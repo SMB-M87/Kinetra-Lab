@@ -24,6 +24,7 @@
 #include <kinetra/simulation/clock.h>
 #include <kinetra/view/timing.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -35,15 +36,11 @@
 #include <vector>
 
 namespace i4sim {
-namespace {
-using namespace kinetra;
-namespace ui = kinetra::ui;
-
-std::vector<SettingsRow> settings_panel_rows(bool &statistics, bool &debug, bool &frame_times,
-                                             kinetra::Accessibility &accessibility,
-                                             kinetra::SoundSettings &sound,
-                                             std::vector<kinetra::ActionRow> my_data) {
-    std::vector<std::string> sim_controls{"WASD / ARROWS  MOVE", "CLICK SELECT / RIGHT BLOCK",
+std::vector<kinetra::SettingsRow> settings_panel_rows(bool &statistics, bool &debug, bool &frame_times,
+                                                      kinetra::Accessibility &accessibility,
+                                                      kinetra::SoundSettings &sound,
+                                                      std::vector<kinetra::ActionRow> my_data) {
+    std::vector<std::string> sim_controls{"DRAG  MOVE", "CLICK SELECT / RIGHT BLOCK",
                                           "SHIFT + RIGHT CLICK  INSPECT", "SHIFT CLICK FREE MOVER GOAL",
                                           "R  RESET"};
     return kinetra_lab::with_cards(
@@ -52,6 +49,10 @@ std::vector<SettingsRow> settings_panel_rows(bool &statistics, bool &debug, bool
             {"1 - 6  TOGGLE LAYERS", "Q / E  HALVE / DOUBLE UPS", "G WORKLOAD / F FIT"}, std::move(my_data)),
         "i4sim");
 }
+
+namespace {
+using namespace kinetra;
+namespace ui = kinetra::ui;
 
 const SettingsCards settings_cards =
     kinetra::SettingsCards{.panel = "i4sim.settings.panel",
@@ -77,7 +78,8 @@ class FactorySession final : public kinetra_lab::Session {
     FactorySession(const FactorySession &) = delete;
     FactorySession &operator=(const FactorySession &) = delete;
 
-    void advance(double elapsed, const Input &pointer, Camera2D &camera) override {
+    void advance(double elapsed, const Input &raw, Camera2D &camera) override {
+        const Input pointer = kinetra_lab::pointer_only(raw);
         const bool on_blueprint_screen = !controller_.loaded();
         if (!controller_.begin_frame(elapsed)) {
             if (on_blueprint_screen) {
@@ -191,18 +193,33 @@ class FactorySession final : public kinetra_lab::Session {
         const auto on_panel = [&](Vec2 at) {
             return (menu_.visible && menu_rect.contains(at)) || inspector_box.overlaps({at, at});
         };
+        std::erase_if(panel_touches_, [&](std::uint64_t touch) {
+            return std::ranges::none_of(
+                input.fingers, [&](const kinetra::Finger &finger) { return finger.went_down == touch; });
+        });
+        for (const auto &finger : input.fingers)
+            if (finger.started && on_panel(finger.position))
+                panel_touches_.push_back(finger.went_down);
         Input played = menu_.keys_captured() ? kinetra::without_keys(input) : input;
         std::erase_if(played.fingers, [&](const kinetra::Finger &finger) {
-            return finger.started && on_panel(finger.position);
+            return std::ranges::find(panel_touches_, finger.went_down) != panel_touches_.end();
         });
+        const bool grabbing = actions_.drag_from.has_value();
         actions_ = controls_.read(played, bindings(), actions_, camera.viewport);
+        if (actions_.drag_from && !grabbing &&
+            (captured || examination.captured || on_panel(*actions_.drag_from)))
+            actions_.drag_from.reset();
+        const bool world_drag =
+            (actions_.dragging && actions_.drag_from) ||
+            std::ranges::any_of(played.fingers, [](const kinetra::Finger &finger) { return finger.down; });
         kinetra_lab::read_time_keys(played, controller_.time(), debug_);
         start_lit_ = !captured && !examination.captured &&
                      start_button(camera.viewport).overlaps({input.mouse, input.mouse});
         controller_.limit_ticks(frame_tick_limit(budget_, controller_.frame_rate().interval()));
         const auto first_tick = controller_.simulation().ticks();
         ups_.count(int(kinetra::timed_ticks(budget_, [&] {
-            controller_.handle_input(elapsed, actions_, camera, {captured || examination.captured, debug_});
+            controller_.handle_input(elapsed, actions_, camera,
+                                     {captured || examination.captured, debug_, world_drag});
             if (!controller_.loaded())
                 return std::uint64_t{0};
             const auto last_tick = controller_.simulation().ticks();
@@ -340,6 +357,7 @@ class FactorySession final : public kinetra_lab::Session {
     kinetra::RateCounter ups_;
     kinetra::ui::TouchControls<FactoryAction> controls_{touch_controls()};
     FactoryActions actions_{};
+    std::vector<std::uint64_t> panel_touches_;
     bool start_lit_{};
     std::shared_ptr<kinetra::Accessibility> accessibility_;
     std::vector<kinetra::ActionRow> my_data_;

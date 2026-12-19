@@ -1,5 +1,6 @@
 #include "i4sim/controller.h"
 #include "i4sim/testing/showcase.h"
+#include "kinetra_lab/input.h"
 #include "kinetra_lab/testing/menu_ids.h"
 
 #include <kinetra/view/synthetic_input.h>
@@ -713,7 +714,15 @@ TEST_CASE("i4sim's bindings keep today's keys") {
         {FactoryAction::borders, Key::five}, {FactoryAction::detection, Key::six}};
     for (const auto &[action, key] : layers)
         CHECK(keys(action) == Chords{{key}});
-    CHECK(bindings.move.up.chords == Chords{{Key::w}, {Key::up}});
+    for (const auto *direction :
+         {&bindings.move.up, &bindings.move.down, &bindings.move.left, &bindings.move.right})
+        CHECK(direction->chords.empty());
+    for (const auto &binding : bindings.actions)
+        for (const auto &chord : binding.chords)
+            for (const Key key : kinetra_lab::steering_keys)
+                CHECK(std::find(chord.begin(), chord.end(), key) == chord.end());
+    CHECK(bindings.point.buttons.empty());
+    CHECK(bindings.drag.buttons == std::vector<MouseButton>{MouseButton::left});
 }
 
 TEST_CASE("a tap selects as a left click does and presses the RUN button") {
@@ -940,14 +949,24 @@ TEST_CASE("the camera pans with frame time and zoom, and the wheel zooms in debu
     SyntheticInput input;
     camera.pixels_per_unit = 2;
     const Vec2 start = camera.position;
-    frame(controller, camera, input.press(Key::d), 0.05);
-    CHECK_MESSAGE(camera.position.x - start.x == doctest::Approx(10),
-                  "0.05 s at 400 pixels per second, 2 pixels per mm");
-    CHECK(camera.position.y == start.y);
-    frame(controller, camera, input.release(Key::d).press(Key::up), 5);
-    CHECK_MESSAGE(camera.position.y - start.y == doctest::Approx(20), "a long frame pans as 0.1 s");
+    for (const Key key : kinetra_lab::steering_keys) {
+        frame(controller, camera, input.press(key), 0.05);
+        frame(controller, camera, input.release(key), 0.05);
+    }
+    CHECK_MESSAGE(camera.position == start, "no key and no gamepad button pans");
+    const Vec2 grip = camera.world_to_screen(start);
+    frame(controller, camera, input.move_to(grip));
+    frame(controller, camera, input.press_button(MouseButton::left), 0.05);
+    frame(controller, camera, input.move_to(grip + Vec2{-40, 0}), 0.05);
+    CHECK_MESSAGE(camera.position.x - start.x == doctest::Approx(20), "40 pixels at 2 pixels per mm");
+    CHECK(camera.position.y == doctest::Approx(start.y));
+    frame(controller, camera, input.move_to(grip + Vec2{-40, 30}), 5);
+    CHECK_MESSAGE(camera.position.x - start.x == doctest::Approx(20),
+                  "the drag follows the pointer, not the time");
+    CHECK(std::abs(camera.position.y - start.y) == doctest::Approx(15));
+    frame(controller, camera, input.release_button(MouseButton::left));
+    CHECK_FALSE(controller.selected_mover());
 
-    input.release(Key::up);
     frame(controller, camera, input.scroll(1), 0, {false, false});
     CHECK_MESSAGE(camera.pixels_per_unit == 2, "outside debug mode the wheel does not zoom");
     frame(controller, camera, input.scroll(1));
@@ -955,6 +974,42 @@ TEST_CASE("the camera pans with frame time and zoom, and the wheel zooms in debu
     camera.pixels_per_unit = 500;
     frame(controller, camera, input);
     CHECK_MESSAGE(camera.pixels_per_unit == i4sim::zoom_limits.maximum, "every frame clamps the zoom");
+}
+
+TEST_CASE("while the left button drags, the floor under the pointer stays under it") {
+    FactoryController controller(42, false, 200);
+    REQUIRE(controller.load(factory));
+    auto camera = camera_for(controller);
+    camera.pixels_per_unit = 3;
+    SyntheticInput input;
+    const Vec2 grip = camera.world_to_screen(camera.position);
+    frame(controller, camera, input.move_to(grip));
+    frame(controller, camera, input.press_button(MouseButton::left), 1.0 / 60);
+    Vec2 at = grip;
+    for (const Vec2 step : {Vec2{-45, 30}, Vec2{20, -25}, Vec2{-5, 40}}) {
+        const Vec2 under = camera.screen_to_world(at);
+        at = at + step;
+        frame(controller, camera, input.move_to(at), 1.0 / 60);
+        const Vec2 now = camera.screen_to_world(at);
+        CHECK(now.x == doctest::Approx(under.x));
+        CHECK(now.y == doctest::Approx(under.y));
+    }
+    frame(controller, camera, input.release_button(MouseButton::left), 1.0 / 60);
+}
+
+TEST_CASE("the right button blocks and pans nothing: only the left button drags the camera") {
+    FactoryController controller(42, false, 200);
+    REQUIRE(controller.load(factory));
+    auto camera = camera_for(controller);
+    SyntheticInput input;
+    const Vec2 start = camera.position;
+    const Vec2 grip = camera.world_to_screen(start);
+    frame(controller, camera, input.move_to(grip));
+    frame(controller, camera, input.press_button(MouseButton::right), 1.0 / 60);
+    frame(controller, camera, input.move_to(grip + Vec2{-60, 0}), 1.0 / 60);
+    frame(controller, camera, input.move_to(grip + Vec2{-120, 40}), 1.0 / 60);
+    frame(controller, camera, input.release_button(MouseButton::right), 1.0 / 60);
+    CHECK(camera.position == start);
 }
 
 TEST_CASE("f and the frame scene entry fit the camera again") {
@@ -1615,8 +1670,11 @@ TEST_CASE("LOCKED keeps the camera on the selected mover until panning, F or FRA
         CHECK(camera.position == drawn());
     }
     const auto before = camera.position;
-    frame(controller, camera, input.press(Key::right), 1.0 / 60);
-    input.release(Key::right);
+    const Vec2 grip = camera.world_to_screen(before);
+    frame(controller, camera, input.move_to(grip).press_button(MouseButton::left), 1.0 / 60);
+    CHECK(controller.camera_locked());
+    frame(controller, camera, input.move_to(grip - Vec2{30, 0}), 1.0 / 60);
+    frame(controller, camera, input.release_button(MouseButton::left), 1.0 / 60);
     CHECK_FALSE(controller.camera_locked());
     CHECK(camera.position.x > before.x);
     controller.toggle_camera_lock();
@@ -1707,11 +1765,11 @@ TEST_CASE("a ViewControl keeps the selection, the camera's fit and lock, and the
     view.update_camera(camera, {2000, 1000});
     CHECK((camera.position == Vec2{1000, -500}));
     view.toggle_camera_lock();
-    view.move_camera(camera, 0, {}, 1);
+    view.move_camera(camera, 0, {});
     CHECK_MESSAGE(view.camera_locked(), "standing still keeps LOCKED");
-    view.move_camera(camera, 0, {1, 0}, 1);
+    view.move_camera(camera, 0, {-40, 0});
     CHECK_FALSE(view.camera_locked());
-    CHECK(camera.position.x > 1000);
+    CHECK_MESSAGE(camera.position.x > 1000, "a drag to the left shows what lies to the right");
 
     CHECK(view.aided_movers(true) == kinetra::AidedBodies::none);
     view.toggle_layer(Layer::aids);

@@ -49,6 +49,29 @@ TEST_CASE("wasd and arrows map to the same world direction") {
     CHECK(kinetra_lab::direction(holding({Key::down})).y == -1);
 }
 
+TEST_CASE("pointer_only drops WASD, the arrows and the gamepad, and keeps every other key, the mouse and "
+          "the text") {
+    using kinetra::Key;
+    kinetra::SyntheticInput input;
+    for (const Key key : kinetra_lab::steering_keys)
+        input.press(key);
+    input.press(Key::space).press(Key::enter).press(Key::escape).move_to({30, 40}).click().type("wasd");
+    const auto kept = kinetra_lab::pointer_only(input.next_frame());
+    for (const Key key : kinetra_lab::steering_keys) {
+        INFO(static_cast<int>(key));
+        CHECK_FALSE(kept.down(key));
+        CHECK_FALSE(kept.hit(key));
+    }
+    for (const Key key : {Key::space, Key::enter, Key::escape}) {
+        CHECK(kept.down(key));
+        CHECK(kept.hit(key));
+    }
+    CHECK(kept.clicked);
+    CHECK(kept.mouse == kinetra::Vec2{30, 40});
+    CHECK(kept.text == "wasd");
+    CHECK(kinetra_lab::direction(kept) == kinetra::Vec2{});
+}
+
 TEST_CASE("opposite keys cancel and diagonals stay unnormalized") {
     using kinetra::Key;
     const auto cancelled = kinetra_lab::direction(holding({Key::a, Key::d, Key::w, Key::down}));

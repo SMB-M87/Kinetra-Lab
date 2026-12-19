@@ -103,14 +103,6 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "labs/i4sim/docs/cards.md#the-hud",
         },
         kinetra::ui::ExplainCard{
-            "i4sim.hud.move_stick",
-            "Move stick",
-            "Pans the camera the way you push it, at the speed the keys give.",
-            "It shows on a touch screen from your first touch, and hides when you use a key or the mouse.",
-            "Push it toward a producer, then tap the producer.",
-            "labs/i4sim/docs/cards.md#the-rest-of-the-screen",
-        },
-        kinetra::ui::ExplainCard{
             "i4sim.hud.park_wait",
             "Park wait",
             "Movers waiting at a staging place for their parking place.",

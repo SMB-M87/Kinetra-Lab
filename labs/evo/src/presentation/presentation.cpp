@@ -1010,8 +1010,8 @@ kinetra::ui::Rect tool_name_rect(const kinetra::ui::Theme &theme, float scale,
 template <class Each>
 void for_each_tool_button(const kinetra::ui::TouchControls<PlayAction> &controls, Each each) {
     const auto states = controls.states();
-    for (std::size_t index = 0; index < hand_tools.size() && index + 1 < states.size(); ++index)
-        each(states[index + 1], hand_tool_label(hand_tools[index]));
+    for (std::size_t index = 0; index < hand_tools.size() && index < states.size(); ++index)
+        each(states[index], hand_tool_label(hand_tools[index]));
 }
 
 constexpr std::string_view statistics_card = "evo.hud.statistics",
@@ -2032,18 +2032,24 @@ void draw_chronicle(Runtime &runtime, const Application &application, bool brain
 }
 }
 
+std::vector<kinetra::SettingsRow> settings_panel_rows(Application &application,
+                                                      kinetra::Accessibility &accessibility,
+                                                      kinetra::SoundSettings &sound,
+                                                      std::vector<kinetra::ActionRow> my_data) {
+    std::vector<std::string> sim_controls{"CLICK  FOLLOW A CREATURE", "1 / 2  PICK HAND TOOL",
+                                          "RIGHT CLICK  USE HAND TOOL", "DRAG  FREE CAMERA", "G  NEXT GROUP"};
+    return kinetra_lab::with_cards(kinetra_lab::settings_rows(application.statistics, application.debug,
+                                                              application.frame_times, accessibility, sound,
+                                                              sim_controls, {}, std::move(my_data)),
+                                   "evo");
+}
+
 kinetra::SettingsOverlay make_settings(Application &application, kinetra::Accessibility &accessibility,
                                        kinetra::SoundSettings &sound,
                                        std::vector<kinetra::ActionRow> my_data) {
-    std::vector<std::string> sim_controls{"CLICK  FOLLOW A CREATURE", "1 / 2  PICK HAND TOOL",
-                                          "RIGHT CLICK  USE HAND TOOL", "WASD / ARROWS  FREE CAMERA",
-                                          "G  NEXT GROUP"};
-    auto rows = kinetra_lab::with_cards(
-        kinetra_lab::settings_rows(application.statistics, application.debug, application.frame_times,
-                                   accessibility, sound, sim_controls, {}, std::move(my_data)),
-        "evo");
-    return kinetra::SettingsOverlay(std::move(rows), &application.debug,
-                                    {"HABITATS", kinetra::SessionRequest::configurations});
+    return kinetra::SettingsOverlay(
+        settings_panel_rows(application, accessibility, sound, std::move(my_data)), &application.debug,
+        {"HABITATS", kinetra::SessionRequest::configurations});
 }
 
 void render(Runtime &runtime, Application &application, const kinetra::SettingsOverlay &settings,
@@ -2428,8 +2434,10 @@ const kinetra::Bindings<PlayAction> &bindings() {
     static const kinetra::Bindings<PlayAction> evo = [] {
         using kinetra::Key;
         kinetra::Bindings<PlayAction> result;
-        result.move = kinetra_lab::bindings().move;
+        result.move = {};
         result.pan = {};
+        result.point = {};
+        result.drag = {{}, {kinetra::MouseButton::left}};
         for (std::size_t index = 0; index < hand_tools.size(); ++index)
             result[tool_action(hand_tools[index])] = {{{tool_keys[index]}}, {}};
         result[PlayAction::next_cluster] = {{{Key::g}}, {}};
@@ -2441,8 +2449,7 @@ const kinetra::Bindings<PlayAction> &bindings() {
 kinetra::ui::TouchControls<PlayAction> touch_controls() {
     namespace ui = kinetra::ui;
     return ui::TouchControls<PlayAction>{
-        {ui::move_stick<PlayAction>(),
-         ui::action_button(PlayAction::food, "1", ui::TouchCorner::bottom_right),
+        {ui::action_button(PlayAction::food, "1", ui::TouchCorner::bottom_right),
          ui::action_button(PlayAction::fire, "2", ui::TouchCorner::bottom_right),
          ui::action_button(PlayAction::stone, "3", ui::TouchCorner::bottom_right),
          ui::action_button(PlayAction::drought, "4", ui::TouchCorner::bottom_right),
@@ -3063,12 +3070,11 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
                        {kinetra::FrameTimeGraph::width + 8, kinetra::FrameTimeGraph::total_height}},
                       "evo.hud.frame_times");
     if (touch_shown(controls)) {
-        constexpr std::array control_cards{"evo.hud.move_stick",      "evo.hand.food_button",
-                                           "evo.hand.fire_button",    "evo.hand.stone_button",
-                                           "evo.hand.drought_button", "evo.hand.hunters_button",
-                                           "evo.hud.next_group"};
+        constexpr std::array control_cards{"evo.hand.food_button",    "evo.hand.fire_button",
+                                           "evo.hand.stone_button",   "evo.hand.drought_button",
+                                           "evo.hand.hunters_button", "evo.hud.next_group"};
         const auto states = controls->states();
-        constexpr std::size_t hunters_button = 5;
+        constexpr std::size_t hunters_button = 4;
         static_assert(std::string_view(control_cards[hunters_button]) == "evo.hand.hunters_button");
         const bool hunters_offered = application.tool_available(HandTool::hunters);
         for (std::size_t i = 0; i < states.size() && i < control_cards.size(); ++i)
@@ -3076,7 +3082,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
                            Vec2{2 * states[i].radius, 2 * states[i].radius}},
                           i == hunters_button && !hunters_offered ? "evo.hand.hunters_absent"
                                                                   : control_cards[i]);
-        std::size_t button = 1;
+        std::size_t button = 0;
         for_each_tool_button(
             *controls, [&](const kinetra::ui::TouchControlState &state, std::string_view name) {
                 frame.explain(tool_name_rect(frame.theme(), frame.scale(), state, name),

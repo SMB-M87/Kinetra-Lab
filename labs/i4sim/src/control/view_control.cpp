@@ -5,8 +5,6 @@
 namespace i4sim {
 namespace {
 constexpr float fit_reserved_height = 120, fit_fill = 0.9f;
-constexpr float pan_speed = 400;
-constexpr double longest_pan_frame = 0.1;
 }
 
 void ViewControl::frame_scene_now(kinetra::Camera2D &camera, Vec2 floor) {
@@ -25,12 +23,13 @@ void ViewControl::update_camera(kinetra::Camera2D &camera, Vec2 floor) {
     fit_pending_ = false;
 }
 
-void ViewControl::move_camera(kinetra::Camera2D &camera, float wheel_steps, Vec2 pan, double elapsed) {
+void ViewControl::move_camera(kinetra::Camera2D &camera, float wheel_steps, Vec2 drag) {
     kinetra::zoom(camera, wheel_steps + zoom_.take_steps(), zoom_limits);
     zoom_.observe(camera);
-    if (pan != Vec2{})
-        camera_locked_ = false;
-    camera.position += pan * kinetra::pan_step(camera, elapsed, pan_speed, longest_pan_frame);
+    if (drag == Vec2{})
+        return;
+    camera_locked_ = false;
+    camera.position += camera.screen_to_world({}) - camera.screen_to_world(drag);
 }
 
 void ViewControl::follow_selected(kinetra::Camera2D &camera, const Simulation &simulation) const {

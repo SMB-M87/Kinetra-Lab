@@ -45,7 +45,7 @@ class ViewControl {
     }
     void frame_scene_now(kinetra::Camera2D &camera, Vec2 floor);
     void update_camera(kinetra::Camera2D &camera, Vec2 floor);
-    void move_camera(kinetra::Camera2D &camera, float wheel_steps, Vec2 pan, double elapsed);
+    void move_camera(kinetra::Camera2D &camera, float wheel_steps, Vec2 drag);
     void follow_selected(kinetra::Camera2D &camera, const Simulation &simulation) const;
     kinetra::ZoomControl &zoom() { return zoom_; }
 

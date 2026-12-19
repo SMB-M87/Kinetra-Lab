@@ -151,6 +151,15 @@ std::size_t showcase_scenes() {
         std::count_if(cards.begin(), cards.end(), [](const auto &card) { return card.showcase; }));
 }
 
+Input point_at_card(kinetra_lab::Session &session, SyntheticInput &input, Camera2D &camera,
+                    std::size_t card) {
+    constexpr std::size_t page = kinetra::MenuLayout::page_size;
+    const kinetra::MenuLayout shelf(camera.viewport, 2 * page);
+    for (std::size_t turned = 0; turned < card / page; ++turned)
+        session.advance(0, click_at(input, shelf.next_page.center()), camera);
+    return input.move_to(shelf.card(card % page).center()).next_frame();
+}
+
 Vec2 blueprint_button(Vec2 viewport, FooterButton button) {
     const MenuLayout layout(viewport, i4sim::catalog_cards(i4sim::default_blueprint_directory()).size());
     return (button == FooterButton::launcher ? layout.launcher_button : layout.exit_button).center();
@@ -355,8 +364,7 @@ TEST_CASE("a SYSTEMS row switches a motion system off, and the summary names it 
     auto session = i4sim::create_session();
     SyntheticInput input;
     session->advance(0, input.next_frame(), runtime.camera);
-    for (std::size_t scene = 0; scene < showcase_scenes(); ++scene)
-        session->advance(0, input.tap(Key::right).next_frame(), runtime.camera);
+    session->advance(0, point_at_card(*session, input, runtime.camera, showcase_scenes()), runtime.camera);
     session->advance(0, input.tap(Key::enter).next_frame(), runtime.camera);
     const auto ordinary = session->status();
     REQUIRE(ordinary.ends_with("PAUSED"));
@@ -390,8 +398,7 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     const auto choose = [&] { return tap(Key::enter); };
     const auto run = [&] { return tap(Key::space); };
     const auto debug_menu = [&] { return input.tap(Key::shift).tap(Key::control).next_frame(); };
-    for (std::size_t scene = 0; scene < showcase_scenes(); ++scene)
-        session->advance(0, tap(Key::right), runtime.camera);
+    session->advance(0, point_at_card(*session, input, runtime.camera, showcase_scenes()), runtime.camera);
     session->advance(0, choose(), runtime.camera);
     session->render(runtime);
     CHECK_MESSAGE(session->status().find("PAUSED") != std::string::npos,
@@ -773,7 +780,7 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     session = i4sim::create_session();
     input = SyntheticInput{};
     session->advance(0, input.next_frame(), runtime.camera);
-    session->advance(0, tap(Key::right), runtime.camera);
+    session->advance(0, point_at_card(*session, input, runtime.camera, 1), runtime.camera);
     session->advance(0, choose(), runtime.camera);
     REQUIRE_MESSAGE(session->status() == "Corridor retreat recovery | RUNNING",
                     "Restarting scene did not load");
@@ -1219,7 +1226,8 @@ TEST_CASE("i4sim draws its touch controls only while touch is the device") {
     input.move_to({320, 60});
     auto layout = i4sim::touch_controls();
     layout.read(SyntheticInput{}.next_frame(), i4sim::bindings(), {}, runtime.camera.viewport);
-    const auto pause = layout.states()[1];
+    REQUIRE(layout.states().size() == 1);
+    const auto pause = layout.states()[0];
     const auto frame_at = [&](const kinetra::Input &frame_input) {
         session->advance(0, frame_input, runtime.camera);
         session->render(runtime);
@@ -1255,12 +1263,12 @@ TEST_CASE("while the touch controls show, the HUD lies between them and a messag
         touched.read = true;
         controls.read(SyntheticInput{}.next_frame(), i4sim::bindings(), touched, viewport);
         REQUIRE(controls.shown());
-        const auto stick = controls.states()[0], pause = controls.states()[1];
-        const float room_left = stick.center.x + stick.radius, room_right = pause.center.x - pause.radius;
+        REQUIRE(controls.states().size() == 1);
+        const auto pause = controls.states()[0];
+        const float room_left = 0, room_right = pause.center.x - pause.radius;
         const auto run = i4sim::start_button(viewport);
-        for (const auto &control : {stick, pause})
-            CHECK_FALSE(run.overlaps({control.center - Vec2{control.radius, control.radius},
-                                      control.center + Vec2{control.radius, control.radius}}));
+        CHECK_FALSE(run.overlaps({pause.center - Vec2{pause.radius, pause.radius},
+                                  pause.center + Vec2{pause.radius, pause.radius}}));
         const auto touch = i4sim::hud_place(viewport, simulation, content);
         CHECK(touch.left >= room_left);
         CHECK(touch.left + touch.width * touch.scale <= room_right + 0.01f);
@@ -1269,7 +1277,8 @@ TEST_CASE("while the touch controls show, the HUD lies between them and a messag
 
         content.statistics = false;
         content.message = "/home/operator/blueprints/hall-3/line-a/4320x2400-with-a-long-name.json: "
-                          "the blueprint names a producer whose processing place lies outside the floor";
+                          "the blueprint names a producer whose processing place lies outside the floor, "
+                          "so the floor cannot hold it and the blueprint does not load until it is moved";
         const auto message = i4sim::hud_place(viewport, simulation, content);
         CHECK(message.left == doctest::Approx(room_left + hud::margin));
         CHECK(message.left + message.width * message.scale == doctest::Approx(room_right - hud::margin));

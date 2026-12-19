@@ -5,8 +5,11 @@
 #include "i4sim/presentation/session.h"
 #include "i4sim/simulation/event_log_entry.h"
 #include "i4sim/simulation/simulation.h"
+#include "kinetra_lab/input.h"
 #include "kinetra_lab/settings.h"
+#include "kinetra_lab/testing/device_words.h"
 
+#include <kinetra/runtime/launcher.h>
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/simulation/log.h>
 #include <kinetra/view/synthetic_input.h>
@@ -157,7 +160,14 @@ TEST_CASE("the blueprint screen shows nothing without an explain card") {
     CHECK(shows(*session, "i4sim.screen.launcher"));
     CHECK(shows(*session, "i4sim.screen.exit"));
     CHECK(unexplained(*session) == 0);
-    input.tap(Key::left);
+    for (const Key key : kinetra_lab::steering_keys) {
+        input.tap(key);
+        run(*session, input, camera);
+    }
+    CHECK_MESSAGE(shows(*session, "i4sim.screen.scene"), "no arrow key and no gamepad button turns the page");
+    CHECK_FALSE(shows(*session, "i4sim.screen.blueprint"));
+    const auto shelf = kinetra::MenuLayout(camera.viewport, 2 * kinetra::MenuLayout::page_size);
+    input.move_to(shelf.previous_page.center()).click();
     run(*session, input, camera);
     CHECK(shows(*session, "i4sim.screen.blueprint"));
     CHECK_FALSE(shows(*session, "i4sim.screen.scene"));
@@ -280,6 +290,25 @@ TEST_CASE("a first start shows neither a tour nor a hint strip once the blueprin
     CHECK(unexplained(*session) == 0);
 }
 
+TEST_CASE("no card and no settings row of i4sim names WASD, the arrow keys, a gamepad or a stick (#1075)") {
+    const auto cards = i4sim::i4sim_cards();
+    for (const auto &card : cards.cards())
+        for (const auto &text : kinetra_lab::testing::texts_of(card)) {
+            INFO(card.id << ": " << text);
+            CHECK(kinetra_lab::testing::device_words(text).empty());
+        }
+    bool statistics{}, debug{}, frame_times{};
+    kinetra::Accessibility accessibility;
+    kinetra::SoundSettings sound;
+    const auto rows = i4sim::settings_panel_rows(statistics, debug, frame_times, accessibility, sound);
+    const auto texts = kinetra_lab::testing::texts_of(rows);
+    CHECK(std::find(texts.begin(), texts.end(), "SIM CONTROLS") != texts.end());
+    for (const auto &text : texts) {
+        INFO(text);
+        CHECK(kinetra_lab::testing::device_words(text).empty());
+    }
+}
+
 TEST_CASE("every row of the debug menu has an explain card") {
     const auto cards = i4sim::i4sim_cards();
     const auto check = [&cards](const std::vector<kinetra::DebugEntry> &rows) {
@@ -318,13 +347,14 @@ TEST_CASE("the touch controls have cards and keep clear of the HUD's text") {
         SyntheticInput input;
         input.move_to({viewport.x / 2, 30});
         run(*session, input, camera);
-        CHECK_FALSE(shows(*session, "i4sim.hud.move_stick"));
+        CHECK_FALSE(shows(*session, "i4sim.hud.restart_button"));
         input.touch_tap(1, {viewport.x / 2, 30});
         run(*session, input, camera);
         CHECK(session->device() == kinetra::Device::touch);
         CHECK(unexplained(*session) == 0);
         const std::string_view text[]{"i4sim.hud.time", "i4sim.hud.running", "i4sim.hud.description"};
-        for (const std::string_view control : {"i4sim.hud.move_stick", "i4sim.hud.restart_button"}) {
+        CHECK_FALSE(shows(*session, "i4sim.hud.move_stick"));
+        for (const std::string_view control : {"i4sim.hud.restart_button"}) {
             INFO(control);
             const auto shown = rect_of(*session, control);
             REQUIRE(shown.has_value());
@@ -337,13 +367,13 @@ TEST_CASE("the touch controls have cards and keep clear of the HUD's text") {
                 }
         }
         REQUIRE(rect_of(*session, "i4sim.hud.description").has_value());
-        input.tap(Key::w);
+        input.move_to({viewport.x / 2, 40});
         run(*session, input, camera);
-        CHECK_FALSE(shows(*session, "i4sim.hud.move_stick"));
+        CHECK_FALSE(shows(*session, "i4sim.hud.restart_button"));
     }
 }
 
-TEST_CASE("the move stick pans, and the restart button restarts") {
+TEST_CASE("a drag pans by mouse and by touch, no key or gamepad does, and the restart button restarts") {
     auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", true, 200,
                                          std::make_shared<kinetra_lab::GuideMemory>());
     auto camera = window();
@@ -351,10 +381,10 @@ TEST_CASE("the move stick pans, and the restart button restarts") {
     input.move_to({640, 30});
     input.touch_tap(1, {640, 30});
     run(*session, input, camera);
-    const auto stick = rect_of(*session, "i4sim.hud.move_stick");
+    CHECK_FALSE(shows(*session, "i4sim.hud.move_stick"));
     const auto restart = rect_of(*session, "i4sim.hud.restart_button");
-    REQUIRE(stick.has_value());
     REQUIRE(restart.has_value());
+    const Vec2 floor{640, 400};
     const auto press = [&](Vec2 at) {
         input.touch_down(2, at);
         run(*session, input, camera, 1);
@@ -363,16 +393,44 @@ TEST_CASE("the move stick pans, and the restart button restarts") {
     };
     REQUIRE(session->status().ends_with("| RUNNING"));
 
-    SUBCASE("the move stick pans the camera") {
+    SUBCASE("a finger dragged left pans right") {
         const auto start = camera.position;
-        input.touch_down(2, stick->center());
+        input.touch_down(2, floor);
         run(*session, input, camera, 1);
-        input.touch_move(2, stick->center() + Vec2{stick->size.x / 2, 0});
-        run(*session, input, camera, 30);
+        input.touch_move(2, floor - Vec2{80, 0});
+        run(*session, input, camera, 1);
         input.touch_up(2);
         run(*session, input, camera, 1);
-        CHECK_MESSAGE(camera.position.x > start.x, "the stick pushed right must pan right");
+        CHECK(camera.position.x > start.x);
         CHECK(session->device() == kinetra::Device::touch);
+    }
+    SUBCASE("the mouse dragged left pans right, and a still click pans nothing") {
+        input.move_to(floor);
+        run(*session, input, camera, 1);
+        const auto start = camera.position;
+        input.click();
+        run(*session, input, camera, 1);
+        CHECK(camera.position == start);
+        input.press_button(MouseButton::left);
+        run(*session, input, camera, 1);
+        input.move_to(floor - Vec2{80, 0});
+        run(*session, input, camera, 1);
+        input.release_button(MouseButton::left);
+        run(*session, input, camera, 1);
+        CHECK(camera.position.x > start.x);
+    }
+    SUBCASE("no arrow key, WASD or gamepad button pans the camera") {
+        const auto start = camera.position;
+        REQUIRE(session->device() == kinetra::Device::touch);
+        for (const Key key : kinetra_lab::steering_keys) {
+            input.press(key);
+            run(*session, input, camera, 10);
+            input.release(key);
+            run(*session, input, camera, 1);
+        }
+        CHECK(camera.position == start);
+        CHECK_MESSAGE(session->device() == kinetra::Device::touch,
+                      "no such key reaches i4sim, so none hides the controls");
     }
     SUBCASE("the toolbar holds no pause button") {
         CHECK_FALSE(rect_of(*session, "i4sim.settings.pause_button").has_value());
@@ -437,6 +495,89 @@ TEST_CASE("a tap on the debug menu or the inspector reaches nothing, and a tap b
     tap_producer_at(inspector->center());
     CHECK_FALSE_MESSAGE(shows(*session, "i4sim.hud.producer"), "a tap on the inspector must not select");
     CHECK(shows(*session, "i4sim.inspector.panel"));
+}
+
+TEST_CASE("a drag pans by where it began: one from the inspector pans nothing, and one from the floor keeps "
+          "the grabbed point under the pointer across the inspector (#1075)") {
+    auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", false, 200,
+                                         std::make_shared<kinetra_lab::GuideMemory>());
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to({640, 790});
+    run(*session, input, camera);
+    const auto mover = world_point(*session, camera, "i4sim.object.mover");
+    REQUIRE(mover.has_value());
+    input.move_to(*mover).click();
+    run(*session, input, camera, 1);
+    input.move_to({640, 790});
+    run(*session, input, camera, 1);
+    const auto inspector = rect_of(*session, "i4sim.inspector.panel");
+    REQUIRE(inspector.has_value());
+    const Vec2 inside = inspector->center();
+    const Vec2 floor{inspector->left() - 160, inside.y};
+    REQUIRE_FALSE(inspector->contains(floor));
+    const Vec2 step = (inside - floor) / 4;
+
+    SUBCASE("a finger from the inspector onto the floor leaves the camera still") {
+        const auto start = camera.position;
+        input.touch_down(2, inside);
+        run(*session, input, camera, 1);
+        for (int moved = 1; moved <= 4; ++moved) {
+            input.touch_move(2, inside - step * float(moved));
+            run(*session, input, camera, 1);
+        }
+        CHECK(camera.position == start);
+        input.touch_up(2);
+        run(*session, input, camera, 1);
+        CHECK(camera.position == start);
+        CHECK(shows(*session, "i4sim.inspector.panel"));
+    }
+    SUBCASE("the mouse from the inspector onto the floor leaves the camera still") {
+        const auto start = camera.position;
+        input.move_to(inside).press_button(MouseButton::left);
+        run(*session, input, camera, 1);
+        for (int moved = 1; moved <= 4; ++moved) {
+            input.move_to(inside - step * float(moved));
+            run(*session, input, camera, 1);
+        }
+        input.release_button(MouseButton::left);
+        run(*session, input, camera, 1);
+        CHECK(camera.position == start);
+    }
+    SUBCASE("a mouse drag from the floor across the inspector keeps the grabbed point under the pointer") {
+        input.move_to(floor);
+        run(*session, input, camera, 1);
+        const Vec2 grabbed = camera.screen_to_world(floor);
+        input.press_button(MouseButton::left);
+        run(*session, input, camera, 1);
+        for (int moved = 1; moved <= 4; ++moved) {
+            const Vec2 at = floor + step * float(moved);
+            input.move_to(at);
+            run(*session, input, camera, 1);
+            const std::string where = inspector->contains(at) ? "over the inspector" : "over the floor";
+            INFO("step " << moved << ", " << where);
+            CHECK(camera.screen_to_world(at).x == doctest::Approx(grabbed.x));
+            CHECK(camera.screen_to_world(at).y == doctest::Approx(grabbed.y));
+        }
+        input.release_button(MouseButton::left);
+        run(*session, input, camera, 1);
+    }
+    SUBCASE("a finger from the floor across the inspector keeps the grabbed point under it") {
+        const Vec2 grabbed = camera.screen_to_world(floor);
+        input.touch_down(2, floor);
+        run(*session, input, camera, 1);
+        for (int moved = 1; moved <= 4; ++moved) {
+            const Vec2 at = floor + step * float(moved);
+            input.touch_move(2, at);
+            run(*session, input, camera, 1);
+            const std::string where = inspector->contains(at) ? "over the inspector" : "over the floor";
+            INFO("step " << moved << ", " << where);
+            CHECK(camera.screen_to_world(at).x == doctest::Approx(grabbed.x));
+            CHECK(camera.screen_to_world(at).y == doctest::Approx(grabbed.y));
+        }
+        input.touch_up(2);
+        run(*session, input, camera, 1);
+    }
 }
 
 TEST_CASE("i4sim's toolbar holds SETTINGS and ?, and DEBUG beside ? in debug mode only (#939)") {

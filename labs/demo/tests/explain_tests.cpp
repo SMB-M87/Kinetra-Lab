@@ -281,6 +281,30 @@ TEST_CASE("the move stick moves the player and the turn buttons turn it") {
     CHECK_MESSAGE(player_body(*session).angle > angle + 0.01f, "the < button held must turn the player left");
 }
 
+TEST_CASE("the keys move Demo's player and a gamepad button reaches Demo, unlike Evo and i4sim (#1075)") {
+    auto camera = demo::testing::session_camera();
+    SyntheticInput input;
+    input.move_to(camera.viewport / 2);
+    auto session =
+        demo::create_session(8, 42, demo::Scenario::terrain, std::make_shared<demo::GuideMemory>());
+    input.touch_tap(1, {camera.viewport.x / 2, camera.viewport.y / 3});
+    run(*session, input, camera);
+    REQUIRE(session->device() == kinetra::Device::touch);
+    input.tap(Key::pad_a);
+    run(*session, input, camera);
+    CHECK_MESSAGE(session->device() == kinetra::Device::keyboard,
+                  "a gamepad button hides the touch controls");
+    for (const Key key : {Key::w, Key::up}) {
+        INFO(static_cast<int>(key));
+        const auto start = player_body(*session).position;
+        input.press(key);
+        run(*session, input, camera, 30);
+        input.release(key);
+        run(*session, input, camera, 1);
+        CHECK(kinetra::distance(player_body(*session).position, start) > 0.1f);
+    }
+}
+
 TEST_CASE("a pinch zooms in Debug Mode as the wheel does") {
     auto camera = demo::testing::session_camera();
     SyntheticInput input;
