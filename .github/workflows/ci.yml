@@ -221,6 +221,7 @@ jobs:
       - name: Documentation links
         if: matrix.check == 'build'
         run: |
+          echo "KINETRA_WIKI_FETCH=1" >> "${GITHUB_ENV:-/dev/null}"
           branch=$(python3 -B external/Kinetra/tools/wiki_publish.py branch)
           if git ls-remote --exit-code --heads origin "$branch" > /dev/null; then
             git fetch -q --depth 1 origin "$branch:refs/remotes/origin/$branch"

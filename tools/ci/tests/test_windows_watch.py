@@ -246,8 +246,8 @@ class WatchTests(unittest.TestCase):
         git = ["git", "-C", str(root)]
         tree = subprocess.run([*git, "ls-tree", "-r", "--name-only", "origin/wiki"], capture_output=True, text=True)
         if tree.returncode != 0:
-            if os.environ.get("CI"):
-                self.fail("no origin/wiki ref in CI: push Lab's wiki branch to origin; CI fetches it before the tests")
+            if os.environ.get("KINETRA_WIKI_FETCH"):
+                self.fail("no origin/wiki ref after the Documentation links step: push Lab's wiki branch to origin")
             self.skipTest("no origin/wiki ref (git fetch origin wiki:refs/remotes/origin/wiki)")
         paths = [path for path in tree.stdout.splitlines() if Path(path).name == "Windows.md" and "moved/" not in path]
         self.assertEqual(len(paths), 1, paths)
