@@ -2123,3 +2123,77 @@ TEST_CASE(
     CHECK_MESSAGE(count_shown(*roomy.session, "evo.hud.next_group") == 2,
                   "where both fit, the open statistics leave the map open");
 }
+
+TEST_CASE("on a phone the Statistics panel takes no pointer path from another control and gives none away: "
+          "the overlays' legend, a chosen creature's brain panel, a second finger beside a held tool, and a "
+          "short screen (#1057)") {
+    SUBCASE("the overlays' legend ends above the panel and leaves its fold to it") {
+        PhoneScreen phone(evo::Configuration::open_world, {390, 844});
+        auto &application = phone.application();
+        application.debug = true;
+        application.overlays.territory = true;
+        application.statistics_folded = false;
+        run(*phone.session, phone.input, phone.camera);
+        const auto legend = rect_of(*phone.session, "evo.overlay.legend");
+        const auto band = rect_of(*phone.session, "evo.hud.statistics");
+        REQUIRE(legend.has_value());
+        REQUIRE(band.has_value());
+        CHECK_FALSE(overlap(*legend, *band));
+        const bool legend_open = application.legend_open;
+        phone.input.touch_tap(2, rect_of(*phone.session, "evo.hud.statistics_fold")->center());
+        run(*phone.session, phone.input, phone.camera);
+        CHECK(application.statistics_folded);
+        CHECK(application.legend_open == legend_open);
+    }
+    SUBCASE("a tap where the brain panel lies over the open panel is the brain panel's") {
+        PhoneScreen phone(evo::Configuration::open_world, {360, 640});
+        auto &application = phone.application();
+        application.statistics_folded = false;
+        const auto id = application.world().creatures().front().id;
+        application.follow(id);
+        run(*phone.session, phone.input, phone.camera);
+        REQUIRE(application.chosen());
+        const auto panel = evo::brain_panel(phone.camera.viewport);
+        const auto fold = rect_of(*phone.session, "evo.hud.statistics_fold");
+        REQUIRE(fold.has_value());
+        REQUIRE_MESSAGE(panel.bounds.overlaps(kinetra::Aabb{fold->center(), fold->center()}),
+                        "the panel's fold lies under the brain panel at this size");
+        phone.input.touch_tap(2, fold->center());
+        run(*phone.session, phone.input, phone.camera);
+        CHECK_FALSE(application.statistics_folded);
+        REQUIRE(application.chosen());
+        CHECK(application.chosen()->id == id);
+    }
+    SUBCASE("a second finger on the panel beside a held tool places nothing") {
+        PhoneScreen phone(evo::Configuration::open_world, {390, 844});
+        auto &application = phone.application();
+        const auto food = rect_of(*phone.session, "evo.hand.food_button");
+        const auto band = rect_of(*phone.session, "evo.hud.statistics");
+        REQUIRE(food.has_value());
+        REQUIRE(band.has_value());
+        const auto scattered = application.world().tally().scattered;
+        phone.input.touch_down(5, food->center());
+        run(*phone.session, phone.input, phone.camera, 2);
+        phone.input.touch_down(6, {band->left() + 12, band->bottom() - 6});
+        run(*phone.session, phone.input, phone.camera, 40);
+        phone.input.touch_up(6);
+        phone.input.touch_up(5);
+        run(*phone.session, phone.input, phone.camera, 2);
+        CHECK(application.world().tally().scattered == scattered);
+    }
+    SUBCASE("on a short screen the open panel stays below the top row and keeps time and generations") {
+        for (const Vec2 viewport : {Vec2{320, 480}, Vec2{480, 320}, Vec2{320, 568}}) {
+            INFO(viewport.x);
+            INFO(viewport.y);
+            PhoneScreen phone(evo::Configuration::open_world, viewport);
+            phone.application().statistics_folded = false;
+            run(*phone.session, phone.input, phone.camera);
+            const auto band = rect_of(*phone.session, "evo.hud.statistics");
+            REQUIRE(band.has_value());
+            CHECK(band->top() >= evo::HandToolbar::height);
+            CHECK(band->bottom() <= viewport.y);
+            CHECK(count_shown(*phone.session, "evo.hud.time") > 0);
+            CHECK(count_shown(*phone.session, "evo.hud.generation") > 0);
+        }
+    }
+}

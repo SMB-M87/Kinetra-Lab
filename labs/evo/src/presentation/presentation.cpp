@@ -1934,27 +1934,30 @@ float overlay_legend_width(const kinetra::ui::Theme &theme, std::span<const kine
 }
 
 kinetra::ui::Rect overlay_legend_rect(const Application &application, const kinetra::ui::Theme &theme,
-                                      Vec2 viewport, std::span<const kinetra::ui::LegendRow> rows) {
+                                      Vec2 viewport, std::span<const kinetra::ui::LegendRow> rows,
+                                      const kinetra::ui::TouchControls<PlayAction> *controls) {
     const float scale = kinetra::DebugMenu::scale(viewport);
     const kinetra::Input none{};
     kinetra::ui::FrameState state;
     const kinetra::ui::Frame frame(none, theme, scale, state);
     const kinetra::ui::LegendState legend{application.legend_open};
-    const float top = map_clear_top(application, theme, viewport);
-    const float bottom = std::min(statistics_top(application, viewport), viewport.y - 34 - 22 * scale) - 6;
+    const float top = map_clear_top(application, theme, viewport, controls);
+    const float bottom =
+        std::min(statistics_top(application, viewport, controls, theme), viewport.y - 34 - 22 * scale) - 6;
     const float height = std::min(kinetra::ui::legend_height(frame, rows.size(), legend), bottom - top);
     return {{kinetra::hud::margin, top}, {overlay_legend_width(theme, rows) * scale, std::max(0.f, height)}};
 }
 
 bool press_overlay_legend(Application &application, const kinetra::Input &input,
-                          const kinetra::Camera2D &camera, const kinetra::ui::Theme &theme) {
+                          const kinetra::Camera2D &camera, const kinetra::ui::Theme &theme,
+                          const kinetra::ui::TouchControls<PlayAction> *controls) {
     const auto point = kinetra::ui_actions(input).point;
     if (!point.started && !input.right_clicked)
         return false;
     auto rows = overlay_legend_rows(application, theme, camera_view(camera));
     if (rows.empty())
         return false;
-    const auto rect = overlay_legend_rect(application, theme, camera.viewport, rows);
+    const auto rect = overlay_legend_rect(application, theme, camera.viewport, rows, controls);
     if (!rect.contains(point.started ? point.position : input.mouse))
         return false;
     if (!point.started)
@@ -1974,13 +1977,14 @@ bool press_overlay_legend(Application &application, const kinetra::Input &input,
 }
 
 namespace {
-void draw_overlay_legend(Runtime &runtime, const Application &application, const OverlayView &shown) {
+void draw_overlay_legend(Runtime &runtime, const Application &application, const OverlayView &shown,
+                         const kinetra::ui::TouchControls<PlayAction> *controls) {
     const auto &theme = kinetra::ui::overlay_theme(runtime);
     auto rows = legend_rows(application, theme, shown);
     if (rows.empty())
         return;
     const auto viewport = runtime.camera.viewport;
-    const auto rect = overlay_legend_rect(application, theme, viewport, rows);
+    const auto rect = overlay_legend_rect(application, theme, viewport, rows, controls);
     const kinetra::Input none{};
     kinetra::ui::FrameState state;
     kinetra::ui::Frame frame(none, theme, kinetra::DebugMenu::scale(viewport), state, &runtime);
@@ -2093,7 +2097,7 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
         draw_habitat_title(runtime, application, toolbar);
     draw_map(runtime, application, controls);
     if (shown)
-        draw_overlay_legend(runtime, application, *shown);
+        draw_overlay_legend(runtime, application, *shown, controls);
     if (const auto text = application.fire_feedback(); !text.empty()) {
         const float left = runtime.camera.viewport.x - kinetra::drawn_text_width(runtime, text) - 12;
         kinetra::draw_text(runtime, text, {left, top_right_line(application, 0)}, 1, flame_core);
@@ -2499,7 +2503,13 @@ std::optional<StatisticsBand> statistics_band(const Application &application, Ve
             right = std::min(right, rect.left());
     });
     const float margin = kinetra::hud::margin;
-    const bool between = right - left - 2 * margin >= statistics_band_room;
+    const float chrome_scale = kinetra::DebugMenu::scale(viewport);
+    const float padding = theme.metrics.padding * chrome_scale, bar = theme.metrics.row_height * chrome_scale;
+    const float ceiling = HandToolbar::height + margin;
+    const float smallest_rows =
+        2 * kinetra::hud::line_height * statistics_smallest_scale / kinetra::hud::text_scale;
+    const bool above_fits = top - margin - ceiling >= bar + 2 * padding + smallest_rows;
+    const bool between = right - left - 2 * margin >= statistics_band_room || !above_fits;
     const float band_left = between ? left + margin : margin;
     const float band_right = between ? right - margin : viewport.x - margin;
     const float bottom = between ? viewport.y - margin : top - margin;
@@ -2509,8 +2519,6 @@ std::optional<StatisticsBand> statistics_band(const Application &application, Ve
         return application.statistics_folded && line.line > statistics_folded_lines;
     });
     std::ranges::stable_sort(lines, std::greater{}, &StatisticsLine::line);
-    const float chrome_scale = kinetra::DebugMenu::scale(viewport);
-    const float padding = theme.metrics.padding * chrome_scale, bar = theme.metrics.row_height * chrome_scale;
     const float room = band_right - band_left - 2 * padding;
     float widest = 0;
     for (const auto &line : lines)
@@ -2523,6 +2531,10 @@ std::optional<StatisticsBand> statistics_band(const Application &application, Ve
     for (const auto &line : lines)
         for (auto &row : wrapped(line.text, room / band.scale))
             rows.emplace_back(std::move(row), &line);
+    const auto fitting =
+        static_cast<std::size_t>(std::max(0.f, (bottom - ceiling - bar - 2 * padding) / row_height));
+    if (rows.size() > fitting)
+        rows.erase(rows.begin(), rows.end() - static_cast<std::ptrdiff_t>(fitting));
     const float height = bar + 2 * padding + static_cast<float>(rows.size()) * row_height;
     band.bounds = {{band_left, bottom - height}, {band_right - band_left, height}};
     const kinetra::Input none{};
@@ -2955,7 +2967,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
         }
     }
     if (auto rows = overlay_legend_rows(application, frame.theme(), camera_view(camera)); !rows.empty()) {
-        const auto legend = overlay_legend_rect(application, frame.theme(), viewport, rows);
+        const auto legend = overlay_legend_rect(application, frame.theme(), viewport, rows, controls);
         frame.explain(legend, "evo.overlay.legend");
         const kinetra::ui::LegendState state{application.legend_open};
         for (std::size_t row = 0; row < rows.size(); ++row)

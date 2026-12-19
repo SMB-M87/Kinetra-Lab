@@ -111,7 +111,8 @@ class EvoSession final : public Session {
 
     bool on_legend(kinetra::Vec2 at, const kinetra::Camera2D &camera) const {
         const auto rows = overlay_legend_rows(application_, theme_, camera_view(camera));
-        return !rows.empty() && overlay_legend_rect(application_, theme_, camera.viewport, rows).contains(at);
+        return !rows.empty() &&
+               overlay_legend_rect(application_, theme_, camera.viewport, rows, &controls_).contains(at);
     }
 
     Commands play_input(const PlayActions &actions, const kinetra::Input &input,
@@ -120,7 +121,7 @@ class EvoSession final : public Session {
         Commands commands;
         commands.pan = actions.move;
         commands.next_cluster = actions[PlayAction::next_cluster].started;
-        if (captured || press_overlay_legend(application_, input, camera, theme_))
+        if (captured || press_overlay_legend(application_, input, camera, theme_, &controls_))
             return commands;
         if (const auto map = press_map(application_, input, camera, theme_, map_state_, &controls_);
             map.taken) {
@@ -132,19 +133,20 @@ class EvoSession final : public Session {
             commands.next_cluster = commands.next_cluster || map.next_cluster;
             return commands;
         }
-        if (const auto band =
-                press_statistics(application_, input, camera.viewport, &controls_, theme_, statistics_state_);
+        const auto at = actions.point.position;
+        const auto panel = brain_panel(camera.viewport);
+        const kinetra::Aabb pointer{at, at};
+        const bool over_brain = application_.chosen() && panel.bounds.overlaps(pointer);
+        if (const auto band = over_brain ? StatisticsPress{}
+                                         : press_statistics(application_, input, camera.viewport, &controls_,
+                                                            theme_, statistics_state_);
             band.taken) {
             if (band.fold)
                 application_.statistics_folded = !application_.statistics_folded;
             return commands;
         }
 
-        const auto at = actions.point.position;
         const bool pressed = actions.point.started && !on_legend(at, camera);
-        const auto panel = brain_panel(camera.viewport);
-        const kinetra::Aabb pointer{at, at};
-        const bool over_brain = application_.chosen() && panel.bounds.overlaps(pointer);
         if (pressed && over_brain && panel.name_button.overlaps(pointer)) {
             name_draft_ = std::string(application_.selected_name());
             return {};
@@ -178,8 +180,7 @@ class EvoSession final : public Session {
                 landing = finger.position;
                 landing_touch = finger.went_down;
             }
-        if (landing && !(toolbar && over_toolbar(*landing)) &&
-            !(application_.chosen() && panel.bounds.overlaps(kinetra::Aabb{*landing, *landing}))) {
+        if (landing && on_meadow(*landing, camera)) {
             for (std::size_t index = 0; index < hand_tools.size(); ++index)
                 if (holding[index])
                     held = hand_tools[index];

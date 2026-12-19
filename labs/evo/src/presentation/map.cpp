@@ -80,8 +80,9 @@ std::optional<MapLayout> map_layout(const Application &application, const kinetr
     return layout;
 }
 
-float map_clear_top(const Application &application, const kinetra::ui::Theme &theme, Vec2 viewport) {
-    if (const auto layout = map_layout(application, theme, viewport))
+float map_clear_top(const Application &application, const kinetra::ui::Theme &theme, Vec2 viewport,
+                    const kinetra::ui::TouchControls<PlayAction> *controls) {
+    if (const auto layout = map_layout(application, theme, viewport, controls))
         return layout->bounds.bottom() + below_map;
     return flows_panel_clear_top;
 }
