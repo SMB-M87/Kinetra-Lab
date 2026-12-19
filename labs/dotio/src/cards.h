@@ -41,7 +41,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.hud.fire_stick",
             "Fire stick",
-            "Aims along the way you point it and fires while it points.",
+            "Comes to where your thumb lands, then aims the way you slide it and fires while it points.",
             "A bolt costs mana, so holding it down drains the MANA bar.",
             "Walk with the left stick while you fire to the side.",
             "labs/dotio/docs/cards.md#the-rest-of-the-screen",
@@ -121,9 +121,9 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.hud.move_stick",
             "Move stick",
-            "Moves the player the way you push it, faster the further you push.",
+            "Comes to your thumb, then moves the player the way you slide it, faster the further you slide.",
             "It shows on a touch screen from your first touch, and hides when you use a key or the mouse.",
-            "Push it a little, then all the way, and compare the speed.",
+            "Slide it a little, then all the way, and compare the speed.",
             "labs/dotio/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{

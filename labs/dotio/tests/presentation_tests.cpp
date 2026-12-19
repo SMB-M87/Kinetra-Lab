@@ -280,6 +280,80 @@ TEST_CASE("Dotio's FIRE stick shoots along the thumb, near its middle and at its
         }
 }
 
+TEST_CASE("Dotio's sticks come to where the thumb lands: no shot on the landing, the first along the slide "
+          "(#1072)") {
+    Runtime runtime("Dotio touch landing", 412, 915);
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &camera = runtime.camera;
+    SyntheticInput input;
+    session->advance(0, input.touch_tap(1, {200, 200}).next_frame(), camera);
+    REQUIRE(session->device() == kinetra::Device::touch);
+    auto layout = dotio::touch_controls();
+    dotio::Actions touched;
+    touched.device = kinetra::Device::touch;
+    layout.read(SyntheticInput{}.next_frame(), dotio::bindings(), touched, camera.viewport);
+    const auto move = layout.states()[0], fire = layout.states()[1];
+    auto &application = session->application();
+    auto &world = application.simulation();
+    auto &player = world.get_player();
+    const auto inside = [&camera](Vec2 point) {
+        return point.x > 0 && point.y > 0 && point.x < camera.viewport.x && point.y < camera.viewport.y;
+    };
+    constexpr float tolerance = 0.03f;
+    int landings = 0;
+    for (const float fraction : {0.6f, 1.8f})
+        for (int at = 0; at < 8; ++at) {
+            const Vec2 landing =
+                fire.center + kinetra::rotated(Vec2{fraction * fire.radius, 0},
+                                               float(at) * 2 * std::numbers::pi_v<float> / 8);
+            if (!inside(landing))
+                continue;
+            ++landings;
+            for (int step = 0; step < 8; ++step) {
+                const float angle = (float(step) + 0.5f) * 2 * std::numbers::pi_v<float> / 8;
+                CAPTURE(fraction);
+                CAPTURE(at);
+                CAPTURE(step);
+                for (auto &enemy : world.get_enemies())
+                    enemy.is_active = false;
+                for (auto &bolt : world.get_bolts())
+                    bolt.is_active = false;
+                player.cooldown = 0;
+                player.mana = player.max_mana;
+                const auto active = [&world] {
+                    int count = 0;
+                    for (const auto &bolt : world.get_bolts())
+                        count += bolt.is_active ? 1 : 0;
+                    return count;
+                };
+                session->advance(dotio::Application::tick_seconds, input.touch_down(2, landing).next_frame(),
+                                 camera);
+                CHECK_MESSAGE(active() == 0, "a thumb that lands on the FIRE stick must not fire yet");
+                const Vec2 slide = kinetra::rotated(Vec2{0.8f * fire.radius, 0}, angle);
+                session->advance(dotio::Application::tick_seconds,
+                                 input.touch_move(2, landing + slide).next_frame(), camera);
+                CHECK(active() == 1);
+                for (const auto &bolt : world.get_bolts())
+                    if (bolt.is_active)
+                        CHECK(std::abs(kinetra::signed_angle(slide, bolt.body.velocity)) < tolerance);
+                session->advance(0, input.touch_up(2).next_frame(), camera);
+            }
+        }
+    CHECK(landings >= 6);
+
+    const auto start = player.body.position + world.world_offset();
+    const Vec2 landing = move.center + Vec2{0.9f * move.radius, -1.5f * move.radius};
+    session->advance(0, input.touch_down(3, landing).next_frame(), camera);
+    input.touch_move(3, landing + Vec2{-move.radius, 0});
+    for (int frame = 0; frame < 20; ++frame)
+        session->advance(dotio::Application::tick_seconds, input.next_frame(), camera);
+    const auto walked = player.body.position + world.world_offset() - start;
+    CHECK_MESSAGE(walked.x < -1,
+                  "a slide left from where the thumb landed right of the move stick walks left");
+    CHECK(std::abs(walked.y) < -walked.x / 4);
+    session->advance(0, input.touch_up(3).next_frame(), camera);
+}
+
 TEST_CASE("Dotio's HUD bars sit between the touch sticks while they show, bottom left otherwise") {
     dotio::Application application(42);
     const auto width = [](std::string_view text) { return kinetra::text_width(text); };

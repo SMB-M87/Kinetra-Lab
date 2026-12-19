@@ -44,7 +44,8 @@ const Bindings<Action> &bindings() {
 
 ui::TouchControls<Action> touch_controls() {
     return ui::TouchControls<Action>{
-        {ui::move_stick<Action>(), ui::action_stick(Action::fire, ui::TouchCorner::bottom_right, "FIRE")}};
+        {ui::floating(ui::move_stick<Action>()),
+         ui::floating(ui::action_stick(Action::fire, ui::TouchCorner::bottom_right, "FIRE"))}};
 }
 
 Commands read_commands(const Actions &actions, const Input &input, const Camera2D &camera, Vec2 player) {
