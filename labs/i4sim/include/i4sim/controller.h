@@ -103,5 +103,6 @@ class FactoryController {
     BlueprintSession blueprint_;
     ViewControl view_;
     ControllerMenu menu_{blueprint_, view_};
+    FactoryActions read_{};
 };
 }

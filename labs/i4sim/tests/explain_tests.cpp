@@ -5,8 +5,10 @@
 #include "i4sim/presentation/session.h"
 #include "i4sim/simulation/event_log_entry.h"
 #include "i4sim/simulation/simulation.h"
+#include "kinetra_lab/input.h"
 #include "kinetra_lab/settings.h"
 
+#include <kinetra/runtime/launcher.h>
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/simulation/log.h>
 #include <kinetra/view/synthetic_input.h>
@@ -157,7 +159,14 @@ TEST_CASE("the blueprint screen shows nothing without an explain card") {
     CHECK(shows(*session, "i4sim.screen.launcher"));
     CHECK(shows(*session, "i4sim.screen.exit"));
     CHECK(unexplained(*session) == 0);
-    input.tap(Key::left);
+    for (const Key key : kinetra_lab::steering_keys) {
+        input.tap(key);
+        run(*session, input, camera);
+    }
+    CHECK_MESSAGE(shows(*session, "i4sim.screen.scene"), "no arrow key and no gamepad button turns the page");
+    CHECK_FALSE(shows(*session, "i4sim.screen.blueprint"));
+    const auto shelf = kinetra::MenuLayout(camera.viewport, 2 * kinetra::MenuLayout::page_size);
+    input.move_to(shelf.previous_page.center()).click();
     run(*session, input, camera);
     CHECK(shows(*session, "i4sim.screen.blueprint"));
     CHECK_FALSE(shows(*session, "i4sim.screen.scene"));
@@ -318,13 +327,14 @@ TEST_CASE("the touch controls have cards and keep clear of the HUD's text") {
         SyntheticInput input;
         input.move_to({viewport.x / 2, 30});
         run(*session, input, camera);
-        CHECK_FALSE(shows(*session, "i4sim.hud.move_stick"));
+        CHECK_FALSE(shows(*session, "i4sim.hud.restart_button"));
         input.touch_tap(1, {viewport.x / 2, 30});
         run(*session, input, camera);
         CHECK(session->device() == kinetra::Device::touch);
         CHECK(unexplained(*session) == 0);
         const std::string_view text[]{"i4sim.hud.time", "i4sim.hud.running", "i4sim.hud.description"};
-        for (const std::string_view control : {"i4sim.hud.move_stick", "i4sim.hud.restart_button"}) {
+        CHECK_FALSE(shows(*session, "i4sim.hud.move_stick"));
+        for (const std::string_view control : {"i4sim.hud.restart_button"}) {
             INFO(control);
             const auto shown = rect_of(*session, control);
             REQUIRE(shown.has_value());
@@ -337,13 +347,13 @@ TEST_CASE("the touch controls have cards and keep clear of the HUD's text") {
                 }
         }
         REQUIRE(rect_of(*session, "i4sim.hud.description").has_value());
-        input.tap(Key::w);
+        input.move_to({viewport.x / 2, 40});
         run(*session, input, camera);
-        CHECK_FALSE(shows(*session, "i4sim.hud.move_stick"));
+        CHECK_FALSE(shows(*session, "i4sim.hud.restart_button"));
     }
 }
 
-TEST_CASE("the move stick pans, and the restart button restarts") {
+TEST_CASE("a drag pans by mouse and by touch, no key or gamepad does, and the restart button restarts") {
     auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", true, 200,
                                          std::make_shared<kinetra_lab::GuideMemory>());
     auto camera = window();
@@ -351,10 +361,10 @@ TEST_CASE("the move stick pans, and the restart button restarts") {
     input.move_to({640, 30});
     input.touch_tap(1, {640, 30});
     run(*session, input, camera);
-    const auto stick = rect_of(*session, "i4sim.hud.move_stick");
+    CHECK_FALSE(shows(*session, "i4sim.hud.move_stick"));
     const auto restart = rect_of(*session, "i4sim.hud.restart_button");
-    REQUIRE(stick.has_value());
     REQUIRE(restart.has_value());
+    const Vec2 floor{640, 400};
     const auto press = [&](Vec2 at) {
         input.touch_down(2, at);
         run(*session, input, camera, 1);
@@ -363,16 +373,44 @@ TEST_CASE("the move stick pans, and the restart button restarts") {
     };
     REQUIRE(session->status().ends_with("| RUNNING"));
 
-    SUBCASE("the move stick pans the camera") {
+    SUBCASE("a finger dragged left pans right") {
         const auto start = camera.position;
-        input.touch_down(2, stick->center());
+        input.touch_down(2, floor);
         run(*session, input, camera, 1);
-        input.touch_move(2, stick->center() + Vec2{stick->size.x / 2, 0});
-        run(*session, input, camera, 30);
+        input.touch_move(2, floor - Vec2{80, 0});
+        run(*session, input, camera, 1);
         input.touch_up(2);
         run(*session, input, camera, 1);
-        CHECK_MESSAGE(camera.position.x > start.x, "the stick pushed right must pan right");
+        CHECK(camera.position.x > start.x);
         CHECK(session->device() == kinetra::Device::touch);
+    }
+    SUBCASE("the mouse dragged left pans right, and a still click pans nothing") {
+        input.move_to(floor);
+        run(*session, input, camera, 1);
+        const auto start = camera.position;
+        input.click();
+        run(*session, input, camera, 1);
+        CHECK(camera.position == start);
+        input.press_button(MouseButton::left);
+        run(*session, input, camera, 1);
+        input.move_to(floor - Vec2{80, 0});
+        run(*session, input, camera, 1);
+        input.release_button(MouseButton::left);
+        run(*session, input, camera, 1);
+        CHECK(camera.position.x > start.x);
+    }
+    SUBCASE("no arrow key, WASD or gamepad button pans the camera") {
+        const auto start = camera.position;
+        REQUIRE(session->device() == kinetra::Device::touch);
+        for (const Key key : kinetra_lab::steering_keys) {
+            input.press(key);
+            run(*session, input, camera, 10);
+            input.release(key);
+            run(*session, input, camera, 1);
+        }
+        CHECK(camera.position == start);
+        CHECK_MESSAGE(session->device() == kinetra::Device::touch,
+                      "no such key reaches i4sim, so none hides the controls");
     }
     SUBCASE("the toolbar holds no pause button") {
         CHECK_FALSE(rect_of(*session, "i4sim.settings.pause_button").has_value());

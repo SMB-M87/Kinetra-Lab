@@ -43,7 +43,7 @@ std::vector<SettingsRow> settings_panel_rows(bool &statistics, bool &debug, bool
                                              kinetra::Accessibility &accessibility,
                                              kinetra::SoundSettings &sound,
                                              std::vector<kinetra::ActionRow> my_data) {
-    std::vector<std::string> sim_controls{"WASD / ARROWS  MOVE", "CLICK SELECT / RIGHT BLOCK",
+    std::vector<std::string> sim_controls{"DRAG  MOVE", "CLICK SELECT / RIGHT BLOCK",
                                           "SHIFT + RIGHT CLICK  INSPECT", "SHIFT CLICK FREE MOVER GOAL",
                                           "R  RESET"};
     return kinetra_lab::with_cards(
@@ -77,7 +77,8 @@ class FactorySession final : public kinetra_lab::Session {
     FactorySession(const FactorySession &) = delete;
     FactorySession &operator=(const FactorySession &) = delete;
 
-    void advance(double elapsed, const Input &pointer, Camera2D &camera) override {
+    void advance(double elapsed, const Input &raw, Camera2D &camera) override {
+        const Input pointer = kinetra_lab::pointer_only(raw);
         const bool on_blueprint_screen = !controller_.loaded();
         if (!controller_.begin_frame(elapsed)) {
             if (on_blueprint_screen) {
@@ -195,7 +196,11 @@ class FactorySession final : public kinetra_lab::Session {
         std::erase_if(played.fingers, [&](const kinetra::Finger &finger) {
             return finger.started && on_panel(finger.position);
         });
+        const bool grabbing = actions_.drag_from.has_value();
         actions_ = controls_.read(played, bindings(), actions_, camera.viewport);
+        if (actions_.drag_from && !grabbing &&
+            (captured || examination.captured || on_panel(*actions_.drag_from)))
+            actions_.drag_from.reset();
         kinetra_lab::read_time_keys(played, controller_.time(), debug_);
         start_lit_ = !captured && !examination.captured &&
                      start_button(camera.viewport).overlaps({input.mouse, input.mouse});

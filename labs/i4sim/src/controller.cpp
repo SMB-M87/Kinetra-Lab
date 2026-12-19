@@ -21,7 +21,9 @@ constexpr float start_button_margin = 16;
 const kinetra::Bindings<FactoryAction> &bindings() {
     static const kinetra::Bindings<FactoryAction> factory = [] {
         kinetra::Bindings<FactoryAction> result;
-        result.move = kinetra_lab::bindings().move;
+        result.move = {};
+        result.point = {};
+        result.drag = {{}, {kinetra::MouseButton::left}};
         result[FactoryAction::restart] = {{{Key::r}}, {}};
         result[FactoryAction::workload] = {{{Key::g}}, {}};
         result[FactoryAction::fit] = {{{Key::f}}, {}};
@@ -171,7 +173,8 @@ void FactoryController::handle_input(double elapsed, const Input &input, Camera2
     if (!std::isfinite(elapsed) || elapsed < 0)
         throw std::invalid_argument("Frame time must be finite and not negative");
     kinetra_lab::read_time_keys(input, time(), panels.debug_mode);
-    handle_input(elapsed, kinetra::read_actions(input, bindings()), camera, panels);
+    read_ = kinetra::read_actions(input, bindings(), read_);
+    handle_input(elapsed, read_, camera, panels);
 }
 
 void FactoryController::handle_input(double elapsed, const FactoryActions &actions, Camera2D &camera,
@@ -183,7 +186,8 @@ void FactoryController::handle_input(double elapsed, const FactoryActions &actio
     if (!loaded())
         return;
     const bool wheel_zooms = panels.debug_mode && !panels.pointer_captured;
-    view_.move_camera(camera, wheel_zooms ? actions.zoom : 0, actions.move, elapsed);
+    view_.move_camera(camera, wheel_zooms ? actions.zoom : 0,
+                      actions.panning && !panels.pointer_captured ? actions.pan : Vec2{});
     if (!panels.pointer_captured)
         handle_pointer(actions, camera);
     blueprint_.simulation().keep_steering(true);

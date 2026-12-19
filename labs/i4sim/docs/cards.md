@@ -770,13 +770,6 @@ try: Restart with the same seed and see the same run.
 
 ## The rest of the screen
 
-```card id=i4sim.hud.move_stick
-title: Move stick
-what: Pans the camera the way you push it, at the speed the keys give.
-why: It shows on a touch screen from your first touch, and hides when you use a key or the mouse.
-try: Push it toward a producer, then tap the producer.
-```
-
 ```card id=i4sim.hud.restart_button
 title: Restart button
 what: Restarts the blueprint with the same seed and settings, as R does.
