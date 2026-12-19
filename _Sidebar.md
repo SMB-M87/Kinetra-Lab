@@ -52,10 +52,12 @@
 </details>
 
 <details>
-<summary><b>Labs</b> (5)</summary>
+<summary><b>Labs</b> (7)</summary>
 
 - [Labs](Labs)
 - [System architecture](Shared-architecture)
+- [Saved data](Shared-saved-data)
+- [Diagnostics](Shared-diagnostics)
 - [External dependencies](Shared-external)
 - [Performance](Shared-performance)
 - [Windows](Shared-windows)

@@ -46,7 +46,7 @@ It is not a collision-free crowd simulation: steering and navigation use conserv
 
 ## Scenarios
 
-DEMO in the launcher opens its page of cards, three pages of four: the scenes from Gravity on, each built around one mechanism, then Terrain, each with its still and its line; resting on a card plays its scene in the card's overlay ([the page](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/launcher-demo-scenarios.png)). SCENARIOS in the settings panel returns to the page with the running scene's card. `--scenario <name>` (lowercase) starts one directly, with either executable; Terrain is the default. `kinetra_demo --scene <file>` starts a [scene file](#scene-files). `--data DIR|memory` sets where the run keeps its saved data ([saved data](Labs#saved-data)).
+DEMO in the launcher opens its page of cards, three pages of four: the scenes from Gravity on, each built around one mechanism, then Terrain, each with its still and its line; resting on a card plays its scene in the card's overlay ([the page](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/launcher-demo-scenarios.png)). SCENARIOS in the settings panel returns to the page with the running scene's card. `--scenario <name>` (lowercase) starts one directly, with either executable; Terrain is the default. `kinetra_demo --scene <file>` starts a [scene file](#scene-files). `--data DIR|memory` sets where the run keeps its saved data ([saved data](Shared-saved-data)).
 
 | Scenario | What to try |
 | --- | --- |
@@ -92,7 +92,7 @@ A scene is also a file a person edits and runs without a build (#502): `kinetra_
 }
 ```
 
-The file is [tests/data/two-groups.json](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/demo/tests/data/two-groups.json). The envelope is every lab's ([scene files](Labs#scene-files)); `data` holds one [`SceneLayout`](#scenes-as-data), in world units inside the field from [-22, -14] to [22, 14], within its frame walls:
+The file is [tests/data/two-groups.json](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/demo/tests/data/two-groups.json). The envelope is every lab's ([scene files](Shared-saved-data#scene-files)); `data` holds one [`SceneLayout`](#scenes-as-data), in world units inside the field from [-22, -14] to [22, 14], within its frame walls:
 
 | Field | Holds | Limits |
 | --- | --- | --- |
@@ -125,7 +125,7 @@ An unknown or misspelt field is a problem rather than silently its default. In c
 
 Demo's bindings (`demo::bindings()`) add Q and E, or Shift with Left and Right, to turn, and Shift for the click that walks the player; its on-screen controls (`demo::touch_controls()`) are the stick and the two buttons above, and show and hide as in every lab ([touch controls](Labs#touch-controls)).
 
-The inspector shows the selected agent's state, motion settings, goal, route and steering; LOCKED keeps the camera on it (Ghost wins). `kinetra_demo --scenario doorway --seed N --ticks N --inspect X,Y`, with the coordinates of the inspector's CLI SELECTOR row, writes one JSON record per tick without a window, at the default settings. `kinetra_demo --seed N [--scenario S] --control-port N` runs it without a window under the [agent channel](Labs#agent-channel); `inspect X,Y` there names the same agent. Both work in a build without the runtime too.
+The inspector shows the selected agent's state, motion settings, goal, route and steering; LOCKED keeps the camera on it (Ghost wins). `kinetra_demo --scenario doorway --seed N --ticks N --inspect X,Y`, with the coordinates of the inspector's CLI SELECTOR row, writes one JSON record per tick without a window, at the default settings. `kinetra_demo --seed N [--scenario S] --control-port N` runs it without a window under the [agent channel](Shared-diagnostics#agent-channel); `inspect X,Y` there names the same agent. Both work in a build without the runtime too.
 
 SETTINGS and DEBUG open the [settings panel](Launcher-overlays#settings-policy) and the [debug menu](Launcher-overlays#debug-menu) every lab shares; Demo's rows and tuning are listed with their cards ([cards](Demo-docs-cards#the-debug-menu)).
 
@@ -313,7 +313,7 @@ A scene other than Terrain is a value, `demo::SceneLayout` ([scene_layout.h](htt
 - **Views read, commands change.** Parts are handed out as const views; every change is a `Simulation` command, which orders the parts.
 - **Origin.** Every position the simulation holds, takes and gives is relative to `Simulation::origin()`, a chunk's corner in the world; only the terrain's chunks and preview are in world coordinates. It moves in `arrange()` and in Terrain's `stream()`, and every kept point moves with it.
 - **Tuning.** `Simulation::update` throws `std::invalid_argument` before anything moves for tuning that `validate` rejects. Units are world units, seconds and radians; pointer and zoom in logical pixels.
-- **A snapshot is the whole state.** `demo::store_snapshot()` writes Kinetra's snapshot header and `Simulation::store()`: the length scale and seed `Simulation::restored()` builds from, then what each part changes while it runs (`store_state()` in `src/snapshot.cpp`, and the engine's mechanisms their own); `demo::restored_snapshot()` refuses a result whose `fingerprint()` is not the header's ([snapshots](Labs#snapshots)). A part that gains a member that changes while running stores it, or `snapshot_tests.cpp`, which compares the whole state of the restored run with the original's as both go on, fails.
+- **A snapshot is the whole state.** `demo::store_snapshot()` writes Kinetra's snapshot header and `Simulation::store()`: the length scale and seed `Simulation::restored()` builds from, then what each part changes while it runs (`store_state()` in `src/snapshot.cpp`, and the engine's mechanisms their own); `demo::restored_snapshot()` refuses a result whose `fingerprint()` is not the header's ([snapshots](Shared-diagnostics#snapshots)). A part that gains a member that changes while running stores it, or `snapshot_tests.cpp`, which compares the whole state of the restored run with the original's as both go on, fails.
 
 ## Changing this module
 

@@ -61,9 +61,9 @@ The session opens on the **blueprint screen**, the catalog that CMake copies to 
 | `--blueprint FILE`, `--blueprints DIR` | Load one file (and apply its `scenario`); use another catalog |
 | `--ticks N`, `--seed N` | Batch mode: run up to N ticks (at most 100,000,000, or until the time cap) with this workload seed (default 42) |
 | `--output DIR`, `--inspect MOVER` | Batch mode: write `summary.json`; write the inspector of one mover as one JSON object per tick |
-| `--control-port N` | With `--blueprint FILE`: run the factory without a window under the [agent channel](Labs#agent-channel), paused until the agent steps it; `inspect MOVER` there names a mover as `--inspect` does |
+| `--control-port N` | With `--blueprint FILE`: run the factory without a window under the [agent channel](Shared-diagnostics#agent-channel), paused until the agent steps it; `inspect MOVER` there names a mover as `--inspect` does |
 | `--run`, `--ups N`, `--frames N` | Graphical: start every blueprint running, at N ticks per second (1 to 1,000,000); stop after N frames |
-| `--data DIR`, `--data memory` | Graphical: keep the run's saved data in `DIR`, or nothing; omit for the data folder ([saved data](Labs#saved-data)) |
+| `--data DIR`, `--data memory` | Graphical: keep the run's saved data in `DIR`, or nothing; omit for the data folder ([saved data](Shared-saved-data)) |
 
 ## Controls
 
@@ -242,7 +242,7 @@ Each is off by default, in DEBUG → TRAFFIC; the exact rules are in the [archit
 - **Observation does not decide.** Stall detection, the event log, `FlowMetrics` and drawing change no decision.
 - **Controller.** Calls that touch the simulation require `loaded()`; a load, restart or close invalidates `simulation()`. A failed load changes nothing.
 - **Layers.** The logic library uses `Kinetra::Simulation` and only `input.h` and `debug.h` of `kinetra_lab` ([Lab boundaries](Work-agent-guide#lab-boundaries)).
-- **A snapshot is the whole state.** `i4sim::store_snapshot()` writes Kinetra's snapshot header and `Simulation::store()`: the blueprint, the seed and the motion settings, from which `Simulation::restored()` builds the simulation, then what each part changes while it runs (`store_state()` in `src/simulation/state.cpp`, and the engine's mechanisms their own); `i4sim::restored_snapshot()` refuses a result whose `fingerprint()` is not the header's ([snapshots](Labs#snapshots)). A part that gains a member that changes while running stores it, or the snapshot test, which compares the whole state of the restored run with the original's as both go on, fails.
+- **A snapshot is the whole state.** `i4sim::store_snapshot()` writes Kinetra's snapshot header and `Simulation::store()`: the blueprint, the seed and the motion settings, from which `Simulation::restored()` builds the simulation, then what each part changes while it runs (`store_state()` in `src/simulation/state.cpp`, and the engine's mechanisms their own); `i4sim::restored_snapshot()` refuses a result whose `fingerprint()` is not the header's ([snapshots](Shared-diagnostics#snapshots)). A part that gains a member that changes while running stores it, or the snapshot test, which compares the whole state of the restored run with the original's as both go on, fails.
 
 ## Changing this module
 
