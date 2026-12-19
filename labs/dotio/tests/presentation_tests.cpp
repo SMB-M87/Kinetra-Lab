@@ -2613,6 +2613,47 @@ const kinetra::ui::EndSeries &killcam_series(const dotio::Session &session) {
 }
 }
 
+TEST_CASE("Dotio's killcam fades in with the end card instead of an empty box (SMB-M87/Kinetra#586)") {
+    Runtime runtime("Dotio killcam fade", 1280, 800);
+    runtime.reader().read_back(true);
+    runtime.camera.pixels_per_unit = dotio::initial_zoom;
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    session->application().simulation().get_player().health = 1;
+    SyntheticInput input;
+    int frames = 0;
+    while (!session->end_screen() && frames < 60 * 300) {
+        session->advance(end_frame, input.next_frame(), runtime.camera);
+        ++frames;
+    }
+    REQUIRE(session->end_screen());
+    REQUIRE(killcam_series(*session).view);
+    for (int tick = 0; tick < 6; ++tick)
+        session->advance(end_frame, input.next_frame(), runtime.camera);
+    session->render(runtime);
+    const auto none = input.next_frame();
+    kinetra::ui::FrameState state;
+    const kinetra::ui::Frame frame(none, runtime.theme(), kinetra::DebugMenu::scale(runtime.camera.viewport),
+                                   state, nullptr);
+    const auto view = dotio::killcam_view(frame, {{0, 0}, runtime.camera.viewport}, *session->end_screen());
+    REQUIRE(view);
+    const auto &picture = runtime.reader().frame();
+    const float sx = float(picture.width) / runtime.camera.viewport.x;
+    const float sy = float(picture.height) / runtime.camera.viewport.y;
+    int chip = 0;
+    for (int y = int(view->top() * sy); y < int((view->top() + 24) * sy); ++y)
+        for (int x = int(view->left() * sx); x < int((view->left() + 60) * sx); ++x) {
+            const auto pixel = picture.pixel(x, y);
+            chip += pixel[0] > pixel[1] + 30 && pixel[0] > pixel[2] + 30;
+        }
+    CHECK_MESSAGE(chip > 40, "the killcam's view is an empty box while the end card fades in");
+    CHECK_MESSAGE(killcam_chip_pixels(runtime) == 0,
+                  "the killcam is drawn opaque before the card has faded in");
+    for (int tick = 0; tick < 30; ++tick)
+        session->advance(end_frame, input.next_frame(), runtime.camera);
+    session->render(runtime);
+    CHECK_MESSAGE(killcam_chip_pixels(runtime) > 0, "the killcam does not reach full opacity with the card");
+}
+
 TEST_CASE("a Dotio death plays its last seconds again in the end card, and a new run clears it (#477)") {
     Runtime runtime("Dotio killcam", 1280, 800);
     runtime.reader().read_back(true);
