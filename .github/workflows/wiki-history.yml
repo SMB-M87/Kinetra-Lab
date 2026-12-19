@@ -3,6 +3,10 @@ name: Wiki history
 on:
   push:
     branches: [main]
+  workflow_run:
+    workflows: [Docs check]
+    branches: [wiki]
+    types: [completed]
   schedule:
     - cron: "47 * * * *"
   workflow_dispatch:
@@ -21,10 +25,14 @@ concurrency:
 
 jobs:
   move:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ github.event_name == 'workflow_run' && 'main' || '' }}
           submodules: true
           persist-credentials: false
 

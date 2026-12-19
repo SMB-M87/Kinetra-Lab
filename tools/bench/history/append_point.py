@@ -2,7 +2,7 @@
 """Checks one point of the experiment history and appends it to results.jsonl in the folder of
 the data branch. The point comes from another job's artifact, so it is data: every field is
 checked, and the line appended is written anew from the checked values, never copied. See
-tools/bench/history/README.md.
+https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-bench-history.
 
 Usage: tools/bench/history/append_point.py --point point.json --commit SHA --data <folder>
 
@@ -35,7 +35,7 @@ README = """# Experiment history
 The data of [`/bench/`](https://smb-m87.github.io/Kinetra-Lab/bench/): one line of
 `results.jsonl` per commit of `main` that CI measured. The Site workflow's `bench-data` job
 appends it; nothing else writes this branch. The format and the rules are in
-[tools/bench/history](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/bench/history/README.md).
+[Tools-bench-history](https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-bench-history).
 """
 
 

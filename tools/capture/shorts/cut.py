@@ -569,11 +569,24 @@ def package(scenes, picture: Path, out: Path, stem: str) -> None:
 
 
 
+def quoted_text(path: str) -> str:
+    if (REPO / path).is_file():
+        return (REPO / path).read_text()
+    sys.path.insert(0, str(REPO / "external" / "Kinetra" / "tools"))
+    import wiki_publish
+    page = wiki_publish.page_name(path)
+    shown = subprocess.run(["git", "-C", str(REPO), "show", f"origin/wiki:{page}.md"],
+                           capture_output=True, text=True) if page else None
+    assert shown and shown.returncode == 0, (
+        f"{path} is not on main, and its wiki page {page}.md is not on origin/wiki: run git fetch origin wiki")
+    return shown.stdout
+
+
 def check(script, scenes) -> None:
     for claim in script.CLAIMS:
         if "quote" in claim:
             path, *quotes = claim["quote"]
-            text = (REPO / path).read_text()
+            text = quoted_text(path)
             for quote in quotes:
                 assert quote in text, f"claim '{claim['say']}': {path} no longer says: {quote}"
     seconds = sum(s["seconds"] for s in scenes)

@@ -9,6 +9,7 @@
 #include "evo/presentation/theme.h"
 #include "kinetra_lab/settings.h"
 
+#include <kinetra/runtime/hud_text.h>
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/view/synthetic_input.h>
 #include <kinetra/view/ui/explain.h>
@@ -587,7 +588,7 @@ TEST_CASE("a dimmed HUNTERS says why: a stored world without a hunter founder ha
             const auto absent = std::ranges::count_if(session->explained().entries(), [](const auto &entry) {
                 return entry.card == "evo.hand.hunters_absent";
             });
-            CHECK(absent == 3);
+            CHECK_MESSAGE(absent == 2, "the button and its name; the HAND row hides under touch (#1057)");
         }
     }
     const auto cards = evo::evo_cards();
@@ -1482,18 +1483,25 @@ TEST_CASE("on a phone one finger does three things: a hold places the picked too
     application.time().set_paused(true);
     auto camera = window({390, 844});
     SyntheticInput input;
-    const Vec2 meadow{195, 420};
+    const Vec2 meadow{195, 330};
     input.touch_tap(1, meadow);
     run(*session, input, camera);
     application.clear_selection();
+    camera.position += camera.screen_to_world({195, 420}) - camera.screen_to_world(meadow);
+    run(*session, input, camera);
     const auto fire = rect_of(*session, "evo.hand.fire_button");
     REQUIRE(fire.has_value());
     constexpr int hold_frames = 30, short_frames = 12;
     const auto fires = [&] { return application.world().tally().hand_fires; };
     const auto creature_on_screen = [&] {
+        const auto on_screen_ui = [&](Vec2 at) {
+            return std::ranges::any_of(session->explained().entries(), [&](const auto &entry) {
+                return !entry.world && kinetra::ui::inset(entry.rect, -8.f).contains(at);
+            });
+        };
         for (const auto &creature : application.world().creatures()) {
             const auto at = camera.world_to_screen(application.drawn(creature).position);
-            if (at.x > 60 && at.x < 300 && at.y > 340 && at.y < 600)
+            if (at.x > 30 && at.x < 360 && at.y > 60 && at.y < 800 && !on_screen_ui(at))
                 return std::optional{std::pair{creature.id, at}};
         }
         return std::optional<std::pair<std::uint32_t, Vec2>>{};
@@ -1729,7 +1737,7 @@ struct PhoneHand {
     evo::Application &application = session->application();
     kinetra::Camera2D camera = window({390, 844});
     SyntheticInput input;
-    static constexpr Vec2 meadow{195, 420};
+    static constexpr Vec2 meadow{195, 330};
     static constexpr int hold_frames = 30;
 
     PhoneHand() {
@@ -1874,5 +1882,375 @@ TEST_CASE("on a phone a hold places nothing after a pinch, after a focus loss or
         input.touch_up(3);
         phone.frames(2);
         CHECK(phone.scattered() == 0);
+    }
+}
+
+TEST_CASE(
+    "on a phone the top row holds SETTINGS, ? and the title inside the window, the buttons are the hand, "
+    "the map takes at most half the width and the statistics stand apart on their folding panel "
+    "(#1057)") {
+    for (const Vec2 viewport : {Vec2{390, 844}, Vec2{844, 390}}) {
+        INFO(viewport.x);
+        auto session =
+            session_of(evo::Configuration::open_world, std::make_shared<kinetra_lab::GuideMemory>());
+        auto &application = session->application();
+        application.time().set_paused(true);
+        auto camera = window(viewport);
+        SyntheticInput input;
+        input.touch_tap(1, viewport / 2);
+        run(*session, input, camera);
+        application.clear_selection();
+        run(*session, input, camera);
+        REQUIRE(session->device() == kinetra::Device::touch);
+        CHECK(unexplained(*session) == 0);
+        CHECK_FALSE(rect_of(*session, "evo.hand.toolbar").has_value());
+
+        const auto title = rect_of(*session, evo::configuration_card(evo::Configuration::open_world));
+        REQUIRE(title.has_value());
+        CHECK(title->right() <= viewport.x);
+        CHECK(title->left() >= evo::HandToolbar::left);
+        CHECK(title->bottom() <= evo::HandToolbar::height);
+
+        const auto map = evo::map_layout(application, evo::theme(), viewport);
+        REQUIRE(map.has_value());
+        CHECK(map->bounds.right() <= viewport.x / 2);
+
+        const auto apart = [&](std::string_view what) {
+            INFO(what);
+            const auto band = rect_of(*session, "evo.hud.statistics");
+            REQUIRE(band.has_value());
+            CHECK(band->top() >= map->bounds.bottom());
+            CHECK(band->right() <= viewport.x);
+            CHECK(band->bottom() <= viewport.y);
+            for (const auto &entry : session->explained().entries()) {
+                if (entry.world)
+                    continue;
+                const std::string_view card = entry.card;
+                if (card == "evo.hud.move_stick" || card.starts_with("evo.hand.") ||
+                    card == "evo.hud.next_group")
+                    CHECK_FALSE(overlap(entry.rect, *band));
+                if (card == "evo.hud.time" || card == "evo.hud.generation" || card == "evo.hud.camps") {
+                    CHECK(entry.rect.size.y >= kinetra::hud::line_height * evo::statistics_smallest_scale /
+                                                   kinetra::hud::text_scale);
+                    CHECK(entry.rect.left() >= band->left());
+                    CHECK(entry.rect.right() <= band->right());
+                    CHECK(entry.rect.bottom() <= band->bottom());
+                }
+            }
+            return band->size.y;
+        };
+        REQUIRE(application.statistics_folded);
+        CHECK_FALSE(rect_of(*session, "evo.hud.camps").has_value());
+        const float folded = apart("folded");
+
+        const auto fold = rect_of(*session, "evo.hud.statistics_fold");
+        REQUIRE(fold.has_value());
+        input.touch_tap(2, fold->center());
+        run(*session, input, camera);
+        CHECK_FALSE(application.statistics_folded);
+        CHECK(rect_of(*session, "evo.hud.camps").has_value());
+        CHECK(apart("open") > folded);
+        input.touch_tap(3, rect_of(*session, "evo.hud.statistics_fold")->center());
+        run(*session, input, camera);
+        CHECK(application.statistics_folded);
+
+        const auto tool = application.hand_tool;
+        input.touch_tap(4, (evo::HandToolbar::button(2).min + evo::HandToolbar::button(2).max) * 0.5f);
+        run(*session, input, camera);
+        CHECK(application.hand_tool == tool);
+    }
+}
+
+namespace {
+struct PhoneScreen {
+    std::unique_ptr<evo::Session> session;
+    kinetra::Camera2D camera;
+    SyntheticInput input;
+    PhoneScreen(evo::Configuration configuration, Vec2 viewport)
+        : session(session_of(configuration, std::make_shared<kinetra_lab::GuideMemory>())),
+          camera(window(viewport)) {
+        session->application().time().set_paused(true);
+        input.touch_tap(1, {viewport.x / 2, viewport.y / 3});
+        run(*session, input, camera);
+        session->application().clear_selection();
+        run(*session, input, camera);
+    }
+    evo::Application &application() { return session->application(); }
+};
+
+bool inside(const kinetra::ui::Rect &inner, const kinetra::ui::Rect &outer) {
+    constexpr float slack = 0.5f;
+    return inner.left() >= outer.left() - slack && inner.right() <= outer.right() + slack &&
+           inner.top() >= outer.top() - slack && inner.bottom() <= outer.bottom() + slack;
+}
+}
+
+TEST_CASE("on the common phone sizes the statistics panel stays on screen, below the top row, holds its "
+          "rows and overlaps no other control, folded and open (#1057)") {
+    for (const Vec2 viewport :
+         {Vec2{360, 640}, Vec2{640, 360}, Vec2{412, 915}, Vec2{915, 412}, Vec2{390, 844}, Vec2{844, 390},
+          Vec2{375, 667}, Vec2{667, 375}, Vec2{568, 320}, Vec2{320, 568}, Vec2{740, 360}}) {
+        for (const bool folded : {true, false}) {
+            INFO(viewport.x);
+            INFO(viewport.y);
+            INFO(folded);
+            PhoneScreen phone(evo::Configuration::open_world, viewport);
+            REQUIRE(phone.session->device() == kinetra::Device::touch);
+            phone.application().statistics_folded = folded;
+            run(*phone.session, phone.input, phone.camera);
+            CHECK(unexplained(*phone.session) == 0);
+            const auto band = rect_of(*phone.session, "evo.hud.statistics");
+            REQUIRE(band.has_value());
+            CHECK(band->left() >= 0);
+            CHECK(band->right() <= viewport.x);
+            CHECK(band->top() >= evo::HandToolbar::height);
+            CHECK(band->bottom() <= viewport.y);
+            CHECK((count_shown(*phone.session, "evo.hud.camps") > 0) == !folded);
+            for (const auto &entry : phone.session->explained().entries()) {
+                if (entry.world || entry.card == "evo.hud.statistics" || !overlap(entry.rect, *band))
+                    continue;
+                const std::string_view card = entry.card;
+                const bool own = card.starts_with("evo.hud.") && card != "evo.hud.move_stick" &&
+                                 card != "evo.hud.next_group" && card != "evo.hud.help" &&
+                                 !card.starts_with("evo.hud.map");
+                CHECK_MESSAGE(own, entry.card);
+                CHECK_MESSAGE(inside(entry.rect, *band), entry.card);
+            }
+        }
+    }
+}
+
+TEST_CASE("on a phone a hold or a tap on the statistics panel's body places nothing and leaves it folded as "
+          "it was (#1057)") {
+    PhoneScreen phone(evo::Configuration::open_world, {390, 844});
+    auto &application = phone.application();
+    application.hand_tool = evo::HandTool::food;
+    application.statistics_folded = false;
+    run(*phone.session, phone.input, phone.camera);
+    const auto band = rect_of(*phone.session, "evo.hud.statistics");
+    const auto fold = rect_of(*phone.session, "evo.hud.statistics_fold");
+    REQUIRE(band.has_value());
+    REQUIRE(fold.has_value());
+    const Vec2 body{band->left() + 12, band->bottom() - 6};
+    REQUIRE_FALSE(fold->contains(body));
+    const auto scattered = application.world().tally().scattered;
+    phone.input.touch_down(7, body);
+    run(*phone.session, phone.input, phone.camera, 40);
+    phone.input.touch_up(7);
+    run(*phone.session, phone.input, phone.camera, 2);
+    CHECK(application.world().tally().scattered == scattered);
+    CHECK_FALSE(application.statistics_folded);
+    phone.input.touch_tap(8, body);
+    run(*phone.session, phone.input, phone.camera);
+    CHECK_FALSE(application.statistics_folded);
+    CHECK(application.selected() == nullptr);
+}
+
+TEST_CASE("with the statistics turned off a phone shows no statistics panel and no fold (#1057)") {
+    PhoneScreen phone(evo::Configuration::open_world, {390, 844});
+    phone.application().statistics = false;
+    run(*phone.session, phone.input, phone.camera);
+    CHECK_FALSE(rect_of(*phone.session, "evo.hud.statistics").has_value());
+    CHECK_FALSE(rect_of(*phone.session, "evo.hud.statistics_fold").has_value());
+    CHECK_FALSE(evo::statistics_band(phone.application(), phone.camera.viewport, nullptr).has_value());
+}
+
+TEST_CASE("on a phone one line's ladder moves next to ? and keeps inside the window, in portrait and in "
+          "landscape (#1057)") {
+    for (const Vec2 viewport : {Vec2{360, 640}, Vec2{390, 844}, Vec2{844, 390}}) {
+        INFO(viewport.x);
+        PhoneScreen phone(evo::Configuration::one_line, viewport);
+        const auto help = rect_of(*phone.session, "evo.hud.help");
+        REQUIRE(help.has_value());
+        CHECK_FALSE(rect_of(*phone.session, "evo.hand.toolbar").has_value());
+        float left = help->right();
+        for (const auto *card :
+             {"evo.line.child", "evo.line.camp", "evo.line.fire", "evo.line.hut", "evo.line.field"}) {
+            INFO(card);
+            const auto chip = rect_of(*phone.session, card);
+            REQUIRE(chip.has_value());
+            CHECK(chip->left() > left);
+            CHECK(chip->right() <= viewport.x);
+            if (viewport.x < viewport.y)
+                CHECK(chip->left() < evo::HandToolbar::bounds().max.x);
+            left = chip->right();
+        }
+    }
+}
+
+TEST_CASE("the map keeps its size where half the window has room for it: a desktop and a phone in landscape "
+          "(#1057)") {
+    for (const Vec2 viewport : {Vec2{1280, 800}, Vec2{1920, 1080}, Vec2{844, 390}}) {
+        INFO(viewport.x);
+        CHECK(evo::map_scale(evo::theme(), viewport) == kinetra::DebugMenu::scale(viewport));
+    }
+    for (const Vec2 viewport : {Vec2{360, 640}, Vec2{390, 844}}) {
+        INFO(viewport.x);
+        CHECK(evo::map_scale(evo::theme(), viewport) < kinetra::DebugMenu::scale(viewport));
+    }
+}
+
+TEST_CASE(
+    "on a small phone the open statistics fold the map to its title row, and the map's + gives the room "
+    "back by folding the statistics (#1057)") {
+    PhoneScreen phone(evo::Configuration::open_world, {320, 568});
+    auto &application = phone.application();
+    REQUIRE(application.statistics_folded);
+    REQUIRE_FALSE(application.map_folded);
+    REQUIRE(rect_of(*phone.session, "evo.hud.next_group").has_value());
+
+    phone.input.touch_tap(2, rect_of(*phone.session, "evo.hud.statistics_fold")->center());
+    run(*phone.session, phone.input, phone.camera);
+    REQUIRE_FALSE(application.statistics_folded);
+    CHECK_FALSE(application.map_folded);
+    CHECK_MESSAGE(count_shown(*phone.session, "evo.hud.next_group") == 1,
+                  "only G's touch button: the map shows its title row alone");
+    const auto band = rect_of(*phone.session, "evo.hud.statistics");
+    const auto fold = rect_of(*phone.session, "evo.hud.map_fold");
+    REQUIRE(band.has_value());
+    REQUIRE(fold.has_value());
+    CHECK(fold->bottom() <= band->top());
+
+    phone.input.touch_tap(3, fold->center());
+    run(*phone.session, phone.input, phone.camera);
+    CHECK(application.statistics_folded);
+    CHECK_FALSE(application.map_folded);
+    CHECK(count_shown(*phone.session, "evo.hud.next_group") == 2);
+
+    PhoneScreen roomy(evo::Configuration::open_world, {390, 844});
+    roomy.application().statistics_folded = false;
+    run(*roomy.session, roomy.input, roomy.camera);
+    CHECK_MESSAGE(count_shown(*roomy.session, "evo.hud.next_group") == 2,
+                  "where both fit, the open statistics leave the map open");
+}
+
+TEST_CASE("on a phone the Statistics panel takes no pointer path from another control and gives none away: "
+          "the overlays' legend, a chosen creature's brain panel, a second finger beside a held tool, and a "
+          "short screen (#1057)") {
+    SUBCASE("the overlays' legend ends above the panel and G, and leaves the panel's fold to it") {
+        for (const Vec2 viewport : {Vec2{320, 480}, Vec2{844, 390}}) {
+            INFO(viewport.x);
+            INFO(viewport.y);
+            PhoneScreen phone(evo::Configuration::open_world, viewport);
+            auto &application = phone.application();
+            application.debug = true;
+            application.overlays.territory = true;
+            application.statistics_folded = false;
+            run(*phone.session, phone.input, phone.camera);
+            const auto legend = rect_of(*phone.session, "evo.overlay.legend");
+            const auto band = rect_of(*phone.session, "evo.hud.statistics");
+            REQUIRE(legend.has_value());
+            REQUIRE(band.has_value());
+            CHECK_FALSE(overlap(*legend, *band));
+            for (const auto &entry : phone.session->explained().entries())
+                if (!entry.world && entry.card == "evo.hud.next_group")
+                    CHECK_FALSE(overlap(*legend, entry.rect));
+            const bool legend_open = application.legend_open;
+            phone.input.touch_tap(2, rect_of(*phone.session, "evo.hud.statistics_fold")->center());
+            run(*phone.session, phone.input, phone.camera);
+            CHECK(application.statistics_folded);
+            CHECK(application.legend_open == legend_open);
+        }
+    }
+    SUBCASE("a tap where the brain panel lies over the open panel is the brain panel's") {
+        PhoneScreen phone(evo::Configuration::open_world, {360, 640});
+        auto &application = phone.application();
+        application.statistics_folded = false;
+        const auto id = application.world().creatures().front().id;
+        application.follow(id);
+        run(*phone.session, phone.input, phone.camera);
+        REQUIRE(application.chosen());
+        const auto panel = evo::brain_panel(phone.camera.viewport);
+        const auto fold = rect_of(*phone.session, "evo.hud.statistics_fold");
+        REQUIRE(fold.has_value());
+        REQUIRE_MESSAGE(panel.bounds.overlaps(kinetra::Aabb{fold->center(), fold->center()}),
+                        "the panel's fold lies under the brain panel at this size");
+        phone.input.touch_tap(2, fold->center());
+        run(*phone.session, phone.input, phone.camera);
+        CHECK_FALSE(application.statistics_folded);
+        REQUIRE(application.chosen());
+        CHECK(application.chosen()->id == id);
+    }
+    SUBCASE("a second finger on the panel beside a held tool places nothing") {
+        PhoneScreen phone(evo::Configuration::open_world, {390, 844});
+        auto &application = phone.application();
+        const auto food = rect_of(*phone.session, "evo.hand.food_button");
+        const auto band = rect_of(*phone.session, "evo.hud.statistics");
+        REQUIRE(food.has_value());
+        REQUIRE(band.has_value());
+        const auto scattered = application.world().tally().scattered;
+        phone.input.touch_down(5, food->center());
+        run(*phone.session, phone.input, phone.camera, 2);
+        phone.input.touch_down(6, {band->left() + 12, band->bottom() - 6});
+        run(*phone.session, phone.input, phone.camera, 40);
+        phone.input.touch_up(6);
+        phone.input.touch_up(5);
+        run(*phone.session, phone.input, phone.camera, 2);
+        CHECK(application.world().tally().scattered == scattered);
+    }
+    SUBCASE("on a short screen the panel stays below the top row and the map's title row, keeps its rows "
+            "inside, and drops whole lines but never time and generations") {
+        const std::array<std::pair<std::string_view, std::string_view>, 6> labels{{
+            {"evo.hud.time", "TIME"},
+            {"evo.hud.generation", "GENERATION"},
+            {"evo.hud.rift", "RIFT"},
+            {"evo.hud.tools", "STONES"},
+            {"evo.hud.camps", "CAMPS"},
+            {"evo.hud.mines", "MINES"},
+        }};
+        bool cut = false;
+        for (const Vec2 viewport :
+             {Vec2{320, 480}, Vec2{480, 320}, Vec2{320, 568}, Vec2{320, 440}, Vec2{360, 480}, Vec2{320, 420},
+              Vec2{300, 400}, Vec2{360, 440}, Vec2{320, 380}}) {
+            for (const bool folded : {true, false}) {
+                INFO(viewport.x);
+                INFO(viewport.y);
+                INFO(folded);
+                PhoneScreen phone(evo::Configuration::open_world, viewport);
+                auto &application = phone.application();
+                application.statistics_folded = folded;
+                run(*phone.session, phone.input, phone.camera);
+                const auto band = rect_of(*phone.session, "evo.hud.statistics");
+                REQUIRE(band.has_value());
+                CHECK(band->top() >= evo::HandToolbar::height);
+                CHECK(band->bottom() <= viewport.y);
+                for (const auto &entry : phone.session->explained().entries())
+                    if (!entry.world && (entry.card == "evo.hud.map" || entry.card == "evo.hud.map_fold"))
+                        CHECK_FALSE(overlap(entry.rect, *band));
+                for (const auto &entry : phone.session->explained().entries())
+                    if (!entry.world &&
+                        std::ranges::find(labels, entry.card,
+                                          &std::pair<std::string_view, std::string_view>::first) !=
+                            labels.end())
+                        CHECK(inside(entry.rect, *band));
+
+                auto controls = evo::touch_controls();
+                kinetra::Actions<evo::PlayAction> touched;
+                touched.device = kinetra::Device::touch;
+                touched.read = true;
+                controls.read(SyntheticInput{}.next_frame(), evo::bindings(), touched, viewport);
+                const auto rows = evo::statistics_band(application, viewport, &controls, evo::theme());
+                REQUIRE(rows.has_value());
+                std::vector<std::string_view> cards;
+                for (const auto &row : rows->rows)
+                    if (std::ranges::find(cards, row.card) == cards.end()) {
+                        cards.push_back(row.card);
+                        const auto label = std::ranges::find(
+                            labels, row.card, &std::pair<std::string_view, std::string_view>::first);
+                        REQUIRE(label != labels.end());
+                        CHECK_MESSAGE(row.text.starts_with(label->second),
+                                      "a line shows from its start: " << row.text);
+                    }
+                for (const auto &row : rows->rows)
+                    CHECK_MESSAGE(row.corner.x + kinetra::text_width(row.text) * rows->scale <=
+                                      rows->bounds.right() + 0.5f,
+                                  "a row stays inside the panel: " << row.text);
+                CHECK(std::ranges::find(cards, std::string_view{"evo.hud.time"}) != cards.end());
+                CHECK(std::ranges::find(cards, std::string_view{"evo.hud.generation"}) != cards.end());
+                cut = cut ||
+                      (!folded && std::ranges::find(cards, std::string_view{"evo.hud.camps"}) == cards.end());
+            }
+        }
+        CHECK_MESSAGE(cut, "at least one size is short enough that a line drops");
     }
 }

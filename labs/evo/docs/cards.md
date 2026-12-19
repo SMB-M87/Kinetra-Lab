@@ -1,6 +1,6 @@
 # Evo cards
 
-The explain cards of everything Evo draws, as `card` blocks: Kinetra's [make_cards.py](https://github.com/SMB-M87/Kinetra/wiki/Tools#make_cardspy) compiles them into [cards.h](../src/cards.h) ([how](../../README.md#explain-cards)). Each world's card is its law and each object's card the rule it follows, so a rule that changes in [how it works](../README.md#how-it-works) changes its card too. How the guide behaves on screen and the live values a card starts with is in [Evo's guide](../README.md#what-you-see).
+The explain cards of everything Evo draws, as `card` blocks: Kinetra's [make_cards.py](https://github.com/SMB-M87/Kinetra/wiki/Tools#make_cardspy) compiles them into [cards.h](../src/cards.h) ([how](https://github.com/SMB-M87/Kinetra-Lab/wiki/Labs#explain-cards)). Each world's card is its law and each object's card the rule it follows, so a rule that changes in [how it works](https://github.com/SMB-M87/Kinetra-Lab/wiki/Evo#how-it-works) changes its card too. How the guide behaves on screen and the live values a card starts with is in [Evo's guide](https://github.com/SMB-M87/Kinetra-Lab/wiki/Evo#what-you-see).
 
 ## Table of contents
 
@@ -14,7 +14,7 @@ The explain cards of everything Evo draws, as `card` blocks: Kinetra's [make_car
 - [The debug menu](#the-debug-menu)
 - [The settings panel](#the-settings-panel)
 
-[Evo](../README.md) · [Parent guide](../../README.md) · [Documentation index](../../../docs/README.md)
+[Evo](https://github.com/SMB-M87/Kinetra-Lab/wiki/Evo) · [Parent guide](https://github.com/SMB-M87/Kinetra-Lab/wiki/Labs) · [Documentation index](https://github.com/SMB-M87/Kinetra-Lab/wiki/Home)
 
 ## The worlds
 
@@ -92,7 +92,7 @@ try: Pan with WASD: the land goes on, and creatures reveal it as they travel.
 
 ## One line
 
-In ONE LINE the ladder takes the habitat's title at the top, the founder carries the name its seed drew (YARA on seed 1), and the creature the camera follows wears a ring ([redesign](redesign.md#the-first-minute-on-screen)).
+In ONE LINE the ladder takes the habitat's title at the top, the founder carries the name its seed drew (YARA on seed 1), and the creature the camera follows wears a ring ([redesign](https://github.com/SMB-M87/Kinetra-Lab/wiki/Evo-docs-redesign#the-first-minute-on-screen)).
 
 ```card id=evo.line.child
 title: CHILD
@@ -426,6 +426,20 @@ why: Generations show how far the lines have come from their founders.
 try: Raise UPS and watch the highest generation climb.
 ```
 
+```card id=evo.hud.statistics
+title: Statistics on a phone
+what: The world's counts on a panel above the touch controls, two lines while folded.
+why: On a small screen the counts need a backdrop and room to be read at all.
+try: Open it with + to see every count, and fold it with - to give the meadow back.
+```
+
+```card id=evo.hud.statistics_fold
+title: Fold the statistics
+what: Shows two lines of the statistics, or all of them; + opens, - folds.
+why: Time and generations say most; the rest is there when you ask for it.
+try: Open the statistics in a settling world to count its camps and fires.
+```
+
 ```card id=evo.hud.time
 title: Time
 what: Simulated seconds, births, deaths by starving, age and hunters, and the seed.
@@ -555,7 +569,7 @@ try: Click a dot to look there, or drag across the map.
 ```card id=evo.hud.map_fold
 title: Fold the map
 what: Folds the map to its title row, and opens it again; - folds, + opens.
-why: On a phone the map takes a third of the meadow; folded, the meadow is yours.
+why: On a phone the map takes up to half the width; folded, the meadow is yours.
 try: Fold the map, follow a group, then open it to see where you went.
 ```
 
