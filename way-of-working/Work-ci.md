@@ -4,6 +4,7 @@ Why Lab's GitHub workflows in [.github/workflows](https://github.com/SMB-M87/Kin
 
 ## Table of contents
 
+- [Rules for every workflow](#rules-for-every-workflow)
 - [ci.yml](#ciyml)
 - [after-ci.yml](#after-ciyml)
 - [site.yml](#siteyml)
@@ -18,6 +19,16 @@ Why Lab's GitHub workflows in [.github/workflows](https://github.com/SMB-M87/Kin
 - [wiki-history.yml](#wiki-historyyml)
 
 [Documentation index](Home) · [Agent rules](Work-agent-guide) · [Windows](Shared-windows) · [CI tools](Tools-ci) · [Release tools](Tools-release)
+
+## Rules for every workflow
+
+Lab follows Kinetra's rules for its workflows ([Kinetra's triggers and tokens](https://github.com/SMB-M87/Kinetra/wiki/Work-automation#triggers-and-tokens), SMB-M87/Kinetra#231, #1107):
+
+- **Least privilege**: a workflow that writes with its own token (`alert-mirror`, `discussion`, `prune-branches`, `wiki-history`) sets `permissions: {}` at the top and grants what it needs on its job, so a job added later starts with no rights. Every other workflow grants only `contents: read` at the top and more per job, as `release.yml` does. A caller of a reusable workflow, such as `after-ci.yml` and `release.yml` calling `site.yml`, grants on the calling job what the callee's jobs need.
+- **Pins**: an action from outside GitHub is pinned to a commit SHA with its version after it (`uses: msys2/setup-msys2@<sha> # v2.35.0`), the form Dependabot moves; GitHub's own (`actions/*`, `github/codeql-action`) stay on tags. Kinetra's `check_comments.py` allows that version comment.
+- **actionlint** checks every workflow in CI's [changes](#changes) job.
+
+`tools/ci/tests/test_workflow_hardening.py` holds these rules ([CI tools](Tools-ci#tests)).
 
 ## ci.yml
 
@@ -40,6 +51,7 @@ Why Lab's GitHub workflows in [.github/workflows](https://github.com/SMB-M87/Kin
 - Not a build: Lab changed only Markdown, `docs/`, `.agents/` or the issue forms, apart from `README.md`, `docs/media/` and the blueprints, which a test reads or the build copies. A moved Kinetra pointer brings only Markdown, `docs/`, `.agents/`, `.claude/`, `.codex/config.toml`, `.github/` or `tools/`, apart from Kinetra's `README.md` and `docs/media/`, which a test reads.
 - Any doubt, such as a failed fetch of Kinetra, means a full run. An early exit leaves `skip_build` empty, which the jobs below read as a full run.
 - The docs check (`Documentation links`) checks the links of the pages that stay on `main`. It fetches Lab's `wiki` branch, so links into Lab's wiki resolve against it (with a warning, not a failure, when origin has none), and Kinetra's `wiki` branch through the submodule, which it passes as `--other-pages`. `linux (build)` runs the same step (#1078). The pages of the `wiki` branch have a check of their own there, `docs-check.yml` ([where a page lives](Work-agent-guide#documentation-in-lab)).
+- `Workflows pass actionlint`: actionlint 1.7.12, downloaded and checked against its pinned SHA-256 before it runs, with its shellcheck and pyflakes passes off, checks all workflows when the pull request or push changes `.github/workflows/`, or when *Decide* cannot tell. *Decide* writes its `workflows` output right after it finds the merge base, before any of its early exits, so an exit for another reason does not hide a workflow change; no merge base leaves it unset, which runs actionlint (#1107).
 - A failure of this job (its docs check, a broken decision or a broken script) fails `checks` too, and the full run still runs to show the build.
 - `fetch-depth: 0`: the decision needs commits and trees, not the contents of old files such as the tour videos that were once in `docs/media`.
 - `Name the commit under test`: the commit comes from the checkout, not from the event. On a pull request the checkout is GitHub's merge commit, whose first parent (`HEAD^1`) is the base and whose second parent (`HEAD^2`) is the pull request's head; on a push or a manual run it is the commit itself. Nothing outside the checkout is fetched by a name the pull request controls, so no step runs code that a run with the default branch's cache scope did not check out itself (CodeQL `actions/cache-poisoning/poisonable-step`, #812).
@@ -113,7 +125,7 @@ Settings and steps:
 - `fail-fast: false`: one toolchain's failure must not cancel the other's run, which may show another fault.
 - `PACKAGE_PREFIX`, `CC` and `CXX` are chosen from the entry's `msystem`, so the matrix stays a plain list. CMake takes the compilers from `CC` and `CXX` only on the first configure of a build directory.
 - `MSYS2`: about a minute. It updates MSYS2 and installs from MSYS2's mirrors, which can stall like any download; on 2026-12-11 four runs failed so (#504). Package names carry the environment's prefix, so each entry installs its own toolchain's builds. `zlib` is named so that `kinetra_capture` is never skipped; Mesa supplies the software OpenGL.
-- `MSYS2 again after a stalled mirror`: a failed setup is tried once more. Keep the two steps' inputs the same, apart from the retry's location. The first try leaves its half-done install in `$RUNNER_TEMP/msys64`, and `setup-msys2` refuses to install where one exists, so the retry installs next to it in a folder of its own, and the `msys2` shell then runs the retry's install (#957).
+- `MSYS2 again after a stalled mirror`: a failed setup is tried once more. Keep the two steps' inputs the same, the pinned commit of `setup-msys2` included, apart from the retry's location. The first try leaves its half-done install in `$RUNNER_TEMP/msys64`, and `setup-msys2` refuses to install where one exists, so the retry installs next to it in a folder of its own, and the `msys2` shell then runs the retry's install (#957).
 - `Point ccache at the cache` and `Folder for a failed test's evidence` write Windows paths with forward slashes: ccache and the test suites are native Windows programs here.
 - `Mesa's software OpenGL beside the executables`: Windows loads `opengl32.dll` from the executable's directory before `System32`, whose own has no OpenGL 3.3. Every test executable and application is written to the build directory, so one copy there serves all.
 
@@ -228,6 +240,7 @@ Settings and steps:
 - CodeQL runs through GitHub's default setup, a workflow GitHub keeps itself named "CodeQL", so this one starts when a run of it on `main` completes.
 - Every run syncs all alerts of `main`, so the daily run also catches an analysis that did not start it. A pull request that changes this workflow runs it as a dry run.
 - `concurrency`: runs wait for each other, so two of them never open an issue for the same alert.
+- `permissions`: none at the top; the `mirror` job reads contents and code-scanning alerts and writes issues ([least privilege](#rules-for-every-workflow)).
 
 ## discussion.yml
 
@@ -235,6 +248,7 @@ Settings and steps:
 
 - Start it from a session with the text in a file: `gh api -X POST repos/<owner>/<repo>/actions/workflows/discussion.yml/dispatches -f ref=main -f inputs[action]=comment -f inputs[target]=v0.2.0 -F inputs[text]=@review.md`.
 - Kinetra has the same file; keep the two the same, apart from where the tool comes from.
+- `permissions`: none at the top; the `post` job reads contents and writes discussions ([least privilege](#rules-for-every-workflow)).
 - `Post`: the inputs reach the tool as environment variables and a file, never as part of a command, so a text cannot run as code.
 
 ## prune-branches.yml
@@ -243,7 +257,7 @@ Settings and steps:
 
 - Weekly, and by hand with `dry_run`, true by default.
 - A pull request that changes this workflow or moves the `external/Kinetra` pointer runs it as a dry run, so a new version of the script is tried in Lab before its weekly run.
-- `permissions`: `contents: write` deletes a branch; `pull-requests: read` lists the open pull requests whose heads and bases are kept.
+- `permissions`: none at the top; on the `prune` job, `contents: write` deletes a branch and `pull-requests: read` lists the open pull requests whose heads and bases are kept.
 
 ## wiki-history.yml
 
@@ -251,7 +265,7 @@ Settings and steps:
 
 - It runs after each push to `main`, after a green *Docs check* of a push to the `wiki` branch (then checking out `main`, which holds the scripts), every hour to catch up after a skipped or failed run, and by hand. GitHub turns off the hourly run after 60 days without activity in the repository; a push to `main` or a manual run still works.
 - A pull request that changes this workflow, or the Kinetra commit with the scripts, runs it as a dry run.
-- The repository secret `WIKI_TOKEN` is a fine-grained token for this repository only, with Contents and Pull requests read and write; it pushes the pull request's branch and opens it. A pull request opened with the workflow's own token would not start CI, and so could never merge. The wiki itself is pushed with the workflow's own token, hence `contents: write`.
+- The repository secret `WIKI_TOKEN` is a fine-grained token for this repository only, with Contents and Pull requests read and write; it pushes the pull request's branch and opens it. A pull request opened with the workflow's own token would not start CI, and so could never merge. The wiki itself is pushed with the workflow's own token, hence `contents: write`, with `pull-requests: read`, on the `move` job; the top grants none ([least privilege](#rules-for-every-workflow)).
 - `concurrency`: runs that write wait for each other, so two of them never open two pull requests.
 - `submodules: true`: the scripts are Kinetra's, at the commit Lab records.
 - `persist-credentials: false`: the script pushes with `WIKI_TOKEN`, and a stored checkout token would be sent as well.
