@@ -48,7 +48,7 @@ std::uint32_t seed_value(const Json &entry) {
     return entry.get<std::uint32_t>();
 }
 
-} // namespace
+}
 
 namespace detail {
 std::vector<std::uint32_t> parse_seeds(const Json &seeds) {
@@ -79,10 +79,9 @@ std::vector<std::uint32_t> parse_seeds(const Json &seeds) {
     }
     return list;
 }
-} // namespace detail
+}
 
 namespace {
-/// The number `key` of a gate, finite and zero or more; `what` names it in the error.
 double gate_amount(const Json &gate, const char *key, const std::string &what) {
     if (!gate.contains(key) || !gate.at(key).is_number() || !std::isfinite(gate.at(key).get<double>()) ||
         gate.at(key).get<double>() < 0)
@@ -90,7 +89,7 @@ double gate_amount(const Json &gate, const char *key, const std::string &what) {
     return gate.at(key).get<double>();
 }
 
-} // namespace
+}
 
 namespace detail {
 Gate parse_gate(const Json &gate, const std::vector<Gate> &earlier) {
@@ -114,16 +113,12 @@ Gate parse_gate(const Json &gate, const std::vector<Gate> &earlier) {
     if (rule != "at_most" && gate.contains("limit"))
         throw std::runtime_error("The gate " + read.metric + ": a limit belongs to the rule at_most");
     if (rule == "at_most") {
-        // Absolute (#245): a bound every run of the candidate must keep, such as zero contacts
-        // between agents, whatever the baseline does.
         if (gate.contains("margin") || gate.contains("floor") || gate.contains("relative"))
             throw std::runtime_error("The gate " + read.metric +
                                      " under the rule at_most takes a limit, not margin, floor or relative");
         read.rule = Rule::at_most;
         read.limit = gate_amount(gate, "limit", "The gate " + read.metric + ": an at_most gate's limit");
     } else if (rule == "not_worse") {
-        // One-sided (settled with the user on 2026-12-04): the bound is the larger of an amount
-        // per run and a share of the baseline, both stated, so a file says what it allows.
         if (gate.contains("margin"))
             throw std::runtime_error("The gate " + read.metric +
                                      " under the rule not_worse takes floor and relative, not margin");
@@ -140,7 +135,6 @@ Gate parse_gate(const Json &gate, const std::vector<Gate> &earlier) {
                                      ": floor and relative belong to the rule not_worse; an equivalence "
                                      "or better gate takes a margin");
         read.margin = gate_amount(gate, "margin", "A gate's margin");
-        // Toward a gain (#247): the candidate must be better beyond the margin.
         if (rule == "better")
             read.rule = Rule::better;
     }
@@ -149,7 +143,7 @@ Gate parse_gate(const Json &gate, const std::vector<Gate> &earlier) {
         throw std::runtime_error("Duplicate gate: " + read.metric);
     return read;
 }
-} // namespace detail
+}
 
 ExperimentFile parse_experiment_file(std::string_view text) {
     Json root;
@@ -206,8 +200,6 @@ ExperimentFile parse_experiment_file(std::string_view text) {
     const auto &variants = member(root, "variants");
     if (!variants.is_object() || variants.empty())
         throw std::runtime_error("variants must be an object of at least one named variant");
-    // Names that differ only in case would name the same variant to a reader, and the same
-    // directory of event logs on a file system that ignores case.
     std::set<std::string> lower_names;
     for (auto it = variants.begin(); it != variants.end(); ++it) {
         if (!valid_variant_name(it.key()))
@@ -253,4 +245,4 @@ std::string read_file(const std::filesystem::path &path) {
         throw std::runtime_error("Cannot open " + path.string());
     return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
-} // namespace bench
+}

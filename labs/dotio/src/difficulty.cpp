@@ -9,10 +9,8 @@
 
 namespace dotio {
 namespace {
-/// Upper limit of a value that has none.
 constexpr float unbounded = std::numeric_limits<float>::infinity();
 
-/// Throws unless `value` is finite and lies in [minimum, maximum]; `name` goes in the message.
 void require_range(float value, float minimum, float maximum, std::string_view name) {
     if (std::isfinite(value) && value >= minimum && value <= maximum)
         return;
@@ -23,7 +21,6 @@ void require_range(float value, float minimum, float maximum, std::string_view n
     throw std::invalid_argument(message.str());
 }
 
-/// Throws unless `value` is at least `minimum`; `name` goes in the message.
 void require_at_least(int value, int minimum, std::string_view name) {
     if (value >= minimum)
         return;
@@ -31,7 +28,7 @@ void require_at_least(int value, int minimum, std::string_view name) {
     message << "Dotio " << name << " must be at least " << minimum;
     throw std::invalid_argument(message.str());
 }
-} // namespace
+}
 
 void validate(const DifficultySettings &settings) {
     require_at_least(settings.active_spawn_limit, 0, "active spawn limit");
@@ -40,7 +37,6 @@ void validate(const DifficultySettings &settings) {
     require_range(settings.spawn_spacing, 0, unbounded, "spawn spacing");
     require_range(settings.movement_multiplier, 0, max_movement_multiplier, "movement multiplier");
     require_range(settings.fire_interval_multiplier, 0, unbounded, "fire interval multiplier");
-    // The only value with an open limit: aiming divides by the speed, so zero is out too.
     if (!std::isfinite(settings.projectile_speed) || settings.projectile_speed <= 0)
         throw std::invalid_argument("Dotio projectile speed must be finite and above zero");
     require_range(settings.prediction, 0, unbounded, "prediction");
@@ -63,4 +59,4 @@ void validate(const EnemyTuning &tuning) {
         throw std::invalid_argument("Dotio strength must be a level from 0 to " +
                                     std::to_string(max_strength));
 }
-} // namespace dotio
+}

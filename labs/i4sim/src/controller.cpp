@@ -13,16 +13,18 @@ using kinetra::Camera2D;
 using kinetra::Input;
 using kinetra::Key;
 
-/// Size of the RUN button in screen pixels, and the margin it keeps from the viewport's sides.
 constexpr Vec2 start_button_size{200, 40};
 constexpr float start_button_margin = 16;
 
-} // namespace
+}
 
 const kinetra::Bindings<FactoryAction> &bindings() {
     static const kinetra::Bindings<FactoryAction> factory = [] {
         kinetra::Bindings<FactoryAction> result;
-        result.move = kinetra_lab::bindings().move;
+        result.move = {};
+        result.pan = {};
+        result.point = {};
+        result.drag = {{}, {kinetra::MouseButton::left}};
         result[FactoryAction::restart] = {{{Key::r}}, {}};
         result[FactoryAction::workload] = {{{Key::g}}, {}};
         result[FactoryAction::fit] = {{{Key::f}}, {}};
@@ -77,7 +79,6 @@ bool FactoryController::load(const std::filesystem::path &path) {
 }
 
 bool FactoryController::begin_frame(double elapsed) {
-    // A close leaves nothing for the selection to index.
     if (!blueprint_.begin_frame(elapsed)) {
         view_.forget_selection();
         return false;
@@ -94,8 +95,6 @@ bool FactoryController::run_frame(double elapsed, const Input &input, Camera2D &
 }
 
 void FactoryController::update_camera(Camera2D &camera) {
-    // The fit reads the floor; a call without a blueprint, which the contract excludes,
-    // leaves the camera alone.
     if (loaded())
         view_.update_camera(camera, simulation().blueprint().dimension);
 }
@@ -134,7 +133,6 @@ void FactoryController::pick(Vec2 point, bool toggle) {
                 simulation.toggle_mover(i);
             return;
         }
-    // A producer is picked within its drawn symbol: half the larger cell side.
     const auto cell = simulation.blueprint().cell_size;
     const float radius = std::max(cell.x, cell.y) / 2;
     for (std::size_t i = 0; i < simulation.production().producers().size(); ++i)
@@ -149,7 +147,6 @@ void FactoryController::pick(Vec2 point, bool toggle) {
 }
 
 void FactoryController::handle_pointer(const FactoryActions &actions, const Camera2D &camera) {
-    // The left click or a tap at the pointer; the right click at the mouse.
     const bool clicked = actions.point.started;
     const bool right_clicked = actions[FactoryAction::hold].started;
     if (!clicked && !right_clicked)
@@ -168,42 +165,35 @@ void FactoryController::handle_pointer(const FactoryActions &actions, const Came
         else
             blueprint_.show_for_a_while(goal_rejection_message(*result.rejection));
     } else {
-        // Shift+right-click inspects in Dotio, so here it selects without holding or blocking.
         pick(point, right_clicked && !shift);
     }
 }
 
 void FactoryController::handle_input(double elapsed, const Input &input, Camera2D &camera,
                                      PanelState panels) {
-    // The overload below rejects the same values, but only after the time keys were applied.
     if (!std::isfinite(elapsed) || elapsed < 0)
         throw std::invalid_argument("Frame time must be finite and not negative");
     kinetra_lab::read_time_keys(input, time(), panels.debug_mode);
-    handle_input(elapsed, kinetra::read_actions(input, bindings()), camera, panels);
+    read_ = kinetra::read_actions(input, bindings(), read_);
+    handle_input(elapsed, read_, camera, panels);
 }
 
 void FactoryController::handle_input(double elapsed, const FactoryActions &actions, Camera2D &camera,
                                      PanelState panels) {
-    // Simulation::advance rejects the same values, but only after the input was applied.
     if (!std::isfinite(elapsed) || elapsed < 0)
         throw std::invalid_argument("Frame time must be finite and not negative");
     update_camera(camera);
     handle_keys(actions, camera);
     if (!loaded())
         return;
-    // The ZOOM row's steps are taken even outside debug mode, so none is left over for the
-    // frame that switches it on.
     const bool wheel_zooms = panels.debug_mode && !panels.pointer_captured;
-    view_.move_camera(camera, wheel_zooms ? actions.zoom : 0, actions.move, elapsed);
+    const bool pans = actions.panning && (panels.world_drag || !panels.pointer_captured);
+    view_.move_camera(camera, wheel_zooms ? actions.zoom : 0, pans ? actions.pan : Vec2{});
     if (!panels.pointer_captured)
         handle_pointer(actions, camera);
-    // The forces are drawn in debug mode and listed by the inspector of a selected mover. The
-    // kept steering shows another choice at once, also while paused.
     blueprint_.simulation().keep_steering(true);
     blueprint_.simulation().diagnose_forces(panels.debug_mode || view_.selected_mover().has_value());
     blueprint_.simulation().record_aids(view_.aided_movers(panels.debug_mode), view_.selected_mover());
-    // A replay of a restarting scene is a new simulation; one that failed closed the
-    // blueprint, so the frame ends with nothing of it left to read.
     if (blueprint_.advance(elapsed)) {
         view_.forget_selection();
         if (!loaded())
@@ -216,4 +206,4 @@ void FactoryController::handle_input(double elapsed, const FactoryActions &actio
 std::vector<kinetra::DebugEntry> FactoryController::menu(const LayerColors &colors) {
     return menu_.entries(colors);
 }
-} // namespace i4sim
+}

@@ -8,16 +8,13 @@ namespace evo {
 namespace {
 constexpr float site_exploration = .20f;
 constexpr int initial_stones = 24, stones_per_wedge = 2, wedge_damage = 3;
-/// A work site sits off the wall to leave room for steering around obstacles. Reach,
-/// the setback and the pickup distance are in body radii.
 constexpr float work_setback = 3.f, work_reach = 2.5f, pickup_reach = 2.f;
-/// Simulated seconds to pull a wedge free after a failed placement.
 constexpr double retrieve_seconds = .5;
 
 std::size_t site_index(WedgeSite site) {
     return static_cast<std::size_t>(site);
 }
-} // namespace
+}
 
 WedgeSite WedgeMemory::choose(std::mt19937 &random) const {
     if (value_[0] == value_[1] || kinetra::uniform_unit(random) < site_exploration)
@@ -32,7 +29,6 @@ void WedgeMemory::observe(WedgeSite site, bool advanced, float rate) {
 }
 
 int World::rift_damage() const {
-    // Useful placements are capped by the opening threshold, so their count fits in an int.
     return std::min(rift_hits_to_open, rift_hits_ + static_cast<int>(tally_.useful_wedges) * wedge_damage);
 }
 
@@ -106,10 +102,8 @@ void World::work(Creature &creature) {
             if (advanced) {
                 ++tally_.useful_wedges;
                 craft.materials = Materials::empty;
-                // Replace the spent material where it can be gathered again.
                 add_stones(stones_per_wedge);
             } else {
-                // A failed placement can teach this creature where to carry the same wedge next.
                 craft.destination = craft.memory.choose(tool_choice_);
                 craft.ready_at = seconds() + retrieve_seconds;
             }
@@ -132,4 +126,4 @@ void World::drop_materials(const Creature &creature) {
     }
 }
 
-} // namespace evo
+}

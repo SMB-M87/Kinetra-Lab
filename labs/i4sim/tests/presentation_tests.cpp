@@ -1,9 +1,3 @@
-// Session tests for blueprint-screen messages and their error panel, the HUD's line layout, the mover
-// inspector, and the rendered controls and traffic overlays, and world-view tests for routes and
-// detection ranges drawn under the movers they cross, seek arrows over them, and for a route
-// that starts over its mover. CTest labels the suite `graphics`.
-//
-// Set I4SIM_CAPTURE=<file.ppm> to save the frame after the Motion checks.
 #include "i4sim/blueprint/blueprint.h"
 #include "i4sim/controller.h"
 #include "i4sim/presentation/detail/hud.h"
@@ -57,13 +51,9 @@ using CreateSession = std::unique_ptr<kinetra_lab::Session> (*)(std::uint32_t, c
                                                                 std::shared_ptr<kinetra_lab::GuideMemory>);
 static_assert(std::is_same_v<decltype(&i4sim::create_session), CreateSession>);
 
-/// Writes the showcase blueprint `name` without its scenario section into `directory`, so
-/// the test builds the scene through the debug menu and mouse goals instead. The section is
-/// the last property of every showcase file.
 std::filesystem::path without_scenario(std::string_view name, const std::filesystem::path &directory) {
     std::ifstream in(i4sim::test::showcase_blueprint(name));
     const std::string json{std::istreambuf_iterator<char>(in), {}};
-    // Cut at the comma before the key, so the result is valid JSON with any line endings.
     const auto key = json.find("\"scenario\"");
     REQUIRE_MESSAGE(key != std::string::npos, "Showcase blueprint lacks its scenario section");
     const auto section = json.rfind(',', key);
@@ -73,18 +63,11 @@ std::filesystem::path without_scenario(std::string_view name, const std::filesys
     return file;
 }
 
-/// Where a click acts on the debug-menu row labelled `label` of `session`, as the session
-/// lists its rows now (kinetra_lab::Session::debug_rows), with the menu where sessions place
-/// it: on its label, or at panel x `x`. Throws, naming the rows, when no row has the label or
-/// it lies below the window (kinetra_lab::debug_row_point).
 Vec2 row_point(kinetra_lab::Session &session, Vec2 viewport, std::string_view label,
                std::optional<float> x = std::nullopt) {
     return kinetra_lab::debug_row_point(viewport, session.debug_rows(), label, x);
 }
 
-/// A settings panel with the same Lab rows as a session's, its help collapsed as the
-/// session's panel opens: the tests find the session's rows and buttons through it, so they
-/// follow the shared layout.
 const SettingsOverlay &settings_mirror() {
     static bool statistics{}, debug{}, frame_times{};
     static kinetra::Accessibility accessibility;
@@ -94,43 +77,33 @@ const SettingsOverlay &settings_mirror() {
     return mirror;
 }
 
-/// The settings panel's action row, at the button centered on panel x `x`.
 Vec2 settings_action(Vec2 viewport, float x) {
     const auto &mirror = settings_mirror();
     return mirror.screen_point(viewport, {x, mirror.actions_y() + 3});
 }
 
-/// The debug menu where sessions place it (SettingsOverlay::update_debug); its row points do
-/// not depend on its rows.
 DebugMenu placed_menu() {
     DebugMenu menu;
     menu.screen_origin = SettingsOverlay::debug_menu_origin;
     return menu;
 }
 
-/// The frame of a click at `point` from `input`: the pointer moves there and the left button
-/// goes down and up.
 Input click_at(SyntheticInput &input, Vec2 point) {
     return input.move_to(point).click().next_frame();
 }
 
-/// The frame of a Shift-click at `point` from `input`, the gesture that sends the selected
-/// mover there; Shift goes down before the click and up after it.
 Input shift_click_at(SyntheticInput &input, Vec2 point) {
     const auto frame = input.press(Key::shift).move_to(point).click().next_frame();
     input.release(Key::shift);
     return frame;
 }
 
-/// What the window reports while the right button goes down, stays down one frame without
-/// events and comes up: SDL events pushed into the real window, read back through
-/// Runtime::poll.
 struct RightButtonFrames {
-    bool delivered{true};            ///< SDL took every event, and every poll kept the window open.
-    bool unfocused{};                ///< A poll after the press reported a focus loss (Input::focus_lost).
-    bool press_edge{}, press_down{}; ///< right_clicked and right_mouse_down in the press frame.
-    bool hold_edge{}, hold_down{};   ///< The same in the frame after it.
-    bool release_down{true};         ///< right_mouse_down after the release.
+    bool delivered{true};
+    bool unfocused{};
+    bool press_edge{}, press_down{};
+    bool hold_edge{}, hold_down{};
+    bool release_down{true};
 };
 
 RightButtonFrames right_button_frames(Runtime &runtime) {
@@ -146,8 +119,6 @@ RightButtonFrames right_button_frames(Runtime &runtime) {
         event.button.button = SDL_BUTTON_RIGHT;
         frames.delivered = SDL_PushEvent(&event) == 1 && frames.delivered;
     };
-    // Events already queued, a focus change among them, go before the press and count for
-    // nothing.
     poll();
     frames.unfocused = false;
     push(SDL_MOUSEBUTTONDOWN);
@@ -162,11 +133,6 @@ RightButtonFrames right_button_frames(Runtime &runtime) {
     return frames;
 }
 
-/// The right button through the real window, in a sequence the window kept its focus in.
-/// The Windows job opens real windows (no offscreen video driver) and runs the graphics tests
-/// in parallel, so another test's window can take the focus at any moment; the window then
-/// lets go of every button, as it should (Window::poll), and that sequence says nothing about
-/// the right button. Such a sequence is run again, at most `attempts` times in all.
 RightButtonFrames focused_right_button_frames(Runtime &runtime, int attempts = 5) {
     auto frames = right_button_frames(runtime);
     for (int attempt = 1; frames.unfocused && attempt < attempts; ++attempt)
@@ -174,27 +140,31 @@ RightButtonFrames focused_right_button_frames(Runtime &runtime, int attempts = 5
     return frames;
 }
 
-/// Opens the settings panel with Ctrl and clicks `point` in it.
 void click_in_settings(kinetra_lab::Session &session, SyntheticInput &input, Camera2D &camera, Vec2 point) {
     session.advance(0, input.tap(Key::control).next_frame(), camera);
     session.advance(0, click_at(input, point), camera);
 }
 
-/// Number of showcase scenes, the first cards of the blueprint screen.
 std::size_t showcase_scenes() {
     const auto cards = i4sim::catalog_cards(i4sim::default_blueprint_directory());
     return static_cast<std::size_t>(
         std::count_if(cards.begin(), cards.end(), [](const auto &card) { return card.showcase; }));
 }
 
-/// Window position of `button` in the top bar of the blueprint screen for the default catalog,
-/// located through the layout of a menu with as many cards.
+Input point_at_card(kinetra_lab::Session &session, SyntheticInput &input, Camera2D &camera,
+                    std::size_t card) {
+    constexpr std::size_t page = kinetra::MenuLayout::page_size;
+    const kinetra::MenuLayout shelf(camera.viewport, 2 * page);
+    for (std::size_t turned = 0; turned < card / page; ++turned)
+        session.advance(0, click_at(input, shelf.next_page.center()), camera);
+    return input.move_to(shelf.card(card % page).center()).next_frame();
+}
+
 Vec2 blueprint_button(Vec2 viewport, FooterButton button) {
     const MenuLayout layout(viewport, i4sim::catalog_cards(i4sim::default_blueprint_directory()).size());
     return (button == FooterButton::launcher ? layout.launcher_button : layout.exit_button).center();
 }
 
-/// Whether `pixel` shows `color`, within 25 of 255 per channel.
 bool shows_color(std::array<std::uint8_t, 4> pixel, kinetra::Color color) {
     const auto near = [](std::uint8_t channel, float wanted) {
         const float difference = static_cast<float>(channel) - wanted * 255;
@@ -202,7 +172,7 @@ bool shows_color(std::array<std::uint8_t, 4> pixel, kinetra::Color color) {
     };
     return near(pixel[0], color.r) && near(pixel[1], color.g) && near(pixel[2], color.b);
 }
-} // namespace
+}
 
 TEST_CASE("the HUD message sits directly above the statistics and pushes the text above it up") {
     const auto none = i4sim::hud_lines(0);
@@ -217,7 +187,6 @@ TEST_CASE("the HUD message sits directly above the statistics and pushes the tex
 }
 
 TEST_CASE("a load error shows in a panel over the blueprint menu that its X closes") {
-    // A folder of its own per run, as the catalog-recovery case below makes.
     const auto directory = std::filesystem::temp_directory_path() /
                            ("i4sim-error-panel-test-" +
                             std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
@@ -232,12 +201,9 @@ TEST_CASE("a load error shows in a panel over the blueprint menu that its X clos
     const std::string prefix = "Loadscreen | ";
     REQUIRE(session->status().starts_with(prefix));
     const auto message = session->status().substr(prefix.size());
-    // The blueprint menu keeps no region clear of its panel (kinetra::LaunchMenu::draw()).
     CHECK_FALSE(error_panel::lines(message, camera.viewport).empty());
 
     const auto panel = error_panel::bounds(message, camera.viewport);
-    // Only a click off the X: no control lies below the panel's center, so this checks that
-    // the message stays. Kinetra's launcher tests cover the panel's capture.
     session->advance(0, click_at(input, {(panel.min.x + panel.max.x) / 2, (panel.min.y + panel.max.y) / 2}),
                      camera);
     CHECK_MESSAGE(session->status() == prefix + message, "a click on the text keeps the message");
@@ -278,7 +244,6 @@ TEST_CASE("BLUEPRINTS in the settings panel closes the blueprint, and the next o
     SyntheticInput input;
     session->advance(0, input.next_frame(), camera);
     REQUIRE_FALSE(session->status().starts_with("Loadscreen"));
-    // The button is the settings panel's, so it works with the debug mode off.
     click_in_settings(*session, input, camera,
                       settings_mirror().row_point(camera.viewport, kinetra_lab::settings_row("DEBUG MODE")));
     session->advance(0, click_at(input, settings_action(camera.viewport, SettingsOverlay::resume_x)), camera);
@@ -290,7 +255,7 @@ TEST_CASE("BLUEPRINTS in the settings panel closes the blueprint, and the next o
     CHECK(session->status() == "Loadscreen");
     CHECK(session->request() == SessionRequest::none);
 
-    session->advance(0, input.tap(Key::enter).next_frame(), camera); // the first scene
+    session->advance(0, input.tap(Key::enter).next_frame(), camera);
     session->advance(0, input.next_frame(), camera);
     session->advance(0, input.next_frame(), camera);
     CHECK_MESSAGE(!session->status().starts_with("Loadscreen"), "the request closed the next blueprint too");
@@ -324,9 +289,6 @@ TEST_CASE("the mover inspector and debug pause work together") {
     const auto click = [&](Vec2 point, bool shift = false) {
         session->advance(0, shift ? shift_click_at(input, point) : click_at(input, point), runtime.camera);
     };
-    // The inspector's title bar: pixels of its color left of the close button. Its text and
-    // the LOCKED check cover some of them, by how wide the font draws them, so the test
-    // counts the bar's pixels in an area instead of probing one.
     const auto title_visible = [&] {
         session->render(runtime);
         const auto &frame = runtime.reader().frame();
@@ -351,7 +313,6 @@ TEST_CASE("the mover inspector and debug pause work together") {
     click(runtime.camera.world_to_screen({1300, -700}), true);
     CHECK(title_visible());
     const auto running = row_point(*session, runtime.camera.viewport, "RUNNING");
-    // A showcase scene loads running.
     click(running);
     CHECK(session->status().ends_with("PAUSED"));
     click(running);
@@ -403,8 +364,7 @@ TEST_CASE("a SYSTEMS row switches a motion system off, and the summary names it 
     auto session = i4sim::create_session();
     SyntheticInput input;
     session->advance(0, input.next_frame(), runtime.camera);
-    for (std::size_t scene = 0; scene < showcase_scenes(); ++scene) // past the scenes to the first blueprint
-        session->advance(0, input.tap(Key::right).next_frame(), runtime.camera);
+    session->advance(0, point_at_card(*session, input, runtime.camera, showcase_scenes()), runtime.camera);
     session->advance(0, input.tap(Key::enter).next_frame(), runtime.camera);
     const auto ordinary = session->status();
     REQUIRE(ordinary.ends_with("PAUSED"));
@@ -430,8 +390,6 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     Runtime runtime("i4sim presentation", 640, 480);
     runtime.reader().read_back(true);
     auto session = i4sim::create_session();
-    // Each session gets its own device, which starts with the pointer at the origin and
-    // nothing down: a pointer left on the blueprint screen would hover a row.
     SyntheticInput input;
     session->advance(0, input.next_frame(), runtime.camera);
     session->render(runtime);
@@ -440,17 +398,12 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     const auto choose = [&] { return tap(Key::enter); };
     const auto run = [&] { return tap(Key::space); };
     const auto debug_menu = [&] { return input.tap(Key::shift).tap(Key::control).next_frame(); };
-    for (std::size_t scene = 0; scene < showcase_scenes(); ++scene) // past the scenes to the first blueprint
-        session->advance(0, tap(Key::right), runtime.camera);
+    session->advance(0, point_at_card(*session, input, runtime.camera, showcase_scenes()), runtime.camera);
     session->advance(0, choose(), runtime.camera);
     session->render(runtime);
     CHECK_MESSAGE(session->status().find("PAUSED") != std::string::npos,
                   "Loadscreen did not load paused blueprint");
-    // The RUN button: its outline in i4sim's accent (its theme) on the left edge of its box, until a
-    // click on it starts the blueprint.
     const auto button = i4sim::start_button(runtime.camera.viewport);
-    // Pans the camera until none of the world `points` lies under the RUN button, which sits
-    // in the middle of the screen, so that clicks on them select and give goals.
     const auto clear_of_run_button = [&](std::initializer_list<Vec2> points) {
         const auto under_button = [&] {
             return std::ranges::any_of(points, [&](Vec2 point) {
@@ -478,22 +431,17 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
         session->advance(1.0 / 60, tap(key), runtime.camera);
     session->render(runtime);
     CHECK_MESSAGE(session->status().find("RUNNING") != std::string::npos, "Pause control failed");
-    // Shift+Ctrl opens and closes the debug menu.
     session->advance(0, debug_menu(), runtime.camera);
-    // A click on the menu row labelled `label`, where it runs the row's action.
     auto click_row = [&](std::string_view label) {
         session->advance(0, click_at(input, row_point(*session, runtime.camera.viewport, label)),
                          runtime.camera);
     };
-    // A click on the [+] button of the menu row labelled `label`, or with `up` false on its
-    // [-] button.
     auto click_step = [&](std::string_view label, bool up = true) {
         const float x =
             (up ? DebugMenu::increase_left : DebugMenu::decrease_left) + DebugMenu::stepper_width / 2;
         session->advance(0, click_at(input, row_point(*session, runtime.camera.viewport, label, x)),
                          runtime.camera);
     };
-    // Pixels inside the debug menu panel that match `color`, in the 16 rows below its heading.
     auto menu_pixels = [&](auto color) {
         session->render(runtime);
         const auto &frame = runtime.reader().frame();
@@ -517,7 +465,6 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
             {static_cast<std::uint8_t>(r), static_cast<std::uint8_t>(g), static_cast<std::uint8_t>(b), 255},
             i4sim::target_color::route);
     };
-    // The keys above turned PATHS off: its parts are not listed until it is on again.
     click_row("LAYERS");
     CHECK_MESSAGE(menu_pixels(contact_red) > 50, "The CONTACT SHAPES row has no color swatch");
     CHECK_MESSAGE(menu_pixels(route_violet) == 0, "PATHS lists its parts while it is off");
@@ -527,16 +474,15 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     click_row("LAYERS");
     click_row("SIMULATION");
     click_row("MOTION");
-    // The bottom 40 rows, where the statistics lines are.
     auto statistics_pixels = [&] {
         session->render(runtime);
         const auto &rgba = runtime.reader().frame().rgba;
         return std::vector<std::uint8_t>(rgba.end() - std::ptrdiff_t{640} * 40 * 4, rgba.end());
     };
     const auto before_motion = statistics_pixels();
-    click_step("SPEED"); // Speed + must apply while running.
+    click_step("SPEED");
     CHECK_MESSAGE(statistics_pixels() != before_motion, "Running Motion edit did not update statistics");
-    click_step("SPEED", false); // Speed - restores the initial speed.
+    click_step("SPEED", false);
     CHECK_MESSAGE(statistics_pixels() == before_motion, "Inverse Motion edit did not restore speed");
     click_row("PROFILE");
     click_row("RECIPROCAL");
@@ -558,7 +504,7 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     CHECK_MESSAGE(statistics_pixels() != before_motion, "Corridor traffic did not expose wait statistics");
     click_row("CORRIDOR TRAFFIC");
     CHECK_MESSAGE(statistics_pixels() == before_motion, "Corridor traffic did not clear disabled statistics");
-    click_row("PREDICTIVE PASS"); // Predictive passing is an explicit scene policy.
+    click_row("PREDICTIVE PASS");
     CHECK_MESSAGE(statistics_pixels() != before_motion, "Passing toggle did not update statistics");
     click_row("PREDICTIVE PASS");
     CHECK_MESSAGE(statistics_pixels() == before_motion, "Passing toggle did not restore disabled statistics");
@@ -607,8 +553,6 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
                   "Settings did not restore running state");
     session->advance(0, tap(Key::control), runtime.camera);
     session->render(runtime);
-    // Centered modal settings, default collapsed help: BLUEPRINTS, then the blueprint
-    // screen's LAUNCHER.
     session->advance(0, click_at(input, settings_action(runtime.camera.viewport, SettingsOverlay::leave_x)),
                      runtime.camera);
     session->advance(0, input.next_frame(), runtime.camera);
@@ -754,8 +698,6 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
         if (shows_color({crossing_pixels[i], crossing_pixels[i + 1], crossing_pixels[i + 2], 255},
                         i4sim::target_color::retreat))
             ++retreat_pixels;
-    // The arrow is a velocity's, a shaft a twenty-fifth of a mover extent wide: about a pixel
-    // at this zoom, along a few dozen pixels, part of them under movers.
     CHECK_MESSAGE((retreat_pixels > 8 && glGetError() == GL_NO_ERROR),
                   "Actual corridor retreat rendering failed");
     const auto passing_file = without_scenario("predictive-passing", repaired_catalog / "manual");
@@ -766,7 +708,7 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     click_row("MOTION");
     click_row("PROFILE");
     click_row("RECIPROCAL");
-    click_row("PLANNER"); // Plain A* keeps this controlled encounter head-on.
+    click_row("PLANNER");
     click_row("A*");
     click_row("TRAFFIC");
     click_row("PREDICTIVE PASS");
@@ -795,18 +737,14 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     }
     CHECK_MESSAGE((passing_pixels > 20 && glGetError() == GL_NO_ERROR),
                   "Actual predictive passing rendering failed");
-    // Showcase: the first loadscreen cards are scenes that load with their setup; R must give the
-    // first picture.
     session = i4sim::create_session(42, i4sim::default_blueprint_directory(), std::nullopt, false, 200,
                                     std::make_shared<kinetra_lab::GuideMemory>());
     input = SyntheticInput{};
     session->advance(0, input.next_frame(), runtime.camera);
     session->render(runtime);
-    session->advance(0, choose(), runtime.camera); // first scene, alphabetically corridor-passing
+    session->advance(0, choose(), runtime.camera);
     CHECK_MESSAGE(session->status() == "Single-lane corridor | RUNNING",
                   "Showcase scene did not load running");
-    // The world area between the toolbar and the statistics lines; without a workload, only
-    // the scenario's goals can move anything there: rows 80 to 359.
     auto world_pixels = [&] {
         session->render(runtime);
         const auto &rgba = runtime.reader().frame().rgba;
@@ -830,7 +768,6 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
         if (crossing_pixels[i] > 30 && crossing_pixels[i] < 80 && crossing_pixels[i + 1] > 90 &&
             crossing_pixels[i + 1] < 160 && crossing_pixels[i + 2] > 240)
             ++blue;
-    // The scene's corridor traffic draws the same admission overlay as the clicked setup above.
     CHECK_MESSAGE((blue > 50 && session->status() == "Single-lane corridor | RUNNING"),
                   "Showcase scene did not run with its corridor traffic");
     session->advance(0, tap(Key::r), runtime.camera);
@@ -840,18 +777,14 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     run_frames(30);
     CHECK_MESSAGE(world_pixels() != before, "R did not re-send the scene's goals");
 
-    // A restarting scene (corridor-recovery, the second scene) starts again by itself once its
-    // movers have stood still for the pause. They settle near tick 2200 and the scene restarts
-    // at tick 2600, so around tick 3000 they move again; without a restart they stand still.
     session = i4sim::create_session();
     input = SyntheticInput{};
     session->advance(0, input.next_frame(), runtime.camera);
-    session->advance(0, tap(Key::right), runtime.camera);
+    session->advance(0, point_at_card(*session, input, runtime.camera, 1), runtime.camera);
     session->advance(0, choose(), runtime.camera);
     REQUIRE_MESSAGE(session->status() == "Corridor retreat recovery | RUNNING",
                     "Restarting scene did not load");
     const auto run_ticks = [&](int ticks) {
-        // 0.25 s holds exactly 50 ticks at the default 200 ticks per second.
         for (int frame = 0; frame < ticks / 50; ++frame)
             session->advance(0.25, input.next_frame(), runtime.camera);
     };
@@ -877,9 +810,6 @@ TEST_CASE("a mover's route passes under the movers it crosses") {
     const auto route_color = [](std::array<std::uint8_t, 4> pixel) {
         return shows_color(pixel, i4sim::target_color::route);
     };
-    // Points (factory space) where a route crosses the middle of a mover listed before its own,
-    // which the old drawing order covered, clear of the crossed mover's own route start;
-    // searched after every 50 ticks until one turns up.
     std::vector<Vec2> crossings;
     const auto &movers = simulation.fleet().movers;
     for (int batch = 0; batch < 200 && crossings.empty(); ++batch) {
@@ -914,7 +844,6 @@ TEST_CASE("a mover's route passes under the movers it crosses") {
         }
     }
     REQUIRE_MESSAGE(!crossings.empty(), "No route crossed another mover");
-    // The smaller half extent of a mover spans 50 screen pixels.
     runtime.camera.pixels_per_unit =
         50 / std::min(movers.front().body.half_extents.x, movers.front().body.half_extents.y);
     for (const auto point : crossings) {
@@ -924,7 +853,6 @@ TEST_CASE("a mover's route passes under the movers it crosses") {
         runtime.begin(i4sim::world_background);
         i4sim::draw_world(runtime, simulation, layers, std::nullopt);
         runtime.end();
-        // The crossing point sits at the center of the view.
         CHECK_MESSAGE(!route_color(runtime.reader().frame().pixel(320, 240)),
                       "A route covers a mover it crosses");
     }
@@ -942,12 +870,9 @@ TEST_CASE("a mover's detection range passes under the movers it crosses") {
         return lerp(mover.previous_position, mover.body.position, float(simulation.interpolation()));
     };
     const auto detection_color = [](std::array<std::uint8_t, 4> pixel) {
-        // The detection color, {0.25, 0.4, 0.6}.
         return std::abs(pixel[0] - 64) < 20 && std::abs(pixel[1] - 102) < 20 && std::abs(pixel[2] - 153) < 20;
     };
     const auto &motion = simulation.motion_settings();
-    // Points (factory space) where the detection circle of a mover passes through the middle of
-    // a mover listed before it, which the old drawing order covered.
     std::vector<Vec2> crossings;
     const auto &movers = simulation.fleet().movers;
     for (int batch = 0; batch < 200 && crossings.empty(); ++batch) {
@@ -970,7 +895,6 @@ TEST_CASE("a mover's detection range passes under the movers it crosses") {
         }
     }
     REQUIRE_MESSAGE(!crossings.empty(), "No detection range crossed another mover");
-    // The smaller half extent of a mover spans 50 screen pixels.
     runtime.camera.pixels_per_unit =
         50 / std::min(movers.front().body.half_extents.x, movers.front().body.half_extents.y);
     for (const auto point : crossings) {
@@ -980,7 +904,6 @@ TEST_CASE("a mover's detection range passes under the movers it crosses") {
         runtime.begin(i4sim::world_background);
         i4sim::draw_world(runtime, simulation, layers, std::nullopt);
         runtime.end();
-        // The crossing sits at the center of the view; the thin circle may miss that one pixel.
         bool covered = false;
         for (int dy = -2; dy <= 2; ++dy)
             for (int dx = -2; dx <= 2; ++dx)
@@ -994,15 +917,12 @@ TEST_CASE("a mover's seek arrow goes over the movers it crosses") {
     runtime.reader().read_back(true);
     i4sim::Simulation simulation(
         i4sim::load_blueprint(i4sim::default_blueprint_directory() / "4320x2400.json"), 42);
-    // The seek force is a diagnostic, which a session computes while its view shows it.
     simulation.diagnose_forces(true);
     simulation.run();
     auto layers = i4sim::ViewLayers::none();
     layers.toggle(i4sim::Layer::forces);
     layers.toggle(i4sim::Layer::seek_force);
     const auto &movers = simulation.fleet().movers;
-    // The smaller half extent of a mover spans 20 screen pixels; a seek force at the limit is
-    // as long as the largest mover extent, so it reaches a mover next to its own.
     runtime.camera.pixels_per_unit =
         20 / std::min(movers.front().body.half_extents.x, movers.front().body.half_extents.y);
     const auto shown = [&](const i4sim::Mover &mover) {
@@ -1011,8 +931,6 @@ TEST_CASE("a mover's seek arrow goes over the movers it crosses") {
     const auto seek_color = [](std::array<std::uint8_t, 4> pixel) {
         return shows_color(pixel, i4sim::force_color::seek);
     };
-    // The shaft of a mover's seek arrow as the force style draws it (factory space): the
-    // force's share of FORCE.
     const float reference = i4sim::arrow_reference(simulation);
     const auto shaft = [&](const i4sim::Mover &mover) {
         const auto arrow = kinetra::debug_arrow(
@@ -1023,8 +941,6 @@ TEST_CASE("a mover's seek arrow goes over the movers it crosses") {
             reference, runtime.camera.pixels_per_unit, kinetra::force_arrow);
         return arrow ? std::pair{arrow->start, arrow->tip} : std::pair{shown(mover), shown(mover)};
     };
-    // Points (factory space) where the seek arrow of a mover crosses the middle of a mover
-    // listed before it, which the old drawing order covered, clear of that mover's own arrow.
     std::vector<Vec2> crossings;
     for (int batch = 0; batch < 200 && crossings.empty(); ++batch) {
         for (int tick = 0; tick < 50; ++tick)
@@ -1060,7 +976,6 @@ TEST_CASE("a mover's seek arrow goes over the movers it crosses") {
         for (int dy = -2; dy <= 2; ++dy)
             for (int dx = -2; dx <= 2; ++dx)
                 covered = covered || seek_color(runtime.reader().frame().pixel(320 + dx, 240 + dy));
-        // A force is short: one that ended under a neighbor would not say how it ends.
         CHECK_MESSAGE(covered, "A mover covers a seek arrow that crosses it");
     }
 }
@@ -1076,7 +991,6 @@ TEST_CASE("a mover's route starts over the mover itself") {
     layers.toggle(i4sim::Layer::routes);
     const auto &movers = simulation.fleet().movers;
     const float inner = std::min(movers.front().body.half_extents.x, movers.front().body.half_extents.y);
-    // The smaller half extent of a mover spans 50 screen pixels.
     runtime.camera.pixels_per_unit = 50 / inner;
     const auto shown = [&](const i4sim::Mover &mover) {
         return lerp(mover.previous_position, mover.body.position, float(simulation.interpolation()));
@@ -1084,8 +998,6 @@ TEST_CASE("a mover's route starts over the mover itself") {
     const auto route_color = [](std::array<std::uint8_t, 4> pixel) {
         return shows_color(pixel, i4sim::target_color::route);
     };
-    // A point (factory space) halfway out along the first leg of a mover's route, inside that
-    // mover and clear of every other mover.
     std::optional<Vec2> start;
     for (int batch = 0; batch < 200 && !start; ++batch) {
         for (int tick = 0; tick < 50; ++tick)
@@ -1128,10 +1040,7 @@ TEST_CASE(
     const auto &motion = simulation.motion_settings();
     const float reference = i4sim::arrow_reference(simulation);
     const float half = std::min(movers.front().body.half_extents.x, movers.front().body.half_extents.y);
-    // An arrow at its limit is two half extents long, the largest mover extent.
     CHECK(reference == doctest::Approx(simulation.blueprint().mover_max_extent));
-    // A mover that gains speed along a row, so its arrows point sideways, clear of its name
-    // label above it, with no other mover within two arrows of it.
     std::optional<std::size_t> found;
     for (int tick = 0; tick < 20000 && !found; ++tick) {
         simulation.tick();
@@ -1160,7 +1069,6 @@ TEST_CASE(
                                               i4sim::acceleration_limit_per_step(motion), reference);
     CHECK(length(velocity) ==
           doctest::Approx(reference * length(mover.body.velocity) / i4sim::speed_per_step(motion)));
-    // The pixel at `offset` from the mover's center (factory space), which the camera centers on.
     const auto pixel_at = [&](Vec2 offset, const i4sim::ViewLayers &layers) {
         runtime.camera.position = kinetra::flip_y(center + offset);
         runtime.begin(i4sim::world_background);
@@ -1181,17 +1089,13 @@ TEST_CASE(
     result_only.toggle(i4sim::Layer::result_force);
     for (const float pixels : {20.f, 60.f}) {
         CAPTURE(pixels);
-        // The smaller half extent of a mover spans `pixels` screen pixels.
         runtime.camera.pixels_per_unit = pixels / half;
-        // The velocity is an arrow of its own layer: it shows without FORCES, covers its vector
-        // and ends there.
         CHECK_MESSAGE(velocity_color(pixel_at(velocity * 0.7f, velocity_only)),
                       "The velocity arrow does not reach its share of SPEED");
         CHECK_MESSAGE(!velocity_color(pixel_at(velocity * 1.15f, velocity_only)),
                       "The velocity arrow is longer than its share of SPEED");
         CHECK_MESSAGE(!velocity_color(pixel_at(velocity * 0.7f, result_only)),
                       "The velocity shows while its layer is off");
-        // RESULT is the acceleration that was applied, as its share of FORCE.
         CHECK_MESSAGE(white(pixel_at(result * 0.4f, result_only)),
                       "RESULT does not reach its share of FORCE");
         CHECK_MESSAGE(!white(pixel_at(result * 1.15f, result_only)),
@@ -1207,13 +1111,11 @@ TEST_CASE("a ring around the selected mover shows where an arrow at its limit en
         i4sim::load_blueprint(i4sim::default_blueprint_directory() / "4320x2400.json"), 42);
     const auto &movers = simulation.fleet().movers;
     const float reference = i4sim::arrow_reference(simulation);
-    // The ring's radius spans 150 screen pixels.
     runtime.camera.pixels_per_unit = 150 / reference;
     const std::size_t selected = 0;
     const auto center = lerp(movers[selected].previous_position, movers[selected].body.position,
                              float(simulation.interpolation()));
     runtime.camera.position = kinetra::flip_y(center);
-    // Brightness of the frame at 16 points on a circle of the reference length around the mover.
     const auto ring = [&](const i4sim::ViewLayers &layers, std::optional<std::size_t> selection) {
         runtime.begin(i4sim::world_background);
         i4sim::draw_world(runtime, simulation, layers, selection);
@@ -1227,7 +1129,6 @@ TEST_CASE("a ring around the selected mover shows where an arrow at its limit en
         }
         return brightness;
     };
-    // How many of the points are clearly brighter in `with` than in `without`.
     const auto brighter = [](const std::array<int, 16> &with, const std::array<int, 16> &without) {
         int count = 0;
         for (std::size_t i = 0; i < with.size(); ++i)
@@ -1238,19 +1139,16 @@ TEST_CASE("a ring around the selected mover shows where an arrow at its limit en
     velocity.toggle(i4sim::Layer::velocity);
     auto forces = i4sim::ViewLayers::none();
     forces.toggle(i4sim::Layer::forces);
-    // Producers, movers and labels may lie on a few of the points; most of the ring is clear.
     CHECK_MESSAGE(brighter(ring(velocity, selected), ring(velocity, std::nullopt)) >= 10,
                   "No ring at the limit around the selected mover with VELOCITY on");
     CHECK_MESSAGE(brighter(ring(forces, selected), ring(forces, std::nullopt)) >= 10,
                   "No ring at the limit around the selected mover with FORCES on");
-    // Without VELOCITY and FORCES there is no arrow to read against it.
     CHECK_MESSAGE(brighter(ring(i4sim::ViewLayers::none(), selected),
                            ring(i4sim::ViewLayers::none(), std::nullopt)) == 0,
                   "The ring shows without VELOCITY or FORCES");
 }
 
 namespace {
-/// The pixels of the last frame within a small distance of `color`.
 int pixels_of(const Runtime &runtime, kinetra::Color color) {
     const auto &frame = runtime.reader().frame();
     int count = 0;
@@ -1264,7 +1162,7 @@ int pixels_of(const Runtime &runtime, kinetra::Color color) {
         }
     return count;
 }
-} // namespace
+}
 
 TEST_CASE("the aids of a mover draw its encounter, wanted velocity, trail and sensing") {
     Runtime runtime("i4sim aids", 640, 480);
@@ -1276,7 +1174,6 @@ TEST_CASE("the aids of a mover draw its encounter, wanted velocity, trail and se
     simulation.configure_motion(motion);
     simulation.run();
     simulation.record_aids(kinetra::AidedBodies::all);
-    // Run until a mover's steering answers a neighbor; keep that mover's trail meanwhile.
     std::optional<std::size_t> aided;
     kinetra::Trail trail;
     for (int tick = 0; tick < 20000 && !aided; ++tick) {
@@ -1315,7 +1212,6 @@ TEST_CASE("the aids of a mover draw its encounter, wanted velocity, trail and se
         CAPTURE(i);
         CHECK(with[i] > without[i] + 30);
     }
-    // A part that is off draws no more of its color than the view without aids.
     layers.toggle(i4sim::Layer::encounter);
     CHECK(counts(layers)[0] <= without[0]);
 }
@@ -1330,7 +1226,8 @@ TEST_CASE("i4sim draws its touch controls only while touch is the device") {
     input.move_to({320, 60});
     auto layout = i4sim::touch_controls();
     layout.read(SyntheticInput{}.next_frame(), i4sim::bindings(), {}, runtime.camera.viewport);
-    const auto pause = layout.states()[1];
+    REQUIRE(layout.states().size() == 1);
+    const auto pause = layout.states()[0];
     const auto frame_at = [&](const kinetra::Input &frame_input) {
         session->advance(0, frame_input, runtime.camera);
         session->render(runtime);
@@ -1342,7 +1239,6 @@ TEST_CASE("i4sim draws its touch controls only while touch is the device") {
     frame_at(input.touch_tap(1, {320, 60}).next_frame());
     const auto with = frame_at(input.next_frame());
     CHECK_MESSAGE(with != without, "the pause button must show while touch is the device");
-    // F fits the camera, which already fits: the floor stays where it was.
     frame_at(input.tap(Key::f).next_frame());
     CHECK_MESSAGE(frame_at(input.next_frame()) == without, "a key must hide the controls");
 }
@@ -1367,24 +1263,22 @@ TEST_CASE("while the touch controls show, the HUD lies between them and a messag
         touched.read = true;
         controls.read(SyntheticInput{}.next_frame(), i4sim::bindings(), touched, viewport);
         REQUIRE(controls.shown());
-        const auto stick = controls.states()[0], pause = controls.states()[1];
-        const float room_left = stick.center.x + stick.radius, room_right = pause.center.x - pause.radius;
-        // The RUN button, in the middle of the screen, leaves both controls free.
+        REQUIRE(controls.states().size() == 1);
+        const auto pause = controls.states()[0];
+        const float room_left = 0, room_right = pause.center.x - pause.radius;
         const auto run = i4sim::start_button(viewport);
-        for (const auto &control : {stick, pause})
-            CHECK_FALSE(run.overlaps({control.center - Vec2{control.radius, control.radius},
-                                      control.center + Vec2{control.radius, control.radius}}));
+        CHECK_FALSE(run.overlaps({pause.center - Vec2{pause.radius, pause.radius},
+                                  pause.center + Vec2{pause.radius, pause.radius}}));
         const auto touch = i4sim::hud_place(viewport, simulation, content);
         CHECK(touch.left >= room_left);
         CHECK(touch.left + touch.width * touch.scale <= room_right + 0.01f);
         CHECK(touch.scale > 0);
         CHECK(touch.scale <= hud::text_scale);
 
-        // With the statistics off and nothing else to show, a long message still starts at the
-        // room's left and wraps at its right, not from the middle.
         content.statistics = false;
         content.message = "/home/operator/blueprints/hall-3/line-a/4320x2400-with-a-long-name.json: "
-                          "the blueprint names a producer whose processing place lies outside the floor";
+                          "the blueprint names a producer whose processing place lies outside the floor, "
+                          "so the floor cannot hold it and the blueprint does not load until it is moved";
         const auto message = i4sim::hud_place(viewport, simulation, content);
         CHECK(message.left == doctest::Approx(room_left + hud::margin));
         CHECK(message.left + message.width * message.scale == doctest::Approx(room_right - hud::margin));
@@ -1394,8 +1288,6 @@ TEST_CASE("while the touch controls show, the HUD lies between them and a messag
 TEST_CASE("i4sim clicks for a press its settings toolbar takes, not for one on the world") {
     kinetra::Camera2D camera;
     camera.viewport = {1280, 800};
-    // UI sounds are on by default since the user chose the felt set (SoundSettings::ui,
-    // SMB-M87/Kinetra-Lab#946); a run that switches them off hears no UI click.
     auto quiet_memory = std::make_shared<kinetra_lab::GuideMemory>();
     quiet_memory->sound->ui = false;
     auto quiet =
@@ -1428,8 +1320,6 @@ TEST_CASE("i4sim clicks for a press its settings toolbar takes, not for one on t
     CHECK(session->sounds()[0].effect.count == kinetra::sounds::ui::click().count);
     CHECK(session->sounds()[0].effect.tones[0].start_hz == kinetra::sounds::ui::click().tones[0].start_hz);
 
-    // The `?` button is the guide's: the session hears it on another line, which also stays
-    // silent with UI sounds off.
     auto quiet_guided =
         i4sim::create_session(42, i4sim::default_blueprint_directory(),
                               i4sim::test::showcase_blueprint("corridor-passing"), false, 200, quiet_memory);
@@ -1439,7 +1329,6 @@ TEST_CASE("i4sim clicks for a press its settings toolbar takes, not for one on t
         0, quiet_guide_input.move_to(kinetra_lab::Guide::help_rect().center()).click().next_frame(), camera);
     CHECK_MESSAGE(quiet_guided->sounds().empty(), "UI sounds off play no click for the guide's `?`");
 
-    // With UI sounds on, the default, the guide's press clicks.
     auto guided_memory = std::make_shared<kinetra_lab::GuideMemory>();
     auto guided =
         i4sim::create_session(42, i4sim::default_blueprint_directory(),

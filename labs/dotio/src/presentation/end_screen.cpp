@@ -1,6 +1,10 @@
 #include "dotio/presentation/end_screen.h"
+#include "dotio/application.h"
 #include "dotio/difficulty.h"
+#include "dotio/killcam.h"
+#include "dotio/presentation/presentation.h"
 
+#include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/ui/draw.h>
 
 #include <algorithm>
@@ -34,18 +38,15 @@ std::string hit_side(kinetra::Vec2 from) {
         return {};
     if (std::abs(from.x) >= std::abs(from.y))
         return from.x < 0 ? "the left" : "the right";
-    // Legacy coordinates: +Y points down the screen.
     return from.y < 0 ? "above" : "below";
 }
 
 namespace {
-/// Whole seconds of `seconds`, rounded down; negative and non-finite read as zero. Capped at
-/// 100 000 hours, so the cast stays in range for any float.
 long whole_seconds(float seconds) {
     constexpr float most = 3.6e8f;
     return std::isfinite(seconds) && seconds > 0 ? static_cast<long>(std::min(seconds, most)) : 0;
 }
-} // namespace
+}
 
 std::string survival_time(float seconds) {
     const long whole = whole_seconds(seconds);
@@ -73,20 +74,16 @@ bool counts(const RoundEnd &end, RoundTime time) {
 
 namespace {
 
-/// A span of whole seconds: `39 s` under a minute, `m:ss` from one.
 std::string span(long seconds) {
     return seconds < 60 ? std::to_string(seconds) + " s" : survival_time(static_cast<float>(seconds));
 }
 
-/// A bullet speed as the card shows it, one decimal.
 std::string speed_text(float speed) {
     char text[32];
     std::snprintf(text, sizeof text, "%.1f", double(speed));
     return text;
 }
 
-/// The comparison of the time survived with the record before the round: `+11 s` for a new
-/// record, `39 s short of 4:21` otherwise, `ties 4:21` at the same whole second.
 void compare_time(kinetra::ui::EndFigure &figure, float seconds, const Record &before, bool new_record) {
     using kinetra::ui::Trend;
     const long now = whole_seconds(seconds), was = whole_seconds(before.seconds_survived);
@@ -101,7 +98,7 @@ void compare_time(kinetra::ui::EndFigure &figure, float seconds, const Record &b
     }
 }
 
-} // namespace
+}
 
 SeedEntry parse_seed_entry(std::string_view text) {
     const auto first = text.find_first_not_of(' ');
@@ -117,6 +114,85 @@ SeedEntry parse_seed_entry(std::string_view text) {
     if (value > std::numeric_limits<std::uint32_t>::max())
         return {SeedEntry::Kind::refused};
     return {SeedEntry::Kind::seed, static_cast<std::uint32_t>(value)};
+}
+
+std::optional<std::size_t> killcam_section(const kinetra::ui::EndScreen &screen) {
+    for (std::size_t index = 0; index < screen.sections.size(); ++index)
+        if (std::holds_alternative<kinetra::ui::EndSeries>(screen.sections[index]))
+            return index;
+    return std::nullopt;
+}
+
+void show_killcam(kinetra::ui::EndScreen &screen, double window_seconds) {
+    const auto index = killcam_section(screen);
+    if (!index)
+        return;
+    auto &series = std::get<kinetra::ui::EndSeries>(screen.sections[*index]);
+    const bool whole = window_seconds < killcam_seconds;
+    series.view = kinetra::ui::EndView{std::string(whole ? killcam_whole_label : killcam_label),
+                                       killcam_view_share, 16.f / 9.f};
+    series.label = std::string(killcam_health_label);
+    series.marker = killcam_marker(0, window_seconds);
+}
+
+float killcam_marker(double progress, double window_seconds) {
+    const double window =
+        std::clamp(std::isfinite(window_seconds) ? window_seconds : 0.0, 0.0, killcam_seconds);
+    const double done = std::clamp(std::isfinite(progress) ? progress : 0.0, 0.0, 1.0);
+    return static_cast<float>(1 - window * (1 - done) / killcam_seconds);
+}
+
+void show_killcam_at(kinetra::ui::EndScreen &screen, double progress, double window_seconds) {
+    if (const auto index = killcam_section(screen))
+        if (auto &series = std::get<kinetra::ui::EndSeries>(screen.sections[*index]); series.view)
+            series.marker = killcam_marker(progress, window_seconds);
+}
+
+std::optional<kinetra::ui::Rect> killcam_view(const kinetra::ui::Frame &frame, kinetra::ui::Rect area,
+                                              const kinetra::ui::EndScreen &screen) {
+    const auto index = killcam_section(screen);
+    if (!index || !std::get<kinetra::ui::EndSeries>(screen.sections[*index]).view)
+        return std::nullopt;
+    const auto layout = kinetra::ui::end_screen_layout(frame, area, screen);
+    const kinetra::ui::Rect view = layout.views[*index];
+    if (view.size.x < 1 || view.size.y < 1)
+        return std::nullopt;
+    return view;
+}
+
+kinetra::Camera2D killcam_camera(Application &shown, kinetra::ui::Rect view, const kinetra::Camera2D &live) {
+    kinetra::Camera2D camera;
+    camera.viewport = view.size;
+    const float shown_width = killcam_screen_share * live.viewport.x;
+    camera.pixels_per_unit =
+        shown_width > 0 ? live.pixels_per_unit * view.size.x / shown_width : live.pixels_per_unit;
+    camera.position = to_world(shown.simulation().get_player().body.position);
+    return camera;
+}
+
+void draw_killcam(kinetra::ui::Frame &frame, kinetra::ui::Rect view, Application &shown,
+                  const kinetra::Camera2D &live, double progress) {
+    kinetra::Runtime *runtime = frame.runtime();
+    if (!runtime)
+        return;
+    kinetra::Camera2D camera = killcam_camera(shown, view, live);
+    runtime->draw_into(view, camera, [&] { render_world(*runtime, shown); });
+    const auto &theme = frame.theme();
+    const float scale = frame.scale();
+    const float pad = theme.metrics.padding * scale;
+    const float text = kinetra::ui::text_height(theme, kinetra::ui::TextRole::small) * scale;
+    const float chip_width =
+        kinetra::ui::drawn_text_width(*runtime, theme, kinetra::ui::TextRole::small, killcam_chip) * scale +
+        2 * pad;
+    const kinetra::ui::Rect chip{view.corner + kinetra::Vec2{pad, pad}, {chip_width, text + pad}};
+    kinetra::ui::draw_frame(*runtime, chip,
+                            {.fill = theme.colors.danger, .radius = theme.metrics.corner_radius}, scale);
+    kinetra::ui::draw_text(*runtime, theme, kinetra::ui::TextRole::small, killcam_chip,
+                           chip.corner + kinetra::Vec2{pad, pad / 2}, scale, theme.colors.bright);
+    const float bar = std::max(2.f, 3 * scale);
+    const float done = static_cast<float>(std::clamp(std::isfinite(progress) ? progress : 0.0, 0.0, 1.0));
+    kinetra::ui::draw_frame(*runtime, {{view.left(), view.bottom() - bar}, {view.size.x * done, bar}},
+                            {.fill = theme.colors.value}, scale);
 }
 
 std::optional<std::size_t> seed_section(const kinetra::ui::EndScreen &screen) {
@@ -145,12 +221,10 @@ std::optional<SeedEntryLayout> seed_entry_layout(const kinetra::ui::Frame &frame
     const ui::Rect section = ui::end_screen_layout(frame, area, screen).sections.at(*index);
     const auto &theme = frame.theme();
     const float scale = frame.scale();
-    // The figure's lines as the end screen stacks them: the label, then the value.
     const float label = (ui::text_height(theme, ui::TextRole::small) + theme.metrics.gap) * scale;
     const float value = (ui::text_height(theme, ui::TextRole::heading) + theme.metrics.gap) * scale;
     const float fresh =
         (ui::text_width(theme, ui::TextRole::body, "NEW") + 4 * theme.metrics.padding) * scale;
-    // The field as wide as the longest seed, NEW beside it; the row no wider than both.
     const float digits =
         (ui::text_width(theme, ui::TextRole::body, "0000000000") + 4 * theme.metrics.padding) * scale;
     const float gap = theme.metrics.gap * scale;
@@ -160,6 +234,21 @@ std::optional<SeedEntryLayout> seed_entry_layout(const kinetra::ui::Frame &frame
     const ui::Rect row{{section.left(), section.top() + label}, {field + gap + fresh, value - gap}};
     return SeedEntryLayout{
         row, {row.corner, {field, row.size.y}}, {{row.right() - fresh, row.top()}, {fresh, row.size.y}}};
+}
+
+kinetra::ui::Rect launcher_layout(const kinetra::ui::Frame &frame, kinetra::ui::Rect area,
+                                  const kinetra::ui::EndScreen &screen) {
+    namespace ui = kinetra::ui;
+    const ui::EndScreenLayout layout = ui::end_screen_layout(frame, area, screen);
+    const auto &metrics = frame.theme().metrics;
+    const float scale = frame.scale();
+    const float left = layout.card.left() + 2 * metrics.padding * scale;
+    const float gap = 2 * metrics.gap * scale;
+    const float wanted =
+        (ui::text_width(frame.theme(), ui::TextRole::body, launcher_label) + 4 * metrics.padding) * scale;
+    const float room = std::max(0.f, layout.action.left() - gap - left);
+    const float width = std::min(wanted, room);
+    return {{layout.action.left() - gap - width, layout.action.top()}, {width, layout.action.size.y}};
 }
 
 kinetra::ui::EndScreen end_screen_of(const RoundEnd &end, RoundTime time, const RecordShown &record,
@@ -199,7 +288,6 @@ kinetra::ui::EndScreen end_screen_of(const RoundEnd &end, RoundTime time, const 
         ui::EndSeries{"HEALTH, LAST 5 SECONDS",
                       std::vector<float>(end.health_trace.begin(), end.health_trace.end()), 0, 1});
     if (seed) {
-        // One column: the field the session draws over the value takes the card's width.
         ui::EndFigures shown{{figure(std::string(seed_label), std::to_string(*seed))}, 1};
         shown.figures.front().comparison = std::string(seed_tip);
         screen.sections.emplace_back(std::move(shown));
@@ -216,4 +304,4 @@ kinetra::ui::EndScreen end_screen_of(const RoundEnd &end, RoundTime time, const 
     return screen;
 }
 
-} // namespace dotio
+}

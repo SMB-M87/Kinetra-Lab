@@ -24,7 +24,7 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
-// After windows.h, which it needs.
+
 #include <shellapi.h>
 #endif
 
@@ -47,7 +47,6 @@ std::runtime_error failure(const std::string &what, const fs::path &path, const 
     return std::runtime_error(what + " " + utf8_text(path.generic_u8string()) + ": " + error.message());
 }
 
-/// The header of a stored document: its format and version, when it has both.
 struct Header {
     std::string format;
     std::int64_t version{};
@@ -61,14 +60,13 @@ std::optional<Header> header_of(const nlohmann::json &document) {
     if (format == document.end() || !format->is_string() || version == document.end() ||
         !version->is_number_integer())
         return std::nullopt;
-    // A version past what int64 holds is unsigned in nlohmann: newer than any build.
     if (version->is_number_unsigned() &&
         version->get<std::uint64_t>() > std::numeric_limits<std::int64_t>::max())
         return Header{format->get<std::string>(), std::numeric_limits<std::int64_t>::max()};
     return Header{format->get<std::string>(), version->get<std::int64_t>()};
 }
 
-} // namespace
+}
 
 bool valid_utf8(std::string_view text) {
     std::size_t i = 0;
@@ -86,15 +84,15 @@ bool valid_utf8(std::string_view text) {
         } else if (lead >= 0xe0 && lead <= 0xef) {
             length = 3;
             if (lead == 0xe0)
-                low = 0xa0; // overlong
+                low = 0xa0;
             if (lead == 0xed)
-                high = 0x9f; // surrogates
+                high = 0x9f;
         } else if (lead >= 0xf0 && lead <= 0xf4) {
             length = 4;
             if (lead == 0xf0)
-                low = 0x90; // overlong
+                low = 0x90;
             if (lead == 0xf4)
-                high = 0x8f; // past U+10FFFF
+                high = 0x8f;
         } else {
             return false;
         }
@@ -199,8 +197,6 @@ bool FolderStore::save(const std::string &name, std::string_view text) {
         if (!out)
             throw failure("Cannot write", temporary, std::make_error_code(std::errc::io_error));
     }
-    // Replaces an existing file by the standard ([fs.op.rename]); on a failure the old file
-    // stays whole, and only the temporary goes.
     fs::rename(temporary, path, error);
     if (error) {
         std::error_code ignored;
@@ -279,7 +275,6 @@ bool Document::set_aside(Store &store, std::string_view name) {
     const auto text = store.read(name);
     if (!text)
         return true;
-    // Without room for the copy the entry stays where it is, so the evidence is never lost.
     if (!store.write(std::string(name) + ".unreadable", *text))
         return false;
     store.remove(name);
@@ -292,7 +287,6 @@ bool Document::write(Store &store, std::string_view name, const nlohmann::json &
         const auto header = header_of(document);
         if (header && header->format == format_ && header->version > version())
             return false;
-        // An entry that read() would set aside keeps its evidence here too.
         if (!header || header->format != format_ || header->version < 1 || !document.contains("data")) {
             if (!set_aside(store, name))
                 return false;
@@ -306,19 +300,16 @@ bool Document::write(Store &store, std::string_view name, const nlohmann::json &
 }
 
 namespace {
-/// Whether `name` is one that a bundle never carries: the bundle file itself, and the copies a
-/// Document set aside.
 bool local_only(std::string_view name) {
     constexpr std::string_view aside = ".unreadable";
     return name == export_entry ||
            (name.size() >= aside.size() && name.substr(name.size() - aside.size()) == aside);
 }
 
-/// `count` entries, in words: "1 entry", "3 entries".
 std::string entries_text(std::size_t count) {
     return std::to_string(count) + (count == 1 ? " entry" : " entries");
 }
-} // namespace
+}
 
 ExportBundle export_bundle(const Store &store) {
     ExportBundle bundle;
@@ -327,7 +318,6 @@ ExportBundle export_bundle(const Store &store) {
         if (local_only(entry.name))
             continue;
         const auto text = store.read(entry.name);
-        // Removed between the listing and the read: not part of the bundle.
         if (!text)
             continue;
         if (!valid_utf8(*text)) {
@@ -371,7 +361,6 @@ ImportResult import_bundle(Store &store, std::string_view text) {
         return result;
     }
     result.status = ImportResult::Status::imported;
-    // An object's keys come sorted, so the lists of the result are too.
     for (const auto &item : entries->items()) {
         const auto &name = item.key();
         const auto &value = item.value();
@@ -411,7 +400,6 @@ fs::path utf8_path(std::string_view text) {
 #ifdef _WIN32
 std::vector<std::string> utf8_arguments(const wchar_t *command_line) {
     int count = 0;
-    // CommandLineToArgvW's one allocation, freed with LocalFree also when a conversion throws.
     const std::unique_ptr<wchar_t *, decltype(&LocalFree)> wide(CommandLineToArgvW(command_line, &count),
                                                                 &LocalFree);
     if (!wide)
@@ -426,7 +414,6 @@ std::vector<std::string> utf8_arguments(const wchar_t *command_line) {
 
 std::vector<std::string> utf8_arguments([[maybe_unused]] int argc, [[maybe_unused]] const char *const *argv) {
 #ifdef _WIN32
-    // The narrow argv is the code page's (#925): the same command line, read wide.
     return utf8_arguments(GetCommandLineW());
 #else
     return {argv, argv + argc};
@@ -434,7 +421,6 @@ std::vector<std::string> utf8_arguments([[maybe_unused]] int argc, [[maybe_unuse
 }
 
 fs::path data_folder(bool windows, const EnvironmentVariable &variable) {
-    // An empty variable counts as unset.
     const auto named = [&variable](const char *name) -> std::optional<std::string> {
         auto value = variable(name);
         if (value && value->empty())
@@ -445,8 +431,6 @@ fs::path data_folder(bool windows, const EnvironmentVariable &variable) {
         const auto app_data = named("APPDATA");
         return app_data ? utf8_path(*app_data) / "Kinetra-Lab" : fs::path{};
     }
-    // The XDG rule: a relative XDG_DATA_HOME is ignored. Absolute means POSIX's leading slash,
-    // whatever platform the rule is read on.
     if (const auto data_home = named("XDG_DATA_HOME"); data_home && data_home->front() == '/')
         return utf8_path(*data_home) / "kinetra-lab";
     const auto home = named("HOME");
@@ -455,7 +439,6 @@ fs::path data_folder(bool windows, const EnvironmentVariable &variable) {
 
 fs::path data_folder() {
 #ifdef _WIN32
-    // Read wide: the narrow getenv gives the code page, where a character outside it is `?` (#920).
     return data_folder(true, [](const char *name) -> std::optional<std::string> {
         const std::string_view narrow(name);
         std::wstring wide(narrow.size(), L'\0');
@@ -523,7 +506,6 @@ std::vector<std::string> trim(Store &store, const Budget &budget, std::string_vi
             bytes += entry.size;
             family.push_back(std::move(entry));
         }
-    // From oldest to newest: by file name, which begins with its time stamp, then by whole name.
     const auto file_name = [](const std::string &name) {
         return std::string_view(name).substr(name.rfind('/') + 1);
     };
@@ -556,4 +538,4 @@ bool write_within(Store &store, const Budget &budget, std::string_view name, std
     return true;
 }
 
-} // namespace kinetra_lab
+}

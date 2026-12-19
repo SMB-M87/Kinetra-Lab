@@ -19,7 +19,7 @@ std::string key_of(const std::string &name) {
     return std::string(WebStore::key_prefix) + name;
 }
 
-} // namespace
+}
 
 WebStore::WebStore(std::unique_ptr<PageStorage> storage) : storage_(std::move(storage)) {
     if (!storage_)
@@ -48,7 +48,6 @@ std::vector<StoreEntry> WebStore::list() const {
         auto name = key.substr(key_prefix.size());
         if (!valid_entry_name(name))
             continue;
-        // A key another tab removed since keys() is no entry.
         if (const auto text = storage_->get(key))
             result.push_back({std::move(name), text->size()});
     }
@@ -58,10 +57,6 @@ std::vector<StoreEntry> WebStore::list() const {
 
 #ifdef __EMSCRIPTEN__
 namespace {
-
-// The glue to the page's localStorage. Every call catches what the browser throws: a refused
-// storage reads as none, a full one (QuotaExceededError) makes a set return 0. Text crosses as
-// UTF-8 in buffers the C++ side owns: a size call (-1 for none), then a copy into the buffer.
 
 // clang-format off
 EM_JS_DEPS(kinetra_lab_storage, "$UTF8ToString,$stringToUTF8,$lengthBytesUTF8");
@@ -131,8 +126,6 @@ EM_JS(void, kinetra_lab_storage_key_copy, (int index, char *out, int capacity), 
 });
 // clang-format on
 
-/// A text the glue hands over: `size` bytes (none when negative) that `copy` writes, with
-/// its NUL, into a buffer of the given capacity.
 template <class Copy> std::optional<std::string> fetched(int size, Copy copy) {
     if (size < 0)
         return std::nullopt;
@@ -150,7 +143,6 @@ class LocalStorage final : public PageStorage {
         });
     }
     bool set(const std::string &key, std::string_view value) override {
-        // UTF8ToString reads all `size` bytes, NULs too (its ignoreNul); save checked the UTF-8.
         return kinetra_lab_storage_set(key.c_str(), value.data(), static_cast<int>(value.size())) != 0;
     }
     void remove(const std::string &key) override { kinetra_lab_storage_remove(key.c_str()); }
@@ -168,8 +160,6 @@ class LocalStorage final : public PageStorage {
     }
 };
 
-// The page's file picker hands its file over through globalThis.kinetraLabUpload: state 0
-// while waiting, 1 when cancelled or unreadable, 2 with the file's text.
 // clang-format off
 EM_JS(int, kinetra_lab_files_download, (const char *name, const char *text, int size), {
     try {
@@ -257,7 +247,7 @@ class BrowserFiles final : public PageFiles {
     void restart() override { kinetra_lab_files_restart(); }
 };
 
-} // namespace
+}
 
 std::unique_ptr<PageStorage> local_storage() {
     if (kinetra_lab_storage_available() == 0)
@@ -270,4 +260,4 @@ std::unique_ptr<PageFiles> page_files() {
 }
 #endif
 
-} // namespace kinetra_lab
+}

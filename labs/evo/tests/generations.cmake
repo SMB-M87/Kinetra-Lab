@@ -1,5 +1,3 @@
-# Runs kinetra_evo twice: a run that stores its generations, and a run that starts from the
-# last of them. Checks the files and what the program says.
 file(REMOVE_RECURSE "${TEST_DIR}")
 execute_process(COMMAND "${PROGRAM}" --unschooled --seed 4 --seconds 20 --save "${TEST_DIR}" --save-every 8
     RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)

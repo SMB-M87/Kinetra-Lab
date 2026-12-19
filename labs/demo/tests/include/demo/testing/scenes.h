@@ -18,24 +18,13 @@
 #include <utility>
 #include <vector>
 
-/// What Demo's suites share: the tick, the session's camera, the bodies and the arena of a
-/// hand-built scene, the overlap between movers and the comparison with a recorded line.
-/// The class split changes these helpers, not every case
-/// (https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-refactor-program#demo).
 namespace demo::testing {
 
-/// The Demo's fixed tick in seconds, for Simulation::update().
 inline constexpr float tick = float(tick_seconds);
-/// Elapsed time of one frame in seconds that runs exactly one tick at the real-time UPS,
-/// for Application::advance().
 inline constexpr double frame_seconds = tick_seconds;
-/// Largest allowed overlap between two moving bodies, in world units: contact correction
-/// leaves about 0.001, more means the bodies ran into each other.
 inline constexpr float max_penetration = 0.01f;
-/// Navigation area of the authored scenarios, in world units; arena() uses the same.
 inline constexpr kinetra::Aabb arena_area{{-22, -14}, {22, 14}};
 
-/// The camera of a new Demo session in a 1280 by 800 window.
 inline kinetra::Camera2D session_camera() {
     kinetra::Camera2D camera;
     camera.viewport = {1280, 800};
@@ -43,7 +32,6 @@ inline kinetra::Camera2D session_camera() {
     return camera;
 }
 
-/// A fixed box of the given half extents: a wall.
 inline kinetra::Body wall(kinetra::Vec2 position, kinetra::Vec2 half_extents) {
     kinetra::Body body;
     body.shape = kinetra::Shape::box;
@@ -53,8 +41,6 @@ inline kinetra::Body wall(kinetra::Vec2 position, kinetra::Vec2 half_extents) {
     return body;
 }
 
-/// A controlled disc without friction: the player or an agent. The default radius is an
-/// agent's, in world units.
 inline kinetra::Body mover(kinetra::Vec2 position, float radius = 0.45f) {
     kinetra::Body body;
     body.motion = kinetra::Motion::controlled;
@@ -64,10 +50,6 @@ inline kinetra::Body mover(kinetra::Vec2 position, float radius = 0.45f) {
     return body;
 }
 
-/// A scene in the authored arena: the frame walls of the fixed scenarios with `inner`
-/// walls inside them, the player of `player_radius` in a corner as mover 0, and one awake
-/// agent at each of `starts`, agent i on mover i + 1. It starts from Gravity, the one
-/// authored scenario without agents; the agents hold no showcase and wander until commanded.
 inline Simulation arena(const std::vector<kinetra::Vec2> &starts, std::vector<kinetra::Body> inner = {},
                         float player_radius = 0.45f) {
     Simulation scene(0, 7, Scenario::gravity);
@@ -82,18 +64,14 @@ inline Simulation arena(const std::vector<kinetra::Vec2> &starts, std::vector<ki
     return scene;
 }
 
-/// Where the body of agent `agent` (an index into the population's agents) is.
 inline kinetra::Vec2 position(const Simulation &scene, std::size_t agent) {
     return scene.bodies().world().body(scene.population().agents()[agent].body()).position;
 }
 
-/// Where the player's body is.
 inline kinetra::Vec2 player_position(const Simulation &scene) {
     return scene.bodies().world().body(scene.bodies().player()).position;
 }
 
-/// Largest overlap between two moving bodies of the scene right now, in world units; zero
-/// when none touch.
 inline float deepest_overlap(const Simulation &scene) {
     const auto movers = scene.bodies().movers();
     float deepest = 0;
@@ -105,15 +83,8 @@ inline float deepest_overlap(const Simulation &scene) {
     return deepest;
 }
 
-/// The overlap check of require_crowd_invariants() is quadratic in the number of moving
-/// bodies, so it runs every this many frames.
 inline constexpr int overlap_interval_frames = 20;
 
-/// Requires the crowd invariants of `scene` after frame `frame` of a run: an intact
-/// swept-event budget, finite motion, a population within its cap, every agent on a moving
-/// body of its own that is not the player's, and, every overlap_interval_frames frames, no
-/// two moving bodies deeper into each other than max_penetration. The first violation stops
-/// the case, because later frames build on the broken state.
 inline void require_crowd_invariants(const Simulation &scene, int frame) {
     const auto &world = scene.bodies().world();
     REQUIRE_MESSAGE(!world.sweep_budget_exhausted(), "Crowd contact exhausted the swept-event budget");
@@ -137,8 +108,7 @@ inline void require_crowd_invariants(const Simulation &scene, int frame) {
         REQUIRE_MESSAGE(deepest_overlap(scene) <= max_penetration, "Moving bodies overlap too deeply");
 }
 
-/// Adds the motion of every moving body of `scene` to `fingerprint`, in mover order.
-inline void add_motion(kinetra_lab::testing::Fingerprint &fingerprint, const Simulation &scene) {
+inline void add_motion(kinetra::Fingerprint &fingerprint, const Simulation &scene) {
     for (const auto mover : scene.bodies().movers()) {
         const auto &body = scene.bodies().body(mover);
         fingerprint.add(body.position);
@@ -148,18 +118,15 @@ inline void add_motion(kinetra_lab::testing::Fingerprint &fingerprint, const Sim
     }
 }
 
-/// True when KINETRA_PRINT_GOLDEN=1 asks for the current recorded lines.
 inline bool print_golden() {
     const char *print = std::getenv("KINETRA_PRINT_GOLDEN");
     return print && std::string_view(print) == "1";
 }
 
-/// Compares the line `actual` of the run `name` with the recorded `expected`; a mismatch
-/// shows both. With KINETRA_PRINT_GOLDEN=1 it also prints `actual`, for a deliberate update.
 inline void check_recorded(std::string_view name, const std::string &actual, const std::string &expected) {
     if (print_golden())
         MESSAGE(name << "\n    \"" << actual << "\"");
     CHECK(actual == expected);
 }
 
-} // namespace demo::testing
+}

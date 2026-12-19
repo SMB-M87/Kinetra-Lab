@@ -1,8 +1,6 @@
-// Window-free tests for the i4sim session's controller (labs/i4sim/include/controller.h):
-// loading, keys, pointer, camera, modal pause and the debug menu's entries. The blueprints
-// come from the source tree.
 #include "i4sim/controller.h"
 #include "i4sim/testing/showcase.h"
+#include "kinetra_lab/input.h"
 #include "kinetra_lab/testing/menu_ids.h"
 
 #include <kinetra/view/synthetic_input.h>
@@ -31,18 +29,13 @@ using kinetra::DebugEntry;
 using kinetra::flip_y;
 
 namespace i4sim::test {
-/// Reaches the scene a session replays. A blueprint that loads also replays, because a
-/// replay builds the same blueprint with settings the simulation already accepted; so a test
-/// plants a scene that cannot be replayed here.
 struct SessionAccess {
     static Scenario &scenario(FactoryController &controller) { return *controller.blueprint_.scenario_; }
 };
-} // namespace i4sim::test
+}
 
 namespace {
-/// The test environment (the reference's MAS demonstrator), a test fixture outside the catalog.
 const auto factory = i4sim::test::fixture_blueprint("test-environment");
-/// An open floor of 2400 by 1600 mm with two movers at (500, 800) and (1900, 800).
 const auto open_floor = i4sim::test::showcase_blueprint("predictive-passing");
 const Layer top_layers[]{Layer::grid,    Layer::heatmap,   Layer::paths,         Layer::forces,
                          Layer::borders, Layer::detection, Layer::contact_shapes};
@@ -54,37 +47,29 @@ Camera2D camera_for(FactoryController &controller) {
     return camera;
 }
 
-/// The first key of `action` in i4sim's bindings.
 Key key_of(FactoryAction action) {
     return i4sim::bindings()[action].chords.front().front();
 }
 
-/// Presses and releases the first key of `action` in the next frame of `input`.
 SyntheticInput &tap(SyntheticInput &input, FactoryAction action) {
     return input.tap(key_of(action));
 }
 
-/// One frame in the session's order, without panels.
 void frame(FactoryController &controller, Camera2D &camera, const Input &input, double elapsed = 0,
            PanelState panels = {}) {
     REQUIRE(controller.run_frame(elapsed, input, camera, panels));
 }
 
-/// One frame in the session's order, without panels, with the next frame of `input`.
 void frame(FactoryController &controller, Camera2D &camera, SyntheticInput &input, double elapsed = 0,
            PanelState panels = {}) {
     frame(controller, camera, input.next_frame(), elapsed, panels);
 }
 
-/// Moves the pointer of `input` to factory position `point` and clicks there: with the left
-/// button, or with `right` the right one.
 SyntheticInput &click(SyntheticInput &input, const Camera2D &camera, Vec2 point, bool right = false) {
     return input.move_to(camera.world_to_screen(flip_y(point)))
         .click(right ? MouseButton::right : MouseButton::left);
 }
 
-/// The frame of `input` in which Shift is down while it clicks at factory position `point`,
-/// with the left button or with `right` the right one; Shift goes up after it.
 Input shift_click(SyntheticInput &input, const Camera2D &camera, Vec2 point, bool right = false) {
     const auto frame = click(input.press(key_of(FactoryAction::shift)), camera, point, right).next_frame();
     input.release(key_of(FactoryAction::shift));
@@ -106,12 +91,10 @@ DebugEntry entry(FactoryController &controller, std::string_view label) {
     return {};
 }
 
-/// Runs the entry `label` of the current menu, as a click on its row does.
 void choose(FactoryController &controller, std::string_view label) {
     entry(controller, label).action();
 }
 
-/// Opens the menu section with the heading `label`, unless it is open already.
 void open_section(FactoryController &controller, std::string_view label) {
     auto heading = entry(controller, label);
     REQUIRE(heading.kind == kinetra::DebugEntryKind::group);
@@ -119,14 +102,12 @@ void open_section(FactoryController &controller, std::string_view label) {
         heading.action();
 }
 
-/// Clicks the [+] button of the number row `label`, or with `up` false its [-] button.
 void step(FactoryController &controller, std::string_view label, bool up = true) {
     auto row = entry(controller, label);
     REQUIRE((row.decrease && row.increase));
     (up ? row.increase : row.decrease)();
 }
 
-/// Opens the list of the MOTION row `list` and chooses `value` from it.
 void choose_value(FactoryController &controller, std::string_view list, std::string_view value) {
     open_section(controller, "MOTION");
     choose(controller, list);
@@ -136,7 +117,7 @@ void choose_value(FactoryController &controller, std::string_view list, std::str
 Vec2 mover_position(const FactoryController &controller, std::size_t index) {
     return controller.simulation().fleet().movers.at(index).body.position;
 }
-} // namespace
+}
 
 TEST_CASE("a blueprint loads paused at the session's update rate with a camera fit pending") {
     FactoryController controller(42, false, 400);
@@ -163,8 +144,6 @@ TEST_CASE("a blueprint loads paused at the session's update rate with a camera f
     CHECK_MESSAGE(camera.position == expected,
                   "Camera position (" << camera.position.x << ", " << camera.position.y << ") expected ("
                                       << expected.x << ", " << expected.y << ")");
-    // 2160 by 1200 mm in 1280 by 800 pixels, of which 120 stay free for the toolbar and the
-    // HUD: the height decides, with a tenth as margin.
     CHECK(camera.pixels_per_unit == doctest::Approx((800.0 - 120) / 1200 * 0.9));
     camera.position = {1, 2};
     controller.update_camera(camera);
@@ -252,8 +231,6 @@ TEST_CASE("the run button is centered in the screen and fits a narrow viewport")
     CHECK(narrow.max.x == 184);
     CHECK(narrow.min.y == 130);
     CHECK(narrow.max.y - narrow.min.y == 40);
-    // At the layout tests' sizes, landscape and portrait phones included, the box's center is the
-    // viewport's.
     for (const Vec2 viewport : {Vec2{640, 480}, Vec2{1280, 800}, Vec2{1920, 1080}, Vec2{844, 390},
                                 Vec2{390, 844}, Vec2{640, 400}}) {
         CAPTURE(viewport.x);
@@ -269,7 +246,6 @@ TEST_CASE("a click on the run button starts a paused blueprint and reaches nothi
     REQUIRE(controller.load(factory));
     auto camera = camera_for(controller);
     REQUIRE(controller.awaiting_start());
-    // Pan so that mover 0 sits under the middle of the button.
     const auto box = i4sim::start_button(camera.viewport);
     camera.position +=
         flip_y(mover_position(controller, 0)) - camera.screen_to_world((box.min + box.max) / 2);
@@ -311,8 +287,6 @@ TEST_CASE("a running blueprint advances by the frame time and a paused one stand
     CHECK_MESSAGE(controller.simulation().ticks() == 20, "0.1 s at 200 updates per second");
 }
 
-/// Whether two simulations stand at the same tick with every mover at the same position and
-/// velocity, bit for bit.
 bool same_state(const i4sim::Simulation &a, const i4sim::Simulation &b) {
     if (a.ticks() != b.ticks() || a.fleet().movers.size() != b.fleet().movers.size())
         return false;
@@ -376,7 +350,6 @@ TEST_CASE("T runs exactly one tick and leaves the blueprint paused") {
     CHECK(controller.time().paused());
     frame(controller, camera, input, 1);
     CHECK_MESSAGE(controller.simulation().ticks() == 1, "the step is not repeated");
-    // While running, T pauses and runs one tick in the same frame.
     frame(controller, camera, input.tap(Key::space));
     frame(controller, camera, input, 0.1);
     REQUIRE(controller.simulation().ticks() == 21);
@@ -391,7 +364,6 @@ TEST_CASE("a pause and a resume keep the blueprint's state: the run goes on as i
     REQUIRE(straight.load(factory));
     auto paused_camera = camera_for(paused), straight_camera = camera_for(straight);
     SyntheticInput paused_input, straight_input;
-    // 1/16 s is 12.5 ticks: the fraction of a tick carries over the pause too.
     constexpr double step = 0.0625;
     for (int i = 0; i < 3; ++i) {
         frame(paused, paused_camera, paused_input, step);
@@ -420,7 +392,6 @@ TEST_CASE("slow motion at 1/4 reaches in four times the frames exactly the state
     frame(slowed, slowed_camera, slowed_input.tap(Key::v));
     frame(slowed, slowed_camera, slowed_input.tap(Key::v));
     REQUIRE(slowed.time().speed() == 0.25);
-    // 1/16 s is 12.5 ticks at 200 UPS and 3.125 at 1/4 of it, both exact.
     constexpr double step = 0.0625;
     for (int i = 0; i < 8; ++i) {
         frame(real_time, real_camera, real_input, step);
@@ -430,7 +401,6 @@ TEST_CASE("slow motion at 1/4 reaches in four times the frames exactly the state
     }
     CHECK(real_time.simulation().ticks() == 100);
     CHECK_MESSAGE(slowed.simulation().updates_per_second() == 200, "slow motion leaves the UPS alone");
-    // V from 1/8 comes back to real time.
     frame(slowed, slowed_camera, slowed_input.tap(Key::v));
     frame(slowed, slowed_camera, slowed_input.tap(Key::v));
     CHECK(slowed.time().speed() == 1);
@@ -485,7 +455,6 @@ TEST_CASE("a session starts with every layer and part but the heatmap, contact s
     for (std::size_t i = 0; i < i4sim::layer_count; ++i) {
         const auto layer = static_cast<Layer>(i);
         CAPTURE(i);
-        // AIDS starts off with its parts on, but ALL BODIES, so the parts show only once it is on.
         const bool off = layer == Layer::heatmap || layer == Layer::contact_shapes || layer == Layer::aids ||
                          layer == Layer::all_movers;
         CHECK(layers.selected(layer) == !off);
@@ -545,7 +514,6 @@ TEST_CASE("a number typed over the UPS row sets the rate, and the tick limit cap
     CHECK_MESSAGE(controller.simulation().updates_per_second() == 375, "halving starts from the typed rate");
     entry(controller, "UPS").set(5000000);
     CHECK(controller.simulation().updates_per_second() == 1000000);
-    // A second at a million ticks per second is a backlog the limit cuts to 50 ticks.
     controller.limit_ticks(50);
     const auto before = controller.simulation().ticks();
     SyntheticInput input;
@@ -625,7 +593,7 @@ TEST_CASE("a restarting scene starts again by itself and keeps its rate and run 
     REQUIRE(controller.load(i4sim::test::showcase_blueprint("corridor-recovery")));
     auto camera = camera_for(controller);
     SyntheticInput input;
-    frame(controller, camera, tap(input, FactoryAction::faster)); // 400 ticks per second
+    frame(controller, camera, tap(input, FactoryAction::faster));
     const Vec2 start = mover_position(controller, 0);
     const auto settled = [&] {
         for (const auto &mover : controller.simulation().fleet().movers)
@@ -633,7 +601,6 @@ TEST_CASE("a restarting scene starts again by itself and keeps its rate and run 
                 return false;
         return true;
     };
-    // A frame of 0.01 s runs four ticks, so the restart comes within a frame of the pause.
     std::uint64_t ticks_at_settle = 0;
     for (int f = 0; f < 10000 && !ticks_at_settle; ++f) {
         frame(controller, camera, input, 0.01);
@@ -642,7 +609,6 @@ TEST_CASE("a restarting scene starts again by itself and keeps its rate and run 
     }
     REQUIRE_MESSAGE(ticks_at_settle > 0, "The corridor-recovery scene did not settle");
     REQUIRE(mover_position(controller, 0).x != start.x);
-    // The pause is 400 ticks, 100 frames; give it twice that before calling it missing.
     for (int f = 0; f < 200 && controller.simulation().ticks() >= ticks_at_settle; ++f)
         frame(controller, camera, input, 0.01);
     REQUIRE_MESSAGE(controller.simulation().ticks() < ticks_at_settle, "The scene did not restart");
@@ -674,7 +640,6 @@ TEST_CASE("a paused restarting scene stepped past its pause restarts paused with
     REQUIRE_FALSE(controller.simulation().running());
     REQUIRE_FALSE(controller.awaiting_start());
 
-    // SINGLE TICK advances the pause tick by tick; the frame after it lets the scene restart.
     const auto ticks_before = controller.simulation().ticks();
     for (int i = 0; i < 1000 && controller.simulation().ticks() >= ticks_before; ++i) {
         choose(controller, "SINGLE TICK");
@@ -700,9 +665,6 @@ TEST_CASE("a restarting scene that cannot be replayed closes, and its frame read
     REQUIRE(controller.load(i4sim::test::showcase_blueprint("corridor-recovery")));
     auto camera = camera_for(controller);
     SyntheticInput input;
-    // With the trails of every mover and a locked selection, the rest of the frame reads the
-    // simulation (ViewControl::update_trails, follow_selected); the sanitizers catch a read
-    // of the closed one.
     open_section(controller, "LAYERS");
     choose(controller, "AIDS");
     if (!entry(controller, "ALL BODIES").active())
@@ -712,7 +674,6 @@ TEST_CASE("a restarting scene that cannot be replayed closes, and its frame read
     controller.toggle_camera_lock();
     i4sim::test::SessionAccess::scenario(controller).goals.push_back({"missing", {100, 100}});
 
-    // The scene settles and, after its pause, replays on its own: that replay fails.
     for (int f = 0; f < 20000 && controller.loaded(); ++f) {
         frame(controller, camera, input, 0.01);
     }
@@ -721,7 +682,6 @@ TEST_CASE("a restarting scene that cannot be replayed closes, and its frame read
     CHECK_FALSE(controller.selected_mover());
     CHECK_FALSE(controller.begin_frame(0));
 
-    // R fails the same way, in the frame's keys.
     REQUIRE(controller.load(i4sim::test::showcase_blueprint("corridor-recovery")));
     i4sim::test::SessionAccess::scenario(controller).goals.push_back({"missing", {100, 100}});
     frame(controller, camera, tap(input, FactoryAction::restart));
@@ -733,8 +693,6 @@ TEST_CASE("i4sim's bindings keep today's keys") {
     const auto &bindings = i4sim::bindings();
     const auto keys = [&bindings](FactoryAction action) { return bindings[action].chords; };
     using Chords = std::vector<std::vector<Key>>;
-    // Space, T and V are every lab's time keys (kinetra_lab::bindings()); none of i4sim's own
-    // actions takes them, and P no longer pauses.
     for (const auto action :
          {FactoryAction::restart, FactoryAction::workload, FactoryAction::fit, FactoryAction::slower,
           FactoryAction::faster, FactoryAction::shift, FactoryAction::grid, FactoryAction::heatmap,
@@ -756,7 +714,15 @@ TEST_CASE("i4sim's bindings keep today's keys") {
         {FactoryAction::borders, Key::five}, {FactoryAction::detection, Key::six}};
     for (const auto &[action, key] : layers)
         CHECK(keys(action) == Chords{{key}});
-    CHECK(bindings.move.up.chords == Chords{{Key::w}, {Key::up}});
+    for (const auto *direction :
+         {&bindings.move.up, &bindings.move.down, &bindings.move.left, &bindings.move.right})
+        CHECK(direction->chords.empty());
+    for (const auto &binding : bindings.actions)
+        for (const auto &chord : binding.chords)
+            for (const Key key : kinetra_lab::steering_keys)
+                CHECK(std::find(chord.begin(), chord.end(), key) == chord.end());
+    CHECK(bindings.point.buttons.empty());
+    CHECK(bindings.drag.buttons == std::vector<MouseButton>{MouseButton::left});
 }
 
 TEST_CASE("a tap selects as a left click does and presses the RUN button") {
@@ -784,7 +750,6 @@ TEST_CASE("a mover stays selected until the inspector closes or selects another 
     CHECK(controller.selected_mover() == 2);
     CHECK_FALSE(controller.selected_producer());
 
-    // Producer 0 is the Kuka at (360, 120); its symbol has a radius of half a cell, 120 mm.
     frame(controller, camera, click(input, camera, {360 + 100, 120}));
     CHECK(controller.selected_producer() == 0);
     CHECK(controller.selected_mover() == 2);
@@ -824,7 +789,6 @@ TEST_CASE("while paused, the aids follow the layers and the selected mover at on
     auto camera = camera_for(controller);
     SyntheticInput input;
     frame(controller, camera, input.tap(Key::space));
-    // On until several movers steer.
     const auto moving = [&] {
         return std::ranges::count_if(controller.simulation().fleet().movers,
                                      [](const auto &m) { return m.moving() && !m.operator_held; });
@@ -886,7 +850,6 @@ TEST_CASE("a shift right click selects like a left click and holds or blocks not
     FactoryController controller(42, false, 200);
     REQUIRE(controller.load(factory));
     auto camera = camera_for(controller);
-    // Dotio inspects with Shift+right-click, so the same gesture must not stop a mover here.
     SyntheticInput input;
     const auto shift_right_click = [&](Vec2 point) { return shift_click(input, camera, point, true); };
     frame(controller, camera, shift_right_click(mover_position(controller, 1)));
@@ -933,7 +896,6 @@ TEST_CASE("shift-click sends the selected mover and a rejected goal shows a mess
 }
 
 TEST_CASE("a shift-click above APM4330_3's parking place on 1680x960- sends it to where it fits") {
-    // The reported case: a click on free floor within half a mover of the wall was refused.
     FactoryController controller(42, false, 200);
     REQUIRE(controller.load(i4sim::test::blueprint_directory() / "1680x960-.json"));
     auto camera = camera_for(controller);
@@ -954,7 +916,6 @@ TEST_CASE("a shift-click above APM4330_3's parking place on 1680x960- sends it t
     CHECK(mover.destination.x == doctest::Approx(near_wall.x));
     CHECK(mover.destination.y == doctest::Approx(960 - 77.5f));
 
-    // On the Kuka producer's cell the goal stays refused, now with its reason.
     frame(controller, camera, shift_click(input, camera, {120, 120}));
     CHECK(controller.message() == "GOAL REJECTED: CELL BLOCKED");
 }
@@ -988,15 +949,24 @@ TEST_CASE("the camera pans with frame time and zoom, and the wheel zooms in debu
     SyntheticInput input;
     camera.pixels_per_unit = 2;
     const Vec2 start = camera.position;
-    // Held keys pan; the frame they go down in pans too.
-    frame(controller, camera, input.press(Key::d), 0.05);
-    CHECK_MESSAGE(camera.position.x - start.x == doctest::Approx(10),
-                  "0.05 s at 400 pixels per second, 2 pixels per mm");
-    CHECK(camera.position.y == start.y);
-    frame(controller, camera, input.release(Key::d).press(Key::up), 5);
-    CHECK_MESSAGE(camera.position.y - start.y == doctest::Approx(20), "a long frame pans as 0.1 s");
+    for (const Key key : kinetra_lab::steering_keys) {
+        frame(controller, camera, input.press(key), 0.05);
+        frame(controller, camera, input.release(key), 0.05);
+    }
+    CHECK_MESSAGE(camera.position == start, "no key and no gamepad button pans");
+    const Vec2 grip = camera.world_to_screen(start);
+    frame(controller, camera, input.move_to(grip));
+    frame(controller, camera, input.press_button(MouseButton::left), 0.05);
+    frame(controller, camera, input.move_to(grip + Vec2{-40, 0}), 0.05);
+    CHECK_MESSAGE(camera.position.x - start.x == doctest::Approx(20), "40 pixels at 2 pixels per mm");
+    CHECK(camera.position.y == doctest::Approx(start.y));
+    frame(controller, camera, input.move_to(grip + Vec2{-40, 30}), 5);
+    CHECK_MESSAGE(camera.position.x - start.x == doctest::Approx(20),
+                  "the drag follows the pointer, not the time");
+    CHECK(std::abs(camera.position.y - start.y) == doctest::Approx(15));
+    frame(controller, camera, input.release_button(MouseButton::left));
+    CHECK_FALSE(controller.selected_mover());
 
-    input.release(Key::up);
     frame(controller, camera, input.scroll(1), 0, {false, false});
     CHECK_MESSAGE(camera.pixels_per_unit == 2, "outside debug mode the wheel does not zoom");
     frame(controller, camera, input.scroll(1));
@@ -1004,6 +974,42 @@ TEST_CASE("the camera pans with frame time and zoom, and the wheel zooms in debu
     camera.pixels_per_unit = 500;
     frame(controller, camera, input);
     CHECK_MESSAGE(camera.pixels_per_unit == i4sim::zoom_limits.maximum, "every frame clamps the zoom");
+}
+
+TEST_CASE("while the left button drags, the floor under the pointer stays under it") {
+    FactoryController controller(42, false, 200);
+    REQUIRE(controller.load(factory));
+    auto camera = camera_for(controller);
+    camera.pixels_per_unit = 3;
+    SyntheticInput input;
+    const Vec2 grip = camera.world_to_screen(camera.position);
+    frame(controller, camera, input.move_to(grip));
+    frame(controller, camera, input.press_button(MouseButton::left), 1.0 / 60);
+    Vec2 at = grip;
+    for (const Vec2 step : {Vec2{-45, 30}, Vec2{20, -25}, Vec2{-5, 40}}) {
+        const Vec2 under = camera.screen_to_world(at);
+        at = at + step;
+        frame(controller, camera, input.move_to(at), 1.0 / 60);
+        const Vec2 now = camera.screen_to_world(at);
+        CHECK(now.x == doctest::Approx(under.x));
+        CHECK(now.y == doctest::Approx(under.y));
+    }
+    frame(controller, camera, input.release_button(MouseButton::left), 1.0 / 60);
+}
+
+TEST_CASE("the right button blocks and pans nothing: only the left button drags the camera") {
+    FactoryController controller(42, false, 200);
+    REQUIRE(controller.load(factory));
+    auto camera = camera_for(controller);
+    SyntheticInput input;
+    const Vec2 start = camera.position;
+    const Vec2 grip = camera.world_to_screen(start);
+    frame(controller, camera, input.move_to(grip));
+    frame(controller, camera, input.press_button(MouseButton::right), 1.0 / 60);
+    frame(controller, camera, input.move_to(grip + Vec2{-60, 0}), 1.0 / 60);
+    frame(controller, camera, input.move_to(grip + Vec2{-120, 40}), 1.0 / 60);
+    frame(controller, camera, input.release_button(MouseButton::right), 1.0 / 60);
+    CHECK(camera.position == start);
 }
 
 TEST_CASE("f and the frame scene entry fit the camera again") {
@@ -1085,7 +1091,6 @@ TEST_CASE("the layers section lists every layer as a check box, each with its pa
               "RETREAT TARGETS", "PASSING TARGETS", "VELOCITY",       "FORCES",  "SEEK",    "COLLISION",
               "BORDER",          "PREDICTIVE",      "RESULT",         "AIDS",    "BORDERS", "WALLS",
               "TRAFFIC ZONES",   "DETECTION",       "CONTACT SHAPES", "MOTION",  "TRAFFIC", "SYSTEMS"});
-    // VELOCITY is a layer of its own, as in Demo and Dotio; RESULT is a part of FORCES.
     const auto velocity = entry(controller, "VELOCITY");
     CHECK((velocity.kind == kinetra::DebugEntryKind::check && velocity.depth == 1));
     CHECK(entry(controller, "RESULT").depth == 2);
@@ -1102,7 +1107,6 @@ TEST_CASE("a layer row gets the swatch the drawing code gives for its layer") {
     FactoryController controller(42, false, 200);
     REQUIRE(controller.load(factory));
     open_section(controller, "LAYERS");
-    // Stand-in for layer_color: the layer's number as red, and no color for PATHS.
     const auto menu = controller.menu([](Layer layer) -> std::optional<kinetra::Color> {
         if (layer == Layer::paths)
             return std::nullopt;
@@ -1150,13 +1154,12 @@ TEST_CASE("a layer lists its parts only while it is on") {
     open_section(controller, "LAYERS");
     auto camera = camera_for(controller);
     SyntheticInput input;
-    frame(controller, camera, tap(input, FactoryAction::forces)); // FORCES off
+    frame(controller, camera, tap(input, FactoryAction::forces));
     choose(controller, "BORDERS");
     const auto rows = labels(controller);
     for (const char *part : {"SEEK", "RESULT", "WALLS", "TRAFFIC ZONES"})
         CHECK_MESSAGE(std::find(rows.begin(), rows.end(), part) == rows.end(), part << " is listed");
     CHECK_MESSAGE(std::find(rows.begin(), rows.end(), "ROUTES") != rows.end(), "PATHS is still on");
-    // The velocity is no part of FORCES: it shows on with FORCES off.
     CHECK(controller.layers().shows(Layer::velocity));
     CHECK_FALSE(controller.layers().shows(Layer::result_force));
     choose(controller, "FORCES");
@@ -1175,7 +1178,7 @@ TEST_CASE("a part is drawn only while it and its layer are on") {
     choose(controller, "ROUTES");
     auto camera = camera_for(controller);
     SyntheticInput input;
-    frame(controller, camera, tap(input, FactoryAction::paths)); // PATHS off with the key
+    frame(controller, camera, tap(input, FactoryAction::paths));
     CHECK_FALSE(layers.shows(Layer::routes));
     CHECK_MESSAGE(layers.selected(Layer::routes), "the part keeps its selection for when PATHS returns");
     frame(controller, camera, tap(input, FactoryAction::paths));
@@ -1217,7 +1220,6 @@ TEST_CASE("the layer entries are check boxes on the layers") {
         choose(controller, label);
     for (auto layer : top_layers) {
         CAPTURE(static_cast<int>(layer));
-        // HEATMAP and CONTACT SHAPES start off, so the click turned them on.
         CHECK(layers.selected(layer) == (layer == Layer::heatmap || layer == Layer::contact_shapes));
     }
     CHECK(entry(controller, "CONTACT SHAPES").active());
@@ -1234,7 +1236,6 @@ TEST_CASE("the run entries pause, resume and step a single tick through the run'
     REQUIRE(controller.load(factory));
     auto camera = camera_for(controller);
     SyntheticInput input;
-    // A row acts on the run's time at once; the simulation follows at the frame's ticks.
     choose(controller, "SINGLE TICK");
     CHECK(controller.time().step_pending());
     frame(controller, camera, input, 1);
@@ -1279,8 +1280,6 @@ TEST_CASE("the profile list shows the four profiles and closes on a choice") {
 TEST_CASE("choosing the current value only closes the list") {
     FactoryController controller(42, false, 200);
     REQUIRE(controller.load(factory));
-    // A motion change would replan every route and clear the message; the message shows that
-    // no change ran.
     controller.report_error("KEEP");
     choose_value(controller, "PROFILE", "IMPROVED");
     choose_value(controller, "PLANNER", "HEAT A*");
@@ -1402,8 +1401,6 @@ TEST_CASE("the step row halves and doubles the step with UPS, within the horizon
     CHECK_MESSAGE(simulation.updates_per_second() == 600, "the factory plays at the same speed on screen");
     CHECK(entry(controller, "STEP").value() == "400/S");
     CHECK(controller.message().empty());
-    // 0.16 s are 512 steps at 3,200 per second, within the limit of 1024: the row reaches its
-    // finest step with the default horizon and stops there.
     for (int i = 0; i < 4; ++i)
         step(controller, "STEP");
     CHECK(simulation.motion_settings().steps_per_second == 3200);
@@ -1411,7 +1408,6 @@ TEST_CASE("the step row halves and doubles the step with UPS, within the horizon
     for (int i = 0; i < 3; ++i)
         step(controller, "STEP", false);
     REQUIRE(simulation.motion_settings().steps_per_second == 400);
-    // A horizon of 513 steps at 400 per second would span 1026 at 800: the row refuses it.
     for (int i = 0; i < 449; ++i)
         step(controller, "HORIZON");
     REQUIRE(horizon_steps(simulation.motion_settings()) == 513);
@@ -1456,7 +1452,7 @@ TEST_CASE("the recovery and traffic entries are check boxes on the motion settin
     choose(controller, "SAFETY STOP");
     CHECK_FALSE(motion.safety_stop);
     CHECK_FALSE(entry(controller, "SAFETY STOP").active());
-    choose_value(controller, "PROFILE", "ORIGINAL"); // Original has no predictive passing.
+    choose_value(controller, "PROFILE", "ORIGINAL");
     open_section(controller, "TRAFFIC");
     CHECK(entry(controller, "PREDICTIVE PASS").value() == "LEGACY");
     CHECK_MESSAGE(entry(controller, "PREDICTIVE PASS").active(), "the legacy profile keeps the setting");
@@ -1484,8 +1480,6 @@ TEST_CASE("the systems section switches each motion system that may be off, in t
     CHECK(simulation.systems_off() == std::vector<std::string_view>{"PREPARE ROUTES", "RESOLVE CONTACTS"});
     choose(controller, "PREPARE ROUTES");
     CHECK(simulation.systems_off() == std::vector<std::string_view>{"RESOLVE CONTACTS"});
-    // R builds the run anew with the switches, as with the settings, and so does a scene's
-    // replay; a new blueprint is a new run, with every system on.
     auto camera = camera_for(controller);
     SyntheticInput input;
     frame(controller, camera, tap(input, FactoryAction::restart));
@@ -1526,7 +1520,6 @@ TEST_CASE("a motion setting the simulation rejects shows its reason and changes 
     FactoryController controller(42, false, 200);
     REQUIRE(controller.load(factory));
     open_section(controller, "MOTION");
-    // Speed grows by a quarter per step until it leaves the range of a float.
     int steps = 0;
     while (controller.message().empty() && steps < 1000) {
         step(controller, "SPEED");
@@ -1563,15 +1556,12 @@ TEST_CASE("close_later closes the blueprint at the next frame") {
 }
 
 TEST_CASE("run_frame is the session's frame without panels, and applies nothing after a close") {
-    // Two controllers driven with the same input: one by run_frame, one by the frame order
-    // the class comment gives.
     FactoryController helper(42, false, 200), by_hand(42, false, 200);
     REQUIRE(helper.load(factory));
     REQUIRE(by_hand.load(factory));
     auto helper_camera = camera_for(helper);
     auto by_hand_camera = camera_for(by_hand);
     SyntheticInput helper_input, by_hand_input;
-    // A panel paused the simulation on the frame before: suspend(false) must resume it.
     helper.suspend(true);
     by_hand.suspend(true);
     REQUIRE(helper.run_frame(0.05, helper_input.tap(Key::space).next_frame(), helper_camera));
@@ -1604,7 +1594,6 @@ TEST_CASE("AIDS records the selected mover's aids in debug mode, or every mover'
     auto camera = camera_for(controller);
     SyntheticInput input;
     const auto &simulation = controller.simulation();
-    // Run until a mover is on its way, and select it.
     frame(controller, camera, input.tap(Key::space));
     std::optional<std::size_t> moving;
     for (int i = 0; i < 2000 && !moving; ++i) {
@@ -1627,7 +1616,6 @@ TEST_CASE("AIDS records the selected mover's aids in debug mode, or every mover'
     CHECK(entry(controller, "ENCOUNTER").depth == 2);
     CHECK(entry(controller, "ENCOUNTER").active());
     CHECK_FALSE(entry(controller, "ALL BODIES").active());
-    // Only the selected mover is aided, and only it keeps a trail.
     bool selected_aided = false;
     for (int i = 0; i < 300; ++i) {
         frame(controller, camera, input, 1.0 / 60);
@@ -1655,7 +1643,6 @@ TEST_CASE("AIDS records the selected mover's aids in debug mode, or every mover'
     CHECK(aided > 1);
     for (std::size_t mover = 0; mover < simulation.fleet().movers.size(); ++mover)
         CHECK(controller.trail(mover) != nullptr);
-    // Outside debug mode nothing is drawn, so nothing is recorded or kept.
     frame(controller, camera, input, 1.0 / 60, {.debug_mode = false});
     for (std::size_t mover = 0; mover < simulation.fleet().movers.size(); ++mover) {
         CHECK(simulation.motion().aids(mover) == nullptr);
@@ -1682,20 +1669,20 @@ TEST_CASE("LOCKED keeps the camera on the selected mover until panning, F or FRA
         frame(controller, camera, input, 1.0 / 60);
         CHECK(camera.position == drawn());
     }
-    // Panning by hand takes the camera back.
     const auto before = camera.position;
-    frame(controller, camera, input.press(Key::right), 1.0 / 60);
-    input.release(Key::right);
+    const Vec2 grip = camera.world_to_screen(before);
+    frame(controller, camera, input.move_to(grip).press_button(MouseButton::left), 1.0 / 60);
+    CHECK(controller.camera_locked());
+    frame(controller, camera, input.move_to(grip - Vec2{30, 0}), 1.0 / 60);
+    frame(controller, camera, input.release_button(MouseButton::left), 1.0 / 60);
     CHECK_FALSE(controller.camera_locked());
     CHECK(camera.position.x > before.x);
-    // So do F and FRAME SCENE.
     controller.toggle_camera_lock();
     frame(controller, camera, tap(input, FactoryAction::fit), 1.0 / 60);
     CHECK_FALSE(controller.camera_locked());
     controller.toggle_camera_lock();
     choose(controller, "FRAME SCENE");
     CHECK_FALSE(controller.camera_locked());
-    // Without a selection the lock waits: the camera stays where it is.
     controller.toggle_camera_lock();
     controller.clear_selected_mover();
     controller.update_camera(camera);
@@ -1704,9 +1691,6 @@ TEST_CASE("LOCKED keeps the camera on the selected mover until panning, F or FRA
     CHECK(camera.position == standing);
     CHECK(controller.camera_locked());
 }
-
-// The controller's parts on their own: the loaded blueprint, the view and the menu, without a
-// FactoryController ordering them.
 
 TEST_CASE("a BlueprintSession loads, waits for its start, restarts and closes on its own") {
     CHECK_THROWS_AS(i4sim::BlueprintSession(42, false, 0), std::invalid_argument);
@@ -1727,7 +1711,6 @@ TEST_CASE("a BlueprintSession loads, waits for its start, restarts and closes on
     session.limit_ticks(3);
     CHECK_FALSE(session.advance(1));
     CHECK(session.simulation().ticks() == 3);
-    // R: a floor is built anew and waits for RUN again, with its rate.
     session.double_update_rate();
     session.restart();
     CHECK(session.simulation().ticks() == 0);
@@ -1735,7 +1718,6 @@ TEST_CASE("a BlueprintSession loads, waits for its start, restarts and closes on
     CHECK(session.simulation().updates_per_second() == 400);
     session.halve_update_rate();
     CHECK(session.simulation().updates_per_second() == 200);
-    // A message shown for a while expires; a reported error stays.
     session.show_for_a_while("REFUSED");
     REQUIRE(session.begin_frame(3.9));
     CHECK(session.message() == "REFUSED");
@@ -1744,7 +1726,6 @@ TEST_CASE("a BlueprintSession loads, waits for its start, restarts and closes on
     session.report_error("STAYS");
     REQUIRE(session.begin_frame(10));
     CHECK(session.message() == "STAYS");
-    // An open panel pauses, and its close restores the run.
     session.toggle_pause();
     session.suspend(true);
     CHECK_FALSE(session.simulation().running());
@@ -1784,13 +1765,12 @@ TEST_CASE("a ViewControl keeps the selection, the camera's fit and lock, and the
     view.update_camera(camera, {2000, 1000});
     CHECK((camera.position == Vec2{1000, -500}));
     view.toggle_camera_lock();
-    view.move_camera(camera, 0, {}, 1);
+    view.move_camera(camera, 0, {});
     CHECK_MESSAGE(view.camera_locked(), "standing still keeps LOCKED");
-    view.move_camera(camera, 0, {1, 0}, 1);
+    view.move_camera(camera, 0, {-40, 0});
     CHECK_FALSE(view.camera_locked());
-    CHECK(camera.position.x > 1000);
+    CHECK_MESSAGE(camera.position.x > 1000, "a drag to the left shows what lies to the right");
 
-    // The AIDS layer decides whose aids and trails show: none outside debug mode.
     CHECK(view.aided_movers(true) == kinetra::AidedBodies::none);
     view.toggle_layer(Layer::aids);
     CHECK(view.aided_movers(false) == kinetra::AidedBodies::none);
@@ -1828,7 +1808,6 @@ TEST_CASE("a ControllerMenu's rows change the session and the view it was built 
     };
     row("RUNNING").action();
     CHECK_FALSE(session.time().paused());
-    // The simulation follows the run's time at the frame's ticks.
     session.advance(0);
     CHECK(session.simulation().running());
     CHECK_FALSE(session.awaiting_start());

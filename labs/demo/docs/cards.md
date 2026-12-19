@@ -1,6 +1,6 @@
 # Demo cards
 
-The explain cards of everything Demo draws, as `card` blocks: Kinetra's [make_cards.py](../../../external/Kinetra/tools/README.md#make_cardspy) compiles them into [cards.h](../src/cards.h) ([how](../../README.md#explain-cards)). The debug menu's rows and tuning sit with their cards. How the guide behaves on screen is in [Demo's guide](../README.md#on-screen).
+The explain cards of everything Demo draws, as `card` blocks: Kinetra's [make_cards.py](https://github.com/SMB-M87/Kinetra/wiki/Tools#make_cardspy) compiles them into [cards.h](../src/cards.h) ([how](https://github.com/SMB-M87/Kinetra-Lab/wiki/Labs#explain-cards)). The debug menu's rows and tuning sit with their cards. How the guide behaves on screen is in [Demo's guide](https://github.com/SMB-M87/Kinetra-Lab/wiki/Demo#on-screen).
 
 ## Table of contents
 
@@ -10,7 +10,7 @@ The explain cards of everything Demo draws, as `card` blocks: Kinetra's [make_ca
 - [The settings panel](#the-settings-panel)
 - [The rest of the screen](#the-rest-of-the-screen)
 
-[Demo](../README.md) · [Parent guide](../../README.md) · [Documentation index](../../../docs/README.md)
+[Demo](https://github.com/SMB-M87/Kinetra-Lab/wiki/Demo) · [Parent guide](https://github.com/SMB-M87/Kinetra-Lab/wiki/Labs) · [Documentation index](https://github.com/SMB-M87/Kinetra-Lab/wiki/Home)
 
 ## The objects
 
@@ -169,7 +169,7 @@ try: Turn it on in Fleet and watch the agents trail their slots behind the lures
 
 ## The debug menu
 
-The debug menu ([`debug_menu`](../include/demo/debug/menu.h), over [`DebugChoices`](../include/demo/debug/choices.h), tested without a window) has one section open at a time; each row has its own card. The parts every Lab menu shares are in [the launcher and overlays guide](../../../docs/launcher-overlays.md#debug-menu):
+The debug menu ([`debug_menu`](../include/demo/debug/menu.h), over [`DebugChoices`](../include/demo/debug/choices.h), tested without a window) has one section open at a time; each row has its own card. The parts every Lab menu shares are in [the launcher and overlays guide](https://github.com/SMB-M87/Kinetra-Lab/wiki/Launcher-overlays#debug-menu):
 
 | Section | Rows |
 | --- | --- |
@@ -180,9 +180,9 @@ The debug menu ([`debug_menu`](../include/demo/debug/menu.h), over [`DebugChoice
 | SYSTEMS | SHOWCASE RUNNER, STEER AGENTS, STEER PLAYER, STEP WORLD; all start on |
 | Below the rule | RESET PARAMETERS |
 
-MOTION and AGENTS change the simulation's [`Tuning`](../include/demo/world/tuning.h) between ticks, within `tuning_step`. Arrows are a share of MAX SPEED or ACCELERATION and scale with the world ([debug arrows](../../../docs/architecture.md#debug-arrows)). FORCES and AIDS are recorded only while shown, change no motion, and show at once when chosen while paused: the simulation keeps what the last tick's steering read (`SteeringInputs`), and Kinetra's [`RefillDiagnostics`](../../../external/Kinetra/src/simulation/README.md#diagnostics-of-a-paused-simulation) with Demo's `ReplaySteering` refills them bit for bit ([screenshot](../../../docs/media/demo-aids.png)).
+MOTION and AGENTS change the simulation's [`Tuning`](../include/demo/world/tuning.h) between ticks, within `tuning_step`. Arrows are a share of MAX SPEED or ACCELERATION and scale with the world ([debug arrows](https://github.com/SMB-M87/Kinetra-Lab/wiki/Shared-architecture#debug-arrows)). FORCES and AIDS are recorded only while shown, change no motion, and show at once when chosen while paused: the simulation keeps what the last tick's steering read (`SteeringInputs`), and Kinetra's [`RefillDiagnostics`](https://github.com/SMB-M87/Kinetra/wiki/Engine-simulation#diagnostics-of-a-paused-simulation) with Demo's `ReplaySteering` refills them bit for bit ([screenshot](../../../docs/media/demo-aids.png)).
 
-SYSTEMS switches systems of a tick off and on again ([switching systems off](../../../docs/launcher-overlays.md#switching-systems-off) has what a run then reports and how RESET PARAMETERS ends it). Each with a row may be off because no later system needs its output unguarded: without SHOWCASE RUNNER the script pauses, and `PassingAdapter` forgets the last tick's events itself while PASSING is off; `PrepareTick` takes the last tick's acceleration and turn off the awake agents and the player, so without STEER AGENTS or STEER PLAYER they coast; without STEP WORLD nothing moves. `PrepareTick` (its snapshot) and `NavigateAgents` (the targets per agent, and which agents sleep in the world) have no row, as passing, the steering and physics index what they fill; `PassingAdapter` has none because PASSING is its switch (`demo::tick_systems` in [simulation.h](../include/demo/simulation.h)).
+SYSTEMS switches systems of a tick off and on again ([switching systems off](https://github.com/SMB-M87/Kinetra-Lab/wiki/Launcher-overlays#switching-systems-off) has what a run then reports and how RESET PARAMETERS ends it). Each with a row may be off because no later system needs its output unguarded: without SHOWCASE RUNNER the script pauses, and `PassingAdapter` forgets the last tick's events itself while PASSING is off; `PrepareTick` takes the last tick's acceleration and turn off the awake agents and the player, so without STEER AGENTS or STEER PLAYER they coast; without STEP WORLD nothing moves. `PrepareTick` (its snapshot) and `NavigateAgents` (the targets per agent, and which agents sleep in the world) have no row, as passing, the steering and physics index what they fill; `PassingAdapter` has none because PASSING is its switch (`demo::tick_systems` in [simulation.h](../include/demo/simulation.h)).
 
 
 ```card id=demo.menu.panel
@@ -481,6 +481,13 @@ title: Sound
 what: Plays short sound effects, at a low volume.
 why: Clicks sound when a button takes them; the agents and their physics run the same either way.
 try: Turn it off, then open another lab: it stays off for the run.
+```
+
+```card id=demo.settings.volume
+title: Volume
+what: Sets how loud every sound plays, from 0 (silent) to 1; it starts at 0.3.
+why: Softer clicks, the same clicks; the agents and their physics run the same at any volume.
+try: Drag it to 0: everything is silent while SOUND stays on, and it holds for the run.
 ```
 
 ```card id=demo.settings.data_folder

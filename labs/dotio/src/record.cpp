@@ -21,7 +21,7 @@ bool beats(const RoundNumbers &round, const Record &record) {
     return round.kills > record.kills;
 }
 
-} // namespace
+}
 
 const std::optional<Record> &RecordBook::best(Difficulty difficulty) const {
     return best_[slot(difficulty)];
@@ -45,4 +45,4 @@ bool RecordBook::offer(const RoundNumbers &round, bool counts, std::string date)
     return true;
 }
 
-} // namespace dotio
+}

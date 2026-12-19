@@ -14,12 +14,9 @@ namespace evo {
 namespace {
 constexpr std::string_view magic = "evo-school", kind = "school";
 constexpr int version = 1;
-/// More graduates than any school has classes, and more seconds than any run lasts; a file
-/// that claims more is refused.
 constexpr std::uint64_t most_graduates = 1000, most_seconds = 10'000'000;
 constexpr std::uint64_t most32 = 0xffffffffu;
 
-/// `brain` as a grazer's creature code holds it.
 Brain coded(const Brain &brain) {
     return decode(encode(brain, Role::grazer)).brain;
 }
@@ -28,12 +25,11 @@ std::uint64_t number(std::istringstream &line, const std::string &what, std::uin
     return record::number(line, kind, what, most);
 }
 
-/// The one number of the line `key`.
 std::uint64_t keyed_number(std::istream &in, std::string_view key, std::uint64_t most) {
     auto line = record::keyed_line(in, kind, key);
     return number(line, "the value of '" + std::string(key) + "'", most);
 }
-} // namespace
+}
 
 std::optional<Graduate> graduate_of(const World &world, std::uint32_t seed) {
     const Creature *best = nullptr;
@@ -59,7 +55,6 @@ void examine(Graduate &graduate, const Brain &pupil, const Course &course) {
         ++(outcome == DuelOutcome::draw ? graduate.level : outcome == win ? graduate.won : graduate.lost);
     };
     for (const auto seed : exam_seeds) {
-        // Both ways round, so each of the two takes each start.
         auto duel = duel_between({examined, began});
         duel.settings.habitat = course.habitat;
         score(fight(duel, seed, static_cast<double>(course.duel_seconds)).outcome(), DuelOutcome::first);
@@ -82,8 +77,6 @@ std::optional<Graduate> hold_class(const Course &course, std::uint32_t seed,
     auto graduate = graduate_of(world, seed);
     if (!graduate)
         return std::nullopt;
-    // A world makes its grazers from the grazer founders in turn, so the line's founder is
-    // among them.
     const auto pupil = std::ranges::find_if(founders, [&](const Founder &founder) {
         return founder.role == Role::grazer && founder.tribe == graduate->tribe;
     });
@@ -177,4 +170,4 @@ SchoolRecord read_school(std::istream &in) {
     return school;
 }
 
-} // namespace evo
+}

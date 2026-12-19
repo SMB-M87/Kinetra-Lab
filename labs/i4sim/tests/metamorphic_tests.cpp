@@ -1,22 +1,3 @@
-// Metamorphic relations of i4sim on short scenarios (#243, step 11).
-//
-// Each case runs a pressure scenario on its fixture and on the fixture transformed: turned by
-// quarter turns, moved by whole cells (a few, and about 2^20 mm, where a float's step is an
-// eighth of a millimeter: a move changes only the floor's origin, as i4sim simulates in floor
-// coordinates, so a moved run equals its base bit for bit), or with its movers relabeled. The transformed
-// floor is the same factory, so the run must give the transformed outcome: the same passing plans, each
-// mover's arrival within 0.05 s (the convergence checks' tolerance, ten default steps) and the closest
-// approach within 2 mm, without contact, with every mover at its goal and none stuck. Both runs
-// are at the default step, with predictive passing on and heatmap costs off, as in the pressure
-// suite.
-//
-// The relations are not exact: a turned or moved floor rounds otherwise, and a relabeled one
-// breaks ties otherwise. A relation that fails beyond its tolerance is a finding; such a case
-// is named `finding:` and marked should_fail, with the run that shows it, until a change fixes
-// it.
-//
-// KINETRA_PRINT_GOLDEN=1 prints each scenario's arrivals and closest approach, base and
-// transformed.
 #include "i4sim/simulation/flow_metrics.h"
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/testing/pressure.h"
@@ -46,35 +27,22 @@ using namespace i4sim;
 using i4sim::test::FloorTransform;
 using i4sim::test::PressureScenario;
 
-/// Steps per second of every run: the default step.
 constexpr unsigned steps_per_second = 200;
-/// Ticks within which a mover's arrival must agree: 0.05 s, the convergence checks' tolerance.
 constexpr std::int64_t arrival_tolerance_ticks = 10;
-/// Millimeters within which the closest approach must agree: one default step at top speed.
 constexpr float approach_tolerance_mm = 2;
-/// Millimeters by which a mover may leave its transformed base position before the report names
-/// the tick, for a reader who looks for where two runs part.
 constexpr float divergence_mm = 1;
 
-/// About 2^20 mm, rounded up to whole cells of the pressure fixtures (200 mm): 5,243 cells.
-/// Floats from 2^20 to 2^21 step by 1/8 mm.
 constexpr float far_mm = 1048600;
 
-/// What a run gives the comparison, per mover of the original fixture.
 struct Outcome {
     std::string plans;
-    /// Per original mover, the tick after which it came to rest on its goal and stayed there;
-    /// negative for one not on its goal at the end.
     std::vector<std::int64_t> arrival_ticks;
     float closest_mm{std::numeric_limits<float>::infinity()};
     std::uint64_t contacts{};
     std::size_t arrived{}, stuck{};
-    /// Per tick, every original mover's center, on the floor the run ran on.
     std::vector<std::vector<Vec2>> centers;
 };
 
-/// Runs `scenario` under `profile` on its fixture transformed by `transform`, each mover sent
-/// to its goal transformed alike, with the numerical foundation's switches `numerics`.
 Outcome run(const PressureScenario &scenario, SteeringProfile profile, const FloorTransform &transform,
             const NumericsSettings &numerics = {}) {
     const auto original = load_blueprint(i4sim::test::fixture_blueprint(scenario.fixture));
@@ -89,7 +57,6 @@ Outcome run(const PressureScenario &scenario, SteeringProfile profile, const Flo
     motion.numerics = numerics;
     simulation.configure_motion(motion);
     const auto movers = original.movers.size();
-    // Mover i of the transformed floor is mover original_of[i] of the fixture.
     std::vector<std::size_t> original_of(movers);
     for (std::size_t i = 0; i < movers; ++i)
         original_of[i] = transform.order.empty() ? i : transform.order[i];
@@ -111,7 +78,6 @@ Outcome run(const PressureScenario &scenario, SteeringProfile profile, const Flo
         for (std::size_t i = 0; i < movers; ++i) {
             centers[original_of[i]] = fleet[i].body.position;
             auto &arrival = result.arrival_ticks[original_of[i]];
-            // A mover that leaves its goal again has not arrived yet.
             if (!i4sim::test::at_goal(fleet[i]))
                 arrival = -1;
             else if (arrival < 0)
@@ -128,7 +94,6 @@ Outcome run(const PressureScenario &scenario, SteeringProfile profile, const Flo
     return result;
 }
 
-/// The arrivals in seconds and the closest approach of `outcome`, for a reader.
 std::string describe(const Outcome &outcome) {
     std::ostringstream text;
     text << std::fixed << std::setprecision(3);
@@ -139,11 +104,8 @@ std::string describe(const Outcome &outcome) {
     return text.str();
 }
 
-/// How far a transformed run gets from its base run transformed alike.
 struct Divergence {
-    /// The largest distance of a mover from its transformed base position, in mm.
     float farthest{};
-    /// The first tick at which some mover lies more than divergence_mm from it.
     std::optional<std::size_t> first;
 };
 
@@ -171,9 +133,6 @@ std::string describe(const Divergence &divergence) {
     return text.str();
 }
 
-/// Requires of `scenario` under `profile` that the run on the floor transformed by `transform`
-/// gives the run on the fixture, within the tolerances; with `trajectory_mm`, also that no mover
-/// gets farther than that from its transformed base position. Both run with `numerics`.
 void check_relation(std::string_view name, const PressureScenario &scenario, SteeringProfile profile,
                     const FloorTransform &transform, std::optional<float> trajectory_mm = std::nullopt,
                     const NumericsSettings &numerics = {}) {
@@ -204,7 +163,6 @@ void check_relation(std::string_view name, const PressureScenario &scenario, Ste
         CHECK_MESSAGE(parted.farthest <= *trajectory_mm, "A mover leaves its transformed path");
 }
 
-/// Checks the relation `transform` on each of `chosen`.
 void check_each(std::string_view name, std::initializer_list<PressureScenario> chosen,
                 SteeringProfile profile, const FloorTransform &transform,
                 std::optional<float> trajectory_mm = std::nullopt) {
@@ -223,7 +181,7 @@ FloorTransform moved(Vec2 offset) {
 FloorTransform reversed(std::size_t movers) {
     return {0, {}, i4sim::test::reversed_order(movers)};
 }
-} // namespace
+}
 
 TEST_CASE("the blueprint transforms turn, move and relabel a floor") {
     const auto blueprint = load_blueprint(i4sim::test::fixture_blueprint("test-environment"));
@@ -296,12 +254,8 @@ using i4sim::test::narrow_aisle_scenario;
 using i4sim::test::simultaneous_scenario;
 using i4sim::test::three_oncoming_scenario;
 
-/// The profiles every relation runs under, as in the pressure suite.
 constexpr SteeringProfile profiles[] = {SteeringProfile::reciprocal, SteeringProfile::improved};
-} // namespace
-
-// The relations that hold. The narrow aisle has a long mover (APM4350), which cannot turn by a
-// quarter, so it takes only the half turn.
+}
 
 TEST_CASE("a quarter turn keeps three oncoming movers and two simultaneous pairs") {
     for (const auto profile : profiles)
@@ -331,8 +285,6 @@ TEST_CASE("a move by five and three cells keeps every pressure scenario") {
 }
 
 TEST_CASE("a move by 2^20 mm along x or y keeps every pressure scenario") {
-    // #381: before the floor kept its origin, every scenario arrived up to ten steps late along
-    // x, and the lane stop, lane intrusion and narrow aisle 13 to 88 steps late.
     for (const auto profile : profiles)
         for (const auto offset : {Vec2{far_mm, 0}, Vec2{0, far_mm}})
             check_each("far move",
@@ -342,8 +294,6 @@ TEST_CASE("a move by 2^20 mm along x or y keeps every pressure scenario") {
 }
 
 TEST_CASE("a moved floor runs bit for bit as the unmoved one") {
-    // A move changes only the floor's origin (Blueprint::origin): i4sim simulates in floor
-    // coordinates, so no tick sees it (#381, design D8 of #244).
     for (const auto profile : profiles)
         for (const auto &scenario : {lane_stop_scenario(), narrow_aisle_scenario()})
             for (const auto offset : {Vec2{1000, 600}, Vec2{far_mm, far_mm}}) {
@@ -365,30 +315,16 @@ TEST_CASE("movers in reverse order keep every pressure scenario") {
                            divergence_mm);
 }
 
-// Power-of-two scaling (#243, step 10, design D13): a floor with every length and speed
-// multiplied by 2^k, its blueprint's `length_scale` with them, runs the same factory bit for
-// bit: every position and velocity times 2^k, every event the same. Unlike the relations above
-// it is exact, since floating point multiplies, adds, divides and takes square roots exactly
-// under such a factor. Base and scaled run both run at run time: from literals the compiler
-// could compute one beforehand, and Clang fuses a product and a sum otherwise than at run time
-// (Kinetra's tests/scaling.h).
 namespace {
-/// `value`, read back through a volatile, so that the compiler cannot compute at compile time
-/// what depends on it.
 float opaque(float value) {
     volatile float stored = value;
     return stored;
 }
 
-/// The factors each relation runs at, as in Kinetra's scaling suites: down two octaves, up
-/// three and up ten.
 std::vector<float> scale_factors() {
     return {opaque(0.25f), opaque(8.f), opaque(1024.f)};
 }
 
-/// `blueprint` with every length times `factor`: floor, cells, the processing square, every
-/// unit's position and every zone, and its `length_scale`, which scales the movers' footprints
-/// and the simulation's own lengths.
 Blueprint scaled(Blueprint blueprint, float factor) {
     blueprint.dimension = blueprint.dimension * factor;
     blueprint.cell_size = blueprint.cell_size * factor;
@@ -407,7 +343,6 @@ Blueprint scaled(Blueprint blueprint, float factor) {
     return blueprint;
 }
 
-/// `limits` with every length and speed times `factor`.
 FlowLimits scaled(FlowLimits limits, float factor) {
     limits.arrival_distance *= factor;
     limits.progress_distance *= factor;
@@ -415,19 +350,15 @@ FlowLimits scaled(FlowLimits limits, float factor) {
     return limits;
 }
 
-/// A run to compare: every mover's center and velocity per tick, the events and the counts.
 struct ScaledRun {
     std::vector<Vec2> positions, velocities;
     std::vector<SimulationEvent> events;
     std::uint64_t contacts{}, safety_stops{}, completed{};
-    /// Reciprocal's movers whose avoidance was limited, summed over the ticks.
     std::uint64_t limited{};
     double waiting_seconds{};
     std::size_t stuck{};
 };
 
-/// Runs `blueprint` scaled by `factor` for `seconds` under `motion` with its speed and
-/// acceleration scaled alike: with the workload, or each mover sent to its goal of `goals`.
 ScaledRun run_scaled(const Blueprint &blueprint, MotionSettings motion, std::span<const Vec2> goals,
                      unsigned seconds, float factor) {
     Simulation simulation(scaled(blueprint, factor), 7);
@@ -461,17 +392,10 @@ ScaledRun run_scaled(const Blueprint &blueprint, MotionSettings motion, std::spa
     return result;
 }
 
-/// Whether `a` and `b` have the same bits: unlike ==, it tells -0 from +0.
 bool same_bits(float a, float b) {
     return std::bit_cast<std::uint32_t>(a) == std::bit_cast<std::uint32_t>(b);
 }
 
-/// Whether `scaled` is `base` times `factor` bit for bit, or one of the two runs holds a value
-/// whose square is subnormal there: power-of-two scaling is exact barring subnormals, and
-/// length() squares a vector's components. A velocity component that the exact relaxation lets
-/// decay by e^-1 per step reaches that range (below 2^-63, the square root of the smallest
-/// normal float), where the linear one closed the gap in one step. A velocity that small moves
-/// no position of a floor by a bit, and the positions and events are compared without it.
 bool scales(float scaled, float base, float factor) {
     const float squares_subnormal = std::sqrt(std::numeric_limits<float>::min());
     if (std::abs(scaled) < squares_subnormal || std::abs(base) < squares_subnormal)
@@ -479,14 +403,10 @@ bool scales(float scaled, float base, float factor) {
     return same_bits(scaled, base * factor);
 }
 
-/// Whether every component of `scaled` is `base` times `factor` bit for bit.
 bool scales_exactly(Vec2 scaled, Vec2 base, float factor) {
     return same_bits(scaled.x, base.x * factor) && same_bits(scaled.y, base.y * factor);
 }
 
-/// The first index at which `scaled` is not `base` times `factor` bit for bit, if any; with
-/// `velocities`, a component whose square is subnormal in either run counts as scaled
-/// (scales()).
 std::optional<std::size_t> first_unscaled(std::span<const Vec2> scaled, std::span<const Vec2> base,
                                           float factor, bool velocities = false) {
     for (std::size_t i = 0; i < base.size(); ++i)
@@ -496,7 +416,6 @@ std::optional<std::size_t> first_unscaled(std::span<const Vec2> scaled, std::spa
     return std::nullopt;
 }
 
-/// Requires the run of `blueprint` scaled by each factor to be the base run scaled.
 void check_scaling(std::string_view label, const Blueprint &blueprint, const MotionSettings &motion,
                    std::span<const Vec2> goals, unsigned seconds) {
     const auto base = run_scaled(blueprint, motion, goals, seconds, opaque(1));
@@ -533,7 +452,6 @@ void check_scaling(std::string_view label, const Blueprint &blueprint, const Mot
     }
 }
 
-/// The pressure scenarios with their goals, under `motion`.
 void check_pressure_scaling(const MotionSettings &motion) {
     for (const auto &scenario : {three_oncoming_scenario(), lane_intrusion_scenario(), lane_stop_scenario(),
                                  simultaneous_scenario(), narrow_aisle_scenario()})
@@ -541,7 +459,6 @@ void check_pressure_scaling(const MotionSettings &motion) {
                       motion, scenario.goals, scenario.seconds);
 }
 
-/// `profile` with predictive passing and heatmap costs as in the pressure suite.
 MotionSettings pressure_motion(SteeringProfile profile) {
     MotionSettings motion;
     motion.profile = profile;
@@ -550,7 +467,6 @@ MotionSettings pressure_motion(SteeringProfile profile) {
     return motion;
 }
 
-/// `profile` with every traffic and relief policy on, for a factory with its workload.
 MotionSettings factory_motion(SteeringProfile profile) {
     MotionSettings motion;
     motion.profile = profile;
@@ -564,7 +480,7 @@ MotionSettings factory_motion(SteeringProfile profile) {
 constexpr SteeringProfile every_profile[] = {SteeringProfile::improved, SteeringProfile::original,
                                              SteeringProfile::experimental_rvo, SteeringProfile::reciprocal};
 
-} // namespace
+}
 
 TEST_CASE("a pressure scenario scaled by a power of two runs bit for bit scaled") {
     for (const auto profile : every_profile)
@@ -577,17 +493,8 @@ TEST_CASE("a factory with its workload and every policy, scaled by a power of tw
         check_scaling("3840x2400", blueprint, factory_motion(profile), {}, 120);
 }
 
-// Findings: relations that fail beyond their tolerance today. Each is marked should_fail, so
-// that the change that fixes it drops the mark. KINETRA_PRINT_GOLDEN=1 and -tc='<name>' replay
-// one with its arrivals, closest approach and the tick where the runs part.
-
 TEST_CASE("finding: a quarter or a half turn passes a head-on pair on the other side" *
           doctest::should_fail()) {
-    // Three oncoming movers and two simultaneous pairs keep their plans and arrivals, but from
-    // the second tick on each pair passes on the side opposite to its base run, turned: its
-    // movers lie up to 200 mm, the two mirrored lanes, from their turned base paths. Three
-    // quarter turns keep the side. Which side a pair passes on thus depends on the
-    // floor's orientation, not on the pair's own headings alone.
     for (const auto profile : profiles)
         for (const int quarters : {1, 2})
             check_each("turned, by path", {three_oncoming_scenario(), simultaneous_scenario()}, profile,
@@ -596,11 +503,6 @@ TEST_CASE("finding: a quarter or a half turn passes a head-on pair on the other 
 
 TEST_CASE("finding: a quarter turn changes how the lane intrusion and lane stop scenarios end" *
           doctest::should_fail()) {
-    // The base and three quarter turns agree within a step; a quarter and a half turn agree with
-    // each other: the pair passes on the other side (the finding above), so the third mover
-    // meets it otherwise. The passing plan of lane intrusion ends obstructed instead of
-    // completed, and that of lane stop completed instead of obstructed, arrivals up to 2.2 s
-    // apart.
     for (const auto profile : profiles)
         check_each("quarter turn", {lane_intrusion_scenario(), lane_stop_scenario()}, profile, turned(1));
 }

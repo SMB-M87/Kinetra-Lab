@@ -1,6 +1,3 @@
-// Every set of colors that carries meaning in a lab passes Kinetra's color-vision check:
-// each pair at least kinetra::distinct_distance apart under normal, protan, deutan and
-// tritan vision (SMB-M87/Kinetra-Lab#501).
 #include "demo/presentation/renderer.h"
 #include "dotio/ai/state.h"
 #include "dotio/presentation/presentation.h"
@@ -16,7 +13,6 @@
 #include <vector>
 
 namespace {
-/// Fails naming the pair and the vision when two of `colors` clash.
 void check_palette(std::span<const kinetra::Color> colors) {
     const auto clash = kinetra::find_clash(colors);
     INFO((clash ? "colors " + std::to_string(clash->first) + " and " + std::to_string(clash->second) +
@@ -25,7 +21,7 @@ void check_palette(std::span<const kinetra::Color> colors) {
                 : std::string("no clash")));
     CHECK_FALSE(clash.has_value());
 }
-} // namespace
+}
 
 TEST_CASE("Dotio's enemy states are told apart under every color vision") {
     check_palette(dotio::state_color::all);
@@ -47,11 +43,10 @@ TEST_CASE("Demo's motion colors are told apart under every color vision") {
 
 TEST_CASE(
     "i4sim's arrows, AIDS, route, targets and body of a mover are told apart under every color vision") {
-    // Every layer drawn from or around one mover, as they can be on together.
     std::vector<kinetra::Color> drawn(i4sim::force_color::all.begin(), i4sim::force_color::all.end());
     drawn.insert(drawn.end(), i4sim::aid_color::all.begin(), i4sim::aid_color::all.end());
     drawn.insert(drawn.end(), i4sim::target_color::all.begin(), i4sim::target_color::all.end());
-    drawn.push_back(i4sim::mover_color::normal); // the body the arrows start in
+    drawn.push_back(i4sim::mover_color::normal);
     check_palette(drawn);
 }
 
@@ -98,7 +93,6 @@ TEST_CASE("Evo's brain panel and a selected creature's lines are told apart unde
 }
 
 TEST_CASE("Evo's positive and negative values stay apart at every size under every color vision") {
-    // At a size of 0 both are a dark 15% of their color; from a tenth up they pass.
     for (const float size : {0.1f, 0.25f, 0.5f, 0.75f, 1.f}) {
         INFO("size " << size);
         const std::array pair{evo::signed_color(size), evo::signed_color(-size)};

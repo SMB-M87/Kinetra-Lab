@@ -1,18 +1,3 @@
-// The browser smoke test of Lab's web page (tools/web/README.md): serves a directory with the
-// launcher's page, opens it in headless Chromium once for the launcher and once for each lab,
-// each with a frame limit, and fails unless each draws its frames and ends its loop without a
-// console error. On the web the launcher's loop never returns to main() (Kinetra's
-// detail::run_frames), so main() prints no frames line: the script counts the frames the
-// page asks the browser for (requestAnimationFrame), and a loop that ended asks for no more.
-// It also reports the longest frame, which for Evo is its school on the page's one thread.
-// With --site it also checks what makes the published page installable: the manifest, the
-// service worker, and a second load that draws with the network off.
-//
-//   node tools/web/web_smoke.mjs build-web            # the build: kinetra.html
-//   node tools/web/web_smoke.mjs dist/web --site      # the packaged site: index.html
-//
-// Needs the `playwright` package and its Chromium; WebGL 2 runs on SwiftShader. Writes a
-// Markdown table of the runs to the file in $GITHUB_STEP_SUMMARY when that is set.
 import { createServer } from 'node:http';
 import { appendFile, readFile } from 'node:fs/promises';
 import { extname, join, resolve, sep } from 'node:path';
@@ -32,7 +17,6 @@ const server = createServer(async (request, response) => {
   let pathname = decodeURIComponent(new URL(request.url, 'http://x').pathname);
   if (pathname.endsWith('/')) pathname += 'index.html';
   const path = join(root, pathname);
-  // Only files inside the served directory.
   if (path !== root && !path.startsWith(root + sep)) {
     response.writeHead(404).end();
     return;
@@ -49,23 +33,20 @@ await new Promise((done) => server.listen(0, '127.0.0.1', done));
 const base = `http://127.0.0.1:${server.address().port}/${site ? '' : page_name}`;
 
 const frames = 120;
-// The launcher alone, then each lab as the launcher starts it, with the seeds of the native
-// smoke tests (launcher/CMakeLists.txt).
 const runs = [
   { name: 'launcher', args: [] },
   { name: 'demo', args: ['--variant', 'demo', '--agents', '12', '--seed', '42'] },
   { name: 'dotio', args: ['--variant', 'dotio', '--difficulty', 'medium', '--seed', '42'] },
   { name: 'i4sim', args: ['--variant', 'i4sim', '--seed', '42'] },
   { name: 'evo', args: ['--variant', 'evo', '--seed', '42'] },
+  { name: 'evo-school', args: ['--habitat', 'meadow', '--seed', '42'] },
 ];
 const query = (args) =>
   [...args, '--frames', String(frames)].map((arg) => `arg=${encodeURIComponent(arg)}`).join('&');
-// How long a loop asks for no frame before it counts as ended, in milliseconds.
 const quiet = 1500;
 
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const context = await browser.newContext();
-// Counts the page's frames and times the longest, before the page's own scripts run.
 await context.addInitScript(() => {
   const request = window.requestAnimationFrame.bind(window);
   window.__smoke = { frames: 0, last: 0, longest: 0 };
@@ -85,7 +66,6 @@ await context.addInitScript(() => {
 let failed = false;
 const rows = [];
 
-// Opens `url` and waits until its loop drew its frames and ended, an error, or the deadline.
 async function run_page(url, timeout = 180000) {
   const page = await context.newPage();
   const lines = [];
@@ -119,11 +99,6 @@ for (const run of runs) {
   await result.page.close();
 }
 
-// The time keys (SMB-M87/Kinetra-Lab#728) on a page that keeps running: Demo's Crossing, whose
-// camera stands still while its agents walk through the middle of the view. Space must pause
-// the drawn scene and play it again, so the keys reach the application. The page cannot scroll
-// because the shell's html and body hide their overflow (resources/web/shell.html); the scroll
-// check guards that style, not a handler of the key.
 async function key_check() {
   const page = await context.newPage();
   const errors = [];
@@ -137,7 +112,6 @@ async function key_check() {
     const deadline = Date.now() + 60000;
     while ((await drawn()) < target && errors.length === 0 && Date.now() < deadline) await page.waitForTimeout(100);
   };
-  // The middle of the view, clear of the toolbar, the statistics, the hints and the touch controls.
   const view = page.viewportSize();
   const clip = { x: view.width / 4, y: view.height / 4, width: view.width / 2, height: view.height / 2 };
   const pair = async () => {
@@ -168,12 +142,7 @@ async function key_check() {
   return checks;
 }
 
-// The launcher's cards (#937) in a 1920 x 1080 page, whose menu has the layout of
-// docs/media/launcher.png: the application list shows every lab's still, and on Demo's page
-// the overlay of the card under the pointer plays its scene. The rectangles are measured on
-// that screenshot; a change of kinetra::MenuLayout moves them.
 async function card_check() {
-  // A context's newPage() takes no options, so the size is set before the page loads.
   const page = await context.newPage();
   await page.setViewportSize({ width: 1920, height: 1080 });
   const errors = [];
@@ -186,7 +155,6 @@ async function card_check() {
     const deadline = Date.now() + 60000;
     while ((await drawn()) < target && errors.length === 0 && Date.now() < deadline) await page.waitForTimeout(100);
   };
-  // Distinct colors in a rectangle of the page: a still has many, a card's flat fill one.
   const colors = async (clip) => {
     const png = (await page.screenshot({ clip })).toString('base64');
     return page.evaluate(async (data) => {
@@ -202,15 +170,12 @@ async function card_check() {
       return new Set(pixels).size;
     }, png);
   };
-  // The middle of each card's picture on the first page, DEMO to EVO.
   const pictures = [130, 568, 1006, 1444].map((x) => ({ x: x + 40, y: 440, width: 260, height: 160 }));
   const checks = {};
   await after_frames(30);
   const counts = [];
   for (const clip of pictures) counts.push(await colors(clip));
   checks['cards: every still drawn'] = counts.every((count) => count >= 8) ? 'ok' : `colors per picture ${counts.join(', ')}`;
-  // DEMO opens Demo's page on its last page; the pointer then rests on its first card, FLEET,
-  // whose overlay plays the scene once its preview has drawn.
   await page.mouse.move(303, 560);
   await after_frames(5);
   await page.mouse.click(303, 560);
@@ -242,7 +207,6 @@ for (const [name, state] of Object.entries(await card_check())) {
 }
 
 if (site) {
-  // Installable: the manifest the page links, and a service worker that controls a reload.
   const result = await run_page(`${base}?${query(runs[2].args)}`);
   const manifest = await result.page.evaluate(async () => {
     const link = document.querySelector('link[rel="manifest"]');
@@ -257,7 +221,6 @@ if (site) {
     return registration.active ? 'ok' : 'no active worker';
   });
   await result.page.close();
-  // Offline: everything the page needs comes from the worker's cache.
   await context.setOffline(true);
   const offline = await run_page(`${base}?${query(runs[2].args)}`);
   await context.setOffline(false);

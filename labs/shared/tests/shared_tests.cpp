@@ -1,9 +1,3 @@
-// Window-free tests for the policy shared by the Lab applications
-// (labs/shared/include/kinetra_lab/): the shared actions and their key binding (input.h), the
-// labels and limits of the debug-menu rows every application shows and their ids (debug.h),
-// the session's log of its swaps (session.h), the settings rows (settings.h), numbers from the command line
-// (arguments.h) and the inspector trace's records (inspector_trace.h). The mechanisms these rows
-// and bindings use are Kinetra's and are tested there.
 #include "kinetra_lab/arguments.h"
 #include "kinetra_lab/debug.h"
 #include "kinetra_lab/input.h"
@@ -35,14 +29,13 @@
 #include <vector>
 
 namespace {
-/// The frame in which `keys` go down together, and are held.
 kinetra::Input holding(std::initializer_list<kinetra::Key> keys) {
     kinetra::SyntheticInput input;
     for (auto key : keys)
         input.press(key);
     return input.next_frame();
 }
-} // namespace
+}
 
 TEST_CASE("wasd and arrows map to the same world direction") {
     using kinetra::Key;
@@ -54,6 +47,29 @@ TEST_CASE("wasd and arrows map to the same world direction") {
     CHECK(kinetra_lab::direction(holding({Key::up})).y == 1);
     CHECK(kinetra_lab::direction(holding({Key::s})).y == -1);
     CHECK(kinetra_lab::direction(holding({Key::down})).y == -1);
+}
+
+TEST_CASE("pointer_only drops WASD, the arrows and the gamepad, and keeps every other key, the mouse and "
+          "the text") {
+    using kinetra::Key;
+    kinetra::SyntheticInput input;
+    for (const Key key : kinetra_lab::steering_keys)
+        input.press(key);
+    input.press(Key::space).press(Key::enter).press(Key::escape).move_to({30, 40}).click().type("wasd");
+    const auto kept = kinetra_lab::pointer_only(input.next_frame());
+    for (const Key key : kinetra_lab::steering_keys) {
+        INFO(static_cast<int>(key));
+        CHECK_FALSE(kept.down(key));
+        CHECK_FALSE(kept.hit(key));
+    }
+    for (const Key key : {Key::space, Key::enter, Key::escape}) {
+        CHECK(kept.down(key));
+        CHECK(kept.hit(key));
+    }
+    CHECK(kept.clicked);
+    CHECK(kept.mouse == kinetra::Vec2{30, 40});
+    CHECK(kept.text == "wasd");
+    CHECK(kinetra_lab::direction(kept) == kinetra::Vec2{});
 }
 
 TEST_CASE("opposite keys cancel and diagonals stay unnormalized") {
@@ -68,8 +84,6 @@ TEST_CASE("opposite keys cancel and diagonals stay unnormalized") {
                   "a key and its arrow do not add up");
 }
 
-// direction() reads the same binding, so this shows that both read one binding; the direction
-// cases above pin its keys.
 TEST_CASE("the shared actions move as direction() does") {
     using kinetra::Key;
     const std::vector<std::vector<Key>> frames{{},
@@ -104,7 +118,6 @@ TEST_CASE("space, T and V are the time actions, and none of them moves") {
         CHECK(actions.move.x == 0);
         CHECK(actions.move.y == 0);
     }
-    // The keys the browser keeps are no time key.
     for (const Key key : {Key::escape, Key::tab})
         for (std::size_t i = 0; i < kinetra::action_count<LabAction>; ++i)
             CHECK_FALSE(kinetra_lab::actions(holding({key}))[LabAction(i)].started);
@@ -118,7 +131,6 @@ TEST_CASE("the time keys pause, step one tick and cycle the speed of a TimeContr
     synthetic.press(Key::space);
     kinetra_lab::read_time_keys(synthetic.next_frame(), time, true);
     CHECK(time.paused());
-    // A held key acts once, in the frame it goes down.
     kinetra_lab::read_time_keys(synthetic.next_frame(), time, true);
     CHECK_MESSAGE(time.paused(), "a held Space toggled again");
     synthetic.release(Key::space);
@@ -136,7 +148,6 @@ TEST_CASE("the time keys pause, step one tick and cycle the speed of a TimeContr
     CHECK(time.mode() == RunMode::running);
     synthetic.release(Key::space);
 
-    // V halves the speed down to 1/8 and then goes back to the base rate.
     for (const double speed : {0.5, 0.25, 0.125, 1.0}) {
         synthetic.press(Key::v);
         kinetra_lab::read_time_keys(synthetic.next_frame(), time, true);
@@ -146,7 +157,6 @@ TEST_CASE("the time keys pause, step one tick and cycle the speed of a TimeContr
     }
     CHECK(time.rate(120) == 120);
 
-    // Space and T in one frame: the step still runs one tick, from a paused run.
     synthetic.press(Key::space);
     synthetic.press(Key::t);
     kinetra_lab::read_time_keys(synthetic.next_frame(), time, true);
@@ -175,7 +185,7 @@ TEST_CASE("the settings rows come in Lab's order without a zoom row") {
     kinetra::SoundSettings sound;
     const auto rows = kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound,
                                                  {"MOVE"}, {"TELEPORT"});
-    REQUIRE(rows.size() == 7);
+    REQUIRE(rows.size() == 8);
     const std::pair<const char *, bool *> toggles[]{{"STATISTICS", &statistics},
                                                     {"DEBUG MODE", &debug},
                                                     {"FRAME TIMES", &frame_times},
@@ -187,10 +197,13 @@ TEST_CASE("the settings rows come in Lab's order without a zoom row") {
         CHECK(toggle->label == toggles[i].first);
         CHECK(toggle->value == toggles[i].second);
     }
-    const auto &sim = std::get<kinetra::HelpSection>(rows[5]);
+    const auto &volume = std::get<kinetra::SliderRow>(rows[5]);
+    CHECK(volume.label == "VOLUME");
+    CHECK(volume.value == &sound.volume);
+    const auto &sim = std::get<kinetra::HelpSection>(rows[6]);
     CHECK(sim.label == "SIM CONTROLS");
     CHECK(sim.lines == std::vector<std::string>{"MOVE"});
-    const auto &controls = std::get<kinetra::HelpSection>(rows[6]);
+    const auto &controls = std::get<kinetra::HelpSection>(rows[7]);
     CHECK(controls.label == "DEBUG CONTROLS");
     std::vector<std::string> expected{kinetra_lab::debug_menu_help, kinetra_lab::wheel_zoom_help};
     expected.insert(expected.end(), kinetra_lab::time_controls_help.begin(),
@@ -205,8 +218,9 @@ TEST_CASE("a settings row is found by its label, in the order of settings_rows")
     CHECK(kinetra_lab::settings_row("FRAME TIMES") == 2);
     CHECK(kinetra_lab::settings_row("CALM MODE") == 3);
     CHECK(kinetra_lab::settings_row("SOUND") == 4);
-    CHECK(kinetra_lab::settings_row("SIM CONTROLS") == 5);
-    CHECK(kinetra_lab::settings_row("DEBUG CONTROLS") == 6);
+    CHECK(kinetra_lab::settings_row("VOLUME") == 5);
+    CHECK(kinetra_lab::settings_row("SIM CONTROLS") == 6);
+    CHECK(kinetra_lab::settings_row("DEBUG CONTROLS") == 7);
     try {
         kinetra_lab::settings_row("ZOOM");
         FAIL("a missing settings label was found");
@@ -215,7 +229,7 @@ TEST_CASE("a settings row is found by its label, in the order of settings_rows")
     }
 }
 
-TEST_CASE("MY DATA's action rows come after SOUND and before the help sections, in their own order") {
+TEST_CASE("MY DATA's action rows come after VOLUME and before the help sections, in their own order") {
     bool statistics{}, debug{}, frame_times{};
     kinetra::Accessibility accessibility;
     kinetra::SoundSettings sound;
@@ -224,10 +238,11 @@ TEST_CASE("MY DATA's action rows come after SOUND and before the help sections, 
         statistics, debug, frame_times, accessibility, sound, {"MOVE"}, {"TELEPORT"},
         {kinetra::ActionRow{"EXPORT", [&exported] { ++exported; }, "TO A FILE"},
          kinetra::ActionRow{"IMPORT", [&imported] { ++imported; }, "FROM A FILE"}});
-    REQUIRE(rows.size() == 9);
+    REQUIRE(rows.size() == 10);
     CHECK(std::get<kinetra::ToggleRow>(rows[4]).label == "SOUND");
-    const auto &first = std::get<kinetra::ActionRow>(rows[5]);
-    const auto &second = std::get<kinetra::ActionRow>(rows[6]);
+    CHECK(std::get<kinetra::SliderRow>(rows[5]).label == "VOLUME");
+    const auto &first = std::get<kinetra::ActionRow>(rows[6]);
+    const auto &second = std::get<kinetra::ActionRow>(rows[7]);
     CHECK(first.label == "EXPORT");
     CHECK(first.info == "TO A FILE");
     CHECK(second.label == "IMPORT");
@@ -235,13 +250,13 @@ TEST_CASE("MY DATA's action rows come after SOUND and before the help sections, 
     first.on_press();
     CHECK(exported == 1);
     CHECK(imported == 0);
-    CHECK(std::get<kinetra::HelpSection>(rows[7]).label == "SIM CONTROLS");
-    CHECK(std::get<kinetra::HelpSection>(rows[8]).label == "DEBUG CONTROLS");
-    // A row found by its label counts MY DATA's rows before the help sections, and none before SOUND.
+    CHECK(std::get<kinetra::HelpSection>(rows[8]).label == "SIM CONTROLS");
+    CHECK(std::get<kinetra::HelpSection>(rows[9]).label == "DEBUG CONTROLS");
     CHECK(kinetra_lab::settings_row("SOUND", 2) == 4);
-    CHECK(kinetra_lab::settings_row("SIM CONTROLS", 1) == 6);
-    CHECK(kinetra_lab::settings_row("SIM CONTROLS", 2) == 7);
-    CHECK(kinetra_lab::settings_row("DEBUG CONTROLS", 2) == 8);
+    CHECK(kinetra_lab::settings_row("VOLUME", 2) == 5);
+    CHECK(kinetra_lab::settings_row("SIM CONTROLS", 1) == 7);
+    CHECK(kinetra_lab::settings_row("SIM CONTROLS", 2) == 8);
+    CHECK(kinetra_lab::settings_row("DEBUG CONTROLS", 2) == 9);
 }
 
 TEST_CASE("with_cards names MY DATA's rows' cards after their labels") {
@@ -252,7 +267,8 @@ TEST_CASE("with_cards names MY DATA's rows' cards after their labels") {
         kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound, {}, {},
                                    {kinetra::ActionRow{"DATA FOLDER", [] {}, "/somewhere"}}),
         "demo");
-    CHECK(std::get<kinetra::ActionRow>(rows[5]).card == "demo.settings.data_folder");
+    CHECK(std::get<kinetra::SliderRow>(rows[5]).card == "demo.settings.volume");
+    CHECK(std::get<kinetra::ActionRow>(rows[6]).card == "demo.settings.data_folder");
 }
 
 TEST_CASE("a debug-menu row is found by its label and a missing label names the rows that are there") {
@@ -285,9 +301,6 @@ TEST_CASE("debug_row_point is the placed menu's row point, and refuses a row bel
     CHECK(kinetra_lab::debug_row_point(viewport, rows, "ZOOM") == menu.row_point(viewport, 2));
     CHECK(kinetra_lab::debug_row_point(viewport, rows, "RUNNING", 40.f) == menu.row_point(viewport, 1, 40));
     CHECK_THROWS_AS(kinetra_lab::debug_row_point(viewport, rows, "MOTION"), std::runtime_error);
-    // A menu longer than the window: the menu scales with the window's height, so only a
-    // long section reaches below its edge. The first such row is refused, the one above it
-    // is not.
     std::vector<kinetra::DebugRowLabel> long_menu;
     for (int row = 0; row < 80; ++row)
         long_menu.push_back({"ROW " + std::to_string(row), 1});
@@ -414,7 +427,6 @@ TEST_CASE("name_rows names every row by its place, keeps an id set before, and t
         CHECK(rows[row].id == ids[row]);
         CHECK(kinetra::debug_id_valid(rows[row].id));
     }
-    // From `first` on only: the rows before keep no id, yet set the section.
     std::vector<DebugEntry> later{{.label = "MOTION", .kind = DebugEntryKind::group},
                                   {.label = "SPEED", .depth = 1}};
     kinetra_lab::name_rows(later, "demo", 1);
@@ -423,7 +435,6 @@ TEST_CASE("name_rows names every row by its place, keeps an id set before, and t
 }
 
 namespace {
-/// A lab session with nothing to show, which hands out its log helpers to the test.
 class LoggedSession final : public kinetra_lab::Session {
   public:
     using kinetra_lab::Session::log_time;
@@ -433,7 +444,7 @@ class LoggedSession final : public kinetra_lab::Session {
     std::string title() override { return "LOGGED"; }
     std::string status() override { return {}; }
 };
-} // namespace
+}
 
 TEST_CASE("a lab session writes a switch through its menu at the tick and frame of its log time") {
     kinetra::Log log(kinetra::LogLevel::trace);
@@ -443,7 +454,6 @@ TEST_CASE("a lab session writes a switch through its menu at the tick and frame 
     std::vector<kinetra::DebugEntry> rows{kinetra::debug_check("SWITCH", on)};
     rows[0].depth = 1;
     kinetra_lab::name_rows(rows, "lab");
-    // Without a log the rows stay as they are and nothing is written.
     session.log_time(3);
     session.logged(rows).front().action();
     CHECK_FALSE(on);
@@ -475,7 +485,6 @@ TEST_CASE("an inspector trace record names the systems that are off, and has no 
 
 TEST_CASE("a number argument is the whole text, within its limits") {
     using kinetra_lab::number_argument;
-    // Through a run-time value, so the compiler cannot fold the parse.
     const std::vector<std::string> texts{"0", "42", "4294967295", "-7", "100000"};
     CHECK(number_argument<std::uint32_t>(texts[0], "bad") == 0u);
     CHECK(number_argument<int>(texts[1], "bad") == 42);
@@ -496,7 +505,6 @@ TEST_CASE("a number argument refuses every other text with the caller's message"
         }
         return std::string("accepted");
     };
-    // What std::stoi and std::stoull let through or answer with their own name.
     for (const std::string text : {"", "abc", "+5", " 5", "5 ", "5x", "0x10", "1e3", "5.0", "--5"}) {
         CAPTURE(text);
         CHECK(message_of([&] { number_argument<int>(text, "Invalid frame limit"); }) ==
@@ -516,8 +524,6 @@ TEST_CASE("a number argument refuses every other text with the caller's message"
 }
 
 TEST_CASE("sound cues keep a lab's game cues while its UI sounds are off") {
-    // SoundSettings::ui switches only the interface's click (SMB-M87/Kinetra-Lab#946): a game
-    // cue such as Dotio's hit() still queues with UI sounds switched off.
     auto settings = std::make_shared<kinetra::SoundSettings>();
     settings->ui = false;
     kinetra_lab::SoundCues cues(settings);
@@ -527,7 +533,6 @@ TEST_CASE("sound cues keep a lab's game cues while its UI sounds are off") {
     REQUIRE(cues.pending().size() == 1);
     CHECK(cues.pending()[0].effect.tones[0].start_hz == kinetra::sounds::hit().tones[0].start_hz);
     CHECK(cues.pending()[0].gain == doctest::Approx(0.5f));
-    // The run switches UI sounds off again through the shared settings: the next click is silent.
     settings->ui = true;
     cues.click_if(true);
     settings->ui = false;
@@ -558,9 +563,6 @@ TEST_CASE("sound cues queue clicks the interface took and keep as many as the mi
 }
 
 TEST_CASE("sound cues click with the UI kit's click, on with Kinetra's default settings") {
-    // Since SMB-M87/Kinetra-Lab#946 the UI kit's sounds are the felt set (sounds::ui) and
-    // SoundSettings::ui is on by default: a lab's interface click is that set's click, the same
-    // one run_launcher() plays for its menu, so the launcher and the labs sound alike.
     auto settings = std::make_shared<kinetra::SoundSettings>();
     kinetra_lab::SoundCues cues(settings);
     cues.click_if(true);

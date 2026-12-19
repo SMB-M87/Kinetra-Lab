@@ -1,12 +1,10 @@
-// The end of a Dotio round, without a window (#476): the card that end_screen_of() fills from a
-// RoundEnd (dotio/presentation/end_screen.h), the slow-down and the card's state it starts, and
-// Application::run_factor, the factor on the time the world runs for that the slow-down feeds.
-// Written by a tester from the contract, not from the code.
 #include "dotio/application.h"
+#include "dotio/killcam.h"
 #include "dotio/presentation/end_screen.h"
 #include "dotio/round.h"
 #include "dotio/zoom.h"
 
+#include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/ui/draw.h>
 #include <kinetra/runtime/ui/end_screen.h>
 #include <kinetra/runtime/ui/frame.h>
@@ -27,7 +25,6 @@
 
 namespace {
 
-/// A round that counts: an arrow from the left at MEDIUM, after 75 s, 12 kills.
 dotio::RoundEnd counted_round() {
     dotio::RoundEnd end;
     end.numbers = {.difficulty = dotio::Difficulty::medium,
@@ -41,7 +38,6 @@ dotio::RoundEnd counted_round() {
     return end;
 }
 
-/// The notes section of `screen`, or null without one.
 const kinetra::ui::EndNotes *notes_of(const kinetra::ui::EndScreen &screen) {
     for (const auto &section : screen.sections)
         if (const auto *notes = std::get_if<kinetra::ui::EndNotes>(&section))
@@ -49,10 +45,9 @@ const kinetra::ui::EndNotes *notes_of(const kinetra::ui::EndScreen &screen) {
     return nullptr;
 }
 
-/// Ticks an application runs over `frames` frames of 1/60 s with its run_factor at `factor`.
 std::uint64_t ticks_at(double factor, int frames = 120) {
     auto application = std::make_unique<dotio::Application>(42, dotio::Difficulty::medium);
-    application->debug = application->invulnerable = true; // No death ends the count.
+    application->debug = application->invulnerable = true;
     kinetra::Camera2D camera;
     camera.viewport = {1280, 720};
     camera.pixels_per_unit = dotio::initial_zoom;
@@ -65,7 +60,7 @@ std::uint64_t ticks_at(double factor, int frames = 120) {
     return ticks;
 }
 
-} // namespace
+}
 
 TEST_CASE("the hit's side on Dotio's end screen goes by the larger component, with +Y down") {
     CHECK(dotio::hit_side({-1, 0}) == "the left");
@@ -104,7 +99,6 @@ TEST_CASE("a round's reasons not to count come one each, in the contract's order
     CHECK(all[2].find("slower") != std::string::npos);
     CHECK(all[3].find("step") != std::string::npos);
 
-    // Each condition alone gives its own line only.
     const auto alone = [](dotio::RoundEnd round, dotio::RoundTime time) {
         return dotio::not_counted_reasons(round, time);
     };
@@ -178,7 +172,6 @@ TEST_CASE("Dotio's card of a round that does not count lists every reason, the s
 }
 
 namespace {
-/// The figures of `screen`; fails the test without them.
 const std::vector<kinetra::ui::EndFigure> &figures_of(const kinetra::ui::EndScreen &screen) {
     for (const auto &section : screen.sections)
         if (const auto *figures = std::get_if<kinetra::ui::EndFigures>(&section))
@@ -188,11 +181,10 @@ const std::vector<kinetra::ui::EndFigure> &figures_of(const kinetra::ui::EndScre
     return none;
 }
 
-/// A record of 4:21 with 61 kills and a bolt of 9.5, played on 2026-12-01.
 dotio::Record long_record() {
     return {261.0f, 61, 9.5f, "2026-12-01"};
 }
-} // namespace
+}
 
 TEST_CASE("Dotio's card compares a round that falls short with the record as it was (#476)") {
     const auto screen = dotio::end_screen_of(counted_round(), {}, {.before = long_record()});
@@ -229,7 +221,6 @@ TEST_CASE("Dotio's card of a new record has the badge and the gain over the old 
     CHECK(figures[1].comparison == "record 61");
     CHECK(figures[1].trend == kinetra::ui::Trend::better);
 
-    // The first record of a difficulty: the badge, nothing to compare with.
     const auto first = dotio::end_screen_of(end, {}, {.before = {}, .new_record = true});
     CHECK(first.badge == "NEW RECORD");
     for (const auto &figure : figures_of(first))
@@ -275,10 +266,8 @@ TEST_CASE("Dotio's slow-down lasts 1.0 s then holds 0.3 s, and in calm mode stop
 }
 
 TEST_CASE("Dotio's run_factor scales the world's time and keeps the fraction of a tick (#476)") {
-    // 2 s of frames at 60 FPS and 60 UPS: 120 ticks at full time.
     const auto full = ticks_at(1);
     CHECK(full == 120);
-    // Half the time is half the ticks, although no frame is worth a whole tick on its own.
     const auto half = ticks_at(0.5);
     CHECK(half >= 59);
     CHECK(half <= 61);
@@ -314,7 +303,6 @@ TEST_CASE("a single step queued while Dotio's run is frozen runs no tick and sta
 
 TEST_CASE("Dotio's card of a record won on kills at the same second ties the time, a gain of a minute reads "
           "m:ss (#476)") {
-    // More kills at the same whole second beats the record (RecordBook::offer): the time ties.
     auto kills = counted_round();
     kills.numbers.seconds_survived = 261.9f;
     kills.numbers.kills = 62;
@@ -325,7 +313,6 @@ TEST_CASE("Dotio's card of a record won on kills at the same second ties the tim
     CHECK(figures[1].comparison == "record 61");
     CHECK(figures[1].trend == kinetra::ui::Trend::better);
 
-    // A gain of a minute or more reads as m:ss, as the shortfall does.
     auto longer = counted_round();
     longer.numbers.seconds_survived = 326.5f;
     const auto gained = dotio::end_screen_of(longer, {}, {.before = long_record(), .new_record = true});
@@ -356,7 +343,7 @@ TEST_CASE("Dotio's card shows the world's seed with its tip, and a refusal in it
     auto screen = dotio::end_screen_of(counted_round(), {}, {}, 3141592653u);
     const auto index = dotio::seed_section(screen);
     REQUIRE(index);
-    CHECK(*index == 2); // After the figures and the health, before any note.
+    CHECK(*index == 2);
     const auto seed = [&screen, &index] {
         return std::get<kinetra::ui::EndFigures>(screen.sections[*index]);
     };
@@ -373,14 +360,12 @@ TEST_CASE("Dotio's card shows the world's seed with its tip, and a refusal in it
     dotio::show_seed_refused(screen, false);
     CHECK(seed().figures[0].comparison == dotio::seed_tip);
     CHECK(seed().figures[0].trend == kinetra::ui::Trend::none);
-    // A card without a seed is left as it is.
     auto plain = dotio::end_screen_of(counted_round(), {});
     const auto sections = plain.sections.size();
     dotio::show_seed_refused(plain, true);
     CHECK(plain.sections.size() == sections);
 }
 
-// Written by a tester from the contract of end_screen.h (#477), not from the code.
 TEST_CASE("Dotio's card shows seed zero and the largest seed as they are typed (#477)") {
     for (const std::uint32_t seed : {0u, 4294967295u}) {
         CAPTURE(seed);
@@ -389,7 +374,6 @@ TEST_CASE("Dotio's card shows seed zero and the largest seed as they are typed (
         REQUIRE(index);
         const auto &shown = std::get<kinetra::ui::EndFigures>(screen.sections[*index]).figures.at(0);
         CHECK(shown.value == std::to_string(seed));
-        // What the card shows reads back as that seed.
         const auto read = dotio::parse_seed_entry(shown.value);
         CHECK(read.kind == dotio::SeedEntry::Kind::seed);
         CHECK(read.seed == seed);
@@ -404,7 +388,6 @@ TEST_CASE("a typed seed of ten digits with spaces around it still reads as that 
     }
     CHECK(dotio::parse_seed_entry("  4294967295  ").seed == 4294967295u);
     CHECK(dotio::parse_seed_entry(" 0000000000").seed == 0);
-    // Eleven characters that are digits but one: still refused, spaces or not.
     CHECK(dotio::parse_seed_entry(" 42949672950 ").kind == Kind::refused);
 }
 
@@ -422,7 +405,6 @@ TEST_CASE("the seed field and NEW lie in the card's seed section, under its labe
     REQUIRE(layout);
     const auto section =
         kinetra::ui::end_screen_layout(frame, area, screen).sections.at(*dotio::seed_section(screen));
-    // The row lies in the section, below its top (the label), and holds the field and NEW.
     CHECK(layout->row.left() >= section.left());
     CHECK(layout->row.right() <= section.right());
     CHECK(layout->row.top() > section.top());
@@ -434,10 +416,8 @@ TEST_CASE("the seed field and NEW lie in the card's seed section, under its labe
     CHECK(layout->fresh.top() == layout->row.top());
     CHECK(layout->field.size.x > 0);
     CHECK(layout->fresh.size.x > 0);
-    // Room for the longest seed in the field on a card of this size.
     CHECK(layout->field.size.x >= kinetra::ui::text_width(theme, kinetra::ui::TextRole::body, "4294967295"));
 
-    // On any window, a row it gives stays within its section.
     for (const kinetra::Vec2 size :
          {kinetra::Vec2{320, 240}, kinetra::Vec2{200, 900}, kinetra::Vec2{3840, 2160}}) {
         CAPTURE(size.x);
@@ -453,4 +433,172 @@ TEST_CASE("the seed field and NEW lie in the card's seed section, under its labe
         CHECK(small->row.bottom() <= room.bottom() + 0.001f);
         CHECK(small->field.right() <= small->fresh.left());
     }
+}
+
+TEST_CASE(
+    "LAUNCHER stands left of PLAY AGAIN inside the card, with room for its label, on any window (#1056)") {
+    kinetra::SyntheticInput synthetic;
+    const auto none = synthetic.next_frame();
+    const auto theme = kinetra::ui::default_theme();
+    const auto screen = dotio::end_screen_of(counted_round(), {}, {}, 42);
+    for (const kinetra::Vec2 size :
+         {kinetra::Vec2{1280, 800}, kinetra::Vec2{390, 844}, kinetra::Vec2{844, 390}, kinetra::Vec2{360, 640},
+          kinetra::Vec2{320, 568}, kinetra::Vec2{568, 320}, kinetra::Vec2{3840, 2160}}) {
+        CAPTURE(size.x);
+        CAPTURE(size.y);
+        kinetra::ui::FrameState state;
+        const kinetra::ui::Frame frame(none, theme, kinetra::DebugMenu::scale(size), state, nullptr);
+        const kinetra::ui::Rect area{{0, 0}, size};
+        const auto layout = kinetra::ui::end_screen_layout(frame, area, screen);
+        const auto launcher = dotio::launcher_layout(frame, area, screen);
+        CHECK(launcher.left() >= layout.card.left());
+        CHECK(launcher.right() < layout.action.left());
+        CHECK(launcher.top() == layout.action.top());
+        CHECK(launcher.size.y == layout.action.size.y);
+        CHECK(launcher.bottom() <= area.bottom());
+        CHECK_MESSAGE(launcher.size.x >=
+                          kinetra::ui::text_width(theme, kinetra::ui::TextRole::body, dotio::launcher_label) *
+                              frame.scale(),
+                      "the label fits");
+    }
+}
+
+TEST_CASE("LAUNCHER on Dotio's fullest card stays in the window and the card and overlaps neither "
+          "PLAY AGAIN nor the seed's row (#1056)") {
+    kinetra::SyntheticInput synthetic;
+    const auto none = synthetic.next_frame();
+    const auto theme = kinetra::ui::default_theme();
+    dotio::RoundEnd end = counted_round();
+    end.invulnerable_used = true;
+    dotio::RecordShown record;
+    record.before = dotio::Record{};
+    record.new_record = true;
+    record.save_failed = true;
+    auto screen = dotio::end_screen_of(end, {.slowed = true, .stepped = true}, record, 4294967295u);
+    dotio::show_seed_refused(screen, true);
+    const auto overlaps = [](kinetra::ui::Rect a, kinetra::ui::Rect b) {
+        return a.left() < b.right() && b.left() < a.right() && a.top() < b.bottom() && b.top() < a.bottom();
+    };
+    for (const kinetra::Vec2 size :
+         {kinetra::Vec2{320, 480}, kinetra::Vec2{320, 568}, kinetra::Vec2{480, 320}, kinetra::Vec2{375, 667},
+          kinetra::Vec2{412, 915}}) {
+        CAPTURE(size.x);
+        CAPTURE(size.y);
+        kinetra::ui::FrameState state;
+        const kinetra::ui::Frame frame(none, theme, kinetra::DebugMenu::scale(size), state, nullptr);
+        const kinetra::ui::Rect area{{0, 0}, size};
+        const auto layout = kinetra::ui::end_screen_layout(frame, area, screen);
+        const auto launcher = dotio::launcher_layout(frame, area, screen);
+        CHECK(launcher.size.x >=
+              kinetra::ui::text_width(theme, kinetra::ui::TextRole::body, dotio::launcher_label) *
+                  frame.scale());
+        CHECK(launcher.size.y > 0);
+        CHECK(launcher.left() >= area.left());
+        CHECK(launcher.top() >= area.top());
+        CHECK(launcher.right() <= area.right());
+        CHECK(launcher.bottom() <= area.bottom());
+        CHECK(launcher.left() >= layout.card.left());
+        CHECK(launcher.bottom() <= layout.card.bottom());
+        CHECK_FALSE(overlaps(launcher, layout.action));
+        if (const auto seed = dotio::seed_entry_layout(frame, area, screen))
+            CHECK_FALSE(overlaps(launcher, seed->row));
+        for (const auto &section : layout.sections)
+            CHECK_FALSE(overlaps(launcher, section));
+    }
+}
+
+TEST_CASE(
+    "Dotio's card with a killcam puts it beside the health of the same seconds, from its start (#477)") {
+    auto screen = dotio::end_screen_of(counted_round(), {}, {}, 42u);
+    const auto index = dotio::killcam_section(screen);
+    REQUIRE(index);
+    dotio::show_killcam(screen, dotio::killcam_seconds);
+    const auto &series = std::get<kinetra::ui::EndSeries>(screen.sections[*index]);
+    REQUIRE(series.view);
+    CHECK(series.view->label == dotio::killcam_label);
+    CHECK(series.label == dotio::killcam_health_label);
+    CHECK(series.samples.size() == dotio::RoundEnd::trace_samples);
+    REQUIRE(series.marker);
+    CHECK(*series.marker == doctest::Approx(0));
+
+    auto short_run = dotio::end_screen_of(counted_round(), {}, {}, 42u);
+    dotio::show_killcam(short_run, 2);
+    const auto &whole = std::get<kinetra::ui::EndSeries>(short_run.sections[*index]);
+    CHECK(whole.view->label == dotio::killcam_whole_label);
+    CHECK(*whole.marker == doctest::Approx(0.6f));
+}
+
+TEST_CASE("the killcam's playhead walks the health line's last seconds and stays on it (#477)") {
+    CHECK(dotio::killcam_marker(0, 5) == doctest::Approx(0));
+    CHECK(dotio::killcam_marker(0.5, 5) == doctest::Approx(0.5f));
+    CHECK(dotio::killcam_marker(1, 5) == doctest::Approx(1));
+    CHECK(dotio::killcam_marker(0, 1) == doctest::Approx(0.8f));
+    CHECK(dotio::killcam_marker(1, 1) == doctest::Approx(1));
+    CHECK(dotio::killcam_marker(-1, 5) == doctest::Approx(0));
+    CHECK(dotio::killcam_marker(2, 5) == doctest::Approx(1));
+    CHECK(dotio::killcam_marker(std::numeric_limits<double>::quiet_NaN(), 5) == doctest::Approx(0));
+    CHECK(dotio::killcam_marker(0, 9) == doctest::Approx(0));
+
+    auto plain = dotio::end_screen_of(counted_round(), {}, {}, 42u);
+    dotio::show_killcam_at(plain, 0.5, 5);
+    CHECK_FALSE(std::get<kinetra::ui::EndSeries>(plain.sections[*dotio::killcam_section(plain)]).marker);
+    dotio::show_killcam(plain, 5);
+    dotio::show_killcam_at(plain, 0.25, 5);
+    CHECK(*std::get<kinetra::ui::EndSeries>(plain.sections[*dotio::killcam_section(plain)]).marker ==
+          doctest::Approx(0.25f));
+}
+
+TEST_CASE("the killcam's view lies in the card beside the plot, and the seed, LAUNCHER and PLAY AGAIN keep "
+          "clear of it (#477)") {
+    kinetra::SyntheticInput synthetic;
+    const auto none = synthetic.next_frame();
+    const auto theme = kinetra::ui::default_theme();
+    auto screen = dotio::end_screen_of(counted_round(), {}, {}, 42u);
+    kinetra::ui::FrameState plain_state;
+    const kinetra::ui::Frame plain_frame(none, theme, 1, plain_state, nullptr);
+    CHECK_FALSE(dotio::killcam_view(plain_frame, {{0, 0}, {1280, 800}}, screen));
+    dotio::show_killcam(screen, 5);
+    const auto overlaps = [](kinetra::ui::Rect a, kinetra::ui::Rect b) {
+        return a.left() < b.right() && b.left() < a.right() && a.top() < b.bottom() && b.top() < a.bottom();
+    };
+    for (const kinetra::Vec2 size :
+         {kinetra::Vec2{1280, 800}, kinetra::Vec2{1920, 1080}, kinetra::Vec2{412, 915}}) {
+        CAPTURE(size.x);
+        kinetra::ui::FrameState state;
+        const kinetra::ui::Frame frame(none, theme, kinetra::DebugMenu::scale(size), state, nullptr);
+        const kinetra::ui::Rect area{{0, 0}, size};
+        const auto layout = kinetra::ui::end_screen_layout(frame, area, screen);
+        const auto view = dotio::killcam_view(frame, area, screen);
+        REQUIRE(view);
+        const auto section = layout.sections[*dotio::killcam_section(screen)];
+        CHECK(view->left() >= section.left());
+        CHECK(view->right() <= section.right());
+        CHECK(view->top() >= section.top());
+        CHECK(view->bottom() <= section.bottom());
+        CHECK(view->size.x / view->size.y == doctest::Approx(16.f / 9.f).epsilon(0.05));
+        if (layout.card.size.x >= screen.narrow_width)
+            CHECK(view->size.x < 0.55f * section.size.x);
+        CHECK_FALSE(overlaps(*view, layout.action));
+        CHECK_FALSE(overlaps(*view, dotio::launcher_layout(frame, area, screen)));
+        if (const auto seed = dotio::seed_entry_layout(frame, area, screen))
+            CHECK_FALSE(overlaps(*view, seed->row));
+    }
+}
+
+TEST_CASE("the killcam's camera follows the re-run's player and shows a wider piece of the world than the "
+          "panel would at the game's zoom (#477)") {
+    dotio::Application shown(42, dotio::Difficulty::medium);
+    kinetra::Camera2D live;
+    live.viewport = {1280, 800};
+    live.pixels_per_unit = dotio::initial_zoom;
+    const kinetra::ui::Rect view{{100, 100}, {320, 180}};
+    const auto camera = dotio::killcam_camera(shown, view, live);
+    CHECK(camera.viewport.x == view.size.x);
+    CHECK(camera.viewport.y == view.size.y);
+    CHECK(camera.position.x ==
+          doctest::Approx(dotio::to_world(shown.simulation().get_player().body.position).x));
+    CHECK(camera.position.y ==
+          doctest::Approx(dotio::to_world(shown.simulation().get_player().body.position).y));
+    CHECK(camera.viewport.x / camera.pixels_per_unit ==
+          doctest::Approx(dotio::killcam_screen_share * live.viewport.x / live.pixels_per_unit));
 }

@@ -1,8 +1,7 @@
-"""Unit tests of windows_watch.py, with GitHub replaced by a stub that answers from recorded
-job lists and remembers the writes."""
-
 from __future__ import annotations
 
+import os
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -23,7 +22,6 @@ BUILD = "Build and test on Windows"
 
 def job(name: str, conclusion: str | None, failed_step: str | None = None,
         steps: list[tuple[str, str]] | None = None) -> dict:
-    """A job of the jobs API; `steps` as (name, conclusion), as ci.yml's windows job names them."""
     if steps is None:
         steps = [(SETUP, "success"), (RETRY, "skipped")]
         if failed_step:
@@ -37,11 +35,9 @@ GREEN = [job("linux (build)", "success"), job("windows (UCRT64)", "success"),
 RED = [job("linux (build)", "success"),
        job("windows (UCRT64)", "failure", BUILD),
        job("windows (CLANG64)", "success")]
-# Both setup attempts stalled: the retry is the step that failed the job.
 STALL = [job("windows (UCRT64)", "failure",
              steps=[(SETUP, "failure"), (RETRY, "failure"), (BUILD, "skipped")]),
          job("windows (CLANG64)", "success")]
-# The first setup stalled, the retry passed and the build broke: the build is the cause.
 BREAK_AFTER_RETRY = [job("windows (UCRT64)", "failure",
                          steps=[(SETUP, "failure"), (RETRY, "success"), (BUILD, "failure")]),
                      job("windows (CLANG64)", "success")]
@@ -51,8 +47,6 @@ DOCS_ONLY = [job("changes", "success"), job("windows (${{ matrix.msystem }})", "
 
 
 class Stub:
-    """Answers `gh api` paths from recorded data and records every write."""
-
     def __init__(self, jobs: dict[int, list[dict]], issues: list[dict] | None = None,
                  earlier: list[tuple[int, str]] | None = None) -> None:
         self.jobs = jobs
@@ -218,12 +212,10 @@ class WatchTests(unittest.TestCase):
         self.assertNotIn(f"step \"{SETUP}\"", body)
 
     def test_a_rerun_of_an_older_run_decides_nothing(self) -> None:
-        # Run 60 turned green on a rerun, but run 61 of a newer commit of main is red.
         stub = Stub({60: GREEN, 61: RED}, issues=[{"number": 9, "title": w.TITLE}],
                     earlier=[(61, RED_SHA), (60, GREEN_SHA)])
         self.assertIsNone(run(stub, 60, GREEN_SHA))
         self.assertEqual(stub.writes, [])
-        # Run 62 turned red on a rerun while run 63 of main's head is green.
         stub = Stub({62: RED, 63: GREEN}, earlier=[(63, GREEN_SHA), (62, RED_SHA)])
         self.assertIsNone(run(stub, 62))
         self.assertEqual(stub.writes, [])
@@ -244,20 +236,26 @@ class WatchTests(unittest.TestCase):
         self.assertIn("and 5 more", body)
 
     def test_the_issue_sends_the_worker_to_its_own_run_not_to_a_label(self) -> None:
-        # Every pull request runs both entries (#1000), so no label is needed to reproduce.
         body = w.issue_body(REPO, 1, RED_SHA, [("windows (UCRT64)", "s")], GREEN_SHA, [])
         self.assertNotIn("label `windows`", body)
         self.assertNotIn("runs only `windows (CLANG64)`", body)
-        self.assertIn("docs/windows.md#continuous-integration", body)
+        self.assertIn("/wiki/Shared-windows#continuous-integration", body)
 
     def test_the_issue_links_a_heading_that_exists(self) -> None:
-        docs = Path(__file__).resolve().parents[3] / "docs" / "windows.md"
-        self.assertIn("\n## Continuous integration\n", docs.read_text(encoding="utf-8"))
+        root = Path(__file__).resolve().parents[3]
+        git = ["git", "-C", str(root)]
+        tree = subprocess.run([*git, "ls-tree", "-r", "--name-only", "origin/wiki"], capture_output=True, text=True)
+        if tree.returncode != 0:
+            if os.environ.get("KINETRA_WIKI_FETCH"):
+                self.fail("no origin/wiki ref after the Documentation links step: push Lab's wiki branch to origin")
+            self.skipTest("no origin/wiki ref (git fetch origin wiki:refs/remotes/origin/wiki)")
+        paths = [path for path in tree.stdout.splitlines() if Path(path).name == "Shared-windows.md" and "moved/" not in path]
+        self.assertEqual(len(paths), 1, paths)
+        page = subprocess.run([*git, "show", f"origin/wiki:{paths[0]}"], capture_output=True, text=True, check=True)
+        self.assertIn("\n## Continuous integration\n", page.stdout)
 
 
 
-# Job and step names as ci.yml gives them in the jobs API (recorded from runs of main on
-# 2026-12-18), for the tester's cases below.
 LINUX_BUILD_STEP = ("Full build and test (applications, engine and Lab warnings as errors, graphics "
                     "tests and smoke runs with software OpenGL)")
 COVERAGE_STEP = "Logic suites with coverage counters (coverage preset, without soak runs)"
@@ -266,7 +264,6 @@ SAVE_CACHE = "Save the compiler cache (main only)"
 
 
 def main_run(**failed: list[tuple[str, str]]) -> list[dict]:
-    """Every job of a run of main, all passed, but those in `failed` (job name -> its steps)."""
     names = ["changes", "linux (build)", "linux (clang-tidy)", "linux (sanitizers)", "linux (fuzz)",
              "linux (coverage)", "windows (UCRT64)", "windows (CLANG64)", "web", "bench"]
     jobs = [job(n, "failure", steps=failed[n]) if n in failed else job(n, "success") for n in names]
@@ -275,12 +272,7 @@ def main_run(**failed: list[tuple[str, str]]) -> list[dict]:
 
 
 class TesterTests(unittest.TestCase):
-    """Cases from the tester session of SMB-M87/Kinetra-Lab#1021, from the contract in
-    tools/ci/README.md and SMB-M87/Kinetra#429."""
-
     def test_a_failed_changes_job_turns_main_red(self) -> None:
-        # The changes job runs the docs links, the mathematics check and the explain cards: a
-        # docs-only push that breaks them is a red main too.
         jobs = main_run(changes=[("Documentation links (no build needed)", "failure")])
         stub = Stub({80: jobs, 79: main_run()}, earlier=[(80, RED_SHA), (79, GREEN_SHA)])
         self.assertEqual(run(stub, 80), "open")
@@ -288,7 +280,6 @@ class TesterTests(unittest.TestCase):
         self.assertIn("- `changes`: step \"Documentation links (no build needed)\"\n", body)
 
     def test_the_recorded_coverage_break_of_main_opens_one_issue_naming_only_coverage(self) -> None:
-        # Run 50301853758 of main: coverage failed, and checks with it; checks is never named.
         red = main_run(**{"linux (coverage)": [(COVERAGE_STEP, "failure"),
                                                ("Coverage report (gcovr)", "skipped"),
                                                ("Upload the coverage report", "skipped")]})
@@ -314,7 +305,6 @@ class TesterTests(unittest.TestCase):
         self.assertTrue(w.is_infra("Restore the Emscripten SDK"))
 
     def test_a_job_cancelled_beside_a_break_leaves_main_red_and_unnamed(self) -> None:
-        # Before #915 a newer run of main cancelled the sanitizers of an older one.
         jobs = main_run(**{"windows (UCRT64)": [(BUILD, "failure")]})
         jobs = [job(j["name"], "cancelled", steps=[(SAVE_CACHE, "cancelled")])
                 if j["name"] == "linux (sanitizers)" else j for j in jobs]
@@ -322,8 +312,6 @@ class TesterTests(unittest.TestCase):
         self.assertEqual(w.failures(jobs), [("windows (UCRT64)", BUILD)])
 
     def test_a_break_with_a_failed_step_after_it_is_not_only_infrastructure(self) -> None:
-        # The cache is saved and the tidy findings uploaded with !cancelled(), also after a
-        # break; when such a step fails too, the break is still the job's cause and needs a worker.
         jobs = main_run(**{"linux (build)": [(LINUX_BUILD_STEP, "failure"), (SAVE_CACHE, "failure")]})
         stub = Stub({95: jobs, 94: main_run()}, earlier=[(95, RED_SHA), (94, GREEN_SHA)])
         self.assertEqual(run(stub, 95), "open")
@@ -332,8 +320,6 @@ class TesterTests(unittest.TestCase):
         self.assertNotIn("Every failure is infrastructure", body)
 
     def test_the_titles_are_the_ones_kinetras_merge_gate_refuses_on(self) -> None:
-        # merge_pr.py refuses other merges while an issue with one of WATCH_TITLES is open: a
-        # title only one side knows would let merges through a red main.
         import ast
         merge_pr = Path(__file__).resolve().parents[3] / "external/Kinetra/tools/merge_pr.py"
         if not merge_pr.is_file():

@@ -11,4 +11,4 @@ MovingObject::MovingObject() : MovingObject({}, 0.0f, false) {
 void MovingObject::update(const float delta) {
     kinetra::integrate(body, delta);
 }
-} // namespace dotio
+}

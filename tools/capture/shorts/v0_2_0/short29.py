@@ -1,9 +1,3 @@
-"""Short 29, "I deleted one rule: the corridor": Corridor passing twice, corridor traffic on and off.
-
-Without the rule both movers enter the corridor and meet nose to nose in the middle, where they
-stay: neither can pass, neither backs out (corridor recovery is part of the rule), and SAFETY
-STOP keeps them from touching. A counter runs from the moment they stand stuck.
-"""
 import showcases as sc
 
 CAPTURES = sc.i4sim_pair("corridor-passing")

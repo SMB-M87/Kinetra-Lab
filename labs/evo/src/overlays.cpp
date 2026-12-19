@@ -7,19 +7,16 @@
 
 namespace evo {
 namespace {
-/// The key of a cell of the overlay_cell raster from the world's origin.
 std::uint64_t cell_key(kinetra::GridCell cell) {
     return (static_cast<std::uint64_t>(static_cast<std::uint32_t>(cell.column)) << 32) |
            static_cast<std::uint32_t>(cell.row);
 }
 
-/// The cell of `key`.
 kinetra::GridCell key_cell(std::uint64_t key) {
     return {.row = static_cast<std::int32_t>(static_cast<std::uint32_t>(key & 0xffffffffu)),
             .column = static_cast<std::int32_t>(static_cast<std::uint32_t>(key >> 32))};
 }
 
-/// A grid over `area` with 1 in each cell whose center `inside` holds.
 template <typename Inside>
 Grid marked_grid(const World &world, kinetra::Aabb area, float cell, Inside inside) {
     auto grid = grid_over(area, world.bounds(), cell);
@@ -29,14 +26,12 @@ Grid marked_grid(const World &world, kinetra::Aabb area, float cell, Inside insi
     return grid;
 }
 
-/// The cells of `cell` from the corner of `low`'s cell to the far corner of `high`'s, on the
-/// raster from the world's origin.
 kinetra::Aabb whole_cells(kinetra::Vec2 low, kinetra::Vec2 high, float cell) {
     const kinetra::Vec2 half{cell / 2, cell / 2};
     return {kinetra::grid_cell_center(kinetra::grid_cell(low, cell), cell) - half,
             kinetra::grid_cell_center(kinetra::grid_cell(high, cell), cell) + half};
 }
-} // namespace
+}
 
 Grid grid_over(kinetra::Aabb area, kinetra::Aabb bounds, float cell) {
     if (!area.overlaps(bounds))
@@ -103,7 +98,6 @@ void Territory::observe(const World &world) {
     for (const auto &creature : world.creatures())
         if (creature.role == Role::grazer)
             marks_[cell_key(kinetra::grid_cell(creature.position, overlay_cell))] = {now, creature.tribe};
-    // Forgetting walks every mark, so it runs once a simulated second.
     if (now - pruned_at_ >= 1 || now < pruned_at_) {
         std::erase_if(marks_,
                       [now](const auto &entry) { return now - entry.second.seconds > memory_seconds; });
@@ -125,8 +119,6 @@ TerritoryGrid Territory::grid(const World &world, kinetra::Aabb area, float cell
         const auto fresh = static_cast<float>(1 - age / memory_seconds);
         auto &value = freshness.at(*at);
         auto &tribe = tribes.at(*at);
-        // The freshest mark wins; at a tie the lower tribe, so the grid does not hang on the
-        // order of the map.
         if (fresh > value || (fresh == value && mark.tribe < tribe)) {
             value = fresh;
             tribe = mark.tribe;
@@ -147,4 +139,4 @@ void Territory::clear() {
     pruned_at_ = 0;
 }
 
-} // namespace evo
+}

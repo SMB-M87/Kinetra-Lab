@@ -1,7 +1,3 @@
-// Dotio's saved HUD places (dotio/presentation/hud_file.h, SMB-M87/Kinetra-Lab#943): every field
-// round-trips through a memory and a folder store, no file gives the automatic places, a broken
-// file is set aside, a newer build's is kept, and nothing is read or written when the run's
-// saved settings leave the places out.
 #include "dotio/presentation/hud_file.h"
 
 #include "kinetra_lab/storage.h"
@@ -22,7 +18,6 @@ namespace fs = std::filesystem;
 using kinetra::ui::Anchor;
 using kinetra::ui::Placement;
 
-/// Places with every field away from its default.
 dotio::HudPlaces moved() {
     dotio::HudPlaces places;
     places.map = {Placement{Anchor::bottom_left, {12.5f, -30}}, 0.7f};
@@ -31,7 +26,6 @@ dotio::HudPlaces moved() {
     return places;
 }
 
-/// A folder of its own for one test, removed at the end.
 struct Folder {
     fs::path path =
         fs::temp_directory_path() /
@@ -46,7 +40,7 @@ std::string file(const std::string &data, int version = 1) {
     return R"({"format":"dotio.hud","version":)" + std::to_string(version) + R"(,"data":)" + data + "}";
 }
 
-} // namespace
+}
 
 TEST_CASE("Dotio's HUD places survive a write and a read in a memory and a folder store") {
     Folder folder;
@@ -55,7 +49,6 @@ TEST_CASE("Dotio's HUD places survive a write and a read in a memory and a folde
     for (kinetra_lab::Store *store :
          {static_cast<kinetra_lab::Store *>(&memory), static_cast<kinetra_lab::Store *>(&files)}) {
         CHECK(dotio::saved_hud(*store) == dotio::HudPlaces{});
-        // The automatic places need no file.
         CHECK_FALSE(dotio::save_hud(*store, {}));
         CHECK_FALSE(store->read(dotio::hud_entry));
 
@@ -63,7 +56,6 @@ TEST_CASE("Dotio's HUD places survive a write and a read in a memory and a folde
         CHECK(dotio::saved_hud(*store) == moved());
         CHECK_FALSE(dotio::save_hud(*store, moved()));
 
-        // Each field on its own.
         auto places = moved();
         places.map.placement.reset();
         CHECK(dotio::save_hud(*store, places));
@@ -78,7 +70,6 @@ TEST_CASE("Dotio's HUD places survive a write and a read in a memory and a folde
             CHECK(dotio::saved_hud(*store) == places);
         }
 
-        // RESET's automatic places are written over moved ones.
         CHECK(dotio::save_hud(*store, {}));
         CHECK(dotio::saved_hud(*store) == dotio::HudPlaces{});
     }
@@ -124,7 +115,6 @@ TEST_CASE("a broken HUD file of Dotio is set aside, and a newer build's is kept"
         CHECK(dotio::saved_hud(broken) == moved());
     }
 
-    // Fields it does not hold keep their defaults.
     kinetra_lab::MemoryStore partial;
     REQUIRE(partial.write(dotio::hud_entry, file(R"({"map":{"minimized":true}})")));
     dotio::HudPlaces minimized;
@@ -139,11 +129,7 @@ TEST_CASE("a broken HUD file of Dotio is set aside, and a newer build's is kept"
     CHECK(newer.read(dotio::hud_entry) == text);
 }
 
-// Tester's cases (SMB-M87/Kinetra-Lab#982): the file format a player's saved places are kept in.
-
 TEST_CASE("a dotio.hud version 1 file written as hud_format() describes it is read back") {
-    // A file as the documented format says, by hand: each anchor by its name, offsets in panel
-    // pixels. A renamed anchor or field would lose every player's saved places.
     constexpr std::array<std::string_view, kinetra::ui::anchor_count> names{
         "top_left", "top", "top_right", "left", "center", "right", "bottom_left", "bottom", "bottom_right"};
     for (std::size_t anchor = 0; anchor < names.size(); ++anchor) {

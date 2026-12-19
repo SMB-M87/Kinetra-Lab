@@ -1,9 +1,3 @@
-"""Writes the shorts' section of the version's draft release "Video vX.Y.Z": the posting
-schedule and, per short, every text to post, each in a code block of its own so that a phone
-copies it with one tap.
-
-Usage: release.py OUTPUT.md   (KINETRA_SHORTS_VERSION names the version)
-"""
 import sys
 from pathlib import Path
 

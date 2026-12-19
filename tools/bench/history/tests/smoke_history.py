@@ -1,10 +1,3 @@
-"""The experiment history end to end on real outputs: kinetra_bench runs each lab's smoke.json,
-then record_point.py, append_point.py and build_page.py run as CI and the Site workflow run them.
-Also checks that every column charts.json charts is a column of its lab's runs.csv.
-
-Usage: python3 smoke_history.py --bench <kinetra_bench> --work <empty folder>
-"""
-
 from __future__ import annotations
 
 import argparse

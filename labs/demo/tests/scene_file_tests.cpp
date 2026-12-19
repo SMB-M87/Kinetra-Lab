@@ -1,6 +1,3 @@
-// Demo's scene file (#502, step 4): every authored scene written as a file and read back builds
-// the world the code builds, body for body; a broken file lists every problem with its place.
-
 #include "demo/application.h"
 #include "demo/presentation/scene_file.h"
 #include "demo/scenario.h"
@@ -27,10 +24,8 @@ using demo::Scenario;
 using nlohmann::json;
 
 constexpr std::uint32_t seed = 42;
-/// Ticks each pair of worlds runs side by side: ten seconds.
 constexpr int ticks = 600;
 
-/// The scenes with a fixed layout, GRAVITY to RALLY: every scenario but TERRAIN.
 std::vector<Scenario> authored_scenes() {
     std::vector<Scenario> scenes;
     for (std::size_t index = 1; index < demo::scenario_labels().size(); ++index)
@@ -38,11 +33,9 @@ std::vector<Scenario> authored_scenes() {
     return scenes;
 }
 
-/// The fingerprint of every moving body of `application`'s world, frame after frame, for
-/// `ticks` frames of one tick each.
 std::uint64_t run(Application &application) {
     auto camera = demo::testing::session_camera();
-    kinetra_lab::testing::Fingerprint fingerprint;
+    kinetra::Fingerprint fingerprint;
     for (int frame = 0; frame < ticks; ++frame) {
         application.advance(demo::testing::frame_seconds, {}, camera);
         demo::testing::add_motion(fingerprint, application.simulation());
@@ -50,7 +43,6 @@ std::uint64_t run(Application &application) {
     return fingerprint.value();
 }
 
-/// The problems of a scene file holding `data`, each as `where: message`.
 std::vector<std::string> problems_of(const json &data) {
     const auto file = demo::read_scene(
         kinetra_lab::encode_scene(demo::scene_format, demo::scene_version, "Test", "", data));
@@ -60,20 +52,17 @@ std::vector<std::string> problems_of(const json &data) {
     return lines;
 }
 
-/// Whether one of `lines` starts with `where` and holds `words`.
 bool has_problem(const std::vector<std::string> &lines, std::string_view where, std::string_view words) {
     return std::ranges::any_of(lines, [&](const std::string &line) {
         return line.starts_with(std::string(where) + ": ") && line.find(words) != std::string::npos;
     });
 }
 
-/// A valid scene of two agents that shuttle between two stops each.
 json two_agents() {
     return json::parse(R"({"agents": [[-8, 0], [8, 0]], "walls": [{"box": [0, 6], "half": [0.5, 5]}],
                            "script": {"shuttle": {"stops": [[[-8, 0], [8, 0]], [[8, 0], [-8, 0]]]}}})");
 }
 
-/// The problems of `file`, one per line, for a failing check's message.
 std::string listed(const demo::SceneFile &file) {
     std::string lines;
     for (const auto &problem : file.problems)
@@ -81,7 +70,6 @@ std::string listed(const demo::SceneFile &file) {
     return lines;
 }
 
-/// `lines` one per line, for a failing check's message.
 std::string joined(const std::vector<std::string> &lines) {
     std::string text;
     for (const auto &line : lines)
@@ -96,7 +84,7 @@ std::string read_text(const std::string &path) {
     text << in.rdbuf();
     return text.str();
 }
-} // namespace
+}
 
 TEST_CASE("every authored scene written as a file and read back runs as the code's world") {
     for (const auto scene : authored_scenes()) {
@@ -108,7 +96,6 @@ TEST_CASE("every authored scene written as a file and read back runs as the code
         REQUIRE(file.playable());
         CHECK(file.name == name);
         CHECK(file.summary == demo::scenario_summary(scene));
-        // Written again, the layout read gives the same text: no number moved.
         CHECK(demo::scene_json(file.layout, name, demo::scenario_summary(scene)) == text);
 
         Application from_code(0, seed, scene);
@@ -118,8 +105,6 @@ TEST_CASE("every authored scene written as a file and read back runs as the code
         CHECK(from_file.gravity() == from_code.gravity());
         REQUIRE(from_file.simulation().bodies().world().bodies().size() ==
                 from_code.simulation().bodies().world().bodies().size());
-        // Bit for bit the same motion for ten seconds, so every recorded fingerprint of the
-        // scene (scene_characterization_tests.cpp) holds for the file too.
         CHECK(run(from_file) == run(from_code));
         CHECK(from_file.simulation().population().agents().size() ==
               from_code.simulation().population().agents().size());

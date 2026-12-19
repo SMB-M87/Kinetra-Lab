@@ -1,27 +1,3 @@
-# Runs when CI's run of a push to main completed (SMB-M87/Kinetra-Lab#531): first appends that
-# run's experiment point to the branch bench-data, then publishes the Pages site through
-# site.yml, which so brings the run's coverage report and the point just appended. Only a run of
-# a push to main in this repository: a pull request's or a fork's never reaches the branch or
-# the site. See tools/bench/history/README.md and tools/progress/README.md.
-#
-# - bench-data is the only job in the repository's workflows that writes the experiment
-#   history, and the only one here with contents: write. It lives here, not in site.yml, because
-#   release.yml calls site.yml with contents: read, and GitHub refuses a called workflow whose
-#   jobs ask for more than the caller grants, whatever their if.
-# - It appends whether Pages is on or not, so the history starts at the merge.
-# - The point is data from another job: only the one named artifact is downloaded, into a new,
-#   empty folder, and only its one JSON file is read; append_point.py from main checks every
-#   field and writes the line anew, and nothing from the artifact runs.
-# - Two runs that append at once each retry on a refused push, with the other's point fetched;
-#   no concurrency group, whose waiting run a newer one would replace and so lose a point.
-# - site runs also when bench-data failed or found no point: the coverage report still comes.
-# - windows-watch (#504, every job since SMB-M87/Kinetra#429) turns a red run of main into one
-#   issue, "CI red on main", and closes it at the next green one: it catches a break of main that
-#   the pull requests' runs did not show, such as one only the sanitizers, fuzzer, coverage or
-#   soak tests find, or a compiler MSYS2 updated after the last pull request. It writes only
-#   issues, reads the run's jobs and main's earlier runs through the API, and runs the script
-#   from main, nothing from the run.
-#   See tools/ci/README.md.
 name: After CI
 
 on:
@@ -43,7 +19,6 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
-      # The run's artifact.
       actions: read
     env:
       GH_TOKEN: ${{ github.token }}
@@ -84,8 +59,6 @@ jobs:
               git fetch --quiet origin bench-data
               git worktree add --quiet --detach "$data" FETCH_HEAD
             else
-              # The first point: a branch that shares no history with main. Should it exist
-              # after all, the push below is refused and the next attempt fetches it.
               git worktree add --quiet --orphan -b "bench-data-$attempt" "$data"
             fi
             python3 -B tools/bench/history/append_point.py --point "$POINT" --commit "$HEAD_SHA" --data "$data"
@@ -100,7 +73,7 @@ jobs:
             fi
             sleep $((attempt * 5))
           done
-          echo "::error title=Experiment point not appended::Five pushes to bench-data were refused. If a ruleset limits creating or updating branches, allow bench-data for GitHub Actions. See tools/bench/history/README.md."
+          echo "::error title=Experiment point not appended::Five pushes to bench-data were refused. If a ruleset limits creating or updating branches, allow bench-data for GitHub Actions. See https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-bench-history."
           exit 1
 
   windows-watch:
@@ -110,13 +83,9 @@ jobs:
       && github.event.workflow_run.head_repository.full_name == github.repository }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    # One at a time, none replaced: two runs at once could each open an issue, and a waiting
-    # run that a newer one replaced would skip a decision.
     concurrency:
       group: windows-watch
       cancel-in-progress: false
-    # Its only write is issues; the reads are the run's jobs, main's earlier runs and the
-    # range of commits between them.
     permissions:
       contents: read
       actions: read
@@ -134,15 +103,40 @@ jobs:
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: python3 -B tools/ci/windows_watch.py --repo "$GITHUB_REPOSITORY" --run "$RUN" --sha "$HEAD_SHA"
 
-  site:
-    needs: bench-data
+  newest:
     if: >-
-      ${{ !cancelled() && github.event.workflow_run.event == 'push'
+      ${{ github.event.workflow_run.event == 'push'
+      && github.event.workflow_run.head_branch == 'main'
+      && github.event.workflow_run.head_repository.full_name == github.repository }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      publish: ${{ steps.gate.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          sparse-checkout: tools/ci
+
+      - name: Publish only main's newest commit, once
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: python3 -B tools/ci/pages_gate.py --repo "$GITHUB_REPOSITORY" --sha "$HEAD_SHA" --attempt "$ATTEMPT"
+
+  site:
+    needs: [bench-data, newest]
+    if: >-
+      ${{ !cancelled() && needs.newest.outputs.publish == 'true'
+      && github.event.workflow_run.event == 'push'
       && github.event.workflow_run.head_branch == 'main'
       && github.event.workflow_run.head_repository.full_name == github.repository }}
     permissions:
       contents: read
-      # site.yml reads main's coverage report from CI's artifacts.
       actions: read
       pages: write
       id-token: write

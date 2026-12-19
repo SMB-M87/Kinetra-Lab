@@ -13,9 +13,6 @@
 #include <string>
 #include <vector>
 
-// Movement::body (#652, step 3): a body thrusts along its heading against drag and turns that
-// heading within a turn rate, as BodyScale sets them from its size and elongation.
-
 namespace {
 using evo::testing::bare;
 using evo::testing::run;
@@ -31,29 +28,23 @@ evo::WorldSettings bodies() {
     return settings;
 }
 
-/// A wide meadow of bodies with one creature of `body`, deciding by `brain` every tick, that
-/// neither eats nor breeds.
 evo::World alone(const evo::Body &body, const evo::Brain &brain, evo::WorldSettings settings = bodies()) {
     settings.decision_ticks = 1;
     const std::vector<evo::Founder> founders{{.brain = brain, .tribe = 0, .body = body}};
     return evo::World(settings, 5, founders);
 }
 
-/// The largest push and the top speed of `body` under the default settings.
 float push_of(const evo::Body &body) {
     return evo::WorldSettings{}.max_acceleration * evo::scale_of(body).forward;
 }
 float top_of(const evo::Body &body) {
     return evo::WorldSettings{}.max_speed * evo::scale_of(body).speed;
 }
-/// The turn rate of `body` at `speed`, as move_body() sets it.
 float rate_of(const evo::Body &body, float speed) {
     const evo::WorldSettings settings;
     return settings.turn_rate * evo::scale_of(body).turn_rate / (1 + speed / top_of(body));
 }
 
-/// The radius of the circle a creature of `body` runs at full thrust and full turn, once it
-/// has settled into it.
 float circle_radius(const evo::Body &body) {
     auto world = alone(body, steady(1, 1));
     run(world, 600);
@@ -67,17 +58,15 @@ std::string stored(const evo::World &world) {
     return out.str();
 }
 
-} // namespace
+}
 
 TEST_CASE("BodyScale's limits of a body are 1 for the round body of size 1, and grow as they should (#652)") {
     const auto round = evo::scale_of({});
     for (const float factor : {round.forward_drag, round.side_drag, round.turn_time, round.turn_rate})
         CHECK(factor == 1.f);
-    // A keel: sideways drag elongation times the forward one, which stays push over top speed.
     const auto stretched = evo::scale_of(elongated);
     CHECK(stretched.forward_drag == 1.f);
     CHECK(stretched.side_drag == 3.f);
-    // A larger and longer body has more to swing round, and a longer one turns slower at most.
     CHECK(evo::scale_of(large).turn_time == 2.f);
     CHECK(evo::scale_of(long_large).turn_time == 6.f);
     CHECK(stretched.turn_rate == doctest::Approx(1 / 3.f));
@@ -111,14 +100,11 @@ TEST_CASE(
     const auto heading = world.creatures()[0].facing;
     run(world, 180);
     const auto &creature = world.creatures()[0];
-    // Drag 3 per second: after three seconds within e^-9 of the top speed.
     CHECK(kinetra::length(creature.velocity) ==
           doctest::Approx(evo::WorldSettings{}.max_speed).epsilon(1e-3));
-    // Straight ahead, along a heading that never turned.
     CHECK(creature.facing.x == heading.x);
     CHECK(creature.facing.y == heading.y);
     CHECK(creature.angular_velocity == 0.f);
-    // A larger body reaches its own, lower top speed.
     auto heavy = alone(large, steady(1, 0));
     run(heavy, 180);
     CHECK(kinetra::length(heavy.creatures()[0].velocity) == doctest::Approx(top_of(large)).epsilon(1e-3));
@@ -143,7 +129,6 @@ TEST_CASE(
         const float speed = kinetra::length(creature.velocity);
         CHECK(creature.angular_velocity < rate_of({}, speed));
         CHECK(speed * creature.angular_velocity == doctest::Approx(0.5f * push).epsilon(1e-3));
-        // The velocity itself turns by that acceleration across it.
         const float dt = evo::WorldSettings{}.tick_seconds;
         const float across =
             kinetra::cross(before / kinetra::length(before), creature.velocity - before) / dt;
@@ -176,8 +161,6 @@ TEST_CASE("the turn radius at top thrust grows with elongation (#652)") {
 }
 
 TEST_CASE("a body at rest turns on the spot and reverses its heading within a bounded time (#652)") {
-    // Its turn is left times its rate at rest; it follows in its turn time. Half a turn takes
-    // pi / rate plus about a turn time.
     for (const auto &body : {evo::Body{}, elongated, large, long_large}) {
         CAPTURE(body.size);
         CAPTURE(body.elongation);
@@ -192,11 +175,9 @@ TEST_CASE("a body at rest turns on the spot and reverses its heading within a bo
             ++ticks;
         }
         CHECK(static_cast<float>(ticks) / 60 <= bound);
-        // On the spot: no thrust, so it never moved.
         CHECK(world.creatures()[0].velocity == kinetra::Vec2{});
         CHECK(world.creatures()[0].angular_velocity > 0);
     }
-    // A half ask turns half as fast.
     auto half = alone({}, steady(0, 0.5f));
     run(half, 120);
     CHECK(half.creatures()[0].angular_velocity == doctest::Approx(0.5f * evo::WorldSettings{}.turn_rate));
@@ -217,7 +198,6 @@ TEST_CASE("a world of bodies stored mid-turn goes on tick for tick (#652)") {
     run(world, 120);
     run(again, 120);
     CHECK(stored(again) == stored(world));
-    // A world of bodies goes on as bodies under the rules of gliders.
     auto glide_rules = world.settings();
     glide_rules.movement = evo::Movement::glide;
     std::istringstream in_glide(text);
@@ -230,7 +210,6 @@ TEST_CASE("a world of gliders goes on as bodies under their rules, every angular
     auto world = alone({}, steady(1, 0.7f), glide);
     run(world, 60);
     const auto text = stored(world);
-    // Not version 7: what a world of gliders was written in before.
     CHECK_FALSE(text.starts_with("evo-world 7\n"));
     CHECK(text.find("\nbrain ") == std::string::npos);
     std::istringstream in(text);
@@ -263,8 +242,6 @@ TEST_CASE("a stored creature with a facing of zero is refused, which a body coul
     auto world = alone({}, steady(1, 0.5f));
     run(world, 30);
     auto text = stored(world);
-    // The facing of the first creature: after `c`, nine counts, what it carries, three flags,
-    // its position and its velocity.
     const auto row = text.find("\nc ") + 1;
     std::istringstream words(text.substr(row, text.find('\n', row) - row));
     std::string word;

@@ -1,6 +1,3 @@
-// Window-free tests of the shared guide (kinetra_lab/guide.h): which input the world gets under
-// the `?` button, what the launcher's memory keeps across a run's sessions, the kit's frame
-// order, and which device acted last. Demo's explain tests cover the guide inside a lab.
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/sound.h"
 
@@ -25,7 +22,6 @@ namespace ui = kinetra::ui;
 using kinetra_lab::Guide;
 using kinetra_lab::GuideMemory;
 
-/// A catalog with a card for every id the tests register.
 ui::CardCatalog test_cards() {
     std::vector<ui::ExplainCard> cards;
     for (const char *id : {"t.help", "t.world"})
@@ -34,7 +30,6 @@ ui::CardCatalog test_cards() {
     return ui::CardCatalog{std::move(cards)};
 }
 
-/// A guide over the test catalog.
 struct Fixture {
     std::shared_ptr<GuideMemory> memory;
     Guide guide;
@@ -42,7 +37,6 @@ struct Fixture {
 
     explicit Fixture(std::shared_ptr<GuideMemory> given = std::make_shared<GuideMemory>())
         : memory(std::move(given)), guide(test_cards(), memory, "t.help") {}
-    /// One frame over `input` whose screen registers one widget with card t.world.
     void frame(const kinetra::Input &input, bool panel = false, double elapsed = 1.0 / 60) {
         guide.frame(input, camera, elapsed, nullptr, panel,
                     [](ui::Frame &frame) { frame.explain({{400, 300}, {40, 40}}, "t.world"); });
@@ -55,8 +49,6 @@ struct Fixture {
     }
 };
 
-/// A frame whose left button goes down at `point`: pressed and held. With `right`, the right
-/// button too; `notches` turns the wheel.
 kinetra::Input click_at(kinetra::Vec2 point, bool right = false, float notches = 0) {
     kinetra::SyntheticInput input;
     input.move_to(point).press_button(kinetra::MouseButton::left);
@@ -66,13 +58,12 @@ kinetra::Input click_at(kinetra::Vec2 point, bool right = false, float notches =
         input.scroll(notches);
     return input.next_frame();
 }
-} // namespace
+}
 
 TEST_CASE("a press on the `?` button is the guide's, elsewhere the world's") {
     Fixture fixture;
     CHECK_FALSE(fixture.guide.world_input(click_at(Guide::help_rect().center())).clicked);
     CHECK(fixture.guide.world_input(click_at({600, 400})).clicked);
-    // The wheel passes even over the button.
     const auto wheel = click_at(Guide::help_rect().center(), false, 1);
     CHECK(fixture.guide.world_input(wheel).wheel == 1);
 }
@@ -105,13 +96,11 @@ TEST_CASE("the `?` button turns explain mode on, and the frame registers the scr
 
 TEST_CASE("the guide shows no tour and no hint strip, and a press anywhere but `?` is the world's (#938)") {
     Fixture fixture;
-    // A first start: a memory that never saw this lab.
     for (int i = 0; i < 3; ++i)
         fixture.frame({});
     CHECK(fixture.guide.explained().entries().size() == 2);
     CHECK_FALSE(fixture.guide.explaining());
     CHECK(fixture.guide.shown() == std::nullopt);
-    // Where the hint strip was, at the bottom left, the world gets the press.
     CHECK(fixture.guide.world_input(click_at({60, fixture.camera.viewport.y - 45})).clicked);
 }
 
@@ -119,12 +108,9 @@ TEST_CASE("the `?` button hides with the toolbar while the settings panel is ope
     Fixture fixture;
     fixture.frame({}, true);
     CHECK_FALSE(fixture.shows("t.help"));
-    // A click where the button was does nothing: the panel holds that place.
     fixture.frame(click_at(Guide::help_rect().center()), true);
     CHECK_FALSE(fixture.guide.explaining());
-    // Nor does the guide keep that place from the panel: the press passes on.
     CHECK(fixture.guide.world_input(click_at(Guide::help_rect().center()), true).clicked);
-    // Closed again, the button is back.
     fixture.frame({});
     CHECK(fixture.shows("t.help"));
 }
@@ -178,7 +164,6 @@ TEST_CASE("a live card replaces its catalog card for the element under the point
     REQUIRE(fixture.guide.shown());
     CHECK(fixture.guide.shown()->id == "t.world");
     CHECK(fixture.guide.shown()->what == "Live 0.");
-    // Without it, the catalog's card again.
     fixture.frame(input.next_frame());
     REQUIRE(fixture.guide.shown());
     CHECK(fixture.guide.shown()->what == "What it is.");
@@ -262,7 +247,6 @@ TEST_CASE(
     CHECK(given->lab == "demo");
     REQUIRE(given->settings);
     CHECK(given->settings->store() == run);
-    // Never null: without a store, a memory keeps one of its own.
     const auto without = kinetra_lab::guide_memory(nullptr, "demo");
     REQUIRE(without->store);
     CHECK(dynamic_cast<kinetra_lab::MemoryStore *>(without->store.get()) != nullptr);
@@ -285,7 +269,6 @@ TEST_CASE("the run's settings start from the settings file, and every lab's memo
     CHECK(demo->sound == dotio->sound);
     CHECK(demo->store == store);
 
-    // Without a file: Kinetra's defaults.
     const kinetra_lab::RunSettings fresh(std::make_shared<kinetra_lab::MemoryStore>());
     CHECK(fresh.status() == kinetra_lab::Document::Read::fresh);
     CHECK_FALSE(fresh.accessibility()->calm);
@@ -294,9 +277,6 @@ TEST_CASE("the run's settings start from the settings file, and every lab's memo
 }
 
 TEST_CASE("a run's sound keeps Kinetra's UI-sound default, with or without a settings file") {
-    // The settings file holds SOUND's on and volume only; SoundSettings::ui has no row and is
-    // Kinetra's default (on since SMB-M87/Kinetra-Lab#946), so no run of the labs silences the
-    // UI's clicks by reading its settings.
     const kinetra_lab::RunSettings fresh(std::make_shared<kinetra_lab::MemoryStore>());
     CHECK(fresh.sound()->ui == kinetra::SoundSettings{}.ui);
     CHECK(fresh.sound()->ui);
@@ -334,7 +314,6 @@ TEST_CASE("the guide writes the settings file once per change: CALM MODE and SOU
     fixture.frame(input.next_frame());
     CHECK(settings->writes() == 2);
     CHECK_FALSE(kinetra_lab::RunSettings(store).sound()->on);
-    // An unchanged frame writes nothing.
     fixture.frame(input.next_frame());
     CHECK(settings->writes() == 2);
 }
@@ -419,7 +398,6 @@ TEST_CASE("a memory without run settings writes nothing") {
 }
 
 namespace {
-/// Whether `a` and `b` are the same effect, tone by tone and field by field.
 bool same_effect(const kinetra::SoundEffect &a, const kinetra::SoundEffect &b) {
     if (a.count != b.count)
         return false;
@@ -434,10 +412,9 @@ bool same_effect(const kinetra::SoundEffect &a, const kinetra::SoundEffect &b) {
     }
     return true;
 }
-} // namespace
+}
 
 TEST_CASE("a lab's interface click is the UI kit's felt click, not the palette's chiptune click") {
-    // SMB-M87/Kinetra-Lab#946: the set the user chose by ear (sounds::ui) is what a lab plays.
     const auto settings =
         std::make_shared<kinetra_lab::RunSettings>(std::make_shared<kinetra_lab::MemoryStore>());
     kinetra_lab::SoundCues cues(kinetra_lab::lab_memory(settings, "demo")->sound);
@@ -449,8 +426,6 @@ TEST_CASE("a lab's interface click is the UI kit's felt click, not the palette's
 }
 
 TEST_CASE("UI sounds are on in a run whose settings file was saved, with sound off or on") {
-    // The settings file keeps SOUND and its volume but no UI switch: a run that reads a file still
-    // gets the default, on (SMB-M87/Kinetra-Lab#946), and its labs click.
     for (const bool sound_on : {false, true}) {
         CAPTURE(sound_on);
         const auto store = std::make_shared<kinetra_lab::MemoryStore>();
@@ -465,7 +440,6 @@ TEST_CASE("UI sounds are on in a run whose settings file was saved, with sound o
         cues.click_if(true);
         CHECK(cues.pending().size() == 1);
     }
-    // A memory without run settings and a fresh run hold the default too.
     CHECK(GuideMemory{}.sound->ui);
     CHECK(kinetra_lab::RunSettings(std::make_shared<kinetra_lab::MemoryStore>()).sound()->ui);
 }
@@ -480,7 +454,6 @@ TEST_CASE("switching UI sounds off in one lab's run silences the interface click
     evo.click_if(true);
     CHECK(demo.pending().empty());
     CHECK(evo.pending().empty());
-    // Game cues still queue, and the interface clicks again once UI sounds are back on.
     evo.play(kinetra::sounds::hit());
     evo.settings().ui = true;
     demo.click_if(true);

@@ -1,44 +1,7 @@
-# Publishes the whole GitHub Pages site: the web build of main's newest merge at the root
-# (SMB-M87/Kinetra-Lab#1013), the progress page at /progress/ (SMB-M87/Kinetra-Lab#503), main's
-# coverage report at /coverage/ (SMB-M87/Kinetra-Lab#530) and the experiment history at /bench/
-# (SMB-M87/Kinetra-Lab#531). Pages holds one site and every deploy replaces all of it, so this
-# is the only workflow that deploys: from after-ci.yml when CI's run of a push to main
-# completes, about 20 minutes after the merge, which brings its web build, its coverage report
-# and, appended to the branch bench-data just before, its experiment point; and from
-# release.yml after a version attached its web zip, which brings the version's notes into the
-# progress page. Not on the push itself: a merge publishes once, after its CI run
-# (SMB-M87/Kinetra-Lab#1001). See tools/progress/README.md.
-#
-# This workflow needs no write access to the repository: release.yml calls it with contents:
-# read, and GitHub refuses a called workflow whose jobs ask for more than the caller grants.
-# The one job that writes, bench-data, lives in after-ci.yml.
-#
-# - The game is the kinetra-lab-web artifact of CI's newest green run of a push to main, stamped
-#   with its commit and time by tools/progress/main_page.py; a version keeps its own page as
-#   Kinetra-Lab-web.zip on its release (the user on 2026-12-18, SMB-M87/Kinetra-Lab#1013).
-#   Without such a build, the newest release's Kinetra-Lab-web.zip stands in; without that
-#   either, the run builds the site but deploys nothing, so the published game never goes
-#   offline.
-# - The job that picks the game, builds the page and deploys is one unit in the concurrency
-#   group pages, so a run that picked an older game can never deploy after a newer one; a
-#   waiting run is replaced by a newer one, which picks the game again.
-# - The page is built from main, also when a version's run calls this workflow.
-# - The coverage report is the coverage-report artifact of the newest CI run of a push to main
-#   in this repository that has one (kept 90 days), never a pull request's or a fork's; it is
-#   unzipped into /coverage/ as data, and nothing in it runs. Without one, the site is published
-#   without /coverage/, with a notice, and the progress page does not link it.
-# - Nothing deploys until the user switched Pages on with the source "GitHub Actions"
-#   (tools/release/README.md#the-web-page); before that, a notice, nothing is built, and the
-#   run stays green. Asked in a job of its own, so that no run before the switch makes the
-#   github-pages environment.
-# - workflow_dispatch publishes the site again by hand.
 name: Site
 
 on:
   workflow_dispatch:
-  # From release.yml after a version attached its web zip, and from after-ci.yml when CI's run
-  # of a push to main completed, which made main's coverage report and experiment point; the
-  # switch job's if lets only such a run of CI through.
   workflow_call:
 
 permissions:
@@ -46,8 +9,6 @@ permissions:
 
 jobs:
   switch:
-    # From CI, only a run of a push to main in this repository: a pull request's or a fork's
-    # run never starts a deploy.
     if: >-
       ${{ github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'push'
       && github.event.workflow_run.head_branch == 'main'
@@ -64,13 +25,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # A 404 means Pages is off.
           source="$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type 2> /dev/null)" || source=off
           if [[ $source == workflow ]]; then
             echo "on=true" >> "$GITHUB_OUTPUT"
           else
             echo "on=false" >> "$GITHUB_OUTPUT"
-            echo "::notice title=Site not published::GitHub Pages is not on with the source \"GitHub Actions\" (now: $source), so nothing is published. See tools/release/README.md#the-web-page."
+            echo "::notice title=Site not published::GitHub Pages is not on with the source \"GitHub Actions\" (now: $source), so nothing is published. See https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-release#the-web-page."
           fi
 
   site:
@@ -80,12 +40,9 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      # Main's coverage report, from CI's artifacts.
       actions: read
       pages: write
       id-token: write
-    # Picking the game and deploying it are one unit: one run at a time, and a newer waiting run
-    # replaces an older waiting one.
     concurrency:
       group: pages
       cancel-in-progress: false
@@ -96,12 +53,9 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       PAGES_ARTIFACT: github-pages-${{ github.run_attempt }}
     steps:
-      # The page lists the merges since the last version tag and the clips by their last
-      # change: the whole history and the tags, of Lab and of the Kinetra submodule, but
-      # only the blobs of main's tree.
       - uses: actions/checkout@v7
         with:
-          ref: main
+          ref: ${{ github.event.workflow_run.head_sha || 'main' }}
           fetch-depth: 0
           filter: blob:none
           submodules: true
@@ -112,14 +66,6 @@ jobs:
             git -C external/Kinetra fetch --quiet --unshallow --filter=blob:none origin
           fi
 
-      # The game: the kinetra-lab-web artifact of CI's newest green run of a push to main in this
-      # repository (kept 14 days; a docs-only push builds none, so an older merge's stays), never
-      # a pull request's or a fork's (SMB-M87/Kinetra-Lab#1013). The artifact is data: unzipped
-      # into a folder of its own, nothing in it runs, and main_page.py from main checks the run's
-      # commit and time before it writes them into the page. A build that fails to download or
-      # stamp is cleared and the next older run is tried. Without any, the newest release's
-      # Kinetra-Lab-web.zip stands in, which never expires, so the site never freezes; without
-      # that either, the run deploys nothing and the published site stays.
       - name: Unpack main's newest web build
         id: game
         run: |
@@ -131,6 +77,7 @@ jobs:
           }
           while read -r run sha built; do
             [[ -n $run ]] || continue
+            git merge-base --is-ancestor "$sha" HEAD 2>/dev/null || continue
             found="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?name=kinetra-lab-web" \
               --jq '[.artifacts[] | select(.expired | not)] | length')" || found=0
             (( found > 0 )) || continue
@@ -151,17 +98,13 @@ jobs:
           if [[ -n $tag ]] && gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern Kinetra-Lab-web.zip --dir "$RUNNER_TEMP" \
             && unzip -q "$RUNNER_TEMP/Kinetra-Lab-web.zip" -d site && test -f site/index.html; then
             echo "found=true" >> "$GITHUB_OUTPUT"
-            echo "::warning title=Root shows a version::No green CI run of a push to main has a usable kinetra-lab-web, so the root shows the web page of $tag until the next merge that changes the game. See tools/progress/README.md."
+            echo "::warning title=Root shows a version::No green CI run of a push to main has a usable kinetra-lab-web, so the root shows the web page of $tag until the next merge that changes the game. See https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-progress."
             echo "Game: the web page of $tag (no build of main)" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           find site -mindepth 1 -delete
-          echo "::notice title=No game to publish::Neither a green CI run of main nor a release has a web page, so this run deploys nothing and the published site stays. See tools/progress/README.md."
+          echo "::notice title=No game to publish::Neither a green CI run of main nor a release has a web page, so this run deploys nothing and the published site stays. See https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-progress."
 
-      # Only CI's runs of a push to main in this repository, newest first; the first with an
-      # unexpired report. The artifact is data: unzipped into site/coverage/, nothing in it runs.
-      # Any failure here (a lookup or the download) warns and publishes the site without
-      # /coverage/: the game and the progress page matter more.
       - name: Unpack main's coverage report
         id: coverage
         run: |
@@ -174,7 +117,6 @@ jobs:
             found="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?name=coverage-report" \
               --jq '[.artifacts[] | select(.expired | not)] | length')" || found=0
             (( found > 0 )) || continue
-            # A failed download publishes the site without the report rather than not at all.
             if gh run download "$run" --repo "$GITHUB_REPOSITORY" --name coverage-report --dir "$RUNNER_TEMP/coverage" \
               && test -f "$RUNNER_TEMP/coverage/index.html"; then
               mkdir -p site/coverage
@@ -186,10 +128,8 @@ jobs:
             echo "::warning title=Coverage report not read::The coverage-report of CI run $run could not be downloaded, so the site is published without /coverage/."
             exit 0
           done
-          echo "::notice title=No coverage report::No CI run of a push to main has an unexpired coverage-report, so the site is published without /coverage/. The next CI run on main brings it. See tools/coverage/README.md."
+          echo "::notice title=No coverage report::No CI run of a push to main has an unexpired coverage-report, so the site is published without /coverage/. The next CI run on main brings it. See https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-coverage."
 
-      # The data branch bench-data holds only what append_point.py checked; without it, no
-      # /bench/ and no link to it.
       - name: Build the experiment history page
         id: bench
         run: |
@@ -198,7 +138,7 @@ jobs:
             echo "built=true" >> "$GITHUB_OUTPUT"
             echo "Experiment history: $(grep -c . "$RUNNER_TEMP/results.jsonl") points at /bench/" >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "::notice title=No experiment history::The branch bench-data has no results.jsonl yet, so the site is published without /bench/. CI's next measured push to main brings it. See tools/bench/history/README.md."
+            echo "::notice title=No experiment history::The branch bench-data has no results.jsonl yet, so the site is published without /bench/. CI's next measured push to main brings it. See https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-bench-history."
           fi
 
       - name: Build the progress page
@@ -207,21 +147,12 @@ jobs:
           ${{ steps.coverage.outputs.found == 'true' && '--coverage' || '' }}
           ${{ steps.bench.outputs.built == 'true' && '--bench' || '' }}
 
-      # The artifact deploy-pages publishes; without a game, the site to look at. Named per
-      # attempt: deploy-pages lists every artifact of the run by name and refuses two, so with
-      # one name a re-run always failed on the first attempt's artifact (SMB-M87/Kinetra-Lab#957).
       - uses: actions/upload-pages-artifact@v5
         with:
           name: ${{ env.PAGES_ARTIFACT }}
           path: site
           retention-days: 14
 
-      # deploy-pages lists the run's artifacts once, without retrying, about half a second
-      # after the upload finalized, and the list can lag behind: on 2026-12-16 it found none in
-      # about half the day's runs, with upload-pages-artifact and deploy-pages at v4 and v5 alike
-      # (SMB-M87/Kinetra-Lab#957). So a failed publish waits and is tried once more. It fails
-      # in that lookup before it makes a deployment, so the second try starts clean; a failure
-      # of the second try fails the job.
       - name: Publish the site
         id: deploy
         if: ${{ steps.game.outputs.found == 'true' }}

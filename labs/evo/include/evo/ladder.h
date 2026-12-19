@@ -1,0 +1,44 @@
+#pragma once
+
+#include "evo/world.h"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string_view>
+
+namespace evo {
+
+enum class Rung : std::uint8_t { child, camp, fire, hut, field };
+inline constexpr std::size_t rung_count = 5;
+inline constexpr std::array<Rung, rung_count> all_rungs{Rung::child, Rung::camp, Rung::fire, Rung::hut,
+                                                        Rung::field};
+
+std::string_view rung_name(Rung rung);
+
+std::optional<Rung> rung_of(const Event &event);
+
+struct Reached {
+    std::uint64_t tick{};
+    std::uint32_t generation{};
+    bool operator==(const Reached &) const = default;
+};
+
+class Ladder {
+  public:
+    void observe(const World &world);
+    const std::optional<Reached> &reached(Rung rung) const {
+        return reached_[static_cast<std::size_t>(rung)];
+    }
+    std::optional<Rung> next() const;
+    void clear() { *this = {}; }
+
+  private:
+    std::array<std::optional<Reached>, rung_count> reached_{};
+    std::size_t chronicle_read_{};
+    std::uint64_t tick_{};
+    std::uint32_t front_{};
+};
+
+}

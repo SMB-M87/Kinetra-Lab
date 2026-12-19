@@ -1,20 +1,16 @@
 #pragma once
 
-// Which of Evo's configurations a world is, as the launcher offers them and the window names
-// them, with the explain card that says what the world tests (SMB-M87/Kinetra-Lab#643).
-
 #include "evo/world.h"
 
 #include <kinetra/view/ui/explain.h>
 
 #include <array>
+#include <cstdint>
+#include <string>
 #include <string_view>
 
 namespace evo {
 
-/// The worlds the launcher starts, by its index (launcher::EvoHabitat): the four habitats,
-/// the meadow and the maze with hunters, the rift with tools, the meadow with camps, the open
-/// world of the release and the settlers, a meadow with camps and no hunters.
 enum class Configuration {
     meadow,
     meadow_with_hunters,
@@ -24,34 +20,31 @@ enum class Configuration {
     rift_with_tools,
     meadow_with_camps,
     open_world,
-    settlers
+    settlers,
+    one_line
 };
-/// Every configuration, in the order of the enumeration.
-inline constexpr std::array<Configuration, 9> configurations{Configuration::meadow,
-                                                             Configuration::meadow_with_hunters,
-                                                             Configuration::maze,
-                                                             Configuration::maze_with_hunters,
-                                                             Configuration::rift,
-                                                             Configuration::rift_with_tools,
-                                                             Configuration::meadow_with_camps,
-                                                             Configuration::open_world,
-                                                             Configuration::settlers};
+inline constexpr std::array<Configuration, 10> configurations{Configuration::meadow,
+                                                              Configuration::meadow_with_hunters,
+                                                              Configuration::maze,
+                                                              Configuration::maze_with_hunters,
+                                                              Configuration::rift,
+                                                              Configuration::rift_with_tools,
+                                                              Configuration::meadow_with_camps,
+                                                              Configuration::open_world,
+                                                              Configuration::settlers,
+                                                              Configuration::one_line};
 
-/// The configuration that `settings` runs, or the nearest one for a mix the launcher does not
-/// offer (the program's options combine freely): the open habitat is the open world; the rift
-/// is the rift with tools when it has tools; a settling meadow is the meadow with camps with
-/// hunters and the settlers without; a meadow or maze with hunters is its hunters'
-/// configuration; else the bare habitat.
 Configuration configuration_of(const WorldSettings &settings);
-/// The name the window shows for `configuration`, in capitals, as the launcher's row spells
-/// it: `MEADOW WITH HUNTERS`, `OPEN WORLD`.
 std::string_view configuration_label(Configuration configuration);
-/// The id of the explain card of `configuration`, `evo.habitat.<name>`, such as
-/// `evo.habitat.maze_with_hunters`: what the world is, what it tests and what to watch for
-/// (labs/evo/docs/cards.md, "The worlds").
 std::string_view configuration_card(Configuration configuration);
-/// The explain card of `configuration` (configuration_card()), as the launcher shows it on the
-/// row that starts the world. Throws std::logic_error when the docs lack it.
 kinetra::ui::ExplainCard configuration_explain_card(Configuration configuration);
 
-} // namespace evo
+void found_one_line(WorldSettings &settings);
+WorldSettings one_line_settings();
+inline constexpr float one_line_food_per_second = 2;
+inline constexpr int one_line_food_at_start = 60, one_line_food_limit = 160;
+
+extern const std::array<std::string_view, 48> line_names;
+std::string_view line_name(std::uint32_t seed);
+std::string written_name(std::string_view name);
+}

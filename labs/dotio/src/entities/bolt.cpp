@@ -1,7 +1,3 @@
-//
-// Created by Priory on 3/8/2024.
-//
-
 #include "dotio/entities/bolt.h"
 
 namespace dotio {
@@ -16,4 +12,4 @@ void Bolt::update(float delta) {
     MovingObject::update(delta);
 }
 
-} // namespace dotio
+}

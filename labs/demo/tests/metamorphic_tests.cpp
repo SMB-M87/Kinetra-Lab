@@ -1,18 +1,3 @@
-// Metamorphic relations of Demo on short scenarios (#243, step 11).
-//
-// Each case arranges a scene in the authored arena, as the passing suite does: the frame walls,
-// inner walls, the player in a corner and agents commanded to their goals with PASSING on, under
-// reciprocal avoidance and under legacy steering. It runs the scene as authored and transformed:
-// turned by quarter turns about the arena's center, moved by whole terrain chunks (32 units), or
-// with its agents added in reverse order, which reverses their order in the world. The
-// transformed scene is the same scene, so the run must give the transformed outcome: each
-// agent's arrival within 6 ticks (0.05 s, the i4sim convergence checks' tolerance), the same
-// passing plans and their ends, no deep overlap, and the closest approach of two agents within
-// 0.02 units. A quarter turn turns the arena's frame too, 28 units wide and 44 high.
-//
-// A relation that fails beyond its tolerance is a finding; such a case is named `finding:` and
-// marked should_fail, with the run that shows it, until a change fixes it. KINETRA_PRINT_GOLDEN=1
-// prints each scene's arrivals and closest approach, authored and transformed.
 #include "demo/simulation.h"
 #include "demo/testing/scenes.h"
 #include "kinetra_lab/testing/test_support.h"
@@ -43,24 +28,16 @@ using demo::testing::wall;
 using kinetra::Body;
 using kinetra::Vec2;
 
-/// Ticks within which an agent's arrival must agree: 0.05 s at 120 ticks per second.
 constexpr int arrival_tolerance_ticks = 6;
-/// World units within which the closest approach of two agents must agree.
 constexpr float approach_tolerance = 0.02f;
-/// World units by which an agent may leave its transformed authored position before the
-/// report names the tick, for a reader who looks for where two runs part.
 constexpr float divergence = 0.01f;
-/// Distance from its goal within which an agent has arrived, as in the passing suite.
 constexpr float arrival = 0.6f;
-/// A terrain chunk's side in world units: a move by whole chunks keeps every chunk boundary.
 constexpr float chunk = demo::Terrain::chunk_size;
 
-/// One trip: an agent's start and goal.
 struct Trip {
     Vec2 from, to;
 };
 
-/// An authored scene: inner walls and the agents' trips, run for a number of ticks.
 struct Scene {
     std::string_view name;
     std::vector<Body> inner;
@@ -68,8 +45,6 @@ struct Scene {
     int ticks{2400};
 };
 
-/// How a scene is transformed: turned clockwise as drawn by quarter turns about the arena's
-/// center, the origin, then moved; its agents added in reverse order.
 struct Transform {
     int quarter_turns{};
     Vec2 offset{};
@@ -82,8 +57,6 @@ Vec2 transformed(Vec2 point, const Transform &transform) {
     return point + transform.offset;
 }
 
-/// `body`, a disc or an axis-aligned box, transformed: a box turned by a quarter swaps its
-/// half extents.
 Body transformed(Body body, const Transform &transform) {
     body.position = transformed(body.position, transform);
     if (transform.quarter_turns % 2 != 0)
@@ -91,27 +64,16 @@ Body transformed(Body body, const Transform &transform) {
     return body;
 }
 
-/// What a run gives the comparison, per agent of the authored scene.
 struct Outcome : kinetra_lab::testing::PassingTally {
-    /// Per agent, the first tick after which it was within `arrival` of its goal; negative for
-    /// one that never was.
     std::vector<int> arrival_ticks;
-    /// Ticks until every agent arrived, or the whole run: the closest approach, the deep
-    /// overlaps and the passing plans count over these.
     int travel_ticks{};
     std::size_t deep_ticks{};
     float closest{std::numeric_limits<float>::infinity()};
-    /// Per tick, every agent's position, in the simulation's coordinates.
     std::vector<std::vector<Vec2>> positions;
-    /// Where the simulation's origin lay in the world (demo::Simulation::origin()).
     Vec2 origin{};
-    /// The passing events in the order the run recorded them.
     std::vector<kinetra::PassingEvent> events;
 };
 
-/// Runs `scene` transformed by `transform`, under reciprocal avoidance or legacy steering. Goals,
-/// arrivals and the closest approach are in the simulation's coordinates, relative to its
-/// origin.
 Outcome run(const Scene &scene, const Transform &transform, bool reciprocal) {
     std::vector walls{wall({0, -14.5f}, {23, 0.5f}), wall({0, 14.5f}, {23, 0.5f}),
                       wall({-22.5f, 0}, {0.5f, 14}), wall({22.5f, 0}, {0.5f, 14})};
@@ -119,7 +81,6 @@ Outcome run(const Scene &scene, const Transform &transform, bool reciprocal) {
     for (auto &body : walls)
         body = transformed(body, transform);
     const auto agents = scene.trips.size();
-    // Agent i of the run is agent original[i] of the scene.
     std::vector<std::size_t> original(agents);
     for (std::size_t i = 0; i < agents; ++i)
         original[i] = transform.reverse ? agents - 1 - i : i;
@@ -178,8 +139,6 @@ std::string describe(const Outcome &outcome) {
     return text.str();
 }
 
-/// The largest distance of an agent from its transformed authored position while the agents
-/// travel, and the first tick at which it exceeds `divergence`, for a reader.
 std::string describe_parting(const Outcome &base, const Outcome &other, const Transform &transform) {
     float farthest = 0;
     std::optional<std::size_t> first;
@@ -200,11 +159,8 @@ std::string describe_parting(const Outcome &base, const Outcome &other, const Tr
     return text.str();
 }
 
-/// The agents' motion models a relation runs under.
 enum class Models { both, reciprocal, legacy };
 
-/// Requires of `scene` that its run transformed by `transform` gives its authored run, within
-/// the tolerances, under the motion models `models`.
 void check_relation(std::string_view name, const Scene &scene, const Transform &transform,
                     Models models = Models::both) {
     for (const bool reciprocal : {true, false}) {
@@ -237,22 +193,18 @@ void check_relation(std::string_view name, const Scene &scene, const Transform &
     }
 }
 
-/// Two agents head-on in the open.
 Scene head_on() {
     return {"head-on", {}, {{{-12, 0}, {12, 0}}, {{12, 0}, {-12, 0}}}};
 }
 
-/// One agent against two in a column.
 Scene column() {
     return {"column", {}, {{{-14, 0}, {14, 0}}, {{12, 0}, {-12, 0}}, {{15, 0}, {-15, 0}}}};
 }
 
-/// Two agents crossing at right angles.
 Scene crossing() {
     return {"crossing", {}, {{{-12, 0}, {12, 0}}, {{0, -10}, {0, 10}}}};
 }
 
-/// Two streams of three agents through a doorway, as Demo's Doorway showcase.
 Scene doorway() {
     std::vector<Trip> trips;
     for (const float side : {-1.f, 1.f})
@@ -264,14 +216,12 @@ Scene doorway() {
         "doorway", {wall({0, -8.5f}, {0.7f, 5.5f}), wall({0, 8.5f}, {0.7f, 5.5f})}, std::move(trips), 3600};
 }
 
-/// Checks `transform` on every scene, but the doorway under legacy steering, whose run parts
-/// under any transform (a finding below).
 void check_every_scene(std::string_view name, const Transform &transform) {
     for (const auto &scene : {head_on(), column(), crossing()})
         check_relation(name, scene, transform);
     check_relation(name, doorway(), transform, Models::reciprocal);
 }
-} // namespace
+}
 
 TEST_CASE("the scene transforms turn about the arena's center and move by whole chunks") {
     CHECK(transformed(Vec2{1, 2}, Transform{1}) == Vec2{-2, 1});
@@ -302,21 +252,12 @@ TEST_CASE("scenes with their agents added in reverse order") {
     check_every_scene("reverse order", {0, {}, true});
 }
 
-// Power-of-two scaling (#243, step 10, design D13): a scene with every length and speed
-// multiplied by 2^k, the simulation's `length_scale` and the tuning with them, runs bit for bit
-// scaled: every position, velocity and acceleration times 2^k, every angle, turn and passing
-// event the same. Unlike the relations above it is exact. Base and scaled run both run at run
-// time: from literals the compiler could compute one beforehand, and Clang fuses a product and
-// a sum otherwise than at run time (Kinetra's tests/scaling.h).
 namespace {
-/// `value`, read back through a volatile, so that the compiler cannot compute at compile time
-/// what depends on it.
 float opaque(float value) {
     volatile float stored = value;
     return stored;
 }
 
-/// `body` with every length and speed times `factor`; angle, turn and materials stay.
 Body scaled(Body body, float factor) {
     body.position = body.position * factor;
     body.velocity = body.velocity * factor;
@@ -328,23 +269,18 @@ Body scaled(Body body, float factor) {
     return body;
 }
 
-/// The bodies of a scaled run, per tick and mover: position, velocity, acceleration, angle and
-/// turn; and its passing events.
 struct ScaledRun {
     std::vector<Vec2> positions, velocities, accelerations;
     std::vector<float> angles, turns;
     std::vector<kinetra::PassingEvent> events;
 };
 
-/// How the agents of a scaled scene move and look.
 struct ScaledModel {
     bool reciprocal{true};
     demo::WanderMode wander{demo::WanderMode::steering};
-    /// Agents alternate a disc, a box and a pentagon rather than all discs.
     bool mixed_shapes{};
 };
 
-/// Runs `scene` with every length and speed times `factor`.
 ScaledRun run_scaled(const Scene &scene, const ScaledModel &model, float factor) {
     std::vector walls{wall({0, -14.5f}, {23, 0.5f}), wall({0, 14.5f}, {23, 0.5f}),
                       wall({-22.5f, 0}, {0.5f, 14}), wall({22.5f, 0}, {0.5f, 14})};
@@ -399,12 +335,10 @@ ScaledRun run_scaled(const Scene &scene, const ScaledModel &model, float factor)
     return result;
 }
 
-/// Whether `a` and `b` have the same bits: unlike ==, it tells -0 from +0.
 bool same_bits(float a, float b) {
     return std::bit_cast<std::uint32_t>(a) == std::bit_cast<std::uint32_t>(b);
 }
 
-/// The first index at which `scaled` is not `base` times `factor` bit for bit, if any.
 std::optional<std::size_t> first_unscaled(std::span<const Vec2> scaled, std::span<const Vec2> base,
                                           float factor) {
     for (std::size_t i = 0; i < base.size(); ++i)
@@ -420,7 +354,6 @@ std::optional<std::size_t> first_changed(std::span<const float> other, std::span
     return std::nullopt;
 }
 
-/// Requires the run of `scene` scaled by 2^-2, 2^3 and 2^10 to be its run at scale 1, scaled.
 void check_scaling(const Scene &scene, const ScaledModel &model) {
     const auto base = run_scaled(scene, model, opaque(1));
     const auto movers = scene.trips.size() + 1;
@@ -450,7 +383,7 @@ void check_scaling(const Scene &scene, const ScaledModel &model) {
         }
     }
 }
-} // namespace
+}
 
 TEST_CASE("scenes scaled by a power of two run bit for bit scaled") {
     for (const auto &scene : {head_on(), column(), crossing(), doorway()})
@@ -461,39 +394,19 @@ TEST_CASE("scenes scaled by a power of two run bit for bit scaled") {
     check_scaling(doorway(), {.wander = demo::WanderMode::route});
 }
 
-// Findings: relations that fail beyond their tolerance today. Each is marked should_fail, so
-// that the change that fixes it drops the mark. KINETRA_PRINT_GOLDEN=1 and -tc='<name>' replay
-// one with its arrivals, closest approach and the tick where the runs part.
-
 TEST_CASE("finding: the doorway under legacy steering parts under every turn and a reorder" *
           doctest::should_fail()) {
-    // Under reciprocal avoidance every turn keeps the agents within 0.0001 units of their turned
-    // paths, and under legacy steering the head-on, column and crossing scenes within 0.003. The doorway
-    // under legacy steering does not: a turn changes its arrivals and its passing plans, a reorder its
-    // arrivals. Its six agents jostle in the doorway, so the run amplifies any change in the order of the
-    // world's work. A move by whole chunks is exact (below).
     for (const Transform transform : {Transform{1}, Transform{2}, Transform{3}, Transform{0, {}, true}})
         check_relation("legacy doorway", doorway(), transform, Models::legacy);
 }
 
-// The local origin (#244's step 9, #381): arrange() simulates a layout relative to the corner
-// of the chunk that holds its center, so a layout moved by whole chunks gives the simulation the
-// unmoved layout's coordinates. Its run is then the unmoved run bit for bit, in the simulation's
-// coordinates, wherever it lies, as long as its world coordinates hold its positions exactly.
-
 TEST_CASE("1024 chunks from the origin every scene keeps the relation") {
-    // Before the local origin, at 32,768 units floats stepped by 1/256 of a unit, more than the
-    // 0.001 contact slop, and the agents arrived 6 to 112 ticks late (#381).
     for (const auto &scene : {head_on(), column(), crossing()})
         check_relation("far move", scene, {0, {1024 * chunk, 0}});
     check_relation("far move", doorway(), {0, {1024 * chunk, 0}}, Models::reciprocal);
 }
 
 TEST_CASE("scenes moved by whole chunks run bit for bit as unmoved") {
-    // The doorway under legacy steering too, which parts under a turn and a reorder (the finding
-    // above). The offsets keep every coordinate of the scenes exact in the world:
-    // whole and half units move exactly, but the doorway's rows at 1.8 units from its axis do
-    // not once moved along y, so the doorway moves along x only.
     for (const auto &scene : {head_on(), column(), crossing(), doorway()})
         for (const bool reciprocal : {true, false}) {
             const auto base = run(scene, {}, reciprocal);
@@ -530,24 +443,13 @@ TEST_CASE("scenes moved by whole chunks run bit for bit as unmoved") {
         }
 }
 
-// The floating origin (#244's step 9, #381): in Terrain, under the local origin, stream() moves
-// the origin to the player's chunk once the player is more than rebase_chunks chunks from it,
-// so a run far out computes near its own origin. Terrain is seeded by its chunks, so a moved
-// run is another run; what a run that rebased on its way must give is the run that got there
-// without: once the player is far out, both stand in the same chunks with the same terrain and
-// agents, in the same simulation coordinates.
 namespace {
-/// A Terrain run's movers per tick, in the simulation's coordinates, and its origins.
 struct TerrainRun {
     std::vector<std::vector<Vec2>> positions, velocities;
     std::vector<Vec2> origins;
-    /// The largest coordinate of a mover or a loaded terrain body, in the simulation's
-    /// coordinates, after the player first reached a stop.
     float largest{};
 };
 
-/// Takes the player of `scene` to a free point near the world point `to`, through a ghost
-/// camera there, as a teleport click does, then streams around it.
 void take_player(demo::Simulation &scene, kinetra::Camera2D &camera, Vec2 to) {
     const Vec2 local = to - scene.origin();
     scene.set_following(false);
@@ -562,8 +464,6 @@ void take_player(demo::Simulation &scene, kinetra::Camera2D &camera, Vec2 to) {
     scene.stream(camera);
 }
 
-/// Terrain from seed 42 with 8 agents, the player taken to each of `stops` in turn and left
-/// there for `ticks` ticks.
 TerrainRun travel(std::span<const Vec2> stops, int ticks) {
     demo::Simulation scene(8, 42);
     auto camera = demo::testing::session_camera();
@@ -589,12 +489,9 @@ TerrainRun travel(std::span<const Vec2> stops, int ticks) {
     }
     return run;
 }
-} // namespace
+}
 
 TEST_CASE("a Terrain run far out that rebased on its way runs bit for bit as one that did not") {
-    // 1,024 chunks out, at once or by way of a stop past the limit and one 625 chunks the other
-    // way, where the origin moves twice. Arriving far out evicts every mover but the player and
-    // the terrain, so both runs then hold the same bodies in the same order.
     constexpr int ticks = 240;
     const Vec2 far{1024 * chunk + 40, -18};
     const std::vector<Vec2> direct{far};
@@ -604,7 +501,6 @@ TEST_CASE("a Terrain run far out that rebased on its way runs bit for bit as one
     const Vec2 corner{1025 * chunk, -chunk};
     CHECK(at_once.origins.back() == corner);
     CHECK(rebased.origins.back() == corner);
-    // The detour's origin moved at each stop.
     CHECK(rebased.origins[ticks - 1] == Vec2{576, -chunk});
     CHECK(rebased.origins[2 * ticks - 1] == Vec2{-20000, 4992});
     const auto from = rebased.positions.size() - at_once.positions.size();
@@ -620,9 +516,6 @@ TEST_CASE("a Terrain run far out that rebased on its way runs bit for bit as one
                 parted = t + 1;
     }
     CHECK_MESSAGE(!parted, "The runs part at tick " << *parted << " after arriving far out");
-    // Far out the simulation computes near its own origin: within the area it keeps around the
-    // player, where floats step by at most 1/32,768 of a unit, not 32,768 units out, where
-    // they step by 1/256.
     const float limit = float(demo::Simulation::rebase_chunks) * chunk;
     CHECK(at_once.largest < limit);
 }

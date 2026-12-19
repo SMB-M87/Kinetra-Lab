@@ -1,17 +1,3 @@
-// The page of the web scenes check (tools/web/web_store.mjs, #919): a scene file that MY DATA's
-// IMPORT took into the browser is listed under Demo's MY SCENES after a reload of the page, and
-// runs. Opened with `?arg=import` it waits until the page sets `globalThis.kinetraLabChoose`
-// (after a click, so the browser opens the picker), presses MY DATA's IMPORT and lets its wait
-// (ImportWait) take the chosen file into the run's store. Opened again with `?arg=list`, as a new
-// load of the page, it builds the launcher's registrations with a person's scenes
-// (Options::scene_files) over the same storage, finds the scene under MY SCENES, starts it and
-// advances it, then removes what the import and the run wrote. Each step prints `scenes check: …` lines; its
-// last line is `scenes check: ok` or `scenes check: FAIL …`.
-//
-// The record check (#476, T12) shares the page: `?arg=record` plays a Dotio round to its end
-// screen over the run's store, which must show NEW RECORD and save the book; `?arg=best`, as a
-// new load, plays a shorter round, whose card must compare it with the saved record, and then
-// removes what both wrote.
 #include "dotio/application.h"
 #include "dotio/presentation/record_file.h"
 #include "dotio/presentation/session.h"
@@ -22,7 +8,6 @@
 
 #include <kinetra/view/synthetic_input.h>
 
-// Only a web build has the page's files and main loop.
 #ifdef __EMSCRIPTEN__
 #include <emscripten/em_js.h>
 #include <emscripten/emscripten.h>
@@ -40,8 +25,6 @@
 
 namespace {
 
-/// The scene's name in the file the check imports (tools/web/web_store.mjs), and its configuration
-/// name in the launcher.
 constexpr const char *scene_name = "Web Import";
 constexpr const char *configuration_name = "WEB IMPORT";
 
@@ -50,7 +33,6 @@ int fail(const std::string &why) {
     return 1;
 }
 
-/// The configuration of Demo's card under MY SCENES named `configuration_name` in `demo`.
 std::optional<std::size_t> listed(const kinetra::LaunchChoice &demo) {
     const auto mine =
         std::ranges::find(demo.entries, std::string(launcher::my_scenes_row), &kinetra::LaunchEntry::name);
@@ -62,8 +44,6 @@ std::optional<std::size_t> listed(const kinetra::LaunchChoice &demo) {
     return std::nullopt;
 }
 
-/// Demo's MY SCENES over `store` lists the imported scene, without SAVE AS FILE, and the scene
-/// runs; then the store loses it again.
 int list(const std::shared_ptr<kinetra_lab::Store> &store, std::shared_ptr<kinetra_lab::PageFiles> files) {
     launcher::Options options{12, 42, 0};
     options.scene_files = true;
@@ -86,15 +66,11 @@ int list(const std::shared_ptr<kinetra_lab::Store> &store, std::shared_ptr<kinet
     if (session->title().find(scene_name) == std::string::npos)
         return fail("the scene did not start: " + session->title());
     std::printf("scenes check: %s runs\n", scene_name);
-    // The page's storage holds only what this check wrote: the scene, and any setting the run
-    // saved.
     for (const auto &entry : store->entries())
         store->remove(entry.name);
     return 0;
 }
 
-/// Plays a Dotio round of `frames` frames at MEDIUM over `store` as a person's run does, dies to
-/// an arrow and returns its end screen, or nothing when none showed.
 std::optional<kinetra::ui::EndScreen> dotio_round(const std::shared_ptr<kinetra_lab::Store> &store,
                                                   int frames) {
     auto session =
@@ -112,7 +88,6 @@ std::optional<kinetra::ui::EndScreen> dotio_round(const std::shared_ptr<kinetra_
     return *session->end_screen();
 }
 
-/// The first round on an empty book is a new record, saved in the run's store.
 int record(const std::shared_ptr<kinetra_lab::Store> &store) {
     const auto screen = dotio_round(store, 90);
     if (!screen)
@@ -125,7 +100,6 @@ int record(const std::shared_ptr<kinetra_lab::Store> &store) {
     return 0;
 }
 
-/// After a reload, a shorter round is compared with the saved record, which stays.
 int best(const std::shared_ptr<kinetra_lab::Store> &store) {
     const auto before = dotio::load_records(*store).book.best(dotio::Difficulty::medium);
     if (!before)
@@ -146,7 +120,6 @@ int best(const std::shared_ptr<kinetra_lab::Store> &store) {
 }
 
 #ifdef __EMSCRIPTEN__
-/// Where IMPORT keeps the scene.
 constexpr const char *scene_entry = "demo/scenes/web-import.json";
 
 // clang-format off
@@ -155,7 +128,6 @@ EM_JS(int, kinetra_lab_scenes_may_choose, (), {
 });
 // clang-format on
 
-/// The import step's state between frames of the page's main loop.
 struct Import {
     std::shared_ptr<kinetra_lab::Store> store;
     std::shared_ptr<kinetra_lab::PageFiles> files;
@@ -171,8 +143,6 @@ void finish(int status) {
     emscripten_cancel_main_loop();
 }
 
-/// One frame of the import step: press IMPORT once the page allows it, then let its wait take
-/// the file.
 void import_frame(void *state) {
     auto &import = *static_cast<Import *>(state);
     if (!import.wait) {
@@ -197,7 +167,7 @@ void import_frame(void *state) {
 }
 #endif
 
-} // namespace
+}
 
 int main(int argc, char **argv) {
     const std::string step = argc > 1 ? argv[1] : "";
@@ -208,7 +178,6 @@ int main(int argc, char **argv) {
     const std::shared_ptr<kinetra_lab::PageFiles> files = kinetra_lab::page_files();
     try {
         if (step == "import") {
-            // Lives as long as the page: the main loop's frames use it after main returns.
             static Import import{store, files};
             emscripten_set_main_loop_arg(import_frame, &import, 0, false);
             return 0;

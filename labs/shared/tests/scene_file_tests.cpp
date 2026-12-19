@@ -1,7 +1,3 @@
-// Window-free tests for scene files (kinetra_lab/scene_file.h): the envelope with its versions,
-// migrations and broken files, which are reported and never moved; the strict field readers that
-// list every problem with its JSON pointer; the slug and entry names; and a person's scenes in a
-// store.
 #include "kinetra_lab/scene_file.h"
 
 #include <doctest/doctest.h>
@@ -22,23 +18,18 @@ using kinetra_lab::SceneFields;
 using kinetra_lab::SceneProblem;
 using kinetra_lab::StoreEntry;
 
-/// A list of one migration, built with `emplace_back`. An initializer list would copy the
-/// `std::function` out of a temporary, and GCC 16.2 at -O3 then warns that a stateless lambda's
-/// storage "may be used uninitialized" (SMB-M87/Kinetra-Lab#906).
 std::vector<Document::Migration> only(auto migration) {
     std::vector<Document::Migration> migrations;
     migrations.emplace_back(std::move(migration));
     return migrations;
 }
 
-/// One migration: version 1 kept speeds as `pace`, version 2 calls it `speed`.
 const std::vector<Document::Migration> renamed = only([](nlohmann::json data) {
     data["speed"] = data.at("pace");
     data.erase("pace");
     return data;
 });
 
-/// The problems of reading `data` with a small reader of every kind of field.
 std::vector<SceneProblem> problems_of(const nlohmann::json &data) {
     std::vector<SceneProblem> problems;
     SceneFields fields(&data, "/data", problems);
@@ -58,7 +49,7 @@ std::vector<SceneProblem> problems_of(const nlohmann::json &data) {
     return problems;
 }
 
-} // namespace
+}
 
 TEST_CASE("A valid scene file decodes to its name, summary and data") {
     const auto text = encode_scene("demo.scene", 1, "Big maze", "Walls everywhere", {{"walls", 3}});
@@ -183,7 +174,6 @@ TEST_CASE("The envelope's own problems") {
 }
 
 TEST_CASE("Decoding never touches a store") {
-    // decode_scene takes text, not a store; user_scenes reads one and leaves broken entries be.
     MemoryStore store;
     store.write("demo/scenes/broken.json", "{");
     const auto scenes = kinetra_lab::user_scenes(store, "demo", "demo.scene");

@@ -8,20 +8,17 @@ namespace {
 
 constexpr int size = ExploredMap::district_size;
 
-/// The district that holds absolute cell `cell` on one axis: rounded toward minus infinity,
-/// so cell -1 lies in district -1, as in Grid::terrain_cell().
 int district_of(int cell) {
     const int inside = (cell % size + size) % size;
     return (cell - inside) / size;
 }
 
-/// The bit of absolute cell (row, column) inside its district.
 std::size_t bit_of(int row, int column) {
     const int index = (row - district_of(row) * size) * size + (column - district_of(column) * size);
     return static_cast<std::size_t>(index);
 }
 
-} // namespace
+}
 
 const ExploredMap::District *ExploredMap::find(int row, int column) const {
     const auto found = districts_.find({district_of(row), district_of(column)});
@@ -123,4 +120,4 @@ void ExploredMap::for_each_run(CellRange range, const std::function<void(const R
     }
 }
 
-} // namespace dotio
+}

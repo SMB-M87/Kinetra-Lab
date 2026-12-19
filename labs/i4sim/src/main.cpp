@@ -1,9 +1,13 @@
 #include "i4sim/blueprint/scenario.h"
+#include "i4sim/control.h"
 #include "i4sim/simulation/event_log_entry.h"
 #include "i4sim/simulation/inspector.h"
 #include "i4sim/simulation/simulation.h"
+#include "i4sim/simulation/snapshot.h"
 #include "kinetra_lab/arguments.h"
+#include "kinetra_lab/control.h"
 #include "kinetra_lab/inspector_trace.h"
+#include "kinetra_lab/record.h"
 #include "kinetra_lab/run_log.h"
 #include "kinetra_lab/storage.h"
 #ifdef I4SIM_RUNTIME
@@ -13,39 +17,72 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <filesystem>
 #include <iostream>
 #include <memory>
 
 namespace {
-/// A whole number of at most `maximum`: one error for a text that is no number, another for
-/// a number the option does not take.
 std::uint64_t argument(const std::string &text, std::uint64_t maximum) {
     const auto value = kinetra_lab::number_argument<std::uint64_t>(text, "Invalid numeric argument");
     if (value > maximum)
         throw std::invalid_argument("Argument outside supported range");
     return value;
 }
-} // namespace
+std::optional<std::filesystem::path> record_path(const std::optional<std::string> &path) {
+    if (!path)
+        return std::nullopt;
+    return kinetra_lab::utf8_path(*path);
+}
+int replay(const kinetra_lab::RecordOptions &options, const kinetra_lab::LogOptions &log_options) {
+    const auto record = kinetra_lab::read_record(kinetra_lab::utf8_path(*options.replay), i4sim::record_kind,
+                                                 i4sim::record_version);
+    const auto seed = kinetra_lab::record_seed(record);
+    const auto blueprint = kinetra_lab::utf8_path(kinetra_lab::record_setting(record, "blueprint"));
+    const auto ups = static_cast<unsigned>(
+        argument(kinetra_lab::record_setting(record, "ups"), i4sim::most_updates_per_second));
+    if (ups == 0)
+        throw std::invalid_argument("Run record ups must be in 1.." +
+                                    std::to_string(i4sim::most_updates_per_second));
+    kinetra_lab::RunLog run_log(log_options, "i4sim", seed, std::cerr);
+    run_log.log().info("i4sim.run", "configuration",
+                       {{"mode", "replay"},
+                        {"blueprint", kinetra_lab::utf8_text(blueprint.generic_u8string())},
+                        {"ups", static_cast<std::uint64_t>(ups)}});
+    if (blueprint.is_relative() && !std::filesystem::exists(blueprint))
+        throw std::runtime_error("Run record blueprint " +
+                                 kinetra_lab::utf8_text(blueprint.generic_u8string()) +
+                                 " is not found from " +
+                                 kinetra_lab::utf8_text(std::filesystem::current_path().generic_u8string()) +
+                                 ": a relative blueprint is read from the directory the run was recorded in");
+    i4sim::ControlledRun run(blueprint, seed, ups, &run_log.log());
+    const int code =
+        kinetra_lab::replay_and_report(run, record, options.to, record_path(options.record), std::cout);
+    run_log.log().info("i4sim.run", "ended", {{"ticks", run.ticks()}});
+    return code;
+}
+}
 int main(int argc, char **argv) {
     try {
-        // UTF-8 on every platform: the narrow argv holds the code page on Windows (#925).
         const auto arguments = kinetra_lab::utf8_arguments(argc, argv);
         std::optional<std::filesystem::path> blueprint, output;
         std::optional<std::string> inspect;
         auto directory = i4sim::default_blueprint_directory();
         std::uint64_t ticks = 0;
         std::uint32_t seed = 42;
-        // Only the windowed session reads --frames, --run and --data; a headless build still accepts
-        // them, so one command line works with either build.
         [[maybe_unused]] int frames = 0;
         unsigned ups = 200;
         [[maybe_unused]] bool running = false;
         [[maybe_unused]] std::optional<std::string> data;
         kinetra_lab::LogOptions log_options;
+        kinetra_lab::ControlOptions control_options;
+        kinetra_lab::RecordOptions record_options;
+        bool windowed_option = false;
+        bool run_option = false;
         for (std::size_t i = 1; i < arguments.size(); ++i) {
             const std::string &option = arguments[i];
             if (option == "--run") {
                 running = true;
+                windowed_option = true;
                 continue;
             }
             if (i + 1 >= arguments.size())
@@ -53,32 +90,70 @@ int main(int argc, char **argv) {
             const std::string &value = arguments[++i];
             if (option == "--blueprint")
                 blueprint = kinetra_lab::utf8_path(value);
-            else if (option == "--blueprints")
+            else if (option == "--blueprints") {
                 directory = kinetra_lab::utf8_path(value);
-            else if (option == "--output")
+                windowed_option = true;
+            } else if (option == "--output")
                 output = kinetra_lab::utf8_path(value);
             else if (option == "--inspect")
                 inspect = value;
-            else if (option == "--seed")
+            else if (option == "--seed") {
                 seed = std::uint32_t(argument(value, UINT32_MAX));
-            else if (option == "--frames")
+                run_option = true;
+            } else if (option == "--frames") {
                 frames = int(argument(value, 100000));
-            else if (option == "--data")
+                windowed_option = true;
+            } else if (option == "--data") {
                 data = value;
-            else if (option == "--ticks")
+                windowed_option = true;
+            } else if (option == "--ticks")
                 ticks = argument(value, 100000000);
-            else if (option == "--ups")
+            else if (option == "--ups") {
                 ups = unsigned(argument(value, i4sim::most_updates_per_second));
-            else if (!kinetra_lab::log_argument(option, value, log_options))
+                run_option = true;
+            } else if (!kinetra_lab::log_argument(option, value, log_options) &&
+                       !kinetra_lab::control_argument(option, value, control_options) &&
+                       !kinetra_lab::record_argument(option, value, record_options))
                 throw std::invalid_argument(
                     "Usage: kinetra_i4sim [--blueprint FILE] [--blueprints DIR] [--ticks N] [--output DIR] "
                     "[--seed N] [--frames N] [--run] [--ups N] [--inspect MOVER_ID_OR_INDEX] "
-                    "[--data DIR|memory] " +
-                    std::string(kinetra_lab::log_usage));
+                    "[--data DIR|memory] [--control-port N] " +
+                    std::string(kinetra_lab::record_usage) + ' ' + std::string(kinetra_lab::log_usage));
+        }
+        kinetra_lab::check_record_options(record_options, control_options.port.has_value());
+        if (record_options.replay) {
+            if (blueprint || ticks || inspect || output || windowed_option || run_option)
+                throw std::invalid_argument(
+                    "--replay FILE takes its blueprint, seed and ups from the record: it "
+                    "takes only --to, --record, --log and --log-level");
+            return replay(record_options, log_options);
         }
         if (ups == 0)
             throw std::invalid_argument("UPS must be in 1.." +
                                         std::to_string(i4sim::most_updates_per_second));
+        if (control_options.port) {
+            if (!blueprint || ticks || inspect || output || windowed_option)
+                throw std::invalid_argument(
+                    "--control-port runs a --blueprint FILE without a window: it takes "
+                    "only --seed, --ups, --record, --log and --log-level");
+            kinetra_lab::RunLog run_log(log_options, "i4sim", seed, std::cerr);
+            run_log.log().info("i4sim.run", "configuration",
+                               {{"mode", "control"},
+                                {"blueprint", kinetra_lab::utf8_text(blueprint->generic_u8string())},
+                                {"ups", static_cast<std::uint64_t>(ups)},
+                                {"port", *control_options.port}});
+            i4sim::ControlledRun run(*blueprint, seed, ups, &run_log.log());
+            kinetra::RunRecord header{
+                .kind = std::string(i4sim::record_kind),
+                .version = i4sim::record_version,
+                .seed = seed,
+                .config = {{"blueprint", kinetra_lab::utf8_text(blueprint->generic_u8string())},
+                           {"ups", std::to_string(ups)}}};
+            kinetra_lab::control_and_record(run, *control_options.port, record_path(record_options.record),
+                                            std::move(header), std::cerr);
+            run_log.log().info("i4sim.run", "ended", {{"ticks", run.ticks()}});
+            return 0;
+        }
         if (inspect && !ticks)
             throw std::invalid_argument("--inspect requires --blueprint FILE --ticks N");
         if (ticks) {
@@ -97,35 +172,19 @@ int main(int argc, char **argv) {
                 i4sim::apply_scenario(*scenario, simulation);
             simulation.updates_per_second(ups);
             std::optional<std::size_t> mover;
-            if (inspect) {
-                const auto &movers = simulation.fleet().movers;
-                const auto found = std::find_if(movers.begin(), movers.end(),
-                                                [&](const auto &m) { return m.definition.id == *inspect; });
-                if (found != movers.end()) {
-                    mover = static_cast<std::size_t>(found - movers.begin());
-                } else if (!inspect->empty() &&
-                           std::ranges::all_of(*inspect, [](char c) { return c >= '0' && c <= '9'; })) {
-                    const auto index = argument(*inspect, movers.size());
-                    if (index >= movers.size())
-                        throw std::invalid_argument("Unknown mover index: " + *inspect);
-                    mover = static_cast<std::size_t>(index);
-                } else {
-                    throw std::invalid_argument("Unknown mover ID: " + *inspect);
-                }
-            }
-            // The events go to the log only when it takes them: recording only observes.
+            if (inspect)
+                mover = i4sim::inspected_mover(simulation, *inspect);
             const bool log_events = log.enabled(i4sim::events_category, kinetra::LogLevel::info);
             if (log_events)
                 simulation.record_events(true);
             std::size_t events_written = 0;
             simulation.run();
-            // Times the tick loop alone, not loading or --output, so the rate is the
-            // simulation's.
             const auto started = std::chrono::steady_clock::now();
             const auto first_tick = simulation.ticks();
             for (std::uint64_t i = 0; i < ticks && simulation.running(); ++i) {
-                simulation.tick();
-                // The tick just run, which its events carry too (SimulationEvent::tick).
+                kinetra_lab::guarded_tick(
+                    &run_log, [&simulation](std::ostream &out) { i4sim::store_snapshot(out, simulation); },
+                    [&simulation] { simulation.tick(); });
                 log.set_time({simulation.ticks(), 0});
                 if (log_events) {
                     const auto events = simulation.event_log().events();
@@ -135,8 +194,6 @@ int main(int argc, char **argv) {
                 }
                 if (mover) {
                     const auto snapshot = i4sim::inspect_mover(simulation, *mover);
-                    // The command line cannot switch a system off, so the records name none;
-                    // the argument keeps the trace's contract (kinetra::systems_off).
                     kinetra_lab::write_inspector_tick(std::cout, simulation.ticks(),
                                                       simulation.fleet().movers[*mover].definition.id,
                                                       &snapshot, simulation.systems_off());
@@ -157,9 +214,7 @@ int main(int argc, char **argv) {
             return 0;
         }
 #ifdef I4SIM_RUNTIME
-        // The run's store, made before the window opens, so a refused `--data` opens none.
         const auto store = kinetra_lab::run_store(data);
-        // The run's log, before the window, so the runtime's warnings land in it.
         kinetra_lab::RunLog run_log(log_options, "i4sim", seed, std::cerr);
         run_log.log().info(
             "i4sim.run", "configuration",
@@ -171,11 +226,6 @@ int main(int argc, char **argv) {
         kinetra::Runtime runtime("i4sim", kinetra_lab::window_width, kinetra_lab::window_height,
                                  &run_log.log());
         runtime.camera.pixels_per_unit = i4sim::initial_zoom;
-        // Alone, the blueprint screen's LAUNCHER, Escape and M show a menu with i4sim as its only
-        // entry instead of ending the program; the settings panel's BLUEPRINTS stays in i4sim. A
-        // start from that menu opens the bundled blueprints, as the launcher's does. Every start of
-        // the run shares one helper memory, as in the launcher. Its store and settings are the
-        // run's.
         const launcher::Options options{.seed = seed,
                                         .guide = kinetra_lab::guide_memory(store, "i4sim"),
                                         .store = store,

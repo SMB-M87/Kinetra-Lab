@@ -39,7 +39,7 @@
 *.app
 
 # Local renders that do not belong in Git, such as the tour video for YouTube
-# (tools/capture/README.md)
+# (https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-capture)
 .docs/
 *.mp4
 

@@ -24,6 +24,7 @@
 #include <kinetra/simulation/clock.h>
 #include <kinetra/view/timing.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -35,17 +36,11 @@
 #include <vector>
 
 namespace i4sim {
-namespace {
-using namespace kinetra;
-namespace ui = kinetra::ui;
-
-/// The settings panel's rows, with their i4sim cards. SIM CONTROLS lists i4sim's own keys;
-/// the time keys every lab shares are debug controls (kinetra_lab::settings_rows()).
-std::vector<SettingsRow> settings_panel_rows(bool &statistics, bool &debug, bool &frame_times,
-                                             kinetra::Accessibility &accessibility,
-                                             kinetra::SoundSettings &sound,
-                                             std::vector<kinetra::ActionRow> my_data) {
-    std::vector<std::string> sim_controls{"WASD / ARROWS  MOVE", "CLICK SELECT / RIGHT BLOCK",
+std::vector<kinetra::SettingsRow> settings_panel_rows(bool &statistics, bool &debug, bool &frame_times,
+                                                      kinetra::Accessibility &accessibility,
+                                                      kinetra::SoundSettings &sound,
+                                                      std::vector<kinetra::ActionRow> my_data) {
+    std::vector<std::string> sim_controls{"DRAG  MOVE", "CLICK SELECT / RIGHT BLOCK",
                                           "SHIFT + RIGHT CLICK  INSPECT", "SHIFT CLICK FREE MOVER GOAL",
                                           "R  RESET"};
     return kinetra_lab::with_cards(
@@ -55,7 +50,10 @@ std::vector<SettingsRow> settings_panel_rows(bool &statistics, bool &debug, bool
         "i4sim");
 }
 
-/// What the settings panel's widgets explain (labs/i4sim/docs/cards.md, "The settings panel").
+namespace {
+using namespace kinetra;
+namespace ui = kinetra::ui;
+
 const SettingsCards settings_cards =
     kinetra::SettingsCards{.panel = "i4sim.settings.panel",
                            .settings_button = "i4sim.settings.settings_button",
@@ -64,9 +62,6 @@ const SettingsCards settings_cards =
                            .resume = "i4sim.settings.resume",
                            .exit = "i4sim.settings.exit"};
 
-/// The graphical i4sim session: it orders a frame and owns the panels. What a frame decides
-/// is the controller's; what it shows is drawn by the blueprint screen, the world view and
-/// the HUD.
 class FactorySession final : public kinetra_lab::Session {
   public:
     FactorySession(std::uint32_t seed, const std::filesystem::path &directory,
@@ -83,21 +78,19 @@ class FactorySession final : public kinetra_lab::Session {
     FactorySession(const FactorySession &) = delete;
     FactorySession &operator=(const FactorySession &) = delete;
 
-    void advance(double elapsed, const Input &pointer, Camera2D &camera) override {
+    void advance(double elapsed, const Input &raw, Camera2D &camera) override {
+        const Input pointer = kinetra_lab::pointer_only(raw);
         const bool on_blueprint_screen = !controller_.loaded();
         if (!controller_.begin_frame(elapsed)) {
-            // Start accepting blueprint-screen input on the frame after a deferred close.
             if (on_blueprint_screen) {
                 advance_screen(pointer, camera.viewport);
                 explain_blueprint_screen(pointer, camera.viewport);
             }
             return;
         }
-        // The `?` button takes the press where it lies.
         const Input input = guide_.world_input(pointer, settings_.visible());
         sound_.click_if(kinetra_lab::pointer_pressed(pointer) && !kinetra_lab::pointer_pressed(input));
         advance_factory(elapsed, input, camera);
-        // A restart that failed to replay its scene closed the blueprint.
         if (!controller_.loaded())
             return;
         ui_frame(pointer, camera, elapsed, nullptr);
@@ -117,15 +110,12 @@ class FactorySession final : public kinetra_lab::Session {
         controller_.update_camera(runtime.camera);
         const auto &simulation = controller_.simulation();
         runtime.begin(world_background);
-        // Outside debug mode the layers keep their selection but are not drawn.
         draw_world(runtime, simulation, debug_ ? controller_.layers() : ViewLayers::none(),
                    controller_.selected_mover(),
                    [this](std::size_t mover) { return controller_.trail(mover); });
         draw_hud(runtime, simulation, hud_content());
-        // Below the panels, which cover it while they are open.
         if (controller_.awaiting_start())
             draw_start_button(runtime, start_button(runtime.camera.viewport), start_lit_);
-        // Over the world and the HUD, under the menu and the panels.
         controls_.draw(runtime, runtime.theme());
         if (menu_.visible)
             menu_.draw(runtime, controller_.menu(layer_color));
@@ -145,17 +135,12 @@ class FactorySession final : public kinetra_lab::Session {
     kinetra::Device device() const override { return guide_.device(); }
 
   private:
-    /// Writes the events of this frame's ticks to the attached log (`i4sim.events`), as a run
-    /// without a window does, when the log takes them; each carries its own tick. The events are
-    /// recorded only while it does: recording only observes. The events written are dropped, so
-    /// a long run keeps none in memory.
     void log_events() {
         auto *log = this->log();
         if (!log || !controller_.loaded())
             return;
         const auto &simulation = controller_.simulation();
         if (log->enabled(events_category, kinetra::LogLevel::info)) {
-            // Each at its own tick, as the run without a window writes them tick by tick.
             const auto frame = log->time().frame;
             for (const auto &event : simulation.event_log().events()) {
                 log->set_time({event.tick, frame});
@@ -166,20 +151,14 @@ class FactorySession final : public kinetra_lab::Session {
         }
         controller_.clear_events();
     }
-    /// One frame of the panels and the factory over `input`, which the guide already filtered.
     void advance_factory(double elapsed, const Input &input, Camera2D &camera) {
         if (controller_.loaded()) {
             log_time(controller_.simulation().ticks());
             controller_.record_events(log() && log()->enabled(events_category, kinetra::LogLevel::info));
         }
-        // The panels come first: an open settings panel takes the whole frame, and the
-        // debug menu takes the pointer while it is over the menu.
         const bool modal = settings_.update(input, camera);
         controller_.suspend(settings_.visible());
         if (settings_.request() == SessionRequest::configurations) {
-            // BLUEPRINTS: i4sim's configuration page is its own blueprint screen, so the
-            // session serves the request instead of its host. The overlay outlives the
-            // blueprint, so the request is cleared for the next one.
             controller_.close_later();
             settings_.clear_request();
         }
@@ -187,9 +166,6 @@ class FactorySession final : public kinetra_lab::Session {
             logged(kinetra::entries_while_visible(menu_, [this] { return controller_.menu(layer_color); }));
         const bool captured = settings_.update_debug(input, camera.viewport, menu_, entries);
         sound_.click_if(kinetra_lab::pointer_pressed(input) && (modal || captured));
-        // While a number is typed into the menu, the keys are the menu's. Behind the settings
-        // panel the factory gets nothing but the pointer where it is: an empty frame's pointer
-        // at the origin would read as a mouse move and hide the touch controls.
         if (modal) {
             Input idle;
             idle.mouse = input.mouse;
@@ -211,35 +187,41 @@ class FactorySession final : public kinetra_lab::Session {
             else if (examination.toggle_lock)
                 controller_.toggle_camera_lock();
         }
-        // The debug menu and the inspector stay mouse and keyboard, but a finger that lands on
-        // one while it shows is the panel's. Their own capture (`captured`, `examination`) reads
-        // the pointer through Kinetra's actions, a tap's position included, so the tap does not
-        // reach the floor; here the finger is also kept from a touch control drawn below the
-        // panel. A finger beside them plays as everywhere else.
         const ui::Rect menu_rect{menu_.origin(camera.viewport),
                                  Vec2{DebugMenu::panel_width, DebugMenu::height(entries.size())} *
                                      DebugMenu::scale(camera.viewport)};
         const auto on_panel = [&](Vec2 at) {
             return (menu_.visible && menu_rect.contains(at)) || inspector_box.overlaps({at, at});
         };
+        std::erase_if(panel_touches_, [&](std::uint64_t touch) {
+            return std::ranges::none_of(
+                input.fingers, [&](const kinetra::Finger &finger) { return finger.went_down == touch; });
+        });
+        for (const auto &finger : input.fingers)
+            if (finger.started && on_panel(finger.position))
+                panel_touches_.push_back(finger.went_down);
         Input played = menu_.keys_captured() ? kinetra::without_keys(input) : input;
         std::erase_if(played.fingers, [&](const kinetra::Finger &finger) {
-            return finger.started && on_panel(finger.position);
+            return std::ranges::find(panel_touches_, finger.went_down) != panel_touches_.end();
         });
+        const bool grabbing = actions_.drag_from.has_value();
         actions_ = controls_.read(played, bindings(), actions_, camera.viewport);
-        // Space, T and V hold the run's time in debug mode; the ticks of handle_input() follow it.
+        if (actions_.drag_from && !grabbing &&
+            (captured || examination.captured || on_panel(*actions_.drag_from)))
+            actions_.drag_from.reset();
+        const bool world_drag =
+            (actions_.dragging && actions_.drag_from) ||
+            std::ranges::any_of(played.fingers, [](const kinetra::Finger &finger) { return finger.down; });
         kinetra_lab::read_time_keys(played, controller_.time(), debug_);
-        // Lit only where a click would reach it: not under the debug menu or the inspector.
         start_lit_ = !captured && !examination.captured &&
                      start_button(camera.viewport).overlaps({input.mouse, input.mouse});
         controller_.limit_ticks(frame_tick_limit(budget_, controller_.frame_rate().interval()));
         const auto first_tick = controller_.simulation().ticks();
         ups_.count(int(kinetra::timed_ticks(budget_, [&] {
-            controller_.handle_input(elapsed, actions_, camera, {captured || examination.captured, debug_});
-            // A restart that failed to replay its scene closed the blueprint: no ticks to count.
+            controller_.handle_input(elapsed, actions_, camera,
+                                     {captured || examination.captured, debug_, world_drag});
             if (!controller_.loaded())
                 return std::uint64_t{0};
-            // A restart (R, or a repeating scene) starts the count again.
             const auto last_tick = controller_.simulation().ticks();
             return last_tick >= first_tick ? last_tick - first_tick : last_tick;
         })));
@@ -253,8 +235,6 @@ class FactorySession final : public kinetra_lab::Session {
     SessionRequest request() const override {
         if (exit_ || settings_.request() == SessionRequest::exit)
             return SessionRequest::exit;
-        // Only the blueprint screen asks for the menu: the settings panel's first button is
-        // BLUEPRINTS, whose request the session serves itself in advance().
         if (leave_)
             return SessionRequest::menu;
         return SessionRequest::none;
@@ -263,7 +243,6 @@ class FactorySession final : public kinetra_lab::Session {
     std::string title() override { return "i4sim"; }
 
     std::vector<kinetra::DebugRowLabel> debug_rows() override {
-        // The menu belongs to a loaded blueprint; the blueprint screen has none.
         return controller_.loaded() ? kinetra::debug_row_labels(controller_.menu())
                                     : std::vector<kinetra::DebugRowLabel>{};
     }
@@ -286,7 +265,6 @@ class FactorySession final : public kinetra_lab::Session {
                 ups_.rate(),
                 &controls_};
     }
-    /// The selected mover's inspector, with the check LOCKED; none while the settings panel is open.
     std::optional<InspectorSnapshot> inspection() const {
         const auto selected = controller_.selected_mover();
         if (!selected || settings_.visible())
@@ -296,15 +274,12 @@ class FactorySession final : public kinetra_lab::Session {
         return snapshot;
     }
 
-    /// The frame of the UI kit over `input`: what this frame shows, registered for explain
-    /// mode, then the guide. Draws with `runtime`, or nothing without one.
     void ui_frame(const Input &input, const Camera2D &camera, double elapsed, Runtime *runtime) {
         const auto entries =
             kinetra::entries_while_visible(menu_, [this] { return controller_.menu(layer_color); });
         guide_.frame(input, camera, elapsed, runtime, settings_.visible(),
                      [&](ui::Frame &frame) { explain_screen(frame, entries, camera.viewport); });
     }
-    /// Registers what render() draws over a loaded blueprint, in its order.
     void explain_screen(ui::Frame &frame, std::span<const DebugEntry> entries, Vec2 viewport) const {
         const auto &simulation = controller_.simulation();
         explain_world(frame, simulation);
@@ -312,7 +287,6 @@ class FactorySession final : public kinetra_lab::Session {
         if (controller_.awaiting_start())
             explain_start_button(frame, start_button(viewport));
         menu_.explain(frame, viewport, entries, "i4sim.menu.panel");
-        // Where draw_inspector() puts the inspector and the frame-time graph.
         const float scale = kinetra::inspector_graph_scale(menu_, viewport);
         auto graph = kinetra::FrameTimeGraph::origin(viewport);
         graph.x += kinetra::FrameTimeGraph::width * (1 - scale);
@@ -335,9 +309,6 @@ class FactorySession final : public kinetra_lab::Session {
                 "i4sim.hud.frame_times");
         settings_.explain(frame, viewport, settings_cards);
     }
-    /// Registers the blueprint screen's rows and footer buttons. Kinetra's LaunchMenu draws a
-    /// whole frame of its own, so the guide neither draws nor acts here; the registry still
-    /// tells which card each element has.
     void explain_blueprint_screen(const Input &input, Vec2 viewport) {
         ui::Frame frame(input, theme_, kinetra::DebugMenu::scale(viewport), screen_state_);
         screen_.explain(frame, viewport);
@@ -378,42 +349,30 @@ class FactorySession final : public kinetra_lab::Session {
 
     FactoryController controller_;
     BlueprintScreen screen_;
-    /// Requests from the blueprint screen: back to the launcher, and end the program.
     bool leave_{}, exit_{};
     DebugMenu menu_;
     InspectorView inspector_;
     bool statistics_{true}, debug_{true}, frame_times_{};
-    /// The ticks a frame may run, and the ticks per second the clock reached.
     kinetra::TickBudget budget_;
     kinetra::RateCounter ups_;
-    // The on-screen controls, and the actions of the frame before, which they and the device
-    // read the next frame from.
     kinetra::ui::TouchControls<FactoryAction> controls_{touch_controls()};
     FactoryActions actions_{};
-    /// Whether the pointer was over the RUN button in the last advance(), which lights it.
+    std::vector<std::uint64_t> panel_touches_;
     bool start_lit_{};
-    /// The run's accessibility settings, which the CALM MODE row borrows.
     std::shared_ptr<kinetra::Accessibility> accessibility_;
-    /// MY DATA's rows of the run (kinetra_lab::data_rows_of()), which the settings panel copies.
     std::vector<kinetra::ActionRow> my_data_;
-    /// The run's sound settings, which the SOUND row borrows, and the clicks queued for render().
     kinetra_lab::SoundCues sound_;
-    // Declared after the flags it borrows.
     SettingsOverlay settings_{
         settings_panel_rows(statistics_, debug_, frame_times_, *accessibility_, sound_.settings(), my_data_),
         &debug_,
         {"BLUEPRINTS", SessionRequest::configurations}};
-    // Explain mode and the `?` button (labs/i4sim/docs/cards.md).
     kinetra_lab::Guide guide_;
-    // The blueprint screen's registry, and the frame state and theme its frame borrows.
     ui::Theme theme_{i4sim::theme()};
     ui::FrameState screen_state_;
     ui::ExplainRegistry screen_explained_;
-    // Whether the guide's registry is the newer one, so explained() is the last frame's screen
-    // also on the frame a blueprint loads or closes.
     bool guide_registered_{};
 };
-} // namespace
+}
 
 std::unique_ptr<kinetra_lab::Session> create_session(std::uint32_t seed,
                                                      const std::filesystem::path &directory,
@@ -422,4 +381,4 @@ std::unique_ptr<kinetra_lab::Session> create_session(std::uint32_t seed,
                                                      std::shared_ptr<kinetra_lab::GuideMemory> guide) {
     return std::make_unique<FactorySession>(seed, directory, initial, running, ups, std::move(guide));
 }
-} // namespace i4sim
+}

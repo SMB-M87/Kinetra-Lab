@@ -1,9 +1,3 @@
-"""Short 12, "One click": the player crosses Demo's Maze along the route of one click.
-
-One idea: a click plans a whole route. The gallery's Maze clip clicks a cell at the far side
-once, and the player, the green box, walks its route (the green line) through the maze and past
-the six agents to its goal.
-"""
 import showcases as sc
 
 CAPTURES = [("clip", "demo-maze-clip", sc.DEMO_CROP)]
@@ -42,6 +36,5 @@ CLAIMS = [
 
 def check(c, by_id) -> None:
     sc.long_enough(c, 900, "clip")
-    # The clip is 32 seconds; the short must not loop back to before the click under its last line.
     last = by_id["end"]
     assert last["start"] + last["frames"] <= len(c.footage("clip")), "the short outlasts the player's walk"

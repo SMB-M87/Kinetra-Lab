@@ -6,9 +6,8 @@
 namespace evo::school {
 
 namespace {
-/// Thrown from a graduation while the run is stopping, to leave the job early.
 struct Stopped {};
-} // namespace
+}
 
 SchoolRun::SchoolRun(Job job, std::size_t pupils, Start start) : pupils_(pupils), start_(start) {
     if (!job || pupils == 0)
@@ -28,12 +27,10 @@ void SchoolRun::run(const Job &job) {
     try {
         founders_ = job(count);
     } catch (const Stopped &) {
-        // Left before its end: nobody takes founders from it.
         founders_.clear();
     } catch (...) {
         error_ = std::current_exception();
     }
-    // Release: what the job wrote is seen by the thread that reads done() as true.
     done_.store(true);
 }
 
@@ -62,4 +59,4 @@ std::vector<Founder> SchoolRun::take() {
     return std::move(founders_);
 }
 
-} // namespace evo::school
+}

@@ -52,65 +52,31 @@ using kinetra::Key;
 using kinetra::Vec2;
 using launcher::Variant;
 
-/// Window size of a screenshot, and of a clip: clips are rendered at their final size, so
-/// small text stays legible in the GIF.
 constexpr int shot_width = 1920, shot_height = 1080, clip_width = 960, clip_height = 540;
-/// Length of a clip in frames: four seconds at 15 frames per second.
 constexpr int clip_frames = 60;
-/// Lengths of the Demo scenario clips from their start: Gravity until its shapes rest (8 s),
-/// Maze until the player has walked the route and stands at its goal (32 s). A scenario whose
-/// groups turn together lasts its first leg and the pause, until the groups turn back, so
-/// the GIF loops as the scenario repeats: Doorway 8 s, Corridor 13.6 s, Crossing 11 s, Circle
-/// 9.6 s, Bottleneck 13.6 s. Chaos, Fleet and Swarm run 12 s: Fleet's formations meet once
-/// and Swarm's lure crosses its pillar.
 constexpr int demo_gravity_frames = 120, demo_maze_frames = 480, demo_doorway_frames = 120,
               demo_corridor_frames = 204, demo_crossing_frames = 165, demo_circle_frames = 144,
               demo_bottleneck_frames = 204, demo_free_frames = 180;
-/// Length of the Dotio debug clip and the i4sim clips: twelve seconds. Long enough for a
-/// Dotio enemy to run for shelter, reload and come back, and for an i4sim mover to cross
-/// its floor at the session's own speed.
 constexpr int long_clip_frames = 180;
-/// Clip frames per second.
 constexpr int clip_fps = Stage::clip_fps;
-/// Seconds a session runs before it is captured, so agents and enemies are under way. Dotio's
-/// enemies first have to find the player.
 constexpr double warm_up_seconds = 2, dotio_warm_up_seconds = 8;
-/// Steps of session time per second.
 constexpr int steps_per_second = clip_fps * Stage::steps_per_frame;
-/// Steps a long clip records.
 constexpr int long_clip_steps = long_clip_frames * Stage::steps_per_frame;
-/// Seconds of the captured i4sim floor that are searched for its busiest stretch. The floor
-/// needs about a minute before most movers have work.
 constexpr int i4sim_search_seconds = 150;
-/// Wheel notches the Dotio debug scenes zoom out: the screenshot for a wider view of the
-/// agents, the clip far enough to show the whole area the enemies spawn in.
 constexpr float dotio_debug_zoom_out = -3, dotio_debug_clip_zoom_out = -9;
-/// Longest a Dotio screenshot waits for an enemy in sight with a bolt on its way, in seconds.
 constexpr int dotio_fight_wait_seconds = 20;
-/// Longest the Dotio debug clip waits for an enemy to recover before it records anyway, in
-/// seconds. A recovery needs nine shots at the player; it usually comes within twenty.
 constexpr int dotio_recovery_wait_seconds = 60;
-/// How far inside the window that enemy has to be, as a share of the window's height from
-/// every edge: it runs for shelter, and from the edge it would leave the clip at once.
 constexpr float dotio_recovery_margin = 0.2f;
 
-/// dotio-end-screen-clip: the player's health after the warm-up, one arrow's worth (an arrow takes
-/// 10), the longest it waits for the death, and the seconds the clip shows before and after it:
-/// 1.3 s of slow-down and freeze, the fade, and the card.
 constexpr float dotio_end_health = 10;
 constexpr int dotio_end_wait_seconds = 60;
 constexpr double dotio_end_lead_seconds = 1.5;
 constexpr double dotio_end_after_seconds = 4;
 
-/// A point at a fraction of the window, for clicks and aiming.
 Vec2 at(const Stage &stage, float x, float y) {
     return {stage.viewport().x * x, stage.viewport().y * y};
 }
 
-// Launcher pages.
-
-/// The launcher's menu after `cards`: each the card that Right focuses and Enter starts, from
-/// the application list down, so {3} is Evo's page of worlds.
 void launcher_menu(Stage &stage, std::initializer_list<std::size_t> cards = {}) {
     kinetra::LaunchMenu menu(launcher_choices());
     kinetra::SyntheticInput input;
@@ -125,13 +91,11 @@ void launcher_menu(Stage &stage, std::initializer_list<std::size_t> cards = {}) 
     stage.write_frame();
 }
 
-/// A variant's value is its row.
 constexpr std::size_t row(Variant variant) {
     return static_cast<std::size_t>(variant);
 }
 
 void launcher_page(Stage &stage) {
-    // The pointer rests on DEMO: its overlay grows over the card with the card's still.
     kinetra::LaunchMenu menu(launcher_choices());
     kinetra::SyntheticInput input;
     input.move_to(menu.layout(stage.viewport()).card(row(Variant::demo)).center());
@@ -153,10 +117,6 @@ void launcher_evo(Stage &stage) {
     launcher_menu(stage, {row(Variant::evo)});
 }
 
-// Demo: starts in Debug Mode with its default layers on; the normal view turns it off.
-
-/// The player walks to a point on the right, then to one on the lower left: the button
-/// goes down there for one frame.
 void demo_walk(Stage &stage, int frame) {
     const bool click = frame == 0 || frame == clip_frames / 2;
     if (click)
@@ -178,20 +138,15 @@ void demo(Stage &stage) {
 
 void demo_debug(Stage &stage) {
     demo_start(stage, true);
-    // The debug menu with its MOTION section: the values that can be tuned while it runs.
     stage.toggle_debug_menu();
     stage.click_debug_label(demo_motion_click);
     stage.point_at(stage.viewport() - Vec2{2, 2});
     stage.shot();
 }
 
-/// Wheel notches the aids screenshots zoom in, so one body and its neighbors fill the view.
 constexpr float aids_zoom_in = 6;
-/// Longest the aids screenshots run for an encounter, in steps: a minute.
 constexpr int aids_step_limit = 3600;
 
-/// Demo's AIDS for the agent nearest the middle of the view: its encounter, the velocity it
-/// wants, its trail and what it senses, with the inspector on the right and LAYERS open.
 void demo_aids(Stage &stage) {
     demo_start(stage, true);
     stage.scroll(aids_zoom_in);
@@ -212,7 +167,6 @@ void demo_aids(Stage &stage) {
     stage.click(camera.world_to_screen(scene.bodies().world().body(*nearest).position));
     if (!scene.selected_body())
         throw std::runtime_error("Scene demo-aids selected no agent");
-    // Three seconds for a whole trail, then the first moment the agent answers a neighbor.
     stage.wait(3);
     for (int step = 0;; ++step) {
         const auto selected = scene.selected_body();
@@ -227,14 +181,8 @@ void demo_aids(Stage &stage) {
     stage.shot();
 }
 
-/// Where the Maze clip clicks, in world units: a cell across the labyrinth from the player,
-/// so the route winds through it.
 constexpr Vec2 demo_maze_goal{16, 8};
 
-/// Records `frames` of Demo's `scenario` from its start, in Debug Mode as it starts. The
-/// Maze clip clicks demo_maze_goal in its first frame, so the player walks the route, and
-/// throws std::runtime_error when the click set no goal or the clip ended before the player
-/// arrived: a missed click or a slower walk would otherwise leave a clip that stops halfway.
 void demo_scenario_clip(Stage &stage, demo::Scenario scenario, int frames) {
     stage.start(Variant::demo, static_cast<std::size_t>(scenario));
     stage.step();
@@ -260,13 +208,6 @@ void demo_debug_clip(Stage &stage) {
     stage.record(clip_frames, [&](int frame) { demo_walk(stage, frame); });
 }
 
-// Dotio: debug is opt-in; the debug view turns on Debug Mode and every visual row. The player
-// is scripted against the world of the running session (dotio_player.h) instead of along a
-// fixed timeline, so it reacts to the enemies it meets without knowing their moves ahead.
-
-/// Aims the pointer at the enemy the scripted player would shoot (dotio_aim) and holds the
-/// fire button for the first half of every second, so mana lasts and bolts are in the air.
-/// Without an enemy in sight the pointer rests and the player holds fire.
 void dotio_shoot(Stage &stage, int frame) {
     const auto aim = dotio_aim(stage.dotio(), stage.runtime().camera);
     if (aim)
@@ -274,18 +215,13 @@ void dotio_shoot(Stage &stage, int frame) {
     stage.hold_button(aim && frame % clip_fps < clip_fps / 2);
 }
 
-/// The four directions the scripted player moves in, in turn.
 constexpr Key dotio_route[]{Key::d, Key::s, Key::a, Key::w};
 
-/// The player runs a square through the corridors, one second per side, and shoots at the
-/// enemies it sees.
 void dotio_play(Stage &stage, int frame) {
     stage.hold({dotio_route[(frame / clip_fps) % 4]});
     dotio_shoot(stage, frame);
 }
 
-/// The player of the debug clip holds its ground, so paths and sight lines stay readable:
-/// every two seconds it sidesteps for half a second, in turn right, down, left and up.
 void dotio_sidestep(Stage &stage, int frame) {
     constexpr int period = 2 * clip_fps, step = clip_fps / 2;
     if (frame % period < step)
@@ -294,9 +230,6 @@ void dotio_sidestep(Stage &stage, int frame) {
         stage.hold({});
 }
 
-/// Turns on Debug Mode with Shift+Ctrl and clicks dotio_debug_clicks: INVULNERABLE and every
-/// layer of the debug menu. Then zooms `notches` wheel notches (negative zooms out). Leaves
-/// the menu open on its LAYERS section and the pointer in the field.
 void dotio_debug_view(Stage &stage, float notches) {
     stage.toggle_debug_menu();
     for (const auto label : dotio_debug_clicks)
@@ -305,7 +238,6 @@ void dotio_debug_view(Stage &stage, float notches) {
     stage.scroll(notches);
 }
 
-/// Frames the Dotio warm-up plays; a scene that plays on continues the count from here.
 constexpr int dotio_warm_up_frames = static_cast<int>(dotio_warm_up_seconds * clip_fps);
 
 void dotio_start(Stage &stage, bool debug) {
@@ -316,7 +248,6 @@ void dotio_start(Stage &stage, bool debug) {
     stage.play(dotio_warm_up_frames, [&](int frame) { dotio_play(stage, frame); });
 }
 
-/// Whether the player has an enemy in sight and a bolt on its way to it.
 bool dotio_fight_in_view(Stage &stage) {
     if (!dotio_target(stage.dotio(), stage.runtime().camera))
         return false;
@@ -326,9 +257,6 @@ bool dotio_fight_in_view(Stage &stage) {
     return false;
 }
 
-/// Takes the screenshot of a started Dotio scene at a moment that shows the game: the player
-/// plays on until it shoots at an enemy in sight. The pointer then leaves the spot the
-/// player aimed at, because over the open debug menu it would highlight a row.
 void dotio_shot(Stage &stage) {
     stage.play_until(
         dotio_fight_wait_seconds * clip_fps,
@@ -348,9 +276,6 @@ void dotio_debug(Stage &stage) {
     dotio_shot(stage);
 }
 
-/// Dotio's AIDS for the awake enemy nearest the player, with LOCKED on, so the camera follows
-/// it: the velocity it wants, its trail, the neighbor cells it searches and the enemies it
-/// touches, with the inspector on the right and LAYERS open.
 void dotio_aids(Stage &stage) {
     stage.start_dotio();
     stage.toggle_debug_menu();
@@ -370,7 +295,6 @@ void dotio_aids(Stage &stage) {
         throw std::runtime_error("Scene dotio-aids found no awake enemy");
     application.select_enemy(dotio::to_world(nearest->body.position));
     application.camera_locked = true;
-    // Three seconds for a whole trail; the player stands still, so the fight stays readable.
     stage.wait(3);
     if (!application.selected_enemy())
         throw std::runtime_error("Scene dotio-aids lost its enemy");
@@ -392,8 +316,6 @@ void dotio_clip(Stage &stage) {
     stage.record(clip_frames, [&](int frame) { dotio_play(stage, dotio_warm_up_frames + frame); });
 }
 
-/// The center of the screen element with `card` in the Lab session's last frame. Throws
-/// std::runtime_error naming `scene` when none shows it.
 Vec2 shown_center(const Stage &stage, std::string_view card, std::string_view scene) {
     for (const auto &entry : stage.explained().entries())
         if (!entry.world && entry.card == card)
@@ -401,15 +323,9 @@ Vec2 shown_center(const Stage &stage, std::string_view card, std::string_view sc
     throw std::runtime_error("Scene " + std::string(scene) + " found no " + std::string(card));
 }
 
-/// The HUD's grips in play (SMB-M87/Kinetra-Lab#943): the map's grip drags the small map to the
-/// bottom left, its % button fades it to 70 and 40 percent, the bars' grip drags them to the top
-/// middle, and - folds the map against the nearest side edge. The world runs on; no press
-/// shoots.
 void dotio_hud_grips(Stage &stage) {
     constexpr std::string_view scene = "dotio-hud-grips-clip";
     dotio_start(stage, false);
-    // One clip, in parts: a drag presses on a grip, moves to `to` for a second and lets go; a
-    // press clicks a button; each part ends with a rest. A part finds its element when it starts.
     struct Part {
         std::string_view card;
         std::optional<Vec2> to;
@@ -451,10 +367,6 @@ void dotio_hud_grips(Stage &stage) {
     });
 }
 
-/// The debug clip shows the AI cycle from a wide view with the menu closed. The player first
-/// holds fire until an enemy has spent its ammunition on it and runs for shelter (Recover),
-/// because one that is shot at from the start dies long before. Then it shoots back, and
-/// the clip shows the flight, the reload out of sight and the return.
 void dotio_debug_clip(Stage &stage) {
     stage.start_dotio();
     dotio_debug_view(stage, dotio_debug_clip_zoom_out);
@@ -474,17 +386,14 @@ void dotio_debug_clip(Stage &stage) {
     });
 }
 
-/// The end of a Dotio round for the release video (#476, D9): the player walks its square and
-/// shoots as in dotio-clip, with one hit of health left after the warm-up, until an arrow ends
-/// the round in AfterDeath::wait. The clip starts dotio_end_lead_seconds before the death and
-/// shows the slow-down, the freeze and the end screen. The run is played once to find the death,
-/// then again from the start to record: the seed and the script make both runs alike.
 void dotio_end_screen(Stage &stage) {
     const auto start = [&stage] {
-        dotio_start(stage, false);
+        stage.start_dotio();
         stage.dotio().simulation().set_after_death(dotio::AfterDeath::wait);
         auto &player = stage.dotio().simulation().get_player();
         player.health = std::min(player.health, dotio_end_health);
+        stage.point_at(at(stage, .7f, .45f));
+        stage.play(dotio_warm_up_frames, [&stage](int frame) { dotio_play(stage, frame); });
     };
     const auto play = [&stage](int frame) { dotio_play(stage, dotio_warm_up_frames + frame); };
     const auto over = [&stage] { return stage.dotio().simulation().round_over() != nullptr; };
@@ -496,7 +405,6 @@ void dotio_end_screen(Stage &stage) {
     start();
     const int lead = std::min(death, static_cast<int>(dotio_end_lead_seconds * clip_fps));
     stage.play(death - lead, play);
-    // After the death the script holds nothing: the player is inert, and the card waits.
     stage.record(lead + static_cast<int>(dotio_end_after_seconds * clip_fps), [&](int frame) {
         if (frame < lead)
             play(death - lead + frame);
@@ -505,31 +413,18 @@ void dotio_end_screen(Stage &stage) {
     });
 }
 
-// i4sim: the screenshots and clips show the captured blueprint (i4sim_capture_blueprint), with
-// the Reciprocal profile and plain A*, running at the session's own rate. Debug Mode is on at the start.
-
-/// What an i4sim capture shows around the floor.
 enum class I4simView {
-    /// Debug Mode off: the floor, the labels and the statistics.
     normal,
-    /// Debug Mode with the default layers, the debug menu closed.
     debug,
-    /// Debug Mode with the debug menu open on LAYERS: every part and its swatch.
     debug_with_layers,
 };
 
-/// The step after Space at which the busiest stretch of a long clip begins on the captured
-/// floor, on a whole second: the twelve seconds in which most movers drive. Measured in a
-/// headless run of the same floor (busy_stretch.h), so it follows the simulation.
 int i4sim_busy_start() {
     const auto driving = driving_movers(i4sim::default_blueprint_directory() / i4sim_capture_blueprint,
                                         i4sim_search_seconds * steps_per_second);
     return busiest_window_start(driving, long_clip_steps, steps_per_second);
 }
 
-/// Loads `blueprint` paused and chooses its motion settings, in Debug Mode: the settings are
-/// rows of the debug menu, which only Debug Mode shows. The normal view turns Debug Mode off
-/// later, in i4sim_run(), after Space, which acts in Debug Mode only (#939).
 void i4sim_load(Stage &stage, std::string_view blueprint, I4simView view) {
     stage.start_i4sim(blueprint);
     stage.toggle_debug_menu();
@@ -542,9 +437,6 @@ void i4sim_load(Stage &stage, std::string_view blueprint, I4simView view) {
     stage.point_at(stage.viewport() - Vec2{2, 2});
 }
 
-/// Starts the loaded floor with Space while Debug Mode is still on, as Space is a debug control
-/// (#939), then turns Debug Mode off for the normal view. Throws std::runtime_error when the
-/// floor does not run: a scripted key that a session ignores fails silently otherwise.
 void i4sim_run(Stage &stage, I4simView view) {
     stage.press(Key::space);
     if (view == I4simView::normal)
@@ -553,15 +445,12 @@ void i4sim_run(Stage &stage, I4simView view) {
         throw std::runtime_error("i4sim's floor does not run after Space: " + status);
 }
 
-/// Loads the captured blueprint with its motion settings and runs it to `into` steps into
-/// its busiest stretch.
 void i4sim_start(Stage &stage, I4simView view, int into) {
     i4sim_load(stage, i4sim_capture_blueprint, view);
     i4sim_run(stage, view);
     stage.steps(i4sim_busy_start() + into);
 }
 
-/// A screenshot shows the middle of the stretch the clips record.
 constexpr int i4sim_shot_steps = long_clip_steps / 2;
 
 void i4sim(Stage &stage) {
@@ -570,27 +459,20 @@ void i4sim(Stage &stage) {
 }
 
 void i4sim_debug(Stage &stage) {
-    // The LAYERS section fits the screenshot's height and leaves most of the floor free.
     i4sim_start(stage, I4simView::debug_with_layers, i4sim_shot_steps);
     stage.shot();
 }
 
-/// i4sim's AIDS for every mover (ALL BODIES) in the middle of the stretch the clips record,
-/// without the other layers and without SENSING, whose squares would cover the floor for a
-/// whole fleet: the neighbors the movers answer, the velocities they want and their trails,
-/// with the LAYERS section open.
 void i4sim_aids(Stage &stage) {
     i4sim_start(stage, I4simView::debug_with_layers, i4sim_shot_steps);
     for (const auto label :
          {"GRID", "PATHS", "VELOCITY", "FORCES", "BORDERS", "DETECTION", "AIDS", "SENSING", "ALL BODIES"})
         stage.click_debug_label(label);
-    // Three seconds for whole trails.
     stage.wait(3);
     stage.point_at(stage.viewport() - Vec2{2, 2});
     stage.shot();
 }
 
-/// A frame script with nothing down.
 void no_input(int) {
 }
 
@@ -600,37 +482,21 @@ void i4sim_clip(Stage &stage) {
 }
 
 void i4sim_debug_clip(Stage &stage) {
-    // The menu stays closed: at clip size it would cover a fifth of the floor.
     i4sim_start(stage, I4simView::debug, 0);
     stage.record(long_clip_frames, no_input);
 }
 
-// i4sim showcase scenes: Debug Mode and the default layers on, as the session starts, the
-// debug menu closed, at the session's own rate.
-
-/// Records one cycle of the showcase scene in `showcase/<scene>.json`. The clip ends in the
-/// last standstill before the movers set off again (showcase_cycle_steps), so the GIF loops
-/// as the application repeats the scene.
 void i4sim_showcase(Stage &stage, std::string_view scene) {
     const auto file = std::filesystem::path("showcase") / (std::string(scene) + ".json");
     stage.start_i4sim(file.string());
     const int frames =
         showcase_cycle_steps(i4sim::default_blueprint_directory() / file) / Stage::steps_per_frame;
-    // A scene loads running; this step is the one in which the measurement starts.
     stage.step();
     stage.record(frames, no_input);
 }
 
-// The UI study (labs/evo/docs/ui-study.md): one layer group or panel of a lab at a time, in the
-// same sessions and moments as the gallery's screenshots, so a study frame differs from the
-// gallery's only in what it switches. Every row is clicked by its label; the comments name
-// the layers each lab starts with, which the clicks switch off where a frame shows another.
-
-/// Debug-menu rows, by label, clicked in this order.
 using Clicks = std::initializer_list<std::string_view>;
 
-/// Demo's Terrain as demo_debug shows it, but with the debug menu open on LAYERS after
-/// `clicks`. Demo starts with VELOCITY and PATHS on (demo::starting_layers).
 void study_demo(Stage &stage, Clicks clicks) {
     demo_start(stage, true);
     stage.toggle_debug_menu();
@@ -642,13 +508,9 @@ void study_demo(Stage &stage, Clicks clicks) {
     stage.shot();
 }
 
-/// Seconds of Bottleneck the study runs: the group squeezes through the gap.
 constexpr double study_bottleneck_seconds = 5;
-/// Wheel notches the Bottleneck frame zooms in, so the room fills most of the window.
 constexpr float study_bottleneck_zoom_in = 4;
 
-/// Demo's Bottleneck, the most crowded of its showcases, in Debug Mode as it starts, the menu
-/// closed: what the default layers show where many agents meet.
 void study_demo_bottleneck(Stage &stage) {
     stage.start(Variant::demo, static_cast<std::size_t>(demo::Scenario::bottleneck));
     stage.scroll(study_bottleneck_zoom_in);
@@ -656,7 +518,6 @@ void study_demo_bottleneck(Stage &stage) {
     stage.shot();
 }
 
-/// The settings panel of a started session, opened with Ctrl, the pointer away from it.
 void study_settings(Stage &stage) {
     stage.open_settings();
     stage.point_at(stage.viewport() - Vec2{2, 2});
@@ -668,9 +529,6 @@ void study_demo_settings(Stage &stage) {
     study_settings(stage);
 }
 
-/// Dotio's fight with INVULNERABLE and only the layers `clicks` turns on, the menu open on
-/// LAYERS, zoomed out as the debug clip is, so several enemies and their paths are in view.
-/// Dotio starts with no layer on (dotio::starting_layers).
 void study_dotio(Stage &stage, Clicks clicks) {
     stage.start_dotio();
     stage.toggle_debug_menu();
@@ -685,9 +543,6 @@ void study_dotio(Stage &stage, Clicks clicks) {
     dotio_shot(stage);
 }
 
-/// The captured i4sim floor as i4sim_debug shows it, after `clicks` in its LAYERS section.
-/// i4sim starts with GRID, PATHS, VELOCITY, FORCES, BORDERS and DETECTION on
-/// (i4sim::ViewLayers), so a frame of one group switches the others off.
 void study_i4sim(Stage &stage, Clicks clicks) {
     i4sim_start(stage, I4simView::debug_with_layers, i4sim_shot_steps);
     for (const auto label : clicks)
@@ -701,19 +556,14 @@ void study_i4sim_settings(Stage &stage) {
     study_settings(stage);
 }
 
-/// Seconds the study's Evo world lives before its frame: the tribes of the meadow with camps
-/// have lit fires and built, so every row of its HUD has something to say.
 constexpr double study_evo_seconds = 90;
 
-/// Evo as a newcomer meets it: the meadow with camps after study_evo_seconds, as it starts,
-/// with its HUD rows and graph. The frame every pick of the study is measured against.
 void study_evo(Stage &stage) {
     stage.start(Variant::evo, static_cast<std::size_t>(launcher::EvoHabitat::meadow_with_camps));
     stage.wait(study_evo_seconds);
     stage.shot();
 }
 
-/// The same world with Evo's debug menu open on LAYERS, which lists what Evo draws today.
 void study_evo_debug(Stage &stage) {
     stage.start(Variant::evo, static_cast<std::size_t>(launcher::EvoHabitat::meadow_with_camps));
     stage.wait(study_evo_seconds);
@@ -731,16 +581,14 @@ Scene clip(std::string_view name, void (*script)(Stage &)) {
     return {name, SceneKind::clip, clip_width, clip_height, script};
 }
 
-/// A screenshot of the UI study, at the gallery screenshots' size.
 Scene study(std::string_view name, void (*script)(Stage &)) {
     return {name, SceneKind::screenshot, shot_width, shot_height, script, Gallery::study};
 }
 
-/// A clip of the shared UI for Kinetra's README, at the size of the other clips.
 Scene ui_clip(std::string_view name, void (*script)(Stage &)) {
     return {name, SceneKind::clip, clip_width, clip_height, script, Gallery::kinetra};
 }
-} // namespace
+}
 
 const std::vector<Scene> &scenes() {
     static const std::vector<Scene> all = [] {
@@ -790,7 +638,6 @@ const std::vector<Scene> &scenes() {
             shot("dotio-aids", dotio_aids),
             clip("dotio-clip", dotio_clip),
             clip("dotio-debug-clip", dotio_debug_clip),
-            // For the release video only (Gallery::style): rendered by name, never in a README.
             {"dotio-end-screen-clip", SceneKind::clip, clip_width, clip_height, dotio_end_screen,
              Gallery::style},
             {"dotio-hud-grips-clip", SceneKind::clip, clip_width, clip_height, dotio_hud_grips,
@@ -890,4 +737,4 @@ std::vector<const Scene *> select_scenes(std::span<const std::string> names) {
     }
     return selected;
 }
-} // namespace capture
+}

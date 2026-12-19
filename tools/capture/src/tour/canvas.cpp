@@ -13,22 +13,18 @@ namespace {
 using kinetra::Color;
 using kinetra::Vec2;
 
-/// The arrow pointer at half its drawn size: `X` outline, `.` fill, space nothing.
 constexpr std::array<std::string_view, 19> pointer_shape{
     "X           ", "XX          ", "X.X         ", "X..X        ", "X...X       ",
     "X....X      ", "X.....X     ", "X......X    ", "X.......X   ", "X........X  ",
     "X.........X ", "X......XXXXX", "X...X..X    ", "X..XX..X    ", "X.X  X..X   ",
     "XX   X..X   ", "X     X..X  ", "      X..X  ", "       XX   "};
-/// Pixels per cell of pointer_shape.
 constexpr int pointer_scale = 2;
 static_assert(pointer_shape.size() * pointer_scale == pointer_height);
 static_assert(pointer_shape[0].size() * pointer_scale == pointer_width);
 
-/// Text size and colors of a keycap.
 constexpr int keycap_text_scale = 2;
 constexpr Color keycap_face{0.10f, 0.14f, 0.22f}, keycap_edge{0.45f, 0.62f, 0.90f}, keycap_text{1, 1, 1};
 
-/// Blends `color` at `coverage` of its alpha over pixel (x, y); ignores pixels outside.
 void blend(Canvas &canvas, int x, int y, Color color, float coverage = 1) {
     if (x < 0 || y < 0 || x >= canvas.width || y >= canvas.height)
         return;
@@ -48,7 +44,7 @@ Color faded(Color color, float strength) {
     color.a *= std::clamp(strength, 0.f, 1.f);
     return color;
 }
-} // namespace
+}
 
 Canvas::Canvas(int frame_width, int frame_height) : width(frame_width), height(frame_height) {
     if (width <= 0 || height <= 0)
@@ -67,8 +63,6 @@ Color Canvas::pixel(int x, int y) const {
 }
 
 int text_width(std::string_view text, int scale) {
-    // The canvas draws the 5x7 bitmap font, so it measures with it, not with the UI font of
-    // kinetra::text_width().
     return static_cast<int>(kinetra::bitmap_text_width(text)) * scale;
 }
 
@@ -104,7 +98,6 @@ void draw_ring(Canvas &canvas, Vec2 center, float radius, float thickness, Color
         for (int x = cx - reach; x <= cx + reach; ++x) {
             const float distance =
                 std::hypot(static_cast<float>(x) + 0.5f - center.x, static_cast<float>(y) + 0.5f - center.y);
-            // One pixel of falloff on both edges keeps the ring smooth without supersampling.
             const float coverage = std::clamp(radius - distance + 0.5f, 0.f, 1.f) *
                                    std::clamp(distance - (radius - thickness) + 0.5f, 0.f, 1.f);
             if (coverage > 0)
@@ -147,4 +140,4 @@ void dim(Canvas &canvas, float brightness) {
     for (auto &channel : canvas.rgb)
         channel = static_cast<std::uint8_t>(std::lround(static_cast<float>(channel) * factor));
 }
-} // namespace capture
+}

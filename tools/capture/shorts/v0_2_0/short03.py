@@ -1,10 +1,3 @@
-"""Short 03, "What an enemy thinks": Dotio's enemies with their AI states drawn over them.
-
-One idea: a game enemy's mind here is a small state machine, and the debug view writes its
-state above every enemy. The picture is Dotio's own debug clip from kinetra_capture, every layer
-on, cropped to the part of the maze where the enemies meet the player.
-"""
-
 CAPTURES = [("maze", "dotio-debug-clip", "480:398:60:0")]
 
 HOOK = ("THIS IS WHAT A", "GAME ENEMY THINKS")

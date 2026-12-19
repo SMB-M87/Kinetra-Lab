@@ -15,7 +15,6 @@
 namespace capture {
 void apply_menu_clicks(i4sim::FactoryController &controller, std::span<const std::string_view> labels) {
     for (const auto label : labels) {
-        // Built anew for every click: a click opens and closes sections and lists.
         const auto menu = controller.menu();
         apply_menu_click(menu, label, "i4sim");
     }
@@ -29,12 +28,10 @@ std::vector<int> driving_movers(const std::filesystem::path &blueprint, int step
         throw std::runtime_error(controller.message());
     apply_menu_clicks(controller, i4sim_motion_clicks);
     kinetra::Camera2D camera;
-    // The session's frame without open panels, in debug mode as in the capture.
     const auto advance = [&](const kinetra::Input &input) {
         controller.run_frame(Stage::step_seconds, input, camera,
                              {.pointer_captured = false, .debug_mode = true});
     };
-    // Space starts the floor, as in the capture: down for one step, up for the next.
     kinetra::SyntheticInput input;
     advance(input.press(kinetra::Key::space).next_frame());
     input.release(kinetra::Key::space);
@@ -68,4 +65,4 @@ int busiest_window_start(std::span<const int> activity, int window, int stride) 
     }
     return static_cast<int>(best_start);
 }
-} // namespace capture
+}

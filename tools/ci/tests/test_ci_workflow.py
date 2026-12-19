@@ -1,8 +1,3 @@
-"""Tests of the Windows gate in .github/workflows/ci.yml (#1000): every run that builds runs
-both MSYS2 entries, whatever the event or its labels, and the required "checks" fails unless
-the windows matrix passed. The script of "checks" runs here under bash with the results that
-GitHub would hand it."""
-
 from __future__ import annotations
 
 import json
@@ -14,7 +9,7 @@ from pathlib import Path
 
 try:
     import yaml
-except ImportError:  # Every Linux entry that runs these tests installs python3-yaml.
+except ImportError:
     yaml = None
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -41,7 +36,6 @@ def run_checks(changes: str = "success", skip: str = "false", linux: str = "succ
     return done.returncode
 
 
-# CI's build entry installs python3-yaml, so the gate always runs these.
 NEEDS_YAML = unittest.skipIf(yaml is None, "python3-yaml is not installed")
 
 
@@ -49,7 +43,6 @@ NEEDS_YAML = unittest.skipIf(yaml is None, "python3-yaml is not installed")
 class WindowsMatrixTests(unittest.TestCase):
     def test_every_windows_run_builds_with_gcc_and_with_clang(self) -> None:
         matrix = workflow()["jobs"]["windows"]["strategy"]["matrix"]
-        # A literal list: no expression may narrow it per event, label or output.
         self.assertEqual(matrix["msystem"], ["UCRT64", "CLANG64"])
         self.assertEqual(set(matrix), {"msystem"})
 
@@ -66,7 +59,6 @@ class WindowsMatrixTests(unittest.TestCase):
         self.assertNotIn("pull_request.labels", text)
 
     def test_every_output_of_changes_that_is_read_exists(self) -> None:
-        # A missing output reads as an empty string, silently, in the job that reads it.
         jobs = workflow()["jobs"]
         declared = set(jobs["changes"].get("outputs", {}))
         read = set(re.findall(r"needs\.changes\.outputs\.([A-Za-z_][\w-]*)",
@@ -84,7 +76,6 @@ class ChecksTests(unittest.TestCase):
         self.assertEqual(run_checks(), 0)
 
     def test_a_failed_windows_entry_fails_the_gate(self) -> None:
-        # GitHub reports the matrix as failed when UCRT64 alone failed.
         self.assertNotEqual(run_checks(windows="failure"), 0)
 
     def test_a_cancelled_windows_run_fails_the_gate(self) -> None:
@@ -111,9 +102,6 @@ def install_step_script() -> str:
 
 
 def installed_by(entry: str) -> set[str]:
-    """The package list the install step computes for one matrix entry, by running the step's
-    own case statement and packages= line in bash, so no reformatting of the case can hide an
-    entry from the test."""
     script = install_step_script()
     start = script.index('case "${{ matrix.check }}" in')
     lines = script[start:].splitlines()
@@ -125,7 +113,6 @@ def installed_by(entry: str) -> set[str]:
 
 
 def main_linux_entries() -> list[str]:
-    """The Linux matrix of a push to main, which runs every entry."""
     expression = workflow()["jobs"]["linux"]["strategy"]["matrix"]["check"]
     lists = re.findall(r"'(\[[^']*\])'", expression)
     if not lists:
@@ -133,12 +120,14 @@ def main_linux_entries() -> list[str]:
     return json.loads(lists[-1])
 
 
+RUNS_CTEST = re.compile(r"(^|[;&|]\s*)(ctest\s|cmake\s+--workflow\s)", re.M)
+
+
 def entries_that_run_ctest() -> set[str]:
-    """Entries with a step that invokes ctest; a step without an `if` runs in every entry."""
     entries = set(main_linux_entries())
     found: set[str] = set()
     for step in workflow()["jobs"]["linux"]["steps"]:
-        if not re.search(r"(^|[;&|]\s*)ctest\s", step.get("run", ""), re.M):
+        if not RUNS_CTEST.search(step.get("run", "")):
             continue
         condition = step.get("if", "")
         named = set(re.findall(r"matrix\.check == '([\w-]+)'", condition))
@@ -148,9 +137,6 @@ def entries_that_run_ctest() -> set[str]:
 
 @NEEDS_YAML
 class PyYamlWhereCtestRunsPythonTests(unittest.TestCase):
-    """CMake registers tools/ci's tests wherever it finds Python, and under CI they fail
-    without PyYAML (#1026)."""
-
     def test_the_coverage_entry_installs_pyyaml(self) -> None:
         self.assertIn("coverage", main_linux_entries())
         self.assertIn("python3-yaml", installed_by("coverage"))
@@ -164,8 +150,13 @@ class PyYamlWhereCtestRunsPythonTests(unittest.TestCase):
                 if any(p == "python3" or p.startswith("python3-") for p in packages):
                     self.assertIn("python3-yaml", packages)
 
+    def test_a_cmake_workflow_step_counts_as_running_ctest(self) -> None:
+        self.assertTrue(RUNS_CTEST.search("cmake --workflow --preset fuzz"))
+        self.assertTrue(RUNS_CTEST.search("cmake --preset asan\nctest --preset asan"))
+        self.assertFalse(RUNS_CTEST.search("cmake --build --preset asan"))
+        self.assertIn("fuzz", entries_that_run_ctest())
+
     def test_every_entry_that_runs_ctest_is_in_mains_matrix(self) -> None:
-        # A step whose `if` names an entry the matrix lacks never runs: a typo hides a ctest run.
         self.assertLessEqual(entries_that_run_ctest(), set(main_linux_entries()))
 
 

@@ -1,9 +1,3 @@
-// What the tour shows and tells, in order: the launcher, Demo's Terrain and its other
-// scenarios, Dotio, i4sim, Evo, how the project is made, and EXIT. Every part is written in the verbs
-// of Tour: a chapter for the video's chapter list, a line for the voice, a caption for each
-// thing a viewer should notice, and the input a person would give.
-// Captions, term lines, slides and chapter titles use only the characters of the engine's
-// bitmap font: letters, digits and `/ + [ ] : - _ . , * ( ) ' " ;`.
 #include "capture/dotio_player.h"
 #include "capture/scenes/showcase.h"
 #include "capture/tour/tour.h"
@@ -45,32 +39,21 @@ using kinetra::Key;
 using kinetra::SettingsOverlay;
 using kinetra::Vec2;
 
-/// Help lines of each application's SIM CONTROLS and DEBUG CONTROLS sections, which place the
-/// rows of an open panel: DEBUG CONTROLS starts with the two lines every application shares and
-/// the time keys (kinetra_lab::time_controls_help), which act in debug mode only. The
-/// panel stands in the middle of the window, so a wrong count moves every row of an open section
-/// and the next click misses (the demo part's LAYERS click found SIM CONTROLS still open).
 const std::size_t time_lines = kinetra_lab::time_controls_help.size();
 const std::size_t demo_sim_lines = 5, demo_debug_lines = 3 + time_lines,
                   dotio_sim_lines = 3 + (dotio::map_style.placement != dotio::MapPlacement::corner ? 1 : 0),
                   dotio_debug_lines = 4 + time_lines, i4sim_sim_lines = 5, i4sim_debug_lines = 5 + time_lines,
                   evo_sim_lines = 5, evo_debug_lines = 2 + time_lines;
-/// Cards of the launcher's list (the four labs), of Dotio's difficulty page, of
-/// Demo's page of scenes and of Evo's page of worlds.
 constexpr std::size_t launcher_cards = 4, difficulty_cards = dotio::difficulty_presets.size(),
                       evo_cards = launcher::evo_habitat_count;
-/// The launcher's cards, from the first.
 constexpr std::size_t demo_row = 0, dotio_row = 1, i4sim_row = 2, evo_row = 3;
-/// The two showcase scenes and the floor the tour loads, as file names in the catalog.
 constexpr std::string_view showcase_scene = "h-crossing.json", yield_scene = "make-way.json",
                            floor_blueprint = "4320x2400.json";
 
-/// A point at a fraction of the window.
 Vec2 at(const Tour &tour, float x, float y) {
     return {tour.viewport().x * x, tour.viewport().y * y};
 }
 
-/// Clicks the row `label` again `times` times where the pointer already is.
 void click_again(Tour &tour, int times) {
     for (int i = 0; i < times; ++i) {
         tour.wait(0.28);
@@ -78,7 +61,6 @@ void click_again(Tour &tour, int times) {
     }
 }
 
-/// Clicks every row of `labels` in turn, as someone who goes down a list.
 void click_rows(Tour &tour, std::initializer_list<std::string_view> labels) {
     for (const auto label : labels) {
         tour.click_row(label);
@@ -86,15 +68,10 @@ void click_rows(Tour &tour, std::initializer_list<std::string_view> labels) {
     }
 }
 
-/// World units around a clicked point that hold no agent when the click is planned, and when it
-/// lands. A click within one unit of an agent selects it instead of reaching the ground, and
-/// the agents walk on while the pointer travels.
 constexpr float ground_planned_clear = 3.f, ground_clear = 1.5f;
-/// Pixels between the rings of points tried around a place that holds an agent.
 constexpr float ground_ring = 70.f;
 constexpr int ground_rings = 3, ground_directions = 8;
 
-/// Whether no awake Demo agent is within `units` of what screen point `point` shows.
 bool demo_ground_clear(Tour &tour, Vec2 point, float units) {
     const auto &camera = tour.camera();
     const Vec2 agent = nearest_demo_agent(tour, point);
@@ -102,8 +79,6 @@ bool demo_ground_clear(Tour &tour, Vec2 point, float units) {
            kinetra::length(camera.screen_to_world(agent) - camera.screen_to_world(point)) > units;
 }
 
-/// The screen point nearest to `near`, on rings around it, with no awake Demo agent within
-/// ground_planned_clear; `near` itself when every point tried holds one.
 Vec2 demo_ground_point(Tour &tour, Vec2 near) {
     if (demo_ground_clear(tour, near, ground_planned_clear))
         return near;
@@ -117,9 +92,6 @@ Vec2 demo_ground_point(Tour &tour, Vec2 near) {
     return near;
 }
 
-/// Clicks free ground near one of `fractions` of the window, so Demo's player walks there: the
-/// next one when no route reaches a point. The pointer picks another point when an agent walks
-/// onto the one it is heading for.
 void demo_walk_click(Tour &tour, std::initializer_list<Vec2> fractions) {
     for (const Vec2 fraction : fractions) {
         Vec2 point = demo_ground_point(tour, at(tour, fraction.x, fraction.y));
@@ -134,25 +106,16 @@ void demo_walk_click(Tour &tour, std::initializer_list<Vec2> fractions) {
     }
 }
 
-// Every part below starts on the launcher's menu and returns to it, so each plays on its own.
-// A chapter starts in plain language; what is for programmers is a chapter of its own, marked.
-// The voice's text spells numbers and names out as they are spoken ("i four sim", "A star").
-
-/// Cards of Demo's page: a card per scene.
 std::size_t demo_cards() {
     return demo::scenario_labels().size();
 }
 
-/// Opens the settings panel of a Demo session and leaves through SCENARIOS, to Demo's page at the
-/// scene's card.
 void demo_to_scenarios(Tour &tour) {
     tour.open_settings(demo_sim_lines, demo_debug_lines);
     tour.pause(0.4, 0.6);
     tour.click_settings_action(SettingsOverlay::leave_x);
     tour.wait(0.7);
 }
-
-// The opening, on the launcher.
 
 void opening_part(Tour &tour) {
     tour.chapter("Kinetra-Lab: four worlds on one engine", "What this tour shows, and for whom.");
@@ -182,8 +145,6 @@ void opening_part(Tour &tour) {
     }
     tour.listen();
 }
-
-// Demo's Terrain.
 
 void demo_part(Tour &tour) {
     tour.caption("DEMO: TERRAIN, NAVIGATION, STEERING AND PHYSICS");
@@ -256,8 +217,6 @@ void demo_part(Tour &tour) {
     tour.say("The Layers section chooses what is drawn, each layer in its own color.");
     tour.click_row("LAYERS");
     tour.pause();
-    // FORCES, COLLISION SHAPES and ACTIVE AGENTS start off: all five layers on for a look, FORCES
-    // with its parts, then three off, so HOME RANGE shows on PATHS and ACTIVE AGENTS, as before.
     click_rows(tour, {"FORCES", "COLLISION SHAPES", "ACTIVE AGENTS"});
     tour.wait(0.8);
     click_rows(tour, {"FORCES", "VELOCITY", "COLLISION SHAPES"});
@@ -363,8 +322,6 @@ void demo_part(Tour &tour) {
     tour.wait(1.2);
     tour.listen();
 
-    // Commanded agents keep their goal for twenty seconds, so this comes last: the zoomed-out
-    // view below shows the whole crowd on its way, and nothing after it needs a calm scene.
     tour.chapter("Demo: the whole crowd",
                  "One click sends every agent to the same point; zoom and the ghost camera show the "
                  "crowd from afar, and a click in the ghost view teleports the player.");
@@ -396,7 +353,6 @@ void demo_part(Tour &tour) {
     tour.hold({Key::right}, 1.5);
     tour.hold({Key::up}, 1.0);
     tour.caption("A CLICK IN THE GHOST VIEW TELEPORTS THE PLAYER");
-    // A blocked teleport does nothing, so try a few places until one takes the player.
     for (const Vec2 fraction : {Vec2{.50f, .50f}, Vec2{.42f, .44f}, Vec2{.58f, .58f}, Vec2{.36f, .62f}}) {
         tour.click_at(at(tour, fraction.x, fraction.y));
         tour.wait(0.5);
@@ -431,13 +387,8 @@ void demo_part(Tour &tour) {
     tour.listen();
 }
 
-// Demo's other scenarios.
-
-/// One of Demo's scenarios after Terrain, as the tour shows it.
 struct ScenarioStop {
-    /// The scenario's label on Demo's LEARN page.
     std::string_view label;
-    /// The caption while it plays, what the voice says about it, and the seconds it plays at least.
     std::string_view caption, line;
     double seconds;
 };
@@ -467,8 +418,6 @@ constexpr ScenarioStop scenario_stops[]{
     {"RALLY", "RALLY: FORTY AGENTS CROSS TO A BLOCK OF PLACES AND BACK",
      "Rally. Forty agents cross between the pillars to a block of places, and go back home.", 7.5}};
 
-/// The card of Demo's scenario `label` on Demo's page. Throws std::runtime_error when Demo has
-/// no such scenario.
 std::size_t scenario_card(std::string_view label) {
     const auto labels = demo::scenario_labels();
     const auto found = std::ranges::find(labels, label);
@@ -477,8 +426,6 @@ std::size_t scenario_card(std::string_view label) {
     return launcher::demo_card(static_cast<std::size_t>(found - labels.begin()));
 }
 
-/// Wheel notches that bring a scenario's arena from the size a session starts at to most of the
-/// window.
 constexpr int scenario_zoom = 4;
 
 void scenarios_part(Tour &tour) {
@@ -504,17 +451,12 @@ void scenarios_part(Tour &tour) {
     tour.wait(0.9);
 }
 
-// Dotio. The player is steered by what the world shows, so it reacts to the enemies it meets.
-
 dotio::Application &dotio_application(Tour &tour) {
     return dynamic_cast<dotio::Session &>(tour.session()).application();
 }
 
-/// The four directions the player moves in, in turn.
 constexpr Key dotio_route[]{Key::d, Key::s, Key::a, Key::w};
 
-/// Whether Dotio's debug menu takes a press at `point`: Debug Mode is on and the point lies on
-/// the panel, where a press clicks a row instead of shooting.
 bool dotio_menu_takes(Tour &tour, Vec2 point) {
     if (!dotio_application(tour).debug)
         return false;
@@ -528,18 +470,12 @@ bool dotio_menu_takes(Tour &tour, Vec2 point) {
     return point.x >= from.x && point.x <= to.x && point.y >= from.y && point.y <= to.y;
 }
 
-/// Plays `seconds` of Dotio: the pointer tracks the enemy the scripted player would shoot
-/// and fires in bursts; with `roam` the player also walks a square through the corridors,
-/// one second per side. An enemy behind the open debug menu is tracked but not shot at: the
-/// press would open or close a section, and the next click on a row would miss it. Leaves keys
-/// and button released.
 void dotio_fight(Tour &tour, double seconds, bool roam) {
     tour.play(seconds, [&](int frame) {
         if (roam)
             tour.set_held({dotio_route[(frame / tour_frames_per_second) % 4]});
         if (const auto aim = dotio_aim(dotio_application(tour), tour.camera())) {
             tour.aim_at(*aim);
-            // Bursts leave mana for the next enemy and show the bolts in flight.
             tour.press_mouse(frame % tour_frames_per_second < 34 && !dotio_menu_takes(tour, tour.pointer()));
         } else
             tour.press_mouse(false);
@@ -549,7 +485,6 @@ void dotio_fight(Tour &tour, double seconds, bool roam) {
     tour.frame();
 }
 
-/// Plays Dotio as dotio_fight() does until the voice has finished its line, and `seconds` at least.
 void dotio_fight_through(Tour &tour, double seconds, bool roam) {
     dotio_fight(tour, seconds, roam);
     while (tour.speaking())
@@ -586,7 +521,6 @@ void dotio_part(Tour &tour) {
     tour.say("Debug Mode shows what the enemies think.");
     tour.toggle_debug_menu();
     tour.pause(0.6, 0.9);
-    // The tour has to survive its own demonstration.
     tour.click_row("INVULNERABLE");
     tour.caption("LAYERS: PATHS HAS A PART FOR EVERY AI STATE, IN ITS COLOR");
     tour.click_row("LAYERS");
@@ -663,10 +597,6 @@ void dotio_part(Tour &tour) {
     tour.wait(0.9);
 }
 
-// i4sim.
-
-/// The card of `file` among i4sim's catalog `cards`, on the launcher's page of i4sim and on its
-/// blueprint screen alike. Throws std::runtime_error when the catalog has no such file.
 std::size_t card_of(const std::vector<i4sim::CatalogCard> &cards, std::string_view file) {
     const auto found = std::find_if(cards.begin(), cards.end(),
                                     [&](const auto &card) { return card.path.filename().string() == file; });
@@ -675,8 +605,6 @@ std::size_t card_of(const std::vector<i4sim::CatalogCard> &cards, std::string_vi
     return static_cast<std::size_t>(found - cards.begin());
 }
 
-/// Clicks card `card` of i4sim's blueprint screen, which shows page `page` of its `cards` cards:
-/// first `>` until the card's page shows. The screen keeps the page of the card it last loaded.
 void click_catalog_card(Tour &tour, std::size_t card, std::size_t cards, std::size_t page) {
     constexpr auto page_size = kinetra::MenuLayout::page_size;
     if (card / page_size < page)
@@ -688,16 +616,12 @@ void click_catalog_card(Tour &tour, std::size_t card, std::size_t cards, std::si
     tour.click_menu_card(card % page_size, cards);
 }
 
-/// Plays until the showcase scene `scene`, which loaded at tour frame `loaded`, has run one whole
-/// cycle, so the viewer sees it to the point where it starts over. A tour frame is one of the
-/// steps showcase_cycle_steps() counts.
 void finish_showcase_cycle(Tour &tour, const std::filesystem::path &scene, long loaded) {
     const long left = loaded + showcase_cycle_steps(scene) - tour.frames();
     if (left > 0)
         tour.wait(double(left) / tour_frames_per_second);
 }
 
-/// Leaves the running i4sim blueprint through BLUEPRINTS in the settings panel, to the catalog.
 void i4sim_to_catalog(Tour &tour) {
     tour.open_settings(i4sim_sim_lines, i4sim_debug_lines);
     tour.pause(0.6, 0.9);
@@ -707,8 +631,6 @@ void i4sim_to_catalog(Tour &tour) {
 
 void i4sim_part(Tour &tour) {
     const auto directory = i4sim::default_blueprint_directory();
-    // The launcher's page of i4sim and its blueprint screen show the same cards: the showcase
-    // scenes first, then the floors.
     const auto catalog = i4sim::catalog_cards(directory);
     const std::size_t cards = catalog.size(), crossing = card_of(catalog, showcase_scene),
                       yield = card_of(catalog, yield_scene), floor = card_of(catalog, floor_blueprint);
@@ -724,7 +646,6 @@ void i4sim_part(Tour &tour) {
     tour.caption("SHOWCASE: SMALL SCENES WITH THEIR OWN SETUP");
     tour.say("Its showcase scenes are small floors that each show one rule at work.");
     tour.click_listed_card(crossing, cards);
-    // A scene loads running.
     const long crossing_loaded = tour.frames();
     tour.wait(1.2);
     tour.caption("H CROSSING: FOUR MOVERS SWAP CORNERS WITHOUT PATH PLANNING");
@@ -735,7 +656,6 @@ void i4sim_part(Tour &tour) {
     tour.listen();
     tour.caption("BLUEPRINTS IN THE SETTINGS RETURNS TO THE CATALOG");
     i4sim_to_catalog(tour);
-    // The blueprint screen opens on its first page.
     click_catalog_card(tour, yield, cards, 0);
     const long yield_loaded = tour.frames();
     tour.wait(1.0);
@@ -753,22 +673,16 @@ void i4sim_part(Tour &tour) {
              "eighteen producers.");
     click_catalog_card(tour, floor, cards, yield / page_size);
     tour.wait(1.2);
-    // The floor's MOTION and SIMULATION rows come later; BLUEPRINTS is no longer in the debug
-    // menu, so the menu is opened here.
     tour.toggle_debug_menu();
     tour.wait(0.6);
     tour.listen();
     tour.caption("A CLICK INSPECTS A MOVER, SHIFT + CLICK GIVES IT A GOAL");
     tour.say("A click inspects a mover: its state, its route and what it waits for. Shift and a "
              "click send it somewhere by hand.");
-    // The floor loads paused behind its RUN button, so its movers still stand where the
-    // blueprint puts them.
     const auto blueprint = i4sim::load_blueprint(directory / floor_blueprint);
     if (blueprint.movers.empty())
         throw std::runtime_error("The tour's i4sim floor has no movers");
-    // A point inside the footprint, whose top-left corner the blueprint gives in millimeters.
     const Vec2 inside_footprint{120, 120};
-    // The mover farthest to the lower right: the debug menu covers the upper left.
     Vec2 mover{};
     for (const auto &definition : blueprint.movers) {
         const Vec2 point =
@@ -825,7 +739,6 @@ void i4sim_part(Tour &tour) {
              "on it, and the range in which it detects the others.");
     tour.click_row("LAYERS");
     tour.pause();
-    // HEATMAP starts off, so hiding DETECTION, VELOCITY and FORCES leaves routes and borders.
     click_rows(tour, {"DETECTION", "VELOCITY", "FORCES"});
     tour.wait(2.2);
     click_rows(tour, {"FORCES", "VELOCITY", "DETECTION"});
@@ -844,13 +757,14 @@ void i4sim_part(Tour &tour) {
     tour.chapter("i4sim: the operator's view",
                  "Zoom and pan over the running floor, and the same floor with Debug Mode off, as an "
                  "operator sees it.");
-    tour.caption("THE WHEEL ZOOMS, W A S D MOVES THE VIEW");
-    tour.say("Back to plain language. The wheel zooms and the keys move the view. Frame Scene fits "
+    tour.caption("THE WHEEL ZOOMS, A DRAG MOVES THE VIEW");
+    tour.say("Back to plain language. The wheel zooms and a drag moves the view. Frame Scene fits "
              "the floor in the window again.");
     tour.move_to(at(tour, .56f, .52f));
     tour.scroll(9);
-    tour.hold({Key::d}, 1.2);
-    tour.hold({Key::s}, 0.8);
+    tour.press_mouse(true);
+    tour.move_to(at(tour, .36f, .40f));
+    tour.press_mouse(false);
     tour.wait(2.0);
     tour.caption("FRAME SCENE FITS THE FLOOR IN THE WINDOW AGAIN");
     tour.click_row("SIMULATION");
@@ -880,34 +794,18 @@ void i4sim_part(Tour &tour) {
     tour.caption("");
 }
 
-// Evo.
-
-/// The worlds of Evo that the tour starts or points at, as cards of its page.
 constexpr auto evo_meadow = launcher::evo_card(launcher::EvoHabitat::meadow),
                evo_hunted_maze = launcher::evo_card(launcher::EvoHabitat::maze_with_hunters),
                evo_camps = launcher::evo_card(launcher::EvoHabitat::meadow_with_camps),
                evo_settlers = launcher::evo_card(launcher::EvoHabitat::settlers);
-/// Clicks on UPS's [+] that make a meadow run eight times as fast, each doubling it.
 constexpr int evo_fast = 3;
-/// One click more, sixteen times as fast: seven minutes of a settling meadow in half a minute.
 constexpr int evo_faster = evo_fast + 1;
-/// Pixels at the window's right edge that Evo's population graph takes, below the meadow.
 constexpr float evo_graph_room = 320;
-/// Seconds the brain panel is on screen in the tour, with room to spare: from the choice of a
-/// creature, through the three lines that explain its brain, to the click on HABITATS. The
-/// creature the tour selects lives at least this long (lasting_evo_creature).
 constexpr float evo_brain_seconds = 60;
-/// Clicks the tour gives a creature before it stops: a click selects the creature nearest to
-/// it, which for a moment can be one that passes over the one the pointer follows.
 constexpr int evo_select_tries = 3;
-/// Notches of the wheel that bring the selected creature close: from the whole meadow to
-/// about 34 by 19 units, in which the circle of its sight is a third of the window's height.
 constexpr int evo_close_notches = 9;
-/// Seconds the pointer follows a hunter of the maze.
 constexpr double evo_hunter_seconds = 4;
 
-/// Screen position of the living creature of `role` that `rank` puts highest, or nothing when
-/// `rank` returns nothing for all of them.
 std::optional<Vec2>
 evo_creature_point(Tour &tour, evo::Role role,
                    const std::function<std::optional<float>(const evo::Creature &)> &rank) {
@@ -924,8 +822,6 @@ evo_creature_point(Tour &tour, evo::Role role,
     return best ? std::optional(tour.camera().world_to_screen(best->position)) : std::nullopt;
 }
 
-/// Screen position of the grazer of `tribe` nearest to screen point `near`, or `near` itself
-/// when the tribe has no grazer left.
 Vec2 evo_tribe_point(Tour &tour, std::uint8_t tribe, Vec2 near) {
     return evo_creature_point(tour, evo::Role::grazer,
                               [&](const evo::Creature &creature) -> std::optional<float> {
@@ -937,16 +833,12 @@ Vec2 evo_tribe_point(Tour &tour, std::uint8_t tribe, Vec2 near) {
         .value_or(near);
 }
 
-/// The creature `id` of the running habitat, or null when it lives no more.
 const evo::Creature *evo_creature(Tour &tour, std::uint32_t id) {
     const auto creatures = evo_application(tour).world().creatures();
     const auto found = std::ranges::find(creatures, id, &evo::Creature::id);
     return found == creatures.end() ? nullptr : &*found;
 }
 
-/// The grazer whose brain the tour explains: the best fed one in the middle of the window,
-/// away from the panels at its edges, that lives for evo_brain_seconds more. Throws
-/// std::runtime_error when the meadow holds none.
 std::uint32_t evo_subject(Tour &tour) {
     const Vec2 viewport = tour.viewport();
     const auto subject = lasting_evo_creature(
@@ -965,8 +857,6 @@ std::uint32_t evo_subject(Tour &tour) {
     return *subject;
 }
 
-/// Stops the tour unless the brain panel shows creature `id`: the voice explains that brain, so
-/// it has to be on screen. `when` names the moment for the message.
 void require_evo_brain(Tour &tour, std::uint32_t id, std::string_view when) {
     const auto *selected = evo_application(tour).selected();
     if (selected && selected->id == id)
@@ -977,9 +867,6 @@ void require_evo_brain(Tour &tour, std::uint32_t id, std::string_view when) {
                              evo_application(tour).status());
 }
 
-/// Clicks on creature `id` until Evo has selected it, which opens its brain panel and locks
-/// the camera on it. Throws std::runtime_error when the creature is gone, or when
-/// evo_select_tries clicks each selected another one.
 void select_evo_creature(Tour &tour, std::uint32_t id) {
     for (int tries = 0; tries < evo_select_tries; ++tries) {
         tour.click_on([&] {
@@ -995,8 +882,6 @@ void select_evo_creature(Tour &tour, std::uint32_t id) {
     require_evo_brain(tour, id, "after " + std::to_string(evo_select_tries) + " clicks on it");
 }
 
-/// Screen position of what `pick` chooses at a camp of the settling meadow, taken from the
-/// first camp it returns a point for. Throws std::runtime_error with `what` when no camp has it.
 Vec2 evo_camp_point(Tour &tour, const std::function<std::optional<Vec2>(const evo::Camp &)> &pick,
                     const char *what) {
     for (const auto &camp : evo_application(tour).world().camps())
@@ -1007,8 +892,6 @@ Vec2 evo_camp_point(Tour &tour, const std::function<std::optional<Vec2>(const ev
         " in Evo's settling meadow, and no camp has one: " + evo_application(tour).status());
 }
 
-/// Leaves the running habitat through HABITATS in the settings panel, to Evo's page of the
-/// launcher. Every habitat's panel has the same rows; the hand's tools are on its toolbar.
 void evo_to_habitats(Tour &tour) {
     tour.open_settings(evo_sim_lines, evo_debug_lines);
     tour.pause(0.5, 0.8);
@@ -1021,11 +904,9 @@ void evo_part(Tour &tour) {
     tour.say("The fourth world is Evo.");
     tour.click_menu_card(evo_row, launcher_cards);
     tour.pause(0.6, 0.9);
-    // Evo's page: a card per world, the film's settlers among the first.
     const auto worlds = tour.menu_layout(evo_cards);
     tour.move_to(worlds.card(evo_settlers % kinetra::MenuLayout::page_size).center());
     tour.pause(0.3, 0.5);
-    // The graph of the meadow that starts takes the corner the chapter's name is in.
     tour.keep_corner_free(evo_graph_room);
     tour.click_listed_card(evo_meadow, evo_cards);
 
@@ -1068,7 +949,6 @@ void evo_part(Tour &tour) {
     tour.caption("LOWER LEFT: THE CENSUS, A ROW PER TRIBE: DEMO, DOTIO, I4SIM");
     tour.wait(17);
     tour.listen();
-    // The voice said who wins; a tour whose meadow went otherwise stops here.
     if (const auto count = evo::census(evo_application(tour).world());
         count.tribes.empty() || 10 * count.tribes[evo::school::demo_tribe] < 9 * count.population)
         throw std::runtime_error("The tour says Demo's tribe takes over Evo's meadow, and it did not: " +
@@ -1085,12 +965,8 @@ void evo_part(Tour &tour) {
     tour.say("For programmers. A click shows a brain at work. Thirty-two senses go in: the "
              "direction of its food, its speed and its hunger, and how near bodies, walls and "
              "hunters are in eight sectors around it.");
-    // The voice explains the brain in the panel for three lines; a tour in which the panel
-    // closed, or shows another creature, stops at the end of the line.
     const auto subject = evo_subject(tour);
     select_evo_creature(tour, subject);
-    // The click locked the camera on the creature. The tour keeps the lock and comes closer,
-    // so the creature stays in the middle with what it senses around it.
     tour.pause(0.4, 0.7);
     tour.scroll(evo_close_notches);
     tour.listen();
@@ -1119,8 +995,6 @@ void evo_part(Tour &tour) {
     tour.caption("A MAZE WITH HUNTERS: THE RINGS CATCH THE DISCS");
     tour.say("Back to plain language. This is a maze, with hunters: the rings. They went to school "
              "too, and what they learned as walking to a waypoint is now chasing prey.");
-    // The pointer follows a hunter and leaves it unclicked: a click locks the camera on it, and
-    // the maze, which fits the window, would slide out of it and stay there.
     tour.play(evo_hunter_seconds, [&](int) {
         tour.aim_at(evo_creature_point(tour, evo::Role::hunter, [&](const evo::Creature &hunter) {
                         return std::optional(-kinetra::length(tour.camera().world_to_screen(hunter.position) -
@@ -1176,7 +1050,6 @@ void evo_part(Tour &tour) {
     tour.listen();
     tour.step_row("UPS", false, evo_faster);
     tour.toggle_debug_menu();
-    // The voice named what stands in a camp; a tour whose meadow went otherwise stops here.
     tour.caption("A HUT: SHELTER WITHOUT A FIRE");
     tour.move_to(evo_camp_point(
         tour,
@@ -1206,8 +1079,6 @@ void evo_part(Tour &tour) {
     tour.caption("");
     tour.keep_corner_free(0);
 }
-
-// How the project is made, and the end.
 
 void closing_part(Tour &tour) {
     tour.caption("");
@@ -1254,7 +1125,6 @@ void closing_part(Tour &tour) {
     tour.click();
 }
 
-/// The tour's parts in the order they play.
 struct Part {
     std::string_view name;
     void (*play)(Tour &);
@@ -1268,7 +1138,7 @@ constexpr auto part_names = [] {
         names[i] = parts[i].name;
     return names;
 }();
-} // namespace
+}
 
 const demo::Application &demo_application(Tour &tour) {
     return dynamic_cast<demo::Session &>(tour.session()).application();
@@ -1296,7 +1166,6 @@ lasting_evo_creature(const evo::World &world, float seconds,
                      const std::function<std::optional<float>(const evo::Creature &)> &rank) {
     if (!(seconds >= 0))
         throw std::invalid_argument("lasting_evo_creature needs a time of zero seconds or more");
-    // The world draws from generators it holds, so a copy that runs on is its future.
     evo::World later = world;
     for (auto ticks = static_cast<long>(seconds / world.settings().tick_seconds); ticks > 0; --ticks)
         later.tick();
@@ -1331,4 +1200,4 @@ void play_tour(Tour &tour, std::span<const std::string> selected) {
     tour.listen();
     tour.fade_out(1.2);
 }
-} // namespace capture
+}

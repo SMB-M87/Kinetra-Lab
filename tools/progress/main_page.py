@@ -8,7 +8,7 @@ time into site/index.html, in its title and in a badge, so that feedback names a
 It changes nothing else.
 
 The artifact is data from another workflow: the commit and the time are checked before they go
-into the page, and nothing in the artifact runs. See tools/progress/README.md.
+into the page, and nothing in the artifact runs. See https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-progress.
 """
 
 from __future__ import annotations
@@ -29,8 +29,6 @@ BADGE_STYLE = (
     " #main-badge a { color: #ffffff; }"
 )
 
-# Shown until the first key, click or touch elsewhere, as head.html's "What is new", so that it
-# never covers a lab; not when the query opens a lab directly (?arg=...).
 SHOW_UNTIL_FIRST_INPUT = """<script>
   window.addEventListener('DOMContentLoaded', () => {{
     if (new URLSearchParams(location.search).has('arg')) return;
@@ -50,7 +48,7 @@ SHOW_UNTIL_FIRST_INPUT = """<script>
 
 
 class PageError(ValueError):
-    """A page or a value that this script refuses to stamp."""
+    pass
 
 
 def check_commit(commit: str) -> str:
@@ -60,23 +58,20 @@ def check_commit(commit: str) -> str:
 
 
 def check_time(built: str) -> dt.datetime:
-    """GitHub's time of a run, such as 2026-12-18T12:37:05Z, in UTC."""
     if not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", built):
         raise PageError(f"not a UTC time like 2026-12-18T12:37:05Z: {built!r}")
     try:
         return dt.datetime.strptime(built, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc)
-    except ValueError as error:  # the form is right, the date is not, such as 2026-02-30
+    except ValueError as error:
         raise PageError(f"not a real time: {built!r}") from error
 
 
 def js_string(text: str) -> str:
-    """A JavaScript string literal of `text` that is safe inside a <script> element."""
     escaped = text.replace("\\", "\\\\").replace("'", "\\'").replace("<", "\\x3c")
     return f"'{escaped}'"
 
 
 def stamp_page(page: str, commit: str, built: dt.datetime) -> str:
-    """The page with the commit and the time in its title and in its badge."""
     short = commit[:7]
     when = built.strftime("%Y-%m-%d %H:%M")
     page, titles = re.subn(r"<title>[^<]*</title>", f"<title>Kinetra-Lab main {short}</title>", page, count=1)
@@ -93,8 +88,6 @@ def stamp_page(page: str, commit: str, built: dt.datetime) -> str:
 
 
 def stamp(site: Path, commit: str, built: str) -> None:
-    """Stamps site/index.html; raises PageError and changes nothing when the page or a value is
-    not as expected."""
     commit = check_commit(commit)
     when = check_time(built)
     page = site / "index.html"

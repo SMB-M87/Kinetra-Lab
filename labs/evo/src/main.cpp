@@ -1,6 +1,8 @@
 #include "evo/archive.h"
 #include "evo/code.h"
+#include "evo/configuration.h"
 #include "evo/crowd.h"
+#include "evo/ladder.h"
 #include "evo/lessons.h"
 #include "evo/observatory.h"
 #include "evo/open_world.h"
@@ -10,6 +12,7 @@
 #include "evo/school/founders.h"
 #include "evo/school/habitat_school.h"
 #include "evo/school/i4sim_teacher.h"
+#include "evo/snapshot.h"
 #include "evo/trials.h"
 #include "evo/world.h"
 #include "kinetra_lab/arguments.h"
@@ -49,7 +52,7 @@ constexpr const char *usage =
     "[--habitat "
     "meadow|maze|rift|open] [--tools] [--patches] [--no-bodies] [--body-drift X] [--temperament-drift X] "
     "[--evolve-mutation] [--brain-kind reflex|mind [--reward X]] [--movement glide|body] [--ecology "
-    "pieces|flow] [--one-founder] [--settle [--crafts "
+    "pieces|flow] [--one-founder] [--night on|unsheltered|off [--night-pack N]] [--settle [--crafts "
     "N] "
     "[--diligence X] "
     "[--drift X]] "
@@ -80,30 +83,18 @@ constexpr const char *usage =
     "       --save and --save-world without a directory or file keep it in the run's store (--data), "
     "under evo/, within 200 MB, the oldest removed first";
 
-/// The columns of the census around those of its tribes, each as wide as its heading needs.
 constexpr std::array<std::string_view, 2> first_columns{"seconds", "creatures"};
-/// `mut rate` and `mut step` are the mean mutation chance and strength factors of the living.
 constexpr std::array<std::string_view, 14> last_columns{
     "food",  "mean gen", "max gen", "energy", "births",  "starved",  "aged",
     "eaten", "rescued",  "hunters", "caught", "calling", "mut rate", "mut step"};
-/// The tribes a census counts apart, by the name of the school each went to and in the order of
-/// their numbers: the labs' schools, or for a world of graduates the habitats' schools.
 using TribeNames = std::span<const std::string_view>;
 constexpr std::array<std::string_view, 3> lab_schools{"demo", "dotio", "i4sim"};
 constexpr std::array<std::string_view, evo::habitats.size()> habitat_schools{"meadow", "maze", "rift",
                                                                              "open"};
 constexpr int column_width = 10;
-/// Simulated seconds between two lines of the census unless --report says otherwise.
 constexpr std::uint64_t default_report = 30;
-/// Simulated seconds between two stored generations unless --save-every says otherwise.
 constexpr std::uint64_t default_keep = 60;
-/// The first unseen seed of a pupil's exam (--school-exam), and the most exam seeds.
 constexpr std::uint32_t exam_first_seed = 101;
-// The food of a world founded by one grazer (--one-founder, #999): fewer pieces at the start,
-// regrowth at a seventh of the default, and a lower limit, so the line stays a family through
-// the first minutes (measured in findings.md#the-pace-of-one-line).
-constexpr float one_founder_food_per_second = 2;
-constexpr int one_founder_food_at_start = 60, one_founder_food_limit = 160;
 constexpr std::uint32_t max_exam_seeds = 100;
 
 void print_heading(TribeNames tribes) {
@@ -124,7 +115,6 @@ void print_census(const evo::World &world, TribeNames tribes) {
     std::cout << std::fixed << std::setprecision(0);
     cell(world.seconds());
     cell(count.population);
-    // The living per school; a meadow without school counts as Demo's column.
     for (std::size_t tribe = 0; tribe < tribes.size(); ++tribe)
         cell(tribe < count.tribes.size() ? count.tribes[tribe] : 0);
     cell(count.food);
@@ -145,12 +135,22 @@ void print_census(const evo::World &world, TribeNames tribes) {
     std::cout << '\n';
 }
 
-/// The crafts by name, in the order of the ladder.
+void print_ladder(const evo::Ladder &ladder, float tick_seconds) {
+    std::cout << "Ladder:";
+    for (const auto rung : evo::all_rungs) {
+        std::cout << (rung == evo::Rung::child ? " " : ", ") << evo::rung_name(rung) << ' ';
+        if (const auto &reached = ladder.reached(rung))
+            std::cout << std::lround(static_cast<double>(reached->tick) * static_cast<double>(tick_seconds))
+                      << " s (gen " << reached->generation << ')';
+        else
+            std::cout << "-";
+    }
+    std::cout << '\n';
+}
+
 constexpr std::array<std::string_view, evo::craft_count> craft_names{
     "fire", "building", "farming", "the wheel", "smelting", "the engine", "mining"};
 
-/// What a settling world came to: its camps and what stands there, who knows which craft,
-/// the work done, and from the chronicle each tribe's first camp, finds, fire, hut, field, kiln and engine.
 void print_settling(const evo::World &world) {
     const auto count = evo::census(world);
     const auto &tally = world.tally();
@@ -175,7 +175,6 @@ void print_settling(const evo::World &world) {
     if (world.settings().crafts == static_cast<int>(evo::craft_count))
         std::cout << "Mining: " << count.mines << " mines standing, " << tally.mines << " opened, "
                   << tally.mined << " pieces of stone extracted\n";
-    // Each tribe's first of each kind, in the order they happened.
     struct First {
         evo::EventKind kind;
         evo::Craft craft;
@@ -190,13 +189,10 @@ void print_settling(const evo::World &world) {
             words = "founded its first camp";
         else if (event.kind == evo::EventKind::fire_lit)
             words = "lit its first fire";
-        else if (event.kind == evo::EventKind::built)
-            words = event.craft == evo::Craft::farming    ? "laid out its first field"
-                    : event.craft == evo::Craft::smelting ? "built its first kiln"
-                    : event.craft == evo::Craft::engine   ? "made its first engine"
-                    : event.craft == evo::Craft::mining   ? "opened its first mine"
-                                                          : "raised its first hut";
-        else if (event.kind == evo::EventKind::craft_found)
+        else if (event.kind == evo::EventKind::built) {
+            const auto built = evo::built_words(event.craft);
+            words = std::string(built.verb) + " its first " + std::string(built.thing);
+        } else if (event.kind == evo::EventKind::craft_found)
             for (std::size_t rung = 0; rung < evo::craft_count; ++rung)
                 if (evo::ladder[rung] == event.craft)
                     words = "found " + std::string(craft_names[rung]);
@@ -260,8 +256,6 @@ std::string_view handicap_name(evo::Handicap handicap) {
     throw std::invalid_argument("Unknown handicap");
 }
 
-/// The founders of a run for `seed` (evo::school::founders); prints what each school did, and
-/// which founders went to none.
 std::vector<evo::Founder> founders_for(std::uint32_t seed, Schools schools,
                                        std::optional<HunterSchool> hunters, evo::BrainKind kind,
                                        const evo::school::Watching &watching) {
@@ -282,11 +276,6 @@ std::vector<evo::Founder> founders_for(std::uint32_t seed, Schools schools,
     return founders;
 }
 
-/// Prints the exam of each grazer pupil that `schools` give for `seed`, as founders_for()
-/// teaches it: its error (evo::mean_error()) over the curriculum of its lab, each scene once as
-/// the lab's own, on the `count` unseen exam seeds 101, 102 and on. The exam's curriculum is the
-/// default one, whatever `watching` taught, so pupils taught with and without an option of the
-/// school are examined on the same lessons (#644).
 void print_school_exam(std::uint32_t seed, Schools schools, evo::BrainKind kind,
                        const evo::school::Watching &watching, std::uint32_t count) {
     const auto pupils = founders_for(seed, schools, std::nullopt, kind, watching);
@@ -310,9 +299,6 @@ void print_school_exam(std::uint32_t seed, Schools schools, evo::BrainKind kind,
     }
 }
 
-/// The founders of a world of graduates: those of the release's stored schools, a tribe per
-/// habitat's school (evo::graduate_founders), and with `hunters` a hunter founder as
-/// founders_for() gives one, of `kind`. Prints which schools they are of.
 std::vector<evo::Founder> graduates_for(std::uint32_t seed, std::optional<HunterSchool> hunters,
                                         evo::BrainKind kind, const evo::school::Watching &watching) {
     const auto &schools = evo::stored_schools();
@@ -327,8 +313,6 @@ std::vector<evo::Founder> graduates_for(std::uint32_t seed, std::optional<Hunter
                   << place << ')';
     std::cout << '\n';
     if (hunters) {
-        // Only the hunters' founder goes to a lab's school now; founders_for() without
-        // grazers' schools would print that the founders are random.
         if (*hunters == HunterSchool::random)
             std::cout << "Hunters: no school, the hunter founder starts with a random brain\n";
         founders.push_back(evo::school::hunter_founder(
@@ -344,24 +328,14 @@ std::vector<evo::Founder> graduates_for(std::uint32_t seed, std::optional<Hunter
 }
 
 #ifdef EVO_RUNTIME
-/// Where a run in a window starts from, for the hand's hunter (hand_hunter()).
 enum class Origin { founded, release, stored };
 
-/// The founder the hand's HUNTERS releases copies of in a window (#694): the run's own hunter
-/// founder among `founders` where it has one; for a founded run without one the hunters' pupil
-/// of Demo for `seed`, as `--hunters demo` makes it (`schooled`), or a random hunter where the
-/// run has no schools; for the release's open world the hunter stored with it
-/// (evo::stored_open_world_hunter(), #910); for another stored world without one none, so its
-/// hand has no HUNTERS. The pupil goes to school before the window opens, as long as a grazer
-/// pupil does, and prints its school as founders_for() does.
 std::optional<evo::Founder> hand_hunter(std::span<const evo::Founder> founders, Origin origin, bool schooled,
                                         std::uint32_t seed, evo::BrainKind kind,
                                         const evo::school::Watching &watching) {
     const auto own = std::ranges::find(founders, evo::Role::hunter, &evo::Founder::role);
     if (own != founders.end())
         return *own;
-    // Say where the hand's hunter comes from, as the founded runs below do: the smoke runs of
-    // the stored worlds read it (#910).
     if (origin == Origin::release) {
         std::cout << "Hand: HUNTERS releases the hunter stored with the release's world\n";
         return evo::stored_open_world_hunter();
@@ -370,7 +344,6 @@ std::optional<evo::Founder> hand_hunter(std::span<const evo::Founder> founders, 
         std::cout << "Hand: no HUNTERS, this world was stored without a hunter founder\n";
         return std::nullopt;
     }
-    // Demo's pupil takes as long as one grazer pupil: say so, as founders_for() does.
     if (!schooled) {
         std::cout << "Hand: HUNTERS releases hunters of a random brain\n";
         return evo::school::hunter_founder(seed, HunterSchool::random, {}, kind, watching);
@@ -387,14 +360,11 @@ std::optional<evo::Founder> hand_hunter(std::span<const evo::Founder> founders, 
 }
 #endif
 
-/// What a run starts from: its founders, and the settings of its meadow.
 struct Start {
     std::vector<evo::Founder> founders;
     evo::WorldSettings settings;
 };
 
-/// A stored generation as the start of a run: its brains as founders, and settings that put
-/// each of them in the meadow once, exactly as stored.
 Start loaded(const std::string &path) {
     std::ifstream file(kinetra_lab::utf8_path(path));
     if (!file)
@@ -403,7 +373,6 @@ Start loaded(const std::string &path) {
     if (snapshot.creatures.empty())
         throw std::runtime_error("The generation in " + path + " holds no creature");
     Start start{evo::founders(snapshot), {}};
-    // Each creature once: the meadow makes the grazers first, then the hunters.
     start.settings.hunters = static_cast<int>(
         std::count_if(start.founders.begin(), start.founders.end(),
                       [](const evo::Founder &founder) { return founder.role == evo::Role::hunter; }));
@@ -417,12 +386,10 @@ Start loaded(const std::string &path) {
     return start;
 }
 
-/// Whether the option at `i` is followed by its value: an argument that is no option itself.
 bool has_value(const std::vector<std::string> &arguments, std::size_t i) {
     return i + 1 < arguments.size() && !arguments[i + 1].starts_with("--");
 }
 
-/// Writes the creatures of `world` into `directory` as evo-seed<seed>-<seconds>s.evo.
 void save(const evo::World &world, std::uint32_t seed, const std::filesystem::path &directory,
           std::uint64_t seconds) {
     std::filesystem::create_directories(directory);
@@ -435,12 +402,8 @@ void save(const evo::World &world, std::uint32_t seed, const std::filesystem::pa
         throw std::runtime_error("Cannot write " + kinetra_lab::utf8_text(path.u8string()));
 }
 
-/// Step of gradient descent toward a better fed neighbor with --imitation: of 0.01 to 0.3,
-/// 0.03 let random brains eat the most (labs/evo/findings.md, "Imitation within a lifetime";
-/// labs/evo/docs/minds.md).
 constexpr float imitation_rate = 0.03f;
 
-/// The text of a creature code given as itself, or as the path of a file that holds it.
 std::string code_text(const std::string &given) {
     if (given.starts_with("EVO"))
         return given;
@@ -546,7 +509,6 @@ std::vector<evo::Decoded> tournament_entries(const std::vector<std::string> &giv
 }
 
 void print_standings(std::vector<Standing> &standings) {
-    // Keep input order within a tie and give tied entries the same place.
     std::stable_sort(standings.begin(), standings.end(), [](const Standing &left, const Standing &right) {
         return left.points() > right.points();
     });
@@ -581,7 +543,6 @@ void print_tournament(const std::vector<std::string> &given, const TournamentRul
     for (std::size_t left = 0; left < entries.size(); ++left) {
         for (std::size_t right = left + 1; right < entries.size(); ++right) {
             const auto first = tournament_leg(entries[left], entries[right], rules);
-            // Replay on the same terrain with tribes swapped so both entries take each start.
             const auto second = tournament_leg(entries[right], entries[left], rules);
             score_leg(first.outcome(), standings[left], standings[right]);
             score_leg(second.outcome(), standings[right], standings[left]);
@@ -593,20 +554,14 @@ void print_tournament(const std::vector<std::string> &given, const TournamentRul
     print_standings(standings);
 }
 
-/// The lab's school a tribe's founder went to, as a census column names it; the one tribe of
-/// founders without school is `none`.
 std::string_view line_name(std::uint8_t tribe, Schools schools) {
     if (schools == Schools::none)
         return "none";
     return tribe == evo::school::demo_tribe ? "demo" : tribe == evo::school::dotio_tribe ? "dotio" : "i4sim";
 }
 
-/// Holds a habitat's school, prints each class's graduate with its exam as the class ends, and
-/// then writes the school's record to `path`, replacing a record that was there.
 void hold_school(const evo::Course &course, std::uint32_t first_seed, int classes, Schools schools,
                  const evo::school::Watching &watching, const std::string &path) {
-    // A school takes minutes: refuse a path that cannot be written before any class, and
-    // leave a record that is there as it is until the new one is whole.
     if (!std::ofstream(kinetra_lab::utf8_path(path), std::ios::app))
         throw std::runtime_error("Cannot write " + path);
     std::cout << "School of the " << evo::habitat_name(course.habitat)
@@ -637,7 +592,6 @@ void hold_school(const evo::Course &course, std::uint32_t first_seed, int classe
             cell(graduate->lost);
             cell(graduate->eaten);
             cell(graduate->pupil_eaten);
-            // A class takes a while: show its row as it ends.
             std::cout << '\n' << std::flush;
         },
         watching);
@@ -654,9 +608,6 @@ void hold_school(const evo::Course &course, std::uint32_t first_seed, int classe
     std::cout << "Wrote " << record.graduates.size() << " graduates to " << path << '\n';
 }
 
-/// Sends the hunters' pupil of Demo for `seed` to school, of reflex brains, as the launcher's
-/// hand gets it, and writes its creature code to `path`, replacing a code that was there: the
-/// hunter founder stored with the release's open world (evo::stored_open_world_hunter()).
 void hold_hunter(std::uint32_t seed, const std::string &path) {
     if (!std::ofstream(kinetra_lab::utf8_path(path), std::ios::app))
         throw std::runtime_error("Cannot write " + path);
@@ -674,8 +625,6 @@ void hold_hunter(std::uint32_t seed, const std::string &path) {
     std::cout << "Wrote the hunter of seed " << seed << " to " << path << '\n';
 }
 
-/// Prints the schools of this release, a line per habitat: its graduates and what their exams
-/// came to together.
 void print_stored_schools() {
     std::cout << "Schools of this release: in each habitat a class per seed, founded by the pupils of the "
                  "labs' schools; each graduate took its exam against the pupil it began as\n";
@@ -700,16 +649,9 @@ void print_stored_schools() {
     }
 }
 
-/// Simulated seconds each row of the speed table runs before it is timed, so that the first
-/// decisions and the first food eaten are behind it, and those it is timed over by default.
 constexpr double speed_warm_up = 2;
 constexpr std::uint64_t default_speed_seconds = 20;
 
-/// Prints how fast a tick runs against the population (#649): for the meadow and for a
-/// settling open world, each grown by evo::crowd_settings() to every population of
-/// evo::crowd_populations and founded by the graduates of the stored schools on `seed`, the
-/// ticks per second of wall time on this thread over `seconds` simulated seconds. The
-/// creatures column is the mean of the living over the timed ticks, as the world fed them.
 void print_speed_table(std::uint32_t seed, std::uint64_t seconds, evo::BrainKind brain_kind,
                        float reward_rate, evo::Movement movement, evo::Ecology ecology) {
     const auto founders = evo::graduate_founders(evo::stored_schools());
@@ -763,7 +705,6 @@ void print_speed_table(std::uint32_t seed, std::uint64_t seconds, evo::BrainKind
         }
 }
 
-/// Prints the code of the living creature with the most children, the oldest of equals.
 void print_code(const evo::World &world) {
     const evo::Creature *best = nullptr;
     for (const auto &creature : world.creatures())
@@ -779,25 +720,20 @@ void print_code(const evo::World &world) {
               << evo::encode(best->brain, best->role, best->body, best->temperament, best->mutation) << '\n';
 }
 
-/// Where `--save` and `--save-world` keep what they store when given no directory or file: the
-/// run's store (`--data`), opened only then, with the time stamp of the run's start.
 class Saves {
   public:
     Saves(const std::optional<std::string> &data, bool needed)
         : store_(needed ? kinetra_lab::run_store(data) : nullptr),
           stamp_(kinetra_lab::time_stamp(std::chrono::system_clock::now())) {}
 
-    /// Stores the creatures of `world` as the generation at `seconds`.
     void generation(const evo::World &world, std::uint64_t seconds) const {
         checked(evo::saves::save_generation(*store_, world, stamp_, seconds), "a generation");
     }
-    /// Stores `world` whole, and says where.
     void world(const evo::World &world) const {
         const auto name = checked(evo::saves::save_world(*store_, world, stamp_), "the world");
         std::cout << "Stored the world at tick " << world.ticks() << " as " << name << " in " << where()
                   << '\n';
     }
-    /// The store, as a person finds it: its folder, or that it keeps nothing past the run.
     [[nodiscard]] std::string where() const {
         if (const auto *folder = dynamic_cast<const kinetra_lab::FolderStore *>(store_.get()))
             return kinetra_lab::utf8_text(folder->root().u8string());
@@ -815,32 +751,29 @@ class Saves {
     std::string stamp_;
 };
 
-/// Runs a meadow without a window for `seconds` simulated seconds and prints its census
-/// every `report` of them; with a directory in `keep`, stores the generation there every
-/// `keep_every` simulated seconds and at the end, or in `saves` when `keep` is empty
-/// (evo::saves); with a directory in `observe`, writes what happens there (evo::Observatory).
-/// Returns the meadow as it ends.
-/// Writes to `log` the rift's opening and, through the observatory, what it observes.
 evo::World print_run(evo::World world, std::uint64_t seconds, std::uint64_t report,
                      const std::optional<std::string> &keep, std::uint64_t keep_every,
                      const std::optional<std::string> &observe, TribeNames tribes, const Saves &saves,
-                     kinetra::Log &log) {
+                     kinetra_lab::RunLog &run_log) {
+    auto &log = run_log.log();
     std::optional<evo::Observatory> observatory;
     if (observe)
         observatory.emplace(kinetra_lab::utf8_path(*observe), world, tribes, &log);
     print_heading(tribes);
     print_census(world, tribes);
-    // A census, and a stored generation, each time the simulated seconds pass the next
-    // multiple of its interval.
-    // Counted from where the world stands: a stored world goes on from its own seconds.
     const auto begin = world.seconds(), end = begin + static_cast<double>(seconds);
     auto next_report = report, next_keep = keep_every;
     std::uint64_t kept = 0;
     bool rift_reported = false;
+    const bool one_line = evo::configuration_of(world.settings()) == evo::Configuration::one_line;
+    evo::Ladder ladder;
     while (world.seconds() < end) {
-        // The running tick, which the chronicle's events carry too.
         log.set_time({world.ticks(), 0});
-        world.tick();
+        kinetra_lab::guarded_tick(
+            &run_log, [&world](std::ostream &out) { evo::store_snapshot(out, world); },
+            [&world] { world.tick(); });
+        if (one_line)
+            ladder.observe(world);
         if (observatory)
             observatory->observe(world);
         if (!rift_reported && world.beyond_rift()) {
@@ -882,13 +815,12 @@ evo::World print_run(evo::World world, std::uint64_t seconds, std::uint64_t repo
     }
     if (world.settings().settling)
         print_settling(world);
+    if (one_line)
+        print_ladder(ladder, world.settings().tick_seconds);
     return world;
 }
 
-/// The world stored in `file`, to go on under the rules of this program: those of
-/// with_patches() when the stored world has patches, and what `adjust` sets.
 template <class Adjust> evo::World restored_world(std::istream &file, Adjust adjust) {
-    // Once for its shape, which decides the rules, and once more under them.
     const bool patches = evo::World::restored(file, {}).settings().food_patches > 0;
     auto rules = patches ? evo::with_patches({}) : evo::WorldSettings{};
     adjust(rules);
@@ -897,7 +829,6 @@ template <class Adjust> evo::World restored_world(std::istream &file, Adjust adj
     return evo::World::restored(file, rules);
 }
 
-/// Writes `world` whole to `path`.
 void save_world(const evo::World &world, const std::string &path) {
     std::ofstream file(kinetra_lab::utf8_path(path));
     world.store(file);
@@ -906,11 +837,10 @@ void save_world(const evo::World &world, const std::string &path) {
         throw std::runtime_error("Cannot write " + path);
     std::cout << "Stored the world at tick " << world.ticks() << " in " << path << '\n';
 }
-} // namespace
+}
 
 int main(int argc, char **argv) {
     try {
-        // UTF-8 on every platform: the narrow argv holds the code page on Windows (#925).
         const auto arguments = kinetra_lab::utf8_arguments(argc, argv);
         std::uint32_t seed = 1;
         bool seed_given = false, habitat_given = false;
@@ -922,6 +852,8 @@ int main(int argc, char **argv) {
         bool brain = false, code = false, imitation = false, experience = false, tools = false;
         bool patches = false, settle = false, no_bodies = false, evolve_mutation = false;
         bool one_founder = false;
+        std::optional<std::string> night;
+        std::optional<int> night_pack;
         std::optional<int> crafts;
         std::optional<float> diligence, drift, body_drift, temperament_drift, reward;
         std::optional<evo::Handicap> handicap;
@@ -944,10 +876,7 @@ int main(int argc, char **argv) {
         std::optional<std::uint64_t> exam_seconds;
         std::optional<std::uint32_t> school_exam;
         std::optional<std::uint64_t> keep_every;
-        // The run's store (kinetra_lab::run_store); only the windowed session reads it, with the
-        // run's saved settings, and a run without one that saves without a directory or file.
         std::optional<std::string> data;
-        // The run log (kinetra_lab/run_log.h): the meadow without a window and the windowed run.
         kinetra_lab::LogOptions log_options;
         for (std::size_t i = 1; i < arguments.size(); ++i) {
             const std::string &option = arguments[i];
@@ -1046,6 +975,13 @@ int main(int argc, char **argv) {
                 patches = true;
             else if (option == "--one-founder")
                 one_founder = true;
+            else if (option == "--night" && i + 1 < arguments.size()) {
+                night = arguments[++i];
+                if (*night != "on" && *night != "unsheltered" && *night != "off")
+                    throw std::invalid_argument("--night takes on, unsheltered or off");
+            } else if (option == "--night-pack" && i + 1 < arguments.size())
+                night_pack =
+                    kinetra_lab::number_argument<int>(arguments[++i], "Invalid pack of night hunters", 1, 64);
             else if (option == "--settle")
                 settle = true;
             else if (option == "--crafts" && i + 1 < arguments.size())
@@ -1093,8 +1029,6 @@ int main(int argc, char **argv) {
             return 0;
         }
         if (speed_table) {
-            // The table takes a seed, a length, the kind of brain and the movement it times;
-            // every other option would change what it times.
             const int given = 2 + (seed_given ? 2 : 0) + (seconds ? 2 : 0) + (brain_kind ? 2 : 0) +
                               (reward ? 2 : 0) + (movement ? 2 : 0) + (ecology ? 2 : 0);
             if (arguments.size() != static_cast<std::size_t>(given))
@@ -1185,8 +1119,6 @@ int main(int argc, char **argv) {
         }
         const evo::school::Watching watching{school_cells.value_or(evo::school::default_cells),
                                              school_debug_layers, school_boids};
-        // A founded world takes its kind from the option; a stored one, a code or a generation
-        // may be of minds without it, and the world itself refuses reward for reflex brains.
         if (reward.value_or(0.f) > 0 && brain_kind != evo::BrainKind::mind && !load && !duel && !from_world &&
             !open_world)
             throw std::invalid_argument("--reward needs --brain-kind mind");
@@ -1195,8 +1127,6 @@ int main(int argc, char **argv) {
         if (keep_world && (!seconds || record))
             throw std::invalid_argument(
                 "--save-world [FILE] is for a run without a window: pass --seconds N");
-        // A world of one line has its own food and no rescue, which a stored world does not keep
-        // (#999): loaded again, it would go on by the lab's own rules.
         if (keep_world && (duel || load || one_founder))
             throw std::invalid_argument("--save-world stores a world that lives by the lab's own rules, so "
                                         "not one of --duel, --load or --one-founder");
@@ -1262,9 +1192,7 @@ int main(int argc, char **argv) {
             if (movement)
                 rules.movement = *movement;
         };
-        // The labs' schools teach pupils of the world's kind: minds learn attention there (#651).
         const auto live_kind = brain_kind.value_or(evo::BrainKind::reflex);
-        // A stored world goes on as it stands; any other run is founded now.
         std::optional<evo::World> stored;
         Start start;
         if (from_world || open_world) {
@@ -1277,11 +1205,9 @@ int main(int argc, char **argv) {
                 std::istringstream file{std::string(evo::stored_open_world_text())};
                 stored = restored_world(file, lives_on);
             }
-            // A world of bodies goes on as bodies: as glides it would drop every turn.
             if (movement == evo::Movement::glide && stored->settings().movement == evo::Movement::body)
                 throw std::invalid_argument("This world is of bodies, which --movement glide would drop: "
                                             "leave --movement out, or pass --movement body");
-            // A stored world keeps its ecology: an explicit other one is refused rather than ignored.
             if (ecology && *ecology != stored->settings().ecology)
                 throw std::invalid_argument("This world is of --ecology " +
                                             std::string(evo::ecology_name(stored->settings().ecology)) +
@@ -1309,7 +1235,6 @@ int main(int argc, char **argv) {
             if (patches)
                 start.settings = evo::with_patches(start.settings);
             if (handicap) {
-                // A duel sets its second creature apart; any other run is of one kind throughout.
                 for (auto &founder : start.founders)
                     if (!duel || founder.tribe == 1)
                         founder.handicap = *handicap;
@@ -1317,31 +1242,19 @@ int main(int argc, char **argv) {
                           << handicap_name(*handicap) << '\n';
             }
             if (one_founder) {
-                // One line (#945): the first grazer founder alone, and no grazer walks in when the
-                // line thins, so the line may die out. A sparse meadow that grows back slowly keeps
-                // the line a family of about ten by the first night, with FIRE and HUT on time
-                // (#999, findings.md#the-pace-of-one-line).
-                start.settings.founders = 1;
-                start.settings.rescue_below = 0;
-                start.settings.food_per_second = one_founder_food_per_second;
-                start.settings.food_at_start = one_founder_food_at_start;
-                start.settings.food_limit = one_founder_food_limit;
+                evo::found_one_line(start.settings);
                 std::cout << "Founders: one grazer, no rescue\n"
-                          << "Food: " << one_founder_food_at_start << " pieces at the start";
-                // Under flow the plants bear the food, at their own rate and up to their own limit.
+                          << "Food: " << evo::one_line_food_at_start << " pieces at the start";
                 if (ecology.value_or(evo::Ecology::pieces) == evo::Ecology::pieces)
-                    std::cout << ", " << one_founder_food_per_second << " a second, at most "
-                              << one_founder_food_limit;
+                    std::cout << ", " << evo::one_line_food_per_second << " a second, at most "
+                              << evo::one_line_food_limit;
                 std::cout << '\n';
             }
             start.settings.habitat = habitat;
-            // Founders of minds (a code or a generation) found a world of minds unless told otherwise.
             if (std::ranges::any_of(start.founders, [](const evo::Founder &founder) {
                     return founder.brain.kind() == evo::BrainKind::mind;
                 }))
                 start.settings.brain_kind = evo::BrainKind::mind;
-            // A founded world moves as bodies unless told otherwise (#713). Not in lives_on(),
-            // which also adjusts a stored world: that keeps the movement it was stored with.
             start.settings.movement = evo::default_movement;
             lives_on(start.settings);
             if (start.settings.brain_kind == evo::BrainKind::mind)
@@ -1356,6 +1269,26 @@ int main(int argc, char **argv) {
             if (start.settings.ecology == evo::Ecology::flow)
                 std::cout << "Ecology: flow, a star and plants that bear the food\n";
             start.settings.crafts = crafts.value_or(start.settings.crafts);
+            if (start.settings.night.on && !night &&
+                (start.settings.hunters > 0 || start.settings.ecology == evo::Ecology::flow)) {
+                start.settings.night.on = false;
+                start.settings.hunter_rescue_below = evo::WorldSettings{}.hunter_rescue_below;
+            }
+            if (night) {
+                start.settings.night.on = *night != "off";
+                start.settings.night.shelter = *night != "unsheltered";
+                if (start.settings.night.on)
+                    start.settings.hunter_rescue_below = 0;
+            }
+            start.settings.night.pack = night_pack.value_or(start.settings.night.pack);
+            if (start.settings.night.on) {
+                std::cout << "Night: " << start.settings.night.day_seconds << " s of day, "
+                          << start.settings.night.night_seconds << " s of night, "
+                          << (start.settings.night.pack > 0
+                                  ? "a pack of " + std::to_string(start.settings.night.pack) + " hunters"
+                                  : std::string("a pack of hunters that grows with the family"))
+                          << (start.settings.night.shelter ? "" : " that no fire or hut keeps off") << '\n';
+            }
             start.settings.diligence = diligence.value_or(start.settings.diligence);
             start.settings.diligence_drift = drift.value_or(start.settings.diligence_drift);
             if (habitat != evo::Habitat::meadow)
@@ -1365,8 +1298,6 @@ int main(int argc, char **argv) {
             if (settle)
                 std::cout << "Settling: wood and stone appear, and grazers carry them to camps\n";
         }
-        // The run's log, from here on: the modes above return before it. Before the window, so
-        // the runtime's warnings land in it.
         const auto world_seed = stored ? stored->seed() : seed;
         kinetra_lab::RunLog run_log(log_options, "evo", world_seed, std::cerr);
         run_log.log().info(
@@ -1381,8 +1312,6 @@ int main(int argc, char **argv) {
              {"frames", frames}});
         if (seconds && !record) {
             const Saves saves(data, (keep && keep->empty()) || (keep_world && keep_world->empty()));
-            // A world of graduates has a tribe per habitat's school, one more than the labs'
-            // schools give; a stored world is told by the tribes of its founders.
             const bool of_graduates =
                 stored ? std::ranges::any_of(stored->founders(),
                                              [](const evo::Founder &founder) {
@@ -1393,7 +1322,7 @@ int main(int argc, char **argv) {
             auto world = print_run(
                 stored ? std::move(*stored) : evo::World(start.settings, seed, start.founders), *seconds,
                 report.value_or(default_report), keep, keep_every.value_or(default_keep), observe,
-                of_graduates ? TribeNames{habitat_schools} : TribeNames{lab_schools}, saves, run_log.log());
+                of_graduates ? TribeNames{habitat_schools} : TribeNames{lab_schools}, saves, run_log);
             run_log.log().set_time({world.ticks(), 0});
             run_log.log().info("evo.run", "ended",
                                {{"ticks", world.ticks()},
@@ -1415,9 +1344,6 @@ int main(int argc, char **argv) {
             return 0;
         }
 #ifdef EVO_RUNTIME
-        // The run's store and saved settings, made before the window opens, so a refused
-        // `--data` opens none. A recording keeps no memory, so what it films never depends on
-        // a person's settings; the windowed run shares one with every later start.
         const auto store = kinetra_lab::run_store(data);
         const auto guide = record ? nullptr : kinetra_lab::guide_memory(store, "evo");
         kinetra::Runtime runtime("Evo", kinetra_lab::window_width, kinetra_lab::window_height,
@@ -1449,10 +1375,6 @@ int main(int argc, char **argv) {
             std::cout << "Filmed " << filmed << " frames into " << *record << '\n';
             return 0;
         }
-        // Alone, HABITATS opens Evo's own page instead of ending the program, with the launcher's
-        // first habitat selected whatever --habitat or a loaded world started. A habitat started
-        // there takes --seed (1 by default), not a loaded world's seed, and sends its founders to
-        // school as the launcher does, with the run's store and settings in its memory.
         run_log.log().info("evo.session", "started", {{"seed", world_seed}});
         launcher::run_alone(runtime, launcher::Variant::evo,
                             {.seed = seed, .guide = guide, .store = store, .log = &run_log.log()},

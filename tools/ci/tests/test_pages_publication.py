@@ -1,30 +1,30 @@
-"""Tests of how often a merge publishes the Pages site (SMB-M87/Kinetra-Lab#1001): every workflow
-of the repository is read, each job's `if` is evaluated for the events one merge, one version tag
-and one CI run of a pull request start, and the jobs that would deploy Pages are counted. A test
-fails when a merge would deploy twice or never, or when a deploy could run outside the concurrency
-group `pages`."""
-
 from __future__ import annotations
 
+import os
 import re
+import sys
+import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 try:
     import yaml
-except ImportError:  # PyYAML is on GitHub's runners; a machine without it skips, CI fails
+except ImportError:
     yaml = None
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "tools" / "ci"))
+import pages_gate
 WORKFLOWS = ROOT / ".github" / "workflows"
 REPO = "owner/lab"
 SITE = "./.github/workflows/site.yml"
-# site.yml deploys only when its job switch found Pages publishing from Actions: assume it does.
 PAGES_ON = {"switch": {"on": "true"}}
+NEWEST = {"newest": {"publish": "true"}}
+NOT_NEWEST = {"newest": {"publish": "false"}}
 
 
 def load(path: Path) -> dict:
-    # PyYAML reads the key `on` as True.
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     data["on"] = data.pop(True, data.get("on"))
     return data
@@ -44,8 +44,6 @@ def calls_site(job: dict) -> bool:
 
 
 class Context:
-    """The values of github.*, inputs.* and needs.* that a job's `if` reads."""
-
     def __init__(self, github: dict, inputs: dict | None = None) -> None:
         self.github = github
         self.inputs = inputs or {}
@@ -58,7 +56,6 @@ class Context:
             if not isinstance(value, dict):
                 return ""
             value = value.get(key)
-        # GitHub compares null as equal to '': an input of another event is empty.
         return "" if value is None else value
 
 
@@ -66,9 +63,6 @@ STATUS = re.compile(r"\b(success|failure|cancelled|always)\(\)")
 
 
 def evaluate(expression: str, context: Context, needs_ok: bool, needs_failed: bool) -> bool:
-    """Evaluates a job's `if` as GitHub does for the operators the workflows use: ==, !=, !, &&,
-    ||, parentheses, startsWith and the status functions. Without a status function, success()
-    is implied."""
     text = expression.strip()
     body = re.fullmatch(r"\$\{\{(.*)\}\}", text, re.DOTALL)
     text = body.group(1) if body else text
@@ -76,7 +70,6 @@ def evaluate(expression: str, context: Context, needs_ok: bool, needs_failed: bo
         raise AssertionError(f"the test's evaluator does not know this expression: {text}")
     implied = not STATUS.search(text)
     names = {"_ctx": context, "_sw": lambda a, b: str(a or "").lower().startswith(str(b).lower())}
-    # Rewrite only outside the string literals, so that 'true' stays a string.
     parts = re.split(r"('[^']*')", text)
     for i in range(0, len(parts), 2):
         part = re.sub(r"\b((?:github|inputs|needs)(?:\.[A-Za-z_][\w-]*)+)",
@@ -88,15 +81,24 @@ def evaluate(expression: str, context: Context, needs_ok: bool, needs_failed: bo
         part = part.replace("&&", " and ").replace("||", " or ")
         parts[i] = re.sub(r"!(?!=)", " not ", part)
     text = "".join(parts)
-    value = bool(eval(" ".join(text.split()), {"__builtins__": {}}, names))  # a workflow of this repository
+    value = bool(eval(" ".join(text.split()), {"__builtins__": {}}, names))
     return value and (needs_ok if implied else True)
+
+
+def resolve(expression: str, context: Context):
+    body = re.fullmatch(r"\s*\$\{\{(.*)\}\}\s*", str(expression), re.DOTALL)
+    if not body:
+        return expression
+    parts = re.split(r"('[^']*')", body.group(1))
+    for i in range(0, len(parts), 2):
+        parts[i] = re.sub(r"\b((?:github|inputs|needs)(?:\.[A-Za-z_][\w-]*)+)",
+                          lambda m: f'_ctx.get("{m.group(1)}")', parts[i])
+        parts[i] = parts[i].replace("&&", " and ").replace("||", " or ")
+    return eval(" ".join("".join(parts).split()), {"__builtins__": {}}, {"_ctx": context})
 
 
 def run_jobs(data: dict, context: Context, results: dict[str, str] | None = None,
              outputs: dict[str, dict] | None = None) -> set[str]:
-    """The jobs of one run that start, in the order of their needs; a job that runs ends with the
-    result `results` gives it, success by default, and the outputs `outputs` gives it, none by
-    default."""
     results = results or {}
     outputs = outputs or {}
     jobs = data["jobs"]
@@ -116,7 +118,6 @@ def run_jobs(data: dict, context: Context, results: dict[str, str] | None = None
             condition = job.get("if", "success()")
             runs = evaluate(str(condition), context, needs_ok, needs_failed)
             ended[name] = results.get(name, "success") if runs else "skipped"
-        # A need that names no job, or a cycle, would otherwise loop forever.
         assert len(ended) > before, f"jobs wait on needs that never end: {set(jobs) - set(ended)}"
     return {name for name, result in ended.items() if result != "skipped"}
 
@@ -157,11 +158,9 @@ def workflow_run_context(event: str = "push", branch: str = "main", repo: str = 
 
 
 def deploys(name: str, data: dict, context: Context, all_data: dict[str, dict],
-            results: dict[str, str] | None = None) -> list[str]:
-    """The deploys of Pages that one run of a workflow makes, each as `workflow/job`; a job that
-    calls site.yml deploys when site.yml's own jobs let it, with the caller's context."""
+            results: dict[str, str] | None = None, gate: dict | None = None) -> list[str]:
     found = []
-    for job in sorted(run_jobs(data, context, results, PAGES_ON)):
+    for job in sorted(run_jobs(data, context, results, {**PAGES_ON, **(gate or NEWEST)})):
         spec = data["jobs"][job]
         if deploys_itself(spec):
             found.append(f"{name}/{job}")
@@ -179,9 +178,8 @@ class OnePublicationPerMerge(unittest.TestCase):
         self.all = workflows()
 
     def merge_deploys(self, ci_conclusion: str = "success",
-                      results: dict[str, str] | None = None) -> list[str]:
-        """Every deploy one merge makes: the runs its push to main starts, and After CI's run
-        when CI's run of that push completes."""
+                      results: dict[str, str] | None = None,
+                      gate: dict | None = None) -> list[str]:
         found = []
         for name, data in self.all.items():
             if triggered(data, "push", "refs/heads/main"):
@@ -192,20 +190,51 @@ class OnePublicationPerMerge(unittest.TestCase):
             spec = on.get("workflow_run")
             if spec and ci in spec.get("workflows", []) and "completed" in spec.get("types", []):
                 found += deploys(name, data, workflow_run_context(conclusion=ci_conclusion),
-                                 self.all, results)
+                                 self.all, results, gate)
         return found
 
     def test_a_merge_deploys_the_site_exactly_once(self) -> None:
         self.assertEqual(self.merge_deploys(), ["after-ci.yml/site -> site.yml/site"])
 
     def test_a_merge_whose_ci_run_failed_still_deploys_once(self) -> None:
-        # workflow_run `completed` fires for any conclusion; the site keeps the last merge's page.
         self.assertEqual(self.merge_deploys(ci_conclusion="failure"),
                          ["after-ci.yml/site -> site.yml/site"])
 
     def test_a_merge_deploys_once_when_its_experiment_point_was_not_appended(self) -> None:
         self.assertEqual(self.merge_deploys(results={"bench-data": "failure"}),
                          ["after-ci.yml/site -> site.yml/site"])
+
+    def test_a_ci_run_the_gate_holds_back_deploys_nothing(self) -> None:
+        self.assertEqual(self.merge_deploys(gate=NOT_NEWEST), [])
+
+    def test_a_failed_gate_deploys_nothing(self) -> None:
+        self.assertEqual(self.merge_deploys(results={"newest": "failure"}, gate={"newest": {}}),
+                         [])
+
+    def test_the_gate_reads_the_ci_runs_own_commit_and_attempt(self) -> None:
+        job = self.all["after-ci.yml"]["jobs"]["newest"]
+        step = next(s for s in job["steps"] if s.get("id") == "gate")
+        self.assertEqual(step["env"]["HEAD_SHA"], "${{ github.event.workflow_run.head_sha }}")
+        self.assertEqual(step["env"]["ATTEMPT"], "${{ github.event.workflow_run.run_attempt }}")
+        self.assertIn("tools/ci/pages_gate.py", step["run"])
+        self.assertIn('--sha "$HEAD_SHA"', step["run"])
+        self.assertIn('--attempt "$ATTEMPT"', step["run"])
+        self.assertEqual(job["outputs"]["publish"], "${{ steps.gate.outputs.publish }}")
+
+    def site_checkout(self, context: Context):
+        steps = self.all["site.yml"]["jobs"]["site"]["steps"]
+        step = next(s for s in steps if str(s.get("uses", "")).startswith("actions/checkout@"))
+        return resolve(step.get("with", {}).get("ref", ""), context)
+
+    def test_after_ci_publishes_the_commit_whose_ci_run_completed(self) -> None:
+        context = workflow_run_context()
+        context.github["event"]["workflow_run"]["head_sha"] = "c" * 40
+        self.assertEqual(self.site_checkout(context), "c" * 40)
+
+    def test_a_hand_run_of_site_publishes_mains_head(self) -> None:
+        context = Context({"event_name": "workflow_dispatch", "ref": "refs/heads/main",
+                           "ref_name": "main", "repository": REPO, "event": {}})
+        self.assertEqual(self.site_checkout(context), "main")
 
     def test_the_push_to_main_itself_deploys_nothing(self) -> None:
         for name, data in self.all.items():
@@ -214,8 +243,6 @@ class OnePublicationPerMerge(unittest.TestCase):
                                  [], name)
 
     def test_every_merge_reaches_after_ci(self) -> None:
-        # After CI publishes only when CI ran on the push: a path or branch filter on CI's push
-        # would leave such a merge unpublished.
         ci = self.all["ci.yml"]
         self.assertEqual(ci["on"]["push"], {"branches": ["main"]})
         run = self.all["after-ci.yml"]["on"]["workflow_run"]
@@ -254,6 +281,84 @@ class OnePublicationPerMerge(unittest.TestCase):
             if deploys_itself(job):
                 self.assertEqual(job.get("concurrency"),
                                  {"group": "pages", "cancel-in-progress": False}, name)
+
+
+class PagesGate(unittest.TestCase):
+    def test_the_run_of_mains_newest_commit_publishes(self) -> None:
+        self.assertIsNone(pages_gate.reason_to_skip("a" * 40, "a" * 40, 1))
+
+    def test_a_run_that_completes_after_main_moved_on_does_not_publish(self) -> None:
+        self.assertIn("moved on", pages_gate.reason_to_skip("a" * 40, "b" * 40, 1))
+
+    def test_a_rerun_of_the_newest_commit_does_not_publish_again(self) -> None:
+        self.assertIn("rerun", pages_gate.reason_to_skip("a" * 40, "a" * 40, 2))
+
+    def test_the_merges_of_2026_12_18_publish_once_each_after_their_own_run(self) -> None:
+        completions = [("62c2f6c", "482def6"), ("ba69e11", "482def6"), ("3441cf6", "482def6"),
+                       ("cbb7ecd", "482def6"), ("482def6", "97402ad"), ("97402ad", "97402ad")]
+        published = [sha for sha, head in completions
+                     if pages_gate.reason_to_skip(sha, head, 1) is None]
+        self.assertEqual(published, ["97402ad"])
+
+    def run_main(self, sha: str, main_sha: str, attempt: str = "1") -> str:
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder) / "output"
+            output.write_text("", encoding="utf-8")
+            before = os.environ.get("GITHUB_OUTPUT")
+            os.environ["GITHUB_OUTPUT"] = str(output)
+            try:
+                code = pages_gate.main(["--repo", REPO, "--sha", sha, "--attempt", attempt,
+                                        "--main-sha", main_sha])
+            finally:
+                if before is None:
+                    del os.environ["GITHUB_OUTPUT"]
+                else:
+                    os.environ["GITHUB_OUTPUT"] = before
+            self.assertEqual(code, 0)
+            return output.read_text(encoding="utf-8")
+
+    def test_the_step_output_says_whether_to_publish(self) -> None:
+        self.assertEqual(self.run_main("a" * 40, "a" * 40), "publish=true\n")
+        self.assertEqual(self.run_main("a" * 40, "b" * 40), "publish=false\n")
+        self.assertEqual(self.run_main("a" * 40, "a" * 40, "3"), "publish=false\n")
+
+
+    def run_with_gh(self, gh_script: str, sha: str) -> tuple[int, str]:
+        with tempfile.TemporaryDirectory() as folder:
+            bin_dir = Path(folder) / "bin"
+            bin_dir.mkdir()
+            gh = bin_dir / "gh"
+            gh.write_text("#!/bin/sh\n" + gh_script, encoding="utf-8")
+            gh.chmod(0o755)
+            output = Path(folder) / "output"
+            output.write_text("", encoding="utf-8")
+            saved = {k: os.environ.get(k) for k in ("GITHUB_OUTPUT", "PATH")}
+            os.environ["GITHUB_OUTPUT"] = str(output)
+            os.environ["PATH"] = f"{bin_dir}{os.pathsep}{saved['PATH'] or ''}"
+            try:
+                code = pages_gate.main(["--repo", REPO, "--sha", sha, "--attempt", "1"])
+            finally:
+                for key, value in saved.items():
+                    if value is None:
+                        os.environ.pop(key, None)
+                    else:
+                        os.environ[key] = value
+            return code, output.read_text(encoding="utf-8")
+
+    def test_the_gate_compares_with_mains_head_as_github_reports_it(self) -> None:
+        self.assertEqual(self.run_with_gh(f"echo {'d' * 40}\n", "d" * 40), (0, "publish=true\n"))
+        self.assertEqual(self.run_with_gh(f"echo {'e' * 40}\n", "d" * 40), (0, "publish=false\n"))
+
+    def test_a_gate_that_cannot_read_mains_head_fails_and_writes_no_output(self) -> None:
+        code, output = self.run_with_gh("echo 'HTTP 502' >&2\nexit 1\n", "d" * 40)
+        self.assertNotEqual(code, 0)
+        self.assertEqual(output, "")
+
+    def test_a_gate_without_gh_fails_with_an_error_line_and_writes_no_output(self) -> None:
+        with mock.patch.object(pages_gate.subprocess, "run", side_effect=FileNotFoundError("gh")):
+            code, output = self.run_with_gh("exit 0\n", "d" * 40)
+        self.assertEqual(code, 1)
+        self.assertEqual(output, "")
 
 
 if __name__ == "__main__":

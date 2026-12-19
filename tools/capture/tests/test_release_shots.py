@@ -1,18 +1,3 @@
-"""Checks of the shots that a version's video films (tools/capture/releases/*/shoot.sh).
-
-Run: python3 -B -m unittest discover -s tools/capture/tests -v   (CTest: kinetra_capture_tour_tools)
-A shot is one `take` line: a name, the director's spec, and the options of kinetra_evo; a
-stored world it starts from is one `world` line. No test renders a shot; these hold every
-shot to what the director (v0_2_0/director.patch) reads and what kinetra_evo accepts, so a
-renamed option or mode stops here and not in a render. With KINETRA_EVO set to the program,
-the slow-motion stream of v0.3.0 is also run headless to its first frame, which has to show
-a group passing its rock, and the energy shot's world is grown to the minute that turns over in
-it, which has to have taken light and caught grazers. Those worlds grow from the founders'
-schools and test a choice of scene, not code, so CTest runs them only on request
-(kinetra_capture_release_stream and kinetra_capture_release_energy, label release-shot): the
-release shoot runs them first (releases/v0_3_0/footage.sh), and so does a scene picked again.
-"""
-
 from __future__ import annotations
 
 import json
@@ -35,7 +20,6 @@ EVO_MAIN = ROOT / "labs" / "evo" / "src" / "main.cpp"
 
 
 def director_words() -> tuple[set[str], set[str]]:
-    """The spec keys and the follow modes the director reads; a mode starting with `camp` is a camp."""
     text = DIRECTOR.read_text(encoding="utf-8")
     keys = set(re.findall(r'spec_(?:\.count\(|\.at\(|\[)"(\w+)"', text))
     keys |= set(re.findall(r'\bat\("(\w+)", frame\)', text))
@@ -44,7 +28,6 @@ def director_words() -> tuple[set[str], set[str]]:
 
 
 def evo_options() -> set[str]:
-    """Every option kinetra_evo's usage names."""
     text = EVO_MAIN.read_text(encoding="utf-8")
     usage = text[text.index("constexpr const char *usage"):]
     usage = usage[: usage.index(";")]
@@ -52,10 +35,8 @@ def evo_options() -> set[str]:
 
 
 def shots(script: Path) -> tuple[list[tuple[str, str, list[str]]], dict[str, tuple[str, list[str]]]]:
-    """The takes (name, spec, options) and the stored worlds (name: seconds, options) of a script."""
     takes, worlds = [], {}
     for line in script.read_text(encoding="utf-8").splitlines():
-        # Only the calls; the helpers above them are bash of other shapes.
         if not re.match(r"(take|world) ", line):
             continue
         words = shlex.split(line, comments=True)
@@ -75,7 +56,6 @@ def floats(text: str) -> float:
 
 
 def stored(path: Path) -> tuple[list[tuple[float, float, float]], list[tuple[float, float, float, float]]]:
-    """The rocks (x, y, radius) and creatures (x, y, velocity x, velocity y) of a stored world."""
     rocks, creatures = [], []
     for line in path.read_text(encoding="utf-8").splitlines():
         words = line.split()
@@ -137,7 +117,6 @@ class ReleaseShots(unittest.TestCase):
         stream = {name: (spec_of(spec), options) for name, spec, options in takes}["stream"]
         spec, options = stream
         self.assertEqual(spec["follow"], "point")
-        # Slower than real time from its first frame to its last.
         self.assertTrue(all(0 < float(key.split(":")[1]) < 1 for key in spec["speed"].split(",")))
         world = Path(options[options.index("--load-world") + 1]).stem
         _, made = worlds[world]
@@ -167,7 +146,6 @@ class ReleaseShots(unittest.TestCase):
         self.assertEqual(spec["stats"], "1", "the panel shows with the statistics")
         seconds, made = worlds[Path(options[options.index("--load-world") + 1]).stem]
         self.assertEqual(made[made.index("--ecology") + 1], "flow")
-        # The panel counts whole minutes: the world starts on one, and the shot runs past its end.
         self.assertEqual(float(seconds) % 60, 0)
         keys = [tuple(float(value) for value in key.split(":")) for key in spec["speed"].split(",")]
         keys.append((float(spec["frames"]), keys[-1][1]))
@@ -194,8 +172,6 @@ class ReleaseShots(unittest.TestCase):
         self.assertGreater(line["stocks"]["hunters"], 0, "hunters live")
 
 
-# What the stream's first frame has to show: this many creatures moving faster than this within
-# this far of the rock's edge (units of the meadow; a body's radius is 0.5).
 STREAM_GROUP, STREAM_SPEED, STREAM_REACH = 5, 1.0, 3.0
 
 

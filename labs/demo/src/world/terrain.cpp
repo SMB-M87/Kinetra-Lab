@@ -19,7 +19,10 @@ bool Terrain::blocked(const kinetra::Body &body) const {
 }
 
 bool Terrain::update(kinetra::Aabb view, int margin) {
-    return cache_.update(view, margin, [this](Coordinate coordinate) { return generate(coordinate); });
+    const bool changed =
+        cache_.update(view, margin, [this](Coordinate coordinate) { return generate(coordinate); });
+    view_.emplace(view, margin);
+    return changed;
 }
 
 std::vector<kinetra::Body> Terrain::generate(Coordinate coordinate) const {
@@ -54,4 +57,4 @@ std::vector<kinetra::Body> Terrain::generate(Coordinate coordinate) const {
     }
     return result;
 }
-} // namespace demo
+}

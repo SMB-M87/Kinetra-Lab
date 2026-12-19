@@ -14,14 +14,11 @@ namespace {
 using json_fields::Json;
 using json_fields::lower;
 
-/// Profile names as written in a scenario, in SteeringProfile order.
 constexpr std::array<std::string_view, 4> profile_names{"improved", "original", "experimentalrvo",
                                                         "reciprocal"};
 
-/// Repeat modes as written in a scenario, in ScenarioRepeat order.
 constexpr std::array<std::string_view, 3> repeat_names{"none", "shuttle", "restart"};
 
-/// Rejects keys of `object` that are not in `allowed` (lower case), naming `where`.
 void only_keys(const Json &object, std::initializer_list<std::string_view> allowed, std::string_view where) {
     if (!object.is_object())
         throw std::runtime_error(std::string(where) + " must be an object");
@@ -40,8 +37,6 @@ bool flag(const Json &object, const char *key, bool fallback) {
         throw std::runtime_error(std::string(key) + " must be true or false");
     return object.at(key).get<bool>();
 }
-/// The motion parameter `key` of `object`, or `fallback` when it is absent. Checked here, with
-/// the limits `Simulation::configure_motion` enforces, so the error names the file.
 double parameter(const Json &object, const char *key, double fallback) {
     if (!object.contains(key))
         return fallback;
@@ -51,7 +46,6 @@ double parameter(const Json &object, const char *key, double fallback) {
         throw std::runtime_error(std::string(key) + " must be a positive number");
     return result;
 }
-/// The step of `object`'s `stepsPerSecond`, or `fallback` when it is absent.
 unsigned steps_per_second(const Json &object, unsigned fallback) {
     if (!object.contains("stepspersecond"))
         return fallback;
@@ -66,7 +60,6 @@ unsigned steps_per_second(const Json &object, unsigned fallback) {
 SteeringProfile profile(const Json &value) {
     if (!value.is_string())
         throw std::runtime_error("profile must be a string");
-    // "experimentalRvo" and "experimental_rvo" both name the RVO profile.
     std::string name;
     for (const char c : lower(value.get<std::string>()))
         if (c != '_')
@@ -125,7 +118,7 @@ ScenarioGoal goal(const Json &object) {
     only_keys(object.at("position"), {"x", "y"}, "scenario.goals[].position");
     return {object.at("mover").get<std::string>(), json_fields::vector(object.at("position"))};
 }
-} // namespace
+}
 
 MotionSettings parse_motion_settings(std::string_view text, std::string_view where) {
     Json object;
@@ -175,7 +168,6 @@ void apply_scenario(const Scenario &scenario, Simulation &simulation) {
     simulation.set_workload(scenario.workload);
     const auto &movers = simulation.blueprint().movers;
     for (const auto &target : scenario.goals) {
-        // load_blueprint prefixes IDs with the model, so match the blueprint's own form.
         std::optional<std::size_t> index;
         for (std::size_t i = 0; i < movers.size(); ++i) {
             if (movers[i].id != model_name(movers[i].model) + "_" + target.mover)
@@ -206,4 +198,4 @@ bool RestartTimer::due(const Simulation &simulation) {
         settled_ = simulation.ticks();
     return simulation.ticks() - *settled_ >= steps_in(shuttle_pause_seconds, simulation.motion_settings());
 }
-} // namespace i4sim
+}

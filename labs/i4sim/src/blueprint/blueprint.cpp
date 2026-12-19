@@ -15,7 +15,7 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #ifndef NOMINMAX
-#define NOMINMAX // keeps std::min and std::max usable
+#define NOMINMAX
 #endif
 #include <windows.h>
 #endif
@@ -67,7 +67,7 @@ void inside(Vec2 p, Vec2 size, Vec2 area) {
         p.y + size.y > area.y + 0.01f)
         throw std::runtime_error("Unit or zone lies outside blueprint dimensions");
 }
-} // namespace
+}
 MoverSpec mover_spec(Model m) {
     static constexpr std::array<MoverSpec, 7> specs{{{{113, 113}, 0.6f},
                                                      {{127, 127}, 1},
@@ -96,11 +96,9 @@ bool supports(Model m, Interaction i) {
     }
 }
 namespace {
-/// Upper bounds of a blueprint: file size in bytes, and movers or producers per kind.
 constexpr std::uintmax_t largest_blueprint_file = std::uintmax_t{8} * 1024 * 1024;
 constexpr std::size_t most_units = 10000;
 
-/// Reads the scalar properties and checks that the floor makes a valid grid.
 Blueprint read_floor(const Json &root) {
     Blueprint b;
     b.name = root.at("name").get<std::string>();
@@ -110,10 +108,7 @@ Blueprint read_floor(const Json &root) {
     b.cell_size = vector(root.at("cellsize"));
     positive(b.dimension, "dimension");
     positive(b.cell_size, "cellSize");
-    // Constructed for its validation only: it rejects a floor the route grid cannot hold.
     kinetra::WeightedGrid validate_grid(b.dimension, b.cell_size);
-    // The time cap was a tick cap before the physical time step; a file that still has one
-    // would otherwise run without a cap.
     if (root.contains("tickcap"))
         throw std::runtime_error("tickCap is no longer read: give timeCap in seconds instead (ticks / 200)");
     if (root.contains("timecap")) {
@@ -132,34 +127,25 @@ Blueprint read_floor(const Json &root) {
     return b;
 }
 
-/// Adds movers and producers to a blueprint, each under its model-qualified ID
-/// ("APM4220_1"), which must be unique across both kinds.
 class UnitReader {
   public:
     explicit UnitReader(Blueprint &blueprint) : blueprint_(blueprint) {}
 
-    /// `position` is the mover's top-left corner; its footprint must lie on the floor.
     void add_mover(const std::string &id, Model model, Vec2 position) {
         if (blueprint_.movers.size() >= most_units)
             throw std::runtime_error("Too many movers");
         inside(position, mover_spec(model).dimension, blueprint_.dimension);
         blueprint_.movers.push_back({qualified(id, model), model, position});
     }
-    /// `position` is the producer's center and `processing` the top-left corner of its
-    /// processing place.
     void add_producer(const std::string &id, Model model, Vec2 position, Vec2 processing, bool rectangular) {
         if (model < Model::kuka || blueprint_.producers.size() >= most_units)
             throw std::runtime_error("Invalid producer model or count");
-        // The reference's H layout draws stations outside the navigable envelope; only their
-        // processing areas must be accessible inside the factory.
         if (std::abs(position.x) > blueprint_.dimension.x * 2 ||
             std::abs(position.y) > blueprint_.dimension.y * 2)
             throw std::runtime_error("Producer position exceeds supported envelope");
         inside(processing, {blueprint_.mover_max_extent, blueprint_.mover_max_extent}, blueprint_.dimension);
         blueprint_.producers.push_back({qualified(id, model), model, position, processing, rectangular});
     }
-    /// Expands a `moverGroups` entry: movers of one model in rows and columns that fill
-    /// the group's rectangle, numbered from the group's `id`.
     void add_mover_group(const Json &group) {
         const auto m = model(group.at("model"));
         const auto size = mover_spec(m).dimension, p = vector(group.at("position")),
@@ -167,8 +153,6 @@ class UnitReader {
         const float spacing = group_spacing(group);
         positive(extent, "group dimension");
         auto id = integer(group.at("id"));
-        // C# initializes size on its first insertion: the first row/column is
-        // entered even if the group is narrower than one mover.
         bool first = true;
         for (float y = p.y; y + (first ? 0 : size.y) < p.y + extent.y; y += size.y + spacing)
             for (float x = p.x; x + (first ? 0 : size.x) < p.x + extent.x; x += size.x + spacing) {
@@ -176,8 +160,6 @@ class UnitReader {
                 first = false;
             }
     }
-    /// Expands a `producerGroups` entry: producers of one model on a grid of the larger
-    /// cell side, each with the group's processing offset.
     void add_producer_group(const Json &group) {
         const auto m = model(group.at("model"));
         const auto p = vector(group.at("position")), extent = vector(group.at("dimension")),
@@ -219,7 +201,49 @@ void read_zones(const Json &root, Blueprint &b) {
         b.zones.push_back({identifier(v.at("id")), p, size});
     }
 }
-} // namespace
+}
+void check_blueprint(const Blueprint &b) {
+    if (b.name.empty())
+        throw std::runtime_error("Blueprint name is empty");
+    positive(b.dimension, "dimension");
+    positive(b.cell_size, "cellSize");
+    kinetra::WeightedGrid validate_grid(b.dimension, b.cell_size);
+    if (!(b.time_cap > 0))
+        throw std::runtime_error("timeCap must be a positive number of seconds");
+    if (!(b.mover_max_extent > 0) || !std::isfinite(b.mover_max_extent))
+        throw std::runtime_error("moverMaxExtent must be positive");
+    if (!(b.length_scale > 0) || !std::isfinite(b.length_scale) || !kinetra::finite(b.origin))
+        throw std::runtime_error("Invalid length scale or origin");
+    if (b.producer_max_queue == 0 || b.producer_max_queue > 100000)
+        throw std::runtime_error("producerMaxQueue must be in 1..100000");
+    if (b.movers.size() > most_units || b.producers.size() > most_units)
+        throw std::runtime_error("Too many movers or producers");
+    std::set<std::string> ids;
+    const auto unique = [&ids](const std::string &id) {
+        if (id.empty() || !ids.insert(id).second)
+            throw std::runtime_error("Empty or duplicate unit ID: " + id);
+    };
+    for (const auto &m : b.movers) {
+        if (m.model >= Model::kuka)
+            throw std::runtime_error("Invalid mover model");
+        inside(m.position, mover_spec(m.model).dimension, b.dimension);
+        unique(m.id);
+    }
+    for (const auto &p : b.producers) {
+        if (p.model < Model::kuka)
+            throw std::runtime_error("Invalid producer model");
+        if (!kinetra::finite(p.position) || std::abs(p.position.x) > b.dimension.x * 2 ||
+            std::abs(p.position.y) > b.dimension.y * 2)
+            throw std::runtime_error("Producer position exceeds supported envelope");
+        inside(p.processing_position, {b.mover_max_extent, b.mover_max_extent}, b.dimension);
+        unique(p.id);
+    }
+    for (const auto &z : b.zones) {
+        positive(z.dimension, "zone dimension");
+        inside(z.position, z.dimension, b.dimension);
+    }
+}
+
 Blueprint load_blueprint(const std::filesystem::path &path) {
     try {
         if (std::filesystem::file_size(path) > largest_blueprint_file)
@@ -247,12 +271,8 @@ Blueprint load_blueprint(const std::filesystem::path &path) {
 }
 #ifndef __EMSCRIPTEN__
 namespace {
-/// Path of the running executable, independent of the working directory and of
-/// argv[0]/PATH. Throws std::runtime_error (Windows) or std::filesystem::filesystem_error
-/// (Linux) when the system cannot report it.
 std::filesystem::path executable_path() {
 #ifdef _WIN32
-    // GetModuleFileNameW truncates silently; retry with a larger buffer until it fits.
     std::wstring buffer(MAX_PATH, L'\0');
     for (;;) {
         const DWORD length = GetModuleFileNameW(nullptr, buffer.data(), DWORD(buffer.size()));
@@ -269,7 +289,7 @@ std::filesystem::path executable_path() {
     return std::filesystem::read_symlink("/proc/self/exe");
 #endif
 }
-} // namespace
+}
 #endif
 std::vector<std::filesystem::path> discover_blueprints(const std::filesystem::path &directory) {
     std::vector<std::filesystem::path> result;
@@ -294,11 +314,9 @@ std::vector<CatalogCard> catalog_cards(const std::filesystem::path &directory) {
 }
 std::filesystem::path default_blueprint_directory() {
 #ifdef __EMSCRIPTEN__
-    // A web page has no executable on disk: the build embeds the catalog at this path of
-    // Emscripten's in-memory file system (kinetra_i4sim_bundle_blueprints).
     return "/i4sim-blueprints";
 #else
     return executable_path().parent_path() / "i4sim-blueprints";
 #endif
 }
-} // namespace i4sim
+}

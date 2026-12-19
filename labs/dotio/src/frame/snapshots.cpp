@@ -21,4 +21,4 @@ std::vector<std::optional<kinetra::Vec2>> moving_positions(Simulation &simulatio
         result.push_back(object->is_active ? std::optional{object->body.position + offset} : std::nullopt);
     return result;
 }
-} // namespace dotio
+}

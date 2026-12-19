@@ -25,7 +25,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_PROGRAM = ROOT / "build-release" / ("kinetra_evo.exe" if os.name == "nt" else "kinetra_evo")
-# The world of the release, founded anew on each seed.
 DEFAULT_WORLD = ["--graduates", "--habitat", "open", "--settle"]
 CRAFTS = ["fire", "building", "farming", "wheel", "smelting", "engine", "mining"]
 
@@ -39,7 +38,6 @@ class Run:
 
 
 def parse_seeds(text: str) -> list[int]:
-    """`1-8`, `3` or `1,4,9-10` as a sorted list without repeats."""
     seeds: set[int] = set()
     for part in text.split(","):
         part = part.strip()
@@ -68,14 +66,11 @@ def run_seed(program: Path, seed: int, seconds: int, world: list[str], output: P
     return Run(seed, status, time.monotonic() - start, done.returncode)
 
 
-# Fields of a tribe's last line that its summary keeps as they are: food eaten by the tribe since the
-# observation began, its fires, and its living's mean genes and the spread of their sizes.
 LAST = ("eaten", "fires", "size", "size_spread", "elongation", "boldness", "curiosity", "sociability",
         "time_constant", "mutation_chance", "mutation_strength")
 
 
 def summarize_seed(directory: Path) -> list[dict]:
-    """A line per grazer tribe of a seed's tribes.jsonl: how it ended."""
     path = directory / "tribes.jsonl"
     if not path.exists():
         return []
@@ -92,14 +87,11 @@ def summarize_seed(directory: Path) -> list[dict]:
         tribe["living"] = row["living"]
         tribe["seconds"] = row["seconds"]
         tribe["max_generation"] = max(tribe["max_generation"], row["max_generation"])
-        # The last observation's food eaten, fires and the living's mean genes (#644); files
-        # written before them leave them out.
         for key in LAST:
             if key in row:
                 tribe[key] = row[key]
         for key in ("births", "starved", "aged", "caught"):
             tribe[key] += row[key]
-        # Gone at the first observation from which nobody of the tribe lives again.
         if row["living"] == 0 and tribe["gone_at"] is None:
             tribe["gone_at"] = row["seconds"]
         elif row["living"] > 0:
@@ -110,9 +102,6 @@ def summarize_seed(directory: Path) -> list[dict]:
 
 
 def summarize_flows(directory: Path) -> dict | None:
-    """A seed's energy flows from its ledger.jsonl, written only under --ecology flow (#653): the light
-    the plants took, what the grazers and hunters took in, summed over the run, and the trophic efficiency
-    of each level over the run (None where the level below took in nothing). None without a ledger."""
     path = directory / "ledger.jsonl"
     if not path.exists():
         return None
@@ -169,7 +158,6 @@ def write_summary(output: Path, runs: list[Run]) -> None:
         summed = summarize_flows(output / f"seed-{run.seed}")
         if summed is not None:
             flows.append({"seed": run.seed, **summed})
-    # Only runs of --ecology flow keep a ledger: a run of pieces writes no flows.jsonl.
     if flows:
         with open(output / "flows.jsonl", "w", encoding="utf-8") as file:
             for row in flows:

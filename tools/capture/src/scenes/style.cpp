@@ -31,13 +31,9 @@ using kinetra::Vec2;
 using kinetra::ui::Rect;
 using kinetra::ui::Theme;
 
-/// Screen pixels per panel pixel in the mockup: the kit at a 1080p window.
 constexpr float style_scale = 3;
-/// The world behind the panels.
 constexpr Color style_world{0.035f, 0.045f, 0.07f, 1};
 
-/// A few agents of Demo's Doorway, drawn in the world behind the panels, with the theme's
-/// legend colors so the legend explains them.
 struct Agent {
     Vec2 position;
     std::size_t category;
@@ -49,8 +45,6 @@ constexpr Agent style_agents[]{
 };
 constexpr float style_agent_radius = 0.9f;
 
-/// Draws the mockup screen of `theme`: the world, Learn/Play/Build, a lab's panel with a list,
-/// sliders, a text field and a button, an explain card, a legend, two named bars and tags.
 void draw_mockup(Stage &stage, const Theme &theme) {
     namespace ui = kinetra::ui;
     auto &runtime = stage.runtime();
@@ -67,12 +61,11 @@ void draw_mockup(Stage &stage, const Theme &theme) {
     const Rect build{{view.x / 2 + 130, 32}, {200, row + gap}};
 
     kinetra::SyntheticInput device;
-    device.move_to(learn.center() + Vec2{30, 4}); // The pointer rests on LEARN: its lit look.
+    device.move_to(learn.center() + Vec2{30, 4});
     const auto input = device.next_frame();
     ui::FrameState state;
     runtime.begin(style_world);
 
-    // The world: a wall with a doorway, and the agents passing it.
     auto &renderer = runtime.renderer();
     const Color wall{0.20f, 0.24f, 0.32f};
     renderer.box({2, 9}, {0.6f, 6}, 0, wall);
@@ -85,10 +78,6 @@ void draw_mockup(Stage &stage, const Theme &theme) {
     ui::button(frame, play, "PLAY", "lab.play");
     ui::button(frame, build, "BUILD", "lab.build");
 
-    // The lab's panel.
-    // Its height fits what it holds: the list's six rows, six rows of controls, the button's
-    // extra gap and the gaps between them, plus the panel's own title and padding, which a
-    // panel drawn nowhere measures.
     ui::FrameState probe_state;
     ui::Frame probe(input, theme, s, probe_state);
     const Rect probe_rect{{0, 0}, {560, 1000}};
@@ -114,7 +103,6 @@ void draw_mockup(Stage &stage, const Theme &theme) {
     ui::named_bar(frame, next(row), "ALIVE", 112, 120, "agents", theme.colors.categories[0], "demo.alive");
     ui::named_bar(frame, next(row), "THROUGH", 37, 120, "agents", theme.colors.categories[1], "demo.through");
 
-    // The explain card and the legend.
     const float card_width = 560;
     const std::string_view title = "DOORWAY";
     const std::string_view body =
@@ -147,30 +135,19 @@ void style_calm(Stage &stage) {
     draw_mockup(stage, calm_theme());
 }
 
-/// The mockup of the second cue for Dotio's enemy states (SMB-M87/Kinetra-Lab#501, decision
-/// D2): three rows of the five states in their palette, on Dotio's black floor between its
-/// walls: (a) the palette alone, (b) with a glyph inside, (c) with an outline pattern around.
 namespace enemy_cues {
-/// Screen pixels per world unit: Dotio's closest zoom.
 constexpr float zoom = 50;
-/// An enemy's radius in world units: Dotio's 20 legacy pixels.
 constexpr float radius = 0.8f;
-/// The glyphs' ink: the floor's black, so a glyph reads as a hole in the body.
 constexpr Color ink{0, 0, 0, 1};
-/// The outlines' color: the theme's text, light on the black floor.
 const Color outline = kinetra::ui::default_theme().colors.text;
-/// A wall tile of Dotio's gradient.
 constexpr Color wall{0.36f, 0.42f, 0.50f};
 constexpr std::array<std::string_view, 5> labels{"WANDER", "PURSUE", "ATTACK", "RECOVER", "KAMIKAZE"};
 constexpr float pi = 3.14159265f;
 
-/// A line `width` screen pixels wide.
 void stroke(kinetra::Runtime &runtime, Vec2 from, Vec2 to, float pixels, Color color) {
     runtime.renderer().line(from, to, pixels / zoom, color);
 }
 
-/// State `state`'s glyph inside an enemy at `center`: a wave (wander), a chevron (pursue), a
-/// cross (attack), a plus (recover), an exclamation mark (kamikaze).
 void glyph(kinetra::Runtime &runtime, std::size_t state, Vec2 center) {
     const float g = radius * 0.45f, w = 7;
     const auto line = [&](Vec2 a, Vec2 b) { stroke(runtime, center + a * g, center + b * g, w, ink); };
@@ -200,8 +177,6 @@ void glyph(kinetra::Runtime &runtime, std::size_t state, Vec2 center) {
     }
 }
 
-/// A ring around `center` of `pieces` arcs that cover `share` of it; one piece and share 1
-/// is a solid ring.
 void ring(kinetra::Runtime &runtime, Vec2 center, float at, int pieces, float share) {
     constexpr int steps = 64;
     for (int i = 0; i < steps; ++i) {
@@ -216,8 +191,6 @@ void ring(kinetra::Runtime &runtime, Vec2 center, float at, int pieces, float sh
     }
 }
 
-/// State `state`'s outline around an enemy at `center`: none (wander), dashed (pursue),
-/// solid (attack), dotted (recover), double (kamikaze).
 void outline_of(kinetra::Runtime &runtime, std::size_t state, Vec2 center) {
     const float at = radius * 1.3f;
     switch (state) {
@@ -238,7 +211,7 @@ void outline_of(kinetra::Runtime &runtime, std::size_t state, Vec2 center) {
         break;
     }
 }
-} // namespace enemy_cues
+}
 
 void dotio_enemy_states(Stage &stage) {
     namespace cues = enemy_cues;
@@ -248,7 +221,6 @@ void dotio_enemy_states(Stage &stage) {
     runtime.camera.position = {0, 0};
     runtime.camera.pixels_per_unit = cues::zoom;
     runtime.begin({0, 0, 0});
-    // Walls above, between and below the rows, as in a Dotio corridor.
     const float half_width = view.x / cues::zoom / 2, row_height = 6;
     for (int wall = 0; wall < 4; ++wall)
         runtime.renderer().box({0, (1.5f - static_cast<float>(wall)) * row_height + 0.5f}, {half_width, 0.5f},
@@ -274,24 +246,18 @@ void dotio_enemy_states(Stage &stage) {
     runtime.end();
     stage.write_frame();
 }
-} // namespace
+}
 
 Theme calm_theme() {
     return kinetra::ui::default_theme();
 }
 
-/// Clip frames the pointer rests on each thing explain mode shows in demo_explain: two seconds,
-/// time for the card to come up after explain_delay and to be read.
 constexpr int explain_rest_frames = 30;
 
-/// Explain mode in Doorway, for the release video: `?` turns it on, and the kit marks it with a
-/// border around the window and a `?` beside the pointer; then the pointer rests on an agent, on
-/// the SETTINGS button, on the statistics line and on `?` itself, and each shows its card.
 void demo_explain(Stage &stage) {
     stage.start(launcher::Variant::demo, static_cast<std::size_t>(demo::Scenario::doorway));
     stage.wait(1.0);
     stage.toggle_debug_menu();
-    // The `?` button of Demo's session, in the toolbar's help cell right of SETTINGS.
     const kinetra::Vec2 help{kinetra::SettingsOverlay::settings_button_right + 12, 12};
     stage.click(help);
     const auto &scene = stage.demo().simulation();
@@ -322,8 +288,6 @@ void demo_explain(Stage &stage) {
     });
 }
 
-/// Where the session's last frame showed an element or body whose card starts with `card`: the
-/// first one no panel or card covers, on screen. Throws std::runtime_error when it showed none.
 kinetra::Vec2 explained_at(Stage &stage, std::string_view card) {
     const auto &registry = stage.explained();
     const auto covered = [&registry](kinetra::Vec2 point, const kinetra::ui::ExplainEntry &self) {
@@ -351,9 +315,6 @@ kinetra::Vec2 explained_at(Stage &stage, std::string_view card) {
     throw std::runtime_error("The scene shows no uncovered " + std::string(card));
 }
 
-/// Explain mode on i4sim's 3840x2400 floor, for the release video: the floor runs, `?` turns
-/// explain mode on, with the kit's border around the window and `?` beside the pointer; then
-/// the pointer rests on a mover, on a producer and on `?` itself, and each shows its card.
 void i4sim_explain(Stage &stage) {
     stage.start_i4sim("3840x2400.json");
     stage.press(kinetra::Key::space);
@@ -374,14 +335,8 @@ void i4sim_explain(Stage &stage) {
     });
 }
 
-/// Explain mode in a Dotio game, for the release video: enemies close in, the debug shortcut
-/// switches Debug Mode on, and `?` turns explain mode on, with the kit's border around the
-/// window and `?` beside the pointer, and Space pauses the game; then the pointer rests on an
-/// enemy, on the HEALTH bar and on `?` itself, and each shows its card.
 void dotio_explain(Stage &stage) {
     stage.start_dotio();
-    // The camera finds the player first; then until an enemy has come into view right of the
-    // debug menu: spawns stay out of view, then wander in.
     stage.wait(2.0);
     const auto enemy_in_view = [&stage] {
         const auto viewport = stage.viewport();
@@ -400,8 +355,6 @@ void dotio_explain(Stage &stage) {
     stage.toggle_debug_menu();
     const kinetra::Vec2 help{kinetra::SettingsOverlay::settings_button_right + 12, 12};
     stage.click(help);
-    // Space pauses the game, as the tour did before #938, so the enemy stays where the pointer
-    // rests; a frame in explain mode, so what it registers is current.
     stage.press(kinetra::Key::space);
     stage.wait(0.1);
     const auto enemy = explained_at(stage, "dotio.state.");
@@ -420,8 +373,6 @@ void dotio_explain(Stage &stage) {
     });
 }
 
-/// Explain mode on Evo's brain panel (#643): `?` turns explain mode on; a click follows a
-/// grazer, and the pointer rests on the panel's NB rows, whose card shows beside it.
 void evo_explain_brain(Stage &stage) {
     stage.start(launcher::Variant::evo, static_cast<std::size_t>(launcher::EvoHabitat::meadow_with_hunters));
     stage.wait(5.0);
@@ -430,7 +381,6 @@ void evo_explain_brain(Stage &stage) {
     stage.wait(0.2);
     stage.click(explained_at(stage, "evo.object.grazer"));
     stage.wait(1.0);
-    // The panel lies under its rows, so explained_at() would call the rows covered.
     std::optional<kinetra::Vec2> rows;
     for (const auto &entry : stage.explained().entries())
         if (!entry.world && entry.card == "evo.brain.neighbors")
@@ -442,9 +392,6 @@ void evo_explain_brain(Stage &stage) {
     stage.shot();
 }
 
-/// Explain mode on a camp of Evo's open world (#643): `?` turns explain mode on, the camera
-/// centers on the oldest camp and zooms in, and the pointer rests on the camp's ground, whose
-/// card shows.
 void evo_explain_camp(Stage &stage) {
     stage.start(launcher::Variant::evo, static_cast<std::size_t>(launcher::EvoHabitat::open_world));
     stage.wait(2.0);
@@ -460,10 +407,7 @@ void evo_explain_camp(Stage &stage) {
     for (int notch = 0; notch < 6; ++notch)
         stage.scroll(1);
     stage.wait(0.2);
-    // Paused, so no creature walks under the pointer while the card waits to show. Through the
-    // run's time, as Space acts in Debug Mode only (#939) and Evo starts without it.
     stage.evo().time().set_paused(true);
-    // The camp nearest the middle of the window: the oldest, brought into view above.
     const auto middle = stage.viewport() * 0.5f;
     std::optional<kinetra::Vec2> camp;
     for (const auto &entry : stage.explained().entries())
@@ -479,14 +423,9 @@ void evo_explain_camp(Stage &stage) {
     stage.shot();
 }
 
-/// The mockups of a look per lab (SMB-M87/Kinetra-Lab#482): Calm with each lab's accent. Three
-/// accent sets, each on one screen with the launcher's tiles and the four labs' panels, and one
-/// screen of the extras a lab could take beyond its accent.
 namespace {
 namespace lab_looks {
-/// The labs in the launcher's order.
 constexpr std::array<std::string_view, 4> labs{"DEMO", "DOTIO", "I4SIM", "EVO"};
-/// A candidate accent per lab, in the order of `labs`.
 struct AccentSet {
     std::string_view name;
     std::array<Color, 4> accents;
@@ -500,14 +439,11 @@ constexpr AccentSet sets[]{
      {{{0.42f, 0.66f, 0.92f}, {1.00f, 0.35f, 0.60f}, {0.98f, 0.85f, 0.15f}, {0.25f, 0.88f, 0.60f}}}},
 };
 
-/// `from` moved `share` of the way to `to`, alpha kept: a mockup's tint, not a lab's code.
 Color tint(Color from, Color to, float share) {
     return {from.r + ((to.r - from.r) * share), from.g + ((to.g - from.g) * share),
             from.b + ((to.b - from.b) * share), from.a};
 }
 
-/// Calm with `accent`: the accent on lit controls, and the band under the pointer tinted toward
-/// it so a lit row is the lab's color instead of Calm's blue.
 Theme with_accent(Color accent) {
     Theme theme = kinetra::ui::default_theme();
     theme.colors.accent = accent;
@@ -516,7 +452,6 @@ Theme with_accent(Color accent) {
     return theme;
 }
 
-/// i4sim's tight extra: square corners, no shadow, shorter rows and less padding.
 Theme tight(Theme theme) {
     theme.metrics.corner_radius = 0;
     theme.metrics.shadow = {0, 0, 0, 0};
@@ -526,7 +461,6 @@ Theme tight(Theme theme) {
     return theme;
 }
 
-/// Dotio's playful extra: the 5x7 pixel font for all its text.
 Theme pixel(Theme theme) {
     theme.font = kinetra::ui::FontStyle::pixel;
     return theme;
@@ -534,8 +468,6 @@ Theme pixel(Theme theme) {
 
 constexpr float scale = 2.5f;
 
-/// One lab's panel in `theme` at `corner`: a list with its third row chosen, a slider, a lit
-/// RUN button under the pointer and a named bar. Its own frame, so each panel has its pointer.
 void lab_panel(kinetra::Runtime &runtime, const Theme &theme, std::string_view name, Vec2 corner,
                float width) {
     namespace ui = kinetra::ui;
@@ -548,7 +480,6 @@ void lab_panel(kinetra::Runtime &runtime, const Theme &theme, std::string_view n
     const Rect probe_rect{{0, 0}, {width, 1000}};
     const float chrome = probe_rect.size.y - ui::panel(probe, probe_rect, name, "mock.panel").size.y;
     const Rect panel{corner, {width, chrome + (7 * row) + (4 * gap)}};
-    // The pointer rests on RUN, the fourth control: its lit look in the lab's accent.
     const float run_y = panel.top() + (chrome - theme.metrics.padding * scale) + (5 * row) + (2 * gap);
     kinetra::SyntheticInput device;
     device.move_to({corner.x + (width / 2), run_y + (row / 2) + gap});
@@ -572,8 +503,6 @@ void lab_panel(kinetra::Runtime &runtime, const Theme &theme, std::string_view n
     ui::named_bar(frame, next(row), "SCORE", 70, 100, "", theme.colors.accent, "mock.score");
 }
 
-/// The launcher's main list as tiles, each in Calm with its lab's accent: a stripe and the name
-/// in the accent; the highlighted tile (DOTIO) also lit as the launcher's band.
 void launcher_tiles(kinetra::Runtime &runtime, const std::array<Theme, 4> &themes, Vec2 corner, float width) {
     namespace ui = kinetra::ui;
     const Theme calm = kinetra::ui::default_theme();
@@ -592,7 +521,6 @@ void launcher_tiles(kinetra::Runtime &runtime, const std::array<Theme, 4> &theme
     }
 }
 
-/// The title line of a mockup, in Calm's title style, and a note under it.
 void heading(kinetra::Runtime &runtime, std::string_view title, std::string_view note) {
     namespace ui = kinetra::ui;
     const Theme calm = kinetra::ui::default_theme();
@@ -633,8 +561,6 @@ void accents_c(Stage &stage) {
     accents(stage, sets[2]);
 }
 
-/// The extras beyond the accent, each beside its lab in Calm: Dotio in the pixel font, i4sim
-/// with square corners and tight rows. Accents from set A.
 void extras(Stage &stage) {
     auto &runtime = stage.runtime();
     const Theme dotio = with_accent(sets[0].accents[1]);
@@ -650,8 +576,8 @@ void extras(Stage &stage) {
     runtime.end();
     stage.write_frame();
 }
-} // namespace lab_looks
-} // namespace
+}
+}
 
 std::vector<Scene> style_scenes() {
     return {{"style-calm", SceneKind::screenshot, 1920, 1080, style_calm, Gallery::style},
@@ -666,4 +592,4 @@ std::vector<Scene> style_scenes() {
             {"lab-accents-c", SceneKind::screenshot, 1920, 1080, lab_looks::accents_c, Gallery::style},
             {"lab-extras", SceneKind::screenshot, 1920, 1080, lab_looks::extras, Gallery::style}};
 }
-} // namespace capture
+}

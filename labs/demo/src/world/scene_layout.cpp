@@ -25,4 +25,4 @@ Showcase build_showcase(const ScriptPlan &plan, std::size_t agents, std::uint32_
         plan);
 }
 
-} // namespace demo
+}

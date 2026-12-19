@@ -1,8 +1,3 @@
-# Runs the launcher with `--data memory` under a fresh home folder, and fails unless it draws its
-# frames and makes no data folder there: a run that keeps nothing writes nothing into a person's
-# saved data (kinetra_lab::run_store). HOME, XDG_DATA_HOME and APPDATA all point into the folder,
-# so the data folder of every platform (kinetra_lab::data_folder) would be inside it. Only the
-# data folders are checked: a graphics driver may keep its own cache under HOME.
 file(REMOVE_RECURSE "${HOME_DIR}")
 file(MAKE_DIRECTORY "${HOME_DIR}")
 set(ENV{HOME} "${HOME_DIR}")

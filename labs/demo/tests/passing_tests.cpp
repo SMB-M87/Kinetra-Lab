@@ -1,12 +1,3 @@
-// Demo agents passing under pressure, with PASSING on.
-//
-// Each case arranges agents on commanded travel in an open arena or a doorway and runs
-// the scene tick by tick, under reciprocal avoidance and under legacy steering. It first
-// checks that the situation the case is about occurs (a plan forms, ends as obstructed,
-// and so on), then requires the outcome: every agent reaches its goal and no two moving
-// bodies overlap by more than contact correction leaves. The cases assert outcomes, not a
-// recorded fingerprint, so they hold on every toolchain (see the roadmap item *Golden
-// tests on Windows*).
 #include "demo/application.h"
 #include "demo/testing/scenes.h"
 
@@ -26,17 +17,13 @@ using demo::testing::wall;
 using kinetra::Body;
 using kinetra::Vec2;
 
-/// Distance from its goal within which an agent has arrived; the agent's own threshold.
 constexpr float arrival = 0.6f;
 
-/// One trip: an agent's start and goal.
 struct Trip {
     Vec2 from, to;
 };
 
-/// Outcome of a run: what passing did and whether every agent arrived without contact.
 struct Run : kinetra_lab::testing::PassingTally {
-    /// Ticks in which some pair of moving bodies overlapped by more than max_penetration.
     std::size_t contact_ticks{};
     std::vector<bool> arrived;
     bool all_arrived() const {
@@ -44,7 +31,6 @@ struct Run : kinetra_lab::testing::PassingTally {
     }
 };
 
-/// The starts of `trips`, in order.
 std::vector<Vec2> starts(const std::vector<Trip> &trips) {
     std::vector<Vec2> result;
     for (const auto &trip : trips)
@@ -52,8 +38,6 @@ std::vector<Vec2> starts(const std::vector<Trip> &trips) {
     return result;
 }
 
-/// A Demo scene in the authored arena (demo::testing::arena()) with `inner` walls inside
-/// it, a player of radius 0.4 in a corner, and one agent per trip with PASSING on.
 struct Arena {
     std::vector<Trip> trips;
     demo::Simulation scene;
@@ -66,7 +50,6 @@ struct Arena {
             scene.command_agent(i, trips[i].to);
     }
 
-    /// Runs `ticks` ticks; `each` sees the scene and the run after every tick.
     template <typename Each> Run run(int ticks, Each each) {
         Run result;
         result.arrived.assign(trips.size(), false);
@@ -86,7 +69,6 @@ struct Arena {
         return run(ticks, [](const demo::Simulation &, const Run &) {});
     }
 
-    /// Runs ticks until a passing plan is active; the agents start too far apart for one.
     void form() {
         for (int t = 0; t < 1200 && scene.passing().plans().empty(); ++t)
             scene.update(tick, {});
@@ -99,7 +81,7 @@ void report(const Run &run) {
                       << " obstructed=" << run.obstructed << " other=" << run.other_ends
                       << " contact_ticks=" << run.contact_ticks);
 }
-} // namespace
+}
 
 TEST_CASE("two agents head-on in the open pass in agreed lanes and both arrive without contact") {
     for (const bool reciprocal : {true, false}) {
@@ -120,8 +102,6 @@ TEST_CASE("one agent against two in a column plans to pass and every agent arriv
         Arena arena({{{-14, 0}, {14, 0}}, {{12, 0}, {-12, 0}}, {{15, 0}, {-15, 0}}}, reciprocal);
         const auto run = arena.run(2400);
         report(run);
-        // The trailing agent of the column drives into the lane of the first plan, which
-        // the guard may end as obstructed; the agents then pass by avoidance alone.
         CHECK(run.formed >= 1);
         CHECK(run.all_arrived());
         CHECK(run.contact_ticks == 0);
@@ -137,7 +117,6 @@ TEST_CASE("a body that stops on a lane ends the plan as obstructed and both agen
             const auto plans = scene.passing().plans();
             if (placed || plans.empty())
                 return;
-            // The player appears on the first participant's exit and stands there.
             auto &player = scene.moving_body(scene.bodies().player());
             player.position = plans.front().lanes[0].exit;
             player.velocity = {};
@@ -163,8 +142,6 @@ TEST_CASE("two streams through a doorway plan to pass and every agent arrives wi
         Arena arena(trips, reciprocal, {wall({0, -8.5f}, {0.7f, 5.5f}), wall({0, 8.5f}, {0.7f, 5.5f})});
         const auto run = arena.run(3600);
         report(run);
-        // Pairs agree on lanes before the doorway; the other agents of the streams soon
-        // stand or drive in them, so most plans end as obstructed.
         CHECK(run.formed >= 1);
         CHECK(run.all_arrived());
         CHECK(run.contact_ticks == 0);
@@ -172,8 +149,6 @@ TEST_CASE("two streams through a doorway plan to pass and every agent arrives wi
 }
 
 TEST_CASE("PASSING runs at the debug menu's extreme tuning") {
-    // The fastest top speed with the weakest acceleration brakes over the longest distance,
-    // which widens the coordinator's formation range most; every horizon the menu offers.
     for (const float horizon : {0.25f, 1.5f, 4.f}) {
         CAPTURE(horizon);
         Arena arena({{{-12, 0}, {12, 0}}, {{12, 0}, {-12, 0}}}, true);
@@ -189,7 +164,6 @@ TEST_CASE("a new goal, PASSING off and renumbered bodies end the plans") {
     {
         Arena arena({{{-12, 0}, {12, 0}}, {{12, 0}, {-12, 0}}}, true);
         arena.form();
-        // A new goal for one participant cancels the plan; both still reach their goals.
         arena.trips[0].to = {-12, 8};
         arena.scene.command_agent(0, arena.trips[0].to);
         CHECK(arena.scene.passing().plans().empty());
@@ -210,7 +184,6 @@ TEST_CASE("a new goal, PASSING off and renumbered bodies end the plans") {
     {
         Arena arena({{{-12, 0}, {12, 0}}, {{12, 0}, {-12, 0}}}, true);
         arena.form();
-        // New agents on the same bodies: the old plan's ids would name other agents.
         const std::vector bodies{arena.scene.bodies().movers()[2], arena.scene.bodies().movers()[1]};
         arena.scene.place_agents(bodies, 7);
         CHECK(arena.scene.passing().plans().empty());

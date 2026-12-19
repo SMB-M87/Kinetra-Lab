@@ -1,5 +1,3 @@
-// Tests of kinetra_bench's lab-neutral part: reading an experiment file, the bundled i4sim
-// experiments and their recording, and the comparison and recording of runs.csv tables.
 #include "bench/experiment_file.h"
 #include "bench/tables.h"
 #include "i4sim/testing/bench_adapter.h"
@@ -22,14 +20,12 @@
 namespace {
 const std::filesystem::path experiments = KINETRA_BENCH_EXPERIMENT_DIR;
 
-/// An experiment's JSON text with `variants` and `extra` properties.
 std::string experiment_text(const std::string &variants = R"({"improved": {}})",
                             const std::string &extra = "") {
     return R"({"lab": "i4sim", "seconds": 1.5, "scenarios": ["test-environment"], "seeds": [1, 2], "variants": )" +
            variants + extra + "}";
 }
 
-/// The message of the std::runtime_error that reading `text` throws, or "" when it does not.
 std::string fault(const std::string &text) {
     try {
         bench::parse_experiment_file(text);
@@ -39,10 +35,8 @@ std::string fault(const std::string &text) {
     return "";
 }
 
-/// The columns of the table tests: a key and two results.
 constexpr std::string_view columns = "mode,blueprint,seed,completed,stops";
 
-/// A runs.csv text under `columns`, one line per (seed, completed, stops), mode `a` on `floor`.
 std::string runs_csv(const std::vector<std::tuple<int, int, int>> &lines, const std::string &replay = "x") {
     std::string text = bench::runs_header(columns) + '\n';
     for (const auto &[seed, completed, stops] : lines)
@@ -51,7 +45,6 @@ std::string runs_csv(const std::vector<std::tuple<int, int, int>> &lines, const 
     return text;
 }
 
-/// FNV-1a of `text`'s bytes in sixteen hexadecimal digits, computed apart from the tool.
 std::string fingerprint(const std::string &text) {
     std::uint64_t hash = 0xcbf29ce484222325;
     for (const char c : text)
@@ -66,7 +59,7 @@ void write(const std::filesystem::path &path, const std::string &text) {
     std::ofstream out(path, std::ios::binary);
     out << text;
 }
-} // namespace
+}
 
 TEST_CASE("an experiment file is read as written") {
     const auto file = bench::parse_experiment_file(R"({
@@ -84,12 +77,9 @@ TEST_CASE("an experiment file is read as written") {
     CHECK(*file.budget_seconds == 90.5);
     CHECK(file.matrix.scenarios == std::vector<std::string>{"test-environment", "3840x2400"});
     CHECK(file.matrix.seeds == std::vector<std::uint32_t>{7, 0, 4294967295u});
-    // The variants keep the file's order, not the alphabet's, and their objects as written.
     CHECK(file.matrix.variants == std::vector<std::string>{"zz-first", "a_second"});
     CHECK(file.variant_settings == std::vector<std::string>{R"({"profile":"reciprocal","speed":300})", "{}"});
-    // No baseline, so `run` compares nothing.
     CHECK_FALSE(file.baseline);
-    // No warm-up unless the file has one.
     CHECK(file.warmup_seconds == 0);
     CHECK(bench::parse_experiment_file(experiment_text(R"({"a": {}})", R"(, "warmupSeconds": 0.5)"))
               .warmup_seconds == 0.5);
@@ -107,8 +97,6 @@ TEST_CASE("an experiment file is read as written") {
     CHECK(gated.gates[1].margin == 0);
     CHECK(gated.gates[0].rule == bench::Rule::equivalent);
     CHECK(gated.gates[0].floor == 0);
-    // A one-sided gate states its floor per run and its share of the baseline; an equivalence
-    // gate may name its rule.
     const auto one_sided = bench::parse_experiment_file(experiment_text(
         R"({"a": {}})",
         R"(, "gates": [{"metric": "cuts_s", "rule": "not_worse", "floor": 0.05, "relative": 0.1},
@@ -119,14 +107,12 @@ TEST_CASE("an experiment file is read as written") {
     CHECK(one_sided.gates[0].margin == 0.1);
     CHECK(one_sided.gates[1].rule == bench::Rule::equivalent);
     CHECK(one_sided.gates[1].margin == 0.01);
-    // An absolute gate states the limit every run of the candidate must keep.
     const auto absolute = bench::parse_experiment_file(experiment_text(
         R"({"a": {}})", R"(, "gates": [{"metric": "cuts_s", "rule": "at_most", "limit": 0}])"));
     REQUIRE(absolute.gates.size() == 1);
     CHECK(absolute.gates[0].rule == bench::Rule::at_most);
     CHECK(absolute.gates[0].limit == 0);
     CHECK(absolute.gates[0].margin == 0);
-    // A gate toward a gain states its margin (#247).
     const auto gain = bench::parse_experiment_file(experiment_text(
         R"({"a": {}})", R"(, "gates": [{"metric": "turning_per_unit", "rule": "better", "margin": 0.1}])"));
     REQUIRE(gain.gates.size() == 1);
@@ -163,19 +149,16 @@ TEST_CASE("an invalid experiment file names its fault") {
     expect(R"({"lab": "i4sim", "seconds": "9", )" + body + "}", "seconds must be a positive number");
     expect(R"({"lab": "i4sim", "ticks": 9, "seconds": 1, )" + body + "}",
            "Unknown property in the experiment: ticks");
-    // The sweep's names are not the experiment's.
     expect(R"({"lab": "i4sim", "seconds": 1, "blueprints": ["s"], "seeds": [1], "variants": {"a": {}}})",
            "Unknown property in the experiment: blueprints");
     expect(R"({"lab": "i4sim", "seconds": 1, "scenarios": ["s"], "seeds": [1], "modes": {"a": {}}})",
            "Unknown property in the experiment: modes");
     expect(experiment_text(R"({"a": {}})", R"(, "budgetSeconds": 0)"), "budgetSeconds");
-    // The warm-up lies within a run: from 0 up to, not including, its 1.5 seconds.
     for (const char *warmup : {"1.5", "2", "-0.5", "\"1\"", "null"})
         expect(experiment_text(R"({"a": {}})", std::string(R"(, "warmupSeconds": )") + warmup),
                "warmupSeconds must be a number from 0 to less than seconds");
     CHECK(fault(experiment_text(R"({"a": {}})", R"(, "warmupSeconds": 0)")).empty());
     expect(experiment_text(R"({"a": {}})", R"(, "description": 1)"), "description must be a string");
-    // The single gate of earlier files points at the list.
     expect(experiment_text(R"({"a": {}})", R"(, "gate": {"metric": "products_per_hour", "margin": 0.01})"),
            "Unknown property in the experiment: gate; gates are a list");
     expect(experiment_text(R"({"a": {}})", R"(, "gates": {"metric": "x", "margin": 0})"),
@@ -194,20 +177,16 @@ TEST_CASE("an invalid experiment file names its fault") {
     expect(experiment_text(R"({"a": {}})",
                            R"(, "gates": [{"metric": "x", "margin": 0}, {"metric": "x", "margin": 1}])"),
            "Duplicate gate: x");
-    // The rule not_worse takes a floor and a relative bound, both stated, not both zero, and no
-    // margin; an equivalence gate takes neither.
     const auto gate = [](const std::string &object) {
         return experiment_text(R"({"a": {}})", R"(, "gates": [)" + object + "]");
     };
     expect(gate(R"({"metric": "x", "rule": "smaller", "margin": 0})"),
            "The gate x: a gate's rule must be \"equivalent\", \"not_worse\", \"at_most\" or \"better\"");
-    // The rule better takes a margin, as an equivalence gate does, and no floor or limit.
     expect(gate(R"({"metric": "x", "rule": "better"})"), "A gate's margin must be a number of zero or more");
     expect(gate(R"({"metric": "x", "rule": "better", "margin": 0.1, "floor": 1})"),
            "floor and relative belong to the rule not_worse");
     expect(gate(R"({"metric": "x", "rule": "better", "margin": 0.1, "limit": 0})"),
            "a limit belongs to the rule at_most");
-    // The rule at_most takes a limit of zero or more, and nothing else; no other rule takes one.
     expect(gate(R"({"metric": "x", "rule": "at_most"})"),
            "The gate x: an at_most gate's limit must be a number of zero or more");
     expect(gate(R"({"metric": "x", "rule": "at_most", "limit": -1})"),
@@ -299,8 +278,6 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
         CAPTURE(name);
         CHECK_NOTHROW(load(name));
     }
-    // The experiments of the comparison measure a filled factory, the design's 60 s of 600
-    // (D5); the others, the standard experiment among them, measure the whole run.
     for (const char *name : {"original-reciprocal.json", "departure-check.json",
                              "departure-check-improved.json", "metamorphic.json", "metamorphic-quarter.json",
                              "convergence.json", "convergence-reciprocal.json", "convergence-200.json",
@@ -310,8 +287,6 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
         CHECK(file.seconds == 600);
         CHECK(file.warmup_seconds == 60);
     }
-    // The long metamorphic runs are gated by throughput within 1 % (settled with the user on
-    // 2026-12-03); the cuts and the waiting are reported.
     for (const char *name : {"metamorphic.json", "metamorphic-quarter.json"}) {
         CAPTURE(name);
         const auto file = bench::load_experiment_file(experiments / name);
@@ -319,10 +294,6 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
         CHECK(file.gates[0].metric == "products_per_hour");
         CHECK(file.gates[0].margin == 0.01);
     }
-    // The convergence checks gate every tier at D1's margins (#244, settled with the user on
-    // 2026-12-03): tier 1 in mover-seconds one-sided, not worse by more than max(0.05 mover-s
-    // per run, 10 % of the baseline) (settled on 2026-12-04), throughput within 1 % and waiting
-    // within 20 %, against 1600 steps per second on 30 seeds.
     for (const char *name : {"convergence.json", "convergence-reciprocal.json", "convergence-smoke.json"}) {
         CAPTURE(name);
         const auto file = bench::load_experiment_file(experiments / name);
@@ -340,11 +311,6 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
             CHECK(file.matrix.variants[*file.baseline] == "step-1600");
         }
     }
-    // #245's acceptance for i4sim: Reciprocal with the guarantee, which turns SAFETY STOP off, at
-    // every step of the convergence checks, no contact and no cut above the negligible length in
-    // any run (tier 1 at most zero), throughput not worse than 1 % against Reciprocal with SAFETY
-    // STOP at the default step, and at 1600 steps per second not worse than 2 % on 60 seeds
-    // (decided on 2026-12-05: safety first); waiting is reported.
     for (const auto &[name, steps, seeds, relative] :
          {std::tuple("guarantee.json", std::vector<unsigned>{200, 400, 800}, std::size_t{30}, 0.01),
           std::tuple("guarantee-1600.json", std::vector<unsigned>{1600}, std::size_t{60}, 0.02)}) {
@@ -370,9 +336,6 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
             CHECK(variants[v].settings.steps_per_second == steps[v - 1]);
         }
     }
-    // #245's mutation check (step 9): guarantee.json's floors, seeds, run and gates, or for the
-    // smoke its contact gate alone, with each step's guarantee beside its two faults, under the
-    // guarantee and so without SAFETY STOP.
     {
         const auto guarantee = bench::load_experiment_file(experiments / "guarantee.json");
         for (const char *name : {"guarantee-mutation.json", "guarantee-mutation-smoke.json"}) {
@@ -412,12 +375,9 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
     }
     const auto [standard, standard_adapter] = load("standard.json");
     CHECK(standard.warmup_seconds == 0);
-    // The committed recording of the standard experiment has a line for each of its runs, in
-    // the order of Kinetra's runner.
     {
         std::ifstream in(experiments / "standard.recording.csv");
         std::string line;
-        // A checkout on Windows may end the lines in carriage returns.
         const auto next = [&] {
             if (!std::getline(in, line))
                 return false;
@@ -426,9 +386,6 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
             return true;
         };
         REQUIRE(next());
-        // It holds every column of i4sim's, the new metrics and invariant counts of #243's step
-        // 7 among them, so a run compares in all of them, but the causes of #245's baseline,
-        // which split columns it holds and are compared once the recording is made anew.
         CHECK(bench::unrecorded_columns(i4sim::test::BenchAdapter::columns, line) ==
               std::vector<std::string>{"border_stop_ticks", "infeasible_stop_ticks", "border_contact_ticks",
                                        "infeasible_solves", "unguarded_solves"});
@@ -450,7 +407,6 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
     std::vector<unsigned> steps;
     for (const auto &variant : convergence.variants()) {
         CAPTURE(variant.name);
-        // Each variant differs from the defaults only in its step.
         const auto &m = variant.settings;
         const i4sim::MotionSettings d;
         CHECK(m.profile == d.profile);
@@ -464,8 +420,6 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
                          d.right_of_way, d.safety_stop));
         steps.push_back(m.steps_per_second);
     }
-    // The check starts at 400 steps per second; the default step is reported apart (settled
-    // with the user on 2026-12-04, #244).
     CHECK(steps == std::vector<unsigned>{400, 800, 1600});
     for (const char *name : {"convergence-200.json", "convergence-reciprocal-200.json"}) {
         CAPTURE(name);
@@ -479,7 +433,6 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
         REQUIRE(report_file.baseline);
         CHECK(report_file.matrix.variants[*report_file.baseline] == "step-1600");
     }
-    // Reciprocal's convergence check runs the same floors and steps, under Reciprocal alone.
     const auto [reciprocal_file, reciprocal] = load("convergence-reciprocal.json");
     CHECK(reciprocal_file.matrix.scenarios == standard.matrix.scenarios);
     REQUIRE(reciprocal.variants().size() == steps.size());
@@ -491,8 +444,6 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
         CHECK(settings.safety_stop == convergence.variants()[v].settings.safety_stop);
         CHECK(settings.speed == convergence.variants()[v].settings.speed);
     }
-    // The experiment of the other profiles and policies, a report: six configurations, each at
-    // the four steps from the default one and otherwise alike, on the same floors.
     const std::vector<unsigned> report_steps{200, 400, 800, 1600};
     const auto [profiles_file, profiles] = load("convergence-profiles.json");
     CHECK(profiles_file.matrix.scenarios == standard.matrix.scenarios);
@@ -514,7 +465,6 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
                          first.junction_traffic, first.corridor_traffic, first.predictive_passing,
                          first.make_way, first.departure_check, first.right_of_way, first.safety_stop));
     }
-    // Every configuration but the defaults, which the convergence experiment runs.
     const i4sim::MotionSettings defaults;
     for (std::size_t v = 0; v < variants.size(); v += steps.size()) {
         const auto &first = variants[v].settings;
@@ -525,7 +475,6 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
 TEST_CASE("a comparison finds every changed column and missing run, and ignores the times") {
     const auto earlier = runs_csv({{1, 3, 0}, {2, 5, 0}});
     CHECK(bench::compare_runs(columns, earlier, earlier, true).empty());
-    // Other times and another replay command are no difference.
     auto timed = earlier;
     timed.replace(timed.find(",12,3400,"), 9, ",99,1,");
     CHECK(bench::compare_runs(columns, earlier, timed, true).empty());
@@ -547,7 +496,6 @@ TEST_CASE("a comparison finds every changed column and missing run, and ignores 
 
     CHECK_THROWS_AS(bench::compare_runs(columns, "mode,blueprint\n", earlier, true), std::runtime_error);
     CHECK_THROWS_AS(bench::compare_runs(columns, earlier + "a,b\n", earlier, true), std::runtime_error);
-    // A carriage return at a line's end, as a checkout on Windows gives, is no difference.
     std::string windows;
     for (const char c : earlier)
         windows += c == '\n' ? std::string("\r\n") : std::string(1, c);
@@ -563,25 +511,21 @@ TEST_CASE("a recording holds each run's columns and the fingerprint of its event
     std::vector<std::filesystem::path> logs{root / "first" / files[0], root / "first" / files[1]};
     const auto table = runs_csv({{1, 3, 0}, {2, 5, 0}});
     const auto recording = bench::recording(columns, table, logs);
-    // FNV-1a of the bytes, two events in the first log and none in the second.
     CHECK(recording == "mode,blueprint,seed,completed,stops,events,event_log\n"
                        "a,floor,1,3,0,2," +
                            fingerprint("tick,event\n1,start\n2,stop\n") + "\na,floor,2,5,0,0," +
                            fingerprint("tick,event\n") + "\n");
     CHECK(bench::compare_recordings(columns, recording, recording, true).empty());
-    // A log with Windows line ends gives the recording of the same log without them.
     write(root / "second" / files[0], "tick,event\r\n1,start\r\n2,stop\r\n");
     write(root / "second" / files[1], "tick,event\n");
     std::vector<std::filesystem::path> second{root / "second" / files[0], root / "second" / files[1]};
     CHECK(bench::recording(columns, table, second) == recording);
-    // A changed log changes its run's events and fingerprint.
     write(root / "second" / files[0], "tick,event\n1,start\n2,stop\n3,again\n");
     const auto changes =
         bench::compare_recordings(columns, recording, bench::recording(columns, table, second), true);
     REQUIRE(changes.size() == 2);
     CHECK(changes[0].starts_with("a/floor/1: events 2 -> 3"));
     CHECK(changes[1].starts_with("a/floor/1: event_log "));
-    // One run alone compares with its line; the whole recording also misses the other.
     const auto part = bench::recording(columns, runs_csv({{2, 5, 0}}), std::vector{logs[1]});
     CHECK(bench::compare_recordings(columns, recording, part, false).empty());
     const auto missing = bench::compare_recordings(columns, recording, part, true);
@@ -600,7 +544,6 @@ TEST_CASE("a recording holds each run's columns and the fingerprint of its event
 }
 
 TEST_CASE("an earlier table without the lab's newer columns compares in the columns it has") {
-    // The lab added `cuts` after `completed`, and its tables now hold it; earlier ones do not.
     constexpr std::string_view newer = "mode,blueprint,seed,completed,cuts,stops";
     const auto earlier = runs_csv({{1, 3, 0}, {2, 5, 0}});
     const std::string current = bench::runs_header(newer) + "\na,floor,1,3,7,0,12,3400,x\n"
@@ -610,7 +553,6 @@ TEST_CASE("an earlier table without the lab's newer columns compares in the colu
     CHECK(differences[0] == "a/floor/2: completed 5 -> 6");
     CHECK(bench::unrecorded_columns(newer, earlier) == std::vector<std::string>{"cuts"});
     CHECK(bench::unrecorded_columns(newer, current).empty());
-    // A recording alike: its columns compare, by name.
     const auto root = std::filesystem::temp_directory_path() / "kinetra_bench_partial";
     std::filesystem::remove_all(root);
     write(root / "log.csv", "tick,event\n");
@@ -621,8 +563,6 @@ TEST_CASE("an earlier table without the lab's newer columns compares in the colu
     REQUIRE(changes.size() == 1);
     CHECK(changes[0] == "a/floor/2: completed 5 -> 6");
     CHECK(bench::unrecorded_columns(newer, recorded) == std::vector<std::string>{"cuts"});
-    // The current table must have every column, an earlier one the key and only the lab's
-    // columns, in their order.
     CHECK_THROWS_AS(bench::compare_runs(newer, current, earlier, true), std::runtime_error);
     CHECK_THROWS_AS(bench::compare_recordings(newer, now, recorded, true), std::runtime_error);
     for (const char *header :

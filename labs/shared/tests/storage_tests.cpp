@@ -1,7 +1,3 @@
-// Window-free tests for what a Lab program keeps between runs (kinetra_lab/storage.h): entry
-// names, the memory and folder stores, the atomic write, and the versioned documents with their
-// migrations, newer entries and unreadable ones; export and import of every entry in one
-// bundle; the data folder and the run's store.
 #include "kinetra_lab/storage.h"
 
 #include <doctest/doctest.h>
@@ -32,8 +28,6 @@ using kinetra_lab::Store;
 using kinetra_lab::StoreEntry;
 using kinetra_lab::WebStore;
 
-/// A fresh, empty folder under the system's temporary one, removed again at the end of a case.
-/// Its name ends in a clock reading, so two runs at once do not remove each other's folders.
 struct TemporaryFolder {
     explicit TemporaryFolder(const std::string &name)
         : path(fs::temp_directory_path() /
@@ -60,7 +54,6 @@ void put_file(const fs::path &path, const std::string &text) {
     std::ofstream(path, std::ios::binary) << text;
 }
 
-/// A test format at version 2: version 1 kept `{"name": …}`, version 2 keeps `{"title": …}`.
 Document test_format() {
     return Document("lab.test", {[](nlohmann::json data) {
                         return nlohmann::json{{"title", data.at("name").get<std::string>()}};
@@ -71,8 +64,6 @@ std::string stored(const std::string &format, int version, const nlohmann::json 
     return nlohmann::json{{"format", format}, {"version", version}, {"data", data}}.dump();
 }
 
-/// A page's storage as a browser keeps it: keys and values, with room for `room` characters of
-/// keys and values together (a browser counts its quota so). The test keeps `keys` to look in.
 class FakePageStorage final : public kinetra_lab::PageStorage {
   public:
     using Keys = std::map<std::string, std::string>;
@@ -101,7 +92,6 @@ class FakePageStorage final : public kinetra_lab::PageStorage {
         std::vector<std::string> result;
         for (const auto &[key, text] : *keys_)
             result.push_back(key);
-        // A browser lists keys in no particular order.
         std::ranges::reverse(result);
         return result;
     }
@@ -111,13 +101,11 @@ class FakePageStorage final : public kinetra_lab::PageStorage {
     std::size_t room_;
 };
 
-/// A web store over a fake page storage of `room` characters, whose keys the test sees.
 std::unique_ptr<WebStore> web_store(const std::shared_ptr<FakePageStorage::Keys> &keys,
                                     std::size_t room = 1 << 20) {
     return std::make_unique<WebStore>(std::make_unique<FakePageStorage>(keys, room));
 }
 
-/// The same cases run over every store: one in memory, one in a folder and one in a page.
 std::vector<std::unique_ptr<Store>> stores(const TemporaryFolder &folder) {
     std::vector<std::unique_ptr<Store>> result;
     result.push_back(std::make_unique<MemoryStore>());
@@ -126,7 +114,7 @@ std::vector<std::unique_ptr<Store>> stores(const TemporaryFolder &folder) {
     return result;
 }
 
-} // namespace
+}
 
 TEST_CASE("entry names are relative paths of lower-case letters, digits, dots, dashes and underscores") {
     CHECK(kinetra_lab::valid_entry_name("dotio/record.json"));
@@ -174,26 +162,21 @@ TEST_CASE("a folder store keeps each entry as a file, and a left-over .tmp never
     CHECK(file_text(folder.path / "dotio" / "record.json") == "kept");
     CHECK(!fs::exists(folder.path / "dotio" / "record.json.tmp"));
 
-    // A write that a crash cut off leaves its .tmp beside the whole old file.
     put_file(folder.path / "dotio" / "record.json.tmp", "cut o");
     CHECK(store.read("dotio/record.json") == "kept");
     CHECK(store.entries() == std::vector<StoreEntry>{{"dotio/record.json", 4}});
-    // The next write replaces both.
     store.write("dotio/record.json", "new");
     CHECK(store.read("dotio/record.json") == "new");
     CHECK(!fs::exists(folder.path / "dotio" / "record.json.tmp"));
 
-    // A file whose name is no entry name is neither listed nor touched.
     put_file(folder.path / "Notes.TXT", "mine");
     CHECK(store.entries() == std::vector<StoreEntry>{{"dotio/record.json", 3}});
-    // A second store over the same folder reads what the first wrote.
     CHECK(FolderStore(folder.path).read("dotio/record.json") == "new");
 }
 
 TEST_CASE("a folder store's failed write keeps the old entry and leaves no .tmp") {
     const TemporaryFolder folder("kinetra_lab_storage_failed_write");
     FolderStore store(folder.path);
-    // A folder where the entry's file belongs: the rename over it fails.
     put_file(folder.path / "record.json" / "inside.txt", "kept");
     CHECK_THROWS_AS(store.write("record.json", "new"), std::runtime_error);
     CHECK(file_text(folder.path / "record.json" / "inside.txt") == "kept");
@@ -203,10 +186,8 @@ TEST_CASE("a folder store's failed write keeps the old entry and leaves no .tmp"
 TEST_CASE("a folder store reads a missing entry as none, and an entry it cannot examine as an error") {
     const TemporaryFolder folder("kinetra_lab_storage_read_errors");
     FolderStore store(folder.path);
-    // A file where a folder of the name belongs: no such entry.
     put_file(folder.path / "dotio", "a file");
     CHECK(!store.read("dotio/record.json"));
-    // A link to itself cannot be examined: an error, never "no entry" that a write then replaces.
     std::error_code error;
     fs::create_symlink("loop.json", folder.path / "loop.json", error);
     if (!error) {
@@ -251,15 +232,12 @@ TEST_CASE("a web store keeps any UTF-8 text, NULs included, and refuses other by
 
 TEST_CASE("a full web store refuses a write without throwing and keeps the old entry") {
     const auto keys = std::make_shared<FakePageStorage::Keys>();
-    // Room for the key kinetra-lab/test.json (21 characters) and 40 characters of text.
     const auto store = web_store(keys, 61);
     CHECK(store->write("test.json", "old"));
     CHECK(!store->write("test.json", std::string(41, 'x')));
     CHECK(store->read("test.json") == "old");
     CHECK(store->write("test.json", std::string(40, 'x')));
 
-    // A document's write says so too, and an unreadable entry without room to be set aside
-    // stays where it is.
     store->write("test.json", "not json");
     CHECK(!test_format().write(*store, "test.json", {{"title", std::string(60, 'x')}}));
     CHECK(store->read("test.json") == "not json");
@@ -296,7 +274,6 @@ TEST_CASE("an older document is migrated on read and written back in the current
     const auto result = format.read(store, "test.json", nullptr);
     CHECK(result.status == Document::Read::migrated);
     CHECK(result.data == nlohmann::json{{"title", "old"}});
-    // Reading alone leaves the entry as it was; the next write stores version 2.
     CHECK(store.read("test.json") == stored("lab.test", 1, {{"name", "old"}}));
     CHECK(format.write(store, "test.json", result.data));
     const auto again = format.read(store, "test.json", nullptr);
@@ -345,14 +322,12 @@ TEST_CASE("an unreadable document is set aside, the latest one kept, and the fal
         CHECK(!store->read("test.json"));
         CHECK(store->read("test.json.unreadable") == R"({"format": "lab.test", "vers)");
 
-        // Another format: set aside too, replacing the earlier unreadable entry.
         const auto other = stored("lab.other", 1, {{"title", "x"}});
         store->write("test.json", other);
         CHECK(format.read(*store, "test.json", nullptr).status == Document::Read::unreadable);
         CHECK(store->read("test.json.unreadable") == other);
         CHECK(store->entries() == std::vector<StoreEntry>{{"test.json.unreadable", other.size()}});
 
-        // A header without data, a version below 1 and a migration that fails are unreadable.
         for (const auto &text :
              {std::string(R"({"format": "lab.test", "version": 2})"), stored("lab.test", 0, {}),
               stored("lab.test", 1, {{"no name", 1}}), std::string("[]")}) {
@@ -361,7 +336,6 @@ TEST_CASE("an unreadable document is set aside, the latest one kept, and the fal
                           text);
             CHECK(store->read("test.json.unreadable") == text);
         }
-        // After it was set aside, the next write stores the current version.
         CHECK(format.write(*store, "test.json", {{"title", "new"}}));
         CHECK(format.read(*store, "test.json", nullptr).status == Document::Read::read);
     }
@@ -370,7 +344,6 @@ TEST_CASE("an unreadable document is set aside, the latest one kept, and the fal
 TEST_CASE("an export imported into an empty store gives the same entries, byte for byte") {
     const TemporaryFolder folder("kinetra_lab_storage_export");
     for (const auto &source : stores(folder)) {
-        // Any UTF-8 text: a document, a text world with no JSON in it, an empty entry.
         source->write("settings.json", stored("kinetra-lab.settings", 1, {{"calm", true}}));
         source->write("evo/worlds/meadow.txt", "line one\r\nline \"two\"\t\xc3\xa9\n");
         source->write("dotio/record.json", "");
@@ -452,7 +425,6 @@ TEST_CASE("an import of a newer bundle, or of what is no bundle, is refused and 
 
 TEST_CASE("an import leaves out names this build cannot keep, and says what had no room") {
     const auto keys = std::make_shared<FakePageStorage::Keys>();
-    // Room for the key kinetra-lab/a.json (18 characters) and 3 characters of text.
     const auto store = web_store(keys, 21);
     const nlohmann::json entries = {{"entries",
                                      {{"a.json", "abc"},
@@ -489,28 +461,23 @@ TEST_CASE("a time stamp is the UTC second of a time, valid in an entry name") {
 }
 
 namespace {
-/// The names of `store`'s entries, sorted.
 std::vector<std::string> names(const kinetra_lab::Store &store) {
     std::vector<std::string> result;
     for (const auto &entry : store.entries())
         result.push_back(entry.name);
     return result;
 }
-} // namespace
+}
 
 TEST_CASE("a budget removes its family's oldest entries first, never a pinned one or another family's") {
     kinetra_lab::MemoryStore store;
     store.write("dotio/record.json", std::string(100, 'r'));
     for (const auto *name : {"r/1", "r/2", "r/3", "r/4"})
         store.write(name, std::string(10, 'x'));
-    // Too many: keep 3 of them.
     CHECK(kinetra_lab::trim(store, {"r/", 1000, 3, {}}) == std::vector<std::string>{"r/1"});
-    // Too large: 30 bytes in 25, with the oldest pinned.
     CHECK(kinetra_lab::trim(store, {"r/", 25, 0, {"r/2"}}) == std::vector<std::string>{"r/3"});
     CHECK(names(store) == std::vector<std::string>{"dotio/record.json", "r/2", "r/4"});
-    // Within the budget: nothing goes.
     CHECK(kinetra_lab::trim(store, {"r/", 20, 2, {}}).empty());
-    // Only pinned ones and the spared one left: they stay, though the family is too large.
     CHECK(kinetra_lab::trim(store, {"r/", 5, 0, {"r/2"}}, "r/4").empty());
     CHECK(names(store).size() == 3);
 }
@@ -522,7 +489,6 @@ TEST_CASE("a write within a budget makes room for itself and refuses what can ne
     CHECK(kinetra_lab::write_within(store, budget, "evo/b", std::string(10, 'b')));
     CHECK(kinetra_lab::write_within(store, budget, "evo/c", std::string(10, 'c')));
     CHECK(names(store) == std::vector<std::string>{"evo/b", "evo/c"});
-    // The newest is spared even where it is not last by name.
     CHECK(kinetra_lab::write_within(store, budget, "evo/0", std::string(20, '0')));
     CHECK(names(store) == std::vector<std::string>{"evo/0"});
     CHECK_FALSE(kinetra_lab::write_within(store, budget, "evo/d", std::string(26, 'd')));
@@ -546,7 +512,6 @@ TEST_CASE("time stamps sort by name as their times sort, across a year and befor
     CHECK(kinetra_lab::time_stamp(new_year) == "20270101-000000");
     CHECK(kinetra_lab::time_stamp(new_year - 1s) < kinetra_lab::time_stamp(new_year));
     CHECK(kinetra_lab::time_stamp(sys_days{2028y / February / 29d} + 12h) == "20280229-120000");
-    // The second a time falls in, also before the epoch: never the next one.
     CHECK(kinetra_lab::time_stamp(system_clock::time_point{} - 1ms) == "19691231-235959");
 }
 
@@ -557,7 +522,6 @@ TEST_CASE("a budget's bytes and count are bounds it may reach, and a count of 0 
     CHECK(kinetra_lab::trim(store, {"r/", 30, 3, {}}).empty());
     CHECK(kinetra_lab::trim(store, {"r/", 30, 0, {}}).empty());
     CHECK(names(store).size() == 3);
-    // One byte over: only as many as it takes go, oldest first.
     CHECK(kinetra_lab::trim(store, {"r/", 29, 0, {}}) == std::vector<std::string>{"r/1"});
     store.write("r/1", std::string(10, 'x'));
     CHECK(kinetra_lab::trim(store, {"r/", 10, 0, {}}) == std::vector<std::string>{"r/1", "r/2"});
@@ -581,17 +545,14 @@ TEST_CASE(
     CHECK(kinetra_lab::write_within(store, budget, "evo/a", std::string(5, 'a')));
     CHECK(kinetra_lab::write_within(store, budget, "evo/b", std::string(15, 'b')));
     CHECK(names(store) == std::vector<std::string>{"evo/a", "evo/b"});
-    // The same name again, as large: the old text does not count, so nothing else goes.
     CHECK(kinetra_lab::write_within(store, budget, "evo/b", std::string(15, 'B')));
     CHECK(names(store) == std::vector<std::string>{"evo/a", "evo/b"});
     CHECK(store.read("evo/b") == std::string(15, 'B'));
-    // Exactly the budget: it stays, and everything older makes room for it.
     CHECK(kinetra_lab::write_within(store, budget, "evo/c", std::string(20, 'c')));
     CHECK(names(store) == std::vector<std::string>{"evo/c"});
 }
 
 namespace {
-/// A store whose backend has no room for any write, as a full browser storage.
 class FullStore final : public kinetra_lab::Store {
   public:
     std::map<std::string, std::string> kept;
@@ -610,7 +571,7 @@ class FullStore final : public kinetra_lab::Store {
         return result;
     }
 };
-} // namespace
+}
 
 TEST_CASE("a write within a budget that the backend has no room for removes nothing") {
     FullStore store;
@@ -622,7 +583,6 @@ TEST_CASE("a write within a budget that the backend has no room for removes noth
 }
 
 namespace {
-/// An environment of exactly `variables`, as data_folder reads one.
 kinetra_lab::EnvironmentVariable environment(std::map<std::string, std::string> variables) {
     return [variables = std::move(variables)](const char *name) -> std::optional<std::string> {
         const auto found = variables.find(name);
@@ -631,13 +591,12 @@ kinetra_lab::EnvironmentVariable environment(std::map<std::string, std::string> 
         return found->second;
     };
 }
-} // namespace
+}
 
 TEST_CASE("the data folder is APPDATA's on Windows and XDG's elsewhere, with HOME's as the fallback") {
     using kinetra_lab::data_folder;
     CHECK(data_folder(true, environment({{"APPDATA", "C:/Users/a/AppData/Roaming"}, {"HOME", "/home/a"}})) ==
           fs::path("C:/Users/a/AppData/Roaming") / "Kinetra-Lab");
-    // A value is UTF-8, on Windows too, where a narrow path would mean the code page (#920).
     CHECK(data_folder(true, environment({{"APPDATA", "C:/Users/Zo\u00eb/AppData/Roaming"}}))
               .generic_u8string() == u8"C:/Users/Zo\u00eb/AppData/Roaming/Kinetra-Lab");
     CHECK(data_folder(true, environment({{"HOME", "/home/a"}})).empty());
@@ -647,7 +606,6 @@ TEST_CASE("the data folder is APPDATA's on Windows and XDG's elsewhere, with HOM
           fs::path("/data") / "kinetra-lab");
     CHECK(data_folder(false, environment({{"HOME", "/home/a"}, {"APPDATA", "C:/x"}})) ==
           fs::path("/home/a") / ".local" / "share" / "kinetra-lab");
-    // An empty or relative XDG_DATA_HOME is ignored, as the XDG rule says.
     CHECK(data_folder(false, environment({{"XDG_DATA_HOME", ""}, {"HOME", "/home/a"}})) ==
           fs::path("/home/a") / ".local" / "share" / "kinetra-lab");
     CHECK(data_folder(false, environment({{"XDG_DATA_HOME", "data"}, {"HOME", "/home/a"}})) ==
@@ -658,8 +616,6 @@ TEST_CASE("the data folder is APPDATA's on Windows and XDG's elsewhere, with HOM
 
 #ifdef _WIN32
 namespace {
-/// APPDATA set to `value` for the length of a case, and the old value (or none) back at its end.
-/// Wide, so the value reaches the environment whatever the code page holds.
 struct ScopedAppData {
     explicit ScopedAppData(const std::wstring &value) {
         if (const wchar_t *old = _wgetenv(L"APPDATA"))
@@ -672,11 +628,9 @@ struct ScopedAppData {
 
     std::optional<std::wstring> previous;
 };
-} // namespace
+}
 
 TEST_CASE("on Windows a user name outside ASCII keeps its data folder, in the code page and outside it") {
-    // ë is in every Western code page; Greek and Japanese are outside code page 1252, the one of
-    // the CI runners. The narrow getenv gives such a character as `?` (#920).
     for (const std::wstring &user :
          {std::wstring(L"Zo\u00eb"), std::wstring(L"Zo\u00eb \u0396\u03c9\u03ae \u6771\u4eac")}) {
         const TemporaryFolder folder("kinetra-lab-app-data");
@@ -685,7 +639,6 @@ TEST_CASE("on Windows a user name outside ASCII keeps its data folder, in the co
 
         const auto here = kinetra_lab::data_folder();
         CHECK(here == app_data / L"Kinetra-Lab");
-        // Through the run's store, as the launcher's first start writes its settings.
         const auto run = kinetra_lab::run_store(std::nullopt);
         const auto *store = dynamic_cast<FolderStore *>(run.get());
         REQUIRE(store != nullptr);
@@ -708,14 +661,10 @@ TEST_CASE(
     const auto *store = dynamic_cast<FolderStore *>(given.get());
     REQUIRE(store != nullptr);
     CHECK(store->root() == folder.path);
-    // Nothing is made before the first write.
     CHECK_FALSE(fs::exists(folder.path));
 
-    // An empty value, such as an unset variable in a script, never means the data folder.
     CHECK_THROWS_AS(static_cast<void>(kinetra_lab::run_store(std::string())), std::invalid_argument);
 
-    // Without --data: a folder store in this machine's data folder, or memory when it has none.
-    // Never written to here, so a person's data stays as it is.
     const auto run = kinetra_lab::run_store(std::nullopt);
     if (const auto here = kinetra_lab::data_folder(); here.empty()) {
         CHECK(dynamic_cast<MemoryStore *>(run.get()) != nullptr);
@@ -727,21 +676,17 @@ TEST_CASE(
 }
 
 TEST_CASE("a --data folder outside ASCII, in UTF-8 as the command line gives it, gets the files (#925)") {
-    // e with diaeresis is in every Western code page; Greek and Japanese are outside code page 1252,
-    // the one of the CI runners, where the narrow argv and a narrow path give them as `?`.
     const std::vector<std::string> names{"Zo\u00eb", "Zo\u00eb \u0396\u03c9\u03ae \u6771\u4eac"};
     const std::vector<std::u8string> wide{u8"Zo\u00eb", u8"Zo\u00eb \u0396\u03c9\u03ae \u6771\u4eac"};
     for (std::size_t i = 0; i < names.size(); ++i) {
         CHECK(kinetra_lab::utf8_path(names[i]).u8string() == wide[i]);
         CHECK(kinetra_lab::utf8_text(kinetra_lab::utf8_path(names[i]).u8string()) == names[i]);
 
-        // --data: the run's store writes into the folder of that name.
         const TemporaryFolder folder("kinetra-lab-run-store-utf8");
         const auto data = folder.path / fs::path(wide[i]) / "data";
         const auto run = kinetra_lab::run_store(kinetra_lab::utf8_text(data.u8string()));
         const auto *store = dynamic_cast<FolderStore *>(run.get());
         REQUIRE(store != nullptr);
-        // As UTF-8: doctest prints a path with string(), which throws outside the code page on libc++.
         CHECK(store->root().u8string() == data.u8string());
         CHECK(run->write("settings.json", "{}"));
         CHECK(file_text(data / "settings.json") == "{}");
@@ -756,7 +701,6 @@ TEST_CASE("on Windows the command line is read wide and split into UTF-8 argumen
     CHECK(arguments == std::vector<std::string>{"kinetra.exe", "--data",
                                                 "C:\\Users\\Zo\u00eb \u0396\u03c9\u03ae \u6771\u4eac\\data",
                                                 "--scene", "Zo\u00eb.json"});
-    // The program's own command line: this test's name first.
     const char *const narrow[] = {"ignored"};
     const auto own = kinetra_lab::utf8_arguments(1, narrow);
     REQUIRE_FALSE(own.empty());

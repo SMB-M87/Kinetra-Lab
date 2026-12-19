@@ -6,20 +6,34 @@
 #include <span>
 
 namespace evo {
+
+BuiltWords built_words(Craft craft) {
+    switch (craft) {
+    case Craft::fire:
+        return {"lit", "fire", "a"};
+    case Craft::building:
+        return {"raised", "hut", "a"};
+    case Craft::farming:
+        return {"laid out", "field", "a"};
+    case Craft::wheel:
+        return {"made", "cart", "a"};
+    case Craft::smelting:
+        return {"built", "kiln", "a"};
+    case Craft::engine:
+        return {"made", "engine", "an"};
+    case Craft::mining:
+        return {"opened", "mine", "a"};
+    }
+    return {"built", "thing", "a"};
+}
 namespace {
-/// A creature picks up a loose piece within this many body radii of its center.
 constexpr float pickup_reach = 2;
-/// Of every three pieces that appear, the last is stone.
 constexpr std::uint64_t material_turn = 3;
-/// Ticks between two looks at whether the tribe of each camp still lives.
 constexpr std::uint64_t leave_ticks = 60;
-/// The ground a hut needs clear of rocks and walls, as a radius, and how near the center of
-/// another hut or of the field a site counts as taken.
 constexpr float hut_ground = 1, site_taken = 1;
 constexpr int mine_wood = 2, mine_metal = 2, vein_size = 24;
 constexpr double mining_seconds = 3;
 constexpr float mining_energy = .08f;
-/// The six directions from a camp's center in which a hut or a field can stand.
 constexpr std::array<kinetra::Vec2, 6> sites{
     {{1, 0}, {.5f, .866f}, {-.5f, .866f}, {-1, 0}, {-.5f, -.866f}, {.5f, -.866f}}};
 
@@ -38,11 +52,10 @@ int held(const Creature &creature) {
     return creature.carried[wood] + creature.carried[stone];
 }
 
-/// The huts that stand at `camp`.
 std::span<const kinetra::Vec2> huts_of(const Camp &camp) {
     return std::span(camp.huts).first(camp.hut_count);
 }
-} // namespace
+}
 
 bool World::lit(kinetra::Vec2 point) const {
     return std::any_of(camps_.begin(), camps_.end(), [&](const Camp &camp) {
@@ -51,6 +64,8 @@ bool World::lit(kinetra::Vec2 point) const {
 }
 
 bool World::sheltered(kinetra::Vec2 point) const {
+    if (settings_.night.on && !settings_.night.shelter)
+        return false;
     return std::any_of(camps_.begin(), camps_.end(), [&](const Camp &camp) {
         if (camp.fire && kinetra::distance(camp.center, point) <= settings_.fire_glow)
             return true;
@@ -112,9 +127,7 @@ std::optional<std::size_t> World::home_of(const Creature &creature) const {
 int World::stones_wanted(const Camp &camp) const {
     if (!camp.hearth)
         return settings_.hearth_stones;
-    // The most that one piece of work can take: a hut, a kiln, or what a kiln keeps to smelt.
     int wanted = settings_.crafts > 1 && wants(camp, Craft::building) ? settings_.hut_stone : 0;
-    // A kiln's stones are wanted once a cart was made here: until then nobody could try at one.
     if (settings_.crafts > 4 && (camp.shows & bit(Craft::wheel)) != 0 && wants(camp, Craft::smelting))
         wanted = std::max(wanted, settings_.kiln_stone);
     if (camp.kiln && camp.metal < settings_.metal_limit)
@@ -127,7 +140,6 @@ bool World::takes(const Camp &camp, std::size_t kind) const {
 }
 
 std::array<int, material_kinds> World::demand_of(std::uint8_t tribe) const {
-    // What the camps of the tribe have room for, less what its creatures already carry.
     std::array<int, material_kinds> demand{};
     bool settled = false;
     for (const auto &camp : camps_) {
@@ -137,7 +149,6 @@ std::array<int, material_kinds> World::demand_of(std::uint8_t tribe) const {
         demand[wood] += std::max(0, settings_.pile_limit - camp.stock[wood]);
         demand[stone] += std::max(0, stones_wanted(camp) - camp.stock[stone]);
     }
-    // A tribe without a camp takes what it finds: its first camp will start with it.
     if (!settled)
         return {1, 1};
     if (carried_counted_) {
@@ -225,7 +236,6 @@ bool World::clear(kinetra::Vec2 center, float radius) const {
 }
 
 bool World::camp_fits(kinetra::Vec2 center) const {
-    // The light of its fire stays inside the outer walls; rocks and inner walls may stand in it.
     const float glow = settings_.fire_glow;
     if (!open_ && (center.x - glow < bounds_.min.x || center.x + glow > bounds_.max.x ||
                    center.y - glow < bounds_.min.y || center.y + glow > bounds_.max.y))
@@ -259,7 +269,6 @@ bool World::wants(const Camp &camp, Craft craft) const {
     case Craft::farming:
         return !camp.field && free_site(camp, settings_.field_radius).has_value();
     case Craft::wheel: {
-        // A tribe keeps `cart_limit` carts for each of its camps, waiting or out.
         int fleet = 0, room = 0;
         for (const auto &other : camps_)
             if (other.tribe == camp.tribe) {
@@ -275,11 +284,8 @@ bool World::wants(const Camp &camp, Craft craft) const {
     case Craft::smelting:
         return !camp.kiln && free_site(camp, hut_ground).has_value();
     case Craft::engine:
-        // An engine sows a field, so a camp without one has no use for it.
         return camp.field && !camp.engine;
     case Craft::mining:
-        // A mine takes the metal it costs and keeps none back for the engine: its stone feeds
-        // the kiln that makes more (#806).
         return camp.engine && !camp.mine && camp.metal >= mine_metal && free_site(camp, hut_ground);
     case Craft::fire:
         break;
@@ -308,7 +314,6 @@ World::Cost World::cost_of(Craft craft) const {
 }
 
 bool World::hunter_in_sight(const Creature &creature) const {
-    // Boldness shortens the reach at which a hunter is a threat; at boldness 1 it is today's.
     const float sight =
         (settings_.sense.radii + 2) * settings_.creature_radius * (2 - creature.temperament.boldness);
     return std::any_of(creatures_.begin(), creatures_.end(), [&](const Creature &other) {
@@ -354,7 +359,6 @@ bool World::mine_stone(Creature &creature, int stone_needed) {
     ++creature.carried[stone];
     const float before = creature.energy;
     creature.energy -= mining_energy;
-    // Under flow the work burns into heat.
     if (plants_)
         plants_->book_body(before, creature.energy, 0, false, level_of(creature.role));
     ++tally_.mined;
@@ -367,8 +371,6 @@ std::optional<kinetra::Vec2> World::settle_target(const Creature &creature, floa
     const auto home_index = home_of(creature);
     const Camp *home = home_index ? &camps_[*home_index] : nullptr;
     const bool near = home && kinetra::distance(home->center, creature.position) < home_range(creature);
-    // With a hunter in sight, a creature goes to the fire of its camp if it knows fire, or
-    // to the nearest hut there if it knows building.
     if (near && hunter_in_sight(creature)) {
         if (home->fire && knows(creature, Craft::fire))
             return home->center;
@@ -379,8 +381,6 @@ std::optional<kinetra::Vec2> World::settle_target(const Creature &creature, floa
                        kinetra::distance(right, creature.position);
             });
     }
-    // On foot a creature fetches what it sees; with a cart it goes out for what lies as far
-    // as it smells food.
     const auto demand = demand_of(creature.tribe);
     const int carrying = held(creature);
     if (carrying < load_limit(creature)) {
@@ -393,12 +393,8 @@ std::optional<kinetra::Vec2> World::settle_target(const Creature &creature, floa
     if (carrying > 0)
         if (const auto camp = camp_for(creature))
             return camps_[*camp].center;
-    // The first of a tribe carries full hands toward the middle of the world, and founds
-    // the camp where one fits.
     if (carrying >= carry_limit)
         return bounds_.center();
-    // With empty hands and nothing to fetch: a cart goes back to the camp, and a creature
-    // that knows the wheel comes for one when a piece lies beyond its sight.
     if (creature.cart)
         return home ? std::optional(home->center) : std::nullopt;
     if (near && home->carts > 0 && knows(creature, Craft::wheel) &&
@@ -413,8 +409,6 @@ std::optional<kinetra::Vec2> World::settle_target(const Creature &creature, floa
 void World::settle(Creature &creature) {
     if (creature.role != Role::grazer)
         return;
-    // In the light of a fire of its tribe a grazer learns fire, and the crafts that made
-    // something at that camp, hungry or not.
     for (const auto &camp : camps_)
         if (camp.fire && camp.tribe == creature.tribe &&
             kinetra::distance(camp.center, creature.position) <= settings_.fire_glow)
@@ -433,7 +427,6 @@ void World::settle(Creature &creature) {
                 ++tally_.gathered;
             }
     }
-    // With full hands and no camp of its tribe near, it founds one where it stands.
     const bool near =
         home && kinetra::distance(camps_[*home].center, creature.position) < home_range(creature);
     if (!near && held(creature) >= carry_limit && camp_fits(creature.position)) {
@@ -447,7 +440,6 @@ void World::settle(Creature &creature) {
     if (!home)
         return;
     auto &camp = camps_[*home];
-    // On its field a creature that knows farming sows, while the field has room for the seeds.
     if (camp.field && knows(creature, Craft::farming) &&
         kinetra::distance(creature.position, camp.field->center) < settings_.field_radius &&
         camp.field->seeds + settings_.sow_seeds <= settings_.field_seeds) {
@@ -456,7 +448,6 @@ void World::settle(Creature &creature) {
         camp.field->seeds += settings_.sow_seeds;
         const float before = creature.energy;
         creature.energy -= settings_.sow_cost;
-        // Under flow the sower's energy goes into the plants of its field, in whole quanta.
         if (plants_) {
             const auto quanta = static_cast<std::int64_t>(static_cast<double>(settings_.sow_cost) *
                                                           static_cast<double>(quanta_per_unit));
@@ -468,8 +459,6 @@ void World::settle(Creature &creature) {
         ++tally_.sown;
     }
     if (held(creature) == 0) {
-        // With empty hands in its camp: a creature that knows the wheel takes a cart out
-        // while a piece lies within a cart's reach, and leaves its cart when none does.
         if (kinetra::distance(creature.position, camp.center) >= settings_.camp_radius)
             return;
         const bool work =
@@ -483,12 +472,9 @@ void World::settle(Creature &creature) {
         }
         return;
     }
-    // It lays its load down in the nearest camp of its tribe that takes a kind it carries.
     auto &store = camps_[*camp_for(creature)];
     if (kinetra::distance(creature.position, store.center) >= settings_.camp_radius)
         return;
-    // It lays down what this camp has room for, and what no camp of its tribe has room
-    // for; the rest it carries on to a camp that does.
     int laid = 0;
     for (const auto kind : {wood, stone}) {
         const int limit = kind == wood ? settings_.pile_limit : stones_wanted(store);
@@ -549,8 +535,6 @@ bool World::tend_fire(Camp &camp, Creature &creature) {
     const bool stones = camp.hearth || camp.stock[stone] >= settings_.hearth_stones;
     if (camp.fire || !stones || camp.stock[wood] < settings_.fire_wood)
         return false;
-    // Lighting a fire takes its wood, whether it catches or not. A creature that knows fire
-    // lights it; one that does not tries, and learns fire if it catches.
     camp.stock[wood] -= settings_.fire_wood;
     if (!knowing) {
         ++tally_.tries;
@@ -576,8 +560,6 @@ void World::start_fire(Camp &camp) {
 }
 
 void World::use_camp(Camp &camp, Creature &creature) {
-    // One piece of work per delivery, and the fire first. A camp makes the rest by the light
-    // of its fire, from the wood beyond half a full pile, which stays for the fire.
     if (tend_fire(camp, creature) || !camp.fire)
         return;
     const int reserve = settings_.pile_limit / 2;
@@ -590,8 +572,6 @@ void World::use_camp(Camp &camp, Creature &creature) {
         if (camp.stock[wood] < cost.wood + reserve || camp.stock[stone] < cost.stone ||
             camp.metal < cost.metal)
             continue;
-        // As with fire: the work takes its material whether it succeeds or not, and a try
-        // that succeeds teaches the craft.
         camp.stock[wood] -= cost.wood;
         camp.stock[stone] -= cost.stone;
         camp.metal -= cost.metal;
@@ -694,8 +674,6 @@ void World::burn_fires() {
 }
 
 void World::smelt() {
-    // A kiln works by the camp's fire, on a stone and on a piece of wood beyond the fire's
-    // reserve, until the camp holds all the metal it keeps. While it works, it smokes.
     const int reserve = settings_.pile_limit / 2;
     for (auto &camp : camps_) {
         if (!camp.kiln)
@@ -723,7 +701,6 @@ void World::run_engines() {
         camp.engine_due -= settings_.tick_seconds;
         if (camp.engine_due > 0)
             continue;
-        // It waits while the field has no room for a sowing.
         auto &field = *camp.field;
         if (field.seeds + settings_.sow_seeds > settings_.field_seeds) {
             camp.engine_due = 0;
@@ -749,7 +726,6 @@ void World::ripen_fields() {
         field.ripe_due -= settings_.tick_seconds;
         if (field.ripe_due > 0)
             continue;
-        // A ripe seed waits while the field is full of food.
         const auto lying = std::count_if(food_.begin(), food_.end(), [&](kinetra::Vec2 piece) {
             return kinetra::distance(piece, field.center) <= settings_.field_radius;
         });
@@ -757,14 +733,11 @@ void World::ripen_fields() {
             field.ripe_due = 0;
             continue;
         }
-        // Under flow a seed ripens into the field's plants, which grow faster while it has
-        // seeds: no piece appears from nothing.
         if (!plants_) {
             food_.push_back(disc_point(field.center, settings_.field_radius));
             food_by_hand_.push_back(0);
         }
         --field.seeds;
-        // An engine that runs brings the next seed on sooner.
         const bool engine = camp.engine && camp.fire && camp.metal > 0;
         field.ripe_due += settings_.ripen_seconds * (engine ? settings_.engine_ripen : 1);
         ++tally_.ripened;
@@ -788,9 +761,8 @@ void World::drop_carried(const Creature &creature) {
     for (const auto kind : {Material::wood, Material::stone})
         for (int piece = 0; piece < creature.carried[static_cast<std::size_t>(kind)]; ++piece)
             materials_.push_back({creature.position, kind});
-    // A cart whose puller dies falls apart into its wood.
     for (int piece = 0; creature.cart && piece < settings_.cart_wood; ++piece)
         materials_.push_back({creature.position, Material::wood});
 }
 
-} // namespace evo
+}

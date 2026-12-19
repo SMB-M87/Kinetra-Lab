@@ -1,6 +1,3 @@
-// Window-free tests of Demo's explain cards (labs/demo/docs/cards.md): every scene,
-// with its debug menu, inspector and settings panel, shows nothing without a card, and a first
-// start shows neither a tour nor a hint strip.
 #include "demo/application.h"
 #include "demo/presentation/session.h"
 #include "demo/testing/scenes.h"
@@ -24,10 +21,8 @@ namespace {
 using kinetra::Key;
 using kinetra::SyntheticInput;
 
-/// The center of the `?` button, in the toolbar's help cell right of SETTINGS.
 constexpr kinetra::Vec2 help_button{kinetra::SettingsOverlay::settings_button_right + 12, 12};
 
-/// Every element the last frame of `session` showed without a card of Demo's.
 std::size_t unexplained(const demo::Session &session) {
     const auto missing = kinetra::ui::unexplained(session.explained(), session.cards());
     for (const auto &entry : missing)
@@ -36,7 +31,6 @@ std::size_t unexplained(const demo::Session &session) {
     return missing.size();
 }
 
-/// Whether the last frame of `session` showed an element with card `card`.
 bool shows(const demo::Session &session, std::string_view card) {
     for (const auto &entry : session.explained().entries())
         if (entry.card == card)
@@ -44,14 +38,11 @@ bool shows(const demo::Session &session, std::string_view card) {
     return false;
 }
 
-/// Advances `session` `frames` frames with `input`'s next frame each.
 void run(demo::Session &session, SyntheticInput &input, kinetra::Camera2D &camera, int frames = 3) {
     for (int frame = 0; frame < frames; ++frame)
         session.advance(1.0 / 60, input.next_frame(), camera);
 }
 
-/// The screen elements of the last frame of `session` on the toolbar's row from its left edge
-/// to where the DEBUG cell ends, left to right (#939).
 std::vector<kinetra::ui::ExplainEntry> toolbar(const kinetra_lab::Session &session) {
     using Overlay = kinetra::SettingsOverlay;
     std::vector<kinetra::ui::ExplainEntry> cells;
@@ -63,8 +54,6 @@ std::vector<kinetra::ui::ExplainEntry> toolbar(const kinetra_lab::Session &sessi
     return cells;
 }
 
-/// Checks that the toolbar of the last frame of `session` (toolbar()) holds the buttons with
-/// `cards`, in that order, side by side and none past the DEBUG cell (#939).
 void check_toolbar(const kinetra_lab::Session &session, const std::vector<std::string> &cards) {
     const auto cells = toolbar(session);
     std::string shown, expected;
@@ -80,11 +69,8 @@ void check_toolbar(const kinetra_lab::Session &session, const std::vector<std::s
               kinetra::SettingsOverlay::debug_button_right);
 }
 
-/// Switches DEBUG MODE in the settings panel of `session`, which Control opens and closes, and
-/// rests the pointer at `rest`.
 void toggle_debug_mode(demo::Session &session, SyntheticInput &input, kinetra::Camera2D &camera,
                        kinetra::Vec2 rest) {
-    // A panel with the same rows lays them out where the session's panel does.
     bool statistics{}, debug{}, frame_times{};
     kinetra::Accessibility accessibility;
     kinetra::SoundSettings sound;
@@ -99,7 +85,7 @@ void toggle_debug_mode(demo::Session &session, SyntheticInput &input, kinetra::C
     input.move_to(rest);
     run(session, input, camera, 1);
 }
-} // namespace
+}
 
 TEST_CASE("every scene shows nothing without an explain card") {
     for (std::size_t index = 0; index < demo::scenario_labels().size(); ++index) {
@@ -112,7 +98,6 @@ TEST_CASE("every scene shows nothing without an explain card") {
         run(*session, input, camera);
         CHECK(session->explained().entries().size() > 1);
         CHECK(unexplained(*session) == 0);
-        // An agent selected for the inspector, the debug menu shown and explain mode on.
         bool agents = false;
         for (const auto &agent : session->application().simulation().population().agents())
             if (agent.active()) {
@@ -130,11 +115,9 @@ TEST_CASE("every scene shows nothing without an explain card") {
             REQUIRE(shows(*session, "demo.inspector.panel"));
         REQUIRE(shows(*session, "demo.menu.panel"));
         CHECK(unexplained(*session) == 0);
-        // The settings panel.
         input.tap(Key::control);
         run(*session, input, camera);
         REQUIRE(shows(*session, "demo.settings.panel"));
-        // The `?` button hides with the toolbar while the panel is open (#936).
         CHECK_FALSE(shows(*session, "demo.hud.help"));
         CHECK(unexplained(*session) == 0);
     }
@@ -171,7 +154,6 @@ TEST_CASE("Space, T and V hold Demo's time in debug mode only, and the toolbar h
     REQUIRE_FALSE(paused());
 
     INFO("with DEBUG MODE switched off in the settings panel, the keys change nothing");
-    // A panel with the same rows lays them out where the session's panel does.
     bool statistics{}, debug{}, frame_times{};
     kinetra::Accessibility accessibility;
     kinetra::SoundSettings sound;
@@ -207,7 +189,6 @@ TEST_CASE("a first start shows neither a tour nor a hint strip, in Learn's first
             CHECK(entry.card != "demo.hud.hints");
         }
         CHECK_FALSE(session->explained().entries().empty());
-        // `?` turns explain mode on and starts nothing else: no layer card comes up.
         input.move_to(help_button).click();
         run(*session, input, camera, 1);
         input.move_to({640, 400});
@@ -218,7 +199,6 @@ TEST_CASE("a first start shows neither a tour nor a hint strip, in Learn's first
 }
 
 namespace {
-/// The screen rectangle of the last element of `session`'s last frame with card `card`.
 std::optional<kinetra::ui::Rect> rect_of(const demo::Session &session, std::string_view card) {
     std::optional<kinetra::ui::Rect> found;
     for (const auto &entry : session.explained().entries())
@@ -232,28 +212,24 @@ bool overlap(const kinetra::ui::Rect &a, const kinetra::ui::Rect &b) {
            a.corner.y < b.corner.y + b.size.y && b.corner.y < a.corner.y + a.size.y;
 }
 
-/// The player's body in `session`'s simulation.
 const kinetra::Body &player_body(const demo::Session &session) {
     const auto &simulation = session.application().simulation();
     return simulation.bodies().world().body(simulation.bodies().player());
 }
-} // namespace
+}
 
 TEST_CASE("the touch controls have cards and clear the statistics") {
-    // A large, a phone-landscape and a portrait window.
     for (const kinetra::Vec2 viewport :
          {kinetra::Vec2{1280, 800}, kinetra::Vec2{800, 400}, kinetra::Vec2{360, 640}}) {
         INFO(viewport.x);
         auto camera = demo::testing::session_camera();
         camera.viewport = viewport;
         SyntheticInput input;
-        // The mouse rests away from the origin, where an empty frame would put the pointer.
         input.move_to(viewport / 2);
         auto session =
             demo::create_session(8, 42, demo::Scenario::terrain, std::make_shared<demo::GuideMemory>());
         run(*session, input, camera);
         CHECK_FALSE(shows(*session, "demo.hud.move_stick"));
-        // A first touch shows the controls from the next frame.
         input.touch_tap(1, {viewport.x / 2, viewport.y / 3});
         run(*session, input, camera);
         CHECK(session->device() == kinetra::Device::touch);
@@ -267,7 +243,6 @@ TEST_CASE("the touch controls have cards and clear the statistics") {
             REQUIRE(statistics.has_value());
             CHECK_FALSE(overlap(*shown, *statistics));
         }
-        // A key hides them again.
         input.tap(Key::w);
         run(*session, input, camera);
         CHECK_FALSE(shows(*session, "demo.hud.move_stick"));
@@ -306,6 +281,30 @@ TEST_CASE("the move stick moves the player and the turn buttons turn it") {
     CHECK_MESSAGE(player_body(*session).angle > angle + 0.01f, "the < button held must turn the player left");
 }
 
+TEST_CASE("the keys move Demo's player and a gamepad button reaches Demo, unlike Evo and i4sim (#1075)") {
+    auto camera = demo::testing::session_camera();
+    SyntheticInput input;
+    input.move_to(camera.viewport / 2);
+    auto session =
+        demo::create_session(8, 42, demo::Scenario::terrain, std::make_shared<demo::GuideMemory>());
+    input.touch_tap(1, {camera.viewport.x / 2, camera.viewport.y / 3});
+    run(*session, input, camera);
+    REQUIRE(session->device() == kinetra::Device::touch);
+    input.tap(Key::pad_a);
+    run(*session, input, camera);
+    CHECK_MESSAGE(session->device() == kinetra::Device::keyboard,
+                  "a gamepad button hides the touch controls");
+    for (const Key key : {Key::w, Key::up}) {
+        INFO(static_cast<int>(key));
+        const auto start = player_body(*session).position;
+        input.press(key);
+        run(*session, input, camera, 30);
+        input.release(key);
+        run(*session, input, camera, 1);
+        CHECK(kinetra::distance(player_body(*session).position, start) > 0.1f);
+    }
+}
+
 TEST_CASE("a pinch zooms in Debug Mode as the wheel does") {
     auto camera = demo::testing::session_camera();
     SyntheticInput input;
@@ -314,7 +313,6 @@ TEST_CASE("a pinch zooms in Debug Mode as the wheel does") {
     auto session = demo::create_session(8, 42, demo::Scenario::terrain, guide);
     run(*session, input, camera);
     const float zoom = camera.pixels_per_unit;
-    // Two fingers in the window's middle that spread apart.
     const kinetra::Vec2 middle = camera.viewport / 2;
     input.touch_down(1, middle - kinetra::Vec2{40, 0}).touch_down(2, middle + kinetra::Vec2{40, 0});
     run(*session, input, camera, 1);

@@ -1,10 +1,3 @@
-// Headless contract tests for the i4sim simulation: manual control, parking, steering
-// profiles, contacts, junction, corridor, recovery, predictive passing, the event log,
-// parking traffic, the bundled blueprints and showcase scenarios, recipes, workloads,
-// determinism and export.
-//
-// The `the bundled catalog holds five blueprints that all load` case doubles as the
-// resource probe of relocation_tests.cmake, which runs it from a relocated copy.
 #include "i4sim/blueprint/scenario.h"
 #include "i4sim/simulation/detail/floor_plan.h"
 #include "i4sim/simulation/detail/geometry.h"
@@ -19,6 +12,7 @@
 #include "i4sim/simulation/flow_metrics.h"
 #include "i4sim/simulation/inspector.h"
 #include "i4sim/simulation/simulation.h"
+#include "i4sim/simulation/snapshot.h"
 #include "i4sim/testing/event_counts.h"
 #include "i4sim/testing/recorder.h"
 #include "i4sim/testing/showcase.h"
@@ -51,12 +45,11 @@
 using namespace i4sim;
 using i4sim::detail::per_tick_settings;
 namespace {
-/// The rules of the default step, in steps, for the cases that count them.
 const auto default_steps = per_tick_settings(MotionSettings{});
 const std::uint64_t stall_steps = default_steps.stall, departure_wait_steps = default_steps.departure_wait,
                     passing_retry_steps = default_steps.passing_retry,
                     shuttle_pause_steps = steps_in(shuttle_pause_seconds, MotionSettings{});
-} // namespace
+}
 
 namespace {
 std::string inspection_value(const kinetra::InspectorSnapshot &snapshot, std::string_view label) {
@@ -66,15 +59,13 @@ std::string inspection_value(const kinetra::InspectorSnapshot &snapshot, std::st
                 return row.value;
     return {};
 }
-} // namespace
+}
 
 namespace {
 using kinetra_lab::testing::long_run_ticks;
 
 constexpr int production_checkpoint_ticks = 50'000;
 
-/// A 2400 by 1600 factory with one APM4220 mover at (1000, 700) and four producers in
-/// the corners; the Manuel producer is rectangular.
 Blueprint fixture() {
     Blueprint b;
     b.name = "local factory";
@@ -90,13 +81,10 @@ Blueprint fixture() {
                    {"Manuel_1", Model::manuel, {2300, 1500}, {1800, 1200}, true}};
     return b;
 }
-/// The junction fixture: a single-cell crossing with a west and a north mover.
 Blueprint crossing_fixture() {
     return load_blueprint(i4sim::test::showcase_blueprint("junction-crossing"));
 }
 
-/// Starts the two crossing movers toward the opposite arms under reciprocal steering,
-/// with or without junction traffic.
 void start_crossing(Simulation &s, bool enabled) {
     s.set_workload(false);
     auto config = s.motion_settings();
@@ -107,20 +95,16 @@ void start_crossing(Simulation &s, bool enabled) {
     s.run();
 }
 
-/// The crossing fixture plus a third mover approaching the junction from the east.
 Blueprint opposing_fixture() {
     auto b = crossing_fixture();
     b.movers.push_back({"east approach", Model::apm4220, {1143.5f, 643.5f}});
     return b;
 }
 
-/// Two rooms joined by a straight single-cell corridor, with one mover in each room.
 Blueprint corridor_fixture() {
     return load_blueprint(i4sim::test::showcase_blueprint("corridor-passing"));
 }
 
-/// Starts both corridor movers toward their goals under reciprocal steering, with or
-/// without corridor traffic.
 void start_corridor(Simulation &s, bool enabled, Vec2 west_goal, Vec2 east_goal) {
     s.set_workload(false);
     auto config = s.motion_settings();
@@ -131,19 +115,16 @@ void start_corridor(Simulation &s, bool enabled, Vec2 west_goal, Vec2 east_goal)
     s.run();
 }
 
-/// The corridor fixture with both movers already inside the corridor.
 Blueprint recovery_fixture() {
     return load_blueprint(i4sim::test::showcase_blueprint("corridor-recovery"));
 }
 
-/// The open-floor passing fixture with both movers moved next to the north wall.
 Blueprint near_wall_fixture() {
     auto b = load_blueprint(i4sim::test::showcase_blueprint("predictive-passing"));
     b.movers[0].position.y = b.movers[1].position.y = 43.5f;
     return b;
 }
 
-/// Default motion with predictive passing on and heatmap costs off, for `profile`.
 MotionSettings passing_motion(SteeringProfile profile) {
     MotionSettings config;
     config.profile = profile;
@@ -152,8 +133,6 @@ MotionSettings passing_motion(SteeringProfile profile) {
     return config;
 }
 
-/// The open-floor passing fixture with both movers sent to the other's start under
-/// `profile`, unpaused, with the event log on when `record` is set.
 Simulation passing_pair(SteeringProfile profile, bool record = true) {
     Simulation pair(load_blueprint(i4sim::test::showcase_blueprint("predictive-passing")));
     pair.set_workload(false);
@@ -164,15 +143,12 @@ Simulation passing_pair(SteeringProfile profile, bool record = true) {
     return pair;
 }
 
-/// Ticks `simulation` until it holds a passing plan, for at most 5000 ticks.
 void run_until_pair(Simulation &simulation) {
     while (simulation.passing().pairs() == 0 && simulation.ticks() < 5000)
         simulation.tick();
     REQUIRE_MESSAGE(simulation.passing().pairs() == 1, "No passing plan formed");
 }
 
-/// Runs a frontal or crossing two-mover encounter under the Original, Improved and
-/// Reciprocal profiles. Improved and Reciprocal must reach both goals without contact.
 void check_encounters(bool crossing) {
     std::uint64_t reference_contacts{};
     for (auto profile : {SteeringProfile::original, SteeringProfile::improved, SteeringProfile::reciprocal}) {
@@ -207,8 +183,6 @@ void check_encounters(bool crossing) {
     }
 }
 
-/// Runs a large bundled factory with seed 915839214 and route recovery for the sustained workload.
-/// Recovery must be exercised, poses must stay finite and products must complete.
 void check_large_factory_recovery(const char *name) {
     const auto large = load_blueprint(default_blueprint_directory() / name);
     Simulation recovery(large, 915839214);
@@ -232,7 +206,6 @@ void check_large_factory_recovery(const char *name) {
                   "Large factory workload did not complete any products");
 }
 
-/// The fixture with seed 7, run unpaused for 2000 ticks.
 Simulation seeded_run() {
     Simulation simulation(fixture(), 7);
     simulation.run();
@@ -241,7 +214,6 @@ Simulation seeded_run() {
     return simulation;
 }
 
-/// Describes the open products and the first mover, for a recipe that did not complete.
 std::string recipe_diagnostics(const Simulation &simulation) {
     std::ostringstream text;
     for (const auto &p : simulation.production().products())
@@ -252,7 +224,6 @@ std::string recipe_diagnostics(const Simulation &simulation) {
     return text.str();
 }
 
-/// Describes every mover of a workload that completed too few products.
 std::string workload_diagnostics(const Simulation &factory) {
     std::ostringstream text;
     text << "test-environment completed=" << factory.production().completed();
@@ -265,7 +236,7 @@ std::string workload_diagnostics(const Simulation &factory) {
              << !factory.floor_plan().grid().clear(m.body.position, m.body.position, m.body.half_extents);
     return text.str();
 }
-} // namespace
+}
 
 TEST_CASE("reciprocal control keeps physical tick units at any update rate") {
     Simulation normal(fixture()), accelerated(fixture());
@@ -524,8 +495,6 @@ TEST_CASE("a mover waits outside a junction until its blocked exit clears in eve
     }
 }
 
-// An opposing approach must stop outside the admitted mover's exit pocket,
-// so the admitted body can fully clear the junction before local avoidance.
 TEST_CASE("an exit reservation keeps an opposing approach outside its pocket") {
     Simulation protected_exit(opposing_fixture());
     protected_exit.set_workload(false);
@@ -554,8 +523,6 @@ TEST_CASE("an exit reservation keeps an opposing approach outside its pocket") {
                   "Exit reservation did not constrain competing traffic");
 }
 
-// Enabling coordination while another mover is coasting toward a currently
-// empty pocket must not treat that pocket as safely reservable.
 TEST_CASE("a coasting approach prevents an unsafe exit reservation") {
     Simulation coasting(opposing_fixture());
     coasting.set_workload(false);
@@ -592,9 +559,6 @@ TEST_CASE("the corridor fixture stalls head-on without corridor traffic") {
 }
 
 TEST_CASE("right of way unlocks the corridor fixture's head-on standstill") {
-    // The standstill of the case above: nose to nose in the corridor, each bound for the
-    // place behind the other, neither makes headway. RIGHT OF WAY grants one of them the
-    // right of way, and the other backs out of its leg aside and back until it has passed.
     Simulation corridor(corridor_fixture());
     corridor.set_workload(false);
     auto config = corridor.motion_settings();
@@ -675,7 +639,6 @@ TEST_CASE("stall diagnosis uses stationary obstacles and meaningful direction re
     neighbor.body.half_extents = mover.body.half_extents;
     neighbor.body.position = {150, 100};
     StallDetector detector(fleet.movers.size());
-    // Not recording, as a simulation's log is until it is asked to: observing adds no event.
     EventLog log;
     log.stop();
 
@@ -771,7 +734,6 @@ TEST_CASE("corridor admission passes opposing movers one at a time in every orie
             const auto first = rotate(zone.position), opposite = rotate(zone.position + zone.dimension);
             zone.position = {std::min(first.x, opposite.x), std::min(first.y, opposite.y)};
             zone.dimension = {std::abs(first.x - opposite.x), std::abs(first.y - opposite.y)};
-            // Quarter-turn roundoff must not turn exact grid edges into extra cells.
             zone.position.x = std::round(zone.position.x);
             zone.position.y = std::round(zone.position.y);
             zone.dimension.x = std::round(zone.dimension.x);
@@ -1217,9 +1179,6 @@ TEST_CASE("the event log records a passing plan from formation to completion") {
 }
 
 TEST_CASE("a passing plan never forms with a lane across a parked mover") {
-    // Mover 2 parks on the lane mover 0 would take on its first choice of side, before the
-    // pair meets. Every plan that forms must keep each leg clear of it; with the parked
-    // mover in the way the pair may also pass without a plan.
     Simulation run(load_blueprint(i4sim::test::fixture_blueprint("pressure-lane-intrusion")));
     run.set_workload(false);
     run.configure_motion(passing_motion(SteeringProfile::reciprocal));
@@ -1303,8 +1262,6 @@ TEST_CASE("turning predictive passing off ends a plan as disabled") {
 }
 
 namespace {
-/// A pressure fixture from labs/i4sim/tests with manual goals, passing on (Reciprocal,
-/// heatmap costs off) and events recorded, running.
 Simulation pressure_run(std::string_view fixture, const std::vector<Vec2> &goals) {
     Simulation simulation(load_blueprint(i4sim::test::fixture_blueprint(fixture)));
     simulation.set_workload(false);
@@ -1316,7 +1273,6 @@ Simulation pressure_run(std::string_view fixture, const std::vector<Vec2> &goals
     return simulation;
 }
 
-/// The first event of `kind` at or after `from`, if any.
 std::optional<SimulationEvent> first_event(const Simulation &simulation, EventKind kind,
                                            std::size_t from = 0) {
     const auto events = simulation.event_log().events();
@@ -1325,10 +1281,9 @@ std::optional<SimulationEvent> first_event(const Simulation &simulation, EventKi
             return events[i];
     return std::nullopt;
 }
-} // namespace
+}
 
 TEST_CASE("a mover that stops on a remaining passing leg ends the plan as obstructed") {
-    // Mover 2 drives to mover 0's exit target and stops there after the plan formed.
     auto run = pressure_run("pressure-lane-intrusion", {{1900, 800}, {500, 800}, {1330, 636}});
     std::uint64_t stopped_at = 0;
     while (!first_event(run, EventKind::passing_ended) && run.ticks() < 5000) {
@@ -1339,7 +1294,6 @@ TEST_CASE("a mover that stops on a remaining passing leg ends the plan as obstru
     const auto end = first_event(run, EventKind::passing_ended);
     REQUIRE(end);
     CHECK(end->end == PassingEnd::obstructed);
-    // The guard sees the stopped mover in the next coordination, not 240 ticks later.
     REQUIRE(stopped_at > 0);
     CHECK(end->tick == stopped_at + 1);
     CHECK(run.motion().collisions() == 0);
@@ -1352,7 +1306,6 @@ TEST_CASE("a mover crossing a passing lane makes the participant wait and the pl
     bool waited = false;
     while (run.passing().pairs() == 1 && run.ticks() < 5000) {
         run.tick();
-        // A waiting participant follows its braking point, neither its entry nor its exit.
         for (std::size_t side = 0; side < 2; ++side)
             if (const auto target = run.passing().target(side))
                 waited = waited || (kinetra::distance(*target, formed.entry[side]) > 1 &&
@@ -1366,9 +1319,6 @@ TEST_CASE("a mover crossing a passing lane makes the participant wait and the pl
 }
 
 TEST_CASE("a mover driving toward a participant along its lane ends the plan as obstructed") {
-    // Without path planning every mover steers straight at its goal, so the pair meets on
-    // y = 800 and mover 0's lane lies at y = 735.5. Mover 2 starts at the east wall on that
-    // line and drives west along it, past mover 1 in its own lane and toward mover 0.
     auto blueprint = load_blueprint(i4sim::test::fixture_blueprint("pressure-lane-intrusion"));
     blueprint.movers[2].position = {2273.5, 679};
     Simulation run(blueprint);
@@ -1377,8 +1327,6 @@ TEST_CASE("a mover driving toward a participant along its lane ends the plan as 
     motion.path_planning = false;
     run.configure_motion(motion);
     run.record_events(true);
-    // Mover 2 leaves 80 ticks before the pair, so it reaches mover 0's lane while the
-    // pair still passes.
     REQUIRE(run.move_to(2, {300, 735.5}));
     run.run();
     for (int tick = 0; tick < 80; ++tick)
@@ -1393,7 +1341,6 @@ TEST_CASE("a mover driving toward a participant along its lane ends the plan as 
     const auto end = first_event(run, EventKind::passing_ended);
     REQUIRE(end);
     CHECK_MESSAGE(end->end == PassingEnd::obstructed, "ended as " << name(*end->end));
-    // At once, not after a 240-tick wait: waiting cannot clear a mover that drives toward it.
     CHECK(end->tick - formed.tick < 240);
     for (int tick = 0; tick < 3000; ++tick)
         run.tick();
@@ -1401,7 +1348,6 @@ TEST_CASE("a mover driving toward a participant along its lane ends the plan as 
 }
 
 TEST_CASE("a completed passing plan lets its movers pass the next oncoming mover at once") {
-    // Mover 0 meets movers 1 and 2, which drive toward it in a column.
     auto run = pressure_run("pressure-three-oncoming", {{3300, 800}, {300, 800}, {700, 800}});
     while (run.event_log().events().size() < 4 && run.ticks() < 6000)
         run.tick();
@@ -1417,8 +1363,6 @@ TEST_CASE("a completed passing plan lets its movers pass the next oncoming mover
 TEST_CASE("movers of a cancelled passing plan wait before they form a new one") {
     auto pair = passing_pair(SteeringProfile::reciprocal);
     run_until_pair(pair);
-    // Holding mover 1 ends the plan; releasing it 100 ticks later leaves the pair room for
-    // a new plan, which may only form 120 ticks after the end.
     pair.toggle_mover(1);
     for (int tick = 0; tick < 100; ++tick)
         pair.tick();
@@ -1434,9 +1378,6 @@ TEST_CASE("movers of a cancelled passing plan wait before they form a new one") 
 }
 
 namespace {
-/// The 3840x2400 factory with its workload, run for 3000 ticks and then until at least three
-/// movers are on their way somewhere (at most 20,000 ticks), so routes are partly driven
-/// and the heatmap has moved since they were planned.
 Simulation busy_factory() {
     Simulation simulation(load_blueprint(default_blueprint_directory() / "3840x2400.json"));
     simulation.run();
@@ -1450,12 +1391,11 @@ Simulation busy_factory() {
     return simulation;
 }
 
-/// Whether two routes have the same waypoints, exactly.
 bool same_route(std::span<const Vec2> a, std::span<const Vec2> b) {
     return std::equal(a.begin(), a.end(), b.begin(), b.end(),
                       [](Vec2 p, Vec2 q) { return kinetra::distance(p, q) == 0; });
 }
-} // namespace
+}
 
 TEST_CASE("a motion change that does not shape routes keeps every route and its progress") {
     const auto reference = busy_factory();
@@ -1524,7 +1464,6 @@ TEST_CASE("turning recovery off replans a mover on a recovery detour") {
     REQUIRE_MESSAGE(mover.has_value(), "No mover took a recovery detour");
     settings.route_recovery = false;
     simulation.configure_motion(settings);
-    // A kept detour would also stop the mover's own replanning, with nothing left to free it.
     CHECK_FALSE(simulation.fleet().movers[*mover].detour);
 }
 
@@ -1535,7 +1474,6 @@ TEST_CASE("a planner change replans every moving mover") {
     simulation.configure_motion(settings);
     for (const auto &m : simulation.fleet().movers)
         if (m.moving()) {
-            // Without path planning a route is the destination alone.
             REQUIRE(m.route.route().size() == 1);
             CHECK(kinetra::distance(m.route.route().front(), m.destination) == 0);
         }
@@ -1558,8 +1496,6 @@ TEST_CASE("the event log records each contact once with its tick and participant
     CHECK((!pair.border && !pair.passing && pair.plan == 0));
     CHECK(movers.event_log().events().size() == movers.motion().collisions());
 
-    // The mover's right edge reaches 13 mm into the blocked cell that starts at x = 1200,
-    // and its 113 mm height stays inside that cell's row, so it touches one border.
     b = fixture();
     b.producers.clear();
     b.movers[0].position = {1100, 650};
@@ -1577,10 +1513,6 @@ TEST_CASE("the event log records each contact once with its tick and participant
 }
 
 TEST_CASE("motion aids only observe and name what each profile's steering answers") {
-    // The test environment's workload, aided and not, under every profile: every run stays
-    // the same tick for tick. Each aided mover wants a velocity within the top speed, took the
-    // movers it names, and its encounter's neighbor is one of them, within the horizon; tangent
-    // steering names none. SAFETY STOP is off, so movers may meet.
     const auto environment = load_blueprint(i4sim::test::fixture_blueprint("test-environment"));
     for (const auto profile : {SteeringProfile::improved, SteeringProfile::original,
                                SteeringProfile::reciprocal, SteeringProfile::experimental_rvo}) {
@@ -1627,7 +1559,6 @@ TEST_CASE("motion aids only observe and name what each profile's steering answer
             CHECK(encounters == 0);
         else
             CHECK_MESSAGE(encounters > 0, "no mover met another, so the case proves little");
-        // Only the selected mover, and none once turned off.
         aided.record_aids(kinetra::AidedBodies::selected, 1);
         aided.tick();
         for (std::size_t i = 0; i < aided.fleet().movers.size(); ++i)
@@ -1640,8 +1571,6 @@ TEST_CASE("motion aids only observe and name what each profile's steering answer
 }
 
 TEST_CASE("while paused, the aids and forces follow the movers and the layers chosen now") {
-    // The last tick runs with nothing recorded; a copy runs the same tick recording every aid
-    // and force. Paused, every later choice shows what that tick recorded, bit for bit.
     const auto environment = load_blueprint(i4sim::test::fixture_blueprint("test-environment"));
     const auto same_aids = [](const i4sim::MoverAids &a, const i4sim::MoverAids &b) {
         return a.position == b.position && a.wanted == b.wanted && a.range == b.range &&
@@ -1661,7 +1590,6 @@ TEST_CASE("while paused, the aids and forces follow the movers and the layers ch
         paused.configure_motion(motion);
         paused.keep_steering(true);
         paused.run();
-        // On until several movers steer.
         const auto moving = [&] {
             return std::ranges::count_if(paused.fleet().movers,
                                          [](const auto &m) { return m.moving() && !m.operator_held; });
@@ -1720,7 +1648,6 @@ TEST_CASE("while paused, the aids and forces follow the movers and the layers ch
                    a.border == b.border && a.acceleration == b.acceleration));
         }
         CHECK(paused.motion().avoidance_limited() == recorded.motion().avoidance_limited());
-        // Nothing moved: the paused simulation runs on as the recorded one.
         paused.run();
         recorded.run();
         for (int tick = 0; tick < 50; ++tick) {
@@ -1733,8 +1660,6 @@ TEST_CASE("while paused, the aids and forces follow the movers and the layers ch
 }
 
 TEST_CASE("steering diagnostics only observe, under every steering profile") {
-    // The test environment's workload, and a moving mover that starts inside a parked one, so
-    // that every profile's collision force acts. SAFETY STOP is off, so movers may touch.
     auto overlap = fixture();
     overlap.producers.clear();
     overlap.movers.push_back({"overlap", Model::apm4220, overlap.movers[0].position + Vec2{10, 0}});
@@ -1769,7 +1694,6 @@ TEST_CASE("steering diagnostics only observe, under every steering profile") {
                            a.forces.acceleration == b.forces.acceleration;
                     seek = seek || b.forces.seek != Vec2{};
                     collision = collision || b.forces.collision != Vec2{};
-                    // Without diagnostics only Original and Reciprocal fill the forces they move by.
                     if (profile == SteeringProfile::improved || profile == SteeringProfile::experimental_rvo)
                         hidden = hidden && a.forces.seek == Vec2{} && a.forces.predictive == Vec2{};
                 }
@@ -1786,8 +1710,6 @@ TEST_CASE("steering diagnostics only observe, under every steering profile") {
 }
 
 TEST_CASE("a tick finds its contacts on the bodies as they moved, before it pushes any apart") {
-    // The moving mover overlaps both parked ones. Resolving its contact with the first pushes
-    // it clear of the second, which it touched before the tick resolved anything.
     auto b = fixture();
     b.producers.clear();
     const float width = 2 * Simulation(b).fleet().movers[0].body.half_extents.x;
@@ -1813,9 +1735,6 @@ TEST_CASE("contact episodes group the repeated contacts of one pair") {
         event.border = border;
         return event;
     };
-    // Pair 0-1 touches three times within 500 ticks of each other, then again after 500;
-    // pair 0-2 and mover 0 against border 1 are separate episodes, and passing events
-    // do not count.
     const std::vector<SimulationEvent> events{
         contact(10, 0, 1),
         contact(300, 0, 1),
@@ -1867,7 +1786,6 @@ TEST_CASE("flow metrics count no waiting or stuck mover on a free trip") {
     CHECK(flow.waiting_by_displacement() == 0);
     CHECK(flow.stuck_movers() == 0);
     CHECK(flow.stuck_now() == 0);
-    // Every tick of the trip had the goal; the last one ended it.
     CHECK(flow.active_goal_ticks() + 1 == solo.ticks());
 }
 
@@ -1897,23 +1815,18 @@ TEST_CASE("flow metrics count a head-on corridor standstill as waiting and stuck
     }
     REQUIRE((standstill.fleet().movers[0].moving() && standstill.fleet().movers[1].moving()));
     CHECK(flow.active_goal_ticks() == 10000);
-    // Nose to nose the pair shuffles sideways, but its net displacement over a tenth of a second
-    // stays within a millimeter in most windows.
     CHECK(flow.waiting_by_displacement() > 0);
     CHECK(flow.waiting_by_displacement() <= 50);
     CHECK(flow.stuck_movers() == 2);
     CHECK(flow.stuck_now() == 2);
-    // The inspector's wait is the same measure, per mover.
     const auto wait = [&](std::size_t i) { return standstill.waiting(i); };
     CHECK(wait(0).total + wait(1).total == doctest::Approx(flow.waiting_by_displacement()));
-    // Go on to a window after which the first one waits.
     for (int tick = 0; tick < 400 && wait(0).current == 0; ++tick) {
         standstill.tick();
         flow.observe(standstill);
     }
     REQUIRE(wait(0).current > 0);
     const auto previous_total = wait(0).total;
-    // Held, it expects no progress: the next window does not count, and its wait ends.
     standstill.toggle_mover(0);
     for (int tick = 0; tick < 40; ++tick)
         standstill.tick();
@@ -1926,7 +1839,6 @@ TEST_CASE("flow metrics count a head-on corridor standstill as waiting and stuck
         standstill.tick();
     CHECK(wait(0).current == doctest::Approx(0.1));
     CHECK(wait(0).total == doctest::Approx(previous_total + 0.1));
-    // Every time the inspector shows is in seconds, the contact time among them.
     CHECK(inspection_value(inspect_mover(standstill, 0), "CONTACT") ==
           kinetra::inspector_number(double(standstill.fleet().movers[0].collision_ticks) / 200) + " S");
     standstill = Simulation(corridor_fixture());
@@ -1983,8 +1895,6 @@ TEST_CASE("parking traffic keeps the test environment's workload contact-free an
         simulation.tick();
         replay.tick();
         if (tick == production_checkpoint_ticks) {
-            // 14 since 2026-11-29: an enclosed mover with a product waits away from its parking
-            // place, a few products later in this run's first 50,000 ticks.
             completed_at_checkpoint = simulation.production().completed();
             CHECK(completed_at_checkpoint >= 14);
         }
@@ -2052,11 +1962,8 @@ TEST_CASE("parking traffic keeps the test environment's workload contact-free an
 }
 
 TEST_CASE("a mover passes a waypoint within reach when the leg beyond it is clear, never its last") {
-    // In the H the top-left corner reaches the bottom-right one only through the middle bar:
-    // a route with corners, which a rule that skips waypoints in sight would shorten.
     Simulation s(load_blueprint(i4sim::test::showcase_blueprint("h-crossing")));
     s.set_workload(false);
-    // The bottom-right mover first clears the corner the top-left one drives to.
     REQUIRE(s.move_to(3, {1323.75f, 480}));
     s.run();
     for (int tick = 0; tick < 1000 && s.fleet().movers[3].moving(); ++tick)
@@ -2077,16 +1984,12 @@ TEST_CASE("a mover passes a waypoint within reach when the leg beyond it is clea
         s.tick();
         if (!mover.moving())
             break;
-        // Alone on a free floor the mover never plans again: its route only loses waypoints
-        // at the front, and always keeps its last.
         REQUIRE(!mover.route.route().empty());
         REQUIRE(mover.route.route().size() <= before.size());
         const std::size_t dropped = before.size() - mover.route.route().size();
         REQUIRE(std::equal(mover.route.route().begin(), mover.route.route().end(),
                            before.begin() + std::ptrdiff_t(dropped)));
         for (std::size_t k = 0; k < dropped; ++k) {
-            // Each passed waypoint lay within reach of where the mover stood when the tick
-            // began, and the leg from there to the waypoint after it was clear.
             CHECK(kinetra::distance(position, before[k]) < detail::waypoint_reach_mm);
             CHECK(s.floor_plan().grid().clear(position, before[k + 1], mover.body.half_extents));
         }
@@ -2095,16 +1998,12 @@ TEST_CASE("a mover passes a waypoint within reach when the leg beyond it is clea
     CHECK(mover.lifecycle == MoverLifecycle::idle);
     CHECK(mover.route.route().empty());
     CHECK(kinetra::distance(mover.body.position, goal) == 0);
-    // Every waypoint but the last was passed, one at a time as the mover reached it.
     CHECK(passed == planned.size() - 1);
 }
 
 TEST_CASE("without path planning a mover steers straight at its goal and still needs a route") {
-    // In the H the top-left corner reaches the bottom-right one only through the middle bar,
-    // round two convex corners where a mover sliding along a wall must not stick.
     Simulation s(load_blueprint(i4sim::test::showcase_blueprint("h-crossing")));
     s.set_workload(false);
-    // The bottom-right mover first clears the corner the top-left one drives to.
     REQUIRE(s.move_to(3, {1323.75f, 480}));
     s.run();
     for (int tick = 0; tick < 1000 && s.fleet().movers[3].moving(); ++tick)
@@ -2120,7 +2019,6 @@ TEST_CASE("without path planning a mover steers straight at its goal and still n
     s.configure_motion(motion);
     REQUIRE(s.fleet().movers[0].route.route().size() == 1);
     CHECK(s.fleet().movers[0].route.route().front() == goal);
-    // (720, 120) lies in the forbidden top bar of the H: no route, so no goal.
     CHECK_FALSE(s.move_to(1, {720, 120}));
     CHECK(s.fleet().movers[1].lifecycle == MoverLifecycle::idle);
     s.run();
@@ -2163,7 +2061,7 @@ TEST_CASE("manual goals and single steps work under every profile and invalid mo
     }
     CHECK_MESSAGE(invalid_profile, "Unknown steering profile accepted");
     config.profile = SteeringProfile::improved;
-    config.horizon = 5.125; // 1025 steps at 200 per second, one more than the longest horizon
+    config.horizon = 5.125;
     bool rejected = false;
     try {
         probe.configure_motion(config);
@@ -2173,8 +2071,6 @@ TEST_CASE("manual goals and single steps work under every profile and invalid mo
     CHECK_MESSAGE(rejected, "Unbounded horizon accepted");
 }
 
-// Return to an actual reservation after departing into the aisle.
-// Include walls, a corner and a slot between two parked movers.
 TEST_CASE("movers return to their reservations beside walls and in corners and between neighbors") {
     for (auto profile : {SteeringProfile::improved, SteeringProfile::original, SteeringProfile::reciprocal})
         for (int scenario = 0; scenario < 3; ++scenario) {
@@ -2197,7 +2093,6 @@ TEST_CASE("movers return to their reservations beside walls and in corners and b
             config.profile = profile;
             parking.configure_motion(config);
             const auto reserved = parking.fleet().movers[0].parking;
-            // A goal whose footprint would reach outside the world moves inside it.
             CHECK_MESSAGE((parking.move_to(0, {size.x / 2 - 1, 700}) &&
                            parking.fleet().movers[0].destination == Vec2{size.x / 2, 700}),
                           "Manual goal kept a footprint outside the world");
@@ -2248,8 +2143,6 @@ TEST_CASE("allocation skips a mover trapped behind blocked neighbors") {
 }
 
 TEST_CASE("allocation takes the nearest mover that can depart, not the first one that can") {
-    // The trapped mover is the nearest to the processing place, `far` the first that can
-    // depart and `near` the nearest that can.
     auto b = fixture();
     b.producers = {{"Kuka", Model::kuka, {2300, 100}, {300, 250}}};
     b.movers = {{"far", Model::apm4220, {2000, 1400}},
@@ -2270,10 +2163,6 @@ TEST_CASE("allocation takes the nearest mover that can depart, not the first one
 }
 
 namespace {
-/// One Kuka near the northwest corner. `waiting` gets the second of two products and waits
-/// for it in its own parking place in that corner, while `front` and `side` drive in and
-/// park beside it, so no checked route leaves the corner. Returns at the tick at which the
-/// second product heads the queue.
 Simulation start_sealed_departure(bool departure_check) {
     auto b = fixture();
     b.producers = {{"Kuka", Model::kuka, {2300, 100}, {300, 250}}};
@@ -2287,7 +2176,6 @@ Simulation start_sealed_departure(bool departure_check) {
     settings.departure_check = departure_check;
     simulation.configure_motion(settings);
     simulation.run();
-    // Held, `waiting` is passed over for the first product, which `first` takes.
     simulation.toggle_mover(0);
     simulation.add_product(ProductKind::trimmer);
     simulation.tick();
@@ -2307,10 +2195,9 @@ Simulation start_sealed_departure(bool departure_check) {
     REQUIRE_FALSE(simulation.fleet().movers[3].moving());
     return simulation;
 }
-} // namespace
+}
 
 TEST_CASE("departure check lets a mover leave a processing place at once for its next producer") {
-    // Leaving a processing place is never held back: a mover waiting there blocks the producer.
     Simulation simulation(fixture());
     simulation.set_workload(false);
     auto settings = simulation.motion_settings();
@@ -2325,7 +2212,6 @@ TEST_CASE("departure check lets a mover leave a processing place at once for its
     for (int tick = 0; tick < 10000 && kuka.product; ++tick)
         simulation.tick();
     REQUIRE_FALSE(kuka.product);
-    // In the tick its last step there ended, it already heads for the next producer.
     const auto &mover = simulation.fleet().movers[0];
     CHECK(mover.moving());
     CHECK(kinetra::distance(mover.destination, mover.body.position) > 100);
@@ -2347,8 +2233,6 @@ TEST_CASE("departure check keeps a sealed queued mover waiting until a checked r
     CHECK(waiting.body.position == parked);
     CHECK(waiting.product == 2u);
     CHECK_FALSE(simulation.production().producers()[0].product);
-    // `front` drives away; the corner opens and the waiting mover departs long before the
-    // wait limit.
     REQUIRE(simulation.move_to(2, {1300, 1000}));
     std::uint64_t opened = simulation.ticks();
     for (int tick = 0; tick < 1000 && !waiting.moving(); ++tick)
@@ -2370,9 +2254,21 @@ TEST_CASE("departure check lets a mover sealed in for good depart after the wait
     CHECK(simulation.fleet().movers[0].moving());
 }
 
+TEST_CASE("a snapshot of a mover waiting on the departure check departs at the same tick") {
+    auto simulation = start_sealed_departure(true);
+    const auto head = simulation.ticks();
+    for (std::uint64_t tick = 0; tick < departure_wait_steps / 2; ++tick)
+        simulation.tick();
+    REQUIRE_FALSE(simulation.fleet().movers[0].moving());
+    std::stringstream stored;
+    i4sim::store_snapshot(stored, simulation);
+    auto again = i4sim::restored_snapshot(stored);
+    while (!again.fleet().movers[0].moving() && again.ticks() < head + 2 * departure_wait_steps)
+        again.tick();
+    CHECK(again.ticks() - head == departure_wait_steps);
+}
+
 TEST_CASE("departure check also holds back a product rescheduled after a blocked producer") {
-    // Blocking the producer sends the head product's mover back to its parking place; when the
-    // producer opens again, the product heads the empty queue at once, from the sealed corner.
     auto simulation = start_sealed_departure(true);
     const auto &queue = simulation.production().producers()[0].queue;
     simulation.toggle_producer(0);
@@ -2401,8 +2297,6 @@ TEST_CASE("a hold during a departure wait starts the wait again") {
     const auto released = simulation.ticks();
     while (!simulation.fleet().movers[0].moving() && simulation.ticks() < released + 2 * departure_wait_steps)
         simulation.tick();
-    // The wait begins at the first approach after the release; without the restart the
-    // mover would leave in that tick.
     CHECK(simulation.ticks() - released >= departure_wait_steps);
 }
 
@@ -2419,11 +2313,6 @@ TEST_CASE("turning departure check off releases a waiting mover") {
 }
 
 TEST_CASE("a queued Improved departure goes around its parked neighbors with or without departure check") {
-    // Recorded on 1680x960+, seed 42, before 2026-11-29: at tick 4847 mover 5's product headed
-    // its queue, and the plain grid route squeezed it between parked movers 2 and 6 (contacts
-    // from tick 4890) unless DEPARTURE CHECK was on. Since then a queue head takes the route
-    // refined around stationary movers without the check too. The recording measures steering
-    // alone, so SAFETY STOP is off in two of the runs.
     for (const bool safety_stop : {false, true})
         for (const bool check : {false, true}) {
             CAPTURE(safety_stop);
@@ -2441,11 +2330,6 @@ TEST_CASE("a queued Improved departure goes around its parked neighbors with or 
 }
 
 TEST_CASE("SAFETY STOP keeps default motion on 4320x2400 from touching") {
-    // Without it, default motion touches in 20,000 ticks: rarely since Improved steering took the
-    // bounded escape (#244), once here since a mover that need not yield steps aside from
-    // standstill when two movers each have their goal within the other (Kinetra #210). SAFETY
-    // STOP's flush is Kinetra's, derived from the coordinates, and its border gap stays 0.001 mm
-    // (#244, step 4): no touch.
     std::uint64_t unguarded = 0;
     for (const bool safety_stop : {false, true}) {
         CAPTURE(safety_stop);
@@ -2464,7 +2348,6 @@ TEST_CASE("SAFETY STOP keeps default motion on 4320x2400 from touching") {
         });
         CHECK(std::uint64_t(stops) == simulation.motion().safety_stops());
         CHECK(simulation.motion().safety_stop_ticks() >= simulation.motion().safety_stops());
-        // Every cut counts, the negligible ones apart: the others are the stop ticks.
         CHECK(simulation.motion().safety_cuts() - simulation.motion().negligible_safety_cuts() ==
               simulation.motion().safety_stop_ticks());
         if (!safety_stop) {
@@ -2476,7 +2359,6 @@ TEST_CASE("SAFETY STOP keeps default motion on 4320x2400 from touching") {
         CHECK(simulation.motion().negligible_safety_cuts() > 0);
         CHECK(simulation.motion().collisions() == 0);
         CHECK(simulation.motion().contact_ticks() == 0);
-        // Steering alone touches here, and SAFETY STOP stops it.
         CHECK(unguarded > 0);
         for (const auto &event : events)
             if (event.kind == EventKind::safety_stop) {
@@ -2488,8 +2370,6 @@ TEST_CASE("SAFETY STOP keeps default motion on 4320x2400 from touching") {
 }
 
 TEST_CASE("SAFETY STOP stops movers that steering would let touch") {
-    // Two movers swap places head-on under Original with a fast, strong and short-sighted
-    // setting: steering alone lets them touch 44 times.
     auto b = fixture();
     b.producers.clear();
     b.movers = {{"west", Model::apm4220, {600, 700}}, {"east", Model::apm4220, {1600, 700}}};
@@ -2523,7 +2403,6 @@ TEST_CASE("SAFETY STOP stops movers that steering would let touch") {
             continue;
         }
         CHECK(s.motion().collisions() == 0);
-        // Where their boxes come closest, they still stand the safety gap apart.
         CHECK(closest >= 0.049f);
         REQUIRE(s.motion().safety_stops() > 0);
         const auto events = s.event_log().events();
@@ -2537,16 +2416,10 @@ TEST_CASE("SAFETY STOP stops movers that steering would let touch") {
 }
 
 namespace {
-/// Two movers that SAFETY STOP has to stop, under Original with a fast, strong and short-sighted
-/// setting, as above: from `from` to `to` each, listed in reverse when `reversed`, at
-/// `steps_per_second`.
 struct PairStopRun {
-    /// Each mover's position after every tick, by its index in `from`.
     std::vector<std::array<kinetra::Vec2, 2>> path;
-    /// The closest the boxes came, the larger of their gaps on the two axes, in millimeters.
     float closest{std::numeric_limits<float>::infinity()};
     std::uint64_t collisions{}, stops{};
-    /// The movers, by index in `from`, whose stop started in the tick of the first stop.
     std::vector<std::size_t> first_stopped;
 };
 PairStopRun run_pair_stop(std::array<kinetra::Vec2, 2> from, std::array<kinetra::Vec2, 2> to, bool reversed,
@@ -2563,7 +2436,6 @@ PairStopRun run_pair_stop(std::array<kinetra::Vec2, 2> from, std::array<kinetra:
     motion.steps_per_second = steps_per_second;
     motion.speed = 6 * 200;
     motion.acceleration_limit = 6 * 200 * 200;
-    // Four steps of foresight at every step, so that steering lets them touch at 1600 too.
     motion.horizon = 4.0 / steps_per_second;
     s.configure_motion(motion);
     s.record_events(true);
@@ -2595,14 +2467,10 @@ PairStopRun run_pair_stop(std::array<kinetra::Vec2, 2> from, std::array<kinetra:
     std::sort(run.first_stopped.begin(), run.first_stopped.end());
     return run;
 }
-} // namespace
+}
 
 TEST_CASE(
     "SAFETY STOP at the pair time of impact stops a pair at the gap at every step, in any mover order") {
-    // Head-on, obliquely and corner to corner. Both movers stop at the shared time of impact of
-    // their relative move, so the closest approach is the safety gap within rounding at 200 and
-    // at 1600 steps per second; and the cuts read no mover order, so the movers listed in reverse
-    // move the same bit for bit.
     struct Scene {
         std::string_view name;
         std::array<kinetra::Vec2, 2> from, to;
@@ -2621,8 +2489,6 @@ TEST_CASE(
             CHECK(run.closest >= 0.049f);
             CHECK(run.path == reversed.path);
             CHECK(run.closest <= 0.051f);
-            // Head-on both movers stop at the time of impact; elsewhere a mover that moves away
-            // from the other on the axis of impact keeps its move, and the one closing in stops.
             if (scene.name == "head-on")
                 CHECK(run.first_stopped == std::vector<std::size_t>{0, 1});
             else
@@ -2631,10 +2497,6 @@ TEST_CASE(
 }
 
 namespace {
-/// The motion tick alone, on the components of a scene whose movers have their goals: a
-/// `detail::MotionPipeline` that a case runs tick by tick and can switch a step off in, which
-/// a `Simulation` offers no way to do. Production, the shuttle, the stall observation and MAKE
-/// WAY do not run, so two benches compare with each other, not with a simulation.
 struct MotionBench {
     detail::FloorPlan floor;
     detail::Traffic traffic;
@@ -2656,7 +2518,6 @@ struct MotionBench {
         detail::MotionTick tick{goals, production};
         pipeline.run(tick);
     }
-    /// The steps of a mover's move, in the pipeline's system of the movers.
     detail::MoverPipeline &steps() { return pipeline.system<detail::motion_system::movers>().steps(); }
     std::uint64_t collisions() const {
         return pipeline.system<detail::motion_system::contacts>().collisions();
@@ -2667,8 +2528,6 @@ struct MotionBench {
     }
 };
 
-/// Whether two benches hold the same movers, bit for bit in what a tick moves: position,
-/// velocity, acceleration and what the moves left over, and the same routes and coordination.
 bool same_movers(const MotionBench &a, const MotionBench &b) {
     const auto bits = [](Vec2 value) {
         return std::pair{std::bit_cast<std::uint32_t>(value.x), std::bit_cast<std::uint32_t>(value.y)};
@@ -2689,14 +2548,9 @@ bool same_movers(const MotionBench &a, const MotionBench &b) {
     }
     return true;
 }
-} // namespace
+}
 
 namespace {
-/// A column of movers on a `MotionBench` along y = 700, 1 mm apart, the first at x = 500, under
-/// SAFETY STOP at the pair time of impact, a receding mover keeping its move,
-/// with the velocities `speeds` in mm per step along x, rear first; listed in reverse when
-/// `reversed`. Steering barely changes the velocities: its acceleration limit is 1 mm/s², and
-/// the top speed lies above them.
 std::unique_ptr<MotionBench> column_bench(std::span<const float> speeds, bool reversed) {
     const std::size_t count = speeds.size();
     auto b = fixture();
@@ -2710,7 +2564,6 @@ std::unique_ptr<MotionBench> column_bench(std::span<const float> speeds, bool re
     s.set_workload(false);
     auto motion = s.motion_settings();
     motion.profile = SteeringProfile::original;
-    // Above every speed below (8 mm per step at the default step), which the velocity is limited to.
     motion.speed = 1600;
     motion.acceleration_limit = 1;
     s.configure_motion(motion);
@@ -2726,19 +2579,13 @@ std::unique_ptr<MotionBench> column_bench(std::span<const float> speeds, bool re
     return bench;
 }
 
-/// The gap along x between mover `k` of `bench`'s column and the one ahead of it.
 float column_gap(const MotionBench &bench, std::size_t k) {
     const auto &body = bench.fleet.movers[k].body, &ahead = bench.fleet.movers[k + 1].body;
     return ahead.position.x - body.position.x - body.half_extents.x - ahead.half_extents.x;
 }
-} // namespace
+}
 
 TEST_CASE("SAFETY STOP at the pair time of impact cuts a closing column the same in either mover order") {
-    // Five movers in a column 1 mm apart, the front one standing and each one behind it 1.5 mm per
-    // step faster: every pair closes faster than its gap, and a cut reaches the rear only over
-    // several rounds. Each round reads the last round's moves alone, so the column listed in
-    // reverse moves the same bit for bit, and every pair ends at the gap or farther; a receding
-    // mover keeps its move in the rounds that come first.
     const std::array<float, 5> speeds{6, 4.5f, 3, 1.5f, 0};
     const std::size_t count = speeds.size();
     auto forward = column_bench(speeds, false), backward = column_bench(speeds, true);
@@ -2758,12 +2605,6 @@ TEST_CASE("SAFETY STOP at the pair time of impact cuts a closing column the same
 }
 
 TEST_CASE("SAFETY STOP keeps a mover a hair inside a neighbor on one axis out of it on the other") {
-    // Replayed from 8640x4800, seed 32 (#244): a mover flush with a parked one at the corner, the
-    // safety gap apart on x and a hair inside on y, within the 0.001 mm flush, drives 0.6 mm toward
-    // it along x and moves away a hair along y. Counting as leaving the y axis as soon as it
-    // moved away, SAFETY STOP let the x move through and the boxes ended overlapping on both
-    // axes; it counts as leaving only once it is out to touching (kinetra::FlushExit::at_touch),
-    // and the x move is cut.
     {
         auto b = fixture();
         b.producers.clear();
@@ -2773,7 +2614,6 @@ TEST_CASE("SAFETY STOP keeps a mover a hair inside a neighbor on one axis out of
         auto motion = s.motion_settings();
         motion.profile = SteeringProfile::original;
         motion.speed = 1600;
-        // Steering barely changes the velocity set below.
         motion.acceleration_limit = 1;
         s.configure_motion(motion);
         REQUIRE(s.move_to(0, {2200, 1500}));
@@ -2793,10 +2633,6 @@ TEST_CASE("SAFETY STOP keeps a mover a hair inside a neighbor on one axis out of
 }
 
 TEST_CASE("a leader moving away does not brake for a faster follower") {
-    // A follower 3 mm per step closes on a leader 1 mm ahead that moves away at 1 mm per step. Cut
-    // at their shared time of impact (D6), both stopped at the gap after a share of their moves,
-    // 0.475 and 1.425 mm; the leader keeps its whole move, and the follower stops at the gap
-    // behind where the leader ends.
     const std::array<float, 2> speeds{3, 1};
     {
         auto bench = column_bench(speeds, false);
@@ -2819,7 +2655,6 @@ TEST_CASE("a motion tick is a pipeline of six systems and a mover's move one of 
     detail::MotionPipeline pipeline;
     CHECK(pipeline.all_enabled());
     CHECK(pipeline.system<detail::motion_system::movers>().steps().all_enabled());
-    // A motion step is that pipeline: on the same scene, a tick of each moves the fleet alike.
     Simulation scene(corridor_fixture());
     start_corridor(scene, false, {1900, 700}, {300, 700});
     MotionBench bench(scene), by_step(scene);
@@ -2836,8 +2671,6 @@ TEST_CASE("a motion tick is a pipeline of six systems and a mover's move one of 
 }
 
 TEST_CASE("SAFETY STOP off and its step switched off give the same run") {
-    // The head-on swap of the case above, which touches without SAFETY STOP: the setting is
-    // the switch of the behavior, and the step switched off under the setting does the same.
     auto b = fixture();
     b.producers.clear();
     b.movers = {{"west", Model::apm4220, {600, 700}}, {"east", Model::apm4220, {1600, 700}}};
@@ -2867,7 +2700,6 @@ TEST_CASE("SAFETY STOP off and its step switched off give the same run") {
         REQUIRE(same_movers(setting_off, step_off));
         guarded_differs = guarded_differs || !same_movers(setting_off, guarded);
     }
-    // The scene shows the behavior: it touches without the stop, and the stop keeps it apart.
     CHECK(setting_off.collisions() > 0);
     CHECK(step_off.collisions() == setting_off.collisions());
     CHECK(step_off.safety_stops() == 0);
@@ -2879,11 +2711,6 @@ TEST_CASE("SAFETY STOP off and its step switched off give the same run") {
 }
 
 TEST_CASE("a mover's arrival checks its neighbors where SAFETY STOP left them") {
-    // Arrive snaps a slow mover at its destination onto it when the place touches no neighbor.
-    // Under SAFETY STOP the neighbors count where they stand now, one earlier in the fleet
-    // having moved already; without it they count as the snapshot holds them. SafetyStop says
-    // through the step which of the two holds. Here the neighbor stood on the place in the
-    // snapshot and has left it since.
     auto b = fixture();
     b.producers.clear();
     b.movers = {{"neighbor", Model::apm4220, {600, 700}}, {"arriving", Model::apm4220, {1000, 700}}};
@@ -2920,10 +2747,6 @@ TEST_CASE("a mover's arrival checks its neighbors where SAFETY STOP left them") 
 }
 
 TEST_CASE("an arrival ends its trip's count without progress") {
-    // #363: a mover that reaches its place after a stall arrives with the count of steps
-    // without progress of its approach. TrackProgress runs before Arrive and finds no progress
-    // in the last hundredth of a millimeter; Arrive then snaps the mover onto its place and ends
-    // the count with the trip, so the next goal's plan and Simulation::stalled() do not read it.
     auto b = fixture();
     b.producers.clear();
     b.movers = {{"arriving", Model::apm4220, {1000, 700}}};
@@ -2958,8 +2781,6 @@ TEST_CASE("an arrival ends its trip's count without progress") {
 }
 
 TEST_CASE("RIGHT OF WAY off and its system switched off give the same run") {
-    // The corridor fixture's head-on standstill, which RIGHT OF WAY unlocks: with the setting
-    // off no mover ever holds one, and with the system switched off under the setting neither.
     const auto scene = [](bool right_of_way) {
         Simulation corridor(corridor_fixture());
         corridor.set_workload(false);
@@ -3000,7 +2821,6 @@ TEST_CASE("the motion systems are listed at their index, with rows only for thos
     }
     CHECK(detail::motion_systems[detail::motion_system::right_of_way].label == "RIGHT OF WAY");
     CHECK(detail::motion_systems[detail::motion_system::contacts].label == "RESOLVE CONTACTS");
-    // RIGHT OF WAY's setting is its switch; the others hand later systems what they need.
     CHECK(rows == std::vector<std::string_view>{"PREPARE ROUTES", "RESOLVE CONTACTS"});
 }
 
@@ -3025,8 +2845,6 @@ TEST_CASE("every motion system runs in a new simulation, and the ones switched o
 }
 
 TEST_CASE("RIGHT OF WAY switched off in a run gives the run of its setting turned off then") {
-    // The corridor's head-on standstill, switched once RIGHT OF WAY has granted: both end the
-    // grants at once, with an event per holder, and grant none after.
     Simulation corridor(corridor_fixture());
     corridor.set_workload(false);
     corridor.record_events(true);
@@ -3064,8 +2882,6 @@ TEST_CASE("RIGHT OF WAY switched off in a run gives the run of its setting turne
 }
 
 TEST_CASE("RESOLVE CONTACTS switched off neither counts nor resolves a contact") {
-    // The head-on swap without SAFETY STOP, which touches: with contact resolution off the
-    // movers overlap, uncounted, and no mover shows a contact.
     auto b = fixture();
     b.producers.clear();
     b.movers = {{"west", Model::apm4220, {600, 700}}, {"east", Model::apm4220, {1600, 700}}};
@@ -3093,7 +2909,6 @@ TEST_CASE("RESOLVE CONTACTS switched off neither counts nor resolves a contact")
         if (const auto contact = kinetra::collide(movers[0].body, movers[1].body))
             deepest = std::max(deepest, contact->penetration);
         if (!switched_while_touching && resolved.fleet().movers[0].contacting) {
-            // Switched off while touching, no mover shows a contact any more.
             Simulation switched = resolved;
             switched.switch_system(detail::motion_system::contacts, false);
             for (const auto &m : switched.fleet().movers)
@@ -3114,8 +2929,6 @@ TEST_CASE("RESOLVE CONTACTS switched off neither counts nor resolves a contact")
 }
 
 TEST_CASE("PREPARE ROUTES switched off follows each route in the mover's own step") {
-    // Without coordination no route is prepared, so the switch changes nothing; with corridor
-    // traffic coordination reads the routes of the last tick, and the tick still runs.
     for (const bool coordinated : {false, true}) {
         CAPTURE(coordinated);
         Simulation prepared(corridor_fixture()), unprepared(corridor_fixture());
@@ -3135,8 +2948,6 @@ TEST_CASE("PREPARE ROUTES switched off follows each route in the mover's own ste
 }
 
 TEST_CASE("every catalog floor runs with both switchable systems off") {
-    // The rows' promise, that a system with a row leaves a tick that runs: every bundled floor,
-    // under every profile and with the coordination on that reads prepared routes.
     for (const auto &file : discover_blueprints(default_blueprint_directory())) {
         for (const auto profile : {SteeringProfile::improved, SteeringProfile::original,
                                    SteeringProfile::experimental_rvo, SteeringProfile::reciprocal}) {
@@ -3180,12 +2991,10 @@ TEST_CASE("a stop line never crosses the mover it stops") {
     body.shape = kinetra::Shape::box;
     body.half_extents = {50, 50};
     const kinetra::Aabb area{{0, 0}, {200, 100}};
-    // Clear of the area: the line is the area's side that faces the body.
     body.position = {260, 50};
     auto line = detail::stop_before(body, area);
     CHECK(line.start == kinetra::Vec2{200, 0});
     CHECK(line.end == kinetra::Vec2{200, 100});
-    // Already 20 mm past that side: the line moves to the body's face, so it only brakes.
     body.position = {230, 50};
     line = detail::stop_before(body, area);
     CHECK(line.start.x == 180);
@@ -3220,8 +3029,6 @@ TEST_CASE("assigning a body field by field gives what an assignment gives") {
                a.angular_velocity == b.angular_velocity && a.mass == b.mass &&
                a.restitution == b.restitution && a.friction == b.friction && a.vertices == b.vertices;
     };
-    // Without vertices on either side only the fields are assigned; with them on either, the
-    // whole body.
     const std::array<const kinetra::Body *, 3> bodies{&box, &polygon, &plain};
     for (const auto *from : bodies)
         for (const auto *to : bodies) {
@@ -3244,7 +3051,6 @@ TEST_CASE("a valid body takes every field of the body it is given, and rejects a
     moved.position = {1, 2};
     moved.velocity = {3, 4};
     moved.acceleration = {5, 6};
-    // One field apart from the box each: a valid body must take it, not only the motion.
     auto heavier = moved, wider = moved, turned = moved, fixed = moved;
     heavier.mass = 12;
     wider.half_extents.y = 9;
@@ -3275,8 +3081,6 @@ TEST_CASE("a valid body takes every field of the body it is given, and rejects a
             detail::assign_valid(valid, *from);
             CHECK(same(valid.body(), *from));
         }
-    // A nonfinite motion on an otherwise equal body, and an invalid field, are both rejected,
-    // and the valid body keeps what it held.
     auto lost = moved;
     lost.velocity.x = std::numeric_limits<float>::quiet_NaN();
     auto weightless = moved;
@@ -3289,11 +3093,6 @@ TEST_CASE("a valid body takes every field of the body it is given, and rejects a
 }
 
 TEST_CASE("a mover stranded after MAKE WAY returns to the factory") {
-    // Recorded on test-environment, seed 42, under Reciprocal on plain A* with every policy and
-    // without SAFETY STOP: mover 4 made way for mover 0 at tick 13092 and braked when its trip
-    // was obstructed. Its way home stayed blocked by mover 0, which waited for the place mover 4
-    // stood on: until 2026-11-28 the factory then stopped for good after six products. With
-    // SAFETY STOP the run goes otherwise; the contact suite's 4320x2400 run strands a mover too.
     Simulation simulation(load_blueprint(i4sim::test::fixture_blueprint("test-environment")), 42);
     auto settings = simulation.motion_settings();
     settings.safety_stop = false;
@@ -3402,8 +3201,6 @@ TEST_CASE("crossing encounters reach both goals without contacts") {
 }
 
 TEST_CASE("Improved's bounded escape keeps a factory free of contacts at 200 and 1600 steps per second") {
-    // The fixture's encounters are planned apart, so the escape never fires there; a factory's
-    // traffic needs it. SAFETY STOP must still keep every pair apart.
     const auto blueprint = load_blueprint(default_blueprint_directory() / "4320x2400.json");
     for (const unsigned steps : {200u, 1600u}) {
         CAPTURE(steps);
@@ -3412,7 +3209,6 @@ TEST_CASE("Improved's bounded escape keeps a factory free of contacts at 200 and
         settings.steps_per_second = steps;
         factory.configure_motion(settings);
         factory.run();
-        // The first product completes after 30 s at 1600 steps per second (#244).
         for (unsigned tick = 0; tick < 45 * steps; ++tick)
             factory.tick();
         CHECK(factory.motion().collisions() == 0);
@@ -3428,7 +3224,7 @@ TEST_CASE("drawing interpolates between a mover's last two ticks") {
     CHECK(distance(simulation.fleet().movers[0].previous_position,
                    simulation.fleet().movers[0].body.position) == 0);
     simulation.run();
-    simulation.updates_per_second(4); // binary fractions keep the clock exact
+    simulation.updates_per_second(4);
     for (int tick = 0; tick < 20; ++tick)
         simulation.advance(0.25);
     const auto before = simulation.fleet().movers[0].body.position;
@@ -3453,7 +3249,7 @@ TEST_CASE("advance follows a run mode only where the run state allows it, at a s
     CHECK(simulation.state() == i4sim::RunState::paused);
     CHECK(simulation.interpolation() == 1);
     simulation.run();
-    simulation.updates_per_second(4); // binary fractions keep the clock exact
+    simulation.updates_per_second(4);
     simulation.advance(1, RunMode::single_tick, 1);
     CHECK_MESSAGE(simulation.ticks() == 1, "a single tick does not step a running simulation");
     simulation.advance(1, RunMode::running, 0.5);
@@ -3490,7 +3286,6 @@ TEST_CASE("the bundled showcase holds six scenes whose scenarios load and apply"
         apply_scenario(*scenario, running);
         CHECK_MESSAGE(running.running(), "Applying a scenario must keep a running simulation running");
         CHECK_MESSAGE(!simulation.workload(), "Scenario workload not applied");
-        // A mover without a goal stays parked, as the blocker in the make-way scene does.
         const bool shuttles = scenario->repeat == ScenarioRepeat::shuttle;
         std::size_t sent = 0;
         for (std::size_t mover = 0; mover < simulation.fleet().movers.size(); ++mover) {
@@ -3505,7 +3300,6 @@ TEST_CASE("the bundled showcase holds six scenes whose scenarios load and apply"
 }
 
 TEST_CASE("the original blueprints have no scenario") {
-    // Discovery stays at the top level, so the showcase scenes are not among these files.
     const auto files = discover_blueprints(default_blueprint_directory());
     REQUIRE_FALSE(files.empty());
     for (const auto &file : files) {
@@ -3519,7 +3313,6 @@ TEST_CASE("each showcase scene runs exactly like its hand-configured setup") {
         const char *name;
         SteeringProfile profile;
         void (*enable)(MotionSettings &);
-        /// One goal per mover, in blueprint order; the movers after the last goal stay parked.
         std::vector<Vec2> goals;
     };
     const auto passing = [](MotionSettings &m) {
@@ -3540,7 +3333,6 @@ TEST_CASE("each showcase scene runs exactly like its hand-configured setup") {
          [](MotionSettings &m) { m.corridor_traffic = true; },
          {{1900, 700}, {300, 700}}},
         {"predictive-passing", SteeringProfile::reciprocal, passing, {{1900, 800}, {500, 800}}},
-        // The four corners of the H swap diagonally, steering straight at their goals.
         {"h-crossing",
          SteeringProfile::improved,
          [](MotionSettings &m) {
@@ -3550,7 +3342,6 @@ TEST_CASE("each showcase scene runs exactly like its hand-configured setup") {
              m.horizon = 0.12;
          },
          {{1323.75f, 843.75f}, {1323.75f, 116.25f}, {116.25f, 843.75f}, {116.25f, 116.25f}}},
-        // Only the through mover drives; the parked mover yields on every leg.
         {"make-way",
          SteeringProfile::reciprocal,
          [](MotionSettings &m) {
@@ -3559,13 +3350,10 @@ TEST_CASE("each showcase scene runs exactly like its hand-configured setup") {
          },
          {{1100, 300}}},
     };
-    // Long enough for the shuttling scenes to turn at least once.
     constexpr std::uint64_t ticks = 6000;
     for (const auto &scene : scenes) {
         CAPTURE(scene.name);
         const auto file = i4sim::test::showcase_blueprint(scene.name);
-        // The setup the presentation and golden tests build by hand, shuttling where the
-        // scene does.
         MotionSettings motion;
         motion.profile = scene.profile;
         scene.enable(motion);
@@ -3608,7 +3396,6 @@ TEST_CASE("shuttling movers turn together after the pause") {
         return s.fleet().movers[0].lifecycle == MoverLifecycle::idle &&
                s.fleet().movers[1].lifecycle == MoverLifecycle::idle;
     };
-    // Runs until both movers have arrived; returns whether a junction wait happened on the way.
     const auto drive_leg = [&] {
         bool waited = false;
         for (int tick = 0; tick < 5000 && !both_idle(); ++tick) {
@@ -3650,28 +3437,24 @@ TEST_CASE("a manual goal ends shuttling for that mover only") {
     Simulation s(crossing_fixture());
     s.set_workload(false);
     const auto west_start = s.fleet().movers[0].body.position;
-    // (300, 300) lies in the northwest forbidden zone.
     CHECK_FALSE(s.shuttle(0, {300, 300}));
     CHECK_FALSE(s.shuttle().contains(0));
     CHECK(s.fleet().movers[0].lifecycle == MoverLifecycle::idle);
     CHECK_THROWS_AS(s.shuttle(2, {1100, 700}), std::out_of_range);
-    CHECK_FALSE(s.shuttle().contains(2)); // The view answers no for an index it does not hold.
+    CHECK_FALSE(s.shuttle().contains(2));
 
     REQUIRE((s.shuttle(0, {1100, 700}) && s.shuttle(1, {700, 1100})));
-    CHECK_FALSE(s.move_to(1, {300, 300})); // A rejected goal changes nothing.
+    CHECK_FALSE(s.move_to(1, {300, 300}));
     CHECK(s.shuttle().contains(1));
     REQUIRE(s.move_to(1, {700, 1100}));
     CHECK_FALSE(s.shuttle().contains(1));
     CHECK(s.shuttle().contains(0));
     s.run();
-    // Each mover is checked from its own arrival, so the test does not depend on which one
-    // the junction lets through first.
     const auto run_until_idle = [&](std::size_t mover) {
         for (int tick = 0; tick < 5000 && s.fleet().movers[mover].lifecycle != MoverLifecycle::idle; ++tick)
             s.tick();
         REQUIRE(s.fleet().movers[mover].lifecycle == MoverLifecycle::idle);
     };
-    // The west mover now shuttles alone, so it turns one pause after its own arrival.
     run_until_idle(0);
     for (std::uint64_t tick = 0; tick < shuttle_pause_steps; ++tick)
         s.tick();
@@ -3694,10 +3477,6 @@ TEST_CASE("every shuttling showcase scene repeats its traffic situation") {
         Simulation s(load_blueprint(file));
         apply_scenario(*scenario, s);
         s.run();
-        // A leg runs from one turn to the next; count the legs in which traffic coordination
-        // stepped in, which is the situation a scene with a coordination feature exists to
-        // show. A scene without one (the H) shows steering alone. A parked mover that makes
-        // way counts as coordination too.
         const auto &motion = scenario->motion;
         const bool coordinates = motion.junction_traffic || motion.corridor_traffic ||
                                  motion.predictive_passing || motion.make_way;
@@ -3733,8 +3512,6 @@ TEST_CASE("every shuttling showcase scene repeats its traffic situation") {
 }
 
 TEST_CASE("the h-crossing scene completes its legs without contacts when a mover starts late") {
-    // The scene runs without path planning; a mover that starts late meets the others at
-    // other places and other moments than the scene does. None of them may lock or touch.
     const auto file = i4sim::test::showcase_blueprint("h-crossing");
     const auto scenario = load_scenario(file);
     REQUIRE(scenario);
@@ -3748,7 +3525,6 @@ TEST_CASE("the h-crossing scene completes its legs without contacts when a mover
             if (delay > 0)
                 s.toggle_mover(late);
             s.run();
-            // Out and back: the second leg starts from the state the first one left.
             constexpr int wanted_legs = 2;
             int legs = 0;
             bool under_way = true;
@@ -3768,10 +3544,6 @@ TEST_CASE("the h-crossing scene completes its legs without contacts when a mover
 }
 
 TEST_CASE("the h-crossing scene swaps its corners in mirrored pairs and leaves no mover behind") {
-    // What the scene shows: a mover and the one diagonally opposite drive each other's path
-    // through the hall's center, and the four arrive together. A leg that only completes
-    // without a collision can still push two of them along a wall of the bar and leave them
-    // at its exit while the others have arrived (#545).
     const auto file = i4sim::test::showcase_blueprint("h-crossing");
     const auto scenario = load_scenario(file);
     REQUIRE(scenario);
@@ -3779,14 +3551,12 @@ TEST_CASE("the h-crossing scene swaps its corners in mirrored pairs and leaves n
     apply_scenario(*scenario, s);
     const auto &movers = s.fleet().movers;
     REQUIRE(movers.size() == 4);
-    // Movers 1 and 4, and 2 and 3, start as each other's image through the hall's center.
     const Vec2 center = (movers[0].body.position + movers[3].body.position) * 0.5f;
     const auto off_mirror = [&](std::size_t mover, std::size_t partner) {
         return kinetra::length(movers[mover].body.position + movers[partner].body.position - center * 2.0f);
     };
     REQUIRE(off_mirror(1, 2) < 0.01f);
     s.run();
-    // Out and back: the second leg starts from the state the first one left.
     constexpr int wanted_legs = 2;
     int legs = 0;
     bool under_way = true;
@@ -3805,8 +3575,6 @@ TEST_CASE("the h-crossing scene swaps its corners in mirrored pairs and leaves n
             ++legs;
             CAPTURE(legs);
             const auto [first, last] = std::minmax_element(arrived.begin(), arrived.end());
-            // The mirrored swap's last mover arrives 0.24 s after its first; the two that a
-            // jam leaves at the bar's exit arrive 0.8 s after the others.
             CHECK_MESSAGE(*last - *first <= steps_in(0.4, scenario->motion), "A leg left movers behind");
         }
         if (!under_way && !idle)
@@ -3814,8 +3582,6 @@ TEST_CASE("the h-crossing scene swaps its corners in mirrored pairs and leaves n
         under_way = !idle;
     }
     CHECK_MESSAGE(legs == wanted_legs, "The movers locked");
-    // The mirrored swap stays within 10 mm of the mirror image, a fifth of a mover's half
-    // width; a leg that jams is over 300 mm off.
     CHECK_MESSAGE(furthest_off_mirror < 25.0f, "The movers did not swap in mirrored pairs");
     CHECK(s.motion().collisions() == 0);
 }
@@ -3860,7 +3626,6 @@ TEST_CASE("an invalid scenario is rejected with its cause") {
     const auto with_scenario = [&](const std::string &scenario) {
         auto text = std::ifstream(i4sim::test::showcase_blueprint("junction-crossing"));
         auto json = std::string(std::istreambuf_iterator<char>(text), {});
-        // Replace the scene's own section with the one under test.
         json = json.substr(0, json.find("\"scenario\"")) + "\"scenario\": " + scenario + "}";
         const auto file = dir / "scenario.json";
         std::ofstream(file) << json;
@@ -3899,10 +3664,8 @@ TEST_CASE("an invalid scenario is rejected with its cause") {
               .find("Unknown property in scenario.goals[].position: z") != std::string::npos);
     CHECK(apply_error(with_scenario(R"({"goals": [{"mover": "south", "position": {"x": 700, "y": 700}}]})"))
               .find("names no mover: south") != std::string::npos);
-    // (300, 300) lies in the northwest forbidden zone.
     CHECK(apply_error(with_scenario(R"({"goals": [{"mover": "west", "position": {"x": 300, "y": 300}}]})"))
               .find("rejected for mover west") != std::string::npos);
-    // Case-insensitive like the rest of the blueprint, and the RVO profile accepts both spellings.
     const auto loaded = load_scenario(with_scenario(R"({"Motion": {"Profile": "Experimental_RVO"}})"));
     REQUIRE(loaded);
     CHECK(loaded->motion.profile == SteeringProfile::experimental_rvo);
@@ -4062,8 +3825,6 @@ TEST_CASE("a blocked producer pauses its recipe and resumes it") {
 }
 
 TEST_CASE("a product that found every producer blocked is scheduled in the tick after one opens") {
-    // While every producer of its step is unavailable, a waiting product skips the search for
-    // one; unblocking a producer must end that at once.
     Simulation simulation(fixture());
     simulation.set_workload(false);
     for (std::size_t i = 0; i < simulation.production().producers().size(); ++i)
@@ -4075,7 +3836,6 @@ TEST_CASE("a product that found every producer blocked is scheduled in the tick 
     REQUIRE(simulation.production().products().size() == 1);
     REQUIRE(simulation.production().products()[0].state == ProductState::waiting);
     REQUIRE_FALSE(simulation.production().products()[0].producer);
-    // The Staubli takes no housing, so its opening changes nothing for this product.
     simulation.toggle_producer(1);
     simulation.tick();
     CHECK_FALSE(simulation.production().products()[0].producer);
@@ -4087,10 +3847,6 @@ TEST_CASE("a product that found every producer blocked is scheduled in the tick 
 }
 
 TEST_CASE("a product that found every queue full takes the place a completed product leaves") {
-    // With one place per queue and the Staubli blocked, only the Manuel places a lever. The
-    // second trimmer leaves the Kuka while the first is still at the Manuel, finds its queue
-    // full and waits without a producer; the first one's completion, which queues nothing
-    // else, must let it in.
     auto blueprint = fixture();
     blueprint.producer_max_queue = 1;
     blueprint.movers.push_back({"APM4220_2", Model::apm4220, {300, 900}});
@@ -4111,7 +3867,6 @@ TEST_CASE("a product that found every queue full takes the place a completed pro
     INFO(recipe_diagnostics(simulation));
     REQUIRE(simulation.production().completed() == 1);
     REQUIRE_MESSAGE(waited, "The second product never waited for the Manuel's full queue");
-    // In the tick the first product completed, after it in the product order.
     REQUIRE(manuel.queue.size() == 1);
     CHECK(manuel.queue.front() == second);
     for (int tick = 0; tick < 30000 && simulation.production().completed() < 2; ++tick)
@@ -4120,10 +3875,6 @@ TEST_CASE("a product that found every queue full takes the place a completed pro
 }
 
 TEST_CASE("a search that found a free producer and chose none is repeated in the next tick") {
-    // Only a search that skipped every producer is remembered. A mover infinitely far away
-    // makes every transport cost infinite, so the search finds the Kuka free and chooses
-    // nothing; with the mover back, and no queue or producer changed, the next tick's search
-    // must run and choose it.
     const auto blueprint = fixture();
     const Simulation built(blueprint);
     const detail::FloorPlan floor(blueprint);
@@ -4142,7 +3893,6 @@ TEST_CASE("a search that found a free producer and chose none is repeated in the
     production.update(goals);
     REQUIRE(product.producer == 0u);
     REQUIRE(product.mover == 0u);
-    // Blocking the Kuka takes the product out of its queue; it keeps its mover.
     production.toggle_producer(0);
     production.update(goals);
     REQUIRE(product.state == ProductState::waiting);
@@ -4159,8 +3909,6 @@ TEST_CASE("a search that found a free producer and chose none is repeated in the
 }
 
 namespace {
-/// The movers of `blueprint` at their parking places, as `detail::Fleet` holds them, with
-/// `Fleet::enclosed` as a simulation sets it.
 detail::Fleet parked_fleet(const Blueprint &blueprint, const detail::FloorPlan &floor) {
     const Simulation built(blueprint);
     detail::Fleet fleet;
@@ -4177,12 +3925,9 @@ detail::Fleet parked_fleet(const Blueprint &blueprint, const detail::FloorPlan &
         fleet.enclosed.push_back(detail::enclosed(floor, fleet, i, goals));
     return fleet;
 }
-} // namespace
+}
 
 TEST_CASE("the movers test-environment's parking block shuts in have enclosed parking places") {
-    // The 4 by 2 block lies against the north wall with a forbidden zone to its west: with every
-    // mover parked, the top row but its east end has no way out, the bottom row and the
-    // APM4330 row south of the aisle have.
     const auto blueprint = load_blueprint(i4sim::test::fixture_blueprint("test-environment"));
     const detail::FloorPlan floor(blueprint);
     const auto fleet = parked_fleet(blueprint, floor);
@@ -4191,14 +3936,10 @@ TEST_CASE("the movers test-environment's parking block shuts in have enclosed pa
         CAPTURE(fleet.movers[i].definition.id);
         CHECK(fleet.enclosed[i] == (i < 3));
     }
-    // Without a goal to reach, no place counts as enclosed.
     CHECK_FALSE(detail::enclosed(floor, fleet, 0, {}));
 }
 
 TEST_CASE("a mover with a product waits clear of an enclosed parking place and of the processing goal") {
-    // On test-environment, a mover whose product is queued behind another waits at its parking
-    // place only when that is not enclosed: at an enclosed one, the neighbors that park around it
-    // meanwhile close it in before its turn (the run that stopped producing on 2026-11-27).
     const auto blueprint = load_blueprint(i4sim::test::fixture_blueprint("test-environment"));
     const detail::FloorPlan floor(blueprint);
     auto fleet = parked_fleet(blueprint, floor);
@@ -4212,7 +3953,6 @@ TEST_CASE("a mover with a product waits clear of an enclosed parking place and o
     auto &outer = fleet.movers[4];
     REQUIRE(fleet.enclosed[0]);
     REQUIRE_FALSE(fleet.enclosed[4]);
-    // Without a product both wait at their parking places, as before.
     CHECK(goals.holding_position(inner, kuka) == inner.parking);
     CHECK(goals.holding_position(outer, kuka) == outer.parking);
     inner.product = 1;
@@ -4226,9 +3966,6 @@ TEST_CASE("a mover with a product waits clear of an enclosed parking place and o
 }
 
 TEST_CASE("a mover waits for its producer outside a passage one cell wide") {
-    // On 4320x2400 the nearest free cell to some producers is the one-cell aisle between two
-    // producers' footprints: a mover with a product whose parking place is enclosed waited there
-    // and closed the aisle (#244). No producer's holding place is a passage now.
     const auto blueprint = load_blueprint(default_blueprint_directory() / "4320x2400.json");
     const detail::FloorPlan floor(blueprint);
     auto fleet = parked_fleet(blueprint, floor);
@@ -4256,17 +3993,12 @@ TEST_CASE("a mover waits for its producer outside a passage one cell wide") {
 TEST_CASE("a passage cell is free and closed on both sides along one axis") {
     const auto blueprint = load_blueprint(default_blueprint_directory() / "4320x2400.json");
     const detail::FloorPlan floor(blueprint);
-    // The aisle between Kuka 4 and Staubli 4.
     CHECK(floor.passage_cell(floor.grid().cell({2280, 1320})));
-    // Open floor, and a producer's own blocked cell.
     CHECK_FALSE(floor.passage_cell(floor.grid().cell({2280, 840})));
     CHECK_FALSE(floor.passage_cell(floor.grid().cell({2040, 1320})));
 }
 
 TEST_CASE("a free mover at an enclosed parking place counts one mover length farther") {
-    // Two free movers on the open fixture floor; the one marked enclosed stands nearer the Kuka.
-    // It is taken only when it stands more than `mover_max_extent` nearer, so an outer mover
-    // leaves first and the inner places stay where neighbors cannot close them in.
     const auto allocated = [](float inner_x) {
         auto blueprint = fixture();
         blueprint.movers = {{"outer", Model::apm4220, {1000, 700}},
@@ -4288,22 +4020,16 @@ TEST_CASE("a free mover at an enclosed parking place counts one mover length far
         REQUIRE(product.mover);
         return *product.mover;
     };
-    // 7 mm beside it and about 100 mm nearer: the outer mover goes.
     CHECK(allocated(880) == 0u);
-    // About 230 mm nearer: the inner one does.
     CHECK(allocated(700) == 1u);
 }
 
 TEST_CASE("a border contact is counted in a mover's first tick at a place and in every later one") {
-    // Contact resolution tests the border candidates around a mover directly in its first tick
-    // at a place, and from the second tick on the borders it lists there. Both must find the
-    // wall the mover overlaps, and no wall for the second mover, which stands clear of them.
     auto blueprint = fixture();
     blueprint.movers[0].position = {-10, 700};
     blueprint.movers.push_back({"APM4220_2", Model::apm4220, {1000, 700}});
     Simulation simulation(blueprint);
     simulation.set_workload(false);
-    // Held, the mover stays 10 mm inside the west wall: contact resolution leaves it there.
     simulation.toggle_mover(0);
     simulation.run();
     const auto start = simulation.fleet().movers[0].body.position;
@@ -4315,8 +4041,6 @@ TEST_CASE("a border contact is counted in a mover's first tick at a place and in
         CHECK(simulation.fleet().movers[0].contacting);
         CHECK(simulation.fleet().movers[0].body.position == start);
     }
-    // Released, it is pushed out a part of the overlap per tick: at a new place in every tick
-    // at first, then at rest on the wall's skin of 0.001 mm, still counted as touching.
     simulation.toggle_mover(0);
     float x = start.x;
     int moved = 0, rested = 0;
@@ -4385,7 +4109,6 @@ TEST_CASE("a manual goal names the reason it is refused, held first, and changes
     simulation.set_workload(false);
     const auto &mover = simulation.fleet().movers[0];
     const auto rejection = [&](Vec2 goal) { return simulation.move_to(0, goal).rejection; };
-    // The Kuka producer blocks the cell (0, 0) to (200, 200).
     CHECK(rejection({100, 100}) == GoalRejection::blocked);
     CHECK(rejection({-10, 800}) == GoalRejection::blocked);
     CHECK(rejection({2500, 800}) == GoalRejection::blocked);
@@ -4408,7 +4131,6 @@ TEST_CASE("a manual goal names the reason it is refused, held first, and changes
     CHECK(west.move_to(0, {2000, 800}).rejection == GoalRejection::unreachable);
     CHECK(west.fleet().movers[0].lifecycle == MoverLifecycle::idle);
 
-    // Cells of 100 mm hold no APM4220 (113 mm) between two blocked cells.
     auto slot = fixture();
     slot.cell_size = {100, 100};
     slot.zones.push_back({"west of the slot", {1300, 0}, {100, 1600}});
@@ -4426,18 +4148,14 @@ TEST_CASE("a manual goal where the mover does not fit moves to the nearest point
     const auto &mover = simulation.fleet().movers[0];
     const float half = mover.body.half_extents.x;
     REQUIRE(half == doctest::Approx(56.5f));
-    // Within half a mover of the north wall: only y moves.
     REQUIRE(simulation.move_to(0, {1100, 20}));
     CHECK(mover.destination == Vec2{1100, half});
     CHECK(mover.route.route().back() == mover.destination);
     CHECK(mover.goal_source == GoalKind::manual);
-    // East of the Kuka producer's cell: only x moves, to the cell's side.
     REQUIRE(simulation.move_to(0, {250, 150}));
     CHECK(mover.destination == Vec2{200 + half, 150});
-    // Diagonal to the producer's cell, either axis frees the footprint; the nearer wins.
     REQUIRE(simulation.move_to(0, {210, 220}));
     CHECK(mover.destination == Vec2{210, 200 + half});
-    // A shuttle turns at the point it moved to.
     const Vec2 far_end{1100, 1600 - half};
     REQUIRE(simulation.shuttle(0, {1100, 1590}));
     CHECK(mover.destination == far_end);
@@ -4555,9 +4273,6 @@ TEST_CASE("an invalid blueprint is rejected with its file name") {
 }
 
 TEST_CASE("deeply nested JSON is an error, or an ignored field, and never overflows the stack") {
-    // Run through the blueprint fuzz target (tests/README.md#blueprint-fuzzing), a million nested
-    // arrays, 2 MB and so within the size limit, overflowed the stack while property names
-    // were lowered. Nesting has no limit, so a blueprint with a deep unknown field still loads.
     constexpr std::size_t depth = 1000000;
     const std::string deep = std::string(depth, '[') + std::string(depth, ']');
     const auto dir = std::filesystem::temp_directory_path() / "kinetra-i4sim-regression";
@@ -4565,7 +4280,6 @@ TEST_CASE("deeply nested JSON is an error, or an ignored field, and never overfl
     const auto nested = dir / "deeply-nested.json";
     std::ofstream(nested, std::ios::binary) << deep;
     CHECK_THROWS_AS(load_blueprint(nested), std::runtime_error);
-    // No object, so no scenario section: load_scenario reports none.
     CHECK_FALSE(load_scenario(nested).has_value());
     CHECK_THROWS_AS(parse_motion_settings(deep, "nested"), std::runtime_error);
 
@@ -4582,8 +4296,6 @@ TEST_CASE("deeply nested JSON is an error, or an ignored field, and never overfl
 }
 
 TEST_CASE("a station may stand outside the floor up to twice its size, with its processing place inside") {
-    // The reference's H layout draws its stations below the hall; the blueprint format keeps
-    // accepting that, so only the processing place has to be reachable.
     const auto dir = std::filesystem::temp_directory_path() / "kinetra-i4sim-regression";
     std::filesystem::create_directories(dir);
     const auto with_station = [&](const std::string &name, float y) {
@@ -4629,7 +4341,7 @@ Simulation start_parked_blocker(bool refuge, bool make_way) {
     simulation.run();
     return simulation;
 }
-} // namespace
+}
 
 TEST_CASE("make way uses a checked refuge and returns the parked mover without contact") {
     auto simulation = start_parked_blocker(true, true);
@@ -4690,8 +4402,6 @@ TEST_CASE("make way times out and returns even while the beneficiary needs the p
     REQUIRE(simulation.fleet().movers[1].goal_source == GoalKind::making_way);
     const auto start = simulation.ticks();
 
-    // Both movers are limited to a crawl so the beneficiary still needs the original
-    // parking space at the deadline, while reverse travel to parking remains clear.
     auto settings = simulation.motion_settings();
     settings.speed = 0.000025 * 200;
     simulation.configure_motion(settings);
@@ -4749,11 +4459,6 @@ TEST_CASE("a persistent traffic wait cannot veto an expired make way return") {
 }
 
 TEST_CASE("a yielding mover that gets no nearer after its trip ended goes back to the factory") {
-    // Recorded on test-environment under Reciprocal with every policy at 800 steps per second,
-    // seed 4: mover 9 drove home from a trip that had ended and met mover 8, bound for the
-    // parking place behind it, nose to nose. It kept driving, so it never stood still on its
-    // own, and it stayed under MAKE WAY for good, with the product whose turn it was: no
-    // product after 710 of 1,500 seconds. MotionStep counts the steps without route progress.
     const auto scenario = start_parked_blocker(true, false);
     const detail::FloorPlan floor(scenario.blueprint());
     detail::Fleet fleet;
@@ -4799,7 +4504,6 @@ TEST_CASE("a yielding mover that gets no nearer after its trip ended goes back t
         REQUIRE(yielding.moving());
         REQUIRE(yielding.destination == yielding.parking);
 
-        // On its way home with headway it keeps yielding, however long the drive.
         for (std::uint64_t tick = 0; tick < 2 * step.stranded; ++tick)
             advance(step.stranded - 1);
         CHECK(yielding.goal_source == GoalKind::making_way);
@@ -4815,7 +4519,6 @@ TEST_CASE("a yielding mover that gets no nearer after its trip ended goes back t
             CHECK(yielding.goal_source == GoalKind::automatic);
             CHECK(yielding.moving());
             CHECK(yielding.destination == yielding.parking);
-            // The lifecycle forgot the trip: the mover can make way again.
             advance(0);
             CHECK(yielding.goal_source == GoalKind::automatic);
             CHECK(i4sim::test::count(log.events(), EventKind::make_way_ended) == 1);
@@ -4973,8 +4676,6 @@ TEST_CASE("a braking make way trip retries its checked return when an obstructio
     REQUIRE(yielding.goal_source == GoalKind::making_way);
     REQUIRE(yielding.destination != yielding.parking);
 
-    // The outbound leg now heads deeper into the corridor, and a third mover
-    // occupies the only withdrawal route to the parking reservation.
     yielding.body.position = {800, 700};
     yielding.destination = {1000, 700};
     yielding.route.follow({yielding.destination});
@@ -5035,7 +4736,6 @@ TEST_CASE("a newly admitted exit can invalidate a make way leg outside the junct
     traffic.configure(floor, step);
     detail::Goals goals{floor, fleet, traffic, passing, log, step, 1};
 
-    // The prospective leg lies east of the junction and enters its exit pocket.
     auto probe = fleet.movers[1];
     probe.body.position = {875, 900};
     const std::array leg{Vec2{875, 700}};
@@ -5046,8 +4746,6 @@ TEST_CASE("a newly admitted exit can invalidate a make way leg outside the junct
 }
 
 namespace {
-/// The movers of the recorded passing pair at the tick its plan formed, for driving the
-/// adapter directly; `coordinate` forms the same plan again from them.
 struct PassingBench {
     Simulation scenario = passing_pair(SteeringProfile::reciprocal);
     std::optional<detail::FloorPlan> floor;
@@ -5064,7 +4762,6 @@ struct PassingBench {
                               std::max(fleet.max_half.y, mover.body.half_extents.y)};
         fleet.progress.resize(fleet.movers.size());
     }
-    /// One coordination at `tick`, after the traffic state of the tick was reset.
     void coordinate(std::uint64_t tick) {
         detail::Traffic::begin_tick(fleet);
         passing.coordinate(*floor, fleet, detail::per_tick_settings(scenario.motion_settings()), tick, log);
@@ -5081,7 +4778,7 @@ struct PassingBench {
         return end;
     }
 };
-} // namespace
+}
 
 TEST_CASE("a participant that stops, is held or comes under traffic control ends its plan, in "
           "participant order") {
@@ -5100,8 +4797,6 @@ TEST_CASE("a participant that stops, is held or comes under traffic control ends
         {"control", [&](detail::Fleet &f) { control(f, 1); }, PassingEnd::traffic_control},
         {"retreating", [](detail::Fleet &f) { f.movers[1].coordination.corridor_retreating = true; },
          PassingEnd::traffic_control},
-        // The first participant decides: its control before the second one's stop, and the
-        // other way round.
         {"control first",
          [&](detail::Fleet &f) {
              control(f, 0);
@@ -5114,7 +4809,6 @@ TEST_CASE("a participant that stops, is held or comes under traffic control ends
              control(f, 1);
          },
          PassingEnd::participant_stopped},
-        // Within one participant: stopped before held before traffic control.
         {"stopped and controlled",
          [&](detail::Fleet &f) {
              f.movers[0].lifecycle = MoverLifecycle::idle;
@@ -5150,16 +4844,12 @@ TEST_CASE("a new goal outside a plan keeps a failed pair's retry wait, one insid
         const auto tick = bench.scenario.ticks();
         bench.coordinate(tick);
         REQUIRE(bench.passing.pairs() == 1);
-        // The plan fails: a participant is held, so both wait passing_retry_steps.
         bench.fleet.movers[1].operator_held = true;
         bench.coordinate(tick + 1);
         REQUIRE(bench.last_end() == PassingEnd::participant_held);
         bench.fleet.movers[1].operator_held = false;
-        // A goal for a mover in no plan reaches the adapter as a cancel; it must not end the
-        // wait of either.
         bench.cancel(0, tick + 2);
         bench.cancel(1, tick + 2);
-        // The wait counts coordinations, one per tick; the pair forms again once it has passed.
         std::uint64_t now = tick + 2;
         for (; now < tick + 1 + passing_retry_steps; ++now) {
             bench.coordinate(now);
@@ -5210,22 +4900,16 @@ TEST_CASE("a force so small that braking never ends still lets stalls be observe
     Simulation simulation(fixture());
     simulation.set_workload(false);
     auto settings = simulation.motion_settings();
-    // The smallest normal float: at the default speed of 2 the braking distance, 4 / force,
-    // is 2^128 and overflows, without a denormal that flush-to-zero would read as 0.
     settings.acceleration_limit = double(std::numeric_limits<float>::min()) * 200 * 200;
     REQUIRE_NOTHROW(simulation.configure_motion(settings));
     REQUIRE(simulation.move_to(0, {1900, 750}));
     simulation.run();
     for (int tick = 0; tick < 200; ++tick)
         REQUIRE_NOTHROW(simulation.tick());
-    // Mover 0 cannot accelerate, so its route makes no progress and an episode starts.
     CHECK(simulation.stalls().details(0));
 }
 
 TEST_CASE("the recorded 4320x2400 stall of a mover pushed from its goal is diagnosed as pushed back") {
-    // Seed 159 under Reciprocal with MAKE WAY: from tick 8380 mover 21 pushes mover 4 away from
-    // its goal for over three thousand ticks. The recording is of steering alone, without SAFETY
-    // STOP. (Until #244's last step seed 19, mover 7 pushing mover 17 from tick 7193.)
     Simulation simulation(load_blueprint(default_blueprint_directory() / "4320x2400.json"), 159);
     auto settings = simulation.motion_settings();
     settings.profile = SteeringProfile::reciprocal;
@@ -5243,9 +4927,6 @@ TEST_CASE("the recorded 4320x2400 stall of a mover pushed from its goal is diagn
 }
 
 namespace {
-/// Runs `4320x2400`, seed 159, under Reciprocal with MAKE WAY for 12,000 ticks, with or without
-/// RIGHT OF WAY, and returns the longest stall episode of mover 4 and the simulation. Without
-/// SAFETY STOP, as the stall was recorded.
 std::pair<std::uint64_t, Simulation> pushed_mover_run(bool right_of_way) {
     Simulation simulation(load_blueprint(default_blueprint_directory() / "4320x2400.json"), 159);
     auto settings = simulation.motion_settings();
@@ -5264,13 +4945,9 @@ std::pair<std::uint64_t, Simulation> pushed_mover_run(bool right_of_way) {
             longest = std::max(longest, event.tick - event.stall->detected_at);
     return {longest, std::move(simulation)};
 }
-} // namespace
+}
 
 TEST_CASE("right of way ends the recorded stall of a mover pushed from its goal") {
-    // Without it, mover 21 pushes mover 4 off its goal for 3,297 ticks. With it the run differs
-    // from the policy's first grant, so that push does not come back: mover 2 pushes mover 4
-    // instead, and its stall ends within one right of way, 480 ticks (69 when recorded at #244's
-    // last step).
     CHECK(pushed_mover_run(false).first > 1000);
     auto [longest, simulation] = pushed_mover_run(true);
     CHECK(longest > 0);
@@ -5280,8 +4957,6 @@ TEST_CASE("right of way ends the recorded stall of a mover pushed from its goal"
     CHECK(std::any_of(events.begin(), events.end(), [&](const SimulationEvent &event) {
         return event.kind == EventKind::right_of_way_granted && event.movers[0] == 4 && event.movers[1] == 2;
     }));
-    // Every right of way that started and ended lasted its window of four stall windows, or
-    // ended early when its mover left its route.
     for (const auto &event : events)
         if (event.kind == EventKind::right_of_way_ended)
             CHECK(std::any_of(events.begin(), events.end(), [&](const SimulationEvent &granted) {
@@ -5294,7 +4969,6 @@ TEST_CASE("right of way ends the recorded stall of a mover pushed from its goal"
 TEST_CASE("a mover with the right of way is marked, and turning the policy off ends it") {
     auto [longest, simulation] = pushed_mover_run(true);
     (void)longest;
-    // Run on until some mover holds the right of way.
     std::optional<std::size_t> holder;
     for (int tick = 0; tick < 20000 && !holder; ++tick) {
         simulation.tick();
@@ -5309,7 +4983,6 @@ TEST_CASE("a mover with the right of way is marked, and turning the policy off e
     settings.right_of_way = false;
     const auto before = simulation.event_log().events().size();
     simulation.configure_motion(settings);
-    // It ends at once, without another tick.
     CHECK_FALSE(simulation.fleet().movers[*holder].coordination.right_of_way);
     const auto events = simulation.event_log().events().subspan(before);
     CHECK(std::any_of(events.begin(), events.end(), [&](const SimulationEvent &event) {
@@ -5320,8 +4993,6 @@ TEST_CASE("a mover with the right of way is marked, and turning the policy off e
 TEST_CASE("a mover with the right of way loses it when it gets a new goal") {
     auto [longest, simulation] = pushed_mover_run(true);
     (void)longest;
-    // Run on until a mover without a product holds the right of way, so an operator can send
-    // it elsewhere.
     std::optional<std::size_t> holder;
     for (int tick = 0; tick < long_run_ticks && simulation.running() && !holder; ++tick) {
         simulation.tick();
@@ -5331,7 +5002,6 @@ TEST_CASE("a mover with the right of way loses it when it gets a new goal") {
                 holder = i;
     }
     REQUIRE(holder);
-    // Send it to the place of the mover farthest from it.
     const auto &movers = simulation.fleet().movers;
     const auto from = movers[*holder].body.position;
     std::vector<std::size_t> others;
@@ -5347,7 +5017,6 @@ TEST_CASE("a mover with the right of way loses it when it gets a new goal") {
     REQUIRE(sent != others.end());
     const auto before = simulation.event_log().events().size();
     simulation.tick();
-    // The new trip has nothing to do with the push, so the others count on it again.
     CHECK_FALSE(simulation.fleet().movers[*holder].coordination.right_of_way);
     const auto events = simulation.event_log().events().subspan(before);
     CHECK(std::any_of(events.begin(), events.end(), [&](const SimulationEvent &event) {
@@ -5356,7 +5025,6 @@ TEST_CASE("a mover with the right of way loses it when it gets a new goal") {
 }
 
 namespace {
-/// Runs pushed_mover_run(true) on until some mover holds the right of way, and returns it.
 std::optional<std::size_t> first_holder(Simulation &simulation) {
     for (int tick = 0; tick < 20000; ++tick) {
         simulation.tick();
@@ -5366,7 +5034,7 @@ std::optional<std::size_t> first_holder(Simulation &simulation) {
     }
     return std::nullopt;
 }
-} // namespace
+}
 
 TEST_CASE("a held mover loses the right of way in the next tick") {
     auto [longest, simulation] = pushed_mover_run(true);
@@ -5377,7 +5045,6 @@ TEST_CASE("a held mover loses the right of way in the next tick") {
     REQUIRE(simulation.fleet().movers[*holder].operator_held);
     const auto before = simulation.event_log().events().size();
     simulation.tick();
-    // A held mover stands, so it is no longer pushed from a route of its own.
     CHECK_FALSE(simulation.fleet().movers[*holder].coordination.right_of_way);
     const auto events = simulation.event_log().events().subspan(before);
     CHECK(std::any_of(events.begin(), events.end(), [&](const SimulationEvent &event) {
@@ -5390,8 +5057,6 @@ TEST_CASE("a profile that ignores the right of way ends every right of way and g
     (void)longest;
     const auto holder = first_holder(simulation);
     REQUIRE(holder);
-    // Original predicts every neighbor from its velocity, whatever its motion, so a fixed
-    // body changes nothing there: the right of way ends at once, without another tick.
     auto settings = simulation.motion_settings();
     settings.profile = SteeringProfile::original;
     const auto before = simulation.event_log().events().size();
@@ -5411,8 +5076,6 @@ TEST_CASE("a profile that ignores the right of way ends every right of way and g
 }
 
 TEST_CASE("right of way runs from the first tick of a scene whose movers already have goals") {
-    // The scenario's goals make movers move before the first tick, when no traffic control
-    // has been sized yet.
     const auto file = i4sim::test::showcase_blueprint("corridor-passing");
     auto scenario = load_scenario(file);
     REQUIRE(scenario);
@@ -5428,8 +5091,6 @@ TEST_CASE("right of way runs from the first tick of a scene whose movers already
 }
 
 TEST_CASE("make way clears the recorded 4320x2400 departure") {
-    // Seed 16: mover 10 makes way for stalled mover 11, which clears the space it needed at tick
-    // 13965. (Until #244's last step seed 61, mover 20 for mover 23.)
     Simulation simulation(load_blueprint(default_blueprint_directory() / "4320x2400.json"), 16);
     auto settings = simulation.motion_settings();
     settings.profile = SteeringProfile::reciprocal;
@@ -5450,9 +5111,6 @@ TEST_CASE("make way clears the recorded 4320x2400 departure") {
 }
 
 TEST_CASE("make way preserves a parked product and lets the recorded test-environment recipe resume") {
-    // Seed 2: at tick 29613 mover 7, parked with a queued product, makes way for stalled mover 4;
-    // the first of the make-way trips with a product of seeds 1 to 3000 that meets every
-    // requirement below. (Until #244's last step seed 4288, mover 6 for mover 7.)
     const std::size_t yielding = 7, beneficiary = 4;
     Simulation simulation(load_blueprint(i4sim::test::fixture_blueprint("test-environment")), 2);
     auto settings = simulation.motion_settings();
@@ -5484,8 +5142,6 @@ TEST_CASE("make way preserves a parked product and lets the recorded test-enviro
     const auto mover_transport_ticks = blocker.transport_ticks;
     std::uint64_t carrying_movement_ticks = 0;
 
-    // Hold the clone at its refuge until the preceding product leaves the queue.
-    // After releasing the hold, MAKE WAY itself must defer the now-ready product.
     auto queue_head = simulation;
     for (int tick = 0; tick < 1200 && queue_head.fleet().movers[yielding].moving(); ++tick)
         queue_head.tick();
@@ -5561,7 +5217,6 @@ TEST_CASE("the default step converts every setting and rule to the counts of 200
     const MotionSettings defaults;
     CHECK(defaults.steps_per_second == 200);
     const auto step = per_tick_settings(defaults);
-    // Exact: the golden and pressure suites pin results that these values produce.
     CHECK(step.speed == 2.0f);
     CHECK(step.acceleration_limit == 0.6f);
     CHECK(step.horizon == 32.0f);
@@ -5584,10 +5239,6 @@ TEST_CASE("the default step converts every setting and rule to the counts of 200
     CHECK(step.stranded == 240);
     CHECK(step.make_way_timeout == 1200);
     CHECK(step.make_way_retry == 30);
-    // What counted in steps without a name before 2026-11-30: one step of reaction and of the
-    // workload, the steering's 0.2 mm per step, a push of 1 mm per step squared, a border
-    // strength of 10 mm per step, a cut of 0.01 mm, 0.05 of the speed as passing progress and
-    // 0.05 of it as Reciprocal's bias to the right.
     CHECK(step.reaction == 1.0f);
     CHECK(step.generation == 1);
     CHECK(step.travel_speed == 0.2f);
@@ -5597,7 +5248,6 @@ TEST_CASE("the default step converts every setting and rule to the counts of 200
     CHECK(step.passing_progress == step.speed * 0.05f);
     CHECK(step.passing_bias == 0.05f);
     CHECK(steps_in(shuttle_pause_seconds, defaults) == 400);
-    // h-crossing's force and horizon, the only others a bundled file sets.
     MotionSettings h_crossing;
     h_crossing.acceleration_limit = 40000;
     h_crossing.horizon = 0.12;
@@ -5606,8 +5256,6 @@ TEST_CASE("the default step converts every setting and rule to the counts of 200
 }
 
 namespace {
-/// A floor as large as the largest bundled one, empty but for one mover near its far corner,
-/// where a float position holds steps of a thousandth of a millimeter.
 Blueprint far_corner_fixture() {
     auto b = fixture();
     b.dimension = {8800, 4800};
@@ -5615,12 +5263,8 @@ Blueprint far_corner_fixture() {
     b.movers = {{"far", Model::apm4220, {8000, 4200}}};
     return b;
 }
-} // namespace
+}
 
-// Near its goal a mover slows in proportion to the distance left. At 1600 steps per second and
-// 0.1 mm from this goal it moves 0.0003 mm in a step, less than half the spacing of floats at
-// 8500 mm: before positions kept what their moves leave over, it stood still there for good,
-// 0.004 mm short of counting as arrived, and at 800 steps per second too.
 TEST_CASE("a mover reaches a goal far from the origin at every step, in the same time") {
     const Vec2 goal{8500, 4500};
     std::vector<double> arrival;
@@ -5640,15 +5284,10 @@ TEST_CASE("a mover reaches a goal far from the origin at every step, in the same
         CHECK(mover.body.position == goal);
         arrival.push_back(simulation.time());
     }
-    // The same trip in seconds, to within a hundredth, whatever the step.
     for (const double seconds : arrival)
         CHECK(seconds == doctest::Approx(arrival.front()).epsilon(0.01));
 }
 
-// From rest, with a force far above what the gap needs, the first step's velocity is the gap
-// over the response time: an eighth of the top speed at 1600 steps per second, where a step
-// is an eighth of 0.005 seconds, and all of it at 200. Before 2026-11-30 Original and RVO
-// closed the whole gap in one step at every step.
 TEST_CASE("Original and RVO close the gap to their wanted speed in 0.005 seconds at every step") {
     for (const auto profile : {SteeringProfile::original, SteeringProfile::experimental_rvo}) {
         for (const unsigned rate : {200u, 1600u}) {
@@ -5681,7 +5320,6 @@ TEST_CASE("the workload opens a product every 0.005 seconds at every step") {
         settings.steps_per_second = rate;
         simulation.configure_motion(settings);
         simulation.run();
-        // 0.04 seconds: eight periods have started, and the ninth starts with the next one.
         for (unsigned tick = 0; tick < rate / 25; ++tick)
             simulation.tick();
         CHECK(simulation.production().products().size() == 8);
@@ -5711,10 +5349,7 @@ TEST_CASE("a finer step keeps every setting and rule in seconds") {
     CHECK(step.border_strength == 5.0f);
     CHECK(step.negligible_cut == 0.005f);
     CHECK(step.passing_bias == 0.025f);
-    // A distance: the same millimeters at every step.
     CHECK(step.passing_progress == per_tick_settings(MotionSettings{}).passing_progress);
-    // A whole number of steps stays whole: in float arithmetic 0.3 s at 50 per second would be
-    // 15.000001 steps, and the prediction would count 16.
     MotionSettings fifty;
     fifty.steps_per_second = 50;
     fifty.horizon = 15.0 / 50;
@@ -5752,8 +5387,6 @@ TEST_CASE("a mover crosses the floor in about the same simulated time at twice t
     const auto [fine_time, fine_speed] = cross(400);
     CAPTURE(coarse_time);
     CAPTURE(fine_time);
-    // The same 400 mm/s and 24,000 mm/s², so the trip lasts about as long; at a tick count
-    // it would last twice as long.
     CHECK(coarse_speed == doctest::Approx(400).epsilon(0.001));
     CHECK(fine_speed == doctest::Approx(400).epsilon(0.001));
     CHECK(fine_time == doctest::Approx(coarse_time).epsilon(0.05));
@@ -5770,8 +5403,6 @@ TEST_CASE("a change of step while running keeps each mover's speed and adds up t
         s.tick();
     const auto before = s.fleet().movers[0].body;
     REQUIRE(kinetra::length(before.velocity) > 1);
-    // A coarser step first: the velocity per step doubles, which the top speed, doubled too,
-    // does not limit, so only the conversion can give it.
     auto motion = s.motion_settings();
     motion.steps_per_second = 100;
     s.configure_motion(motion);
@@ -5814,7 +5445,6 @@ TEST_CASE("the time cap holds at every step and across a change of step") {
         while (s.running())
             s.tick();
         CHECK(s.state() == RunState::finished);
-        // The tick whose step reaches the cap is the last.
         CHECK(s.time() >= 0.5 - 1e-12);
         CHECK(s.time() < 0.5 + 1.0 / steps_per_second);
         return s.ticks();
@@ -5855,7 +5485,6 @@ TEST_CASE("the step and the horizon in steps are checked") {
     };
     CHECK(rejected([](MotionSettings &m) { m.steps_per_second = 0; }));
     CHECK(rejected([](MotionSettings &m) { m.steps_per_second = most_steps_per_second + 1; }));
-    // The default 0.16 s span 1024 steps at 6,400 per second, the longest horizon.
     CHECK(rejected([](MotionSettings &m) { m.steps_per_second = 6401; }));
     CHECK(rejected([](MotionSettings &m) { m.horizon = 5.125; }));
     CHECK(rejected([](MotionSettings &m) { m.speed = std::numeric_limits<double>::infinity(); }));

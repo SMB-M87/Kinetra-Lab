@@ -20,7 +20,7 @@ std::string text_field(const Json &root, const char *key, bool required) {
         throw std::runtime_error(std::string("run.json: ") + key + " must be a string");
     return root.at(key).get<std::string>();
 }
-} // namespace
+}
 
 std::string run_json(const RunRecord &record) {
     Json root;
@@ -85,4 +85,4 @@ std::string utc_now() {
     std::strftime(text, sizeof text, "%Y-%m-%dT%H:%M:%SZ", &utc);
     return text;
 }
-} // namespace bench
+}

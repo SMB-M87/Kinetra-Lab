@@ -1,6 +1,3 @@
-// Tests of the shared guide (kinetra_lab/guide.h) with a window: the guide draws in the theme the
-// Runtime holds (Runtime::theme()), the theme a lab sets with Runtime::set_theme().
-// Sound cues (kinetra_lab/sound.h) hand the run's settings to the Runtime's audio.
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/sound.h"
 
@@ -19,7 +16,6 @@ namespace ui = kinetra::ui;
 using kinetra_lab::Guide;
 using kinetra_lab::GuideMemory;
 
-/// A catalog with the cards the guide names.
 ui::CardCatalog test_cards() {
     std::vector<ui::ExplainCard> cards;
     for (const char *id : {"t.help"})
@@ -27,7 +23,7 @@ ui::CardCatalog test_cards() {
             {.id = id, .title = id, .what = "What it is.", .why = {}, .try_this = {}, .source = {}});
     return ui::CardCatalog{std::move(cards)};
 }
-} // namespace
+}
 
 TEST_CASE("the guide lays out and draws in the runtime's theme, and keeps it in a frame without one") {
     kinetra::Runtime runtime("Kinetra guide theme", 320, 240);
@@ -38,7 +34,7 @@ TEST_CASE("the guide lays out and draws in the runtime's theme, and keeps it in 
     REQUIRE(theme.metrics.corner_radius != ui::default_theme().metrics.corner_radius);
     runtime.set_theme(theme);
     Guide guide{test_cards(), std::make_shared<GuideMemory>(), "t.help"};
-    std::vector<float> radii; // the corner radius of every frame the guide hands its screen
+    std::vector<float> radii;
     const auto screen = [&](ui::Frame &frame) { radii.push_back(frame.theme().metrics.corner_radius); };
     runtime.begin({0, 0, 0, 1});
     guide.frame({}, runtime.camera, 1.0 / 60, &runtime, false, screen);
@@ -52,8 +48,6 @@ TEST_CASE("the guide lays out and draws in the runtime's theme, and keeps it in 
 }
 
 TEST_CASE("sound cues hand the run's UI-sound switch to the Runtime's audio both ways") {
-    // The launcher's own click reads Runtime::audio().settings().ui (SMB-M87/Kinetra#417), so the
-    // value a lab's run holds reaches the audio, off as well as on.
     kinetra::Runtime runtime("Kinetra UI sound switch", 320, 240);
     const auto settings = std::make_shared<kinetra::SoundSettings>();
     kinetra_lab::SoundCues cues(settings);
@@ -67,7 +61,6 @@ TEST_CASE("sound cues hand the run's UI-sound switch to the Runtime's audio both
     CHECK(runtime.audio().settings().on);
     CHECK(runtime.audio().settings().volume == doctest::Approx(0.3f));
 
-    // A launcher preview's silent queue leaves the runtime's switch as it is.
     const auto preview = std::make_shared<kinetra::SoundSettings>();
     preview->ui = true;
     kinetra_lab::SoundCues silent(preview, true);
@@ -88,7 +81,6 @@ TEST_CASE("sound cues apply the run's settings to the Runtime's audio and empty 
     CHECK(runtime.audio().settings().on);
     CHECK_MESSAGE(runtime.audio().settings().ui, "flush() applies the UI-sound switch too");
     CHECK(runtime.audio().settings().volume == doctest::Approx(0.3f));
-    // The SOUND row switches the shared value; the next render applies it.
     settings->on = false;
     cues.click_if(true);
     cues.flush(runtime);

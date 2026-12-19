@@ -1,6 +1,3 @@
-# Embeds the launcher's stills, the PNG files of capture_stills.sh in `input_dir`, as bytes in
-# the header `output`, so the launcher needs no asset lookup at runtime; launcher/src/stills.cpp
-# decodes each on first use. A still's name is its file name without `.png`.
 file(GLOB stills LIST_DIRECTORIES false "${input_dir}/*.png")
 list(SORT stills)
 set(header "#pragma once\n#include <array>\n#include <cstdint>\n#include <span>\n#include <string_view>\n\n")
@@ -16,7 +13,6 @@ foreach(file IN LISTS stills)
     endif()
     file(READ "${file}" bytes HEX)
     string(REGEX REPLACE "(..)" "0x\\1," bytes "${bytes}")
-    # Lines of eight bytes.
     string(REGEX REPLACE "((0x..,)(0x..,)(0x..,)(0x..,)(0x..,)(0x..,)(0x..,)(0x..,))" "\\1\n" bytes "${bytes}")
     string(APPEND header "inline constexpr std::uint8_t still_${index}[] = {\n${bytes}};\n")
     string(APPEND table "    {\"${name}\", still_${index}},\n")

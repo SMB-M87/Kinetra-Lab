@@ -1,6 +1,6 @@
 # i4sim cards
 
-The explain cards of everything i4sim draws over a loaded blueprint, as `card` blocks: Kinetra's [make_cards.py](../../../external/Kinetra/tools/README.md#make_cardspy) compiles them into [cards.h](../src/cards.h) ([how](../../README.md#explain-cards)). The debug menu's sections sit with their cards, and the colors at the end. How the guide behaves on screen is in [i4sim's guide](../README.md#on-screen).
+The explain cards of everything i4sim draws over a loaded blueprint, as `card` blocks: Kinetra's [make_cards.py](https://github.com/SMB-M87/Kinetra/wiki/Tools#make_cardspy) compiles them into [cards.h](../src/cards.h) ([how](https://github.com/SMB-M87/Kinetra-Lab/wiki/Labs#explain-cards)). The debug menu's sections sit with their cards, and the colors at the end. How the guide behaves on screen is in [i4sim's guide](https://github.com/SMB-M87/Kinetra-Lab/wiki/I4sim#on-screen).
 
 ## Table of contents
 
@@ -13,7 +13,7 @@ The explain cards of everything i4sim draws over a loaded blueprint, as `card` b
 - [The rest of the screen](#the-rest-of-the-screen)
 - [Colors](#colors)
 
-[i4sim](../README.md) · [Parent guide](../../README.md) · [Documentation index](../../../docs/README.md)
+[i4sim](https://github.com/SMB-M87/Kinetra-Lab/wiki/I4sim) · [Parent guide](https://github.com/SMB-M87/Kinetra-Lab/wiki/Labs) · [Documentation index](https://github.com/SMB-M87/Kinetra-Lab/wiki/Home)
 
 ## The objects
 
@@ -77,7 +77,7 @@ try: Press F to fit the floor, then zoom in on a junction.
 
 The two statistics lines at the bottom show the run's totals and its motion settings; a counter of a policy shows only while the policy is on.
 
-While the on-screen controls show, all the HUD's text moves from the bottom left to the bottom middle, between them, scaled down where it would not fit (in a narrow portrait window the statistics get small: there is no lower bound, as the lines would otherwise run under the controls); a long message starts at the left of that room and wraps at its right. Debug Mode, the debug menu, the layers and the inspector stay mouse and keyboard; a finger that lands on the debug menu or the inspector reaches neither the floor nor a touch control below the panel, and a tap beside them plays as anywhere else. The blueprint screen reads Kinetra's overlay actions: back (Escape) or menu (M) leaves, and on its error page confirm (Enter or Space) retries.
+While the on-screen controls show, all the HUD's text moves from the bottom left to the bottom middle, between them, scaled down where it would not fit (in a narrow portrait window the statistics get small: there is no lower bound, as the lines would otherwise run under the controls); a long message starts at the left of that room and wraps at its right. Debug Mode, the debug menu, the layers and the inspector stay mouse and keyboard; a finger that lands on the debug menu or the inspector reaches neither the floor nor a touch control below the panel, even once it slides off, and a tap beside them plays as anywhere else. A drag pans by where it began: one from the floor, by finger or mouse, keeps panning while it crosses a panel. The blueprint screen reads Kinetra's overlay actions: back (Escape) or menu (M) leaves, and on its error page confirm (Enter or Space) retries.
 
 ```card id=i4sim.hud.time
 title: Time
@@ -393,7 +393,7 @@ try: Switch SAFETY STOP off and look for outlines that overlap.
 
 ## The debug menu
 
-The debug menu ([Controls](../README.md#controls)) has one section open at a time; each row has its own card. Shift+Ctrl or DEBUG opens it; its frame and the SYSTEMS section are every lab's ([debug menu](../../../docs/launcher-overlays.md#debug-menu)), and i4sim's rows are these ([controller_menu.cpp](../src/control/controller_menu.cpp)):
+The debug menu ([Controls](https://github.com/SMB-M87/Kinetra-Lab/wiki/I4sim#controls)) has one section open at a time; each row has its own card. Shift+Ctrl or DEBUG opens it; its frame and the SYSTEMS section are every lab's ([debug menu](https://github.com/SMB-M87/Kinetra-Lab/wiki/Launcher-overlays#debug-menu)), and i4sim's rows are these ([controller_menu.cpp](../src/control/controller_menu.cpp)):
 
 | Section | Rows |
 | --- | --- |
@@ -401,7 +401,7 @@ The debug menu ([Controls](../README.md#controls)) has one section open at a tim
 | LAYERS | GRID, HEATMAP, PATHS, VELOCITY, FORCES, AIDS, BORDERS, DETECTION, CONTACT SHAPES, each with its parts below it while on; arrows are a share of SPEED or FORCE |
 | MOTION | PROFILE, PLANNER (HEAT A*, A*, OFF), RECOVERY, SAFETY STOP, SPEED, FORCE, HORIZON, STEP, RESET PARAMETERS |
 | TRAFFIC | CORRIDOR, JUNCTION and PARKING TRAFFIC, PREDICTIVE PASS, MAKE WAY, DEPARTURE CHECK, RIGHT OF WAY |
-| SYSTEMS | PREPARE ROUTES, RESOLVE CONTACTS: the [motion systems](../README.md#a-motion-tick) that may be switched off, a debug function |
+| SYSTEMS | PREPARE ROUTES, RESOLVE CONTACTS: the [motion systems](https://github.com/SMB-M87/Kinetra-Lab/wiki/I4sim#a-motion-tick) that may be switched off, a debug function |
 
 ```card id=i4sim.menu.panel
 title: Debug menu
@@ -647,7 +647,7 @@ try: Lock on a mover and ride along through a junction.
 
 ## The settings panel
 
-The panel and its rows are every lab's ([settings policy](../../../docs/launcher-overlays.md#settings-policy)); each row has its card.
+The panel and its rows are every lab's ([settings policy](https://github.com/SMB-M87/Kinetra-Lab/wiki/Launcher-overlays#settings-policy)); each row has its card.
 
 ```card id=i4sim.settings.panel
 title: Settings
@@ -703,6 +703,13 @@ title: Sound
 what: Plays short sound effects, at a low volume.
 why: Clicks sound when a button takes them; the movers run the same either way.
 try: Turn it off, then open another lab: it stays off for the run.
+```
+
+```card id=i4sim.settings.volume
+title: Volume
+what: Sets how loud every sound plays, from 0 (silent) to 1; it starts at 0.3.
+why: Softer clicks, the same clicks; the movers run the same at any volume.
+try: Drag it to 0: everything is silent while SOUND stays on, and it holds for the run.
 ```
 
 ```card id=i4sim.settings.data_folder
@@ -762,13 +769,6 @@ try: Restart with the same seed and see the same run.
 ```
 
 ## The rest of the screen
-
-```card id=i4sim.hud.move_stick
-title: Move stick
-what: Pans the camera the way you push it, at the speed the keys give.
-why: It shows on a touch screen from your first touch, and hides when you use a key or the mouse.
-try: Push it toward a producer, then tap the producer.
-```
 
 ```card id=i4sim.hud.restart_button
 title: Restart button

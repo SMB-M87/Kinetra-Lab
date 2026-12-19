@@ -54,4 +54,4 @@ std::optional<kinetra::InspectorSnapshot> inspect_agent(const Simulation &simula
             inspector_number(simulation.reciprocal_avoidance() ? tuning.horizon : tuning.lookahead) + " S"}}},
          std::move(route)}};
 }
-} // namespace demo
+}

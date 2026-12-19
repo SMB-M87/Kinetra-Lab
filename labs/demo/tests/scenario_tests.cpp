@@ -14,7 +14,7 @@
 
 namespace {
 constexpr double tick = demo::testing::frame_seconds;
-} // namespace
+}
 
 TEST_CASE("the catalog lists twelve scenarios in launcher order with their CLI names") {
     const std::vector<std::string> names{"terrain", "gravity",    "maze",  "doorway", "corridor", "crossing",
@@ -35,7 +35,6 @@ TEST_CASE("the catalog lists twelve scenarios in launcher order with their CLI n
 }
 
 TEST_CASE("each built-in layout builds its scene's bodies: frame, walls, player, props and agents") {
-    // Walls and agents of each authored scene before its layout became data (#502, step 3).
     const std::vector<std::pair<demo::Scenario, std::pair<std::size_t, std::size_t>>> scenes{
         {demo::Scenario::gravity, {0, 0}},     {demo::Scenario::maze, {43, 6}},
         {demo::Scenario::doorway, {2, 6}},     {demo::Scenario::corridor, {2, 12}},
@@ -52,7 +51,6 @@ TEST_CASE("each built-in layout builds its scene's bodies: frame, walls, player,
         CHECK(layout.script.has_value() == (scenario != demo::Scenario::gravity));
         const demo::Simulation scene(48, 42, scenario);
         const auto &world = scene.bodies().world();
-        // The frame's four walls come first, then the layout's, then GRAVITY's two platforms.
         const auto walls = scene.streamer().handles();
         REQUIRE(walls.size() == 4 + layout.walls.size() + (layout.props ? 2 : 0));
         for (std::size_t index = 0; index < layout.walls.size(); ++index) {
@@ -70,7 +68,6 @@ TEST_CASE("each built-in layout builds its scene's bodies: frame, walls, player,
                 CHECK(body.radius == wall.radius);
             }
         }
-        // The player, GRAVITY's six props, then one agent per home, on the body built there.
         CHECK(scene.bodies().moving_count() == 1 + (layout.props ? 6 : 0) + layout.homes.size());
         const auto &player = world.body(scene.bodies().player());
         CHECK(player.position.x == layout.player.x);
@@ -85,7 +82,6 @@ TEST_CASE("each built-in layout builds its scene's bodies: frame, walls, player,
         CHECK(scene.showcase().showcase().has_value() == layout.script.has_value());
     }
     CHECK_THROWS_AS(demo::builtin_layout(demo::Scenario::terrain), std::invalid_argument);
-    // A plan for another number of agents than the scene's is refused.
     const auto rally = demo::builtin_layout(demo::Scenario::rally);
     CHECK_THROWS_AS(demo::build_showcase(*rally.script, rally.homes.size() - 1, 1), std::invalid_argument);
     const auto swarm = demo::builtin_layout(demo::Scenario::swarm);
@@ -154,8 +150,6 @@ TEST_CASE("Maze keeps its walls and route through resize and Ghost movement") {
     CHECK(scene.streamer().preview().chunks().empty());
     CHECK(scene.streamer().terrain().chunks().empty());
 
-    // The route winds through the labyrinth: about 75 units, 23 seconds alone, and the
-    // shuttling agents in its corridors slow the player down.
     for (int frame = 0; frame < 120 * 45 && scene.walker().goal(); ++frame)
         scene.update(static_cast<float>(tick), {});
     CHECK(kinetra::length(scene.bodies().world().body(scene.bodies().player()).position - goal) < 1);
@@ -185,7 +179,6 @@ TEST_CASE("Doorway starts opposing agents, brings them back and applies both avo
     for (int frame = 0; frame < 1200 && !crossed(); ++frame)
         application.advance(tick, {}, camera);
     CHECK(crossed());
-    // After both groups arrived and paused, they turn and every agent comes home.
     const auto home = [&] {
         return std::ranges::all_of(scene.population().agents(), [&](const demo::Agent &agent) {
             return agent.holding() &&

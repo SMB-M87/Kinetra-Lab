@@ -8,7 +8,6 @@
 
 namespace evo {
 namespace {
-/// `value` with a comma between thousands, as the findings write counts.
 std::string counted(std::uint64_t value) {
     auto digits = std::to_string(value);
     for (auto at = digits.size(); at > 3; at -= 3)
@@ -16,13 +15,11 @@ std::string counted(std::uint64_t value) {
     return digits;
 }
 
-/// The tribe a school's creatures carry, by its number and its color in the presentation.
 std::string tribe(std::size_t number) {
     static constexpr std::array<std::string_view, 4> colors{"orange", "sky blue", "green", "yellow"};
     return "tribe " + std::to_string(number) + ", " + std::string(colors[number]);
 }
 
-/// What a habitat's school is called in a sentence and on its row.
 struct HabitatNames {
     std::string_view in_text, row;
 };
@@ -49,11 +46,9 @@ SchoolSummary habitat_summary(std::size_t place) {
     text += "In the open world they are " + tribe(place) + ".";
     return {"HABITAT: " + std::string(names.row), std::move(text)};
 }
-} // namespace
+}
 
 std::vector<SchoolSummary> school_summaries() {
-    // The labs' measurements are those of findings.md#school: thirty copies of a pupil forage
-    // for a minute, among 420 pieces of food.
     std::vector<SchoolSummary> reports{
         {"LAB: DEMO",
          "A pupil copies Demo's steering agents in five showcases: it heads for a waypoint, past the "
@@ -83,4 +78,4 @@ std::vector<SchoolSummary> school_summaries() {
     return reports;
 }
 
-} // namespace evo
+}

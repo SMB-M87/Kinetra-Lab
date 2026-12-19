@@ -12,11 +12,13 @@
 #include "kinetra_lab/sound.h"
 
 #include <kinetra/simulation/clock.h>
+#include <kinetra/view/long_press.h>
 #include <kinetra/view/modal_pause.h>
 #include <kinetra/view/timing.h>
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -29,38 +31,50 @@ namespace ui = kinetra::ui;
 namespace {
 class EvoSession final : public Session {
     evo::Application application_;
-    /// Whether the rift stood open at the last frame, for log_rift(); none before the first.
     std::optional<bool> rift_open_;
     kinetra::TickBudget budget_;
-    // Declared after the application whose flags and time it borrows.
-    /// The run's accessibility settings, which the CALM MODE row borrows.
     std::shared_ptr<kinetra::Accessibility> accessibility_;
-    /// MY DATA's rows of the run (kinetra_lab::data_rows_of()), which the settings panel copies.
     std::vector<kinetra::ActionRow> my_data_;
-    /// The run's sound settings, which the SOUND row borrows, and the clicks queued for render().
     kinetra_lab::SoundCues sound_;
     kinetra::SettingsOverlay settings_{
         make_settings(application_, *accessibility_, sound_.settings(), my_data_)};
     kinetra::ModalPause pause_;
     kinetra::DebugMenu menu_;
     std::optional<std::string> name_draft_;
-    // Explain mode and the `?` button (labs/evo/docs/cards.md).
     kinetra_lab::Guide guide_;
-    /// The creatures and camps the last frame registered, for their cards' live values.
     std::vector<LiveObject> live_;
-    /// The runtime's theme as of the last render(), which lays out the overlays' legend for a
-    /// press between two frames.
     ui::Theme theme_{evo::theme()};
-    // The on-screen controls, and the actions of the frame before, which they and the pan
-    // read the next frame from.
     kinetra::ui::TouchControls<PlayAction> controls_{touch_controls()};
-    /// The map's widget state from frame to frame: which widget holds a drag (press_map()).
     kinetra::ui::FrameState map_state_;
+    kinetra::ui::FrameState statistics_state_;
     PlayActions actions_{};
+    kinetra::LongPress long_press_;
+    std::vector<std::uint64_t> placing_touches_;
 
-    /// The frame of the UI kit over `input`, with `camera` as render() draws: what this frame
-    /// shows, registered for explain mode, then the guide. Draws with `runtime`, or nothing
-    /// without one.
+    bool on_chrome(kinetra::Vec2 at, const kinetra::Camera2D &camera) {
+        const auto map = map_layout(application_, theme_, camera.viewport, &controls_);
+        const auto band = statistics_band(application_, camera.viewport, &controls_, theme_);
+        return (map && map->bounds.contains(at)) || (band && band->bounds.contains(at)) ||
+               on_legend(at, camera) || on_debug_menu(at, camera.viewport);
+    }
+
+    bool on_meadow(kinetra::Vec2 at, const kinetra::Camera2D &camera) {
+        const kinetra::Aabb point{at, at};
+        return at.y > HandToolbar::bounds().max.y && !on_chrome(at, camera) &&
+               !on_tool_name(controls_, theme_, camera.viewport, at) &&
+               !(application_.chosen() && brain_panel(camera.viewport).bounds.overlaps(point));
+    }
+
+    bool on_debug_menu(kinetra::Vec2 at, kinetra::Vec2 viewport) {
+        if (!menu_.visible)
+            return false;
+        const auto rows = application_.debug_entries().size();
+        const auto corner = menu_.screen_point(viewport, {});
+        const auto far =
+            menu_.screen_point(viewport, {kinetra::DebugMenu::panel_width, kinetra::DebugMenu::height(rows)});
+        return kinetra::ui::Rect{corner, far - corner}.contains(at);
+    }
+
     void ui_frame(const kinetra::Input &input, const kinetra::Camera2D &camera, double elapsed,
                   kinetra::Runtime *runtime) {
         live_.clear();
@@ -98,39 +112,59 @@ class EvoSession final : public Session {
         }
     }
 
-    /// Whether the screen point `at` lies on the overlays' legend while it shows.
     bool on_legend(kinetra::Vec2 at, const kinetra::Camera2D &camera) const {
         const auto rows = overlay_legend_rows(application_, theme_, camera_view(camera));
-        return !rows.empty() && overlay_legend_rect(application_, theme_, camera.viewport, rows).contains(at);
+        return !rows.empty() &&
+               overlay_legend_rect(application_, theme_, camera.viewport, rows, &controls_).contains(at);
     }
 
-    /// The commands of this frame's `actions` (read through bindings(), with the touch
-    /// controls); `input` is the frame's own, for the overlays' legend, which stays mouse.
     Commands play_input(const PlayActions &actions, const kinetra::Input &input,
-                        const kinetra::Camera2D &camera, bool captured) {
+                        const kinetra::Camera2D &camera, bool captured,
+                        const std::optional<kinetra::LongPressed> &long_pressed) {
         Commands commands;
-        commands.pan = actions.move;
         commands.next_cluster = actions[PlayAction::next_cluster].started;
-        if (captured || press_overlay_legend(application_, input, camera, theme_))
+        const auto drags_meadow = [&](const kinetra::Finger &finger) {
+            return finger.down && !controls_.holds(finger.id) && on_meadow(finger.start, camera);
+        };
+        const bool mouse_drags_meadow = actions.dragging && on_meadow(*actions.drag_from, camera);
+        if (actions.panning && (mouse_drags_meadow || std::ranges::any_of(input.fingers, drags_meadow)))
+            commands.drag = actions.pan;
+        if (captured || press_overlay_legend(application_, input, camera, theme_, &controls_))
             return commands;
-        if (const auto map = press_map(application_, input, camera, theme_, map_state_); map.taken) {
+        if (const auto map = press_map(application_, input, camera, theme_, map_state_, &controls_);
+            map.taken) {
+            if (map.fold && map.yielded)
+                application_.statistics_folded = true;
+            else if (map.fold)
+                application_.map_folded = !application_.map_folded;
             commands.look_at = map.look_at;
             commands.next_cluster = commands.next_cluster || map.next_cluster;
             return commands;
         }
-
-        // The pointer: the mouse, or a finger's tap. A tap on the overlays' legend, which takes
-        // only the mouse, reaches nothing.
         const auto at = actions.point.position;
-        const bool pressed = actions.point.started && !on_legend(at, camera);
         const auto panel = brain_panel(camera.viewport);
         const kinetra::Aabb pointer{at, at};
-        const bool over_brain = application_.selected() && panel.bounds.overlaps(pointer);
+        const bool over_brain = application_.chosen() && panel.bounds.overlaps(pointer);
+        if (const auto band = over_brain ? StatisticsPress{}
+                                         : press_statistics(application_, input, camera.viewport, &controls_,
+                                                            theme_, statistics_state_);
+            band.taken) {
+            if (band.fold)
+                application_.statistics_folded = !application_.statistics_folded;
+            return commands;
+        }
+
+        const bool pressed = actions.point.started && !on_legend(at, camera);
         if (pressed && over_brain && panel.name_button.overlaps(pointer)) {
             name_draft_ = std::string(application_.selected_name());
             return {};
         }
         commands.zoom_steps = actions.zoom;
+        if (long_pressed && on_meadow(long_pressed->at, camera)) {
+            placing_touches_.push_back(long_pressed->touch);
+            commands.hand = camera.screen_to_world(long_pressed->at);
+            return commands;
+        }
         const auto available = application_.available_tools();
         HandToolFlags started{}, holding{};
         for (std::size_t index = 0; index < hand_tools.size(); ++index) {
@@ -138,24 +172,24 @@ class EvoSession final : public Session {
             started[index] = actions[action].started;
             holding[index] = actions[action].held && available[index];
         }
-        commands.pick = picked_tool(started, pressed, at, available);
-        const bool on_toolbar = over_toolbar(at);
-        // While a finger holds a tool button, another finger that lands on the meadow drops
-        // that tool there, as a right click. Not a tap: Kinetra's gestures read no tap while
-        // a second finger touches.
+        const bool toolbar = !controls_.shown();
+        commands.pick = picked_tool(started, pressed && toolbar, at, available);
+        const bool on_toolbar = toolbar && over_toolbar(at);
         std::optional<HandTool> held;
         std::optional<kinetra::Vec2> landing;
+        std::uint64_t landing_touch{};
         for (const auto &finger : input.fingers)
-            if (finger.started && !controls_.holds(finger.id) && !on_legend(finger.position, camera))
+            if (finger.started && !controls_.holds(finger.id) && !on_legend(finger.position, camera)) {
                 landing = finger.position;
-        if (landing && !over_toolbar(*landing) &&
-            !(application_.selected() && panel.bounds.overlaps(kinetra::Aabb{*landing, *landing}))) {
-            // The last tool held wins, as FIRE won over FOOD when both were held.
+                landing_touch = finger.went_down;
+            }
+        if (landing && on_meadow(*landing, camera)) {
             for (std::size_t index = 0; index < hand_tools.size(); ++index)
                 if (holding[index])
                     held = hand_tools[index];
         }
         if (held) {
+            placing_touches_.push_back(landing_touch);
             commands.pick = held;
             commands.hand = camera.screen_to_world(*landing);
             return commands;
@@ -193,9 +227,6 @@ class EvoSession final : public Session {
     EvoSession(const EvoSession &) = delete;
     EvoSession &operator=(const EvoSession &) = delete;
 
-    /// Writes `evo.world` `rift opened` to the attached log when the world's rift opens, as the
-    /// meadow without a window does, at the world's tick; again after a RESTART whose world opens
-    /// it anew. Not for a stored world whose rift stood open when the session started.
     void log_rift() {
         const auto &world = application_.world();
         const bool open = world.beyond_rift().has_value();
@@ -207,39 +238,46 @@ class EvoSession final : public Session {
         }
         rift_open_ = open;
     }
-    void advance(double elapsed, const kinetra::Input &pointer, kinetra::Camera2D &camera) override {
-        // The `?` button takes the press where it lies.
-        const kinetra::Input input = guide_.world_input(pointer, settings_.visible());
+    void advance(double elapsed, const kinetra::Input &raw, kinetra::Camera2D &camera) override {
+        const kinetra::Input pointer = kinetra_lab::pointer_only(raw);
+        const kinetra::Input world = guide_.world_input(pointer, settings_.visible());
+        kinetra::Input input = world;
+        std::erase_if(placing_touches_, [&](std::uint64_t touch) {
+            return std::ranges::none_of(
+                input.fingers, [&](const kinetra::Finger &finger) { return finger.went_down == touch; });
+        });
+        std::erase_if(input.fingers, [&](const kinetra::Finger &finger) {
+            return std::ranges::find(placing_touches_, finger.went_down) != placing_touches_.end();
+        });
         log_time(application_.world().ticks());
         Commands commands;
-        if (name_draft_ && !application_.selected())
+        if (name_draft_ && !application_.chosen())
             name_draft_.reset();
         const bool naming = name_draft_.has_value();
         bool modal = false, captured = false;
         if (naming) {
             edit_name(input);
         } else {
-            // A settings modal takes the frame, and the debug menu takes its own pointer input.
             modal = settings_.update(input, camera);
             const auto entries = logged(
                 kinetra::entries_while_visible(menu_, [this] { return application_.debug_entries(); }));
             captured = settings_.update_debug(input, camera.viewport, menu_, entries);
         }
         sound_.click_if(kinetra_lab::pointer_pressed(pointer) &&
-                        (!kinetra_lab::pointer_pressed(input) || modal || captured));
-        // While a name is typed or a number into the menu, the keys are theirs. Behind the
-        // settings panel the world gets nothing but the pointer where it is: an empty frame's
-        // pointer at the origin would read as a mouse move and hide the touch controls.
+                        (!kinetra_lab::pointer_pressed(world) || modal || captured));
         kinetra::Input idle;
         idle.mouse = input.mouse;
         const kinetra::Input played = naming || modal         ? idle
                                       : menu_.keys_captured() ? kinetra::without_keys(input)
                                                               : input;
+        const bool grabbing = actions_.drag_from.has_value();
         actions_ = controls_.read(played, bindings(), actions_, camera.viewport);
+        if (actions_.drag_from && !grabbing && (captured || on_chrome(*actions_.drag_from, camera)))
+            actions_.drag_from.reset();
+        const auto long_pressed = long_press_.update(actions_.press, elapsed);
         if (!naming && !modal)
-            commands = play_input(actions_, input, camera, captured);
-        // Space, T and V hold the run's time in debug mode; then the world waits
-        // behind the settings panel and while a name is typed.
+            commands = play_input(actions_, input, camera, captured,
+                                  guide_.explaining() ? std::nullopt : long_pressed);
         auto &time = application_.time();
         kinetra_lab::read_time_keys(played, time, application_.debug);
         if (const bool paused = pause_.update(settings_.visible() || name_draft_.has_value(), time.paused());
@@ -264,6 +302,10 @@ class EvoSession final : public Session {
         evo::render(
             runtime, application_, settings_, menu_, name_draft, guide_.explaining(),
             [this, &runtime](const kinetra::Camera2D &camera) {
+                if (const auto &pressing = long_press_.pressing();
+                    pressing && pressing->share >= hold_ring_from && !guide_.explaining() &&
+                    on_meadow(pressing->at, camera))
+                    draw_hold_ring(runtime, pressing->at, pressing->share);
                 ui_frame(guide_.shown_input(), camera, 0, &runtime);
             },
             &controls_);
@@ -281,7 +323,7 @@ class EvoSession final : public Session {
     const std::optional<ui::ExplainCard> &shown_card() const override { return guide_.shown(); }
     kinetra::Device device() const override { return guide_.device(); }
 };
-} // namespace
+}
 
 std::unique_ptr<Session> create_session(std::uint32_t seed, std::vector<Founder> founders,
                                         const WorldSettings &settings,
@@ -295,4 +337,4 @@ std::unique_ptr<Session> create_session(World world, const std::shared_ptr<kinet
     return std::make_unique<EvoSession>(std::move(world), guide, std::move(hunter));
 }
 
-} // namespace evo
+}

@@ -1,5 +1,3 @@
-// What the minimap knows (#489): the explored cells of a life, by district, and the runs it
-// draws, headless.
 #include "dotio/application.h"
 #include "dotio/navigation/explored.h"
 
@@ -15,7 +13,6 @@ namespace {
 using dotio::ExploredMap;
 using Range = ExploredMap::CellRange;
 
-/// A checkerboard of walls in absolute cells, so every cell's wall is known by its parity.
 bool checker(int row, int column) {
     return ((row + column) % 2 + 2) % 2 == 1;
 }
@@ -26,7 +23,6 @@ std::vector<ExploredMap::Run> runs(const ExploredMap &map, Range range) {
     return found;
 }
 
-/// One frame of a running application in a window of `width` x `height` pixels.
 void frame(dotio::Application &application, float width = 1920, float height = 1080) {
     kinetra::Camera2D camera;
     camera.viewport = {width, height};
@@ -34,7 +30,6 @@ void frame(dotio::Application &application, float width = 1920, float height = 1
     application.advance(dotio::Application::tick_seconds, {}, camera);
 }
 
-/// The player's absolute cell.
 std::pair<int, int> player_cell(dotio::Application &application) {
     auto &world = application.simulation();
     dotio::math::GridEntry cell;
@@ -44,7 +39,7 @@ std::pair<int, int> player_cell(dotio::Application &application) {
     return {corner.row + cell.row, corner.column + cell.column};
 }
 
-} // namespace
+}
 
 TEST_CASE("an explored map holds the marked cells across district borders with their walls asked once") {
     ExploredMap map;
@@ -55,7 +50,6 @@ TEST_CASE("an explored map holds the marked cells across district borders with t
         ++asked[{row, column}];
         return checker(row, column);
     };
-    // Rows -3..2 and columns 30..33 touch four districts: rows -1 and 0, columns 0 and 1.
     const Range range{-3, 30, 2, 33};
     map.mark(range, wall);
     CHECK(map.districts() == 4);
@@ -74,7 +68,6 @@ TEST_CASE("an explored map holds the marked cells across district borders with t
         }
     CHECK_FALSE(map.wall(-40, 30));
 
-    // Marking again inside held districts asks nothing and keeps the count of districts.
     asked.clear();
     map.mark({0, 31, 5, 31}, wall);
     CHECK(asked.empty());
@@ -92,7 +85,6 @@ TEST_CASE("an explored map holds the marked cells across district borders with t
 
 TEST_CASE("an explored map's runs join wall or floor across districts and break at unseen cells") {
     ExploredMap map;
-    // Walls in columns 30 to 33, floor elsewhere: a run of floor, of wall and of floor in a row.
     const auto wall = [](int, int column) { return column >= 30 && column <= 33; };
     map.mark({0, 28, 1, 35}, wall);
     map.mark({1, 37, 1, 38}, wall);
@@ -104,7 +96,6 @@ TEST_CASE("an explored map's runs join wall or floor across districts and break 
                                                         {1, 30, 4, true},
                                                         {1, 34, 2, false},
                                                         {1, 37, 2, false}});
-    // Cut to the range asked.
     CHECK(runs(map, {1, 31, 1, 34}) == std::vector<Run>{{1, 31, 3, true}, {1, 34, 1, false}});
     CHECK(runs(map, {5, 0, 9, 60}).empty());
     CHECK(runs(map, {}).empty());
@@ -115,7 +106,6 @@ TEST_CASE("the application marks the player's normal view in absolute cells and 
     auto &world = application.simulation();
     CHECK(application.explored().cells() == 0);
 
-    // 1920 x 1080 at 100 legacy pixels a cell: 10 columns and 6 rows on each side.
     CHECK(dotio::Application::explored_half({1920, 1080}) == dotio::math::GridEntry{6, 10});
     CHECK(dotio::Application::explored_half({}) == dotio::math::GridEntry{1, 1});
     frame(application);
@@ -128,27 +118,23 @@ TEST_CASE("the application marks the player's normal view in absolute cells and 
             CHECK(application.explored().wall(r, c) ==
                   (world.terrain_cell(r - corner.row, c - corner.column) != 0));
 
-    // The zoom does not change what is seen: only the window's size does.
     kinetra::Camera2D zoomed;
     zoomed.viewport = {1920, 1080};
     zoomed.pixels_per_unit = dotio::zoom_limits.maximum;
     application.advance(dotio::Application::tick_seconds, {}, zoomed);
     CHECK(application.explored().cells() == 13 * 21);
 
-    // A streaming shift moves the window, not the cells: the same absolute cells stay seen.
     auto &player = world.get_player();
     player.body.position = player.body.position + kinetra::Vec2{40 * dotio::Grid::cell_size, 0};
     frame(application);
     CHECK(world.window_corner().column != corner.column);
     CHECK(application.explored().explored(row, column));
     const auto [moved_row, moved_column] = player_cell(application);
-    // Walls may push the player out by a cell; the two views still do not overlap.
     CHECK(moved_column >= column + 39);
     CHECK(moved_column <= column + 41);
     CHECK(application.explored().explored(moved_row, moved_column + 10));
     CHECK(application.explored().cells() == 2 * 13 * 21);
 
-    // A death starts a new life with nothing seen but its first view.
     world.reset();
     frame(application);
     CHECK(application.explored().cells() == 13 * 21);
