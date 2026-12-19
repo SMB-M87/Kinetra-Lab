@@ -522,14 +522,15 @@ Not covered: what the crafts, industry and diligence are worth, which is [measur
 - **The debug menu**: a card for every row.
 - **Overlays**: with OVERLAYS open and every overlay on, their cells, lines and legend.
 - **Play by touch, cards**: in three windows and two worlds the touch controls and the tools' names beside them have cards, keep clear of the statistics' lines, rest the census panel, the population graph and the flows panel, and go at a key.
-- **Play by touch, controls**: the move stick pans, a tap drops food only while a finger holds the FOOD button, and a tap on `?` is the guide's and leaves the followed creature.
-- **One finger, three things** (#1053): on a phone a still hold of 0.4 s on the meadow lights one fire; a hold over a creature places there, and its lift selects nothing and clicks nothing; a quick tap selects; a drag moves the camera by its travel past the slop and places nothing; a finger that held, then moves, pans nothing; with a thumb on the move stick a hold still places, once; a hold on a tool button, its name or the top bar places nothing; a right mouse drag pans nothing and the right click places.
+- **Play by touch, controls** (#1075): a drag pans by mouse and by touch, a still click follows, no arrow key, WASD or gamepad button pans, a tap drops food only while a finger holds the FOOD button, and a tap on `?` is the guide's and leaves the followed creature.
+- **Pointer only** (#1075): no arrow key or gamepad button walks the settings to a row, a click does; no card and no settings row names WASD, the arrow keys, a gamepad or a stick; a mouse drag from the meadow keeps the grabbed point under the pointer while it crosses the debug menu; a click held a moment picks a hand tool at its release, and a drag from the toolbar picks and pans nothing.
+- **One finger, three things** (#1053): on a phone a still hold of 0.4 s on the meadow lights one fire; a hold over a creature places there, and its lift selects nothing and clicks nothing; a quick tap selects; a drag moves the camera by its travel past the slop and places nothing; a finger that held, then moves, pans nothing; a hold on a tool button, its name or the top bar places nothing; a right mouse drag pans nothing and the right click places.
 - **Taps on the overlays** (#1053): the map's `-` folds it to its title and `+` opens it again, the legend's title, SETTINGS, DEBUG MODE, DEBUG, RUNNING and SINGLE TICK each take a tap.
 - **A drag from a control** (#1053): one that starts on the map's title, NEXT GROUP, the HAND toolbar or the brain panel moves no camera.
 - **One placement per finger** (#1053): a finger that lands beside a held tool button places once, also when it then rests; two fingers that place in turn each place once, and the first, still down, places and pans nothing more.
 - **No hold where none counts** (#1053): after a pinch, after a focus loss (the 0.4 s start again) and in explain mode a hold places nothing.
 - **Time keys**: Space pauses and RUNNING goes off, T runs exactly one tick and stays paused, V halves the speed, and Space runs the meadow again.
 - **The open world's map, cards**: in a large and a phone-landscape window, its panel and NEXT GROUP have cards.
-- **The map's place**: it sits under the top bar, clear of the brain panel and of every touch control, the `G` button above the stick among them, and stays put when touch shows.
+- **The map's place**: it sits under the top bar, clear of the brain panel and of every touch control, the `G` button among them, and stays put when touch shows.
 - **The map's clicks**: a click on it centers the camera there, NEXT GROUP on the largest group and G on the next.
 - **A walled world**: it has no map, and its left column starts where it did.
