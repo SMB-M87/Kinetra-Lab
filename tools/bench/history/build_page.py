@@ -2,7 +2,7 @@
 """Writes the experiment history page, /bench/ of the Pages site: per experiment of charts.json
 a line chart of each charted column, one line per variant, the wall time, and the commit ranges in
 which a variant's results changed. One static HTML file with inline SVG, no scripts. See
-tools/bench/history/README.md.
+https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-bench-history.
 
 Usage: tools/bench/history/build_page.py --data results.jsonl --out <dir> [--root <Lab checkout>]
 
@@ -342,7 +342,7 @@ def render(points: list[dict], charts: dict, root: Path | None, now: dt.datetime
         f"<style>{STYLE}</style>", "</head>", "<body>", "<main>", "<header>",
         "<h1>Kinetra-Lab experiment results</h1>",
         '<p class="dim">The standard experiments of the <a href="https://github.com/'
-        f'{LAB_REPO}/blob/main/tools/bench/README.md">experiment harness</a>, run by CI after each push '
+        f'{LAB_REPO}/wiki/Tools-bench">experiment harness</a>, run by CI after each push '
         "to main. Seeded runs give the same results for the same code, so a line moves only where a "
         f'commit changed what the labs do. Updated <time datetime="{e(now.isoformat(timespec="minutes"))}">'
         f'{e(now.strftime("%Y-%m-%d %H:%M"))} UTC</time>.</p>',

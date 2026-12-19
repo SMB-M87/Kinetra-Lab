@@ -30,7 +30,7 @@ jobs:
             echo "on=true" >> "$GITHUB_OUTPUT"
           else
             echo "on=false" >> "$GITHUB_OUTPUT"
-            echo "::notice title=Site not published::GitHub Pages is not on with the source \"GitHub Actions\" (now: $source), so nothing is published. See tools/release/README.md#the-web-page."
+            echo "::notice title=Site not published::GitHub Pages is not on with the source \"GitHub Actions\" (now: $source), so nothing is published. See https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-release#the-web-page."
           fi
 
   site:
@@ -97,12 +97,12 @@ jobs:
           if [[ -n $tag ]] && gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern Kinetra-Lab-web.zip --dir "$RUNNER_TEMP" \
             && unzip -q "$RUNNER_TEMP/Kinetra-Lab-web.zip" -d site && test -f site/index.html; then
             echo "found=true" >> "$GITHUB_OUTPUT"
-            echo "::warning title=Root shows a version::No green CI run of a push to main has a usable kinetra-lab-web, so the root shows the web page of $tag until the next merge that changes the game. See tools/progress/README.md."
+            echo "::warning title=Root shows a version::No green CI run of a push to main has a usable kinetra-lab-web, so the root shows the web page of $tag until the next merge that changes the game. See https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-progress."
             echo "Game: the web page of $tag (no build of main)" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           find site -mindepth 1 -delete
-          echo "::notice title=No game to publish::Neither a green CI run of main nor a release has a web page, so this run deploys nothing and the published site stays. See tools/progress/README.md."
+          echo "::notice title=No game to publish::Neither a green CI run of main nor a release has a web page, so this run deploys nothing and the published site stays. See https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-progress."
 
       - name: Unpack main's coverage report
         id: coverage
@@ -127,7 +127,7 @@ jobs:
             echo "::warning title=Coverage report not read::The coverage-report of CI run $run could not be downloaded, so the site is published without /coverage/."
             exit 0
           done
-          echo "::notice title=No coverage report::No CI run of a push to main has an unexpired coverage-report, so the site is published without /coverage/. The next CI run on main brings it. See tools/coverage/README.md."
+          echo "::notice title=No coverage report::No CI run of a push to main has an unexpired coverage-report, so the site is published without /coverage/. The next CI run on main brings it. See https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-coverage."
 
       - name: Build the experiment history page
         id: bench
@@ -137,7 +137,7 @@ jobs:
             echo "built=true" >> "$GITHUB_OUTPUT"
             echo "Experiment history: $(grep -c . "$RUNNER_TEMP/results.jsonl") points at /bench/" >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "::notice title=No experiment history::The branch bench-data has no results.jsonl yet, so the site is published without /bench/. CI's next measured push to main brings it. See tools/bench/history/README.md."
+            echo "::notice title=No experiment history::The branch bench-data has no results.jsonl yet, so the site is published without /bench/. CI's next measured push to main brings it. See https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-bench-history."
           fi
 
       - name: Build the progress page

@@ -73,7 +73,7 @@ jobs:
             fi
             sleep $((attempt * 5))
           done
-          echo "::error title=Experiment point not appended::Five pushes to bench-data were refused. If a ruleset limits creating or updating branches, allow bench-data for GitHub Actions. See tools/bench/history/README.md."
+          echo "::error title=Experiment point not appended::Five pushes to bench-data were refused. If a ruleset limits creating or updating branches, allow bench-data for GitHub Actions. See https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-bench-history."
           exit 1
 
   windows-watch:
