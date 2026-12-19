@@ -262,6 +262,30 @@ TEST_CASE("the touch sticks have cards, clear the HUD and outlast the settings p
     }
 }
 
+TEST_CASE("the keys move Dotio's player and a gamepad button reaches Dotio, unlike Evo and i4sim (#1075)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &application = session->application();
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    input.touch_tap(1, rest);
+    run(*session, input, camera);
+    REQUIRE(session->device() == kinetra::Device::touch);
+    input.tap(kinetra::Key::pad_a);
+    run(*session, input, camera);
+    CHECK_MESSAGE(session->device() == kinetra::Device::keyboard,
+                  "a gamepad button hides the touch controls");
+    for (const kinetra::Key key : {kinetra::Key::d, kinetra::Key::right}) {
+        INFO(static_cast<int>(key));
+        const auto start = application.simulation().get_player().body.position;
+        input.press(key);
+        run(*session, input, camera, 30);
+        input.release(key);
+        run(*session, input, camera, 1);
+        CHECK(application.simulation().get_player().body.position.x > start.x);
+    }
+}
+
 TEST_CASE("a seeded run shows the card of every AI state") {
     auto session = dotio::create_session(42, 0, std::make_shared<kinetra_lab::GuideMemory>());
     auto &application = session->application();
