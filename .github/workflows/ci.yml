@@ -114,7 +114,16 @@ jobs:
         if: steps.decide.outputs.skip_build == 'true'
         run: |
           git submodule update --init --recursive
-          python3 external/Kinetra/tools/check_docs.py
+          branch=$(python3 -B external/Kinetra/tools/wiki_publish.py branch)
+          if git ls-remote --exit-code --heads origin "$branch" > /dev/null; then
+            git fetch -q --depth 1 origin "$branch:refs/remotes/origin/$branch"
+          else
+            echo "::warning title=No wiki branch::origin has no $branch branch, so the links into Lab's wiki are not checked."
+          fi
+          git -C external/Kinetra fetch -q --depth 1 origin "$branch"
+          mkdir -p "$RUNNER_TEMP/kinetra-pages"
+          git -C external/Kinetra archive FETCH_HEAD | tar -x -C "$RUNNER_TEMP/kinetra-pages"
+          python3 external/Kinetra/tools/check_docs.py --other-pages "$RUNNER_TEMP/kinetra-pages" .
 
   linux:
     needs: changes
@@ -211,7 +220,17 @@ jobs:
 
       - name: Documentation links
         if: matrix.check == 'build'
-        run: python3 external/Kinetra/tools/check_docs.py
+        run: |
+          branch=$(python3 -B external/Kinetra/tools/wiki_publish.py branch)
+          if git ls-remote --exit-code --heads origin "$branch" > /dev/null; then
+            git fetch -q --depth 1 origin "$branch:refs/remotes/origin/$branch"
+          else
+            echo "::warning title=No wiki branch::origin has no $branch branch, so the links into Lab's wiki are not checked."
+          fi
+          git -C external/Kinetra fetch -q --depth 1 origin "$branch"
+          mkdir -p "$RUNNER_TEMP/kinetra-pages"
+          git -C external/Kinetra archive FETCH_HEAD | tar -x -C "$RUNNER_TEMP/kinetra-pages"
+          python3 external/Kinetra/tools/check_docs.py --other-pages "$RUNNER_TEMP/kinetra-pages" .
 
       - name: Tests and the capture tool take their input from a SyntheticInput
         if: matrix.check == 'build'

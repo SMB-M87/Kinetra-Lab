@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -237,11 +238,18 @@ class WatchTests(unittest.TestCase):
         body = w.issue_body(REPO, 1, RED_SHA, [("windows (UCRT64)", "s")], GREEN_SHA, [])
         self.assertNotIn("label `windows`", body)
         self.assertNotIn("runs only `windows (CLANG64)`", body)
-        self.assertIn("docs/windows.md#continuous-integration", body)
+        self.assertIn("/wiki/Windows#continuous-integration", body)
 
     def test_the_issue_links_a_heading_that_exists(self) -> None:
-        docs = Path(__file__).resolve().parents[3] / "docs" / "windows.md"
-        self.assertIn("\n## Continuous integration\n", docs.read_text(encoding="utf-8"))
+        root = Path(__file__).resolve().parents[3]
+        git = ["git", "-C", str(root)]
+        tree = subprocess.run([*git, "ls-tree", "-r", "--name-only", "origin/wiki"], capture_output=True, text=True)
+        if tree.returncode != 0:
+            self.skipTest("no origin/wiki ref")
+        paths = [path for path in tree.stdout.splitlines() if Path(path).name == "Windows.md" and "moved/" not in path]
+        self.assertEqual(len(paths), 1, paths)
+        page = subprocess.run([*git, "show", f"origin/wiki:{paths[0]}"], capture_output=True, text=True, check=True)
+        self.assertIn("\n## Continuous integration\n", page.stdout)
 
 
 

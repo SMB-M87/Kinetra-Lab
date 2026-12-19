@@ -1,6 +1,6 @@
 # Evo cards
 
-The explain cards of everything Evo draws, as `card` blocks: Kinetra's [make_cards.py](https://github.com/SMB-M87/Kinetra/wiki/Tools#make_cardspy) compiles them into [cards.h](../src/cards.h) ([how](../../README.md#explain-cards)). Each world's card is its law and each object's card the rule it follows, so a rule that changes in [how it works](../README.md#how-it-works) changes its card too. How the guide behaves on screen and the live values a card starts with is in [Evo's guide](../README.md#what-you-see).
+The explain cards of everything Evo draws, as `card` blocks: Kinetra's [make_cards.py](https://github.com/SMB-M87/Kinetra/wiki/Tools#make_cardspy) compiles them into [cards.h](../src/cards.h) ([how](https://github.com/SMB-M87/Kinetra-Lab/wiki/Labs#explain-cards)). Each world's card is its law and each object's card the rule it follows, so a rule that changes in [how it works](https://github.com/SMB-M87/Kinetra-Lab/wiki/Evo#how-it-works) changes its card too. How the guide behaves on screen and the live values a card starts with is in [Evo's guide](https://github.com/SMB-M87/Kinetra-Lab/wiki/Evo#what-you-see).
 
 ## Table of contents
 
@@ -14,7 +14,7 @@ The explain cards of everything Evo draws, as `card` blocks: Kinetra's [make_car
 - [The debug menu](#the-debug-menu)
 - [The settings panel](#the-settings-panel)
 
-[Evo](../README.md) · [Parent guide](../../README.md) · [Documentation index](../../../docs/README.md)
+[Evo](https://github.com/SMB-M87/Kinetra-Lab/wiki/Evo) · [Parent guide](https://github.com/SMB-M87/Kinetra-Lab/wiki/Labs) · [Documentation index](https://github.com/SMB-M87/Kinetra-Lab/wiki/Home)
 
 ## The worlds
 
@@ -92,7 +92,7 @@ try: Pan with WASD: the land goes on, and creatures reveal it as they travel.
 
 ## One line
 
-In ONE LINE the ladder takes the habitat's title at the top, the founder carries the name its seed drew (YARA on seed 1), and the creature the camera follows wears a ring ([redesign](redesign.md#the-first-minute-on-screen)).
+In ONE LINE the ladder takes the habitat's title at the top, the founder carries the name its seed drew (YARA on seed 1), and the creature the camera follows wears a ring ([redesign](https://github.com/SMB-M87/Kinetra-Lab/wiki/Evo-docs-redesign#the-first-minute-on-screen)).
 
 ```card id=evo.line.child
 title: CHILD
