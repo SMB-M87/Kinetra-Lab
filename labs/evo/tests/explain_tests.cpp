@@ -9,6 +9,7 @@
 #include "evo/presentation/theme.h"
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/settings.h"
+#include "kinetra_lab/testing/device_words.h"
 
 #include <kinetra/runtime/hud_text.h>
 #include <kinetra/runtime/settings_view.h>
@@ -1142,6 +1143,32 @@ TEST_CASE("a mind's brain panel shows its attention, and its surprise while rewa
     REQUIRE(application.selected() != nullptr);
     CHECK(shows(*session, "evo.brain.surprise"));
     CHECK(unexplained(*session) == 0);
+}
+
+TEST_CASE("no card and no settings row of Evo names WASD, the arrow keys, a gamepad or a stick (#1075)") {
+    for (const std::string_view named :
+         {"WASD / ARROWS  FREE CAMERA", "use the arrow keys", "a Gamepad", "MOVE STICK", "the joystick"})
+        CHECK_FALSE(kinetra_lab::testing::device_words(named).empty());
+    for (const std::string_view drawn :
+         {"Watch the arrows turn.", "an arrow per creature", "sticky", "padding"})
+        CHECK(kinetra_lab::testing::device_words(drawn).empty());
+    const auto cards = evo::evo_cards();
+    for (const auto &card : cards.cards())
+        for (const auto &text : kinetra_lab::testing::texts_of(card)) {
+            INFO(card.id << ": " << text);
+            CHECK(kinetra_lab::testing::device_words(text).empty());
+        }
+    std::mt19937 random(7);
+    evo::Application application(7, {{evo::Brain::random(random, 0.6f), 0}}, {});
+    kinetra::Accessibility accessibility;
+    kinetra::SoundSettings sound;
+    const auto rows = evo::settings_panel_rows(application, accessibility, sound);
+    const auto texts = kinetra_lab::testing::texts_of(rows);
+    CHECK(std::find(texts.begin(), texts.end(), "SIM CONTROLS") != texts.end());
+    for (const auto &text : texts) {
+        INFO(text);
+        CHECK(kinetra_lab::testing::device_words(text).empty());
+    }
 }
 
 TEST_CASE("every row of the debug menu has an explain card") {

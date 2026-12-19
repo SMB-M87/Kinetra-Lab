@@ -7,6 +7,7 @@
 #include "i4sim/simulation/simulation.h"
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/settings.h"
+#include "kinetra_lab/testing/device_words.h"
 
 #include <kinetra/runtime/launcher.h>
 #include <kinetra/runtime/settings_view.h>
@@ -287,6 +288,25 @@ TEST_CASE("a first start shows neither a tour nor a hint strip once the blueprin
     CHECK(count_shown(*session, "i4sim.object.floor") <= 1);
     CHECK_FALSE(shows(*session, "i4sim.menu.panel"));
     CHECK(unexplained(*session) == 0);
+}
+
+TEST_CASE("no card and no settings row of i4sim names WASD, the arrow keys, a gamepad or a stick (#1075)") {
+    const auto cards = i4sim::i4sim_cards();
+    for (const auto &card : cards.cards())
+        for (const auto &text : kinetra_lab::testing::texts_of(card)) {
+            INFO(card.id << ": " << text);
+            CHECK(kinetra_lab::testing::device_words(text).empty());
+        }
+    bool statistics{}, debug{}, frame_times{};
+    kinetra::Accessibility accessibility;
+    kinetra::SoundSettings sound;
+    const auto rows = i4sim::settings_panel_rows(statistics, debug, frame_times, accessibility, sound);
+    const auto texts = kinetra_lab::testing::texts_of(rows);
+    CHECK(std::find(texts.begin(), texts.end(), "SIM CONTROLS") != texts.end());
+    for (const auto &text : texts) {
+        INFO(text);
+        CHECK(kinetra_lab::testing::device_words(text).empty());
+    }
 }
 
 TEST_CASE("every row of the debug menu has an explain card") {

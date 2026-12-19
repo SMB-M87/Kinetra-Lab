@@ -35,14 +35,10 @@
 #include <vector>
 
 namespace i4sim {
-namespace {
-using namespace kinetra;
-namespace ui = kinetra::ui;
-
-std::vector<SettingsRow> settings_panel_rows(bool &statistics, bool &debug, bool &frame_times,
-                                             kinetra::Accessibility &accessibility,
-                                             kinetra::SoundSettings &sound,
-                                             std::vector<kinetra::ActionRow> my_data) {
+std::vector<kinetra::SettingsRow> settings_panel_rows(bool &statistics, bool &debug, bool &frame_times,
+                                                      kinetra::Accessibility &accessibility,
+                                                      kinetra::SoundSettings &sound,
+                                                      std::vector<kinetra::ActionRow> my_data) {
     std::vector<std::string> sim_controls{"DRAG  MOVE", "CLICK SELECT / RIGHT BLOCK",
                                           "SHIFT + RIGHT CLICK  INSPECT", "SHIFT CLICK FREE MOVER GOAL",
                                           "R  RESET"};
@@ -52,6 +48,10 @@ std::vector<SettingsRow> settings_panel_rows(bool &statistics, bool &debug, bool
             {"1 - 6  TOGGLE LAYERS", "Q / E  HALVE / DOUBLE UPS", "G WORKLOAD / F FIT"}, std::move(my_data)),
         "i4sim");
 }
+
+namespace {
+using namespace kinetra;
+namespace ui = kinetra::ui;
 
 const SettingsCards settings_cards =
     kinetra::SettingsCards{.panel = "i4sim.settings.panel",

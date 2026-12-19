@@ -237,6 +237,10 @@ MapPress press_map(const Application &application, const kinetra::Input &input,
                    kinetra::ui::FrameState &state,
                    const kinetra::ui::TouchControls<PlayAction> *controls = nullptr);
 
+std::vector<kinetra::SettingsRow> settings_panel_rows(Application &application,
+                                                      kinetra::Accessibility &accessibility,
+                                                      kinetra::SoundSettings &sound,
+                                                      std::vector<kinetra::ActionRow> my_data = {});
 kinetra::SettingsOverlay make_settings(Application &application, kinetra::Accessibility &accessibility,
                                        kinetra::SoundSettings &sound,
                                        std::vector<kinetra::ActionRow> my_data = {});
