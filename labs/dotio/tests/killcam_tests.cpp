@@ -8,6 +8,7 @@
 #include <doctest/doctest.h>
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 
 using namespace dotio;
@@ -147,4 +148,94 @@ TEST_CASE("a cleared killcam, or one that saw no frame, has nothing to show (#47
     run.killcam.clear();
     CHECK_FALSE(run.killcam.start(run.application));
     CHECK(run.killcam.snapshots() == 0);
+}
+
+TEST_CASE("starting and playing the killcam leaves the live run as it was at the death (#477)") {
+    Run run(42, Difficulty::medium);
+    run.application.simulation().get_player().health = 3;
+    REQUIRE(run.until_death(60 * 300));
+    const std::uint64_t fingerprint = run.application.fingerprint();
+    const std::uint64_t ticks = run.application.ticks_total();
+    REQUIRE(run.killcam.start(run.application));
+    for (int frame = 0; frame < 60 * 13; ++frame)
+        run.killcam.advance(1.0 / 60);
+    CHECK(run.application.ticks_total() == ticks);
+    CHECK(run.application.fingerprint() == fingerprint);
+    CHECK(run.killcam.shown() != &run.application);
+}
+
+TEST_CASE("a run with paused frames and frame hitches still re-runs to its own death (#477)") {
+    Run run(77, Difficulty::medium);
+    run.application.simulation().get_player().health = 3;
+    for (int frame = 0; frame < 60 * 300 && !run.application.simulation().round_over(); ++frame) {
+        if (frame % 50 == 10)
+            run.application.time().set_paused(true);
+        if (frame % 50 == 14)
+            run.application.time().set_paused(false);
+        run.killcam.before_frame(run.application);
+        const double elapsed = frame % 37 == 5 ? 0.2 : frame % 11 == 3 ? 0.0 : 1.0 / 60;
+        run.application.advance(elapsed, bot(run.application, frame), run.camera);
+        run.killcam.after_frame(run.application);
+    }
+    REQUIRE(run.application.simulation().round_over());
+    REQUIRE(run.killcam.start(run.application));
+    run.killcam.advance(killcam_seconds + 1);
+    CHECK(run.killcam.shown()->ticks_total() == run.application.ticks_total());
+    CHECK(run.killcam.shown()->fingerprint() == run.application.fingerprint());
+}
+
+TEST_CASE("after a reset the killcam shows only the new round, from where it began (#477)") {
+    Run run(42, Difficulty::medium);
+    run.application.debug = true;
+    run.application.invulnerable = true;
+    for (int frame = 0; frame < 60 * 8; ++frame)
+        run.step();
+    run.application.invulnerable = false;
+    run.application.simulation().reset();
+    const std::uint64_t reset_at = run.application.ticks_total();
+    run.application.simulation().get_player().health = 1;
+    REQUIRE(run.until_death(60 * 600));
+    const std::uint64_t death = run.application.ticks_total();
+    REQUIRE(death < reset_at + Killcam::window_ticks);
+    REQUIRE(run.killcam.start(run.application));
+    CHECK(run.killcam.first_tick() == reset_at);
+    CHECK(run.killcam.window_seconds() < killcam_seconds);
+    run.killcam.advance(killcam_seconds + 1);
+    CHECK(run.killcam.shown()->fingerprint() == run.application.fingerprint());
+}
+
+TEST_CASE("the killcam's progress only grows within one pass and stays between zero and one (#477)") {
+    Run run(3, Difficulty::medium);
+    run.application.simulation().get_player().health = 3;
+    REQUIRE(run.until_death(60 * 300));
+    REQUIRE(run.killcam.start(run.application));
+    double last = run.killcam.progress();
+    CHECK(last >= 0);
+    for (int frame = 0; frame < 60 * 6 && run.killcam.progress() < 1; ++frame) {
+        run.killcam.advance(frame % 3 == 0 ? 1.0 / 30 : 1.0 / 144);
+        const double progress = run.killcam.progress();
+        CHECK(progress >= last);
+        CHECK(progress <= 1);
+        last = progress;
+    }
+    CHECK(last == 1);
+}
+
+TEST_CASE(
+    "no time, negative time or not-a-number moves the killcam, and a long step lands on the death (#477)") {
+    Run run(42, Difficulty::medium);
+    run.application.simulation().get_player().health = 3;
+    REQUIRE(run.until_death(60 * 300));
+    REQUIRE(run.killcam.start(run.application));
+    run.killcam.advance(1.0);
+    const std::uint64_t ticks = run.killcam.shown()->ticks_total();
+    const double progress = run.killcam.progress();
+    for (const double elapsed : {0.0, -1.0, std::nan("")}) {
+        run.killcam.advance(elapsed);
+        CHECK(run.killcam.shown()->ticks_total() == ticks);
+        CHECK(run.killcam.progress() == progress);
+    }
+    run.killcam.advance(60.0);
+    CHECK(run.killcam.progress() == 1);
+    CHECK(run.killcam.shown()->ticks_total() == run.killcam.last_tick());
 }
