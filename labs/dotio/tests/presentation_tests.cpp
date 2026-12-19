@@ -34,6 +34,7 @@
 #include <filesystem>
 #include <initializer_list>
 #include <memory>
+#include <numbers>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -235,6 +236,48 @@ TEST_CASE("Dotio plays by touch: the move stick moves the player and the FIRE st
         }
     CHECK(bolts == 1);
     session->advance(0, input.touch_up(3).touch_up(2).next_frame(), camera);
+}
+
+TEST_CASE("Dotio's FIRE stick shoots along the thumb, near its middle and at its rim, on a phone (#1072)") {
+    Runtime runtime("Dotio touch aim", 412, 915);
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &camera = runtime.camera;
+    SyntheticInput input;
+    session->advance(0, input.touch_tap(1, {200, 200}).next_frame(), camera);
+    REQUIRE(session->device() == kinetra::Device::touch);
+    auto layout = dotio::touch_controls();
+    dotio::Actions touched;
+    touched.device = kinetra::Device::touch;
+    layout.read(SyntheticInput{}.next_frame(), dotio::bindings(), touched, camera.viewport);
+    const auto fire = layout.states()[1];
+    auto &world = session->application().simulation();
+    auto &player = world.get_player();
+    constexpr float tolerance = 0.03f;
+    for (const float fraction : {0.25f, 0.5f, 1.0f, 1.6f})
+        for (int step = 0; step < 24; ++step) {
+            const float angle = float(step) * 2 * std::numbers::pi_v<float> / 24;
+            CAPTURE(fraction);
+            CAPTURE(step);
+            for (auto &enemy : world.get_enemies())
+                enemy.is_active = false;
+            for (auto &bolt : world.get_bolts())
+                bolt.is_active = false;
+            player.cooldown = 0;
+            player.mana = player.max_mana;
+            session->advance(0, input.touch_down(2, fire.center).next_frame(), camera);
+            const Vec2 thumb = fire.center + kinetra::rotated(Vec2{fraction * fire.radius, 0}, angle);
+            session->advance(dotio::Application::tick_seconds, input.touch_move(2, thumb).next_frame(),
+                             camera);
+            int bolts = 0;
+            for (const auto &bolt : world.get_bolts())
+                if (bolt.is_active) {
+                    ++bolts;
+                    CHECK(std::abs(kinetra::signed_angle(thumb - fire.center, bolt.body.velocity)) <
+                          tolerance);
+                }
+            CHECK(bolts == 1);
+            session->advance(0, input.touch_up(2).next_frame(), camera);
+        }
 }
 
 TEST_CASE("Dotio's HUD bars sit between the touch sticks while they show, bottom left otherwise") {
