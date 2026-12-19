@@ -380,6 +380,36 @@ TEST_CASE("Dotio's HUD bars sit between the touch sticks while they show, bottom
     }
 }
 
+TEST_CASE("Dotio's HUD bars stay where they are while both thumbs hold their sticks away from their rest "
+          "(#1072)") {
+    dotio::Application application(42);
+    const auto width = [](std::string_view text) { return kinetra::text_width(text); };
+    constexpr Vec2 viewport{390, 844};
+    auto controls = dotio::touch_controls();
+    dotio::Actions touched;
+    touched.device = kinetra::Device::touch;
+    SyntheticInput input;
+    touched = controls.read(input.next_frame(), dotio::bindings(), touched, viewport);
+    touched.device = kinetra::Device::touch;
+    const auto rest = dotio::hud_layout(application, viewport, width, &controls);
+    const auto move = controls.states()[0], fire = controls.states()[1];
+    const Vec2 move_landing = move.center + Vec2{1.5f * move.radius, -1.5f * move.radius};
+    const Vec2 fire_landing = fire.center + Vec2{-1.5f * fire.radius, -1.5f * fire.radius};
+    controls.read(input.touch_down(1, move_landing).touch_down(2, fire_landing).next_frame(),
+                  dotio::bindings(), touched, viewport);
+    REQUIRE(controls.holds(1));
+    REQUIRE(controls.holds(2));
+    REQUIRE(controls.states()[0].origin == move_landing);
+    REQUIRE(controls.states()[1].origin == fire_landing);
+    const auto held = dotio::hud_layout(application, viewport, width, &controls);
+    REQUIRE(held.bars.size() == rest.bars.size());
+    for (std::size_t i = 0; i < rest.bars.size(); ++i) {
+        CAPTURE(i);
+        CHECK(held.bars[i].corner == rest.bars[i].corner);
+        CHECK(held.bars[i].size == rest.bars[i].size);
+    }
+}
+
 TEST_CASE("Dotio draws its touch controls only while touch is the device") {
     Runtime runtime("Dotio touch drawing", 640, 400);
     runtime.reader().read_back(true);
