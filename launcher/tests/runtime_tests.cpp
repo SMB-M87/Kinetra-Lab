@@ -51,6 +51,15 @@ std::size_t showcase_scenes() {
         std::count_if(cards.begin(), cards.end(), [](const auto &card) { return card.showcase; }));
 }
 
+Input first_blueprint(Session &session, SyntheticInput &input, Camera2D &camera) {
+    constexpr std::size_t page = MenuLayout::page_size;
+    const MenuLayout shelf(camera.viewport, 2 * page);
+    const std::size_t card = showcase_scenes();
+    for (std::size_t turned = 0; turned < card / page; ++turned)
+        session.advance(0, input.move_to(shelf.next_page.center()).click().next_frame(), camera);
+    return input.move_to(shelf.card(card % page).center()).next_frame();
+}
+
 std::unique_ptr<Session> start(Variant variant, Camera2D &camera,
                                std::size_t difficulty = dotio::default_difficulty) {
     const launcher::Options options{0, 42, difficulty};
@@ -223,8 +232,7 @@ TEST_CASE("demo and i4sim start with their default debug layers on") {
         auto session = start(variant, runtime.camera);
         SyntheticInput input;
         if (variant == Variant::i4sim) {
-            for (std::size_t scene = 0; scene < showcase_scenes(); ++scene)
-                session->advance(0, input.tap(Key::right).next_frame(), runtime.camera);
+            session->advance(0, first_blueprint(*session, input, runtime.camera), runtime.camera);
             session->advance(0, input.tap(Key::enter).next_frame(), runtime.camera);
         }
         session->advance(0, debug_keys(input), runtime.camera);
@@ -382,8 +390,7 @@ TEST_CASE("every launch creates a clean session with its own camera") {
     session->render(runtime);
     CHECK_MESSAGE(status(*session).find("Loadscreen") != std::string::npos,
                   "i4sim skipped its blueprint screen");
-    for (std::size_t scene = 0; scene < showcase_scenes(); ++scene)
-        session->advance(0, input.tap(Key::right).next_frame(), runtime.camera);
+    session->advance(0, first_blueprint(*session, input, runtime.camera), runtime.camera);
     session->advance(0, input.tap(Key::enter).next_frame(), runtime.camera);
     session->render(runtime);
     CHECK_MESSAGE(paused(*session), "the factory blueprint did not start paused");
@@ -755,8 +762,7 @@ TEST_CASE("every session reports the rows of its debug menu") {
         session->advance(0, input.next_frame(), runtime.camera);
         if (variant == Variant::i4sim) {
             CHECK_MESSAGE(lab_session.debug_rows().empty(), "the blueprint screen has no debug menu");
-            for (std::size_t scene = 0; scene < showcase_scenes(); ++scene)
-                session->advance(0, input.tap(Key::right).next_frame(), runtime.camera);
+            session->advance(0, first_blueprint(*session, input, runtime.camera), runtime.camera);
             session->advance(0, input.tap(Key::enter).next_frame(), runtime.camera);
         }
         auto rows = lab_session.debug_rows();

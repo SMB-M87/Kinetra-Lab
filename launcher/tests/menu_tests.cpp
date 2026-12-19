@@ -22,6 +22,7 @@
 #include "launcher/school_wait.h"
 #include "launcher/stills.h"
 
+#include <kinetra/runtime/settings_view.h>
 #include <kinetra/simulation/log.h>
 #include <kinetra/testing/failure_artifacts.h>
 #include <kinetra/view/color_vision.h>
@@ -1679,10 +1680,22 @@ TEST_CASE("every lab's settings panel has MY DATA, whose notice shows in the lab
         const auto frame = [&](const kinetra::Input &input) { session->advance(1.0 / 60, input, camera); };
         kinetra::SyntheticInput input;
         frame(input.tap(kinetra::Key::control).next_frame());
-        for (std::size_t row = 0; row < kinetra_lab::settings_row("VOLUME") + 2; ++row)
-            frame(input.tap(kinetra::Key::down).next_frame());
+        frame(input.next_frame());
+        kinetra::Session *inner = &with->lab();
+        if (auto *school = dynamic_cast<launcher::SchoolWait *>(inner))
+            inner = school->world();
+        const auto *shown_lab = dynamic_cast<const kinetra_lab::Session *>(inner);
+        REQUIRE(shown_lab);
+        const auto entries = shown_lab->explained().entries();
+        const auto data = std::ranges::find_if(entries, [](const kinetra::ui::ExplainEntry &entry) {
+            return !entry.world && std::string_view(entry.card).ends_with(".settings.data_folder");
+        });
+        REQUIRE(data != entries.end());
         CHECK_FALSE(with->notice());
-        frame(input.tap(kinetra::Key::enter).next_frame());
+        const float scale = data->rect.size.x / kinetra::SettingsOverlay::panel_width;
+        const kinetra::Vec2 button{data->rect.left() + (kinetra::SettingsOverlay::action_left + 4) * scale,
+                                   data->rect.center().y};
+        frame(input.move_to(button).click().next_frame());
         REQUIRE(with->notice());
         const auto *shown = dynamic_cast<const launcher::Notice *>(with->notice());
         REQUIRE(shown);
