@@ -78,11 +78,7 @@ class FlowFields {
     /// Drops every field and the raster.
     void clear();
 
-    /// Writes what changes while it runs to `out`, as lines of state text
-    /// (kinetra/simulation/state_text.h), for Simulation::store().
     void store_state(kinetra::StateWriter &out) const;
-    /// Reads what store_state() wrote into one built with the same rules. Throws
-    /// std::runtime_error for text it did not write.
     void restore_state(kinetra::StateReader &in);
 
   private:
@@ -94,7 +90,6 @@ class FlowFields {
     };
     /// The raster of the navigation, built at the first field it needs.
     std::optional<kinetra::WeightedGrid> raster_;
-    /// The extent raster_ was built with, for a restore to build it again.
     kinetra::Vec2 raster_extent_{};
     kinetra::Vec2 origin_{};
     std::optional<std::uint64_t> revision_;

@@ -152,11 +152,7 @@ class Agent {
     /// after a move, so that an arrival counts at the state that reached it.
     bool arrive(const kinetra::Body &body);
 
-    /// Writes what changes while it runs to `out`, as lines of state text
-    /// (kinetra/simulation/state_text.h), for Simulation::store().
     void store_state(kinetra::StateWriter &out) const;
-    /// The agent store_state() wrote, its length scale included. Throws std::runtime_error for
-    /// text it did not write.
     static Agent restored_state(kinetra::StateReader &in);
 
   private:

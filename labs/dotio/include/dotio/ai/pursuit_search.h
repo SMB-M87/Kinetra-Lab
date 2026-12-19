@@ -107,8 +107,6 @@ inline constexpr std::size_t goal_rounds = 3;
 /// 1 and kinetra::pursuit_max_speed. Equal speeds when the player's is not above zero.
 std::uint32_t speed_quarters(float pursuer_speed, float player_speed);
 
-/// The most decision ticks a PursuitPlanner's ring of the player's cells keeps: the slowest
-/// reaction, and the tick itself.
 inline constexpr std::size_t ring_size = [] {
     int most = 0;
     for (const auto &level : strength_levels)
@@ -148,12 +146,8 @@ class SearchWindow {
     /// at its address.
     kinetra::PursuitCapture capture() const;
 
-    /// The window of `center` over `grid`, taken as built at the grid's revision `revision`:
-    /// for a restored planner, whose window was built before the grid last changed.
     SearchWindow(const Grid &grid, math::GridEntry center, std::uint64_t revision);
-    /// The center the window was built around.
     math::GridEntry center() const { return center_; }
-    /// The grid's revision when the window was built.
     std::uint64_t revision() const { return revision_; }
 
   private:
@@ -345,14 +339,7 @@ class PursuitPlanner {
     /// decision tick; forget() keeps it.
     void override_level(std::optional<StrengthLevel> level) { override_ = level; }
 
-    /// Writes what changes while it runs to `out` as lines of state text
-    /// (kinetra/simulation/state_text.h), for Simulation::store(): the ring, the last search's
-    /// key, plan and members, and the window's center and the grid revision it was built at.
-    /// The ranking and the searches' tables follow from the window and are not written.
     void store_state(kinetra::StateWriter &out) const;
-    /// Reads what store_state() wrote, rebuilding the window over `grid` as of the stored
-    /// revision, so that the next plan() builds a new one exactly when the stored planner
-    /// would have. Throws std::runtime_error for text it did not write.
     void restore_state(kinetra::StateReader &in, const Grid &grid);
 
   private:

@@ -1,6 +1,3 @@
-// The world's stored state, its fingerprint and the application's snapshot
-// (SMB-M87/Kinetra#426): each part writes what changes while it runs as state text
-// (kinetra/simulation/state_text.h) and reads it back in place.
 #include "dotio/snapshot.h"
 #include "dotio/ai/passing.h"
 #include "dotio/ai/pursuit_search.h"
@@ -43,7 +40,6 @@ using kinetra::StateWriter;
 
 namespace {
 
-/// The first line of a stored world, with the version of its own format.
 constexpr std::string_view state_tag = "dotio-state";
 constexpr std::uint32_t state_version = 1;
 
@@ -70,7 +66,6 @@ std::optional<math::GridEntry> read_optional_cell(StateReader &in) {
     return read_cell(in);
 }
 
-/// A pooled object's activity and body.
 void store_object(StateWriter &out, const StaticObject &object) {
     out.line("object") << object.is_active;
     kinetra::store_state(out, object.body);
@@ -154,7 +149,7 @@ std::optional<ShelterSearch> read_shelter(StateReader &in) {
     return shelter;
 }
 
-} // namespace
+}
 
 void Weapon::store_state(StateWriter &out) const {
     out.line("weapon") << arrows_fired_ << cooldown_;
@@ -176,8 +171,6 @@ void Bolt::restore_state(StateReader &in) {
     restore_object(in, *this);
 }
 
-// An enemy: its state machine as the index of its state, that state's fields and the memory
-// Recover keeps between visits.
 void Enemy::store_state(StateWriter &out) const {
     store_object(out, *this);
     weapon_.store_state(out);
@@ -356,7 +349,6 @@ void PursuitPlanner::restore_state(StateReader &in, const Grid &grid) {
     for (auto &path : plan.paths)
         path = in.list<std::size_t>("pursuit.path");
     auto slots = in.list<std::size_t>("pursuit.slots");
-    // Every vertex of the plan is one of the window's, and every member a slot of the pool.
     const auto vertices = window ? window->vertex_count() : 0;
     const auto in_window = [&](const std::vector<std::size_t> &list) {
         return std::all_of(list.begin(), list.end(), [&](std::size_t v) { return v < vertices; });
@@ -545,4 +537,4 @@ std::unique_ptr<Application> restored_snapshot(std::istream &in) {
     return application;
 }
 
-} // namespace dotio
+}

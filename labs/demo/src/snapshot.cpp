@@ -1,6 +1,3 @@
-// The simulation's stored state, its fingerprint and its snapshot (SMB-M87/Kinetra#426): each
-// part writes what changes while it runs as state text (kinetra/simulation/state_text.h), and
-// reads it back into a part built with the same rules.
 #include "demo/snapshot.h"
 #include "demo/simulation.h"
 #include "demo/world/agent.h"
@@ -48,7 +45,6 @@ using kinetra::StateWriter;
 
 namespace {
 
-/// The first line of a stored simulation, with the version of its own format.
 constexpr std::string_view state_tag = "demo-state";
 constexpr std::uint32_t state_version = 1;
 
@@ -56,8 +52,6 @@ constexpr std::uint32_t state_version = 1;
     throw std::runtime_error("Invalid demo state: " + what);
 }
 
-/// Runs `build` and turns the std::invalid_argument of a constructor that refuses what it
-/// read into the std::runtime_error a restore throws.
 template <class Build> auto checked(const char *what, Build build) {
     try {
         return build();
@@ -139,9 +133,8 @@ Tuning restore_tuning(StateReader &in) {
     return tuning;
 }
 
-} // namespace
+}
 
-// The world and its movers; mover_of_slot_ follows from movers_.
 void BodyStore::store_state(StateWriter &out) const {
     world_.store_state(out);
     write_handles(out, "movers", movers_);
@@ -167,7 +160,6 @@ void BodyStore::restore_state(StateReader &in) {
     index_movers(0);
 }
 
-// The resident chunks follow from the last update's view and margin.
 void Terrain::store_state(StateWriter &out) const {
     out.line("terrain") << view_.has_value();
     if (view_) {
@@ -187,8 +179,6 @@ void Terrain::restore_state(StateReader &in) {
     checked("terrain view", [&] { return update(view, margin); });
 }
 
-// What the streamer loaded and the handles of its bodies; the navigation and the index of the
-// loaded bodies follow from them, and the preview is sampled again by the next stream().
 void TerrainStreamer::store_state(StateWriter &out) const {
     terrain_.store_state(out);
     preview_.store_state(out);
@@ -244,7 +234,6 @@ void TerrainStreamer::restore_state(StateReader &in) {
     index_loaded();
 }
 
-// An agent: its state machine as the index of its state and that state's fields.
 void Agent::store_state(StateWriter &out) const {
     out.line("agent") << length_scale_;
     write(out, body_);
@@ -286,7 +275,6 @@ Agent Agent::restored_state(StateReader &in) {
     return agent;
 }
 
-// The agents and the chunks that populated them.
 void Population::store_state(StateWriter &out) const {
     out.line("population") << populated_.size();
     for (const auto chunk : populated_)
@@ -327,8 +315,6 @@ void Selection::restore_state(StateReader &in) {
     in.end_line();
 }
 
-// The fields kept for their groups; each field's distances follow from the raster and its
-// goals.
 void FlowFields::store_state(StateWriter &out) const {
     out.line("flow") << revision_ << origin_ << raster_.has_value();
     if (raster_) {
@@ -378,8 +364,6 @@ void FlowFields::restore_state(StateReader &in) {
     fields_ = std::move(fields);
 }
 
-// Passing: whether it is on, the coordinator's plans and the handle of each of its movers; the
-// events are the last tick's.
 void PassingAdapter::store_state(StateWriter &out) const {
     out.line("passing") << on_;
     coordinator_.store_state(out);
@@ -490,7 +474,6 @@ FollowScript FollowScript::restored_state(StateReader &in) {
     const auto lure_count = lures.size();
     const auto slot_count = slots.size();
     auto script = checked("follow", [&] { return FollowScript(std::move(lures), std::move(slots), rotate); });
-    // slot_of_ is a permutation of the slots, and travelled_ holds a distance per lure.
     std::vector<bool> taken(slot_count);
     if (slot_of.size() != slot_count || travelled.size() != lure_count)
         invalid("a follow script's slots or lures differ in count");
@@ -608,7 +591,6 @@ Simulation Simulation::restored(std::istream &in) {
     s.passing_adapter().restore_state(state, s.bodies_.world());
     state.line("end");
     state.end_line();
-    // The parts name the world's bodies by handle: each must name one.
     const auto &world = s.bodies_.world();
     for (const auto &agent : s.population_.agents())
         if (!world.contains(agent.body()))
@@ -660,4 +642,4 @@ Simulation restored_snapshot(std::istream &in) {
     return simulation;
 }
 
-} // namespace demo
+}

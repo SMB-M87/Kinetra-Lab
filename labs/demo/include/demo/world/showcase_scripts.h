@@ -89,10 +89,7 @@ class ShuttleScript {
     /// alone, every agent that has held for the pause, to its own next stop.
     void update(float dt, std::span<Agent> agents, ShowcaseLegs &legs);
 
-    /// Writes the script to `out`, its rules included, as lines of state text
-    /// (kinetra/simulation/state_text.h), for Simulation::store().
     void store_state(kinetra::StateWriter &out) const;
-    /// The script store_state() wrote. Throws std::runtime_error for text it did not write.
     static ShuttleScript restored_state(kinetra::StateReader &in);
 
   private:
@@ -129,10 +126,7 @@ class RoamScript {
     /// are drawn in agent order, x before y, only for the agents sent.
     void update(float dt, std::span<Agent> agents, ShowcaseLegs &legs);
 
-    /// Writes the script to `out`, its rules included, as lines of state text
-    /// (kinetra/simulation/state_text.h), for Simulation::store().
     void store_state(kinetra::StateWriter &out) const;
-    /// The script store_state() wrote. Throws std::runtime_error for text it did not write.
     static RoamScript restored_state(kinetra::StateReader &in);
 
   private:
@@ -193,10 +187,7 @@ class FollowScript {
     /// to replace it, so agents do not swap slots for a hair (the design's D8).
     static constexpr double reassign_margin = 0.1;
 
-    /// Writes the script to `out`, its rules included, as lines of state text
-    /// (kinetra/simulation/state_text.h), for Simulation::store().
     void store_state(kinetra::StateWriter &out) const;
-    /// The script store_state() wrote. Throws std::runtime_error for text it did not write.
     static FollowScript restored_state(kinetra::StateReader &in);
 
   private:

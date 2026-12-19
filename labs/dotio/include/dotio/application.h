@@ -215,16 +215,8 @@ class Application {
     /// difficulty of difficulty_presets: the program ends otherwise.
     void restart(std::uint32_t seed, const dotio::Balance &balance) noexcept;
 
-    /// Writes the run to `out` as state text (kinetra/simulation/state_text.h): the world
-    /// (Simulation::store()), which systems of a tick are on, the count to the enemies' next
-    /// decision, the ticks run and the run clock's time owed. Not written: the viewer's UPS,
-    /// speed and pause, the selection, the trails, the explored map and the timings.
     void store(std::ostream &out) const;
-    /// The run store() wrote, in a new Application at its own address, as the world needs.
-    /// Throws std::runtime_error for anything that is not such a state.
     static std::unique_ptr<Application> restored(std::istream &in);
-    /// The world's fingerprint (Simulation::fingerprint()) with the systems that are on and the
-    /// count to the next decision, which decide the next ticks too (kinetra::Fingerprinted).
     std::uint64_t fingerprint() const;
 
     struct AgentCounts {

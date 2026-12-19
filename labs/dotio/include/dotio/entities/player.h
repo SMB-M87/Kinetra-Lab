@@ -16,11 +16,7 @@ class Player final : public PhysicsObject {
     Simulation *simulation_{};
 
   public:
-    /// Writes what changes while it runs to `out` as lines of state text
-    /// (kinetra/simulation/state_text.h), for Simulation::store().
     void store_state(kinetra::StateWriter &out) const;
-    /// Reads what store_state() wrote into one built with the same rules, whose simulation it keeps. Throws
-    /// std::runtime_error for text it did not write.
     void restore_state(kinetra::StateReader &in);
     /// Speed gained per update along a full `heading`, in legacy pixels per update.
     float speed{1.0f};

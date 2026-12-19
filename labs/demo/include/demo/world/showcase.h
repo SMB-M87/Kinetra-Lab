@@ -92,10 +92,7 @@ class Showcase {
     /// script takes it back. Throws std::out_of_range for an index beyond agent_count().
     void release(std::size_t index);
 
-    /// Writes the showcase to `out`, its rules included, as lines of state text
-    /// (kinetra/simulation/state_text.h), for Simulation::store().
     void store_state(kinetra::StateWriter &out) const;
-    /// The showcase store_state() wrote. Throws std::runtime_error for text it did not write.
     static Showcase restored_state(kinetra::StateReader &in);
 
   private:

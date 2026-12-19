@@ -1,5 +1,3 @@
-// Demo's snapshot (SMB-M87/Kinetra#426): a simulation stored at any tick and restored goes on
-// tick for tick as the run does, and a snapshot that is not one is refused.
 #include "demo/snapshot.h"
 #include "demo/testing/scenes.h"
 
@@ -36,8 +34,6 @@ Simulation restored(const std::string &snapshot) {
     return restored_snapshot(in);
 }
 
-/// One frame as the application runs it: stream around the camera that follows the player,
-/// then one tick with the player walking along `direction`.
 void frame(Simulation &simulation, kinetra::Vec2 direction, float dt = tick) {
     auto camera = session_camera();
     simulation.follow(camera);
@@ -45,20 +41,15 @@ void frame(Simulation &simulation, kinetra::Vec2 direction, float dt = tick) {
     simulation.update(dt, PlayerControl{direction, false, false});
 }
 
-/// The player's walk at frame `at`: a slow turn, so the terrain streams new chunks.
 kinetra::Vec2 walk(int at) {
     return at % 400 < 200 ? kinetra::Vec2{1, 0.25f} : kinetra::Vec2{0.25f, 1};
 }
 
-/// A simulation and the tick it runs at.
 struct Scene {
     Simulation simulation;
     float dt = tick;
 };
 
-/// Terrain with every aid on: passing, flow fields, pursuit and smoothing; terrain at half the
-/// reference tick, where a wandering agent's drift is due between ticks; and the built-in
-/// scenes with their showcases.
 std::vector<Scene> scenes() {
     std::vector<Scene> all;
     all.push_back({Simulation(120, 7, Scenario::terrain)});
@@ -77,12 +68,9 @@ std::vector<Scene> scenes() {
     return all;
 }
 
-} // namespace
+}
 
 TEST_CASE("a demo snapshot taken at any tick goes on as the run does") {
-    // A snapshot every 60 ticks catches each part in its passing states: chunks streaming in
-    // and out, agents wandering, travelling and holding, passing plans, flow fields kept for
-    // a group, and each showcase script on its way.
     for (auto &[simulation, dt] : scenes()) {
         CAPTURE(simulation.name());
         CAPTURE(dt);
@@ -132,7 +120,6 @@ TEST_CASE("a demo snapshot refuses what is not one, and a state that does not fi
         frame(simulation, {});
     const auto text = snapshot_of(simulation, 30);
     CHECK_NOTHROW(restored(text));
-    // `text` with the first line that starts with `tag` replaced by `with`.
     const auto changed = [&](const std::string &tag, const std::string &with) {
         std::istringstream lines(text);
         std::string result;
@@ -145,8 +132,6 @@ TEST_CASE("a demo snapshot refuses what is not one, and a state that does not fi
         REQUIRE(done);
         return result;
     };
-    // Another kind, another version of the state, a state cut short, a fingerprint that does not
-    // match, a mover that names no body, a player that is no mover and an unknown activity.
     CHECK_THROWS_AS(restored(changed("kinetra-snapshot", "kinetra-snapshot 1 i4sim 1 tick 30 fingerprint "
                                                          "0000000000000000")),
                     std::runtime_error);
@@ -163,7 +148,6 @@ TEST_CASE("a demo snapshot refuses what is not one, and a state that does not fi
         if (line.rfind("agent ", 0) == 0)
             agent = line;
     REQUIRE_FALSE(agent.empty());
-    // The activity's index follows the eleven words of scale, handle, home, goal and flags.
     std::istringstream words(agent);
     std::vector<std::string> word;
     for (std::string w; words >> w;)
@@ -176,12 +160,8 @@ TEST_CASE("a demo snapshot refuses what is not one, and a state that does not fi
     CHECK_THROWS_AS(restored(changed("agent", unknown)), std::runtime_error);
 }
 
-// The tester's cases (SMB-M87/Kinetra-Lab#1065): edges the run above, which stores every 60th
-// tick only, does not reach.
-
 namespace {
 
-/// Terrain with every aid on, as the first of scenes().
 Simulation busy_terrain(std::uint32_t seed) {
     Simulation simulation(120, seed, Scenario::terrain);
     simulation.set_passing(true);
@@ -191,8 +171,6 @@ Simulation busy_terrain(std::uint32_t seed) {
     return simulation;
 }
 
-/// Runs `simulation` and `again` on `frames` frames beside each other from frame `from` and
-/// checks that they end in the same state.
 void run_on_beside(Simulation simulation, Simulation again, int from, int frames, float dt = tick) {
     for (int i = 1; i <= frames; ++i) {
         frame(simulation, walk(from + i), dt);
@@ -202,11 +180,9 @@ void run_on_beside(Simulation simulation, Simulation again, int from, int frames
     REQUIRE(state_of(again) == state_of(simulation));
 }
 
-} // namespace
+}
 
 TEST_CASE("a demo snapshot goes on as the run does on each of a stretch of ticks") {
-    // Every tick of a stretch: what is due every few ticks (a wandering agent's drift, the
-    // showcases' commands) is caught at each phase, not at the 60th tick's only.
     for (auto &[simulation, dt] : scenes()) {
         CAPTURE(simulation.name());
         for (int at = 0; at < 100; ++at)
@@ -220,7 +196,6 @@ TEST_CASE("a demo snapshot goes on as the run does on each of a stretch of ticks
 }
 
 TEST_CASE("a demo snapshot keeps a command given since the last tick") {
-    // The agents are sent to a point and the snapshot taken before the next tick runs it.
     auto simulation = busy_terrain(4);
     for (int at = 0; at < 90; ++at)
         frame(simulation, walk(at));
@@ -233,7 +208,6 @@ TEST_CASE("a demo snapshot keeps a command given since the last tick") {
 }
 
 TEST_CASE("storing a demo simulation changes nothing in it") {
-    // A simulation stored and fingerprinted on every frame goes on as one that is never stored.
     auto stored = busy_terrain(6);
     auto plain = busy_terrain(6);
     for (int at = 0; at < 300; ++at) {
@@ -246,8 +220,6 @@ TEST_CASE("storing a demo simulation changes nothing in it") {
 }
 
 TEST_CASE("a demo snapshot restored twice gives the same text and the same run") {
-    // Restoring is a fixed point: the snapshot of a restored simulation is the snapshot it came
-    // from, and two simulations restored from it are independent of each other.
     auto simulation = busy_terrain(8);
     for (int at = 0; at < 150; ++at)
         frame(simulation, walk(at));

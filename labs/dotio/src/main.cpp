@@ -37,7 +37,6 @@ void trace_enemy(std::uint32_t seed, const dotio::Balance &balance, std::uint64_
     std::optional<bool> present;
     for (std::uint64_t tick = 0; tick < ticks; ++tick) {
         log.set_time({tick + 1, 0});
-        // A tick that throws leaves the log's last records and the snapshot as the throw left it.
         kinetra_lab::guarded_tick(
             &run_log,
             [&application, tick](std::ostream &out) { dotio::store_snapshot(out, application, tick); },

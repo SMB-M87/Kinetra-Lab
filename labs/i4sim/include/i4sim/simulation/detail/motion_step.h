@@ -240,8 +240,6 @@ class MotionStep {
     }
 
     /// What changes while it runs, as lines of state text (kinetra/simulation/state_text.h), and
-    /// back into one built from the same blueprint and settings (Simulation::store()), whose
-    /// fleet has `movers` movers.
     void store_state(kinetra::StateWriter &out) const;
     void restore_state(kinetra::StateReader &in, std::size_t movers);
 

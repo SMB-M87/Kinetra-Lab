@@ -29,7 +29,6 @@ class Projectiles {
     Tracker<Arrow> &arrows() { return arrows_.get_tracker(); }
     /// The bolts' pool.
     Tracker<Bolt> &bolts() { return bolts_.get_tracker(); }
-    /// The arrows' and bolts' pools, read-only.
     const TrackerData<Arrow, 666> &arrow_pool() const { return arrows_; }
     const TrackerData<Bolt, 20> &bolt_pool() const { return bolts_; }
     /// Fills the next arrow slot (see Tracker::add_instance).
@@ -60,11 +59,7 @@ class Projectiles {
     int update_bolts(float delta, bool inert, Tracker<Enemy> &enemies, Player &player, const Grid &grid,
                      Crates &crates);
 
-    /// Writes what changes while it runs to `out` as lines of state text
-    /// (kinetra/simulation/state_text.h), for Simulation::store().
     void store_state(kinetra::StateWriter &out) const;
-    /// Reads what store_state() wrote into one built with the same rules. Throws
-    /// std::runtime_error for text it did not write.
     void restore_state(kinetra::StateReader &in);
 
   private:
