@@ -31,6 +31,7 @@ class Killcam {
     double progress() const;
     double window_seconds() const;
     std::size_t snapshots() const { return snapshots_.size(); }
+    std::size_t frames() const { return frames_.size(); }
     std::uint64_t first_tick() const { return window_start_; }
     std::uint64_t last_tick() const { return death_; }
 

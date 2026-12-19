@@ -50,8 +50,13 @@ void Killcam::after_frame(const Application &live) {
     if (!recording_)
         return;
     const FrameInput &input = live.last_frame();
-    frames_.push_back({frame_count_++, live.ticks_total() - input.steps, input});
     recording_ = false;
+    if (input.steps == 0 && !frames_.empty() && frames_.back().input.steps == 0 &&
+        frames_.back().number >= snapshots_.back().frame) {
+        frames_.back().input = input;
+        return;
+    }
+    frames_.push_back({frame_count_++, live.ticks_total() - input.steps, input});
 }
 
 std::unique_ptr<Application> Killcam::rewound() const {

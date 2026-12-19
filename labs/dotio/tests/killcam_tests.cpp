@@ -239,3 +239,28 @@ TEST_CASE(
     CHECK(run.killcam.progress() == 1);
     CHECK(run.killcam.shown()->ticks_total() == run.killcam.last_tick());
 }
+
+TEST_CASE("a long pause adds no frames to the killcam's log, and the death after it still re-runs (#477)") {
+    Run run(42, Difficulty::medium);
+    run.application.simulation().get_player().health = 3;
+    for (int frame = 0; frame < 60 * 3; ++frame)
+        run.step();
+    const std::size_t before = run.killcam.frames();
+    run.application.time().set_paused(true);
+    for (int frame = 0; frame < 144 * 60; ++frame) {
+        run.killcam.before_frame(run.application);
+        Commands commands = bot(run.application, frame);
+        commands.aim = commands.aim + kinetra::Vec2{float(frame % 97) * 0.1f, float(frame % 31) * 0.2f};
+        run.camera.viewport = {1280.f + float(frame % 7), 800.f};
+        run.application.advance(1.0 / 144, commands, run.camera);
+        run.killcam.after_frame(run.application);
+        CHECK(run.killcam.frames() <= before + 1);
+    }
+    run.camera = bot_camera();
+    run.application.time().set_paused(false);
+    REQUIRE(run.until_death(60 * 300));
+    REQUIRE(run.killcam.start(run.application));
+    run.killcam.advance(killcam_seconds + 1);
+    CHECK(run.killcam.shown()->ticks_total() == run.application.ticks_total());
+    CHECK(run.killcam.shown()->fingerprint() == run.application.fingerprint());
+}
