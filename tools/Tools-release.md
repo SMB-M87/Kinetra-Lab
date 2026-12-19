@@ -115,7 +115,7 @@ A version is a tag whose release holds the zip, a text on what it adds, and a di
 
 | Part of the draft *Video vX.Y.Z* | Written by | What it is |
 | --- | --- | --- |
-| `kinetra-lab-tour.mp4` | [tour.yml](https://github.com/SMB-M87/Kinetra-Lab/blob/main/.github/workflows/tour.yml) | The [tour video](Tools-capture#the-tour-video) of that commit, with its voice |
+| `kinetra-lab-tour.mp4` | [tour.yml](https://github.com/SMB-M87/Kinetra-Lab/blob/main/.github/workflows/tour.yml) | The [video](Tools-capture#the-tour-video) of that commit, with its voice |
 | `kinetra-lab-tour-title.txt`, `kinetra-lab-tour-description.txt` | tour.yml | The title and the description for the upload to YouTube; the description holds the chapter list |
 | `kinetra-lab-tour-transcript.json`, `kinetra-lab-tour-thumbnail.png` | tour.yml | The chapters and spoken lines with their times, and the picture of four moments |
 | `NN-slug.mp4`, `NN-slug-cover.png` | [shorts.yml](https://github.com/SMB-M87/Kinetra-Lab/blob/main/.github/workflows/shorts.yml) | The version's [shorts](Tools-capture-shorts), vertical, with a cover; the captions are burned into the picture for X and YouTube alike, so there is no `.srt` |

@@ -1,4 +1,3 @@
 # Known failures of the diagram and table checks of tools/check_docs.py --wiki on Lab's wiki branch, one
 # `<page>: <check id>` per line. The list only shrinks: fix a page, then remove its line
 # (a line that no longer fails is reported). Measured on 2026-12-19 (SMB-M87/Kinetra-Lab#1054), under the theme folders' names.
-Tools-capture: diagram-size
