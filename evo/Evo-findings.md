@@ -324,13 +324,15 @@ Reproducers: `b4-flow.json`, `b4-flow-h.json`, `w6-body-flow.json`, `w6-body-flo
 
 A tripled world costs 3.2 times the wall time, above the plan's 2, and a world of floor-sized bodies shows less. So the drift stays off in the release world until a cost pays for size (v0.4.0).
 
-```mermaid
-xychart-beta
-    title "Two hours with the genes drifting (mean of 8 seeds, today = 1)"
-    x-axis ["grazers", "size", "mutation strength", "sociability", "curiosity"]
-    y-axis "against today" 0 --> 3
-    bar [2.94, 0.56, 0.22, 0.74, 1.48]
-```
+Two hours with the genes drifting, the mean of 8 seeds against today (today = 1):
+
+| Quantity | Against today |
+| --- | ---: |
+| grazers | 2.94 |
+| size | 0.56 |
+| mutation strength | 0.22 |
+| sociability | 0.74 |
+| curiosity | 1.48 |
 
 Reproducers: `b5-drift.json`, `b5-drift-h.json`.
 

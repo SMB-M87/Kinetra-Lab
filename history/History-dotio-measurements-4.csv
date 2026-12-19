@@ -1,0 +1,13 @@
+Experiment,Candidate,Gate,Change,Interval,Verdict
+`strength-hard.json` (seeds 1–30),`level-3`,"`pursuit_s`, reported (10 % bound)",+6.9 %,"[+0.8 %, +13.2 %]",worse
+,`level-4`,,+6.0 %,"[+0.4 %, +12.1 %]",worse
+,`level-3-alpha-beta`,,+4.1 %,"[−1.0 %, +9.5 %]",not worse
+,`level-4-alpha-beta`,,+7.0 %,"[+0.5 %, +14.1 %]",worse
+,all four,"`pursuit_success`, `overlap_ticks`, `stuck` (gates)",,,not worse
+"The same, seeds 1–120",`level-3`,"`pursuit_s`, reported",+2.9 %,"[−0.7 %, +6.5 %]",not worse
+,`level-4`,,+2.0 %,"[−1.6 %, +5.6 %]",not worse
+,`level-3-alpha-beta`,,+2.6 %,"[−1.2 %, +6.5 %]",not worse
+,`level-4-alpha-beta`,,+3.4 %,"[−0.3 %, +7.4 %]",not worse
+`strength-capture.json`,`level-3`,"`capture_gap`, not worse within 10 %",−11.2 %,"[−23.2 %, −1.8 %]",not worse
+,`level-4`,,−8.9 %,"[−19.6 %, +0.8 %]",not worse
+`search-methods.json`,`monte-carlo`,"`capture_gap`, better",−3.8 %,"[−6.9 %, −1.4 %]",better

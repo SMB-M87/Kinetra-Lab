@@ -1,0 +1,10 @@
+"Profile, switches, step","Cuts, mover-s per run (gate)",Products per hour (gate),Waiting (gate),Verdict
+"Reciprocal, S3, 200","0.003 against 0 [0.001, 0.005], worse","+0.6 % [−0.3, +1.4], inconclusive","−48.1 % [−69.0, −29.7], better",**worse**
+"Reciprocal, S3, 400 / 800",0 against 0,−0.1 % / +0.4 %,"+9.7 % [−13.5, +33.3] / −1.0 % [−21.5, +22.3]",inconclusive
+"Reciprocal, S1+S3, 200","0.007 against 0 [0.005, 0.010], worse","0.0 % [−0.7, +0.7], equivalent","−2.6 % [−17.5, +12.1], equivalent",**worse** (tier 1 alone)
+"Reciprocal, S1+S3, 400","[0, 0], inconclusive","−0.7 % [−1.6, +0.1], inconclusive","+43.5 % [+16.7, +74.8], worse",**worse**
+"Reciprocal, S1+S3, 800",0 against 0,"−1.2 % [−3.0, +0.1], inconclusive","+49.3 % [+16.0, +98.7], worse",**worse**
+"Improved, S3, 200","−6.6 % [−197.8, +91.6], inconclusive","−0.7 % [−1.2, −0.3], worse","+217 % [+87, +407], worse",**worse**
+"Improved, S3, 400 / 800",inconclusive,"−1.0 % [−2.4, −0.2], worse / +0.1 %","+183 % [−81, +657] / −46.8 % [−112.8, −1.5]",worse / inconclusive
+"Improved, S1+S3, 200","−59.7 % [−180.8, +8.5], inconclusive","−2.0 % [−5.0, −0.7], worse","+150 % [+85, +201], worse",**worse**
+"Improved, S1+S3, 400 / 800","inconclusive / −79.4 %, better",+0.3 % / 0.0 %,"−37.4 % / −49.7 %, inconclusive",inconclusive / better

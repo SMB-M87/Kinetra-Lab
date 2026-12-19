@@ -1,0 +1,9 @@
+Scenario,"Agent-pair episodes per run, off / on","Legs per minute, off / on"
+Maze,0.9 / 0,22.5 / 21.9
+Doorway,0 / 0,42 / 36
+"Corridor, Crossing, Circle",0 / 0,"48, 66, 96 / the same"
+Bottleneck,8.07 / 0,68 / 56.6
+Chaos,1.43 / 0,433.8 / 407.9
+Fleet,0 / 0,2021 / 1960
+Swarm,8.4 / 2.77,3178 / 2717
+Terrain,0 / 0,none

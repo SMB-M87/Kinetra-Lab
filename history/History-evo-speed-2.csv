@@ -1,0 +1,9 @@
+World,Creatures,ticks/s,ms/tick,x real time
+meadow,100,"21,267",0.047,355
+meadow,300,"4,992",0.200,83
+meadow,"1,000","1,385",0.722,23.1
+meadow,"3,000",373,2.680,6.2
+"open, settling",100,"21,286",0.047,355
+"open, settling",300,"5,153",0.194,86
+"open, settling","1,000","1,272",0.786,21.2
+"open, settling","3,000",327,3.062,5.4

@@ -1,0 +1,7 @@
+,Fleet,Swarm,Pooled
+Tier 1,0 against 0,0 against 0,not worse (gate)
+Contact episodes,0 → 0,8.4 → 2.77,"−67.1 % [−80.6, −54.4] (gate, *not worse*)"
+`slot_error`,"0.382 → 0.300, −21.6 %","1.096 → 0.448, −59.1 %","−49.4 % [−52.0, −46.9] (gate, *better* beyond 10 %)"
+`formation_error`,"1.300 → 1.458, +12 %","1.945 → 1.743, −10 %","−1.4 % [−2.7, −0.1] (reported)"
+Legs per minute,2021 → 12,3178 → 30,"reported: only the first legs, to the slots of the start"
+Ticks per wall-clock second,−8 %,−3 %,reported

@@ -1,6 +1,6 @@
 # History
 
-Dated logs of measurements and decisions, kept as they were written. They came from the wiki itself onto the `wiki` branch (SMB-M87/Kinetra-Lab#1054), and SMB-M87/Kinetra-Lab#1003 turns them into data. A guide that cites a number links the line here.
+Dated logs of measurements and decisions, kept as they were written. They came from the wiki itself onto the `wiki` branch (SMB-M87/Kinetra-Lab#1054), and SMB-M87/Kinetra-Lab#1003 turned them into data: a measurement history keeps its tables as CSV files beside the page (each page names the file and the columns where the table stood), and a decision log is one page per version. A guide that cites a number links the line here.
 
 ## Table of contents
 
@@ -20,5 +20,5 @@ Dated logs of measurements and decisions, kept as they were written. They came f
 
 ## Decisions and baselines
 
-- [Evo decision log](History-evo-decision-log): Evo's decisions in the order they were made, superseded ones included; the current ones are in [Evo's decisions](Evo-decisions).
+- [Evo decision log](History-evo-decision-log): Evo's decisions in the order they were made, superseded ones included, on one page per version ([v0.2](History-evo-decision-log-v0_2), [v0.3](History-evo-decision-log-v0_3)); the current ones are in [Evo's decisions](Evo-decisions).
 - [i4sim motion benchmark baselines](History-i4sim-motion-baselines): the measurements i4sim's test guide held until 2026-12-03.
