@@ -281,12 +281,6 @@ class Simulation {
     /// product's state and step (kinetra::Fingerprint). Equal for two simulations that ran
     /// alike, and for one and the simulation restored() makes of what it store()d.
     std::uint64_t fingerprint() const;
-    /// Writes the simulation's whole state: its blueprint and seed, its motion settings and
-    /// switches, and what each of its parts changes while it runs (every mover, the traffic,
-    /// the passing plans, the production and its random engine, the right of way, the stalls,
-    /// make-way, the contacts, the clock). What only records or shows (the event log, the
-    /// kept steering inputs, the force diagnosis and the aids) is not stored. Text, every
-    /// number exact; begins with the line `i4sim-state 1`.
     void store(std::ostream &out) const;
     /// The simulation store() wrote: built from its blueprint and seed, then given the stored
     /// settings and state, so it goes on as the stored one would. Throws std::runtime_error

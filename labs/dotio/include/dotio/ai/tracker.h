@@ -79,6 +79,8 @@ template <typename T, size_t size> struct TrackerData {
     Tracker<T> tracker_;
 
   public:
+    static constexpr std::size_t capacity = size;
+
     T &operator[](const std::size_t index) { return tracker_[index % size]; }
 
     void operator+=(T instance) { return tracker_.add_instance(instance); }

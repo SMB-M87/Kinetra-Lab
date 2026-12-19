@@ -30,6 +30,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -318,7 +319,7 @@ void PursuitPlanner::store_state(StateWriter &out) const {
         out.list("pursuit.path", path);
     out.list("pursuit.slots", planned_slots_);
 }
-void PursuitPlanner::restore_state(StateReader &in, const Grid &grid) {
+void PursuitPlanner::restore_state(StateReader &in, const Grid &grid, std::size_t enemy_slots) {
     std::vector<std::optional<math::GridEntry>> ring(in.line("pursuit").value<std::size_t>());
     if (ring.size() > ring_size)
         invalid("pursuit ring");
@@ -357,7 +358,7 @@ void PursuitPlanner::restore_state(StateReader &in, const Grid &grid) {
     for (const auto &path : plan.paths)
         fits = fits && in_window(path);
     for (const auto slot : slots)
-        fits = fits && slot < 666;
+        fits = fits && slot < enemy_slots;
     if (!fits)
         invalid("a pursuit plan outside its window or pool");
     ring_ = std::move(ring);
@@ -448,7 +449,7 @@ void Simulation::restore(std::istream &in) {
     crates_.restore_state(state);
     projectiles_.restore_state(state);
     passing_.restore_state(state);
-    pursuit_.restore_state(state, grid_);
+    pursuit_.restore_state(state, grid_, decltype(enemies_)::capacity);
     state.line("end");
     state.end_line();
 }
@@ -465,17 +466,19 @@ std::uint64_t Simulation::fingerprint() const {
     add_object(player_);
     hash.add(player_.health);
     hash.add(player_.kills);
-    for (std::size_t i = 0; i < 666; ++i) {
+    for (std::size_t i = 0; i < decltype(enemies_)::capacity; ++i) {
         const auto &enemy = enemies_.at(i);
         add_object(enemy);
         hash.add(enemy.generation());
         if (enemy.is_active)
             hash.add(enemy.states().index());
     }
-    for (std::size_t i = 0; i < 666; ++i)
-        add_object(projectiles_.arrow_pool().at(i));
-    for (std::size_t i = 0; i < 20; ++i)
-        add_object(projectiles_.bolt_pool().at(i));
+    const auto &arrows = projectiles_.arrow_pool();
+    for (std::size_t i = 0; i < std::remove_cvref_t<decltype(arrows)>::capacity; ++i)
+        add_object(arrows.at(i));
+    const auto &bolts = projectiles_.bolt_pool();
+    for (std::size_t i = 0; i < std::remove_cvref_t<decltype(bolts)>::capacity; ++i)
+        add_object(bolts.at(i));
     hash.add(grid_.revision());
     hash.add(offset_row_);
     hash.add(offset_column_);

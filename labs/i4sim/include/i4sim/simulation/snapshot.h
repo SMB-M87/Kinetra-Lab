@@ -16,7 +16,7 @@ namespace i4sim {
 /// Version 1 is the header line followed by Simulation::store()'s state, which has its own
 /// version.
 inline constexpr std::string_view snapshot_kind = "i4sim";
-inline constexpr std::uint32_t snapshot_version = 1;
+inline constexpr std::uint32_t snapshot_version = 2;
 
 /// Writes `simulation` as i4sim's snapshot: the header line with its tick and fingerprint, then
 /// Simulation::store().

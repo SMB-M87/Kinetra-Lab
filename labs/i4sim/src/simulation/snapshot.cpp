@@ -33,7 +33,7 @@ using kinetra::number_of;
 using kinetra::point_text;
 
 /// The first line of a stored state, with its version.
-constexpr std::string_view state_heading = "i4sim-state 1";
+constexpr std::string_view state_heading = "i4sim-state 2";
 
 /// The line of `motion`: `motion` and every field of MotionSettings, in declaration order. A
 /// new field of MotionSettings, NumericsSettings or GeometrySettings joins it and motion_of(),

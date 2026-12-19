@@ -340,7 +340,7 @@ class PursuitPlanner {
     void override_level(std::optional<StrengthLevel> level) { override_ = level; }
 
     void store_state(kinetra::StateWriter &out) const;
-    void restore_state(kinetra::StateReader &in, const Grid &grid);
+    void restore_state(kinetra::StateReader &in, const Grid &grid, std::size_t enemy_slots);
 
   private:
     /// What a search depended on beside the window, whose change forgets it: equal keys give
