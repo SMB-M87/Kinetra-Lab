@@ -18,6 +18,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -43,6 +44,20 @@ inline bool record_argument(std::string_view option, std::string_view value, Rec
     return true;
 }
 
+inline std::filesystem::path record_file_path(std::string_view text) {
+    const std::u8string utf8(text.begin(), text.end());
+    return std::filesystem::absolute(std::filesystem::path(utf8)).lexically_normal();
+}
+
+inline bool same_file(std::string_view one, std::string_view other) {
+    const auto first = record_file_path(one);
+    const auto second = record_file_path(other);
+    if (first == second)
+        return true;
+    std::error_code error;
+    return std::filesystem::equivalent(first, second, error) && !error;
+}
+
 inline void check_record_options(const RecordOptions &options, bool controlled) {
     if (options.to && !options.replay)
         throw std::invalid_argument("--to TICK is for --replay FILE");
@@ -50,7 +65,7 @@ inline void check_record_options(const RecordOptions &options, bool controlled) 
         throw std::invalid_argument("--replay runs without --control-port");
     if (options.record && !options.replay && !controlled)
         throw std::invalid_argument("--record FILE records a --control-port run or a --replay FILE");
-    if (options.record && options.replay && *options.record == *options.replay)
+    if (options.record && options.replay && same_file(*options.record, *options.replay))
         throw std::invalid_argument("--record FILE must not be the --replay FILE");
 }
 
