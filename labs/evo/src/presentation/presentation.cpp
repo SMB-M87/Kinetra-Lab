@@ -1557,6 +1557,7 @@ void draw_tool_column(Runtime &runtime, const Application &application,
         constexpr float ring = 3;
         const float radius = button.radius + ring;
         kinetra::ui::FrameStyle style;
+        style.fill = {0, 0, 0, 0};
         style.border = hand_tool_color(runtime.theme(), tool);
         style.border_width = ring;
         style.radius = radius;
