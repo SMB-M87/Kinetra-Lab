@@ -5,7 +5,9 @@
 # page in a theme folder of .docs-themes carries its theme's name; .docs-baseline lists the known
 # failures of the diagram and table checks, and only shrinks. Then
 # main's own wiki URLs must still name a page and heading among these pages, so a rename here that
-# breaks a link on main fails here. Both checks are main's tools/check_docs.py (--wiki, and main
+# breaks a link on main fails here; a link to a page this branch moves into moved/ passes with a
+# note, since the stub keeps main working until main's links follow, and fails only in main's own
+# check. Both checks are main's tools/check_docs.py (--wiki, and main
 # mode with --pages), so the branch holds no code but this workflow. In Kinetra-Lab the tools are
 # Kinetra's, in the submodule external/Kinetra, and Kinetra's wiki branch is fetched there, so
 # links into Kinetra's wiki are checked too (--other-pages).
