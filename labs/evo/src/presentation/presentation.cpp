@@ -2091,7 +2091,7 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
         draw_night_clock(runtime, application.world(), toolbar);
     } else
         draw_habitat_title(runtime, application, toolbar);
-    draw_map(runtime, application);
+    draw_map(runtime, application, controls);
     if (shown)
         draw_overlay_legend(runtime, application, *shown);
     if (const auto text = application.fire_feedback(); !text.empty()) {
@@ -2946,10 +2946,10 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
             }
         }
     }
-    if (const auto map = map_layout(application, frame.theme(), viewport)) {
+    if (const auto map = map_layout(application, frame.theme(), viewport, controls)) {
         frame.explain(map->bounds, "evo.hud.map");
         frame.explain(map->fold, "evo.hud.map_fold");
-        if (!application.map_folded) {
+        if (!map->folded) {
             frame.explain(map->map, "evo.hud.map");
             frame.explain(map->button, "evo.hud.next_group");
         }

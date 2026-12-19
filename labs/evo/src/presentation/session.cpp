@@ -53,7 +53,7 @@ class EvoSession final : public Session {
 
     bool on_meadow(kinetra::Vec2 at, const kinetra::Camera2D &camera) {
         const kinetra::Aabb point{at, at};
-        const auto map = map_layout(application_, theme_, camera.viewport);
+        const auto map = map_layout(application_, theme_, camera.viewport, &controls_);
         const auto band = statistics_band(application_, camera.viewport, &controls_, theme_);
         return at.y > HandToolbar::bounds().max.y && !(map && map->bounds.contains(at)) &&
                !(band && band->bounds.contains(at)) && !on_legend(at, camera) &&
@@ -122,8 +122,11 @@ class EvoSession final : public Session {
         commands.next_cluster = actions[PlayAction::next_cluster].started;
         if (captured || press_overlay_legend(application_, input, camera, theme_))
             return commands;
-        if (const auto map = press_map(application_, input, camera, theme_, map_state_); map.taken) {
-            if (map.fold)
+        if (const auto map = press_map(application_, input, camera, theme_, map_state_, &controls_);
+            map.taken) {
+            if (map.fold && map.yielded)
+                application_.statistics_folded = true;
+            else if (map.fold)
                 application_.map_folded = !application_.map_folded;
             commands.look_at = map.look_at;
             commands.next_cluster = commands.next_cluster || map.next_cluster;

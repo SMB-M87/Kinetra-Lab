@@ -2089,3 +2089,37 @@ TEST_CASE("the map keeps its size where half the window has room for it: a deskt
         CHECK(evo::map_scale(evo::theme(), viewport) < kinetra::DebugMenu::scale(viewport));
     }
 }
+
+TEST_CASE(
+    "on a small phone the open statistics fold the map to its title row, and the map's + gives the room "
+    "back by folding the statistics (#1057)") {
+    PhoneScreen phone(evo::Configuration::open_world, {320, 568});
+    auto &application = phone.application();
+    REQUIRE(application.statistics_folded);
+    REQUIRE_FALSE(application.map_folded);
+    REQUIRE(rect_of(*phone.session, "evo.hud.next_group").has_value());
+
+    phone.input.touch_tap(2, rect_of(*phone.session, "evo.hud.statistics_fold")->center());
+    run(*phone.session, phone.input, phone.camera);
+    REQUIRE_FALSE(application.statistics_folded);
+    CHECK_FALSE(application.map_folded);
+    CHECK_MESSAGE(count_shown(*phone.session, "evo.hud.next_group") == 1,
+                  "only G's touch button: the map shows its title row alone");
+    const auto band = rect_of(*phone.session, "evo.hud.statistics");
+    const auto fold = rect_of(*phone.session, "evo.hud.map_fold");
+    REQUIRE(band.has_value());
+    REQUIRE(fold.has_value());
+    CHECK(fold->bottom() <= band->top());
+
+    phone.input.touch_tap(3, fold->center());
+    run(*phone.session, phone.input, phone.camera);
+    CHECK(application.statistics_folded);
+    CHECK_FALSE(application.map_folded);
+    CHECK(count_shown(*phone.session, "evo.hud.next_group") == 2);
+
+    PhoneScreen roomy(evo::Configuration::open_world, {390, 844});
+    roomy.application().statistics_folded = false;
+    run(*roomy.session, roomy.input, roomy.camera);
+    CHECK_MESSAGE(count_shown(*roomy.session, "evo.hud.next_group") == 2,
+                  "where both fit, the open statistics leave the map open");
+}

@@ -17,8 +17,8 @@ using kinetra::Vec2;
 constexpr std::string_view map_card = "evo.hud.map", next_group_card = "evo.hud.next_group",
                            fold_card = "evo.hud.map_fold";
 
-std::string_view fold_glyph(const Application &application) {
-    return application.map_folded ? "+" : "-";
+std::string_view fold_glyph(const MapLayout &layout) {
+    return layout.folded ? "+" : "-";
 }
 constexpr std::string_view next_group_label = "NEXT GROUP  G";
 constexpr float smallest_dot = 2, dot_growth = 5;
@@ -48,7 +48,7 @@ float map_scale(const kinetra::ui::Theme &theme, Vec2 viewport) {
 }
 
 std::optional<MapLayout> map_layout(const Application &application, const kinetra::ui::Theme &theme,
-                                    Vec2 viewport) {
+                                    Vec2 viewport, const kinetra::ui::TouchControls<PlayAction> *controls) {
     if (!application.statistics || !application.world().open_terrain())
         return std::nullopt;
     const float scale = map_scale(theme, viewport);
@@ -62,10 +62,17 @@ std::optional<MapLayout> map_layout(const Application &application, const kinetr
     const float shown_height = std::clamp(room, smallest_map_height * scale, map_height * scale);
     const float height = chrome + shown_height;
     MapLayout layout;
+    layout.folded = application.map_folded;
+    if (!layout.folded && !application.statistics_folded)
+        if (const auto band = statistics_band(application, viewport, controls, theme);
+            band && band->bounds.top() < flows_panel_clear_top + height + below_map) {
+            layout.folded = true;
+            layout.yielded = true;
+        }
     layout.bounds = {{kinetra::hud::margin, flows_panel_clear_top},
-                     {map_width * scale + 2 * padding, application.map_folded ? row : height}};
+                     {map_width * scale + 2 * padding, layout.folded ? row : height}};
     layout.fold = kinetra::ui::title_button_rect(frame, layout.bounds, 0);
-    if (application.map_folded)
+    if (layout.folded)
         return layout;
     const auto content = kinetra::ui::panel(frame, layout.bounds, "Map", map_card);
     layout.map = {content.corner, {content.size.x, shown_height}};
@@ -105,9 +112,9 @@ MapContent map_content(const Application &application, const kinetra::ui::Theme 
 
 MapPress press_map(const Application &application, const kinetra::Input &input,
                    const kinetra::Camera2D &camera, const kinetra::ui::Theme &theme,
-                   kinetra::ui::FrameState &state) {
+                   kinetra::ui::FrameState &state, const kinetra::ui::TouchControls<PlayAction> *controls) {
     MapPress press;
-    const auto layout = map_layout(application, theme, camera.viewport);
+    const auto layout = map_layout(application, theme, camera.viewport, controls);
     if (!layout) {
         state = {};
         return press;
@@ -115,8 +122,9 @@ MapPress press_map(const Application &application, const kinetra::Input &input,
     const auto content = map_content(application, theme, camera_view(camera));
     kinetra::ui::Frame frame(input, theme, map_scale(theme, camera.viewport), state);
     kinetra::ui::panel(frame, layout->bounds, "Map", map_card);
-    press.fold = kinetra::ui::title_button(frame, layout->bounds, 0, fold_glyph(application), fold_card);
-    if (!application.map_folded && !press.fold) {
+    press.fold = kinetra::ui::title_button(frame, layout->bounds, 0, fold_glyph(*layout), fold_card);
+    press.yielded = layout->yielded;
+    if (!layout->folded && !press.fold) {
         press.look_at = kinetra::ui::minimap(frame, layout->map, content.view(), map_card);
         press.next_cluster = kinetra::ui::button(frame, layout->button, next_group_label, next_group_card);
     }
@@ -126,10 +134,11 @@ MapPress press_map(const Application &application, const kinetra::Input &input,
     return press;
 }
 
-void draw_map(kinetra::Runtime &runtime, const Application &application) {
+void draw_map(kinetra::Runtime &runtime, const Application &application,
+              const kinetra::ui::TouchControls<PlayAction> *controls) {
     const auto &theme = kinetra::ui::overlay_theme(runtime);
     const auto viewport = runtime.camera.viewport;
-    const auto layout = map_layout(application, theme, viewport);
+    const auto layout = map_layout(application, theme, viewport, controls);
     if (!layout)
         return;
     const auto content = map_content(application, theme, camera_view(runtime.camera));
@@ -137,8 +146,8 @@ void draw_map(kinetra::Runtime &runtime, const Application &application) {
     kinetra::ui::FrameState state;
     kinetra::ui::Frame frame(none, theme, map_scale(theme, viewport), state, &runtime);
     kinetra::ui::panel(frame, layout->bounds, "Map", map_card);
-    kinetra::ui::title_button(frame, layout->bounds, 0, fold_glyph(application), fold_card);
-    if (application.map_folded)
+    kinetra::ui::title_button(frame, layout->bounds, 0, fold_glyph(*layout), fold_card);
+    if (layout->folded)
         return;
     kinetra::ui::minimap(frame, layout->map, content.view(), map_card);
     kinetra::ui::button(frame, layout->button, next_group_label, next_group_card);

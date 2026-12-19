@@ -198,11 +198,13 @@ bool press_overlay_legend(Application &application, const kinetra::Input &input,
 
 struct MapLayout {
     kinetra::ui::Rect bounds, map, button, fold;
+    bool folded{}, yielded{};
 };
 inline constexpr float map_width = 200, map_height = 140;
 float map_scale(const kinetra::ui::Theme &theme, kinetra::Vec2 viewport);
 std::optional<MapLayout> map_layout(const Application &application, const kinetra::ui::Theme &theme,
-                                    kinetra::Vec2 viewport);
+                                    kinetra::Vec2 viewport,
+                                    const kinetra::ui::TouchControls<PlayAction> *controls = nullptr);
 float map_clear_top(const Application &application, const kinetra::ui::Theme &theme, kinetra::Vec2 viewport);
 
 struct MapContent {
@@ -212,17 +214,20 @@ struct MapContent {
     kinetra::ui::MinimapView view() const { return {world, areas, marks, camera}; }
 };
 MapContent map_content(const Application &application, const kinetra::ui::Theme &theme, kinetra::Aabb view);
-void draw_map(kinetra::Runtime &runtime, const Application &application);
+void draw_map(kinetra::Runtime &runtime, const Application &application,
+              const kinetra::ui::TouchControls<PlayAction> *controls = nullptr);
 
 struct MapPress {
     bool taken{};
     std::optional<kinetra::Vec2> look_at;
     bool next_cluster{};
     bool fold{};
+    bool yielded{};
 };
 MapPress press_map(const Application &application, const kinetra::Input &input,
                    const kinetra::Camera2D &camera, const kinetra::ui::Theme &theme,
-                   kinetra::ui::FrameState &state);
+                   kinetra::ui::FrameState &state,
+                   const kinetra::ui::TouchControls<PlayAction> *controls = nullptr);
 
 kinetra::SettingsOverlay make_settings(Application &application, kinetra::Accessibility &accessibility,
                                        kinetra::SoundSettings &sound,
