@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Writes the progress page: what merged in Kinetra-Lab and Kinetra since the last version,
 the newest clips of docs/media/, and one line per earlier version, as one static HTML file
-with the clips beside it. See tools/progress/README.md.
+with the clips beside it. See https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-progress.
 
 Usage: tools/progress/build_page.py --out <dir> [--root <Lab checkout>]
 

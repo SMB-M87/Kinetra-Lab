@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Turns the outputs of `kinetra_bench run` into one point of the experiment history: per
 experiment, variant and scenario the mean of every result column of runs.csv, a digest of each
-variant's results, and the run's commit, compiler and wall time. See tools/bench/history/README.md.
+variant's results, and the run's commit, compiler and wall time. See https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-bench-history.
 
 Usage: tools/bench/history/record_point.py --out point.json [--root <Lab checkout>] [--run ID] DIR...
 

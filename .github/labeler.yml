@@ -2,7 +2,7 @@
 # from the paths it changes, `with-kinetra` when it moves the Kinetra pointer, and a kind
 # from its branch's type (docs/workflow.md in Kinetra: `<type>/<topic>`). GitHub's release
 # notes group the pull requests of a version by these labels (release.yml next to this file),
-# and the board groups them by area. See tools/release/README.md#release-notes.
+# and the board groups them by area. See https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-release#release-notes.
 #
 # Labels are only added: one set by hand, or by an earlier push, stays.
 

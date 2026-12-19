@@ -1,5 +1,5 @@
 # The mathematics that Lab's applications still hold: what check_math.py may find, per file
-# and rule. Format and rules: tools/math_check/README.md.
+# and rule. Format and rules: https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-math_check.
 #
 #   current   <path> <rule> <count>            a case from before the check (2026-12-01), which
 #                                              the refactor program moves to Kinetra

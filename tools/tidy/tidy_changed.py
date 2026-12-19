@@ -7,7 +7,7 @@ Each source file runs through clang-tidy with the compile commands of --build, w
 `tidy` preset configures; a header is checked through a source file that includes it, so
 it is parsed with that file's include paths and definitions. Any finding is an error. With
 --sarif, the findings are also written as SARIF, for GitHub's code scanning. See
-tools/tidy/README.md.
+https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-tidy.
 """
 
 from __future__ import annotations

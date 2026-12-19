@@ -283,7 +283,7 @@ def main(arguments: list[str] | None = None) -> int:
         print(message)
     files = len(source_files(root))
     if messages:
-        print(f"\ncheck_math: {len(messages)} problem(s) in {files} files. See tools/math_check/README.md.")
+        print(f"\ncheck_math: {len(messages)} problem(s) in {files} files. See https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-math_check.")
         return 1
     print(f"check_math: {files} files, {len(hits)} allowlisted line(s) "
           f"({sum(e.count for e in entries if e.kind == 'current')} current, "

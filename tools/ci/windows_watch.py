@@ -4,7 +4,7 @@
 both entries of CI's windows job (#1000) but none of the sanitizers, the fuzzer, coverage or the
 soak and slow tests, so this catches a break of main that no pull request's run showed: one that
 only those show, or a compiler MSYS2 updated after the last pull request. While the issue is
-open, Kinetra's merge_pr.py merges only its repair. See tools/ci/README.md.
+open, Kinetra's merge_pr.py merges only its repair. See https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-ci.
 
 Usage: tools/ci/windows_watch.py --repo OWNER/NAME --run RUN_ID --sha HEAD_SHA
 
@@ -124,7 +124,7 @@ def issue_body(repo: str, run: int, sha: str, failed: list[tuple[str, str]],
         "or package that MSYS2 updated since the last green run. Repair it in the next pull request, "
         "which says `Closes` this issue: while it is open, Kinetra's `merge_pr.py` merges only that "
         "repair, docs-only and pointer-only pull requests. Its own run reproduces a Windows break "
-        f"([docs/windows.md]({server}/{repo}/blob/main/docs/windows.md#continuous-integration)); a manual "
+        f"([Windows]({server}/{repo}/wiki/Windows#continuous-integration)); a manual "
         "run of CI on its branch runs the jobs of `main`. The setup of MSYS2 is retried once, so a failure "
         "in the step \"MSYS2 again after a stalled mirror\" is a mirror that stalled twice: rerun the failed jobs.",
         "",

@@ -8,7 +8,7 @@ time into site/index.html, in its title and in a badge, so that feedback names a
 It changes nothing else.
 
 The artifact is data from another workflow: the commit and the time are checked before they go
-into the page, and nothing in the artifact runs. See tools/progress/README.md.
+into the page, and nothing in the artifact runs. See https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-progress.
 """
 
 from __future__ import annotations
