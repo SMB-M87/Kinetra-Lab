@@ -60,11 +60,14 @@ The session opens on the **blueprint screen**, the catalog that CMake copies to 
 | Option | Effect |
 | --- | --- |
 | `--blueprint FILE`, `--blueprints DIR` | Load one file (and apply its `scenario`); use another catalog |
-| `--ticks N`, `--seed N` | Batch mode: run up to N ticks (at most 100,000,000, or until the time cap) with this workload seed (default 42) |
-| `--output DIR`, `--inspect MOVER` | Batch mode: write `summary.json`; write the inspector of one mover as one JSON object per tick |
+| `--seed N` | The workload seed of every simulation the run builds, in every mode: the graphical session's blueprints and their restarts, the batch run and the agent channel's (default 42) |
+| `--ticks N` | Batch mode: run up to N ticks (at most 100,000,000, or until the time cap) |
+| `--output DIR`, `--inspect MOVER` | Batch mode: write `summary.json` ([below](#run)); write the inspector of one mover as one JSON object per tick |
 | `--control-port N` | With `--blueprint FILE`: run the factory without a window under the [agent channel](Shared-diagnostics#agent-channel), paused until the agent steps it; `inspect MOVER` there names a mover as `--inspect` does |
 | `--run`, `--ups N`, `--frames N` | Graphical: start every blueprint running, at N ticks per second (1 to 1,000,000); stop after N frames |
 | `--data DIR`, `--data memory` | Graphical: keep the run's saved data in `DIR`, or nothing; omit for the data folder ([saved data](Shared-saved-data)) |
+
+`summary.json` holds the run's totals (`blueprint`, `ticks`, `seconds`, `stepsPerSecond`, `completed` products, `contactTicks`, `collisions`, the contacts that started, `safetyStops`, `safetyStopTicks`), then one object per mover (`distance` in millimeters, `idleTicks`, `transportTicks`, `interactions`, `blocked` for held), per producer (`interactions`, `processingTicks`, `idleTicks`, its `queue` of product ids, `blocked`) and per product, completed first, then open (`kind`, recipe `step`, `state` as a number in the order waiting, transporting, queued, processing, completed, the ticks it was `created` and `finished`, `transportTicks`, `processingTicks` and its transport `distance`). Counts are in ticks of the run's step; `seconds` and `stepsPerSecond` convert them.
 
 ## Controls
 
