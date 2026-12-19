@@ -85,7 +85,7 @@ class Application {
     Application &operator=(const Application &) = delete;
 
     bool statistics{true}, debug{}, frame_times{};
-    bool map_folded{};
+    bool map_folded{}, statistics_folded{true};
     HandTool hand_tool{HandTool::food};
     void give_hunter_founder(Founder founder);
     const std::optional<Founder> &hunter_founder() const { return hunter_founder_; }

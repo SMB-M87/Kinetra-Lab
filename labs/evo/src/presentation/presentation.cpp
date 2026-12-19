@@ -10,6 +10,7 @@
 #include <kinetra/runtime/hud_text.h>
 #include <kinetra/runtime/overlay_style.h>
 #include <kinetra/runtime/ui/draw.h>
+#include <kinetra/runtime/ui/grip.h>
 #include <kinetra/runtime/ui/widgets.h>
 
 #include <algorithm>
@@ -1013,19 +1014,32 @@ void for_each_tool_button(const kinetra::ui::TouchControls<PlayAction> &controls
         each(states[index + 1], hand_tool_label(hand_tools[index]));
 }
 
-void draw_tool_names(Runtime &runtime, const kinetra::ui::TouchControls<PlayAction> &controls) {
-    const auto &theme = kinetra::ui::overlay_theme(runtime);
-    const float scale = kinetra::DebugMenu::scale(runtime.camera.viewport);
-    for_each_tool_button(controls, [&](const kinetra::ui::TouchControlState &button, std::string_view name) {
-        kinetra::ui::draw_text(runtime, theme, kinetra::ui::TextRole::small, name,
-                               tool_name_rect(theme, scale, button, name).corner, scale);
-    });
+constexpr std::string_view statistics_card = "evo.hud.statistics",
+                           statistics_fold_card = "evo.hud.statistics_fold";
+
+std::string_view statistics_fold_glyph(const Application &application) {
+    return application.statistics_folded ? "+" : "-";
 }
 
 void draw_statistics(Runtime &runtime, const Application &application,
                      const kinetra::ui::TouchControls<PlayAction> *controls) {
     const auto viewport = runtime.camera.viewport;
-    const auto place = statistics_place(application, viewport, controls, kinetra::ui::overlay_theme(runtime));
+    const auto &theme = kinetra::ui::overlay_theme(runtime);
+    if (const auto band = statistics_band(application, viewport, controls, theme)) {
+        const kinetra::Input none{};
+        kinetra::ui::FrameState state;
+        kinetra::ui::Frame frame(none, theme, kinetra::DebugMenu::scale(viewport), state, &runtime);
+        kinetra::ui::panel(frame, band->bounds, "Statistics", statistics_card);
+        kinetra::ui::title_button(frame, band->bounds, 0, statistics_fold_glyph(application),
+                                  statistics_fold_card);
+        for (const auto &row : band->rows)
+            kinetra::draw_text(runtime, row.text, kinetra::overlay::snapped(row.corner), band->scale,
+                               row.color);
+        return;
+    }
+    if (touch_shown(controls))
+        return;
+    const auto place = statistics_place();
     for (const auto &line : statistics_text(application))
         kinetra::draw_text(runtime, line.text, {place.left, place.line_top(viewport, line.line)}, place.scale,
                            line.color);
@@ -1528,6 +1542,29 @@ void draw_hand_toolbar(Runtime &runtime, const Application &application) {
     }
 }
 
+void draw_tool_column(Runtime &runtime, const Application &application,
+                      const kinetra::ui::TouchControls<PlayAction> &controls) {
+    const auto &theme = kinetra::ui::overlay_theme(runtime);
+    const float scale = kinetra::DebugMenu::scale(runtime.camera.viewport);
+    std::size_t index = 0;
+    for_each_tool_button(controls, [&](const kinetra::ui::TouchControlState &button, std::string_view name) {
+        const auto tool = hand_tools[index++];
+        kinetra::ui::draw_text(runtime, theme, kinetra::ui::TextRole::small, name,
+                               tool_name_rect(theme, scale, button, name).corner, scale,
+                               application.tool_available(tool) ? theme.colors.text : theme.colors.rule);
+        if (tool != application.hand_tool)
+            return;
+        constexpr float ring = 3;
+        const float radius = button.radius + ring;
+        kinetra::ui::FrameStyle style;
+        style.border = hand_tool_color(runtime.theme(), tool);
+        style.border_width = ring;
+        style.radius = radius;
+        kinetra::ui::draw_frame(runtime, {button.center - Vec2{radius, radius}, {2 * radius, 2 * radius}},
+                                style, 1);
+    });
+}
+
 bool pointer_on_world(Runtime &runtime, bool brain_shown) {
     const auto mouse = runtime.input().mouse;
     const kinetra::Aabb pointer{mouse, mouse};
@@ -1625,17 +1662,21 @@ void draw_hand_preview(Runtime &runtime, const Application &application, bool br
         kinetra::draw_text(runtime, preview.hint, hint_at, 1, color);
 }
 
-kinetra::Aabb habitat_title(Vec2 viewport, std::string_view label) {
+float top_row_free(bool toolbar) {
+    return toolbar ? HandToolbar::bounds().max.x : HandToolbar::left;
+}
+
+kinetra::Aabb habitat_title(Vec2 viewport, std::string_view label, bool toolbar) {
     constexpr float pad = 8, height = HandToolbar::height - 2 * HandToolbar::inset;
     const Vec2 size{kinetra::text_width(label) + 2 * pad, height};
-    const float left = std::max(viewport.x / 2 - size.x / 2, HandToolbar::bounds().max.x + pad);
+    const float left = std::max(viewport.x / 2 - size.x / 2, top_row_free(toolbar) + pad);
     const Vec2 corner{left, HandToolbar::inset};
     return {corner, corner + size};
 }
 
-void draw_habitat_title(Runtime &runtime, const Application &application) {
+void draw_habitat_title(Runtime &runtime, const Application &application, bool toolbar) {
     const auto label = configuration_label(configuration_of(application.world().settings()));
-    const auto box = habitat_title(runtime.camera.viewport, label);
+    const auto box = habitat_title(runtime.camera.viewport, label, toolbar);
     const auto size = box.max - box.min;
     kinetra::overlay::draw_rectangle(runtime, box.min, size, runtime.theme().colors.surface);
     kinetra::overlay::draw_outline(runtime, box.min, size, 1, runtime.theme().colors.border);
@@ -1651,10 +1692,10 @@ float split_share(const WorldSettings &settings, const Creature &creature) {
     return std::clamp(creature.energy / (settings.breed_energy * scale_of(creature.body).mass), 0.f, 1.f);
 }
 
-std::array<kinetra::Aabb, rung_count> ladder_chips(Vec2 viewport) {
+std::array<kinetra::Aabb, rung_count> ladder_chips(Vec2 viewport, bool toolbar) {
     constexpr float height = HandToolbar::height - 2 * HandToolbar::inset;
     constexpr float gaps = (rung_count - 1) * chip_gap;
-    const float after_toolbar = HandToolbar::bounds().max.x + 8, right = viewport.x - 12;
+    const float after_toolbar = top_row_free(toolbar) + 8, right = viewport.x - 12;
     const float width = std::min(chip_width, (right - after_toolbar - gaps) / rung_count);
     const float row = rung_count * width + gaps;
     float left = std::max(viewport.x / 2 - row / 2, after_toolbar);
@@ -1687,28 +1728,28 @@ std::string_view chip_card(Rung rung) {
     return cards.at(static_cast<std::size_t>(rung));
 }
 
-kinetra::Aabb night_clock_rect(Vec2 viewport, std::string_view text) {
-    const auto chips = ladder_chips(viewport);
+kinetra::Aabb night_clock_rect(Vec2 viewport, std::string_view text, bool toolbar) {
+    const auto chips = ladder_chips(viewport, toolbar);
     const float width = kinetra::text_width(text);
     const float center = (chips.front().min.x + chips.back().max.x) / 2;
     const float top = chips.front().max.y + 6;
     return {{center - width / 2, top}, {center + width / 2, top + 8}};
 }
 
-void draw_night_clock(Runtime &runtime, const World &world) {
+void draw_night_clock(Runtime &runtime, const World &world, bool toolbar) {
     const auto clock = world.night_clock();
     if (!clock)
         return;
     const auto text = night_clock_text(*clock);
-    const auto rect = night_clock_rect(runtime.camera.viewport, text);
+    const auto rect = night_clock_rect(runtime.camera.viewport, text, toolbar);
     kinetra::draw_text(runtime, text, kinetra::overlay::snapped(rect.min), 1,
                        clock->night ? clock_by_night : runtime.theme().colors.text);
 }
 
-void draw_ladder(Runtime &runtime, const Application &application) {
+void draw_ladder(Runtime &runtime, const Application &application, bool toolbar) {
     const auto &colors = runtime.theme().colors;
     const auto &ladder = application.ladder();
-    const auto chips = ladder_chips(runtime.camera.viewport);
+    const auto chips = ladder_chips(runtime.camera.viewport, toolbar);
     const bool timed = chips_hold_times(chips);
     const auto next = ladder.next();
     for (const auto rung : all_rungs) {
@@ -2026,9 +2067,10 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
                       hand_shown && application.hand_tool == HandTool::drought &&
                           application.world().drought_ticks() == 0 &&
                           pointer_on_world(runtime, chosen != nullptr));
+    const bool toolbar = !touch_shown(controls);
     if (application.statistics) {
         draw_statistics(runtime, application, controls);
-        if (!touch_shown(controls)) {
+        if (toolbar) {
             const float census_top = draw_census(runtime, application);
             draw_history(runtime, application);
             draw_flows(runtime, application, census_top);
@@ -2040,13 +2082,14 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
     if (!settings.visible() && !name_draft) {
         if (!explaining)
             draw_hand_preview(runtime, application, chosen != nullptr);
-        draw_hand_toolbar(runtime, application);
+        if (toolbar)
+            draw_hand_toolbar(runtime, application);
     }
     if (of_line) {
-        draw_ladder(runtime, application);
-        draw_night_clock(runtime, application.world());
+        draw_ladder(runtime, application, toolbar);
+        draw_night_clock(runtime, application.world(), toolbar);
     } else
-        draw_habitat_title(runtime, application);
+        draw_habitat_title(runtime, application, toolbar);
     draw_map(runtime, application);
     if (shown)
         draw_overlay_legend(runtime, application, *shown);
@@ -2060,7 +2103,7 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
     if (controls) {
         controls->draw(runtime, runtime.theme());
         if (controls->shown())
-            draw_tool_names(runtime, *controls);
+            draw_tool_column(runtime, application, *controls);
     }
     if (menu.visible)
         menu.draw(runtime, application.debug_entries());
@@ -2404,33 +2447,112 @@ float StatisticsPlace::line_top(Vec2 viewport, int line) const {
            static_cast<float>(line) * kinetra::hud::line_height * scale / kinetra::hud::text_scale;
 }
 
-StatisticsPlace statistics_place(const Application &application, Vec2 viewport,
-                                 const kinetra::ui::TouchControls<PlayAction> *controls,
-                                 const kinetra::ui::Theme &theme) {
-    if (!touch_shown(controls))
-        return {kinetra::hud::margin, kinetra::hud::text_scale};
-    float widest = 0;
-    for (const auto &line : statistics_text(application))
-        widest = std::max(widest, kinetra::text_width(line.text));
-    float left = 0, right = viewport.x;
-    for (const auto &state : controls->states())
+StatisticsPlace statistics_place() {
+    return {kinetra::hud::margin, kinetra::hud::text_scale};
+}
+
+namespace {
+std::vector<std::string> wrapped(std::string_view line, float width) {
+    std::vector<std::string> rows;
+    std::string row;
+    constexpr std::string_view between = "  ";
+    while (!line.empty()) {
+        const auto end = line.find(between);
+        const auto piece = line.substr(0, end);
+        line = end == std::string_view::npos ? std::string_view{} : line.substr(end + between.size());
+        std::string longer =
+            row.empty() ? std::string(piece) : row + std::string(between) + std::string(piece);
+        if (!row.empty() && kinetra::text_width(longer) > width) {
+            rows.push_back(row);
+            row = std::string(piece);
+        } else {
+            row = std::move(longer);
+        }
+    }
+    if (!row.empty())
+        rows.push_back(row);
+    return rows;
+}
+}
+
+std::optional<StatisticsBand> statistics_band(const Application &application, Vec2 viewport,
+                                              const kinetra::ui::TouchControls<PlayAction> *controls,
+                                              const kinetra::ui::Theme &theme) {
+    if (!application.statistics || !touch_shown(controls))
+        return std::nullopt;
+    float left = 0, right = viewport.x, top = viewport.y;
+    for (const auto &state : controls->states()) {
+        top = std::min(top, state.center.y - state.radius);
         if (state.center.x < viewport.x / 2)
             left = std::max(left, state.center.x + state.radius);
         else
             right = std::min(right, state.center.x - state.radius);
+    }
     const float name_scale = kinetra::DebugMenu::scale(viewport);
     for_each_tool_button(*controls, [&](const kinetra::ui::TouchControlState &button, std::string_view name) {
         const auto rect = tool_name_rect(theme, name_scale, button, name);
+        top = std::min(top, rect.top());
         if (button.center.x < viewport.x / 2)
-            left = std::max(left, rect.corner.x + rect.size.x);
+            left = std::max(left, rect.right());
         else
-            right = std::min(right, rect.corner.x);
+            right = std::min(right, rect.left());
     });
-    const float room = std::max(0.f, right - left);
-    const float scale =
-        widest > 0 ? std::clamp((room - 2 * kinetra::hud::margin) / widest, 0.f, kinetra::hud::text_scale)
-                   : kinetra::hud::text_scale;
-    return {(left + right - widest * scale) / 2, scale};
+    const float margin = kinetra::hud::margin;
+    const bool between = right - left - 2 * margin >= statistics_band_room;
+    const float band_left = between ? left + margin : margin;
+    const float band_right = between ? right - margin : viewport.x - margin;
+    const float bottom = between ? viewport.y - margin : top - margin;
+
+    auto lines = statistics_text(application);
+    std::erase_if(lines, [&](const StatisticsLine &line) {
+        return application.statistics_folded && line.line > statistics_folded_lines;
+    });
+    std::ranges::stable_sort(lines, std::greater{}, &StatisticsLine::line);
+    const float chrome_scale = kinetra::DebugMenu::scale(viewport);
+    const float padding = theme.metrics.padding * chrome_scale, bar = theme.metrics.row_height * chrome_scale;
+    const float room = band_right - band_left - 2 * padding;
+    float widest = 0;
+    for (const auto &line : lines)
+        widest = std::max(widest, kinetra::text_width(line.text));
+    StatisticsBand band;
+    band.scale = widest > 0 ? std::clamp(room / widest, statistics_smallest_scale, kinetra::hud::text_scale)
+                            : kinetra::hud::text_scale;
+    const float row_height = kinetra::hud::line_height * band.scale / kinetra::hud::text_scale;
+    std::vector<std::pair<std::string, const StatisticsLine *>> rows;
+    for (const auto &line : lines)
+        for (auto &row : wrapped(line.text, room / band.scale))
+            rows.emplace_back(std::move(row), &line);
+    const float height = bar + 2 * padding + static_cast<float>(rows.size()) * row_height;
+    band.bounds = {{band_left, bottom - height}, {band_right - band_left, height}};
+    const kinetra::Input none{};
+    kinetra::ui::FrameState state;
+    kinetra::ui::Frame frame(none, theme, chrome_scale, state);
+    band.fold = kinetra::ui::title_button_rect(frame, band.bounds, 0);
+    const auto content = kinetra::ui::panel(frame, band.bounds, "Statistics", statistics_card);
+    float at = content.top();
+    for (auto &[text, line] : rows) {
+        band.rows.push_back({std::move(text), {content.left(), at}, line->color, line->card});
+        at += row_height;
+    }
+    return band;
+}
+
+StatisticsPress press_statistics(const Application &application, const kinetra::Input &input, Vec2 viewport,
+                                 const kinetra::ui::TouchControls<PlayAction> *controls,
+                                 const kinetra::ui::Theme &theme, kinetra::ui::FrameState &state) {
+    const auto band = statistics_band(application, viewport, controls, theme);
+    if (!band) {
+        state = {};
+        return {};
+    }
+    kinetra::ui::Frame frame(input, theme, kinetra::DebugMenu::scale(viewport), state);
+    kinetra::ui::panel(frame, band->bounds, "Statistics", statistics_card);
+    StatisticsPress press;
+    press.fold = kinetra::ui::title_button(frame, band->bounds, 0, statistics_fold_glyph(application),
+                                           statistics_fold_card);
+    const auto actions = kinetra::ui_actions(input);
+    press.taken = press.fold || (actions.point.started && band->bounds.contains(actions.point.position));
+    return press;
 }
 
 float statistics_top(const Application &application, Vec2 viewport,
@@ -2439,10 +2561,8 @@ float statistics_top(const Application &application, Vec2 viewport,
     if (!application.statistics)
         return viewport.y;
     if (touch_shown(controls)) {
-        int highest = 0;
-        for (const auto &line : statistics_text(application))
-            highest = std::max(highest, line.line);
-        return statistics_place(application, viewport, controls, theme).line_top(viewport, highest);
+        const auto band = statistics_band(application, viewport, controls, theme);
+        return band ? band->bounds.top() : viewport.y;
     }
     const auto &world = application.world();
     const float census = census_layout(census_panel(application), kinetra::ui::default_theme(),
@@ -2775,8 +2895,16 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
             frame.explain(rect_of(first_child_text(camera, application.first_child()->at, *age)),
                           "evo.line.first_child");
     }
-    if (application.statistics) {
-        const auto place = statistics_place(application, viewport, controls, frame.theme());
+    if (const auto band = statistics_band(application, viewport, controls, frame.theme())) {
+        frame.explain(band->bounds, statistics_card);
+        frame.explain(band->fold, statistics_fold_card);
+        for (const auto &row : band->rows)
+            frame.explain({row.corner,
+                           {kinetra::text_width(row.text) * band->scale,
+                            kinetra::hud::line_height * band->scale / kinetra::hud::text_scale}},
+                          row.card);
+    } else if (application.statistics) {
+        const auto place = statistics_place();
         for (const auto &line : statistics_text(application))
             frame.explain({{place.left, place.line_top(viewport, line.line)},
                            {kinetra::text_width(line.text) * place.scale,
@@ -2835,22 +2963,24 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     }
     if (chosen)
         explain_brain(frame, application, *chosen, viewport, naming);
-    if (!settings.visible() && !naming) {
+    if (!settings.visible() && !naming && !touch_shown(controls)) {
         frame.explain(rect_of(HandToolbar::label()), "evo.hand.toolbar");
         for (std::size_t index = 0; index < hand_tools.size(); ++index)
             frame.explain(rect_of(HandToolbar::button(index)),
                           hand_tool_card(hand_tools[index], application.tool_available(hand_tools[index])));
     }
     if (of_line) {
-        const auto chips = ladder_chips(viewport);
+        const auto chips = ladder_chips(viewport, !touch_shown(controls));
         for (const auto rung : all_rungs)
             frame.explain(rect_of(chips.at(static_cast<std::size_t>(rung))), chip_card(rung));
         if (const auto clock = application.world().night_clock())
-            frame.explain(rect_of(night_clock_rect(viewport, night_clock_text(*clock))),
-                          "evo.hud.night_clock");
+            frame.explain(
+                rect_of(night_clock_rect(viewport, night_clock_text(*clock), !touch_shown(controls))),
+                "evo.hud.night_clock");
     } else {
-        frame.explain(rect_of(habitat_title(viewport, configuration_label(configuration))),
-                      configuration_card(configuration));
+        frame.explain(
+            rect_of(habitat_title(viewport, configuration_label(configuration), !touch_shown(controls))),
+            configuration_card(configuration));
     }
     if (const auto text = application.fire_feedback(); !text.empty()) {
         const float width = kinetra::text_width(text);

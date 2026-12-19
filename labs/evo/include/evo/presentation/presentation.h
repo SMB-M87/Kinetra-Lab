@@ -135,9 +135,31 @@ struct StatisticsPlace {
     float scale{};
     float line_top(kinetra::Vec2 viewport, int line) const;
 };
-StatisticsPlace statistics_place(const Application &application, kinetra::Vec2 viewport,
-                                 const kinetra::ui::TouchControls<PlayAction> *controls = nullptr,
-                                 const kinetra::ui::Theme &theme = kinetra::ui::default_theme());
+StatisticsPlace statistics_place();
+
+struct StatisticsRow {
+    std::string text;
+    kinetra::Vec2 corner{};
+    kinetra::Color color{};
+    std::string_view card;
+};
+struct StatisticsBand {
+    kinetra::ui::Rect bounds, fold;
+    float scale{};
+    std::vector<StatisticsRow> rows;
+};
+inline constexpr float statistics_smallest_scale = 1, statistics_band_room = 300;
+inline constexpr int statistics_folded_lines = 2;
+std::optional<StatisticsBand> statistics_band(const Application &application, kinetra::Vec2 viewport,
+                                              const kinetra::ui::TouchControls<PlayAction> *controls,
+                                              const kinetra::ui::Theme &theme = kinetra::ui::default_theme());
+struct StatisticsPress {
+    bool taken{}, fold{};
+};
+StatisticsPress press_statistics(const Application &application, const kinetra::Input &input,
+                                 kinetra::Vec2 viewport,
+                                 const kinetra::ui::TouchControls<PlayAction> *controls,
+                                 const kinetra::ui::Theme &theme, kinetra::ui::FrameState &state);
 
 inline constexpr std::size_t feed_length = 5;
 inline constexpr float feed_hold_seconds = 20, feed_fade_seconds = 40, feed_faintest = 0.35f;
@@ -178,6 +200,7 @@ struct MapLayout {
     kinetra::ui::Rect bounds, map, button, fold;
 };
 inline constexpr float map_width = 200, map_height = 140;
+float map_scale(const kinetra::ui::Theme &theme, kinetra::Vec2 viewport);
 std::optional<MapLayout> map_layout(const Application &application, const kinetra::ui::Theme &theme,
                                     kinetra::Vec2 viewport);
 float map_clear_top(const Application &application, const kinetra::ui::Theme &theme, kinetra::Vec2 viewport);

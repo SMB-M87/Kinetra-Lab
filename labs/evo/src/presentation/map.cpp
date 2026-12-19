@@ -42,11 +42,16 @@ std::vector<kinetra::Aabb> explored_runs(const OpenTerrain &terrain) {
 
 }
 
+float map_scale(const kinetra::ui::Theme &theme, Vec2 viewport) {
+    const float half = viewport.x / 2 - kinetra::hud::margin;
+    return std::min(kinetra::DebugMenu::scale(viewport), half / (map_width + 2 * theme.metrics.padding));
+}
+
 std::optional<MapLayout> map_layout(const Application &application, const kinetra::ui::Theme &theme,
                                     Vec2 viewport) {
     if (!application.statistics || !application.world().open_terrain())
         return std::nullopt;
-    const float scale = kinetra::DebugMenu::scale(viewport);
+    const float scale = map_scale(theme, viewport);
     const kinetra::Input none{};
     kinetra::ui::FrameState state;
     kinetra::ui::Frame frame(none, theme, scale, state);
@@ -108,7 +113,7 @@ MapPress press_map(const Application &application, const kinetra::Input &input,
         return press;
     }
     const auto content = map_content(application, theme, camera_view(camera));
-    kinetra::ui::Frame frame(input, theme, kinetra::DebugMenu::scale(camera.viewport), state);
+    kinetra::ui::Frame frame(input, theme, map_scale(theme, camera.viewport), state);
     kinetra::ui::panel(frame, layout->bounds, "Map", map_card);
     press.fold = kinetra::ui::title_button(frame, layout->bounds, 0, fold_glyph(application), fold_card);
     if (!application.map_folded && !press.fold) {
@@ -130,7 +135,7 @@ void draw_map(kinetra::Runtime &runtime, const Application &application) {
     const auto content = map_content(application, theme, camera_view(runtime.camera));
     const kinetra::Input none{};
     kinetra::ui::FrameState state;
-    kinetra::ui::Frame frame(none, theme, kinetra::DebugMenu::scale(viewport), state, &runtime);
+    kinetra::ui::Frame frame(none, theme, map_scale(theme, viewport), state, &runtime);
     kinetra::ui::panel(frame, layout->bounds, "Map", map_card);
     kinetra::ui::title_button(frame, layout->bounds, 0, fold_glyph(application), fold_card);
     if (application.map_folded)
