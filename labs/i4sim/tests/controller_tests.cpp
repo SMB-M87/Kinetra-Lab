@@ -976,6 +976,42 @@ TEST_CASE("the camera pans with frame time and zoom, and the wheel zooms in debu
     CHECK_MESSAGE(camera.pixels_per_unit == i4sim::zoom_limits.maximum, "every frame clamps the zoom");
 }
 
+TEST_CASE("while the left button drags, the floor under the pointer stays under it") {
+    FactoryController controller(42, false, 200);
+    REQUIRE(controller.load(factory));
+    auto camera = camera_for(controller);
+    camera.pixels_per_unit = 3;
+    SyntheticInput input;
+    const Vec2 grip = camera.world_to_screen(camera.position);
+    frame(controller, camera, input.move_to(grip));
+    frame(controller, camera, input.press_button(MouseButton::left), 1.0 / 60);
+    Vec2 at = grip;
+    for (const Vec2 step : {Vec2{-45, 30}, Vec2{20, -25}, Vec2{-5, 40}}) {
+        const Vec2 under = camera.screen_to_world(at);
+        at = at + step;
+        frame(controller, camera, input.move_to(at), 1.0 / 60);
+        const Vec2 now = camera.screen_to_world(at);
+        CHECK(now.x == doctest::Approx(under.x));
+        CHECK(now.y == doctest::Approx(under.y));
+    }
+    frame(controller, camera, input.release_button(MouseButton::left), 1.0 / 60);
+}
+
+TEST_CASE("the right button blocks and pans nothing: only the left button drags the camera") {
+    FactoryController controller(42, false, 200);
+    REQUIRE(controller.load(factory));
+    auto camera = camera_for(controller);
+    SyntheticInput input;
+    const Vec2 start = camera.position;
+    const Vec2 grip = camera.world_to_screen(start);
+    frame(controller, camera, input.move_to(grip));
+    frame(controller, camera, input.press_button(MouseButton::right), 1.0 / 60);
+    frame(controller, camera, input.move_to(grip + Vec2{-60, 0}), 1.0 / 60);
+    frame(controller, camera, input.move_to(grip + Vec2{-120, 40}), 1.0 / 60);
+    frame(controller, camera, input.release_button(MouseButton::right), 1.0 / 60);
+    CHECK(camera.position == start);
+}
+
 TEST_CASE("f and the frame scene entry fit the camera again") {
     FactoryController controller(42, false, 200);
     REQUIRE(controller.load(factory));
