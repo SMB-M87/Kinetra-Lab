@@ -135,9 +135,32 @@ struct StatisticsPlace {
     float scale{};
     float line_top(kinetra::Vec2 viewport, int line) const;
 };
-StatisticsPlace statistics_place(const Application &application, kinetra::Vec2 viewport,
-                                 const kinetra::ui::TouchControls<PlayAction> *controls = nullptr,
-                                 const kinetra::ui::Theme &theme = kinetra::ui::default_theme());
+StatisticsPlace statistics_place();
+
+struct StatisticsRow {
+    std::string text;
+    kinetra::Vec2 corner{};
+    kinetra::Color color{};
+    std::string_view card;
+};
+struct StatisticsBand {
+    kinetra::ui::Rect bounds, fold;
+    float scale{};
+    std::vector<StatisticsRow> rows;
+    bool yields_map{};
+};
+inline constexpr float statistics_smallest_scale = 1, statistics_band_room = 300;
+inline constexpr int statistics_folded_lines = 2;
+std::optional<StatisticsBand> statistics_band(const Application &application, kinetra::Vec2 viewport,
+                                              const kinetra::ui::TouchControls<PlayAction> *controls,
+                                              const kinetra::ui::Theme &theme = kinetra::ui::default_theme());
+struct StatisticsPress {
+    bool taken{}, fold{};
+};
+StatisticsPress press_statistics(const Application &application, const kinetra::Input &input,
+                                 kinetra::Vec2 viewport,
+                                 const kinetra::ui::TouchControls<PlayAction> *controls,
+                                 const kinetra::ui::Theme &theme, kinetra::ui::FrameState &state);
 
 inline constexpr std::size_t feed_length = 5;
 inline constexpr float feed_hold_seconds = 20, feed_fade_seconds = 40, feed_faintest = 0.35f;
@@ -170,17 +193,27 @@ std::vector<kinetra::ui::LegendRow> overlay_legend_rows(const Application &appli
                                                         const kinetra::ui::Theme &theme, kinetra::Aabb view);
 float overlay_legend_width(const kinetra::ui::Theme &theme, std::span<const kinetra::ui::LegendRow> rows);
 kinetra::ui::Rect overlay_legend_rect(const Application &application, const kinetra::ui::Theme &theme,
-                                      kinetra::Vec2 viewport, std::span<const kinetra::ui::LegendRow> rows);
+                                      kinetra::Vec2 viewport, std::span<const kinetra::ui::LegendRow> rows,
+                                      const kinetra::ui::TouchControls<PlayAction> *controls = nullptr);
 bool press_overlay_legend(Application &application, const kinetra::Input &input,
-                          const kinetra::Camera2D &camera, const kinetra::ui::Theme &theme);
+                          const kinetra::Camera2D &camera, const kinetra::ui::Theme &theme,
+                          const kinetra::ui::TouchControls<PlayAction> *controls = nullptr);
 
 struct MapLayout {
     kinetra::ui::Rect bounds, map, button, fold;
+    bool folded{}, yielded{};
 };
 inline constexpr float map_width = 200, map_height = 140;
+float map_scale(const kinetra::ui::Theme &theme, kinetra::Vec2 viewport);
 std::optional<MapLayout> map_layout(const Application &application, const kinetra::ui::Theme &theme,
-                                    kinetra::Vec2 viewport);
-float map_clear_top(const Application &application, const kinetra::ui::Theme &theme, kinetra::Vec2 viewport);
+                                    kinetra::Vec2 viewport,
+                                    const kinetra::ui::TouchControls<PlayAction> *controls = nullptr);
+float map_clear_top(const Application &application, const kinetra::ui::Theme &theme, kinetra::Vec2 viewport,
+                    const kinetra::ui::TouchControls<PlayAction> *controls = nullptr);
+std::optional<float> folded_map_clear_top(const Application &application, const kinetra::ui::Theme &theme,
+                                          kinetra::Vec2 viewport);
+std::optional<float> open_map_clear_top(const Application &application, const kinetra::ui::Theme &theme,
+                                        kinetra::Vec2 viewport);
 
 struct MapContent {
     kinetra::Aabb world{}, camera{};
@@ -189,17 +222,20 @@ struct MapContent {
     kinetra::ui::MinimapView view() const { return {world, areas, marks, camera}; }
 };
 MapContent map_content(const Application &application, const kinetra::ui::Theme &theme, kinetra::Aabb view);
-void draw_map(kinetra::Runtime &runtime, const Application &application);
+void draw_map(kinetra::Runtime &runtime, const Application &application,
+              const kinetra::ui::TouchControls<PlayAction> *controls = nullptr);
 
 struct MapPress {
     bool taken{};
     std::optional<kinetra::Vec2> look_at;
     bool next_cluster{};
     bool fold{};
+    bool yielded{};
 };
 MapPress press_map(const Application &application, const kinetra::Input &input,
                    const kinetra::Camera2D &camera, const kinetra::ui::Theme &theme,
-                   kinetra::ui::FrameState &state);
+                   kinetra::ui::FrameState &state,
+                   const kinetra::ui::TouchControls<PlayAction> *controls = nullptr);
 
 kinetra::SettingsOverlay make_settings(Application &application, kinetra::Accessibility &accessibility,
                                        kinetra::SoundSettings &sound,

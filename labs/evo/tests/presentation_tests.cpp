@@ -1881,12 +1881,14 @@ TEST_CASE("Evo draws its touch controls only while touch is the device, with the
     touched.read = true;
     shown.read(kinetra::SyntheticInput{}.next_frame(), evo::bindings(), touched, runtime.camera.viewport);
     REQUIRE(shown.shown());
-    const auto place = evo::statistics_place(session->application(), runtime.camera.viewport, &shown);
+    const auto band = evo::statistics_band(session->application(), runtime.camera.viewport, &shown);
+    REQUIRE(band.has_value());
     const auto stick = shown.states()[0];
-    CHECK(place.left >= stick.center.x + stick.radius);
-    CHECK(place.scale > 0);
-    CHECK(place.scale <= kinetra::hud::text_scale);
-    const auto keys = evo::statistics_place(session->application(), runtime.camera.viewport, &layout);
+    CHECK(band->bounds.left() >= stick.center.x + stick.radius);
+    CHECK(band->scale >= evo::statistics_smallest_scale);
+    CHECK(band->scale <= kinetra::hud::text_scale);
+    CHECK_FALSE(evo::statistics_band(session->application(), runtime.camera.viewport, &layout).has_value());
+    const auto keys = evo::statistics_place();
     CHECK(keys.left == kinetra::hud::margin);
     CHECK(keys.line_top(runtime.camera.viewport, 2) == kinetra::hud::line_top(runtime.camera.viewport, 2));
 

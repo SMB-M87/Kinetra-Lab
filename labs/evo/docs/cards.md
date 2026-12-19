@@ -426,6 +426,20 @@ why: Generations show how far the lines have come from their founders.
 try: Raise UPS and watch the highest generation climb.
 ```
 
+```card id=evo.hud.statistics
+title: Statistics on a phone
+what: The world's counts on a panel above the touch controls, two lines while folded.
+why: On a small screen the counts need a backdrop and room to be read at all.
+try: Open it with + to see every count, and fold it with - to give the meadow back.
+```
+
+```card id=evo.hud.statistics_fold
+title: Fold the statistics
+what: Shows two lines of the statistics, or all of them; + opens, - folds.
+why: Time and generations say most; the rest is there when you ask for it.
+try: Open the statistics in a settling world to count its camps and fires.
+```
+
 ```card id=evo.hud.time
 title: Time
 what: Simulated seconds, births, deaths by starving, age and hunters, and the seed.
@@ -555,7 +569,7 @@ try: Click a dot to look there, or drag across the map.
 ```card id=evo.hud.map_fold
 title: Fold the map
 what: Folds the map to its title row, and opens it again; - folds, + opens.
-why: On a phone the map takes a third of the meadow; folded, the meadow is yours.
+why: On a phone the map takes up to half the width; folded, the meadow is yours.
 try: Fold the map, follow a group, then open it to see where you went.
 ```
 
