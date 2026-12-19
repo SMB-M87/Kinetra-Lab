@@ -28,13 +28,14 @@ flowchart TD
     Logic["kinetra_i4sim_logic<br/>simulation, loaders, controller"] --> Sim["kinetra_i4sim"]
     Logic --> Golden["kinetra_i4sim_golden<br/>kinetra_i4sim_pressure<br/>kinetra_i4sim_metamorphic"]
     Logic --> Contact["kinetra_i4sim_contact"]
-    Logic --> Controller["kinetra_i4sim_controller"]
+    Logic --> Controller["kinetra_i4sim_controller<br/>kinetra_i4sim_control"]
     Logic --> Bench["kinetra_i4sim_bench_adapter<br/>kinetra_bench"]
     Logic --> Presentation["kinetra_i4sim_presentation"]
+    Presentation --> Explain["kinetra_i4sim_explain"]
     Presentation --> Graphics["kinetra_i4sim_graphics"]
 ```
 
-*Takeaway:* everything except the session's composition and drawing is tested without a window, also with `KINETRA_LAB_BUILD_RUNTIME=OFF`.
+*Takeaway:* everything except the session's composition and drawing is tested without a window, also with `KINETRA_LAB_BUILD_RUNTIME=OFF`; the explain suite needs the presentation library, not a window.
 
 | Source | CTest suite | Purpose |
 | --- | --- | --- |
@@ -42,27 +43,31 @@ flowchart TD
 | `snapshot_tests.cpp` | `kinetra_i4sim` | The [snapshot](Shared-diagnostics#snapshots): six scenes, the bundled `1680x960+` factory with producers and every traffic policy among them, stored after every kind of command and restored go on with the same fingerprints and the same whole state, also from a snapshot every 40 ticks; a paused or new simulation restores; the fingerprint follows what decides the run; damaged states, a blueprint the loader refuses, invalid motion settings and a mover index beyond the fleet are refused. A mover waiting on the departure check restored halfway departs at the same tick (`simulation_tests.cpp`) |
 | `golden_tests.cpp`, `pressure_tests.cpp` | `kinetra_i4sim_golden`, `kinetra_i4sim_pressure` | Whole seeded runs pinned to one line each, the safety net of every refactor ([lines](#golden-and-pressure-lines)) |
 | `metamorphic_tests.cpp` | `kinetra_i4sim_metamorphic` | The pressure scenarios turned, moved and relabeled give the same plans and arrivals; the relations that fail are `finding:` cases marked `should_fail`; a floor scaled by a power of two runs bit for bit scaled ([relations](#metamorphic-relations)) |
-| `contact_tests.cpp` | `kinetra_i4sim_contact` (label `soak`) | 100,000-tick runs without a contact on every bundled factory, under the fullest policy set and under each profile's defaults; products complete, SAFETY STOP stays rare, no mover stays stranded after MAKE WAY; plus the `test-environment` seeds that once locked |
+| `contact_tests.cpp` | `kinetra_i4sim_contact` (label `soak`) | 100,000-tick runs without a contact on every bundled factory, under the fullest policy set (Reciprocal, plain A*, recovery and every traffic policy) and under each profile's defaults; products complete, SAFETY STOP stays an exception rather than the way movers stop, no mover stays stranded after MAKE WAY; plus the `test-environment` seeds that once locked, and one case at 400 steps per second, where a yielding mover locked on its way home. Before SAFETY STOP, 300,000-tick runs found contacts on `4320x2400` in nine seeds of ten (2026-11-28) |
 | `controller_tests.cpp` | `kinetra_i4sim_controller` | The session's rules without a window ([suite](#controller-suite)) |
+| `control_tests.cpp` | `kinetra_i4sim_control` | A scripted session of the [agent channel](Shared-diagnostics#agent-channel) on `ControlledRun`: it pauses, steps, sets a debug row, runs to a tick, inspects a mover by its id and by its index (the same details), sends input, and checks every answer; a step after a run-to runs exactly its ticks |
 | `explain_tests.cpp` | `kinetra_i4sim_explain` | The explain cards without a window: the blueprint screen and a running blueprint with every layer, section and policy on show nothing without a card; a first start shows neither a tour nor a hint strip once the blueprint runs (#938); every debug row has a card ([On screen](I4sim#on-screen)); the touch controls have cards, keep clear of the HUD's text, and pan and restart, and the toolbar holds no pause button; the toolbar holds SETTINGS and `?`, DEBUG beside `?` in DEBUG MODE only, and Space, T and V leave a running blueprint running with DEBUG MODE off (#939); a tap on the debug menu or the inspector selects nothing, and one beside them does |
 | `presentation_tests.cpp` | `kinetra_i4sim_graphics` (label `graphics`) | The session with OpenGL ([suite](#graphics-suite)) |
 | `bench_adapter_tests.cpp` | `kinetra_i4sim_bench_adapter` | The adapter of the [experiments](#experiments): floors and variants, runs on Kinetra's runner that do not depend on the threads, event logs, the summary per variant, the comparison's metrics at each variant's step, the warm-up, and the [invariants](#invariants) with a seeded violation each; the experiment files and `kinetra_bench` itself are tested in [tools/bench](Tools-bench#tests) |
 | `blueprint_fuzz.cpp` | `kinetra_i4sim_blueprint_fuzz:smoke` (label `fuzz`, `fuzz` preset only) | libFuzzer on the blueprint loaders: no input crashes them ([fuzzing](#blueprint-fuzzing)) |
 | `relocation_tests.cmake` | `kinetra_i4sim_relocation` | The catalog found beside a relocated executable, and a usable message without it |
-| `../CMakeLists.txt` | `kinetra_i4sim_arguments:*`, `kinetra_i4sim_inspector_trace`, `kinetra_i4sim_benchmark_*` | Invalid numbers on the command line; the `--inspect` trace; the benchmark's argument checks |
+| `../CMakeLists.txt` | `kinetra_i4sim_arguments:*`, `kinetra_i4sim_control_session`, `kinetra_i4sim_inspector_trace`, `kinetra_i4sim_benchmark_*` | A text that is no number and a number above what its option takes, each with its own words; a blueprint in a folder named outside ASCII runs; `--control-port` without a blueprint or with a window's option, and an unknown `--log-level`, are refused; the executable under `--control-port`, driven over its socket; the `--inspect` trace, by index and by id alike; the benchmark's duplicate seeds and log names |
+| `run_log.cmake` | `kinetra_i4sim_arguments:run-log` | A `--ticks` run with `--log DIR` writes one file of JSON lines: `started` with the seed first, the configuration, the events at their ticks, and `ended` with the ticks run; with `i4sim.events=off` no event |
 
 Shared test code is in [include/i4sim/testing/](https://github.com/SMB-M87/Kinetra-Lab/tree/main/labs/i4sim/tests/include/i4sim/testing) (target `kinetra_i4sim_testing`): `recorder.h` (the fingerprints of the golden and pressure lines), `event_counts.h`, `motion_run.h` (one headless run, shared by the benchmark and the experiments), `invariants.h` (the [invariants](#invariants) per tick), `bench_adapter.h` (the adapter, target `kinetra_i4sim_bench_adapter`), `transform.h` (a blueprint turned, moved or relabeled, for the [metamorphic relations](#metamorphic-relations); in the adapter's target), `pressure.h` (the pressure scenarios, shared by the pressure and metamorphic suites) and `showcase.h` (paths of the catalog and of the fixtures here). The `pressure-*.json` files are the pressure suite's fixtures. `test-environment.json` is the reference's `MAS-demonstrator`, unchanged apart from its file name, `name` and cap; it left the catalog, but most suites and the benchmark run it. `touching-start.json` is `test-environment` with its second mover moved onto the first, the seeded violation of `kinetra_bench`'s end-to-end test.
 
 ## Running
 
 ```sh
-cmake --preset release
-cmake --build --preset release --target kinetra_i4sim_tests kinetra_i4sim_golden_tests kinetra_i4sim_pressure_tests kinetra_i4sim_metamorphic_tests kinetra_i4sim_contact_tests kinetra_i4sim_controller_tests kinetra_i4sim kinetra_i4sim_motion_benchmark kinetra_i4sim_bench_adapter_tests kinetra_bench
+cmake --preset release && cmake --build --preset release
 ctest --preset release -R '^kinetra_i4sim' --output-on-failure
-cmake --workflow --preset graphics   # adds kinetra_i4sim_graphics
+cmake --workflow --preset graphics   # adds kinetra_i4sim_graphics and kinetra_smoke:i4sim*
+cmake --workflow --preset fuzz       # adds kinetra_i4sim_blueprint_fuzz:smoke
 ```
 
-Run one case with `ctest -R 'kinetra_i4sim:a T-junction'` or `./build-release/kinetra_i4sim_tests --test-case='a T-junction*'`. The large-factory cases dominate: in a Debug build they take minutes, and the contact suite takes about 30 seconds in Release (label `soak`, which the `dev-fast` test preset skips). The benchmark's CTest entries run its program, so build it too. Renaming the catalog case that `relocation_tests.cmake` runs needs the same change in the script.
+The whole build is needed: the CTest entries run the program, the benchmark and `kinetra_bench` as well as the suites.
+
+Run one case with `ctest -R 'kinetra_i4sim:a T-junction'` or `./build-release/kinetra_i4sim_tests --test-case='a T-junction*'`. The large-factory cases dominate: in a Debug build they take minutes, and the contact suite takes about a minute in Release (label `soak`, which the `dev-fast` test preset skips). Renaming the catalog case that `relocation_tests.cmake` runs needs the same change in the script.
 
 ## What the simulation suite covers
 
