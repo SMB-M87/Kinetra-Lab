@@ -316,7 +316,7 @@ Where each area is tested, before the cases one by one.
 - **A drawn frame**: `kinetra_evo_graphics:` (with an OpenGL context) reads a drawn frame back: a creature in its tribe's color, a hunter's ring and dark core, nothing outside the walls, and a click that opens a brain.
 - **Film**: a graphics case films a session and checks the file and what the film did to the session.
 - **The hand**: a right click in the window scatters under the pointer.
-- **Touch controls**: a graphics case draws them only while touch is the device, with the statistics' lines between them.
+- **Touch controls**: a graphics case draws them only while touch is the device, with the Statistics panel (`statistics_band`) in place of the statistics' lines.
 - **A session**: a session test presses 2 and right-clicks a cold hearth, then clicks FOOD's button, which selects no creature under it, and scatters, all while paused.
 - **DEBUG shown**: a graphics case reads a drawn frame with Kinetra's SETTINGS and DEBUG in their button color, the selected FIRE in orange, and the insets between the HAND label and FOOD dark, so no cell covers another; with narrow cells an unselected FIRE shows its orange swatch, a selected STONE is filled grey, and the row is dark after its last cell.
 - **A drought drawn**: a graphics case starts one with 4 and a right click, picks FOOD again and reads the countdown at the top right and the bar along the foot of button 4, in the drought's color, and with the picked look its band at the window's left and right edges; before it none of them shows.
