@@ -5,6 +5,8 @@
 #include "demo/world/showcase.h"
 #include "demo/world/tick.h"
 
+#include <kinetra/simulation/state_text.h>
+
 #include <cstddef>
 #include <optional>
 #include <span>
@@ -20,6 +22,9 @@ class ShowcaseRunner {
     void release(std::size_t index);
 
     void run(TickContext &tick);
+
+    void store_state(kinetra::StateWriter &out) const;
+    void restore_state(kinetra::StateReader &in);
 
   private:
     std::optional<Showcase> showcase_;

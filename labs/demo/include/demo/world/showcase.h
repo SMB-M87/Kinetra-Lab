@@ -5,6 +5,7 @@
 #include "demo/world/showcase_scripts.h"
 
 #include <kinetra/simulation/math.h>
+#include <kinetra/simulation/state_text.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -34,6 +35,9 @@ class Showcase {
 
     std::span<const std::size_t> update(float dt, std::span<Agent> agents, const SlotKeeping &keeping = {});
     void release(std::size_t index);
+
+    void store_state(kinetra::StateWriter &out) const;
+    static Showcase restored_state(kinetra::StateReader &in);
 
   private:
     using Script = std::variant<ShuttleScript, RoamScript, FollowScript>;

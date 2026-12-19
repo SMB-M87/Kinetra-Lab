@@ -8,7 +8,9 @@
 #include <kinetra/simulation/math.h>
 #include <kinetra/simulation/monte_carlo_search.h>
 #include <kinetra/simulation/pursuit_game.h>
+#include <kinetra/simulation/state_text.h>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -52,6 +54,13 @@ inline constexpr std::size_t goal_rounds = 3;
 
 std::uint32_t speed_quarters(float pursuer_speed, float player_speed);
 
+inline constexpr std::size_t ring_size = [] {
+    int most = 0;
+    for (const auto &level : strength_levels)
+        most = std::max(most, level.reaction_decisions);
+    return std::size_t(most) + 1;
+}();
+
 class SearchWindow {
   public:
     SearchWindow(const Grid &grid, math::GridEntry center);
@@ -66,8 +75,13 @@ class SearchWindow {
     bool sees(std::size_t a, std::size_t b) const;
     kinetra::PursuitCapture capture() const;
 
+    SearchWindow(const Grid &grid, math::GridEntry center, std::uint64_t revision);
+    math::GridEntry center() const { return center_; }
+    std::uint64_t revision() const { return revision_; }
+
   private:
     const Grid *grid_;
+    math::GridEntry center_;
     math::GridEntry corner_, last_;
     std::uint64_t revision_;
     int columns_;
@@ -164,6 +178,9 @@ class PursuitPlanner {
     void shift(Simulation &world);
     const std::optional<PursuitGroup> &group() const { return group_; }
     void override_level(std::optional<StrengthLevel> level) { override_ = level; }
+
+    void store_state(kinetra::StateWriter &out) const;
+    void restore_state(kinetra::StateReader &in, const Grid &grid, std::size_t enemy_slots);
 
   private:
     struct Key {

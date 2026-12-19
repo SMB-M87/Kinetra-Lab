@@ -13,12 +13,12 @@
 #include "i4sim/simulation/detail/stall_detector.h"
 #include "i4sim/simulation/detail/traffic.h"
 
+#include <kinetra/simulation/random.h>
 #include <kinetra/simulation/state_text.h>
 
 #include <cstddef>
 #include <cstdint>
 #include <optional>
-#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -212,15 +212,7 @@ void PredictivePassing::restore_state(StateReader &in) {
 
 void Production::store_state(StateWriter &out) const {
     out.line("production") << completed_ << next_product_ << availability_;
-    {
-        std::ostringstream text;
-        text << random_;
-        std::istringstream numbers(text.str());
-        std::vector<std::uint64_t> words;
-        for (std::uint64_t number; numbers >> number;)
-            words.push_back(number);
-        out.list("random", words);
-    }
+    kinetra::store_state(out, "random", random_);
     out.line("producers") << producers_.size();
     for (const auto &p : producers_) {
         out.line("producer") << p.blocked << p.product << p.remaining << p.interactions << p.processing_ticks
@@ -245,15 +237,7 @@ void Production::store_state(StateWriter &out) const {
 }
 void Production::restore_state(StateReader &in, std::size_t movers) {
     in.line("production") >> completed_ >> next_product_ >> availability_;
-    {
-        std::ostringstream text;
-        for (const auto word : in.list<std::uint64_t>("random", 1000))
-            text << word << ' ';
-        std::istringstream numbers(text.str());
-        numbers >> random_;
-        if (!numbers)
-            throw std::runtime_error("i4sim state: an invalid random engine");
-    }
+    kinetra::restore_state(in, "random", random_);
     check_count(in.count("producers"), producers_.size(), "producer");
     for (auto &p : producers_) {
         in.line("producer") >> p.blocked >> p.product >> p.remaining >> p.interactions >>
@@ -301,8 +285,8 @@ void Shuttle::restore_state(StateReader &in, std::size_t movers) {
 void StallDetector::store_state(StateWriter &out) const {
     detector_.store_state(out);
 }
-void StallDetector::restore_state(StateReader &in) {
-    detector_.restore_state(in);
+void StallDetector::restore_state(StateReader &in, std::size_t movers) {
+    detector_.restore_state(in, movers);
 }
 
 void MakeWay::store_state(StateWriter &out) const {
@@ -311,8 +295,8 @@ void MakeWay::store_state(StateWriter &out) const {
     for (const auto &ended : ended_)
         out << ended;
 }
-void MakeWay::restore_state(StateReader &in) {
-    lifecycle_.restore_state(in);
+void MakeWay::restore_state(StateReader &in, std::size_t movers) {
+    lifecycle_.restore_state(in, movers);
     ended_.resize(in.count("make_way_ended"));
     for (auto &ended : ended_)
         in >> ended;
@@ -323,8 +307,8 @@ void RightOfWayAdapter::store_state(StateWriter &out) const {
     right_of_way_.store_state(out);
     out.line("right_of_way_stepped") << stepped_;
 }
-void RightOfWayAdapter::restore_state(StateReader &in) {
-    right_of_way_.restore_state(in);
+void RightOfWayAdapter::restore_state(StateReader &in, std::size_t movers) {
+    right_of_way_.restore_state(in, movers);
     in.line("right_of_way_stepped") >> stepped_;
 }
 
@@ -355,43 +339,26 @@ void SafetyStop::restore_state(StateReader &in) {
     stopped_until_ = in.list<std::uint64_t>("safety_stopped_until");
 }
 
-namespace {
-template <class Pipeline> void store_switches(StateWriter &out, const char *tag, const Pipeline &pipeline) {
-    out.line(tag);
-    for (std::size_t i = 0; i < Pipeline::size; ++i)
-        out << pipeline.enabled(i);
-}
-template <class Pipeline> void restore_switches(StateReader &in, const char *tag, Pipeline &pipeline) {
-    in.line(tag);
-    for (std::size_t i = 0; i < Pipeline::size; ++i)
-        if (in.value<bool>())
-            pipeline.enable(i);
-        else
-            pipeline.disable(i);
-    in.end_line();
-}
-}
-
 void MoveMovers::store_state(StateWriter &out) const {
-    store_switches(out, "mover_steps", steps_);
+    steps_.store_switches(out, "mover_steps");
     steps_.system<mover_step::steering>().store_state(out);
     steps_.system<mover_step::safety_stop>().store_state(out);
 }
 void MoveMovers::restore_state(StateReader &in) {
-    restore_switches(in, "mover_steps", steps_);
+    steps_.restore_switches(in, "mover_steps");
     steps_.system<mover_step::steering>().restore_state(in);
     steps_.system<mover_step::safety_stop>().restore_state(in);
 }
 
 void MotionStep::store_state(StateWriter &out) const {
-    store_switches(out, "motion_systems", pipeline_);
+    pipeline_.store_switches(out, "motion_systems");
     pipeline_.system<motion_system::right_of_way>().store_state(out);
     pipeline_.system<motion_system::movers>().store_state(out);
     pipeline_.system<motion_system::contacts>().store_state(out);
 }
-void MotionStep::restore_state(StateReader &in) {
-    restore_switches(in, "motion_systems", pipeline_);
-    pipeline_.system<motion_system::right_of_way>().restore_state(in);
+void MotionStep::restore_state(StateReader &in, std::size_t movers) {
+    pipeline_.restore_switches(in, "motion_systems");
+    pipeline_.system<motion_system::right_of_way>().restore_state(in, movers);
     pipeline_.system<motion_system::movers>().restore_state(in);
     pipeline_.system<motion_system::contacts>().restore_state(in);
 }

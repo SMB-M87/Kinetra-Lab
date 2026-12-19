@@ -6,6 +6,7 @@
 #include <kinetra/simulation/make_way.h>
 #include <kinetra/simulation/state_text.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -21,7 +22,7 @@ class MakeWay {
     static bool shortcut_clear(const Goals &goals, const Mover &mover, std::span<const Vec2> remaining);
 
     void store_state(kinetra::StateWriter &out) const;
-    void restore_state(kinetra::StateReader &in);
+    void restore_state(kinetra::StateReader &in, std::size_t movers);
 
   private:
     kinetra::MakeWay lifecycle_;

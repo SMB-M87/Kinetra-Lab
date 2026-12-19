@@ -5,6 +5,7 @@
 #include "dotio/entities/player.h"
 
 #include <kinetra/simulation/physics.h>
+#include <kinetra/simulation/state_text.h>
 
 #include <cstddef>
 #include <functional>
@@ -29,6 +30,9 @@ class Crates {
     void update(float delta, Player &player, Tracker<Enemy> &enemies, const Grid &grid);
     std::optional<std::pair<std::size_t, float>> first_hit(kinetra::Segment segment, float radius) const;
     void push(std::size_t index, kinetra::Vec2 impulse, kinetra::Vec2 point);
+
+    void store_state(kinetra::StateWriter &out) const;
+    void restore_state(kinetra::StateReader &in);
 
   private:
     std::vector<Crate> crates_;

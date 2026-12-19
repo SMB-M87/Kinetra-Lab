@@ -28,7 +28,9 @@
 
 #include <array>
 #include <cstdint>
+#include <istream>
 #include <optional>
+#include <ostream>
 #include <span>
 #include <string>
 #include <utility>
@@ -44,6 +46,10 @@ class Simulation {
     explicit Simulation(int count, std::uint32_t seed, Scenario scenario = Scenario::terrain,
                         float length_scale = 1);
     Simulation(const SceneLayout &layout, std::uint32_t seed, std::string name, float length_scale = 1);
+
+    void store(std::ostream &out) const;
+    static Simulation restored(std::istream &in);
+    std::uint64_t fingerprint() const;
 
     const BodyStore &bodies() const { return bodies_; }
     const TerrainStreamer &streamer() const { return streamer_; }
@@ -106,6 +112,8 @@ class Simulation {
     void update(float dt, const PlayerControl &control);
 
   private:
+    Simulation(float length_scale, std::uint32_t seed);
+
     float length_scale_;
     BodyStore bodies_;
     std::optional<Scenario> scenario_;

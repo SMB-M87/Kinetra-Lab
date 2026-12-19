@@ -2,6 +2,8 @@
 
 #include "demo/world/agent.h"
 
+#include <kinetra/simulation/state_text.h>
+
 #include <cstddef>
 #include <span>
 #include <vector>
@@ -26,6 +28,9 @@ class ShowcaseLegs {
         legs_[index].held = 0;
         agent.retarget(goal());
     }
+
+    void store_state(kinetra::StateWriter &out) const;
+    void restore_state(kinetra::StateReader &in);
 
   private:
     struct Leg {

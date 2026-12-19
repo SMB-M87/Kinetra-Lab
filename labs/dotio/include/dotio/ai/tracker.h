@@ -2,6 +2,7 @@
 
 #include <concepts>
 #include <cstddef>
+#include <stdexcept>
 
 namespace dotio {
 template <typename T>
@@ -50,6 +51,13 @@ template <typename T> struct Tracker {
     Tracker end() { return Tracker(&instances_[size_]); }
 
     [[nodiscard]] size_t get_capacity() const { return size_; };
+
+    [[nodiscard]] size_t next() const { return index_; }
+    void set_next(size_t index) {
+        if (index >= size_)
+            throw std::out_of_range("Tracker slot out of range");
+        index_ = index;
+    }
 };
 
 template <typename T, size_t size> struct TrackerData {
@@ -58,6 +66,8 @@ template <typename T, size_t size> struct TrackerData {
     Tracker<T> tracker_;
 
   public:
+    static constexpr std::size_t capacity = size;
+
     T &operator[](const std::size_t index) { return tracker_[index % size]; }
 
     void operator+=(T instance) { return tracker_.add_instance(instance); }
@@ -65,5 +75,7 @@ template <typename T, size_t size> struct TrackerData {
     TrackerData() : tracker_(objects_, size, 0) {}
 
     [[nodiscard]] Tracker<T> &get_tracker() { return tracker_; }
+    const T &at(const std::size_t index) const { return objects_[index % size]; }
+    [[nodiscard]] std::size_t next() const { return tracker_.next(); }
 };
 }

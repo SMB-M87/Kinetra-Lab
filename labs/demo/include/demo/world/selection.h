@@ -4,6 +4,7 @@
 #include "demo/world/body_store.h"
 
 #include <kinetra/simulation/math.h>
+#include <kinetra/simulation/state_text.h>
 
 #include <cstddef>
 #include <optional>
@@ -25,6 +26,9 @@ class Selection {
     }
     bool holds(const Agent &agent) const { return home_ && agent.home() == *home_; }
     std::optional<std::size_t> index(std::span<const Agent> agents) const;
+
+    void store_state(kinetra::StateWriter &out) const;
+    void restore_state(kinetra::StateReader &in);
 
   private:
     std::optional<kinetra::Vec2> home_;

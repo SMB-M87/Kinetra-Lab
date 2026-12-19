@@ -2,8 +2,11 @@
 
 #include <kinetra/simulation/chunk_cache.h>
 #include <kinetra/simulation/physics.h>
+#include <kinetra/simulation/state_text.h>
 
 #include <cstdint>
+#include <optional>
+#include <utility>
 #include <vector>
 
 namespace demo {
@@ -26,9 +29,13 @@ class Terrain {
 
     bool update(kinetra::Aabb view, int margin = 1);
 
+    void store_state(kinetra::StateWriter &out) const;
+    void restore_state(kinetra::StateReader &in);
+
   private:
     std::uint32_t seed_;
     kinetra::ChunkCache<std::vector<kinetra::Body>> cache_{chunk_size, coordinate_limit, maximum_chunks};
+    std::optional<std::pair<kinetra::Aabb, int>> view_;
 
     std::vector<kinetra::Body> generate(Coordinate coordinate) const;
 };

@@ -1,5 +1,6 @@
 #include "dotio/application.h"
 #include "dotio/control.h"
+#include "dotio/snapshot.h"
 #include "dotio/zoom.h"
 #include "kinetra_lab/arguments.h"
 #include "kinetra_lab/control.h"
@@ -22,8 +23,9 @@
 
 namespace {
 void trace_enemy(std::uint32_t seed, const dotio::Balance &balance, std::uint64_t ticks,
-                 const std::string &id, kinetra::Log &log) {
+                 const std::string &id, kinetra_lab::RunLog &run_log) {
     const auto [slot, generation] = dotio::inspected_enemy(id);
+    kinetra::Log &log = run_log.log();
     dotio::Application application(seed, balance);
     if (slot >= application.simulation().get_enemies().get_size())
         throw std::invalid_argument("Unknown enemy slot");
@@ -33,7 +35,10 @@ void trace_enemy(std::uint32_t seed, const dotio::Balance &balance, std::uint64_
     std::optional<bool> present;
     for (std::uint64_t tick = 0; tick < ticks; ++tick) {
         log.set_time({tick + 1, 0});
-        application.advance(dotio::Application::tick_seconds, {}, camera);
+        kinetra_lab::guarded_tick(
+            &run_log,
+            [&application, tick](std::ostream &out) { dotio::store_snapshot(out, application, tick); },
+            [&] { application.advance(dotio::Application::tick_seconds, {}, camera); });
         const auto snapshot = application.inspect_enemy(slot, generation);
         if (present != snapshot.has_value()) {
             present = snapshot.has_value();
@@ -123,7 +128,7 @@ int main(int argc, char **argv) {
                                 {"ticks", ticks},
                                 {"enemy", *inspect}});
             trace_enemy(*seed, dotio::Balance(static_cast<dotio::Difficulty>(difficulty)), ticks, *inspect,
-                        run_log.log());
+                        run_log);
             run_log.log().info("dotio.run", "ended", {{"ticks", ticks}});
             return 0;
         }

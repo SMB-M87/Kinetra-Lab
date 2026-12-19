@@ -6,6 +6,7 @@
 #include <kinetra/simulation/navigation.h>
 #include <kinetra/simulation/path_smoothing.h>
 #include <kinetra/simulation/spatial_grid.h>
+#include <kinetra/simulation/state_text.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -46,6 +47,9 @@ class TerrainStreamer {
     void place(BodyStore &bodies);
     void set_origin(Terrain::Coordinate origin) { origin_ = origin; }
     void rebase(Terrain::Coordinate origin, BodyStore &bodies);
+
+    void store_state(kinetra::StateWriter &out) const;
+    void restore_state(kinetra::StateReader &in);
 
   private:
     using Source = std::pair<Terrain::Coordinate, std::size_t>;

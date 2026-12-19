@@ -1,5 +1,7 @@
 #pragma once
 
+#include <kinetra/simulation/state_text.h>
+
 #include "dotio/entities/physics_object.h"
 #include "dotio/navigation/grid.h"
 
@@ -11,6 +13,8 @@ class Player final : public PhysicsObject {
     Simulation *simulation_{};
 
   public:
+    void store_state(kinetra::StateWriter &out) const;
+    void restore_state(kinetra::StateReader &in);
     float speed{1.0f};
     float health{100.0f};
     float max_health{100.0f};

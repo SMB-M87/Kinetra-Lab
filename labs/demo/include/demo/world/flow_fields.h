@@ -4,6 +4,7 @@
 #include <kinetra/simulation/math.h>
 #include <kinetra/simulation/navigation.h>
 #include <kinetra/simulation/path_smoothing.h>
+#include <kinetra/simulation/state_text.h>
 #include <kinetra/simulation/weighted_grid.h>
 
 #include <cstddef>
@@ -39,6 +40,9 @@ class FlowFields {
     std::size_t size() const { return fields_.size(); }
     void clear();
 
+    void store_state(kinetra::StateWriter &out) const;
+    void restore_state(kinetra::StateReader &in);
+
   private:
     struct Field {
         kinetra::Vec2 anchor;
@@ -47,6 +51,7 @@ class FlowFields {
         kinetra::DistanceField field;
     };
     std::optional<kinetra::WeightedGrid> raster_;
+    kinetra::Vec2 raster_extent_{};
     kinetra::Vec2 origin_{};
     std::optional<std::uint64_t> revision_;
     std::vector<Field> fields_;

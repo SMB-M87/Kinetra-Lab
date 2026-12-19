@@ -4,6 +4,7 @@
 #include "demo/world/tick.h"
 
 #include <kinetra/simulation/passing_coordinator.h>
+#include <kinetra/simulation/state_text.h>
 
 #include <cstddef>
 #include <span>
@@ -26,6 +27,9 @@ class PassingAdapter {
     void translate(kinetra::Vec2 offset);
 
     void run(TickContext &tick);
+
+    void store_state(kinetra::StateWriter &out) const;
+    void restore_state(kinetra::StateReader &in, const kinetra::World &world);
 
   private:
     bool on_{};

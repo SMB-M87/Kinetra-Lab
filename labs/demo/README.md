@@ -313,6 +313,7 @@ A scene other than Terrain is a value, `demo::SceneLayout` ([scene_layout.h](inc
 - **Views read, commands change.** Parts are handed out as const views; every change is a `Simulation` command, which orders the parts.
 - **Origin.** Every position the simulation holds, takes and gives is relative to `Simulation::origin()`, a chunk's corner in the world; only the terrain's chunks and preview are in world coordinates. It moves in `arrange()` and in Terrain's `stream()`, and every kept point moves with it.
 - **Tuning.** `Simulation::update` throws `std::invalid_argument` before anything moves for tuning that `validate` rejects. Units are world units, seconds and radians; pointer and zoom in logical pixels.
+- **A snapshot is the whole state.** `demo::store_snapshot()` writes Kinetra's snapshot header and `Simulation::store()`: the length scale and seed `Simulation::restored()` builds from, then what each part changes while it runs (`store_state()` in `src/snapshot.cpp`, and the engine's mechanisms their own); `demo::restored_snapshot()` refuses a result whose `fingerprint()` is not the header's ([snapshots](../README.md#snapshots)). A part that gains a member that changes while running stores it, or `snapshot_tests.cpp`, which compares the whole state of the restored run with the original's as both go on, fails.
 
 ## Changing this module
 

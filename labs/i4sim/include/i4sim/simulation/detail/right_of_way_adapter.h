@@ -8,6 +8,7 @@
 #include <kinetra/simulation/stall_detector.h>
 #include <kinetra/simulation/state_text.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -19,7 +20,7 @@ class RightOfWayAdapter {
     void end(Fleet &fleet, std::uint64_t tick, EventLog &log);
 
     void store_state(kinetra::StateWriter &out) const;
-    void restore_state(kinetra::StateReader &in);
+    void restore_state(kinetra::StateReader &in, std::size_t movers);
 
   private:
     kinetra::RightOfWay right_of_way_;

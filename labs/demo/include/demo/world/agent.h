@@ -9,6 +9,7 @@
 #include <kinetra/simulation/random.h>
 #include <kinetra/simulation/route_follower.h>
 #include <kinetra/simulation/state_machine.h>
+#include <kinetra/simulation/state_text.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -53,6 +54,9 @@ class Agent {
                                      const Tuning &tuning, const FlowGuide *guide);
     bool on_field() const { return on_field_; }
     bool arrive(const kinetra::Body &body);
+
+    void store_state(kinetra::StateWriter &out) const;
+    static Agent restored_state(kinetra::StateReader &in);
 
   private:
     struct Wandering {

@@ -5,6 +5,7 @@
 #include "demo/world/tuning.h"
 
 #include <kinetra/simulation/math.h>
+#include <kinetra/simulation/state_text.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -48,6 +49,9 @@ class ShuttleScript {
 
     void update(float dt, std::span<Agent> agents, ShowcaseLegs &legs);
 
+    void store_state(kinetra::StateWriter &out) const;
+    static ShuttleScript restored_state(kinetra::StateReader &in);
+
   private:
     std::vector<std::vector<kinetra::Vec2>> stops_;
     std::vector<std::size_t> next_;
@@ -67,6 +71,9 @@ class RoamScript {
     float pause() const { return pause_; }
 
     void update(float dt, std::span<Agent> agents, ShowcaseLegs &legs);
+
+    void store_state(kinetra::StateWriter &out) const;
+    static RoamScript restored_state(kinetra::StateReader &in);
 
   private:
     std::size_t agents_;
@@ -92,6 +99,9 @@ class FollowScript {
 
     static constexpr float tracking_gain = 2;
     static constexpr double reassign_margin = 0.1;
+
+    void store_state(kinetra::StateWriter &out) const;
+    static FollowScript restored_state(kinetra::StateReader &in);
 
   private:
     static constexpr float follow_interval = 0.25f;

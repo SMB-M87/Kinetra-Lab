@@ -324,6 +324,7 @@ A bolt's kill plays nothing: with the fire button held it would drown the rest. 
 - **A death ends the round once.** `end_round()` draws no random number before `reset()`, so `AfterDeath::restart` keeps every recorded run; while `round_over()` it does nothing, and nothing harms the inert player.
 - **The record's format is a contract.** A change to the fields of `dotio.record` adds a version with its migration to `record_format()`; a saved record is never dropped silently.
 - **The map only reads.** `ExploredMap` and the minimap read the world and change nothing in it, so the fingerprint and the recordings do not see them; the large map holds no time either, and the world runs on while it shows.
+- **A snapshot is the whole state.** `dotio::store_snapshot()` writes Kinetra's snapshot header and `Application::store()`, because the every-third-tick decision's phase and the run clock live in the `Application`: then `Simulation::store()`, what each part changes while it runs (`store_state()` in `src/snapshot.cpp`, and the engine's mechanisms their own); `dotio::restored_snapshot()` refuses a result whose `fingerprint()` is not the header's ([snapshots](../README.md#snapshots)). A part that gains a member that changes while running stores it, or `snapshot_tests.cpp`, which compares the whole state of the restored run with the original's as both go on, fails.
 
 ## Changing this module
 

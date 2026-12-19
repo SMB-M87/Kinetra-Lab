@@ -65,7 +65,8 @@ std::size_t FlowFields::update(const kinetra::Navigation &navigation, kinetra::C
             continue;
         if (!raster_) {
             origin_ = grid.origin;
-            raster_.emplace(area.max - area.min + grid.cell * 1.25f, grid.cell);
+            raster_extent_ = area.max - area.min + grid.cell * 1.25f;
+            raster_.emplace(raster_extent_, grid.cell);
             for (int cell = 0; cell < raster_->width() * raster_->height(); ++cell) {
                 const kinetra::Vec2 point = raster_->center(cell) + origin_;
                 if (!navigation.clear(point, point))

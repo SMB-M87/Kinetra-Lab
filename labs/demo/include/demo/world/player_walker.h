@@ -5,6 +5,7 @@
 
 #include <kinetra/simulation/navigation.h>
 #include <kinetra/simulation/route_follower.h>
+#include <kinetra/simulation/state_text.h>
 
 #include <optional>
 #include <span>
@@ -32,6 +33,9 @@ class PlayerWalker {
     kinetra::Vec2 advance(kinetra::Vec2 position, float dt, const kinetra::Navigation &navigation);
     kinetra::Vec2 advance(kinetra::Vec2 position, float dt, const RoutePlanning &planning);
     void arrive(kinetra::Vec2 position) { walk_.arrive(position); }
+
+    void store_state(kinetra::StateWriter &out) const;
+    void restore_state(kinetra::StateReader &in);
 
   private:
     float length_scale_;

@@ -21,7 +21,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <istream>
 #include <optional>
+#include <ostream>
 #include <random>
 #include <span>
 #include <vector>
@@ -78,6 +80,10 @@ class Simulation {
     Neighbors &neighbors() { return neighbors_; }
 
     void initialize(std::uint32_t seed, Difficulty difficulty = Difficulty::medium);
+    void store(std::ostream &out) const;
+    void restore(std::istream &in);
+    std::uint64_t fingerprint() const;
+    std::uint32_t seed() const { return seed_; }
     const DifficultySettings &difficulty_settings() const { return balance_.settings; }
     DifficultySettings &settings() { return balance_.settings; }
     EnemyTuning &enemy_tuning() { return balance_.tuning; }

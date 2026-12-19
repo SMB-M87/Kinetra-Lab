@@ -22,13 +22,6 @@ math::GridEntry last_cell(math::GridEntry center) {
     return {std::min(Grid::rows - 1, center.row + window_reach),
             std::min(Grid::columns - 1, center.column + window_reach)};
 }
-
-constexpr std::size_t ring_size = [] {
-    int most = 0;
-    for (const auto &level : strength_levels)
-        most = std::max(most, level.reaction_decisions);
-    return std::size_t(most) + 1;
-}();
 }
 
 std::uint32_t speed_quarters(float pursuer_speed, float player_speed) {
@@ -48,8 +41,8 @@ kinetra::PursuitRules pursuit_rules(std::vector<std::uint32_t> speeds, kinetra::
 }
 
 SearchWindow::SearchWindow(const Grid &grid, math::GridEntry center)
-    : grid_(&grid), corner_(first_cell(center)), last_(last_cell(center)), revision_(grid.revision()),
-      columns_(last_.column - corner_.column + 1) {
+    : grid_(&grid), center_(center), corner_(first_cell(center)), last_(last_cell(center)),
+      revision_(grid.revision()), columns_(last_.column - corner_.column + 1) {
     const int rows = last_.row - corner_.row + 1;
     vertex_.assign(std::size_t(rows) * std::size_t(columns_), -1);
     for (int row = corner_.row; row <= last_.row; ++row)
@@ -72,6 +65,11 @@ SearchWindow::SearchWindow(const Grid &grid, math::GridEntry center)
             exits_.push_back(from);
     }
     sight_.assign(cells_.size() * cells_.size(), 0);
+}
+
+SearchWindow::SearchWindow(const Grid &grid, math::GridEntry center, std::uint64_t revision)
+    : SearchWindow(grid, center) {
+    revision_ = revision;
 }
 
 bool SearchWindow::matches(const Grid &grid, math::GridEntry center) const {

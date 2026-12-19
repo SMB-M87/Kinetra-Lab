@@ -10,5 +10,8 @@ struct Bolt : MovingObject {
     Bolt();
 
     void update(float delta);
+
+    void store_state(kinetra::StateWriter &out) const;
+    void restore_state(kinetra::StateReader &in);
 };
 }

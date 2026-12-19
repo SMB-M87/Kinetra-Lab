@@ -8,6 +8,7 @@
 #include "demo/world/terrain.h"
 
 #include <kinetra/simulation/math.h>
+#include <kinetra/simulation/state_text.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -50,6 +51,9 @@ class Population {
         for (auto &agent : agents_)
             agent.translate(offset);
     }
+
+    void store_state(kinetra::StateWriter &out) const;
+    void restore_state(kinetra::StateReader &in);
 
   private:
     float length_scale_;

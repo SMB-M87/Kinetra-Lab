@@ -4,6 +4,7 @@
 #include "dotio/navigation/cell.h"
 #include <kinetra/simulation/collision_grid.h>
 #include <kinetra/simulation/occupancy_raster.h>
+#include <kinetra/simulation/state_text.h>
 #include <kinetra/simulation/weighted_grid.h>
 
 #include <array>
@@ -55,6 +56,9 @@ class Grid {
     dotio::math::GridEntry generate_grid_entry(dotio::math::GridEntry around, std::mt19937 &random) const;
 
     kinetra::Vec2 generate_position(std::mt19937 &random) const;
+
+    void store_state(kinetra::StateWriter &out) const;
+    void restore_state(kinetra::StateReader &in);
 
   private:
     kinetra::OccupancyRaster raster_;

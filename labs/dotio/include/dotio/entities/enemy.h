@@ -6,6 +6,8 @@
 #include "dotio/navigation/cell.h"
 #include "dotio/navigation/route.h"
 
+#include <kinetra/simulation/state_text.h>
+
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -20,6 +22,9 @@ class Enemy final : public PhysicsObject {
         kinetra::Vec2 position{};
         float radius{};
     };
+
+    void store_state(kinetra::StateWriter &out) const;
+    void restore_state(kinetra::StateReader &in);
 
   private:
     Weapon weapon_;

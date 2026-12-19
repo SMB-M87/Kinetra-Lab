@@ -128,7 +128,7 @@ class MotionStep {
     }
 
     void store_state(kinetra::StateWriter &out) const;
-    void restore_state(kinetra::StateReader &in);
+    void restore_state(kinetra::StateReader &in, std::size_t movers);
 
   private:
     const ContactResolver &contacts() const { return pipeline_.system<motion_system::contacts>(); }

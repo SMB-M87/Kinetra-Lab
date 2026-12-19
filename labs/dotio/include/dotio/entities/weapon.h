@@ -1,5 +1,7 @@
 #pragma once
 
+#include <kinetra/simulation/state_text.h>
+
 namespace dotio {
 class Weapon {
   public:
@@ -21,6 +23,9 @@ class Weapon {
         if (cooldown_ < 0.0f)
             cooldown_ = 0.0f;
     }
+
+    void store_state(kinetra::StateWriter &out) const;
+    void restore_state(kinetra::StateReader &in);
 
   private:
     int arrows_fired_{1};

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <kinetra/simulation/physics.h>
+#include <kinetra/simulation/state_text.h>
 
 #include <cstddef>
 #include <span>
@@ -36,6 +37,9 @@ class BodyStore {
     void set_gravity(kinetra::Vec2 gravity) { world_.gravity = gravity; }
     void set_rotational_sweep(kinetra::RotationalSweep sweep) { world_.rotational_sweep = sweep; }
     void step(float dt) { world_.step(dt); }
+
+    void store_state(kinetra::StateWriter &out) const;
+    void restore_state(kinetra::StateReader &in);
 
   private:
     kinetra::World world_;

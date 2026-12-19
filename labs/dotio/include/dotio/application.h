@@ -12,6 +12,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <istream>
 #include <kinetra/simulation/clock.h>
 #include <kinetra/view/camera.h>
 #include <kinetra/view/frame_rate.h>
@@ -21,6 +22,7 @@
 #include <kinetra/view/trail.h>
 #include <memory>
 #include <optional>
+#include <ostream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -114,6 +116,10 @@ class Application {
         simulation_->enemy_tuning() = balance.tuning;
     }
     void restart(std::uint32_t seed, const dotio::Balance &balance) noexcept;
+
+    void store(std::ostream &out) const;
+    static std::unique_ptr<Application> restored(std::istream &in);
+    std::uint64_t fingerprint() const;
 
     struct AgentCounts {
         int loaded{}, active{};

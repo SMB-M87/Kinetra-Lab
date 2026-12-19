@@ -7,6 +7,7 @@
 
 #include <kinetra/simulation/events.h>
 #include <kinetra/simulation/passing_coordinator.h>
+#include <kinetra/simulation/state_text.h>
 
 #include <array>
 #include <cstdint>
@@ -30,6 +31,9 @@ class EnemyPassing {
     void clear_events() { events_.clear(); }
     std::vector<kinetra::PassingPlanState> plans() const { return coordinator_.plans(); }
     std::span<const kinetra::PassingEvent> events() const { return events_.events(); }
+
+    void store_state(kinetra::StateWriter &out) const;
+    void restore_state(kinetra::StateReader &in);
 
   private:
     bool on_{};

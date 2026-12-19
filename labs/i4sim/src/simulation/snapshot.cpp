@@ -31,7 +31,7 @@ using kinetra::float_text;
 using kinetra::number_of;
 using kinetra::point_text;
 
-constexpr std::string_view state_heading = "i4sim-state 1";
+constexpr std::string_view state_heading = "i4sim-state 2";
 
 std::string motion_line(const MotionSettings &motion) {
     const auto flag = flag_text;
@@ -300,11 +300,11 @@ Simulation Simulation::restored(std::istream &in) {
     s.traffic_.restore_state(state, s.fleet_.movers.size());
     s.passing_.restore_state(state);
     s.production_.restore_state(state, s.fleet_.movers.size());
-    s.motion_step_.restore_state(state);
+    s.motion_step_.restore_state(state, s.fleet_.movers.size());
     s.shuttle_.restore_state(state, s.fleet_.movers.size());
-    s.stalls_.restore_state(state);
+    s.stalls_.restore_state(state, s.fleet_.movers.size());
     s.waiting_.restore_state(state);
-    s.make_way_.restore_state(state);
+    s.make_way_.restore_state(state, s.fleet_.movers.size());
     state.line("end");
     state.end_line();
     return simulation;
