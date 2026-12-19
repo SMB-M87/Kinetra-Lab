@@ -64,8 +64,8 @@ The bundled launcher's DOTIO card opens a page of four cards, EASY, MEDIUM, HARD
 | Drag the grip beside the small map or the bars | Move it anywhere in the window, with the mouse or a finger; it snaps to the margin and the middle and stays there in every next game ([HUD places](#hud-places)) |
 | Click or tap % on the map's title or under the bars' grip | Fade the map or the bars to 70 and 40 percent, then back to full |
 | SETTINGS → RESET HUD | Put the map and the bars back in their own places, at full opacity, the map unfolded |
-| Touch: left stick | Move the player |
-| Touch: FIRE stick | Aim along the stick and shoot while it points |
+| Touch: left stick | Comes to where the thumb lands on the left half, near the stick; slide from there to move the player, faster the further you slide; nothing moves on the landing |
+| Touch: FIRE stick | Comes to where the thumb lands on the right half, near the stick; slide from there to aim and shoot while it points; nothing fires on the landing |
 | Space, Enter, click or tap, on the end screen | Start a fresh run on the seed in the card's SEED field, half a second after the card shows; NEW or an empty field takes a random seed ([the end screen](#the-end-screen)) |
 | LAUNCHER or Escape, on the end screen | Back to the launcher's front page, half a second after the card shows; the settings panel does not open over the card ([the end screen](#the-end-screen)) |
 
