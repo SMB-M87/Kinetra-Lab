@@ -64,12 +64,12 @@ The bundled launcher's DOTIO card opens a page of four cards, EASY, MEDIUM, HARD
 | Drag the grip beside the small map or the bars | Move it anywhere in the window, with the mouse or a finger; it snaps to the margin and the middle and stays there in every next game ([HUD places](#hud-places)) |
 | Click or tap % on the map's title or under the bars' grip | Fade the map or the bars to 70 and 40 percent, then back to full |
 | SETTINGS → RESET HUD | Put the map and the bars back in their own places, at full opacity, the map unfolded |
-| Touch: left stick | Move the player |
-| Touch: FIRE stick | Aim along the stick and shoot while it points |
+| Touch: left stick | Comes to where the thumb lands on the left half, near the stick; slide from there to move the player, faster the further you slide; nothing moves on the landing |
+| Touch: FIRE stick | Comes to where the thumb lands on the right half, near the stick; slide from there to aim and shoot while it points; nothing fires on the landing |
 | Space, Enter, click or tap, on the end screen | Start a fresh run on the seed in the card's SEED field, half a second after the card shows; NEW or an empty field takes a random seed ([the end screen](#the-end-screen)) |
 | LAUNCHER or Escape, on the end screen | Back to the launcher's front page, half a second after the card shows; the settings panel does not open over the card ([the end screen](#the-end-screen)) |
 
-Dotio's bindings (`dotio::bindings()`: the Lab's move, fire on the left mouse button) and its on-screen controls (`dotio::touch_controls()`, the two sticks above) show and hide as in every lab ([touch controls](Labs#touch-controls)); while the sticks show, the HEALTH, MANA and BULLET SPEED bars sit between them.
+Dotio's bindings (`dotio::bindings()`: the Lab's move, fire on the left mouse button) and its on-screen controls (`dotio::touch_controls()`, the two sticks above, both Kinetra's floating sticks, so a shot never goes off where the thumb happened to land: [#1072](https://github.com/SMB-M87/Kinetra-Lab/issues/1072)) show and hide as in every lab ([touch controls](Labs#touch-controls)); while the sticks show, the HEALTH, MANA and BULLET SPEED bars sit between them.
 
 SETTINGS and DEBUG open the [settings panel](Launcher-overlays#settings-policy) and the [debug menu](Launcher-overlays#debug-menu) every lab shares; Dotio's rows, its enemy tuning and its SYSTEMS switches are listed with their cards ([cards](Dotio-docs-cards#the-debug-menu)).
 
