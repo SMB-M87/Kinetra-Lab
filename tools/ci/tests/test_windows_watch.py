@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import unittest
@@ -245,7 +246,9 @@ class WatchTests(unittest.TestCase):
         git = ["git", "-C", str(root)]
         tree = subprocess.run([*git, "ls-tree", "-r", "--name-only", "origin/wiki"], capture_output=True, text=True)
         if tree.returncode != 0:
-            self.skipTest("no origin/wiki ref")
+            if os.environ.get("CI"):
+                self.fail("no origin/wiki ref in CI: push Lab's wiki branch to origin; CI fetches it before the tests")
+            self.skipTest("no origin/wiki ref (git fetch origin wiki:refs/remotes/origin/wiki)")
         paths = [path for path in tree.stdout.splitlines() if Path(path).name == "Windows.md" and "moved/" not in path]
         self.assertEqual(len(paths), 1, paths)
         page = subprocess.run([*git, "show", f"origin/wiki:{paths[0]}"], capture_output=True, text=True, check=True)
