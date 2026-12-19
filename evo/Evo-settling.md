@@ -21,9 +21,24 @@ A settling world in full: how a camp is founded, what each craft costs and does,
 | Material | Wood and stone: loose pieces that appear in a settling world (`--settle`). A creature carries two at most, and six with a cart |
 | Hut, field, cart | What the crafts after fire make at a camp. A hut is shelter from hunters without a fire. A field turns the energy of a sower into food beside the camp. With a cart a grazer carries six pieces and fetches from as far as it smells food |
 | Kiln, metal, smoke, engine | What smelting and the engine make. A kiln makes metal from stone and wood while its camp's fire burns, and while it works it smokes: within 8 units of it no food grows, except on a field. An engine is made of metal, sows its camp's field without a grazer and brings its seeds on twice as fast, and wears metal out |
-| Chronicle | What happened in a settling world, in order: camps founded and left, crafts found, fires lit and gone out, huts raised, fields laid out, kilns built and engines made |
+| Chronicle | What happened in a settling world, in order: camps founded and left, crafts found, fires lit and gone out, huts raised, fields laid out, kilns built and engines made; in a world with nights, each nightfall with or without a fire of the tribe, and a line the night took ([night and day](Evo-habitats#night-and-day)) |
 
 ## Camps, wood and stone
+
+```mermaid
+flowchart TD
+    Learn["In the light of a fire of its tribe: learns fire and what that camp made"] --> Can{"Works? energy at least breed energy x (1 - diligence)"}
+    Can -->|no| Food[Its brain looks for food]
+    Can -->|yes| Pick["Hands not full: mines stone, or picks up a piece its tribe wants"]
+    Pick --> Found["Full hands, no camp of its tribe within home range: founds one, if it fits"]
+    Found --> Sow["On its camp's field, knowing farming: sows"]
+    Sow --> Empty{Empty hands?}
+    Empty -->|yes, in its camp| Cart[Takes a cart out, or leaves one]
+    Empty -->|no| Lay["In the camp it carries to: lays down what that camp takes"]
+    Lay --> Work["Laid something: use_camp(), one piece of work, the fire first"]
+```
+
+*Takeaway:* a grazer's camp work is one turn at each decision (`World::settle()` in [settling.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/src/settling.cpp)), before any creature senses, and a camp only ever works at a delivery; where the grazer walks in between is `settle_target()`'s choice.
 
 **Settling: camps, wood, stone and fire.** With `--settle`, loose pieces appear at random free points, three every two seconds: two of wood and then one of stone, and no more of a kind than 24 lying loose. A grazer works while it holds enough energy, which its diligence sets (below); for a founder that is 1.3 units. It walks to a piece it sees, which is as far as its neighbor senses reach, 6 units, and picks it up, if the camps of its tribe have room for more of that kind than its grazers already carry. A camp has room for wood until its pile holds twelve pieces, and for the stones of its hearth and of its next hut. With two pieces, or with one and no other wanted piece in sight, a grazer carries them to the nearest camp of its tribe that takes a kind it carries. There it lays down what the camp has room for and carries the rest on to a camp that has room; what no camp of its tribe has room for it lays down all the same. If no camp of its tribe lies within 16 units, it founds one where it stands, provided a camp fits there: the light of its fire inside the outer walls, clear of rocks and inner walls, and 16 units from every other camp. The first of a tribe carries full hands toward the middle of the world until one fits. A grazer that gets hungry goes back to food and keeps what it carries; one that dies drops it where it died.
 
