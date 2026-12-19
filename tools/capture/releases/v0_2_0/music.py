@@ -1,20 +1,13 @@
-"""The score of the v0.2.0 video, synthesized, so the repository holds no recording.
-
-A slow progression in A minor (Am, F, C, G) at 92 beats a minute: a soft pad from the first
-frame, a bass, a muted pluck and a light pulse once the title has landed, a swell and a low
-hit on every cue (the title and the chapter cards), and an ending that rings out. Under the
-voice the music ducks by about 12 dB; the result is the mix of music and voice.
-"""
 from __future__ import annotations
 
 import numpy as np
 
 BPM = 92
-CHORDS = [  # semitones from A2 for the pad; the root for the bass
-    ([0, 12, 15, 19, 24], 0),       # Am
-    ([-4, 8, 12, 15, 20], -4),      # F
-    ([3, 15, 19, 22, 27], 3),       # C
-    ([-2, 10, 14, 17, 22], -2),     # G
+CHORDS = [
+    ([0, 12, 15, 19, 24], 0),
+    ([-4, 8, 12, 15, 20], -4),
+    ([3, 15, 19, 22, 27], 3),
+    ([-2, 10, 14, 17, 22], -2),
 ]
 A2 = 110.0
 
@@ -24,7 +17,6 @@ def freq(semitones: float) -> float:
 
 
 def lowpass(x: np.ndarray, cutoff: float, rate: int) -> np.ndarray:
-    """A gentle low-pass in the frequency domain: a second-order roll-off above `cutoff`."""
     size = 1 << int(np.ceil(np.log2(len(x))))
     spectrum = np.fft.rfft(x, size)
     f = np.fft.rfftfreq(size, 1 / rate)
@@ -100,7 +92,6 @@ def pluck(seconds: float, rate: int, begin: float) -> np.ndarray:
         i = int(at * rate)
         out[i:i + length] += note[: max(0, n - i)] * (0.8 if k % 2 == 0 else 0.55)
         k += 1
-    # A dotted-eighth echo, quieter.
     delay = int(eighth * 1.5 * rate)
     echo = np.zeros_like(out)
     echo[delay:] = out[:-delay] * 0.35
@@ -124,7 +115,6 @@ def pulse(seconds: float, rate: int, begin: float) -> np.ndarray:
 
 
 def hits(seconds: float, rate: int, cues: list[float]) -> np.ndarray:
-    """A noise swell into each cue and a low hit on it."""
     n = int(seconds * rate)
     out = np.zeros(n, np.float32)
     rng = np.random.default_rng(7)
@@ -153,7 +143,6 @@ def reverb(x: np.ndarray, rate: int, seconds: float = 1.8, wet: float = 0.3) -> 
 
 
 def follow(x: np.ndarray, rate: int, attack: float, release: float) -> np.ndarray:
-    """An envelope follower: rises in `attack` seconds, falls in `release`."""
     level = np.abs(x)
     hop = rate // 100
     frames = np.array([level[i:i + hop].max(initial=0) for i in range(0, len(level), hop)])
@@ -167,7 +156,6 @@ def follow(x: np.ndarray, rate: int, attack: float, release: float) -> np.ndarra
 
 
 def score(seconds: float, cues: list[float], voice: np.ndarray, rate: int, title_at: float) -> np.ndarray:
-    """The mix: music, ducked under `voice`, plus the voice; a stereo float array."""
     n = len(voice)
     seconds = n / rate
     p = pad(seconds, rate)
@@ -175,14 +163,12 @@ def score(seconds: float, cues: list[float], voice: np.ndarray, rate: int, title
     music = 0.55 * p / (np.abs(p).max() + 1e-9)
     groove = 0.35 * bass(seconds, rate, groove_begin) + 0.18 * pluck(seconds, rate, groove_begin) \
         + 0.28 * pulse(seconds, rate, groove_begin)
-    # The groove fades in after the title and drops out on the last scene.
     ramp = np.clip((np.arange(n) / rate - groove_begin) / 2.0, 0, 1)
     music = music + groove * ramp
     music = lowpass(music, 5200, rate)
     music = reverb(music, rate)
     music += 0.5 * hits(seconds, rate, cues)
     music /= np.abs(music).max() + 1e-9
-    # Fade in over the first second and out over the last three.
     t = np.arange(n) / rate
     music *= np.clip(t / 1.0, 0, 1) * np.clip((seconds - t) / 3.0, 0, 1)
     speech = follow(voice, rate, 0.04, 0.45)

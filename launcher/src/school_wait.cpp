@@ -13,19 +13,14 @@
 namespace launcher {
 
 namespace {
-/// The longest the schools take before the first pupil leaves, in seconds: about 2 s in a
-/// Release build and half a minute in a Debug build (SMB-M87/Kinetra-Lab#550), with room.
 #ifdef NDEBUG
 constexpr int school_bound = 5;
 #else
 constexpr int school_bound = 60;
 #endif
-/// The wait panel's width, in panel pixels.
 constexpr float panel_width = 230;
-/// Frames a school without a thread (evo::school::Start::on_wait) draws before it runs and
-/// the page holds: the browser shows a drawn frame only once the frame's callback returned.
 constexpr int frames_before_hold = 2;
-} // namespace
+}
 
 SchoolWait::SchoolWait(evo::school::SchoolRun::Job job, std::size_t pupils, std::string schools, Found found)
     : schools_(std::move(schools)), found_(std::move(found)) {
@@ -44,7 +39,6 @@ void SchoolWait::advance(double elapsed, const kinetra::Input &input, kinetra::C
         leaving_ = true;
         return;
     }
-    // Without a thread the schools run here, once the wait was on screen.
     if (run_->start() == evo::school::Start::on_wait && frames_ >= frames_before_hold)
         run_->wait();
     if (run_->done())
@@ -69,7 +63,6 @@ void SchoolWait::found(const kinetra::Input &input, kinetra::Camera2D &camera) {
     run_.reset();
     world_ = found_(std::move(founders));
     launcher::attach_log(world_.get(), log_);
-    // The world's first frame: no time passed in it yet.
     world_->advance(0, input, camera);
 }
 
@@ -89,8 +82,6 @@ void SchoolWait::render(kinetra::Runtime &runtime) {
     const ui::Rect panel{(viewport - size) / 2, size};
     const auto graduated = run_->graduated();
     const auto pupils = run_->pupils();
-    // Without a thread the page holds on this frame while the schools run, so it says so
-    // instead of counting.
     const bool holds = run_->start() == evo::school::Start::on_wait;
     ++frames_;
     runtime.begin();
@@ -104,7 +95,6 @@ void SchoolWait::render(kinetra::Runtime &runtime) {
     y += row;
     ui::draw_text(runtime, theme, ui::TextRole::small, schools_, {left, y}, scale);
     y += row;
-    // The progress bar: a pupil per step, filled as they leave school.
     const float track = panel.size.x - 2 * padding;
     const float high = std::max(2.f, row / 3);
     kinetra::overlay::draw_rectangle(runtime, {left, y}, {track, high}, colors.button);
@@ -137,7 +127,6 @@ int SchoolWait::seconds_left(double seconds, std::size_t graduated, std::size_t 
     if (graduated >= pupils)
         return 0;
     if (graduated == 0) {
-        // A bound that passed grows, so the wait never promises what it cannot keep.
         const int waited = static_cast<int>(std::clamp(seconds, 0.0, 1e6));
         int bound = school_bound;
         while (bound <= waited)
@@ -162,4 +151,4 @@ std::unique_ptr<kinetra::Session> schooled(std::unique_ptr<kinetra::Session> ses
     return wait->release_world();
 }
 
-} // namespace launcher
+}

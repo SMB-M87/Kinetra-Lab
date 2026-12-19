@@ -7,8 +7,6 @@
 #include "kinetra_lab/inspector_trace.h"
 #include "kinetra_lab/run_log.h"
 #include "kinetra_lab/storage.h"
-// Without the runtime (the `headless` preset), Dotio runs only without a window: `--inspect`
-// and `--control-port`.
 #ifdef DOTIO_RUNTIME
 #include "dotio/presentation/session.h"
 #include "dotio/presentation/settings_file.h"
@@ -42,7 +40,6 @@ void trace_enemy(std::uint32_t seed, const dotio::Balance &balance, std::uint64_
             [&application, tick](std::ostream &out) { dotio::store_snapshot(out, application, tick); },
             [&] { application.advance(dotio::Application::tick_seconds, {}, camera); });
         const auto snapshot = application.inspect_enemy(slot, generation);
-        // Whether the enemy is there at the first tick, then its coming and going, once each time.
         if (present != snapshot.has_value()) {
             present = snapshot.has_value();
             log.info("dotio.inspect", *present ? "enemy present" : "enemy absent", {{"enemy", id}});
@@ -51,18 +48,16 @@ void trace_enemy(std::uint32_t seed, const dotio::Balance &balance, std::uint64_
                                           application.systems_off());
     }
 }
-/// A run without a window that the agent channel drives on `port` until `quit`.
 void control_run(std::uint32_t seed, dotio::Difficulty difficulty, std::uint16_t port, kinetra::Log &log) {
     dotio::ControlledRun run(seed, difficulty, &log);
     kinetra::ControlInterpreter interpreter(run.target());
     kinetra_lab::run_controlled(
         port, interpreter, run.application().time(), run.quit_flag(), [&] { run.frame(); }, std::cerr);
 }
-} // namespace
+}
 
 int main(int argc, char **argv) {
     try {
-        // UTF-8 on every platform: the narrow argv holds the code page on Windows (#925).
         const auto arguments = kinetra_lab::utf8_arguments(argc, argv);
         int frames = 0;
         auto difficulty = dotio::default_difficulty;
@@ -138,14 +133,10 @@ int main(int argc, char **argv) {
             return 0;
         }
 #ifdef DOTIO_RUNTIME
-        // The run's store, made before the window opens, so a refused `--data` opens none.
         const auto store = kinetra_lab::run_store(data);
-        // Without `--difficulty`, the difficulty last started (dotio/presentation/settings_file.h).
         if (!difficulty_given)
             difficulty = dotio::saved_difficulty(*store).value_or(difficulty);
-        // The same seed replays the same world and enemies; print it so a run can be repeated.
         const auto chosen = seed ? *seed : std::random_device{}();
-        // The run's log, before the window, so the runtime's warnings land in it.
         kinetra_lab::RunLog run_log(log_options, "dotio", chosen, std::cerr);
         run_log.log().info("dotio.run", "configuration",
                            {{"mode", "window"},
@@ -155,8 +146,6 @@ int main(int argc, char **argv) {
                                  &run_log.log());
         runtime.camera.pixels_per_unit = dotio::initial_zoom;
         std::cout << "Simulation seed: " << chosen << '\n';
-        // Alone, DIFFICULTY opens Dotio's own page instead of ending the program. Every start of
-        // the run shares one helper memory, as in the launcher, with the run's store and settings.
         const launcher::Options options{.seed = chosen,
                                         .dotio_difficulty = difficulty,
                                         .guide = kinetra_lab::guide_memory(store, "dotio"),

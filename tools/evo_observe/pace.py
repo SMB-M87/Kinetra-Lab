@@ -20,26 +20,19 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-# The steps of the ladder that today's world can reach, in order (labs/evo/docs/redesign.md).
 STEPS = ("CHILD", "CAMP", "FIRE", "HUT", "FIELD")
-# D's first night falls at minute four; the deadline is the ten minutes a newcomer watches.
 NIGHT_SECONDS = 240.0
 DEADLINE_SECONDS = 600.0
-# The minutes at which the report counts the line's living: the first minute, the first night
-# and the end of the ten, where the mockups show one child, a family of eleven and a village.
 COUNTED_MINUTES = (1, 4, 10)
 
 
 @dataclass
 class Pace:
     seed: int
-    # Per step reached: (simulated second, highest generation born by then).
     steps: dict[str, tuple[float, int]] = field(default_factory=dict)
-    # The second the last grazer died, or None while the line lives.
     died_out: float | None = None
     living: int = 0
     max_generation: int = 0
-    # Grazers living at each observed whole minute.
     living_at: dict[int, int] = field(default_factory=dict)
 
 
@@ -51,7 +44,6 @@ def read_jsonl(path: Path) -> list[dict]:
 
 
 def step_of(event: dict) -> str | None:
-    """The step an event of the chronicle is the first sign of, if any."""
     kind = event.get("kind")
     if kind == "camp_founded":
         return "CAMP"
@@ -71,7 +63,6 @@ def pace_of(seed_dir: Path, seed: int) -> Pace:
     events = read_jsonl(seed_dir / "events.jsonl")
     tribes = read_jsonl(seed_dir / "tribes.jsonl")
 
-    # Generations born, in order of tick, to tell the line's front at any tick.
     births = sorted((line["tick"], line["generation"]) for line in lineage if line["event"] == "born")
     hunters = {line["id"] for line in read_jsonl(seed_dir / "lineage.jsonl") if line.get("role") == "hunter"}
 
@@ -96,8 +87,6 @@ def pace_of(seed_dir: Path, seed: int) -> Pace:
         if step:
             reach(step, event["tick"])
 
-    # The observatory writes a tick's deaths before its births, so the line is counted only
-    # once each tick is whole: a parent that dies in the tick its child is born leaves a line.
     living = 0
     ordered = sorted(lineage, key=lambda line: line["tick"])
     for index, line in enumerate(ordered):
@@ -112,8 +101,6 @@ def pace_of(seed_dir: Path, seed: int) -> Pace:
             elif living > 0:
                 pace.died_out = None
     pace.living = living
-    # tribes.jsonl has a line per tribe every observation (`observation_seconds` in run.json,
-    # 60) and one at the run's end; only those at a whole minute are counted.
     for line in tribes:
         if line.get("role") == "grazer" and line.get("seconds") is not None:
             minute = round(line["seconds"] / 60)

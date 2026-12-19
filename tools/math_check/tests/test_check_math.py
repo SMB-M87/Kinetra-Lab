@@ -1,8 +1,3 @@
-"""Tests of tools/math_check/check_math.py, and the check itself on this tree.
-
-Run: python3 -B -m unittest discover -s tools/math_check/tests -v   (CTest: kinetra_math_check)
-"""
-
 from __future__ import annotations
 
 import contextlib
@@ -14,7 +9,6 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-# No __pycache__ next to the tool, where it would show up as an untracked changed path.
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "tools" / "math_check"))
 

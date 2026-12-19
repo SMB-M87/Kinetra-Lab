@@ -17,7 +17,6 @@ namespace capture {
 namespace {
 constexpr std::array<std::string_view, 4> lab_names{"demo", "dotio", "i4sim", "evo"};
 
-/// Adds the cards of `entries` that start a configuration of `choice`, pages' cards included.
 void add_cards(const kinetra::LaunchChoice &choice, const std::vector<kinetra::LaunchEntry> &entries,
                launcher::Variant variant, std::vector<StillCard> &cards) {
     for (const auto &entry : entries) {
@@ -29,18 +28,10 @@ void add_cards(const kinetra::LaunchChoice &choice, const std::vector<kinetra::L
     }
 }
 
-/// How a lab's still is taken: the window is `zoom` times the middle region the still shows,
-/// which is twice the still's size, so the box filter keeps edges sharp. The middle region
-/// leaves out the lab's own UI, which sits at the window's edges.
 struct Framing {
-    /// Window size over the middle region's; a multiple of 1/8, so the window has whole pixels.
     float zoom;
-    /// What the camera's scale is multiplied by after the start: i4sim fits its floor to the
-    /// whole window, and the still shows only the middle region.
     float scale;
-    /// Seconds the session runs before the still.
     double seconds;
-    /// Whether Space starts the session first: i4sim waits for RUN.
     bool run{};
 };
 
@@ -60,8 +51,6 @@ Framing framing(launcher::Variant variant) {
 
 constexpr int region_width = 2 * still_width, region_height = 2 * still_height;
 
-/// The middle region_width × region_height of the frame the stage's session draws now,
-/// scaled down by two with a box filter, as RGB.
 std::vector<std::uint8_t> grab(Stage &stage) {
     stage.render();
     const auto &frame = stage.runtime().reader().frame();
@@ -87,17 +76,15 @@ std::vector<std::uint8_t> grab(Stage &stage) {
     return rgb;
 }
 
-/// Starts `card` on `stage` and runs it to the moment its still shows.
 void stage_card(Stage &stage, const StillCard &card, const Framing &look) {
     stage.start(card.variant, card.configuration);
     if (look.run)
         stage.press(kinetra::Key::space);
     stage.wait(look.seconds);
-    // i4sim fits its floor to the window in the first frame it draws after loading it.
     stage.render();
     stage.runtime().camera.pixels_per_unit *= look.scale;
 }
-} // namespace
+}
 
 std::vector<StillCard> still_cards() {
     const auto registrations = launcher::applications(capture_options());
@@ -119,10 +106,7 @@ void write_stills(const std::filesystem::path &directory, std::span<const std::s
     for (const auto &card : cards) {
         if (!names.empty() && std::find(names.begin(), names.end(), card.name) == names.end())
             continue;
-        // One Runtime per still, as per scene in main.cpp; only one may exist at a time.
         auto look = framing(card.variant);
-        // At 20 s on the capture seed LEGENDARY's player has just died and starts again where
-        // HARD's does, so the two stills were the same frame; at 14 s two enemies close in (#941).
         if (card.name == "dotio-legendary")
             look.seconds = 14;
         kinetra::Runtime runtime("Kinetra capture", static_cast<int>(look.zoom * region_width),
@@ -136,4 +120,4 @@ void write_stills(const std::filesystem::path &directory, std::span<const std::s
         std::cout << card.name << ".png\n";
     }
 }
-} // namespace capture
+}

@@ -1,8 +1,3 @@
-"""Short 18, "Sixteen agents, one exit": Demo's Bottleneck, a room left through one narrow exit.
-
-One idea: an exit 2.4 units wide for agents 0.9 units across lets at most two through side by
-side, so the crowd funnels. The picture is Demo's own Bottleneck clip from the gallery.
-"""
 import showcases as sc
 
 CAPTURES = [("clip", "demo-bottleneck-clip", sc.DEMO_CROP)]
@@ -19,7 +14,6 @@ SCENES = sc.explainer(
          [sc.label("2.4 UNITS", "the exit", "L0+0.6", "L1"),
           sc.label("0.9 UNITS", "each agent", "L0+2.4", "L1"),
           sc.label("TWO ABREAST", "never three", "L1+0.3", color="FIRE")]),
-        # The clip's crowd stands on the far side after the setup and funnels back after that.
         ("back", ["On the far side, they find their places.", "Then, of course, all sixteen come back."],
          [sc.label("AND BACK", "the showcase repeats", "L1+0.2")]),
         ("funnel", ["Watch them funnel into the gap.", "Nobody is in charge of the queue.", 0.4, "There is no queue."],
@@ -38,7 +32,7 @@ CLAIMS = [
          quote=("labs/demo/src/world/scenarios.cpp", "Layout bottleneck() {\n    Layout layout;\n    "
                                                      "layout.radius = 0.45f;")),
 ]
-assert 2 * 0.9 <= 2.4 < 3 * 0.9  # two abreast fit, three do not
+assert 2 * 0.9 <= 2.4 < 3 * 0.9
 
 
 def check(c, by_id) -> None:

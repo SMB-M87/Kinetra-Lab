@@ -34,4 +34,4 @@ std::span<const Interaction> recipe(ProductKind kind) {
         return personalized;
     return trimmer;
 }
-} // namespace i4sim
+}

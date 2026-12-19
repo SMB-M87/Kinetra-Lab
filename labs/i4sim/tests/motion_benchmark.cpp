@@ -1,8 +1,3 @@
-// Runs the test-environment fixture and two bundled large factories under one motion
-// configuration and prints one CSV line per blueprint and seed: throughput, contacts, flow
-// (waiting and stuck movers), predictive passing outcomes and ticks per second; `--events`
-// also writes each run's event log. Outside CTest: comparisons are useful, but too slow for
-// every test run.
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/testing/motion_run.h"
 #include "i4sim/testing/showcase.h"
@@ -22,13 +17,10 @@
 #include <vector>
 
 namespace {
-/// Ticks of a run without `--ticks`: long enough to show a factory's throughput over hours of
-/// simulated time, and the rate a long headless run reaches.
 constexpr std::uint64_t default_ticks = 1000000;
-/// Most ticks `--ticks` accepts.
 constexpr std::uint64_t most_ticks = 100000000;
 
-} // namespace
+}
 
 int main(int argc, char **argv) {
     try {
@@ -37,8 +29,6 @@ int main(int argc, char **argv) {
         bool predictive_passing = false, make_way = false, departure_check = false, right_of_way = false;
         bool safety_stop = true;
         auto profile = SteeringProfile::improved;
-        // Heat A*, the simulation's default; `--planner astar` plans without the heatmap and
-        // `--planner off` steers straight at every goal.
         bool path_planning = true, heatmap = true;
         std::uint64_t ticks = default_ticks;
         std::optional<std::filesystem::path> event_directory;
@@ -135,8 +125,6 @@ int main(int argc, char **argv) {
                                             "[--events DIRECTORY] [--blueprint FILE ...] [--seed N ...]");
             }
         }
-        // The test environment, the reference's MAS demonstrator under a new name, is a test
-        // fixture since it left the catalog; the CSV names it test-environment.
         const bool numbered_logs = blueprints.size() > 1;
         if (blueprints.empty())
             blueprints = {test::fixture_blueprint("test-environment"),
@@ -156,8 +144,6 @@ int main(int argc, char **argv) {
         for (std::size_t index = 0; index < blueprints.size(); ++index) {
             const auto &file = blueprints[index];
             const auto name = file.stem().string();
-            // Disjoint numeric prefixes separate explicit inputs even when
-            // the volume treats some distinct Unicode stems as equivalent.
             const auto log_stem = numbered_logs ? std::to_string(index + 1) + '-' + name : name;
             for (auto seed : seeds) {
                 MotionSettings settings;
@@ -188,7 +174,7 @@ int main(int argc, char **argv) {
                           << ',' << run.passing_cancelled << ',' << run.passing_contacts << ','
                           << run.contact_episodes << ',' << run.safety_stops << ',' << run.safety_stop_ticks
                           << ',' << run.ticks << ',' << elapsed << ',' << test::ticks_per_second(run) << '\n'
-                          << std::flush; // a line per run as it ends, for a long benchmark
+                          << std::flush;
             }
         }
     } catch (const std::exception &error) {

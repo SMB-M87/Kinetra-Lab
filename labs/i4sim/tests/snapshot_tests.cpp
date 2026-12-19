@@ -1,5 +1,3 @@
-// Tests for i4sim's snapshot (i4sim/simulation/snapshot.h): a simulation stored as its whole
-// state, restored, goes on as the one that ran on (SMB-M87/Kinetra#426).
 #include "i4sim/blueprint/scenario.h"
 #include "i4sim/simulation/snapshot.h"
 #include "i4sim/testing/showcase.h"
@@ -18,7 +16,6 @@ namespace {
 
 using i4sim::Simulation;
 
-/// A showcase scene with its scenario applied, as the program starts it.
 Simulation showcase(std::string_view name) {
     const auto path = i4sim::test::showcase_blueprint(name);
     Simulation simulation(i4sim::load_blueprint(path), 7);
@@ -27,8 +24,6 @@ Simulation showcase(std::string_view name) {
     return simulation;
 }
 
-/// "factory": the bundled 1680x960+ floor, the one scene here with producers, with every
-/// traffic policy on (right of way, route recovery, the departure check); else a showcase scene.
 Simulation scene_named(const std::string &name) {
     if (name != "factory")
         return showcase(name);
@@ -41,9 +36,7 @@ Simulation scene_named(const std::string &name) {
     return simulation;
 }
 
-/// Runs `simulation` with every kind of command between its ticks.
 void drive(Simulation &simulation) {
-    // Products drawn at random before the snapshot, so its random engine is no longer as seeded.
     simulation.set_workload(true);
     simulation.run();
     for (int i = 0; i < 150; ++i)
@@ -55,7 +48,6 @@ void drive(Simulation &simulation) {
     try {
         simulation.add_product(i4sim::ProductKind::personalized);
     } catch (const std::runtime_error &error) {
-        // The workload already holds as many products as there are movers.
         CHECK(std::string(error.what()).find("capacity") != std::string::npos);
     }
     simulation.advance(0.4);
@@ -95,7 +87,7 @@ Simulation restored(const std::string &text) {
     return i4sim::restored_snapshot(in);
 }
 
-} // namespace
+}
 
 TEST_CASE("an i4sim snapshot restores the simulation, which goes on with the same fingerprints") {
     for (const std::string scene : {"factory", "corridor-passing", "corridor-recovery", "junction-crossing",
@@ -113,9 +105,7 @@ TEST_CASE("an i4sim snapshot restores the simulation, which goes on with the sam
         CHECK(again.workload() == simulation.workload());
         CHECK(again.updates_per_second() == simulation.updates_per_second());
         CHECK(again.time() == simulation.time());
-        // Stored again, it is the same snapshot: every stored part came back.
         CHECK(snapshot_of(again) == text);
-        // With the workload on, products are drawn at random: the restored engine draws the same.
         simulation.set_workload(true);
         again.set_workload(true);
         std::vector<std::uint64_t> ran_on, went_on;
@@ -124,7 +114,6 @@ TEST_CASE("an i4sim snapshot restores the simulation, which goes on with the sam
             again.tick();
             ran_on.push_back(simulation.fingerprint());
             went_on.push_back(again.fingerprint());
-            // What the fingerprint leaves out shows in the whole state.
             if (i % 100 == 99)
                 REQUIRE(snapshot_of(again) == snapshot_of(simulation));
         }
@@ -134,9 +123,6 @@ TEST_CASE("an i4sim snapshot restores the simulation, which goes on with the sam
 }
 
 TEST_CASE("an i4sim snapshot taken at any tick goes on as the run does") {
-    // A snapshot every 40 ticks catches each part in its passing states: a corridor recovery,
-    // a passing plan, a make-way trip, a right-of-way grant, a stall episode, and in the
-    // factory products queued, carried and processed.
     for (const std::string scene : {"factory", "corridor-recovery", "corridor-passing", "junction-crossing",
                                     "make-way", "predictive-passing"}) {
         CAPTURE(scene);
@@ -165,7 +151,6 @@ TEST_CASE("an i4sim snapshot restores without running again: it costs no ticks")
     for (int i = 0; i < 300; ++i)
         simulation.tick();
     const auto text = snapshot_of(simulation);
-    // A journal would hold its ticks; the state holds where the run stands.
     CHECK(text.find("\nticks ") == std::string::npos);
     CHECK(text.find("\nmover ") != std::string::npos);
     CHECK(text.find("\nrandom ") != std::string::npos);
@@ -213,9 +198,7 @@ TEST_CASE("an i4sim snapshot refuses what is not one, and a state that does not 
     CHECK_THROWS_WITH_AS(restored(replaced("\nend\n", "\n")), doctest::Contains("end"), std::runtime_error);
     CHECK_THROWS_WITH_AS(restored(replaced("\nseed 7\n", "\nseed seven\n")), doctest::Contains("seed"),
                          std::runtime_error);
-    // Another tick count: a state that is not the stored one, which its fingerprint shows.
     {
-        // The run line: `run <state> <workload> <ups> <ticks> ...`.
         const auto at = text.find("\nrun ");
         REQUIRE(at != std::string::npos);
         std::istringstream words(text.substr(at + 1, text.find('\n', at + 1) - at - 1));
@@ -226,7 +209,6 @@ TEST_CASE("an i4sim snapshot refuses what is not one, and a state that does not 
         CHECK_THROWS_WITH_AS(restored(replaced(prefix + "20 ", prefix + "19 ")),
                              doctest::Contains("fingerprint"), std::runtime_error);
     }
-    // A state of more movers than the blueprint has.
     {
         const auto at = text.find("\nfleet ");
         REQUIRE(at != std::string::npos);
@@ -238,7 +220,6 @@ TEST_CASE("an i4sim snapshot refuses what is not one, and a state that does not 
     }
     CHECK_THROWS_WITH_AS(restored(replaced("\nmover ", "\nrover ")), doctest::Contains("mover"),
                          std::runtime_error);
-    // A blueprint the loader would refuse: its first mover of a producer's model.
     {
         const auto at = text.find("\nmover ");
         REQUIRE(at != std::string::npos);
@@ -246,7 +227,6 @@ TEST_CASE("an i4sim snapshot refuses what is not one, and a state that does not 
         CHECK_THROWS_WITH_AS(restored(replaced(text.substr(at, model_end - at), "\nmover 7")),
                              doctest::Contains("mover model"), std::runtime_error);
     }
-    // Motion settings configure_motion() refuses: a steering profile that does not exist.
     {
         const auto at = text.find("\nmotion ");
         REQUIRE(at != std::string::npos);
@@ -264,7 +244,6 @@ TEST_CASE("an i4sim snapshot refuses a mover index beyond the fleet") {
     for (int i = 0; i < 20; ++i)
         simulation.tick();
     const auto text = snapshot_of(simulation);
-    // The shuttle line: `shuttle <arrived> <members> <mover> ...`.
     const auto at = text.find("\nshuttle ");
     REQUIRE(at != std::string::npos);
     std::istringstream words(text.substr(at + 1, text.find('\n', at + 1) - at - 1));
@@ -295,7 +274,6 @@ TEST_CASE("a paused i4sim snapshot restores paused, and once run goes on as the 
     for (const std::string scene : {"h-crossing", "make-way"}) {
         CAPTURE(scene);
         auto simulation = showcase(scene);
-        // Before its first tick, and after single steps while paused.
         for (int round = 0; round < 2; ++round) {
             CAPTURE(round);
             REQUIRE(simulation.state() == i4sim::RunState::paused);

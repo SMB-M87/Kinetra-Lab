@@ -11,7 +11,7 @@
 namespace dotio {
 namespace {
 constexpr std::size_t npos = std::numeric_limits<std::size_t>::max();
-} // namespace
+}
 
 void Neighbors::index(Tracker<Enemy> &enemies) {
     pool_ = enemies.get_instances();
@@ -46,7 +46,6 @@ void Neighbors::moved(const Enemy &enemy) {
         return;
     const auto offset = enemy.body.position - positions_[entry];
     const float moved = std::max(std::abs(offset.x), std::abs(offset.y));
-    // Also a nonfinite move rebuilds, which leaves the enemy out.
     if (!(moved <= cell_size))
         rebuild();
     else
@@ -62,4 +61,4 @@ const std::vector<std::size_t> &Neighbors::query(kinetra::Aabb area) {
         result_.push_back(slots_[entry]);
     return result_;
 }
-} // namespace dotio
+}

@@ -11,11 +11,8 @@
 #include <sstream>
 #include <string>
 
-/// Brains and small worlds that the tests of the world and of settling share.
 namespace evo::testing {
 
-/// A brain that steers toward its attractor and stands without one: a hidden unit for each
-/// direction of the attractor, passed on to the action of the same direction.
 inline Brain chaser() {
     Genome genome{};
     constexpr std::size_t inputs = senses::count + 1, outputs = inputs * hidden_count;
@@ -26,13 +23,10 @@ inline Brain chaser() {
     return Brain(genome);
 }
 
-/// A brain whose actions are `forward` and `left` exactly, whatever it senses: a bias so large
-/// that the squash of 1 rounds to 1 in floats, times the share asked.
 inline Brain steady(float forward, float left) {
     constexpr float huge = 1e9f;
     Genome genome{};
     constexpr std::size_t outputs = (senses::count + 1) * hidden_count;
-    // squash(b) = b / (1 + |b|): a share s of 1 needs b = s / (1 - |s|), and 1 a huge one.
     const auto bias = [&](float share) {
         return share == 1 ? huge : share == -1 ? -huge : share / (1 - std::abs(share));
     };
@@ -41,7 +35,6 @@ inline Brain steady(float forward, float left) {
     return Brain(genome);
 }
 
-/// A small meadow without rocks, food or rescue, with exact copies of its founders.
 inline WorldSettings bare(int grazers, int hunters) {
     WorldSettings settings;
     settings.half_extents = {12, 10};
@@ -60,15 +53,12 @@ inline void run(World &world, int ticks) {
         world.tick();
 }
 
-/// `world` as World::store() writes it.
 inline std::string stored(const World &world) {
     std::ostringstream out;
     world.store(out);
     return out.str();
 }
 
-/// A hash of what a tick changes most: the creatures' places, motion, energy, grains and
-/// actions, the food, and under flow every count of the ledger; cheap enough for every tick.
 inline std::uint64_t pulse(const World &world) {
     kinetra::Fingerprint hash;
     for (const auto &creature : world.creatures()) {
@@ -93,8 +83,6 @@ inline std::uint64_t pulse(const World &world) {
     return hash.value();
 }
 
-/// Restores `world` from its stored text under `rules`, runs both for `seconds` and requires
-/// that they stay alike: the pulse every tick, the stored text every second.
 template <class Require>
 void restore_and_compare(World &world, const WorldSettings &rules, int seconds, Require require) {
     const auto text = stored(world);
@@ -112,4 +100,4 @@ void restore_and_compare(World &world, const WorldSettings &rules, int seconds, 
     }
 }
 
-} // namespace evo::testing
+}

@@ -19,4 +19,4 @@ std::optional<std::size_t> Selection::index(std::span<const Agent> agents) const
                 return i;
     return std::nullopt;
 }
-} // namespace demo
+}

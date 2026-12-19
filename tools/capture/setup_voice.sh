@@ -1,20 +1,9 @@
 #!/usr/bin/env bash
-# Sets up the voice of the tour video: a Python environment with the kokoro-onnx package and
-# the Kokoro model files (Apache-2.0), which tour_voice.py speaks the tour's lines with. Run it
-# once; capture_tour.sh then adds the voice to the video. The files (some 500 MB) go to the
-# ignored .docs/ directory, never into Git.
-#
-# Usage: tools/capture/setup_voice.sh [directory]
-#   directory  where the environment and the model go (default: .docs/voice in the repository)
-# Needs bash, python3 with venv, curl and sha256sum, and access to pypi.org and github.com. A
-# model file that is already there with the expected checksum is kept, so a second run is quick.
 set -euo pipefail
 
 repository=$(cd "$(dirname "$0")/../.." && pwd)
 directory=${1:-$repository/.docs/voice}
 
-# The model files of kokoro-onnx's release model-files-v1.0, with their SHA-256 checksums: a
-# download that is cut off or changed stops here instead of giving the video another voice.
 release=https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0
 files=(kokoro-v1.0.onnx voices-v1.0.bin)
 checksums=(

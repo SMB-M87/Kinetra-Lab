@@ -12,8 +12,6 @@ namespace demo {
 using namespace kinetra;
 
 void Population::populate_initial(int count, std::uint32_t seed, BodyStore &bodies) {
-    // Use the world seed for dispersed, repeatable spawn candidates. Temporary
-    // terrain covers the spawn area so agents cannot start inside obstacles.
     Terrain spawn_terrain(seed);
     spawn_terrain.update({{-96, -96}, {96, 96}});
     std::mt19937 random(seed);
@@ -26,20 +24,18 @@ void Population::populate_initial(int count, std::uint32_t seed, BodyStore &bodi
         if (!placed)
             throw std::runtime_error("Could not place initial population safely");
     }
-    // Initial agents already populate these chunks; exploration adds agents elsewhere.
     for (int y = -2; count > 0 && y <= 0; ++y)
         for (int x = -2; x <= 1; ++x)
             populated_.insert({x, y});
 }
 
 namespace {
-/// `area`, relative to `origin`, in world coordinates; unchanged at the world's origin.
 Aabb in_world(Aabb area, Vec2 origin) {
     if (origin == Vec2{})
         return area;
     return {area.min + origin, area.max + origin};
 }
-} // namespace
+}
 
 bool Population::populate_chunks(Aabb active_view, const Terrain &terrain, BodyStore &bodies, Vec2 origin) {
     bool added = false;
@@ -66,7 +62,6 @@ bool Population::populate_chunks(Aabb active_view, const Terrain &terrain, BodyS
 
 void Population::forget_chunks(Aabb retained, Vec2 origin) {
     retained = in_world(retained, origin);
-    // Remember only resident chunks, allowing bounded state and fresh populations on return.
     std::erase_if(populated_, [&](const auto &coordinate) {
         const Vec2 corner{float(coordinate.x) * 32.f, float(coordinate.y) * 32.f};
         return !retained.overlaps({corner, corner + Vec2{32, 32}});
@@ -112,7 +107,6 @@ void Population::command(std::size_t index, Vec2 destination, PassingAdapter &pa
     if (agent.active())
         passing.cancel(agent.body(), agents_);
     agent.retarget(destination);
-    // A dormant agent ignores the command, so the showcase keeps it.
     if (agent.active())
         showcase.release(index);
 }
@@ -149,9 +143,7 @@ bool Population::spawn(Vec2 position, const Terrain::Chunks &chunks, BodyStore &
     b.half_extents = {0.4f, 0.25f};
     b.radius = 0.32f;
     b.friction = 0;
-    // The world point in the simulation's coordinates: where the body and its home lie.
     const Vec2 placed = origin == Vec2{} ? position : position - origin;
-    // Movers keep their distance; terrain only must not overlap the new body (below).
     for (const auto mover : bodies.movers())
         if (length(bodies.body(mover).position - placed) < 1.5f)
             return false;
@@ -164,4 +156,4 @@ bool Population::spawn(Vec2 position, const Terrain::Chunks &chunks, BodyStore &
     agents_.emplace_back(bodies.add_mover(b), mover, placed, seed, length_scale_);
     return true;
 }
-} // namespace demo
+}

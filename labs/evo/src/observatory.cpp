@@ -16,13 +16,10 @@ namespace evo {
 
 namespace {
 
-/// The crafts by their place on the ladder, as the files name them.
 constexpr std::array<std::string_view, craft_count> craft_names{"fire",     "building", "farming", "wheel",
                                                                 "smelting", "engine",   "mining"};
 constexpr std::array<std::string_view, material_kinds> material_names{"wood", "stone"};
 
-/// The standard deviation of `living` sizes from their sum and the sum of their squares; 0 for
-/// fewer than two.
 double size_spread(double sum, double squares, std::uint64_t living) {
     if (living < 2)
         return 0;
@@ -78,8 +75,6 @@ std::string_view event_name(EventKind kind) {
     return "died_in_night";
 }
 
-/// One JSON object, written field by field. Keys and text are the program's own words and
-/// school names, which need no escaping but a quote or backslash, which are escaped anyway.
 class Line {
   public:
     Line &whole(std::string_view key, std::uint64_t value) {
@@ -107,7 +102,6 @@ class Line {
         quoted(value);
         return *this;
     }
-    /// A list of the names of the crafts in `know_how`, a bit per Craft, in ladder order.
     Line &crafts(std::string_view key, std::uint8_t know_how) {
         name(key);
         text_ += '[';
@@ -123,7 +117,6 @@ class Line {
         text_ += ']';
         return *this;
     }
-    /// An object of `names` to `values`.
     template <class Value, std::size_t Count>
     Line &table(std::string_view key, const std::array<std::string_view, Count> &names,
                 const std::array<Value, Count> &values) {
@@ -134,13 +127,11 @@ class Line {
         text_ += inner.done();
         return *this;
     }
-    /// An object, as `inner` holds it.
     Line &object(std::string_view key, const Line &inner) {
         name(key);
         text_ += inner.done();
         return *this;
     }
-    /// A list of strings.
     Line &texts(std::string_view key, std::span<const std::string> values) {
         name(key);
         text_ += '[';
@@ -152,7 +143,6 @@ class Line {
         text_ += ']';
         return *this;
     }
-    /// The object, closed.
     std::string done() const { return text_ + '}'; }
 
   private:
@@ -171,7 +161,6 @@ class Line {
         }
         text_ += '"';
     }
-    /// The shortest digits that read back as `value`; JSON has no infinity or NaN, so null.
     template <class Float> void append(Float value) {
         if (!std::isfinite(value)) {
             text_ += "null";
@@ -202,12 +191,10 @@ double units(std::int64_t quanta) {
     return static_cast<double>(quanta) / static_cast<double>(quanta_per_unit);
 }
 
-/// A share that holds, or null.
 double or_null(std::optional<double> share) {
     return share.value_or(std::numeric_limits<double>::quiet_NaN());
 }
 
-/// The line of ledger.jsonl for `world` at an observation, with the flows since `before`.
 Line ledger_line(const World &world, const Ledger &before) {
     const auto &plants = *world.plants();
     const auto &books = plants.ledger();
@@ -256,7 +243,7 @@ Line ledger_line(const World &world, const Ledger &before) {
                                   .number("hunters", or_null(flows.hunter_efficiency())));
 }
 
-} // namespace
+}
 
 Observatory::Observatory(const std::filesystem::path &directory, const World &world,
                          std::span<const std::string_view> tribes, kinetra::Log *log)
@@ -309,7 +296,6 @@ Observatory::Observatory(const std::filesystem::path &directory, const World &wo
         .number("observation_seconds", observation_seconds)
         .number("territory_cell", territory_cell)
         .texts("tribes", names);
-    // A world of pieces writes its files as before #653: no ecology, no ledger.
     if (world.plants()) {
         run.text("ecology", ecology_name(settings.ecology));
         ledger_lines_ = opened(directory / "ledger.jsonl");
@@ -318,7 +304,6 @@ Observatory::Observatory(const std::filesystem::path &directory, const World &wo
     write(run_, run);
     run_.flush();
 
-    // The living at the start: a stored world's have parents that no line names.
     for (const auto &creature : world.creatures()) {
         write(lineage_, Line()
                             .whole("tick", world.ticks())
@@ -333,14 +318,12 @@ Observatory::Observatory(const std::filesystem::path &directory, const World &wo
         last_id_ = std::max(last_id_, creature.id);
         changes_.try_emplace({creature.tribe, creature.role});
     }
-    // The chronicle of a stored world is its past, already told.
     events_written_ = world.chronicle().size();
 }
 
 std::string_view Observatory::tribe_name(std::uint8_t tribe) const {
     if (tribe < tribes_.size())
         return tribes_[tribe];
-    // Names of tribes past the census's live as long as the observatory.
     static const std::array<std::string, 256> numbers = [] {
         std::array<std::string, 256> made;
         for (std::size_t index = 0; index < made.size(); ++index)
@@ -373,7 +356,6 @@ void Observatory::lineage(const World &world) {
     for (const auto &death : world.deaths()) {
         auto &changes = changes_[{death.tribe, death.role}];
         eaten_by_dead_[{death.tribe, death.role}] += death.eaten;
-        // A hunter that leaves at dawn is no death of the census.
         if (death.cause != Cause::left)
             ++(death.cause == Cause::starved ? changes.starved
                : death.cause == Cause::aged  ? changes.aged
@@ -388,13 +370,11 @@ void Observatory::lineage(const World &world) {
                             .whole("children", death.children)
                             .crafts("know_how", death.know_how));
     }
-    // New creatures are appended, with ids higher than any before them.
     const auto creatures = world.creatures();
     auto first = creatures.size();
     while (first > 0 && creatures[first - 1].id > last_id_)
         --first;
     for (const auto &creature : creatures.subspan(first)) {
-        // A founder that walks in, a rescue or a graduate let in, is its own parent.
         const bool founded = creature.id == creature.parent;
         auto &changes = changes_[{creature.tribe, creature.role}];
         ++(founded ? changes.founded : changes.births);
@@ -445,9 +425,7 @@ void Observatory::observation(const World &world) {
     struct Tribe {
         std::uint64_t living{};
         double energy{}, generation{}, diligence{}, mutation_chance{}, mutation_strength{};
-        // Sums of the genes beside the brain, and of size squared for its spread.
         double size{}, size_squared{}, elongation{}, boldness{}, curiosity{}, sociability{};
-        // The sum over the living of their hidden units' mean time constant (1 for reflex).
         double time_constant{};
         std::uint64_t eaten{};
         std::uint32_t max_generation{};
@@ -558,4 +536,4 @@ void Observatory::observation(const World &world) {
     lineage_.flush();
 }
 
-} // namespace evo
+}

@@ -4,15 +4,10 @@
 
 namespace i4sim {
 namespace {
-/// Screen height the fit keeps free for the toolbar and the HUD lines, in pixels, and the
-/// share of the remaining viewport the floor fills.
 constexpr float fit_reserved_height = 120, fit_fill = 0.9f;
-/// Camera pan speed in screen pixels per second, so panning feels the same at every zoom.
 constexpr float pan_speed = 400;
-/// Longest frame time that still moves the camera its full distance, in seconds: after a
-/// hitch the view does not jump.
 constexpr double longest_pan_frame = 0.1;
-} // namespace
+}
 
 void ViewControl::frame_scene_now(kinetra::Camera2D &camera, Vec2 floor) {
     fit_later();
@@ -33,7 +28,6 @@ void ViewControl::update_camera(kinetra::Camera2D &camera, Vec2 floor) {
 void ViewControl::move_camera(kinetra::Camera2D &camera, float wheel_steps, Vec2 pan, double elapsed) {
     kinetra::zoom(camera, wheel_steps + zoom_.take_steps(), zoom_limits);
     zoom_.observe(camera);
-    // Panning by hand takes the camera back from LOCKED.
     if (pan != Vec2{})
         camera_locked_ = false;
     camera.position += pan * kinetra::pan_step(camera, elapsed, pan_speed, longest_pan_frame);
@@ -61,8 +55,6 @@ void ViewControl::update_trails(const Simulation &simulation, bool debug_mode) {
         return;
     }
     trails_.resize(movers.size());
-    // Drawn between the last two ticks: one tick back and the share of the next, or the last
-    // tick itself while the scene stands (interpolation() is one then).
     const double time = (double(simulation.ticks()) - 1 + simulation.interpolation()) /
                         simulation.motion_settings().steps_per_second;
     for (std::size_t i = 0; i < movers.size(); ++i) {
@@ -77,4 +69,4 @@ void ViewControl::update_trails(const Simulation &simulation, bool debug_mode) {
                               float(simulation.interpolation())));
     }
 }
-} // namespace i4sim
+}

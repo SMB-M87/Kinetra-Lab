@@ -1,9 +1,3 @@
-"""Short 22, "Guess which one is my old code: the fleets": Fleet twice, from the same step.
-
-Under legacy steering, here the upper clip, the agents seek points along their legs instead of
-tracking their slots, and the arrows come apart where the fleets meet: over the measurement,
-agents stood more than twice as far from their slots (0.76 units against 0.32).
-"""
 import showcases as sc
 
 CAPTURES = sc.pair("demo", "fleet", sc.DEMO_CROP)

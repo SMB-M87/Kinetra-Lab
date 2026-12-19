@@ -1,8 +1,3 @@
-"""Tests of build_page.py: offline, on temporary git repositories and fixture pull requests.
-
-Run: python3 -B -m unittest discover -s tools/progress/tests
-"""
-
 from __future__ import annotations
 
 import datetime as dt
@@ -38,7 +33,6 @@ def init(repo: Path) -> None:
 
 def merge(repo: Path, number: int, when: int, files: dict[str, bytes] | None = None,
           branch: str = "feat/x") -> None:
-    """A merge commit as GitHub makes it, with `files` changed on the merged branch."""
     run(repo, "switch", "-q", "-c", f"pr{number}")
     for name, data in (files or {f"file{number}.txt": b"x"}).items():
         path = repo / name
@@ -86,7 +80,6 @@ class Summary(unittest.TestCase):
 
 
     def test_part_of_with_prose_keeps_the_prose(self):
-        # The shape of this repository's own descriptions, such as pull request 874's.
         body = ("## What and why\n\nPart of #503: the issue's first step. A new workflow, `site.yml`, "
                 "publishes the page.\n\n**What the user does after the merge, once:**\n\n1. Settings.\n")
         self.assertEqual(b.summary(body), "The issue's first step. A new workflow, site.yml, "
@@ -103,7 +96,6 @@ class Summary(unittest.TestCase):
                          "with emphasis and strong words.")
 
     def test_a_real_description(self):
-        # Pull request 872's What and why, as merged.
         body = ("## What and why\n\nCloses #528\n\n`tidy_changed.py --sarif FILE` also writes the "
                 "findings as SARIF, and CI's `clang-tidy` entry uploads it with "
                 "`github/codeql-action/upload-sarif@v4` under category `clang-tidy`. The failed step "
@@ -123,8 +115,6 @@ class Times(unittest.TestCase):
 
 
 class Repositories(unittest.TestCase):
-    """A Lab with a Kinetra submodule: merges before and after the tag v0.1.0, in both."""
-
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         base = Path(self.temp.name)

@@ -34,11 +34,7 @@ SUMMARY_CHARACTERS = 420
 MERGE_SUBJECT = re.compile(r"^Merge pull request #(\d+) from ")
 SQUASH_SUBJECT = re.compile(r"\(#(\d+)\)$")
 VERSION_TAG = re.compile(r"^v\d+\.\d+\.\d+$")
-# Lab's pointer-only pull requests, opened by Kinetra's lab-pointer workflow: the page shows the
-# Kinetra pull requests they bring in instead.
 POINTER_BRANCH = re.compile(r" from \S+/chore/kinetra-pointer\S*$")
-# Closing references such as "Closes #5", "Part of SMB-M87/Kinetra#1, #2." or the template's bare
-# "Closes #": a line of nothing else is dropped, a line with prose behind them keeps the prose.
 _REFERENCES = (r"(Closes|Fixes|Resolves|Part of)\s*([\w./-]*#\d*(\s*(,|and)\s*[\w./-]*#\d+)*)?")
 REFERENCES_ONLY = re.compile(rf"^{_REFERENCES}\s*[.:;]?\s*$", re.IGNORECASE)
 REFERENCES_PREFIX = re.compile(rf"^{_REFERENCES}\s*[.:;]\s*(?=\S)", re.IGNORECASE)
@@ -47,8 +43,6 @@ EMPHASIS = re.compile(r"(\*\*|\*|(?<!\w)__|(?<!\w)_)(?=\S)(.+?)(?<=\S)\1(?!\w)")
 
 @dataclasses.dataclass(frozen=True)
 class Merge:
-    """One pull request merged into a repository's main, as its first-parent history shows it."""
-
     repo: str
     number: int
     merged_at: str
@@ -56,8 +50,6 @@ class Merge:
 
 @dataclasses.dataclass(frozen=True)
 class Card:
-    """What the page shows of one merged pull request."""
-
     repo: str
     number: int
     title: str
@@ -68,36 +60,28 @@ class Card:
 
 @dataclasses.dataclass(frozen=True)
 class Clip:
-    """A GIF of a docs/media/ folder, with when a commit last changed it."""
-
     path: Path
     changed_at: str
     new: bool
 
     @property
     def name(self) -> str:
-        """Its file name on the page; Kinetra's clips start with kinetra-, so names never clash."""
         return ("kinetra-" if self.path.parts[0] == "external" else "") + self.path.name
 
 
 @dataclasses.dataclass(frozen=True)
 class Version:
-    """An earlier version: its tag, the date of its commit and how many pull requests it took in."""
-
     tag: str
     date: str
     merges: int
 
 
 def git(repo: Path, *args: str) -> str:
-    # core.quotePath=false: a file name with non-ASCII letters comes out as it is, not quoted.
     return subprocess.run(["git", "-C", str(repo), "-c", "core.quotePath=false", *args],
                           check=True, capture_output=True, text=True).stdout
 
 
 def instant(stamp: str) -> dt.datetime:
-    """An ISO 8601 time as an aware datetime, so that times with different UTC offsets compare
-    by the moment they name, not as text."""
     try:
         when = dt.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
     except ValueError:
@@ -106,13 +90,11 @@ def instant(stamp: str) -> dt.datetime:
 
 
 def versions(root: Path) -> list[str]:
-    """The version tags that HEAD contains, newest first."""
     tags = git(root, "tag", "--merged", "HEAD", "--sort=-v:refname", "--list", "v*").split()
     return [tag for tag in tags if VERSION_TAG.match(tag)]
 
 
 def merges(repo: Path, name: str, base: str | None, head: str = "HEAD") -> list[Merge]:
-    """The pull requests merged into `repo` from `base` (excluded) to `head`, newest first."""
     span = f"{base}..{head}" if base else head
     found = []
     for line in git(repo, "log", "--first-parent", "--format=%cI%x09%s", span).splitlines():
@@ -124,7 +106,6 @@ def merges(repo: Path, name: str, base: str | None, head: str = "HEAD") -> list[
 
 
 def kinetra_pointer(root: Path, revision: str) -> str | None:
-    """The Kinetra commit that Lab's `revision` points at, or None before the submodule."""
     try:
         return git(root, "rev-parse", f"{revision}:{SUBMODULE}").strip()
     except subprocess.CalledProcessError:
@@ -132,7 +113,6 @@ def kinetra_pointer(root: Path, revision: str) -> str | None:
 
 
 def all_merges(root: Path, base: str | None, head: str = "HEAD") -> list[Merge]:
-    """Lab's merges and Kinetra's merges over the range Lab's pointer moved, newest first."""
     found = merges(root, LAB_REPO, base, head)
     new = kinetra_pointer(root, head)
     old = kinetra_pointer(root, base) if base else None
@@ -142,15 +122,12 @@ def all_merges(root: Path, base: str | None, head: str = "HEAD") -> list[Merge]:
 
 
 def section(body: str, heading: str) -> str | None:
-    """The text under `## <heading>` up to the next level-two heading, or None."""
     match = re.search(rf"^##\s+{re.escape(heading)}\s*$(.*?)(?=^##\s|\Z)", body,
                       re.MULTILINE | re.DOTALL | re.IGNORECASE)
     return match.group(1) if match else None
 
 
 def plain(markdown: str) -> list[str]:
-    """The paragraphs of `markdown` as plain text: no comments, code, tables, headings,
-    images, list markers, emphasis, or link targets; and no closing lines such as Closes #1."""
     text = re.sub(r"<!--.*?-->", "", markdown, flags=re.DOTALL)
     text = re.sub(r"^```.*?^```", "", text, flags=re.MULTILINE | re.DOTALL)
     paragraphs, lines = [], []
@@ -173,7 +150,6 @@ def plain(markdown: str) -> list[str]:
         paragraph = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", paragraph)
         paragraph = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", paragraph)
         paragraph = re.sub(r"<[^>]+>", "", paragraph)
-        # Emphasis only outside code spans, so that snake_case names keep their underscores.
         parts = re.split(r"`([^`]*)`", paragraph)
         paragraph = "".join(part if index % 2 else EMPHASIS.sub(r"\2", part)
                             for index, part in enumerate(parts))
@@ -184,8 +160,6 @@ def plain(markdown: str) -> list[str]:
 
 
 def summary(body: str | None) -> str:
-    """Two or three sentences on what and why: from the description's What and why, else from
-    its first paragraphs; at most SENTENCES sentences and about SUMMARY_CHARACTERS characters."""
     body = body or ""
     paragraphs = plain(section(body, "What and why") or "") or plain(section(body, "Summary") or "")
     if not paragraphs:
@@ -207,7 +181,6 @@ Fetch = Callable[[str, int], dict]
 
 
 def gh_pull(repo: str, number: int) -> dict:
-    """A pull request from GitHub through gh api."""
     out = subprocess.run(["gh", "api", f"repos/{repo}/pulls/{number}"], check=True,
                          capture_output=True, text=True).stdout
     return json.loads(out)
@@ -219,7 +192,6 @@ def cards(found: list[Merge], fetch: Fetch) -> list[Card]:
         try:
             pull = fetch(merge.repo, merge.number)
         except (subprocess.CalledProcessError, OSError, ValueError) as error:
-            # One unreadable pull request costs its text, not the page.
             print(f"::warning title=Pull request not read::{merge.repo}#{merge.number}: {error}",
                   file=sys.stderr)
             pull = {}
@@ -231,8 +203,6 @@ def cards(found: list[Merge], fetch: Fetch) -> list[Card]:
 
 
 def clips(repo: Path, prefix: str, since: str | None, count: int = CLIP_COUNT) -> list[Clip]:
-    """The GIFs of `repo`'s docs/media/ that still exist, by the last commit that changed them,
-    newest first; `new` when that commit came after `since`."""
     seen, found = set(), []
     log = git(repo, "log", "--format=@%cI", "--name-only", "--diff-filter=AMR", "HEAD", "--",
               "docs/media/*.gif")
@@ -264,7 +234,6 @@ def all_clips(root: Path, since: str | None) -> list[Clip]:
 
 
 def earlier_versions(root: Path, tags: list[str]) -> list[Version]:
-    """One entry per version tag, each with the merges since the tag before it."""
     made = []
     for index, tag in enumerate(tags):
         before = tags[index + 1] if index + 1 < len(tags) else None
@@ -274,7 +243,6 @@ def earlier_versions(root: Path, tags: list[str]) -> list[Version]:
 
 
 def day(stamp: str) -> str:
-    """`2026-12-11T21:37:00Z` as `11 Dec 2026`."""
     try:
         when = dt.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
     except ValueError:
@@ -337,9 +305,7 @@ def render(title_version: str | None, made: list[Card], shown: list[Clip], earli
         f' at <a href="https://github.com/{LAB_REPO}/commit/{e(commit)}">{e(commit[:7])}</a>.</p>',
         '<nav><a href="../">Play in your browser</a>'
         f'<a href="https://github.com/{LAB_REPO}/releases">Downloads</a>'
-        # Only when site.yml put main's report at /coverage/, so the link is never dead.
         + ('<a href="../coverage/">Test coverage</a>' if coverage else "")
-        # Only when site.yml built the experiment history at /bench/.
         + ('<a href="../bench/">Experiment results</a>' if bench else "")
         + f'<a href="https://github.com/{LAB_REPO}">Kinetra-Lab</a>'
         f'<a href="https://github.com/{KINETRA_REPO}">Kinetra</a></nav>',
@@ -380,9 +346,6 @@ def render(title_version: str | None, made: list[Card], shown: list[Clip], earli
 
 def build(root: Path, out: Path, fetch: Fetch = gh_pull, now: dt.datetime | None = None,
           coverage: bool = False, bench: bool = False) -> Path:
-    """Writes index.html and clips/ into `out` (both replaced) and returns the page's path.
-    `coverage` links the coverage report, which the site then has at /coverage/, and `bench`
-    the experiment history at /bench/."""
     tags = versions(root)
     last = tags[0] if tags else None
     made = cards(all_merges(root, last), fetch)
@@ -390,7 +353,6 @@ def build(root: Path, out: Path, fetch: Fetch = gh_pull, now: dt.datetime | None
     earlier = earlier_versions(root, tags)
     commit = git(root, "rev-parse", "HEAD").strip()
     now = now or dt.datetime.now(dt.timezone.utc)
-    # Only what this script writes is replaced, so a mistyped --out loses nothing else.
     shutil.rmtree(out / "clips", ignore_errors=True)
     (out / "clips").mkdir(parents=True)
     for clip in shown:

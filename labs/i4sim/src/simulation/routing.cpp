@@ -11,17 +11,9 @@
 namespace i4sim::detail {
 using namespace kinetra;
 namespace {
-/// How far beyond touching a stationary mover, in millimeters per axis, a refined route
-/// passes its corners.
 constexpr float corner_margin_mm = 3;
-/// The most nodes a refined route's search may hold: dense blueprints fail the refinement
-/// instead of creating an unbounded graph.
 constexpr std::size_t refine_node_budget = 256;
 
-/// `route` of mover `m`, refined around the rectangular footprints `obstacles` through their
-/// corners where one is in the way (kinetra::route_around_boxes), or an empty route. Grid
-/// waypoints keep the route's topology; the corners allow tight aisle entries that a cell
-/// center or a conservative circular recovery envelope cannot fit.
 std::vector<Vec2> refine_route(const FloorPlan &floor, const Mover &m, std::span<const Vec2> route,
                                std::span<const Body *const> obstacles) {
     return route_around_boxes(
@@ -32,7 +24,6 @@ std::vector<Vec2> refine_route(const FloorPlan &floor, const Mover &m, std::span
          .max_nodes = refine_node_budget});
 }
 
-/// The grid route of plan_route, refined around stationary movers where needed.
 std::vector<Vec2> grid_route(const FloorPlan &floor, const Fleet &fleet, const PerTickSettings &motion,
                              std::size_t mover, Vec2 target, bool require_departure) {
     const auto obstruction_steps = motion.obstruction;
@@ -54,12 +45,10 @@ std::vector<Vec2> grid_route(const FloorPlan &floor, const Fleet &fleet, const P
         return route;
     return refined;
 }
-} // namespace
+}
 std::vector<Vec2> plan_route(const FloorPlan &floor, const Fleet &fleet, const PerTickSettings &motion,
                              std::size_t mover, Vec2 target, bool require_departure) {
     auto route = grid_route(floor, fleet, motion, mover, target, require_departure);
-    // Without path planning the grid still decides reachability and, for a departure,
-    // whether stationary movers leave a way out; only the route followed is direct.
     if (!motion.settings.path_planning && !route.empty())
         return {target};
     return route;
@@ -111,7 +100,6 @@ void recover_route(const FloorPlan &floor, Fleet &fleet, const PerTickSettings &
             obstacles.push_back(b);
         }
     const float radius = std::max(m.body.half_extents.x, m.body.half_extents.y) + 3 * floor.length_scale();
-    // Plan on a grid of a quarter of the smaller cell dimension.
     Navigation navigation(std::min(floor.cell_size().x, floor.cell_size().y) / 4, radius,
                           motion.settings.geometry.exact_predicates ? Predicates::exact
                                                                     : Predicates::filtered);
@@ -125,4 +113,4 @@ void recover_route(const FloorPlan &floor, Fleet &fleet, const PerTickSettings &
     fleet.progress[mover].no_progress = 0;
     fleet.progress[mover].best_remaining = polyline_length(m.body.position, m.route.route());
 }
-} // namespace i4sim::detail
+}

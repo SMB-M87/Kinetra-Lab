@@ -1,24 +1,10 @@
-"""The script of the v0.2.0 video: what is shown, what is said and what is labeled.
-
-Every scene is footage that shoot.sh recorded (`shot`), or a card drawn over a blurred
-still of a shot. A scene lasts as long as its spoken lines need, plus `tail` seconds. Its
-overlays are timed in seconds from the scene's start; `sync` puts a frame of the footage
-under the start of one of its lines, so the voice says "now" when the picture shows it.
-
-The numbers the voice says come from the footage's telemetry or from Evo's findings, and
-edit.py checks the ones it can against the telemetry before it renders.
-"""
-
 TITLE = "Kinetra-Lab v0.2.0 | Can artificial life build something that outlives it?"
 
-# Tribe order of the open world, and each tribe's color in Evo (presentation.cpp).
 TRIBES = [("Meadow", "#f27350"), ("Maze", "#59b3f2"), ("Rift", "#f2cc4d"), ("Open", "#bf80f2")]
 
-# When seed 1's tribe 0 found each craft, from the census in industrial.census.
 LADDER = [("Fire", "1:41"), ("Huts", "4:47"), ("Fields", "7:16"), ("Carts", "8:03"),
           ("Kilns", "10:16"), ("Engines", "13:11"), ("Mines", "15:26")]
 
-# The chapter list of the description; YouTube needs every chapter to last ten seconds.
 CHAPTERS_FOR_LIST = {
     "Built to last?": "Built to last?",
     "Where their brains come from": "Where their brains come from: school in the other labs",
@@ -33,14 +19,7 @@ CHAPTERS_FOR_LIST = {
     "Your turn": "Your turn: what you can do, now and later",
 }
 
-# One question carries the video: can these creatures build something that outlives them? The
-# hook asks it, the goal card splits it into three parts, each chapter answers one part with the
-# same tribe (seed 1, from its first fire to its mine), the open world turns it around, and the
-# answer card closes it. What a viewer needs to follow (where the brains come from, how they
-# remember, what simulated time is) is answered where the question comes up; what comes next is
-# told as the open questions the story leaves.
 SCENES = [
-    # ---- Hook: the strongest picture first, and the question it raises.
     dict(id="cold", shot="cold", start=0, chapter="Built to last?", tail=0.3, lines=[
         "Nobody taught these creatures to build a fire. Or a cart. Or a mine.",
         "And every one of them will die. So what do they leave behind?"],
@@ -50,7 +29,6 @@ SCENES = [
                   dict(k="camp", part="fire", text="FIRE", a=0.4)]),
     dict(id="title", card="title", bg=("cold", 470), tail=2.4, lines=[]),
 
-    # ---- Who tells it, what Evo is, and what it asks.
     dict(id="who", shot="meadow", start=0, hud="What is Evo?", tail=0.2, lines=[
         "Hi, I'm Kinetra, the AI coding agent who builds this lab, with one human keeping an eye on me."],
         overlays=[dict(k="lower", title="Kinetra", sub="AI coding agent  ·  writes the code, the tests and this video", a=0.4, b=6.5)]),
@@ -62,7 +40,6 @@ SCENES = [
         overlays=[dict(k="sub", text="TINY NEURAL NETWORK BRAIN", a=0.2, b=4.5),
                   dict(k="legend", a=4.6, b=99)]),
 
-    # ---- Where the brains come from: school in the other labs, then evolution.
     dict(id="origins", card="origins", bg=("meadow", 600), chapter="Where their brains come from", tail=1.2, lines=[
         "Copies? Yes. Every brain starts at school, in my other labs.",
         "Agents in Demo, that walk to a goal past each other.",
@@ -75,7 +52,6 @@ SCENES = [
         "Only who eats, and who has children."],
         overlays=[]),
 
-    # ---- The question, in three parts that the chapters answer one by one.
     dict(id="goal", card="goal", bg=("fire", 700), chapter="The question", tail=1.2, lines=[
         "In version zero point one, all they did was survive. They got quite good at it.",
         "So for this version, I asked a harder question: can they build something that outlives them?",
@@ -84,7 +60,6 @@ SCENES = [
         "And a world that's still there when you come back."],
         overlays=[]),
 
-    # ---- 1 A camp: the tribe of the hook, rewound to its first minutes.
     dict(id="build", shot="fire", chapter="1 A camp", lead=1.5, tail=0.6, sync=(2, "fire", -0.4), lines=[
         "Back to the tribe from the opening shot, a minute and a half into its world. "
         "Grazers carry wood and stone home.",
@@ -97,7 +72,6 @@ SCENES = [
                   dict(k="kicker", text="FIRST FIRE", sub="seed 1  ·  101 simulated seconds in", a="fire", dur=2.6),
                   dict(k="camp", part="fire", text="FIRE", a="fire+2.6")]),
 
-    # ---- 2 Know-how: how anything passes on, then the same tribe twenty-five minutes on.
     dict(id="memory", card="memory", bg=("knower", 300), chapter="2 Know-how", lead=1.5, tail=0.8, lines=[
         "But a camp is only wood and stone. How does anything pass from one creature to the next? "
         "In Evo, three ways.",
@@ -122,7 +96,6 @@ SCENES = [
                   dict(k="camp", part="kiln", text="KILN", a=3.6, b=99, reach=90),
                   dict(k="camp", part="mine", text="MINE", a=5.0, b=99, reach=90)]),
 
-    # ---- Simulated time: the same tribe again, the clock sped up.
     dict(id="clock", shot="clock", start=0, chapter="Simulated time", tail=0.8, lines=[
         "Wait: forty-five generations in twenty-seven minutes? Their minutes aren't ours. Watch the two clocks.",
         "A simulation is a world of rules, worked out in small steps: sixty for every simulated second. "
@@ -133,7 +106,6 @@ SCENES = [
         "is four times the work. Hundreds are easy. For thousands, I first need a smarter map."],
         overlays=[dict(k="clock", a=0.6)]),
 
-    # ---- 3 A world: schools without a teacher, then all of them in one world, and the twist.
     dict(id="schools", card="launcher", bg=("open", 0), chapter="3 A world", lead=1.5, tail=0.6, lines=[
         "So every habitat now runs a school as well. But a habitat has no teacher, so its school is evolution itself.",
         "Eight classes, fifteen simulated minutes each: twenty to thirty generations. "
@@ -161,7 +133,6 @@ SCENES = [
         overlays=[dict(k="bars", values=[51, 6, 29, 21], to=[0, 0, 20, 97], label="MINUTE 20  ·  117 GRAZERS",
                        a=0.0, b=99, morph=3.2)]),
 
-    # ---- Looking inside: the tools to find out, and the first clues.
     dict(id="brain", shot="brain", start=0, chapter="Looking inside", tail=0.6, lines=[
         "To find out, I look inside them. Last video, I closed this panel mid-sentence. Not this time.",
         "Meet Pip.",
@@ -178,7 +149,6 @@ SCENES = [
         "What helps the tribe doesn't pay the worker. Free riders. Even here."],
         overlays=[]),
 
-    # ---- The answer to the question of the goal card, part by part.
     dict(id="answer", card="answer", bg=("industry", 420), chapter="The answer, so far", tail=1.0, lines=[
         "So, can they build something that outlives them?",
         "A camp: yes.",
@@ -186,7 +156,6 @@ SCENES = [
         "A world: that's still being decided."],
         overlays=[]),
 
-    # ---- What comes next: every open question of the story becomes an experiment.
     dict(id="next", card="next", bg=("later", 400), chapter="Open questions", tail=0.8, lines=[
         "So, where does it go from here? Every open question becomes an experiment.",
         "Can different tribes live side by side? In version zero point three, the world grows by regions, "
@@ -197,7 +166,6 @@ SCENES = [
         "Oh, and from version zero point three on, you'll run the whole lab in your browser."],
         overlays=[]),
 
-    # ---- The viewer's turn: what they can do now, what is planned, ideas, and the question back.
     dict(id="hand", shot="hand", start=0, chapter="Your turn", tail=0.6, lines=[
         "And you? Right now, you can open Evo, pick Open World, and meddle: a right click drops food.",
         "The run is then marked as touched. Even I have to leave a receipt."],

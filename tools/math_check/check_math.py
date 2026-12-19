@@ -32,7 +32,6 @@ ALLOWLIST = Path("tools/math_check/allowlist.txt")
 SOURCE_DIRECTORIES = ("src", "include")
 SUFFIXES = {".h", ".hpp", ".cpp", ".inl"}
 
-# A call of a C or std function: not a member, not one of another namespace such as kinetra::.
 _CALL = r"(?<![\w.>:])(?:std\s*::\s*)?(?:{names})[fl]?\s*\("
 _NAME = r"[A-Za-z_]\w*(?:(?:\.|->)\w+)*"
 
@@ -78,7 +77,6 @@ KINDS = ("current", "exception")
 
 
 def strip_code(text: str) -> str:
-    """`text` with comments and string and character literals blanked, every newline kept."""
     out: list[str] = []
     i, n = 0, len(text)
 
@@ -103,7 +101,6 @@ def strip_code(text: str) -> str:
             else:
                 blank(_literal_end(text, i, '"'))
         elif c == "'":
-            # 1'000'000: a digit separator, not a character literal.
             if i > 0 and text[i - 1].isalnum() and i + 1 < n and text[i + 1].isalnum():
                 out.append(c)
                 i += 1
@@ -166,11 +163,6 @@ class Entry:
 
 
 def parse_allowlist(text: str, name: str = str(ALLOWLIST)) -> tuple[list[Entry], list[str]]:
-    """The entries of an allowlist and the errors in its form.
-
-    A line is `current <path> <rule> <count>` or `exception <path> <rule> <count> <reason>`;
-    `#` starts a comment.
-    """
     entries: list[Entry] = []
     errors: list[str] = []
     seen: set[tuple[str, str]] = set()
@@ -204,7 +196,6 @@ def parse_allowlist(text: str, name: str = str(ALLOWLIST)) -> tuple[list[Entry],
 
 
 def compare(hits: list[Hit], entries: list[Entry]) -> list[str]:
-    """One message per file and rule whose count differs from the allowlist's."""
     hints = {rule.name: rule.hint for rule in RULES}
     found = Counter((hit.path, hit.rule) for hit in hits)
     allowed = {(entry.path, entry.rule): entry for entry in entries}
@@ -233,7 +224,6 @@ def current_totals(entries: list[Entry]) -> Counter[str]:
 
 
 def compare_with_base(entries: list[Entry], base_entries: list[Entry], base: str) -> list[str]:
-    """One message per rule whose `current` total is larger than at `base`."""
     now, before = current_totals(entries), current_totals(base_entries)
     return [
         f"{ALLOWLIST}: the `current` lines of `{rule}` count {now[rule]}, and {before[rule]} at {base}. The "
@@ -244,7 +234,6 @@ def compare_with_base(entries: list[Entry], base_entries: list[Entry], base: str
 
 
 def allowlist_at(root: Path, ref: str) -> str | None:
-    """The allowlist's text at `ref`, or None when that commit has none."""
     if subprocess.run(["git", "-C", str(root), "cat-file", "-e", f"{ref}^{{commit}}"],
                       capture_output=True).returncode != 0:
         raise ValueError(f"`{ref}` is not a commit in this repository")

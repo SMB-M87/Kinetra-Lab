@@ -1,8 +1,3 @@
-"""Short 19, "Guess which one is my old code: the exit": Bottleneck twice, from the same step.
-
-Under legacy steering, here the lower clip, the crowd piles up at the exit and the last agents
-are still squeezing through when the group under reciprocal avoidance is already across.
-"""
 import showcases as sc
 
 CAPTURES = sc.pair("demo", "bottleneck", sc.DEMO_CROP)

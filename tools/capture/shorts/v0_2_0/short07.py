@@ -1,11 +1,3 @@
-"""Short 07, "Who backs out": two movers of i4sim meet head-on in a one-lane corridor.
-
-One idea: a fixed traffic rule, not a negotiation, decides which mover reverses: both must be
-stuck, at most four escapes are checked, the shortest safe one wins and an ID breaks a tie. The
-picture is i4sim's own Corridor retreat showcase from kinetra_capture, with its status line
-(RETREAT, CONTACTS).
-"""
-
 CAPTURES = [("corridor", "i4sim-showcase-corridor-recovery-clip", "600:330:180:125")]
 
 HOOK = ("TWO ROBOTS, ONE CORRIDOR", "WHO BACKS OUT?")

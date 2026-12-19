@@ -1,18 +1,8 @@
-"""Short 02, "Sixteen strangers": Demo's Circle, and how sixteen agents pass without a word.
-
-One idea: nobody coordinates the crossing. Every agent avoids its neighbors by reciprocal
-avoidance, taking half of each correction and counting on the other for the other half, and a
-small preference to pass on the right turns the jam in the middle into a spiral. The picture is
-Demo's own Circle showcase from kinetra_capture, with its route lines (where each agent heads).
-"""
-
-# Demo's Circle as kinetra_capture records it (960 x 540), cropped to the square of the circle.
 CAPTURES = [("circle", "demo-circle-clip", "480:480:240:30")]
 
 HOOK = ("SIXTEEN AGENTS, ONE CIRCLE", "NOBODY TALKS")
 
 PANEL = dict(panel="circle", panel_y=430)
-# Where the clip shows what a scene says: the spiral (from frame 90), the route lines (from 0).
 LOOP_FRAME = SPIRAL = 90
 HEADER = dict(k="header", text="DEMO · CIRCLE", sub="the lab's own debug view: lines are routes", a=-1, b=99)
 
@@ -67,5 +57,4 @@ CLAIMS = [
 
 
 def check(c, by_id) -> None:
-    """Demo's own drawing: sixteen agents in the clip (its status line says AGENTS 16/16)."""
     assert len(c.footage("circle")) >= 280, "the Circle clip is shorter than one round"

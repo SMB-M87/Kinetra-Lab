@@ -35,7 +35,6 @@ std::vector<CreatureCluster> creature_clusters(const World &world) {
         ++cluster.tribes[creature.tribe];
     }
     for (auto &cluster : result) {
-        // max_element keeps the first of equals: the lowest tribe wins a tie.
         const auto largest = std::max_element(cluster.tribes.begin(), cluster.tribes.end());
         if (largest != cluster.tribes.end())
             cluster.tribe = static_cast<std::uint8_t>(std::distance(cluster.tribes.begin(), largest));
@@ -43,4 +42,4 @@ std::vector<CreatureCluster> creature_clusters(const World &world) {
     return result;
 }
 
-} // namespace evo
+}

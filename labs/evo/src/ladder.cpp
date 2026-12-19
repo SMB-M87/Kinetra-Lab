@@ -43,8 +43,6 @@ void Ladder::observe(const World &world) {
     if (world.ticks() < tick_ || world.chronicle().size() < chronicle_read_)
         clear();
     tick_ = world.ticks();
-    // The line's front: a child is born into the creatures, so the highest generation living
-    // after a tick is the highest born by then, as pace.py counts it.
     for (const auto &creature : world.creatures())
         if (creature.role == Role::grazer)
             front_ = std::max(front_, creature.generation);
@@ -61,4 +59,4 @@ void Ladder::observe(const World &world) {
             reach(*rung, chronicle[chronicle_read_].tick);
 }
 
-} // namespace evo
+}

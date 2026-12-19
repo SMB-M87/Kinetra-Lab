@@ -38,9 +38,6 @@ std::size_t FlowFields::update(const kinetra::Navigation &navigation, kinetra::C
         return kinetra::length(goal - anchor) <= radius;
     };
     std::vector<std::optional<std::size_t>> field_of(travellers.size());
-    // A kept field keeps its group: every traveller without a field whose goal lies within the
-    // radius of its anchor, so a field lasts while its crowd arrives and is not built again at
-    // each arrival. It goes when no traveller is left in its group.
     std::vector<Field> kept;
     for (auto &field : fields_) {
         bool members = false;
@@ -53,10 +50,6 @@ std::size_t FlowFields::update(const kinetra::Navigation &navigation, kinetra::C
             kept.push_back(std::move(field));
     }
     fields_ = std::move(kept);
-    // New groups form around anchors (settled with the coordinator on 2026-12-05): the first
-    // traveller, in the agents' order, without a field anchors one, which takes every later
-    // traveller without a field whose goal lies within the radius of the anchor's goal; a group
-    // of at least `agents` gets a field.
     std::size_t built = 0;
     std::vector<bool> grouped(travellers.size(), false);
     for (std::size_t anchor = 0; anchor < travellers.size(); ++anchor) {
@@ -71,8 +64,6 @@ std::size_t FlowFields::update(const kinetra::Navigation &navigation, kinetra::C
         if (members.size() < std::size_t(agents))
             continue;
         if (!raster_) {
-            // One cell around each grid point of the navigation, covering its area; a cell is
-            // blocked where the clearance envelope covers its point.
             origin_ = grid.origin;
             raster_extent_ = area.max - area.min + grid.cell * 1.25f;
             raster_.emplace(raster_extent_, grid.cell);
@@ -83,15 +74,12 @@ std::size_t FlowFields::update(const kinetra::Navigation &navigation, kinetra::C
             }
         }
         const kinetra::Vec2 goal = travellers[anchor].goal;
-        // The field ends at the edge of the group: the radius beyond its farthest goal.
         float reach = radius;
         std::vector<kinetra::Vec2> goals;
         for (const auto member : members) {
             goals.push_back(travellers[member].goal);
             reach = std::max(reach, radius + kinetra::length(travellers[member].goal - goal));
         }
-        // The field marches from every goal of the group (kinetra::DistanceField of several
-        // goals), which measured better than from the anchor alone (#247, step 11).
         std::vector<kinetra::Vec2> local;
         for (const auto source : goals)
             local.push_back(source - origin_);
@@ -110,4 +98,4 @@ std::size_t FlowFields::update(const kinetra::Navigation &navigation, kinetra::C
         }
     return built;
 }
-} // namespace demo
+}

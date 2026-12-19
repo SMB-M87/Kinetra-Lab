@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# Produces the v0.2.0 video from source: the directed Evo build records the footage, Kokoro
-# speaks the script, and edit.py cuts picture, labels, voice and music together. See README.md.
-#
-# Usage: film.sh BUILD-DIRECTORY OUTPUT.mp4 VOICE-DIRECTORY
-#   The title, description, transcript, subtitles and thumbnail go next to OUTPUT under its name.
-#   KINETRA_FILM_WORK, when set, keeps the footage and the voice between runs.
 set -euo pipefail
 script=$(cd "$(dirname "$0")" && pwd)
 build=$(realpath "$1")
@@ -24,7 +18,6 @@ for font in /usr/share/fonts/opentype/inter/InterDisplay-Black.otf \
     fi
 done
 
-# The director is a patch on Evo's recording loop, applied for this build only.
 undo() {
     git -C "$repo" apply -R "$script/director.patch"
     cmake --build "$build" --target kinetra_evo --parallel 3 > /dev/null || true

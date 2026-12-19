@@ -1,8 +1,3 @@
-"""Tests of tools/evo_observe/distill.py on small fixed inputs, checked by hand.
-
-Run: python3 -B -m unittest discover -s tools/evo_observe/tests -v   (CTest: kinetra_evo_observe_seeds)
-"""
-
 from __future__ import annotations
 
 import json
@@ -20,7 +15,6 @@ import distill  # noqa: E402
 
 class StatisticsTests(unittest.TestCase):
     def test_t_quantiles_match_the_table(self):
-        # Two-sided 95% values of Student's t from any printed table.
         for df, expected in ((1, 12.706), (2, 4.303), (4, 2.776), (7, 2.365), (30, 2.042)):
             self.assertAlmostEqual(distill.t_quantile(df), expected, places=3, msg=df)
         self.assertAlmostEqual(distill.t_quantile(3, 0.99), 5.841, places=3)
@@ -28,7 +22,6 @@ class StatisticsTests(unittest.TestCase):
             distill.t_quantile(0)
 
     def test_mean_and_confidence_interval(self):
-        # Mean 4, standard deviation 2, half width 4.303 * 2 / sqrt(3) = 4.968.
         centre, low, high = distill.mean_ci([2.0, 4.0, 6.0])
         self.assertEqual(centre, 4.0)
         self.assertAlmostEqual(low, -0.968, places=3)
@@ -38,10 +31,8 @@ class StatisticsTests(unittest.TestCase):
         self.assertEqual(distill.mean_ci([3.0, 3.0]), (3.0, 3.0, 3.0))
 
     def test_hedges_g(self):
-        # Pooled sd sqrt((2*4 + 2*1) / 4) = 1.581; d = 2 / 1.581 = 1.265; times 1 - 3 / 15 = 0.8 gives 1.012.
         self.assertAlmostEqual(distill.hedges_g([2.0, 4.0, 6.0], [1.0, 2.0, 3.0]), 1.012, places=3)
         self.assertAlmostEqual(distill.hedges_g([1.0, 2.0, 3.0], [2.0, 4.0, 6.0]), -1.012, places=3)
-        # Undefined: no spread anywhere, or too few seeds.
         self.assertIsNone(distill.hedges_g([2.0, 2.0], [1.0, 1.0]))
         self.assertIsNone(distill.hedges_g([2.0], [1.0]))
         self.assertIsNone(distill.hedges_g([], [1.0, 2.0]))
@@ -63,7 +54,6 @@ class QuantityTests(unittest.TestCase):
         self.assertEqual(values["starved"], [5.0, 0.0])
         self.assertEqual(values["aged"], [2.0, 3.0])
         self.assertEqual(values["caught"], [1.0, 2.0])
-        # Without flows.jsonl, a run of pieces, there are no efficiencies.
         self.assertEqual(values["efficiency_grazers"], [])
         flows = [{"seed": 1, "efficiency_grazers": 0.01, "efficiency_hunters": None},
                  {"seed": 2, "efficiency_grazers": 0.02, "efficiency_hunters": 0.1},
@@ -77,10 +67,10 @@ class SweepTests(unittest.TestCase):
     def test_settings_are_ranked_by_absolute_effect(self):
         base = [10.0, 12.0, 14.0]
         findings = [
-            distill.Finding("sweep", "grazers", [11.0, 13.0, 15.0], "base", base, "--a 1"),   # g = 0.4
-            distill.Finding("sweep", "grazers", [2.0, 4.0, 6.0], "base", base, "--b 1"),      # g = -3.2
-            distill.Finding("sweep", "grazers", [16.0, 18.0, 20.0], "base", base, "--c 1"),   # g = 2.4
-            distill.Finding("sweep", "grazers", [10.0, 12.0, 14.0], "base", base, "--d 1"),   # g = 0
+            distill.Finding("sweep", "grazers", [11.0, 13.0, 15.0], "base", base, "--a 1"),
+            distill.Finding("sweep", "grazers", [2.0, 4.0, 6.0], "base", base, "--b 1"),
+            distill.Finding("sweep", "grazers", [16.0, 18.0, 20.0], "base", base, "--c 1"),
+            distill.Finding("sweep", "grazers", [10.0, 12.0, 14.0], "base", base, "--d 1"),
             distill.Finding("sweep", "crafts", [9.0, 9.0, 9.0], "base", [1.0, 1.0, 1.0], "--a 1"),
         ]
         ranked = distill.rank_sweep(findings, "grazers")

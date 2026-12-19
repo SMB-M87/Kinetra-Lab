@@ -35,13 +35,9 @@ using kinetra::Vec2;
 
 constexpr float brain_width = 250, brain_row = 13, brain_top = 150, brain_pad = 12, brain_header = 76,
                 brain_node = 9;
-/// The names of the outputs under their squares, and the line under the name field while a
-/// name is typed.
 constexpr std::array<std::string_view, output_count> action_names{"FWD", "LEFT", "CALL"};
 constexpr std::string_view naming_keys = "ENTER SAVE   ESC CANCEL";
-/// Where a selected creature's name is drawn, in screen pixels from its center.
 constexpr Vec2 name_offset{8, -20};
-/// The ring around each listener of a selected caller and its arrow, in body radii.
 constexpr float listener_ring = 1.65f, listener_arrow = 2.5f;
 
 constexpr Color background{0.02f, 0.03f, 0.04f}, border{0.25f, 0.30f, 0.22f},
@@ -55,63 +51,34 @@ constexpr Color background{0.02f, 0.03f, 0.04f}, border{0.25f, 0.30f, 0.22f},
     sprout_color{0.55f, 0.78f, 0.30f}, hut_wall{0.56f, 0.38f, 0.20f}, hut_roof{0.36f, 0.22f, 0.11f},
     wheel_color{0.20f, 0.15f, 0.10f}, smoke_floor{0.11f, 0.11f, 0.12f}, smoke_color{0.52f, 0.52f, 0.56f},
     brick_color{0.62f, 0.26f, 0.17f}, metal_color{0.66f, 0.72f, 0.80f}, drought_color{0.86f, 0.74f, 0.42f};
-/// A calling creature's circle, in body radii: this far out when barely calling, and this
-/// much farther at full loudness.
 constexpr float call_circle = 1.6f, call_spread = 1.6f;
-/// A hunter is a ring in its own color around a dark core, a grazer a full disc: the
-/// ring's outer and the core's radius, in body radii.
 constexpr float hunter_ring = 1.4f, hunter_hollow = 0.85f;
-/// A body's own color fills it within this share of its outer edge; the rim beyond is its
-/// tribe's color. Its pattern is a dark mark in the middle, of this many body radii at a
-/// pattern of 1 and this brightness against its color.
 constexpr float body_fill = 0.8f, mark_radius = 0.5f, mark_brightness = 0.35f;
-/// A round body walks on four legs and a long one swims with two fins, each a circle of this
-/// many body radii in its rim's color at this brightness. Legs stand this far out and swing
-/// this far forward and back by the gait (Application::gait_phase()); a long body's tail swings
-/// sideways this many radii (body_spine()).
 constexpr float limb_radius = 0.24f, limb_shade = 0.55f, leg_reach = 0.4f, tail_swing = 0.6f;
-/// A body leaning fully into its turn (Pose::lean) shifts its body this many radii toward the
-/// inside over its limbs; a tail at a full swing (Pose::swing) bends this many radii to the
-/// outside of the turn, behind it (body_spine()).
 constexpr float lean_shift = 0.3f, tail_bend = 0.8f;
-/// The population graph at the bottom right: its size and its distance from the corner.
 constexpr float history_width = 300, history_height = 48, history_pad = 10;
-/// A trail's width in body radii, and its brightness against the tribe's color.
 constexpr float trail_width = 0.5f, trail_brightness = 0.45f;
 
-/// The tribes' colors: the default theme's categories (#629), so a creature's rim, its camp and
-/// its row in the census panel share one color, and Evo keeps no palette of its own.
 constexpr auto tribe_colors = kinetra::ui::default_theme().colors.categories;
 
 Color scaled(Color color, float share) {
     return {color.r * share, color.g * share, color.b * share, color.a};
 }
 
-/// `from` moved toward `to` by `share`, from 0 to 1, keeping the alpha of `from`: Kinetra's
-/// lerp on the channels two at a time.
 Color mixed(Color from, Color to, float share) {
     const auto red_green = kinetra::lerp({from.r, from.g}, {to.r, to.g}, share);
     const auto blue = kinetra::lerp({from.b, from.a}, {to.b, from.a}, share);
     return {red_green.x, red_green.y, blue.x, from.a};
 }
 
-/// By night (World::night(), #1048): the nights alternate, as the user asked, between a
-/// moonlit night (their mockup A) and a dark one (B). The floor of a world of pieces at this
-/// share of its daylight; outside a fire's light grazers and food at the unlit share of their
-/// colors, so the family by the fire stands out; a hunter keeps its colors, ringed in red.
 constexpr float moonlit_floor = 0.7f, moonlit_unlit = 0.5f, dark_floor = 0.3f, dark_unlit = 0.22f;
-/// A moonlit floor takes this share of the moon's silver, so it reads as moonlight beside a dark night.
 constexpr Color moon_silver{0.30f, 0.34f, 0.42f};
 constexpr float moon_share = 0.3f;
 constexpr Color hunter_by_night{0.95f, 0.25f, 0.20f};
 constexpr Color clock_by_night{0.95f, 0.75f, 0.35f};
-/// The fire by night is cosier than by day: its light a little brighter, and two rings of
-/// warmer ground toward the hearth that flicker with its flame.
 constexpr float glow_by_night = 1.4f;
 constexpr Color warm_glow{0.34f, 0.17f, 0.05f}, hearth_glow{0.48f, 0.24f, 0.06f};
 
-/// `color` as a thing at `point` shows by night: dimmed outside a fire's light, more on a
-/// dark night than on a moonlit one.
 Color by_night(const World &world, Vec2 point, Color color) {
     const auto clock = world.night_clock();
     if (!clock || !clock->night || world.lit(point))
@@ -119,49 +86,30 @@ Color by_night(const World &world, Vec2 point, Color color) {
     return scaled(color, clock->moonlit ? moonlit_unlit : dark_unlit);
 }
 
-/// Under the flow ecology (#653): ground paler where its soil is poor, greener where plants
-/// grow, and the whole floor dimmer by night down to this share of its daylight.
 constexpr Color poor_soil{0.17f, 0.15f, 0.10f}, plant_color{0.10f, 0.34f, 0.09f};
 constexpr float night_share = 0.45f;
 
-/// A straight line between two screen points, `width` screen pixels wide.
 void screen_line(Runtime &runtime, Vec2 from, Vec2 to, float width, Color color) {
     const auto &camera = runtime.camera;
     runtime.renderer().line(camera.screen_to_world(from), camera.screen_to_world(to),
                             width / camera.pixels_per_unit, color);
 }
 
-/// How draw_camps() lays out a camp's pieces, in a creature's radius: as explain_screen()
-/// registers them.
 namespace parts {
-/// The rows of the pile show at most this many pieces each.
 constexpr int shown = 12;
-/// The hearth's stones lie on a ring this far from the camp's center, each this wide.
 constexpr float hearth_ring = 1.1f, hearth_stone = .26f;
-/// A fire's outer flame.
 constexpr float flame = .80f;
-/// A hut's walls and its roof, as half sizes, and how far the roof stands above the walls.
 constexpr Vec2 hut_walls{1.5f, 1.2f}, hut_roof{1.7f, .7f};
 constexpr float roof_rise = .5f;
-/// A kiln's brick stack, a mine's entrance and an engine's body with its flywheel, as half sizes.
 constexpr Vec2 kiln{.9f, 1.1f}, mine{1.7f, 1.25f}, engine{.9f, .7f};
-/// A cart's bed, its wheels and how far they stand to either side of it: it reaches
-/// `wheels + wheel` from its center.
 constexpr float cart_bed = .40f, wheel = .20f, wheels = .42f;
-/// On a creature: the spark and the cart, behind its back, and what it carries, above it.
 constexpr float spark_behind = .45f, spark = .22f, cart_behind = 1.7f, carried_above = 1.4f;
-/// A wedge, as a half size, and the carried stones: their radius and how far each lies to the
-/// side. The box of `carried` covers either.
 constexpr Vec2 wedge{.65f, .22f}, carried{.65f, .24f};
 constexpr float stone = .24f, stone_side = .3f;
-/// A load: its first piece lies `load_start` left of the middle, each next one `load_step`
-/// farther right; a piece of wood and of stone as half sizes. A capsule of `load_reach` around
-/// the row covers a piece's corners.
 constexpr float load_start = .3f, load_step = .6f, load_reach = .37f;
 constexpr Vec2 load_wood{.34f, .14f}, load_stone{.22f, .22f};
-/// Loose material on the ground, as half sizes.
 constexpr Vec2 loose_wood{.50f, .16f}, loose_stone{.28f, .28f};
-} // namespace parts
+}
 
 void draw_carried(Runtime &runtime, const Creature &creature, Vec2 drawn_at, float radius) {
     const auto materials = creature.crafting.materials;
@@ -178,7 +126,6 @@ void draw_carried(Runtime &runtime, const Creature &creature, Vec2 drawn_at, flo
         renderer.circle(at + Vec2{parts::stone_side * radius, 0}, parts::stone * radius, stone_color);
 }
 
-/// The wood and stone a settling creature carries, above its body.
 void draw_load(Runtime &runtime, const Creature &creature, Vec2 drawn_at, float radius) {
     auto &renderer = runtime.renderer();
     auto at = drawn_at + Vec2{-parts::load_start * radius, parts::carried_above * radius};
@@ -192,10 +139,6 @@ void draw_load(Runtime &runtime, const Creature &creature, Vec2 drawn_at, float 
         }
 }
 
-/// The ground of the camps, below everything that lies or walks on it: the smoke of a kiln
-/// that works as gray ground inside a gray ring (under flow only the ring: the plant layer
-/// shows what the smoke does), the light of a fire as warmer ground over it, and the camp as
-/// trodden ground with a ring in its tribe's color.
 void draw_camp_grounds(Runtime &runtime, const World &world) {
     auto &renderer = runtime.renderer();
     const auto &settings = world.settings();
@@ -220,8 +163,6 @@ void draw_camp_grounds(Runtime &runtime, const World &world) {
     for (const auto &camp : world.camps()) {
         renderer.circle(camp.center, settings.camp_radius, camp_floor);
         kinetra::draw_debug_circle(runtime, camp.center, settings.camp_radius, tribe_color(camp.tribe));
-        // The shelter of a hut is trodden ground like the camp's; a field is tilled soil
-        // inside its fence, with a sprout for each seed that waits.
         for (std::size_t hut = 0; hut < camp.hut_count; ++hut)
             renderer.circle(camp.huts[hut], settings.hut_shelter, camp_floor);
         if (!camp.field)
@@ -237,13 +178,10 @@ void draw_camp_grounds(Runtime &runtime, const World &world) {
     }
 }
 
-/// The corner the rows of a camp's pile start from.
 Vec2 pile_corner(const Camp &camp, const WorldSettings &settings) {
     return camp.center + Vec2{-settings.camp_radius * .8f, -settings.camp_radius * .55f};
 }
 
-/// The pieces a row of the pile shows, by its offset from pile_corner() in a creature's radius:
-/// wood above stone, metal on top.
 struct PileRow {
     float rise, step;
     Vec2 half;
@@ -253,13 +191,11 @@ constexpr std::array<PileRow, 3> pile_rows{{{.32f, .28f, {.10f, .26f}, wood_colo
                                             {-.30f, .44f, {.18f, .18f}, cobble_color},
                                             {.95f, .44f, {.20f, .12f}, metal_color}}};
 
-/// How many pieces each row of the pile shows: wood, stone and metal.
 std::array<int, 3> pile_counts(const Camp &camp) {
     return {std::min(parts::shown, camp.stock[0]), std::min(parts::shown, camp.stock[1]),
             std::min(parts::shown, camp.metal)};
 }
 
-/// The box the pile covers; none while it is empty.
 std::optional<kinetra::Aabb> pile_box(const Camp &camp, const WorldSettings &settings) {
     const float unit = settings.creature_radius;
     const auto corner = pile_corner(camp, settings);
@@ -279,20 +215,17 @@ std::optional<kinetra::Aabb> pile_box(const Camp &camp, const WorldSettings &set
     return box;
 }
 
-/// Where a camp's engine stands, by its field; none without both.
 std::optional<Vec2> engine_center(const Camp &camp, const WorldSettings &settings) {
     if (!camp.engine || !camp.field)
         return std::nullopt;
     return camp.field->center + Vec2{0, .75f * settings.field_radius};
 }
 
-/// Where the `cart`th waiting cart of a camp stands.
 Vec2 cart_center(const Camp &camp, const WorldSettings &settings, int cart) {
     return camp.center +
            Vec2{settings.camp_radius * .6f, settings.camp_radius * (.55f - .5f * static_cast<float>(cart))};
 }
 
-/// The back of a creature's spine and the way out behind it, where its spark and cart are.
 struct Back {
     Vec2 at, behind;
 };
@@ -301,7 +234,6 @@ Back back_of(const std::array<Vec2, spine_beads> &spine, float core, Vec2 facing
     return {spine.back(), core > 0 && tail != Vec2{} ? tail : -facing};
 }
 
-/// A cart: its bed with a wheel on either side of `along`, the way it rolls.
 void draw_cart(Runtime &runtime, Vec2 center, Vec2 along, float unit) {
     auto &renderer = runtime.renderer();
     const auto side = kinetra::perpendicular(along) * (parts::wheels * unit);
@@ -310,15 +242,12 @@ void draw_cart(Runtime &runtime, Vec2 center, Vec2 along, float unit) {
     renderer.circle(center - side, parts::wheel * unit, wheel_color);
 }
 
-/// A kiln at `center`: a brick stack with a mouth that glows while it works, under puffs of
-/// smoke that rise in turn with the world's ticks.
 void draw_kiln(Runtime &runtime, Vec2 center, bool working, std::uint64_t ticks, float unit) {
     auto &renderer = runtime.renderer();
     renderer.box(center, parts::kiln * unit, 0, brick_color);
     renderer.circle(center + Vec2{0, -.5f * unit}, .45f * unit, working ? flame_color : wheel_color);
     if (!working)
         return;
-    // Three puffs, each a third of a second higher than the one below it.
     const auto phase = static_cast<float>((ticks / 20) % 3);
     for (int puff = 0; puff < 3; ++puff) {
         const float height = 1.6f + .9f * static_cast<float>(puff) + .3f * phase;
@@ -327,7 +256,6 @@ void draw_kiln(Runtime &runtime, Vec2 center, bool working, std::uint64_t ticks,
     }
 }
 
-/// An engine at `center`: a metal body on a flywheel, with a puff above it while it runs.
 void draw_engine(Runtime &runtime, Vec2 center, bool running, std::uint64_t ticks, float unit) {
     auto &renderer = runtime.renderer();
     renderer.box(center, Vec2{.9f, .6f} * unit, 0, metal_color);
@@ -338,7 +266,6 @@ void draw_engine(Runtime &runtime, Vec2 center, bool running, std::uint64_t tick
                         .28f * unit, smoke_color);
 }
 
-/// A timber entrance with a dark shaft. The crossbeam dims when the vein runs out.
 void draw_mine(Runtime &runtime, const Mine &mine, float unit) {
     auto &renderer = runtime.renderer();
     renderer.box(mine.center, parts::mine * unit, 0, rock_color);
@@ -349,10 +276,6 @@ void draw_mine(Runtime &runtime, const Mine &mine, float unit) {
         renderer.box(mine.center + Vec2{side * 1.25f, -.15f} * unit, Vec2{.18f, .8f} * unit, 0, wood_color);
 }
 
-/// What stands in a camp: its pile, a row of wood above a row of stone and below one of
-/// metal, its hearth as a ring of stones, its fire, which flickers with the world's ticks
-/// (flame_flicker(), steady under calm mode), its
-/// huts, its kiln, the engine by its field and its waiting carts.
 void draw_camps(Runtime &runtime, const World &world) {
     auto &renderer = runtime.renderer();
     const auto &settings = world.settings();
@@ -400,9 +323,6 @@ void draw_camps(Runtime &runtime, const World &world) {
     }
 }
 
-/// A trail behind each creature that went farther than a body's width in the last frame,
-/// from where it stood when the frame's ticks began: at speed a creature crosses the screen
-/// between two frames and would seem to vanish (#627).
 void draw_trails(Runtime &runtime, const Application &application) {
     const auto &world = application.world();
     const float radius = world.settings().creature_radius;
@@ -416,8 +336,6 @@ void draw_trails(Runtime &runtime, const Application &application) {
     }
 }
 
-/// The plant layer of a world of flow, cell by cell within `area` (the world's walls, or the
-/// open world's view), lit by its star.
 void draw_plants(Runtime &runtime, const World &world, kinetra::Aabb area) {
     const auto *plants = world.plants();
     if (!plants)
@@ -475,7 +393,6 @@ void draw_meadow(Runtime &runtime, const Application &application) {
         const float damage = static_cast<float>(world.rift_damage()) / rift_hits_to_open;
         renderer.box(gate->center(), gate->half_extents(), 0, scaled(rift_color, .4f + .6f * damage));
     }
-    // Richer ground where food grows now; a wilted patch leaves only its pieces.
     for (const auto &patch : world.patches())
         renderer.circle(patch.center, settings.patch_radius, patch_color);
     draw_camp_grounds(runtime, world);
@@ -504,11 +421,8 @@ void draw_meadow(Runtime &runtime, const Application &application) {
     draw_camps(runtime, world);
     draw_trails(runtime, application);
     for (const auto &creature : world.creatures()) {
-        // Brighter with more energy, full at the energy that breeds, which grows with its mass.
         const auto scale = scale_of(creature.body);
         const float share = std::clamp(creature.energy / (settings.breed_energy * scale.mass), 0.f, 1.f);
-        // Its tribe's color (a hunter's: the census's) as a rim around its own (evo::Body::hue),
-        // and its pattern as a mark.
         const float brightness = 0.4f + 0.6f * share;
         auto rim = scaled(rim_color(runtime.theme(), creature), brightness);
         auto body = scaled(creature_color(creature.tribe, creature.body), brightness);
@@ -519,12 +433,9 @@ void draw_meadow(Runtime &runtime, const Application &application) {
             body = by_night(world, creature.position, body);
         }
         const float outer = creature.role == Role::hunter ? hunter_ring : 1.f;
-        // Drawn between its last two ticks, and moving its legs or its body by its gait (#652).
         const auto pose = application.drawn(creature);
         const auto facing = pose.facing;
         const float phase = application.gait_phase(creature.id).value_or(0);
-        // Its size scales every part of it; an elongated body is a capsule along its facing,
-        // as wide as its half width, and a round one a circle as before.
         const float radius = settings.creature_radius * creature.body.size * scale.width;
         const float core = settings.creature_radius * creature.body.size * scale.length - radius;
         const auto spine = body_spine(pose, core, radius, phase);
@@ -535,7 +446,6 @@ void draw_meadow(Runtime &runtime, const Application &application) {
                 renderer.circle(spine.front(), half, color);
                 return;
             }
-            // Beads along its bent spine, joined by quadrilaterals as wide as they are.
             for (std::size_t bead = 0; bead < spine.size(); ++bead) {
                 renderer.circle(spine[bead], half, color);
                 if (bead == 0)
@@ -562,7 +472,6 @@ void draw_meadow(Runtime &runtime, const Application &application) {
             kinetra::draw_debug_circle(runtime, pose.position,
                                        (radius + core) * (call_circle + call_spread * creature.action.call),
                                        scaled(call_color, 0.5f + 0.5f * creature.action.call));
-        // A creature that knows fire carries a spark on its back.
         if ((creature.know_how & static_cast<std::uint8_t>(Craft::fire)) != 0)
             renderer.circle(back + behind * (radius * parts::spark_behind), radius * parts::spark,
                             flame_color);
@@ -573,7 +482,6 @@ void draw_meadow(Runtime &runtime, const Application &application) {
     }
 }
 
-/// The slot that `attention` weighs most, or nothing while every slot is empty.
 std::optional<std::size_t> most_attended(const std::array<float, objects::slots> &attention) {
     std::optional<std::size_t> most;
     for (std::size_t slot = 0; slot < objects::slots; ++slot)
@@ -582,8 +490,6 @@ std::optional<std::size_t> most_attended(const std::array<float, objects::slots>
     return most;
 }
 
-/// What the brain panel shows of a creature this frame: what it senses, the objects a mind
-/// attends to, and what its brain makes of them.
 struct BrainState {
     bool mind{};
     Objects objects{};
@@ -601,8 +507,6 @@ BrainState brain_state(const Application &application, const Creature &creature)
     return state;
 }
 
-/// The line in the habitat from `creature` to the object it attends to most, in world units,
-/// and its weight; none while it attends to nothing.
 struct AttentionLine {
     Vec2 from, to;
     float weight{};
@@ -614,8 +518,6 @@ std::optional<AttentionLine> attention_line(const World &world, const Creature &
     const auto most = most_attended(attention);
     if (!most)
         return std::nullopt;
-    // Back from its direction and nearness to where it lies: a body's near side, or the
-    // point of food or fire itself (evo::sense()).
     const auto &object = objects[*most];
     const float radius = world.settings().creature_radius * creature.body.size;
     const float gap = (1 - object[objects::near]) * world.settings().sense.radii * radius;
@@ -625,7 +527,6 @@ std::optional<AttentionLine> attention_line(const World &world, const Creature &
                          attention[*most]};
 }
 
-/// Where the brain panel puts its senses and actions, for drawing and for explain mode.
 struct BrainRows {
     float first{}, sense_x{}, action_x{};
     std::array<Vec2, output_count> actions{};
@@ -640,14 +541,12 @@ BrainRows brain_rows(Vec2 viewport) {
     rows.first = corner.y + brain_header + 12;
     rows.sense_x = corner.x + 64;
     rows.action_x = corner.x + 215;
-    // The three actions sit above, at and below the middle of the senses.
     const float middle = rows.first + brain_row * static_cast<float>(senses::count - 1) / 2;
     rows.actions = {Vec2{rows.action_x, middle - brain_row * 6}, Vec2{rows.action_x, middle},
                     Vec2{rows.action_x, middle + brain_row * 6}};
     return rows;
 }
 
-/// The panel's title: BRAIN or HUNTER, the creature's id, generation and energy.
 std::string brain_title(const Creature &creature) {
     char title[64];
     std::snprintf(title, sizeof title, "%s %u  GEN %u  E %.1f",
@@ -656,16 +555,12 @@ std::string brain_title(const Creature &creature) {
     return title;
 }
 
-/// HEARD BY and the count of the creatures that heard `creature`, shown while it calls or was
-/// heard; empty otherwise.
 std::string heard_by(const Creature &creature, std::size_t listeners) {
     if (listeners == 0 && creature.action.call <= 0)
         return {};
     return "HEARD BY " + std::to_string(listeners);
 }
 
-/// The temporal-difference error a mind learns from, shown while rewards are on and it is not
-/// zero; empty otherwise.
 std::string surprise_text(const World &world, const Creature &creature) {
     const float surprise = creature.mind.surprise;
     if (creature.learned.kind() != BrainKind::mind || world.settings().reward_rate <= 0 || surprise == 0)
@@ -675,8 +570,6 @@ std::string surprise_text(const World &world, const Creature &creature) {
     return text;
 }
 
-/// A mind's attention: a line in the habitat from `creature` to the object it attends to most,
-/// its width the weight, and the list of its slots below the brain panel (attention_panel()).
 void draw_attention(Runtime &runtime, const World &world, const Creature &creature, const Objects &objects,
                     const std::array<float, objects::slots> &attention) {
     constexpr std::array<std::string_view, objects::count - objects::food> kinds{"FOOD", "KIN", "STRANGER",
@@ -708,9 +601,6 @@ void draw_attention(Runtime &runtime, const World &world, const Creature &creatu
     }
 }
 
-/// The brain of `creature` at work, in a panel at the right edge: its senses, hidden units
-/// and action as squares, and its heavier weights as lines; for a mind also its attention
-/// (draw_attention()).
 void draw_brain(Runtime &runtime, const Application &application, const Creature &creature,
                 std::size_t listeners, std::optional<std::string_view> name_draft) {
     constexpr float node = brain_node, pad = brain_pad;
@@ -750,14 +640,12 @@ void draw_brain(Runtime &runtime, const Application &application, const Creature
     const auto &objects = state.objects;
     const auto &felt = state.felt;
     const auto &thought = state.thought;
-    // A mind's units show the state they hold, and beside it what they leak toward now.
     const auto held = mind ? hidden_values(creature.mind) : thought.hidden;
     const auto &genome = creature.learned.genome();
     const auto rows = brain_rows(runtime.camera.viewport);
     const auto sense_at = [&rows](std::size_t s) { return rows.sense_at(s); };
     const auto hidden_at = [&](std::size_t h) { return brain_unit(runtime.camera.viewport, h); };
     const auto &action_at = rows.actions;
-    // The weights that carry most of a decision: sense to hidden, then hidden to action.
     for (std::size_t h = 0; h < hidden_count; ++h) {
         for (std::size_t s = 0; s < senses::count; ++s) {
             const float weight = genome[h * (senses::count + 1) + s];
@@ -799,7 +687,6 @@ void draw_brain(Runtime &runtime, const Application &application, const Creature
     square(action_at[0], thought.action.forward);
     square(action_at[1], thought.action.left);
     square(action_at[2], thought.action.call);
-    // Each action's name centered under its square.
     for (std::size_t o = 0; o < output_count; ++o)
         kinetra::draw_text(runtime, action_names[o],
                            action_at[o] + Vec2{-kinetra::drawn_text_width(runtime, action_names[o]) / 2, 9},
@@ -807,21 +694,16 @@ void draw_brain(Runtime &runtime, const Application &application, const Creature
     if (mind)
         draw_attention(runtime, application.world(), creature, objects, thought.attention);
     if (const auto text = surprise_text(application.world(), creature); !text.empty()) {
-        // Better than expected in green, worse in red, as bright as the error up to one; a
-        // steady frame under calm mode.
         const auto flash = surprise_color(creature.mind.surprise, runtime.theme().motion.flashes);
         kinetra::overlay::draw_outline(runtime, corner, size, 3, flash);
         kinetra::draw_text(runtime, text, action_at[2] + Vec2{-24, 24}, 1, flash);
     }
 }
 
-/// Links the selected caller to living creatures that heard it at their last decision.
-/// A ring marks each listener and an arrow shows where it is moving.
 std::size_t draw_call_listeners(Runtime &runtime, const World &world, const Creature &caller) {
     const float radius = world.settings().creature_radius;
     const float width = runtime.camera.world_length(2);
     const float ring = listener_ring * radius, arrow_length = listener_arrow * radius;
-    // Keep the link and the arrow shaft equally readable when the habitat is zoomed out.
     auto arrow_style = kinetra::velocity_arrow;
     arrow_style.width = width / arrow_length;
     std::size_t listeners = 0;
@@ -838,10 +720,8 @@ std::size_t draw_call_listeners(Runtime &runtime, const World &world, const Crea
     return listeners;
 }
 
-/// The selected creature's attractor and sense range, around where it is drawn, `at`.
 void draw_selection(Runtime &runtime, const World &world, const Creature &creature, Vec2 at) {
     const auto &settings = world.settings();
-    // Its senses reach in its own radii (evo::BodyScale).
     const float radius = settings.creature_radius * creature.body.size;
     if (const auto attractor = world.attractor_of(creature))
         runtime.renderer().line(at, *attractor, 1.5f / runtime.camera.pixels_per_unit, attractor_color);
@@ -873,7 +753,6 @@ void draw_debug_layers(Runtime &runtime, const World &world, const DebugLayers &
     for (const auto &creature : world.creatures()) {
         if (!visible.overlaps({creature.position, creature.position}))
             continue;
-        // Its senses reach in its own radii, and its arrow is full at its own top speed.
         const float own = reach * creature.body.size;
         if (layers.velocity)
             kinetra::draw_debug_arrow(
@@ -890,7 +769,6 @@ void draw_debug_layers(Runtime &runtime, const World &world, const DebugLayers &
     }
 }
 
-/// The population over the history as bars at the bottom right, newest on the right.
 void draw_history(Runtime &runtime, const Application &application) {
     constexpr float width = history_width, height = history_height;
     const auto &history = application.history();
@@ -905,7 +783,6 @@ void draw_history(Runtime &runtime, const Application &application) {
         const float x = corner.x + width - bar * static_cast<float>(history.size() - index);
         kinetra::overlay::draw_rectangle(runtime, {x, corner.y + height - tall}, {std::max(1.f, bar), tall},
                                          graph_color);
-        // The hunters among them, at the foot of the bar.
         const float hunters = height * std::min(1.f, static_cast<float>(history[index].hunters) / most);
         if (hunters > 0)
             kinetra::overlay::draw_rectangle(runtime, {x, corner.y + height - hunters},
@@ -914,7 +791,6 @@ void draw_history(Runtime &runtime, const Application &application) {
     kinetra::draw_text(runtime, "CREATURES, LAST 10 MIN", corner + Vec2{4, 4}, 1, runtime.theme().colors.dim);
 }
 
-/// A flow of a minute in a few characters: 0.4, 37, 1300 as 1.3K, two million as 2.0M.
 std::string short_amount(double amount) {
     char text[24];
     if (amount >= 1e6)
@@ -928,7 +804,6 @@ std::string short_amount(double amount) {
     return text;
 }
 
-/// A share as one in so many, or a dash when there is none.
 std::string one_in(std::optional<double> share) {
     if (!share || *share <= 0)
         return "-";
@@ -937,7 +812,6 @@ std::string one_in(std::optional<double> share) {
     return text;
 }
 
-/// The flows of the last whole minute of a world of flow (FlowsPanel).
 void draw_flows(Runtime &runtime, const Application &application, float census_top) {
     const auto &world = application.world();
     const auto *plants = world.plants();
@@ -954,7 +828,6 @@ void draw_flows(Runtime &runtime, const Application &application, float census_t
                            static_cast<std::uint64_t>(ticks_per_second(world.settings()));
     char line[96];
     if (!minute) {
-        // A title only, at the panel's foot, just above the statistics.
         const Vec2 foot{corner.x, panel.bounds.max.y - 20};
         kinetra::overlay::draw_rectangle(runtime, foot, {panel.bounds.max.x - corner.x, 20},
                                          scaled(runtime.theme().colors.surface, 0.9f));
@@ -973,7 +846,6 @@ void draw_flows(Runtime &runtime, const Application &application, float census_t
                   static_cast<double>(plants->star().temperature));
     kinetra::draw_text(runtime, line, corner + Vec2{6, 6}, 1, runtime.theme().colors.dim);
 
-    // Every band of the minute on one scale.
     const std::array<double, 3> along{flows.light, flows.intake[grazers], flows.intake[hunters]};
     const std::array<double, 3> died{flows.died, flows.returned[grazers], flows.returned[hunters]};
     const std::array<double, 3> burnt{flows.respired, flows.heat[grazers], flows.heat[hunters]};
@@ -994,7 +866,6 @@ void draw_flows(Runtime &runtime, const Application &application, float census_t
     std::snprintf(amount, sizeof amount, "%.0f/100", static_cast<double>(plants->star().light) * 100);
     const std::array<std::string, 4> stocks{amount, short_amount(units(ledger.plants + ledger.fruit)),
                                             short_amount(minute->grazers), short_amount(minute->hunters)};
-    // The litter and the heat first, so the bands down run over the litter's bar.
     for (const auto &[bar, color, name] : {std::tuple{panel.litter, litter_flow_color, "LITTER"},
                                            std::tuple{panel.heat, heat_flow_color, "HEAT"}}) {
         kinetra::overlay::draw_rectangle(runtime, bar.min, bar.max - bar.min, scaled(color, 0.45f));
@@ -1019,8 +890,6 @@ void draw_flows(Runtime &runtime, const Application &application, float census_t
         kinetra::draw_text(runtime, names[box], area.min + Vec2{4, 6}, 1, colors[box]);
         kinetra::draw_text(runtime, stocks[box], area.min + Vec2{4, 18}, 1, runtime.theme().colors.dim);
         if (box + 1 < panel.boxes.size()) {
-            // A band to the next level, in the color of what it carries, its units of the minute
-            // on it, or below it where it is too thin for them.
             const auto &next = panel.boxes[box + 1];
             const float tall = band(along[box]), middle = (area.min.y + area.max.y) / 2;
             if (tall > 0)
@@ -1035,7 +904,6 @@ void draw_flows(Runtime &runtime, const Application &application, float census_t
         }
         if (box == 0)
             continue;
-        // Down to the litter from the left of the box, and to the heat from its right.
         const float wide_died = band(died[box - 1]), wide_burnt = band(burnt[box - 1]);
         if (wide_died > 0)
             kinetra::overlay::draw_rectangle(runtime, {area.min.x + 10, area.max.y},
@@ -1043,8 +911,6 @@ void draw_flows(Runtime &runtime, const Application &application, float census_t
         if (wide_burnt > 0)
             kinetra::overlay::draw_rectangle(runtime, {area.max.x - 10 - wide_burnt, area.max.y},
                                              {wide_burnt, panel.heat.min.y - area.max.y}, heat_flow_color);
-        // Their units: what died left of its band, above the litter; what burnt right of its
-        // band, between the bars.
         const auto died_text = short_amount(died[box - 1]), burnt_text = short_amount(burnt[box - 1]);
         kinetra::draw_text(
             runtime, died_text,
@@ -1052,7 +918,6 @@ void draw_flows(Runtime &runtime, const Application &application, float census_t
             litter_flow_color);
         kinetra::draw_text(runtime, burnt_text, {area.max.x - 8, panel.litter.max.y + 4}, 1, heat_flow_color);
     }
-    // The litter decays into heat.
     if (const float wide = band(flows.decayed); wide > 0)
         kinetra::overlay::draw_rectangle(runtime, {panel.litter.max.x - 4 - wide, panel.litter.max.y},
                                          {wide, panel.heat.min.y - panel.litter.max.y}, heat_flow_color);
@@ -1065,8 +930,6 @@ void draw_flows(Runtime &runtime, const Application &application, float census_t
     kinetra::draw_text(runtime, line, {corner.x + 6, panel.heat.max.y + 18}, 1, runtime.theme().colors.dim);
 }
 
-/// One line of the statistics: its text, the HUD line it is drawn on (kinetra::hud::draw_line)
-/// and its color, and the explain card that says what it counts.
 struct StatisticsLine {
     std::string text;
     int line{};
@@ -1074,19 +937,15 @@ struct StatisticsLine {
     std::string_view card;
 };
 
-/// The statistics' lines that `application` shows now, lowest line first.
 std::vector<StatisticsLine> statistics_text(const Application &application) {
     std::vector<StatisticsLine> lines;
     const auto &world = application.world();
     const auto count = census(world);
     const auto &tally = world.tally();
     char line[224];
-    // The tribes, their counts, the food and the births and deaths per minute are the census
-    // panel's (draw_census()); the line keeps what has no row there.
     std::string hunted;
     if (count.hunters > 0 || tally.caught > 0)
         hunted = "  CAUGHT " + std::to_string(tally.caught);
-    // Each number with its unit or its scale: energy out of the most a creature stores.
     std::snprintf(line, sizeof line, "GENERATION %.1f MEAN, %u HIGHEST  MEAN ENERGY %.2f OF %g  CALLING %u%s",
                   static_cast<double>(count.mean_generation), count.max_generation,
                   static_cast<double>(count.mean_energy), static_cast<double>(world.settings().energy_limit),
@@ -1135,13 +994,10 @@ std::vector<StatisticsLine> statistics_text(const Application &application) {
     return lines;
 }
 
-/// Whether `controls` are given and shown this frame.
 bool touch_shown(const kinetra::ui::TouchControls<PlayAction> *controls) {
     return controls && controls->shown();
 }
 
-/// Where the name of the tool of `button`, a tool button of touch_controls(), stands: left of
-/// it, centered on its middle, in the small role of `theme` at `scale` (#1053).
 kinetra::ui::Rect tool_name_rect(const kinetra::ui::Theme &theme, float scale,
                                  const kinetra::ui::TouchControlState &button, std::string_view name) {
     const Vec2 size{kinetra::ui::text_width(theme, kinetra::ui::TextRole::small, name) * scale,
@@ -1150,8 +1006,6 @@ kinetra::ui::Rect tool_name_rect(const kinetra::ui::Theme &theme, float scale,
     return {{button.center.x - button.radius - gap - size.x, button.center.y - size.y / 2}, size};
 }
 
-/// The tool buttons of `controls` (touch_controls(): the stick, then one per hand_tools) with
-/// the name of each tool, in hand_tools' order.
 template <class Each>
 void for_each_tool_button(const kinetra::ui::TouchControls<PlayAction> &controls, Each each) {
     const auto states = controls.states();
@@ -1159,8 +1013,6 @@ void for_each_tool_button(const kinetra::ui::TouchControls<PlayAction> &controls
         each(states[index + 1], hand_tool_label(hand_tools[index]));
 }
 
-/// The tools' names beside their buttons while the touch controls show, so a thumb finds FIRE
-/// without the digit keys' order (#1053).
 void draw_tool_names(Runtime &runtime, const kinetra::ui::TouchControls<PlayAction> &controls) {
     const auto &theme = kinetra::ui::overlay_theme(runtime);
     const float scale = kinetra::DebugMenu::scale(runtime.camera.viewport);
@@ -1179,8 +1031,6 @@ void draw_statistics(Runtime &runtime, const Application &application,
                            line.color);
 }
 
-/// The icon of each rung of the ladder in the census panel, 5 × 7 pixels as a Glyph: a flame,
-/// a hut, a sown field, a wheel, a kiln with its chimney, a gear and a pick.
 constexpr std::array<kinetra::Glyph, craft_count> craft_icons{{{4, 12, 14, 27, 17, 27, 14},
                                                                {4, 14, 31, 17, 17, 21, 31},
                                                                {21, 21, 31, 0, 21, 21, 31},
@@ -1189,20 +1039,14 @@ constexpr std::array<kinetra::Glyph, craft_count> craft_icons{{{4, 12, 14, 27, 1
                                                                {10, 31, 17, 27, 17, 31, 10},
                                                                {14, 17, 4, 4, 4, 4, 4}}};
 
-/// The color of `tribe`'s swatch, bar and learned crafts: its category of the theme.
 Color census_color(const kinetra::ui::Theme &theme, std::uint8_t tribe) {
     return theme.colors.categories[tribe % theme.colors.categories.size()];
 }
 
-/// Where the census panel's bottom lies in `viewport`: a few pixels above the statistics'
-/// highest line.
 float census_bottom(const World &world, Vec2 viewport) {
     return kinetra::hud::line_top(viewport, statistics_lines(world)) - 6;
 }
 
-/// Draws the census panel of `application` (census_panel(), census_layout()) with the kit, in
-/// the runtime's theme, and returns its top; a row's swatch and bar in its tribe's category, a rung its tribe
-/// knows in that color and one it does not in the theme's border.
 float draw_census(Runtime &runtime, const Application &application) {
     const auto viewport = runtime.camera.viewport;
     const auto &theme = kinetra::ui::overlay_theme(runtime);
@@ -1242,7 +1086,6 @@ float draw_census(Runtime &runtime, const Application &application) {
     return layout.bounds.top();
 }
 
-/// What the overlays show over a view: each computed only while its overlay is on.
 struct OverlayView {
     float cell{overlay_cell};
     std::optional<TerritoryGrid> territory;
@@ -1268,8 +1111,6 @@ OverlayView overlay_view(const Application &application, kinetra::Aabb view) {
     return shown;
 }
 
-/// The overlays' colors in `theme`: food, light, smoke and heard calls each a category of their
-/// own, and energy from `danger` (none) to `on` (full). Territory takes its tribes' census colors.
 struct OverlayColors {
     Color food, light, smoke, hearing, low, full;
 };
@@ -1278,7 +1119,6 @@ OverlayColors overlay_colors(const kinetra::ui::Theme &theme) {
     return {category[2], category[3], category[7], category[1], theme.colors.danger, theme.colors.on};
 }
 
-/// The labels of the legend's rows, which Application::legend_hidden holds for a row pressed off.
 constexpr std::string_view food_row = "Food", light_row = "Fire light", smoke_row = "Kiln smoke",
                            hearing_row = "Heard calls", low_row = "Energy low", full_row = "Energy full",
                            territory_row = "Territory";
@@ -1287,13 +1127,10 @@ bool hidden(const Application &application, std::string_view label) {
     return application.legend_hidden.contains(std::string(label));
 }
 
-/// `color` with the alpha `alpha`.
 Color see_through(Color color, float alpha) {
     return {color.r, color.g, color.b, alpha};
 }
 
-/// Draws each cell of `grid` with a value above zero in the color `color_of(index, value)`
-/// gives; a color without alpha is left out.
 template <typename ColorOf> void fill_cells(Runtime &runtime, const Grid &grid, ColorOf color_of) {
     auto &renderer = runtime.renderer();
     const float half = grid.cell_size() / 2;
@@ -1307,10 +1144,6 @@ template <typename ColorOf> void fill_cells(Runtime &runtime, const Grid &grid, 
     }
 }
 
-/// Draws the overlays switched on over the view, in the runtime's theme: the territory in its
-/// tribes' colors, fading over the minute; food denser where more lies; the light of fires and
-/// the smoke of kilns; a line from each listener to the caller it heard; and a dot on each
-/// creature from `danger` to `on` by its energy. A row pressed off in the legend draws nothing.
 void draw_overlays(Runtime &runtime, const Application &application, const OverlayView &shown) {
     const auto &world = application.world();
     const auto &theme = kinetra::ui::overlay_theme(runtime);
@@ -1339,7 +1172,6 @@ void draw_overlays(Runtime &runtime, const Application &application, const Overl
         fill_cells(runtime, *shown.smoke,
                    [&](std::size_t, float) { return see_through(colors.smoke, 0.3f); });
     if (!shown.calls.empty() && !hidden(application, hearing_row)) {
-        // Between the creatures where the window draws them, not where the last tick left them.
         std::unordered_map<std::uint32_t, Vec2> drawn;
         for (const auto &creature : world.creatures())
             drawn.emplace(creature.id, application.drawn(creature).position);
@@ -1363,9 +1195,8 @@ void draw_overlays(Runtime &runtime, const Application &application, const Overl
     }
 }
 
-/// The least width of the overlays' legend in panel pixels, before the scale.
 constexpr float legend_least_width = 160;
-} // namespace
+}
 
 kinetra::Color surprise_color(float surprise, bool flashes) {
     const auto color = surprise > 0 ? surprise_better_color : surprise_worse_color;
@@ -1393,8 +1224,6 @@ Color creature_color(std::uint8_t tribe, const Body &body) {
     const auto color = tribe_color(tribe);
     if (body.hue == 0)
         return color;
-    // Hue, saturation and value of the tribe's color, the hue in sixths of the wheel, turned
-    // by the body's hue and turned back into red, green and blue.
     const float most = std::max({color.r, color.g, color.b}), least = std::min({color.r, color.g, color.b});
     const float range = most - least;
     float sixths = 0;
@@ -1411,7 +1240,6 @@ Color creature_color(std::uint8_t tribe, const Body &body) {
         float at = sixths + offset;
         while (at >= 6)
             at -= 6;
-        // The share of the range this channel holds at `at` sixths from its own peak.
         const float rise = std::clamp(std::min(at, 4 - at), 0.f, 1.f);
         return most - range * rise;
     };
@@ -1496,7 +1324,6 @@ CensusPanel census_panel(const Application &application) {
             panel.tribes.push_back(
                 {number, tribe_origin(world, number), count.tribes[tribe], know_how[tribe]});
         }
-    // The history holds a sample per simulated second: the last minute is its last 61.
     const auto &history = application.history();
     if (history.size() >= 2) {
         const auto span = std::min<std::size_t>(history.size() - 1, 60);
@@ -1524,11 +1351,9 @@ CensusLayout census_layout(const CensusPanel &panel, const kinetra::ui::Theme &t
     const float left = kinetra::hud::margin, width = census_width * scale;
     CensusLayout layout;
     layout.bounds = {{left, bottom - height}, {width, height}};
-    // The rows, as kinetra::ui::panel() leaves them: below the title bar, inside the padding.
     const float inner_left = left + pad, inner_width = width - 2 * pad;
     float top = bottom - height + row + pad;
     const float swatch = row - 6 * scale;
-    // The icons of the ladder, right-aligned: 5 pixels wide with 3 between, 7 high.
     const float icon_step = 8 * scale;
     const float icons = panel.crafts > 0 ? static_cast<float>(panel.crafts) * icon_step + gap : 0;
     const float bar_left = inner_left + swatch + gap;
@@ -1576,14 +1401,11 @@ BrainPanel brain_panel(Vec2 viewport) {
 
 std::array<Vec2, spine_beads> body_spine(const Pose &pose, float core, float radius, float phase) {
     const auto left = kinetra::perpendicular(pose.facing);
-    // The whole body leans into its turn, over limbs that stay (limbs()).
     const auto middle = pose.position + left * (lean_shift * radius * pose.lean);
     std::array<Vec2, spine_beads> spine;
     spine.fill(middle);
     if (core <= 0)
         return spine;
-    // The tail swings most and the head not at all, as a fish's body beats behind its head; it
-    // trails to the outside of a turn.
     const auto side = left * (radius * (tail_swing * kinetra::sin(phase) - tail_bend * pose.swing));
     for (std::size_t bead = 0; bead < spine_beads; ++bead) {
         const float behind = static_cast<float>(bead) / static_cast<float>(spine_beads - 1);
@@ -1597,7 +1419,6 @@ Limbs limbs(const Pose &pose, float core, float radius, float phase) {
     const float swing = leg_reach * radius * kinetra::sin(phase);
     Limbs result;
     if (core > 0) {
-        // Fins at the shoulders, a quarter of the way from head to middle, rowing together.
         const auto shoulder = pose.position + pose.facing * (core * 0.5f);
         for (const float hand : {1.f, -1.f})
             result.at[result.count++] = shoulder + side * (hand * radius) + pose.facing * swing;
@@ -1612,8 +1433,6 @@ Limbs limbs(const Pose &pose, float core, float radius, float phase) {
 
 namespace {
 
-// The logic layer may not include the runtime's settings_view.h, so HandToolbar keeps its own
-// numbers; here, where both are visible, they are held to the settings overlay's row (#714).
 static_assert(HandToolbar::left == kinetra::SettingsOverlay::debug_button_right,
               "the hand's toolbar starts right of the DEBUG cell, where the overlay's row ends");
 static_assert(kinetra_lab::Guide::help_rect().corner.x + kinetra_lab::Guide::help_rect().size.x <=
@@ -1624,8 +1443,6 @@ static_assert(HandToolbar::height == kinetra::SettingsOverlay::toolbar_height,
 static_assert(HandToolbar::inset == kinetra::SettingsOverlay::toolbar_inset,
               "the hand's buttons are drawn at the settings overlay's inset");
 
-/// The color a tool's button is filled with when selected, and its preview ring: STONE in
-/// the color its pieces are drawn in, HUNTERS in the hunters' rim (rim_color()).
 Color hand_tool_color(const kinetra::ui::Theme &theme, HandTool tool) {
     switch (tool) {
     case HandTool::food:
@@ -1642,8 +1459,6 @@ Color hand_tool_color(const kinetra::ui::Theme &theme, HandTool tool) {
     return food_color;
 }
 
-/// The explain card of a tool's toolbar button; HUNTERS where the world does not offer it has
-/// a card of its own that says why it is dimmed.
 const char *hand_tool_card(HandTool tool, bool offered) {
     switch (tool) {
     case HandTool::food:
@@ -1660,10 +1475,6 @@ const char *hand_tool_card(HandTool tool, bool offered) {
     return "evo.hand.food";
 }
 
-/// The hand's toolbar on the settings overlay's row: the HAND label, then a button per tool with
-/// its digit and its name (HandToolbar::named_cells) or a swatch of its color, the selected one
-/// filled in the tool's color, a tool the world does not offer dimmed (FIRE and STONE where it
-/// has no camps).
 void draw_hand_toolbar(Runtime &runtime, const Application &application) {
     const auto hand_cell = HandToolbar::label();
     const float hand_width = kinetra::drawn_text_width(runtime, "HAND");
@@ -1692,7 +1503,6 @@ void draw_hand_toolbar(Runtime &runtime, const Application &application) {
         const Color text = selected  ? runtime.theme().colors.surface
                            : offered ? runtime.theme().colors.text
                                      : runtime.theme().colors.rule;
-        // The digit, and without names a swatch of the tool's color after a gap: centered together.
         constexpr float swatch = 6, gap = 4;
         const float width = kinetra::drawn_text_width(runtime, label);
         const float drawn = HandToolbar::named_cells ? width : width + gap + swatch;
@@ -1705,7 +1515,6 @@ void draw_hand_toolbar(Runtime &runtime, const Application &application) {
                 selected  ? runtime.theme().colors.surface
                 : offered ? hand_tool_color(runtime.theme(), tool)
                           : runtime.theme().colors.rule);
-        // A running drought drains along the bottom of its button.
         if (tool == HandTool::drought && application.world().drought_ticks() > 0) {
             const auto &settings = application.world().settings();
             const float share = std::clamp(static_cast<float>(application.world().drought_left()) /
@@ -1719,8 +1528,6 @@ void draw_hand_toolbar(Runtime &runtime, const Application &application) {
     }
 }
 
-/// Whether the pointer is on the world, where the hand's preview shows: off the toolbar and off
-/// the brain panel while that is shown.
 bool pointer_on_world(Runtime &runtime, bool brain_shown) {
     const auto mouse = runtime.input().mouse;
     const kinetra::Aabb pointer{mouse, mouse};
@@ -1728,9 +1535,6 @@ bool pointer_on_world(Runtime &runtime, bool brain_shown) {
            !(brain_shown && brain_panel(runtime.camera.viewport).bounds.overlaps(pointer));
 }
 
-/// The drought's mark over the whole view (drought_look): the preview while DROUGHT is
-/// selected and a click would start one (`preview`), and the running drought. Screen space, so
-/// it reads the same in every habitat, the open world's too.
 void draw_drought_mark(Runtime &runtime, const Application &application, bool preview) {
     const bool running = application.world().drought_ticks() > 0;
     if (!running && !preview)
@@ -1750,10 +1554,6 @@ void draw_drought_mark(Runtime &runtime, const Application &application, bool pr
     }
 }
 
-/// The top of a line of text at the top right: FIRE's feedback is line 0 and the drought's
-/// countdown follows it. Under the frame-time graph while that shows, which takes the corner,
-/// and in a world of one line under the top row, whose ladder reaches the right edge in a
-/// narrow window.
 float top_right_line(const Application &application, int line) {
     const float first = application.frame_times  ? kinetra::FrameTimeGraph::origin({}).y +
                                                        kinetra::FrameTimeGraph::total_height + 4
@@ -1762,12 +1562,10 @@ float top_right_line(const Application &application, int line) {
     return first + 12.f * static_cast<float>(line);
 }
 
-/// The line of the drought's countdown at the top right: under FIRE's feedback when that shows.
 float drought_countdown_top(const Application &application) {
     return top_right_line(application, application.fire_feedback().empty() ? 0 : 1);
 }
 
-/// The running drought's countdown at the top right, under FIRE's feedback when that shows.
 void draw_drought_countdown(Runtime &runtime, const Application &application) {
     const auto text = application.drought_countdown();
     if (text.empty())
@@ -1777,8 +1575,6 @@ void draw_drought_countdown(Runtime &runtime, const Application &application) {
     kinetra::draw_text(runtime, text, {left, top}, 1, drought_color);
 }
 
-/// HUNTERS' pack in its preview (pack_look): a hunter's ring and core per hunter in a row
-/// across the ring's upper half, its size in the middle, or its size in the hint at `hint_at`.
 void draw_pack(Runtime &runtime, const Application &application, const HandPreview &preview, Color color,
                Vec2 hint_at) {
     switch (pack_look) {
@@ -1789,7 +1585,6 @@ void draw_pack(Runtime &runtime, const Application &application, const HandPrevi
         for (int hunter = 0; hunter < preview.pack; ++hunter) {
             const float across =
                 (static_cast<float>(hunter) - static_cast<float>(preview.pack - 1) / 2) * spacing;
-            // Above the pointer (world Y up), clear of the hint below it.
             const Vec2 at = preview.center + Vec2{across, 0.45f * preview.radius};
             kinetra::draw_debug_circle(runtime, at, body * hunter_ring, color);
             kinetra::draw_debug_circle(runtime, at, body * hunter_hollow, color);
@@ -1811,8 +1606,6 @@ void draw_pack(Runtime &runtime, const Application &application, const HandPrevi
     }
 }
 
-/// What the selected tool would do under the pointer: its ring in the world and, for FIRE and
-/// STONE, the hint beside it. Not drawn while the pointer is on the toolbar or the brain panel.
 void draw_hand_preview(Runtime &runtime, const Application &application, bool brain_shown) {
     const auto mouse = runtime.input().mouse;
     if (!pointer_on_world(runtime, brain_shown))
@@ -1832,8 +1625,6 @@ void draw_hand_preview(Runtime &runtime, const Application &application, bool br
         kinetra::draw_text(runtime, preview.hint, hint_at, 1, color);
 }
 
-/// The habitat's title: a small panel at the top, centered, or right of the hand's toolbar
-/// where the window is too narrow for that, with the name of the world's configuration.
 kinetra::Aabb habitat_title(Vec2 viewport, std::string_view label) {
     constexpr float pad = 8, height = HandToolbar::height - 2 * HandToolbar::inset;
     const Vec2 size{kinetra::text_width(label) + 2 * pad, height};
@@ -1852,22 +1643,14 @@ void draw_habitat_title(Runtime &runtime, const Application &application) {
                        runtime.theme().colors.text);
 }
 
-/// One line (#1032, look A of the plan): the ring around the creature the camera follows,
-/// in its radii and in screen pixels; how long the first child's mark shows, in simulated
-/// seconds; and the ladder's chips at the top, in screen pixels.
 constexpr float line_ring_radii = 1.9f, line_ring_pixels = 3;
 constexpr double first_child_seconds = 2.5;
 constexpr float chip_width = 92, chip_gap = 6;
 
-/// The share of the energy that splits `creature` (evo::WorldSettings::breed_energy, scaled
-/// by its mass), from 0 to 1: how full its ring is.
 float split_share(const WorldSettings &settings, const Creature &creature) {
     return std::clamp(creature.energy / (settings.breed_energy * scale_of(creature.body).mass), 0.f, 1.f);
 }
 
-/// The chips of the ladder at the top, in rung order: centered, or right of the hand's
-/// toolbar where the window is too narrow for that, as the habitat's title. Where the row
-/// does not fit between the toolbar and the right edge, the chips narrow to fit it.
 std::array<kinetra::Aabb, rung_count> ladder_chips(Vec2 viewport) {
     constexpr float height = HandToolbar::height - 2 * HandToolbar::inset;
     constexpr float gaps = (rung_count - 1) * chip_gap;
@@ -1883,14 +1666,10 @@ std::array<kinetra::Aabb, rung_count> ladder_chips(Vec2 viewport) {
     return chips;
 }
 
-/// Whether the chips are wide enough for a rung's name and its time; narrower chips show the
-/// names alone, and a reached rung is still filled.
 bool chips_hold_times(const std::array<kinetra::Aabb, rung_count> &chips) {
     return chips.front().max.x - chips.front().min.x >= kinetra::text_width("FIELD 10:00") + 14;
 }
 
-/// A chip's text: the rung, and once reached its simulated time, rounded to whole seconds as
-/// tools/evo_observe/pace.py prints them: `CAMP 0:28`. Without `timed`, the rung alone.
 std::string chip_text(const Ladder &ladder, Rung rung, float tick_seconds, bool timed) {
     std::string text(rung_name(rung));
     if (const auto &reached = ladder.reached(rung); reached && timed) {
@@ -1902,16 +1681,12 @@ std::string chip_text(const Ladder &ladder, Rung rung, float tick_seconds, bool 
     return text;
 }
 
-/// The explain card of the chip of `rung`.
 std::string_view chip_card(Rung rung) {
     constexpr std::array<std::string_view, rung_count> cards{
         "evo.line.child", "evo.line.camp", "evo.line.fire", "evo.line.hut", "evo.line.field"};
     return cards.at(static_cast<std::size_t>(rung));
 }
 
-/// The ladder in place of the habitat's title: a reached rung's chip is filled with its time,
-/// the next one outlined in the accent, the rest dim.
-/// Where the clock stands: centered under the ladder's chips, as wide as `text`.
 kinetra::Aabb night_clock_rect(Vec2 viewport, std::string_view text) {
     const auto chips = ladder_chips(viewport);
     const float width = kinetra::text_width(text);
@@ -1920,7 +1695,6 @@ kinetra::Aabb night_clock_rect(Vec2 viewport, std::string_view text) {
     return {{center - width / 2, top}, {center + width / 2, top + 8}};
 }
 
-/// The clock under the ladder, amber by night (#1048).
 void draw_night_clock(Runtime &runtime, const World &world) {
     const auto clock = world.night_clock();
     if (!clock)
@@ -1953,8 +1727,6 @@ void draw_ladder(Runtime &runtime, const Application &application) {
     }
 }
 
-/// Where a creature's name is drawn in a world of one line: centered above its ring, at twice
-/// the size for the creature the camera follows. Screen pixels.
 kinetra::Aabb line_name_box(const kinetra::Camera2D &camera, const WorldSettings &settings, Vec2 at,
                             float body_size, std::string_view name, bool followed) {
     const float scale = followed ? 2.f : 1.f;
@@ -1965,8 +1737,6 @@ kinetra::Aabb line_name_box(const kinetra::Camera2D &camera, const WorldSettings
     return {corner, corner + size};
 }
 
-/// Where the first child's mark says FIRST CHILD, `age` from 0 to 1 through its seconds: it
-/// rises from above the child as the mark widens. Screen pixels.
 kinetra::Aabb first_child_text(const kinetra::Camera2D &camera, Vec2 at, float age) {
     constexpr std::string_view text = "FIRST CHILD";
     const Vec2 size{kinetra::text_width(text), 7};
@@ -1975,7 +1745,6 @@ kinetra::Aabb first_child_text(const kinetra::Camera2D &camera, Vec2 at, float a
     return {corner, corner + size};
 }
 
-/// How far the first child's mark is through its seconds, from 0 to 1, while it shows.
 std::optional<float> first_child_age(const Application &application) {
     const auto &child = application.first_child();
     if (!child)
@@ -1987,8 +1756,6 @@ std::optional<float> first_child_age(const Application &application) {
     return static_cast<float>(seconds / first_child_seconds);
 }
 
-/// A ring of `radius` around `at`, `width` screen pixels wide, filled clockwise from the top to
-/// `share` in `full` and the rest in `empty`.
 void draw_ring(Runtime &runtime, Vec2 at, float radius, float share, float width, Color full, Color empty) {
     constexpr int steps = 72;
     const float line = width / runtime.camera.pixels_per_unit;
@@ -2001,8 +1768,6 @@ void draw_ring(Runtime &runtime, Vec2 at, float radius, float share, float width
     }
 }
 
-/// A world of one line over the meadow: the ring of the selected creature, filling toward its
-/// split; every name the line was given, above its creature; and the first child's mark.
 void draw_line(Runtime &runtime, const Application &application) {
     const auto &world = application.world();
     const auto &settings = world.settings();
@@ -2031,16 +1796,14 @@ void draw_line(Runtime &runtime, const Application &application) {
     }
 }
 
-/// Where draw_history() puts the population graph.
 kinetra::Aabb history_box(Vec2 viewport) {
     const Vec2 corner{viewport.x - history_width - history_pad, viewport.y - history_height - history_pad};
     return {corner, corner + Vec2{history_width, history_height}};
 }
 
-} // namespace
+}
 
 void draw_hold_ring(Runtime &runtime, Vec2 at, float share) {
-    // Around the finger's tip, wider than a fingertip, in screen pixels.
     constexpr float radius_pixels = 34, width_pixels = 5;
     const auto &colors = runtime.theme().colors;
     const auto &camera = runtime.camera;
@@ -2061,7 +1824,6 @@ bool on_tool_name(const kinetra::ui::TouchControls<PlayAction> &controls, const 
 }
 
 namespace {
-/// overlay_legend_rows() for the overlays `shown`.
 std::vector<kinetra::ui::LegendRow> legend_rows(const Application &application,
                                                 const kinetra::ui::Theme &theme, const OverlayView &shown) {
     std::vector<kinetra::ui::LegendRow> rows;
@@ -2104,7 +1866,7 @@ std::vector<kinetra::ui::LegendRow> legend_rows(const Application &application,
     }
     return rows;
 }
-} // namespace
+}
 
 std::vector<kinetra::ui::LegendRow> overlay_legend_rows(const Application &application,
                                                         const kinetra::ui::Theme &theme, kinetra::Aabb view) {
@@ -2116,8 +1878,6 @@ std::vector<kinetra::ui::LegendRow> overlay_legend_rows(const Application &appli
 float overlay_legend_width(const kinetra::ui::Theme &theme, std::span<const kinetra::ui::LegendRow> rows) {
     using kinetra::ui::TextRole;
     const auto &metrics = theme.metrics;
-    // As legend() lays a row out: padding, swatch, gap, label, gap, note, then the check's icon
-    // (five pixels wide) and padding; the title row has the fold icon before its title.
     float widest = metrics.padding + 5 + metrics.gap +
                    kinetra::ui::text_width(theme, TextRole::heading, "Overlays") + metrics.padding;
     for (const auto &row : rows) {
@@ -2139,8 +1899,6 @@ kinetra::ui::Rect overlay_legend_rect(const Application &application, const kine
     const kinetra::ui::Frame frame(none, theme, scale, state);
     const kinetra::ui::LegendState legend{application.legend_open};
     const float top = map_clear_top(application, theme, viewport);
-    // As far up as the hint strip stood before #938 (34 pixels and its 22 scaled ones), so the
-    // legend's place stays as it was and clear of the bottom-left touch controls' reach then.
     const float bottom = std::min(statistics_top(application, viewport), viewport.y - 34 - 22 * scale) - 6;
     const float height = std::min(kinetra::ui::legend_height(frame, rows.size(), legend), bottom - top);
     return {{kinetra::hud::margin, top}, {overlay_legend_width(theme, rows) * scale, std::max(0.f, height)}};
@@ -2148,7 +1906,6 @@ kinetra::ui::Rect overlay_legend_rect(const Application &application, const kine
 
 bool press_overlay_legend(Application &application, const kinetra::Input &input,
                           const kinetra::Camera2D &camera, const kinetra::ui::Theme &theme) {
-    // The pointer's press: a left click, or a finger's tap (#1053).
     const auto point = kinetra::ui_actions(input).point;
     if (!point.started && !input.right_clicked)
         return false;
@@ -2158,7 +1915,6 @@ bool press_overlay_legend(Application &application, const kinetra::Input &input,
     const auto rect = overlay_legend_rect(application, theme, camera.viewport, rows);
     if (!rect.contains(point.started ? point.position : input.mouse))
         return false;
-    // A right click on the legend drops no food under it, and changes nothing.
     if (!point.started)
         return true;
     kinetra::ui::FrameState state;
@@ -2176,8 +1932,6 @@ bool press_overlay_legend(Application &application, const kinetra::Input &input,
 }
 
 namespace {
-/// Draws the overlays' legend (overlay_legend_rows() for the overlays `shown`,
-/// overlay_legend_rect()) with the kit, in the runtime's theme; nothing while no overlay shows.
 void draw_overlay_legend(Runtime &runtime, const Application &application, const OverlayView &shown) {
     const auto &theme = kinetra::ui::overlay_theme(runtime);
     auto rows = legend_rows(application, theme, shown);
@@ -2191,9 +1945,6 @@ void draw_overlay_legend(Runtime &runtime, const Application &application, const
     kinetra::ui::LegendState legend{application.legend_open};
     kinetra::ui::legend(frame, rect, "Overlays", rows, legend, "evo.overlay.legend");
 }
-/// Draws the chronicle feed of `application` (chronicle_feed(), feed_layout()) with the kit, in
-/// the runtime's theme: each entry's time dim, its words in the theme's text, a discovery in its
-/// accent, all at the entry's alpha. Nothing outside a settling world or before the first event.
 void draw_chronicle(Runtime &runtime, const Application &application, bool brain_shown) {
     const auto &world = application.world();
     if (!world.settings().settling || world.chronicle().empty())
@@ -2211,7 +1962,6 @@ void draw_chronicle(Runtime &runtime, const Application &application, bool brain
     kinetra::ui::Frame frame(none, theme, scale, state, &runtime);
     kinetra::ui::panel(frame, layout->bounds, "Chronicle", "evo.hud.chronicle");
     const auto role = kinetra::ui::TextRole::body;
-    // The time column as wide as the widest time in the feed, so a long run's times keep clear of the words.
     float widest = 0;
     for (const auto &entry : feed)
         widest = std::max(widest, kinetra::ui::text_width(theme, role, feed_time(entry.seconds)));
@@ -2229,12 +1979,11 @@ void draw_chronicle(Runtime &runtime, const Application &application, bool brain
                                faded(entry.discovery ? theme.colors.accent : theme.colors.text));
     }
 }
-} // namespace
+}
 
 kinetra::SettingsOverlay make_settings(Application &application, kinetra::Accessibility &accessibility,
                                        kinetra::SoundSettings &sound,
                                        std::vector<kinetra::ActionRow> my_data) {
-    // SIM CONTROLS lists Evo's own keys; the time keys every lab shares are debug controls.
     std::vector<std::string> sim_controls{"CLICK  FOLLOW A CREATURE", "1 / 2  PICK HAND TOOL",
                                           "RIGHT CLICK  USE HAND TOOL", "WASD / ARROWS  FREE CAMERA",
                                           "G  NEXT GROUP"};
@@ -2253,7 +2002,6 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
     runtime.begin(background);
     const auto &world = application.world();
     draw_meadow(runtime, application);
-    // The overlays over the view, computed once for their drawing and their legend.
     std::optional<OverlayView> shown;
     if (application.debug && application.overlays.any())
         shown = overlay_view(application, camera_view(runtime.camera));
@@ -2261,8 +2009,6 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
         draw_debug_layers(runtime, world, application.layers);
     if (shown)
         draw_overlays(runtime, application, *shown);
-    // The creature the camera follows by itself in a world of one line is not inspected: its
-    // brain panel and senses open with a click (#1032).
     const auto *chosen = application.chosen();
     const bool of_line = application.one_line();
     std::size_t listeners = 0;
@@ -2275,7 +2021,6 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
     }
     if (of_line)
         draw_line(runtime, application);
-    // The drought's mark lies under the panels: its preview where the hand's preview shows.
     const bool hand_shown = !settings.visible() && !name_draft && !explaining;
     draw_drought_mark(runtime, application,
                       hand_shown && application.hand_tool == HandTool::drought &&
@@ -2283,7 +2028,6 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
                           pointer_on_world(runtime, chosen != nullptr));
     if (application.statistics) {
         draw_statistics(runtime, application, controls);
-        // The panels of the bottom corners rest while the touch controls take the corners.
         if (!touch_shown(controls)) {
             const float census_top = draw_census(runtime, application);
             draw_history(runtime, application);
@@ -2294,7 +2038,6 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
     if (chosen)
         draw_brain(runtime, application, *chosen, listeners, name_draft);
     if (!settings.visible() && !name_draft) {
-        // In explain mode the pointer points at things, so the tool's ring stays away.
         if (!explaining)
             draw_hand_preview(runtime, application, chosen != nullptr);
         draw_hand_toolbar(runtime, application);
@@ -2332,19 +2075,12 @@ kinetra::ui::Rect rect_of(kinetra::Aabb box) {
     return {box.min, box.max - box.min};
 }
 
-/// The pointer's reach around a line drawn a pixel wide, in screen pixels to either side.
 constexpr float line_reach = 3;
 
-/// What the debug layers and the selection draw this frame, as explain mode registers it.
 struct Overlays {
-    /// The creatures draw_debug_layers() draws a velocity, senses or goal for, the selected one
-    /// first.
     std::vector<const Creature *> drawn;
-    /// The creatures draw_call_listeners() links to the selected caller.
     std::vector<const Creature *> listeners;
-    /// Where the selected creature is drawn; none without a selection.
     std::optional<Vec2> at;
-    /// A body radius of one's sense reach in world units.
     float reach{};
 };
 
@@ -2373,10 +2109,6 @@ Overlays overlays_of(const Application &application, const kinetra::Camera2D &ca
     return overlays;
 }
 
-/// Registers the circles of the debug layers and the selection: the SENSES circles, the
-/// listeners' rings, the selected creature's reach and ring, and TERRAIN's outlines of the rocks. A circle
-/// registers filled, so they go beneath everything that lies on the ground, which keeps its own card inside
-/// one.
 void explain_discs(kinetra::ui::Frame &frame, const Application &application, const kinetra::Camera2D &camera,
                    const Overlays &overlays, const Creature *chosen) {
     const auto &world = application.world();
@@ -2395,17 +2127,11 @@ void explain_discs(kinetra::ui::Frame &frame, const Application &application, co
         disc(*overlays.at, own * (1 + settings.sense.radii), "evo.object.reach");
         disc(*overlays.at, own * 1.5f, "evo.object.selection");
     }
-    // TERRAIN's outline of a rock: a disc a line's reach wider than the rock, so its rim
-    // outside the rock answers TERRAIN, also inside another circle, and the rock keeps its own card.
     if (application.debug && application.layers.terrain && !world.open_terrain())
         for (const auto &rock : world.rocks())
             disc(rock.position, rock.radius + camera.world_length(line_reach), "evo.layer.terrain");
 }
 
-/// Registers the lines of the debug layers and the selection, over the ground and beneath the
-/// creatures' bodies, so a body keeps its card under its own lines: TERRAIN's outlines of walls
-/// and of the open world's squares as their edges, so what they outline keeps its card, then
-/// velocities, goals, the call's links and the selected creature's goal and attention.
 void explain_lines(kinetra::ui::Frame &frame, const Application &application, const kinetra::Camera2D &camera,
                    const Overlays &overlays, const Creature *chosen) {
     const auto &world = application.world();
@@ -2452,7 +2178,6 @@ void explain_lines(kinetra::ui::Frame &frame, const Application &application, co
     if (chosen) {
         if (const auto attractor = world.attractor_of(*chosen))
             segment(*overlays.at, *attractor, "evo.object.goal");
-        // Computed again for the attention, as draw_brain() does: one creature a frame.
         const auto state = brain_state(application, *chosen);
         if (state.mind)
             if (const auto line = attention_line(world, *chosen, state.objects, state.thought.attention))
@@ -2460,20 +2185,16 @@ void explain_lines(kinetra::ui::Frame &frame, const Application &application, co
     }
 }
 
-/// Registers the box `area` of the world with `card`.
 void explain_box(kinetra::ui::Frame &frame, kinetra::Aabb area, std::string_view card) {
     const std::array core{area.min, Vec2{area.max.x, area.min.y}, area.max, Vec2{area.min.x, area.max.y}};
     frame.explain_world(core, 0, card);
 }
 
-/// Registers the disc of `radius` around `center` with `card`.
 void explain_disc(kinetra::ui::Frame &frame, Vec2 center, float radius, std::string_view card) {
     const std::array core{center};
     frame.explain_world(core, radius, card);
 }
 
-/// Lists in `live`, when given, the entries `frame` registered from `first` on as pieces of the
-/// camp at `camp` in World::camps().
 void note_camp(const kinetra::ui::Frame &frame, std::vector<LiveObject> *live, std::size_t first,
                std::size_t camp) {
     if (live)
@@ -2481,9 +2202,6 @@ void note_camp(const kinetra::ui::Frame &frame, std::vector<LiveObject> *live, s
             live->push_back({entry, true, static_cast<std::uint32_t>(camp)});
 }
 
-/// Registers the ground of the camps as draw_camp_grounds() draws it: a working kiln's smoke,
-/// a fire's light, then each camp's trodden ground, the shelter of its huts and its field,
-/// each listed in `live` as its camp's.
 void explain_camp_grounds(kinetra::ui::Frame &frame, const World &world, std::vector<LiveObject> *live) {
     const auto &settings = world.settings();
     for (std::size_t index = 0; index < world.camps().size(); ++index)
@@ -2510,9 +2228,6 @@ void explain_camp_grounds(kinetra::ui::Frame &frame, const World &world, std::ve
     }
 }
 
-/// Registers what stands in the camps as draw_camps() draws it: the pile, the hearth, the
-/// fire, the huts, the kiln, the mine, the engine and the waiting carts, each listed in `live`
-/// as its camp's.
 void explain_camps(kinetra::ui::Frame &frame, const World &world, std::vector<LiveObject> *live) {
     const auto &settings = world.settings();
     const float unit = settings.creature_radius;
@@ -2548,8 +2263,6 @@ void explain_camps(kinetra::ui::Frame &frame, const World &world, std::vector<Li
     }
 }
 
-/// Registers what `creature` carries as draw_meadow() draws it after its body, `radius` wide
-/// with `core` along its spine: the spark of fire, its cart, its stones or wedge, and its load.
 void explain_carried(kinetra::ui::Frame &frame, const Application &application, const Creature &creature,
                      float radius, float core) {
     const auto pose = application.drawn(creature);
@@ -2576,8 +2289,6 @@ void explain_carried(kinetra::ui::Frame &frame, const Application &application, 
     }
 }
 
-/// The sense groups of the brain panel, in its rows, each with its card: the rows of a group
-/// mean the same thing for another sector or axis.
 struct SenseGroup {
     std::size_t first, count;
     std::string_view card;
@@ -2594,9 +2305,6 @@ constexpr std::array<SenseGroup, 7> sense_groups{{
 static_assert(sense_groups.back().first + sense_groups.back().count == senses::count,
               "the sense groups cover every sense");
 
-/// Registers the brain panel of `creature` as draw_brain() draws it: the panel, its title, its
-/// buttons, the sense groups, the weights, the hidden units and the actions; a mind's attention,
-/// and the TD error while it shows.
 void explain_brain(kinetra::ui::Frame &frame, const Application &application, const Creature &creature,
                    Vec2 viewport, bool naming) {
     const auto &world = application.world();
@@ -2629,7 +2337,6 @@ void explain_brain(kinetra::ui::Frame &frame, const Application &application, co
                        {rows.sense_x + half_node + 2 - corner.x - brain_pad,
                         brain_row * static_cast<float>(group.count)}},
                       group.card);
-    // The units with a mind's frame, time constant and drive square beside each.
     const auto top = brain_unit(viewport, 0), bottom = brain_unit(viewport, hidden_count - 1);
     frame.explain(
         {{top.x - 32, top.y - half_node - 2}, {32 + brain_node + 4, bottom.y - top.y + brain_node + 4}},
@@ -2639,7 +2346,6 @@ void explain_brain(kinetra::ui::Frame &frame, const Application &application, co
     for (std::size_t o = 0; o < output_count; ++o) {
         const float width = std::max(brain_node, kinetra::text_width(action_names[o]));
         const auto at = rows.actions[o];
-        // Its square, and its name under it.
         frame.explain({{at.x - width / 2, at.y - half_node}, {width, half_node + 17}}, action_cards[o]);
     }
     if (creature.learned.kind() == BrainKind::mind)
@@ -2647,7 +2353,7 @@ void explain_brain(kinetra::ui::Frame &frame, const Application &application, co
     if (const auto surprise = surprise_text(world, creature); !surprise.empty())
         text(rows.actions[2] + Vec2{-24, 24}, surprise, "evo.brain.surprise");
 }
-} // namespace
+}
 
 PlayAction tool_action(HandTool tool) {
     switch (tool) {
@@ -2670,7 +2376,6 @@ const kinetra::Bindings<PlayAction> &bindings() {
         using kinetra::Key;
         kinetra::Bindings<PlayAction> result;
         result.move = kinetra_lab::bindings().move;
-        // A drag pans by touch only: the right button places the hand's tool (#1053).
         result.pan = {};
         for (std::size_t index = 0; index < hand_tools.size(); ++index)
             result[tool_action(hand_tools[index])] = {{{tool_keys[index]}}, {}};
@@ -2707,14 +2412,12 @@ StatisticsPlace statistics_place(const Application &application, Vec2 viewport,
     float widest = 0;
     for (const auto &line : statistics_text(application))
         widest = std::max(widest, kinetra::text_width(line.text));
-    // Between the inner edges of the left corner's controls and the right corner's.
     float left = 0, right = viewport.x;
     for (const auto &state : controls->states())
         if (state.center.x < viewport.x / 2)
             left = std::max(left, state.center.x + state.radius);
         else
             right = std::min(right, state.center.x - state.radius);
-    // The tools' names beside their buttons (#1053) are the controls' too.
     const float name_scale = kinetra::DebugMenu::scale(viewport);
     for_each_tool_button(*controls, [&](const kinetra::ui::TouchControlState &button, std::string_view name) {
         const auto rect = tool_name_rect(theme, name_scale, button, name);
@@ -2742,7 +2445,6 @@ float statistics_top(const Application &application, Vec2 viewport,
         return statistics_place(application, viewport, controls, theme).line_top(viewport, highest);
     }
     const auto &world = application.world();
-    // The census panel as the default theme lays it out (the runtime's theme by default).
     const float census = census_layout(census_panel(application), kinetra::ui::default_theme(),
                                        kinetra::DebugMenu::scale(viewport), census_bottom(world, viewport))
                              .bounds.top();
@@ -2787,12 +2489,9 @@ std::string_view event_card(EventKind kind) {
 }
 
 namespace {
-/// The crafts in words, in the ladder's order.
 constexpr std::array<std::string_view, craft_count> craft_words{
     "fire", "building", "farming", "the wheel", "smelting", "the engine", "mining"};
 
-/// The crafts of the bits of `known` (a bit per Craft) in words, in the ladder's order,
-/// separated by commas; `none` when it holds none.
 std::string crafts_in_words(std::uint8_t known, std::string_view none) {
     std::string words;
     for (std::size_t rung = 0; rung < craft_count; ++rung)
@@ -2800,7 +2499,7 @@ std::string crafts_in_words(std::uint8_t known, std::string_view none) {
             words += (words.empty() ? "" : ", ") + std::string(craft_words[rung]);
     return words.empty() ? std::string(none) : words;
 }
-} // namespace
+}
 
 std::vector<FeedEntry> chronicle_feed(std::span<const Event> chronicle, float now, float tick_seconds,
                                       const kinetra::ui::Motion &motion) {
@@ -2886,7 +2585,6 @@ std::optional<FeedLayout> feed_layout(std::size_t entries, const kinetra::ui::Th
     if (brain_shown && layout.bounds.top() < attention_panel(viewport).max.y + 6 &&
         layout.bounds.left() < attention_panel(viewport).max.x)
         return std::nullopt;
-    // The rows, as kinetra::ui::panel() leaves them: below the title bar, inside the padding.
     float top = bottom - height + row + pad;
     for (std::size_t index = 0; index < entries; ++index, top += row + gap)
         layout.rows.push_back({{right - width + pad, top}, {width - 2 * pad, row}});
@@ -2955,8 +2653,6 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
         const std::array core{center};
         frame.explain_world(core, radius, card);
     };
-    // As draw_meadow() draws them: the ground, which the habitat's card explains, and what lies
-    // on it, then the creatures.
     box(world.open_terrain() ? camera_view(camera) : world.bounds(), configuration_card(configuration));
     if (const auto *terrain = world.open_terrain())
         terrain->each(camera_view(camera), [&](const OpenTile &tile) {
@@ -2967,7 +2663,6 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
         box(*beyond, "evo.object.rift_beyond");
     for (const auto &patch : world.patches())
         circle(patch.center, rules.patch_radius, "evo.object.patch");
-    // The overlays' cells and lines lie over the ground, beneath what stands on it.
     if (application.debug && application.overlays.any()) {
         const auto shown = overlay_view(application, camera_view(camera));
         const auto cells = [&box](const Grid &grid, std::string_view card) {
@@ -2996,9 +2691,6 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
             }
         }
     }
-    // The circles of the layers and the selection lie over the ground's areas and beneath what
-    // lies on them, their lines over it (explain_discs(), explain_lines()).
-    // As render(): the creature a line's camera follows by itself is not inspected.
     const auto *chosen = application.chosen();
     const bool of_line = application.one_line();
     const auto overlays = overlays_of(application, camera, chosen);
@@ -3065,7 +2757,6 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
                            {kinetra::text_width(name), 8}},
                           "evo.object.name");
     if (of_line) {
-        // As draw_line() draws them: the ring, the names, the first child's mark.
         if (const auto *followed = application.selected()) {
             const float radius = rules.creature_radius * followed->body.size * line_ring_radii;
             const auto at = application.drawn(*followed).position;
@@ -3084,7 +2775,6 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
             frame.explain(rect_of(first_child_text(camera, application.first_child()->at, *age)),
                           "evo.line.first_child");
     }
-    // The screen, as render() draws it.
     if (application.statistics) {
         const auto place = statistics_place(application, viewport, controls, frame.theme());
         for (const auto &line : statistics_text(application))
@@ -3168,7 +2858,6 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
                       "evo.hand.feedback");
     }
     if (const auto text = application.drought_countdown(); !text.empty()) {
-        // Where draw_drought_countdown() puts it: under FIRE's feedback when that shows.
         const float width = kinetra::text_width(text);
         const float top = drought_countdown_top(application);
         frame.explain({{viewport.x - width - 12, top}, {width, 8}}, "evo.hand.drought_countdown");
@@ -3177,15 +2866,12 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
         frame.explain({kinetra::FrameTimeGraph::origin(viewport) - Vec2{4, 4},
                        {kinetra::FrameTimeGraph::width + 8, kinetra::FrameTimeGraph::total_height}},
                       "evo.hud.frame_times");
-    // The touch controls, over the statistics and under the menu, as render() draws them: the
-    // move stick, then the tool buttons (touch_controls()).
     if (touch_shown(controls)) {
         constexpr std::array control_cards{"evo.hud.move_stick",      "evo.hand.food_button",
                                            "evo.hand.fire_button",    "evo.hand.stone_button",
                                            "evo.hand.drought_button", "evo.hand.hunters_button",
                                            "evo.hud.next_group"};
         const auto states = controls->states();
-        // HUNTERS' button where the world does not offer it says why, as its toolbar cell does.
         constexpr std::size_t hunters_button = 5;
         static_assert(std::string_view(control_cards[hunters_button]) == "evo.hand.hunters_button");
         const bool hunters_offered = application.tool_available(HandTool::hunters);
@@ -3194,7 +2880,6 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
                            Vec2{2 * states[i].radius, 2 * states[i].radius}},
                           i == hunters_button && !hunters_offered ? "evo.hand.hunters_absent"
                                                                   : control_cards[i]);
-        // Each tool's name beside its button explains as the button does.
         std::size_t button = 1;
         for_each_tool_button(
             *controls, [&](const kinetra::ui::TouchControlState &state, std::string_view name) {
@@ -3215,4 +2900,4 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
                                             .exit = "evo.settings.exit"});
 }
 
-} // namespace evo
+}

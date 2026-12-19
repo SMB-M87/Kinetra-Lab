@@ -33,7 +33,6 @@ def main() -> None:
     found = threading.Event()
 
     def read_stderr() -> None:
-        # Reads every line, so a program that logs to stderr never blocks on a full pipe.
         for line in process.stderr:
             sys.stderr.write(line)
             match = re.match(r"Control port: (\d+)$", line.strip())

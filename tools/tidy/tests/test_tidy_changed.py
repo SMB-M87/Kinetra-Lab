@@ -1,6 +1,3 @@
-"""Unit tests of tidy_changed.py: the file selection, and the exit status with a stand-in
-clang-tidy, in a temporary Git repository."""
-
 import json
 import os
 import pathlib
@@ -107,8 +104,6 @@ class ThroughSourcesTest(unittest.TestCase):
 
 
 class SarifTest(unittest.TestCase):
-    """clang-tidy's text to SARIF, with lines as clang-tidy 18 prints them."""
-
     ROOT = pathlib.Path("/lab")
     OUTPUT = textwrap.dedent(
         """\
@@ -139,7 +134,7 @@ class SarifTest(unittest.TestCase):
 
     def test_sarif_lists_each_finding_once_with_its_rule(self):
         found = tidy_changed.findings(self.OUTPUT, self.ROOT)
-        log = tidy_changed.sarif(found + found[:1])  # a header's finding seen from two sources
+        log = tidy_changed.sarif(found + found[:1])
         self.assertEqual(log["version"], "2.1.0")
         (run,) = log["runs"]
         self.assertEqual(run["tool"]["driver"]["name"], "clang-tidy")
@@ -172,8 +167,6 @@ class SarifTest(unittest.TestCase):
 
 
 class RepositoryTest(unittest.TestCase):
-    """A repository with a commit on main and a branch that changes, adds and deletes files."""
-
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
         self.root = pathlib.Path(self.directory.name)
@@ -191,7 +184,6 @@ class RepositoryTest(unittest.TestCase):
         git(self.root, "rm", "-q", "labs/a/src/deleted.cpp")
         git(self.root, "add", ".")
         git(self.root, "commit", "-q", "-m", "topic")
-        # Uncommitted and untracked files count too: a local run checks the work in progress.
         self.write("labs/a/src/kept.cpp", "int w;\n")
         self.write("tools/new/new.cpp", "int v;\n")
 
@@ -221,7 +213,6 @@ class RepositoryTest(unittest.TestCase):
         )
 
     def stand_in(self, finding_in):
-        """A clang-tidy that reports a finding, and fails, for files whose name holds `finding_in`."""
         script = self.root / "fake-clang-tidy"
         script.write_text(
             textwrap.dedent(

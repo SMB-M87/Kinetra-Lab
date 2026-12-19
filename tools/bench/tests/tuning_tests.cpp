@@ -1,7 +1,3 @@
-// Tests of `kinetra_bench tune`'s lab-neutral part (#248, step 7): the tuning file and its
-// faults, the scaling of a parameter to the unit cube, the candidates' variant objects, the
-// training and validation experiments, the score by the best worst seed, the rank of a candidate
-// that fails a constraint, tuning.csv and the report's conclusion.
 #include "bench/experiment_file.h"
 #include "bench/tuning.h"
 
@@ -14,14 +10,12 @@
 #include <vector>
 
 namespace {
-/// A tuning file's JSON text with `extra` properties after the required ones.
 std::string tuning_text(const std::string &extra = "") {
     return R"({"experiment": "smoke.json", "parameters": [{"name": "pursue", "path": "/forces/pursue", )"
            R"("min": 0.5, "max": 1.5}], "metric": "pursuit_s", "seed": 7, "generations": 2)" +
            extra + "}";
 }
 
-/// The message of the std::runtime_error that reading `text` throws, or "" when it does not.
 std::string fault(const std::string &text) {
     try {
         bench::parse_tuning_file(text);
@@ -31,7 +25,6 @@ std::string fault(const std::string &text) {
     return "";
 }
 
-/// A tuning with one parameter `parameter` (a JSON object's text) and nothing else of note.
 std::string parameter_fault(const std::string &parameter) {
     return fault(R"({"experiment": "x.json", "parameters": [)" + parameter +
                  R"(], "metric": "m", "seed": 1, "generations": 1})");
@@ -57,7 +50,7 @@ std::string training_fault(const std::string &tuning, const bench::ExperimentFil
     }
     return "";
 }
-} // namespace
+}
 
 TEST_CASE("a tuning file is read as written, with the held-out seeds 101 to 130 by default") {
     const auto plain = bench::parse_tuning_file(tuning_text());
@@ -118,7 +111,6 @@ TEST_CASE("an invalid tuning file names its fault") {
     CHECK(fault(tuning_text(R"(, "baseline": 3)")) == "baseline must name a variant");
     CHECK(fault(tuning_text(R"(, "scenarios": ["hard", "hard"])")) == "Duplicate scenario: hard");
     CHECK(fault(tuning_text(R"(, "scenarios": [])")) == "scenarios must be a list of at least one scenario");
-    // Held-out seeds must be fresh (D10 of #248).
     CHECK(fault(tuning_text(R"(, "seeds": [1, 101])")) ==
           "The validation seed 101 is a training seed; held-out seeds must be fresh");
     CHECK(fault(tuning_text(R"(, "validationSeeds": [3, 3])")) == "Duplicate seed: 3");
@@ -139,7 +131,6 @@ TEST_CASE("an invalid tuning file names its fault") {
     CHECK(fault(tuning_text(R"(, "constraints": {})")) == "constraints must be a list of gates");
     CHECK(fault(tuning_text(R"(, "constraints": [{"metric": "stuck", "rule": "maybe"}])"))
               .starts_with("The gate stuck: a gate's rule must be"));
-    // A parameter: a name, a JSON pointer, a range, a scale, whether integer and a start.
     CHECK(parameter_fault("3") == "Every parameter must be an object {\"name\", \"path\", \"min\", \"max\"}");
     CHECK(parameter_fault(R"({"name": "a b", "path": "/a", "min": 0, "max": 1})") ==
           "A parameter's name uses letters, digits, - and _");
@@ -180,7 +171,7 @@ TEST_CASE("a parameter maps the unit cube to its range, linear, logarithmic or w
     CHECK(linear.value(0) == 0.5);
     CHECK(linear.value(1) == 1.5);
     CHECK(linear.value(0.5) == 1);
-    CHECK(linear.value(-0.2) == 0.5); // never outside the range
+    CHECK(linear.value(-0.2) == 0.5);
     CHECK(linear.value(1.2) == 1.5);
     CHECK(linear.unit(1) == 0.5);
     CHECK(linear.unit(0.85) == doctest::Approx(0.35));
@@ -191,7 +182,7 @@ TEST_CASE("a parameter maps the unit cube to its range, linear, logarithmic or w
     logarithmic.high = 10000;
     logarithmic.logarithmic = true;
     CHECK(logarithmic.value(0) == doctest::Approx(100));
-    CHECK(logarithmic.value(0.5) == doctest::Approx(1000)); // each factor weighs the same
+    CHECK(logarithmic.value(0.5) == doctest::Approx(1000));
     CHECK(logarithmic.value(1) == doctest::Approx(10000));
     CHECK(logarithmic.value(1) <= 10000);
     CHECK(logarithmic.unit(1000) == doctest::Approx(0.5));
@@ -202,9 +193,9 @@ TEST_CASE("a parameter maps the unit cube to its range, linear, logarithmic or w
     whole.low = 0.5;
     whole.high = 4.5;
     whole.integer = true;
-    CHECK(whole.value(0) == 1); // the whole numbers within the range
+    CHECK(whole.value(0) == 1);
     CHECK(whole.value(1) == 4);
-    CHECK(whole.value(0.5) == 3); // 2.5 rounds away from zero
+    CHECK(whole.value(0.5) == 3);
     CHECK(whole.value(0.4) == 2);
 }
 
@@ -250,7 +241,6 @@ TEST_CASE("a candidate's variant is the baseline's with each parameter at its pl
     const auto training = bench::training_experiment(tuning, file);
     const std::vector<double> values{1.25, 40};
     const auto variant = bench::variant_with(training, tuning.parameters, values);
-    // The objects on the way are made; an integer parameter is written as a whole number.
     CHECK(variant == R"({"wander":"path","forces":{"pursue":1.25},"search":{"budget":40}})");
     CHECK(bench::value_at(variant, "/forces/pursue") == 1.25);
     CHECK(bench::value_at(variant, "/search/budget") == 40);
@@ -282,7 +272,7 @@ TEST_CASE("the validation runs the tuned variant against the baseline on the hel
         tuning, bench::training_experiment(tuning, file), text, R"({"forces":{"pursue":0.6}})"));
     CHECK(validation.lab == "dotio");
     CHECK(validation.seconds == 10);
-    CHECK_FALSE(validation.budget_seconds); // the whole experiment's budget
+    CHECK_FALSE(validation.budget_seconds);
     CHECK(validation.description ==
           "Validation of the tuning pursue: tuned against steering on held-out seeds");
     CHECK(validation.matrix.scenarios == std::vector<std::string>{"hard"});
@@ -299,7 +289,6 @@ TEST_CASE("a candidate's score is its worst seed as a share of the baseline's me
                                                  run("b", "hard", 1, 10), run("b", "hard", 2, 10)};
     const std::vector<bench::RunValues> candidate{run("c", "easy", 1, 3), run("c", "easy", 2, 3.6),
                                                   run("c", "hard", 1, 9), run("c", "hard", 2, 8)};
-    // Lower is better: easy's worst seed 2 at 3.6 of a mean of 3, hard's seed 1 at 9 of 10.
     const auto lower = bench::score_runs(baseline, candidate, 0, bench::Direction::lower_is_better);
     REQUIRE(lower.scenarios.size() == 2);
     CHECK(lower.scenarios[0].scenario == "easy");
@@ -310,17 +299,13 @@ TEST_CASE("a candidate's score is its worst seed as a share of the baseline's me
     CHECK(lower.scenarios[1].share == doctest::Approx(0.9));
     CHECK(lower.worst == 0);
     CHECK(lower.score == doctest::Approx(1.2));
-    // Higher is better: easy's seed 1 at 3 of 3, hard's seed 2 at 8 of 10, the worst.
     const auto higher = bench::score_runs(baseline, candidate, 0, bench::Direction::higher_is_better);
     CHECK(higher.scenarios[0].seed == 1);
     CHECK(higher.scenarios[1].seed == 2);
     CHECK(higher.worst == 1);
     CHECK(higher.score == doctest::Approx(0.8));
-    // A tie keeps the earliest seed.
     const std::vector<bench::RunValues> tied{run("c", "easy", 4, 5), run("c", "easy", 3, 5)};
     CHECK(bench::score_runs(baseline, tied, 0, bench::Direction::lower_is_better).scenarios[0].seed == 4);
-    // No share of a mean of zero: such a scenario keeps its worst seed but is not scored, even
-    // when its candidate's value is far worse; with nothing scored there is no score.
     const std::vector<bench::RunValues> zero{run("b", "easy", 1, 0), run("b", "easy", 2, 0)};
     CHECK_THROWS_WITH_AS(bench::score_runs(zero, tied, 0, bench::Direction::lower_is_better),
                          "The baseline's mean of the tuned metric is zero on every scenario, so no share of "
@@ -346,8 +331,6 @@ TEST_CASE("a candidate's score is its worst seed as a share of the baseline's me
 
 TEST_CASE("a candidate that fails a constraint ranks after every one that passes, by the number it fails") {
     using bench::Direction;
-    // Lower is better: the best score that fails a constraint still ranks after the worst that
-    // passes; higher is better alike, its score turned.
     CHECK(bench::ranking_value(0.1, Direction::lower_is_better, 1) >
           bench::ranking_value(50, Direction::lower_is_better, 0));
     CHECK(bench::ranking_value(0.1, Direction::lower_is_better, 2) >
@@ -358,23 +341,21 @@ TEST_CASE("a candidate that fails a constraint ranks after every one that passes
           bench::ranking_value(0.9, Direction::higher_is_better, 0));
     CHECK(bench::ranking_value(9, Direction::higher_is_better, 1) >
           bench::ranking_value(0.01, Direction::higher_is_better, 0));
-    // Even a share beyond any bound orders below a failure.
     CHECK(bench::ranking_value(1e12, Direction::lower_is_better, 0) <
           bench::ranking_value(0, Direction::lower_is_better, 1));
     CHECK(std::isfinite(bench::ranking_value(1e300, Direction::higher_is_better, 3)));
 
-    // The best row: the lowest ranking, the earliest on ties, and the baseline (row 0) never.
     std::vector<bench::TuningRow> rows(5);
     const std::vector<std::pair<double, std::size_t>> told{{0.0, 0}, {0.5, 1}, {0.9, 0}, {0.7, 0}, {0.7, 0}};
     for (std::size_t r = 0; r < rows.size(); ++r) {
         rows[r].generation = r == 0 ? 0 : 1;
         rows[r].ranking = bench::ranking_value(told[r].first, Direction::lower_is_better, told[r].second);
     }
-    CHECK(bench::best_row(rows) == 3); // 0.5 fails a constraint, so 0.7, the earlier of two
+    CHECK(bench::best_row(rows) == 3);
     rows[3].ranking = bench::ranking_value(0.7, Direction::lower_is_better, 2);
     rows[4].ranking = rows[3].ranking;
     rows[2].ranking = bench::ranking_value(0.9, Direction::lower_is_better, 1);
-    CHECK(bench::best_row(rows) == 1); // every one fails: the fewest failures, then the score
+    CHECK(bench::best_row(rows) == 1);
     CHECK_THROWS_AS(bench::best_row(std::span(rows).first(1)), std::invalid_argument);
 }
 
@@ -421,7 +402,6 @@ TEST_CASE("tuning.csv holds every candidate exactly, and the report concludes fr
                                .validation_tuned = rows[1].score,
                                .gate_status = 0,
                                .validation_report = "validation/report.md"};
-    // It fails a constraint in training, so it does not pass however its seeds went.
     CHECK(bench::tuning_status(report) == 1);
     CHECK(bench::tuning_markdown(report).find("fails a constraint in training") != std::string::npos);
     rows[1].failed.clear();
@@ -435,18 +415,15 @@ TEST_CASE("tuning.csv holds every candidate exactly, and the report concludes fr
     CHECK(bench::tuning_status(report) == 3);
     report.gate_status = 1;
     CHECK(bench::tuning_status(report) == 1);
-    report.gate_status = std::nullopt; // Dotio without gates: the worst seeds alone decide
+    report.gate_status = std::nullopt;
     CHECK(bench::tuning_status(report) == 0);
     CHECK(bench::tuning_markdown(report).find("only the worst seeds decide") != std::string::npos);
-    // A worst held-out seed that is no better fails it.
     report.validation_tuned = report.validation_baseline;
     CHECK(bench::tuning_status(report) == 1);
     CHECK(bench::tuning_markdown(report).find("not better in every scored scenario") != std::string::npos);
 }
 
 TEST_CASE("a scenario without the tuned metric stays out of the score and may not get worse when validated") {
-    // Demo's Circle has no contact episode at all (#248, step 12): it is not scored, but its
-    // worst held-out seed may not get worse, while the scored scenario's must get better.
     using bench::Direction;
     const std::vector<bench::RunValues> baseline{run("b", "circle", 101, 0), run("b", "circle", 102, 0),
                                                  run("b", "maze", 101, 2), run("b", "maze", 102, 4)};
@@ -458,9 +435,9 @@ TEST_CASE("a scenario without the tuned metric stays out of the score and may no
                                          bench::score_runs(baseline, tuned, 0, Direction::lower_is_better),
                                          Direction::lower_is_better);
     };
-    CHECK(with(0, 3));       // Circle as before, Maze's worst seed better: passes
-    CHECK_FALSE(with(1, 3)); // Circle worse
-    CHECK_FALSE(with(0, 4)); // Maze no better
+    CHECK(with(0, 3));
+    CHECK_FALSE(with(1, 3));
+    CHECK_FALSE(with(0, 4));
 
     bench::Parameter bias;
     bias.name = "bias";

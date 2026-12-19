@@ -54,4 +54,4 @@ bool over_toolbar(kinetra::Vec2 screen_point) {
     return HandToolbar::bounds().overlaps(kinetra::Aabb{screen_point, screen_point});
 }
 
-} // namespace evo
+}

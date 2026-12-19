@@ -1,8 +1,3 @@
-// Window-free tests of Dotio's explain cards (labs/dotio/docs/cards.md): each
-// difficulty, with every layer on, each section of the debug menu open, an enemy inspected, the
-// ghost camera and the settings panel open, shows nothing without a card; a seeded run shows
-// every AI state's card; a first start shows neither a tour nor a hint strip; every row of the
-// debug menu has a card.
 #include "../src/cards.h"
 #include "dotio/application.h"
 #include "dotio/debug/menu.h"
@@ -32,7 +27,6 @@ namespace {
 using kinetra::SyntheticInput;
 using kinetra::Vec2;
 
-/// Where the pointer rests between clicks: over the world, away from the panels.
 constexpr Vec2 rest{900, 300};
 
 kinetra::Camera2D window() {
@@ -42,7 +36,6 @@ kinetra::Camera2D window() {
     return camera;
 }
 
-/// Every element the last frame of `session` showed without a card of Dotio's.
 std::size_t unexplained(const kinetra_lab::Session &session) {
     const auto missing = kinetra::ui::unexplained(session.explained(), session.cards());
     for (const auto &entry : missing)
@@ -51,8 +44,6 @@ std::size_t unexplained(const kinetra_lab::Session &session) {
     return missing.size();
 }
 
-/// How many screen elements, not world objects, of the last frame of `session` carry `card`:
-/// a debug menu row has one.
 std::size_t count_shown(const kinetra_lab::Session &session, std::string_view card) {
     std::size_t count = 0;
     for (const auto &entry : session.explained().entries())
@@ -60,7 +51,6 @@ std::size_t count_shown(const kinetra_lab::Session &session, std::string_view ca
     return count;
 }
 
-/// Whether the last frame of `session` showed an element, or a world object, with `card`.
 bool shows(const kinetra_lab::Session &session, std::string_view card) {
     for (const auto &entry : session.explained().entries())
         if (entry.card == card)
@@ -73,8 +63,6 @@ void run(kinetra_lab::Session &session, SyntheticInput &input, kinetra::Camera2D
         session.advance(1.0 / 60, input.next_frame(), camera);
 }
 
-/// Clicks the `nth` screen element with `card` in the last frame of `session`, then moves the
-/// pointer away.
 void click_card(kinetra_lab::Session &session, SyntheticInput &input, kinetra::Camera2D &camera,
                 std::string_view card, std::size_t nth = 0) {
     std::optional<Vec2> center;
@@ -92,7 +80,6 @@ void click_card(kinetra_lab::Session &session, SyntheticInput &input, kinetra::C
     run(session, input, camera, 1);
 }
 
-/// Selects the active enemy nearest the player for the inspector; false when none is active.
 bool inspect_nearest(dotio::Application &application) {
     const auto player = application.simulation().get_player().body.position;
     const dotio::Enemy *nearest = nullptr;
@@ -105,7 +92,6 @@ bool inspect_nearest(dotio::Application &application) {
     return application.selected_enemy() != nullptr;
 }
 
-/// The rectangle of the first screen element with `card` in the last frame of `session`.
 std::optional<kinetra::ui::Rect> rect_of(const kinetra_lab::Session &session, std::string_view card) {
     for (const auto &entry : session.explained().entries())
         if (!entry.world && entry.card == card)
@@ -118,8 +104,6 @@ bool overlap(const kinetra::ui::Rect &a, const kinetra::ui::Rect &b) {
            a.corner.y < b.corner.y + b.size.y && b.corner.y < a.corner.y + a.size.y;
 }
 
-/// The screen elements of the last frame of `session` on the toolbar's row from its left edge
-/// to where the DEBUG cell ends, left to right (#939).
 std::vector<kinetra::ui::ExplainEntry> toolbar(const kinetra_lab::Session &session) {
     using Overlay = kinetra::SettingsOverlay;
     std::vector<kinetra::ui::ExplainEntry> cells;
@@ -131,8 +115,6 @@ std::vector<kinetra::ui::ExplainEntry> toolbar(const kinetra_lab::Session &sessi
     return cells;
 }
 
-/// Checks that the toolbar of the last frame of `session` (toolbar()) holds the buttons with
-/// `cards`, in that order, side by side and none past the DEBUG cell (#939).
 void check_toolbar(const kinetra_lab::Session &session, const std::vector<std::string> &cards) {
     const auto cells = toolbar(session);
     std::string shown, expected;
@@ -147,14 +129,13 @@ void check_toolbar(const kinetra_lab::Session &session, const std::vector<std::s
         CHECK(cells.back().rect.corner.x + cells.back().rect.size.x <=
               kinetra::SettingsOverlay::debug_button_right);
 }
-} // namespace
+}
 
 TEST_CASE("each difficulty shows nothing without an explain card") {
     for (std::size_t difficulty = 0; difficulty < dotio::difficulty_names().size(); ++difficulty) {
         INFO(dotio::difficulty_names()[difficulty]);
         auto session = dotio::create_session(42, difficulty, std::make_shared<kinetra_lab::GuideMemory>());
         auto &application = session->application();
-        // The HUD and the world, not the end screen of a death (the end screen's own cases).
         application.simulation().set_after_death(dotio::AfterDeath::restart);
         auto camera = window();
         SyntheticInput input;
@@ -165,8 +146,6 @@ TEST_CASE("each difficulty shows nothing without an explain card") {
         CHECK(shows(*session, "dotio.object.wall"));
         CHECK(shows(*session, "dotio.hud.health"));
 
-        // The debug menu, whose DEBUG button shows in Debug Mode, with every layer and its parts
-        // on and the statistics shown.
         application.debug = true;
         run(*session, input, camera, 1);
         click_card(*session, input, camera, "dotio.settings.debug_button");
@@ -190,7 +169,6 @@ TEST_CASE("each difficulty shows nothing without an explain card") {
         CHECK(shows(*session, "dotio.hud.rates"));
         CHECK(shows(*session, "dotio.hud.frame_times"));
 
-        // An enemy inspected, then the ghost camera.
         REQUIRE(inspect_nearest(application));
         run(*session, input, camera);
         CHECK(shows(*session, "dotio.inspector.panel"));
@@ -200,11 +178,9 @@ TEST_CASE("each difficulty shows nothing without an explain card") {
         run(*session, input, camera);
         CHECK(unexplained(*session) == 0);
 
-        // The settings panel.
         click_card(*session, input, camera, "dotio.settings.settings_button");
         CHECK(shows(*session, "dotio.settings.panel"));
         CHECK(shows(*session, "dotio.settings.difficulty"));
-        // The `?` button hides with the toolbar while the panel is open (#936).
         CHECK_FALSE(shows(*session, "dotio.hud.help"));
         CHECK(unexplained(*session) == 0);
     }
@@ -223,7 +199,6 @@ TEST_CASE("a first start shows neither a tour nor a hint strip, and the world ru
     CHECK_FALSE(shows(*session, "dotio.menu.panel"));
     CHECK_FALSE(application.paused());
     CHECK(unexplained(*session) == 0);
-    // `?` turns explain mode on and starts nothing else: the world keeps running.
     click_card(*session, input, camera, "dotio.hud.help");
     run(*session, input, camera, 60);
     CHECK_FALSE(application.paused());
@@ -232,7 +207,6 @@ TEST_CASE("a first start shows neither a tour nor a hint strip, and the world ru
 }
 
 TEST_CASE("the touch sticks have cards, clear the HUD and outlast the settings panel") {
-    // In Debug Mode with the statistics on, in a large, a phone-landscape and a portrait window.
     for (const Vec2 viewport : {Vec2{1280, 800}, Vec2{800, 400}, Vec2{360, 640}}) {
         INFO(viewport.x);
         auto session = dotio::create_session(42, dotio::default_difficulty);
@@ -242,11 +216,9 @@ TEST_CASE("the touch sticks have cards, clear the HUD and outlast the settings p
         camera.viewport = viewport;
         camera.pixels_per_unit = dotio::initial_zoom;
         SyntheticInput input;
-        // The mouse rests away from the origin, where an empty frame would put the pointer.
         input.move_to({viewport.x / 2, viewport.y / 2});
         run(*session, input, camera);
         CHECK_FALSE(shows(*session, "dotio.hud.move_stick"));
-        // A first touch shows the sticks from the next frame.
         input.touch_tap(1, {viewport.x / 2, viewport.y / 3});
         run(*session, input, camera);
         CHECK(session->device() == kinetra::Device::touch);
@@ -264,7 +236,6 @@ TEST_CASE("the touch sticks have cards, clear the HUD and outlast the settings p
             }
         }
 
-        // SETTINGS opened and closed by touch: the sticks still show, and the FIRE stick fires.
         const auto tap = [&](std::string_view card) {
             const auto button = rect_of(*session, card);
             INFO(card);
@@ -292,7 +263,6 @@ TEST_CASE("the touch sticks have cards, clear the HUD and outlast the settings p
 }
 
 TEST_CASE("a seeded run shows the card of every AI state") {
-    // Easy spawns enemies with one hit, so the kamikaze rule can fire; the player cannot die.
     auto session = dotio::create_session(42, 0, std::make_shared<kinetra_lab::GuideMemory>());
     auto &application = session->application();
     application.debug = true;
@@ -415,7 +385,6 @@ TEST_CASE("explain mode shows the HUD's grips, its opacity buttons and RESET HUD
         CHECK(session->cards().find(card) != nullptr);
     }
     CHECK(unexplained(*session) == 0);
-    // The grips and the buttons lie apart, so each card rests on its own element.
     const auto grip = rect_of(*session, "dotio.hud.bars_grip"),
                fade = rect_of(*session, "dotio.hud.bars_opacity");
     REQUIRE(grip.has_value());
@@ -442,7 +411,6 @@ TEST_CASE(
     auto camera = window();
     SyntheticInput input;
     input.move_to(rest);
-    // The ticks and frames run so far, as the session counts them for the log's time.
     std::uint64_t ticks = 0, frames = 0;
     const auto frame = [&] {
         session->advance(1.0 / 60, input.next_frame(), camera);

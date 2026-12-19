@@ -1,6 +1,3 @@
-// The file of Dotio's record (dotio/presentation/record_file.h): it round-trips through a store
-// in memory, a file that is no record book is set aside, and a newer build's file is kept. The
-// rule that a round beats the record is tested headless, in record_tests.cpp.
 #include "dotio/presentation/record_file.h"
 #include "dotio/record.h"
 
@@ -29,8 +26,6 @@ RoundNumbers round_of(Difficulty difficulty, float seconds, int kills, float bol
             .highest_bolt_speed = bolt_speed};
 }
 
-/// A store that, while `full` is set, has no room for a copy set aside (`<name>.unreadable`)
-/// but still for a write over an entry: a browser storage with little room left.
 class FillableStore final : public kinetra_lab::Store {
   public:
     bool full = false;
@@ -59,7 +54,7 @@ class FillableStore final : public kinetra_lab::Store {
     std::map<std::string, std::string> entries_;
 };
 
-} // namespace
+}
 
 TEST_CASE("the record file round-trips through a store") {
     kinetra_lab::MemoryStore store;
@@ -86,7 +81,6 @@ TEST_CASE("the record file round-trips through a store") {
     CHECK(document.at("data").at("easy").at("kills") == 3);
     CHECK(document.at("data").at("easy").at("date") == "2026-12-10");
     CHECK(!document.at("data").contains("medium"));
-    // LEGENDARY's record under its own name (#941).
     CHECK(document.at("data").at("legendary").at("kills") == 1);
 }
 
@@ -125,7 +119,6 @@ TEST_CASE("a record file that cannot be set aside for want of room is kept, and 
     CHECK(book.offer(round_of(Difficulty::easy, 1, 0), true, "2026-12-12"));
     CHECK(!dotio::save_records(store, book));
     CHECK(store.read(dotio::record_entry) == wrong);
-    // With room for the copy, the next save sets the book aside first, then writes.
     store.full = false;
     CHECK(dotio::save_records(store, book));
     CHECK(store.read(std::string(dotio::record_entry) + ".unreadable") == wrong);

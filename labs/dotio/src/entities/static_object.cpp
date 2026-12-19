@@ -7,4 +7,4 @@ StaticObject::StaticObject(const kinetra::Vec2 start, const float start_directio
     body.angle = start_direction;
 }
 
-} // namespace dotio
+}

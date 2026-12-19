@@ -17,7 +17,6 @@ PhysicsObject::PhysicsObject(const float mass, const float body_radius, const fl
 }
 
 void PhysicsObject::apply_force(const kinetra::Vec2 &force, const float) {
-    // Legacy steering supplies a velocity change, not a force in newtons.
     kinetra::apply_body_impulse(body, force * body.mass, body.position);
 }
 
@@ -38,4 +37,4 @@ float PhysicsObject::settling_speed(const float gain) const {
 float PhysicsObject::get_mass() const {
     return body.mass;
 }
-} // namespace dotio
+}

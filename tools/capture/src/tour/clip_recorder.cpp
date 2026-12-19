@@ -20,7 +20,6 @@ ClipRecorder::ClipRecorder(std::filesystem::path directory, int keep_every, int 
 }
 
 void ClipRecorder::start() {
-    // The count restarts, so the first frame after start() is kept, whatever came before.
     recording_ = true;
     seen_ = 0;
 }
@@ -35,4 +34,4 @@ void ClipRecorder::record(const Canvas &frame) {
     write_png(directory_ / name, static_cast<std::uint32_t>(frame.width),
               static_cast<std::uint32_t>(frame.height), frame.rgb);
 }
-} // namespace capture
+}

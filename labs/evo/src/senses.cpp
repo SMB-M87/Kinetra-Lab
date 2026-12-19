@@ -4,19 +4,14 @@
 
 namespace evo {
 namespace {
-/// Nearness for a gap between two surfaces: 1 touching, 0 at `reach` and beyond.
 float nearness(float gap, float reach) {
     return std::clamp(1 - gap / reach, 0.f, 1.f);
 }
 
-/// The objects nearest a sensor, kept sorted by gap as they are offered.
 class Nearest {
   public:
     Nearest(const Sensor &sensor, float reach) : sensor_(sensor), reach_(reach) {}
 
-    /// Offers the object at `position`, `gap` from the sensor's surface, moving with
-    /// `velocity`, of the kind flag `kind`: kept if it is within reach and nearer than the
-    /// farthest kept; of equals the first offered stays ahead.
     void offer(kinetra::Vec2 position, float gap, kinetra::Vec2 velocity, std::size_t kind) {
         if (gap >= reach_ || (count_ == objects::slots && gap >= gaps_[count_ - 1]))
             return;
@@ -51,7 +46,7 @@ class Nearest {
     Objects kept_{};
     std::size_t count_{};
 };
-} // namespace
+}
 
 kinetra::Vec2 facing(kinetra::Vec2 velocity, float max_speed, kinetra::Vec2 previous) {
     constexpr float moving_share = 0.05f;
@@ -68,7 +63,6 @@ kinetra::Vec2 to_world(kinetra::Vec2 body, kinetra::Vec2 facing) {
 }
 
 std::size_t sector_of(kinetra::Vec2 direction) {
-    // The octant from signs and a comparison of magnitudes: no angle is computed.
     const float x = direction.x, y = direction.y;
     const bool steep = (y < 0 ? -y : y) > (x < 0 ? -x : x);
     if (y >= 0) {
@@ -96,8 +90,6 @@ Senses sense(const Sensor &sensor, std::span<const Neighbor> neighbors,
         out[senses::attractor_left] = direction.y;
         out[senses::attractor_near] = nearness(kinetra::length(offset), reach);
     }
-    // The objects of attention come from what is walked here anyway: the attractor, the
-    // neighbors and the fires given, no search of their own (#651).
     Nearest nearest(sensor, reach);
     if (objects && sensor.attractor)
         nearest.offer(*sensor.attractor, kinetra::length(*sensor.attractor - sensor.position), {},
@@ -143,8 +135,6 @@ Senses sense(const Sensor &sensor, std::span<const Neighbor> neighbors,
     }
     if (obstacles.empty())
         return out;
-    // A shape holds room for 128 points, over a kilobyte: one kept per thread is written
-    // instead of a new one cleared for every call (#649). Only its first point counts.
     thread_local kinetra::ConvexShape self;
     self.points[0] = sensor.position;
     self.count = 1;
@@ -153,8 +143,6 @@ Senses sense(const Sensor &sensor, std::span<const Neighbor> neighbors,
         const auto found = kinetra::distance(self, obstacle);
         if (found.distance >= reach)
             continue;
-        // Overlapping shapes have no nearest point to go by: take the obstacle's first core
-        // point then, which for a round rock is its center.
         const auto toward = found.overlap ? obstacle.points[0] : found.point_b;
         auto &slot = out[senses::obstacles + sector_of(to_body(toward - sensor.position, sensor.facing))];
         slot = std::max(slot, nearness(found.distance, reach));
@@ -162,4 +150,4 @@ Senses sense(const Sensor &sensor, std::span<const Neighbor> neighbors,
     return out;
 }
 
-} // namespace evo
+}

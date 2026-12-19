@@ -1,6 +1,3 @@
-// Window-free tests for the Demo's debug menu (demo/debug/menu.h, demo/debug/choices.h):
-// which rows it lists, what they change in the application's tuning and in the choices, and
-// which commands a frame gets from them.
 #include "../src/cards.h"
 #include "demo/debug/menu.h"
 #include "kinetra_lab/inspector_trace.h"
@@ -22,7 +19,6 @@ using demo::FrameCommands;
 using demo::Layer;
 using kinetra::DebugEntryKind;
 
-/// An application with a few agents, the debug menu's choices and a camera at the Demo's zoom.
 struct Fixture {
     Application application{8, 42};
     demo::DebugChoices choices;
@@ -32,7 +28,6 @@ struct Fixture {
         camera.pixels_per_unit = demo::initial_zoom;
         advance();
     }
-    /// One frame as the session runs it, in debug mode, with `commands` as the frame's input.
     void advance(FrameCommands commands = {}, double elapsed = 0) {
         choices.apply(commands, true, false, 0);
         application.advance(elapsed, commands, camera);
@@ -44,7 +39,6 @@ struct Fixture {
             result.push_back(row.label);
         return result;
     }
-    /// The row `label` of the menu as it stands.
     kinetra::DebugEntry row(std::string_view label) {
         for (auto &candidate : demo::debug_menu(application, choices))
             if (candidate.label == label)
@@ -52,7 +46,6 @@ struct Fixture {
         FAIL("The debug menu has no row " << label);
         return {};
     }
-    /// Opens the section `label`, unless it is open already.
     void open(std::string_view label) {
         const auto heading = row(label);
         REQUIRE(heading.kind == DebugEntryKind::group);
@@ -61,14 +54,13 @@ struct Fixture {
     }
 };
 
-/// The commands the choices make of a frame without input.
 FrameCommands applied(demo::DebugChoices &choices, bool debug_mode = true, bool pointer_captured = false,
                       float wheel = 0) {
     FrameCommands commands;
     choices.apply(commands, debug_mode, pointer_captured, wheel);
     return commands;
 }
-} // namespace
+}
 
 TEST_CASE(
     "the menu starts with the simulation section open, zoom and ghost camera in it, and ends with reset") {
@@ -99,7 +91,6 @@ TEST_CASE("a section heading opens its rows and closes the open section") {
 TEST_CASE("the layer rows carry their colors and start as the session shows them") {
     Fixture f;
     f.open("LAYERS");
-    // A scenario opens with VELOCITY and PATHS only.
     for (const char *label : {"VELOCITY", "PATHS", "COLLISION SHAPES", "ACTIVE AGENTS"}) {
         CAPTURE(label);
         const auto row = f.row(label);
@@ -108,7 +99,6 @@ TEST_CASE("the layer rows carry their colors and start as the session shows them
         CHECK(row.swatch);
     }
     CHECK_FALSE(f.row("HOME RANGE").active());
-    // FORCES is drawn in the colors of its parts, so its own row has none.
     CHECK((f.row("FORCES").depth == 1 && !f.row("FORCES").active() && !f.row("FORCES").swatch));
     CHECK(f.choices.drawn_layers(true) == demo::starting_layers);
     const auto paths = f.row("PATHS");
@@ -130,7 +120,6 @@ TEST_CASE("the layers section lists every layer and part in its order and depth 
     f.open("LAYERS");
     f.row("FORCES").action();
     f.row("AIDS").action();
-    // Label, depth and whether the row shows a swatch, in the menu's order.
     struct Expected {
         std::string_view label;
         int depth;
@@ -163,7 +152,6 @@ TEST_CASE("the layers section lists every layer and part in its order and depth 
         CHECK(rows[i].depth == expected[i].depth);
         CHECK(rows[i].swatch.has_value() == expected[i].swatch);
     }
-    // A click on a row switches that row's layer alone; a second click switches it back.
     const auto checks = [&] {
         std::vector<bool> result;
         for (const auto &row : layer_rows())
@@ -171,7 +159,6 @@ TEST_CASE("the layers section lists every layer and part in its order and depth 
         return result;
     };
     const auto before = checks();
-    // The parents are left out: switching one off hides its parts.
     for (std::size_t i = 0; i < rows.size(); ++i) {
         if (expected[i].label == "FORCES" || expected[i].label == "AIDS")
             continue;
@@ -207,7 +194,6 @@ TEST_CASE("a layer that is switched off keeps the selection of its parts") {
 }
 
 TEST_CASE("gravity starts on in Gravity alone and stays there outside debug mode") {
-    // Terrain: the row starts off; on in debug mode, off outside it.
     Fixture f;
     CHECK_FALSE(f.row("GRAVITY").active());
     CHECK(f.application.simulation().bodies().world().gravity == kinetra::Vec2{});
@@ -221,7 +207,6 @@ TEST_CASE("gravity starts on in Gravity alone and stays there outside debug mode
     CHECK(f.application.simulation().bodies().world().gravity == kinetra::Vec2{});
     CHECK_MESSAGE(f.row("GRAVITY").active(), "leaving debug mode keeps the row's choice");
 
-    // Gravity: the row starts on, and its choice holds also outside debug mode.
     Application application(0, 42, demo::Scenario::gravity);
     demo::DebugChoices choices;
     kinetra::Camera2D camera;
@@ -255,12 +240,10 @@ TEST_CASE("FORCES lists its parts while it is on and makes the scene record the 
     f.open("LAYERS");
     CHECK_FALSE(f.application.simulation().record().records_forces());
     f.row("FORCES").action();
-    // Reciprocal avoidance, the default, has no separation to show.
     CHECK(f.labels() == std::vector<std::string>{"SIMULATION", "LAYERS", "VELOCITY", "FORCES", "SEEK",
                                                  "AVOIDANCE", "RESULT", "AIDS", "PATHS", "COLLISION SHAPES",
                                                  "ACTIVE AGENTS", "HOME RANGE", "SHOWCASE", "MOTION",
                                                  "AGENTS", "SYSTEMS", "RESET PARAMETERS"});
-    // RESULT, the acceleration that is applied, is a part like the others and starts on.
     for (const auto &[label, color] : {std::pair{"SEEK", demo::layer_color::seek_force},
                                        std::pair{"AVOIDANCE", demo::layer_color::avoidance_force},
                                        std::pair{"RESULT", demo::layer_color::result_force}}) {
@@ -274,7 +257,6 @@ TEST_CASE("FORCES lists its parts while it is on and makes the scene record the 
     CHECK(commands.forces);
     f.application.advance(1.0 / 60, commands, f.camera);
     CHECK(f.application.simulation().record().records_forces());
-    // Outside Debug Mode nothing is drawn, so nothing is recorded.
     f.choices.apply(commands, false, false, 0);
     CHECK_FALSE(commands.forces);
     f.application.advance(1.0 / 60, commands, f.camera);
@@ -285,7 +267,6 @@ TEST_CASE("FORCES lists its parts while it is on and makes the scene record the 
     f.row("LEGACY").action();
     f.open("LAYERS");
     CHECK(f.row("SEPARATION").depth == 2);
-    // A part's row switches that part alone.
     CHECK(f.choices.drawn_layers(true).shows(Layer::result));
     f.row("RESULT").action();
     CHECK_FALSE(f.choices.drawn_layers(true).selected(Layer::result));
@@ -362,7 +343,6 @@ TEST_CASE("every tuning row changes its value and stops at a value the scene can
     CHECK(f.row("MAX SPEED").value() == "5");
     f.row("CLEARANCE").decrease();
     CHECK(f.application.tuning().motion.clearance == 0);
-    // However often a row is clicked, the tuning stays valid and the scene keeps running.
     const auto exhaust = [&](std::initializer_list<const char *> labels) {
         for (const char *label : labels)
             for (const bool up : {true, false}) {
@@ -449,7 +429,6 @@ TEST_CASE("running pauses and resumes the scene and a single tick runs exactly o
     f.advance();
     CHECK_FALSE(f.application.paused());
 
-    // A single tick pauses a running scene and moves it by one tick, whatever time passes.
     FrameCommands walk;
     walk.player.direction = {1, 0};
     const auto &player =
@@ -503,7 +482,6 @@ TEST_CASE("layers gravity and the ghost camera reach the commands only in debug 
     CHECK(f.application.simulation().bodies().world().gravity.y != 0);
     CHECK_FALSE(f.application.simulation().following());
     CHECK(f.choices.drawn_layers(true).shows(Layer::velocity));
-    // Leaving debug mode: no layers, no gravity, and the camera returns to the player.
     FrameCommands commands;
     f.choices.apply(commands, false, false, 0);
     CHECK_FALSE(commands.ghost);
@@ -514,7 +492,6 @@ TEST_CASE("layers gravity and the ghost camera reach the commands only in debug 
     CHECK_FALSE(f.choices.drawn_layers(false).shows(Layer::velocity));
     CHECK_FALSE(f.choices.drawn_layers(false).shows(Layer::paths));
     CHECK_MESSAGE(!f.row("GHOST CAMERA").active(), "the ghost camera is switched off, not only hidden");
-    // Back in debug mode the layers and gravity return; the ghost camera stays off.
     f.advance();
     CHECK(f.choices.drawn_layers(true).shows(Layer::velocity));
     CHECK(f.application.simulation().bodies().world().gravity.y != 0);
@@ -575,7 +552,6 @@ TEST_CASE("AIDS lists its parts while it is on and asks the scene to aid the sel
                             "SIMULATION", "LAYERS", "VELOCITY", "FORCES", "AIDS", "ENCOUNTER", "WANTED",
                             "TRAIL", "SENSING", "ALL BODIES", "PATHS", "COLLISION SHAPES", "ACTIVE AGENTS",
                             "HOME RANGE", "SHOWCASE", "MOTION", "AGENTS", "SYSTEMS", "RESET PARAMETERS"});
-    // The four aids start on with their colors; ALL BODIES starts off and has none.
     for (const auto &[label, color] :
          {std::pair{"ENCOUNTER", demo::layer_color::encounter},
           std::pair{"WANTED", demo::layer_color::wanted}, std::pair{"TRAIL", demo::layer_color::trail},
@@ -595,7 +571,6 @@ TEST_CASE("AIDS lists its parts while it is on and asks the scene to aid the sel
     f.row("TRAIL").action();
     CHECK_FALSE(applied(f.choices).trails);
     CHECK_FALSE(f.choices.drawn_layers(true).selected(Layer::trail));
-    // Outside Debug Mode nothing is drawn, so nothing is recorded or kept.
     commands = applied(f.choices, false);
     CHECK(commands.aids == kinetra::AidedBodies::none);
     CHECK_FALSE(commands.trails);
@@ -645,7 +620,6 @@ TEST_CASE("the choices decide a frame's commands without a menu or an applicatio
 }
 
 TEST_CASE("the systems section lists every system that may be switched off in tick order, all on") {
-    // tick_systems names every system of the tick pipeline once, at its index.
     static_assert(demo::tick_systems.size() == demo::Simulation::TickPipeline::size);
     for (std::size_t index = 0; index < demo::tick_systems.size(); ++index)
         CHECK(demo::tick_systems[index].index == index);
@@ -671,7 +645,6 @@ TEST_CASE("a systems row switches its system off and on, and the trace says so w
         kinetra_lab::write_inspector_tick(record, 1, "AGENT 0,0", nullptr, f.application.systems_off());
         return record.str();
     };
-    // The largest acceleration of an awake agent after the last tick.
     const auto steered = [&scene] {
         float largest = 0;
         for (const auto &agent : scene.population().agents())
@@ -707,7 +680,6 @@ TEST_CASE("RESET PARAMETERS switches every system back on") {
     f.open("SYSTEMS");
     f.row("STEER AGENTS").action();
     f.row("STEP WORLD").action();
-    // PASSING ADAPTER has no row; a reset switches it on as well.
     f.application.tick_pipeline().disable(3);
     REQUIRE(f.application.systems_off() ==
             std::vector<std::string_view>{"PASSING ADAPTER", "STEER AGENTS", "STEP WORLD"});
@@ -725,8 +697,6 @@ TEST_CASE("every row of the debug menu has an explain card") {
             CHECK(cards.contains(row.card));
         }
     };
-    // Every section, every list of choices, every layer, and the rows of both avoidance
-    // models and both wander modes.
     for (const bool reciprocal : {true, false})
         for (const auto wander : {demo::WanderMode::steering, demo::WanderMode::route}) {
             Fixture fixture;

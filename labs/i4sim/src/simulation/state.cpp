@@ -1,8 +1,3 @@
-// What each part of the simulation changes while it runs, as state text, for the snapshot
-// (Simulation::store(), SMB-M87/Kinetra#426). Each part stores only what its construction from
-// the blueprint and the motion settings does not give back; what only shows or diagnoses (the
-// event log, the kept steering inputs, the aids) and what each tick refills before it reads it
-// (scratch lists, caches over the movers' bounds) is not stored.
 #include "state.h"
 #include "i4sim/simulation/detail/contact_resolver.h"
 #include "i4sim/simulation/detail/fleet.h"
@@ -34,16 +29,13 @@ using kinetra::StateWriter;
 
 namespace {
 
-/// Throws unless `count`, read from a state, is `expected`: a state of another blueprint.
 void check_count(std::size_t count, std::size_t expected, const char *what) {
     if (count != expected)
         throw std::runtime_error(std::string("i4sim state: ") + what + " count " + std::to_string(count) +
                                  " does not fit the blueprint's " + std::to_string(expected));
 }
-/// The largest queue a blueprint allows (load_blueprint's limit).
 constexpr std::size_t most_queue = 100000;
 
-/// `index`, checked to name one of `count` things.
 std::size_t checked(std::size_t index, std::size_t count, const char *what) {
     if (index >= count)
         throw std::runtime_error(std::string("i4sim state: ") + what + " " + std::to_string(index) +
@@ -79,8 +71,6 @@ void store_mover(StateWriter &out, const Mover &m) {
                       << m.collision_ticks << m.distance << m.detour << m.contacting;
     kinetra::store_state(out, m.body);
     m.route.store_state(out);
-    // Of the steering forces only the acceleration carries into a later tick (MoveMovers reads
-    // it); the rest is a diagnosis each steering solve refills for the forces view and the aids.
     out.line("forces") << m.forces.acceleration;
     store_coordination(out, m.coordination);
 }
@@ -90,7 +80,6 @@ void restore_mover(StateReader &in, Mover &m) {
     m.goal_source = in.choice(GoalKind::making_way);
     in >> m.operator_held >> m.product >> m.idle_ticks >> m.transport_ticks >> m.interactions >>
         m.collision_ticks >> m.distance >> m.detour >> m.contacting;
-    // The shape, the motion and the extents come from the blueprint, as built.
     const auto built = m.body;
     kinetra::restore_state(in, m.body);
     if (m.body.shape != built.shape || m.body.motion != built.motion ||
@@ -118,7 +107,7 @@ Product product_of(StateReader &in, std::size_t movers, std::size_t producers) {
     return p;
 }
 
-} // namespace
+}
 
 void store_fleet(StateWriter &out, const Fleet &fleet) {
     out.line("fleet") << fleet.movers.size();
@@ -253,7 +242,6 @@ void Production::restore_state(StateReader &in, std::size_t movers) {
     for (auto &p : producers_) {
         in.line("producer") >> p.blocked >> p.product >> p.remaining >> p.interactions >>
             p.processing_ticks >> p.idle_ticks;
-        // At most the blueprint files' largest queue.
         p.queue.resize(checked(in.value<std::size_t>(), most_queue + 1, "producer queue length"));
         for (auto &id : p.queue)
             in >> id;
@@ -375,4 +363,4 @@ void MotionStep::restore_state(StateReader &in, std::size_t movers) {
     pipeline_.system<motion_system::contacts>().restore_state(in);
 }
 
-} // namespace i4sim::detail
+}

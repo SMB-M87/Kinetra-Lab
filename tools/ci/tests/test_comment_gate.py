@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 import os
 import subprocess
 import tempfile
@@ -68,8 +69,7 @@ class CommentGateTests(unittest.TestCase):
         self._dir = tempfile.TemporaryDirectory()
         self.repo = Path(self._dir.name)
         git(self.repo, "init", "-q", "-b", "main")
-        commit(self.repo, {"labs/demo/src/old.cpp": OLD_CPP,
-                           "labs/demo/src/application.cpp": CLEAN_CPP}, "main")
+        commit(self.repo, {"labs/demo/src/application.cpp": CLEAN_CPP}, "main")
 
     def tearDown(self) -> None:
         self._dir.cleanup()
@@ -120,16 +120,20 @@ class CommentGateTests(unittest.TestCase):
         self.assertNotEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertIn("labs/demo/CMakeLists.txt:1:", done.stdout)
 
-    def test_a_comment_free_pull_request_passes_while_main_holds_old_comments(self) -> None:
+    def test_a_comment_free_pull_request_passes(self) -> None:
         done = self.pull_request({"labs/demo/src/application.cpp":
                                   CLEAN_CPP + "int more() { return 4; }\n"})
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
-    def test_a_comment_main_gained_after_the_fork_does_not_fail_the_pull_request(self) -> None:
+    def test_the_whole_tree_is_checked_not_only_the_added_lines(self) -> None:
         done = self.pull_request(
             {"labs/demo/src/application.cpp": CLEAN_CPP + "int more() { return 4; }\n"},
-            main_moves_on={"labs/dotio/src/late.cpp": "// merged on main meanwhile\nint late();\n"})
-        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+            main_moves_on={"labs/demo/src/old.cpp": OLD_CPP})
+        self.assertNotEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("labs/demo/src/old.cpp:", done.stdout)
+
+    def test_the_step_checks_the_whole_tree(self) -> None:
+        self.assertNotIn("--base", comment_step()["run"])
 
     def test_a_push_to_main_checks_the_pushed_commit(self) -> None:
         commit(self.repo, {"tools/ci/extra.py": "import sys\n# a reason\nprint(sys.argv)\n"},
@@ -137,6 +141,79 @@ class CommentGateTests(unittest.TestCase):
         done = self.run_gate()
         self.assertNotEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertIn("tools/ci/extra.py:2:", done.stdout)
+
+    def test_a_bare_nolint_directive_passes(self) -> None:
+        done = self.pull_request({"labs/i4sim/tests/fuzz.cpp":
+                                  "void probe() {\n    try {\n        throw 1;\n"
+                                  "        // NOLINTNEXTLINE(bugprone-empty-catch)\n"
+                                  "    } catch (int) {\n    }\n}\n"})
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    def test_a_nolint_directive_with_a_reason_fails(self) -> None:
+        done = self.pull_request({"labs/i4sim/tests/fuzz.cpp":
+                                  "// NOLINTNEXTLINE(bugprone-empty-catch): the expected outcome.\n"
+                                  "int probe() { return 0; }\n"})
+        self.assertNotEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("labs/i4sim/tests/fuzz.cpp:1:", done.stdout)
+
+    def test_slashes_and_hashes_inside_strings_pass(self) -> None:
+        done = self.pull_request({
+            "labs/demo/src/link.cpp":
+                'const char* link() {\n    return "https://example.org/#top /* no */";\n}\n',
+            "tools/ci/link.py": 'URL = "https://example.org/#top"\nprint(URL)\n',
+            "tools/ci/link.sh": '#!/usr/bin/env bash\nname="a#b"\necho "${name#a}" "#x"\n',
+            "tools/web/link.mjs": 'const url = "https://example.org/";\nconsole.log(url);\n'})
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    def test_a_shebang_and_a_bare_shellcheck_directive_pass(self) -> None:
+        done = self.pull_request({"tools/ci/run.sh":
+                                  "#!/usr/bin/env bash\n# shellcheck disable=SC2086\necho $1\n"})
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    def test_a_bare_noqa_passes_and_a_noqa_with_a_reason_fails(self) -> None:
+        bare = self.pull_request({"tools/ci/a.py": "import os\nimport sys  # noqa: E402\n"})
+        self.assertEqual(bare.returncode, 0, bare.stdout + bare.stderr)
+        git(self.repo, "branch", "-D", "head")
+        reason = self.pull_request({"tools/ci/b.py":
+                                    "import os\nimport sys  # noqa: E402  the path first\n"})
+        self.assertNotEqual(reason.returncode, 0, reason.stdout + reason.stderr)
+        self.assertIn("tools/ci/b.py:2:", reason.stdout)
+
+    def test_a_module_docstring_shown_as_help_passes(self) -> None:
+        done = self.pull_request({"tools/ci/helpful.py":
+                                  '"""Prints its help."""\n\nimport argparse\n\n'
+                                  "argparse.ArgumentParser(description=__doc__).parse_args()\n"})
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    def test_a_module_docstring_no_code_shows_fails(self) -> None:
+        done = self.pull_request({"tools/ci/silent.py": '"""Says nothing."""\n\nprint(1)\n'})
+        self.assertNotEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("tools/ci/silent.py:1:", done.stdout)
+
+    def test_a_function_docstring_fails(self) -> None:
+        done = self.pull_request({"tools/ci/f.py":
+                                  'def f() -> int:\n    """Returns one."""\n    return 1\n'})
+        self.assertNotEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("tools/ci/f.py:2:", done.stdout)
+
+    def test_a_config_file_keeps_its_comments(self) -> None:
+        done = self.pull_request({".clang-tidy": "# why these checks\nChecks: >\n  bugprone-*\n"})
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+
+class LabTreeTests(unittest.TestCase):
+    def test_every_lab_program_that_shows_its_docstring_as_help_has_one(self) -> None:
+        tracked = subprocess.run(["git", "-C", str(ROOT), "ls-files", "*.py"], capture_output=True,
+                                 text=True, check=True).stdout.split()
+        missing = []
+        for path in tracked:
+            tree = ast.parse((ROOT / path).read_text(encoding="utf-8"))
+            reads_doc = any(isinstance(node, ast.Name) and node.id == "__doc__"
+                            for node in ast.walk(tree))
+            if reads_doc and not ast.get_docstring(tree):
+                missing.append(path)
+        self.assertGreater(len(tracked), 0)
+        self.assertEqual(missing, [])
 
 
 if __name__ == "__main__":

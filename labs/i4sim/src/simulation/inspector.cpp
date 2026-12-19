@@ -33,14 +33,13 @@ const char *goal_name(GoalKind goal) {
     }
     return "";
 }
-} // namespace
+}
 
 kinetra::InspectorSnapshot inspect_mover(const Simulation &simulation, std::size_t index) {
     using kinetra::InspectorGroup;
     const auto &mover = simulation.fleet().movers.at(index);
     const auto &settings = simulation.motion_settings();
     const char *acceleration_unit = " MM/S/S";
-    // A mover's velocity and accelerations are per step; the inspector shows them per second.
     const double rate = settings.steps_per_second;
     const auto per_second = [rate](Vec2 value) { return value * float(rate); };
     const auto per_second_squared = [rate](Vec2 value) { return value * float(rate * rate); };
@@ -63,7 +62,6 @@ kinetra::InspectorSnapshot inspect_mover(const Simulation &simulation, std::size
     } else {
         passing.rows.push_back({"PLAN", "NONE"});
     }
-    // Times show in seconds, never in ticks: the step is a numerical choice, not part of the factory.
     const auto seconds = [&](std::uint64_t ticks) {
         return double(ticks) / simulation.motion_settings().steps_per_second;
     };
@@ -108,4 +106,4 @@ kinetra::InspectorSnapshot inspect_mover(const Simulation &simulation, std::size
          std::move(route)}};
 }
 
-} // namespace i4sim
+}

@@ -6,7 +6,6 @@ namespace i4sim::detail {
 void Shuttle::join(std::size_t mover, Vec2 from, Vec2 to) {
     leave(mover);
     members_.push_back({mover, {from, to}, 1});
-    // A new member is under way, so a pause that was running no longer holds.
     arrived_.reset();
 }
 void Shuttle::leave(std::size_t mover) {
@@ -18,8 +17,6 @@ bool Shuttle::contains(std::size_t mover) const {
 }
 std::vector<ShuttleLeg> Shuttle::update(const std::vector<Mover> &movers, std::uint64_t tick,
                                         std::uint64_t pause_steps) {
-    // Arrival turns a manual goal automatic, so only a moving mover still needs a manual
-    // one; an automatic goal while moving means production or parking took the mover.
     std::erase_if(members_, [&](const Member &member) {
         const auto &m = movers.at(member.mover);
         return m.lifecycle == MoverLifecycle::unreachable || m.product ||
@@ -47,4 +44,4 @@ std::vector<ShuttleLeg> Shuttle::update(const std::vector<Mover> &movers, std::u
     }
     return legs;
 }
-} // namespace i4sim::detail
+}

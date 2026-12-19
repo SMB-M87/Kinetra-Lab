@@ -24,7 +24,6 @@ bool log_argument(std::string_view option, std::string_view value, LogOptions &o
     if (!level)
         throw std::invalid_argument("--log-level takes off, error, warn, info, debug or trace, not '" +
                                     std::string(name) + "'");
-    // The log checks the category's form; a probe refuses a malformed one here, before the run.
     if (equals != std::string_view::npos)
         kinetra::Log().set_level(category, *level);
     options.levels.emplace_back(std::string(category), *level);
@@ -108,7 +107,6 @@ RunLog::write_fault(std::string_view what, const std::function<void(std::ostream
     } catch (...) {
         why = "an exception of an unknown type";
     }
-    // Reporting must not throw out of a noexcept function either.
     try {
         log_.error(category, "fault not written", {{"what", std::string(what)}, {"why", why}});
     } catch (...) {
@@ -117,4 +115,4 @@ RunLog::write_fault(std::string_view what, const std::function<void(std::ostream
     return std::nullopt;
 }
 
-} // namespace kinetra_lab
+}

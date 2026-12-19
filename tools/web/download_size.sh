@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Prints a Markdown table of the site's files with their size as stored and gzipped (as GitHub
-# Pages serves them), and the total of each. For the job summaries of CI and Release.
-#
-# Usage: tools/web/download_size.sh <site-dir>
 set -euo pipefail
 
 site="${1:?usage: $0 <site-dir>}"

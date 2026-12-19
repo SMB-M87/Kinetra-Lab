@@ -23,23 +23,16 @@ using kinetra_lab::SceneProblem;
 using kinetra_lab::SceneValue;
 using nlohmann::json;
 
-/// Where every point of a scene lies: the field inside the frame walls.
 constexpr Aabb field = Simulation::scenario_area;
-/// A wall's half size, a slot's offset: at most the field's own size.
 constexpr Aabb sizes{{0.01f, 0.01f}, {44, 28}};
 constexpr Aabb offsets{{-44, -28}, {44, 28}};
-/// The longest pause at a stop or point, in seconds; the fastest lure, in units per second;
-/// the farthest a lure starts along its loop, in world units.
 constexpr double longest_pause = 60;
 constexpr double fastest_lure = 30;
 constexpr double farthest_start = 10000;
-/// The most points of a shuttle's stops or a lure's loop, and the most lures.
 constexpr std::size_t most_points = 256;
 constexpr std::size_t most_lures = 64;
 constexpr std::string_view turns[] = {"together", "alone"};
 
-/// `value` as the shortest decimal that reads back to the same float: 0.55f is written 0.55,
-/// not as the double it widens to.
 json number(float value) {
     char text[32];
     const auto written = std::to_chars(std::begin(text), std::end(text), value);
@@ -96,7 +89,6 @@ json script_json(const ScriptPlan &plan) {
         plan);
 }
 
-/// The points of `value`, an array of `fewest` to `most` points inside the field.
 std::vector<Vec2> read_points(const SceneValue &value, std::size_t fewest, std::size_t most = most_points) {
     std::vector<Vec2> read;
     for (const auto &element : value.array(fewest, most))
@@ -110,7 +102,6 @@ float read_pause(SceneFields &fields) {
 
 ShuttlePlan read_shuttle(SceneFields fields, std::size_t agents) {
     ShuttlePlan plan;
-    // One list of stops per agent, each of two or more: what Showcase::shuttle() takes.
     for (const auto &stops : fields.array("stops", agents, agents))
         plan.stops.push_back(read_points(stops, 2));
     plan.turn = fields.choice("turn", {turns[0], turns[1]}, 0) == 0 ? Turn::together : Turn::alone;
@@ -177,7 +168,6 @@ std::optional<ScriptPlan> read_script(const SceneValue &value, std::size_t agent
         plan = read_follow(fields.object("follow"), agents);
     else if (value.raw()->is_object())
         value.problem("needs one of shuttle, roam or follow");
-    // A second script besides the first is a field not asked for.
     fields.finish();
     return plan;
 }
@@ -197,7 +187,7 @@ Wall read_wall(const SceneValue &value) {
     fields.finish();
     return wall;
 }
-} // namespace
+}
 
 std::string scene_json(const SceneLayout &layout, std::string_view name, std::string_view summary) {
     auto walls = json::array();
@@ -242,4 +232,4 @@ SceneFile read_scene(std::string_view text) {
     return file;
 }
 
-} // namespace demo
+}

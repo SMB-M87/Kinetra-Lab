@@ -1,5 +1,3 @@
-// Window-free tests for the run log (kinetra_lab/run_log.h): `--log` and `--log-level` as every
-// executable reads them, the name of a run's file, and the file and readable lines a RunLog writes.
 #include "kinetra_lab/run_log.h"
 #include "kinetra_lab/storage.h"
 
@@ -21,7 +19,6 @@ using kinetra_lab::log_argument;
 using kinetra_lab::LogOptions;
 using kinetra_lab::RunLog;
 
-/// A fresh folder under the system's temporary one, removed with the object.
 struct TemporaryFolder {
     explicit TemporaryFolder(const std::string &name)
         : path(std::filesystem::temp_directory_path() / ("kinetra-lab-run-log-" + name)) {
@@ -44,7 +41,7 @@ std::vector<std::string> lines_of(const std::filesystem::path &file) {
     return lines;
 }
 
-} // namespace
+}
 
 TEST_CASE("log_argument reads --log and --log-level and leaves other options") {
     LogOptions options;
@@ -92,7 +89,7 @@ TEST_CASE("A RunLog without a folder writes only warnings and errors as readable
     std::ostringstream errors;
     RunLog run({}, "demo", 7, errors);
     CHECK_FALSE(run.file());
-    CHECK(errors.str().empty()); // `started` is info
+    CHECK(errors.str().empty());
     run.log().warn("demo.world", "crowded", {{"agents", 300}});
     CHECK(errors.str().find("demo.world") != std::string::npos);
     CHECK(errors.str().find("crowded") != std::string::npos);
@@ -114,7 +111,6 @@ TEST_CASE("A RunLog with a folder writes JSON lines by its levels to a new file 
         run.log().set_time({3, 0});
         run.log().debug("i4sim.events", "contact", {{"movers", "1,2"}});
         run.log().debug("i4sim.goals", "left out: info by default");
-        // A second run in the same second gets a file of its own.
         RunLog again(options, "i4sim", 42, errors);
         REQUIRE(again.file());
         second = *again.file();
@@ -147,9 +143,6 @@ TEST_CASE("A RunLog needs a lab's name") {
     CHECK_THROWS_AS((RunLog{LogOptions{}, "", 1, errors}), std::invalid_argument);
 }
 
-// Tests from the tester session of SMB-M87/Kinetra-Lab#1010: what the contract promises past the
-// cases above.
-
 TEST_CASE("A later --log-level replaces an earlier one for the same category") {
     LogOptions options;
     REQUIRE(log_argument("--log-level", "debug", options));
@@ -179,7 +172,6 @@ TEST_CASE("A RunLog applies a category's level and the default level together") 
         run.log().info("i4sim.goals", "dropped");
     }
     const auto lines = lines_of(file);
-    // `started` is info in i4sim.run, below the default warn: only the trace event remains.
     REQUIRE(lines.size() == 1);
     CHECK(lines[0] ==
           R"({"tick":0,"frame":0,"level":"trace","category":"i4sim.events","message":"kept","fields":{}})");
@@ -208,7 +200,6 @@ TEST_CASE("A RunLog at trace writes only warnings and errors to the standard err
     CHECK(text.find("started") == std::string::npos);
     CHECK(text.find("warn dotio.inspect: w-line") != std::string::npos);
     CHECK(text.find("error dotio.inspect: e-line") != std::string::npos);
-    // The file has every record: `started` and the five.
     CHECK(lines_of(file).size() == 6);
 }
 
@@ -217,7 +208,6 @@ TEST_CASE("Runs in the same second get -2 and -3 before .jsonl") {
     LogOptions options;
     options.folder = folder.path;
     std::ostringstream errors;
-    // The three runs must start in one second; a run that crosses a second boundary tries again.
     bool checked = false;
     for (int attempt = 0; attempt < 5 && !checked; ++attempt) {
         std::filesystem::remove_all(folder.path);
@@ -239,7 +229,6 @@ TEST_CASE("Runs in the same second get -2 and -3 before .jsonl") {
 
 TEST_CASE("A RunLog's started record names its seed and its file") {
     TemporaryFolder folder("started");
-    // Declared after the folder, so a failure copies the run's file before the folder goes.
     kinetra::testing::FailureArtifacts evidence;
     evidence.seed(4294967295U);
     LogOptions options;
@@ -266,7 +255,6 @@ TEST_CASE("A RunLog's error record is in the file before the run ends") {
     std::ostringstream errors;
     RunLog run(options, "i4sim", 1, errors);
     run.log().error("i4sim.run", "failed", {{"reason", "test"}});
-    // Read while the run still holds its file: a crash right after the error keeps it.
     const auto lines = lines_of(*run.file());
     REQUIRE(lines.size() == 2);
     CHECK(lines[1].find(R"("level":"error","category":"i4sim.run","message":"failed")") != std::string::npos);
@@ -298,10 +286,6 @@ TEST_CASE("--log ./data names a folder called data, not the data folder's logs")
     CHECK(*options.folder == std::filesystem::path("./data"));
 }
 
-// Cases from the tester session (SMB-M87/Kinetra-Lab#1029). The failing case uses
-// expected_failures(1): its one deliberate failed check makes the evidence be written, and every
-// check after it still counts.
-
 namespace {
 
 std::string bytes_of(const std::filesystem::path &file) {
@@ -311,7 +295,7 @@ std::string bytes_of(const std::filesystem::path &file) {
     return text.str();
 }
 
-} // namespace
+}
 
 TEST_CASE("A failed case keeps its RunLog files under their own names, a same-second -2 one too" *
           doctest::expected_failures(1)) {
@@ -347,12 +331,11 @@ TEST_CASE("A failed case keeps its RunLog files under their own names, a same-se
 }
 
 namespace {
-/// A state for the fault tests: a number whose snapshot is one line.
 struct Counter {
     int value{};
     void store(std::ostream &out) const { out << "counter " << value << '\n'; }
 };
-} // namespace
+}
 
 TEST_CASE("A RunLog writes a fault's ring and snapshot next to the run's file") {
     TemporaryFolder folder("fault");
@@ -379,7 +362,6 @@ TEST_CASE("A RunLog writes a fault's ring and snapshot next to the run's file") 
     CHECK(
         records[2] ==
         R"({"tick":12,"frame":0,"level":"error","category":"simulation.fault","message":"bad \"tick\"","fields":{}})");
-    // The run's own log says where the fault went, on the errors stream too.
     CHECK(run.ring().records().back().message == "fault");
     CHECK(errors.str().find("evo.run: fault") != std::string::npos);
 }
@@ -405,7 +387,6 @@ TEST_CASE("guarded_tick writes the fault only when the tick throws, and rethrows
                              }),
                          "broken", std::logic_error);
     CHECK(lines_of(snapshot) == std::vector<std::string>{"counter 9"});
-    // Without a run log the exception passes as it is and nothing is written.
     CHECK_THROWS_AS(kinetra_lab::guarded_tick(
                         static_cast<RunLog *>(nullptr), [](std::ostream &) {},
                         [] { throw std::runtime_error("no log"); }),
@@ -426,7 +407,6 @@ TEST_CASE("A RunLog reports a fault it cannot write and does not throw") {
 TEST_CASE("A RunLog's ring keeps the last fault_records records its levels let through, oldest first") {
     std::ostringstream errors;
     RunLog run({}, "evo", 2, errors);
-    // `started` and these 1100: the ring keeps the last fault_records, 100 to 1099.
     for (int i = 0; i < 1100; ++i)
         run.log().info("evo.world", std::to_string(i));
     run.log().debug("evo.world", "below the level");

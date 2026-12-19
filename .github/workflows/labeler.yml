@@ -1,13 +1,3 @@
-# Gives every pull request its labels from the paths it changes and its branch's type, by the
-# rules in ../labeler.yml, so that a version's generated release notes (../release.yml) and the
-# board group the pull requests by area. See tools/release/README.md#release-notes.
-#
-# pull_request, not the pull_request_target that actions/labeler suggests: on this repository
-# every pull_request_target run ended as startup_failure before a job started, while the same
-# job on pull_request labels (#967). The pull requests come from branches of this repository,
-# so the job's token may label them; a fork's pull request gets a read-only token and its run
-# fails without labels, which blocks nothing (no required check). The rules are read from the
-# pull request's merge commit, so a change to ../labeler.yml labels its own pull request.
 name: Labeler
 
 on:

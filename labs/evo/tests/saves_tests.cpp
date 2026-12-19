@@ -1,5 +1,3 @@
-// Evo's saved generations and worlds in a run's store (evo/saves.h): their names sort by age,
-// and what is saved reads back as it was.
 #include "evo/archive.h"
 #include "evo/saves.h"
 #include "test_worlds.h"
@@ -13,7 +11,6 @@
 #include <vector>
 
 namespace {
-/// A small meadow of grazers of two tribes and a hunter, each a random brain, run 2 seconds.
 evo::World small_world(std::uint32_t seed) {
     std::mt19937 random(seed);
     const std::vector<evo::Founder> founders{{evo::Brain::random(random, 0.6f), 0},
@@ -23,7 +20,7 @@ evo::World small_world(std::uint32_t seed) {
     evo::testing::run(world, 2 * static_cast<int>(evo::ticks_per_second(world.settings())));
     return world;
 }
-} // namespace
+}
 
 TEST_CASE("saved generations and worlds are named under evo/ so that a run's entries sort by age") {
     CHECK(evo::saves::generation_name("20261217-234507", 7, 60) ==
@@ -64,8 +61,6 @@ TEST_CASE("a generation saved in a memory store reads back as its creatures") {
 }
 
 TEST_CASE("Evo's budget removes the oldest save first, whether it is a generation or a world") {
-    // A world of an old run, then generations of two later runs, in a budget of two entries' room:
-    // the old run's world is the oldest, and it is what goes.
     kinetra_lab::MemoryStore store;
     const kinetra_lab::Budget budget{kinetra_lab::budgets::evo().prefix, 20, 0, {}};
     const auto old_world = evo::saves::world_name("20260101-000000", 1800);
@@ -89,7 +84,6 @@ TEST_CASE("a run's generations sort by age past a day of seconds and up to the l
 }
 
 namespace {
-/// A store whose backend has no room for any write, as a full browser storage.
 class FullStore final : public kinetra_lab::Store {
   private:
     [[nodiscard]] std::optional<std::string> load(const std::string &) const override { return std::nullopt; }
@@ -97,7 +91,7 @@ class FullStore final : public kinetra_lab::Store {
     void erase(const std::string &) override {}
     [[nodiscard]] std::vector<kinetra_lab::StoreEntry> list() const override { return {}; }
 };
-} // namespace
+}
 
 TEST_CASE("a save into a store with no room for it says so with an empty name") {
     const auto world = small_world(13);

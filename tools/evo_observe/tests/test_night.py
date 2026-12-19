@@ -1,8 +1,3 @@
-"""Tests of tools/evo_observe/night.py on a small observed run written by hand.
-
-Run: python3 -B -m unittest discover -s tools/evo_observe/tests -v   (CTest: kinetra_evo_observe_seeds)
-"""
-
 from __future__ import annotations
 
 import io
@@ -19,7 +14,6 @@ sys.path.insert(0, str(ROOT / "tools" / "evo_observe"))
 
 import night  # noqa: E402
 
-# Ten ticks to the second; a day of 20 s and a night of 10 s keep the arithmetic by hand.
 TICK = 0.1
 RUN = {"tick_seconds": TICK, "night": True, "day_seconds": 20.0, "night_seconds": 10.0, "night_shelter": True}
 
@@ -53,12 +47,12 @@ class NightTests(unittest.TestCase):
             creature(0, "present", 1),
             creature(0, "present", 2),
             creature(50, "born", 3, generation=1),
-            creature(200, "founded", 90, role="hunter"),  # nightfall at 20 s
-            creature(250, "born", 4, generation=2),  # born by night
+            creature(200, "founded", 90, role="hunter"),
+            creature(250, "born", 4, generation=2),
             died(260, 2, "caught"),
-            died(270, 3, "starved"),  # no catch
-            died(300, 90, "left"),  # dawn at 30 s: a hunter leaving leaves the line alone
-            creature(500, "founded", 91, role="hunter"),  # the second night, 50 s
+            died(270, 3, "starved"),
+            died(300, 90, "left"),
+            creature(500, "founded", 91, role="hunter"),
             died(550, 1, "caught"),
             died(551, 4, "caught"),
         ]
@@ -71,7 +65,7 @@ class NightTests(unittest.TestCase):
         self.assertEqual((first.at_dusk, first.born, first.caught, first.at_dawn), (3, 1, 1, 2))
         self.assertEqual((first.hunters, second.hunters), (1, 1))
         self.assertAlmostEqual(first.share_lost(), 1 / 4)
-        self.assertFalse(second.fire)  # it went out at 45 s
+        self.assertFalse(second.fire)
         self.assertEqual((second.at_dusk, second.caught, second.at_dawn), (2, 2, 0))
         self.assertEqual(seed.pace.died_out, 55.1)
 

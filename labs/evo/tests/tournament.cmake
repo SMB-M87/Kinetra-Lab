@@ -1,4 +1,3 @@
-# Compare the legs of a three-entry tournament to the same duels called separately.
 file(REMOVE_RECURSE "${TEST_DIR}")
 file(MAKE_DIRECTORY "${TEST_DIR}")
 
@@ -44,7 +43,6 @@ if(NOT standings MATCHES "^Tournament: 3 grazers, 30 s per leg, seed 7 \\(maze, 
 endif()
 
 function(survivors first second out_first out_second)
-    # A tournament glides, as the school does (#713); a duel founds bodies unless told.
     run_evo(duel --duel "${first}" "${second}" ${rules} --movement glide)
     if(NOT duel MATCHES "Duel after 30 s: tribe 0 ([0-9]+) of 24, tribe 1 ([0-9]+) of 24")
         message(FATAL_ERROR "Expected a verdict for two grazers:\n${duel}")
@@ -100,7 +98,6 @@ foreach(entry RANGE 1 3)
     endif()
 endforeach()
 
-# One second leaves every entry level. Every pair plays twice, for four draws per entry.
 run_evo(draws --tournament "${first}" "${first}" "${first}" --seconds 1)
 foreach(entry RANGE 1 3)
     if(NOT draws MATCHES "\n +1 +${entry} +0 +4 +0 +4\n")
@@ -116,7 +113,6 @@ expect_error("--tournament only takes --seconds" --tournament ${entries} --secon
 expect_error("Tournament entry 3: Invalid creature code"
     --tournament "${first}" "${second}" EVO1-AAAA --seconds 1)
 
-# A snapshot containing just a hunter can give the same shareable code as a living hunter.
 string(REPEAT "00000000" 435 genes)
 set(snapshot "${TEST_DIR}/hunter.evo")
 file(WRITE "${snapshot}"

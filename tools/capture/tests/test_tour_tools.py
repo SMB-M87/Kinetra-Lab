@@ -1,9 +1,3 @@
-"""Tests of tools/capture/tour_text.py and tools/capture/tour_voice.py.
-
-Run: python3 -B -m unittest discover -s tools/capture/tests -v   (CTest: kinetra_capture_tour_tools)
-The voice is a stand-in that returns a tone as long as the text, so no model is needed.
-"""
-
 from __future__ import annotations
 
 import contextlib
@@ -17,7 +11,6 @@ from array import array
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-# No __pycache__ next to the tools, where it would show up as an untracked changed path.
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "tools" / "capture"))
 
@@ -25,7 +18,6 @@ import tour_text  # noqa: E402
 import tour_voice  # noqa: E402
 
 RATE = 1000
-# The stand-in voice speaks this many characters a second at speed 1.
 CHARACTERS_PER_SECOND = 10
 
 
@@ -38,7 +30,6 @@ def line(seconds: float, text: str, slot_seconds: float = 3.0) -> dict:
 
 
 def transcript(chapters: list[dict] | None = None, lines: list[dict] | None = None, seconds: float = 60) -> dict:
-    """A tour transcript of `seconds` at 60 frames a second; three chapters unless given."""
     if chapters is None:
         chapters = [chapter(0, "Opening"), chapter(20, "Demo: steering", "programmers"), chapter(40, "Where to find it")]
     return {"frames_per_second": 60, "frames": round(seconds * 60), "chapters": chapters, "lines": lines or []}
@@ -51,8 +42,6 @@ def write_transcript(directory: str, content: dict | str) -> Path:
 
 
 class Voice:
-    """A stand-in synthesizer: a tone of `value` as long as the text takes at its speed."""
-
     def __init__(self, rate: int = RATE):
         self.rate = rate
         self.calls: list[tuple[str, float]] = []
@@ -64,7 +53,6 @@ class Voice:
 
 
 def run(tool, arguments: list[str], **options) -> tuple[int, str, str]:
-    """The exit status, standard output and standard error of `tool.main(arguments)`."""
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         status = tool.main(arguments, **options)
@@ -116,7 +104,6 @@ class DescriptionTests(unittest.TestCase):
     def test_the_chapter_list_has_the_times_of_the_transcript_and_marks_chapters_for_programmers(self):
         text = tour_text.description(transcript(), None)
         self.assertIn("CHAPTERS\n0:00 Opening\n0:20 Demo: steering (for programmers)\n0:40 Where to find it\n", text)
-        # The paragraph below the list names the chapter without the mark.
         self.assertIn("\nDemo: steering. What it shows.\n", text)
         self.assertIn("https://github.com/SMB-M87/Kinetra-Lab/releases", text)
         self.assertTrue(text.endswith("\n"))
@@ -180,7 +167,6 @@ class PlacementTests(unittest.TestCase):
         self.assertEqual(voice.calls, [("Ten chars.", 1.0), ("Twenty characters...", 1.0), ("The end.", 1.0)])
         self.assertEqual([p.start_seconds for p in placements], [1, 5, 50])
         self.assertEqual([p.seconds for p in placements], [1.0, 2.0, 0.8])
-        # Until the next line, or the end of the video, less the silence kept between lines.
         self.assertEqual(
             [round(p.available_seconds, 3) for p in placements],
             [4 - tour_voice.BREATH_SECONDS, 45 - tour_voice.BREATH_SECONDS, 10 - tour_voice.BREATH_SECONDS],
@@ -188,7 +174,6 @@ class PlacementTests(unittest.TestCase):
 
     def test_a_line_that_runs_over_is_spoken_again_just_fast_enough(self):
         voice = Voice()
-        # 21 characters take 2.1 s; the next line leaves 2 s less the breath.
         tour = transcript(lines=[line(1, "Twenty-one characters"), line(3, "Next.")])
         placements, _ = tour_voice.place_lines(tour, voice)
         self.assertEqual(voice.calls[0], ("Twenty-one characters", 1.0))
@@ -249,7 +234,6 @@ class TrackTests(unittest.TestCase):
 class PronunciationTests(unittest.TestCase):
     @staticmethod
     def phonemize(text: str) -> str:
-        """A stand-in for the model's own reading: the text in brackets."""
         return f"[{text}]"
 
     def test_a_name_is_spoken_as_given_and_the_rest_as_the_model_reads_it(self):
@@ -301,8 +285,6 @@ class VoiceToolTests(unittest.TestCase):
             status, out, err = run(tour_voice, [silent, *arguments], voice_synthesizer=lambda *_: Voice())
             self.assertEqual((status, out), (1, ""))
             self.assertRegex(err, r"^tour_voice: .*holds no spoken lines")
-            # Without a stand-in the tool needs the voice package and the model; neither is
-            # there, and which one it misses first depends on the machine.
             spoken = str(write_transcript(directory, transcript(lines=[line(1, "Hello.")])))
             status, out, err = run(tour_voice, [spoken, *arguments])
             self.assertEqual((status, out), (1, ""))

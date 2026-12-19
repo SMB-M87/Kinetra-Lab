@@ -8,7 +8,6 @@
 
 namespace dotio {
 void Crates::populate(const Grid &grid, int offset_row, int offset_column) {
-    // One crate in each loaded room; no AI or navigation state belongs to these bodies.
     for (int row = 6; row < Grid::rows - 6; ++row)
         for (int col = 6; col < Grid::columns - 6; ++col) {
             const int absolute_row = row + offset_row, absolute_col = col + offset_column;
@@ -47,7 +46,6 @@ void Crates::erase_if(const std::function<bool(const Crate &)> &outside) {
 void Crates::update(float delta, Player &player, Tracker<Enemy> &enemies, const Grid &grid) {
     for (auto &crate : crates_)
         kinetra::integrate(crate.body, delta, 0.015f);
-    // Iterative contacts let crates transfer momentum and settle against walls.
     for (int pass = 0; pass < 6; ++pass) {
         for (std::size_t i = 0; i < crates_.size(); ++i) {
             auto &body = crates_[i].body;
@@ -82,4 +80,4 @@ std::optional<std::pair<std::size_t, float>> Crates::first_hit(kinetra::Segment 
 void Crates::push(std::size_t index, kinetra::Vec2 impulse, kinetra::Vec2 point) {
     kinetra::apply_body_impulse(crates_[index].body, impulse, point);
 }
-} // namespace dotio
+}

@@ -14,7 +14,7 @@ bool boolean(const nlohmann::json &value, const char *field) {
     return value.get<bool>();
 }
 
-} // namespace
+}
 
 const Document &settings_format() {
     static const Document format("kinetra-lab.settings");
@@ -59,19 +59,16 @@ LoadedSettings load_settings(Store &store, const Settings &fallback, SavedSet wh
     try {
         return {settings_from(result.data, fallback, which), result.status};
     } catch (const std::exception &) {
-        // Without room for the copy the entry stays where it is; save_settings then keeps it.
         (void)Document::set_aside(store, settings_entry);
         return {fallback, Document::Read::unreadable};
     }
 }
 
 bool save_settings(Store &store, const Settings &settings, SavedSet which) {
-    // A file that does not decode is set aside first; one the store had no room to set aside
-    // is still there, and is never written over.
     if (load_settings(store, settings, which).status == Document::Read::unreadable &&
         store.read(settings_entry))
         return false;
     return settings_format().write(store, settings_entry, settings_data(settings, which));
 }
 
-} // namespace kinetra_lab
+}

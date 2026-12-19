@@ -9,8 +9,6 @@
 
 namespace evo::school {
 namespace {
-/// A random brain of `kind` from `random`, taught `curriculum`; tells `graduated` what the
-/// school did.
 Brain pupil(std::mt19937 &random, const Curriculum &curriculum, std::string_view school, bool hunter,
             const Graduated &graduated, BrainKind kind, const Watching &watching) {
     Schooling schooling;
@@ -22,7 +20,7 @@ Brain pupil(std::mt19937 &random, const Curriculum &curriculum, std::string_view
         graduated({school, hunter, lesson_count(curriculum), report});
     return brain;
 }
-} // namespace
+}
 
 std::vector<Founder> grazer_founders(std::uint32_t seed, Schools schools, const Graduated &graduated,
                                      BrainKind kind, const Watching &watching) {
@@ -47,7 +45,6 @@ std::vector<Founder> grazer_founders(std::uint32_t seed, Schools schools, const 
 
 Founder hunter_founder(std::uint32_t seed, HunterSchool school, const Graduated &graduated, BrainKind kind,
                        const Watching &watching) {
-    // A stream of its own, so adding hunters changes no grazer founder.
     std::mt19937 random(seed + 1);
     switch (school) {
     case HunterSchool::demo:
@@ -73,4 +70,4 @@ std::vector<Founder> founders(std::uint32_t seed, Schools schools, std::optional
     return result;
 }
 
-} // namespace evo::school
+}

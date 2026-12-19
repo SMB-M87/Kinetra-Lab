@@ -12,7 +12,6 @@ bool PlayerWalker::walk_to(Vec2 from, Vec2 destination, const Navigation &naviga
 }
 
 bool PlayerWalker::walk_to(Vec2 from, Vec2 destination, const RoutePlanning &planning) {
-    // RouteFollower throws for a point that is not finite; a click there plans no walk.
     if (!finite(destination)) {
         walk_.stop();
         return false;
@@ -32,4 +31,4 @@ Vec2 PlayerWalker::advance(Vec2 position, float dt, const Navigation &navigation
 Vec2 PlayerWalker::advance(Vec2 position, float dt, const RoutePlanning &planning) {
     return walk_.advance(position, dt, route_planner(planning), route_target(planning, length_scale_));
 }
-} // namespace demo
+}

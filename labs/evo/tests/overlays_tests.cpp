@@ -15,7 +15,6 @@
 using namespace evo::testing;
 
 namespace {
-/// A bare meadow that settles and finds fire at the first try (settling_tests.cpp's settlers()).
 evo::WorldSettings fire_finders() {
     auto settings = bare(3, 0);
     settings.settling = true;
@@ -39,12 +38,10 @@ std::vector<evo::Founder> wanderers(std::uint8_t tribes) {
         founders.push_back({evo::Brain::random(random, 0.6f), tribe});
     return founders;
 }
-} // namespace
+}
 
 TEST_CASE("a grid lies on whole cells over the part of its area within the bounds") {
     const kinetra::Aabb bounds{{-12, -10}, {12, 10}};
-    // The area within the bounds runs from (-5, -10) to (12, 3): from the corner of the cell of
-    // the one to the far corner of the cell of the other.
     const auto grid = evo::grid_over({{-5, -30}, {30, 3}}, bounds, 4);
     CHECK(grid.bounds().min.x == -8);
     CHECK(grid.bounds().min.y == -12);
@@ -81,8 +78,6 @@ TEST_CASE("the food grid counts every piece of food once, in the cell it lies in
     CHECK(total(grid) == static_cast<float>(world.food().size()));
     for (const auto piece : world.food())
         CHECK(grid.at(*grid.cell_of(piece)) >= 1);
-    // A grid over the left half of the meadow ends with the column of cells at x = 0, which
-    // reaches to x = overlay_cell: it counts only the pieces left of that.
     const kinetra::Aabb left{world.bounds().min, {0, world.bounds().max.y}};
     const auto half = evo::food_grid(world, left, evo::overlay_cell);
     CHECK(total(half) == static_cast<float>(std::ranges::count_if(
@@ -102,16 +97,12 @@ TEST_CASE("the light grid marks the cells a burning fire lights, and is dark wit
     CHECK(evo::largest(grid) == 1);
     for (std::size_t index = 0; index < grid.size(); ++index)
         CHECK((grid.values()[index] == 1) == world.lit(grid.center(grid.cell(index))));
-    // No kiln works in a world of fire alone.
     CHECK(evo::largest(evo::smoke_grid(world, world.bounds(), 2)) == 0);
 }
 
 TEST_CASE("a heard call links its listener to its living caller") {
-    // Grazers of two tribes that wander and call at half loudness, heard across most of the
-    // meadow (with_patches()).
     evo::Genome genome{};
     constexpr std::size_t outputs = (evo::senses::count + 1) * evo::hidden_count;
-    // The biases of forward, left and call (steady() in test_worlds.h).
     genome[outputs + evo::hidden_count] = 1;
     genome[outputs + (evo::hidden_count + 1) + evo::hidden_count] = 0.4f;
     genome[outputs + 2 * (evo::hidden_count + 1) + evo::hidden_count] = 1;
@@ -151,7 +142,6 @@ TEST_CASE("a creature's energy share is its energy over what it can store, withi
 }
 
 TEST_CASE("the territory marks where each tribe's grazers stood and forgets it after a minute") {
-    // Grazers that stand still and live on without food.
     auto settings = bare(4, 0);
     settings.rest_cost = settings.speed_cost = 0;
     settings.lifespan = 1000;
@@ -167,8 +157,6 @@ TEST_CASE("the territory marks where each tribe's grazers stood and forgets it a
         CHECK(fresh.freshness.at(*cell) == 1);
         CHECK((fresh.tribes.at(*cell) == 2 || fresh.tribes.at(*cell) == 5));
     }
-    // Unobserved for longer than a minute, every mark has gone stale; the next observation
-    // forgets them and marks only where the grazers stand now.
     run(world, static_cast<int>(61 / world.settings().tick_seconds));
     const auto stale = territory.grid(world, world.bounds(), evo::overlay_cell);
     CHECK(evo::largest(stale.freshness) == 0);
@@ -216,7 +204,6 @@ TEST_CASE("an application observes the territory every tick and forgets it at a 
     CHECK(application.territory().marks() > 0);
     application.restart();
     CHECK(application.territory().marks() == 0);
-    // The OVERLAYS section of the debug menu holds a row per overlay, each with its card.
     for (auto &entry : application.debug_entries())
         if (entry.label == "OVERLAYS")
             entry.action();

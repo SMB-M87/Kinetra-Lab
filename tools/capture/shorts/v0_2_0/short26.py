@@ -1,9 +1,3 @@
-"""Short 26, "Who waits at the crossing?": i4sim's Junction crossing.
-
-One idea: a one-cell crossing is a gate: first come, first served, and only with a free exit on
-the far side; the other mover waits at a stop line until the first has passed. The picture is
-i4sim's own showcase clip from the gallery.
-"""
 import showcases as sc
 
 CAPTURES = [sc.i4sim_capture("clip", "junction-crossing")]

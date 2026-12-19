@@ -6,7 +6,6 @@
 
 namespace dotio {
 void MovePlayer::run(TickContext &tick) {
-    // The dying ticks: the player of a round that is over neither moves nor regenerates.
     if (tick.simulation.round_over())
         return;
     auto &player = tick.simulation.get_player();
@@ -60,9 +59,8 @@ void MoveArrows::run(TickContext &tick) {
 
 void ClampPlayer::run(TickContext &tick) {
     auto &player = tick.simulation.get_player();
-    // Clamp rewards from contact kills as well as projectile kills.
     player.health = std::clamp(player.health, 0.f, player.max_health);
     player.mana = std::clamp(player.mana, 0.f, player.max_mana);
     tick.simulation.finish_tick(tick.input.invulnerable);
 }
-} // namespace dotio
+}

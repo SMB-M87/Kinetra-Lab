@@ -10,13 +10,12 @@
 
 namespace i4sim::test {
 namespace {
-/// The text of a vector for a report, in millimeters.
 std::string text(kinetra::Vec2 v) {
     std::ostringstream out;
     out << '(' << v.x << ", " << v.y << ')';
     return out.str();
 }
-} // namespace
+}
 
 std::string_view invariant_name(Invariant invariant) {
     switch (invariant) {
@@ -35,7 +34,6 @@ InvariantChecker::InvariantChecker(const MotionSettings &expected, kinetra::Vec2
       acceleration_(acceleration_limit_per_step(expected)), floor_(floor) {
     if (!(floor.x > 0) || !(floor.y > 0) || !kinetra::finite(floor))
         throw std::invalid_argument("InvariantChecker needs a floor of positive size");
-    // The spacing of floats at the floor's largest coordinate bounds the length of a carry.
     const float far = std::max(floor.x, floor.y);
     const double carry = double(std::nextafter(far, std::numeric_limits<float>::infinity()) - far);
     top_speed_ = double(speed_) * (1 + limit_tolerance) + carry;
@@ -65,8 +63,6 @@ void InvariantChecker::violate(Invariant invariant, std::uint64_t tick, std::uin
 }
 
 void InvariantChecker::check_overlap(const Simulation &simulation) {
-    // The simulation counts every touching pair once per tick, before it pushes the pair
-    // apart; with SAFETY STOP on there is none, as each move stops short of the gap.
     const auto contact_ticks = simulation.motion().contact_ticks();
     const auto touching = contact_ticks - contact_ticks_;
     contact_ticks_ = contact_ticks;
@@ -114,7 +110,6 @@ void InvariantChecker::check_conservation(const Simulation &simulation) {
     if (!completed.empty())
         opened_ = std::max(opened_, completed.back().id);
     std::sort(open_.begin(), open_.end());
-    // The first fault of the tick is the one reported; a tick counts once.
     const auto fault = [&]() -> std::string {
         for (std::size_t p = 1; p < open_.size(); ++p)
             if (open_[p].first == open_[p - 1].first)
@@ -165,4 +160,4 @@ void InvariantChecker::check_conservation(const Simulation &simulation) {
     if (!fault.empty())
         violate(Invariant::conservation, tick, 1, fault);
 }
-} // namespace i4sim::test
+}
