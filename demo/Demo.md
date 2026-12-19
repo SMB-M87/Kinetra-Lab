@@ -52,13 +52,15 @@ DEMO in the launcher opens its page of cards, three pages of four: the scenes fr
 | --- | --- |
 | Terrain | Explore the seeded world and click to plan routes through it; the launcher's `--agents` sets the crowd |
 | Gravity | Dynamic shapes fall onto ramps; use GRAVITY, RUNNING and SINGLE TICK to examine contacts |
-| Maze | Six agents shuttle across a labyrinth; click a far cell to send the player |
+| Maze | Six agents shuttle across a labyrinth of 11 by 7 cells of 4 units, three from each side, each route at most 56 units; click a far cell to send the player |
 | Doorway | Two groups shuttle through one opening; compare AVOIDANCE RECIPROCAL and LEGACY |
-| Corridor, Crossing | Two groups of six swap ends through a corridor, or cross at right angles; try PASSING |
+| Corridor, Crossing | Two groups of six swap ends through a corridor 7 units wide and 28 long, or cross on two streets 9 units wide; try PASSING |
 | Circle, Bottleneck | Sixteen agents cross a circle, or leave a room through one 2.4-unit exit, and come back |
-| Chaos | Forty agents travel to seeded random points between pillars |
-| Fleet, Swarm | Formations follow lures around an oval and meet head-on; a swarm flows along a figure eight |
+| Chaos | Forty agents travel to seeded random points between five pillars, each on its own |
+| Fleet, Swarm | Two arrow formations of six travel one oval in opposite directions and meet head-on twice a lap; thirty agents swarm around one lure on a figure eight with a pillar at its crossing |
 | Rally | Forty agents cross between six pillars to a block of slots and back home, the crowd that [flow fields](Demo-tests#flow-fields) serve |
+
+The maze is a depth-first labyrinth from a constant seed, which links every cell by one path, plus openings that add loops, so agents meet from both sides and a blocked corridor has a way around. A shuttle's stops are an agent's home and its mirror, with the rows of a group swapped, so the agent in front, which arrives first, holds at the far end, out of the way. Swarm's slots lie on a sunflower spiral, about 1.06 units apart.
 
 From Maze on every scenario is a **showcase**, whose script repeats the motion without input ([showcases](#showcases)).
 
@@ -66,33 +68,9 @@ Every scene but Terrain is data: a [`SceneLayout`](https://github.com/SMB-M87/Ki
 
 ## Scene files
 
-A scene is also a file a person edits and runs without a build (#502): `kinetra_demo --scene <file>` or `kinetra --scene <file>` plays it, and the launcher will list a person's files again with the `+` card (#919) ([Your own scenes](Demo-scenes), the person's guide). A file with problems does not open a window: the program prints every problem, each with its place in the file as a JSON pointer, and exits with 2.
+A scene is also a file a person edits and runs without a build (#502): `kinetra_demo --scene <file>` or `kinetra --scene <file>` plays it, and the launcher will list a person's files again with the `+` card (#919). The person's guide, [Your own scenes](Demo-scenes), holds the example file ([tests/data/two-groups.json](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/demo/tests/data/two-groups.json)) and what each problem means. A file with problems does not open a window: the program prints every problem, each with its place in the file as a JSON pointer, and exits with 2, also for a path outside ASCII (#925).
 
-```json
-{
-  "format": "demo.scene",
-  "version": 1,
-  "name": "Two groups",
-  "summary": "Two groups of four swap sides through one doorway and come back.",
-  "data": {
-    "agents": [[-8, -3], [-8, -1], [-8, 1], [-8, 3], [8, -3], [8, -1], [8, 1], [8, 3]],
-    "player": [-20, -12],
-    "props": false,
-    "radius": 0.55,
-    "script": {
-      "shuttle": {
-        "pause": 1,
-        "stops": [[[-8, -3], [8, -3]], [[-8, -1], [8, -1]], [[-8, 1], [8, 1]], [[-8, 3], [8, 3]],
-                  [[8, -3], [-8, -3]], [[8, -1], [-8, -1]], [[8, 1], [-8, 1]], [[8, 3], [-8, 3]]],
-        "turn": "together"
-      }
-    },
-    "walls": [{"box": [0, 7.75], "half": [0.5, 6.25]}, {"box": [0, -7.75], "half": [0.5, 6.25]}]
-  }
-}
-```
-
-The file is [tests/data/two-groups.json](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/demo/tests/data/two-groups.json). The envelope is every lab's ([scene files](Shared-saved-data#scene-files)); `data` holds one [`SceneLayout`](#scenes-as-data), in world units inside the field from [-22, -14] to [22, 14], within its frame walls:
+The envelope is every lab's ([scene files](Shared-saved-data#scene-files)); `data` holds one [`SceneLayout`](#scenes-as-data), in world units inside the field from [-22, -14] to [22, 14], within its frame walls:
 
 | Field | Holds | Limits |
 | --- | --- | --- |
@@ -106,7 +84,7 @@ The file is [tests/data/two-groups.json](https://github.com/SMB-M87/Kinetra-Lab/
 | `roam` | `area`: `[[x0, y0], [x1, y1]]`, where agents travel to seeded random points; `pause` | Lower left corner first, inside the field; pause 0 to 60 |
 | `follow` | `lures`: `{"loop": [[x, y], …], "speed": v, "start": d}`, closed loops lures travel; `slots`: per agent `{"lure": i, "offset": [x, y]}`; `rotate`: whether slots turn with their lure | One slot per agent; loops of some length; speed above 0, at most 30; `start` 0 to 10000 |
 
-An unknown or misspelt field is a problem rather than silently its default. In code, `demo::read_scene(text)` ([scene_file.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/demo/include/demo/presentation/scene_file.h)) gives the name, summary, layout and problems, and `demo::scene_json(layout, name, summary)` writes a layout, a built-in's too (`builtin_layout()`), as a file that reads back to the same world bit for bit. `Simulation(layout, seed, name)` and `create_session(seed, layout, name, guide)` build and run one; its `scenario()` is none and its `name()` shows in the title and the HUD.
+An unknown or misspelt field is a problem rather than silently its default, and so is a second script. The limits keep a friend's file from stalling the program; a layout read without problems builds a world without throwing. Every number is written as the shortest decimal that reads back to the same float (0.55, not the double it widens to). In code, `demo::read_scene(text)` ([scene_file.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/demo/include/demo/presentation/scene_file.h)) gives the name, summary, layout and problems, and `demo::scene_json(layout, name, summary)` writes a layout, a built-in's too (`builtin_layout()`), as a file that reads back to the same world bit for bit. `Simulation(layout, seed, name)` and `create_session(seed, layout, name, guide)` build and run one; its `scenario()` is none and its `name()` shows in the title and the HUD.
 
 ## Controls
 
@@ -139,7 +117,7 @@ Everything Demo draws has an explain card, as in every lab ([explain cards](Labs
 
 ## Structure
 
-*Takeaway:* ownership runs one way, from the session down, and everything names bodies by their stable handle.
+Ownership runs one way, from the session down, in three layers: the session and what drawing keeps, the simulation's parts, and the agents and the tick.
 
 ```mermaid
 classDiagram
@@ -151,7 +129,7 @@ classDiagram
         apply()
     }
     class Application {
-        clock, pause, gravity
+        clock, time, gravity
         camera, lock, pointer
     }
     class Simulation {
@@ -162,23 +140,39 @@ classDiagram
     DemoSession *-- DebugChoices
     Application *-- Simulation
     Application *-- TickSnapshots : poses around the last tick
-    Application *-- AidTrails
+    Application *-- AidTrails : trails of AIDS
+```
+
+*Takeaway:* the session owns the window's side; what drawing keeps sits in `Application` beside the simulation and is never read by it.
+
+```mermaid
+classDiagram
     Simulation *-- BodyStore
     Simulation *-- TerrainStreamer
-    Simulation *-- PlayerWalker
-    Simulation *-- Selection
     Simulation *-- Population
-    Simulation *-- SteeringRecord
+    Simulation *-- PlayerWalker : the player's walk
+    Simulation *-- Selection : by home
+    Simulation *-- SteeringRecord : forces and aids
+    Simulation *-- FlowFields
     Simulation *-- TickPipeline : systems of a tick
-    TickPipeline *-- ShowcaseRunner
-    TickPipeline *-- PassingAdapter
+    BodyStore *-- World : bodies by handle
+    TerrainStreamer *-- Navigation
+```
+
+*Takeaway:* every part is a member of `Simulation`, which hands it out only as a const view; `BodyStore` alone changes the world.
+
+```mermaid
+classDiagram
+    TickPipeline *-- ShowcaseRunner : first, holds the script
+    TickPipeline *-- PassingAdapter : holds the plans
+    ShowcaseRunner *-- Showcase
     Population *-- "0..1200" Agent
     Agent *-- StateMachine : activity
     Agent *-- RouteFollower : trip
-    BodyStore *-- World : bodies by handle
-    TerrainStreamer *-- Navigation
     Agent ..> BodyStore : body handle
 ```
+
+*Takeaway:* of the tick's systems only the script and the passing plans keep state, and an agent names its body by its stable handle.
 
 `Simulation` orders its parts and hands them out only as const views (`bodies()`, `streamer()`, `population()`, `walker()`, `selection()`, `record()`, `passing()`, `showcase()`); every change is one of its commands. Of the tick's systems only `ShowcaseRunner` (the script) and `PassingAdapter` (the plans) keep state. `DebugChoices` is the one store of what the menu chose, and `debug_menu()` builds stateless rows over it. Only `DemoSession` and the renderer need a window ([class split](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-refactor-program#demo)).
 
@@ -223,13 +217,13 @@ flowchart LR
 
 1. **Evict** movers outside the resident area (never the player), after every passing plan ends; `BodyStore::evict` removes them one by one by swap-remove, so the others keep their handles and their order.
 2. **Forget** chunks that left, so a revisit populates them afresh; **update** the resident chunks through Kinetra's `ChunkCache`.
-3. **Populate** each chunk that reaches the active area for the first time with up to 12 agents, seeded by terrain seed and chunk coordinate, so exploration order does not matter.
+3. **Populate** each chunk that reaches the active area for the first time with up to 12 agents in 160 attempts, seeded by terrain seed and chunk coordinate, so exploration order does not matter, until the population holds 1,200. A spawn point keeps 1.5 units from every body and off the terrain; new agents start dormant.
 4. **Load terrain** if anything changed: a body loaded before keeps its handle, one no longer loaded is removed, a new one appended. Rebuild the navigation over the active area plus a 24-unit margin, and replan every route.
 5. **Wake** agents whose body overlaps the active area, and put the rest to sleep.
 
 **A floating origin** (#244's step 9, [#381](https://github.com/SMB-M87/Kinetra-Lab/issues/381)). Before step 1, when the player is more than `Simulation::rebase_chunks` (16) chunks from `Simulation::origin()` on an axis, `stream()` moves the origin to the player's chunk (`Simulation::rebase()`): the movers move by the difference of the two corners, every loaded terrain body becomes its chunk's body in the new frame (`TerrainStreamer::rebase()`), the agents' homes, goals and trips, the player's walk, the selection, the passing plans (`kinetra::PassingCoordinator::translate()`, `kinetra::RouteFollower::translate()`) and the view move with them, and the terrain loads again in step 4. A point near the new origin moves exactly; one nearer the old origin rounds once. The chunks, the preview and the spot kept free at the start stay in world coordinates, which seed the terrain; the streamer and the population convert at that boundary (`TerrainStreamer::local()`), and `Application` moves its camera by the same difference and starts the drawn poses and trails afresh. So far out the simulation still computes in coordinates below a few hundred units.
 
-The world changes only by removal and insertion, so a body keeps its handle for life; only the world's order, which physics visits, moves. Terrain chunks are seeded circles and rotated boxes, the same on every visit; generation keeps the start free but does not guarantee a connected world.
+The world changes only by removal and insertion, so a body keeps its handle for life; only the world's order, which physics visits, moves. Terrain chunks are seeded circles and rotated boxes, at most 9 per chunk and none overlapping another of its chunk, the same on every visit; generation keeps the start free (x within ±32, y within ±19) but does not guarantee a connected world. Terrain's first agents are drawn from the seed in a 72 by 48 unit region around the player's start at (0, -18), clear of the terrain and of the spot kept for the player and the props, which count the twelve chunks around the start as populated; an agent that finds no free point in 1,000 attempts stops the start with an error. Kinetra's `ChunkCache` decides which chunks are resident; `Terrain::maximum_chunks` bounds how many one update may load, so a far zoom cannot exhaust memory.
 
 ### A tick
 
@@ -251,6 +245,18 @@ flowchart LR
 5. `SteerAgents` turns each target into an acceleration with `local_acceleration`, under the avoidance model, and records forces and aids when asked.
 6. `SteerPlayer`: keys drive the player and cancel a walk; a walk follows its route and steers around movers with `steer`.
 7. `StepWorld`: `World::step` integrates and resolves contacts; a sleeping body stays bit for bit as it fell asleep.
+
+The SYSTEMS rows of the debug menu switch a system off ([switching systems off](Launcher-overlays#switching-systems-off)); a system has a row only when no later system reads its output without a guard (`tick_systems` in [simulation.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/demo/include/demo/simulation.h)):
+
+| System | Off |
+| --- | --- |
+| SHOWCASE RUNNER | The script pauses and the agents keep their goals |
+| PrepareTick, NavigateAgents | No row: passing and both steering systems index the snapshot and the targets by mover, and the dormant agents' bodies must sleep before the step |
+| PassingAdapter | No row: PASSING in AGENTS is its switch |
+| STEER AGENTS, STEER PLAYER | Their bodies coast: `PrepareTick` clears last tick's acceleration and turn, so the step integrates none of a skipped steering |
+| STEP WORLD | Nothing moves |
+
+A steered body turns toward its travel above a small speed, within about 0.2 seconds and at most 5 radians per second. Movers use their mover index as avoidance id and terrain ids start beyond any world's size, so the two never collide. The snapshot's neighbor index and the world's broad phase have cells of 4 units.
 
 Agents treat the player and props as non-cooperative and take the whole avoidance. An agent on a route avoids only movers, since the route keeps its own terrain clearance; when avoidance has pushed it so far off the route that terrain blocks a circle of its bounding radius plus the clearance swept straight to its next waypoint, `NavigateAgents` plans its route again from where it stands, at most every `Agent::off_route_replan_seconds` (a quarter second) after the trip's last plan. A steering wanderer also avoids terrain, which reciprocal avoidance meets as turned boxes (Kinetra's `MixedPairs::shapes`), so the space beside a wall stays free. `AVOID LIMIT` counts agents whose avoidance could not meet every constraint.
 
@@ -278,16 +284,16 @@ Sleep is no state: it drops a trip's route and keeps activity, goal and timers, 
 
 | Decision | Demo policy |
 | --- | --- |
-| Wander by steering (default) | No route: aim at a point WANDER REACH ahead whose angle drifts by seeded jitter, blending toward home beyond 60 % of the range; a stalled wanderer turns on the spot to leave a pocket |
+| Wander by steering (default) | No route (Reynolds' wander): aim at a point on a circle WANDER REACH ahead, of half that radius, whose angle drifts by seeded jitter, blending toward home beyond 60 % of the range; a stalled wanderer turns on the spot, half a turn in about 1.5 s, to leave a pocket, and the pull toward home fades while it is stalled and returns as it travels |
 | Wander by route | Seeded headings with bounded turns, short reachable goals 4–8 units away, legs of 0.8–1.6 s |
 | Commanded travel | Always a planned route, since the goal can lie behind obstacles; an occupied click goes to the nearest free node |
 | Replan | Every two seconds and after terrain changes; a replan without a route drops the route and keeps the goal |
 
-Navigation is Kinetra's [planner](https://github.com/SMB-M87/Kinetra/wiki/Engine-navigation) with one-unit spacing and a conservative 0.85-unit envelope; outward recovery lets a body pushed into the margin leave it.
+Navigation is Kinetra's [planner](https://github.com/SMB-M87/Kinetra/wiki/Engine-navigation) with one-unit spacing and a conservative 0.85-unit envelope; outward recovery lets a body pushed into the margin leave it. The player's walk is a trip too (`PlayerWalker`): its goal is the end of the first route, it replans every two seconds and after streaming, arrives within 0.4 units, and any key that moves or turns the player ends it. A click selects the first awake agent within one unit; the selection keeps the agent by its home, which also names it on the command line.
 
 ### Showcases
 
-From Maze on every scenario is a **showcase**: a [`Showcase`](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/demo/include/demo/world/showcase.h) script sends its agents on, so the motion repeats without input, and its agents hold where their travel ends instead of wandering. A script is one of three classes in a `std::variant` ([showcase_scripts.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/demo/include/demo/world/showcase_scripts.h)): `ShuttleScript` (each agent cycles its stops, turning together or alone), `RoamScript` (seeded random points of an area) and `FollowScript` (slots beside lures that travel closed loops). A user's command takes an agent from the script until it holds at that goal; a group that turns together does not wait for it.
+From Maze on every scenario is a **showcase**: a [`Showcase`](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/demo/include/demo/world/showcase.h) script sends its agents on, so the motion repeats without input, and its agents hold where their travel ends instead of wandering. A script is one of three classes in a `std::variant` ([showcase_scripts.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/demo/include/demo/world/showcase_scripts.h)): `ShuttleScript` (each agent cycles its stops, turning together or alone), `RoamScript` (seeded random points of an area) and `FollowScript` (slots beside lures that travel closed loops). A user's command takes an agent from the script until it holds at that goal; a group that turns together does not wait for it, and it joins the next turn at the group's stop. Every agent starts as if it had held for the whole pause, so the first update sends the shuttle's agents to their second stop and the roamers to their first point at once, and the goals show before the first tick. A follow script sends each agent every quarter second to its slot half a second ahead of its lure, the slot turning with the lure where the formation rotates. A dormant agent ignores a leg and starts it once awake; the authored scenarios keep every agent awake. The script names each new goal, so the `ShowcaseRunner` ends that agent's passing plan, as a user's command does.
 
 ### Scenes as data
 
@@ -347,16 +353,7 @@ A scene other than Terrain is a value, `demo::SceneLayout` ([scene_layout.h](htt
 
 ## Tests
 
-All suites but the graphics one run without a window. The [test guide](Demo-tests) lists each suite and what it covers, Demo's metamorphic relations, and its experiments with their latest results; the dated measurements are in the [measurement history](https://github.com/SMB-M87/Kinetra-Lab/wiki/History-demo-measurements). Build and run the suites:
-
-```sh
-cmake --preset release
-cmake --build --preset release --target kinetra_demo_tests kinetra_demo_terrain_tests kinetra_demo_crowd_tests kinetra_demo_crowd_characterization_tests kinetra_demo_characterization_tests kinetra_demo_passing_tests kinetra_demo_metamorphic_tests
-ctest --test-dir build-release -R '^kinetra_demo' -LE soak
-cmake --workflow --preset graphics   # adds kinetra_demo_graphics
-```
-
-The contact response of whole bodies is tested in Kinetra (`kinetra_contact_response_tests`). Desktop feel and performance need manual checks.
+All suites but the graphics one run without a window. The [test guide](Demo-tests) lists each suite and what it guards, how to [run them](Demo-tests#running), Demo's metamorphic relations, and its experiments with their latest results; the dated measurements are in the [measurement history](https://github.com/SMB-M87/Kinetra-Lab/wiki/History-demo-measurements).
 
 ## Open points
 
