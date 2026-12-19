@@ -1,12 +1,13 @@
 # Diagnostics
 
-How a Lab run is watched and driven from outside: its log, the snapshot of its state, and the agent channel. The mechanisms are Kinetra's (`kinetra::Log`, `kinetra::Snapshot`, `kinetra::ControlInterpreter`); the options, files and each lab's part are Lab's, in [labs/shared](https://github.com/SMB-M87/Kinetra-Lab/tree/main/labs/shared/include/kinetra_lab). How to read what a run did, step by step, is Kinetra's [troubleshooting as an agent](https://github.com/SMB-M87/Kinetra/wiki/Work-workbench).
+How a Lab run is watched and driven from outside: its log, the snapshot of its state, the agent channel, and the record that replays a run to a tick. The mechanisms are Kinetra's (`kinetra::Log`, `kinetra::Snapshot`, `kinetra::ControlInterpreter`, `kinetra::RunRecord`); the options, files and each lab's part are Lab's, in [labs/shared](https://github.com/SMB-M87/Kinetra-Lab/tree/main/labs/shared/include/kinetra_lab). How to read what a run did, step by step, is Kinetra's [troubleshooting as an agent](https://github.com/SMB-M87/Kinetra/wiki/Work-workbench).
 
 ## Table of contents
 
 - [Run log](#run-log)
 - [Snapshots](#snapshots)
 - [Agent channel](#agent-channel)
+- [Run records](#run-records)
 - [The inspector trace](#the-inspector-trace)
 
 [Labs](Labs) · [System architecture](Shared-architecture) · [Documentation index](Home)
@@ -76,9 +77,44 @@ A program drives a lab without pixels through Kinetra's agent channel ([Control]
 ```
 
 - **Without a window, paused.** `--control-port N` runs the lab without a window (in every build, the `headless` preset included) and starts paused: nothing ticks until the agent sends `step N`, `run-to TICK` or `resume`. Each frame serves the socket and then runs the ticks the time control lets it; while nothing is due the run waits on the socket instead of spinning. It ends on `quit`. Port 0 lets the system choose; the run prints the port it listens on.
-- **Each lab's part** is `<lab>/control.h`: a `ControlledRun` that fills a `kinetra::ControlTarget` with the lab's debug rows (by the ids above, each change a `swap` record), its `TimeControl`, its tick, its inspector and a `kinetra::SyntheticInput` its frame reads (Demo, i4sim; Dotio's run without a window takes no input, because its keys become commands in its presentation layer). Evo joins with step 7 of [the plan](https://github.com/SMB-M87/Kinetra/pull/422).
+- **Each lab's part** is `<lab>/control.h`: a `ControlledRun` that fills a `kinetra::ControlTarget` with the lab's debug rows (by the ids above, each change a `swap` record), its `TimeControl`, its tick, its inspector and a `kinetra::SyntheticInput` its frame reads (Demo, i4sim; Dotio's run without a window takes no input, because its keys become commands in its presentation layer). It also gives the run's ticks and fingerprint after each frame, which a [record](#run-records) keeps. Evo joins with step 7 of [the plan](https://github.com/SMB-M87/Kinetra/pull/422).
 - **One `--inspect` syntax.** `inspect OBJECT` names an object in the words `--inspect OBJECT` takes: Demo `X,Y` (an agent's home), Dotio `SLOT-GENERATION`, i4sim a mover's id or index; one function per lab reads both.
 - **Tests.** A scripted session per lab (`kinetra_<lab>_control`) pauses, steps, sets a row, inspects and runs to a tick through the C++ API; `kinetra_lab_control` drives `run_controlled()` over a real socket. `kinetra_<lab>_control_session` starts each executable with `--control-port 0`, reads its port, sends `step 1` and `quit` over the socket and checks both answers and exit 0 (`labs/shared/tests/control_session.py`; Linux and macOS, like Lab's other Python tests).
+
+## Run records
+
+A run an agent drives over the [agent channel](#agent-channel) can be kept and played again to the tick where it went wrong ([SMB-M87/Kinetra#427](https://github.com/SMB-M87/Kinetra/issues/427), #1114). The record's format, the recorder and the replay are Kinetra's ([run records and replay](https://github.com/SMB-M87/Kinetra/wiki/Engine-control#run-records-and-replay)): text lines with the seed, the `config` that builds the run, and frame by frame the commands that changed it and the tick and fingerprint each frame reached. The flags, the files and each lab's part are Lab's, in [record.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/record.h).
+
+```bash
+./build-dev/kinetra_demo --seed 7 --control-port 0 --record /tmp/run.run         # drive it, then quit
+./build-dev/kinetra_demo --replay /tmp/run.run --to 160                          # one JSON line on stdout
+./build-dev/kinetra_demo --replay labs/demo/tests/records/terrain-7.run --record new.run   # record afresh
+```
+
+```mermaid
+flowchart LR
+    Agent["agent over the socket"] -->|"--control-port --record FILE"| Run["ControlledRun"]
+    Run -->|"each command, each frame"| File["FILE: kinetra-run 1 lab 1"]
+    File -->|"--replay FILE --to TICK"| Replay["a new ControlledRun<br/>from the record's seed and config"]
+    Replay --> Line["{replay: passed, diverged or short}"]
+    File -->|"committed under tests/records"| Test["kinetra_lab_add_replay: a CTest case"]
+```
+
+*Takeaway:* one file serves the agent that saw a fault and the test that keeps it found; the replay builds the run from the record alone.
+
+| Option | Effect |
+| --- | --- |
+| `--record FILE` | With `--control-port`: write the run's record to `FILE` as the run goes, each line flushed, so a crash leaves it behind. The port is bound first, so a port that is taken leaves an old record as it was |
+| `--replay FILE` | Without a window or a port: build the run from the record's seed and configuration, replay every frame and print one JSON line on the standard output; exit 0 only when the replay passed. It takes only `--to`, `--record`, `--log` and `--log-level`; a `--seed`, scenario, difficulty, blueprint or `--ups` beside it is refused, as is a record of another lab or version |
+| `--to TICK` | With `--replay`: stop at the first frame that reaches `TICK`; past the record's last tick the replay is `short` and exits 1 |
+| `--replay IN --record OUT` | Record the replay afresh: the same commands, the fingerprints this build gives. A divergence is reported but exits 0, and `OUT` must not be `IN` |
+
+- **What each lab records** (R9 of SMB-M87/Kinetra#580): the kind and version `demo` 1, `dotio` 1, `i4sim` 1 (`<lab>::record_kind`, `record_version` in `<lab>/control.h`), and as `config` the words its flags take: Demo `scenario` (`demo::scenario_name()`), Dotio `difficulty` (`dotio::difficulty_word()`), i4sim `blueprint`, the path as given, and `ups`. A relative blueprint is read from the current directory, so replay from the directory the run was recorded in (the source root, for the committed record); a replay that cannot find it names the directory it looked in.
+- **i4sim's ticks.** `--to TICK` counts the run's ticks, which only rise: a restart (`input tap r`, or a showcase that repeats) builds a new simulation at tick 0, and `ControlledRun::ticks()` adds its ticks on top. `run-to` and the channel's answers keep counting the simulation's own tick.
+- **The shared part.** A lab's `ControlledRun` offers `target()`, `time()`, `frame()`, `ticks()`, `fingerprint()` and `quit_flag()` (the `RecordedRun` concept); `control_and_record()` serves the channel and records, `replay_and_report()` replays, prints the line and gives the exit code; `check_record_options()` refuses the combinations above and `read_record()` another lab or version. Each main adds only how its run is built from the record's `config` lines.
+- **A record as a test.** `kinetra_lab_add_replay(<name> <target> <record> <tick>)` in `labs/CMakeLists.txt` runs `<target> --replay <record> --to <tick>` from the source root and passes on exit 0. Each lab keeps one: `labs/demo/tests/records/terrain-7.run` to tick 250, `labs/dotio/tests/records/hard-11.run` and `labs/i4sim/tests/records/1680x960-5.run` to tick 200, a few hundred frames each, kept with `text eol=lf` so Linux and Windows CI replay the same file. Name the test `kinetra_<lab>_control_replay:<record>`, under the control rows of `tools/verify/impact.md`. When a lab's behaviour changes on purpose, record it afresh with `--replay … --record new.run` and replace the file; never edit a record by hand.
+- **A recorded session.** `kinetra_lab_add_record_session` runs `labs/shared/tests/record_session.py`: it starts the lab with `--control-port 0 --record`, sends a session of `step` and `run-to` commands (a `resume` before `run-to N` would race the run past N) and `quit`, then replays the record to a tick and to its end (`kinetra_<lab>_control_record_session`; `:slow` at 30 ticks per second, below the frame rate, and i4sim's `:slow-restart` across a restart; Linux and macOS, like the control session). `kinetra_lab_record` tests the shared helpers: record, replay, record afresh, a changed run that fails, and the refusals.
+- **Evo** has no flags yet, since `--record FILE.gif` is its film: step 7 of [the plan](https://github.com/SMB-M87/Kinetra/pull/422) (#993) settles the name. Its recorded run is a C++ test, `kinetra_evo_record`: a world from a seed, recorded tick by tick, replayed through `kinetra::replay` without an interpreter.
 
 ## The inspector trace
 
