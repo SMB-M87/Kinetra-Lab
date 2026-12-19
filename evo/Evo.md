@@ -387,7 +387,7 @@ A *stored generation* (`--save`, `--load`) keeps who the creatures were: their b
 - **Rescue.** Below six grazers a mutated grazer founder walks in every second, so a run never ends empty. It carries its founder's handicap, as a child carries its parent's. Below two hunters, a hunter founder does the same, when the run has one. The tally counts both, and a run that needed none shows zero.
 - **Bodies part after all have moved.** Parting moves only creatures that overlap and takes no draw; the pairs are taken in index order, the lower creature first, so the same world parts the same way. A world with `bodies` off draws and moves exactly as before them, which is how the crowd fingerprints from before the index stand.
 - **Every creature is accounted for.** The living are the founders, plus births and rescues, less those that starved, aged or were caught.
-- **A snapshot is the world.** `evo::store_snapshot()` writes Kinetra's snapshot header and then `World::store()`; `evo::restored_snapshot()` refuses one whose restored world's `World::fingerprint()` (a hash of the stored text) is not the header's ([snapshots](Shared-diagnostics#snapshots)).
+- **A snapshot is the world.** `evo::store_snapshot()` writes Kinetra's snapshot header and then `World::store()`; `evo::restored_snapshot()` refuses one whose restored world's `World::fingerprint()` (a hash of the stored text) is not the header's ([snapshots](Shared-diagnostics#snapshots)) A run without a window whose tick throws leaves the run log's last records and such a snapshot behind.
 
 ## Changing this module
 
