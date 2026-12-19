@@ -1960,3 +1960,132 @@ TEST_CASE(
         CHECK(application.hand_tool == tool);
     }
 }
+
+namespace {
+struct PhoneScreen {
+    std::unique_ptr<evo::Session> session;
+    kinetra::Camera2D camera;
+    SyntheticInput input;
+    PhoneScreen(evo::Configuration configuration, Vec2 viewport)
+        : session(session_of(configuration, std::make_shared<kinetra_lab::GuideMemory>())),
+          camera(window(viewport)) {
+        session->application().time().set_paused(true);
+        input.touch_tap(1, {viewport.x / 2, viewport.y / 3});
+        run(*session, input, camera);
+        session->application().clear_selection();
+        run(*session, input, camera);
+    }
+    evo::Application &application() { return session->application(); }
+};
+
+bool inside(const kinetra::ui::Rect &inner, const kinetra::ui::Rect &outer) {
+    constexpr float slack = 0.5f;
+    return inner.left() >= outer.left() - slack && inner.right() <= outer.right() + slack &&
+           inner.top() >= outer.top() - slack && inner.bottom() <= outer.bottom() + slack;
+}
+}
+
+TEST_CASE("on the common phone sizes the statistics panel stays on screen, below the top row, holds its "
+          "rows and overlaps no other control, folded and open (#1057)") {
+    for (const Vec2 viewport :
+         {Vec2{360, 640}, Vec2{640, 360}, Vec2{412, 915}, Vec2{915, 412}, Vec2{390, 844}, Vec2{844, 390},
+          Vec2{375, 667}, Vec2{667, 375}, Vec2{568, 320}, Vec2{320, 568}, Vec2{740, 360}}) {
+        for (const bool folded : {true, false}) {
+            INFO(viewport.x);
+            INFO(viewport.y);
+            INFO(folded);
+            PhoneScreen phone(evo::Configuration::open_world, viewport);
+            REQUIRE(phone.session->device() == kinetra::Device::touch);
+            phone.application().statistics_folded = folded;
+            run(*phone.session, phone.input, phone.camera);
+            CHECK(unexplained(*phone.session) == 0);
+            const auto band = rect_of(*phone.session, "evo.hud.statistics");
+            REQUIRE(band.has_value());
+            CHECK(band->left() >= 0);
+            CHECK(band->right() <= viewport.x);
+            CHECK(band->top() >= evo::HandToolbar::height);
+            CHECK(band->bottom() <= viewport.y);
+            CHECK((count_shown(*phone.session, "evo.hud.camps") > 0) == !folded);
+            for (const auto &entry : phone.session->explained().entries()) {
+                if (entry.world || entry.card == "evo.hud.statistics" || !overlap(entry.rect, *band))
+                    continue;
+                const std::string_view card = entry.card;
+                const bool own = card.starts_with("evo.hud.") && card != "evo.hud.move_stick" &&
+                                 card != "evo.hud.next_group" && card != "evo.hud.help" &&
+                                 !card.starts_with("evo.hud.map");
+                CHECK_MESSAGE(own, entry.card);
+                CHECK_MESSAGE(inside(entry.rect, *band), entry.card);
+            }
+        }
+    }
+}
+
+TEST_CASE("on a phone a hold or a tap on the statistics panel's body places nothing and leaves it folded as "
+          "it was (#1057)") {
+    PhoneScreen phone(evo::Configuration::open_world, {390, 844});
+    auto &application = phone.application();
+    application.hand_tool = evo::HandTool::food;
+    application.statistics_folded = false;
+    run(*phone.session, phone.input, phone.camera);
+    const auto band = rect_of(*phone.session, "evo.hud.statistics");
+    const auto fold = rect_of(*phone.session, "evo.hud.statistics_fold");
+    REQUIRE(band.has_value());
+    REQUIRE(fold.has_value());
+    const Vec2 body{band->left() + 12, band->bottom() - 6};
+    REQUIRE_FALSE(fold->contains(body));
+    const auto scattered = application.world().tally().scattered;
+    phone.input.touch_down(7, body);
+    run(*phone.session, phone.input, phone.camera, 40);
+    phone.input.touch_up(7);
+    run(*phone.session, phone.input, phone.camera, 2);
+    CHECK(application.world().tally().scattered == scattered);
+    CHECK_FALSE(application.statistics_folded);
+    phone.input.touch_tap(8, body);
+    run(*phone.session, phone.input, phone.camera);
+    CHECK_FALSE(application.statistics_folded);
+    CHECK(application.selected() == nullptr);
+}
+
+TEST_CASE("with the statistics turned off a phone shows no statistics panel and no fold (#1057)") {
+    PhoneScreen phone(evo::Configuration::open_world, {390, 844});
+    phone.application().statistics = false;
+    run(*phone.session, phone.input, phone.camera);
+    CHECK_FALSE(rect_of(*phone.session, "evo.hud.statistics").has_value());
+    CHECK_FALSE(rect_of(*phone.session, "evo.hud.statistics_fold").has_value());
+    CHECK_FALSE(evo::statistics_band(phone.application(), phone.camera.viewport, nullptr).has_value());
+}
+
+TEST_CASE("on a phone one line's ladder moves next to ? and keeps inside the window, in portrait and in "
+          "landscape (#1057)") {
+    for (const Vec2 viewport : {Vec2{360, 640}, Vec2{390, 844}, Vec2{844, 390}}) {
+        INFO(viewport.x);
+        PhoneScreen phone(evo::Configuration::one_line, viewport);
+        const auto help = rect_of(*phone.session, "evo.hud.help");
+        REQUIRE(help.has_value());
+        CHECK_FALSE(rect_of(*phone.session, "evo.hand.toolbar").has_value());
+        float left = help->right();
+        for (const auto *card :
+             {"evo.line.child", "evo.line.camp", "evo.line.fire", "evo.line.hut", "evo.line.field"}) {
+            INFO(card);
+            const auto chip = rect_of(*phone.session, card);
+            REQUIRE(chip.has_value());
+            CHECK(chip->left() > left);
+            CHECK(chip->right() <= viewport.x);
+            if (viewport.x < viewport.y)
+                CHECK(chip->left() < evo::HandToolbar::bounds().max.x);
+            left = chip->right();
+        }
+    }
+}
+
+TEST_CASE("the map keeps its size where half the window has room for it: a desktop and a phone in landscape "
+          "(#1057)") {
+    for (const Vec2 viewport : {Vec2{1280, 800}, Vec2{1920, 1080}, Vec2{844, 390}}) {
+        INFO(viewport.x);
+        CHECK(evo::map_scale(evo::theme(), viewport) == kinetra::DebugMenu::scale(viewport));
+    }
+    for (const Vec2 viewport : {Vec2{360, 640}, Vec2{390, 844}}) {
+        INFO(viewport.x);
+        CHECK(evo::map_scale(evo::theme(), viewport) < kinetra::DebugMenu::scale(viewport));
+    }
+}
