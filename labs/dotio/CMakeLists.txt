@@ -42,7 +42,6 @@ if(BUILD_TESTING)
         LIBRARIES kinetra_dotio_testing nlohmann_json::nlohmann_json)
     kinetra_add_doctest(kinetra_dotio_control_tests PREFIX kinetra_dotio_control
         SOURCES tests/control_tests.cpp LIBRARIES kinetra_dotio_logic Kinetra::Control)
-    # Dotio's record: which round beats it. Headless, like the rest of the logic's suites.
     kinetra_add_doctest(kinetra_dotio_snapshot_tests PREFIX kinetra_dotio_snapshot
         SOURCES tests/snapshot_tests.cpp LIBRARIES kinetra_dotio_logic)
     kinetra_add_doctest(kinetra_dotio_record_tests PREFIX kinetra_dotio_record
