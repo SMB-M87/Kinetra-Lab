@@ -103,10 +103,36 @@ jobs:
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: python3 -B tools/ci/windows_watch.py --repo "$GITHUB_REPOSITORY" --run "$RUN" --sha "$HEAD_SHA"
 
-  site:
-    needs: bench-data
+  newest:
     if: >-
-      ${{ !cancelled() && github.event.workflow_run.event == 'push'
+      ${{ github.event.workflow_run.event == 'push'
+      && github.event.workflow_run.head_branch == 'main'
+      && github.event.workflow_run.head_repository.full_name == github.repository }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      publish: ${{ steps.gate.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          sparse-checkout: tools/ci
+
+      - name: Publish only main's newest commit, once
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: python3 -B tools/ci/pages_gate.py --repo "$GITHUB_REPOSITORY" --sha "$HEAD_SHA" --attempt "$ATTEMPT"
+
+  site:
+    needs: [bench-data, newest]
+    if: >-
+      ${{ !cancelled() && needs.newest.outputs.publish == 'true'
+      && github.event.workflow_run.event == 'push'
       && github.event.workflow_run.head_branch == 'main'
       && github.event.workflow_run.head_repository.full_name == github.repository }}
     permissions:

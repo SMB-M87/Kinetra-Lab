@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import os
 import re
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -10,10 +13,14 @@ except ImportError:
     yaml = None
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "tools" / "ci"))
+import pages_gate
 WORKFLOWS = ROOT / ".github" / "workflows"
 REPO = "owner/lab"
 SITE = "./.github/workflows/site.yml"
 PAGES_ON = {"switch": {"on": "true"}}
+NEWEST = {"newest": {"publish": "true"}}
+NOT_NEWEST = {"newest": {"publish": "false"}}
 
 
 def load(path: Path) -> dict:
@@ -138,9 +145,9 @@ def workflow_run_context(event: str = "push", branch: str = "main", repo: str = 
 
 
 def deploys(name: str, data: dict, context: Context, all_data: dict[str, dict],
-            results: dict[str, str] | None = None) -> list[str]:
+            results: dict[str, str] | None = None, gate: dict | None = None) -> list[str]:
     found = []
-    for job in sorted(run_jobs(data, context, results, PAGES_ON)):
+    for job in sorted(run_jobs(data, context, results, {**PAGES_ON, **(gate or NEWEST)})):
         spec = data["jobs"][job]
         if deploys_itself(spec):
             found.append(f"{name}/{job}")
@@ -158,7 +165,8 @@ class OnePublicationPerMerge(unittest.TestCase):
         self.all = workflows()
 
     def merge_deploys(self, ci_conclusion: str = "success",
-                      results: dict[str, str] | None = None) -> list[str]:
+                      results: dict[str, str] | None = None,
+                      gate: dict | None = None) -> list[str]:
         found = []
         for name, data in self.all.items():
             if triggered(data, "push", "refs/heads/main"):
@@ -169,7 +177,7 @@ class OnePublicationPerMerge(unittest.TestCase):
             spec = on.get("workflow_run")
             if spec and ci in spec.get("workflows", []) and "completed" in spec.get("types", []):
                 found += deploys(name, data, workflow_run_context(conclusion=ci_conclusion),
-                                 self.all, results)
+                                 self.all, results, gate)
         return found
 
     def test_a_merge_deploys_the_site_exactly_once(self) -> None:
@@ -182,6 +190,23 @@ class OnePublicationPerMerge(unittest.TestCase):
     def test_a_merge_deploys_once_when_its_experiment_point_was_not_appended(self) -> None:
         self.assertEqual(self.merge_deploys(results={"bench-data": "failure"}),
                          ["after-ci.yml/site -> site.yml/site"])
+
+    def test_a_ci_run_the_gate_holds_back_deploys_nothing(self) -> None:
+        self.assertEqual(self.merge_deploys(gate=NOT_NEWEST), [])
+
+    def test_a_failed_gate_deploys_nothing(self) -> None:
+        self.assertEqual(self.merge_deploys(results={"newest": "failure"}, gate={"newest": {}}),
+                         [])
+
+    def test_the_gate_reads_the_ci_runs_own_commit_and_attempt(self) -> None:
+        job = self.all["after-ci.yml"]["jobs"]["newest"]
+        step = next(s for s in job["steps"] if s.get("id") == "gate")
+        self.assertEqual(step["env"]["HEAD_SHA"], "${{ github.event.workflow_run.head_sha }}")
+        self.assertEqual(step["env"]["ATTEMPT"], "${{ github.event.workflow_run.run_attempt }}")
+        self.assertIn("tools/ci/pages_gate.py", step["run"])
+        self.assertIn('--sha "$HEAD_SHA"', step["run"])
+        self.assertIn('--attempt "$ATTEMPT"', step["run"])
+        self.assertEqual(job["outputs"]["publish"], "${{ steps.gate.outputs.publish }}")
 
     def test_the_push_to_main_itself_deploys_nothing(self) -> None:
         for name, data in self.all.items():
@@ -228,6 +253,46 @@ class OnePublicationPerMerge(unittest.TestCase):
             if deploys_itself(job):
                 self.assertEqual(job.get("concurrency"),
                                  {"group": "pages", "cancel-in-progress": False}, name)
+
+
+class PagesGate(unittest.TestCase):
+    def test_the_run_of_mains_newest_commit_publishes(self) -> None:
+        self.assertIsNone(pages_gate.reason_to_skip("a" * 40, "a" * 40, 1))
+
+    def test_a_run_that_completes_after_main_moved_on_does_not_publish(self) -> None:
+        self.assertIn("moved on", pages_gate.reason_to_skip("a" * 40, "b" * 40, 1))
+
+    def test_a_rerun_of_the_newest_commit_does_not_publish_again(self) -> None:
+        self.assertIn("rerun", pages_gate.reason_to_skip("a" * 40, "a" * 40, 2))
+
+    def test_the_merges_of_2026_12_18_publish_once_each_after_their_own_run(self) -> None:
+        completions = [("62c2f6c", "482def6"), ("ba69e11", "482def6"), ("3441cf6", "482def6"),
+                       ("cbb7ecd", "482def6"), ("482def6", "97402ad"), ("97402ad", "97402ad")]
+        published = [sha for sha, head in completions
+                     if pages_gate.reason_to_skip(sha, head, 1) is None]
+        self.assertEqual(published, ["97402ad"])
+
+    def run_main(self, sha: str, main_sha: str, attempt: str = "1") -> str:
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder) / "output"
+            output.write_text("", encoding="utf-8")
+            before = os.environ.get("GITHUB_OUTPUT")
+            os.environ["GITHUB_OUTPUT"] = str(output)
+            try:
+                code = pages_gate.main(["--repo", REPO, "--sha", sha, "--attempt", attempt,
+                                        "--main-sha", main_sha])
+            finally:
+                if before is None:
+                    del os.environ["GITHUB_OUTPUT"]
+                else:
+                    os.environ["GITHUB_OUTPUT"] = before
+            self.assertEqual(code, 0)
+            return output.read_text(encoding="utf-8")
+
+    def test_the_step_output_says_whether_to_publish(self) -> None:
+        self.assertEqual(self.run_main("a" * 40, "a" * 40), "publish=true\n")
+        self.assertEqual(self.run_main("a" * 40, "b" * 40), "publish=false\n")
+        self.assertEqual(self.run_main("a" * 40, "a" * 40, "3"), "publish=false\n")
 
 
 if __name__ == "__main__":
