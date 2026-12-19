@@ -794,7 +794,7 @@ try: Raise STRENGTH in a crowd and look for spikes.
 
 ```card id=dotio.hud.end_screen
 title: End screen
-what: How the round ended: what hit you, from where, your numbers and record, the maze's seed, and a killcam of your last five seconds beside your health.
+what: How the round ended: what hit you, from where, a killcam, your numbers, record and seed.
 why: Only rounds without cheats, debug tuning or slow time count for each difficulty's record.
 try: Wait half a second, then press Space or tap to play this maze again; LAUNCHER or Esc leaves.
 ```
