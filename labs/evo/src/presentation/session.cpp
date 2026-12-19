@@ -123,6 +123,12 @@ class EvoSession final : public Session {
                         const std::optional<kinetra::LongPressed> &long_pressed) {
         Commands commands;
         commands.next_cluster = actions[PlayAction::next_cluster].started;
+        const auto drags_meadow = [&](const kinetra::Finger &finger) {
+            return finger.down && !controls_.holds(finger.id) && on_meadow(finger.start, camera);
+        };
+        const bool mouse_drags_meadow = actions.dragging && on_meadow(*actions.drag_from, camera);
+        if (actions.panning && (mouse_drags_meadow || std::ranges::any_of(input.fingers, drags_meadow)))
+            commands.drag = actions.pan;
         if (captured || press_overlay_legend(application_, input, camera, theme_, &controls_))
             return commands;
         if (const auto map = press_map(application_, input, camera, theme_, map_state_, &controls_);
@@ -154,12 +160,6 @@ class EvoSession final : public Session {
             return {};
         }
         commands.zoom_steps = actions.zoom;
-        const auto drags_meadow = [&](const kinetra::Finger &finger) {
-            return finger.down && !controls_.holds(finger.id) && on_meadow(finger.start, camera);
-        };
-        const bool mouse_drags_meadow = actions.dragging && on_meadow(*actions.drag_from, camera);
-        if (actions.panning && (mouse_drags_meadow || std::ranges::any_of(input.fingers, drags_meadow)))
-            commands.drag = actions.pan;
         if (long_pressed && on_meadow(long_pressed->at, camera)) {
             placing_touches_.push_back(long_pressed->touch);
             commands.hand = camera.screen_to_world(long_pressed->at);

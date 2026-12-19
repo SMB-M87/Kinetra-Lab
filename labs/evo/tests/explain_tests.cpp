@@ -1348,6 +1348,42 @@ TEST_CASE(
     CHECK_MESSAGE(application.debug, "a click on DEBUG MODE sets it");
 }
 
+TEST_CASE("a mouse drag from the meadow keeps the grabbed point under the pointer while it crosses the debug "
+          "menu (#1075)") {
+    auto session = session_of(evo::Configuration::meadow, std::make_shared<kinetra_lab::GuideMemory>());
+    auto &application = session->application();
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    run(*session, input, camera);
+    application.clear_selection();
+    application.debug = true;
+    run(*session, input, camera, 1);
+    click_card(*session, input, camera, "evo.settings.debug_button");
+    const auto menu = rect_of(*session, "evo.menu.panel");
+    REQUIRE(menu.has_value());
+    const Vec2 inside = menu->center();
+    const Vec2 meadow{menu->right() + 160, inside.y};
+    const Vec2 step = (inside - meadow) / 4;
+    input.move_to(meadow);
+    run(*session, input, camera, 1);
+    const Vec2 grabbed = camera.screen_to_world(meadow);
+    input.press_button(kinetra::MouseButton::left);
+    run(*session, input, camera, 1);
+    for (int moved = 1; moved <= 4; ++moved) {
+        const Vec2 at = meadow + step * float(moved);
+        input.move_to(at);
+        run(*session, input, camera, 1);
+        const std::string where = menu->contains(at) ? "over the debug menu" : "over the meadow";
+        INFO("step " << moved << ", " << where);
+        CHECK(camera.screen_to_world(at).x == doctest::Approx(grabbed.x));
+        CHECK(camera.screen_to_world(at).y == doctest::Approx(grabbed.y));
+    }
+    input.release_button(kinetra::MouseButton::left);
+    run(*session, input, camera, 1);
+    CHECK(shows(*session, "evo.menu.panel"));
+}
+
 TEST_CASE("a mouse click held a moment picks a hand tool at its release, and a drag from the toolbar picks "
           "and pans "
           "nothing (#1075)") {
