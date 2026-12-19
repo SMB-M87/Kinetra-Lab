@@ -2127,23 +2127,30 @@ TEST_CASE(
 TEST_CASE("on a phone the Statistics panel takes no pointer path from another control and gives none away: "
           "the overlays' legend, a chosen creature's brain panel, a second finger beside a held tool, and a "
           "short screen (#1057)") {
-    SUBCASE("the overlays' legend ends above the panel and leaves its fold to it") {
-        PhoneScreen phone(evo::Configuration::open_world, {390, 844});
-        auto &application = phone.application();
-        application.debug = true;
-        application.overlays.territory = true;
-        application.statistics_folded = false;
-        run(*phone.session, phone.input, phone.camera);
-        const auto legend = rect_of(*phone.session, "evo.overlay.legend");
-        const auto band = rect_of(*phone.session, "evo.hud.statistics");
-        REQUIRE(legend.has_value());
-        REQUIRE(band.has_value());
-        CHECK_FALSE(overlap(*legend, *band));
-        const bool legend_open = application.legend_open;
-        phone.input.touch_tap(2, rect_of(*phone.session, "evo.hud.statistics_fold")->center());
-        run(*phone.session, phone.input, phone.camera);
-        CHECK(application.statistics_folded);
-        CHECK(application.legend_open == legend_open);
+    SUBCASE("the overlays' legend ends above the panel and G, and leaves the panel's fold to it") {
+        for (const Vec2 viewport : {Vec2{320, 480}, Vec2{844, 390}}) {
+            INFO(viewport.x);
+            INFO(viewport.y);
+            PhoneScreen phone(evo::Configuration::open_world, viewport);
+            auto &application = phone.application();
+            application.debug = true;
+            application.overlays.territory = true;
+            application.statistics_folded = false;
+            run(*phone.session, phone.input, phone.camera);
+            const auto legend = rect_of(*phone.session, "evo.overlay.legend");
+            const auto band = rect_of(*phone.session, "evo.hud.statistics");
+            REQUIRE(legend.has_value());
+            REQUIRE(band.has_value());
+            CHECK_FALSE(overlap(*legend, *band));
+            for (const auto &entry : phone.session->explained().entries())
+                if (!entry.world && entry.card == "evo.hud.next_group")
+                    CHECK_FALSE(overlap(*legend, entry.rect));
+            const bool legend_open = application.legend_open;
+            phone.input.touch_tap(2, rect_of(*phone.session, "evo.hud.statistics_fold")->center());
+            run(*phone.session, phone.input, phone.camera);
+            CHECK(application.statistics_folded);
+            CHECK(application.legend_open == legend_open);
+        }
     }
     SUBCASE("a tap where the brain panel lies over the open panel is the brain panel's") {
         PhoneScreen phone(evo::Configuration::open_world, {360, 640});
@@ -2181,19 +2188,55 @@ TEST_CASE("on a phone the Statistics panel takes no pointer path from another co
         run(*phone.session, phone.input, phone.camera, 2);
         CHECK(application.world().tally().scattered == scattered);
     }
-    SUBCASE("on a short screen the open panel stays below the top row and keeps time and generations") {
-        for (const Vec2 viewport : {Vec2{320, 480}, Vec2{480, 320}, Vec2{320, 568}}) {
+    SUBCASE("on a short screen the open panel stays below the top row and the map's title row, and drops "
+            "whole lines but never time and generations") {
+        const std::array<std::pair<std::string_view, std::string_view>, 6> labels{{
+            {"evo.hud.time", "TIME "},
+            {"evo.hud.generation", "GENERATION "},
+            {"evo.hud.rift", "RIFT "},
+            {"evo.hud.tools", "STONES "},
+            {"evo.hud.camps", "CAMPS "},
+            {"evo.hud.mines", "MINES "},
+        }};
+        bool cut = false;
+        for (const Vec2 viewport :
+             {Vec2{320, 480}, Vec2{480, 320}, Vec2{320, 568}, Vec2{320, 440}, Vec2{360, 480}, Vec2{320, 420},
+              Vec2{300, 400}, Vec2{360, 440}, Vec2{320, 380}}) {
             INFO(viewport.x);
             INFO(viewport.y);
             PhoneScreen phone(evo::Configuration::open_world, viewport);
-            phone.application().statistics_folded = false;
+            auto &application = phone.application();
+            application.statistics_folded = false;
             run(*phone.session, phone.input, phone.camera);
             const auto band = rect_of(*phone.session, "evo.hud.statistics");
             REQUIRE(band.has_value());
             CHECK(band->top() >= evo::HandToolbar::height);
             CHECK(band->bottom() <= viewport.y);
-            CHECK(count_shown(*phone.session, "evo.hud.time") > 0);
-            CHECK(count_shown(*phone.session, "evo.hud.generation") > 0);
+            for (const auto &entry : phone.session->explained().entries())
+                if (!entry.world && (entry.card == "evo.hud.map" || entry.card == "evo.hud.map_fold"))
+                    CHECK_FALSE(overlap(entry.rect, *band));
+
+            auto controls = evo::touch_controls();
+            kinetra::Actions<evo::PlayAction> touched;
+            touched.device = kinetra::Device::touch;
+            touched.read = true;
+            controls.read(SyntheticInput{}.next_frame(), evo::bindings(), touched, viewport);
+            const auto rows = evo::statistics_band(application, viewport, &controls, evo::theme());
+            REQUIRE(rows.has_value());
+            std::vector<std::string_view> cards;
+            for (const auto &row : rows->rows)
+                if (std::ranges::find(cards, row.card) == cards.end()) {
+                    cards.push_back(row.card);
+                    const auto label = std::ranges::find(
+                        labels, row.card, &std::pair<std::string_view, std::string_view>::first);
+                    REQUIRE(label != labels.end());
+                    CHECK_MESSAGE(row.text.starts_with(label->second),
+                                  "a line shows from its start: " << row.text);
+                }
+            CHECK(std::ranges::find(cards, std::string_view{"evo.hud.time"}) != cards.end());
+            CHECK(std::ranges::find(cards, std::string_view{"evo.hud.generation"}) != cards.end());
+            cut = cut || std::ranges::find(cards, std::string_view{"evo.hud.camps"}) == cards.end();
         }
+        CHECK_MESSAGE(cut, "at least one size is short enough that a line drops");
     }
 }

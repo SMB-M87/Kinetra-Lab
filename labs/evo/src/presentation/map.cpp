@@ -87,6 +87,13 @@ float map_clear_top(const Application &application, const kinetra::ui::Theme &th
     return flows_panel_clear_top;
 }
 
+std::optional<float> folded_map_clear_top(const Application &application, const kinetra::ui::Theme &theme,
+                                          Vec2 viewport) {
+    if (!application.statistics || !application.world().open_terrain())
+        return std::nullopt;
+    return flows_panel_clear_top + theme.metrics.row_height * map_scale(theme, viewport) + below_map;
+}
+
 MapContent map_content(const Application &application, const kinetra::ui::Theme &theme, kinetra::Aabb view) {
     MapContent content;
     const auto *terrain = application.world().open_terrain();

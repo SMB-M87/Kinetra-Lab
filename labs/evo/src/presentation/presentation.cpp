@@ -1942,8 +1942,13 @@ kinetra::ui::Rect overlay_legend_rect(const Application &application, const kine
     const kinetra::ui::Frame frame(none, theme, scale, state);
     const kinetra::ui::LegendState legend{application.legend_open};
     const float top = map_clear_top(application, theme, viewport, controls);
-    const float bottom =
-        std::min(statistics_top(application, viewport, controls, theme), viewport.y - 34 - 22 * scale) - 6;
+    float bottom =
+        std::min(statistics_top(application, viewport, controls, theme), viewport.y - 34 - 22 * scale);
+    if (touch_shown(controls))
+        for (const auto &control : controls->states())
+            if (control.center.x < viewport.x / 2)
+                bottom = std::min(bottom, control.center.y - control.radius);
+    bottom -= 6;
     const float height = std::min(kinetra::ui::legend_height(frame, rows.size(), legend), bottom - top);
     return {{kinetra::hud::margin, top}, {overlay_legend_width(theme, rows) * scale, std::max(0.f, height)}};
 }
@@ -2505,36 +2510,55 @@ std::optional<StatisticsBand> statistics_band(const Application &application, Ve
     const float margin = kinetra::hud::margin;
     const float chrome_scale = kinetra::DebugMenu::scale(viewport);
     const float padding = theme.metrics.padding * chrome_scale, bar = theme.metrics.row_height * chrome_scale;
-    const float ceiling = HandToolbar::height + margin;
-    const float smallest_rows =
-        2 * kinetra::hud::line_height * statistics_smallest_scale / kinetra::hud::text_scale;
-    const bool above_fits = top - margin - ceiling >= bar + 2 * padding + smallest_rows;
-    const bool between = right - left - 2 * margin >= statistics_band_room || !above_fits;
-    const float band_left = between ? left + margin : margin;
-    const float band_right = between ? right - margin : viewport.x - margin;
-    const float bottom = between ? viewport.y - margin : top - margin;
+    const float ceiling =
+        folded_map_clear_top(application, theme, viewport).value_or(HandToolbar::height + margin);
 
     auto lines = statistics_text(application);
     std::erase_if(lines, [&](const StatisticsLine &line) {
         return application.statistics_folded && line.line > statistics_folded_lines;
     });
     std::ranges::stable_sort(lines, std::greater{}, &StatisticsLine::line);
-    const float room = band_right - band_left - 2 * padding;
     float widest = 0;
     for (const auto &line : lines)
         widest = std::max(widest, kinetra::text_width(line.text));
+    using Rows = std::vector<std::pair<std::string, const StatisticsLine *>>;
+    const auto rows_within = [&](float band_left, float band_right, float &scale) {
+        const float room = band_right - band_left - 2 * padding;
+        scale = widest > 0 ? std::clamp(room / widest, statistics_smallest_scale, kinetra::hud::text_scale)
+                           : kinetra::hud::text_scale;
+        Rows rows;
+        for (const auto &line : lines)
+            for (auto &row : wrapped(line.text, room / scale))
+                rows.emplace_back(std::move(row), &line);
+        return rows;
+    };
+    const auto row_height_at = [](float scale) {
+        return kinetra::hud::line_height * scale / kinetra::hud::text_scale;
+    };
+    const auto kept_rows = [](const Rows &rows) {
+        return static_cast<float>(std::ranges::count_if(
+            rows, [](const auto &row) { return row.second->line <= statistics_folded_lines; }));
+    };
+    float above_scale = 0;
+    const auto above = rows_within(margin, viewport.x - margin, above_scale);
+    const bool above_fits =
+        top - margin - ceiling >= bar + 2 * padding + kept_rows(above) * row_height_at(above_scale);
+    const bool between = right - left - 2 * margin >= statistics_band_room || !above_fits;
+    const float band_left = between ? left + margin : margin;
+    const float band_right = between ? right - margin : viewport.x - margin;
+    const float bottom = between ? viewport.y - margin : top - margin;
+
     StatisticsBand band;
-    band.scale = widest > 0 ? std::clamp(room / widest, statistics_smallest_scale, kinetra::hud::text_scale)
-                            : kinetra::hud::text_scale;
-    const float row_height = kinetra::hud::line_height * band.scale / kinetra::hud::text_scale;
-    std::vector<std::pair<std::string, const StatisticsLine *>> rows;
-    for (const auto &line : lines)
-        for (auto &row : wrapped(line.text, room / band.scale))
-            rows.emplace_back(std::move(row), &line);
-    const auto fitting =
-        static_cast<std::size_t>(std::max(0.f, (bottom - ceiling - bar - 2 * padding) / row_height));
-    if (rows.size() > fitting)
-        rows.erase(rows.begin(), rows.end() - static_cast<std::ptrdiff_t>(fitting));
+    auto rows = between ? rows_within(band_left, band_right, band.scale) : above;
+    if (!between)
+        band.scale = above_scale;
+    const float row_height = row_height_at(band.scale);
+    const float fitting = (bottom - ceiling - bar - 2 * padding) / row_height;
+    while (static_cast<float>(rows.size()) > fitting && !rows.empty() &&
+           rows.front().second->line > statistics_folded_lines) {
+        const auto *line = rows.front().second;
+        std::erase_if(rows, [&](const auto &row) { return row.second == line; });
+    }
     const float height = bar + 2 * padding + static_cast<float>(rows.size()) * row_height;
     band.bounds = {{band_left, bottom - height}, {band_right - band_left, height}};
     const kinetra::Input none{};

@@ -209,6 +209,8 @@ std::optional<MapLayout> map_layout(const Application &application, const kinetr
                                     const kinetra::ui::TouchControls<PlayAction> *controls = nullptr);
 float map_clear_top(const Application &application, const kinetra::ui::Theme &theme, kinetra::Vec2 viewport,
                     const kinetra::ui::TouchControls<PlayAction> *controls = nullptr);
+std::optional<float> folded_map_clear_top(const Application &application, const kinetra::ui::Theme &theme,
+                                          kinetra::Vec2 viewport);
 
 struct MapContent {
     kinetra::Aabb world{}, camera{};
