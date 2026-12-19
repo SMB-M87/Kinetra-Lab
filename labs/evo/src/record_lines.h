@@ -1,8 +1,4 @@
 #pragma once
-// The lines of the lab's text records, a stored generation (archive.cpp), a school's record
-// (graduates.cpp) and a stored world (world_state.cpp): a key word and its values, read
-// strictly, and floats as the digits of their bits. `kind` names the record in the message
-// of a refusal.
 #include <bit>
 #include <charconv>
 #include <cmath>
@@ -20,7 +16,6 @@ namespace evo::record {
     throw std::runtime_error("Invalid " + std::string(kind) + ": " + what);
 }
 
-/// The next word of `line` as a whole number of at most `most`.
 inline std::uint64_t number(std::istringstream &line, std::string_view kind, const std::string &what,
                             std::uint64_t most) {
     std::string word;
@@ -32,8 +27,6 @@ inline std::uint64_t number(std::istringstream &line, std::string_view kind, con
     return value;
 }
 
-/// Writes `value` as the eight hexadecimal digits of its bits, so it reads back bit for bit
-/// on every platform.
 inline void put_float(std::ostream &out, float value) {
     constexpr std::string_view digits = "0123456789abcdef";
     const auto bits = std::bit_cast<std::uint32_t>(value);
@@ -41,7 +34,6 @@ inline void put_float(std::ostream &out, float value) {
         out.put(digits[(bits >> shift) & 0xf]);
 }
 
-/// The float put_float() wrote as `text`; refuses other text and a value that is not finite.
 inline float float_of(std::string_view text, std::string_view kind, const std::string &what) {
     std::uint32_t bits = 0;
     const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), bits, 16);
@@ -53,7 +45,6 @@ inline float float_of(std::string_view text, std::string_view kind, const std::s
     return value;
 }
 
-/// The next line of `in`, which must start with the word `key`, without that word.
 inline std::istringstream keyed_line(std::istream &in, std::string_view kind, std::string_view key) {
     std::string text, word;
     if (!std::getline(in, text))
@@ -65,4 +56,4 @@ inline std::istringstream keyed_line(std::istream &in, std::string_view kind, st
     return line;
 }
 
-} // namespace evo::record
+}

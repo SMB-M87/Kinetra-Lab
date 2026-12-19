@@ -1,9 +1,3 @@
-"""Short 28, "One lane, two directions": i4sim's Corridor passing.
-
-One idea: a one-lane corridor is one zone, held by one mover at a time; the other waits in the
-room outside, far enough back to leave the exit free, and enters once the first is fully out.
-The picture is i4sim's own showcase clip from the gallery.
-"""
 import showcases as sc
 
 CAPTURES = [sc.i4sim_capture("clip", "corridor-passing")]

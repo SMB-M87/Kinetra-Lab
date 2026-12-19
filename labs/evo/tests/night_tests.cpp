@@ -18,14 +18,12 @@
 
 namespace {
 
-/// The settings of one line, which has night and day (#1048), sheltered or not.
 evo::WorldSettings night_settings(bool shelter = true) {
     auto settings = evo::one_line_settings();
     settings.night.shelter = shelter;
     return settings;
 }
 
-/// One line without the night, as it was before #1048.
 evo::WorldSettings without_night() {
     auto settings = evo::one_line_settings();
     settings.night.on = false;
@@ -45,7 +43,6 @@ void run_to(evo::World &world, std::uint64_t tick) {
         world.tick();
 }
 
-/// One line with a short day and night, of 4 s and 2 s, so a test sees several in a few seconds.
 evo::WorldSettings short_nights() {
     auto settings = night_settings();
     settings.night.day_seconds = 4;
@@ -58,7 +55,7 @@ std::size_t hunters_in(const evo::World &world) {
         std::ranges::count(world.creatures(), evo::Role::hunter, &evo::Creature::role));
 }
 
-} // namespace
+}
 
 TEST_CASE("night falls after the day's seconds and lasts the night's, again each day") {
     const auto settings = night_settings();
@@ -101,7 +98,6 @@ TEST_CASE("the chronicle tells each nightfall whether a fire burned, and a line 
     REQUIRE_FALSE(lit.chronicle().empty());
     CHECK(lit.chronicle().back().kind == evo::EventKind::night_lit);
     CHECK(lit.chronicle().back().tick == lit.ticks());
-    // Seed 5's family is three at nightfall; unsheltered, a pack of three takes it before dawn.
     auto unsheltered = night_settings(false);
     unsheltered.night.pack = 3;
     auto taken = world_of(unsheltered, 5);
@@ -178,7 +174,6 @@ TEST_CASE("the pack is set, or drawn for each grazer, at least one and at most t
     auto set = world_of(fixed, 1);
     run_to(set, ticks_of(fixed, fixed.night.day_seconds));
     CHECK(hunters_in(set) == 3);
-    // Every grazer draws: with a share of one the pack is the family, up to the limit.
     auto all = night_settings();
     all.night.pack_share = 1;
     all.night.pack_limit = 64;
@@ -191,7 +186,6 @@ TEST_CASE("the pack is set, or drawn for each grazer, at least one and at most t
     auto few = world_of(capped, 1);
     run_to(few, ticks_of(capped, capped.night.day_seconds));
     CHECK(hunters_in(few) == 2);
-    // The same seed draws the same pack.
     auto again = world_of(night_settings(), 4), other = world_of(night_settings(), 4);
     run_to(again, ticks_of(all, all.night.day_seconds));
     run_to(other, ticks_of(all, all.night.day_seconds));
@@ -276,9 +270,6 @@ TEST_CASE("a night needs no hunters of the world's own and food in pieces") {
     CHECK_THROWS_AS(evo::validate(wide), std::invalid_argument);
 }
 
-// Tests from the tester session (#1048): the clock's rounding, a world stored by night, and the
-// hand's hunters in a world with nights.
-
 TEST_CASE("the clock rounds the seconds left up and counts the second day and night as the second") {
     const auto settings = short_nights();
     auto world = world_of(settings, 1);
@@ -327,18 +318,14 @@ TEST_CASE("a world stored by night keeps its pack and its clock, and goes on thr
         CHECK(hunters_in(back) == hunters_in(world));
         CHECK(back.night_clock()->moonlit == world.night_clock()->moonlit);
     }
-    // Through dawn, a day, the next nightfall and its pack: the same world, tick for tick.
     evo::testing::restore_and_compare(world, settings, 8, [](bool same) { REQUIRE(same); });
     CHECK(world.tally().nights == 2);
 }
 
 TEST_CASE("a hunter the hand releases by day in a world with nights pays energy as it moves") {
-    // Only a hunter of the night pays nothing (NightSettings); the hand's pack lives or dies by
-    // itself (World::release_hunters).
     const auto settings = night_settings();
     auto world = world_of(settings, 1);
     REQUIRE_FALSE(world.night());
-    // In a corner, far from the family, so no catch feeds the pack in the second it is watched.
     const auto corner = world.bounds().min + kinetra::Vec2{4, 4};
     REQUIRE(world.release_hunters(corner, evo::stored_open_world_hunter()) >= 1);
     std::vector<float> start;
@@ -380,8 +367,6 @@ TEST_CASE(
         if (std::ranges::find(pack, id) == pack.end())
             hand.push_back(id);
     REQUIRE_FALSE(hand.empty());
-    // The line `hand` names the pack, so the restored world tells it from the hand's hunters
-    // and goes on the same through dawn.
     evo::testing::restore_and_compare(world, settings, 2, [](bool same) { REQUIRE(same); });
     REQUIRE_FALSE(world.night());
     const auto out = hunter_ids();
@@ -392,7 +377,6 @@ TEST_CASE(
 }
 
 TEST_CASE("a world full when night falls has an empty pack, and stored by night keeps the hand's hunters") {
-    // Room for the family and the hand's hunters only, so no hunter of the night comes in.
     auto settings = short_nights();
     settings.population_limit = 4;
     auto world = world_of(settings, 1);
@@ -405,7 +389,6 @@ TEST_CASE("a world full when night falls has an empty pack, and stored by night 
     REQUIRE(world.tally().night_hunters == 0);
     const auto hunters = hunters_in(world);
     REQUIRE(hunters >= 1);
-    // Restored, the hand's hunters are no pack: they pay energy and stay at dawn alike.
     evo::testing::restore_and_compare(world, settings, 2, [](bool same) { REQUIRE(same); });
     REQUIRE_FALSE(world.night());
     CHECK(hunters_in(world) == hunters);

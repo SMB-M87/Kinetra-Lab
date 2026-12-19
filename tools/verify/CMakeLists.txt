@@ -1,5 +1,3 @@
-# The unit tests of verify_impact.py and of its table, as one CTest case. They need Python 3
-# and run on Linux, where the tool runs; the Windows builds skip them.
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND AND NOT WIN32)
     add_test(NAME kinetra_verify_impact

@@ -1,8 +1,3 @@
-"""Short 25, "Guess which one is my old code: the parking lot": Rally twice, from the same step.
-
-Under legacy steering, here the upper clip, the forty agents arrive at their block of slots in a
-heap that never quite settles; under reciprocal avoidance the block fills and stands still.
-"""
 import showcases as sc
 
 CAPTURES = sc.pair("demo", "rally", sc.DEMO_CROP)

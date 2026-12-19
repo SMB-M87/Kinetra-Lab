@@ -1,10 +1,3 @@
-"""Tests of tools/verify/verify_impact.py and of Lab's table in tools/verify/impact.md.
-
-Run: python3 -B -m unittest discover -s tools/verify/tests -v   (CTest: kinetra_verify_impact)
-With KINETRA_VERIFY_BUILD_DIR set to a configured build tree, as CTest sets it, the table's
-regexes are also checked against the tests that tree registers.
-"""
-
 from __future__ import annotations
 
 import os
@@ -17,7 +10,6 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-# No __pycache__ next to the tool, where it would show up as an untracked changed path.
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "tools" / "verify"))
 
@@ -104,7 +96,6 @@ class PatternTests(unittest.TestCase):
                      ".github/ISSUE_TEMPLATE/bug.yml", ".github/pull_request_template.md"):
             with self.subTest(path=path):
                 self.assertEqual(plan_for([path]).level, "Docs")
-        # Lab's CI and its configuration under .github/ are build input; only GitHub's forms are not.
         for path in ("README.md", "docs/media/clip.gif", "labs/i4sim/blueprints/README.md",
                      ".github/workflows/ci.yml", ".github/dependabot.yml"):
             with self.subTest(path=path):
@@ -132,8 +123,6 @@ class ClassifyTests(unittest.TestCase):
     def test_presentation_is_full_in_graphics_and_runs_the_explain_tests(self):
         plan = plan_for(["labs/demo/src/presentation/session.cpp"])
         self.assertEqual(plan.level, "Full")
-        # The drawing in graphics; the explain cards' test needs no window, so it runs in dev; the
-        # launcher's cases that drive Demo's session and settings panel run with a window.
         self.assertEqual(
             [(r.area, r.preset) for r in plan.lab_rows()],
             [("demo", "graphics"), ("demo", "dev"), ("launcher", "graphics")],
@@ -143,13 +132,10 @@ class ClassifyTests(unittest.TestCase):
     def test_launcher_registrations_are_not_the_launcher_loop(self):
         plan = plan_for(["launcher/src/applications.cpp"])
         self.assertEqual(plan.level, "Targeted")
-        # The four lab executables compile the registrations too, to run a lab started alone.
         self.assertEqual(
             plan.lab_rows()[0].targets,
             ("kinetra_menu_tests", "kinetra_demo", "kinetra_dotio", "kinetra_i4sim", "kinetra_evo"),
         )
-        # Evo's row and each lab started alone run in the graphics suite, as optional quick
-        # feedback, with the lab executables' smokes.
         self.assertEqual(
             [(row.preset, row.regex) for row in plan.lab_rows()],
             [
@@ -331,8 +317,6 @@ class LabTableTests(unittest.TestCase):
         graphics = any(name.startswith("kinetra_smoke:") for name in names)
 
         def built(target: str) -> bool:
-            # Executables land in the root of the build tree. A suite that this tree does not
-            # declare, or has not built yet, lists no cases: its row cannot be checked here.
             exists = any(Path(build, target + suffix).exists() for suffix in ("", ".exe"))
             return exists and not any(name.startswith(f"{target}_NOT_BUILT") for name in names)
 
@@ -340,15 +324,12 @@ class LabTableTests(unittest.TestCase):
         for row in LAB_ROWS:
             if not row.regex or (row.preset == "graphics" and not graphics):
                 continue
-            # Every target of the row: a headless tree, for one, builds no launcher, so it
-            # registers none of the launcher's command-line checks.
             if not all(built(t) for t in row.targets):
                 continue
             with self.subTest(area=row.area, regex=row.regex):
                 self.assertTrue(any(re.search(row.regex, name) for name in names))
             checked += 1
         self.assertGreater(checked, 0)
-        # Every test of the tree, built or about to be, belongs to a row, so none is forgotten.
         unselected = [
             name
             for name in names

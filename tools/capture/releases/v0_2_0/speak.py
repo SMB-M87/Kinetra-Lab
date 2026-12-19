@@ -1,8 +1,3 @@
-"""Speaks every line of story.py with the tour's Kokoro voice, one WAV per line.
-
-A line's file is named by a hash of its text, so a changed line is spoken again and the others
-are kept. Usage: speak.py (KINETRA_FILM_WORK and KINETRA_FILM_VOICE set by film.sh).
-"""
 import hashlib
 import os
 import sys
@@ -23,7 +18,6 @@ _session = rt.InferenceSession
 
 
 def _limited_session(*args, **kwargs):
-    # A hosted runner has four cores; two threads leave room for the encoder.
     options = kwargs.get("sess_options") or rt.SessionOptions()
     options.intra_op_num_threads = 2
     options.inter_op_num_threads = 1

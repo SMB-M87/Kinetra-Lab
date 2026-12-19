@@ -18,24 +18,16 @@ Grid::Grid() : raster_(rows, columns, cell_size) {
 }
 
 namespace {
-/// The array index of a cell or maze node, which terrain_cell() counts in `int`.
 std::size_t slot(int index) {
     return static_cast<std::size_t>(index);
 }
 
-/// Shuffles four values uniformly from raw generator bits through kinetra::uniform_index, so
-/// one seed carves the same districts with every standard library (std::shuffle's use of the
-/// generator differs between them). A forward Fisher-Yates shuffle: the value at index i is
-/// swapped with one at an index drawn from [0, i], for i from 1 to 3, so it always takes
-/// exactly three draws.
 void shuffle_four(std::array<int, 4> &values, std::mt19937 &random) {
     for (int i = 1; i < 4; ++i)
         std::swap(values[slot(i)], values[slot(kinetra::uniform_index(random, i + 1))]);
 }
-} // namespace
+}
 
-// Seeded depth-first mazes reproduce the narrow, irregular passages of the original
-// hand-authored map. Shared edge ports join independently generated 32-cell districts.
 int Grid::terrain_cell(std::uint32_t seed, int row, int column) const {
     constexpr int size = 32;
     const int y = (row % size + size) % size, x = (column % size + size) % size;
@@ -58,7 +50,6 @@ int Grid::terrain_cell(std::uint32_t seed, int row, int column) const {
     for (int i = 0; i < 64; ++i)
         nodes[slot(i)] = {i % 8 * 4 + 1 + int(random() % 3), i / 8 * 4 + 1 + int(random() % 3)};
     const auto carve = [&](int px, int py) { cells[slot(py * size + px)] = 0; };
-    // Jittered junctions and independently chosen bends avoid a visible node lattice.
     const auto connect = [&](Node from, Node to) {
         const bool horizontal_first = random() % 2;
         const auto horizontal = [&]() {
@@ -105,7 +96,6 @@ int Grid::terrain_cell(std::uint32_t seed, int row, int column) const {
         if (!advanced)
             stack.pop_back();
     }
-    // Braid the spanning tree so most junctions offer alternative routes.
     for (int i = 0; i < 64; ++i) {
         if (i % 8 < 7 && random() % 100 < 65)
             connect(nodes[slot(i)], nodes[slot(i + 1)]);
@@ -120,7 +110,6 @@ int Grid::terrain_cell(std::uint32_t seed, int row, int column) const {
                     carve(rx, ry);
         }
     }
-    // Both sides seed an edge identically; multiple varied ports join adjacent districts.
     for (int edge = 0; edge < 4; ++edge) {
         const bool horizontal = edge < 2;
         std::seed_seq edge_seed{seed, std::uint32_t(dy + (edge == 1)), std::uint32_t(dx + (edge == 3)),
@@ -134,7 +123,6 @@ int Grid::terrain_cell(std::uint32_t seed, int row, int column) const {
                     horizontal ? Node{port, edge == 0 ? 0 : 31} : Node{edge == 2 ? 0 : 31, port});
         }
     }
-    // Connect the launch clearing to the generated network.
     if (dy == 2 && dx == 2) {
         connect(nodes[36], {18, 18});
         for (int ry = 15; ry <= 18; ++ry)
@@ -186,7 +174,6 @@ dotio::math::GridEntry Grid::generate_grid_entry(dotio::math::GridEntry around, 
     const int center_row = std::clamp(around.row, 0, rows - 1);
     const int center_col = std::clamp(around.column, 0, columns - 1);
     std::vector<dotio::math::GridEntry> candidates;
-    // Enumerate once: unlike rejection sampling, sealed neighborhoods cannot hang.
     for (int row = std::max(0, center_row - 5); row <= std::min(rows - 1, center_row + 5); ++row)
         for (int col = std::max(0, center_col - 5); col <= std::min(columns - 1, center_col + 5); ++col)
             if (!cell(row, col))
@@ -197,7 +184,6 @@ dotio::math::GridEntry Grid::generate_grid_entry(dotio::math::GridEntry around, 
 }
 
 kinetra::Vec2 Grid::generate_position(std::mt19937 &random) const {
-    // Rows and columns from 3 to 152, both included, as the original game chose them.
     constexpr int margin = 3;
     constexpr int choices = rows - 2 * margin + 1;
     int row, column;
@@ -207,4 +193,4 @@ kinetra::Vec2 Grid::generate_position(std::mt19937 &random) const {
     } while (cell(row, column) != 0);
     return kinetra::grid_cell_center({row, column}, cell_size, origin);
 }
-} // namespace dotio
+}

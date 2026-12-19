@@ -14,7 +14,6 @@
 
 namespace capture {
 namespace {
-/// PNG filter types for a scanline (PNG specification, section 9.2).
 constexpr std::uint8_t filter_none = 0, filter_up = 2;
 
 void append_u32(std::vector<std::uint8_t> &out, std::uint32_t value) {
@@ -22,7 +21,6 @@ void append_u32(std::vector<std::uint8_t> &out, std::uint32_t value) {
         out.push_back(static_cast<std::uint8_t>(value >> shift));
 }
 
-/// Appends one chunk: length, type, data and the CRC over type and data.
 void append_chunk(std::vector<std::uint8_t> &out, const char (&type)[5], std::span<const std::uint8_t> data) {
     append_u32(out, static_cast<std::uint32_t>(data.size()));
     const auto type_start = out.size();
@@ -32,9 +30,6 @@ void append_chunk(std::vector<std::uint8_t> &out, const char (&type)[5], std::sp
     append_u32(out, static_cast<std::uint32_t>(crc));
 }
 
-/// The filtered scanlines: each row starts with its filter byte. A row equal or close to the
-/// one above compresses far better as differences ("up"); the cheaper of the two is chosen
-/// by the sum of absolute byte values, the usual heuristic.
 std::vector<std::uint8_t> filtered_rows(std::uint32_t width, std::uint32_t height,
                                         std::span<const std::uint8_t> rgb) {
     const std::size_t stride = std::size_t(width) * 3;
@@ -65,7 +60,7 @@ std::vector<std::uint8_t> filtered_rows(std::uint32_t width, std::uint32_t heigh
     }
     return rows;
 }
-} // namespace
+}
 
 void write_png(const std::filesystem::path &path, std::uint32_t width, std::uint32_t height,
                std::span<const std::uint8_t> rgb) {
@@ -86,7 +81,6 @@ void write_png(const std::filesystem::path &path, std::uint32_t width, std::uint
     std::vector<std::uint8_t> header;
     append_u32(header, width);
     append_u32(header, height);
-    // Bit depth 8, color type 2 (RGB), deflate, adaptive filtering, no interlace.
     header.insert(header.end(), {8, 2, 0, 0, 0});
     append_chunk(file, "IHDR", header);
     append_chunk(file, "IDAT", compressed);
@@ -103,8 +97,6 @@ void simulate_vision(std::span<std::uint8_t> rgb, kinetra::ColorVision vision) {
     const auto byte = [](float channel) {
         return static_cast<std::uint8_t>(std::lround(std::clamp(channel, 0.0f, 1.0f) * 255));
     };
-    // The applications draw flat colors, so a frame holds few distinct pixels: each is
-    // simulated once.
     std::unordered_map<std::uint32_t, std::array<std::uint8_t, 3>> seen;
     for (std::size_t at = 0; at + 3 <= rgb.size(); at += 3) {
         const std::uint32_t key =
@@ -118,4 +110,4 @@ void simulate_vision(std::span<std::uint8_t> rgb, kinetra::ColorVision vision) {
         std::copy_n(found->second.data(), 3, rgb.data() + at);
     }
 }
-} // namespace capture
+}

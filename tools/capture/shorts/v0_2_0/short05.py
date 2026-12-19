@@ -1,15 +1,5 @@
-"""Short 05, "Directed itself": how these films are made, for developers.
-
-One idea: nobody holds the camera. Evo writes a line of telemetry per frame, the director moves
-the camera from it, the edit draws its labels where it says, the music is synthesized and the
-voice generated; and the same seed gives the same film. The picture is a carrier of the release's
-open world with its telemetry line under it, live; the shot is filmed twice and the two
-telemetries must be the same, line for line.
-"""
-
 SPEC = "follow=carrier smooth=3 zoom=0:56 frames=1500"
 ARGS = ["--open-world", "--seconds", "60", "--speed", "1"]
-# The same shot twice: "twin" is filmed only to compare its telemetry with the film's.
 SHOTS = [("film", "1080x1920", SPEC, ARGS), ("twin", "1080x1920", SPEC, ARGS)]
 
 HOOK = ("THIS VIDEO", "DIRECTED ITSELF")
@@ -63,11 +53,8 @@ def check(c, by_id) -> None:
         assert c.subject_lives(scene), f"{scene['id']}: the subject is lost"
 
 
-# ---------------------------------------------------------------- drawing of this short
-
 
 def line_of(d) -> list[str]:
-    """The frame's telemetry, shortened to what the voice speaks of, as JSON lines."""
     sub = d.get("sub", {})
     return ['{"f": %d, "tick": %d, "ppu": %.0f,' % (d["f"], d["tick"], d["ppu"]),
             ' "sub": {"id": %d, "p": [%d, %d],' % (sub.get("id", 0), *sub.get("p", (0, 0))),
@@ -77,7 +64,6 @@ def line_of(d) -> list[str]:
 
 
 def draw_data(draw, img, scene, o, t, alpha, age, d):
-    """The telemetry line of this very frame, and a thread from its "p" to the subject."""
     import cut
     from edit import ACCENT, INK, MUTED, PANEL, font, rgba
     if alpha <= 0:
@@ -94,7 +80,6 @@ def draw_data(draw, img, scene, o, t, alpha, age, d):
                   anchor="lm")
     sub = d.get("sub")
     if sub:
-        # From the "p" of the line to where the subject is drawn.
         px = x0 + 24 + draw.textlength(' "sub": {"id": %d, "p": ' % sub["id"], font=mono)
         sx, sy = sub["p"]
         draw.line((px + 40, y0 + 140, sx, sy - 40), fill=rgba(ACCENT, 0.7 * alpha), width=3)
@@ -102,7 +87,6 @@ def draw_data(draw, img, scene, o, t, alpha, age, d):
 
 
 def draw_twice(draw, img, scene, o, t, alpha, age, d):
-    """Both takes' telemetry line count, and that they match."""
     import cut
     from edit import ACCENT, INK, PANEL, font, rgba, spaced
     n = len(cut.footage("twin").track)

@@ -21,27 +21,23 @@ using evo::testing::stored;
 constexpr int ticks_per_second = 60;
 constexpr std::uint64_t day = std::uint64_t{240} * ticks_per_second;
 
-/// A founder with random weights from `seed`: it moves, which a brain of zeros does not.
 std::vector<evo::Founder> wanderers(std::uint32_t seed) {
     std::mt19937 random(seed);
     return {{evo::Brain::random(random, 0.6f), 3}, {evo::Brain::random(random, 0.6f), 0, evo::Role::hunter}};
 }
 
-/// A meadow of flow at the default settings.
 evo::WorldSettings flow_meadow() {
     evo::WorldSettings settings;
     settings.ecology = evo::Ecology::flow;
     return settings;
 }
 
-/// Plants over a square of `cells` by `cells` cells of ground.
 evo::Plants layer(const evo::FlowSettings &flow, int cells) {
     const float half = flow.cell_size * static_cast<float>(cells) / 2;
     return {flow, {{-half, -half}, {half, half}},    ticks_per_second, 1, 0.25f,
             7,    [](kinetra::Vec2) { return true; }};
 }
 
-/// The plants' total in quanta.
 std::int64_t total(const evo::Plants &plants) {
     std::int64_t sum = 0;
     for (const auto value : plants.blocks().front().plants.values())
@@ -49,16 +45,12 @@ std::int64_t total(const evo::Plants &plants) {
     return sum;
 }
 
-/// Updates `plants` from tick `first` for `seconds`, bearing nowhere.
 void grow(evo::Plants &plants, std::uint64_t first, int seconds) {
     const auto nowhere = [](kinetra::Vec2) { return false; };
     for (std::uint64_t tick = first; tick < first + std::uint64_t(seconds) * ticks_per_second; ++tick)
         plants.update(tick, nowhere);
 }
 
-/// Checks that the books of `world` balance: every compartment the world keeps equals the cells,
-/// food and bodies summed again, the nutrient and the energy outside bodies exactly, and the
-/// bodies' energy within 1e-9 of what flowed through them.
 void check_books(const evo::World &world) {
     const auto *plants = world.plants();
     REQUIRE(plants);
@@ -87,7 +79,7 @@ void check_books(const evo::World &world) {
     REQUIRE(std::abs(sums.bodies - kept.bodies) <= bound);
     REQUIRE(std::abs(sums.body_residual()) <= bound);
 }
-} // namespace
+}
 
 TEST_CASE("an ecology is named pieces or flow, and pieces is the default") {
     CHECK(evo::ecology_name(evo::Ecology::pieces) == "pieces");
@@ -137,13 +129,11 @@ TEST_CASE("the star is dark at night, brightest at noon, and its warmth lags an 
     CHECK(evo::star_at(flow, day / 4, ticks_per_second).light == 1.f);
     for (std::uint64_t tick = day / 2; tick < day; tick += 600)
         CHECK(evo::star_at(flow, tick, ticks_per_second).light == 0.f);
-    // The warmest moment is an eighth of a day after noon.
     const auto warmest = day / 4 + day / 8;
     const auto peak = evo::star_at(flow, warmest, ticks_per_second);
     CHECK(peak.temperature == doctest::Approx(flow.mean_temperature + flow.temperature_swing));
     CHECK(peak.temperature > evo::star_at(flow, day / 4, ticks_per_second).temperature);
     CHECK(peak.temperature > evo::star_at(flow, warmest + 600, ticks_per_second).temperature);
-    // The days repeat.
     CHECK(evo::star_at(flow, 1234, ticks_per_second).temperature ==
           evo::star_at(flow, 1234 + day, ticks_per_second).temperature);
 }
@@ -175,7 +165,6 @@ TEST_CASE("a warmer world grows about twice as fast") {
     auto warm = cool;
     warm.mean_temperature += 10;
     auto cool_plants = layer(cool, 4), warm_plants = layer(warm, 4);
-    // A second around noon, far below the plants' capacity and with soil to spare.
     grow(cool_plants, day / 4, 1);
     grow(warm_plants, day / 4, 1);
     const double ratio =
@@ -189,8 +178,6 @@ TEST_CASE("a single sown cell spreads to its neighbors and theirs") {
     auto plants = layer(flow, 7);
     const kinetra::GridCell middle{3, 3};
     plants.sow(middle, 10 * evo::quanta_per_unit);
-    // In its first second the middle cell spreads to its four neighbors; the cells before it
-    // in row-major order spread one step a second, so in two more it reaches two rows up.
     grow(plants, day / 4, 1);
     for (const auto neighbor : plants.blocks().front().plants.neighbors(middle))
         CHECK(plants.blocks().front().plants.at(neighbor) > 0);
@@ -235,7 +222,6 @@ TEST_CASE("fruit grows only on ground, at most fruit_per_cell on a cell") {
     for (const auto count : plants.blocks().front().fruit.values())
         pieces += count;
     CHECK(pieces == static_cast<std::int64_t>(world.food().size()));
-    // Rocks leave cells that are not ground.
     std::int64_t barren = 0;
     for (const auto ground : plants.blocks().front().ground.values())
         barren += ground == 0;
@@ -255,16 +241,13 @@ TEST_CASE("the books of a flow meadow balance every tick for ten minutes") {
         }
         CHECK(world.plants()->ledger().light > 0);
         CHECK(world.plants()->ledger().eaten > 0);
-        // Bodies died into the litter, and hunters caught grazers.
         CHECK(world.plants()->ledger().returned > 0);
         CHECK(world.tally().caught > 0);
-        // The hand's food is booked as fruit from outside.
         const auto arrived = world.plants()->ledger().imported;
         CHECK(world.scatter_food({0, 0}) > 0);
         CHECK(world.plants()->ledger().imported > arrived);
         world.tick();
         check_books(world);
-        // So are the hand's hunters: their bodies and grains arrive from outside (#694).
         const auto bodies = world.plants()->ledger().body_imported;
         const auto grains = world.plants()->ledger().grains_arrived;
         CHECK(world.release_hunters({0, 0}, world.founders()[1]) > 0);
@@ -300,7 +283,6 @@ TEST_CASE("the books of a settling open world of flow balance every tick for ten
         sleeps += world.plants()->sleeps();
         wakes += world.plants()->wakes();
     }
-    // Squares fell asleep and woke again on the way, and the books held through both.
     CHECK(sleeps > 0);
     CHECK(wakes > 0);
 }
@@ -317,7 +299,6 @@ TEST_CASE("an open world's squares sleep with no creature near, return their fru
     const auto by_hand = world.food().size() - static_cast<std::size_t>(settings.food_at_start);
     world.tick();
     check_books(world);
-    // Every square fell asleep at once, and only the hand's food still lies.
     const auto &plants = *world.plants();
     CHECK(plants.sleeps() == plants.blocks().size());
     CHECK(world.food().size() == by_hand);
@@ -451,11 +432,9 @@ TEST_CASE("a death puts the body's energy and grains into the litter of its cell
     const kinetra::Vec2 point{1.5f, -0.5f};
     const auto cell = *plants.blocks().front().litter.cell_of(point);
     const auto before = plants.ledger();
-    // A founder arrives from outside the books with its energy and grains.
     plants.book_body(0, 2.5f, 2.5, true);
     plants.import_grains(9);
     plants.book_death(2.5f, 9, point);
-    // A starved body returns its grains and no energy.
     plants.book_body(0, 0.25f, 0.25, true);
     plants.import_grains(3);
     plants.book_body(0.25f, -0.25f, 0, false);
@@ -494,7 +473,6 @@ TEST_CASE("a meal's grains beyond what the body keeps drop as dung into the soil
 
 TEST_CASE("a cell with a death's litter grows more within a minute than its twin without") {
     evo::FlowSettings flow;
-    // A poor soil, so that the grains the litter gives it are what grows.
     flow.soil_at_start = 1;
     flow.plants_at_start = 4;
     auto fed = layer(flow, 1), twin = layer(flow, 1);
@@ -511,18 +489,15 @@ TEST_CASE("a cell with a death's litter grows more within a minute than its twin
 TEST_CASE("food at the start is borne on a cell where a point fits, past cells where none does") {
     const evo::FlowSettings flow;
     auto plants = layer(flow, 2);
-    // Only the cell of positive x and y has room for a piece.
     const auto fits = [](kinetra::Vec2 point) { return point.x > 0 && point.y > 0; };
     const auto point = plants.bear_anywhere(fits);
     REQUIRE(point);
     CHECK(fits(*point));
-    // That cell now holds its one piece, so no cell can bear another.
     CHECK_FALSE(plants.bear_anywhere(fits));
 }
 
 TEST_CASE("founders bring grains, and a birth waits for the grains of its child") {
     auto settings = flow_meadow();
-    // A piece of fruit carries one grain, so grains, not energy, limit a second birth.
     settings.flow.grains_per_unit = 1;
     settings.flow.body_grains = settings.flow.birth_grains = 8;
     evo::World world(settings, 2, wanderers(2));
@@ -535,7 +510,6 @@ TEST_CASE("founders bring grains, and a birth waits for the grains of its child"
         for (const auto &creature : world.creatures()) {
             const float mass = evo::scale_of(creature.body).mass;
             if (creature.energy >= settings.breed_energy * mass) {
-                // Below the population limit, only a lack of grains keeps it from breeding.
                 CHECK(creature.grains < static_cast<std::int32_t>(settings.flow.birth_grains * mass));
                 waited = true;
             }
@@ -549,7 +523,6 @@ TEST_CASE("founders bring grains, and a birth waits for the grains of its child"
 TEST_CASE("a caught grazer passes its share to the hunter and the rest to the litter") {
     auto settings = evo::testing::bare(1, 1);
     settings.ecology = evo::Ecology::flow;
-    // A small box, in which the hunter, steering to what it smells, soon catches the standing grazer.
     settings.rock_radius_min = settings.rock_radius_max = 0.1f;
     settings.half_extents = {2.5f, 2.5f};
     const std::vector<evo::Founder> founders{{evo::testing::steady(0, 0), 0},
@@ -568,11 +541,9 @@ TEST_CASE("a caught grazer passes its share to the hunter and the rest to the li
     REQUIRE(world.creatures().size() == 1);
     const auto &hunter = world.creatures()[0];
     CHECK(hunter.role == evo::Role::hunter);
-    // A quarter of the grazer's eight grains; the other six lie in the litter.
     CHECK(hunter.grains == 8 + 2);
     CHECK(ledger.body_grains == 10);
     CHECK(ledger.returned > 0);
-    // A quarter of its energy fed the hunter; three quarters went to the litter.
     const double returned = static_cast<double>(ledger.returned) / static_cast<double>(evo::quanta_per_unit);
     CHECK(returned == doctest::Approx(0.75 * static_cast<double>(prey)).epsilon(0.01));
 }
@@ -598,7 +569,6 @@ TEST_CASE("sowing puts its quanta into the plants of the field's cells of ground
     CHECK(after.plants == before.plants + quanta);
     CHECK(total(plants) == after.plants);
     CHECK(after.energy_error() == 0);
-    // Only the cells whose centers lie in the field gained.
     const auto &cells = plants.blocks().front().plants;
     const auto start = cells.at({0, 0});
     for (std::size_t index = 0; index < cells.size(); ++index) {
@@ -606,7 +576,6 @@ TEST_CASE("sowing puts its quanta into the plants of the field's cells of ground
         CHECK((cells.values()[index] > start) == (kinetra::distance(center, {0, 0}) <= 2));
     }
     CHECK_THROWS_AS(plants.sow_field({0, 0}, 2, -1), std::invalid_argument);
-    // A field on rock sows nothing.
     const float half = flow.cell_size * 2;
     evo::Plants rock(flow, {{-half, -half}, {half, half}}, ticks_per_second, 1, 0.25f, 7,
                      [](kinetra::Vec2) { return false; });
@@ -621,7 +590,6 @@ TEST_CASE("a sown field's cells grow twice as fast, and with an engine four time
     const auto grown = [&](std::uint8_t bits) {
         auto plants = layer(flow, 1);
         plants.set_marks({{{0, 0}, 1, bits}});
-        // One second at noon, a quarter of the day in.
         grow(plants, std::uint64_t{60} * ticks_per_second, 1);
         return static_cast<double>(plants.ledger().light);
     };
@@ -641,7 +609,6 @@ TEST_CASE("a drought scales the wild plants' growth and leaves a sown field's as
         auto plants = layer(flow, 1);
         plants.set_marks({{{0, 0}, 1, bits}});
         plants.set_wild_growth(factor);
-        // One second at noon, a quarter of the day in.
         grow(plants, std::uint64_t{60} * ticks_per_second, 1);
         return static_cast<double>(plants.ledger().light);
     };
@@ -668,15 +635,12 @@ TEST_CASE("a drought in a flow meadow slows the plants' growth for its minute, a
         }
         return static_cast<double>(world.plants()->ledger().light - before);
     };
-    // In the first second every cell grows once from the same plants: half as much.
     const double wet_first = grown(wet, 1), dry_first = grown(dry, 1);
     REQUIRE(wet_first > 0);
     CHECK(dry_first / wet_first == doctest::Approx(0.5).epsilon(0.02));
-    // Over the minute thinner plants are less crowded and make up part of it (logistic growth).
     const double wet_rest = grown(wet, 59), dry_rest = grown(dry, 59);
     CHECK(dry_rest / wet_rest < 0.9);
     CHECK(dry.drought_ticks() == 0);
-    // After it the plants grow at their full rate again, and more while they fill up.
     const double wet_after = grown(wet, 60), dry_after = grown(dry, 60);
     CHECK(dry_after / wet_after > 0.95);
 }
@@ -702,7 +666,6 @@ TEST_CASE("smoke stops fruit except on a field, and takes soil grains to the los
     CHECK(borne(evo::PlantMark::smoke | evo::PlantMark::field).first > 0);
     CHECK(borne(0).first > 0);
     CHECK(borne(0).second == 0);
-    // Clearing the marks lifts the smoke.
     auto plants = layer(flow, 2);
     plants.set_marks({{{0, 0}, 4, evo::PlantMark::smoke}});
     plants.set_marks({});
@@ -731,7 +694,6 @@ TEST_CASE("bare soil erodes to the lost, covered soil does not, and rock weather
 }
 
 namespace {
-/// The settling open world of flow with hunters that the books' test runs.
 evo::WorldSettings flow_open() {
     auto settings = flow_meadow();
     settings.habitat = evo::Habitat::open;
@@ -740,7 +702,6 @@ evo::WorldSettings flow_open() {
     return settings;
 }
 
-/// `text` with the first line that starts with `key` and a space replaced by `edit` of it.
 template <class Edit> std::string with_line(const std::string &text, const std::string &key, Edit edit) {
     std::istringstream in(text);
     std::string out, line;
@@ -756,7 +717,6 @@ template <class Edit> std::string with_line(const std::string &text, const std::
     return out;
 }
 
-/// The words of `line`, and the line they make.
 std::vector<std::string> words_of(const std::string &line) {
     std::istringstream in(line);
     std::vector<std::string> words;
@@ -771,7 +731,6 @@ std::string line_of(const std::vector<std::string> &words) {
     return line;
 }
 
-/// The message with which restoring `text` under `rules` is refused, or empty.
 std::string refusal(const std::string &text, const evo::WorldSettings &rules) {
     std::istringstream in(text);
     try {
@@ -781,13 +740,12 @@ std::string refusal(const std::string &text, const evo::WorldSettings &rules) {
     }
     return {};
 }
-} // namespace
+}
 
 TEST_CASE("a flow meadow stored mid-life goes on tick for tick as it would have, and stores the same bytes") {
     auto settings = flow_meadow();
     settings.hunters = 4;
     evo::World world(settings, 4, wanderers(4));
-    // Past second 100, when the first grain weathers from the rock.
     run(world, 130 * ticks_per_second);
     REQUIRE(world.plants()->ledger().weathered > 0);
     REQUIRE(world.plants()->ledger().returned > 0);
@@ -862,7 +820,6 @@ TEST_CASE("a stored flow world is refused with the reason when it is damaged") {
             "is not a movement and the ecology flow");
     }
     SUBCASE("a ledger that does not balance") {
-        // The light the plants took is the second number of the ledger.
         refused(with_line(text, "ledger", changed(2, 1)), "does not balance");
     }
     SUBCASE("cells that do not hold what the ledger says") {
@@ -979,7 +936,6 @@ TEST_CASE("the ledger's levels add up to its totals in a flow meadow with hunter
     const auto &ledger = world.plants()->ledger();
     REQUIRE(world.tally().caught > 0);
     const double unit = static_cast<double>(evo::quanta_per_unit);
-    // Grazers took in the fruit they ate; hunters what they caught.
     CHECK(ledger.intake[0] == doctest::Approx(static_cast<double>(ledger.eaten) / unit).epsilon(1e-12));
     CHECK(ledger.intake[1] > 0);
     CHECK(ledger.level_returned[0] + ledger.level_returned[1] == ledger.returned);

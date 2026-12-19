@@ -1,6 +1,3 @@
-"""Unit tests of coverage_report.py: the modules of the files, the totals and the table, and
-a gcovr JSON summary turned into summary.md."""
-
 import json
 import re
 import pathlib
@@ -55,7 +52,6 @@ class TotalsTest(unittest.TestCase):
         self.assertEqual(counts["i4sim"]["branch_total"], 60)
         self.assertEqual(counts["Demo"]["function_covered"], 5)
         self.assertEqual(counts["Dotio"]["line_total"], 0)
-        # Tests and Kinetra are not counted.
         self.assertEqual(counts["Total"]["line_covered"], 80 + 10 + 50 + 3 + 1)
         self.assertEqual(counts["Total"]["line_total"], 100 + 10 + 200 + 4 + 2)
 
@@ -80,8 +76,8 @@ class GcovrCommandTest(unittest.TestCase):
         self.assertEqual(command[command.index("--exclude") + 1], r".*/tests/.*")
         self.assertEqual(command[command.index("--gcov-ignore-parse-errors") + 1], "negative_hits.warn_once_per_file")
         threshold = int(command[command.index("--gcov-suspicious-hits-threshold") + 1])
-        self.assertGreater(threshold, 4_341_788_234)  # a real count of CI's run on 2026-12-05
-        self.assertLess(threshold, 2**63)  # still stops at a negative count read as unsigned
+        self.assertGreater(threshold, 4_341_788_234)
+        self.assertLess(threshold, 2**63)
         self.assertIn("/src/labs/i4sim", command)
         self.assertEqual(command[-1], str(build))
         self.assertEqual(command[command.index("--html-title") + 1], "Kinetra-Lab logic coverage")

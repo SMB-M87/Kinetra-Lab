@@ -1,5 +1,3 @@
-# The unit tests of tidy_changed.py as one CTest case. They need Python 3 and Git and run on
-# Linux, where CI runs the tool; the Windows builds skip them.
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND AND NOT WIN32)
     add_test(NAME kinetra_tidy_changed

@@ -1,9 +1,3 @@
-"""Short 21, "Two fleets, head-on": Demo's Fleet, two arrow formations on one oval.
-
-One idea: each agent follows a slot beside a moving lure, steering for the slot's own velocity
-and closing on its place, and the two fleets meet head-on twice a lap. The picture is Demo's own
-Fleet clip from the gallery, in which they meet once.
-"""
 import showcases as sc
 
 CAPTURES = [("clip", "demo-fleet-clip", sc.DEMO_CROP)]

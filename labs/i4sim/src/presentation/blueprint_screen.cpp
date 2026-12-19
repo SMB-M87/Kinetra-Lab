@@ -23,7 +23,6 @@ void BlueprintScreen::refresh() {
     cards_ = catalog_cards(directory_);
     if (cards_.empty())
         throw std::runtime_error("No JSON blueprints found in " + directory_.string());
-    // LAUNCHER leaves i4sim, so the launcher is one click away.
     menu_ = std::make_unique<LaunchMenu>(choices(), "I4SIM LOADSCREEN", LauncherButton::every_page);
 }
 
@@ -54,7 +53,6 @@ void BlueprintScreen::explain(kinetra::ui::Frame &frame, Vec2 viewport) const {
     if (!menu_)
         return;
     const auto layout = menu_->layout(viewport);
-    // The cards of the page draw() shows.
     const std::size_t first = menu_->page() * MenuLayout::page_size;
     for (std::size_t slot = 0; slot < MenuLayout::page_size && first + slot < cards_.size(); ++slot)
         frame.explain(layout.card(slot),
@@ -76,9 +74,7 @@ void BlueprintScreen::draw(Runtime &runtime, std::string_view message) const {
               hud::error_color);
     draw_text(runtime, "ENTER RETRIES BLUEPRINT DISCOVERY", {hud::margin, top(1)}, hud::text_scale,
               runtime.theme().colors.bright);
-    // The message sits at the bottom, as below the menu when blueprints load, and may use
-    // every line below the two above; it can hold a long path.
     hud::draw_error(runtime, message, 1, hud::lines_below(runtime.camera.viewport, top(2)));
     runtime.end();
 }
-} // namespace i4sim
+}

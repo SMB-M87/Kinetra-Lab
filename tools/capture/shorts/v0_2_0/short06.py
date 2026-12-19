@@ -1,13 +1,3 @@
-"""Short 06, "The lazy ones win": work pays the tribe, but not the worker.
-
-One idea, from Evo's findings on diligence: with hunters, a meadow of diligent grazers holds
-more of them than a lazy one, yet when diligence can evolve it falls, in 45 of 48 runs, because
-a fire shelters and a field feeds whoever comes, worker or not. The picture is a carrier of
-seed 1's settling world with hunters, followed from the telemetry; the numbers are the findings'.
-"""
-
-# Seed 1 with Demo's hunters and the ladder up to the wheel, as the findings measured it,
-# stored at ten minutes, when the camps have their fire, huts and fields.
 WORLDS = [("lazy", 600, ["--seed", "1", "--settle", "--hunters", "demo", "--crafts", "4"])]
 SHOTS = [("carry", "1080x1920", "follow=carrier keep_in=1 smooth=2.5 zoom=0:58,900:50 frames=1500",
           ["--load-world", "{work}/lazy.world", "--seconds", "60", "--speed", "1"])]
@@ -70,8 +60,6 @@ CLAIMS = [
 
 
 def check(c, by_id) -> None:
-    """The label WORKING is on screen while the voice speaks of carrying (it shows only while the
-    subject carries); the subject lives through the hook and the end."""
     trait = by_id["trait"]
     shown = [c.footage("carry").telemetry(trait["start"] + k).get("sub", {}) for k in range(trait["frames"])]
     carrying = sum(1 for s in shown if carries(s))
@@ -84,18 +72,14 @@ def carries(sub: dict) -> bool:
     return sub.get("wood", 0) + sub.get("stone", 0) > 0
 
 
-# ---------------------------------------------------------------- drawing of this short
-
 
 def draw_working(draw, img, scene, o, t, alpha, age, d):
-    """The subject's label, only while it carries something."""
     import cut
     if carries(d.get("sub", {})):
         cut.draw_tag_on_subject(draw, d, o, alpha)
 
 
 def draw_stat(draw, img, scene, o, t, alpha, age, d):
-    """Two numbers from the findings as bars: o["rows"] of (label, value, color)."""
     import cut
     from edit import INK, MUTED, PANEL, ease, font, rgba, spaced
     import edit

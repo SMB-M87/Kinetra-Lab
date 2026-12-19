@@ -70,8 +70,6 @@ const char *wander_name(WanderMode mode) {
     return mode == WanderMode::route ? "ROUTE" : "STEERING";
 }
 
-/// The rows of LAYERS, one per layer in the order of Layer. FORCES and AIDS are drawn in the
-/// colors of their parts and ALL BODIES in none, so their rows show no swatch.
 constexpr kinetra::LayerRow<Layer> layer_rows[]{
     {"VELOCITY", Layer::velocity, layer_color::vectors},
     {"FORCES", Layer::forces},
@@ -111,8 +109,6 @@ void add_simulation_entries(Application &application, DebugChoices &choices,
 }
 
 void add_layer_entries(DebugChoices &choices, std::vector<DebugEntry> &entries) {
-    // As in i4sim and Dotio, a layer lists its parts only while it is on. Only legacy steering
-    // separates; reciprocal avoidance would draw nothing for SEPARATION, so its row is left out.
     const auto first = entries.size();
     std::vector<kinetra::LayerRow<Layer>> rows;
     for (const auto &row : layer_rows)
@@ -137,7 +133,6 @@ void add_motion_entries(Application &application, DebugChoices &choices, std::ve
         kinetra::debug_number("ACCELERATION", motion.max_acceleration, tuning_step::max_acceleration));
     entries.push_back(kinetra::debug_number("RESPONSE", motion.response_time, tuning_step::response_time));
     entries.push_back(kinetra::debug_number("CLEARANCE", motion.clearance, tuning_step::clearance));
-    // Each model reads its own values; the other model's rows would change nothing.
     if (choices.reciprocal_avoidance) {
         entries.push_back(kinetra::debug_number("HORIZON", motion.horizon, tuning_step::horizon));
         entries.push_back(
@@ -176,7 +171,7 @@ void reset_parameters(Application &application, DebugChoices &choices) {
     choices.reset_parameters();
     kinetra::enable_systems(application.tick_pipeline(), tick_systems);
 }
-} // namespace
+}
 
 std::vector<DebugEntry> debug_menu(Application &application, DebugChoices &choices) {
     std::vector<DebugEntry> entries;
@@ -205,4 +200,4 @@ std::vector<DebugEntry> debug_menu(Application &application, DebugChoices &choic
     kinetra_lab::name_rows(entries, "demo");
     return entries;
 }
-} // namespace demo
+}

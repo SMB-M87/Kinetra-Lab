@@ -25,53 +25,35 @@ using kinetra::SettingsOverlay;
 using kinetra::Vec2;
 
 constexpr double frame_seconds = 1.0 / tour_frames_per_second;
-/// How long a button stays down in a click, and a key in the second half of Shift+Ctrl.
 constexpr double click_seconds = 0.09, chord_lead_seconds = 0.1;
-/// A click ring grows from the first to the second radius while it fades.
 constexpr double ring_seconds = 0.45;
 constexpr float ring_start_radius = 7, ring_end_radius = 30, ring_thickness = 3;
 constexpr Color left_ring{1, 1, 1}, right_ring{1, 0.6f, 0.2f};
-/// Seconds a keycap takes to fade after its key is released, and a caption to fade in or out.
 constexpr double keycap_fade_seconds = 0.45, caption_fade_seconds = 0.25;
-/// Share of the remaining way the pointer covers per frame while it tracks a moving target,
-/// and the longest step it takes then, in pixels.
 constexpr float tracking_gain = 0.22f, tracking_step = 34;
-/// Distance at which the pointer counts as being on a target it follows, in pixels.
 constexpr float on_target = 3;
-/// Frames between two notches of the wheel.
 constexpr int frames_per_notch = 5;
-/// Seconds between two clicks on a `[-]` or `[+]` button.
 constexpr double step_click_seconds = 0.17;
 
-/// Captions: text size, distance from the top edge, padding of the backdrop.
 constexpr int caption_scale = 3, title_scale = 8;
 constexpr float caption_top = 22, caption_padding = 14, title_padding = 36;
 constexpr float backdrop_alpha = 0.68f;
-/// Where a title's top edge sits, as a fraction of the picture's height: below the middle,
-/// which the launcher's menu, its EXIT button and the settings panel occupy.
 constexpr float title_height_fraction = 0.79f;
-/// Keycaps: distance of the row from the bottom edge and between two caps.
 constexpr float keycap_bottom = 22, keycap_gap = 10;
-/// A term line sits below the caption, smaller and in the color of what is for programmers.
 constexpr int term_scale = 2;
 constexpr float term_top = 84, term_padding = 9;
 constexpr Color accent{1, 0.74f, 0.25f};
-/// A chapter's card: a band across the picture with the title on it, and how long it stays.
 constexpr int card_scale = 6, card_mark_scale = 3;
 constexpr float card_center_fraction = 0.44f, card_height = 210, card_alpha = 0.86f;
 constexpr double card_seconds = 3.4;
 constexpr std::string_view programmers_mark = "FOR PROGRAMMERS";
-/// The chapter's name in the lower right corner: text size and distance from the edges.
 constexpr int corner_scale = 2;
 constexpr float corner_margin = 22, corner_padding = 8;
-/// A slide: how dark the picture behind it gets, where its heading and lines sit, and how
-/// fast it and each of its lines fade in.
 constexpr float slide_brightness = 0.05f;
 constexpr int slide_heading_scale = 6, slide_line_scale = 3;
 constexpr float slide_left = 250, slide_heading_top = 190, slide_first_line_top = 330, slide_line_step = 74;
 constexpr double slide_fade_seconds = 0.4;
 
-/// The keys the tour shows as caps, in the order of the row, with their labels.
 constexpr std::pair<Key, std::string_view> keycaps[]{
     {Key::shift, "SHIFT"}, {Key::control, "CTRL"}, {Key::escape, "ESC"}, {Key::enter, "ENTER"},
     {Key::space, "SPACE"}, {Key::w, "W"},          {Key::a, "A"},        {Key::s, "S"},
@@ -87,7 +69,6 @@ int frames_for(double seconds) {
     return std::max(1, static_cast<int>(std::lround(seconds * tour_frames_per_second)));
 }
 
-/// `text` on a dark backdrop, centered on x `center` with its top at `top`.
 void draw_caption(Canvas &canvas, std::string_view text, float center, float top, int scale, float padding,
                   float strength) {
     const auto width = static_cast<float>(text_width(text, scale));
@@ -96,7 +77,7 @@ void draw_caption(Canvas &canvas, std::string_view text, float center, float top
          {0, 0, 0, backdrop_alpha * strength});
     draw_text(canvas, text, {center - width / 2, top}, scale, {1, 1, 1, strength});
 }
-} // namespace
+}
 
 struct Tour::PanelMirror {
     bool statistics{}, debug{}, frame_times{};
@@ -105,7 +86,6 @@ struct Tour::PanelMirror {
     SettingsOverlay overlay;
     kinetra::Camera2D camera;
     kinetra::SyntheticInput input;
-    /// The lab's own action rows after MY DATA's, which the tour has none of.
     std::size_t actions;
 
     PanelMirror(std::size_t sim_lines, std::size_t debug_lines, Vec2 viewport, std::size_t action_rows)
@@ -117,13 +97,10 @@ struct Tour::PanelMirror {
                                            std::size_t action_rows) {
         return kinetra_lab::settings_rows(
             statistics, debug, frame_times, accessibility, sound, std::vector<std::string>(sim_lines, "LINE"),
-            // settings_rows adds the two lines every application shares.
             std::vector<std::string>(debug_lines > 2 ? debug_lines - 2 : 0, "LINE"),
             std::vector<kinetra::ActionRow>(action_rows, kinetra::ActionRow{"ACTION", [] {}}));
     }
-    /// Screen position of panel point {x, y}.
     Vec2 screen(float x, float y) const { return overlay.screen_point(camera.viewport, {x, y}); }
-    /// Applies the click the session's panel got at `point`, so sections open here too.
     void click(Vec2 point) { overlay.update(input.move_to(point).click().next_frame(), camera); }
 };
 
@@ -132,7 +109,6 @@ Tour::Tour(kinetra::Runtime &runtime, FrameSink sink, std::uint32_t seed)
       menu_(host_.choices()), random_(seed), pointer_(runtime.camera.viewport * 0.5f + Vec2{260, 200}),
       scene_(static_cast<int>(runtime.camera.viewport.x), static_cast<int>(runtime.camera.viewport.y)),
       canvas_(scene_) {
-    // read_frame() takes each picture from the frame that end() read back.
     runtime_.reader().read_back(true);
 }
 
@@ -148,16 +124,12 @@ void Tour::step(const Input &input) {
     if (!host_.session()) {
         if (const auto selection = menu_.update(input, camera.viewport)) {
             host_.start(*selection, camera);
-            // Evo's founders go to school on a thread: the tour films their world, never the
-            // wait, so its frames do not depend on the thread's pace.
             if (auto *wait = dynamic_cast<launcher::SchoolWait *>(host_.session()))
                 wait->finish(camera);
             run_every_due_tick(launcher::shown(host_.session()));
         }
         finished_ = menu_.exit_requested();
     } else if (host_.step(frame_seconds, input, camera, menu_) == kinetra::SessionStep::exit) {
-        // The step run_launcher takes: a session that asks for the menu or its configurations
-        // is gone before the menu draws, with the menu on the page of what ran.
         finished_ = true;
     }
     if (finished_)
@@ -171,10 +143,8 @@ void Tour::step(const Input &input) {
 
 void Tour::read_frame() {
     const auto &frame = runtime_.reader().frame();
-    // The canvas has the window's logical size; with display scaling the drawable is larger.
     if (frame.width != scene_.width || frame.height != scene_.height)
         throw std::runtime_error("The tour needs a drawable of the window's size, without display scaling");
-    // Both run top-down; the canvas has no alpha, and the window is opaque.
     for (std::size_t pixel = 0; pixel < scene_.rgb.size() / 3; ++pixel)
         std::copy_n(frame.rgba.data() + pixel * 4, 3, scene_.rgb.data() + pixel * 3);
 }
@@ -204,7 +174,6 @@ void Tour::draw_overlays() {
     if (title_strength_ > 0 && !title_.empty())
         draw_caption(canvas_, title_, width / 2, height * title_height_fraction, title_scale, title_padding,
                      static_cast<float>(title_strength_));
-    // The chapter's name stays in the lower right corner, the one no application draws in.
     if (!chapter_title_.empty() && slide_strength_ == 0) {
         const auto text_high = static_cast<float>(glyph_height * corner_scale);
         const auto name_wide = static_cast<float>(text_width(chapter_title_, corner_scale));
@@ -225,10 +194,8 @@ void Tour::draw_overlays() {
     }
     if (slide_strength_ > 0)
         draw_slide();
-    // A slide has the chapter's name as its heading, so the card gives way as the slide comes.
     if (card_strength_ * (1 - slide_strength_) > 0)
         draw_chapter_card();
-    // The keys that are down, or were a moment ago, as a centered row of caps.
     float row_width = 0;
     for (const auto &[key, label] : keycaps)
         if (key_glow_[index(key)] > 0)
@@ -270,7 +237,6 @@ void Tour::draw_chapter_card() {
     fill(canvas_, {0, top}, {width, card_height}, {0, 0, 0, card_alpha * strength});
     const auto title_high = static_cast<float>(glyph_height * card_scale);
     const auto mark_high = static_cast<float>(glyph_height * card_mark_scale);
-    // The mark sits above the title, and the two are centered in the band together.
     const float gap = 26;
     float y = top + (card_height - title_high - (chapter_for_programmers_ ? mark_high + gap : 0)) / 2;
     if (chapter_for_programmers_) {
@@ -290,9 +256,7 @@ Input Tour::state() const {
 }
 
 void Tour::frame() {
-    // An edge happens once; what is held stays for the next frame.
     const Input input = input_.move_to(pointer_).next_frame();
-    // After EXIT nothing runs any more; the last picture stays, for a fade-out.
     if (!finished_)
         step(input);
     draw_overlays();
@@ -306,7 +270,6 @@ void Tour::frame() {
     for (std::size_t key = 0; key < key_count; ++key)
         key_glow_[key] = input.held[key] ? 1 : std::max(0.f, key_glow_[key] - key_fade);
     wheel_glow_ = std::max(0.f, wheel_glow_ - key_fade);
-    // A new caption waits until the old one has faded.
     const double caption_fade = frame_seconds / caption_fade_seconds;
     if (shown_caption_ != caption_) {
         caption_strength_ = std::max(0.0, caption_strength_ - caption_fade);
@@ -418,8 +381,6 @@ void Tour::click_on(const std::function<Vec2()> &target, double longest) {
         aim_at(goal);
         frame();
     }
-    // A target that kept ahead of the pointer is reached with one more planned move rather
-    // than a jump, which would give the script away.
     if (kinetra::length(target() - pointer_) > on_target)
         move_to(target());
     click();
@@ -452,7 +413,6 @@ void Tour::hold(std::initializer_list<Key> keys, double seconds) {
     wait(seconds);
     for (const Key key : keys)
         input_.release(key);
-    // The frame of the release: the settings panel acts on it.
     frame();
 }
 
@@ -515,16 +475,11 @@ kinetra::MenuLayout Tour::menu_layout(std::size_t cards) const {
 }
 
 void Tour::click_menu_point(Vec2 target, std::optional<std::size_t> card) {
-    // A card's overlay is wider than its card, stays while the pointer is on it and takes a
-    // click before the cards and page arrows below it. A pointer that travels across a card
-    // reaches its target under that card's overlay, so it comes from the window's edge above or
-    // below the target instead, past every overlay.
     const Vec2 edge{target.x, target.y < viewport().y / 2 ? 1.f : viewport().y - 1};
     const auto covered = [&] {
         const auto overlay = menu_.overlay(viewport());
         return overlay && overlay->panel.contains(target) && menu_.overlay_card() != card;
     };
-    // i4sim's blueprint screen shows no overlay to the tour: always from the edge there.
     if (!in_menu())
         move_to(edge);
     move_to(target);
@@ -565,7 +520,6 @@ void Tour::click_menu_button(kinetra::FooterButton button, std::size_t cards) {
         throw std::runtime_error("The tour clicked a menu button while a session runs outside i4sim's "
                                  "blueprint screen: " +
                                  session().title() + ", under the caption \"" + shown_caption_ + "\"");
-    // i4sim's blueprint screen is a menu with LAUNCHER on every page.
     if (in_menu() && !menu_.shows(button))
         throw std::runtime_error("The menu page shows no such button");
     const auto layout = menu_layout(cards);
@@ -575,7 +529,6 @@ void Tour::click_menu_button(kinetra::FooterButton button, std::size_t cards) {
 }
 
 void Tour::toggle_debug_menu() {
-    // Shift goes down first and Ctrl joins it, as a hand presses the two.
     input_.press(Key::shift);
     wait(chord_lead_seconds);
     input_.press(Key::control);
@@ -586,7 +539,6 @@ void Tour::toggle_debug_menu() {
 
 void Tour::click_row(std::string_view label) {
     const auto rows = session().debug_rows();
-    // On the label's text, a little into it, where a hand would aim.
     const float into = std::min(kinetra::text_width(label) / 2, 34.f);
     const auto row = kinetra_lab::debug_row(rows, label);
     click_at(
@@ -613,7 +565,6 @@ void Tour::open_settings(std::size_t sim_lines, std::size_t debug_lines, std::si
 void Tour::click_setting(std::string_view label) {
     if (!panel_)
         throw std::logic_error("The tour clicked a settings row without an open panel");
-    // On the row's label, right of its mark.
     const Vec2 point =
         panel_->screen(64, panel_->overlay.row_y(kinetra_lab::settings_row(label, panel_->actions)) + 3);
     click_at(point);
@@ -626,4 +577,4 @@ void Tour::click_settings_action(float x) {
     click_at(panel_->screen(x, panel_->overlay.actions_y() + 3));
     panel_.reset();
 }
-} // namespace capture
+}

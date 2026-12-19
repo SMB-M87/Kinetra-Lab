@@ -1,9 +1,3 @@
-"""Short 34, "The steering it started with": H crossing twice, Improved above, Original below.
-
-The same scene on i4sim's default steering profile and on the Original one, priority steering
-alone as in the C# reference the factory came from. With it the four movers take far longer
-to untangle in the middle bar.
-"""
 import showcases as sc
 
 CAPTURES = sc.i4sim_pair("h-crossing")

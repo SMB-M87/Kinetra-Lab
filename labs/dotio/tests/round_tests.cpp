@@ -1,8 +1,3 @@
-// The end of a round at the player's death (#476 step 1): AfterDeath::wait keeps the round over
-// with an inert player until continue_round(), and RoundEnd records the round. The restart mode's
-// bit-for-bit equality with the old reset is the fingerprint case "a seeded run with deaths
-// reproduces its recorded characterization in the restart mode" in dotio_tests.cpp.
-
 #include "dotio/frame/tick.h"
 #include "dotio/round.h"
 #include "dotio/simulation.h"
@@ -22,8 +17,6 @@ using dotio::AfterDeath;
 using dotio::DeathCause;
 using dotio::Simulation;
 
-/// An easy world on an open arena, the player at rest in the middle of the resident window (so
-/// a game tick does not stream it) and four dormant enemies far away, ending rounds by `mode`.
 std::unique_ptr<Simulation> arena(AfterDeath mode) {
     auto world = std::make_unique<Simulation>(dotio::Difficulty::easy);
     open_map(world->grid());
@@ -42,21 +35,16 @@ std::unique_ptr<Simulation> arena(AfterDeath mode) {
     return world;
 }
 
-/// Lets `seconds` of the round pass through Simulation::stream_enemies(), then opens the arena
-/// again, which the residency of the stream had walled in from its seed's terrain.
 void survive(Simulation &world, float seconds) {
     world.stream_enemies(world.get_player().body.position, {100, 100}, {200, 200}, {300, 300}, seconds);
     open_map(world.grid());
 }
 
-/// Shoots an arrow at the player from `distance` legacy pixels in direction `side`, which
-/// reaches it within the update.
 void shoot_arrow_at_player(Simulation &world, kinetra::Vec2 side, float distance = 100) {
     const auto player = world.get_player().body.position;
     world.add_arrow(player + side * distance, side * (-2 * distance));
 }
 
-/// Runs `ticks` game ticks with `input`, aiming at `aim`.
 void run_ticks(Simulation &world, const dotio::TickInput &input, int ticks, kinetra::Vec2 aim = {}) {
     dotio::GameTick tick;
     for (int i = 0; i < ticks; ++i) {
@@ -72,7 +60,6 @@ int active_bolts(Simulation &world) {
     return count;
 }
 
-/// Wakes a kamikaze in `slot` touching the player from direction `side`, and lets it decide.
 void bump_kamikaze(Simulation &world, std::size_t slot, kinetra::Vec2 side) {
     auto &player = world.get_player();
     auto &enemy = wake(world, slot, player.body.position + side * 10.f);
@@ -83,7 +70,7 @@ void bump_kamikaze(Simulation &world, std::size_t slot, kinetra::Vec2 side) {
 }
 
 const std::array<kinetra::Vec2, 4> sides{{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}};
-} // namespace
+}
 
 TEST_CASE("in the wait mode an arrow's lethal hit ends the round and the dying player is inert") {
     auto world = arena(AfterDeath::wait);
@@ -106,8 +93,6 @@ TEST_CASE("in the wait mode an arrow's lethal hit ends the round and the dying p
     CHECK(&*world->last_round() == end);
     const auto died_at = player.body.position;
 
-    // The dying ticks: input moves and shoots nothing, another arrow and a kamikaze do no harm,
-    // health does not regenerate and the round's time stands.
     shoot_arrow_at_player(*world, {0, 1});
     bump_kamikaze(*world, 0, {-1, 0});
     CHECK(world->get_enemies()[0].is_active);
@@ -121,7 +106,6 @@ TEST_CASE("in the wait mode an arrow's lethal hit ends the round and the dying p
     REQUIRE(world->round_over() == end);
     CHECK(end->cause == DeathCause::arrow);
 
-    // A bolt still in flight kills, but earns the dead player nothing.
     auto &target = wake(*world, 1, died_at + kinetra::Vec2{300, 0});
     target.hits_remaining = 1;
     const int kills_before = player.kills;
@@ -136,7 +120,6 @@ TEST_CASE("in the wait mode an arrow's lethal hit ends the round and the dying p
     CHECK(world->reset_count() == 1);
     CHECK(player.health == player.max_health);
     CHECK(world->survival_seconds() == 0);
-    // Continuing a round that runs does nothing.
     world->continue_round();
     CHECK(world->reset_count() == 1);
 }
@@ -194,13 +177,11 @@ TEST_CASE("the round's numbers count every kill, the fastest bolt and its time")
         auto &enemy = wake(*world, 0, center + kinetra::Vec2{300, 0});
         enemy.hits_remaining = 1;
         world->add_bolt(center + kinetra::Vec2{250, 0}, {10, 0});
-        // The bolt runs its five updates to the enemy.
         for (int update = 0; update < 6 && enemy.is_active; ++update)
             world->update_bolts(1);
         REQUIRE_FALSE(enemy.is_active);
     }
     CHECK(player.kills == int(player.max_bullet_kills) + 1);
-    // The player's own shot at the capped kills: 6 + 10 * 101 / 100 legacy pixels per update.
     player.mana = player.max_mana;
     player.cooldown = 0;
     player.shoot(center + kinetra::Vec2{0, -300}, false);
@@ -219,7 +200,6 @@ TEST_CASE("the round's numbers count every kill, the fastest bolt and its time")
 TEST_CASE("the health trace holds the last five seconds, ten samples a second, ending at the death") {
     auto world = arena(AfterDeath::wait);
     auto &player = world->get_player();
-    // Six seconds of ticks, the player standing while its health falls by a quarter a tick.
     dotio::GameTick tick;
     const dotio::TickInput input;
     kinetra::Vec2 aim{};
@@ -236,14 +216,12 @@ TEST_CASE("the health trace holds the last five seconds, ten samples a second, e
     const auto &trace = end->health_trace;
     CHECK(trace.size() == 50);
     CHECK(trace.back() == 0);
-    // Sample k of the round is taken in update 6k - 1 (counting from 0), after regeneration.
     for (std::size_t i = 0; i + 1 < trace.size(); ++i) {
         CAPTURE(i);
         const int update = 6 * int(60 - 49 + i + 1) - 1;
         CHECK(trace[i] == doctest::Approx((100 - float(update) * 0.25f + 0.01f) / 100).epsilon(1e-4));
     }
 
-    // A round shorter than five seconds starts at full health before its first sample.
     world->continue_round();
     run_ticks(*world, input, 60);
     world->get_player().health = 5;
@@ -271,7 +249,6 @@ TEST_CASE("a round with INVULNERABLE or a changed balance does not count") {
     CHECK_FALSE(clean.invulnerable_used);
     CHECK_FALSE(clean.balance_changed);
 
-    // INVULNERABLE in one tick of the round, off again before the death.
     world->continue_round();
     run_ticks(*world, {.invulnerable = true}, 1);
     run_ticks(*world, {}, 30);
@@ -279,11 +256,9 @@ TEST_CASE("a round with INVULNERABLE or a changed balance does not count") {
     CHECK(invulnerable.invulnerable_used);
     CHECK_FALSE(invulnerable.counts());
 
-    // The next round counts again.
     world->continue_round();
     CHECK(die(*world).counts());
 
-    // A balance changed for one tick and restored, then the enemy tuning changed at the death.
     world->continue_round();
     world->settings().spawn_rate_multiplier *= 2;
     run_ticks(*world, {}, 1);

@@ -1,8 +1,3 @@
-// Window-free tests of the launcher's own PNG reader (launcher/png_reader.h) on PNG files built
-// here byte by byte: a zlib stream of stored blocks or of fixed-Huffman blocks with back
-// references, every row filter on RGB and RGBA, the image data split over IDAT chunks,
-// ancillary chunks, and the files it must refuse. Also the stills (launcher/stills.h): their
-// names and one shared image per still. Part of kinetra_menu_tests.
 #include "launcher/png_reader.h"
 #include "launcher/stills.h"
 
@@ -50,7 +45,6 @@ void put32(Bytes &out, std::uint32_t value) {
         out.push_back(static_cast<std::uint8_t>(value >> static_cast<unsigned>(shift)));
 }
 
-/// A chunk: its length, type, data and CRC.
 Bytes chunk(std::string_view type, const Bytes &data) {
     Bytes typed(type.begin(), type.end());
     typed.insert(typed.end(), data.begin(), data.end());
@@ -70,7 +64,6 @@ Bytes ihdr(std::size_t width, std::size_t height, std::uint8_t color = 2, std::u
     return chunk("IHDR", data);
 }
 
-/// A PNG file of the signature and `chunks`, in order.
 Bytes file(std::initializer_list<Bytes> chunks) {
     Bytes out{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'};
     for (const auto &part : chunks)
@@ -78,13 +71,11 @@ Bytes file(std::initializer_list<Bytes> chunks) {
     return out;
 }
 
-/// Appends the Adler-32 of `raw` to the zlib stream `stream`.
 Bytes with_adler(Bytes stream, std::span<const std::uint8_t> raw) {
     put32(stream, adler32(raw));
     return stream;
 }
 
-/// A zlib stream of `raw` in stored blocks of at most `block` bytes (at least one block).
 Bytes stored(const Bytes &raw, std::size_t block = 65535) {
     Bytes out{0x78, 0x01};
     std::size_t at = 0;
@@ -103,14 +94,12 @@ Bytes stored(const Bytes &raw, std::size_t block = 65535) {
     return with_adler(out, raw);
 }
 
-/// Writes bits least significant first, as DEFLATE does (RFC 1951).
 class BitWriter {
   public:
     void bits(unsigned value, int count) {
         for (int i = 0; i < count; ++i)
             bit((value >> static_cast<unsigned>(i)) & 1u);
     }
-    /// A Huffman code, its most significant bit first.
     void code(unsigned value, int length) {
         for (int i = length - 1; i >= 0; --i)
             bit((value >> static_cast<unsigned>(i)) & 1u);
@@ -152,7 +141,6 @@ void fixed_symbol(BitWriter &out, unsigned symbol) {
         out.code(0xc0 + symbol - 280, 8);
 }
 
-/// One final fixed-Huffman block of `tokens` (without the zlib header and Adler-32).
 void fixed_block(BitWriter &out, const std::vector<Token> &tokens, bool last = true) {
     constexpr std::array<unsigned, 29> length_base{3,  4,  5,  6,   7,   8,   9,   10,  11, 13,
                                                    15, 17, 19, 23,  27,  31,  35,  43,  51, 59,
@@ -186,7 +174,6 @@ void fixed_block(BitWriter &out, const std::vector<Token> &tokens, bool last = t
     fixed_symbol(out, 256);
 }
 
-/// A zlib stream of one fixed-Huffman block of `tokens`, whose Adler-32 is that of `raw`.
 Bytes fixed(const std::vector<Token> &tokens, const Bytes &raw) {
     BitWriter bits;
     fixed_block(bits, tokens);
@@ -196,7 +183,6 @@ Bytes fixed(const std::vector<Token> &tokens, const Bytes &raw) {
     return with_adler(out, raw);
 }
 
-/// The Paeth predictor, as the PNG specification writes it.
 int paeth(int a, int b, int c) {
     const int p = a + b - c, pa = std::abs(p - a), pb = std::abs(p - b), pc = std::abs(p - c);
     if (pa <= pb && pa <= pc)
@@ -204,8 +190,6 @@ int paeth(int a, int b, int c) {
     return pb <= pc ? b : c;
 }
 
-/// The filtered scanlines of `pixels` (`width` × rows of `channels` bytes), row y with filter
-/// `filters[y % filters.size()]`.
 Bytes filter_rows(const Bytes &pixels, std::size_t width, std::size_t channels,
                   const std::vector<int> &filters) {
     const std::size_t stride = width * channels, height = pixels.size() / stride;
@@ -229,8 +213,6 @@ Bytes filter_rows(const Bytes &pixels, std::size_t width, std::size_t channels,
     return out;
 }
 
-/// `width` × `height` pixels of `channels` bytes that vary in every channel, many of whose
-/// neighbours sum above 255.
 Bytes pattern(std::size_t width, std::size_t height, std::size_t channels) {
     Bytes pixels;
     std::uint32_t state = 12345;
@@ -241,7 +223,6 @@ Bytes pattern(std::size_t width, std::size_t height, std::size_t channels) {
     return pixels;
 }
 
-/// `pixels` of `channels` bytes as the reader returns them: RGBA, RGB made opaque.
 Bytes as_rgba(const Bytes &pixels, std::size_t channels) {
     if (channels == 4)
         return pixels;
@@ -251,12 +232,10 @@ Bytes as_rgba(const Bytes &pixels, std::size_t channels) {
     return out;
 }
 
-/// An RGB `width` × `height` file whose image data is the zlib stream `zlib`.
 Bytes rgb_file(std::size_t width, std::size_t height, const Bytes &zlib) {
     return file({ihdr(width, height), chunk("IDAT", zlib), chunk("IEND", {})});
 }
 
-/// A valid 2 × 2 RGB file, its scanlines unfiltered.
 Bytes small_file() {
     const Bytes raw{0, 1, 2, 3, 4, 5, 6, 0, 7, 8, 9, 10, 11, 12};
     return rgb_file(2, 2, stored(raw));
@@ -270,7 +249,7 @@ void check_refused(const Bytes &bytes) {
         CHECK(std::string_view(error.what()).starts_with("PNG: "));
     }
 }
-} // namespace
+}
 
 TEST_CASE("the PNG reader reads every row filter on RGB and RGBA") {
     for (const std::size_t channels : {3u, 4u}) {
@@ -297,19 +276,12 @@ TEST_CASE("the PNG reader reads every row filter on RGB and RGBA") {
 }
 
 TEST_CASE("the PNG reader breaks Paeth's ties as the specification does") {
-    // Row 0 unfiltered: (50, 50, 0) and (30, 60, 0). Row 1 Paeth: its first pixel predicts from
-    // above, (10, -20) + 50 = (60, 30); its second pixel's red has left 60, up 30, up-left 50,
-    // so up and up-left tie at 10 and up (30) wins; its green has left 30, up 60, up-left 50,
-    // so left and up-left tie at 10 and left (30) wins. Both get 70 added: (100, 100).
     const Bytes raw{0, 50, 50, 0, 30, 60, 0, 4, 10, 236, 0, 70, 70, 0};
     const auto png = launcher::read_png(rgb_file(2, 2, stored(raw)));
     CHECK(png.rgba == Bytes{50, 50, 0, 255, 30, 60, 0, 255, 60, 30, 0, 255, 100, 100, 0, 255});
 }
 
 TEST_CASE("the PNG reader's average filter does not wrap a sum above 255") {
-    // Row 0 unfiltered: (0, 0, 0) and (100, 100, 100). Row 1 average: its first pixel has left
-    // and up 0, so it is 200; its second has left 200 and up 100, so it predicts 150, not
-    // (300 - 256) / 2 = 22, and is 151.
     const Bytes raw{0, 0, 0, 0, 100, 100, 100, 3, 200, 200, 200, 1, 1, 1};
     const auto png = launcher::read_png(rgb_file(2, 2, stored(raw)));
     CHECK(png.rgba == Bytes{0, 0, 0, 255, 100, 100, 100, 255, 200, 200, 200, 255, 151, 151, 151, 255});
@@ -328,14 +300,8 @@ TEST_CASE("the PNG reader inflates stored blocks of any split and fixed-Huffman 
         CHECK(launcher::read_png(rgb_file(width, height, fixed(tokens, raw))).rgba == as_rgba(pixels, 3));
     }
     SUBCASE("a fixed-Huffman block whose copies overlap what they write") {
-        // 40 × 30 pixels of one grey: each row's first pixel as literals, then the rest of the
-        // row a copy at distance 3, the overlap that a run makes; then each row a copy of the
-        // row above at distance 121, in matches of up to 258 bytes.
         const unsigned w = 40, h = 30, stride = (w * 3) + 1, copied = stride * (h - 1);
         Bytes flat;
-        // All tokens are reserved up front: four literals, the run, the short copy and the full
-        // ones. Growing a vector built from a braced list made g++ 16 at -O2 (MSYS2 UCRT64) report
-        // a write past that list's array, which the code never does (#970).
         std::vector<Token> tokens;
         tokens.reserve(6 + (copied / 258));
         for (const std::uint8_t literal :
@@ -355,7 +321,6 @@ TEST_CASE("the PNG reader inflates stored blocks of any split and fixed-Huffman 
             REQUIRE(png.rgba[i] == (i % 4 == 3 ? 255 : 77));
     }
     SUBCASE("a stored block, then a fixed-Huffman block that copies from it") {
-        // 3 × 4 pixels: rows 0 and 1 stored (20 bytes), rows 2 and 3 a copy of them.
         const auto top = pattern(3, 2, 3);
         Bytes twice = top;
         twice.insert(twice.end(), top.begin(), top.end());
@@ -437,7 +402,6 @@ TEST_CASE("the PNG reader refuses a broken file") {
         auto longer = raw;
         longer.push_back(13);
         check_refused(rgb_file(2, 2, stored(longer)));
-        // Reserved up front, as in the overlap subcase above, so g++ 16 sees no growth (#970).
         std::vector<Token> tokens;
         tokens.reserve(raw.size() + 1);
         tokens.assign(raw.begin(), raw.end());
@@ -475,7 +439,6 @@ TEST_CASE("the PNG reader refuses a broken file") {
         auto zlib = stored(raw);
         zlib[0] = 0x79;
         check_refused(rgb_file(2, 2, zlib));
-        // A preset dictionary: 0x7820 is a multiple of 31 with FDICT set.
         zlib[0] = 0x78;
         zlib[1] = 0x20;
         check_refused(rgb_file(2, 2, zlib));
@@ -496,7 +459,6 @@ TEST_CASE("the PNG reader refuses a broken file") {
     }
     SUBCASE("a chunk longer than the file") {
         auto bytes = small_file();
-        // The top byte of IDAT's length, after the signature and IHDR: a length of about 4 GB.
         bytes[8 + 25] = 0xff;
         check_refused(bytes);
     }
@@ -530,7 +492,6 @@ TEST_CASE("each embedded still decodes once into one image that every caller sha
     CHECK(std::is_sorted(names.begin(), names.end()));
     CHECK(launcher::still("") == nullptr);
     CHECK(launcher::still("no-such-still") == nullptr);
-    // The name of a still, not its file name.
     CHECK(launcher::still(std::string(names.front()) + ".png") == nullptr);
     for (const auto name : names) {
         CAPTURE(name);
@@ -538,10 +499,8 @@ TEST_CASE("each embedded still decodes once into one image that every caller sha
         REQUIRE(image);
         CHECK(image->width() == 480);
         CHECK(image->height() == 270);
-        // A copy of the name finds the same image.
         CHECK(launcher::still(std::string(name)) == image);
     }
-    // Threads that ask at once get the same image.
     const auto last = names.back();
     std::array<std::shared_ptr<const kinetra::RgbaImage>, 4> seen{};
     {

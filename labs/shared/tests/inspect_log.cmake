@@ -1,10 +1,3 @@
-# An `--inspect` run with `--log DIR` writes one file of JSON lines (SMB-M87/Kinetra#402):
-# `<LAB>.run` `started` with the seed first, its configuration with the ticks, the inspected one's
-# state as `<LAB>.inspect` records, and `ended` at the last tick. EXPECTED lists the records'
-# messages and ticks in order, `<message>@<tick>`, so a state is logged once and again only when it
-# changes, never every tick.
-# Arguments: PROGRAM, LAB, SEED, TICKS, ARGS (the rest of the command line, a list), EXPECTED (a
-# list), TEST_DIR.
 file(REMOVE_RECURSE "${TEST_DIR}")
 execute_process(COMMAND "${PROGRAM}" --seed ${SEED} --ticks ${TICKS} ${ARGS} --log "${TEST_DIR}" --log-level trace
     RESULT_VARIABLE result OUTPUT_QUIET ERROR_VARIABLE error)

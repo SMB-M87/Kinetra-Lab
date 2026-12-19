@@ -7,13 +7,8 @@
 
 namespace i4sim {
 
-/// The run log's category of the simulation's events (SMB-M87/Kinetra#402).
 inline constexpr std::string_view events_category = "i4sim.events";
 
-/// `event` as a record of the run log (kinetra::write_events): its kind as the message, and as
-/// fields the movers, the passing plan when it has one, and what the kind adds (the end of a
-/// passing plan or of MAKE WAY, a stall's reason and blocker, whether the other side is a border).
-/// The record's tick is the log's (Log::set_time), so the event's own tick is not repeated.
 inline kinetra::LogEntry log_entry(const SimulationEvent &event) {
     kinetra::LogEntry entry{std::string(name(event.kind)), {}};
     auto &fields = entry.fields;
@@ -46,4 +41,4 @@ inline kinetra::LogEntry log_entry(const SimulationEvent &event) {
     return entry;
 }
 
-} // namespace i4sim
+}

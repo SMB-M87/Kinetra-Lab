@@ -1,9 +1,3 @@
-"""Short 35, "Make way": i4sim's Make way showcase.
-
-One idea: a parked mover that blocks a lane steps aside. The stall detector notices the mover
-that cannot get through, the parked one yields into the side bay below the lane and parks again
-afterwards, on the way out and on the way back. The picture is i4sim's own showcase clip.
-"""
 import showcases as sc
 
 CAPTURES = [sc.i4sim_capture("clip", "make-way")]

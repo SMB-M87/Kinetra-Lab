@@ -20,8 +20,6 @@ Duel duel_between(const std::array<Decoded, 2> &duelists) {
     }
     if (duel.settings.founders == 0)
         throw std::invalid_argument("Two hunters cannot duel: a duel needs a grazer");
-    // One world, one kind of brain: a reflex duelist against a mind duels as the mind that
-    // decides as it does (Brain::as()).
     for (const auto &decoded : duelists)
         if (decoded.brain.kind() == BrainKind::mind)
             duel.settings.brain_kind = BrainKind::mind;
@@ -31,7 +29,6 @@ Duel duel_between(const std::array<Decoded, 2> &duelists) {
 }
 
 DuelOutcome DuelResult::outcome() const {
-    // Cross-multiplied, so equal shares are a draw without a division.
     const auto first = living[0] * started[1], second = living[1] * started[0];
     return first > second ? DuelOutcome::first : first < second ? DuelOutcome::second : DuelOutcome::draw;
 }
@@ -60,7 +57,6 @@ std::uint64_t forage(const Brain &brain, Habitat habitat, std::uint32_t seed, do
     settings.founders = forage_creatures;
     settings.mutate_founders = false;
     settings.rest_cost = settings.speed_cost = settings.call_cost = 0;
-    // Out of reach, so no creature dies of age, breeds or is full.
     settings.lifespan = 1e9f;
     settings.breed_energy = settings.energy_limit = 1e9f;
     settings.mutation_chance = 0;
@@ -75,4 +71,4 @@ std::uint64_t forage(const Brain &brain, Habitat habitat, std::uint32_t seed, do
     return world.tally().eaten;
 }
 
-} // namespace evo
+}

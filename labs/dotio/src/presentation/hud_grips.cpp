@@ -17,15 +17,13 @@ using kinetra::Vec2;
 
 constexpr std::string_view opacity_glyph = "%";
 
-} // namespace
+}
 
 HudGripLayout hud_grip_layout(Application &application, const ui::Theme &theme, Vec2 viewport,
                               bool inspecting, const ui::TouchControls<Action> *controls,
                               const HudPlaces &places) {
     HudGripLayout layout;
     layout.scale = kinetra::DebugMenu::scale(viewport);
-    // GripArea takes panel pixels; the HUD's margin is in logical pixels, where today's map
-    // stands, so a drop beside today's place snaps back onto it.
     layout.area = {hud_area(viewport), hud_bounds(viewport), kinetra::hud::margin / layout.scale, 12};
     const auto map = map_layout(application, theme, viewport, inspecting, places);
     if (map.corner && !map.minimized)
@@ -48,8 +46,6 @@ HudPress press_hud(Application &application, const ui::Theme &theme, const kinet
     HudPress press;
     const auto layout = hud_grip_layout(application, theme, viewport, inspecting, controls, places);
     ui::Frame frame(input, theme, layout.scale, grips.frame);
-    // Where the pointer of `state`'s drag is this frame: its finger while one drags, else the
-    // mouse; none once that finger is gone.
     const auto pointer = [&input](const ui::GripState &state) -> std::optional<Vec2> {
         if (!state.finger)
             return input.mouse;
@@ -58,7 +54,6 @@ HudPress press_hud(Application &application, const ui::Theme &theme, const kinet
                 return finger.position;
         return std::nullopt;
     };
-    // A grip whose element hides lets go of its drag without a drop.
     const auto run = [&](const std::optional<ui::Rect> &element, ui::GripState &state,
                          HudGrips::Travel &travel, HudPlace &place,
                          std::string_view card) -> std::optional<ui::Rect> {
@@ -67,11 +62,9 @@ HudPress press_hud(Application &application, const ui::Theme &theme, const kinet
             return std::nullopt;
         }
         const bool was_dragging = state.dragging;
-        // Read before the grip: a release forgets the drag's finger.
         const auto at = pointer(state);
         const auto drag = ui::grip(frame, state, *element, layout.area, card);
         press.taken = press.taken || drag.held;
-        // A finger that drags, or went down on the grip, is the HUD's until it lifts.
         if (state.finger)
             press.fingers.push_back(*state.finger);
         for (const auto &finger : input.fingers)
@@ -81,8 +74,6 @@ HudPress press_hud(Application &application, const ui::Theme &theme, const kinet
             travel = {state.grab + element->corner, 0};
         else if (was_dragging && at)
             travel.farthest = std::max(travel.farthest, kinetra::length(*at - travel.from));
-        // A press that never left the dead zone (a click or a tap on the grip) drops nothing,
-        // also where the kit snapped the element, so it never saves an automatic place.
         if (drag.released && travel.farthest >= grip_dead_zone && drag.element != *element) {
             place.placement = ui::placement_of(drag.element, layout.area.area, layout.scale);
             press.changed = true;
@@ -122,8 +113,6 @@ void draw_hud_grips(kinetra::Runtime &runtime, Application &application, bool in
     const kinetra::Input none{};
     ui::FrameState state;
     ui::Frame frame(none, runtime.theme(), layout.scale, state, &runtime);
-    // A grip without a drag of its own draws where its element is; the session's drag is
-    // already in `places`.
     if (layout.map) {
         ui::GripState idle;
         ui::grip(frame, idle, *layout.map, layout.area, map_grip_card);
@@ -138,7 +127,6 @@ void draw_hud_grips(kinetra::Runtime &runtime, Application &application, bool in
 void explain_hud_grips(ui::Frame &frame, Application &application, Vec2 viewport, bool inspecting,
                        const ui::TouchControls<Action> *controls, const HudPlaces &places) {
     const auto layout = hud_grip_layout(application, frame.theme(), viewport, inspecting, controls, places);
-    // Measured at the HUD's scale, as press_hud() and draw_hud_grips() lay the grips out.
     const kinetra::Input none{};
     ui::FrameState state;
     const ui::Frame measure(none, frame.theme(), layout.scale, state);
@@ -151,4 +139,4 @@ void explain_hud_grips(ui::Frame &frame, Application &application, Vec2 viewport
     }
 }
 
-} // namespace dotio
+}

@@ -69,7 +69,6 @@ std::optional<LineGenes> genes_from(std::span<const float> genes) {
 }
 
 BodyScale scale_of(const Body &body) {
-    // At size and elongation 1 every root is exactly 1, and so is every factor.
     const float root = std::sqrt(body.size), stretch = std::sqrt(body.elongation);
     const float slower = 1 / root, length = std::sqrt(stretch);
     const float speed = slower * length, forward = slower * length;
@@ -132,4 +131,4 @@ Mutation adapted(const Mutation &mutation, std::mt19937 &random, float adaptatio
     return child;
 }
 
-} // namespace evo
+}

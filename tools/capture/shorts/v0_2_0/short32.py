@@ -1,9 +1,3 @@
-"""Short 32, "I deleted one rule: the pass": Predictive passing twice, on and off.
-
-Without predictive passing the two movers drive nose to nose and brake in front of each other
-before steering squeezes them past; with it, they take their side lanes early. Nobody stands
-stuck here, so this one has no counter.
-"""
 import showcases as sc
 
 CAPTURES = sc.i4sim_pair("predictive-passing")

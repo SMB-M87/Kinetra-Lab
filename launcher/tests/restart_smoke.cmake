@@ -1,8 +1,3 @@
-# Runs the launcher twice over one data folder (`--data DIR`), as a person who closes it and
-# opens it again: the first run starts Dotio at HARD, the second without `--difficulty`. Fails
-# unless both draw their frames, the first leaves Dotio's last difficulty in the folder, and the
-# second reads it back without setting it aside (SMB-M87/Kinetra-Lab#475, step 4). That CALM MODE
-# and SOUND survive a restart is checked through the same files by kinetra_menu's restart case.
 file(REMOVE_RECURSE "${DATA_DIR}")
 foreach(run "--difficulty;hard" "")
     execute_process(COMMAND "${LAUNCHER}" --variant dotio ${run} --seed 42 --data "${DATA_DIR}" --frames 60

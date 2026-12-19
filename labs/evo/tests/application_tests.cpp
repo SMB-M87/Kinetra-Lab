@@ -29,7 +29,6 @@ std::vector<evo::Founder> wanderers() {
     return {{evo::Brain::random(random, 0.6f), 0}};
 }
 
-/// A hunter founder of a random brain, as the hand's HUNTERS takes one.
 evo::Founder a_hunter() {
     std::mt19937 random(3);
     return {evo::Brain::random(random, 0.6f), 1, evo::Role::hunter};
@@ -40,7 +39,7 @@ kinetra::Camera2D window() {
     camera.viewport = {1280, 800};
     return camera;
 }
-} // namespace
+}
 
 TEST_CASE("the first frame fits the whole meadow in the window, above the statistics") {
     evo::Application application(1, wanderers());
@@ -52,7 +51,6 @@ TEST_CASE("the first frame fits the whole meadow in the window, above the statis
     CHECK(low.x >= 0);
     CHECK(high.x <= 1280);
     CHECK(high.y >= 0);
-    // Screen Y grows downward: the meadow's lower edge leaves the footer free.
     CHECK(low.y <= 800 - 70);
     CHECK(camera.pixels_per_unit == application.fit_zoom(camera.viewport));
 }
@@ -85,8 +83,6 @@ TEST_CASE("a frame runs the ticks its time makes due at the UPS, and none while 
 }
 
 TEST_CASE("slow motion runs the same ticks in more frames, and a queued tick runs one in a paused meadow") {
-    // Frames of 1/64 s at 64 UPS: the sums are exact in binary, so each frame at 1/4 runs a
-    // tick exactly every fourth frame.
     evo::Application full(1, wanderers()), slow(1, wanderers());
     auto full_camera = window(), slow_camera = window();
     full.ups = slow.ups = 64;
@@ -113,13 +109,11 @@ TEST_CASE("slow motion runs the same ticks in more frames, and a queued tick run
     CHECK_MESSAGE(entries[kinetra_lab::debug_row(kinetra::debug_row_labels(entries), "UPS")].value() == "64",
                   "the UPS row stays the base rate");
 
-    // A step pauses the meadow and runs exactly one tick, whatever time has passed.
     slow.time().request_step();
     slow.advance(10, {}, slow_camera);
     CHECK(slow.ticks_run() == 1);
     CHECK(slow.time().paused());
     CHECK(slow.status().find("paused") != std::string::npos);
-    // A frame time that is not finite or is negative throws before it takes the queued tick.
     slow.time().request_step();
     CHECK_THROWS_AS(slow.advance(-1, {}, slow_camera), std::invalid_argument);
     CHECK(slow.time().step_pending());
@@ -210,7 +204,6 @@ TEST_CASE("a lock taken from the overview gives the overview back when it ends")
     const float fit = camera.pixels_per_unit;
     const auto at_overview = [&] { return camera.position == overview && camera.pixels_per_unit == fit; };
 
-    // Released in the brain panel, after zooming in on the creature.
     application.advance(0, {.select = application.world().creatures().front().position}, camera);
     application.advance(0.5, {.zoom_steps = 4}, camera);
     REQUIRE(application.camera_locked());
@@ -220,7 +213,6 @@ TEST_CASE("a lock taken from the overview gives the overview back when it ends")
     CHECK(application.selected() != nullptr);
     CHECK(at_overview());
 
-    // Released by a click on empty ground.
     application.advance(0, {.toggle_camera_lock = true}, camera);
     application.advance(0.5, {}, camera);
     REQUIRE_FALSE(at_overview());
@@ -228,7 +220,6 @@ TEST_CASE("a lock taken from the overview gives the overview back when it ends")
     CHECK(application.selected() == nullptr);
     CHECK(at_overview());
 
-    // A user who panned took the camera: a later lock leaves it where the creature was.
     application.advance(0, {.select = application.world().creatures().front().position}, camera);
     application.advance(0.1, {.pan = {1, 0}}, camera);
     application.advance(0, {.toggle_camera_lock = true}, camera);
@@ -289,12 +280,10 @@ TEST_CASE("a selection ends when its creature dies") {
     click.select = application.world().creatures()[0].position;
     application.advance(0, click, camera);
     REQUIRE(application.selected() != nullptr);
-    // Two units of energy at one a second: gone within three seconds.
     application.advance(3, {}, camera);
     CHECK(application.world().creatures().empty());
     CHECK(application.selected() == nullptr);
     CHECK_FALSE(application.camera_locked());
-    // The lock was taken from the overview, so the overview comes back.
     CHECK(camera.position == overview);
 }
 
@@ -360,14 +349,12 @@ TEST_CASE("an application of a restored world goes on from its tick, and restart
     CHECK(application.world().ticks() == 300);
     CHECK(application.world().settings().habitat == evo::Habitat::maze);
     CHECK(application.world().creatures().size() == world.creatures().size());
-    // The history begins where the world stands.
     REQUIRE(application.history().size() == 1);
     CHECK(application.history().front().population == world.creatures().size());
     auto camera = window();
     application.advance(0, {}, camera);
     application.advance(1, {}, camera);
     CHECK(application.world().ticks() == 300 + evo::Application::real_time_ups);
-    // A restart is the stored world again, not a new one of its founders.
     application.restart();
     CHECK(application.seed() == 5);
     CHECK(application.world().ticks() == 300);
@@ -422,14 +409,10 @@ TEST_CASE("the hand scatters food where it is asked, also while paused, and the 
 TEST_CASE("the hand's toolbar sits on the settings row right of the DEBUG cell, its "
           "HAND label first and a cell per tool, side by side (#628, #643, #728, #939)") {
     const auto bounds = evo::HandToolbar::bounds();
-    // Right of where the settings overlay's DEBUG cell ends (Kinetra's debug_button_right),
-    // whether DEBUG shows or not; the `?` button sits left of DEBUG.
     CHECK(bounds.min == kinetra::Vec2{136, 0});
     CHECK(bounds.max.y == 24);
     CHECK(evo::HandToolbar::label().min == bounds.min);
     CHECK(evo::HandToolbar::button(0).min.x == evo::HandToolbar::label().max.x);
-    // Five tools at most end at x 340 (#694, U1), which leaves the habitat's title room in the
-    // smallest window Evo is shown in (explain_tests.cpp); the brain panel starts below the row.
     CHECK(bounds.max.x <= 136 + 44 + 5 * 32);
     for (std::size_t index = 0; index < evo::hand_tools.size(); ++index) {
         const auto button = evo::HandToolbar::button(index);
@@ -443,14 +426,11 @@ TEST_CASE("the hand's toolbar sits on the settings row right of the DEBUG cell, 
     CHECK(evo::hand_tool_label(evo::HandTool::stone) == "STONE");
     CHECK(evo::hand_tool_label(evo::HandTool::drought) == "DROUGHT");
     CHECK(evo::hand_tool_label(evo::HandTool::hunters) == "HUNTERS");
-    // The digit keys follow the toolbar's order.
     CHECK(evo::tool_keys[2] == kinetra::Key::three);
     CHECK(evo::tool_keys[3] == kinetra::Key::four);
     CHECK(evo::tool_keys[4] == kinetra::Key::five);
 }
 
-/// Every tool offered, as in a settling world with a hunter founder for the hand; FOOD and
-/// DROUGHT, as in a world without camps and without one; and those with HUNTERS.
 constexpr evo::HandToolFlags all{true, true, true, true, true}, no_camps{true, false, false, true, false},
     with_hunters{true, false, false, true, true};
 
@@ -477,7 +457,6 @@ TEST_CASE("a tool button's start or a tap on the toolbar picks a tool, as the ke
     CHECK(evo::picked_tool({false, false, false, false, true}, false, away, with_hunters) ==
           evo::HandTool::hunters);
     CHECK(evo::picked_tool({false, false}, true, center(4), with_hunters) == evo::HandTool::hunters);
-    // Equal to the input's own read for the keys and a click.
     kinetra::SyntheticInput input;
     const auto clicked = input.move_to(center(0)).click().next_frame();
     CHECK(evo::picked_tool(clicked, all) == evo::picked_tool({false, false}, true, center(0), all));
@@ -504,18 +483,14 @@ TEST_CASE("a digit key or a click on its button picks a tool, FIRE and STONE onl
     CHECK(evo::picked_tool(input.move_to(center(1)).click().next_frame(), all) == evo::HandTool::fire);
     CHECK_FALSE(evo::picked_tool(input.move_to(center(1)).click().next_frame(), no_camps));
     CHECK(evo::picked_tool(input.move_to(center(0)).click().next_frame(), no_camps) == evo::HandTool::food);
-    // A right click on a button, or a left click beside the toolbar, picks nothing.
     CHECK_FALSE(
         evo::picked_tool(input.move_to(center(0)).click(kinetra::MouseButton::right).next_frame(), all));
     CHECK_FALSE(evo::picked_tool(input.move_to({400, 300}).click().next_frame(), all));
-    // A cell is clickable as a whole, its inset edge included, as the settings row's are.
     const auto edge = evo::HandToolbar::button(1).min + kinetra::Vec2{1, 1};
     CHECK(evo::picked_tool(input.move_to(edge).click().next_frame(), all) == evo::HandTool::fire);
     CHECK(evo::over_toolbar(edge));
     CHECK_FALSE(evo::over_toolbar({400, 300}));
     CHECK_FALSE(evo::over_toolbar({100, 12}));
-    // The HAND label belongs to the toolbar, so a click there reaches no creature, and picks
-    // nothing; the `?` button left of it does not.
     const auto label = evo::HandToolbar::label();
     CHECK(evo::over_toolbar((label.min + label.max) / 2));
     CHECK_FALSE(evo::picked_tool(input.move_to((label.min + label.max) / 2).click().next_frame(), all));
@@ -549,8 +524,6 @@ TEST_CASE("the hand uses its selected tool: FOOD everywhere, FIRE only in a sett
     CHECK(settling.touched().empty());
     settling.advance(0, {}, camera);
     settling.time().set_paused(true);
-    // The stored world alone gives the hand no hunter founder: no HUNTERS until its program gives
-    // the one stored with it (#910).
     REQUIRE(settling.available_tools() == evo::HandToolFlags{true, true, true, true, false});
     const auto &world = settling.world();
     const auto cold =
@@ -566,7 +539,6 @@ TEST_CASE("the hand uses its selected tool: FOOD everywhere, FIRE only in a sett
     const auto far = settling.hand_preview({100'000, 100'000});
     CHECK_FALSE(far.ready);
     CHECK(far.hint == "NO COLD HEARTH HERE");
-    // The preview shows the camp a click would light, and changes nothing.
     std::ostringstream before;
     world.store(before);
     const auto aimed = settling.hand_preview(center + kinetra::Vec2{0.5f, 0});
@@ -610,7 +582,6 @@ TEST_CASE("the hand starts a drought anywhere, one at a time, and the counter na
     pick.pick = evo::HandTool::drought;
     meadow.advance(0, pick, camera);
     REQUIRE(meadow.hand_tool == evo::HandTool::drought);
-    // No target, so no ring: ready wherever the pointer is.
     for (const kinetra::Vec2 point : {kinetra::Vec2{0, 0}, kinetra::Vec2{100'000, -100'000}}) {
         const auto preview = meadow.hand_preview(point);
         CHECK(preview.ready);
@@ -633,7 +604,6 @@ TEST_CASE("the hand starts a drought anywhere, one at a time, and the counter na
     CHECK(running.radius == 0);
     CHECK(running.hint == "A DROUGHT RUNS");
 
-    // While one runs, a right click changes nothing.
     std::ostringstream before;
     world.store(before);
     meadow.advance(0, click, camera);
@@ -642,7 +612,6 @@ TEST_CASE("the hand starts a drought anywhere, one at a time, and the counter na
     CHECK(after.str() == before.str());
     CHECK(world.tally().droughts == 1);
 
-    // The countdown rounds the seconds left up, and goes once the drought ends.
     meadow.time().set_paused(false);
     meadow.advance(1.0 / 60, {}, camera);
     REQUIRE(world.drought_ticks() < 60 * 60);
@@ -661,7 +630,6 @@ TEST_CASE("the hand releases a pack of hunters from the founder it was given, an
     meadow.time().set_paused(true);
     CHECK_FALSE(meadow.tool_available(evo::HandTool::hunters));
     CHECK_FALSE(meadow.hunter_founder());
-    // Without a hunter founder the key picks nothing.
     evo::Commands pick;
     pick.pick = evo::HandTool::hunters;
     meadow.advance(0, pick, camera);
@@ -680,7 +648,6 @@ TEST_CASE("the hand releases a pack of hunters from the founder it was given, an
     CHECK(preview.radius == settings.hand_radius);
     CHECK(preview.pack == settings.hand_hunters);
     CHECK(preview.hint == "RIGHT CLICK: HUNTERS");
-    // Outside the walled meadow no hunter fits.
     const auto outside = meadow.hand_preview({100'000, 0});
     CHECK_FALSE(outside.ready);
     CHECK(outside.pack == 0);
@@ -694,13 +661,11 @@ TEST_CASE("the hand releases a pack of hunters from the founder it was given, an
     REQUIRE(world.creatures().size() == before + 3);
     CHECK(world.tally().hand_hunters == 3);
     CHECK(world.tally().rescued == 0);
-    // The hand's founder is not the world's: no hunter rescue starts from it.
     CHECK(std::ranges::none_of(
         world.founders(), [](const evo::Founder &founder) { return founder.role == evo::Role::hunter; }));
     CHECK(meadow.touched() == "TOUCHED BY HAND: HUNTERS 3");
     CHECK(meadow.status().find(" hunters by hand 3") != std::string::npos);
 
-    // A restart keeps the hand's founder.
     meadow.restart();
     CHECK(meadow.tool_available(evo::HandTool::hunters));
     CHECK(meadow.world().tally().hand_hunters == 0);
@@ -731,7 +696,6 @@ TEST_CASE("the hand gives stone where the preview says ready, and the counter na
     CHECK(aimed.radius == world.settings().camp_radius);
     CHECK(aimed.hint == "RIGHT CLICK: GIVE STONE");
 
-    // A right click where the preview is not ready changes nothing.
     std::ostringstream before;
     world.store(before);
     evo::Commands miss;
@@ -753,7 +717,6 @@ TEST_CASE("the hand gives stone where the preview says ready, and the counter na
     CHECK(settling.status().find(" stones by hand 4") != std::string::npos);
     CHECK(world.ticks() == evo::stored_open_world().ticks());
 
-    // A world without camps offers no STONE: picking it keeps the tool, a click drops food.
     evo::Application meadow(1, wanderers());
     meadow.advance(0, {}, camera);
     meadow.time().set_paused(true);
@@ -769,7 +732,6 @@ TEST_CASE("a frame remembers where each creature stood when its ticks began, for
     auto camera = window();
     application.advance(0, {}, camera);
     CHECK_FALSE(application.trail_start(application.world().creatures().front().id));
-    // At sixty times real time a frame of a sixtieth of a second runs a simulated second.
     std::vector<std::pair<std::uint32_t, kinetra::Vec2>> before;
     for (const auto &creature : application.world().creatures())
         before.emplace_back(creature.id, creature.position);
@@ -792,13 +754,10 @@ TEST_CASE("a frame remembers where each creature stood when its ticks began, for
         far += kinetra::distance(position, creature->position) >
                2 * application.world().settings().creature_radius;
     }
-    // Most went farther in one frame than a body's width: what the window draws as trails.
     CHECK(far > before.size() / 2);
-    // A child born in the frame had no place when it began.
     const auto newest = application.world().creatures().back().id;
     if (newest > before.back().first)
         CHECK_FALSE(application.trail_start(newest));
-    // A paused frame keeps the trails of the last frame that ran; a restart forgets them.
     application.time().set_paused(true);
     application.advance(1.0 / 60, {}, camera);
     CHECK(application.trail_start(before.front().first) == before.front().second);
@@ -807,25 +766,21 @@ TEST_CASE("a frame remembers where each creature stood when its ticks began, for
 }
 
 namespace {
-/// Each living creature's pose in `world`, by id.
 std::map<std::uint32_t, evo::Pose> poses_of(const evo::World &world) {
     std::map<std::uint32_t, evo::Pose> poses;
     for (const auto &creature : world.creatures())
         poses.emplace(creature.id, evo::Pose{creature.position, creature.facing});
     return poses;
 }
-} // namespace
+}
 
 TEST_CASE("the window draws each creature between its last two ticks, paired by id (#652)") {
     evo::Application application(1, wanderers());
     auto camera = window();
     application.advance(0, {}, camera);
-    // A few ticks a frame, and a fraction of the next left over.
     application.ups = 4 * evo::Application::real_time_ups;
     bool born = false, shifted = false;
     for (int frame = 0; frame < 4000 && !(born && shifted); ++frame) {
-        // A copy of the world runs the same ticks, to know where each creature was a tick before
-        // the last.
         auto shadow = application.world();
         const auto start = poses_of(shadow);
         application.advance(4.3 / 240, {}, camera);
@@ -844,18 +799,15 @@ TEST_CASE("the window draws each creature between its last two ticks, paired by 
             CHECK(kinetra::length(drawn.facing) == doctest::Approx(1).epsilon(1e-5));
             const auto earlier = before.find(creature.id);
             if (earlier == before.end()) {
-                // Born in the last tick: drawn where it is.
                 CHECK(drawn.position == creature.position);
                 CHECK(drawn.facing == creature.facing);
                 born = true;
                 continue;
             }
-            // On the segment between its last two ticks, as far along as the clock is.
             const auto from = earlier->second.position;
             CHECK(kinetra::distance_to_segment(drawn.position, from, creature.position) <= 1e-4f);
             CHECK(kinetra::distance(drawn.position, kinetra::lerp(from, creature.position, share)) <= 1e-4f);
         }
-        // A death before the newest creature moves every later one to a lower index.
         for (auto id = start.begin(); id != start.end() && std::next(id) != start.end(); ++id)
             if (std::ranges::none_of(application.world().creatures(),
                                      [&](const evo::Creature &creature) { return creature.id == id->first; }))
@@ -875,7 +827,6 @@ TEST_CASE("the window draws each creature between its last two ticks, paired by 
         REQUIRE(application.ticks_run() == 0);
         CHECK(application.interpolation() > share);
         const auto later = application.drawn(creature).position;
-        // Further toward where the last tick left it, on the same line.
         CHECK(kinetra::distance(later, creature.position) <= kinetra::distance(first, creature.position));
         if (kinetra::distance(first, creature.position) > 1e-3f)
             CHECK(kinetra::distance(later, creature.position) < kinetra::distance(first, creature.position));
@@ -888,7 +839,6 @@ TEST_CASE("the window draws each creature between its last two ticks, paired by 
             CHECK(application.drawn(creature).position == creature.position);
             CHECK(application.drawn(creature).facing == creature.facing);
         }
-        // A resumed run blends from where it stands, not from before the pause.
         application.time().request_step();
         application.advance(0, {}, camera);
         application.time().set_paused(false);
@@ -908,13 +858,11 @@ TEST_CASE("a gait's phase follows the distance a body travelled, by its size (#6
     const float radius = evo::gait_radius({}, 0.5f);
     CHECK(radius > 0);
     CHECK(evo::gait_radius({.size = 2}, 0.5f) == doctest::Approx(2 * radius));
-    // At rest it stands still; at twice the speed it turns twice as far in the same time.
     CHECK(evo::gait_advance(0.3f, 0, radius) == 0.3f);
     const float slow = evo::gait_advance(0.3f, 0.01f, radius) - 0.3f,
                 fast = evo::gait_advance(0.3f, 0.02f, radius) - 0.3f;
     CHECK(slow > 0);
     CHECK(fast == doctest::Approx(2 * slow));
-    // It stays within a turn.
     CHECK(std::abs(evo::gait_advance(3, 100, radius)) <= 3.1416f);
 }
 
@@ -953,7 +901,6 @@ TEST_CASE("the window keeps each creature's gait by id while it lives (#652)") {
     }
     REQUIRE(dead);
     CHECK_FALSE(application.gait_phase(*dead));
-    // A paused frame moves no one, and no gait.
     application.time().set_paused(true);
     application.advance(1.0 / 60, {}, camera);
     const auto &first = world.creatures().front();
@@ -985,10 +932,8 @@ TEST_CASE("a lean is zero going straight, grows with the turn and keeps its sign
     CHECK(evo::lean_of(3, push) == doctest::Approx(0.25f));
     CHECK(evo::lean_of(6, push) == doctest::Approx(0.5f));
     CHECK(evo::lean_of(-6, push) == doctest::Approx(-0.5f));
-    // A share: never beyond a full lean either way.
     CHECK(evo::lean_of(100, push) == 1);
     CHECK(evo::lean_of(-100, push) == -1);
-    // A tail swings by the angular velocity, as a share of the turn rate.
     CHECK(evo::swing_of(0, 6) == 0);
     CHECK(evo::swing_of(3, 6) == doctest::Approx(0.5f));
     CHECK(evo::swing_of(-3, 6) == doctest::Approx(-0.5f));
@@ -1002,7 +947,6 @@ TEST_CASE("a body leans by its speed times its angular velocity, a glider by its
     evo::Creature creature;
     creature.facing = {1, 0};
     creature.velocity = {2, 0};
-    // Straight on: no lean, no swing, whatever came before.
     CHECK(evo::posed(creature, settings, nullptr, {}).lean == 0);
     CHECK(evo::posed(creature, settings, nullptr, {}).swing == 0);
     creature.angular_velocity = 1;
@@ -1011,7 +955,6 @@ TEST_CASE("a body leans by its speed times its angular velocity, a glider by its
     CHECK(left.swing == doctest::Approx(1 / rate));
     CHECK(left.position == creature.position);
     CHECK(left.facing == creature.facing);
-    // Faster, or turning faster, it leans further; turning the other way, the other way.
     creature.velocity = {3, 0};
     CHECK(evo::posed(creature, settings, nullptr, {}).lean > left.lean);
     creature.angular_velocity = 2;
@@ -1020,7 +963,6 @@ TEST_CASE("a body leans by its speed times its angular velocity, a glider by its
     CHECK(evo::posed(creature, settings, nullptr, {}).lean == doctest::Approx(-3 / push));
     CHECK(evo::posed(creature, settings, nullptr, {}).swing == doctest::Approx(-1 / rate));
 
-    // A glider has no angular velocity: its turn is the change since a tick before.
     settings.movement = evo::Movement::glide;
     creature.angular_velocity = 0;
     const evo::Pose before{{}, {1, 0}};
@@ -1032,20 +974,16 @@ TEST_CASE("a body leans by its speed times its angular velocity, a glider by its
     const auto glide = evo::posed(creature, settings, &before, {2, 0});
     CHECK(glide.lean > 0);
     CHECK(glide.swing > 0);
-    // Across its facing, over a tick.
     CHECK(glide.lean == doctest::Approx(kinetra::dot({0, 0.05f}, kinetra::perpendicular(creature.facing)) /
                                         settings.tick_seconds / push));
     creature.velocity = {2, -0.05f};
     creature.facing = kinetra::normalized(creature.velocity);
     CHECK(evo::posed(creature, settings, &before, {2, 0}).lean < 0);
     CHECK(evo::posed(creature, settings, &before, {2, 0}).swing < 0);
-    // Without a pose a tick before, a glider neither leans nor swings.
     CHECK(evo::posed(creature, settings, nullptr, {}).lean == 0);
 }
 
 namespace {
-/// Two bodies that neither eat nor breed, deciding every tick: the first turns left at full
-/// thrust and the second right, under `movement`.
 evo::Application turning(evo::Movement movement) {
     auto settings = evo::testing::bare(2, 0);
     settings.movement = movement;
@@ -1057,19 +995,16 @@ evo::Application turning(evo::Movement movement) {
                              {.brain = evo::testing::steady(1, -0.5f), .tribe = 1}},
                             settings);
 }
-} // namespace
+}
 
 TEST_CASE("the window draws each creature leaning into its own turn, paired by id (#652)") {
     for (const auto movement : {evo::Movement::body, evo::Movement::glide}) {
         CAPTURE(evo::movement_name(movement));
         auto application = turning(movement);
         auto camera = window();
-        // Up to speed and into the turn.
         application.ups = evo::Application::real_time_ups;
         for (int frame = 0; frame < 60; ++frame)
             application.advance(1.0 / 60, {}, camera);
-        // One tick a frame and two, each with a fraction of the next left over: the lean
-        // blends between the last two ticks, the earlier one known from the tick before it.
         for (const double ticks : {1.4, 2.4}) {
             CAPTURE(ticks);
             application.advance(ticks / 60, {}, camera);
@@ -1082,12 +1017,10 @@ TEST_CASE("the window draws each creature leaning into its own turn, paired by i
             CHECK(left.swing > 0.1f);
             CHECK(right.lean < -0.1f);
             CHECK(right.swing < -0.1f);
-            // A steady turn: the blend lies near the lean of the last tick.
             const auto now = evo::posed(creatures[0], application.world().settings(), nullptr, {});
             if (movement == evo::Movement::body)
                 CHECK(left.lean == doctest::Approx(now.lean).epsilon(0.05));
         }
-        // Paused, at a share of one, it is the lean of the last tick.
         application.time().set_paused(true);
         application.advance(1.0 / 60, {}, camera);
         const auto &first = application.world().creatures()[0];
@@ -1118,7 +1051,6 @@ TEST_CASE("under flow the application keeps the flows of each whole minute, from
     evo::WorldSettings settings;
     settings.ecology = evo::Ecology::flow;
     evo::World world(settings, 3, wanderers());
-    // Stored half a minute in: its first whole minute is its second.
     evo::testing::run(world, 30 * 60);
     std::istringstream in(evo::testing::stored(world));
     evo::Application application(evo::World::restored(in, settings));
@@ -1144,7 +1076,6 @@ TEST_CASE("under flow the application keeps the flows of each whole minute, from
     for (const auto &creature : application.world().creatures())
         held += creature.energy;
     CHECK(minute->grazers == doctest::Approx(held));
-    // A world of pieces keeps none.
     evo::Application pieces(3, wanderers());
     pieces.ups = 3600;
     for (int frame = 0; frame < 3; ++frame)

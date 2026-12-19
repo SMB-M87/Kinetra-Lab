@@ -9,23 +9,17 @@
 
 namespace bench {
 namespace {
-/// The columns runs.csv adds after the compared ones; they differ between two runs of the same
-/// experiment.
 constexpr std::string_view timing_columns = ",elapsed_ms,ticks_per_second,replay";
-/// The columns recording.csv adds after the compared ones.
 constexpr std::string_view log_columns = ",events,event_log";
-/// The key of a run: its variant, scenario and seed.
 constexpr std::size_t key_columns = 3;
 
 using Rows = std::vector<std::pair<std::string, std::vector<std::string>>>;
 
-/// A table's column names and its runs by key, in their order.
 struct Table {
     std::vector<std::string> names;
     Rows rows;
 };
 
-/// Whether `header`'s names are some of `full`'s, in `full`'s order, with the key first.
 bool part_of(const std::vector<std::string> &header, const std::vector<std::string> &full) {
     if (header.size() < key_columns || !std::equal(full.begin(), full.begin() + key_columns, header.begin()))
         return false;
@@ -39,10 +33,6 @@ bool part_of(const std::vector<std::string> &header, const std::vector<std::stri
     return true;
 }
 
-/// The runs of a table under `header` by key, in their order; `which` names the table in an
-/// error. With `partial`, the table may have only some of `header`'s columns, in its order and
-/// with the key: an earlier table written before columns were added. A line may end in a
-/// carriage return, as a checkout on Windows can give a recording.
 Table read_table(std::string_view text, std::string_view header, const std::string &which,
                  bool partial = false) {
     Table table;
@@ -76,14 +66,9 @@ Table read_table(std::string_view text, std::string_view header, const std::stri
     return table;
 }
 
-/// The differences between two tables of runs, in `before`'s columns after the key that are
-/// among `compared`, each with the column of that name in `now`: one line per column that
-/// differs, per run of `now` that `before` lacks, and, when `whole`, per run of `before` that
-/// `now` lacks. `earlier` names `before` in those lines.
 std::vector<std::string> compare_tables(const Table &before, const Table &now,
                                         const std::vector<std::string> &compared, bool whole,
                                         const std::string &earlier) {
-    // Each compared column of `before` with its index in `now`.
     std::vector<std::pair<std::size_t, std::size_t>> columns;
     for (std::size_t c = key_columns; c < before.names.size(); ++c)
         if (std::find(compared.begin(), compared.end(), before.names[c]) != compared.end())
@@ -111,7 +96,6 @@ std::vector<std::string> compare_tables(const Table &before, const Table &now,
     return differences;
 }
 
-/// The names of `table`'s columns after the key that `earlier`, a header, lacks.
 std::vector<std::string> missing_columns(std::string_view table, std::string_view earlier) {
     const auto names = csv_fields(table), had = csv_fields(earlier);
     std::vector<std::string> missing;
@@ -121,14 +105,13 @@ std::vector<std::string> missing_columns(std::string_view table, std::string_vie
     return missing;
 }
 
-/// The first line of `text`, without a carriage return.
 std::string first_line(std::string_view text) {
     auto line = std::string(text.substr(0, text.find('\n')));
     if (line.ends_with('\r'))
         line.pop_back();
     return line;
 }
-} // namespace
+}
 
 void write_csv_field(std::ostream &out, std::string_view field) {
     if (field.find_first_of(",\"\r\n") == std::string_view::npos) {
@@ -223,8 +206,6 @@ std::string recording(std::string_view columns, std::string_view runs_csv,
             write_csv_field(out, rows[i].second[c]);
             out << ',';
         }
-        // The log's lines but the header, and its fingerprint; carriage returns are left out of
-        // both, so a log written on Windows gives the same two values.
         const auto log = read_file(event_logs[i]);
         const auto lines = std::uint64_t(std::count(log.begin(), log.end(), '\n'));
         out << (lines > 0 ? lines - 1 : 0) << ',' << fingerprint(log) << '\n';
@@ -259,4 +240,4 @@ std::vector<std::string> compare_event_logs(std::span<const std::filesystem::pat
     }
     return differences;
 }
-} // namespace bench
+}

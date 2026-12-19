@@ -1,9 +1,3 @@
-"""Short 15, "Guess which one is my old code: the corridor": Corridor twice, from the same step.
-
-Two groups of six swap ends through a corridor. Under legacy steering, here the upper clip,
-they meet head-on in the middle and push until they squeeze through; under reciprocal
-avoidance they slip past each other. The AIDS layer's pink rings mark the encounters.
-"""
 import showcases as sc
 
 CAPTURES = sc.pair("demo", "corridor", sc.DEMO_CROP)

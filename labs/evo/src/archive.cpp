@@ -13,19 +13,9 @@
 namespace evo {
 namespace {
 constexpr std::string_view magic = "evo-snapshot", layout = "senses";
-/// Version 2 added the role after the tribe, version 3 the number of outputs to the layout,
-/// version 4 the genes of each body after its brain (evo/genes.h), and of its temperament when
-/// they are not the defaults, version 5 a generation of minds (#651): a line `brain` with the
-/// kind and layout of its brains in place of `senses`. A snapshot is written in the lowest
-/// version that holds it, and versions 3 to 5 are read. A generation keeps no mind's state:
-/// a founder starts at rest. A generation of minds written before attention (#651 step 2)
-/// has no attention slots in its layout and fewer genes; it reads with its attention zero.
 constexpr int plain_version = 3, genes_version = 4, version = 5;
-/// More creatures than any meadow holds; a file that claims more is refused before memory is.
 constexpr std::uint64_t most_creatures = 1'000'000;
 
-/// Whether a brain of `kind` with `slots` attention slots is one this program reads, and if so
-/// the genes each holds into `genes`.
 bool held_by(BrainKind kind, std::uint64_t slots, std::size_t &genes) {
     const auto held = mind_genes(static_cast<std::size_t>(slots));
     if (!held || slots > mind::attention_slots)
@@ -51,7 +41,7 @@ std::uint64_t number(std::istringstream &line, const std::string &what, std::uin
 std::istringstream keyed_line(std::istream &in, std::string_view key) {
     return record::keyed_line(in, "snapshot", key);
 }
-} // namespace
+}
 
 Snapshot snapshot(const World &world, std::uint32_t seed) {
     return {seed, world.ticks(), {world.creatures().begin(), world.creatures().end()}};
@@ -183,4 +173,4 @@ std::vector<Founder> founders(const Snapshot &snapshot) {
     return out;
 }
 
-} // namespace evo
+}

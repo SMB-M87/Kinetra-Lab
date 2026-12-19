@@ -1,9 +1,3 @@
-// Times a cornered enemy: one that recovers two cells from a standing or walking player in an
-// arena without a shelter, so that every shelter search finds nothing. The statistics of seeded
-// games, which kinetra_dotio_behavior_benchmark reported beside this table, are kinetra_bench's
-// now, through Dotio's adapter (dotio/testing/bench_adapter.h). Usage:
-//
-//   kinetra_dotio_cornered_benchmark [--updates N]
 #include "dotio/application.h"
 #include "dotio/testing/worlds.h"
 #include "kinetra_lab/arguments.h"
@@ -19,8 +13,7 @@
 
 namespace {
 constexpr int rows = dotio::Grid::rows, columns = dotio::Grid::columns;
-constexpr float cell = 100; // Legacy pixels per grid cell.
-/// Updates per simulated second; Dotio's fixed update rate.
+constexpr float cell = 100;
 constexpr int ticks_per_second = static_cast<int>(dotio::Application::real_time_ups);
 using State = dotio::testing::AiState;
 using dotio::testing::state_of;
@@ -29,34 +22,24 @@ double ratio(double part, double whole) {
     return whole > 0 ? part / whole : 0;
 }
 
-// --- Cornered enemy. -------------------------------------------------------------------
-
-/// Wall time of a cornered enemy's updates.
 struct Timing {
     int updates{};
     double seconds{}, slowest{};
     bool recovering{};
 };
 
-/// Plays `updates` fixed updates of an enemy that recovers two cells from the player, in an
-/// arena with a wall only along its border: every cell is in the player's sight, so each
-/// shelter search finds nothing. The player stands, or walks three cells to and fro, which
-/// changes its cell about once a second. Decisions every third update, as in the game.
 Timing cornered(dotio::Difficulty difficulty, int updates, bool walking) {
     dotio::Simulation world(difficulty);
     auto &grid = world.grid();
     for (int row = 0; row < rows; ++row)
         for (int column = 0; column < columns; ++column)
             grid.set_cell(row, column, row == 0 || column == 0 || row == rows - 1 || column == columns - 1);
-    // The middle cell's center: the integer halves pick the cell.
     const int middle_column = columns / 2, middle_row = rows / 2;
     const kinetra::Vec2 center{(float(middle_column) + 0.5f) * cell, (float(middle_row) + 0.5f) * cell};
     world.set_player(dotio::Player(&world, center, 0));
     world.add_enemy(center + kinetra::Vec2{0, 2 * cell}, center, 9);
     auto &enemy = world.get_enemies()[0];
     enemy.initialize();
-    // Out of arrows, in sight and with hits to spare: it stays in recovery and searches at
-    // every decision, because the player is within 2.5 cells.
     for (int i = 0; i < 10; ++i)
         enemy.weapon().fire();
     dotio::testing::enter(enemy, State::recover);
@@ -90,7 +73,6 @@ void report_cornered(int updates) {
     }
 }
 
-/// The updates of `--updates N`, or a minute's by default.
 int parse_updates(int argc, char **argv) {
     constexpr std::string_view usage = "Usage: kinetra_dotio_cornered_benchmark [--updates N]";
     if (argc == 1)
@@ -100,7 +82,7 @@ int parse_updates(int argc, char **argv) {
     return kinetra_lab::number_argument<int>(
         argv[2], "--updates needs a whole number from 1: " + std::string(argv[2]), 1);
 }
-} // namespace
+}
 
 int main(int argc, char **argv) {
     try {

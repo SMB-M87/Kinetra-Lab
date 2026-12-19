@@ -8,9 +8,6 @@
 #include <cmath>
 
 namespace i4sim {
-// The conversions run in double and round once to float: 400 / 200, 24,000 / 200² and
-// 0.16 * 200 then give the floats 2, 0.6 and 32 that the factory used before the physical
-// time step, where float arithmetic would give 31.999999 for the horizon.
 float speed_per_step(const MotionSettings &settings) {
     return float(settings.speed / settings.steps_per_second);
 }
@@ -24,7 +21,7 @@ float horizon_steps(const MotionSettings &settings) {
 std::uint64_t steps_in(double seconds, const MotionSettings &settings) {
     return kinetra::ticks_in(seconds, settings.steps_per_second);
 }
-} // namespace i4sim
+}
 
 namespace i4sim::detail {
 PerTickSettings per_tick_settings(const MotionSettings &settings, float length_scale) {
@@ -42,7 +39,6 @@ PerTickSettings per_tick_settings(const MotionSettings &settings, float length_s
             .border_strength = float(border_strength_mm_s * length_scale / rate),
             .push_acceleration = float(push_acceleration_mm_s2 * length_scale / (rate * rate)),
             .negligible_cut = float(negligible_cut_mm_s * length_scale / rate),
-            // A distance: the speed in millimeters per second times seconds.
             .passing_progress = float(settings.speed * passing_progress_seconds),
             .passing_bias = float(passing_bias_share / (reaction_seconds * rate)),
             .length_scale = length_scale,
@@ -69,4 +65,4 @@ float PerTickSettings::same_point(Vec2 a, Vec2 b) const {
     const float magnitude = std::max({std::abs(a.x), std::abs(a.y), std::abs(b.x), std::abs(b.y)});
     return kinetra::rounding_guard(same_point_epsilons, magnitude);
 }
-} // namespace i4sim::detail
+}

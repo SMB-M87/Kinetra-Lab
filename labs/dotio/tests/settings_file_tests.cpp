@@ -1,6 +1,3 @@
-// Dotio's saved difficulty (dotio/presentation/settings_file.h): the difficulty last started
-// round-trips through a store, is written only when it changes, a session started at a
-// difficulty saves it, and a broken or newer file is set aside or kept.
 #include "dotio/difficulty.h"
 #include "dotio/presentation/session.h"
 #include "dotio/presentation/settings_file.h"
@@ -22,7 +19,6 @@ TEST_CASE("Dotio's last difficulty survives a write and a read, and is written o
     CHECK_FALSE(dotio::save_difficulty(store, 2));
     CHECK(dotio::save_difficulty(store, 0));
     CHECK(dotio::saved_difficulty(store) == 0);
-    // LEGENDARY, the fourth (#941), is saved and read back by its name.
     CHECK(dotio::save_difficulty(store, 3));
     CHECK(dotio::saved_difficulty(store) == 3);
     CHECK_THROWS_AS(dotio::save_difficulty(store, dotio::difficulty_count), std::invalid_argument);
@@ -36,12 +32,10 @@ TEST_CASE("a Dotio session started at a difficulty saves it in a run that keeps 
     session = dotio::create_session(42, 2, guide);
     CHECK(dotio::saved_difficulty(*store) == 2);
 
-    // A memory without run settings, as a test's own, saves nothing.
     const auto own = std::make_shared<kinetra_lab::GuideMemory>();
     session = dotio::create_session(42, 1, own);
     CHECK(own->store->entries().empty());
 
-    // A run whose settings leave the difficulty out saves nothing either.
     const auto other = std::make_shared<kinetra_lab::MemoryStore>();
     const auto settings = std::make_shared<kinetra_lab::RunSettings>(
         other, kinetra_lab::saved_settings.without(kinetra_lab::SavedSetting::dotio_difficulty));

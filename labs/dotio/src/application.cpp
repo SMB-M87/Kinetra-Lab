@@ -29,9 +29,6 @@ std::vector<std::optional<kinetra::Vec2>> Application::moving_positions() {
 }
 
 void Application::restart(std::uint32_t seed, const dotio::Balance &balance) noexcept {
-    // A new world at the old one's address: the enemies and the state objects point at their
-    // world, and callers keep a reference to it across frames. noexcept: a throw between the two
-    // calls would leave no world there.
     const AfterDeath after_death = simulation_->after_death();
     dotio::Simulation *world = simulation_.get();
     std::destroy_at(world);
@@ -41,7 +38,6 @@ void Application::restart(std::uint32_t seed, const dotio::Balance &balance) noe
     world->enemy_tuning() = balance.tuning;
     world->set_after_death(after_death);
     run_ = kinetra::RunClock{double(real_time_ups)};
-    // A fresh count to the enemies' next decision; the systems the viewer switched off stay off.
     const GameTick before = tick_;
     tick_ = {};
     for (std::size_t system = 0; system < GameTick::size; ++system)
@@ -114,8 +110,6 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
     }
     if (!debug)
         ghost = false;
-    // The ZOOM row's steps are taken even outside debug mode, so none is left over for
-    // the frame that switches it on.
     kinetra::zoom(camera, commands.zoom_steps + zoom.take_steps(), debug ? debug_zoom_limits : zoom_limits);
     zoom.observe(camera);
     if (ghost) {
@@ -125,32 +119,20 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
     }
     const auto initial_shift = simulation_->stream_around_player();
     const auto center = simulation_->get_player().body.position;
-    // Only the world runs at the UPS, slowed by the speed; the camera keeps real time. A new
-    // rate starts from the last tick, and no time passes while paused. A single tick runs in a
-    // paused world: exactly one, whatever time has passed. The tick's length stays, so slow
-    // motion shows the same ticks in more frames.
     const double rate = time_.rate(double(ups));
     const bool rate_changed = run_.rate() != rate;
     run_.follow_rate(rate);
-    // The slow-down after a death scales the run's time; at zero the world stands still and a
-    // queued single step waits for the next round.
     const double factor = std::clamp(std::isfinite(run_factor) ? run_factor : 1.0, 0.0, 1.0);
     const auto mode = factor > 0 ? time_.mode() : kinetra::RunMode::paused;
-    // A run to a tick (the agent channel's run-to) stops there: no frame runs past it.
     const auto ran = run_.advance(elapsed * factor, time_.limit(tick_limit), mode);
     time_.ran(ran);
     const int steps = static_cast<int>(ran);
-    // Lifecycle bounds do not shrink when the player zooms in, avoiding spawn churn.
-    // Legacy coordinates use 25 pixels per world unit: 0.9 * 25 / (2 * 2.5) = 4.5.
     simulation_->stream_enemies(center, {camera.viewport.x * 0.5f, camera.viewport.y * 0.5f},
                                 {camera.viewport.x * 4.5f, camera.viewport.y * 4.5f},
                                 {camera.viewport.x * 6.25f, camera.viewport.y * 6.25f},
                                 float(steps * tick_seconds));
     auto aim = from_world(commands.aim) - initial_shift;
     frame_rate.count();
-    // Snapshots from before a pause would draw the first running frames behind the state
-    // shown while paused, and those from before a change of rate, which starts the blend from
-    // zero, a tick behind; start from the current state instead.
     if (run_.resumed() || rate_changed)
         before_tick_ = after_tick_ = moving_positions();
     std::uint64_t resets_before_tick = 0;
@@ -178,7 +160,6 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
             decision_rate.count();
         if (step == steps - 1) {
             after_tick_ = moving_positions();
-            // A death respawned the player and cleared the projectiles: nothing to blend.
             if (simulation_->reset_count() != resets_before_tick)
                 before_tick_ = after_tick_;
         }
@@ -190,8 +171,6 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
     camera.position = to_world(ghost      ? simulation_->get_ghost().body.position
                                : followed ? followed->body.position
                                           : simulation_->get_player().body.position);
-    // Drawn between the last two ticks: one tick back and the share of the next, or the last
-    // tick itself while paused (interpolation() is one then).
     trails_.update(debug && layers.shows(Layer::trail), *simulation_,
                    (double(ticks_total_) - 1 + interpolation()) * tick_seconds, before_tick_, after_tick_,
                    interpolation());
@@ -215,4 +194,4 @@ void Application::explore(kinetra::Vec2 viewport) {
                                                         absolute_column - corner.column) != 0;
                    });
 }
-} // namespace dotio
+}

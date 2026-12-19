@@ -1,15 +1,5 @@
-// The page of the web storage check (tools/web/web_store.mjs): a web build's run store keeps
-// an entry in the browser across a reload. Opened with `?arg=write` it writes a document; opened
-// again with `?arg=read` it reads the document back, measures how much room the storage has
-// left, and removes what it wrote. Each step prints `store check: …` lines; its last line is
-// `store check: ok` or `store check: FAIL …`. Opened with `?arg=export` it writes both entries and
-// downloads them as one export bundle; with `?arg=import` it waits until the page sets
-// `globalThis.kinetraLabChoose` (after a click, so the browser opens the picker), takes the bundle
-// through the file picker, checks both entries came back, and removes them.
 #include "kinetra_lab/storage.h"
 
-// Only a web build has the page's files and main loop; a native build (clang-tidy) reads the
-// steps that need neither.
 #ifdef __EMSCRIPTEN__
 #include <emscripten/em_js.h>
 #include <emscripten/emscripten.h>
@@ -30,14 +20,11 @@ constexpr const char *entry = "check/document.json";
 constexpr const char *text_entry = "check/text.txt";
 constexpr std::size_t chunk = std::size_t{256} << 10;
 
-/// The check's format, with text outside ASCII so UTF-8 crosses to the browser and back.
 const Document &check_format() {
     static const Document format("lab.store-check");
     return format;
 }
 
-/// Raw text with a NUL and characters of two, three and four bytes, which must come back byte
-/// for byte.
 const std::string &check_text() {
     static const std::string text("a\0b \xc3\xbc \xe2\x9c\x93 \xf0\x9f\x8e\xb2", 15);
     return text;
@@ -61,7 +48,6 @@ int write(kinetra_lab::Store &store) {
 }
 
 #ifdef __EMSCRIPTEN__
-/// Whether both entries hold what write() wrote.
 bool written(kinetra_lab::Store &store) {
     return check_format().read(store, entry, nullptr).data == check_data() &&
            store.read(text_entry) == check_text();
@@ -87,7 +73,6 @@ EM_JS(int, kinetra_lab_check_may_choose, (), {
 });
 // clang-format on
 
-/// The import step's state between frames of the page's main loop.
 struct Import {
     std::shared_ptr<kinetra_lab::Store> store;
     std::unique_ptr<kinetra_lab::PageFiles> files{kinetra_lab::page_files()};
@@ -100,7 +85,6 @@ void finish(int status) {
     emscripten_cancel_main_loop();
 }
 
-/// One frame of the import step: ask once the page allows it, then wait for the file.
 void import_frame(void *state) {
     auto &import = *static_cast<Import *>(state);
     if (!import.asked) {
@@ -127,8 +111,6 @@ void import_frame(void *state) {
 
 #endif
 
-/// Fills the storage with entries of `chunk` bytes until a write is refused, and returns how
-/// many bytes went in; removes them again.
 std::size_t room(kinetra_lab::Store &store) {
     const std::string text(chunk, 'x');
     std::size_t count = 0;
@@ -152,7 +134,6 @@ int read(kinetra_lab::Store &store) {
         return fail("the store lists other entries than its two");
     store.remove(text_entry);
 
-    // A full storage refuses a write without throwing, and the entry keeps its text.
     const auto bytes = room(store);
     std::printf("store check: room for %zu KiB more\n", bytes >> 10);
     const std::string huge(bytes + chunk, 'x');
@@ -167,7 +148,7 @@ int read(kinetra_lab::Store &store) {
     return 0;
 }
 
-} // namespace
+}
 
 int main(int argc, char **argv) {
     const std::string step = argc > 1 ? argv[1] : "";
@@ -184,7 +165,6 @@ int main(int argc, char **argv) {
         else if (step == "export")
             status = export_step(*store);
         else if (step == "import") {
-            // Lives as long as the page: the main loop's frames use it after main returns.
             static Import import{store};
             emscripten_set_main_loop_arg(import_frame, &import, 0, false);
             return 0;

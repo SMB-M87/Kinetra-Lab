@@ -7,8 +7,6 @@
 
 namespace capture {
 namespace {
-/// Whether `enemy` is alive, simulated and with its center on screen for `camera`, at least
-/// `margin` logical pixels away from every edge of the window.
 bool on_screen(const dotio::Enemy &enemy, const kinetra::Camera2D &camera, float margin = 0) {
     if (!enemy.is_active || enemy.frozen)
         return false;
@@ -17,8 +15,6 @@ bool on_screen(const dotio::Enemy &enemy, const kinetra::Camera2D &camera, float
            point.y <= camera.viewport.y - margin;
 }
 
-/// Whether a bolt flies from `from` to `to` without meeting a wall cell or a crate, which
-/// stops a bolt that comes within the bolt's radius of it (World::UpdateBolts).
 bool clear_shot(const dotio::Simulation &world, kinetra::Vec2 from, kinetra::Vec2 to) {
     kinetra::Vec2 hit{};
     if (world.grid().is_intersecting_any_cell({from, to}, hit))
@@ -28,7 +24,7 @@ bool clear_shot(const dotio::Simulation &world, kinetra::Vec2 from, kinetra::Vec
             return false;
     return true;
 }
-} // namespace
+}
 
 float dotio_bolt_speed(const dotio::Player &player) {
     return 6.0f + player.bolt_speed * (float(player.kills) / player.max_bullet_kills);
@@ -52,8 +48,6 @@ dotio::Enemy *dotio_target(dotio::Application &application, const kinetra::Camer
 }
 
 kinetra::Vec2 lead_offset(kinetra::Vec2 offset, kinetra::Vec2 velocity, float bolt_speed) {
-    // Speeds within 1e-4 px²/tick² of each other count as equal: Dotio's bolts fly at 6 px per
-    // tick and more, so the margin only keeps the quadratic formula off a vanishing divisor.
     constexpr float equal_speed_tolerance = 1e-4f;
     const auto time = kinetra::intercept_time(offset, velocity, bolt_speed, equal_speed_tolerance);
     if (!time || *time > longest_lead_ticks)
@@ -69,7 +63,6 @@ std::optional<kinetra::Vec2> dotio_aim(dotio::Application &application, const ki
     const auto point = player.body.position + lead_offset(enemy->body.position - player.body.position,
                                                           enemy->body.velocity, dotio_bolt_speed(player));
     const auto screen = camera.world_to_screen(dotio::to_world(point));
-    // A pointer stays inside its window, also when the lead runs off screen.
     return kinetra::Vec2{std::clamp(screen.x, 0.f, camera.viewport.x),
                          std::clamp(screen.y, 0.f, camera.viewport.y)};
 }
@@ -80,4 +73,4 @@ bool dotio_recovery_in_view(dotio::Application &application, const kinetra::Came
             return true;
     return false;
 }
-} // namespace capture
+}

@@ -1,10 +1,3 @@
-"""Short 24, "Forty agents, one parking lot": Demo's Rally, and the flow field it was made for.
-
-One idea: forty agents heading for one place plan forty routes; in an experiment they share one
-flow field instead, and routes planned fall by two thirds and touches almost to zero. The
-picture is Rally as it runs today, with a route each (flow fields are off by default), from
-kinetra_capture's shorts gallery, since the gallery has no Rally clip.
-"""
 import showcases as sc
 
 CAPTURES = [("clip", "short-demo-rally-on-clip", sc.DEMO_CROP)]

@@ -11,18 +11,13 @@
 
 namespace capture {
 namespace {
-/// Characters a second the tour counts on: the voices tried speak fifteen to nineteen. A voice
-/// that is faster leaves a short silence after a line; one that is slower would still speak
-/// when the next line starts, which the voice tool refuses (tour_voice.py).
 constexpr double characters_per_second = 15;
-/// The breath between two lines, and the shortest time kept for any line.
 constexpr double breath_seconds = 0.35, shortest_line_seconds = 1;
 
 bool printable_ascii(std::string_view text) {
     return std::ranges::all_of(text, [](char c) { return c >= ' ' && c <= '~'; });
 }
 
-/// `text` as a JSON string. Callers hold printable ASCII, so only two characters need an escape.
 std::string json_string(std::string_view text) {
     std::string out{'"'};
     for (const char c : text) {
@@ -33,13 +28,12 @@ std::string json_string(std::string_view text) {
     return out + '"';
 }
 
-/// `frame` in seconds with three decimals, which holds a frame of any common rate.
 std::string seconds(long frame, int frames_per_second) {
     std::ostringstream out;
     out << std::fixed << std::setprecision(3) << static_cast<double>(frame) / frames_per_second;
     return out.str();
 }
-} // namespace
+}
 
 double speech_seconds(std::string_view text) {
     return std::max(shortest_line_seconds,
@@ -125,4 +119,4 @@ std::string to_json(const Transcript &transcript) {
     out << "\n  ]\n}\n";
     return out.str();
 }
-} // namespace capture
+}

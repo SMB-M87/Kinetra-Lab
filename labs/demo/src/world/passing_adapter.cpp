@@ -13,33 +13,18 @@
 namespace demo {
 using namespace kinetra;
 namespace {
-/// Passing geometry in world units, for agents of 0.3 to 0.55 units: the gap kept between
-/// two passing agents and before a goal, how far past the midpoint the exits lie, and the
-/// extra room along the line a plan needs for both lane changes.
 constexpr float passing_gap = 0.15f, passing_exit_offset = 0.3f, passing_formation_room = 0.6f;
-/// Distance from a lane target, in world units, within which an agent has reached it.
 constexpr float passing_arrival_distance = 0.3f;
-/// Share of the top speed below which an agent at a lane target counts as standing there.
-/// Steering slows down within slow_radius, so an agent passes this well before it stops.
 constexpr float passing_stop_fraction = 0.25f;
-/// Share of the distance of one reference tick (reference_tick_seconds) at the speed limit by
-/// which the participants of a plan must come closer to their targets, together, to count as
-/// progressing: the same distance at every tick rate.
 constexpr float passing_progress_fraction = 0.05f;
-/// Reference ticks between two predicted positions of another mover in the lane guard; their
-/// seconds are rounded to whole ticks of the run.
 constexpr int passing_sample_ticks = 4;
 constexpr double passing_sample_seconds = passing_sample_ticks * double(reference_tick_seconds);
-/// Seconds the lane ahead of a waiting agent stays clear before it drives on; the longest
-/// wait and the longest stretch without progress; and the pause before a pair whose plan
-/// failed may plan again.
 constexpr float passing_resume_seconds = 0.33f, passing_timeout_seconds = 4, passing_retry_seconds = 1;
-} // namespace
+}
 
 void PassingAdapter::translate(Vec2 offset) {
     coordinator_.translate(offset);
     const auto move = [&](Vec2 &point) {
-        // A zero component keeps its axis bit for bit, as the coordinator does.
         if (offset.x != 0)
             point.x += offset.x;
         if (offset.y != 0)
@@ -53,11 +38,8 @@ void PassingAdapter::translate(Vec2 offset) {
 }
 
 PassingCoordination passing_coordination(const MotionTuning &motion, float dt, float scale) {
-    // The coordinator counts in ticks: speeds become world units per tick.
     const float speed = motion.max_speed * dt;
     const double ticks_per_second = 1.0 / dt;
-    // The two rules that once counted in ticks keep their values at the reference tick (#244,
-    // S5).
     const int sample_ticks = static_cast<int>(ticks_in(passing_sample_seconds, ticks_per_second));
     return {.margins = {passing_gap * scale, passing_exit_offset * scale, passing_formation_room * scale},
             .prediction = {speed, motion.max_acceleration * dt * dt,
@@ -87,7 +69,6 @@ void PassingAdapter::set(bool on, std::span<Agent> agents) {
 }
 
 void PassingAdapter::cancel(BodyHandle body, std::span<Agent> agents) {
-    // A mover that was not in the last step is in no plan.
     for (std::size_t mover = 0; mover < movers_.size(); ++mover)
         if (movers_[mover] == body) {
             replan_after(coordinator_.cancel(mover), agents);
@@ -101,8 +82,6 @@ void PassingAdapter::end(std::span<Agent> agents) {
 }
 
 void PassingAdapter::run(TickContext &tick) {
-    // The ShowcaseRunner clears the last tick's events first; with SHOWCASE RUNNER switched off
-    // (Simulation::tick_systems) this keeps them the last tick's while passing is off.
     if (!on_) {
         events_.clear();
         return;
@@ -111,8 +90,6 @@ void PassingAdapter::run(TickContext &tick) {
     const auto &agents = tick.agents;
     auto &targets = tick.targets;
     const PassingCoordination settings = passing_coordination(tick.tuning.motion, dt, tick.length_scale);
-    // Every moving body takes part: the player and the props as movers that never join a
-    // plan, standing while slow, and sleeping agents as standing ones.
     const BodyStore &store = tick.bodies;
     movers_.assign(store.movers().begin(), store.movers().end());
     std::vector<PassingMover> movers(store.moving_count());
@@ -131,8 +108,6 @@ void PassingAdapter::run(TickContext &tick) {
             mover.state = PassingMoverState::standing;
             continue;
         }
-        // Only commanded travel passes: a wanderer's next leg is too short and too random
-        // for an agreement about lanes.
         mover.state = agent.wandering() ? PassingMoverState::busy : PassingMoverState::free;
         if (mover.state == PassingMoverState::free)
             mover.heading = normalized(targets[i] - mover.body.position);
@@ -155,4 +130,4 @@ void PassingAdapter::run(TickContext &tick) {
         if (const auto target = coordinator_.target(store.mover_index(agents[i].body())))
             targets[i] = target->point;
 }
-} // namespace demo
+}

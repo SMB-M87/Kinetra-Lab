@@ -13,7 +13,7 @@ namespace {
 bool letter_or_digit(char c) {
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
 }
-} // namespace
+}
 
 std::string still_name(std::string_view lab, std::string_view label) {
     std::string name;
@@ -34,8 +34,6 @@ std::string still_name(std::string_view lab, std::string_view label) {
                 at = end;
                 continue;
             }
-            // The first '+' or '-' among the signs that end the label is a word: i4sim's
-            // "1680x960+" and "1680x960-" differ.
             const auto rest = part.substr(at);
             if (std::none_of(rest.begin(), rest.end(), letter_or_digit)) {
                 const auto sign = rest.find_first_of("+-");
@@ -56,7 +54,6 @@ std::shared_ptr<const kinetra::RgbaImage> still(std::string_view name) {
     });
     if (file == files.end())
         return nullptr;
-    // The web build and a test may ask from more than one thread.
     static std::mutex mutex;
     static std::map<std::string_view, std::shared_ptr<const kinetra::RgbaImage>> decoded;
     const std::lock_guard lock(mutex);
@@ -75,4 +72,4 @@ std::vector<std::string_view> still_names() {
     std::sort(names.begin(), names.end());
     return names;
 }
-} // namespace launcher
+}

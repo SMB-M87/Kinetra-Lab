@@ -25,4 +25,4 @@ World restored_snapshot(std::istream &in, const WorldSettings &rules) {
     return world;
 }
 
-} // namespace evo
+}

@@ -21,20 +21,14 @@ import sys
 from typing import Callable
 
 TITLE = "CI red on main"
-# Titles the watch used before; an open issue with one of them is still the watch's issue.
 OLD_TITLES = ("Windows red on main",)
-# Jobs that never turn main red: the benchmark, and the gate that only repeats the others.
 IGNORED = ("bench", "checks")
-# Steps that only set up the machine: a failure there is infrastructure, repaired by a rerun.
 INFRA_STEPS = ("Set up job", "Install ", "MSYS2", "Restore ", "Save ", "Run actions/checkout",
                "Fetch the Kinetra submodule", "Trust the workspace", "Ninja", "Upload ")
 LABEL = "now"
 WORKFLOW = "ci.yml"
-# How many earlier runs of main are searched for the last green run.
 LOOKBACK = 30
-# How many merged pull requests of the range the issue names.
 MAX_LISTED = 30
-# The bot that GITHUB_TOKEN writes as, URL-encoded for the query.
 BOT = "github-actions%5Bbot%5D"
 
 Api = Callable[..., object]
@@ -46,7 +40,6 @@ TIMED_OUT = "(timed out)"
 
 
 def watched_jobs(jobs: list[dict]) -> list[dict]:
-    """The jobs that can turn main red: every job of the run but IGNORED."""
     return [j for j in jobs if str(j.get("name", "")) not in IGNORED]
 
 
@@ -56,9 +49,6 @@ def is_build(job: dict) -> bool:
 
 
 def main_state(jobs: list[dict]) -> str:
-    """"red" when a watched job failed; "green" when every watched job passed or was skipped and
-    the build ran (a linux or windows entry passed); "none" otherwise: a docs-only run skips the
-    build, and a run cancelled by hand says nothing."""
     watched = watched_jobs(jobs)
     if any(j.get("conclusion") in RED for j in watched):
         return "red"
@@ -69,21 +59,13 @@ def main_state(jobs: list[dict]) -> str:
 
 
 def failures(jobs: list[dict]) -> list[tuple[str, str]]:
-    """Each failed job with the last step that failed in it, preferring one that is not
-    infrastructure: the one that failed the job. An
-    earlier failed step is one with continue-on-error, such as the first setup of MSYS2 that a
-    stalled mirror failed and its retry repaired, and must not be named as the cause."""
     out = []
     for j in watched_jobs(jobs):
         if j.get("conclusion") not in RED:
             continue
         steps = [s.get("name", "") for s in j.get("steps") or [] if s.get("conclusion") == "failure"]
-        # A setup step that failed after the break (a cache save or an upload under !cancelled())
-        # is not the cause: name the last failed step that is not one, when there is one.
         cause = [step for step in steps if not is_infra(step)] or steps
         if j.get("conclusion") == "timed_out" and not cause:
-            # The job ran past its timeout-minutes: the step that was running ends cancelled. A
-            # hung test or a soak run that outgrew the job is a break, not infrastructure.
             running = [s.get("name", "") for s in j.get("steps") or [] if s.get("conclusion") == "cancelled"]
             cause = [f"{running[-1]} (timed out)" if running else TIMED_OUT]
         out.append((j["name"], cause[-1] if cause else NO_STEP))
@@ -91,15 +73,12 @@ def failures(jobs: list[dict]) -> list[tuple[str, str]]:
 
 
 def is_infra(step: str) -> bool:
-    """A failure in a step that sets up the machine, or in no step at all (a lost runner)."""
     if step.endswith("(timed out)"):
         return step != TIMED_OUT and step.startswith(INFRA_STEPS)
     return step == NO_STEP or step.startswith(INFRA_STEPS)
 
 
 def decide(state: str, open_issue: int | None) -> str | None:
-    """"open" for a red run without an open issue, "close" for a green run with one; None
-    otherwise, so a later red run never opens a second issue."""
     if state == "red" and open_issue is None:
         return "open"
     if state == "green" and open_issue is not None:
@@ -108,7 +87,6 @@ def decide(state: str, open_issue: int | None) -> str | None:
 
 
 def merged_pulls(commits: list[dict]) -> list[str]:
-    """The pull requests merged in a range, as "#<n>", from their merge commits' subjects."""
     out = []
     for c in commits:
         subject = c.get("commit", {}).get("message", "").split("\n", 1)[0]
@@ -179,22 +157,16 @@ def jobs_of(api: Api, repo: str, run: int) -> list[dict]:
 
 
 def runs_of_main(api: Api, repo: str) -> list[dict]:
-    """The newest completed CI runs of pushes to main, newest first: room for LOOKBACK runs
-    before this one and for the runs that completed after it."""
     runs = api(f"repos/{repo}/actions/workflows/{WORKFLOW}/runs"
                f"?branch=main&event=push&status=completed&per_page={LOOKBACK + 20}")["workflow_runs"]
     return sorted(runs, key=lambda r: r["id"], reverse=True)
 
 
 def newer_decides(api: Api, repo: str, runs: list[dict], run: int) -> bool:
-    """Whether a newer run of main has a state of its own. Then this run, a rerun of an older
-    one, decides nothing: main's head is what the issue is about."""
     return any(main_state(jobs_of(api, repo, r["id"])) != "none" for r in runs if r["id"] > run)
 
 
 def last_green(api: Api, repo: str, runs: list[dict], run: int) -> str | None:
-    """The head commit of the newest earlier green run of main, among the LOOKBACK runs before
-    this one."""
     for r in [r for r in runs if r["id"] < run][:LOOKBACK]:
         if main_state(jobs_of(api, repo, r["id"])) == "green":
             return r["head_sha"]

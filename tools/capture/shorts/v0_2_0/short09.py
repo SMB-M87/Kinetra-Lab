@@ -1,21 +1,10 @@
-"""Short 09, "Four tribes": the release's open world from minute ten to minute twenty.
-
-One idea: four tribes, each from another school and each school's graduates top of their class,
-share one world, and in ten simulated minutes two of them are gone. Which survive depends on the
-seed, not on the school. The bars are the census of the telemetry, frame by frame, and every
-number and minute the voice says is checked against it.
-"""
-
-# The stored open world from its minute ten, the whole world in view: real time for the hook,
-# then a time-lapse to minute twenty.
 SHOTS = [("world", "1080x1920", "follow=none keep_in=1 zoom=0:11.5 speed=0:1,640:1,670:90,840:90,870:3 frames=1500",
           ["--open-world", "--seconds", "720", "--speed", "1"])]
 
 HOOK = ("FOUR TRIBES, ONE WORLD", "10 MINUTES LATER…")
 
-# Tribe order of the open world and each tribe's color in Evo (as the v0.2.0 video's story.py).
 TRIBES = [("MEADOW", "#f27350"), ("MAZE", "#59b3f2"), ("RIFT", "#f2cc4d"), ("OPEN", "#bf80f2")]
-TICKS = 60 * 60  # ticks in a simulated minute
+TICKS = 60 * 60
 
 BARS = dict(k="bars", a=-1, b=99)
 
@@ -28,7 +17,6 @@ SCENES = [
         "And every school's graduates outlived the creatures their line began as.",
         "I saved this world at minute ten, the last moment all four were alive. The maze tribe was down to six."],
         overlays=[dict(k="lower", a=-1, b=2.9), BARS]),
-    # A few silent seconds of time-lapse, the bars moving, before the first tribe is gone.
     dict(id="maze", shot="world", start="on", lead=3.0, tail=0.3, lines=[
         "Minute thirteen: the maze tribe is gone."],
         overlays=[BARS]),
@@ -50,7 +38,6 @@ CAPTIONS = {
         "Minute 18: the meadow tribe follows. The open world's tribe now holds most of it.",
 }
 
-# What the voice says of the census: (scene, line, tribe, minute it is gone).
 GONE = [("maze", 0, 1, 13), ("meadow", 0, 0, 18)]
 
 CLAIMS = [
@@ -80,14 +67,12 @@ def check(c, by_id) -> None:
     twenty = next(d for d in track if d["tick"] >= 20 * TICKS)
     alive = [n for n in twenty["tribes"] if n]
     assert len(alive) == 2 and max(twenty["tribes"]) == twenty["tribes"][3], f"minute 20: {twenty['tribes']}"
-    # While the voice speaks of minute ten, the picture is in it.
     s = by_id["schools"]
     said = track[s["start"] + round(s["line_starts"][2] * c.FPS) + 60]
     assert said["tick"] < 11 * TICKS, f"the voice speaks of minute ten at {said['tick'] / TICKS:.1f}"
     s = by_id["meadow"]
     at = s["start"] + round(s["line_starts"][0] * c.FPS)
     assert max(track[at]["tribes"]) == track[at]["tribes"][3], "the open world's tribe is not the largest"
-    # One take: every scene goes on where the one before ended, so the census runs on.
     order = sorted(by_id.values(), key=lambda s: s["at"])
     for a, b in zip(order, order[1:]):
         assert b["start"] == a["start"] + a["frames"], f"{b['id']} does not follow {a['id']}"
@@ -95,16 +80,12 @@ def check(c, by_id) -> None:
 
 
 def measure_text(c) -> str:
-    """The census at minute twenty, for the texts to post."""
     twenty = next(d for d in c.footage("world").track if d["tick"] >= 20 * TICKS)
     return f"{twenty['pop']} grazers: {twenty['tribes']}"
 
 
-# ---------------------------------------------------------------- drawing of this short
-
 
 def draw_bars(draw, img, scene, o, t, alpha, age, d):
-    """The census per tribe, from this frame's telemetry, with the simulated minute."""
     import cut
     from edit import INK, MUTED, PANEL, font, rgba, spaced
     if alpha <= 0:

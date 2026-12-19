@@ -1,5 +1,3 @@
-// The classes that hold a part of the scene's state, and the tick's systems: their contracts
-// on their own, without a scene around them. The scene's suites and characterizations cover them in use.
 #include "demo/input/commands.h"
 #include "demo/simulation.h"
 #include "demo/world/body_store.h"
@@ -37,14 +35,12 @@ using demo::TerrainStreamer;
 using kinetra::Body;
 using kinetra::Vec2;
 
-/// A body at (`x`, 0), told apart by its position.
 Body at(float x) {
     Body body;
     body.position = {x, 0};
     return body;
 }
 
-/// The x of every body of `store`, in the world's order.
 std::vector<float> xs(const BodyStore &store) {
     std::vector<float> result;
     for (const auto &body : store.world().bodies())
@@ -52,14 +48,13 @@ std::vector<float> xs(const BodyStore &store) {
     return result;
 }
 
-/// The x of every mover of `store`, in mover order.
 std::vector<float> mover_xs(const BodyStore &store) {
     std::vector<float> result;
     for (const auto mover : store.movers())
         result.push_back(store.body(mover).position.x);
     return result;
 }
-} // namespace
+}
 
 TEST_CASE("a body store names its movers and its terrain by handles and keeps the movers' order") {
     BodyStore store;
@@ -104,20 +99,15 @@ TEST_CASE("a body store evicts movers by swap-remove and keeps every other handl
     CHECK_FALSE(store.world().contains(movers[0]));
     CHECK_FALSE(store.world().contains(movers[3]));
     CHECK(store.body(wall).position.x == 10);
-    // Removing mover 0 moved the world's last body, the wall, into its index; mover 3 was then
-    // the last body and left without moving another.
     CHECK(xs(store) == std::vector<float>{10, 1, 2});
     CHECK(store.world().gravity == Vec2{0, -2});
 
-    // The player, terrain, a body evicted before and a repeat are refused before anything
-    // changes.
     CHECK_THROWS_AS(store.evict(std::vector{movers[2]}), std::invalid_argument);
     CHECK_THROWS_AS(store.evict(std::vector{wall}), std::invalid_argument);
     CHECK_THROWS_AS(store.evict(std::vector{movers[0]}), std::invalid_argument);
     CHECK_THROWS_AS(store.evict(std::vector{movers[1], movers[1]}), std::invalid_argument);
     CHECK(xs(store) == std::vector<float>{10, 1, 2});
 
-    // A new mover comes after the others, and terrain leaves by swap-remove too.
     const auto added = store.add_mover(at(5));
     CHECK(store.mover_index(added) == 2);
     store.remove_terrain(wall);
@@ -140,7 +130,6 @@ TEST_CASE("a body store's arrange replaces every body, and every earlier handle 
 }
 
 TEST_CASE("a trip's planner smooths its route as the path settings ask, clear of obstacles (#247)") {
-    // A wall between the start and the goal: the route bends around it.
     const kinetra::Aabb area{{-10, -10}, {10, 10}};
     kinetra::Navigation navigation;
     navigation.rebuild(area, {kinetra::box_body({0, -2}, {1, 6}, kinetra::Motion::fixed)});
@@ -149,13 +138,10 @@ TEST_CASE("a trip's planner smooths its route as the path settings ask, clear of
     const auto route = navigation.path(from, to);
     REQUIRE(route.size() > 1);
     int fallbacks = 0;
-    // Off: Navigation::path(), bit for bit, whatever the corridor and motion.
     const auto off =
         demo::route_planning(navigation, grid, demo::PathSettings{}, demo::MotionTuning{}, 1, &fallbacks);
     CHECK(demo::route_planner(off)(from, to) == route);
     CHECK(demo::route_planner(navigation)(from, to) == route);
-    // Every method ends where the route ends, and every segment from the start is clear or one
-    // of the route's own.
     for (const auto method : {kinetra::PathSmoothing::shortcut, kinetra::PathSmoothing::funnel,
                               kinetra::PathSmoothing::catmull_rom, kinetra::PathSmoothing::funnel_catmull_rom,
                               kinetra::PathSmoothing::chaikin, kinetra::PathSmoothing::fillet}) {
@@ -172,8 +158,6 @@ TEST_CASE("a trip's planner smooths its route as the path settings ask, clear of
         }
     }
     CHECK(fallbacks >= 0);
-    // A start inside the wall's clearance envelope departs outward as planned: smoothing
-    // starts where the departure ends.
     const Vec2 pressed{-1.5f, 0};
     REQUIRE_FALSE(navigation.clear(pressed, pressed));
     const auto departing = navigation.path(pressed, to);
@@ -185,7 +169,6 @@ TEST_CASE("a trip's planner smooths its route as the path settings ask, clear of
     REQUIRE(from_departure.size() > 1);
     CHECK(from_departure.front() == departing.front());
     CHECK(from_departure.back() == departing.back());
-    // The player's walk plans and follows by the planning: pure pursuit heads along the route.
     PlayerWalker walker;
     const auto pursuit = demo::route_planning(
         navigation, grid,
@@ -205,9 +188,6 @@ TEST_CASE("flow fields group goals around anchors, march from every goal and las
     const kinetra::CorridorGrid grid{area.min - Vec2{0.5f, 0.5f}, {1, 1}};
     demo::FlowFields fields;
     std::vector<std::optional<demo::FlowGuide>> guides;
-    // Two travellers bound for goals within the radius of the first, the anchor, share a field;
-    // a third, within the radius of the second but not of the anchor, is no member (anchors,
-    // not chains), and alone it gets none.
     const std::vector<demo::FlowTraveller> travellers{
         {{-6, 0}, {6, 0}}, {{-6, 2}, {7, 1}}, {{-6, -2}, {8.5f, 2.5f}}};
     CHECK(fields.update(navigation, grid, area, 1, travellers, 2, 2, guides) == 1);
@@ -218,33 +198,26 @@ TEST_CASE("flow fields group goals around anchors, march from every goal and las
     CHECK_FALSE(guides[2]);
     CHECK(guides[0]->field == guides[1]->field);
     CHECK(guides[0]->anchor == Vec2{6, 0});
-    // The field ends the radius beyond the group's goal farthest from the anchor.
     CHECK(guides[0]->reach == doctest::Approx(2 + std::sqrt(2.f)));
     CHECK(guides[0]->reached({6, 3}));
     CHECK_FALSE(guides[0]->reached({-6, 0}));
-    // It leads round the wall: from the left the descent heads away from the straight line.
     const Vec2 direction = guides[0]->direction({-3, 0});
     CHECK(kinetra::length(direction) == doctest::Approx(1));
     CHECK(std::abs(direction.y) > 0.1f);
-    // Near one of its sources an agent is at the bottom of the field.
     CHECK(guides[0]->bottom({7.2f, 1.1f}));
     CHECK_FALSE(guides[0]->bottom({3, 1}));
-    // One traveller arrived: the field stays, not built again, while its crowd lasts.
     const std::vector<demo::FlowTraveller> one_left{{{-4, 2}, {7, 1}}};
     CHECK(fields.update(navigation, grid, area, 1, one_left, 2, 2, guides) == 0);
     CHECK(fields.size() == 1);
     REQUIRE(guides[0]);
-    // None left: it goes. A new navigation builds anew.
     CHECK(fields.update(navigation, grid, area, 1, {}, 2, 2, guides) == 0);
     CHECK(fields.size() == 0);
     CHECK(fields.update(navigation, grid, area, 1, travellers, 2, 2, guides) == 1);
     CHECK(fields.update(navigation, grid, area, 2, travellers, 2, 2, guides) == 1);
-    // A radius of zero shares a field among equal goals alone, as the design's D7 says.
     demo::FlowFields exact;
     CHECK(exact.update(navigation, grid, area, 1, travellers, 2, 0, guides) == 0);
     const std::vector<demo::FlowTraveller> same{{{-6, 0}, {6, 0}}, {{-6, 2}, {6, 0}}};
     CHECK(exact.update(navigation, grid, area, 1, same, 2, 0, guides) == 1);
-    // A field needs at least two travellers and a radius of zero or more.
     CHECK_THROWS_AS(exact.update(navigation, grid, area, 1, same, 1, 0, guides), std::invalid_argument);
     CHECK_THROWS_AS(exact.update(navigation, grid, area, 1, same, 2, -1, guides), std::invalid_argument);
 }
@@ -259,7 +232,6 @@ TEST_CASE("the player's walk ends on input and at its goal, and refuses a point 
     CHECK(walker.goal() == Vec2{5, 0});
     CHECK_FALSE(walker.route().empty());
 
-    // Standing still keeps the walk; any move or turn takes over.
     walker.yield_to(PlayerControl{});
     CHECK(walker.walking());
     walker.yield_to(PlayerControl{.turn_left = true});
@@ -282,7 +254,6 @@ TEST_CASE("a selection picks an awake agent near a click and finds it again by i
     for (float x : {0.f, 3.f, 6.f})
         bodies.add_mover(at(x));
     const auto movers = bodies.movers();
-    // Agent 0 sleeps; agents 1 and 2 are awake.
     std::vector<demo::Agent> agents{{movers[0], 0, {0, 0}}, {movers[1], 1, {3, 0}}, {movers[2], 2, {6, 0}}};
     for (std::size_t i = 1; i < agents.size(); ++i)
         agents[i].update_visibility(kinetra::bounds(bodies.body(movers[i])), bodies.body(movers[i]));
@@ -298,7 +269,6 @@ TEST_CASE("a selection picks an awake agent near a click and finds it again by i
     CHECK(selection.holds(agents[2]));
     CHECK_FALSE(selection.holds(agents[1]));
 
-    // The index tolerates a home a hair away; eviction's exact comparison does not.
     agents.erase(agents.begin() + 2);
     agents.emplace_back(movers[2], 2, Vec2{6.0005f, 0});
     CHECK(selection.index(agents) == 2);
@@ -324,11 +294,9 @@ TEST_CASE("a terrain streamer loads the terrain within the retained area behind 
     CHECK(bodies.world().bodies().size() == 1 + streamer.loaded().size());
     for (std::size_t i = 0; i < streamer.loaded().size(); ++i) {
         CHECK(retained.overlaps(kinetra::bounds(streamer.loaded()[i])));
-        // A first load inserts in loaded order, behind the movers.
         CHECK(bodies.world().handle(1 + i) == streamer.handles()[i]);
         CHECK(bodies.body(streamer.handles()[i]).position == streamer.loaded()[i].position);
     }
-    // Every loaded body is found near its own bounds.
     const auto near = streamer.loaded_near(kinetra::bounds(streamer.loaded()[0]));
     CHECK(std::find(near.begin(), near.end(), std::size_t{0}) != near.end());
 }
@@ -346,8 +314,6 @@ TEST_CASE("a terrain streamer keeps the handles of the bodies it loads again and
     REQUIRE(streamer.update(second));
     streamer.load(second, view, bodies);
 
-    // Every loaded body is in the world under its handle; a body loaded before as well keeps
-    // its handle, and a body no longer loaded left the world.
     REQUIRE(streamer.handles().size() == streamer.loaded().size());
     CHECK(bodies.world().bodies().size() == 1 + streamer.loaded().size());
     std::size_t kept = 0;
@@ -375,7 +341,6 @@ TEST_CASE("a terrain streamer's arrange rejects an invalid area before it change
     const std::vector walls{at(3), at(4)};
     streamer.arrange(walls, {{-10, -10}, {10, 10}});
     REQUIRE(streamer.loaded().size() == 2);
-    // The obstacles enter the world at place(), in their order.
     CHECK(streamer.handles()[0] == kinetra::BodyHandle{});
     streamer.place(bodies);
     CHECK(xs(bodies) == std::vector<float>{3, 4});
@@ -385,7 +350,6 @@ TEST_CASE("a terrain streamer's arrange rejects an invalid area before it change
     CHECK(streamer.loaded()[1].position.x == 4);
     CHECK(streamer.handles()[1] == placed);
     CHECK(streamer.loaded_near({{2.5f, -0.5f}, {3.5f, 0.5f}}).size() >= 1);
-    // A new arrangement removes the obstacles placed before at the next place().
     streamer.arrange({at(5)}, {{-10, -10}, {10, 10}});
     streamer.place(bodies);
     CHECK(xs(bodies) == std::vector<float>{5});
@@ -393,8 +357,6 @@ TEST_CASE("a terrain streamer's arrange rejects an invalid area before it change
 
 TEST_CASE("a tick counts the agents its avoidance limits, and a replay of its kept inputs records another "
           "choice as the tick would have, moving nothing") {
-    // Movers 0 and 1 the player and an awake agent that walk at each other, so that steering
-    // sees a neighbor, and mover 2 a second awake agent beside them.
     const auto build = [](BodyStore &bodies, std::vector<demo::Agent> &agents) {
         for (const Vec2 position : {Vec2{0, -1}, Vec2{0, 1}, Vec2{1.5f, 0}}) {
             Body body;
@@ -416,8 +378,6 @@ TEST_CASE("a tick counts the agents its avoidance limits, and a replay of its ke
         agents[0].retarget({0, -6});
         agents[1].retarget({-4, 0});
     };
-    // Two equal worlds: one ticks recording nothing and keeps its inputs, the other ticks
-    // recording every body's forces and aids.
     BodyStore kept_bodies, recorded_bodies;
     std::vector<demo::Agent> kept_agents, recorded_agents;
     build(kept_bodies, kept_agents);
@@ -447,7 +407,6 @@ TEST_CASE("a tick counts the agents its avoidance limits, and a replay of its ke
     auto kept_tick = context(kept_bodies, kept_agents, kept_walker, kept, kept_passing);
     auto recorded_tick =
         context(recorded_bodies, recorded_agents, recorded_walker, recorded, recorded_passing);
-    // The player walks to a goal, so that it steers too.
     REQUIRE(
         kept_walker.walk_to(kept_bodies.body(kept_bodies.player()).position, {0, 6}, terrain.navigation()));
     REQUIRE(recorded_walker.walk_to(recorded_bodies.body(recorded_bodies.player()).position, {0, 6},
@@ -461,14 +420,11 @@ TEST_CASE("a tick counts the agents its avoidance limits, and a replay of its ke
         demo::SteerPlayer{}.run(*tick);
     }
     REQUIRE(kept_tick.steered.size() == 3);
-    // The counter is the tick's, the same under any choice; only awake agents count.
     CHECK(kept_tick.avoidance_limited == recorded_tick.avoidance_limited);
     CHECK(kept_tick.avoidance_limited <= kept_agents.size());
     CHECK(kept.current());
     CHECK(kept.aids(kept_bodies.movers()[1]) == nullptr);
 
-    // Another choice needs a refill; the replay steers again and records what the tick that
-    // recorded everything recorded, bit for bit.
     std::vector<Vec2> accelerations;
     for (const auto mover : kept_bodies.movers())
         accelerations.push_back(kept_bodies.body(mover).acceleration);
@@ -493,18 +449,14 @@ TEST_CASE("a tick counts the agents its avoidance limits, and a replay of its ke
         CHECK(kept.aids(body)->wanted == recorded.aids(other)->wanted);
         CHECK(kept.aids(body)->sensed.size() == recorded.aids(other)->sensed.size());
         CHECK(kept.aids(body)->encounter.has_value() == recorded.aids(other)->encounter.has_value());
-        // Nothing moves, and the counter stays the tick's.
         CHECK(kept_bodies.body(body).acceleration == accelerations[i]);
     }
     CHECK(kept_tick.avoidance_limited == limited);
-    // A frame whose choice did not change refills nothing.
     refill.run(kept_tick);
     CHECK_FALSE(refill.refilled());
 }
 
 TEST_CASE("the tick's systems hold the sleeping agents still through physics and steer the awake ones") {
-    // Mover 0 is the player, mover 1 a sleeping agent that falls under gravity unless it is
-    // held, mover 2 an awake agent.
     BodyStore bodies;
     for (float x : {-6.f, 0.f, 6.f}) {
         Body body = at(x);
@@ -553,8 +505,6 @@ TEST_CASE("the tick's systems hold the sleeping agents still through physics and
 
     demo::NavigateAgents{}.run(tick);
     CHECK(tick.targets.size() == 2);
-    // The sleeping agent's body sleeps in the world, the awake one's does not; the world, not
-    // the tick, keeps the sleeper still, so its body itself is left as it is.
     CHECK(bodies.world().asleep(movers[1]));
     CHECK_FALSE(bodies.world().asleep(movers[2]));
     CHECK_FALSE(bodies.world().asleep(movers[0]));
@@ -564,7 +514,6 @@ TEST_CASE("the tick's systems hold the sleeping agents still through physics and
     demo::SteerPlayer{}.run(tick);
     CHECK(record.forces(movers[2]) != nullptr);
     CHECK(record.forces(movers[1]) == nullptr);
-    // The player follows its input: no route, so nothing is recorded for it.
     CHECK(record.forces(movers[0]) == nullptr);
     CHECK(bodies.body(movers[0]).acceleration.x > 0);
 
@@ -578,8 +527,6 @@ TEST_CASE("the tick's systems hold the sleeping agents still through physics and
     CHECK(held.motion == kinetra::Motion::dynamic);
     CHECK(bodies.body(movers[0]).velocity.x > 0);
 
-    // Woken, the agent's body is awake in the world at the next tick and goes on from the
-    // state it fell asleep with: it moves on down and gravity speeds it up.
     agents[0].update_visibility(kinetra::bounds(bodies.body(movers[1])), bodies.body(movers[1]));
     REQUIRE(agents[0].active());
     demo::NavigateAgents{}.run(tick);
@@ -589,7 +536,6 @@ TEST_CASE("the tick's systems hold the sleeping agents still through physics and
     CHECK(bodies.body(movers[1]).position.y < asleep.position.y);
     CHECK(bodies.body(movers[1]).velocity.y < asleep.velocity.y);
 
-    // Asleep again, it stays where it is.
     agents[0].update_visibility({{100, 100}, {101, 101}}, bodies.body(movers[1]));
     REQUIRE_FALSE(agents[0].active());
     demo::NavigateAgents{}.run(tick);
@@ -602,7 +548,6 @@ TEST_CASE("the tick's systems hold the sleeping agents still through physics and
 
 TEST_CASE("passing plans lanes for two agents commanded head-on, and ends the plan on a cancel or "
           "when it is turned off") {
-    // Mover 0 is the player, movers 1 and 2 two awake agents that travel toward each other.
     BodyStore bodies;
     for (const Vec2 position : {Vec2{0, -10}, Vec2{-5, 0}, Vec2{5, 0}}) {
         Body body;
@@ -629,8 +574,6 @@ TEST_CASE("passing plans lanes for two agents commanded head-on, and ends the pl
     const demo::Tuning tuning;
     const PlayerControl control;
     demo::PassingAdapter passing;
-    // Runs one tick with `passing` in its place, and returns the targets that the agents'
-    // navigation set, before passing.
     const auto tick_once = [&] {
         record.begin(bodies.movers(), kinetra::DiagnosticInputs::dropped);
         demo::TickContext tick{.dt = 1.f / 120,
@@ -673,15 +616,12 @@ TEST_CASE("passing plans lanes for two agents commanded head-on, and ends the pl
     REQUIRE(formed);
     REQUIRE(passing.plans().size() == 1);
     const auto plan = passing.plans().front();
-    // Mover indices are indices into the store's movers.
     CHECK(std::min(plan.movers[0], plan.movers[1]) == 1);
     CHECK(std::max(plan.movers[0], plan.movers[1]) == 2);
     CHECK(replaced);
     passing.clear_events();
     CHECK(passing.events().empty());
 
-    // A new goal for one agent ends the plan; both agents plan their routes again, and no
-    // event is recorded.
     for (int i = 0; i < 10; ++i)
         tick_once();
     REQUIRE(passing.plans().size() == 1);
@@ -692,7 +632,6 @@ TEST_CASE("passing plans lanes for two agents commanded head-on, and ends the pl
     CHECK(agents[0].replan_in() == 0);
     CHECK(agents[1].replan_in() == 0);
 
-    // Turned off, passing ends its plans and steps no more.
     for (int i = 0; i < 240 && passing.plans().empty(); ++i)
         tick_once();
     REQUIRE(passing.plans().size() == 1);
@@ -706,7 +645,6 @@ TEST_CASE("passing plans lanes for two agents commanded head-on, and ends the pl
 
 TEST_CASE("a showcase runner clears the passing events, sends the agents on and ends the passing plans "
           "of the agents it sends") {
-    // Mover 0 is the player, movers 1 and 2 two awake agents commanded head-on, with passing on.
     BodyStore bodies;
     for (const Vec2 position : {Vec2{0, -10}, Vec2{-5, 0}, Vec2{5, 0}}) {
         Body body;
@@ -747,7 +685,6 @@ TEST_CASE("a showcase runner clears the passing events, sends the agents on and 
                                  .record = record,
                                  .passing = passing};
     };
-    // Runs one tick with the runner first, as the scene's pipeline does.
     const auto tick_once = [&] {
         record.begin(bodies.movers(), kinetra::DiagnosticInputs::dropped);
         auto tick = context();
@@ -759,8 +696,6 @@ TEST_CASE("a showcase runner clears the passing events, sends the agents on and 
         demo::StepWorld{}.run(tick);
     };
 
-    // Without a script the runner only clears the last tick's passing events, and a release
-    // does nothing.
     CHECK_FALSE(runner.showcase().has_value());
     CHECK_NOTHROW(runner.release(7));
     bool formed = false;
@@ -776,9 +711,7 @@ TEST_CASE("a showcase runner clears the passing events, sends the agents on and 
     CHECK(passing.events().empty());
     CHECK(passing.plans().size() == 1);
 
-    // A script for another number of agents changes nothing.
     const auto script = [](std::size_t agent_count) {
-        // Two lures that stand still at (-5, 6) and (5, 6); agent i follows lure i.
         std::vector<demo::Lure> lures{{{{-5, 6}, {5, 6}}, 0, 0}, {{{5, 6}, {-5, 6}}, 0, 0}};
         std::vector<demo::Slot> slots;
         for (std::size_t i = 0; i < agent_count; ++i)
@@ -789,8 +722,6 @@ TEST_CASE("a showcase runner clears the passing events, sends the agents on and 
     CHECK_FALSE(runner.showcase().has_value());
     CHECK(passing.plans().size() == 1);
 
-    // Started, the script sends both agents to their lures at once: their plan ends without
-    // an event and both plan their routes again.
     runner.start(script(2), agents, passing);
     REQUIRE(runner.showcase().has_value());
     CHECK(agents[0].goal() == Vec2{-5, 6});
@@ -801,8 +732,6 @@ TEST_CASE("a showcase runner clears the passing events, sends the agents on and 
     CHECK(agents[1].replan_in() == 0);
     CHECK_THROWS_AS(runner.release(2), std::out_of_range);
 
-    // The script sends its agents again every quarter second as the ticks advance it, except
-    // one released to a user's command.
     runner.release(0);
     agents[0].retarget({0, -5});
     agents[1].retarget({0, 5});
@@ -811,7 +740,6 @@ TEST_CASE("a showcase runner clears the passing events, sends the agents on and 
     CHECK(agents[0].goal() == Vec2{0, -5});
     CHECK(agents[1].goal() == Vec2{5, 6});
 
-    // Stopped, it sends nobody; the agents keep their goals.
     runner.stop();
     CHECK_FALSE(runner.showcase().has_value());
     agents[1].retarget({0, 5});
@@ -821,7 +749,6 @@ TEST_CASE("a showcase runner clears the passing events, sends the agents on and 
 }
 
 TEST_CASE("a population spawns once per chunk, behind the movers, and again in a chunk it forgot") {
-    // One mover far away and one terrain body.
     BodyStore bodies;
     bodies.set_player(bodies.add_mover(at(500)));
     const auto wall = bodies.insert_terrain(at(1000));
@@ -830,7 +757,6 @@ TEST_CASE("a population spawns once per chunk, behind the movers, and again in a
     Population population;
     const kinetra::Aabb chunk{{1, 1}, {31, 31}};
 
-    // The new bodies follow the movers among the movers, and the terrain stays.
     REQUIRE(population.populate_chunks(chunk, terrain, bodies));
     const auto first = population.agents().size();
     REQUIRE(first > 0);
@@ -847,10 +773,8 @@ TEST_CASE("a population spawns once per chunk, behind the movers, and again in a
         CHECK((position.x >= 2 && position.x <= 30 && position.y >= 2 && position.y <= 30));
     }
 
-    // A populated chunk spawns nothing again while it stays resident.
     CHECK_FALSE(population.populate_chunks(chunk, terrain, bodies));
     CHECK(population.agents().size() == first);
-    // Forgotten once it left the retained area, it spawns again.
     population.forget_chunks({{40, 40}, {60, 60}});
     CHECK(population.populated().empty());
     CHECK(population.populate_chunks(chunk, terrain, bodies));
@@ -874,7 +798,6 @@ TEST_CASE("a population starts around the player's start and marks its chunks po
 }
 
 TEST_CASE("a population places, commands and evicts its agents") {
-    // Mover 0 is the player, movers 1 to 3 bodies for agents, and one terrain body.
     BodyStore bodies;
     for (const float x : {0.f, 2.f, 4.f, 6.f})
         bodies.add_mover(at(x));
@@ -885,7 +808,6 @@ TEST_CASE("a population places, commands and evicts its agents") {
     demo::ShowcaseRunner showcase;
     Population population;
 
-    // A placement on the player, on terrain or twice on one body changes nothing.
     const std::vector on_player{movers[1], movers[0]}, on_terrain{movers[1], wall},
         twice{movers[1], movers[1]}, placed{movers[1], movers[2], movers[3]};
     for (const auto &ids : {on_player, on_terrain, twice})
@@ -899,7 +821,6 @@ TEST_CASE("a population places, commands and evicts its agents") {
         CHECK(population.agents()[i].active());
     }
 
-    // An awake agent takes a command, a dormant one ignores it.
     population.wake({{1, -1}, {3, 1}}, bodies);
     CHECK(population.agents()[0].active());
     CHECK_FALSE(population.agents()[1].active());
@@ -910,10 +831,8 @@ TEST_CASE("a population places, commands and evicts its agents") {
     CHECK(population.agents()[1].goal() == dormant_goal);
     CHECK_THROWS_AS(population.command(3, {0, 0}, passing, showcase), std::out_of_range);
 
-    // Evicting mover 2 drops its agent and the selection that held it; the others keep their
-    // bodies, without a remap.
     Selection selection;
-    REQUIRE(selection.pick(population.agents(), bodies, {4, 0}) == false); // asleep
+    REQUIRE(selection.pick(population.agents(), bodies, {4, 0}) == false);
     population.wake({{-10, -10}, {10, 10}}, bodies);
     REQUIRE(selection.pick(population.agents(), bodies, {4, 0}));
     bodies.evict(std::vector{movers[2]});
@@ -933,8 +852,6 @@ TEST_CASE("the passing coordinator's tuning keeps its rules in seconds at every 
     };
     const auto reference = at(120);
     CHECK(reference.prediction.sample_interval == 4);
-    // The sample interval is the same time and the progress the same distance at every tick
-    // rate; the timeout was in seconds already.
     for (const auto &[rate, samples] : {std::pair{60.0, 2}, std::pair{240.0, 8}, std::pair{480.0, 16}}) {
         CAPTURE(rate);
         const auto tuning = at(rate);
@@ -974,15 +891,12 @@ TEST_CASE("reciprocal avoidance escapes an overlap within one reference tick at 
         demo::PrepareTick{}.run(tick);
         CHECK(tick.snapshot.avoidance.overlap_horizon == demo::reference_tick_seconds);
     }
-    // The reference tick is Demo's tick at 120 ticks per second, as the simulation receives it.
     CHECK(demo::reference_tick_seconds == float(demo::tick_seconds));
 }
 
 TEST_CASE("a steering wanderer's angle drifts once per reference tick at any tick rate") {
     TerrainStreamer terrain(1);
     terrain.arrange({}, {{-20, -20}, {20, 20}});
-    // A body that travels, within its home range: its goal follows from its velocity and its
-    // wander angle alone.
     Body body = at(1);
     body.velocity = {3, 1};
     const auto goals = [&](double ticks_per_second, int ticks) {
@@ -999,18 +913,14 @@ TEST_CASE("a steering wanderer's angle drifts once per reference tick at any tic
     const auto reference = goals(120, 12);
     for (const auto rate : {60, 240, 480}) {
         CAPTURE(rate);
-        // After the same seconds, the same angle: the same draws, each of one reference tick.
         CHECK(goals(rate, 12 * rate / 120).back() == reference.back());
     }
-    // At 240 ticks per second the angle holds for two ticks between draws.
     const auto fine = goals(240, 4);
     CHECK(fine[1] == reference[0]);
     CHECK(fine[3] == reference[1]);
 }
 
 TEST_CASE("an agent arrives in the tick whose step reached its goal") {
-    // An agent 0.65 units short of its goal at 4 units per second: the step of 1/60 s brings it
-    // within its 0.6 units of arrival distance.
     const auto arrives_in_first_tick = [] {
         BodyStore bodies;
         Body player = at(-10);
@@ -1054,6 +964,5 @@ TEST_CASE("an agent arrives in the tick whose step reached its goal") {
         REQUIRE(bodies.body(bodies.movers()[1]).position.x > 0.05f);
         return agents[0].holding();
     };
-    // The arrival reads the state the step left, before a script's next command.
     CHECK(arrives_in_first_tick());
 }

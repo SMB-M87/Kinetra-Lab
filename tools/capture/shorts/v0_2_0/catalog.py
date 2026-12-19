@@ -1,16 +1,3 @@
-"""The shorts of v0.2.0 and the texts the user posts with them: ten in week 1, then in weeks 2 and
-3 an explainer or a comparison of every showcase of Demo and i4sim, the comparisons in two series
-(*Guess which one is my old code* and *I deleted one rule*).
-
-Every short has a number, a slug (its file names are NN-slug.*), its hook, its layout, and the
-texts of its posts: the YouTube title (at most 60 characters) and description, the X post (at
-most 240 characters, the hook first, ending in a question) and the reply that carries the link,
-and the alt text of the video. `release.py` writes them into the draft release with the posting
-schedule; `check_texts()` refuses a text a platform would cut or that breaks the rules above.
-
-A short whose script exists (`script` names its module) can be rendered; the others are planned,
-and their texts are proposals until the user approves their hooks.
-"""
 from __future__ import annotations
 
 REPO = "github.com/SMB-M87/Kinetra-Lab"
@@ -138,8 +125,6 @@ SHORTS = [
          alt="One creature, ringed, is followed through its life among its tribe, with its age, energy and "
              "children counted at the top; at the end a camp lights its first fire."),
 
-    # Weeks 2 and 3: one explainer or comparison per showcase of Demo and i4sim. The comparisons
-    # come in two series: "Guess which one is my old code" (Demo) and "I deleted one rule" (i4sim).
     dict(n="11", slug="i-broke-my-maze", layout="panel: Demo's Maze in its debug view",
          title="I built a maze for my agents. Then I broke it",
          hook="I built a maze for my agents. Then I broke it. On purpose.",
@@ -454,7 +439,6 @@ SHORTS = [
              "it stays and the other robot waits behind it while a red counter labelled STUCK runs."),
 ]
 
-# The posting schedule of the week after the render: one or two a day, at Dutch time (CET).
 SCHEDULE = [
     ("Mon 14 Dec", "17:30", "01", "The proof opens the week: the strangest hook and the experiment that settles it."),
     ("Tue 15 Dec", "12:30", "02", "A short, wordless-looking crowd piece for the lunch scroll."),
@@ -466,10 +450,6 @@ SCHEDULE = [
     ("Sat 19 Dec", "11:00", "08", "Weekend: a time-lapse to watch twice."),
     ("Sat 19 Dec", "17:00", "09", "The stakes of the open world, which the launcher opens."),
     ("Sun 20 Dec", "17:00", "10", "The longest piece last, when people have time, and it closes the story of the week."),
-    # Weeks 2 and 3: two a day, at 12:30 and 18:00 (11:00 and 17:00 on holidays and weekends).
-    # Robot conflicts drew the most views of week 1 (07), so the two series open with them: the
-    # sequel to 07 first, then "I deleted one rule" and "Guess which one is my old code" by turns,
-    # each with its explainer close by for the viewers it brings in.
     ("Mon 21 Dec", "12:30", "30", "The sequel to 07, week 1's most watched: the same two robots, and the rule deleted."),
     ("Mon 21 Dec", "18:00", "27", "Opens the series I deleted one rule, at the evening peak."),
     ("Tue 22 Dec", "12:30", "14", "Opens the series Guess which one is my old code: a question to answer in the comments."),
@@ -512,7 +492,6 @@ def youtube_description(s: dict) -> str:
 
 
 def check_texts() -> None:
-    """Refuses a text that a platform would cut or that breaks the rules of the posts."""
     assert [s["n"] for s in SHORTS] == [f"{i:02}" for i in range(1, len(SHORTS) + 1)]
     assert len({s["slug"] for s in SHORTS}) == len(SHORTS), "every slug names one short"
     assert sorted(n for _, _, n, _ in SCHEDULE) == [s["n"] for s in SHORTS], "every short is posted once"

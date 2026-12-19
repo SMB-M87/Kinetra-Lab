@@ -1,7 +1,3 @@
-// The open world's map and the jump to the next group (#631): where the panel sits, what the
-// map shows and what a press on it does. The map itself is the UI kit's minimap
-// (kinetra/runtime/ui/minimap.h); the groups are Application::clusters().
-
 #include "evo/presentation/presentation.h"
 
 #include <kinetra/runtime/hud_text.h>
@@ -21,24 +17,16 @@ using kinetra::Vec2;
 constexpr std::string_view map_card = "evo.hud.map", next_group_card = "evo.hud.next_group",
                            fold_card = "evo.hud.map_fold";
 
-/// The glyph of the map's fold button: `-` folds the open map, `+` opens the folded one.
 std::string_view fold_glyph(const Application &application) {
     return application.map_folded ? "+" : "-";
 }
 constexpr std::string_view next_group_label = "NEXT GROUP  G";
-/// The radius of a group's dot, in panel pixels: smallest_dot for one creature among many, and
-/// dot_growth more for the largest group, in proportion to the count between.
 constexpr float smallest_dot = 2, dot_growth = 5;
-/// The lowest the map gets in a low window, in panel pixels.
 constexpr float smallest_map_height = 60;
-/// Room between the map's panel and the panels below it, in screen pixels.
 constexpr float below_map = 6;
 
-/// The explored squares of `terrain` as boxes, the squares of one column that touch merged into
-/// one box: a map of a long trail draws a few boxes instead of every square.
 std::vector<kinetra::Aabb> explored_runs(const OpenTerrain &terrain) {
     std::vector<kinetra::Aabb> runs;
-    // revealed() orders the squares by column, then by row, so a run is a stretch of the list.
     for (const auto cell : terrain.revealed()) {
         const auto *tile = terrain.at(kinetra::grid_cell_center(cell, OpenTerrain::tile_size));
         if (!tile)
@@ -52,7 +40,7 @@ std::vector<kinetra::Aabb> explored_runs(const OpenTerrain &terrain) {
     return runs;
 }
 
-} // namespace
+}
 
 std::optional<MapLayout> map_layout(const Application &application, const kinetra::ui::Theme &theme,
                                     Vec2 viewport) {
@@ -64,8 +52,6 @@ std::optional<MapLayout> map_layout(const Application &application, const kinetr
     kinetra::ui::Frame frame(none, theme, scale, state);
     const float row = theme.metrics.row_height * scale, gap = theme.metrics.gap * scale,
                 padding = theme.metrics.padding * scale;
-    // A title row, the map and the button, inside the panel's padding; the map gives up height
-    // to keep the panel in the window's upper half, above the touch controls of a low window.
     const float chrome = row + 2 * padding + gap + row;
     const float room = viewport.y / 2 - flows_panel_clear_top - chrome;
     const float shown_height = std::clamp(room, smallest_map_height * scale, map_height * scale);
@@ -100,10 +86,8 @@ MapContent map_content(const Application &application, const kinetra::ui::Theme 
     }
     const auto &clusters = application.clusters();
     const float largest = clusters.empty() ? 1.f : static_cast<float>(clusters.front().count);
-    // Largest first in clusters(): drawn backwards, so the largest dot lies on top.
     for (const auto &cluster : std::views::reverse(clusters)) {
         const float share = static_cast<float>(cluster.count) / largest;
-        // The census panel's colors: a tribe's category, the danger color for hunters.
         const auto &categories = theme.colors.categories;
         const auto color =
             cluster.tribes.empty() ? theme.colors.danger : categories[cluster.tribe % categories.size()];
@@ -155,4 +139,4 @@ void draw_map(kinetra::Runtime &runtime, const Application &application) {
     kinetra::ui::button(frame, layout->button, next_group_label, next_group_card);
 }
 
-} // namespace evo
+}

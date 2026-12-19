@@ -11,7 +11,6 @@
 
 namespace evo {
 namespace {
-/// The living creature with the most children, the oldest among equals; none in an empty meadow.
 const Creature *most_children(const World &world) {
     const Creature *best = nullptr;
     for (const auto &creature : world.creatures())
@@ -19,7 +18,7 @@ const Creature *most_children(const World &world) {
             best = &creature;
     return best;
 }
-} // namespace
+}
 
 std::size_t record(kinetra::Runtime &runtime, Session &session, const Recording &recording,
                    std::ostream &out) {
@@ -28,7 +27,6 @@ std::size_t record(kinetra::Runtime &runtime, Session &session, const Recording 
         recording.shrink < 1 || recording.shrink > 8)
         throw std::invalid_argument("Invalid recording");
     auto &application = session.application();
-    // Every frame runs all of its ticks, however long they take: the film, not the clock, counts.
     session.run_every_due_tick();
     application.ups = Application::real_time_ups * static_cast<std::uint64_t>(recording.speed);
     runtime.reader().read_back(true);
@@ -44,7 +42,6 @@ std::size_t record(kinetra::Runtime &runtime, Session &session, const Recording 
         if (recording.brain && !application.selected())
             if (const auto *creature = most_children(application.world()))
                 input.move_to(runtime.camera.world_to_screen(creature->position)).click();
-        // The first frame shows the meadow as it starts.
         session.advance(frame == 0 ? 0 : frame_seconds, input.next_frame(), runtime.camera);
         session.render(runtime);
         const auto &pixels = runtime.reader().frame();
@@ -60,4 +57,4 @@ std::size_t record(kinetra::Runtime &runtime, Session &session, const Recording 
     return written;
 }
 
-} // namespace evo
+}

@@ -1,6 +1,3 @@
-// Headless tests for the Demo scene: seeded terrain streaming, obstacles, agent
-// population and lifecycle, wandering by steering and by route, navigation, the path
-// follower and Ghost isolation.
 #include "demo/simulation.h"
 
 #include <kinetra/simulation/avoidance.h>
@@ -22,7 +19,6 @@
 using namespace kinetra;
 
 namespace {
-// Compare all generated shape/material fields rather than object padding bytes.
 bool same(const Body &a, const Body &b) {
     if (a.vertices.size() != b.vertices.size())
         return false;
@@ -47,7 +43,6 @@ bool same(const demo::Terrain::Chunks &a, const demo::Terrain::Chunks &b) {
     }
     return true;
 }
-/// Checks that `terrain` rejects `view` with std::invalid_argument and keeps its chunks.
 void rejects(demo::Terrain &terrain, Aabb view) {
     const auto before = terrain.chunks();
     bool rejected = false;
@@ -60,7 +55,6 @@ void rejects(demo::Terrain &terrain, Aabb view) {
                   "Invalid view changed terrain or was accepted");
 }
 
-/// A fixed 2 by 14 box wall at the origin, rotated by `angle` radians.
 Body wall_box(float angle) {
     Body obstacle;
     obstacle.motion = Motion::fixed;
@@ -70,29 +64,22 @@ Body wall_box(float angle) {
     return obstacle;
 }
 
-/// The default tuning, but with wander by planned routes; the home range stays 12 world units.
 demo::Tuning route_wander() {
     demo::Tuning tuning;
     tuning.wander.mode = demo::WanderMode::route;
     return tuning;
 }
 
-/// Route wander that never turns back toward home. The cases that pin the legs of a freely
-/// roaming agent use it: they were written before agents had a home range.
 demo::Tuning free_route_wander() {
     demo::Tuning tuning = route_wander();
     tuning.wander.range = 1e6f;
     return tuning;
 }
 
-/// Fixed step of the Demo's clock in seconds.
 constexpr float tick_seconds = 1.f / 120;
 
-/// A view that keeps an agent anywhere in these tests active.
 constexpr Aabb everywhere{{-1000, -1000}, {1000, 1000}};
 
-/// Moves `body` one tick toward `target` the way the scene moves an agent that has open
-/// space around it.
 void follow(Body &body, Vec2 target, const demo::Tuning &tuning) {
     Steering settings;
     settings.max_speed = tuning.motion.max_speed;
@@ -104,7 +91,6 @@ void follow(Body &body, Vec2 target, const demo::Tuning &tuning) {
     integrate(body, tick_seconds);
 }
 
-/// The player's controlled box body without friction, at `position`.
 Body follower_player(Vec2 position) {
     Body player;
     player.motion = Motion::controlled;
@@ -114,7 +100,7 @@ Body follower_player(Vec2 position) {
     player.friction = 0;
     return player;
 }
-} // namespace
+}
 
 TEST_CASE("the demo population includes triangle pentagon and hexagon agents") {
     demo::Simulation shape_scene(10, 42);
@@ -147,7 +133,6 @@ TEST_CASE("seeded terrain unloads distant chunks reloads unchanged and rejects i
     }
     terrain.update(origin);
     CHECK_MESSAGE(same(original, terrain.chunks()), "Reloading changed terrain");
-    // An exact negative boundary must use floor, not truncation toward zero.
     terrain.update({{-32.1f, -0.1f}, {-32.1f, -0.1f}});
     CHECK_MESSAGE((terrain.chunks().size() == 9 && terrain.chunks().contains({-3, -2}) &&
                    terrain.chunks().contains({-1, 0})),
@@ -229,7 +214,6 @@ TEST_CASE("scene streaming keeps the player and gravity and loads physics only n
     scene.stream(camera);
     CHECK_MESSAGE(scene.streamer().terrain().chunks().size() > original.size(),
                   "Zoom/resize did not load a larger area");
-    // The regenerated shapes participate in physics, not just rendering.
     for (const auto &[coordinate, bodies] : scene.streamer().terrain().chunks())
         if (!bodies.empty()) {
             scene.moving_body(scene.bodies().player()).position = bodies.front().position;
@@ -245,10 +229,8 @@ TEST_CASE("scene streaming keeps the player and gravity and loads physics only n
             break;
         }
 }
-// Wander resumes at the destination, while dormant navigation remains frozen.
 TEST_CASE("agents wander on from reached goals and distant patrols are evicted") {
     demo::Simulation scene(12, 42);
-    // The assertions below are about wander routes; steering wander plans none.
     scene.tuning() = route_wander();
     const auto id = scene.population().agents().front().body();
     const Vec2 home = scene.population().agents().front().home();
@@ -282,7 +264,6 @@ TEST_CASE("agents wander on from reached goals and distant patrols are evicted")
     scene.moving_body(scene.bodies().player()).position = {2000, 2000};
     camera.position = {2000, 2000};
     scene.stream(camera);
-    // In world coordinates: the stream moved the simulation's origin to the player's chunk.
     for (const auto &agent : scene.population().agents())
         CHECK_MESSAGE(length(agent.home() + scene.origin() - home) > 100, "Distant patrol was not evicted");
 }
@@ -379,7 +360,6 @@ TEST_CASE("an agent that found no wander leg takes one once the way opens: after
     invalidated.invalidate_route();
     invalidated.advance_navigation(tick_seconds, body, navigation, tuning);
     CHECK_MESSAGE(!invalidated.route().empty(), "An invalidated agent must try again at the next tick");
-    // The wait between attempts is the replan interval, two seconds.
     for (int tick = 0; tick < 228; ++tick)
         waits.advance_navigation(tick_seconds, body, navigation, tuning);
     CHECK_MESSAGE(waits.route().empty(), "An agent tried again before its wait was over");
@@ -397,7 +377,6 @@ TEST_CASE("an agent's activity outlives sleep: commanded travel goes on with its
     demo::Agent agent({}, 0, body.position);
     agent.update_visibility(everywhere, body);
     agent.retarget({50, 0});
-    // Ten of the twenty seconds the command lasts, without moving.
     for (int tick = 0; tick < 1200; ++tick)
         agent.advance_navigation(tick_seconds, body, navigation, tuning);
     agent.update_visibility({{100, 100}, {120, 120}}, body);
@@ -478,7 +457,6 @@ TEST_CASE("seeded wandering picks new reachable destinations and yields to expli
     demo::Agent a({}, 0, {}, 123), repeat({}, 0, {}, 123), other({}, 0, {}, 456);
     for (auto *agent : {&a, &repeat, &other})
         agent->update_visibility({{-100, -100}, {100, 100}}, body);
-    // The twelve legs below leave the default home range, so the agent roams freely.
     const auto tuning = free_route_wander();
     a.advance_navigation(1.f / 120, body, nav, tuning);
     repeat.advance_navigation(1.f / 120, body, nav, tuning);
@@ -519,7 +497,6 @@ TEST_CASE("wandering curves before arrival and short timers do not interrupt com
     Body body;
     body.motion = Motion::controlled;
     agent.update_visibility({{-100, -100}, {100, 100}}, body);
-    // Eight seconds of legs lead out of the default home range, so the agent roams freely.
     const auto tuning = free_route_wander();
     Vec2 previous_direction{}, previous_goal{};
     float total_turn = 0;
@@ -550,7 +527,6 @@ TEST_CASE("wandering curves before arrival and short timers do not interrupt com
 }
 
 TEST_CASE("steering wander moves an agent on a curved course without planning a route") {
-    // Never rebuilt, so every route query fails: steering wander must not need one.
     const Navigation navigation;
     const demo::Tuning tuning;
     REQUIRE_MESSAGE(tuning.wander.mode == demo::WanderMode::steering, "Steering is not the default");
@@ -566,7 +542,6 @@ TEST_CASE("steering wander moves an agent on a curved course without planning a 
         REQUIRE_MESSAGE((agent.wandering() && agent.steers_without_route() && agent.route().empty()),
                         "Steering wander planned a route");
         REQUIRE_MESSAGE(length(target - agent.goal()) == 0, "The steering target is not reported as goal");
-        // The target lies on a circle of half the reach, a full reach ahead.
         const float ahead = length(target - body.position);
         REQUIRE_MESSAGE((ahead >= tuning.wander.reach * 0.499f && ahead <= tuning.wander.reach * 1.501f),
                         "The steering target left the wander circle");
@@ -577,7 +552,6 @@ TEST_CASE("steering wander moves an agent on a curved course without planning a 
             total_turn += std::abs(signed_angle(previous_direction, direction));
         previous_direction = direction;
     }
-    // Five seconds at up to 4 units per second.
     CHECK_MESSAGE(travelled > 15, "A steering wanderer did not keep moving");
     CHECK_MESSAGE(total_turn > 0.5f, "A steering wanderer walked a straight line");
 }
@@ -610,10 +584,8 @@ TEST_CASE("steering wander returns an agent to its home range and keeps it there
     demo::Agent agent({}, 0, home, 123);
     Body body;
     body.motion = Motion::controlled;
-    // Well beyond the home range of 12 units.
     body.position = home + Vec2{30, 0};
     agent.update_visibility(everywhere, body);
-    // The 18 units back to the range take 4.5 seconds at top speed; allow 10.
     for (int tick = 0; tick < 1200; ++tick)
         follow(body, agent.advance_navigation(tick_seconds, body, navigation, tuning), tuning);
     CHECK_MESSAGE(distance(body.position, home) < tuning.wander.range,
@@ -659,7 +631,6 @@ TEST_CASE("route wander starts its legs toward home beyond the home range") {
     Body body;
     body.position = {40, 0};
     agent.update_visibility(everywhere, body);
-    // A leg covers at least 2 units toward home, so 28 units take at most 14 legs.
     int legs = 0;
     while (distance(body.position, home) > tuning.wander.range && legs < 14) {
         const float before = distance(body.position, home);
@@ -747,7 +718,6 @@ TEST_CASE("teleport walking and camera follow respect free space and manual inpu
     CHECK_MESSAGE(scene.teleport({0, 0}), "Free teleport rejected");
     CHECK_MESSAGE(!scene.teleport({999, 999}), "Offscreen teleport accepted");
     const auto saved_player = scene.bodies().world().body(scene.bodies().player());
-    // The first prop follows the player among the movers.
     const auto prop = scene.bodies().movers()[scene.bodies().mover_index(scene.bodies().player()) + 1];
     CHECK_MESSAGE((!scene.teleport(scene.bodies().world().body(prop).position) &&
                    same(saved_player, scene.bodies().world().body(scene.bodies().player()))),
@@ -778,9 +748,6 @@ TEST_CASE("teleport walking and camera follow respect free space and manual inpu
                   "Teleport did not reset momentum");
 }
 
-// Exercise the complete fixed-step follower, including geometry shortcuts and arrival.
-// Both navigation clients must recover after manual movement or a crowd contact
-// pushes their body into the conservative planning margin beside static geometry.
 TEST_CASE("the player and agents depart from static geometry they touch") {
     for (bool circle : {false, true}) {
         for (float angle : {0.f, 0.6f}) {
@@ -880,7 +847,6 @@ TEST_CASE("the player's walk keeps its goal through a replan and a click on no p
     demo::Simulation scene(0, 42);
     scene.arrange({follower_player({-12, 0})}, 0, {wall_box(0)}, {{-20, -20}, {20, 20}});
     REQUIRE(scene.walk_to({12, 0}));
-    // Past the first replan, two seconds into the walk around the wall.
     for (int tick = 0; tick < 300; ++tick) {
         scene.update(tick_seconds, {});
         REQUIRE_MESSAGE((scene.walker().goal() && *scene.walker().goal() == Vec2{12, 0}),
@@ -893,12 +859,9 @@ TEST_CASE("the player's walk keeps its goal through a replan and a click on no p
                   "A walk to no point must end the walk the player had");
 }
 
-// Agents use the same follower through the actual scene/physics integration.
 TEST_CASE("an agent follower arrives around a wall and physically resumes wandering") {
     const Body obstacle = wall_box(0);
     demo::Simulation crowd(1, 42);
-    // Route wander, so the agent also plans routes around the wall once it wanders again;
-    // the case is about the route follower, not about steering past terrain.
     crowd.tuning() = route_wander();
     Camera2D camera;
     camera.viewport = {8, 8};
@@ -910,7 +873,6 @@ TEST_CASE("an agent follower arrives around a wall and physically resumes wander
     walker.motion = Motion::controlled;
     walker.radius = 0.32f;
     walker.friction = 0;
-    // The agent keeps body 0, which becomes the walker.
     crowd.arrange({walker, follower_player({-12, -15})}, 1, {obstacle}, {{-20, -20}, {20, 20}});
     crowd.target_agents({12, 0});
     bool arrived = false;
@@ -1070,7 +1032,6 @@ TEST_CASE("an arranged scene holds the movers, then the obstacles, and plans aro
     REQUIRE(scene.bodies().world().bodies().size() == 3);
     REQUIRE(scene.bodies().moving_count() == 2);
     CHECK(scene.bodies().player() == scene.bodies().movers()[1]);
-    // The world holds them in this order too, which physics visits.
     CHECK(same(scene.bodies().world().body(0), walker));
     CHECK(same(scene.bodies().world().body(2), obstacle));
     CHECK(scene.bodies().world().handle(0) == scene.bodies().movers()[0]);
@@ -1078,7 +1039,6 @@ TEST_CASE("an arranged scene holds the movers, then the obstacles, and plans aro
     CHECK(scene.bodies().world().handle(2) == scene.streamer().handles()[0]);
     CHECK(scene.bodies().world().gravity.y == -1);
     REQUIRE(scene.population().agents().size() == 1);
-    // The agent drives the new mover at its old body's mover index.
     CHECK(scene.population().agents()[0].body() == scene.bodies().movers()[0]);
     CHECK_FALSE(scene.walker().goal());
     CHECK_FALSE(scene.streamer().navigation().clear({-12, 0}, {12, 0}));
@@ -1090,8 +1050,6 @@ TEST_CASE("an arranged scene lies relative to the chunk that holds its center") 
     CHECK(scene.origin() == Vec2{});
     const auto &agent = scene.population().agents()[0];
     const Vec2 home = agent.home(), goal = agent.goal();
-    // The navigation area's center (32,773, -59) lies in chunk (1024, -2), whose corner is
-    // (32,768, -64).
     const Vec2 far{32768, -64};
     Body walker;
     walker.motion = Motion::controlled;
@@ -1102,18 +1060,13 @@ TEST_CASE("an arranged scene lies relative to the chunk that holds its center") 
     scene.arrange({walker, follower_player(far + Vec2{-12, -15})}, 1, {obstacle},
                   {far + Vec2{-15, -15}, far + Vec2{25, 25}});
     CHECK(scene.origin() == far);
-    // Everything the simulation holds is relative to the origin, exactly.
     CHECK(scene.bodies().world().body(scene.bodies().movers()[0]).position == Vec2{-12, 0});
     CHECK(scene.bodies().world().body(scene.bodies().player()).position == Vec2{-12, -15});
     CHECK(scene.streamer().loaded()[0].position == Vec2{});
     CHECK_FALSE(scene.streamer().navigation().clear({-12, 0}, {12, 0}));
     CHECK_FALSE(scene.streamer().navigation().path({-12, 0}, {12, 0}).empty());
-    // The kept agent stays where it was in the world.
     CHECK(agent.home() == home - far);
     CHECK(agent.goal() == goal - far);
-    // Arranged around the world's origin again, the origin is the world's, and the agent's
-    // points move back, each rounded once more as a coordinate 32,768 units out: within a float
-    // step there, 1/512 of a unit.
     walker.position -= far;
     obstacle.position = {};
     scene.arrange({walker, follower_player({-12, -15})}, 1, {obstacle}, {{-15, -15}, {25, 25}});
@@ -1137,7 +1090,6 @@ TEST_CASE("a local origin that moves removes the showcase, whose points stay in 
         scene.arrange(movers, scene.bodies().mover_index(scene.bodies().player()), {},
                       {Vec2{-22, -14} + offset, Vec2{22, 14} + offset});
         CHECK(scene.origin() == offset);
-        // An arrangement around the world's origin keeps the origin there, and the showcase.
         CHECK(scene.showcase().showcase().has_value() == !far);
     }
 }
@@ -1145,7 +1097,6 @@ TEST_CASE("a local origin that moves removes the showcase, whose points stay in 
 TEST_CASE(
     "an agent pushed off its route plans again once terrain blocks its way, at most every quarter second") {
     demo::Simulation scene(0, 7, demo::Scenario::gravity);
-    // A wall from y = -7 to 7 between the agent and its goal: the route goes around an end.
     Body wall = wall_box(0);
     Body agent;
     agent.motion = Motion::controlled;
@@ -1159,22 +1110,17 @@ TEST_CASE(
     const auto &trip = scene.population().agents()[0];
     REQUIRE_FALSE(trip.route().empty());
     REQUIRE(trip.replan_in() == 2.f);
-    // Avoidance pushes it past the wall's side, from where the wall blocks its way.
     const auto push = [&](Vec2 to) {
         auto &body = scene.moving_body(trip.body());
         body.position = to;
         body.velocity = {};
     };
-    // Just over a quarter second on its route, so that a plan may start again.
     const int quarter = int(demo::Agent::off_route_replan_seconds / dt) + 3;
     for (int t = 0; t < quarter; ++t)
         scene.update(dt, {});
     push({1.6f, 0});
     scene.update(dt, {});
-    // It planned again in this tick.
     CHECK(trip.replan_in() == 2.f);
-    // Pushed back behind the wall every tick: it plans again only a quarter second after
-    // its last plan.
     int planned_at = 0;
     for (int t = 1; t <= 40 && planned_at == 0; ++t) {
         push({-1.6f, 3});
@@ -1182,22 +1128,15 @@ TEST_CASE(
         if (trip.replan_in() == 2.f)
             planned_at = t;
     }
-    // The check before a tick's navigation sees the time of the ticks before it, rounded
-    // in float: the plan comes in the 31st or 32nd tick.
     CHECK(planned_at >= int(demo::Agent::off_route_replan_seconds / dt));
     CHECK(planned_at <= int(demo::Agent::off_route_replan_seconds / dt) + 3);
 }
 
 namespace {
-/// A position of the simulation in world coordinates, in double, where the sum is exact.
 std::pair<double, double> in_world(const demo::Simulation &scene, Vec2 point) {
     return {double(scene.origin().x) + point.x, double(scene.origin().y) + point.y};
 }
 
-/// Whether `point`, in the simulation's coordinates, is the world point `world` rounded once
-/// to a float there: within half a float step of each coordinate. A rebase moves a point
-/// exactly when the new coordinate is a float, and rounds it once otherwise, as a point that
-/// lies nearer the old origin than the new one does.
 bool rounded_once(const demo::Simulation &scene, Vec2 point, std::pair<double, double> world) {
     const auto [x, y] = in_world(scene, point);
     const auto half_step = [](float value) {
@@ -1208,8 +1147,6 @@ bool rounded_once(const demo::Simulation &scene, Vec2 point, std::pair<double, d
            std::abs(y - world.second) <= half_step(point.y);
 }
 
-/// Takes the player to a free point near `to`, in the simulation's coordinates, through a
-/// ghost camera there, as a teleport click does; it streams before and does not stream after.
 void take_player(demo::Simulation &scene, Camera2D &camera, Vec2 to) {
     scene.set_following(false);
     camera.position = to;
@@ -1221,7 +1158,7 @@ void take_player(demo::Simulation &scene, Camera2D &camera, Vec2 to) {
     scene.set_following(true);
     scene.follow(camera);
 }
-} // namespace
+}
 
 TEST_CASE("a floating origin moves to the player's chunk and keeps the world where it was") {
     demo::Simulation scene(8, 42);
@@ -1229,7 +1166,6 @@ TEST_CASE("a floating origin moves to the player's chunk and keeps the world whe
     Camera2D camera;
     camera.viewport = {1280, 800};
     camera.pixels_per_unit = 17;
-    // Out to 12 units short of rebase_chunks chunks: the origin stays.
     const float limit = float(demo::Simulation::rebase_chunks) * demo::Terrain::chunk_size;
     take_player(scene, camera, {limit - 12, -18});
     for (int t = 0; t < 120; ++t) {
@@ -1240,11 +1176,8 @@ TEST_CASE("a floating origin moves to the player's chunk and keeps the world whe
     CHECK(scene.origin() == Vec2{});
     REQUIRE(scene.population().agents().size() > 8);
     const auto player = scene.bodies().player();
-    // A step past the limit, then a walk back: the next stream moves the origin to the
-    // player's chunk.
     take_player(scene, camera, {limit + 4, -18});
     REQUIRE(scene.walk_to(scene.bodies().body(player).position + Vec2{-6, 0}));
-    // By handle, slot and generation: a slot freed by the stream names another body after it.
     using Key = std::pair<std::uint32_t, std::uint32_t>;
     const auto key = [](BodyHandle handle) { return Key{handle.slot, handle.generation}; };
     std::map<Key, std::pair<double, double>> before;
@@ -1259,8 +1192,6 @@ TEST_CASE("a floating origin moves to the player's chunk and keeps the world whe
     scene.stream(camera);
     CHECK(scene.origin() == Vec2{limit, -demo::Terrain::chunk_size});
     const auto offset = origin - scene.origin();
-    // Every body, mover or terrain, that the stream kept lies where it lay in the world, to the
-    // rounding of its new coordinates.
     std::size_t kept = 0;
     for (const auto handle : scene.bodies().world().handles())
         if (const auto it = before.find(key(handle)); it != before.end() && handle != player) {
@@ -1277,7 +1208,6 @@ TEST_CASE("a floating origin moves to the player's chunk and keeps the world whe
     CHECK(rounded_once(scene, *scene.walker().goal(), walk_goal));
     CHECK(scene.view().min == view.min + offset);
     CHECK(scene.view().max == view.max + offset);
-    // The terrain is its chunks' bodies in the new frame.
     for (std::size_t i = 0; i < scene.streamer().loaded().size(); ++i)
         CHECK(std::abs(scene.streamer().loaded()[i].position.x) < 2 * limit);
 }
@@ -1287,12 +1217,10 @@ TEST_CASE("arranging a player or agent outside the movers is rejected before any
     const std::vector<Body> before(scene.bodies().world().bodies().begin(),
                                    scene.bodies().world().bodies().end());
     const auto player = scene.bodies().player();
-    // One mover is not enough: the agent's body and the player need two.
     CHECK_THROWS_AS(scene.arrange({follower_player({0, 0})}, 0, {}, {{-20, -20}, {20, 20}}),
                     std::invalid_argument);
     CHECK_THROWS_AS(scene.arrange({Body{}, follower_player({0, 0})}, 2, {}, {{-20, -20}, {20, 20}}),
                     std::invalid_argument);
-    // The agent's mover index 0 may not be the player's.
     CHECK_THROWS_AS(scene.arrange({follower_player({0, 0}), Body{}}, 0, {}, {{-20, -20}, {20, 20}}),
                     std::invalid_argument);
     REQUIRE(scene.bodies().world().bodies().size() == before.size());
@@ -1308,7 +1236,6 @@ TEST_CASE("only moving bodies can be placed through the scene") {
     REQUIRE(scene.bodies().world().bodies().size() > scene.bodies().moving_count());
     scene.moving_body(scene.bodies().player()).position = {1, 2};
     CHECK(scene.bodies().world().body(scene.bodies().player()).position.y == 2);
-    // Terrain and a handle that names no body are no movers.
     CHECK_THROWS_AS(
         scene.moving_body(scene.bodies().world().handle(scene.bodies().world().bodies().size() - 1)),
         std::out_of_range);

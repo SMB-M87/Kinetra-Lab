@@ -1,8 +1,3 @@
-"""Tests of tools/evo_observe/pace.py on a small observed run written by hand.
-
-Run: python3 -B -m unittest discover -s tools/evo_observe/tests -v   (CTest: kinetra_evo_observe_seeds)
-"""
-
 from __future__ import annotations
 
 import io
@@ -20,7 +15,6 @@ sys.path.insert(0, str(ROOT / "tools" / "evo_observe"))
 
 import pace  # noqa: E402
 
-# Ten ticks to the second keeps the arithmetic by hand.
 TICK = 0.1
 
 
@@ -51,7 +45,7 @@ class PaceTests(unittest.TestCase):
             creature(50, "born", 2, 1),
             creature(300, "born", 3, 2),
             creature(700, "born", 4, 3),
-            {"tick": 800, "event": "died", "id": 9},  # A hunter's death leaves the line's count alone.
+            {"tick": 800, "event": "died", "id": 9},
         ]
         events = [
             {"tick": 100, "kind": "camp_founded"},
@@ -71,7 +65,7 @@ class PaceTests(unittest.TestCase):
         self.assertEqual(found.steps["CHILD"], (5.0, 1))
         self.assertEqual(found.steps["CAMP"], (10.0, 1))
         self.assertEqual(found.steps["FIRE"], (40.0, 2))
-        self.assertEqual(found.steps["HUT"], (90.0, 3))  # the first hut, not the second
+        self.assertEqual(found.steps["HUT"], (90.0, 3))
         self.assertNotIn("FIELD", found.steps)
         self.assertIsNone(found.died_out)
         self.assertEqual((found.living, found.max_generation), (4, 3))
@@ -107,8 +101,6 @@ class PaceTests(unittest.TestCase):
 
 
 class PaceContractTests(unittest.TestCase):
-    """Cases from the contract in tools/evo_observe/README.md#the-pace-of-one-line."""
-
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.output = Path(self.temporary.name)
@@ -152,7 +144,6 @@ class PaceContractTests(unittest.TestCase):
         self.assertEqual((found.living, found.max_generation), (2, 1))
 
     def test_a_birth_in_the_tick_its_parent_dies_keeps_the_line_alive(self):
-        # The observatory writes a tick's deaths before its births (observatory.cpp).
         found = self.found(
             [
                 creature(0, "present", 1),
@@ -165,7 +156,6 @@ class PaceContractTests(unittest.TestCase):
         self.assertIn("1 living, gen 1", pace.report([found]))
 
     def test_a_run_that_ends_between_minutes_counts_no_minute_it_did_not_observe(self):
-        # A run of 630 s: minutes 1 to 10, then the end. A run of 570 s never sees minute 10.
         minutes = [{"seconds": 60.0000031 * minute, "role": "grazer", "living": minute} for minute in range(1, 11)]
         end = {"seconds": 630.0, "role": "grazer", "living": 99}
         found = self.found([creature(0, "present", 1)], tribes=minutes + [end])

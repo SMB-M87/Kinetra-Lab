@@ -15,7 +15,6 @@ namespace {
 struct Named {
     std::string_view label, card;
 };
-/// Indexed by Configuration.
 constexpr std::array<Named, configurations.size()> named{{
     {"MEADOW", "evo.habitat.meadow"},
     {"MEADOW WITH HUNTERS", "evo.habitat.meadow_with_hunters"},
@@ -28,9 +27,8 @@ constexpr std::array<Named, configurations.size()> named{{
     {"SETTLERS", "evo.habitat.settlers"},
     {"ONE LINE", "evo.habitat.one_line"},
 }};
-/// The offset of the name's generator from the seed, apart from every stream of the world.
 constexpr std::uint32_t name_stream = 0x4e414d45u;
-} // namespace
+}
 
 const std::array<std::string_view, 48> line_names{
     "ADA",  "NIA",  "OTTO", "LENA", "YARA", "EMIL", "NOOR", "AMIR", "ELIF", "JUNO", "TEO",  "ANIK",
@@ -75,7 +73,6 @@ void found_one_line(WorldSettings &settings) {
     settings.food_per_second = one_line_food_per_second;
     settings.food_at_start = one_line_food_at_start;
     settings.food_limit = one_line_food_limit;
-    // Night and day (#1048): hunters come only by night, none of the world's own.
     settings.night.on = true;
     settings.hunter_rescue_below = 0;
 }
@@ -106,4 +103,4 @@ kinetra::ui::ExplainCard configuration_explain_card(Configuration configuration)
     return *card;
 }
 
-} // namespace evo
+}

@@ -1,17 +1,4 @@
 #!/usr/bin/env python3
-"""Writes the title and the description of the tour video from the tour's transcript.
-
-The transcript is the JSON that `kinetra_capture --tour ... --transcript FILE` writes: the
-video's chapters and spoken lines with the times of the picture. The description's chapter list
-uses those times, so it cannot drift from the video. See tools/capture/README.md#the-tour-video.
-
-Usage: tour_text.py title TRANSCRIPT [--version V]
-       tour_text.py description TRANSCRIPT [--version V]
-  TRANSCRIPT  the tour's transcript
-  --version   the release the video shows, such as v0.1.0; left out, the texts name none
-Prints the text to standard output. Exits 1 with a message when the file is no transcript, when
-its chapters would not show as a chapter list, or when a text breaks the platform's limits.
-"""
 
 from __future__ import annotations
 
@@ -20,9 +7,6 @@ import json
 import sys
 from pathlib import Path
 
-# What a video platform accepts: YouTube shows a chapter list only when it starts at 0:00, has
-# at least three chapters and none shorter than ten seconds, and it refuses angle brackets and
-# texts over these lengths.
 FEWEST_CHAPTERS = 3
 SHORTEST_CHAPTER_SECONDS = 10
 TITLE_LIMIT = 100
@@ -39,8 +23,6 @@ INTRODUCTION = (
     "Every part starts in plain language. The chapters marked \"for programmers\" name the "
     "algorithms, the choices and the measurements, and can be skipped."
 )
-# How the project is made is a chapter of the tour, with its own paragraph; this says how the
-# video is, and that its voice is not a person's.
 MAKING = (
     "A script plays the applications with a fixed seed, so the tour can be made again whenever they "
     "change. The voice is generated, with the open Kokoro model."
@@ -48,11 +30,10 @@ MAKING = (
 
 
 class TranscriptError(Exception):
-    """The transcript is not usable; the message says why."""
+    pass
 
 
 def load_transcript(path: Path) -> dict:
-    """The tour's transcript from `path`, checked for the fields the texts and the voice need."""
     try:
         transcript = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
@@ -79,14 +60,12 @@ def duration_seconds(transcript: dict) -> float:
 
 
 def timestamp(seconds: float) -> str:
-    """`seconds` as a chapter time: M:SS, or H:MM:SS from an hour on, rounded down."""
     whole = int(seconds)
     hours, minutes, rest = whole // 3600, whole % 3600 // 60, whole % 60
     return f"{hours}:{minutes:02}:{rest:02}" if hours else f"{minutes}:{rest:02}"
 
 
 def check_chapters(transcript: dict) -> None:
-    """Raises TranscriptError when the chapters would not show as a chapter list."""
     chapters = transcript["chapters"]
     if len(chapters) < FEWEST_CHAPTERS:
         raise TranscriptError(f"a chapter list needs at least {FEWEST_CHAPTERS} chapters, not {len(chapters)}")
@@ -114,15 +93,11 @@ def chapter_title(chapter: dict) -> str:
 
 
 def description(transcript: dict, version: str | None) -> str:
-    """The video's description: what it is, the chapter list, a paragraph per chapter, how the
-    project is made and the links. Raises TranscriptError for chapters that make no list and for a
-    text the platform would refuse."""
     check_chapters(transcript)
     chapters = transcript["chapters"]
     parts = [
         INTRODUCTION.format(version=f" {version}" if version else ""),
         "CHAPTERS\n" + "\n".join(f"{timestamp(c['seconds'])} {chapter_title(c)}" for c in chapters),
-        # The list above marks the chapters for programmers; here the summary says what they name.
         "WHAT YOU SEE\n" + "\n".join(f"{c['title']}. {c['summary']}" for c in chapters),
         "HOW THIS VIDEO IS MADE\n" + MAKING,
         "LINKS\n"

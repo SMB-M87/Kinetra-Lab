@@ -26,7 +26,6 @@ FloorPlan::FloorPlan(const Blueprint &blueprint)
         block_area(z.position, z.dimension);
     const float radius = std::max(cell_size_.x, cell_size_.y) / 2;
     for (const auto &definition : blueprint.producers)
-        // A producer already in a forbidden cell does not add another footprint.
         if (!grid_.blocked(grid_.cell(definition.position)))
             block_area(definition.position - Vec2{radius, radius}, {radius * 2, radius * 2});
     borders_ = grid_.borders();
@@ -39,8 +38,6 @@ FloorPlan::FloorPlan(const Blueprint &blueprint)
         wall.shape = Shape::box;
         wall.motion = Motion::fixed;
         wall.position = (edge.start + edge.end) / 2;
-        // A border of no width becomes a wall 0.001 mm thick on each side, the skin that the
-        // contact resolver discounts: a model threshold, in millimeters in every tolerance mode.
         const float thinnest = 0.001f * length_scale_;
         wall.half_extents = {std::max(thinnest, std::abs(edge.end.x - edge.start.x) / 2),
                              std::max(thinnest, std::abs(edge.end.y - edge.start.y) / 2)};
@@ -102,8 +99,6 @@ void FloorPlan::find_junctions() {
     auto degree = [&](int x, int y) {
         return int(open(x - 1, y)) + int(open(x + 1, y)) + int(open(x, y - 1)) + int(open(x, y + 1));
     };
-    // Only isolated T/+ junctions with one-cell corridor arms. Adjacent junctions
-    // and open factory floors need a richer zone/exit reservation policy.
     for (int y = 0; y < grid_.height(); ++y)
         for (int x = 0; x < grid_.width(); ++x) {
             if (!open(x, y) || degree(x, y) < 3)
@@ -124,8 +119,6 @@ void FloorPlan::find_corridors() {
         return x >= 0 && y >= 0 && x < grid_.width() && y < grid_.height() &&
                !grid_.blocked(y * grid_.width() + x);
     };
-    // Straight one-cell corridors are exclusive zones only when both ends open
-    // into a two-cell-deep, three-cell-wide room. Dead ends and bends are excluded.
     for (bool vertical : {false, true}) {
         const int along_limit = vertical ? grid_.height() : grid_.width();
         const int across_limit = vertical ? grid_.width() : grid_.height();
@@ -151,7 +144,6 @@ void FloorPlan::find_corridors() {
                 while (along + 1 < along_limit && narrow(along + 1, across))
                     ++along;
                 const int last = along;
-                // Bound zone indexing work for unusually large custom layouts.
                 if (last - first + 1 > 256 || !room(first - 1, -1, across) || !room(last + 1, 1, across))
                     continue;
                 const Vec2 cell_start =
@@ -183,4 +175,4 @@ void FloorPlan::update_heatmap(std::span<const Mover> movers, bool enabled) {
         std::fill(weights.begin(), weights.end(), 0.f);
     grid_.weights(weights);
 }
-} // namespace i4sim::detail
+}

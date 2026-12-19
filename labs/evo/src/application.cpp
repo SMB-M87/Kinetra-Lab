@@ -12,22 +12,17 @@
 
 namespace evo {
 namespace {
-/// Logical pixels kept free around the meadow, and below it for the statistics and the graph.
 constexpr float fit_margin = 24, fit_footer = 96;
-/// The camera zooms out to half the fit and in to this many pixels per unit.
 constexpr float closest_zoom = 120;
-/// A click selects the nearest creature within this many body radii.
 constexpr float select_radii = 3;
-/// The gait's wheel, in body radii: a stride of 2 pi times this, near four radii.
 constexpr float gait_radii = 0.6f;
-} // namespace
+}
 
 float gait_radius(const Body &body, float creature_radius) {
     return gait_radii * creature_radius * body.size;
 }
 
 float gait_advance(float phase, float distance, float radius) {
-    // A body at rest keeps its phase, and a paused frame costs no wrap.
     if (distance == 0)
         return phase;
     return kinetra::wrapped_angle(phase + distance / radius);
@@ -45,7 +40,6 @@ Pose posed(const Creature &creature, const WorldSettings &settings, const Pose *
            kinetra::Vec2 velocity_before) {
     Pose pose{creature.position, creature.facing};
     const auto scale = scale_of(creature.body);
-    // Its largest push and its turn rate at rest, as World::move_body() takes them.
     const float push = settings.max_acceleration * scale.forward, rate = settings.turn_rate * scale.turn_rate;
     float lateral = 0, angular = 0;
     if (settings.movement == Movement::body) {
@@ -54,7 +48,6 @@ Pose posed(const Creature &creature, const WorldSettings &settings, const Pose *
     } else if (tick_before) {
         const auto left = kinetra::perpendicular(creature.facing);
         lateral = kinetra::dot(creature.velocity - velocity_before, left) / settings.tick_seconds;
-        // The sine of the angle it turned, which is the angle for the small turns of one tick.
         angular = kinetra::cross(tick_before->facing, creature.facing) / settings.tick_seconds;
     }
     pose.lean = lean_of(lateral, push);
@@ -146,11 +139,9 @@ void Application::follow(std::uint32_t id) {
 }
 
 namespace {
-/// The names the camera gives at a hand-over (Application::one_line()), in turn; past the
-/// last, they start again with a number: TOLA 2.
 constexpr std::array<std::string_view, 8> hand_over_names{"TOLA", "KAI", "MIRA", "ODE",
                                                           "SAGE", "IVO", "LUMA", "REN"};
-} // namespace
+}
 
 bool Application::one_line() const {
     return configuration_of(world_.settings()) == Configuration::one_line;
@@ -187,8 +178,6 @@ void Application::follow_line() {
         return;
     if (!following_line_ || selected())
         return;
-    // The followed creature died: the oldest living grazer takes the camera, the first born
-    // among equals.
     const Creature *oldest = nullptr;
     for (const auto &creature : world_.creatures())
         if (creature.role == Role::grazer && (!oldest || creature.age > oldest->age))
@@ -270,13 +259,10 @@ void Application::restart() {
 }
 
 std::optional<kinetra::Vec2> Application::jump_target(const Commands &commands) {
-    // The map's point wins over a jump in the same frame: it is where the user pointed.
     if (commands.look_at)
         return commands.look_at;
     if (!commands.next_cluster || clusters_.empty())
         return std::nullopt;
-    // The place walks on through recomputations, so repeated jumps visit the groups in turn
-    // instead of returning to the largest whenever the groups are found again.
     const auto &cluster = clusters_[next_cluster_ % clusters_.size()];
     next_cluster_ = next_cluster_ % clusters_.size() + 1;
     return cluster.center;
@@ -298,7 +284,6 @@ void Application::turn_minute() {
 }
 
 std::optional<kinetra::Vec2> Application::trail_start(std::uint32_t id) const {
-    // Creatures are kept oldest first, and a newer one has a higher id.
     const auto found =
         std::ranges::lower_bound(trail_starts_, id, {}, [](const auto &start) { return start.first; });
     if (found == trail_starts_.end() || found->first != id)
@@ -307,30 +292,23 @@ std::optional<kinetra::Vec2> Application::trail_start(std::uint32_t id) const {
 }
 
 namespace {
-/// `creature` drawn between `before`, its pose a tick before the last if it had one, and `now`,
-/// its pose with its lean and swing (posed()), at `share` (Application::drawn()).
 Pose blend(const Pose &now, const Pose *before, float share) {
     if (!before || share >= 1)
         return now;
     const auto facing = kinetra::normalized(kinetra::lerp(before->facing, now.facing, share));
-    // Lean and swing blend together, as the two parts of one vector.
     const auto turning = kinetra::lerp({before->lean, before->swing}, {now.lean, now.swing}, share);
-    // A facing that turned half round in one tick blends through zero: it shows the new one.
     return {kinetra::lerp(before->position, now.position, share),
             facing == kinetra::Vec2{} ? now.facing : facing, turning.x, turning.y};
 }
 
-/// The entry of `id` in `list`, ordered by id, or none.
 template <typename List> auto *entry_of(List &list, std::uint32_t id) {
     const auto found = std::ranges::lower_bound(list, id, {}, [](const auto &earlier) { return earlier.id; });
     return found != list.end() && found->id == id ? &*found : nullptr;
 }
-} // namespace
+}
 
 Pose Application::drawn(const Creature &creature) const {
-    // Creatures are kept oldest first, and a newer one has a higher id.
     const auto *earlier = entry_of(previous_, creature.id);
-    // Glide's lean and swing need its pose exactly a tick before.
     const bool tick_before = earlier && previous_tick_ && *previous_tick_ + 1 == world_.ticks();
     const auto now = posed(creature, world_.settings(), tick_before ? &earlier->pose : nullptr,
                            tick_before ? earlier->velocity : kinetra::Vec2{});
@@ -353,14 +331,12 @@ void Application::remember_older() {
 
 void Application::remember_poses() {
     const auto now = world_.ticks();
-    // With one tick in this frame, the poses a tick before are the earlier poses of the last.
     if (!(older_tick_ && *older_tick_ + 1 == now)) {
         older_.swap(previous_);
         older_tick_ = previous_tick_;
     }
     const bool tick_before = older_tick_ && *older_tick_ + 1 == now;
     previous_.clear();
-    // Both are in the order of their ids: one walk pairs them all.
     auto older = older_.begin();
     for (const auto &creature : world_.creatures()) {
         while (older != older_.end() && older->id < creature.id)
@@ -376,7 +352,6 @@ void Application::remember_poses() {
 
 void Application::follow_gait() {
     gait_spare_.clear();
-    // Both lists and the living are in the order of their ids: one walk pairs them all.
     auto earlier = gait_.begin();
     auto before = previous_.begin();
     const float radius = settings_.creature_radius, share = interpolation();
@@ -394,14 +369,12 @@ void Application::follow_gait() {
                                  gait_radius(creature.body, radius));
         gait_spare_.push_back({creature.id, at, phase});
     }
-    // The dead are not carried over.
     gait_.swap(gait_spare_);
 }
 
 void Application::advance(double elapsed, const Commands &commands, kinetra::Camera2D &camera) {
     if (ups == 0)
         throw std::invalid_argument("UPS must be at least one");
-    // Before anything changes, so a bad frame leaves the camera and a queued tick alone.
     if (!std::isfinite(elapsed) || elapsed < 0)
         throw std::invalid_argument("Frame time must be finite and not negative");
     const auto overview_position = [&](float zoom_level) {
@@ -416,7 +389,6 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
                   {std::min(fit / 2, closest_zoom), std::max(fit, closest_zoom)});
     zoom.observe(camera);
     take_up_line(camera);
-    // An enclosed habitat has an overview to return to; the open world has none.
     const bool from_overview =
         !world_.open_terrain() && camera.position == overview_position(fit) && camera.pixels_per_unit == fit;
     const bool was_locked = camera_locked_;
@@ -427,8 +399,6 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
     }
     camera.position +=
         kinetra::normalized(commands.pan) * kinetra::pan_step(camera, elapsed, pan_pixels_per_second);
-    // The ground under the finger moves with it: the camera moves by the world distance the
-    // drag spans, the other way.
     if (commands.drag != kinetra::Vec2{})
         camera.position += camera.screen_to_world({}) - camera.screen_to_world(commands.drag);
     if (const auto target = jump_target(commands)) {
@@ -469,10 +439,7 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
     }
     if (camera_locked_ && !was_locked)
         return_to_overview_ = from_overview;
-    // A queued single tick runs in a paused meadow: exactly one, whatever time has passed. Slow
-    // motion lowers the rate, not the length of a tick.
     run_.follow_rate(time_.rate(static_cast<double>(ups)));
-    // A run to a tick (the agent channel's run-to) stops there: no frame runs past it.
     const auto ticks = run_.advance(elapsed, time_.limit(tick_limit), time_.mode());
     time_.ran(ticks);
     const bool overview = camera.position == overview_position(fit) && camera.pixels_per_unit == fit;
@@ -482,7 +449,6 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         for (const auto &creature : world_.creatures())
             trail_starts_.emplace_back(creature.id, creature.position);
     }
-    // A run that resumes blends from where it stands, not from before the pause.
     if (run_.resumed())
         remember_poses();
     for (std::uint64_t tick = 0; tick < ticks; ++tick) {
@@ -525,7 +491,6 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
     } else {
         clear_selection();
     }
-    // Unlocked in the brain panel, by a click beside every creature or by its death.
     if (!camera_locked_ && std::exchange(return_to_overview_, false)) {
         camera.pixels_per_unit = fit_zoom(camera.viewport);
         camera.position = overview_position(camera.pixels_per_unit);
@@ -540,7 +505,6 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
 }
 
 namespace {
-/// The cards of the debug menu's rows (labs/evo/docs/cards.md, "The debug menu"), by section.
 constexpr kinetra_lab::RowCard simulation_cards[]{
     {"RUNNING", "evo.menu.running"}, {"SINGLE TICK", "evo.menu.single_tick"}, {"UPS", "evo.menu.ups"},
     {"FPS", "evo.menu.fps"},         {"RESTART", "evo.menu.restart"},         {"ZOOM", "evo.menu.zoom"},
@@ -554,7 +518,7 @@ constexpr kinetra_lab::RowCard overlay_cards[]{
     {"FOOD", "evo.overlay.food"},        {"FIRE LIGHT", "evo.overlay.light"},
     {"KILN SMOKE", "evo.overlay.smoke"}, {"HEARING", "evo.overlay.hearing"},
     {"ENERGY", "evo.overlay.energy"}};
-} // namespace
+}
 
 std::vector<kinetra::DebugEntry> Application::debug_entries() {
     std::vector<kinetra::DebugEntry> entries;
@@ -689,11 +653,9 @@ std::string Application::drought_countdown() const {
     if (ticks == 0)
         return {};
     const auto per_second = static_cast<std::uint64_t>(ticks_per_second(world_.settings()));
-    // A tick of a whole number of them to the second counts whole seconds; any other, its own.
-    // Rounded up without ticks + per_second - 1, which wraps near the largest count.
     const auto seconds = per_second > 0 ? ticks / per_second + (ticks % per_second != 0 ? 1U : 0U)
                                         : static_cast<std::uint64_t>(std::ceil(world_.drought_left()));
     return "DROUGHT " + std::to_string(seconds) + " S";
 }
 
-} // namespace evo
+}

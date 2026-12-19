@@ -1,5 +1,3 @@
-// A scripted session of the agent channel on Demo (demo/control.h, SMB-M87/Kinetra#425): it
-// pauses, steps, sets a row, inspects an agent and runs to a tick, and checks every answer.
 #include "demo/control.h"
 
 #include <kinetra/control/interpreter.h>
@@ -15,8 +13,6 @@
 
 namespace {
 
-/// The answers to `lines`, run as the channel runs them: queued, with frames between until
-/// every answer came (at most `frames`).
 std::vector<std::string> session(demo::ControlledRun &run, kinetra::ControlInterpreter &control,
                                  const std::vector<std::string> &lines, int frames = 400) {
     for (const auto &line : lines)
@@ -38,7 +34,7 @@ std::string text(float value) {
     return {buffer.data(), written.ptr};
 }
 
-} // namespace
+}
 
 TEST_CASE("a scripted Demo session pauses, steps, sets, inspects and runs to a tick") {
     kinetra::Log log(kinetra::LogLevel::info);
@@ -70,7 +66,6 @@ TEST_CASE("a scripted Demo session pauses, steps, sets, inspects and runs to a t
     CHECK(answers[7].find(R"("id":"demo.sections.simulation")") != std::string::npos);
     CHECK(run.application().time().paused());
 
-    // Every command is in the log, and the two changes are swap records at their tick.
     int commands = 0, swaps = 0;
     for (const auto &record : records.records()) {
         commands += record.category == "control";
@@ -98,7 +93,7 @@ kinetra::Vec2 player_position(demo::ControlledRun &run) {
     return bodies.body(bodies.player()).position;
 }
 
-} // namespace
+}
 
 TEST_CASE("a Demo run-to stops on its tick at any rate and stays there") {
     for (const char *ups : {"60", "120", "480"}) {
@@ -111,7 +106,6 @@ TEST_CASE("a Demo run-to stops on its tick at any rate and stays there") {
         CHECK(answers[0].starts_with(R"({"ok":true)"));
         CHECK(answers[1] == R"({"ok":true,"tick":5,"command":"run-to"})");
         CHECK(run.ticks() == 5);
-        // Paused at the target: later frames run nothing.
         for (int frame = 0; frame < 30; ++frame)
             run.frame();
         CHECK(run.ticks() == 5);
@@ -134,7 +128,6 @@ TEST_CASE("a Demo run-to a tick already passed is refused and runs nothing") {
 TEST_CASE("a paused Demo runs on the channel's resume and stops on its pause") {
     demo::ControlledRun run(7, demo::Scenario::terrain);
     kinetra::ControlInterpreter control(run.target());
-    // Paused as kinetra_lab::run_controlled starts it.
     run.application().time().set_paused(true);
     for (int frame = 0; frame < 10; ++frame)
         run.frame();
@@ -155,7 +148,6 @@ TEST_CASE("Demo steps and a run-to of several ticks a frame reach the same world
     demo::ControlledRun ran(11, demo::Scenario::terrain);
     kinetra::ControlInterpreter step_control(stepped.target());
     kinetra::ControlInterpreter run_control(ran.target());
-    // At 480 UPS a running frame runs four ticks; a step runs one.
     REQUIRE(session(stepped, step_control, {"pause", "set demo.simulation.ups 480", "step 25"}).size() == 3);
     REQUIRE(session(ran, run_control, {"pause", "set demo.simulation.ups 480", "run-to 25"}).size() == 3);
     REQUIRE(stepped.ticks() == 25);
@@ -182,7 +174,6 @@ TEST_CASE("Demo's channel input moves the player as a held key does") {
     const auto answers = session(moved, moved_control, {"pause", "input press d", "step 30"});
     REQUIRE(answers.size() == 3);
     CHECK(answers[1] == R"({"ok":true,"tick":0,"command":"input","event":"press d"})");
-    // D strafes right; the player without input stays where it was.
     CHECK(player_position(still) == start);
     CHECK(player_position(moved) != start);
 }

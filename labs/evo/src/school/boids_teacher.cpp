@@ -14,36 +14,25 @@
 
 namespace evo::school {
 namespace {
-/// Ticks per simulated second, and ticks between two lessons: ten lessons a second.
 constexpr int ticks_per_second = 60, window = ticks_per_second / 10;
-/// The arena: a square of this side, its walls this thick beyond it.
 constexpr float arena_side = 60, wall_thickness = 1;
-/// A boid's body and motion, in the lab's units: as large as a creature, about as quick.
 constexpr float boid_radius = 0.5f, top_speed = 4, top_acceleration = 8;
-/// Reynolds' rules: how far a boid sees its flockmates, and how near it keeps from them.
 constexpr float flock_radius = 5, separation_radius = 1.5f;
-/// How far inside the walls a boid starts to turn back.
 constexpr float wall_margin = 4;
-/// How far from its flock's place a boid starts, and the share of the top speed it starts at.
 constexpr float start_spread = 3, start_speed_share = 0.5f;
-/// Below this share of the top speed, before and after, a boid stands and teaches nothing.
 constexpr float idle_share = 0.02f;
-/// A creature's hunger sense while it watches a teacher, who has none: halfway.
 constexpr float school_hunger = 0.5f;
 
 struct Boid {
     kinetra::Vec2 position, velocity, facing{1, 0};
 };
 
-/// What a boid sensed at the start of a lesson, kept until its end.
 struct Pending {
     Senses senses;
     Objects objects;
     kinetra::Vec2 velocity, facing;
 };
 
-/// A unit vector drawn from `random`: a point drawn in the square around zero, again until it
-/// lies inside the unit circle and away from its center, made unit.
 kinetra::Vec2 unit_drawn(std::mt19937 &random) {
     while (true) {
         const kinetra::Vec2 drawn{kinetra::uniform_signed_unit(random), kinetra::uniform_signed_unit(random)};
@@ -53,7 +42,6 @@ kinetra::Vec2 unit_drawn(std::mt19937 &random) {
     }
 }
 
-/// The arena's four walls, as the senses take obstacles.
 std::array<kinetra::ConvexShape, 4> walls() {
     const auto box = [](kinetra::Vec2 low, kinetra::Vec2 high) {
         const std::array corners{low, kinetra::Vec2{high.x, low.y}, high, kinetra::Vec2{low.x, high.y}};
@@ -64,8 +52,6 @@ std::array<kinetra::ConvexShape, 4> walls() {
             box({arena_side, 0}, {far, arena_side})};
 }
 
-/// The flocks at the start: each bunched up around a place drawn inside the margin, heading
-/// a way drawn for it.
 std::vector<Boid> scattered(const BoidsCourse &course) {
     std::mt19937 random(course.seed);
     std::vector<Boid> boids;
@@ -75,8 +61,6 @@ std::vector<Boid> scattered(const BoidsCourse &course) {
             wall_margin + kinetra::uniform_unit(random) * (arena_side - 2 * wall_margin)};
         const auto heading = unit_drawn(random);
         for (int boid = 0; boid < course.boids; ++boid) {
-            // Two draws in their own statements: the order of a product's operands is unspecified,
-            // and compilers differ.
             const auto direction = unit_drawn(random);
             const float spread = start_spread * kinetra::uniform_unit(random);
             boids.push_back({place + direction * spread, heading * (top_speed * start_speed_share), heading});
@@ -85,7 +69,6 @@ std::vector<Boid> scattered(const BoidsCourse &course) {
     return boids;
 }
 
-/// One tick of every boid: the accelerations from the state before it, then the motion.
 void tick(std::vector<Boid> &boids, std::vector<kinetra::FlockMate> &mates, float dt) {
     static constexpr kinetra::FlockSettings settings{.radius = flock_radius,
                                                      .separation_radius = separation_radius,
@@ -98,7 +81,6 @@ void tick(std::vector<Boid> &boids, std::vector<kinetra::FlockMate> &mates, floa
     std::vector<kinetra::Vec2> accelerations(boids.size());
     for (std::size_t index = 0; index < boids.size(); ++index) {
         const auto &boid = boids[index];
-        // The boid itself is among the mates; flock_forces() skips a mate where it stands.
         const auto flocking = kinetra::flock_forces(boid.position, boid.velocity, mates, settings);
         const auto inside =
             kinetra::contain(boid.position, boid.velocity, arena, wall_margin, top_speed, top_acceleration);
@@ -111,8 +93,6 @@ void tick(std::vector<Boid> &boids, std::vector<kinetra::FlockMate> &mates, floa
     }
 }
 
-/// What boid `index` senses, and the objects near it into `objects`: the other boids are its
-/// kin, the walls its obstacles; it heads for no point.
 Senses senses_of(const std::vector<Boid> &boids, std::size_t index,
                  std::span<const kinetra::ConvexShape> walls, SenseRange range, Objects &objects) {
     const auto &boid = boids[index];
@@ -131,7 +111,7 @@ Senses senses_of(const std::vector<Boid> &boids, std::size_t index,
                 {boids[other].position, boid_radius, false, 0, std::nullopt, boids[other].velocity, true});
     return sense(sensor, neighbors, walls, range, nullptr, &objects);
 }
-} // namespace
+}
 
 Lessons watch_boids(const BoidsCourse &course, SenseRange range) {
     if (!(course.seconds > 0) || !std::isfinite(course.seconds))
@@ -175,4 +155,4 @@ Lessons watch_boids(const BoidsCourse &course, SenseRange range) {
     return lessons;
 }
 
-} // namespace evo::school
+}

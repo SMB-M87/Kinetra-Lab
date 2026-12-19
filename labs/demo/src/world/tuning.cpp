@@ -29,4 +29,4 @@ void validate(const Tuning &tuning) {
             "Demo tuning: a flow field needs at least two agents and a finite radius of "
             "zero or more");
 }
-} // namespace demo
+}

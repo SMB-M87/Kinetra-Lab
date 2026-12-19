@@ -1,7 +1,3 @@
-# A `--ticks` run with `--log DIR` writes one file of JSON lines: `i4sim.run` `started` with the
-# seed first, its configuration, the events at ticks of the run, and `ended` with the ticks run
-# last (SMB-M87/Kinetra#402). With `i4sim.events=off` the same run writes no event.
-# Arguments: PROGRAM, BLUEPRINT, TEST_DIR.
 set(ticks 300)
 
 function(run_into folder)

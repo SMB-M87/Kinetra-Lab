@@ -54,4 +54,4 @@ std::vector<kinetra::Body> Terrain::generate(Coordinate coordinate) const {
     }
     return result;
 }
-} // namespace demo
+}

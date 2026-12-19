@@ -12,7 +12,7 @@ kinetra::Vec2 limit_coordinates(kinetra::Vec2 point) {
     constexpr float limit = OpenTerrain::coordinate_limit;
     return {std::clamp(point.x, -limit, limit), std::clamp(point.y, -limit, limit)};
 }
-} // namespace
+}
 
 OpenTerrain::OpenTerrain(std::uint32_t seed, float clearance, float smallest_rock, float largest_rock)
     : seed_(seed), clearance_(clearance), smallest_rock_(smallest_rock), largest_rock_(largest_rock) {
@@ -30,7 +30,6 @@ OpenTile OpenTerrain::generate(kinetra::GridCell grid) const {
     constexpr kinetra::Vec2 extents{half, half};
     OpenTile tile{{center - extents, center + extents}, {}, kinetra::uniform_unit(random) < .5f};
     const float radius = kinetra::uniform_between(random, smallest_rock_, largest_rock_);
-    // Keep rock surfaces on their own square, with room for a creature at every seam.
     const float room = half - radius - clearance_;
     if (radius > 0 && room > 0) {
         const kinetra::Vec2 offset{kinetra::uniform_between(random, -room, room),
@@ -42,7 +41,6 @@ OpenTile OpenTerrain::generate(kinetra::GridCell grid) const {
 
 void OpenTerrain::reveal(kinetra::Aabb area) {
     constexpr float maximum_view_half = 256;
-    // A zoomed-out or externally supplied view still has a bounded cost per reveal.
     if (!std::isfinite(area.min.x) || !std::isfinite(area.min.y) || !std::isfinite(area.max.x) ||
         !std::isfinite(area.max.y))
         return;
@@ -52,8 +50,6 @@ void OpenTerrain::reveal(kinetra::Aabb area) {
     const auto low = view - limit, high = view + limit;
     const auto first = cell({std::max(area.min.x, low.x), std::max(area.min.y, low.y)});
     const auto last = cell({std::min(area.max.x, high.x), std::min(area.max.y, high.y)});
-    // One search per column, then a walk up its rows: the squares of a column lie next to
-    // each other in tiles_, and a missing one goes in just before the one found after it.
     for (int x = first.column; x <= last.column; ++x) {
         auto tile = tiles_.lower_bound({x, first.row});
         for (int y = first.row; y <= last.row; ++y) {
@@ -65,9 +61,6 @@ void OpenTerrain::reveal(kinetra::Aabb area) {
 }
 
 const OpenTile &OpenTerrain::reveal_at(kinetra::Vec2 point) {
-    // A square's area is exactly the points cell() maps to it: its edges are whole multiples
-    // of tile_size, which divides a coordinate exactly. Beyond the limit, the clamped point's
-    // square does not hold the point, so it is looked up.
     const OpenTile **recent = nullptr;
     if (std::abs(point.x) < coordinate_limit && std::abs(point.y) < coordinate_limit) {
         const auto column = static_cast<int>(point.x * (1 / tile_size)),
@@ -106,4 +99,4 @@ const OpenTile *OpenTerrain::at(kinetra::Vec2 point) const {
     return found == tiles_.end() ? nullptr : &found->second;
 }
 
-} // namespace evo
+}

@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# Packages a Windows cross build (the "windows" CMake preset) into a zip that runs
-# without installing anything: the launcher (kinetra.exe, which starts every lab),
-# SDL2.dll, the i4sim blueprints and the licenses. The standalone lab executables stay
-# out of the zip (#934). See tools/release/README.md.
-#
-# Usage: tools/release/package_windows.sh <build-dir> <output.zip>
 set -euo pipefail
 
 if [[ $# -ne 2 ]]; then

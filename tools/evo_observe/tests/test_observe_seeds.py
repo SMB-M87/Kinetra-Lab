@@ -1,8 +1,3 @@
-"""Tests of tools/evo_observe/observe_seeds.py, against a stand-in for kinetra_evo.
-
-Run: python3 -B -m unittest discover -s tools/evo_observe/tests -v   (CTest: kinetra_evo_observe_seeds)
-"""
-
 from __future__ import annotations
 
 import contextlib
@@ -21,8 +16,6 @@ sys.path.insert(0, str(ROOT / "tools" / "evo_observe"))
 
 import observe_seeds as runner  # noqa: E402
 
-# Writes two observations of two tribes to the --observe directory: on every seed tribe 0
-# lives on, tribe 1 dies out on odd seeds. Seed 13 fails and seed 14 hangs.
 STAND_IN = """
 import json, sys, time
 from pathlib import Path
@@ -92,7 +85,6 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual([(run["seed"], run["status"], run["returncode"]) for run in runs],
                          [(1, "done", 0), (2, "done", 0)])
         rows = [json.loads(line) for line in (out / "summary.jsonl").read_text().splitlines()]
-        # Hunters are left out: a row per seed and grazer tribe.
         self.assertEqual([(row["seed"], row["school"]) for row in rows],
                          [(1, "meadow"), (1, "maze"), (2, "meadow"), (2, "maze")])
         maze_one, maze_two = rows[1], rows[3]
@@ -106,7 +98,6 @@ class RunnerTests(unittest.TestCase):
         self.assertIn("| maze | 1 of 2 | 6.5 |", summary)
         self.assertIn("| meadow | 2 of 2 | 12.5 |", summary)
         self.assertIn("| maze | 1 of 2 | 6.5 |", text)
-        # A run of pieces keeps no ledger, so there are no flows.
         self.assertFalse((out / "flows.jsonl").exists())
         self.assertNotIn("Light taken", summary)
 
@@ -122,8 +113,6 @@ class RunnerTests(unittest.TestCase):
         self.assertIn("| 1 | 1000 | 11 | 1.0 | 1.10% | 9.09% |", (out / "summary.md").read_text())
 
     def test_the_last_line_keeps_food_fires_and_genes(self):
-        # Two tribes' last lines with the fields of #644: the summary keeps them, and the
-        # quantities sum food and fires and weigh the genes by the living.
         directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
         lines = [{"tick": 60, "seconds": 1.0, "tribe": tribe, "school": school, "role": "grazer",
                   "living": living, "births": 0, "founded": 0, "starved": 0, "aged": 0, "caught": 0,

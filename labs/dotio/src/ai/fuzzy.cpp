@@ -103,4 +103,4 @@ bool Fuzzy::evaluate(float distance, float fear, float ammo) {
 
     return false;
 }
-} // namespace dotio
+}

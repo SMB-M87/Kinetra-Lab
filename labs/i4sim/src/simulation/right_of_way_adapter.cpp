@@ -5,10 +5,6 @@
 namespace i4sim::detail {
 using namespace kinetra;
 namespace {
-/// What a mover is to RIGHT OF WAY at the start of a tick, from the coordination of the last
-/// tick: on its own route, standing, or under another control (a traffic control, a wait at a
-/// junction or corridor, a corridor retreat, a passing plan, a make-way trip). The first tick
-/// has no controls yet.
 StallMoverState right_of_way_state(const Fleet &fleet, std::size_t id) {
     const auto &m = fleet.movers[id];
     if (!m.moving() || m.operator_held)
@@ -20,7 +16,7 @@ StallMoverState right_of_way_state(const Fleet &fleet, std::size_t id) {
         return StallMoverState::busy;
     return StallMoverState::observed;
 }
-} // namespace
+}
 
 void RightOfWayAdapter::end(Fleet &fleet, std::uint64_t tick, EventLog &log) {
     clearing_.clear();
@@ -49,7 +45,6 @@ void RightOfWayAdapter::run(MotionTick &tick) {
         return;
     }
     auto &movers = movers_;
-    // Assigned into last tick's entries, so assign_valid() moves each body.
     movers.resize(fleet.movers.size());
     for (std::size_t i = 0; i < fleet.movers.size(); ++i) {
         const auto &m = fleet.movers[i];
@@ -66,8 +61,6 @@ void RightOfWayAdapter::run(MotionTick &tick) {
         record(event.kind == RightOfWayEvent::Kind::granted ? EventKind::right_of_way_granted
                                                             : EventKind::right_of_way_ended,
                event.mover, event.neighbor.value_or(0));
-    // The neighbor of a head-on holder steps aside and back until it clears the holder's leg:
-    // avoiding a fixed body alone, as the others do, only stops it, nose to nose.
     clearing_.assign(fleet.movers.size(), std::nullopt);
     for (std::size_t i = 0; i < fleet.movers.size(); ++i)
         if (const auto grant = right_of_way_.grant(i); grant && grant->reason == StallReason::opposing_mover)
@@ -76,4 +69,4 @@ void RightOfWayAdapter::run(MotionTick &tick) {
     tick.right_of_way = &right_of_way_;
     tick.clearing = clearing_;
 }
-} // namespace i4sim::detail
+}

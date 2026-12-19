@@ -18,59 +18,35 @@
 
 namespace evo {
 namespace {
-/// Thickness of the wall shapes outside the meadow; only their inner face is ever sensed.
 constexpr float wall_thickness = 1;
-/// Tries for a free point before the last draw is taken as it is.
 constexpr int placement_tries = 64;
-/// The mutation stream's seed is the world's plus this, so the two streams differ.
 constexpr std::uint32_t mutation_stream = 0x9e3779b9u;
-/// Exploration has its own stream so learning draws do not shift placement or mutation.
 constexpr std::uint32_t exploration_stream = 0x45564f58u;
 constexpr std::uint32_t tool_stream = 0x544f4f4cu;
 constexpr std::uint32_t discovery_stream = 0x46495245u;
-/// Steps of a child's diligence: a stream of their own, so a brain mutates the same with or
-/// without them.
 constexpr std::uint32_t trait_stream = 0x574f524bu;
 constexpr float exploration_size = .30f;
-/// Opposite gaps make a route through the whole maze, with no sealed rooms. Each rectangle
-/// is expressed as a share of the habitat's half extents.
 constexpr std::array<kinetra::Aabb, 4> maze_layout{{
     {{-.70f, -1}, {-.62f, .35f}},
     {{-.26f, -.35f}, {-.18f, 1}},
     {{.18f, -1}, {.26f, .35f}},
     {{.62f, -.35f}, {.70f, 1}},
 }};
-/// Keeps the passages and the fallback spawn at the center clear at any supported size.
 constexpr float maze_radius_share = .125f;
-/// The middle stretch of the boundary makes a broad target for creatures that roam.
 constexpr float gate_height_share = .60f;
-/// A quarter of the starting food appears beyond the open gate.
 constexpr int rift_food_share = 4;
-/// A patch fits a maze's narrowest lane, .30 of the half width between the outer wall and the
-/// first maze wall, and the gap at a maze wall's end, .65 of the half height: half of each.
 constexpr float maze_patch_width_share = .15f, maze_patch_height_share = .325f;
-/// The patch regime (with_patches): smell as far as sight, and hearing over 40 units of a
-/// default meadow 64 wide. Measured on 2026-12-05 over seeds 1 to 8 and 30 minutes: with these
-/// values nearly every piece is eaten and founders walk in rarely; with two patches and smell
-/// at half a sense range, three of every fourteen pieces stayed and founders walked in some
-/// 350 times, and hearing gained no more there.
 constexpr int regime_patches = 3;
 constexpr float regime_smell_ranges = 1, regime_hearing_radii = 80;
 
-/// Passes of World::part() a tick takes at most. Each takes 60 % of a pair's depth, as
-/// Kinetra's contacts do: a hundred creatures pressed toward one point overlapped by up to
-/// 0.37 of a body's width after one pass, and by 0.058 after four.
 constexpr int part_passes = 4;
 
-/// The bounds of a point, as the indices of places hold it.
 kinetra::Aabb point_bounds(kinetra::Vec2 point) {
     return {point, point};
 }
 
-/// A piece of food eaten this tick, in World::food_now_.
 constexpr std::size_t gone = std::numeric_limits<std::size_t>::max();
 
-/// The box around a convex shape: its core points, widened by its radius.
 kinetra::Aabb shape_bounds(const kinetra::ConvexShape &shape) {
     kinetra::Aabb box{shape.points[0], shape.points[0]};
     for (std::size_t point = 1; point < shape.count; ++point) {
@@ -80,25 +56,15 @@ kinetra::Aabb shape_bounds(const kinetra::ConvexShape &shape) {
     return box.expanded({shape.radius, shape.radius});
 }
 
-/// The half side of the square each_near() looks in for `reach`: a point at a distance just
-/// below `reach` lies inside the exact square, and the margin keeps it inside when the
-/// square's corners round inward. part() and index_places() list neighbors against it.
 float widened(float reach) {
     return reach * 1.001f + 0.001f;
 }
 
-/// How far a creature senses others, to their centers, when the largest body alive has
-/// `largest` radius: the farther of seeing and hearing in its radii, and the width of two such
-/// bodies more, since sense() measures from surface to surface.
 float sense_within(const WorldSettings &settings, float largest) {
     const float reach = std::max(settings.sense.radii, settings.sense.hearing_radii) * largest;
     return reach + 2 * largest;
 }
 
-/// Calls `visit` with the index of each point within `reach` of `center`, and maybe of some
-/// farther ones, in ascending order: with `grid`, the points it holds in the square around
-/// `center`, widened by a margin for rounding, and without it every index below `count`. The
-/// caller tests the distance itself, so both ways visit the same matches in the same order.
 template <class Grid, class Visit>
 void each_near(const Grid *grid, std::vector<std::size_t> &found, std::size_t count, kinetra::Vec2 center,
                float reach, Visit visit) {
@@ -113,7 +79,6 @@ void each_near(const Grid *grid, std::vector<std::size_t> &found, std::size_t co
         visit(index);
 }
 
-/// A creature as a body for parting: controlled, round, without bounce or friction.
 kinetra::Body parting_body(const Creature &creature, float radius) {
     kinetra::Body body;
     body.motion = kinetra::Motion::controlled;
@@ -136,7 +101,7 @@ kinetra::ConvexShape wall(kinetra::Vec2 low, kinetra::Vec2 high) {
     const std::array corners{low, kinetra::Vec2{high.x, low.y}, high, kinetra::Vec2{low.x, high.y}};
     return kinetra::convex_hull(corners);
 }
-} // namespace
+}
 
 std::string_view habitat_name(Habitat habitat) {
     switch (habitat) {
@@ -175,8 +140,6 @@ int ticks_per_second(const WorldSettings &settings) {
     const float per_second = 1 / settings.tick_seconds;
     if (!(per_second >= 1 && per_second < 1e6f))
         return 0;
-    // 1 / (1.f / n) may fall just below n (59.999996 for 60), so the whole numbers on either
-    // side are tried: the one whose tick is exactly tick_seconds.
     const int below = static_cast<int>(per_second);
     for (const int ticks : {below, below + 1})
         if (1 / static_cast<float>(ticks) == settings.tick_seconds)
@@ -185,12 +148,10 @@ int ticks_per_second(const WorldSettings &settings) {
 }
 
 namespace {
-/// The checks of validate() for a world of Ecology::flow.
 void validate_flow(const WorldSettings &s) {
     if (s.food_patches > 0)
         throw std::invalid_argument("--ecology flow grows its food on plants: leave --patches out");
     const auto &f = s.flow;
-    // The open world's squares hold whole blocks of cells.
     const float per_square = OpenTerrain::tile_size / f.cell_size;
     if (s.habitat == Habitat::open &&
         !(per_square >= 1 && per_square <= 1024 &&
@@ -224,14 +185,12 @@ void validate_flow(const WorldSettings &s) {
         throw std::invalid_argument("Invalid settings of the flow ecology");
 }
 
-/// Grains of `per_mass` for a body of `mass` (FlowSettings::body_grains, birth_grains),
-/// truncated to whole grains and at most a billion.
 std::int32_t grains_of(float per_mass, float mass) {
     constexpr double most = 1e9;
     return static_cast<std::int32_t>(
         std::min(static_cast<double>(per_mass) * static_cast<double>(mass), most));
 }
-} // namespace
+}
 
 void validate(const WorldSettings &s) {
     const auto positive = [](float value) { return std::isfinite(value) && value > 0; };
@@ -286,7 +245,6 @@ void validate(const WorldSettings &s) {
           s.hearth_stones >= 1 && s.fire_wood >= 1 && positive(s.fire_wood_seconds) &&
           share(s.fire_rest_share) && share(s.discovery_chance)))
         throw std::invalid_argument("Invalid settling settings");
-    // What the later crafts make stands in the camp's light, so a camp that fits holds it.
     if (s.settling &&
         !(s.crafts >= 1 && s.crafts <= static_cast<int>(craft_count) && positive(s.site_distance) &&
           share(s.craft_chance) && positive(s.hut_shelter) && s.field_radius > s.food_radius &&
@@ -352,7 +310,6 @@ World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const 
       tool_choice_(seed + tool_stream), discovery_(seed + discovery_stream), trait_(seed + trait_stream),
       genome_(seed + genome_stream) {
     validate(settings_);
-    // The brains of one world are of one kind: a reflex founder becomes the mind that decides as it does.
     for (auto &founder : founders_)
         founder.brain = kind_of_world(founder.brain);
     if (settings_.night.on) {
@@ -381,8 +338,6 @@ World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const 
         const float gate_half = half.y * gate_height_share;
         rift_gate_ = kinetra::Aabb{{half.x, -gate_half}, {half.x + wall_thickness, gate_half}};
     }
-    // Rocks keep a creature's width from each other and from the walls, so a creature put
-    // back at one surface is never inside another. A rock that finds no such place is left out.
     const int rock_count = walls_.empty() && !open_ ? settings_.rocks : 0;
     const float clearance = 2 * settings_.creature_radius;
     for (int rock = 0; rock < rock_count; ++rock) {
@@ -405,20 +360,15 @@ World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const 
     }
     if (!open_)
         add_boundary_obstacles();
-    // Each patch starts a share of its life further on than the one before, so they wilt in
-    // turn and not all at once. In 64 bits, because the product can pass an int.
     for (int patch = 0; patch < settings_.food_patches; ++patch) {
         const auto grown = std::int64_t{patch} * settings_.patch_pieces / settings_.food_patches;
         patches_.push_back({free_point(settings_.patch_radius), static_cast<int>(grown)});
     }
     if (settings_.ecology == Ecology::flow && open_) {
-        // The open world has plants on every square it reveals, from the first ones on.
         plants_.emplace(settings_.flow, OpenTerrain::tile_size, ticks_per_second(settings_),
                         settings_.food_energy, settings_.food_radius, seed + plants_stream);
         cover_revealed(true);
     } else if (settings_.ecology == Ecology::flow) {
-        // The plants reach over the rift's second biome from the start; it bears fruit behind
-        // its gate until the gate opens.
         auto box = bounds_;
         if (rift_gate_)
             box.max.x += settings_.half_extents.x;
@@ -427,7 +377,6 @@ World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const 
                         [this](kinetra::Vec2 center) { return clear(center, 0) && !in_gate(center, 0); });
     }
     if (plants_) {
-        // The food at the start is the fruit of the plants sown there.
         const auto fits = [this](kinetra::Vec2 point) { return fruit_fits(point); };
         for (int piece = 0; piece < settings_.food_at_start; ++piece)
             if (const auto point = plants_->bear_anywhere(fits)) {
@@ -482,7 +431,6 @@ void World::add_boundary_obstacles() {
 void World::open_rift(kinetra::Aabb gate) {
     rift_gate_.reset();
     work_sites_.reset();
-    // Replace the former eastern boundary with the portions on either side of the opening.
     constexpr std::size_t boundary_sides = 4;
     obstacles_.resize(obstacles_.size() - boundary_sides);
     add_wall({{gate.min.x, bounds_.min.y}, {gate.max.x, gate.min.y}});
@@ -491,10 +439,8 @@ void World::open_rift(kinetra::Aabb gate) {
     add_boundary_obstacles();
     beyond_rift_ = kinetra::Aabb{{gate.max.x, bounds_.min.y}, bounds_.max};
 
-    // Under flow, the plants beyond the gate have borne their fruit there already.
     if (plants_)
         return;
-    // Make space in a full food supply as well, so discovery always has a reward.
     const auto limit = static_cast<std::size_t>(settings_.food_limit);
     const auto cache = std::min(static_cast<std::size_t>(settings_.food_at_start / rift_food_share), limit);
     food_.resize(std::min(food_.size(), limit - cache));
@@ -510,7 +456,6 @@ std::optional<kinetra::Aabb> World::hand_square(kinetra::Vec2 center, float radi
         return std::nullopt;
     kinetra::Aabb square{center - kinetra::Vec2{radius, radius}, center + kinetra::Vec2{radius, radius}};
     if (!open_) {
-        // A walled world has no ground outside its bounds.
         const auto inside = bounds_.expanded({-margin, -margin});
         square = {{std::max(square.min.x, inside.min.x), std::max(square.min.y, inside.min.y)},
                   {std::min(square.max.x, inside.max.x), std::min(square.max.y, inside.max.y)}};
@@ -571,9 +516,7 @@ int World::pack_size(kinetra::Vec2 center, const Founder &founder) const {
 int World::release_hunters(kinetra::Vec2 center, const Founder &founder) {
     if (founder.role != Role::hunter)
         throw std::invalid_argument("The hand releases hunters only from a hunter founder");
-    // Refuses a mind in a world of reflex brains before anything is drawn.
     static_cast<void>(kind_of_world(founder.brain));
-    // The same inputs as pack_size(), so the click does what the preview said.
     const int pack = pack_size(center, founder);
     const float margin = pack_margin(founder), radius = settings_.hand_radius;
     const auto square = hand_square(center, radius, margin);
@@ -624,7 +567,6 @@ void World::explore(kinetra::Aabb view) {
 void World::cover_revealed(bool at_start) {
     if (open_->size() == plants_->blocks().size())
         return;
-    // A rock keeps to its own square, so a cell's ground does not depend on its neighbors.
     const auto ground = [this](kinetra::Vec2 center) { return clear(center, 0); };
     for (const auto square : open_->revealed())
         plants_->add_square(square, ground, at_start);
@@ -646,7 +588,6 @@ bool World::far_from_creatures(kinetra::Vec2 point) const {
 }
 
 Creature World::founder_creature(bool mutate, Role role) {
-    // The founders of `role` in turn: the n-th of them, counted in the order given.
     const auto of_role = static_cast<std::size_t>(std::count_if(
         founders_.begin(), founders_.end(), [role](const Founder &founder) { return founder.role == role; }));
     auto turn = next_founder_[static_cast<std::size_t>(role)]++ % of_role;
@@ -662,11 +603,9 @@ Creature World::founder_creature(bool mutate, Role role) {
 Creature World::make_founder_creature(const Founder &founder, bool mutate, std::optional<kinetra::Vec2> at) {
     Creature creature;
     creature.position = at ? *at : free_point(settings_.creature_radius * founder.body.size);
-    // It faces the middle of the meadow; straight along +X when it stands there.
     const auto inward = kinetra::normalized(-creature.position);
     creature.facing = inward == kinetra::Vec2{} ? kinetra::Vec2{1, 0} : inward;
     creature.energy = settings_.birth_energy * scale_of(founder.body).mass;
-    // A founder arrives from outside the books.
     if (plants_) {
         plants_->book_body(0, creature.energy, static_cast<double>(creature.energy), true,
                            level_of(founder.role));
@@ -720,18 +659,14 @@ std::optional<kinetra::Vec2> World::attractor_near(const Creature &creature, Pla
     const float smell = settings_.sense.radii * radius_of(creature) * settings_.smell_ranges;
     if (const auto work = work_target(creature, smell))
         return work;
-    // A piece of wood or stone has no smell: a creature sees it, as far as its other senses reach.
     if (const auto target = settle_target(creature, settings_.sense.radii * settings_.creature_radius))
         return target;
-    // The nearest point it smells, by distance and then by index, as a pass in index order
-    // that keeps each point nearer than the nearest so far finds it.
     const bool hunter = creature.role == Role::hunter;
     std::optional<kinetra::Vec2> attractor;
     float nearest = smell;
     const auto consider = [&](std::size_t index) {
         const auto point = hunter ? creatures_[index].position : food_[index];
         const float away = kinetra::distance(point, creature.position);
-        // A hunter smells no grazer that stands in the light of a fire or by a hut.
         if (away < nearest && (!hunter || (creatures_[index].role == Role::grazer && !sheltered(point)))) {
             nearest = away;
             attractor = point;
@@ -744,10 +679,6 @@ std::optional<kinetra::Vec2> World::attractor_near(const Creature &creature, Pla
                   consider);
         return attractor;
     }
-    // Most creatures smell something close by: look within a cell first, and twice as far
-    // each time nothing lies within the distance looked. A point found nearer than that
-    // distance is the answer, as every point at most as near lies inside the square looked
-    // in; otherwise the search starts again over the wider square.
     const auto *grid = hunter ? &places->creatures : &places->food;
     for (float reach = places_cell;; reach *= 2) {
         const float within = std::min(reach, smell);
@@ -767,7 +698,6 @@ Senses World::senses_of(const Creature &creature, std::optional<std::uint32_t> *
 Senses World::senses_near(const Creature &creature, std::optional<std::uint32_t> *heard_from, Places *places,
                           Objects *objects) const {
     std::vector<std::size_t> none;
-    // Every body within the farther of seeing and hearing; sense() tells the two apart.
     const float within = sense_within(settings_, places ? places->largest : largest_radius());
     std::vector<Neighbor> own_near;
     auto &near = places ? places->near : own_near;
@@ -779,8 +709,6 @@ Senses World::senses_near(const Creature &creature, std::optional<std::uint32_t>
                             other.id, other.velocity, other.tribe == creature.tribe});
     };
     if (places) {
-        // The listed neighbors hold every creature within `within`, in index order, as a
-        // lookup would find them (index_places()).
         const auto self = static_cast<std::size_t>(&creature - creatures_.data());
         for (auto entry = places->heard_starts[self]; entry < places->heard_starts[self + 1]; ++entry)
             consider(places->heard_near[entry]);
@@ -797,9 +725,6 @@ Senses World::senses_near(const Creature &creature, std::optional<std::uint32_t>
     sensor.max_speed = settings_.max_speed * scale.speed;
     sensor.hunger = std::clamp(1 - creature.energy / (settings_.energy_limit * scale.mass), 0.f, 1.f);
     sensor.attractor = attractor_near(creature, places);
-    // A shape holds room for 128 points, over a kilobyte, so the obstacles near are written
-    // into shapes kept from the creature before instead of into new ones (#649); sense() reads
-    // only a shape's first `count` points.
     std::vector<kinetra::ConvexShape> own_obstacles;
     auto &local_obstacles = places ? places->obstacles_near : own_obstacles;
     std::size_t used = 0;
@@ -823,8 +748,6 @@ Senses World::senses_near(const Creature &creature, std::optional<std::uint32_t>
     }
     bool local = open_.has_value();
     if (!open_ && places) {
-        // sense() passes over an obstacle whose surface lies a sight or more from the body's,
-        // so beyond a sight and a body's radius from its center; the rest keep their order.
         const float beyond = (1 + settings_.sense.radii) * radius_of(creature);
         each_near(&places->obstacles, places->found, obstacles_.size(), creature.position, beyond,
                   [&](std::size_t index) { next_obstacle() = obstacles_[index]; });
@@ -847,7 +770,6 @@ Senses World::senses_near(const Creature &creature, std::optional<std::uint32_t>
 
 void World::decide() {
     if (open_) {
-        // A camp's building sites lie inside its firelight.
         const float build = settings_.fire_glow;
         for (const auto &creature : creatures_) {
             const float sight = (1 + settings_.sense.radii) * radius_of(creature);
@@ -861,8 +783,6 @@ void World::decide() {
         for (auto &creature : creatures_)
             work(creature);
     if (settings_.settling) {
-        // Only the grazer that settles changes its load: it is left out of the count while
-        // it settles, read as it stands, and counted again with what it then carries.
         count_carried();
         for (auto &creature : creatures_) {
             count_carried(creature, -1);
@@ -873,7 +793,6 @@ void World::decide() {
         }
     }
     index_places();
-    // Only a mind attends to the objects near (#651): a world of reflex brains looks for none.
     const bool minds = settings_.brain_kind == BrainKind::mind;
     const bool rewarded = settings_.reward_rate > 0;
     if (rewarded)
@@ -889,7 +808,6 @@ void World::decide() {
         if (creature.handicap == Handicap::mute)
             creature.action.call = 0;
     }
-    // The count holds only while no load changes: until the creatures move.
     carried_counted_ = false;
     if (settings_.imitation_rate > 0)
         imitate();
@@ -898,7 +816,6 @@ void World::decide() {
             creature.exploring = kinetra::uniform_unit(exploration_) < creature.temperament.curiosity;
             if (!creature.exploring)
                 continue;
-            // Around its own policy, try a nearby move. Calls have no reward here.
             creature.action.forward = std::clamp(
                 creature.action.forward + kinetra::uniform_signed_unit(exploration_) * exploration_size, -1.f,
                 1.f);
@@ -906,7 +823,6 @@ void World::decide() {
                 creature.action.left + kinetra::uniform_signed_unit(exploration_) * exploration_size, -1.f,
                 1.f);
         }
-    // Reward learning comes last, from what each creature does now (#651 step 3).
     if (rewarded)
         for (std::size_t index = 0; index < creatures_.size(); ++index) {
             auto &creature = creatures_[index];
@@ -932,10 +848,6 @@ void World::index_places() {
     for (const auto &creature : creatures_)
         points.push_back(creature.position);
     places_.creatures.rebuild(points);
-    // senses_near() takes the creatures nearer than sense_within() to one, in index order:
-    // each of them lies within the square a lookup would look in, so the lists hold them all
-    // (#649). The cells stay a little larger than that square, as neighbors_within() needs;
-    // the reach is the largest body's, as the creatures alive at this decision have them.
     places_.largest = largest_radius();
     const float listed = widened(sense_within(settings_, places_.largest));
     places_.heard.set_cell(listed / 0.98f);
@@ -959,7 +871,6 @@ std::vector<kinetra::Vec2> World::fires() const {
 }
 
 void World::imitate() {
-    // Learning changes brains only, so the places indexed at this decision still hold.
     const float sight = (settings_.sense.radii + 2) * settings_.creature_radius;
     for (auto &pupil : creatures_) {
         const Creature *model = nullptr;
@@ -986,7 +897,6 @@ kinetra::Vec2 World::clear_maze_step(kinetra::Vec2 position, kinetra::Vec2 step,
 
 void World::move(Creature &creature) {
     const float dt = settings_.tick_seconds;
-    // A body pushes forward and sideways by its own strength (BodyScale), up to its own top speed.
     const auto scale = scale_of(creature.body);
     if (settings_.movement == Movement::body) {
         move_body(creature, scale);
@@ -1001,8 +911,6 @@ void World::move(Creature &creature) {
 
 void World::move_body(Creature &creature, const BodyScale &scale) {
     const float dt = settings_.tick_seconds;
-    // Its largest push and its top speed, as a glider has them; its drag forward is the one
-    // over the other (scale.forward_drag is forward / speed), so full thrust ends there.
     const float push = settings_.max_acceleration * scale.forward,
                 top_speed = settings_.max_speed * scale.speed;
     const float drag = settings_.max_acceleration / settings_.max_speed;
@@ -1012,10 +920,6 @@ void World::move_body(Creature &creature, const BodyScale &scale) {
                                         .turn_time = settings_.turn_time * scale.turn_time,
                                         .turn_rate =
                                             settings_.turn_rate * scale.turn_rate / (1 + speed / top_speed)};
-    // Left asks for a centripetal acceleration of left * push, a turn of that over the speed,
-    // which Kinetra clamps to the turn rate. Below the speed at which the full push needs the
-    // full turn rate at rest, the turn is left times that rate instead: a slow body turns on
-    // the spot as far as it is asked to, continuously, and never by 0 / 0.
     const float slow = push / (settings_.turn_rate * scale.turn_rate);
     const float turn = creature.action.left * push / std::max(speed, slow);
     const kinetra::HeadingBody body{.velocity = creature.velocity,
@@ -1031,11 +935,7 @@ void World::move_body(Creature &creature, const BodyScale &scale) {
 
 void World::part() {
     Parting parting;
-    // The closest two bodies can touch from is twice the largest radius alive; the lists and
-    // the cells of parted_ grow with it from where they stand for bodies of size 1 (#650).
     parting.touch = 2 * largest_radius();
-    // A touch of a unit, two bodies of size 1, is listed as far as before; a longer one as
-    // many times farther, in cells kept above the lists' reach as neighbors_within() needs.
     parting.listed = parting.touch > 1 ? parting_listed * parting.touch : parting_listed;
     parted_.set_cell(parting.touch > 1 ? touch_cell * parting.touch : touch_cell);
     auto &bounds = parting.bounds;
@@ -1043,19 +943,10 @@ void World::part() {
     for (const auto &creature : creatures_)
         bounds.push_back(creature.position);
     parted_.rebuild(bounds);
-    // The first pass takes every pair once, the lower index first, in index order, each as
-    // it stands after the pushes before it. A later pass takes only the pairs with a creature
-    // that touched another in the pass before: only those can have been pushed into another.
     parting.active.resize(creatures_.size());
     parting.touched.resize(creatures_.size());
     for (std::size_t index = 0; index < creatures_.size(); ++index)
         parting.active[index] = !caught_[index];
-    // The index can list every pair that close at once, without a lookup per creature
-    // (#649): of the creatures up to `parting.listed` from one where the index holds them,
-    // those inside its lookup's square are the ones the lookup finds, in the same order, as
-    // long as that square, widened by how far the creature was pushed from where the index
-    // holds it, stays within `parting.listed` (part_lists_hold()). Once pushes carry it beyond
-    // that, a lookup takes over.
     parted_.neighbors_within(parting.listed, near_starts_, near_at_tick_);
     crowded_at_tick_.clear();
     for (std::size_t index = 0; index < creatures_.size(); ++index)
@@ -1075,11 +966,9 @@ void World::part() {
 }
 
 void World::part_pair(Parting &parting, std::size_t first, std::size_t second) {
-    // A pair of two active creatures is taken from the lower of them.
     if (second == first || caught_[second] || (parting.active[second] && second < first))
         return;
     auto &one = creatures_[first], &other = creatures_[second];
-    // Most pairs found are apart; collide() decides the rest.
     const float radius = radius_of(one), other_radius = radius_of(other);
     if (kinetra::distance(one.position, other.position) > (radius + other_radius) * 1.001f)
         return;
@@ -1100,8 +989,6 @@ void World::part_pair(Parting &parting, std::size_t first, std::size_t second) {
 }
 
 void World::part_by_lookup(Parting &parting, std::size_t first) {
-    // The creatures the index holds in the square around `first` as it stands now, widened
-    // for rounding as each_near() widens it, in index order.
     each_near(&parted_, found_at_tick_, creatures_.size(), creatures_[first].position,
               parting.touch + 2 * parting.pushed,
               [&](std::size_t second) { part_pair(parting, first, second); });
@@ -1112,10 +999,6 @@ bool World::part_lists_hold(const Parting &parting) const {
 }
 
 void World::part_pass(Parting &parting) {
-    // Only the creatures with a neighbor listed are looked at while the lists hold; a creature
-    // without one finds nobody to take. The lists stop holding only when a push grows
-    // `pushed`, and then every creature from the one after the last taken on is looked up,
-    // as each would have been at its turn.
     std::size_t next = 0;
     for (const auto first : crowded_at_tick_) {
         if (!part_lists_hold(parting))
@@ -1123,7 +1006,6 @@ void World::part_pass(Parting &parting) {
         next = first + 1;
         if (!parting.active[first])
             continue;
-        // The square each_near() would look in, as part_by_lookup() widens it.
         const float wide = widened(parting.touch + 2 * parting.pushed);
         const auto square = point_bounds(creatures_[first].position).expanded({wide, wide});
         for (auto entry = near_starts_[first]; entry < near_starts_[first + 1]; ++entry) {
@@ -1145,8 +1027,6 @@ void World::travel(Creature &creature, kinetra::Vec2 step) {
     if (walls_.empty()) {
         creature.position += step;
     } else {
-        // Sweep one axis at a time: sliding along one wall must still respect the next
-        // wall. A square envelope gives the round creature room at each corner.
         const auto across = clear_maze_step(creature.position, {step.x, 0}, radius);
         creature.position += across;
         const auto along = clear_maze_step(creature.position, {0, step.y}, radius);
@@ -1156,8 +1036,6 @@ void World::travel(Creature &creature, kinetra::Vec2 step) {
         if (along.y != step.y)
             creature.velocity.y = 0;
     }
-    // Rocks and walls stop a creature: it is put back at their surface and keeps only the
-    // part of its velocity along it.
     const auto stop_at_rock = [&](const Neighbor &rock) {
         const auto offset = creature.position - rock.position;
         const float away = kinetra::length(offset), least = rock.radius + radius;
@@ -1176,8 +1054,6 @@ void World::travel(Creature &creature, kinetra::Vec2 step) {
             creature.facing = facing(creature.velocity, top_speed, creature.facing);
         return;
     }
-    // A rock stops only a creature that overlaps it, and moves only that one: with none in
-    // reach as the creature stands, every rock leaves it where it is.
     bool rock_near = false;
     each_near(&rocks_at_tick_, found_at_tick_, rocks_.size(), creature.position, radius,
               [&](std::size_t) { rock_near = true; });
@@ -1187,7 +1063,6 @@ void World::travel(Creature &creature, kinetra::Vec2 step) {
     const auto inset = kinetra::Vec2{radius, radius};
     const auto low = bounds_.min + inset, high = bounds_.max - inset;
     if (rift_gate_) {
-        // Staying against the wall, even with repeated acceleration, is one impact.
         if (creature.position.x < high.x - radius)
             creature.at_rift_gate = false;
         if (creature.position.x > high.x && !creature.at_rift_gate &&
@@ -1205,7 +1080,6 @@ void World::travel(Creature &creature, kinetra::Vec2 step) {
         creature.position.y = std::clamp(creature.position.y, low.y, high.y);
         creature.velocity.y = 0;
     }
-    // A body faces its heading, which only its turn changes (move_body()).
     if (settings_.movement == Movement::glide)
         creature.facing = facing(creature.velocity, top_speed, creature.facing);
 }
@@ -1215,26 +1089,19 @@ void World::eat(Creature &creature) {
     const float limit = settings_.energy_limit * scale_of(creature.body).mass;
     if (creature.energy >= limit)
         return;
-    // The rule is a pass over food_ in order that eats each piece in touch and fills its
-    // place with the last piece, which it then looks at first. The pieces in touch are found
-    // instead among those that lay near at the tick's start (no piece is added during the
-    // moves), by where each lies now, and eaten in the order that pass would eat them.
     std::vector<std::size_t> touching;
     each_near(&food_at_tick_, found_at_tick_, food_.size(), creature.position, touch, [&](std::size_t first) {
         const auto piece = food_now_[first];
         if (piece != gone && kinetra::distance(food_[piece], creature.position) < touch)
             touching.push_back(piece);
     });
-    // Highest place first, so the next to eat is at the back.
     std::ranges::sort(touching, std::greater{});
     while (!touching.empty() && creature.energy < limit) {
-        // The lowest place in touch; every lower one is out of touch, or already eaten.
         const auto piece = touching.back();
         touching.pop_back();
         const float before = creature.energy;
         creature.energy = std::min(limit, creature.energy + settings_.food_energy);
         if (plants_) {
-            // The body keeps the piece's grains up to what it holds; the rest is dung.
             const auto room = std::max(
                 grains_of(settings_.flow.body_grains, scale_of(creature.body).mass) - creature.grains, 0);
             const auto kept = std::min(plants_->fruit_grains(), room);
@@ -1252,7 +1119,6 @@ void World::eat(Creature &creature) {
             food_by_hand_[piece] = food_by_hand_.back();
             food_first_[piece] = food_first_[last];
             food_now_[food_first_[piece]] = piece;
-            // The last piece, now in the eaten one's place, is looked at next.
             if (const auto moved = std::ranges::find(touching, last); moved != touching.end()) {
                 touching.erase(moved);
                 touching.push_back(piece);
@@ -1265,10 +1131,6 @@ void World::eat(Creature &creature) {
 }
 
 void World::hunt(Creature &hunter) {
-    // A grazer touches the hunter within their two radii, at most its own and the largest
-    // radius of the tick (#650). It stands at most moved_most_ from where the tick found it, so
-    // one in touch now stood within the widest touch and that distance of the hunter then; the
-    // rest keep their order.
     const float radius = radius_of(hunter);
     const float limit = settings_.energy_limit * scale_of(hunter.body).mass;
     each_near(&creatures_at_tick_, found_at_tick_, creatures_.size(), hunter.position,
@@ -1282,7 +1144,6 @@ void World::hunt(Creature &hunter) {
                   if (plants_)
                       take_share(hunter, creatures_[index]);
                   else
-                      // A larger grazer feeds its hunter more, in proportion to its mass.
                       hunter.energy =
                           std::min(limit, hunter.energy + settings_.prey_energy * scale_of(prey.body).mass);
                   ++hunter.eaten;
@@ -1291,8 +1152,6 @@ void World::hunt(Creature &hunter) {
 }
 
 void World::take_share(Creature &hunter, Creature &prey) {
-    // The hunter takes its share of what the grazer holds; the rest stays in the grazer's body
-    // and goes with it into the litter as it leaves the world (breed_and_die).
     const auto &flow = settings_.flow;
     const float limit = settings_.energy_limit * scale_of(hunter.body).mass;
     const float held = prey.energy, gain = flow.catch_share * std::max(0.f, prey.energy);
@@ -1301,7 +1160,6 @@ void World::take_share(Creature &hunter, Creature &prey) {
     const float before = hunter.energy;
     hunter.energy = std::min(limit, hunter.energy + gain);
     plants_->book_body(before, hunter.energy, static_cast<double>(gain), false, level_of(hunter.role));
-    // Grains likewise, up to what the hunter's body holds; the rest of its share is dung.
     const auto share = static_cast<std::int32_t>(
         std::min(static_cast<double>(flow.catch_share) * static_cast<double>(prey.grains),
                  static_cast<double>(prey.grains)));
@@ -1328,14 +1186,11 @@ void World::record_death(const Creature &creature, Cause cause) {
 void World::breed_and_die() {
     const std::size_t parents = creatures_.size();
     for (std::size_t index = 0; index < parents; ++index) {
-        // A body breeds, and pays for a child, in proportion to its mass.
         const float mass = scale_of(creatures_[index].body).mass;
-        // A hunter of the night has no children.
         if (caught_[index] || night_hunter(creatures_[index]) ||
             creatures_[index].energy < settings_.breed_energy * mass ||
             creatures_.size() >= static_cast<std::size_t>(settings_.population_limit))
             continue;
-        // Under flow a child's body needs its grains too, which its parent must hold.
         const auto grains = plants_ ? grains_of(settings_.flow.birth_grains, mass) : 0;
         if (creatures_[index].grains < grains)
             continue;
@@ -1347,7 +1202,6 @@ void World::breed_and_die() {
         ++parent.children;
         if (settings_.reward_rate > 0)
             parent.mind.reward += rewards::child;
-        // The child leaves the way its parent came from, so the two part at once.
         Creature child;
         child.position = parent.position;
         child.velocity = -parent.velocity;
@@ -1357,9 +1211,6 @@ void World::breed_and_die() {
             plants_->book_body(0, child.energy, 0, false, level_of(parent.role));
         parent.grains -= grains;
         child.grains = grains;
-        // How fast it changes it has from its parent, adapted first (Schwefel's order), so
-        // that its brain, body and temperament change by its own rates. At factors of 1 every
-        // product below is the setting itself, exactly.
         child.mutation = adapted(parent.mutation, genome_, settings_.mutation_adaptation);
         child.brain = parent.brain.mutated(mutation_, settings_.mutation_chance * child.mutation.chance,
                                            settings_.mutation_strength * child.mutation.strength);
@@ -1370,18 +1221,14 @@ void World::breed_and_die() {
         child.tribe = parent.tribe;
         child.role = parent.role;
         child.handicap = parent.handicap;
-        // What its parent knows it is taught; what its parent carries stays with the parent.
         child.know_how = parent.know_how;
-        // How much it works it has from its parent too, a little changed.
         child.temperament.diligence = parent.temperament.diligence;
         if (settings_.settling && settings_.diligence_drift > 0 && child.role == Role::grazer)
             child.temperament.diligence = std::clamp(
                 parent.temperament.diligence +
                     static_cast<float>(kinetra::standard_normal(trait_)) * settings_.diligence_drift,
                 0.f, 1.f);
-        // Its body is its parent's, its genes drifted from a stream of their own.
         child.body = drifted(parent.body, genome_, settings_.body_drift * child.mutation.strength);
-        // And its temperament, drifted from the same stream after its body.
         const float diligence = child.temperament.diligence;
         child.temperament =
             drifted(parent.temperament, genome_, settings_.temperament_drift * child.mutation.strength);
@@ -1389,8 +1236,6 @@ void World::breed_and_die() {
         ++tally_.births;
         creatures_.push_back(child);
     }
-    // The caught leave first, in place and in order; children, appended last, are never
-    // among them.
     std::size_t kept = 0;
     for (std::size_t index = 0; index < creatures_.size(); ++index) {
         if (index >= parents || !caught_[index]) {
@@ -1422,7 +1267,6 @@ void World::breed_and_die() {
 }
 
 void World::grow_food() {
-    // Outside a drought the sum is the one it always was, so recorded runs keep their numbers.
     const float rate =
         drought_ticks_ > 0 ? settings_.food_per_second * settings_.drought_factor : settings_.food_per_second;
     food_due_ += rate * settings_.tick_seconds;
@@ -1430,8 +1274,6 @@ void World::grow_food() {
         food_due_ -= 1;
         const auto limit = static_cast<std::size_t>(settings_.food_limit);
         if (open_ && !creatures_.empty() && food_.size() >= limit) {
-            // Redistribute abandoned food when it would otherwise keep new land barren. The
-            // hand's food stays where the user put it (#627).
             for (std::size_t piece = 0; piece < food_.size(); ++piece)
                 if (food_by_hand_[piece] == 0 && far_from_creatures(food_[piece])) {
                     food_.erase(food_.begin() + static_cast<std::ptrdiff_t>(piece));
@@ -1447,7 +1289,6 @@ void World::grow_food() {
 void World::rest_squares() {
     std::vector<std::pair<int, int>> near;
     near.reserve(9 * creatures_.size());
-    // The squares a creature sees into: its sight, as decide() reveals it, at the default size.
     const float sight = (1 + settings_.sense.radii) * settings_.creature_radius;
     const kinetra::Vec2 reach{sight, sight};
     for (const auto &creature : creatures_) {
@@ -1467,7 +1308,6 @@ void World::rest_squares() {
     for (const auto square : slept)
         asleep.emplace_back(square.column, square.row);
     std::sort(asleep.begin(), asleep.end());
-    // The pieces keep their order, as the food's index of places expects nothing else.
     std::size_t kept = 0;
     for (std::size_t piece = 0; piece < food_.size(); ++piece) {
         const auto square = kinetra::grid_cell(food_[piece], OpenTerrain::tile_size);
@@ -1507,7 +1347,6 @@ bool World::fruit_fits(kinetra::Vec2 point) const {
 }
 
 void World::grow_piece() {
-    // A piece whose place lies in a kiln's smoke does not grow; its place is drawn all the same.
     const auto grow = [&](kinetra::Vec2 point) {
         if (smoky(point)) {
             ++tally_.smothered;
@@ -1523,7 +1362,6 @@ void World::grow_piece() {
     auto &patch = patches_[next_patch_];
     next_patch_ = (next_patch_ + 1) % patches_.size();
     grow(patch_point(patch));
-    // A wilted patch leaves its pieces behind and sprouts somewhere else.
     if (++patch.grown >= settings_.patch_pieces)
         patch = {resource_point(settings_.patch_radius)};
 }
@@ -1533,8 +1371,6 @@ kinetra::Vec2 World::patch_point(const Patch &patch) {
 }
 
 kinetra::Vec2 World::disc_point(kinetra::Vec2 center, float radius) {
-    // Drawn in the square around the disc until a point falls inside it, which about four of
-    // five do; free_point() keeps it out of a rock or wall the disc touches.
     const kinetra::Vec2 reach{radius, radius};
     const kinetra::Aabb square{center - reach, center + reach};
     auto point = center;
@@ -1547,7 +1383,6 @@ kinetra::Vec2 World::disc_point(kinetra::Vec2 center, float radius) {
 }
 
 void World::rescue() {
-    // One clock per role; a role without founders is never rescued.
     for (const auto role : {Role::grazer, Role::hunter}) {
         const auto below = static_cast<std::size_t>(role == Role::grazer ? settings_.rescue_below
                                                                          : settings_.hunter_rescue_below);
@@ -1597,7 +1432,6 @@ void World::tick() {
     caught_.assign(creatures_.size(), false);
     deaths_.clear();
     for (std::size_t index = 0; index < creatures_.size(); ++index) {
-        // A grazer caught earlier in this tick does nothing more.
         if (caught_[index])
             continue;
         auto &creature = creatures_[index];
@@ -1612,7 +1446,6 @@ void World::tick() {
         else
             eat(creature);
         if (creature.exploring && creature.eaten != eaten_before) {
-            // One lesson per decision, even if the same short move reaches several meals.
             creature.learned.learn(creature.felt, creature.action, settings_.experience_rate, creature.mind,
                                    mood_of(creature.temperament, settings_.diligence), creature.seen);
             creature.exploring = false;
@@ -1622,15 +1455,12 @@ void World::tick() {
             if (lit(creature.position))
                 creature.mind.reward += rewards::warmth_per_second * dt;
         }
-        // A body burns by Kleiber's law at rest and at its own top speed (BodyScale).
         const auto scale = scale_of(creature.body);
         const float share = kinetra::length(creature.velocity) / (settings_.max_speed * scale.speed);
         const float call = std::max(0.f, creature.action.call);
-        // By a fire a creature rests at a share of the cost.
         const float rest =
             settings_.rest_cost * scale.kleiber * (lit(creature.position) ? settings_.fire_rest_share : 1);
         const float held = creature.energy;
-        // A hunter of the night pays nothing: it leaves at dawn whatever it caught.
         if (!night_hunter(creature))
             creature.energy -=
                 (rest + settings_.speed_cost * scale.kleiber * share * share + settings_.call_cost * call) *
@@ -1641,8 +1471,6 @@ void World::tick() {
     }
     if (settings_.bodies) {
         part();
-        // Parting can push a body onto a square no one revealed yet: its plants must be there
-        // before a death or a meal is booked on it.
         if (plants_ && open_) {
             for (const auto &creature : creatures_)
                 open_->reveal_at(creature.position);
@@ -1697,7 +1525,6 @@ std::optional<World::NightClock> World::night_clock() const {
 void World::tell_night_deaths() {
     if (!night())
         return;
-    // A tribe whose last grazer a hunter caught in this tick died in the night: told once.
     for (const auto &death : deaths_) {
         if (death.cause != Cause::caught || death.role != Role::grazer)
             continue;
@@ -1720,8 +1547,6 @@ void World::turn_night() {
     const auto day = kinetra::ticks_in(settings_.night.day_seconds, per_second);
     const auto phase = ticks_ % (day + kinetra::ticks_in(settings_.night.night_seconds, per_second));
     if (phase == 0) {
-        // Dawn: the pack leaves, as a death of its own cause, so an observer sees it go; a hunter
-        // the hand released stays.
         std::erase_if(creatures_, [&](const Creature &creature) {
             if (!night_hunter(creature))
                 return false;
@@ -1733,8 +1558,6 @@ void World::turn_night() {
     }
     if (phase != day)
         return;
-    // Nightfall: each living tribe is told whether a fire of its own burns; then a pack walks
-    // in, each hunter on a side of the meadow it draws, within the edge.
     ++tally_.nights;
     std::vector<std::uint8_t> tribes;
     for (const auto &creature : creatures_)
@@ -1746,7 +1569,6 @@ void World::turn_night() {
             camps_, [tribe](const Camp &camp) { return camp.tribe == tribe && camp.fire; });
         chronicle_.push_back({ticks_, burning ? EventKind::night_lit : EventKind::night_dark, tribe});
     }
-    // The pack: as set, or one draw for each grazer living, so it grows with the family.
     int pack = settings_.night.pack;
     if (pack == 0) {
         for (const auto &creature : creatures_) {
@@ -1850,4 +1672,4 @@ Census census(const World &world) {
     return count;
 }
 
-} // namespace evo
+}

@@ -1,10 +1,3 @@
-"""Short 33, "Four robots, no map": i4sim's H crossing.
-
-One idea: four movers swap diagonal corners of the original H floor through its two-cell bar
-without path planning: each steers straight at its goal, slides along the walls in its way and
-avoids the others by steering alone. That works on an open floor only. The picture is i4sim's
-own showcase clip from the gallery.
-"""
 import showcases as sc
 
 CAPTURES = [sc.i4sim_capture("clip", "h-crossing")]

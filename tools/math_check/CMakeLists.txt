@@ -1,5 +1,3 @@
-# The unit tests of check_math.py, which also run the check on this tree, as one CTest case.
-# They need Python 3 and run on Linux, where CI runs the check; the Windows builds skip them.
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND AND NOT WIN32)
     add_test(NAME kinetra_math_check
