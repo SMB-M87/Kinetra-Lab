@@ -120,11 +120,14 @@ def main_linux_entries() -> list[str]:
     return json.loads(lists[-1])
 
 
+RUNS_CTEST = re.compile(r"(^|[;&|]\s*)(ctest\s|cmake\s+--workflow\s)", re.M)
+
+
 def entries_that_run_ctest() -> set[str]:
     entries = set(main_linux_entries())
     found: set[str] = set()
     for step in workflow()["jobs"]["linux"]["steps"]:
-        if not re.search(r"(^|[;&|]\s*)ctest\s", step.get("run", ""), re.M):
+        if not RUNS_CTEST.search(step.get("run", "")):
             continue
         condition = step.get("if", "")
         named = set(re.findall(r"matrix\.check == '([\w-]+)'", condition))
@@ -146,6 +149,12 @@ class PyYamlWhereCtestRunsPythonTests(unittest.TestCase):
                 packages = installed_by(entry)
                 if any(p == "python3" or p.startswith("python3-") for p in packages):
                     self.assertIn("python3-yaml", packages)
+
+    def test_a_cmake_workflow_step_counts_as_running_ctest(self) -> None:
+        self.assertTrue(RUNS_CTEST.search("cmake --workflow --preset fuzz"))
+        self.assertTrue(RUNS_CTEST.search("cmake --preset asan\nctest --preset asan"))
+        self.assertFalse(RUNS_CTEST.search("cmake --build --preset asan"))
+        self.assertIn("fuzz", entries_that_run_ctest())
 
     def test_every_entry_that_runs_ctest_is_in_mains_matrix(self) -> None:
         self.assertLessEqual(entries_that_run_ctest(), set(main_linux_entries()))

@@ -55,7 +55,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: main
+          ref: ${{ github.event.workflow_run.head_sha || 'main' }}
           fetch-depth: 0
           filter: blob:none
           submodules: true
@@ -77,6 +77,7 @@ jobs:
           }
           while read -r run sha built; do
             [[ -n $run ]] || continue
+            git merge-base --is-ancestor "$sha" HEAD 2>/dev/null || continue
             found="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?name=kinetra-lab-web" \
               --jq '[.artifacts[] | select(.expired | not)] | length')" || found=0
             (( found > 0 )) || continue
