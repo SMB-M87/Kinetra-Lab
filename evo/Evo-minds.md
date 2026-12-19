@@ -29,6 +29,21 @@ Brains that remember, attend and are rewarded, and creatures that learn within a
 
 ## Memory: minds
 
+```mermaid
+flowchart LR
+    Senses[32 senses] --> Units["12 hidden units: each leaks toward its input, tau 1 to 64 decisions"]
+    Mood[temperament: 4 moods] --> Units
+    Senses --> Attention["attention: a query from the senses, a key per object"]
+    Objects[4 nearest objects] --> Attention
+    Attention -->|9 attended values| Units
+    Units -->|state of the decision before| Units
+    Units --> Outputs[forward, left, call]
+    Units --> Critic["critic: the state's value V"]
+    Critic -->|"error of V moves the output weights"| Outputs
+```
+
+*Takeaway:* a mind is the reflex brain with three more inputs to each hidden unit (its mood, its own state and what it attends to) and a critic beside it; with those weights zero and every time constant 1 it is the reflex brain, bit for bit (`Brain::decide()` and `Brain::reinforce()` in [brain.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/brain.h)).
+
 **A brain that remembers.** With `--brain-kind mind` every brain of the world is a mind ([issue 651](https://github.com/SMB-M87/Kinetra-Lab/issues/651)): its hidden units are leaky, so a decision no longer jumps with every change of what is sensed, and a slow unit keeps heading for food that went out of sight. A reflex brain converts to the mind that decides exactly as it does (`Brain::as()`): every time constant 1 and every temperament and recurrent weight zero. A mind's sums add the reflex brain's terms in its order first and its own terms after, and its step `(1 - a) * y + a * input` gives the input exactly at `a = 1`, so these zeros change no bit. Every founder of a world of minds is such a conversion: the stored graduates, the labs' pupils, an `EVO1-` code, a stored generation of reflex brains, and the random brains of `--unschooled`. So the schools stay as they are: teaching a converted mind is exactly teaching the reflex brain it came from. Evolution alone grows the time constants and the recurrent weights, from the first mutation on. Learning in a life (`--imitation`, `--experience`) takes one step of gradient descent from the state the creature holds, as a constant, on the sense, temperament and output weights. `--load-world` and `--open-world` with `--brain-kind mind` convert the stored world's brains the same way, at rest; a stored world of minds stays one. A mind can only found a world of minds; a code or a generation of minds chooses it without the option, and a duel of a mind against a reflex code is one of minds. The brain panel shows each unit's state, a small square beside it with what it leaks toward, and a slow unit (two decisions or more) framed with its time constant.
 
 **A brain that attends.** A mind also chooses what to heed (step 2 of issue 651). `sense()` fills four object slots with the nearest of what it walks anyway: the attractor as food, the creatures it senses as kin, strangers or hunters, and the camps' burning fires; a teacher's scene fills them the same way, so the school sees what a creature will. A query from the senses and a key per object weigh the objects, positive and summing to one, without an exponential, and their weighted sum is nine more inputs of every hidden unit, added after the older terms, so a converted mind (its attention weights zero) still decides bit for bit as its reflex brain. In a world of minds the labs' schools teach minds, their attention included; the stored graduates convert with their attention zero until the schools are held anew (step 4). Learning in a life leaves the attention alone. The brain panel draws a line from a selected mind to the object it heeds most, wider the more it heeds it, and lists the four slots with their weights below the panel. A code, generation or world of minds from before attention reads with its attention zero.

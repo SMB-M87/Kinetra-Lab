@@ -6,6 +6,7 @@ The options that change the world a creature lives in: hunters, calls with deaf 
 
 - [Concepts](#concepts)
 - [Hunters](#hunters)
+- [Night and day](#night-and-day)
 - [Calls](#calls)
 - [Habitats](#habitats)
 - [Invariants](#invariants)
@@ -25,6 +26,14 @@ The options that change the world a creature lives in: hunters, calls with deaf 
 **Hunters and prey.** A run with `--hunters SCHOOL` adds eight hunters, the mutated copies of one more pupil of that school. A hunter's attractor is the nearest grazer it smells, so a pupil that learned to walk to its waypoint walks to its prey. A hunter that touches a grazer catches it: the grazer dies and the hunter gains 0.6 units of energy, under a third of what a child costs. It eats no food, and breeds, ages and starves by the same rules as a grazer. Every creature senses hunters apart from other bodies, in eight sectors of their own. Teachers never meet a hunter, so a pupil starts with no answer to them. Fleeing, if it comes, comes from evolution.
 
 *Measured:* every school's pupil makes a better hunter than a random brain, and a catch worth 0.6 units keeps both populations alive ([findings](Evo-findings#hunters)).
+
+## Night and day
+
+**Night and day** (`NightSettings`, [issue 1048](https://github.com/SMB-M87/Kinetra-Lab/issues/1048)). A world with nights runs a clock of whole ticks from tick 0: 240 s of day, then 60 s of night, again and again; `World::night_clock()` gives whether it is night, which day or night it is, counted from 1, and the whole seconds to the next nightfall or dawn. At each nightfall a pack of hunters walks in, each a mutated copy of the hunter stored with the release's open world (`stored_open_world_hunter()`) at a free point within 6 units of the world's edge. The pack is `--night-pack N` when given, else one draw with a chance of one in six for each grazer then living, at least one and at most eight, so a larger family meets a larger pack. A hunter of the night pays no energy and has no children, and at dawn every hunter of the pack leaves the world (the death cause `left`); a hunter the hand releases is no part of the pack and stays. The light of a burning fire and a hut keep the night's hunters off, as they keep off every hunter (`World::sheltered()`); `--night unsheltered` lets them smell and catch a grazer anywhere, to measure a line without that shelter. Every other night is moonlit, the first of them set by the seed; the moon is for the eye and changes no rule. The tally counts the nights and the hunters that came, and the chronicle tells each living tribe at nightfall whether a fire of its own burns (`night_lit`, `night_dark`), and once a tribe whose last grazer a hunter caught in the night (`died_in_night`).
+
+ONE LINE has nights (`found_one_line()` in [configuration.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/configuration.h)), and so does `kinetra_evo --one-founder` without `--hunters` or `--ecology flow`. A world with nights has no hunters of its own and no hunter rescue, and its food comes in pieces, since a hunter that leaves would take its energy out of the books of flow.
+
+*Measured:* a family of about ten by the first night, with FIRE and HUT on time ([findings](Evo-findings#night-and-day-for-one-line)).
 
 ## Calls
 

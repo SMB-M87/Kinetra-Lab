@@ -35,6 +35,23 @@ A creature's body and the genes beside its brain, movement with momentum, where 
 
 ## Ecology: a star and plants
 
+```mermaid
+flowchart LR
+    Star[Star: light by day] -->|light taken| Plants
+    Soil[Soil grains] -->|grains as they grow| Plants
+    Plants -->|bear| Fruit
+    Fruit -->|eaten| Grazers
+    Grazers -->|caught, a quarter| Hunters
+    Plants -->|die back| Litter
+    Grazers -->|dead bodies| Litter
+    Hunters -->|dead bodies| Litter
+    Litter -->|decays, its grains| Soil
+    Plants -->|burn| Heat
+    Litter -->|decays| Heat
+```
+
+*Takeaway:* under `flow` the energy comes only from the star and ends as heat, and the grains go round from soil to plants, bodies, litter and soil again; `Ledger` books every arrow where it happens, so the books balance every tick ([ecology.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/ecology.h)). Creatures also burn into heat, dung goes to the soil, and smoke and erosion take grains out.
+
 With `--ecology flow` ([issue 653](https://github.com/SMB-M87/Kinetra-Lab/issues/653), [decisions](Evo-decisions)) food no longer appears from nothing. A star gives light over a day of 240 simulated seconds: `max(0, sin)` of the day's phase, dark for the second half; the temperature follows it around 293 K, ±6 K, an eighth of a day later, and scales every rate by Arrhenius' law `exp(6000 K (1/293 - 1/T))`, about twice per 10 K. These are one `kinetra::sin` for each and one `kinetra::exp` a tick for the whole world.
 
 The plants are a layer of square cells of 2 units over the walls (`Plants`, a block of `kinetra::CellGrid`s, one per compartment, `PlantBlock`): plants and litter in quanta of 2^-16 units, and whole grains of nutrient in the plants, the soil and the litter. A cell under a rock or a wall is not ground: what spreads there dies into its litter. Each tick updates one slice of the cells, as many slices as a second has ticks (`ticks_per_second()`, refused unless whole), so each cell lives through one second at a time:

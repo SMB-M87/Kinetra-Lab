@@ -27,11 +27,13 @@ Evo asks one question and lets it play out on screen: what becomes of creatures 
 
 Evo deliberately has no fitness function: selection is who eats and breeds, which makes it a world to watch and not an optimizer. Its rules are kept deterministic, so a seed gives the same world on every platform, and what Evo claims about its creatures is [measured](Evo-findings) across seeds, not asserted by tests.
 
+**Evo's rules and Kinetra's.** Evo owns what a creature is and what its world does: the brain and the senses, eating, energy, birth, mutation and death, hunters, calls, night and day, the habitats, settling and the crafts, the plants' books, the schools and their teachers, the stored formats and the window's drawing. It calls Kinetra for mechanisms that hold in any simulation ([architecture](https://github.com/SMB-M87/Kinetra/wiki/Engine-architecture)): every random draw (`random.h`) and every length and direction (`math.h`), a body's heading and drag (`step_heading_body()`), the contacts that part bodies (`collide()`, `resolve_contact()`), the lookups by place (`PointIndex`, `SpatialGrid`), groups (`proximity_clusters()`), flocks (`flock_forces()`), the plants' grids and their spread (`CellGrid`, `spread()`), the snapshot contract, the clock and time controls, and the runtime that draws. Lab's shared code adds the settings panel, explain cards, the run's store and the run log ([Labs](Labs)). A rule that only Evo needs stays in Evo until it settles ([Evo's own rules](Work-agent-guide#evos-own-rules)).
+
 Directory guides: [tests](Evo-tests). Evo's own pages: the [redesign](Evo-redesign) the user chose in issue 945, what Evo becomes; its [explain cards](Evo-docs-cards), [habitats](Evo-habitats) (hunters, calls, the habitats and patches), [minds](Evo-minds) (memory, attention and learning in a life), [bodies and ecology](Evo-bodies-and-ecology), [settling](Evo-settling) and [schools and duels](Evo-schools-and-duels). More about Evo: [findings](Evo-findings) (what was measured), [decisions](Evo-decisions) (why it works this way), [reference](Evo-reference) (every option, the window's drawing and the files) and the [UI study](Evo-docs-ui-study) (what Evo's window takes from the other labs).
 
 ## Run it
 
-The quickest way in is the launcher: open [`kinetra`](Launcher) and choose EVO, whose page is a card per world, ten on three pages; resting on a card shows its overlay with the world's explain card ([page](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/launcher-evo.png)). ONE LINE, the first card and the one selected, is the first step of Evo's [redesign](Evo-redesign#the-first-minute-on-screen): one grazer, named by the seed (YARA on seed 1), in a sparse meadow where its family settles, with no school to wait for and nobody walking in; the camera follows it, its ring fills toward its split, its first child is BO, and the ladder at the top marks CHILD, CAMP, FIRE, HUT and FIELD with the time each was reached; after four minutes night falls for one minute, moonlit or dark in turn: the meadow dims outside the warm light of the fire, a clock under the ladder counts to dawn, and hunters ringed in red walk in from the edge, more for a larger family, kept off only by a fire's light or a hut, again every five minutes ([night and day](Evo-findings#night-and-day-for-one-line)) (`kinetra_evo --graduates --settle --one-founder` founds the same world). OPEN WORLD starts the world of the release, which goes on from where the release stored it; SETTLERS is a meadow without hunters whose grazers settle, on seed 1 whatever the launcher's, the run of the release film (`kinetra_evo --seed 1 --settle`); MEADOW WITH CAMPS is a meadow with hunters whose grazers settle; MEADOW and MAZE are available with or without hunters, RIFT has a gate that breaks open, and RIFT WITH TOOLS adds crafting and experience. A world's overlay keeps its still and does not play, because its schools take seconds.
+The quickest way in is the launcher: open [`kinetra`](Launcher) and choose EVO, whose page is a card per world, ten on three pages; resting on a card shows its overlay with the world's explain card ([page](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/launcher-evo.png)). ONE LINE, the first card and the one selected, is the first step of Evo's [redesign](Evo-redesign#the-first-minute-on-screen): one grazer, named by the seed (YARA on seed 1), in a sparse meadow where its family settles, with no school to wait for and nobody walking in; the camera follows it, its ring fills toward its split, its first child is BO, and the ladder at the top marks CHILD, CAMP, FIRE, HUT and FIELD with the time each was reached; after four minutes night falls for one minute, moonlit or dark in turn: the meadow dims outside the warm light of the fire, a clock under the ladder counts to dawn, and hunters ringed in red walk in from the edge, more for a larger family, kept off only by a fire's light or a hut, again every five minutes ([night and day](Evo-habitats#night-and-day)) (`kinetra_evo --graduates --settle --one-founder` founds the same world). OPEN WORLD starts the world of the release, which goes on from where the release stored it; SETTLERS is a meadow without hunters whose grazers settle, on seed 1 whatever the launcher's, the run of the release film (`kinetra_evo --seed 1 --settle`); MEADOW WITH CAMPS is a meadow with hunters whose grazers settle; MEADOW and MAZE are available with or without hunters, RIFT has a gate that breaks open, and RIFT WITH TOOLS adds crafting and experience. A world's overlay keeps its still and does not play, because its schools take seconds.
 
 **The first start on a seed.** Every world except OPEN WORLD and SETTLERS uses the launcher's seed, and every world but OPEN WORLD and ONE LINE pupils of all three labs' schools (ONE LINE is founded by a compiled-in graduate); the first start on a seed sends them to school, about two seconds in a Release build and up to a minute in a Debug build, while the window shows AT SCHOOL: the schools run on a thread of their own, a bar fills as each pupil leaves, and Escape goes back to Evo's page (`launcher::SchoolWait`, `evo::school::SchoolRun`; the founders follow from the seed alone, whatever the thread's pace). The [web page](Tools-release#the-web-page) has no threads: there the schools run on the page's one thread (`evo::school::Start::on_wait`), and the page shows PREPARING EVO and holds still until the founders graduated, about nine seconds on a CI runner (a school in steps is #841).
 
@@ -121,6 +123,8 @@ Lengths are world units, times seconds, energy in pieces of food (one piece is o
 flowchart TD
     Exe[kinetra_evo: schools founders, then a window or a census] --> School
     Exe --> Presentation[kinetra_evo_presentation: session and drawing]
+    Exe --> Saves[kinetra_evo_saves: generations and worlds in the run's store]
+    Saves --> Logic
     Launcher[kinetra: the launcher's EVO row] --> School
     Launcher --> Presentation
     Presentation --> Logic
@@ -133,7 +137,7 @@ flowchart TD
     Logic[kinetra_evo_logic: Brain, sense, teach, World, trials, graduates, Application] --> Sim[Kinetra::Simulation]
 ```
 
-*Takeaway:* the creatures depend on Kinetra only; the school is the one target that sees other labs, and the presentation never sees the school.
+*Takeaway:* the creatures depend on Kinetra only; the school is the one target that sees other labs, the presentation never sees the school, and only the program writes to the run's store.
 
 **`kinetra_evo_logic`**, the rules, headless: the brain, the world and everything it holds, the trials and the stored formats.
 
@@ -149,6 +153,9 @@ flowchart TD
 | [trials.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/trials.h) | `duel_between()`, `fight()` and `forage()`: a duel of two codes and a foraging trial of one brain, the two measurements of the lab |
 | [graduates.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/graduates.h) | `Course`, `Graduate`, `graduate_of()`, `examine()`, `hold_class()` and a `SchoolRecord` with `write()` and `read_school()`: a class of a habitat's school, its graduate, the exam and the record. `stored_schools()` and `exam_totals()`: the schools of the release and what their exams came to. `graduate_founders()` and `open_world_seed`: what the world of the release starts from |
 | [school_summaries.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/school_summaries.h) | `school_summaries()`: a report per school, which the launcher's LEARN page showed until #937 and no page shows now, the labs' with the measurements of the [findings](Evo-findings#school) and the habitats' counted from the stored schools |
+| [configuration.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/configuration.h) | `Configuration`: the ten worlds the launcher offers, `configuration_of()` (the world a mix of settings is nearest to), each world's name and card; `found_one_line()`, `one_line_settings()` and `line_name()`: ONE LINE and its founder's name, drawn from a stream of its own so the world's streams do not move |
+| [ladder.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/ladder.h) | `Ladder`: the rungs CHILD, CAMP, FIRE, HUT and FIELD a line reaches, each with the tick and highest generation of its first sign, read after every tick; the window's ladder and `tools/evo_observe/pace.py` count them alike |
+| [hand.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/hand.h) | `HandTool`, `HandToolbar` and `picked_tool()`: the hand's five tools, their keys and toolbar cells, headless so the mapping is tested without a window; `HandPreview`: the ring and hint before a right click |
 | [crafting.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/crafting.h) | A grazer's inventory, wedge destination and memory of its results at the two work sites |
 | [observatory.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/observatory.h) | `Observatory`: what happens in a run, written to a directory as lines of JSON (`--observe`) |
 | [overlays.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/overlays.h) | The debug menu's overlays as data ([issue 629](https://github.com/SMB-M87/Kinetra-Lab/issues/629)): grids of food, fire light and kiln smoke over a view (`kinetra::CellGrid`), the `Territory` of the last minute, heard calls and energy shares; the window only colors them from the theme |
@@ -157,6 +164,8 @@ flowchart TD
 | [settling.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/settling.h) | `Material`, `Loose`, `Craft`, `ladder`, `Field`, `Camp` and `Event`: what a settling world is made of. Its rules are `World`'s, in [settling.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/src/settling.cpp) |
 | [archive.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/archive.h) | `Snapshot`, `write()` and `read()`: a generation kept as a text file, and its brains as founders |
 | [open_world.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/open_world.h) | `stored_open_world()` and `stored_open_world_text()`: the open world of the release as it was stored, compiled in from [worlds/open.world](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/worlds/open.world); `stored_open_world_hunter()`: the hunter founder its hand releases copies of, compiled in from [worlds/open.hunter](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/worlds/open.hunter) |
+| [open_terrain.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/open_terrain.h) | `OpenTerrain`: the open world's squares, generated from its seed as they are revealed; a stored world keeps only the revealed cells, since a cell and the seed give its square again |
+| [snapshot.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/snapshot.h) | `store_snapshot()` and `restored_snapshot()`: a world in Kinetra's snapshot contract ([snapshots](Shared-diagnostics#snapshots)) |
 | [random_state.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/src/random_state.cpp) | A random stream's state as the standard's text, written and read alike by libstdc++ and libc++ |
 | [world_state.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/src/world_state.cpp) | `World::store()` and `World::restored()`: a world as a whole, written to a file and read back to go on |
 | [application.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/application.h) | `Application`: a meadow in a session, founded or restored, headless: its clock and speed (`time()`, a `kinetra::TimeControl`: pause, one tick, slow motion), the camera's fit, pan and zoom, the selected creature, the history and the debug menu's rows |
@@ -172,6 +181,7 @@ flowchart TD
 | [school/habitat_school.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/school/habitat_school.h) | `hold_school()`: the classes of a habitat's school, each founded by its seed's pupils of the labs' schools |
 | [school/dotio_teacher.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/school/dotio_teacher.h) | `watch_dotio()`: lessons from the enemies of a Dotio game, and the tribes' numbers |
 | [school/i4sim_teacher.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/school/i4sim_teacher.h) | `watch_i4sim()`: lessons from shuttling movers on a factory floor |
+| [school/boids_teacher.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/school/boids_teacher.h) | `watch_boids()`: lessons from a flock of Kinetra's boids, at most 256, for `--school-boids` ([the labs' schools](Evo-schools-and-duels#the-labs-schools)) |
 
 **`kinetra_evo_presentation`**, the session and the drawing.
 
@@ -180,6 +190,12 @@ flowchart TD
 | [presentation/session.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/presentation/session.h) | `create_session()`: the session with Lab's settings panel and debug menu |
 | [presentation/presentation.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/presentation/presentation.h) | `render()`: the meadow, the statistics, the population graph, the open world's map (`map_layout()`, `map_content()`, `press_map()` in `src/presentation/map.cpp`) and a selected creature's brain |
 | [presentation/recording.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/presentation/recording.h) | `record()`: films a session, frame by frame as the window draws it |
+
+**`kinetra_evo_saves`**, the store. It links Lab's storage, so only the program and the tests take it, never the logic.
+
+| File | Responsibility |
+| --- | --- |
+| [saves.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/saves.h) | `save_generation()` and `save_world()`: `--save` and `--save-world` without a path, as entries `evo/generations/<start>-seed<seed>-<seconds>s.evo` and `evo/worlds/<start>-tick<ticks>.world` of the run's store, which share Evo's budget, oldest first by name ([large entries](Shared-saved-data#large-entries)); an entry larger than the budget is not stored |
 
 **`kinetra_evo_film`**, the GIF writer.
 
@@ -234,7 +250,7 @@ From the bottom up:
 - **Creatures** are `Creature`s, kept oldest first. Each holds its born `brain` (what a child inherits), its `learned` brain (what it decides with), a `MindState` for a mind, the genes beside the brain (`Body`, `Temperament`, `Mutation`), its tribe, role and handicap, its energy and age, and in a settling world what it carries and its `know_how`.
 - **Settling** adds loose `materials_` and the `camps_` of the tribes ([settling.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/settling.h)), each with what its crafts built.
 - **Records**: the `chronicle_` of a settling world, the `Tally` of births, deaths and interventions that `census()` reads, and the `Ledger` of energy and grains under flow.
-- **Above the world**: the `Application` ([application.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/application.h)) runs a world founded or restored, at its speed, with the camera and the hand, and has no window; the session and the presentation ([presentation/](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/presentation/presentation.h)) draw it and pick each thing's explain card. Which world the launcher started is a `Configuration` ([configuration.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/configuration.h)), read back from the settings by `configuration_of()`, and its card is that world's law.
+- **Above the world**: the `Application` ([application.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/application.h)) runs a world founded or restored, at its speed, with the camera and the hand, and has no window. It draws each creature between its pose a tick before the last and the pose the last tick left, at the share of the next tick the clock has reached (`drawn()`, `kinetra::RunClock::interpolation()`), so never ahead of the world; a body's lean, a long body's tail swing and the gait of its legs or fins follow from its turn and the distance it went, and no rule reads them. A run to a tick of the agent channel stops there. In a world of one line it follows the line by itself (`one_line()`, [one line](Evo-reference#one-line)); the session and the presentation ([presentation/](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/presentation/presentation.h)) draw it and pick each thing's explain card, and the session writes `evo.world` `rift opened` to the attached [run log](Shared-diagnostics#run-log) at the tick the rift opens, as a run without a window does. Which world the launcher started is a `Configuration` ([configuration.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/configuration.h)), read back from the settings by `configuration_of()`, and its card is that world's law.
 
 ### The life of a creature
 
@@ -246,7 +262,7 @@ stateDiagram-v2
     Living --> Living: a tick: move, eat or hunt, pay energy
     Living --> Breeding: energy at 4 x mass
     Breeding --> Living: pays 2 x mass for a mutated child
-    Living --> [*]: caught, starved or aged
+    Living --> [*]: caught, starved or aged, or a night's hunter at dawn
 ```
 
 *Takeaway:* a creature decides every sixth tick and acts every tick; energy is all that counts, a child is paid for out of it, and running out is death.
@@ -318,7 +334,7 @@ A creature's senses are 32 numbers in its own frame (see [Concepts](#concepts));
 
 Each option adds one thing to the world, and is off unless its flag or the launcher's row asks for it:
 
-- **Hunters, calls, habitats and patches** (`--hunters`, the call output, `--handicap`, `--habitat`, `--tools`, `--patches`): a second species, a signal whose meaning evolution decides, the maze, the rift and the open world, and food that wilts and moves: [habitats](Evo-habitats).
+- **Hunters, night and day, calls, habitats and patches** (`--hunters`, `--night`, the call output, `--handicap`, `--habitat`, `--tools`, `--patches`): a second species, hunters that come by night, a signal whose meaning evolution decides, the maze, the rift and the open world, and food that wilts and moves: [habitats](Evo-habitats).
 - **Minds and learning in a life** (`--brain-kind mind`, `--reward`, `--imitation`, `--experience`): brains that remember, attend and are rewarded, and creatures that learn from a neighbor or from their own tries: [minds](Evo-minds).
 - **Bodies, genes and ecology** (`--movement body`, `--body-drift`, `--temperament-drift`, `--evolve-mutation`, `--ecology flow`): momentum, traits beside the brain that drift, and a star that grows the food as plants: [bodies and ecology](Evo-bodies-and-ecology).
 - **Settling** (`--settle`, `--crafts`, `--diligence`, `--drift`): camps, fire and the ladder of crafts, [below](#settling-camps-fire-and-the-crafts), and in full in [settling](Evo-settling).
@@ -369,11 +385,11 @@ A *stored generation* (`--save`, `--load`) keeps who the creatures were: their b
   - a run without `--settle`, the ladder up to the wheel, a diligence drift of zero, and the rules of camps, smoke, metal and know-how: [settling](Evo-settling#invariants).
 - **The lookups reach from the largest body alive.** Sensing, parting and hunting list or look up neighbors within a reach taken from the largest radius alive at that decision or tick, never below the settings' radius, so a body of size 2 finds every pair it touches or senses; at size 1 the reaches and cells are those from before.
 - **The school only reads.** `kinetra_evo_school` includes the teachers' headers privately and calls their headless interfaces. `kinetra_evo_logic` depends on `Kinetra::Simulation` and Lab's headless helpers. The school target is the exception described in the [Lab boundaries](Work-agent-guide#lab-boundaries). When moving the Evo executable to another directory, bring `i4sim-blueprints` alongside it for `--school i4sim` and `--school all`.
-- **Order.** Creatures are kept oldest first; a tick decides, moves and feeds them in that order, then parts the bodies that overlap, then breeds, then removes the dead, then grows food, then rescues. In a settling world each creature takes its turn at camp work before any of them senses, and fires burn, fields ripen, camps are left and pieces appear after the food has grown. A hunter catches when it moves: a grazer caught earlier in a tick does nothing more in it, and has no child.
+- **Order.** Creatures are kept oldest first; a tick decides, moves and feeds them in that order, then parts the bodies that overlap, then opens the rift's gate when it is broken, then breeds, then removes the dead, then grows food, then rescues, and last lets night fall or dawn come. In a settling world each creature takes its turn at camp work before any of them senses, and fires burn, fields ripen, camps are left and pieces appear after the food has grown. A hunter catches when it moves: a grazer caught earlier in a tick does nothing more in it, and has no child.
 - **Rescue.** Below six grazers a mutated grazer founder walks in every second, so a run never ends empty. It carries its founder's handicap, as a child carries its parent's. Below two hunters, a hunter founder does the same, when the run has one. The tally counts both, and a run that needed none shows zero.
 - **Bodies part after all have moved.** Parting moves only creatures that overlap and takes no draw; the pairs are taken in index order, the lower creature first, so the same world parts the same way. A world with `bodies` off draws and moves exactly as before them, which is how the crowd fingerprints from before the index stand.
 - **Every creature is accounted for.** The living are the founders, plus births and rescues, less those that starved, aged or were caught.
-- **A snapshot is the world.** `evo::store_snapshot()` writes Kinetra's snapshot header and then `World::store()`; `evo::restored_snapshot()` refuses one whose restored world's `World::fingerprint()` (a hash of the stored text) is not the header's ([snapshots](Shared-diagnostics#snapshots)).
+- **A snapshot is the world.** `evo::store_snapshot()` writes Kinetra's snapshot header and then `World::store()`; `evo::restored_snapshot()` refuses one whose restored world's `World::fingerprint()` (a hash of the stored text) is not the header's ([snapshots](Shared-diagnostics#snapshots)) A run without a window whose tick throws leaves the run log's last records and such a snapshot behind.
 
 ## Changing this module
 
@@ -394,14 +410,7 @@ A *stored generation* (`--save`, `--load`) keeps who the creatures were: their b
 
 ## Tests
 
-```sh
-cmake --build --preset dev --target kinetra_evo_tests kinetra_evo kinetra_evo_explain_tests
-ctest --preset dev -R '^kinetra_evo'
-cmake --build --preset graphics --target kinetra_evo_presentation_tests kinetra_evo
-ctest --preset graphics -R 'kinetra_evo_graphics|kinetra_smoke:evo'
-```
-
-Every area and case is in the [tests guide](Evo-tests). Not covered: how well a whole curriculum teaches, how evolution goes over long runs, and what the options are worth; those are [measured](Evo-findings), not asserted.
+The commands, every area and every case are in the [tests guide](Evo-tests#commands). Not covered: how well a whole curriculum teaches, how evolution goes over long runs, and what the options are worth; those are [measured](Evo-findings), not asserted.
 
 ## Open points
 
