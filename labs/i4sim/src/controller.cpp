@@ -22,6 +22,7 @@ const kinetra::Bindings<FactoryAction> &bindings() {
     static const kinetra::Bindings<FactoryAction> factory = [] {
         kinetra::Bindings<FactoryAction> result;
         result.move = {};
+        result.pan = {};
         result.point = {};
         result.drag = {{}, {kinetra::MouseButton::left}};
         result[FactoryAction::restart] = {{{Key::r}}, {}};

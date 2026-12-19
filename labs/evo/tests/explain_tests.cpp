@@ -1283,7 +1283,8 @@ TEST_CASE("a drag pans by mouse and by touch, no key or gamepad does, and a held
     }
 }
 
-TEST_CASE("no arrow key or gamepad button walks Evo's settings to a row and sets it; a click does (#1075)") {
+TEST_CASE(
+    "no arrow key or gamepad button walks Evo's settings to a row and sets it, but a click does (#1075)") {
     auto guide = std::make_shared<kinetra_lab::GuideMemory>();
     auto session = session_of(evo::Configuration::meadow, guide);
     auto &application = session->application();
@@ -1320,9 +1321,9 @@ TEST_CASE("no arrow key or gamepad button walks Evo's settings to a row and sets
     CHECK_MESSAGE(application.debug, "a click on DEBUG MODE sets it");
 }
 
-TEST_CASE(
-    "a mouse click held a moment picks a hand tool at its release; a drag from the toolbar picks and pans "
-    "nothing (#1075)") {
+TEST_CASE("a mouse click held a moment picks a hand tool at its release, and a drag from the toolbar picks "
+          "and pans "
+          "nothing (#1075)") {
     auto session = session_of(evo::Configuration::meadow, std::make_shared<kinetra_lab::GuideMemory>());
     auto &application = session->application();
     auto camera = window();
