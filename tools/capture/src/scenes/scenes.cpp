@@ -388,10 +388,12 @@ void dotio_debug_clip(Stage &stage) {
 
 void dotio_end_screen(Stage &stage) {
     const auto start = [&stage] {
-        dotio_start(stage, false);
+        stage.start_dotio();
         stage.dotio().simulation().set_after_death(dotio::AfterDeath::wait);
         auto &player = stage.dotio().simulation().get_player();
         player.health = std::min(player.health, dotio_end_health);
+        stage.point_at(at(stage, .7f, .45f));
+        stage.play(dotio_warm_up_frames, [&stage](int frame) { dotio_play(stage, frame); });
     };
     const auto play = [&stage](int frame) { dotio_play(stage, dotio_warm_up_frames + frame); };
     const auto over = [&stage] { return stage.dotio().simulation().round_over() != nullptr; };

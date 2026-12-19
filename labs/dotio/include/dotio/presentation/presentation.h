@@ -48,6 +48,7 @@ class PresentedPositions {
     std::vector<std::pair<dotio::StaticObject *, kinetra::Vec2>> simulated_;
 };
 kinetra::Vec2 drawn_camera_shift(Application &application);
+void render_world(kinetra::Runtime &runtime, Application &application);
 void render(kinetra::Runtime &runtime, Application &application, const kinetra::SettingsOverlay &settings,
             const kinetra::DebugMenu &menu, const kinetra::InspectorView *inspector = nullptr,
             const std::function<void(const kinetra::Camera2D &)> &on_top = {},

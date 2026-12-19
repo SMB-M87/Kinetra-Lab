@@ -5,6 +5,7 @@
 
 #include <kinetra/runtime/ui/end_screen.h>
 #include <kinetra/simulation/math.h>
+#include <kinetra/view/camera.h>
 #include <kinetra/view/slowdown.h>
 
 #include <cstddef>
@@ -62,6 +63,24 @@ std::optional<SeedEntryLayout> seed_entry_layout(const kinetra::ui::Frame &frame
 inline constexpr std::string_view launcher_label = "LAUNCHER";
 kinetra::ui::Rect launcher_layout(const kinetra::ui::Frame &frame, kinetra::ui::Rect area,
                                   const kinetra::ui::EndScreen &screen);
+
+inline constexpr std::string_view killcam_label = "KILLCAM, LAST 5 SECONDS";
+inline constexpr std::string_view killcam_whole_label = "KILLCAM, THE WHOLE RUN";
+inline constexpr std::string_view killcam_health_label = "HEALTH, SAME SECONDS";
+inline constexpr std::string_view killcam_chip = "KILLCAM";
+inline constexpr float killcam_view_share = 0.5f;
+inline constexpr float killcam_screen_share = 0.6f;
+
+class Application;
+std::optional<std::size_t> killcam_section(const kinetra::ui::EndScreen &screen);
+void show_killcam(kinetra::ui::EndScreen &screen, double window_seconds);
+float killcam_marker(double progress, double window_seconds);
+void show_killcam_at(kinetra::ui::EndScreen &screen, double progress, double window_seconds);
+std::optional<kinetra::ui::Rect> killcam_view(const kinetra::ui::Frame &frame, kinetra::ui::Rect area,
+                                              const kinetra::ui::EndScreen &screen);
+kinetra::Camera2D killcam_camera(Application &shown, kinetra::ui::Rect view, const kinetra::Camera2D &live);
+void draw_killcam(kinetra::ui::Frame &frame, kinetra::ui::Rect view, Application &shown,
+                  const kinetra::Camera2D &live, double progress);
 
 kinetra::ui::EndScreen end_screen_of(const RoundEnd &end, RoundTime time, const RecordShown &record = {},
                                      std::optional<std::uint32_t> seed = {});

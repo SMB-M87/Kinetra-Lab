@@ -57,6 +57,14 @@ struct Commands {
     kinetra::Vec2 teleport_target{};
 };
 
+struct FrameInput {
+    Commands commands;
+    kinetra::Vec2 viewport{};
+    std::uint64_t steps{};
+    bool ghost{};
+    bool invulnerable{};
+};
+
 class Application {
     std::unique_ptr<dotio::Simulation> simulation_ = std::make_unique<dotio::Simulation>();
     kinetra::RunClock run_{double(real_time_ups)};
@@ -76,6 +84,7 @@ class Application {
 
     ExploredMap explored_;
     std::uint64_t explored_life_{};
+    FrameInput last_frame_;
 
     void mark_aided();
     void explore(kinetra::Vec2 viewport);
@@ -146,6 +155,10 @@ class Application {
     std::uint64_t ticks_run() const { return run_.ticks(); }
     bool teleport_clear(kinetra::Vec2 point, float radius);
 
+    std::uint64_t ticks_total() const { return ticks_total_; }
+    const FrameInput &last_frame() const { return last_frame_; }
+
     void advance(double elapsed, const Commands &commands, kinetra::Camera2D &camera);
+    void run_frame(const FrameInput &frame, bool restart_motion = false);
 };
 }

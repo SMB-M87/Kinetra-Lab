@@ -248,16 +248,9 @@ Vec2 drawn_camera_shift(Application &application) {
     return to_world(followed.body.position) - to_world(simulated);
 }
 
-void render(Runtime &runtime, Application &application, const SettingsOverlay &settings,
-            const DebugMenu &menu, const InspectorView *inspector,
-            const std::function<void(const Camera2D &)> &on_top, const ui::TouchControls<Action> *controls,
-            const HudPlaces &places) {
+namespace {
+void draw_world(Runtime &runtime, Application &application) {
     auto &world = application.simulation();
-    const auto shift = drawn_camera_shift(application);
-    const auto snapshot = inspector && !settings.visible() ? application.inspect_enemy() : std::nullopt;
-    const PresentedPositions presented(application);
-    const kinetra::ScopedCameraShift follow_drawn_body(runtime.camera, shift);
-    runtime.begin(dotio::state_color::floor);
     RuntimeRenderer renderer(runtime);
     const auto offset = world.world_offset();
     const int row_offset = int(std::lround(offset.y / dotio::Grid::cell_size));
@@ -430,6 +423,29 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
                 }
             }
         }
+}
+}
+
+void render_world(Runtime &runtime, Application &application) {
+    const auto shift = drawn_camera_shift(application);
+    const PresentedPositions presented(application);
+    const kinetra::ScopedCameraShift follow_drawn_body(runtime.camera, shift);
+    runtime.begin(dotio::state_color::floor);
+    draw_world(runtime, application);
+}
+
+void render(Runtime &runtime, Application &application, const SettingsOverlay &settings,
+            const DebugMenu &menu, const InspectorView *inspector,
+            const std::function<void(const Camera2D &)> &on_top, const ui::TouchControls<Action> *controls,
+            const HudPlaces &places) {
+    auto &world = application.simulation();
+    const auto shift = drawn_camera_shift(application);
+    const auto snapshot = inspector && !settings.visible() ? application.inspect_enemy() : std::nullopt;
+    const PresentedPositions presented(application);
+    const kinetra::ScopedCameraShift follow_drawn_body(runtime.camera, shift);
+    runtime.begin(dotio::state_color::floor);
+    draw_world(runtime, application);
+    const auto &player = world.get_player();
     const auto hud = hud_layout(
         application, runtime.camera.viewport,
         [&runtime](std::string_view text) {

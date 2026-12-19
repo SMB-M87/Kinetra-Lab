@@ -117,8 +117,6 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         simulation_->get_ghost().body.position +=
             from_world(pan * kinetra::pan_step(camera, elapsed, ghost_pan_pixels_per_second));
     }
-    const auto initial_shift = simulation_->stream_around_player();
-    const auto center = simulation_->get_player().body.position;
     const double rate = time_.rate(double(ups));
     const bool rate_changed = run_.rate() != rate;
     run_.follow_rate(rate);
@@ -126,23 +124,46 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
     const auto mode = factor > 0 ? time_.mode() : kinetra::RunMode::paused;
     const auto ran = run_.advance(elapsed * factor, time_.limit(tick_limit), mode);
     time_.ran(ran);
-    const int steps = static_cast<int>(ran);
-    simulation_->stream_enemies(center, {camera.viewport.x * 0.5f, camera.viewport.y * 0.5f},
-                                {camera.viewport.x * 4.5f, camera.viewport.y * 4.5f},
-                                {camera.viewport.x * 6.25f, camera.viewport.y * 6.25f},
-                                float(steps * tick_seconds));
-    auto aim = from_world(commands.aim) - initial_shift;
     frame_rate.count();
-    if (run_.resumed() || rate_changed)
+    last_frame_ = {.commands = commands,
+                   .viewport = camera.viewport,
+                   .steps = ran,
+                   .ghost = ghost,
+                   .invulnerable = debug && invulnerable};
+    run_frame(last_frame_, run_.resumed() || rate_changed);
+    frame_rate.advance(elapsed);
+    update_rate.advance(elapsed);
+    decision_rate.advance(elapsed);
+    const auto *followed = camera_target();
+    camera.position = to_world(ghost      ? simulation_->get_ghost().body.position
+                               : followed ? followed->body.position
+                                          : simulation_->get_player().body.position);
+    trails_.update(debug && layers.shows(Layer::trail), *simulation_,
+                   (double(ticks_total_) - 1 + interpolation()) * tick_seconds, before_tick_, after_tick_,
+                   interpolation());
+    explore(camera.viewport);
+}
+
+void Application::run_frame(const FrameInput &frame, bool restart_motion) {
+    const auto initial_shift = simulation_->stream_around_player();
+    const auto center = simulation_->get_player().body.position;
+    const auto steps = frame.steps;
+    const kinetra::Vec2 viewport = frame.viewport;
+    simulation_->stream_enemies(
+        center, {viewport.x * 0.5f, viewport.y * 0.5f}, {viewport.x * 4.5f, viewport.y * 4.5f},
+        {viewport.x * 6.25f, viewport.y * 6.25f}, float(double(steps) * tick_seconds));
+    auto aim = from_world(frame.commands.aim) - initial_shift;
+    if (restart_motion)
         before_tick_ = after_tick_ = moving_positions();
     std::uint64_t resets_before_tick = 0;
     mark_aided();
-    const TickInput input{.heading = ghost ? kinetra::Vec2{} : kinetra::flip_y(commands.direction),
-                          .shoot = commands.shoot && !ghost,
-                          .invulnerable = debug && invulnerable};
-    for (int step = 0; step < steps; ++step) {
+    const TickInput input{.heading =
+                              frame.ghost ? kinetra::Vec2{} : kinetra::flip_y(frame.commands.direction),
+                          .shoot = frame.commands.shoot && !frame.ghost,
+                          .invulnerable = frame.invulnerable};
+    for (std::uint64_t step = 0; step < steps; ++step) {
         ++ticks_total_;
-        if (step == steps - 1) {
+        if (step + 1 == steps) {
             before_tick_ = moving_positions();
             resets_before_tick = simulation_->reset_count();
         }
@@ -158,23 +179,12 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         }
         if (tick.decided)
             decision_rate.count();
-        if (step == steps - 1) {
+        if (step + 1 == steps) {
             after_tick_ = moving_positions();
             if (simulation_->reset_count() != resets_before_tick)
                 before_tick_ = after_tick_;
         }
     }
-    frame_rate.advance(elapsed);
-    update_rate.advance(elapsed);
-    decision_rate.advance(elapsed);
-    const auto *followed = camera_target();
-    camera.position = to_world(ghost      ? simulation_->get_ghost().body.position
-                               : followed ? followed->body.position
-                                          : simulation_->get_player().body.position);
-    trails_.update(debug && layers.shows(Layer::trail), *simulation_,
-                   (double(ticks_total_) - 1 + interpolation()) * tick_seconds, before_tick_, after_tick_,
-                   interpolation());
-    explore(camera.viewport);
 }
 
 void Application::explore(kinetra::Vec2 viewport) {
