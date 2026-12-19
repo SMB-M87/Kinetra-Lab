@@ -1,0 +1,19 @@
+# Known failures of the diagram and table checks of tools/check_docs.py --wiki on Lab's wiki branch, one
+# `<page>: <check id>` per line. The list only shrinks: fix a page, then remove its line
+# (a line that no longer fails is reported). Measured on 2026-12-19 (SMB-M87/Kinetra-Lab#1054).
+Architecture: diagram-size
+Demo-measurement-history: table-page
+Demo: diagram-size
+Dotio-measurement-history: table-page
+Evo-decision-log: table-page
+Evo-decisions: table-page
+Evo-findings: mermaid-parse
+Evo-speed-history: table-page
+i4sim-measurement-history: table-page
+i4sim-motion-benchmark-baselines: table-page
+I4sim: diagram-size
+Performance-log: table-page
+Releases: diagram-size
+Tools-capture-shorts-v0_2_0: table-page
+Tools-capture: diagram-size
+Tools-evo_observe-examples-v0_3_0: table-page

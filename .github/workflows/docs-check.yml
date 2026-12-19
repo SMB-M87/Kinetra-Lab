@@ -1,0 +1,63 @@
+# Checks the pages of the wiki branch, the source of the wiki's explaining pages, on every pull
+# request against it and every push: each page has a title, page names are unique, every wiki
+# link names a page and heading that exist, every blob/main link names a file on main, every
+# Mermaid diagram parses, stays small and has no loose node, no page is mostly one table, and each
+# page in a theme folder of .docs-themes carries its theme's name; .docs-baseline lists the known
+# failures of the diagram and table checks, and only shrinks. Then
+# main's own wiki URLs must still name a page and heading among these pages, so a rename here that
+# breaks a link on main fails here. Both checks are main's tools/check_docs.py (--wiki, and main
+# mode with --pages), so the branch holds no code but this workflow. In Kinetra-Lab the tools are
+# Kinetra's, in the submodule external/Kinetra, and Kinetra's wiki branch is fetched there, so
+# links into Kinetra's wiki are checked too (--other-pages).
+#
+# Kept on main as tools/docs_branch/docs-check.yml and written onto the wiki branch by
+# tools/wiki_publish.py export; edit it on main. It names no branch: only the wiki branch and the
+# branches made from it hold this file. The job's id and name, docs-check, are the status check
+# the branch's ruleset requires. A manual run cannot be offered, since GitHub starts one only from
+# the default branch's workflows; to run it again, as after main's tools change, re-run the failed
+# jobs of its last run (a re-run uses that run's own workflow file).
+name: Docs check
+
+on:
+  pull_request:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  docs-check:
+    name: docs-check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the pages
+        uses: actions/checkout@v7
+        with:
+          path: pages
+          persist-credentials: false
+
+      - name: Check out main's tools and files
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          path: main
+          submodules: true
+          persist-credentials: false
+
+      - name: Find the tools and the other wiki
+        run: |
+          if [ -f main/tools/check_docs.py ]; then
+            echo "TOOLS=main/tools" >> "$GITHUB_ENV"
+          else
+            echo "TOOLS=main/external/Kinetra/tools" >> "$GITHUB_ENV"
+            git -C main/external/Kinetra fetch --depth 1 origin wiki
+            mkdir other-pages
+            git -C main/external/Kinetra archive FETCH_HEAD | tar -x -C other-pages
+            echo "OTHER=--other-pages other-pages" >> "$GITHUB_ENV"
+          fi
+
+      - name: Check the pages
+        run: python3 -B "$TOOLS/check_docs.py" --wiki pages $OTHER main
+
+      - name: Check main's links to the pages
+        run: python3 -B "$TOOLS/check_docs.py" --pages pages $OTHER main
