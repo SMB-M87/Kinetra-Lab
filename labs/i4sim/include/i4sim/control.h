@@ -22,6 +22,9 @@
 
 namespace i4sim {
 
+inline constexpr std::string_view record_kind = "i4sim";
+inline constexpr std::uint32_t record_version = 1;
+
 inline std::size_t inspected_mover(const Simulation &simulation, std::string_view object) {
     const auto &movers = simulation.fleet().movers;
     const auto found =
@@ -49,6 +52,9 @@ class ControlledRun {
     ControlledRun &operator=(const ControlledRun &) = delete;
 
     FactoryController &controller() { return controller_; }
+    kinetra::TimeControl &time() { return controller_.time(); }
+    std::uint64_t ticks() const { return controller_.simulation().ticks(); }
+    std::uint64_t fingerprint() const { return controller_.simulation().fingerprint(); }
     bool quit() const { return quit_; }
     const bool &quit_flag() const { return quit_; }
 

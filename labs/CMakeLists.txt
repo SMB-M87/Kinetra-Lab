@@ -16,9 +16,28 @@ if(BUILD_TESTING)
         SOURCES shared/tests/shared_tests.cpp LIBRARIES kinetra_lab nlohmann_json::nlohmann_json)
     kinetra_add_doctest(kinetra_lab_control_tests PREFIX kinetra_lab_control
         SOURCES shared/tests/control_tests.cpp LIBRARIES kinetra_lab Kinetra::Control Threads::Threads)
+    kinetra_add_doctest(kinetra_lab_record_tests PREFIX kinetra_lab_record
+        SOURCES shared/tests/record_tests.cpp LIBRARIES kinetra_lab Kinetra::Control)
 endif()
 find_package(Python3 COMPONENTS Interpreter)
 set(kinetra_lab_control_session_script ${CMAKE_CURRENT_SOURCE_DIR}/shared/tests/control_session.py)
+set(kinetra_lab_record_session_script ${CMAKE_CURRENT_SOURCE_DIR}/shared/tests/record_session.py)
+function(kinetra_lab_add_record_session name target)
+    if(BUILD_TESTING AND Python3_Interpreter_FOUND AND NOT WIN32 AND NOT EMSCRIPTEN)
+        add_test(NAME ${name} COMMAND ${Python3_EXECUTABLE} -B ${kinetra_lab_record_session_script}
+            ${CMAKE_CURRENT_BINARY_DIR}/${name}.run $<TARGET_FILE:${target}> ${ARGN}
+            WORKING_DIRECTORY ${KinetraLab_SOURCE_DIR})
+        set_tests_properties(${name} PROPERTIES LABELS unit TIMEOUT 120)
+    endif()
+endfunction()
+function(kinetra_lab_add_replay name target record tick)
+    if(BUILD_TESTING)
+        add_test(NAME ${name} COMMAND $<TARGET_FILE:${target}> --replay ${record} --to ${tick}
+            WORKING_DIRECTORY ${KinetraLab_SOURCE_DIR})
+        set_tests_properties(${name} PROPERTIES LABELS unit TIMEOUT 120
+            PASS_REGULAR_EXPRESSION "\"replay\":\"passed\"")
+    endif()
+endfunction()
 function(kinetra_lab_add_control_session name target)
     if(BUILD_TESTING AND Python3_Interpreter_FOUND AND NOT WIN32 AND NOT EMSCRIPTEN)
         add_test(NAME ${name} COMMAND ${Python3_EXECUTABLE} -B

@@ -49,6 +49,10 @@ std::string_view scenario_label(Scenario scenario) {
     return entries.at(static_cast<std::size_t>(scenario)).label;
 }
 
+std::string_view scenario_name(Scenario scenario) {
+    return entries.at(static_cast<std::size_t>(scenario)).name;
+}
+
 std::string_view scenario_summary(Scenario scenario) {
     return entries.at(static_cast<std::size_t>(scenario)).summary;
 }

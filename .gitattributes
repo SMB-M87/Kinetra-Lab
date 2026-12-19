@@ -2,3 +2,4 @@
 labs/evo/schools/*.school text eol=lf
 labs/evo/worlds/*.world text eol=lf
 labs/evo/worlds/*.hunter text eol=lf
+labs/*/tests/records/*.run text eol=lf

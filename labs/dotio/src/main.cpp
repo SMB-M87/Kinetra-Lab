@@ -5,6 +5,7 @@
 #include "kinetra_lab/arguments.h"
 #include "kinetra_lab/control.h"
 #include "kinetra_lab/inspector_trace.h"
+#include "kinetra_lab/record.h"
 #include "kinetra_lab/run_log.h"
 #include "kinetra_lab/storage.h"
 #ifdef DOTIO_RUNTIME
@@ -14,6 +15,7 @@
 #endif
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <iostream>
 #include <memory>
 #include <optional>
@@ -48,11 +50,33 @@ void trace_enemy(std::uint32_t seed, const dotio::Balance &balance, std::uint64_
                                           application.systems_off());
     }
 }
-void control_run(std::uint32_t seed, dotio::Difficulty difficulty, std::uint16_t port, kinetra::Log &log) {
+std::optional<std::filesystem::path> record_path(const std::optional<std::string> &path) {
+    if (!path)
+        return std::nullopt;
+    return kinetra_lab::utf8_path(*path);
+}
+void control_run(std::uint32_t seed, dotio::Difficulty difficulty, std::uint16_t port, kinetra::Log &log,
+                 const std::optional<std::string> &record) {
     dotio::ControlledRun run(seed, difficulty, &log);
-    kinetra::ControlInterpreter interpreter(run.target());
-    kinetra_lab::run_controlled(
-        port, interpreter, run.application().time(), run.quit_flag(), [&] { run.frame(); }, std::cerr);
+    kinetra::RunRecord header{.kind = std::string(dotio::record_kind),
+                              .version = dotio::record_version,
+                              .seed = seed,
+                              .config = {{"difficulty", std::string(dotio::difficulty_word(difficulty))}}};
+    kinetra_lab::control_and_record(run, port, record_path(record), std::move(header), std::cerr);
+}
+int replay(const kinetra_lab::RecordOptions &options, const kinetra_lab::LogOptions &log_options) {
+    const auto record = kinetra_lab::read_record(kinetra_lab::utf8_path(*options.replay), dotio::record_kind,
+                                                 dotio::record_version);
+    const auto seed = kinetra_lab::record_seed(record);
+    const auto difficulty = dotio::parse_difficulty(kinetra_lab::record_setting(record, "difficulty"));
+    kinetra_lab::RunLog run_log(log_options, "dotio", seed, std::cerr);
+    run_log.log().info("dotio.run", "configuration",
+                       {{"mode", "replay"}, {"difficulty", std::string(dotio::difficulty_word(difficulty))}});
+    dotio::ControlledRun run(seed, difficulty, &run_log.log());
+    const int code =
+        kinetra_lab::replay_and_report(run, record, options.to, record_path(options.record), std::cout);
+    run_log.log().info("dotio.run", "ended", {{"ticks", run.ticks()}});
+    return code;
 }
 }
 
@@ -68,6 +92,7 @@ int main(int argc, char **argv) {
         std::optional<std::string> data;
         kinetra_lab::LogOptions log_options;
         kinetra_lab::ControlOptions control_options;
+        kinetra_lab::RecordOptions record_options;
         for (std::size_t i = 1; i < arguments.size(); ++i) {
             const std::string &option = arguments[i];
             if (option == "--difficulty" && i + 1 < arguments.size()) {
@@ -85,20 +110,28 @@ int main(int argc, char **argv) {
                 data = arguments[++i];
             else if (i + 1 < arguments.size() &&
                      (kinetra_lab::log_argument(option, arguments[i + 1], log_options) ||
-                      kinetra_lab::control_argument(option, arguments[i + 1], control_options)))
+                      kinetra_lab::control_argument(option, arguments[i + 1], control_options) ||
+                      kinetra_lab::record_argument(option, arguments[i + 1], record_options)))
                 ++i;
             else
                 throw std::invalid_argument(
                     "Usage: kinetra_dotio [--difficulty easy|medium|hard|legendary] "
                     "[--seed N] [--data DIR|memory] "
                     "[--frames N | --ticks N --inspect SLOT-GENERATION | --control-port N] " +
-                    std::string(kinetra_lab::log_usage));
+                    std::string(kinetra_lab::record_usage) + ' ' + std::string(kinetra_lab::log_usage));
+        }
+        kinetra_lab::check_record_options(record_options, control_options.port.has_value());
+        if (record_options.replay) {
+            if (inspect || ticks || frames || data || seed || difficulty_given)
+                throw std::invalid_argument("--replay FILE takes its seed and difficulty from the record: it "
+                                            "takes only --to, --record, --log and --log-level");
+            return replay(record_options, log_options);
         }
         if (control_options.port) {
             if (inspect || ticks || frames || data)
                 throw std::invalid_argument(
                     "--control-port runs without a window: it takes only --difficulty, "
-                    "--seed, --log and --log-level");
+                    "--seed, --record, --log and --log-level");
             const auto chosen = seed ? *seed : std::random_device{}();
             kinetra_lab::RunLog run_log(log_options, "dotio", chosen, std::cerr);
             run_log.log().info("dotio.run", "configuration",
@@ -107,7 +140,7 @@ int main(int argc, char **argv) {
                                 {"port", *control_options.port}});
             std::cerr << "Simulation seed: " << chosen << '\n';
             control_run(chosen, static_cast<dotio::Difficulty>(difficulty), *control_options.port,
-                        run_log.log());
+                        run_log.log(), record_options.record);
             run_log.log().info("dotio.run", "ended", {});
             return 0;
         }

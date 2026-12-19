@@ -6,6 +6,7 @@
 #include "kinetra_lab/arguments.h"
 #include "kinetra_lab/control.h"
 #include "kinetra_lab/inspector_trace.h"
+#include "kinetra_lab/record.h"
 #include "kinetra_lab/run_log.h"
 #include "kinetra_lab/storage.h"
 #ifdef DEMO_RUNTIME
@@ -18,6 +19,7 @@
 
 #include <cstddef>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <memory>
@@ -56,11 +58,33 @@ void trace_agent(demo::Scenario scenario, std::uint32_t seed, std::uint64_t tick
                                           application.systems_off());
     }
 }
-void control_run(demo::Scenario scenario, std::uint32_t seed, std::uint16_t port, kinetra::Log &log) {
+std::optional<std::filesystem::path> record_path(const std::optional<std::string> &path) {
+    if (!path)
+        return std::nullopt;
+    return kinetra_lab::utf8_path(*path);
+}
+void control_run(demo::Scenario scenario, std::uint32_t seed, std::uint16_t port, kinetra::Log &log,
+                 const std::optional<std::string> &record) {
     demo::ControlledRun run(seed, scenario, &log);
-    kinetra::ControlInterpreter interpreter(run.target());
-    kinetra_lab::run_controlled(
-        port, interpreter, run.application().time(), run.quit_flag(), [&] { run.frame(); }, std::cerr);
+    kinetra::RunRecord header{.kind = std::string(demo::record_kind),
+                              .version = demo::record_version,
+                              .seed = seed,
+                              .config = {{"scenario", std::string(demo::scenario_name(scenario))}}};
+    kinetra_lab::control_and_record(run, port, record_path(record), std::move(header), std::cerr);
+}
+int replay(const kinetra_lab::RecordOptions &options, const kinetra_lab::LogOptions &log_options) {
+    const auto record = kinetra_lab::read_record(kinetra_lab::utf8_path(*options.replay), demo::record_kind,
+                                                 demo::record_version);
+    const auto seed = kinetra_lab::record_seed(record);
+    const auto scenario = demo::parse_scenario(kinetra_lab::record_setting(record, "scenario"));
+    kinetra_lab::RunLog run_log(log_options, "demo", seed, std::cerr);
+    run_log.log().info("demo.run", "configuration",
+                       {{"mode", "replay"}, {"scenario", std::string(demo::scenario_label(scenario))}});
+    demo::ControlledRun run(seed, scenario, &run_log.log());
+    const int code =
+        kinetra_lab::replay_and_report(run, record, options.to, record_path(options.record), std::cout);
+    run_log.log().info("demo.run", "ended", {{"ticks", run.ticks()}});
+    return code;
 }
 
 #ifdef DEMO_RUNTIME
@@ -97,8 +121,10 @@ int main(int argc, char **argv) {
         std::optional<std::string> data;
         std::optional<std::string> scene;
         auto scenario = demo::Scenario::terrain;
+        bool scenario_given = false;
         kinetra_lab::LogOptions log_options;
         kinetra_lab::ControlOptions control_options;
+        kinetra_lab::RecordOptions record_options;
         using kinetra_lab::inspector_argument;
         for (std::size_t i = 1; i < arguments.size(); ++i) {
             const std::string_view option = arguments[i];
@@ -113,14 +139,16 @@ int main(int argc, char **argv) {
                 ticks = inspector_argument<std::uint64_t>(value);
             else if (option == "--inspect")
                 inspect = value;
-            else if (option == "--scenario")
+            else if (option == "--scenario") {
                 scenario = demo::parse_scenario(value);
-            else if (option == "--data")
+                scenario_given = true;
+            } else if (option == "--data")
                 data = std::string(value);
             else if (option == "--scene")
                 scene = std::string(value);
             else if (kinetra_lab::log_argument(option, value, log_options) ||
-                     kinetra_lab::control_argument(option, value, control_options))
+                     kinetra_lab::control_argument(option, value, control_options) ||
+                     kinetra_lab::record_argument(option, value, record_options))
                 continue;
             else
                 throw std::invalid_argument("Usage: kinetra_demo [--seed N] [--scenario "
@@ -128,13 +156,21 @@ int main(int argc, char **argv) {
                                             "circle|bottleneck|chaos|fleet|swarm|rally | --scene FILE] "
                                             "[--data DIR|memory] [--frames N | --ticks N --inspect X,Y | "
                                             "--control-port N] " +
+                                            std::string(kinetra_lab::record_usage) + ' ' +
                                             std::string(kinetra_lab::log_usage));
+        }
+        kinetra_lab::check_record_options(record_options, control_options.port.has_value());
+        if (record_options.replay) {
+            if (inspect || ticks || frames || scene || data || seed || scenario_given)
+                throw std::invalid_argument("--replay FILE takes its seed and scenario from the record: it "
+                                            "takes only --to, --record, --log and --log-level");
+            return replay(record_options, log_options);
         }
         if (control_options.port) {
             if (inspect || ticks || frames || scene || data)
                 throw std::invalid_argument(
                     "--control-port runs a --scenario without a window: it takes only "
-                    "--seed, --scenario, --log and --log-level");
+                    "--seed, --scenario, --record, --log and --log-level");
             const auto chosen = seed ? *seed : std::random_device{}();
             kinetra_lab::RunLog run_log(log_options, "demo", chosen, std::cerr);
             run_log.log().info("demo.run", "configuration",
@@ -142,7 +178,7 @@ int main(int argc, char **argv) {
                                 {"scenario", std::string(demo::scenario_label(scenario))},
                                 {"port", *control_options.port}});
             std::cerr << "World seed: " << chosen << '\n';
-            control_run(scenario, chosen, *control_options.port, run_log.log());
+            control_run(scenario, chosen, *control_options.port, run_log.log(), record_options.record);
             run_log.log().info("demo.run", "ended", {});
             return 0;
         }

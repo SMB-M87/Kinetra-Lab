@@ -115,6 +115,19 @@ kinetra_lab_add_argument_check(kinetra_demo_arguments:control-port-text kinetra_
 kinetra_lab_add_argument_check(kinetra_demo_arguments:control-port-ticks kinetra_demo
     "Demo: --control-port runs a --scenario without a window" --control-port 0 --ticks 3)
 kinetra_lab_add_control_session(kinetra_demo_control_session kinetra_demo --seed 7)
+kinetra_lab_add_record_session(kinetra_demo_control_record_session kinetra_demo --seed 7)
+kinetra_lab_add_replay(kinetra_demo_control_replay:terrain-7 kinetra_demo labs/demo/tests/records/terrain-7.run 250)
+kinetra_lab_add_argument_check(kinetra_demo_arguments:to-without-replay kinetra_demo
+    "Demo: --to TICK is for --replay FILE" --to 5)
+kinetra_lab_add_argument_check(kinetra_demo_arguments:replay-control-port kinetra_demo
+    "Demo: --replay runs without --control-port" --replay x.run --control-port 0)
+kinetra_lab_add_argument_check(kinetra_demo_arguments:record-without-run kinetra_demo
+    "Demo: --record FILE records a --control-port run or a --replay FILE" --record x.run)
+kinetra_lab_add_argument_check(kinetra_demo_arguments:replay-missing kinetra_demo
+    "Demo: Cannot read the run record" --replay missing.run)
+kinetra_lab_add_argument_check(kinetra_demo_arguments:replay-seed kinetra_demo
+    "Demo: --replay FILE takes its seed and scenario from the record"
+    --replay ${CMAKE_CURRENT_SOURCE_DIR}/tests/records/terrain-7.run --seed 3)
 if(KINETRA_BUILD_RUNTIME)
     kinetra_lab_add_argument_check(kinetra_demo_arguments:scene-broken kinetra_demo
         "/data/radius: 0.05 is below 0.2" --scene "${CMAKE_CURRENT_SOURCE_DIR}/tests/data/broken.json")
