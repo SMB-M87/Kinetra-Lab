@@ -179,29 +179,29 @@ Settings and steps:
 
 ## tour.yml
 
-[tour.yml](https://github.com/SMB-M87/Kinetra-Lab/blob/main/.github/workflows/tour.yml) renders the tour video with its voice, title and description, and attaches them to the version's draft release "Video vX.Y.Z", beside its shorts. The user downloads the video from there and uploads it to YouTube by hand; the public release holds only the zip and the text. See [versions](Tools-release#versions) and [the tour video](Tools-capture#the-tour-video).
+[tour.yml](https://github.com/SMB-M87/Kinetra-Lab/blob/main/.github/workflows/tour.yml), the *Tour* workflow, renders the version's video with its voice, title and description, and attaches them to the version's draft release "Video vX.Y.Z", beside its shorts. The user downloads the video from there and uploads it to YouTube by hand; the public release holds only the zip and the text. The video's sources are in `tools/capture/releases/<version>/`; `capture_tour.sh` takes them for `v0.2.0` only and, for any other version, still renders the old general tour, which [#1005](https://github.com/SMB-M87/Kinetra-Lab/issues/1005) removes along with the workflow's name. See [versions](Tools-release#versions) and [the capture tool](Tools-capture).
 
-- `workflow_dispatch` renders the chosen branch into the draft of its `version` input: the preview to watch and approve before the tag ("Video preview" without one). For a version whose published release already holds the tour, such as v0.2.0, it copies that video into the draft instead: a released version keeps the video that was approved.
-- A tag `v*` keeps the draft's tour when it was rendered from the tagged commit, so the version gets the approved video; otherwise it renders the tagged commit. The draft is the version's own, so its texts name this version. Any doubt renders.
+- `workflow_dispatch` renders the chosen branch into the draft of its `version` input: the preview to watch and approve before the tag ("Video preview" without one). For a version whose published release already holds its video, such as v0.2.0, it copies that video into the draft instead: a released version keeps the video that was approved.
+- A tag `v*` keeps the draft's video when it was rendered from the tagged commit, so the version gets the approved video; otherwise it renders the tagged commit. The draft is the version's own, so its texts name this version. Any doubt renders.
 - A preview tag (patch number not 0) gets no video, as `release.yml` tells previews apart; the run says so.
 - The draft is never published: a draft is seen only by people with push access, and its tag is not created until it is published.
 - `concurrency`: a newer render of the same branch or tag replaces the one still running. The job that writes the draft shares a group with [shorts.yml](#shortsyml), which writes the same draft: one at a time.
 - `source` decides whether to render. Listing drafts needs write access; nothing in that job runs the code.
-- `timeout-minutes: 120`: a render plays the whole tour offscreen with software OpenGL; with the build and the voice a run takes some forty minutes. Two renders of one commit give the same frames.
+- `timeout-minutes: 120`: a render plays the video's scenes offscreen with software OpenGL; with the build and the voice a run takes some forty minutes. Two renders of one commit give the same frames.
 - The fonts are for the motion graphics of a version's video (`tools/capture/releases`); ccache is installed because the `graphics` preset compiles through it.
 - The draft job checks out only what writes the draft and its text: the scripts and the versions' pages. A run by hand for a version also writes the text the release will get, to read with the video before the tag.
 - `Remove the public pre-release tour-preview`: the versions before v0.3.0 waited for approval in a public pre-release; the draft took its place, and the first run by hand removes it. A release deleted on GitHub's page leaves its tag, so the tag goes as well.
 
 ## shorts.yml
 
-[shorts.yml](https://github.com/SMB-M87/Kinetra-Lab/blob/main/.github/workflows/shorts.yml) renders a version's vertical shorts (`tools/capture/shorts/<version>/`) and attaches them to the version's draft release "Video vX.Y.Z", beside the tour. The user downloads them on a phone and posts them by hand. See [shorts](Tools-capture-shorts).
+[shorts.yml](https://github.com/SMB-M87/Kinetra-Lab/blob/main/.github/workflows/shorts.yml) renders a version's vertical shorts (`tools/capture/shorts/<version>/`) and attaches them to the version's draft release "Video vX.Y.Z", beside the version's video. The user downloads them on a phone and posts them by hand. See [shorts](Tools-capture-shorts).
 
 - `workflow_dispatch` renders the chosen version's shorts from the chosen branch; the input `shorts` names them ("01", "01 02 05" or "all"). Run it while a version is prepared, to watch the shorts before the tag.
 - A tag `v*` renders all of that version's shorts from the tagged commit, so the draft holds the shorts of what was released. A version without a folder of shorts gets none, and so does a preview tag, as in `tour.yml`.
 - Each short renders in a job of its own, side by side; one takes some fifteen minutes after the build, and `timeout-minutes: 90` leaves room.
 - The attach job runs with `!cancelled()`, so the shorts that rendered are attached even when another failed.
 - `concurrency`: `tour.yml` writes the same draft, so one at a time.
-- A run replaces the files of the shorts it rendered and the shorts' section of the text, the posting schedule; every render writes that section the same, for all the shorts. The tour's files and section, and the files of shorts it did not render, stay.
+- A run replaces the files of the shorts it rendered and the shorts' section of the text, the posting schedule; every render writes that section the same, for all the shorts. The video's files and section, and the files of shorts it did not render, stay.
 
 ## record.yml
 
