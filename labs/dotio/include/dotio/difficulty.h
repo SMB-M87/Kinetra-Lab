@@ -73,6 +73,10 @@ inline const DifficultySettings &settings_for(Difficulty difficulty) {
         throw std::invalid_argument("Unsupported Dotio difficulty");
     return difficulty_presets[index];
 }
+inline std::string_view difficulty_word(Difficulty difficulty) {
+    constexpr std::array<std::string_view, difficulty_count> words{"easy", "medium", "hard", "legendary"};
+    return words.at(static_cast<std::size_t>(difficulty));
+}
 inline Difficulty parse_difficulty(std::string_view name) {
     if (name == "easy")
         return Difficulty::easy;

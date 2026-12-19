@@ -22,6 +22,9 @@
 
 namespace i4sim {
 
+inline constexpr std::string_view record_kind = "i4sim";
+inline constexpr std::uint32_t record_version = 1;
+
 inline std::size_t inspected_mover(const Simulation &simulation, std::string_view object) {
     const auto &movers = simulation.fleet().movers;
     const auto found =
@@ -44,11 +47,17 @@ class ControlledRun {
         : controller_(seed, true, updates_per_second), seconds_(1.0 / updates_per_second), log_(log) {
         if (!controller_.load(blueprint))
             throw std::runtime_error(controller_.message());
+        simulation_ticks_ = controller_.simulation().ticks();
+        ticks_ = simulation_ticks_;
+        fingerprint_ = controller_.simulation().fingerprint();
     }
     ControlledRun(const ControlledRun &) = delete;
     ControlledRun &operator=(const ControlledRun &) = delete;
 
     FactoryController &controller() { return controller_; }
+    kinetra::TimeControl &time() { return controller_.time(); }
+    std::uint64_t ticks() const { return ticks_; }
+    std::uint64_t fingerprint() const { return fingerprint_; }
     bool quit() const { return quit_; }
     const bool &quit_flag() const { return quit_; }
 
@@ -72,10 +81,17 @@ class ControlledRun {
     }
 
     void frame() {
-        if (!controller_.run_frame(seconds_, input_.next_frame(), camera_) || !controller_.loaded())
+        if (!controller_.run_frame(seconds_, input_.next_frame(), camera_) || !controller_.loaded()) {
             quit_ = true;
-        else if (log_)
-            log_->set_time({controller_.simulation().ticks(), 0});
+            return;
+        }
+        const auto &simulation = controller_.simulation();
+        const auto now = simulation.ticks();
+        ticks_ += now >= simulation_ticks_ ? now - simulation_ticks_ : now;
+        simulation_ticks_ = now;
+        fingerprint_ = simulation.fingerprint();
+        if (log_)
+            log_->set_time({now, 0});
     }
 
   private:
@@ -84,6 +100,9 @@ class ControlledRun {
     kinetra::Camera2D camera_{};
     kinetra::SyntheticInput input_{};
     kinetra::Log *log_{};
+    std::uint64_t simulation_ticks_{};
+    std::uint64_t ticks_{};
+    std::uint64_t fingerprint_{};
     bool quit_{};
 };
 

@@ -144,6 +144,15 @@ kinetra_lab_add_argument_check(kinetra_dotio_arguments:control-port-text kinetra
 kinetra_lab_add_argument_check(kinetra_dotio_arguments:control-port-frames kinetra_dotio
     "^--control-port runs without a window" --control-port 0 --frames 3)
 kinetra_lab_add_control_session(kinetra_dotio_control_session kinetra_dotio --seed 7)
+kinetra_lab_add_record_session(kinetra_dotio_control_record_session kinetra_dotio --seed 7)
+kinetra_lab_add_record_session(kinetra_dotio_control_record_session:slow kinetra_dotio --seed 7
+    SESSION "set dotio.simulation.ups 30|step 5|run-to 30|pause|step 10|run-to 60" PART 40 WHOLE 60)
+kinetra_lab_add_replay(kinetra_dotio_control_replay:hard-11 kinetra_dotio labs/dotio/tests/records/hard-11.run 200)
+kinetra_lab_add_argument_check(kinetra_dotio_arguments:replay-missing kinetra_dotio
+    "Cannot read the run record" --replay missing.run)
+kinetra_lab_add_argument_check(kinetra_dotio_arguments:replay-difficulty kinetra_dotio
+    "--replay FILE takes its seed and difficulty from the record"
+    --replay ${CMAKE_CURRENT_SOURCE_DIR}/tests/records/hard-11.run --difficulty easy)
 kinetra_lab_add_argument_check(kinetra_dotio_arguments:seed-negative kinetra_dotio
     "^Invalid seed" --seed -18446744073709551615)
 if(KINETRA_BUILD_RUNTIME)

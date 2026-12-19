@@ -23,6 +23,9 @@
 
 namespace demo {
 
+inline constexpr std::string_view record_kind = "demo";
+inline constexpr std::uint32_t record_version = 1;
+
 inline kinetra::Vec2 inspected_home(std::string_view object) {
     const auto comma = object.find(',');
     if (comma == std::string_view::npos)
@@ -46,7 +49,9 @@ class ControlledRun {
     ControlledRun &operator=(const ControlledRun &) = delete;
 
     Application &application() { return application_; }
+    kinetra::TimeControl &time() { return application_.time(); }
     std::uint64_t ticks() const { return ticks_; }
+    std::uint64_t fingerprint() const { return application_.simulation().fingerprint(); }
     bool quit() const { return quit_; }
     const bool &quit_flag() const { return quit_; }
 
