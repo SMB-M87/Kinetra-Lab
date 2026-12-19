@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -170,4 +171,52 @@ TEST_CASE("a record file of another lab or version is refused with its reason") 
     big.seed = 1ULL << 40;
     CHECK_THROWS_AS(kinetra_lab::record_seed(big), std::runtime_error);
     CHECK_THROWS_WITH(kinetra_lab::record_setting(big, "scenario"), "Run record has no config scenario");
+}
+
+TEST_CASE("the record file must not be the replay file under another spelling") {
+    CHECK_THROWS_WITH(kinetra_lab::check_record_options(
+                          {.record = "./records/same.run", .replay = "records/same.run"}, false),
+                      "--record FILE must not be the --replay FILE");
+    CHECK_THROWS_WITH(
+        kinetra_lab::check_record_options({.record = "records/../same.run", .replay = "same.run"}, false),
+        "--record FILE must not be the --replay FILE");
+}
+
+TEST_CASE("a seed is taken from a record up to the largest 32-bit seed and no further") {
+    kinetra::RunRecord record;
+    record.seed = std::numeric_limits<std::uint32_t>::max();
+    CHECK(kinetra_lab::record_seed(record) == std::numeric_limits<std::uint32_t>::max());
+    record.seed += 1;
+    CHECK_THROWS_AS(kinetra_lab::record_seed(record), std::runtime_error);
+}
+
+TEST_CASE("a replay to a tick re-recorded to a file ends there, reports one line and replays on its own") {
+    const auto record = recorded();
+    const auto path = std::filesystem::temp_directory_path() / "kinetra_lab_record_tests_rerecord.run";
+    Counter run;
+    std::ostringstream out;
+    CHECK(kinetra_lab::replay_and_report(run, record, 3, path, out) == 0);
+    CHECK(out.str().starts_with("{\"replay\":\"passed\""));
+    CHECK(out.str().find("\"to\":3") != std::string::npos);
+    CHECK(out.str().find('\n') == out.str().size() - 1);
+    const auto fresh = kinetra_lab::read_record(path, "counter", 3);
+    std::filesystem::remove(path);
+    CHECK(fresh.ended);
+    REQUIRE_FALSE(fresh.frames.empty());
+    CHECK(fresh.frames.back().tick == 3);
+    CHECK(fresh.seed == record.seed);
+    CHECK(fresh.config == record.config);
+    CHECK(fresh.start == record.start);
+    CHECK(fresh.commands == record.commands);
+    Counter again;
+    CHECK(kinetra_lab::replay_run(again, fresh, std::nullopt, nullptr).passed());
+    CHECK(again.ticks() == 3);
+}
+
+TEST_CASE("a replay past the end of its record reports short and exits with failure") {
+    const auto record = recorded();
+    Counter run;
+    std::ostringstream out;
+    CHECK(kinetra_lab::replay_and_report(run, record, 50, std::nullopt, out) == 1);
+    CHECK(out.str().starts_with("{\"replay\":\"short\""));
 }
