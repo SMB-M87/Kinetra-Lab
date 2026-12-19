@@ -61,12 +61,12 @@ The [Evo guide's starting points](Evo#run-it) build `kinetra_evo` and open a mea
 | `--hunter-count N` | With `--hunters`: hunters at the start, 1 to 1,000 | 8 |
 | `--habitat NAME` | `meadow` gives scattered rocks, `maze` gives alternating passages, `rift` gives a breakable gate to a second biome, and `open` reveals new terrain as the camera or creatures travel | meadow |
 | `--frames N` | Close the window after N frames | no limit |
-| `--data DIR` | Keep the run's saved data in `DIR`; `memory` keeps nothing ([saved data](Labs#saved-data)) | the data folder |
+| `--data DIR` | Keep the run's saved data in `DIR`; `memory` keeps nothing ([saved data](Shared-saved-data)) | the data folder |
 | `--seconds N` | No window: run N simulated seconds, 1 to 10,000,000, and print a census | the window |
 | `--report N` | Simulated seconds between two lines of the census | 30 |
 | `--record FILE.gif` | Film the run into an animated GIF and exit; `--seconds` is then the simulated time filmed | 120 seconds |
 | `--speed N` | With `--record`: simulated seconds per second of film, 1 to 1000 | 4 |
-| `--save [DIR]` | With `--seconds`: store the generation in `DIR` at every interval and at the end, as `evo-seed<seed>-<seconds>s.evo`; without `DIR`, in the run's store (`--data`) as `evo/generations/<start>-seed<seed>-<seconds>s.evo`, within Evo's 200 MB, the oldest removed first ([saved data](Labs#saved-data)) | off |
+| `--save [DIR]` | With `--seconds`: store the generation in `DIR` at every interval and at the end, as `evo-seed<seed>-<seconds>s.evo`; without `DIR`, in the run's store (`--data`) as `evo/generations/<start>-seed<seed>-<seconds>s.evo`, within Evo's 200 MB, the oldest removed first ([saved data](Shared-saved-data)) | off |
 | `--save-every N` | Simulated seconds between two stored generations | 60 |
 | `--load FILE` | Start from a stored generation and skip school: in the window, in a film or without a window | school |
 | `--observe DIR` | With `--seconds`: write what happens to `DIR`, made if missing, as lines of JSON ([observed runs](#observed-runs)). Not with `--tournament` or `--hold-school` | off |
