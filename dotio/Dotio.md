@@ -31,7 +31,8 @@ The logic (`kinetra_dotio_logic`) is headless and builds without the runtime; th
 
 | Term | Meaning |
 | --- | --- |
-| Legacy pixels | Dotio's unit, 100 per grid cell, +Y down; a Kinetra world unit is 25 of them, +Y up (`to_world`, `from_world` in [application.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/include/dotio/application.h)). Both are `kinetra::Vec2`, so a vector's name says which unit it holds |
+| Legacy pixels | The game logic's unit, from the original game: 100 per grid cell, +Y down the screen, speeds per update |
+| World units | Kinetra's unit, which the commands, the camera and the drawing use: 25 legacy pixels, +Y up. `to_world` and `from_world` in [application.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/include/dotio/application.h) are the only conversion; both units are `kinetra::Vec2`, so a vector's name says which it holds |
 | Update, decision tick | One fixed step of 1/60 s; every third update (20 Hz) enemies look, decide and plan. Speeds are legacy pixels per update |
 | Grid, cell | The 155×155-cell occupancy raster of the resident window (`dotio::Grid`); `GridEntry` is one (row, column) |
 | Resident window, district | The part of the endless maze loaded around the player, shifted in 16-cell steps (`Simulation::world_offset()`); a district is a 32×32-cell part generated from the seed and its absolute position |

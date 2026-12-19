@@ -46,6 +46,14 @@ The suites share their worlds and the only access to an enemy's AI state through
 
 ## Running
 
+A first check, the headless suite alone:
+
+```sh
+cmake --preset headless && cmake --build --preset headless --target kinetra_dotio_tests && ctest --preset headless -R '^kinetra_dotio:'
+```
+
+Every suite:
+
 ```sh
 cmake --preset release
 cmake --build --preset release --target kinetra_dotio_tests kinetra_dotio_control_tests kinetra_dotio_snapshot_tests kinetra_dotio_record_tests kinetra_dotio_metamorphic_tests kinetra_dotio_record_file_tests kinetra_dotio_settings_file_tests kinetra_dotio_end_screen_tests kinetra_dotio_hud_file_tests kinetra_dotio_explain_tests
