@@ -121,6 +121,8 @@ Lengths are world units, times seconds, energy in pieces of food (one piece is o
 flowchart TD
     Exe[kinetra_evo: schools founders, then a window or a census] --> School
     Exe --> Presentation[kinetra_evo_presentation: session and drawing]
+    Exe --> Saves[kinetra_evo_saves: generations and worlds in the run's store]
+    Saves --> Logic
     Launcher[kinetra: the launcher's EVO row] --> School
     Launcher --> Presentation
     Presentation --> Logic
@@ -133,7 +135,7 @@ flowchart TD
     Logic[kinetra_evo_logic: Brain, sense, teach, World, trials, graduates, Application] --> Sim[Kinetra::Simulation]
 ```
 
-*Takeaway:* the creatures depend on Kinetra only; the school is the one target that sees other labs, and the presentation never sees the school.
+*Takeaway:* the creatures depend on Kinetra only; the school is the one target that sees other labs, the presentation never sees the school, and only the program writes to the run's store.
 
 **`kinetra_evo_logic`**, the rules, headless: the brain, the world and everything it holds, the trials and the stored formats.
 
@@ -149,6 +151,9 @@ flowchart TD
 | [trials.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/trials.h) | `duel_between()`, `fight()` and `forage()`: a duel of two codes and a foraging trial of one brain, the two measurements of the lab |
 | [graduates.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/graduates.h) | `Course`, `Graduate`, `graduate_of()`, `examine()`, `hold_class()` and a `SchoolRecord` with `write()` and `read_school()`: a class of a habitat's school, its graduate, the exam and the record. `stored_schools()` and `exam_totals()`: the schools of the release and what their exams came to. `graduate_founders()` and `open_world_seed`: what the world of the release starts from |
 | [school_summaries.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/school_summaries.h) | `school_summaries()`: a report per school, which the launcher's LEARN page showed until #937 and no page shows now, the labs' with the measurements of the [findings](Evo-findings#school) and the habitats' counted from the stored schools |
+| [configuration.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/configuration.h) | `Configuration`: the ten worlds the launcher offers, `configuration_of()` (the world a mix of settings is nearest to), each world's name and card; `found_one_line()`, `one_line_settings()` and `line_name()`: ONE LINE and its founder's name, drawn from a stream of its own so the world's streams do not move |
+| [ladder.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/ladder.h) | `Ladder`: the rungs CHILD, CAMP, FIRE, HUT and FIELD a line reaches, each with the tick and highest generation of its first sign, read after every tick; the window's ladder and `tools/evo_observe/pace.py` count them alike |
+| [hand.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/hand.h) | `HandTool`, `HandToolbar` and `picked_tool()`: the hand's five tools, their keys and toolbar cells, headless so the mapping is tested without a window; `HandPreview`: the ring and hint before a right click |
 | [crafting.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/crafting.h) | A grazer's inventory, wedge destination and memory of its results at the two work sites |
 | [observatory.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/observatory.h) | `Observatory`: what happens in a run, written to a directory as lines of JSON (`--observe`) |
 | [overlays.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/overlays.h) | The debug menu's overlays as data ([issue 629](https://github.com/SMB-M87/Kinetra-Lab/issues/629)): grids of food, fire light and kiln smoke over a view (`kinetra::CellGrid`), the `Territory` of the last minute, heard calls and energy shares; the window only colors them from the theme |
@@ -157,6 +162,8 @@ flowchart TD
 | [settling.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/settling.h) | `Material`, `Loose`, `Craft`, `ladder`, `Field`, `Camp` and `Event`: what a settling world is made of. Its rules are `World`'s, in [settling.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/src/settling.cpp) |
 | [archive.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/archive.h) | `Snapshot`, `write()` and `read()`: a generation kept as a text file, and its brains as founders |
 | [open_world.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/open_world.h) | `stored_open_world()` and `stored_open_world_text()`: the open world of the release as it was stored, compiled in from [worlds/open.world](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/worlds/open.world); `stored_open_world_hunter()`: the hunter founder its hand releases copies of, compiled in from [worlds/open.hunter](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/worlds/open.hunter) |
+| [open_terrain.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/open_terrain.h) | `OpenTerrain`: the open world's squares, generated from its seed as they are revealed; a stored world keeps only the revealed cells, since a cell and the seed give its square again |
+| [snapshot.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/snapshot.h) | `store_snapshot()` and `restored_snapshot()`: a world in Kinetra's snapshot contract ([snapshots](Shared-diagnostics#snapshots)) |
 | [random_state.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/src/random_state.cpp) | A random stream's state as the standard's text, written and read alike by libstdc++ and libc++ |
 | [world_state.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/src/world_state.cpp) | `World::store()` and `World::restored()`: a world as a whole, written to a file and read back to go on |
 | [application.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/application.h) | `Application`: a meadow in a session, founded or restored, headless: its clock and speed (`time()`, a `kinetra::TimeControl`: pause, one tick, slow motion), the camera's fit, pan and zoom, the selected creature, the history and the debug menu's rows |
@@ -172,6 +179,7 @@ flowchart TD
 | [school/habitat_school.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/school/habitat_school.h) | `hold_school()`: the classes of a habitat's school, each founded by its seed's pupils of the labs' schools |
 | [school/dotio_teacher.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/school/dotio_teacher.h) | `watch_dotio()`: lessons from the enemies of a Dotio game, and the tribes' numbers |
 | [school/i4sim_teacher.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/school/i4sim_teacher.h) | `watch_i4sim()`: lessons from shuttling movers on a factory floor |
+| [school/boids_teacher.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/school/boids_teacher.h) | `watch_boids()`: lessons from a flock of Kinetra's boids, at most 256, for `--school-boids` ([the labs' schools](Evo-schools-and-duels#the-labs-schools)) |
 
 **`kinetra_evo_presentation`**, the session and the drawing.
 
@@ -180,6 +188,12 @@ flowchart TD
 | [presentation/session.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/presentation/session.h) | `create_session()`: the session with Lab's settings panel and debug menu |
 | [presentation/presentation.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/presentation/presentation.h) | `render()`: the meadow, the statistics, the population graph, the open world's map (`map_layout()`, `map_content()`, `press_map()` in `src/presentation/map.cpp`) and a selected creature's brain |
 | [presentation/recording.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/presentation/recording.h) | `record()`: films a session, frame by frame as the window draws it |
+
+**`kinetra_evo_saves`**, the store. It links Lab's storage, so only the program and the tests take it, never the logic.
+
+| File | Responsibility |
+| --- | --- |
+| [saves.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/saves.h) | `save_generation()` and `save_world()`: `--save` and `--save-world` without a path, as entries `evo/generations/<start>-seed<seed>-<seconds>s.evo` and `evo/worlds/<start>-tick<ticks>.world` of the run's store, which share Evo's budget, oldest first by name ([large entries](Shared-saved-data#large-entries)); an entry larger than the budget is not stored |
 
 **`kinetra_evo_film`**, the GIF writer.
 
