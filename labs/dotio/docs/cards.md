@@ -724,14 +724,14 @@ try: Zoom out and switch ACTIVE AGENTS on.
 
 ```card id=dotio.hud.move_stick
 title: Move stick
-what: Moves the player the way you push it, faster the further you push.
+what: Comes to your thumb, then moves the player the way you slide it, faster the further you slide.
 why: It shows on a touch screen from your first touch, and hides when you use a key or the mouse.
-try: Push it a little, then all the way, and compare the speed.
+try: Slide it a little, then all the way, and compare the speed.
 ```
 
 ```card id=dotio.hud.fire_stick
 title: Fire stick
-what: Aims along the way you point it and fires while it points.
+what: Comes to where your thumb lands, then aims the way you slide it and fires while it points.
 why: A bolt costs mana, so holding it down drains the MANA bar.
 try: Walk with the left stick while you fire to the side.
 ```
