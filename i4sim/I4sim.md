@@ -64,6 +64,7 @@ The session opens on the **blueprint screen**, the catalog that CMake copies to 
 | `--ticks N` | Batch mode: run up to N ticks (at most 100,000,000, or until the time cap) |
 | `--output DIR`, `--inspect MOVER` | Batch mode: write `summary.json` ([below](#run)); write the inspector of one mover as one JSON object per tick |
 | `--control-port N` | With `--blueprint FILE`: run the factory without a window under the [agent channel](Shared-diagnostics#agent-channel), paused until the agent steps it; `inspect MOVER` there names a mover as `--inspect` does |
+| `--record FILE`, `--replay FILE [--to TICK]` | With `--control-port`: record the run; alone: replay a record without a window, from its blueprint, seed and ups, to a tick, and print one JSON line ([run records](Shared-diagnostics#run-records)) |
 | `--run`, `--ups N`, `--frames N` | Graphical: start every blueprint running, at N ticks per second (1 to 1,000,000); stop after N frames |
 | `--data DIR`, `--data memory` | Graphical: keep the run's saved data in `DIR`, or nothing; omit for the data folder ([saved data](Shared-saved-data)) |
 

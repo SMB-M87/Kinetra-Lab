@@ -268,6 +268,13 @@ A scenario per claim of `BodyScale` ([bodies and ecology](Evo-bodies-and-ecology
 - **Version 4**: a world of version 4 reads with today's bodies, is written as it was and may drift from then on.
 - **Mutation factors**: a stored world of other factors keeps them exactly, and files of the steps before read with factors of 1.
 
+### A recorded run (`record_tests.cpp`)
+
+`kinetra_evo_record` (SMB-M87/Kinetra#427), its own suite `kinetra_evo_record_tests`, without flags until #993 names them ([run records](Shared-diagnostics#run-records)):
+
+- **Replay to a tick**: a world with hunters, recorded from its seed one tick a frame, replays to tick 240 with the recorded fingerprints through Kinetra's `replay()`, without an interpreter.
+- **A divergence**: a replay that runs one tick too many at tick 50 names frame 49 and the reason `tick`, and does not pass.
+
 ### The run's store (`saves_tests.cpp`)
 
 - **Names**: generations and worlds are entries under `evo/` whose names sort by a run's age, past a day of seconds and up to the largest padded tick.
