@@ -32,8 +32,9 @@ The reusable mechanisms (weighted grid, A*, steering, reciprocal avoidance, cont
 | Term | Meaning |
 | --- | --- |
 | Blueprint | A JSON layout: floor, grid cell size, movers, producers, forbidden zones. A data format: changing a field is a contract change |
+| Positions in a blueprint | A mover's `position` is the top-left corner of its footprint, which is also its parking place; a producer's `position` is the center of its symbol, and its `processing` the top-left corner of the square a mover stands in while it works. A unit's id is its model, an underscore and the file's id (`APM4220_1`). The simulation works with centers |
 | Factory space | Millimeters from the floor's top-left corner, **Y down**. The camera's world has Y up; Kinetra's `flip_y` converts |
-| Tick, step, UPS | A tick runs one step of `MotionSettings::steps_per_second` (200, 5 ms, by default). Rules are in seconds, so a finer step simulates the same factory more finely; UPS, ticks per wall-clock second, only sets the pace |
+| Tick, step, UPS | A tick runs one step of `MotionSettings::steps_per_second` (200, 5 ms, by default). Rules are in seconds, so a finer step simulates the same factory more finely; UPS, ticks per wall-clock second, only sets the pace. Inside, a velocity is in millimeters per step and an acceleration in millimeters per step squared; the inspector shows both per second |
 | Mover, route | A rectangular vehicle with a parking place, at most one goal and one product. `Mover::route` is a Kinetra [`RouteFollower`](https://github.com/SMB-M87/Kinetra/wiki/Engine-navigation#route-following) passing waypoints by i4sim's `PassWithinReach` |
 | Producer, product, recipe | A station with a processing place and a bounded queue; a product needs a fixed sequence of interactions and keeps one mover until complete |
 | Goal source | Who chose a goal (`Mover::goal_source`): `automatic`, `manual`, `parking_staging` or `making_way` |
@@ -107,6 +108,8 @@ Everything i4sim draws over a loaded blueprint has an explain card, as in every 
 flowchart TD
     Main["main.cpp<br/>arguments, batch loop"] --> Session["FactorySession<br/>frame order, panels"]
     Main --> Simulation
+    Main --> Channel["ControlledRun<br/>agent channel, no window"]
+    Channel --> Controller
     Session --> Screen["BlueprintScreen"]
     Session --> Controller["FactoryController<br/>input to commands"]
     Session --> Draw["draw_world, draw_hud"]
@@ -120,6 +123,7 @@ flowchart TD
     Draw --> Simulation
     Simulation --> Core["Components<br/>Fleet, Traffic, Production, MotionStep, ..."]
     subgraph headless ["kinetra_i4sim_logic: no window"]
+        Channel
         Controller
         Blueprint
         View
@@ -134,7 +138,7 @@ flowchart TD
     end
 ```
 
-*Takeaway:* everything that decides is headless and tested without a window; the presentation orders a frame, shows panels and draws, and the drawing only reads the simulation.
+*Takeaway:* everything that decides is headless and tested without a window; the presentation orders a frame, shows panels and draws, and the drawing only reads the simulation. `main.cpp` runs one of three: the graphical session, the batch loop over a `Simulation`, or with `--control-port` a `ControlledRun`, which steps the same `FactoryController` from a scripted keyboard and mouse, one tick per frame.
 
 Folders follow the [topic layout](https://github.com/SMB-M87/Kinetra/wiki/Work-conventions#directory-layout), the same under `include/i4sim/` and `src/`:
 
@@ -143,6 +147,7 @@ Folders follow the [topic layout](https://github.com/SMB-M87/Kinetra/wiki/Work-c
 | `include/i4sim/simulation/`, `src/simulation/` | `Simulation`, its data model and its components in `detail/` (listed in the [simulation structure](I4sim-architecture#simulation-structure)) |
 | `blueprint/` | The loaders of blueprints and scenarios |
 | `controller.h`, `control/` | The headless controller |
+| `control.h` | `ControlledRun`, the factory under the agent channel, and the one syntax of a mover that `--inspect` and the channel's `inspect` name (its id, else its index) |
 | `presentation/` | The session behind `create_session` |
 | `src/main.cpp` | The arguments and the batch loop |
 | [blueprints/](I4sim-blueprints) | The catalog, the showcase scenes and the scenario format |
@@ -158,6 +163,8 @@ Folders follow the [topic layout](https://github.com/SMB-M87/Kinetra/wiki/Work-c
 
 - **Why a headless controller.** Keys, clicks, messages and the camera fit are rules, tested from a `kinetra::SyntheticInput` in [controller_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/tests/controller_tests.cpp).
 - **Three parts.** `BlueprintSession` owns the simulation and its scenario (load, close, restart, replay, RUN, rate, step, message) and the run's time (`time()`: pause, one tick, slow motion), which outlives every blueprint so the toolbar can borrow it, and which the simulation's `RunState` follows each frame; `ViewControl` the view's choices, reading the simulation without commanding it; `ControllerMenu` the rows over both. A selection indexes its simulation, so it is forgotten whenever `BlueprintSession` replaces or closes it.
+- **Load, replay, close.** A load builds the new simulation aside, so a blueprint or scenario that fails leaves the loaded one and shows the cause. A scene (a blueprint with a `scenario`) starts running and R replays it running; any other blueprint waits paused behind RUN. R and a scene's replay keep the motion settings and the systems switched off, so a changed setting compares against the original run; a replay that fails closes the blueprint with its cause. BLUEPRINTS closes at the next `begin_frame`, so the frame that asked ends with its simulation. A refused command's message stays four seconds.
+- **The fit.** A load, F and FRAME SCENE fit the floor into 90 % of the viewport below the 120 pixels kept for the toolbar and the HUD; the RUN button, 200 by 40 pixels, sits in the middle of it, and a click on it reaches no mover below.
 - **Rows act where the state lives.** Each row is a `kinetra::DebugEntry`, rebuilt every frame; motion rows hand a changed copy of the settings to `configure_motion`, which may refuse it.
 - **Drawing between ticks.** Movers are drawn between their last two positions (`Simulation::interpolation()`), so motion stays even at 60 frames and 200 ticks per second.
 
@@ -170,22 +177,26 @@ Folders follow the [topic layout](https://github.com/SMB-M87/Kinetra/wiki/Work-c
 
 ### A motion tick
 
-`MotionStep` ([motion_step.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/include/i4sim/simulation/detail/motion_step.h)) runs two of Kinetra's [pipelines](https://github.com/SMB-M87/Kinetra/blob/main/include/kinetra/simulation/pipeline.h), whose type lists are the order: six systems once a tick, and inside `MoveMovers` eight steps for every mover that moves.
+`MotionStep` ([motion_step.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/include/i4sim/simulation/detail/motion_step.h)) runs two of Kinetra's [pipelines](https://github.com/SMB-M87/Kinetra/blob/main/include/kinetra/simulation/pipeline.h), whose type lists are the order: six systems once a tick (`MotionPipeline`), and inside `MoveMovers` eight steps for every mover that moves (`MoverPipeline`).
 
 ```mermaid
 flowchart TD
-    RoW["RightOfWayAdapter<br/>grants and ends rights of way"] --> Prep["PrepareRoutes<br/>with coordination on, follows every route first"]
+    RoW["RightOfWayAdapter<br/>grants and ends rights of way<br/>from the last tick's state"] --> Prep["PrepareRoutes<br/>with coordination on, follows every route first"]
     Prep --> Snap["SnapshotBodies<br/>every body with bounds and a spatial index;<br/>held, standing and right-of-way movers fixed in it"]
     Snap --> Coord["CoordinateTraffic<br/>corridor recovery, predictive passing<br/>and zone admission against the snapshot"]
-    Coord --> Move
-    subgraph Move ["MoveMovers: for each mover in fleet order"]
-        direction LR
-        NQ[NeighborQuery] --> CT[ChooseTarget] --> MS[MoverSteering] --> Acc[Accelerate] --> SS[SafetyStop] --> Adv[Advance] --> TP[TrackProgress] --> Arr[Arrive]
-    end
+    Coord --> Move["MoveMovers<br/>the eight steps of every moving mover"]
     Move --> Contact["ContactResolver<br/>counts contacts that started<br/>and pushes touching bodies apart"]
 ```
 
-*Takeaway:* six systems once a tick, in this order; every moving mover runs the eight steps inside `MoveMovers`.
+*Takeaway:* six systems once a tick, in this order; only `MoveMovers` moves a body, and contacts are counted after every mover moved.
+
+```mermaid
+flowchart LR
+    NQ["NeighborQuery<br/>movers and borders around"] --> CT["ChooseTarget<br/>waypoint or control"] --> MS["MoverSteering<br/>the profile's acceleration"] --> Acc["Accelerate<br/>new velocity, capped"]
+    Acc --> SS["SafetyStop<br/>cut the move"] --> Adv["Advance<br/>move, with the carry"] --> TP["TrackProgress<br/>route progress"] --> Arr["Arrive<br/>snap when clear"]
+```
+
+*Takeaway:* every moving mover takes these eight steps; a held or standing mover takes none, and a mover without a product counts an idle tick.
 
 The contexts in [motion_tick.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/include/i4sim/simulation/detail/motion_tick.h) only carry what one system hands the next; state that outlives a tick is a member of its system, held by value, so a copied simulation carries it. With SAFETY STOP on, the steps run in passes over the fleet (#244, D6): every mover up to `Accelerate`, then SAFETY STOP's plan of every move at once, then every mover's cut and `Advance`, then every mover's `TrackProgress` and `Arrive`, so an arrival's snap checks its neighbors where they ended the tick ([safety stop](#safety-stop)). Without it, movers move in turn, each through all its steps, and a replan sees the fleet as it stands then.
 
@@ -260,13 +271,7 @@ Pitfalls: convert Y with `flip_y` at the camera, never in the simulation; divide
 
 ## Tests
 
-The headless suites are `kinetra_i4sim` (rules), `kinetra_i4sim_golden` and `kinetra_i4sim_pressure` (pinned runs), `kinetra_i4sim_contact` (label `soak`: 100,000 ticks without contact on every factory), `kinetra_i4sim_controller`, `kinetra_i4sim_relocation`, `kinetra_i4sim_arguments`, `kinetra_i4sim_bench_adapter` and `kinetra_i4sim_explain` (the explain cards, [On screen](#on-screen)); `kinetra_i4sim_graphics` and `kinetra_smoke:i4sim*` need OpenGL. The [test guide](I4sim-tests) describes each.
-
-```sh
-cmake --preset release && cmake --build --preset release
-ctest --preset release -R '^kinetra_i4sim'
-cmake --workflow --preset graphics   # adds kinetra_i4sim_graphics
-```
+The suites (rules, pinned golden and pressure runs, the contact soak, the controller, the agent channel, the explain cards and the graphics), how to run them, the motion benchmark and the experiments of `kinetra_bench` are on the [test guide](I4sim-tests); its [running](I4sim-tests#running) section holds the commands.
 
 ## Provenance and differences
 
