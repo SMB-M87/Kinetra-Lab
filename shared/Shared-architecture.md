@@ -13,70 +13,69 @@ Kinetra-Lab owns runnable applications and their composition. The Kinetra source
 
 ## Build boundaries
 
+Every lab is built in the same three layers, and three composition roots put the labs together. The pictures below show who links whom, read from each target's `target_link_libraries` in the [root CMake](https://github.com/SMB-M87/Kinetra-Lab/blob/main/CMakeLists.txt), [labs](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/CMakeLists.txt), each lab's `CMakeLists.txt`, the [launcher's](https://github.com/SMB-M87/Kinetra-Lab/blob/main/launcher/CMakeLists.txt) and the tools'. Arrows show target consumption; transitive dependencies are omitted.
+
+### The layers of one lab
+
 ```mermaid
 flowchart TD
-    Bundled[kinetra] --> Sessions[kinetra_sessions: registrations and camera setup]
-    Capture[kinetra_capture: media tool] --> Sessions
-    Bench[kinetra_bench: experiment harness] --> FactoryAdapter[kinetra_i4sim_bench_adapter: i4sim's test helpers]
-    FactoryAdapter --> FactoryLogic
-    Bench --> Experiment[Kinetra::Experiment: runner]
-    FactoryAdapter --> Experiment
-    Bench --> DotioAdapter[kinetra_dotio_bench_adapter: Dotio's test helpers]
-    DotioAdapter --> Logic
-    DotioAdapter --> Experiment
-    Bench --> DemoAdapter[kinetra_demo_bench_adapter: Demo's test helpers]
-    DemoAdapter --> Logic
-    DemoAdapter --> Experiment
-    Sessions --> Launcher[Kinetra::Launcher: run_launcher, SessionHost, LaunchMenu]
-    Sessions --> Demo[kinetra_demo_presentation]
-    Sessions --> Dotio[kinetra_dotio_presentation]
-    Sessions --> Factory[kinetra_i4sim_presentation]
-    Sessions --> Evo
-    Sessions -->|founders of Evo's row| EvoSchool
-    FactoryExe[kinetra_i4sim] --> Factory
-    Factory --> FactoryLogic[kinetra_i4sim_logic]
-    Factory -->|blueprint screen| Launcher
-    FactoryLogic --> Sim
-    Factory --> Runtime
-    DemoExe[kinetra_demo] --> Demo
-    DotioExe[kinetra_dotio] --> Dotio
-    Demo --> DemoLogic[kinetra_demo_logic]
-    Dotio --> Logic[kinetra_dotio_logic]
-    DemoLogic --> Sim[Kinetra::Simulation]
-    EvoExe[kinetra_evo] --> EvoSchool[kinetra_evo_school: watches other labs]
-    EvoExe --> Evo[kinetra_evo_presentation]
-    Evo --> EvoLogic
-    Evo --> Runtime
-    Evo --> Common
-    Evo --> EvoFilm[kinetra_evo_film: GIF writer]
-    EvoSchool --> EvoLogic[kinetra_evo_logic]
-    EvoSchool -->|reads| DemoLogic
-    EvoSchool -->|reads| Logic
-    EvoSchool -->|reads| FactoryLogic
-    EvoLogic --> Sim
-    Logic --> Sim
-    Launcher --> Runtime[Kinetra::Runtime]
-    Demo --> Runtime
-    Dotio --> Runtime
-    Demo --> Common[kinetra_lab: input, pause, settings and debug rows, session base]
-    Dotio --> Common
-    Factory --> Common
-    FactoryLogic -->|kinetra_lab/input.h| Common
-    Common --> Sim
-    Dotio -->|record file, run's store| Storage[kinetra_lab_storage: stores, versioned documents and scene files]
-    Demo -->|run's store| Storage
-    Factory -->|run's store| Storage
-    Evo -->|run's store| Storage
+    Exe["kinetra_*: the direct executable"] --> Sessions["kinetra_sessions"]
+    Exe --> Presentation["kinetra_*_presentation"]
+    Sessions --> Presentation
+    Presentation --> Logic["kinetra_*_logic"]
+    Presentation --> Storage["kinetra_lab_storage"]
+    Presentation --> Runtime["Kinetra::Runtime"]
+    Logic --> Common["kinetra_lab: header-only Lab policy"]
+    Logic --> Sim["Kinetra::Simulation"]
     Storage --> Common
+    Common --> Sim
 ```
 
-Arrows show target consumption; transitive dependencies are omitted. [Root CMake](https://github.com/SMB-M87/Kinetra-Lab/blob/main/CMakeLists.txt), [labs](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/CMakeLists.txt) and [launcher CMake](https://github.com/SMB-M87/Kinetra-Lab/blob/main/launcher/CMakeLists.txt) define application targets; [tools/capture](Tools-capture) defines the media tool, which starts sessions through the launcher's registrations and is built only where zlib is found; [tools/bench](Tools-bench) defines the experiment harness, built with the tests, which runs i4sim, Dotio and Demo through the adapters in their test helpers on Kinetra's runner. Kinetra defines `Kinetra::Launcher` and `Kinetra::Runtime`. `kinetra_lab` ([labs/shared](https://github.com/SMB-M87/Kinetra-Lab/tree/main/labs/shared/include/kinetra_lab)) is header-only Lab policy shared by the four presentations. Its `kinetra_lab/input.h` is headless, and i4sim's logic library uses it for the session's controller, which is tested without a window. Presentation libraries do not depend on the bundled launcher, so direct executables reuse the same sessions without menu infrastructure. Evo ([labs/evo](Evo)) runs from its own executable and from the bundled launcher, whose registrations also send its founders to school; its school, `kinetra_evo_school`, is the one target that links another application's logic, to watch its agents without changing them. The i4sim presentation does link `Kinetra::Launcher` itself, for the `LaunchMenu` of its blueprint screen, which the [layer rule](Work-agent-guide#lab-boundaries) allows.
+*Takeaway:* logic sees only the simulation and Lab's header-only policy; drawing, files and the window come in one layer up, so every rule of a lab is tested without a window.
 
-`kinetra_lab_storage` ([storage.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/storage.h)) is what a program keeps between runs: a `Store` of named text entries (`MemoryStore`; `FolderStore`, which writes a file atomically and refuses names outside its folder; `WebStore`, in the browser's `localStorage` under keys starting `kinetra-lab/`, whose write to a full storage returns false) and, on top, a `Document`, a versioned JSON format with its migrations, which leaves a newer build's entry untouched and sets an unreadable one aside as `<name>.unreadable`. It is a library of its own, beside the header-only `kinetra_lab`, so file I/O and JSON stay out of what logic links: only presentation targets and composition roots link it, never a logic target. Dotio's presentation keeps the record there ([Dotio](Dotio)). Large entries (replays, saved worlds, recordings) are bytes in families under a prefix, each kept within a `Budget` that removes the oldest first; `kinetra_evo_saves` ([saves.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/saves.h)) writes Evo's saved generations and worlds that way, beside the logic, which stays without storage ([saved data](Labs#saved-data)). Its [scene_file.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/scene_file.h) reads the scene files a person edits: one envelope for every lab (`format`, `version`, `name`, `summary`, `data`), decoded purely so a broken or newer file stays where the person keeps it, and strict field readers that list every problem with its JSON pointer ([scene files](Labs#scene-files)).
+- **Logic** (`kinetra_<lab>_logic`) links `Kinetra::Simulation` and `kinetra_lab`, never `kinetra_lab_storage` or the runtime. `kinetra_lab` ([labs/shared](https://github.com/SMB-M87/Kinetra-Lab/tree/main/labs/shared/include/kinetra_lab)) is header-only: logic includes only its headless headers (input, debug rows, arguments), while `guide.h`, `route.h` and `sound.h` need the runtime and only presentations include them. i4sim's logic uses `input.h` for the session's controller, which is tested without a window.
+- **Presentation** (`kinetra_<lab>_presentation`, built only with the runtime) adds `Kinetra::Runtime` and `kinetra_lab_storage`, the library of files and JSON ([saved data](Shared-saved-data)), which only presentations and composition roots link.
+- **The direct executable** (`kinetra_demo`, `kinetra_dotio`, `kinetra_i4sim`, `kinetra_evo`) links its logic, `kinetra_lab_storage` and `Kinetra::Control` (Evo's its school and saves, below, and no channel), and with the runtime its presentation and `kinetra_sessions`, so it runs its lab alone in the launcher's loop ([launcher](Launcher#how-it-works)). The launcher's CMake links `kinetra_sessions` into them, because `labs/` is added before `launcher/`.
 
-**The run's store.** Each run has one `Store`, which the guide's memory of every lab holds (`GuideMemory::store`, read with `kinetra_lab::store_of()`), so `kinetra_lab/guide.h` and the four presentations link `kinetra_lab_storage`. Only the composition roots a person starts make the store of the data folder, with `kinetra_lab::run_store()` and the `--data DIR|memory` option every Lab executable takes: `kinetra` puts it in `launcher::Options::store`, which the launcher puts into each lab's fresh memory; `kinetra_demo`, `kinetra_dotio`, `kinetra_i4sim` and `kinetra_evo` put it into the one memory they share across their starts (`kinetra_lab::guide_memory()`); `kinetra_evo --record` keeps no memory, so a recording never depends on a person's data. The data folder is `%APPDATA%\Kinetra-Lab` on Windows and `$XDG_DATA_HOME/kinetra-lab` or `~/.local/share/kinetra-lab` elsewhere (`kinetra_lab::data_folder()`); in the web build it is a `WebStore` in the page's `localStorage`. Without a data folder, or when the browser refuses its storage, the run keeps a `MemoryStore`. Everything else keeps a `MemoryStore`, the default of `GuideMemory` and `Options`: the capture tool and its tour (`capture::capture_options()`), `kinetra_bench`, the smoke runs (`--data memory`) and every test, so a person's saved data never changes a capture, a fingerprint or a test.
+Where a lab differs from the picture:
 
-**The run's saved settings.** CALM MODE and SOUND are kept in the run's store as `settings.json` (`kinetra_lab::RunSettings` in [guide.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/guide.h), its file in [saved_settings.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/saved_settings.h)), Dotio's last difficulty in `dotio/settings.json` and its HUD places in `dotio/hud.json`; one list, `kinetra_lab::saved_settings`, names what is saved ([saved settings](Labs#saved-settings)). The composition roots read them once at the start (`kinetra` into `launcher::Options::settings`, a lab started alone through `kinetra_lab::guide_memory(store, lab)`), every lab's memory shares them, and the guide writes `settings.json` after a frame in which one of them changed; Dotio's session writes `dotio/hud.json` itself, when a grip, a button or RESET HUD changes a place.
+| Lab | Differs by |
+| --- | --- |
+| Demo, Dotio | Nothing |
+| i4sim | The presentation links `Kinetra::Launcher` (which brings `Kinetra::Runtime`) for the `LaunchMenu` of its blueprint screen, which the [layer rule](Work-agent-guide#lab-boundaries) allows |
+| Evo | Three more libraries. `kinetra_evo_school` links `kinetra_evo_logic` and, privately, the logic of Demo, Dotio and i4sim: the one target that links another application's logic, to watch its agents without changing them. `kinetra_evo_saves` writes saved generations and worlds over `kinetra_lab_storage`, beside the logic, which stays without storage. `kinetra_evo_film`, the GIF writer, is linked privately by the presentation. The executable links the school, the saves, `kinetra_lab` and `kinetra_lab_storage` |
+
+### The composition roots
+
+```mermaid
+flowchart TD
+    Kinetra["kinetra: the launcher"] --> Sessions["kinetra_sessions: registrations"]
+    Capture["kinetra_capture"] --> CaptureCore["kinetra_capture_core"]
+    CaptureCore --> Sessions
+    CaptureCore --> School["kinetra_evo_school"]
+    Sessions --> Presentations["the four presentations"]
+    Sessions --> School
+    Sessions --> Launcher["Kinetra::Launcher: run_launcher, SessionHost, LaunchMenu"]
+```
+
+*Takeaway:* the launcher and the capture tool start sessions through the same registrations, so a capture shows what the launcher starts.
+
+`kinetra_sessions` ([launcher](Launcher#structure)) builds the registrations and links the four presentation libraries, Evo's school and `Kinetra::Launcher`. Presentation libraries never link the launcher's targets, so a direct executable reuses the same session without menu code of its own. [tools/capture](Tools-capture) is built only where zlib is found.
+
+### The bench
+
+```mermaid
+flowchart LR
+    Bench["kinetra_bench"] --> Core["kinetra_bench_core"]
+    Bench --> Adapters["kinetra_*_bench_adapter: i4sim, Dotio, Demo"]
+    Core --> Experiment["Kinetra::Experiment: runner"]
+    Adapters --> Experiment
+    Adapters --> Testing["kinetra_*_testing: logic and test helpers"]
+```
+
+*Takeaway:* the [bench](Tools-bench) runs a lab's logic headless on Kinetra's runner, through an adapter in the lab's test helpers; it is built with the tests and never sees a window.
+
+### Built without the runtime
 
 With `KINETRA_LAB_BUILD_RUNTIME=OFF`, application logic, its headless tests and the i4sim batch executable are built. Core tests are disabled in the embedded engine build and run independently in Kinetra. `KINETRA_SOURCE_DIR` selects the recorded `external/Kinetra` submodule by default or an explicit development checkout; no installed package is required. [External dependencies](Shared-external) explains the submodule and how its pointer moves.
 
@@ -112,15 +111,15 @@ sequenceDiagram
 
 *Takeaway:* the launcher owns no loop of its own; a session leaves by returning a request from its settings overlay, or from a screen of its own such as i4sim's blueprint screen.
 
-The bundled launcher calls `kinetra::run_launcher` with Lab's registrations and bindings ([launcher](Launcher)). `SessionHost` owns at most one session. Each session returns its `kinetra::SettingsOverlay`'s request: the panel's first button is the application's own choice of variant, Demo's SCENARIOS or Dotio's DIFFICULTY, which gives `configurations` and returns to the page of the launcher menu that lists the running choice, with it selected; EXIT gives `exit`. On an application's configuration page, a page of cards, LAUNCHER returns to the application list. i4sim's first button, BLUEPRINTS, also asks for `configurations`, which the session serves itself by returning to its blueprint screen; that screen gives its own `menu` request on LAUNCHER, Escape or M.
+The bundled launcher calls `kinetra::run_launcher` with Lab's registrations and bindings ([launcher](Launcher)). `SessionHost` owns at most one session. Each session returns its `kinetra::SettingsOverlay`'s request, or one of a screen of its own; which button gives which request, and where it leads, is on [launcher and overlays](Launcher-overlays#navigation).
 
-Runtime outlives every session; sessions own application state. Applications choose timing, bindings, pause behavior and world residency. Debug overlay pointers and callbacks borrow application state and must remain valid during update and draw. The direct executables (`kinetra_demo`, `kinetra_dotio`, `kinetra_i4sim`, `kinetra_evo`) run the core `run_launcher` loop with their own lab as the only application (`launcher::run_alone`), so a session's request for its menu shows that lab's pages instead of ending the program.
+Runtime outlives every session; sessions own application state. Applications choose timing, bindings, pause behavior and world residency. Debug overlay pointers and callbacks borrow application state and must remain valid during update and draw. The direct executables run the same loop with their own lab as the only application (`launcher::run_alone`).
 
 [Launcher and overlays](Launcher-overlays) details factory failure and transition isolation. The [Demo README](Demo#how-it-works) and the [Dotio guide](Dotio#structure) describe their different simulation ownership and coordinate policies.
 
 ## Drawing and debug layers
 
-How the labs draw their moving bodies between ticks, what the debug layers mean in each, and where a lab's look comes from.
+How the labs draw their moving bodies between ticks, and what the debug layers mean in each.
 
 ### Drawing between ticks
 
@@ -134,7 +133,7 @@ Each application keeps the state of its moving objects before and after the last
 
 ### Routes under bodies, arrows over them
 
-The routes and detection ranges of the debug layers never hide a player, an agent, an enemy, a mover or a prop. Each application draws every route before its moving bodies, and right after each body the start of that body's own route, up to where it leaves the body (`kinetra::polyline_within` in [math.h](https://github.com/SMB-M87/Kinetra/blob/main/include/kinetra/simulation/math.h); the line's width is Lab's, `kinetra_lab::route_line_pixels` in [labs/shared](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/route.h)). The start shows whose route it is; a body drawn later covers it again where the two overlap. Every route line is `kinetra_lab::route_line_pixels` (2.5) screen pixels wide, in every application and at every zoom. i4sim's target arrows, which end at a place as a route does, go under the moving bodies too, and right after each body the part of its own arrow within the body is drawn again (`kinetra::draw_debug_arrow_within` in [debug_shapes.h](https://github.com/SMB-M87/Kinetra/blob/main/include/kinetra/runtime/debug_shapes.h)). The arrows of the motion, VELOCITY, the parts of FORCES and AIDS' WANTED, go over every body, after the bodies, by the user's choice of 2026-11-30: they are short, and one that ends under a neighbor would not say how it ends, while a route is long and loses little under a body ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-debug-arrows-and-motion-aids#decisions)). i4sim's detection ranges go under the moving bodies without such a start: they reach past their body anyway. Demo draws its fixed terrain before all of them, Dotio its walls, i4sim its floor and producers, so they still show across the terrain. Collision and contact outlines, selection markers and labels stay over the bodies ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-27-paths-under-bodies)).
+The routes and detection ranges of the debug layers never hide a player, an agent, an enemy, a mover or a prop. Each application draws every route before its moving bodies, and right after each body the start of that body's own route, up to where it leaves the body (`kinetra::polyline_within` in [math.h](https://github.com/SMB-M87/Kinetra/blob/main/include/kinetra/simulation/math.h); the line's width is Lab's, `kinetra_lab::route_line_pixels` in [labs/shared](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/route.h)). The start shows whose route it is; a body drawn later covers it again where the two overlap. `kinetra_lab::draw_route` takes a map from the lab's own space to the runtime's world, for Dotio's legacy pixels and i4sim's factory with y down. Every route line is `kinetra_lab::route_line_pixels` (2.5) screen pixels wide, in every application and at every zoom. i4sim's target arrows, which end at a place as a route does, go under the moving bodies too, and right after each body the part of its own arrow within the body is drawn again (`kinetra::draw_debug_arrow_within` in [debug_shapes.h](https://github.com/SMB-M87/Kinetra/blob/main/include/kinetra/runtime/debug_shapes.h)). The arrows of the motion, VELOCITY, the parts of FORCES and AIDS' WANTED, go over every body, after the bodies, by the user's choice of 2026-11-30: they are short, and one that ends under a neighbor would not say how it ends, while a route is long and loses little under a body ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-debug-arrows-and-motion-aids#decisions)). i4sim's detection ranges go under the moving bodies without such a start: they reach past their body anyway. Demo draws its fixed terrain before all of them, Dotio its walls, i4sim its floor and producers, so they still show across the terrain. Collision and contact outlines, selection markers and labels stay over the bodies ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-27-paths-under-bodies)).
 
 ### Debug arrows
 
@@ -161,10 +160,6 @@ AIDS explains why a body deviates, for the selected one or, with ALL BODIES, for
 ### The inspector's lock
 
 The check LOCKED in each application's inspector (`kinetra::InspectorSnapshot::lock`) keeps the camera centered on the selected body, for the session: the drawn position, after the application's own camera placement. Demo's and Dotio's ghost camera wins over it; i4sim's panning, F and FRAME SCENE clear it.
-
-### A lab's look
-
-Each lab has one theme, `<lab>::theme()` in its `presentation/theme.h`: Kinetra's Calm with the lab's accent, and for Dotio the pixel font and for i4sim tight metrics (the user's picks, [#482](https://github.com/SMB-M87/Kinetra-Lab/issues/482)). The session sets it on the Runtime at the start of every render with `kinetra_lab::apply_accessibility(runtime, settings, <lab>::theme())`, which also applies calm mode, so every place that starts a lab (the launcher, a lab alone, a capture, the tour) shows it without a list of places to keep in step. Kinetra's overlays draw in `ui::overlay_theme()`, the Runtime's theme, so they follow. A lab's chrome (panels, bars, buttons, their text) reads `Runtime::theme()`, never a literal or `overlay_style.h`'s copies of Calm; the world's art and the debug layers' colors stay the lab's own constants, and legends use the theme's `categories`. The launcher's registrations pass the theme too, and Kinetra's launcher draws each lab's row in its accent.
 
 ## Verification boundaries
 

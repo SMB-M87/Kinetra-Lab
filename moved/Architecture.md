@@ -40,7 +40,7 @@ Now at [Shared-architecture: The inspector's lock](Shared-architecture#the-inspe
 
 ## A lab's look
 
-Now at [Shared-architecture: A lab's look](Shared-architecture#a-labs-look).
+Now at [Labs: Its look is its theme](Labs#its-look-is-its-theme).
 
 ## Verification boundaries
 
