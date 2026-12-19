@@ -18,4 +18,4 @@ How a change gets into Kinetra-Lab. This page only points to the pages that hold
 
 - The cycle, the pull request description and the merge rule: Kinetra's [workflow](https://github.com/SMB-M87/Kinetra/wiki/Work-workflow), with Lab's additions in the [agent guide](.agents/README.md).
 - Building, verifying and the Windows build: the [README](README.md#quick-start), [Verification in Lab](.agents/README.md#verification-in-lab) and [Windows](docs/windows.md).
-- Agents follow the agent guide and Kinetra's skills; their work is traced as [GitHub in the process](https://github.com/SMB-M87/Kinetra/wiki/Work-github#tracing-the-work-of-agents) describes.
+- Agents follow the agent guide and Kinetra's skills; their work is traced as [Tokens, effort and limits](https://github.com/SMB-M87/Kinetra/wiki/Work-usage#tracing-the-work-of-agents) describes.
