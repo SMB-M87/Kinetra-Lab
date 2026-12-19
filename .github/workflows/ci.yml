@@ -47,6 +47,11 @@ jobs:
             echo "::warning title=No merge base::Could not find the merge base of $BASE and $HEAD; the full CI runs."
             exit 0
           fi
+          if grep -q -E '^\.github/workflows/' <<< "$(git diff --no-renames --name-only "$mb" "$HEAD")"; then
+            echo "workflows=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "workflows=false" >> "$GITHUB_OUTPUT"
+          fi
           if [ "$(git diff --no-renames --name-only "$mb" "$HEAD")" = "external/Kinetra" ]; then
             new=$(git rev-parse "$HEAD:external/Kinetra")
             url=$(git config -f .gitmodules submodule.external/Kinetra.url || true)
@@ -78,6 +83,18 @@ jobs:
             echo "::notice title=Build and tests skipped::This pull request cannot change the build: only the docs check runs."
           fi
           echo "skip_build=$skip" >> "$GITHUB_OUTPUT"
+
+      - name: Workflows pass actionlint
+        if: steps.decide.outputs.workflows != 'false'
+        env:
+          ACTIONLINT_VERSION: "1.7.12"
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          archive="$RUNNER_TEMP/actionlint.tar.gz"
+          curl -sSfL -o "$archive" "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          echo "$ACTIONLINT_SHA256  $archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -shellcheck= -pyflakes= -color
 
       - name: No new mathematics in the applications
         if: ${{ !cancelled() }}
@@ -468,7 +485,7 @@ jobs:
 
       - name: MSYS2
         id: msys2
-        uses: msys2/setup-msys2@v2
+        uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
         continue-on-error: true
         timeout-minutes: 10
         with:
@@ -487,7 +504,7 @@ jobs:
 
       - name: MSYS2 again after a stalled mirror
         if: steps.msys2.outcome == 'failure'
-        uses: msys2/setup-msys2@v2
+        uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
         timeout-minutes: 10
         with:
           location: ${{ runner.temp }}/msys2-again
