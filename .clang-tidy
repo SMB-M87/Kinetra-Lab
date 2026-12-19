@@ -1,4 +1,4 @@
-# Static analysis for Lab's own C++ (tools/tidy/README.md). CI runs it on the files a pull
+# Static analysis for Lab's own C++ (https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-tidy). CI runs it on the files a pull
 # request changes, and any finding fails: python3 tools/tidy/tidy_changed.py --base origin/main
 # after cmake --preset tidy. Lab's code has no finding under these checks; a check that is
 # left out names its reason here. Lab's own file, no longer a link to Kinetra's: Lab counts

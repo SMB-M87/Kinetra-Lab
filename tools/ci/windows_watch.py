@@ -4,7 +4,7 @@
 both entries of CI's windows job (#1000) but none of the sanitizers, the fuzzer, coverage or the
 soak and slow tests, so this catches a break of main that no pull request's run showed: one that
 only those show, or a compiler MSYS2 updated after the last pull request. While the issue is
-open, Kinetra's merge_pr.py merges only its repair. See tools/ci/README.md.
+open, Kinetra's merge_pr.py merges only its repair. See https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-ci.
 
 Usage: tools/ci/windows_watch.py --repo OWNER/NAME --run RUN_ID --sha HEAD_SHA
 

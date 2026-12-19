@@ -2,7 +2,7 @@
 """Checks one point of the experiment history and appends it to results.jsonl in the folder of
 the data branch. The point comes from another job's artifact, so it is data: every field is
 checked, and the line appended is written anew from the checked values, never copied. See
-tools/bench/history/README.md.
+https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-bench-history.
 
 Usage: tools/bench/history/append_point.py --point point.json --commit SHA --data <folder>
 

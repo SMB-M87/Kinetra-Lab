@@ -5,7 +5,7 @@ After the preset's tests ran, gcovr reads the counters in the build directory an
 into the output directory, `index.html` with every file's lines and branches, and
 `summary.json`; this script adds `summary.md`, a table of line, function and branch
 coverage per module (Demo, Dotio, i4sim, labs/shared and the bench), which CI appends to
-the run's summary. See tools/coverage/README.md.
+the run's summary. See https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-coverage.
 """
 
 from __future__ import annotations

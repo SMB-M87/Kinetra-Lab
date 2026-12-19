@@ -2,7 +2,7 @@
 """Writes the experiment history page, /bench/ of the Pages site: per experiment of charts.json
 a line chart of each charted column, one line per variant, the wall time, and the commit ranges in
 which a variant's results changed. One static HTML file with inline SVG, no scripts. See
-tools/bench/history/README.md.
+https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-bench-history.
 
 Usage: tools/bench/history/build_page.py --data results.jsonl --out <dir> [--root <Lab checkout>]
 
