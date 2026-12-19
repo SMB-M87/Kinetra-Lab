@@ -44,6 +44,7 @@ const kinetra::Bindings<FactoryAction> &bindings();
 struct PanelState {
     bool pointer_captured{};
     bool debug_mode{true};
+    bool world_drag{};
 };
 
 kinetra::Aabb start_button(Vec2 viewport);

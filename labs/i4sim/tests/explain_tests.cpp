@@ -497,6 +497,89 @@ TEST_CASE("a tap on the debug menu or the inspector reaches nothing, and a tap b
     CHECK(shows(*session, "i4sim.inspector.panel"));
 }
 
+TEST_CASE("a drag pans by where it began: one from the inspector pans nothing, and one from the floor keeps "
+          "the grabbed point under the pointer across the inspector (#1075)") {
+    auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", false, 200,
+                                         std::make_shared<kinetra_lab::GuideMemory>());
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to({640, 790});
+    run(*session, input, camera);
+    const auto mover = world_point(*session, camera, "i4sim.object.mover");
+    REQUIRE(mover.has_value());
+    input.move_to(*mover).click();
+    run(*session, input, camera, 1);
+    input.move_to({640, 790});
+    run(*session, input, camera, 1);
+    const auto inspector = rect_of(*session, "i4sim.inspector.panel");
+    REQUIRE(inspector.has_value());
+    const Vec2 inside = inspector->center();
+    const Vec2 floor{inspector->left() - 160, inside.y};
+    REQUIRE_FALSE(inspector->contains(floor));
+    const Vec2 step = (inside - floor) / 4;
+
+    SUBCASE("a finger from the inspector onto the floor leaves the camera still") {
+        const auto start = camera.position;
+        input.touch_down(2, inside);
+        run(*session, input, camera, 1);
+        for (int moved = 1; moved <= 4; ++moved) {
+            input.touch_move(2, inside - step * float(moved));
+            run(*session, input, camera, 1);
+        }
+        CHECK(camera.position == start);
+        input.touch_up(2);
+        run(*session, input, camera, 1);
+        CHECK(camera.position == start);
+        CHECK(shows(*session, "i4sim.inspector.panel"));
+    }
+    SUBCASE("the mouse from the inspector onto the floor leaves the camera still") {
+        const auto start = camera.position;
+        input.move_to(inside).press_button(MouseButton::left);
+        run(*session, input, camera, 1);
+        for (int moved = 1; moved <= 4; ++moved) {
+            input.move_to(inside - step * float(moved));
+            run(*session, input, camera, 1);
+        }
+        input.release_button(MouseButton::left);
+        run(*session, input, camera, 1);
+        CHECK(camera.position == start);
+    }
+    SUBCASE("a mouse drag from the floor across the inspector keeps the grabbed point under the pointer") {
+        input.move_to(floor);
+        run(*session, input, camera, 1);
+        const Vec2 grabbed = camera.screen_to_world(floor);
+        input.press_button(MouseButton::left);
+        run(*session, input, camera, 1);
+        for (int moved = 1; moved <= 4; ++moved) {
+            const Vec2 at = floor + step * float(moved);
+            input.move_to(at);
+            run(*session, input, camera, 1);
+            const std::string where = inspector->contains(at) ? "over the inspector" : "over the floor";
+            INFO("step " << moved << ", " << where);
+            CHECK(camera.screen_to_world(at).x == doctest::Approx(grabbed.x));
+            CHECK(camera.screen_to_world(at).y == doctest::Approx(grabbed.y));
+        }
+        input.release_button(MouseButton::left);
+        run(*session, input, camera, 1);
+    }
+    SUBCASE("a finger from the floor across the inspector keeps the grabbed point under it") {
+        const Vec2 grabbed = camera.screen_to_world(floor);
+        input.touch_down(2, floor);
+        run(*session, input, camera, 1);
+        for (int moved = 1; moved <= 4; ++moved) {
+            const Vec2 at = floor + step * float(moved);
+            input.touch_move(2, at);
+            run(*session, input, camera, 1);
+            const std::string where = inspector->contains(at) ? "over the inspector" : "over the floor";
+            INFO("step " << moved << ", " << where);
+            CHECK(camera.screen_to_world(at).x == doctest::Approx(grabbed.x));
+            CHECK(camera.screen_to_world(at).y == doctest::Approx(grabbed.y));
+        }
+        input.touch_up(2);
+        run(*session, input, camera, 1);
+    }
+}
+
 TEST_CASE("i4sim's toolbar holds SETTINGS and ?, and DEBUG beside ? in debug mode only (#939)") {
     auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", true, 200,
                                          std::make_shared<kinetra_lab::GuideMemory>());

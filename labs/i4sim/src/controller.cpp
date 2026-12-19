@@ -187,8 +187,8 @@ void FactoryController::handle_input(double elapsed, const FactoryActions &actio
     if (!loaded())
         return;
     const bool wheel_zooms = panels.debug_mode && !panels.pointer_captured;
-    view_.move_camera(camera, wheel_zooms ? actions.zoom : 0,
-                      actions.panning && !panels.pointer_captured ? actions.pan : Vec2{});
+    const bool pans = actions.panning && (panels.world_drag || !panels.pointer_captured);
+    view_.move_camera(camera, wheel_zooms ? actions.zoom : 0, pans ? actions.pan : Vec2{});
     if (!panels.pointer_captured)
         handle_pointer(actions, camera);
     blueprint_.simulation().keep_steering(true);
