@@ -2,7 +2,15 @@
 set -euo pipefail
 
 usage() {
-    sed -n '/^# Usage:/,/^# The base/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//' >&2
+    cat >&2 <<'EOF_USAGE'
+Usage: tools/bench/compare_with_main.sh EXPERIMENT [--base REF] [--output DIR] [-- RUN OPTIONS]
+
+  --base REF    the build to compare with, instead of origin/main (fetched first); any commit
+                or branch, also HEAD for an A/A comparison of this commit with itself
+  --output DIR  where the outputs go, instead of build-compare/<experiment>: DIR/baseline,
+                DIR/candidate, and comparison.csv and report.md in DIR
+  RUN OPTIONS   passed to both runs, such as --jobs 1 or --scenario 3840x2400
+EOF_USAGE
     exit 2
 }
 

@@ -17,7 +17,19 @@ commit)
     ;;
 put) ;;
 *)
-    sed -n '2,13p' "$0" >&2
+    cat >&2 <<'EOF_USAGE'
+Writes into a version's draft release "Video vX.Y.Z", which holds the version's tour video and
+shorts out of the public's sight; tour.yml and shorts.yml call it. See README.md#versions.
+
+Usage:
+  video_draft.sh put VERSION SECTION NOTES FILE...
+      Finds the draft, or creates it, replaces its files named like FILE..., and replaces
+      SECTION (tour or shorts) of its text with NOTES, marked with this commit. Prints its link.
+  video_draft.sh commit VERSION SECTION
+      Prints the commit SECTION of the draft was rendered from, or nothing.
+
+VERSION may be empty: "Video preview". Needs GH_TOKEN, GH_REPO and GITHUB_SHA, as in a workflow.
+EOF_USAGE
     exit 2
     ;;
 esac
