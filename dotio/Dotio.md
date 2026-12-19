@@ -31,7 +31,8 @@ The logic (`kinetra_dotio_logic`) is headless and builds without the runtime; th
 
 | Term | Meaning |
 | --- | --- |
-| Legacy pixels | Dotio's unit, 100 per grid cell, +Y down; a Kinetra world unit is 25 of them, +Y up (`to_world`, `from_world` in [application.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/include/dotio/application.h)). Both are `kinetra::Vec2`, so a vector's name says which unit it holds |
+| Legacy pixels | The game logic's unit, from the original game: 100 per grid cell, +Y down the screen, speeds per update |
+| World units | Kinetra's unit, which the commands, the camera and the drawing use: 25 legacy pixels, +Y up. `to_world` and `from_world` in [application.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/include/dotio/application.h) are the only conversion; both units are `kinetra::Vec2`, so a vector's name says which it holds |
 | Update, decision tick | One fixed step of 1/60 s; every third update (20 Hz) enemies look, decide and plan. Speeds are legacy pixels per update |
 | Grid, cell | The 155×155-cell occupancy raster of the resident window (`dotio::Grid`); `GridEntry` is one (row, column) |
 | Resident window, district | The part of the endless maze loaded around the player, shifted in 16-cell steps (`Simulation::world_offset()`); a district is a 32×32-cell part generated from the seed and its absolute position |
@@ -88,20 +89,21 @@ What an enemy's color and glyph say is in [AI states](#ai-states).
 
 ```mermaid
 flowchart LR
-    Session["Session: input, commands, debug panel"] --> App["Application: fixed clock, commands, debug rows"]
+    Session["Session: input, commands, debug panel"] --> App["Application: run clock, GameTick, explored map, debug rows"]
     App --> Simulation["Simulation: residency, population, order of an update"]
     Simulation --> Grid["Grid: kinetra::OccupancyRaster"]
     Simulation --> Enemy["Enemy: AI state, bow and route"]
     Simulation --> Projectiles["Projectiles: arrows, bolts, hits"]
     Simulation --> Crates["Crates"]
     Simulation --> Passing["EnemyPassing: kinetra::PassingCoordinator"]
+    Simulation --> Pursuit["PursuitPlanner: the pursuit group's search"]
     Enemy --> Grid
     Simulation --> Physics["Kinetra physics: held bodies, contacts, sweeps"]
     Presentation["Presentation: camera, drawing"] --> App
     Presentation --> Runtime["Kinetra Runtime"]
 ```
 
-*Takeaway:* only the session and presentation know the runtime and draw; the simulation, its enemies, projectiles, crates and the grid are headless, and the grid is the single owner of walls for collision, sight and planning.
+*Takeaway:* only the session and presentation know the runtime and draw; the simulation, its enemies, projectiles, crates, passing, pursuit search and the grid are headless, and the grid is the single owner of walls for collision, sight and planning.
 
 `Application` owns the `Simulation` through a `unique_ptr`, so its address stays stable: enemies and their states keep pointers to it. `dotio::Session` ([session.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/include/dotio/presentation/session.h)) also returns its `Application`, so the [capture tool](Tools-capture)'s scripted player reads the world and answers with ordinary input.
 
@@ -127,7 +129,7 @@ flowchart LR
 
 `Grid::terrain_cell` carves each 32-cell district by a depth-first search over an 8×8 lattice of jittered nodes, braided with extra links and rooms; its edge ports come from a generator seeded by the edge alone, so both neighbors agree. Every draw is raw `std::mt19937` bits, so a seed carves the same terrain with every standard library, and absolute coordinates keep terrain the same across revisits.
 
-The 155×155-cell window shifts by 16 cells when the player leaves its middle; actors, camera, projectiles and crates rebase together and routes are dropped. `Grid::set_cell` rewrites only the entering strips, and the planner follows every written cell. Enemies simulate inside the activity rectangle (0.9× the largest debug view) and are retired outside retention (1.25×); spawns stay outside 1.1× the largest normal view. These follow the viewport and the fixed zoom limits, never the current zoom or Ghost. Crates are dynamic bodies that actors push and projectiles hit; there is no world save.
+The 155×155-cell window shifts by whole 16-cell steps when the player leaves its cells 48 to 106 on an axis; actors, camera, projectiles and crates rebase together and routes are dropped. `Grid::set_cell` rewrites only the entering strips, and the planner follows every written cell. Enemies simulate inside the activity rectangle (0.9× the largest debug view) and are retired outside retention (1.25×); spawns stay outside 1.1× the largest normal view. These follow the viewport and the fixed zoom limits, never the current zoom or Ghost. Crates are dynamic bodies that actors push and projectiles hit, one per room: rooms lie 32 cells apart with the crate at cell 18 of each, placed at least six cells inside the window and kept by the room's absolute cell, so a room loaded again gets no second crate; an update resolves their contacts with the player, the near enemies, each other and the walls in six passes. There is no world save.
 
 Spawn placement widens from 1.75× the normal view to the activity rectangle over 300 simulated seconds; pause freezes it and death resets it. Fuzzy Sugeno rules over nearby enemies only (full within 500 legacy pixels, none beyond 1,200) blend 1, 0.25 or 0 spawns per second, which the difficulty scales; there are no catch-up bursts, and at most one spawn per update.
 
@@ -185,15 +187,32 @@ stateDiagram-v2
 
 *Takeaway:* every path out of wander starts with sight of the player, and kamikaze is reachable only at exactly one hit left.
 
+An attacker checks in this order each decision tick: the kamikaze rule, an empty bow, then sight. The kamikaze rule is the original game's fuzzy rule ([fuzzy.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/include/dotio/ai/fuzzy.h)): each input takes the class of its highest membership (triangles and trapezoids), and the enemy turns kamikaze only when all three hit:
+
+| Input | Class the rule needs | Where it holds |
+| --- | --- | --- |
+| Distance, the larger axis distance to the player (`Enemy::distance`) | close | Up to about 4⅓ cells; neutral takes over toward 5, far from 10 |
+| Fear | warrior | Below about 4.5; neutral from there to 7, anxious from 6.5 |
+| Arrows fired since the reload (the bow counts from 1) | midway | A count of 2 to 6; 1 is full, 7 and more empty |
+
 | State | Behavior | Leaves for |
 | --- | --- | --- |
 | Wander | By steering (default) or along routes to random nearby cells, as the original game did | Attack, on sight of the player |
 | Attack | Keeps fear × ammunition used (plus half a cell) from the player; shoots with a predictive lead | Pursue on lost sight; Recover when out of ammunition; Kamikaze by the fuzzy rule at one hit left |
-| Pursue | Follows a route to the player, through its pursuit goal while in the [pursuit group](#pursuit-search); every cooldown without sight uses a pursuit cycle | Attack on sight; Wander when the cycles are used up |
-| Recover | Runs to a shelter and reloads two arrows per cooldown while unseen | Pursue when reloaded; Kamikaze without shelter at one hit left |
+| Pursue | Follows a route to the player, through its pursuit goal while in the [pursuit group](#pursuit-search); every cooldown without sight uses a pursuit cycle, and reloads two arrows while more than six are fired | Attack on sight; Wander when the cycles are used up |
+| Recover | Runs to a shelter and reloads two arrows per cooldown while unseen; searches for a shelter only when seen without a route or with the player within 2.5 cells | Pursue when reloaded, with a new fear of 2 to 6 (a fresh enemy draws 2 to 10); Kamikaze without shelter at one hit left |
 | Kamikaze | Runs at the player, shoots what it has left, explodes on contact | – |
 
 **Colors and glyphs.** In Debug Mode an enemy shows its state's color; outside it every enemy is vermilion, the attack color, but a kamikaze. The five colors are Okabe-Ito's sky blue, yellow, vermilion and bluish green and a deep violet: they stay apart for every color vision, which `palette_tests` checks (#501). Each state also draws a glyph inside the body, in the floor's black, so the state reads without its color: a wave (wander), a chevron (pursue), a cross (attack), a plus (recover) and an exclamation mark (kamikaze). The glyph follows the color: outside Debug Mode every enemy but a kamikaze shows ATTACK's cross. At Debug Mode's far zoom, where a body is under six pixels across its radius, the glyph is left out. The AI STATES layer writes the state above each enemy.
+
+### Bodies and movement
+
+Every entity is a circle that holds its `kinetra::Body` in legacy pixels; time counts in updates of 1/60 s ([physics_object.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/include/dotio/entities/physics_object.h)).
+
+- **A push, not a force.** A state's force (`EnemyTuning`) is the speed an enemy gains per update, times the difficulty's `movement_multiplier`; friction then takes a fifth of the speed, so a constant push settles at four times its size (`settling_speed`), the enemy's top speed. The player gains 1 per update along its heading, diagonal input no faster than straight. Near a target the wanted speed shrinks with the distance, so an enemy comes to rest there instead of circling it.
+- **Why the limits.** `validate` caps the multiplier and every state force so the top speed stays at most 48 legacy pixels per update, below half a cell: wall contact is resolved after the move by pushing a body out through the nearest face of the cell, so a body that moved more than half a cell into a wall would come out on its far side.
+- **Separation.** After its move each enemy is pushed out of every simulated enemy its body overlaps, one at a time in pool order, each push moving it before the next test and moving the neighbor too; its displacement becomes its velocity. `Neighbors` is the broad phase: a `kinetra::SpatialGrid` with cells of an enemy's diameter, indexed once per update before the enemies move; a query widens by the farthest an indexed enemy has moved since, and the index is rebuilt once one moves more than a cell. It returns pool slots ascending, whatever the cell size or the moment of the rebuild, so the order of the pushes depends on the slots alone.
+- **Projectiles sweep.** Arrows and bolts fly at constant velocity. A bolt's sweep takes each enemy's own movement in the update, including what separation did to it, and the bolt's visible radius, and only the earliest hit among walls, crates and enemies counts, so a bolt neither tunnels through a wall nor hits an enemy behind one.
 
 ### Navigation, passing and wander
 
@@ -237,11 +256,20 @@ Each decision tick, before the enemies decide, `Simulation::plan_pursuits` runs 
 | 3 | 3 | Tree search from three members, alpha-beta below | 2,000 nodes or iterations | 0 | 0 |
 | 4 | 4 | Tree search from three members, alpha-beta below | 3,000 nodes or iterations | 0 | 0 |
 
-At level 0 the planner does nothing and keeps no state, so a game plays bit for bit as before ([standard.recording.csv](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/experiments/standard.recording.csv)). Step 8 measured the values of the levels 1 and 2 against the design's starting values, step 9 those of 3 and 4 ([levels 3 and 4](Dotio-tests#levels-3-and-4)); their pull requests hold the figures, and step 11 tunes the weights. `kinetra_dotio_strength_speed` ([strength_speed.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/tests/strength_speed.cpp), label `soak`, alone) fails when one of the levels 2 to 4 keeps less than half of level 0's updates per second on Hard; in a build with assertions it skips. The inspector's SEARCH group shows an enemy's strength, the group's slots, whether it is a member, its pursuit goal and, for a member, the search's method, depth and nodes. An experiment can play a level with other settings (`Simulation::override_strength_level`).
+At level 0 the planner does nothing and keeps no state, so a game plays bit for bit as before ([standard.recording.csv](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/experiments/standard.recording.csv)). Step 8 measured the values of the levels 1 and 2 against the design's starting values, step 9 those of 3 and 4 ([levels 3 and 4](Dotio-tests#levels-3-and-4)); their pull requests hold the figures, and step 11 tunes the weights. Every searching level must keep half of level 0's updates per second on Hard, a floor `kinetra_dotio_strength_speed` holds ([suites](Dotio-tests#suites)). The inspector's SEARCH group shows an enemy's strength, the group's slots, whether it is a member, its pursuit goal and, for a member, the search's method, depth and nodes. An experiment can play a level with other settings (`Simulation::override_strength_level`).
 
 ### Combat and difficulty
 
-Enemies carry ten arrows. The player's health and mana regenerate, shooting costs mana, and kills raise bolt speed up to the original 100-kill cap. Bolts sweep against each enemy's movement and their visible radius; the earliest hit among walls, crates and enemies takes the bolt.
+The numbers of the original game, in legacy pixels and updates ([player.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/include/dotio/entities/player.h), [weapon.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/include/dotio/entities/weapon.h)):
+
+| What | Amount |
+| --- | --- |
+| The player's health | 100; regenerates 0.01 per update; an arrow takes 10, a kamikaze's contact 30 |
+| The player's mana | 100; regenerates 0.1 per update; a bolt costs 10 |
+| The player's bolt | At most one per 20 updates; speed 6 plus 10 × kills / 100, so 6.1 to 16 at the original 100-kill cap |
+| A bolt's kill | Health +10; a recovering enemy +40 health and mana, a kamikaze +20 of both |
+| An enemy caught by contact | Any but a kamikaze is caught and gone: mana +20, or +40 mana and +40 health from a recovering one |
+| An enemy's bow | Ten arrows a reload, reloaded two at a time; one shot or reload step per cooldown of 1 s times the fire interval multiplier, counted down at the decision ticks |
 
 The [presets](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/include/dotio/difficulty.h) vary hits to kill, spawn admission, rate, spacing and load, enemy speed, shot interval, arrow speed, predictive lead and pursuit cycles; player abilities, the maze and spawn exclusion are shared. A world starts from a copy of its preset, which the debug menu changes while it runs.
 
@@ -318,7 +346,7 @@ A bolt's kill plays nothing: with the fire button held it would drown the rest. 
 - **Stable addresses.** The world lives behind a `unique_ptr` and is not copyable; pool slots never move, so enemies and the neighbor index keep raw pointers. The index is rebuilt every update.
 - **Held bodies.** Every entity holds its `kinetra::Body`, which Kinetra's integration, contacts and wall collision change in place; nothing copies state into a body and back.
 - **Trips.** An enemy follows a trip exactly while its route has a waypoint left. Only the AI and passing start trips; the follower never plans or arrives by itself.
-- **Units.** Logic positions are legacy pixels of the resident window, plus `world_offset()` for anything kept across streaming; `Commands` and the camera are in world units.
+- **Units.** Logic positions are legacy pixels of the resident window, plus `world_offset()` for anything kept across streaming; `Commands` and the camera are in world units. A heading in radians points along (cos h, sin h) with +Y down, so a positive turn is clockwise on screen.
 - **Tuning within limits.** `settings()` and `enemy_tuning()` are not checked when written; the debug rows stay inside `dotio::validate`.
 - **Headless logic.** `kinetra_dotio_logic` includes no runtime header, and links no storage: the record's rule is logic, its file presentation.
 - **A death ends the round once.** `end_round()` draws no random number before `reset()`, so `AfterDeath::restart` keeps every recorded run; while `round_over()` it does nothing, and nothing harms the inert player.
@@ -338,14 +366,7 @@ A bolt's kill plays nothing: with the fire button held it would drown the rest. 
 
 ## Tests
 
-All suites but the graphics one run without a window. The [test guide](Dotio-tests) lists each suite and what it covers, Dotio's metamorphic relations, and its experiments with their latest results; the dated measurements are in the [measurement history](https://github.com/SMB-M87/Kinetra-Lab/wiki/History-dotio-measurements). Build and run the suites:
-
-```sh
-cmake --preset headless && cmake --build --preset headless --target kinetra_dotio_tests kinetra_dotio_metamorphic_tests
-ctest --preset headless -R '^kinetra_dotio(_metamorphic)?:'
-cmake --preset graphics && cmake --build --preset graphics --target kinetra_dotio_presentation_tests
-ctest --preset graphics -R '^kinetra_dotio_graphics:'
-```
+All suites but the graphics one run without a window. The [test guide](Dotio-tests) lists each suite and what it guards, how to [run them](Dotio-tests#running), Dotio's metamorphic relations, and its experiments with their latest results; the dated measurements are in the [measurement history](https://github.com/SMB-M87/Kinetra-Lab/wiki/History-dotio-measurements).
 
 ## Open points
 
