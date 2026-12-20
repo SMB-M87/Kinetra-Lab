@@ -1873,8 +1873,7 @@ TEST_CASE(
                 break;
             }
         }
-        if (!on_a)
-            continue;
+        REQUIRE(on_a);
         tap(*session, input, camera, *on_a, 2);
         const auto chip = card_rect(*session, i4sim::disruption_chip_card);
         REQUIRE(chip);

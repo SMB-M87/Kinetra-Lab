@@ -50,8 +50,7 @@ inline constexpr std::array all{route, retreat, passing};
 }
 
 namespace disruption_color {
-inline constexpr kinetra::Color closed{0.42f, 0.46f, 0.55f}, barrier{0.95f, 0.95f, 0.95f},
-    rush{0.25f, 0.85f, 0.75f};
+inline constexpr kinetra::Color closed{0.42f, 0.46f, 0.55f}, barrier{0.6f, 0.6f, 1}, rush{0, 1, 1};
 inline constexpr std::array all{closed, barrier, rush};
 }
 

@@ -76,17 +76,19 @@ void draw_floor(Runtime &runtime, const Simulation &simulation, const ViewLayers
     }
 }
 
-constexpr float barrier_pixels = 6;
+constexpr float barrier_pixels = 10;
+constexpr int barrier_stripes = 5;
 constexpr float hatch_pixels = 2;
 constexpr float rush_frame_pixels = 4;
 constexpr float chevron_pixels = 7;
 
 void draw_barrier(Runtime &runtime, Vec2 from, Vec2 to) {
     const float width = runtime.camera.world_length(barrier_pixels);
-    runtime.renderer().line(flip_y(from), flip_y(to), width, disruption_color::barrier);
-    const Vec2 quarter = (to - from) / 4;
-    runtime.renderer().line(flip_y(from + quarter), flip_y(from + quarter * 2), width, world_background);
-    runtime.renderer().line(flip_y(to - quarter / 2), flip_y(to), width, world_background);
+    runtime.renderer().line(flip_y(from), flip_y(to), width, world_background);
+    const Vec2 stripe = (to - from) / float(barrier_stripes);
+    for (int i = 0; i < barrier_stripes; i += 2)
+        runtime.renderer().line(flip_y(from + stripe * float(i)), flip_y(from + stripe * float(i + 1)), width,
+                                disruption_color::barrier);
 }
 
 void draw_closed_aisles(Runtime &runtime, const Simulation &simulation) {
