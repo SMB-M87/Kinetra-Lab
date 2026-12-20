@@ -923,6 +923,108 @@ TEST_CASE("each lab started alone opens its own menu instead of ending the progr
     }
 }
 
+namespace {
+struct LeftLab {
+    SessionHost host;
+    LaunchMenu menu;
+    SyntheticInput input;
+    LeftLab(Variant variant, Camera2D &camera, bool exits, std::unique_ptr<Session> first,
+            std::size_t configuration)
+        : host(launcher::alone(variant, {0, 42, dotio::default_difficulty}, std::move(first)), exits),
+          menu(host.choices()) {
+        host.start({0, configuration}, camera);
+    }
+    LeftLab(Variant variant, Camera2D &camera, bool exits)
+        : LeftLab(variant, camera, exits, start(variant, camera),
+                  launcher::selection(variant, {0, 42, dotio::default_difficulty}).configuration) {}
+    SessionStep step(const Input &frame, Camera2D &camera) { return host.step(0, frame, camera, menu); }
+};
+int unlike_its_corner(const Runtime &runtime, ui::Rect rect) {
+    const auto channels = pixels(runtime, Aabb{rect.corner, rect.corner + rect.size});
+    int count = 0;
+    for (std::size_t i = 0; i + 2 < channels.size(); i += 3)
+        count += !std::equal(channels.begin() + std::ptrdiff_t(i), channels.begin() + std::ptrdiff_t(i) + 3,
+                             channels.begin());
+    return count;
+}
+}
+
+TEST_CASE("on a page that cannot end the program, the launcher menu shows no EXIT") {
+    Runtime runtime("Web launcher", 640, 480);
+    runtime.reader().read_back(true);
+    CHECK_MESSAGE(launcher::bindings.exits == program_exits, "the launcher leaves EXIT to the platform");
+    const launcher::Options options{0, 42, dotio::default_difficulty};
+    const auto layout = MenuLayout(runtime.camera.viewport, launcher::applications(options).size());
+    for (const bool exits : {true, false}) {
+        CAPTURE(exits);
+        auto bindings = launcher::bindings;
+        bindings.exits = exits;
+        CHECK(run_launcher(runtime, launcher::applications(options), std::nullopt, 1, bindings) == 1);
+        CHECK_MESSAGE((unlike_its_corner(runtime, layout.exit_button) > 0) == exits,
+                      "EXIT is drawn on the desktop only");
+        CHECK_MESSAGE(unlike_its_corner(runtime, layout.top_bar) > 0, "the heading and the title stay");
+    }
+}
+
+TEST_CASE("on a page that cannot end the program, a lab's settings EXIT lands in the launcher menu") {
+    Runtime runtime("Web settings exit", 640, 480);
+    runtime.poll(false);
+    struct Lab {
+        Variant variant;
+        std::size_t sim_lines;
+    };
+    for (const auto &[variant, sim_lines] :
+         {Lab{Variant::demo, 4}, Lab{Variant::dotio, 3}, Lab{Variant::evo, 8}}) {
+        CAPTURE(static_cast<int>(variant));
+        LeftLab lab(variant, runtime.camera, false);
+        PanelLayout layout(sim_lines, runtime.camera.viewport, actions_of(variant));
+        CHECK(lab.step(lab.input.next_frame(), runtime.camera) == SessionStep::running);
+        CHECK(lab.step(settings_key(lab.input), runtime.camera) == SessionStep::running);
+        auto step = SessionStep::running;
+        for (int frame = 0; frame < 4 && step == SessionStep::running; ++frame)
+            step = lab.step(layout.click_action(lab.input, SettingsOverlay::exit_x), runtime.camera);
+        CHECK(step == SessionStep::menu);
+        CHECK_FALSE(lab.host.session());
+    }
+}
+
+TEST_CASE("on a page that cannot end the program, i4sim's own EXIT lands in the launcher menu") {
+    Runtime runtime("Web i4sim exit", 640, 480);
+    runtime.poll(false);
+    const auto exit_button =
+        MenuLayout(runtime.camera.viewport, i4sim::catalog_cards(i4sim::default_blueprint_directory()).size())
+            .exit_button.center();
+    for (const bool exits : {true, false}) {
+        CAPTURE(exits);
+        const launcher::Options options{0, 42, dotio::default_difficulty};
+        constexpr auto i4sim = std::size_t(Variant::i4sim);
+        LeftLab lab(Variant::i4sim, runtime.camera, exits,
+                    launcher::applications(options).at(i4sim).create(runtime.camera, 0), 0);
+        CHECK(lab.step(lab.input.next_frame(), runtime.camera) == SessionStep::running);
+        REQUIRE(status(*lab.host.session()) == "Loadscreen");
+        lab.host.session()->render(runtime);
+        CHECK(lab.step(click_at(lab.input, exit_button), runtime.camera) ==
+              (exits ? SessionStep::exit : SessionStep::menu));
+        CHECK(static_cast<bool>(lab.host.session()) == exits);
+    }
+}
+
+TEST_CASE("on a page that cannot end the program, Escape in Evo lands in the launcher menu") {
+    Runtime runtime("Web Evo escape", 640, 480);
+    runtime.poll(false);
+    for (const bool exits : {true, false}) {
+        CAPTURE(exits);
+        LeftLab lab(Variant::evo, runtime.camera, exits);
+        for (int frame = 0; frame < 3; ++frame)
+            CHECK(lab.step(lab.input.next_frame(), runtime.camera) == SessionStep::running);
+        REQUIRE(lab.host.session()->close_on_escape());
+        CHECK_MESSAGE(lab.step(lab.input.tap(Key::escape).next_frame(), runtime.camera) ==
+                          (exits ? SessionStep::running : SessionStep::menu),
+                      "on the desktop Escape is the window's, which closes before the step");
+        CHECK(static_cast<bool>(lab.host.session()) == exits);
+    }
+}
+
 TEST_CASE("a lab started alone is the only entry of its menu, and starts fresh from it") {
     Runtime runtime("Alone registration", 160, 120);
     for (const auto variant : {Variant::demo, Variant::dotio, Variant::i4sim, Variant::evo}) {
