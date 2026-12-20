@@ -34,7 +34,7 @@ std::string_view hand_tool_label(HandTool tool);
 
 struct HandToolbar {
     static constexpr bool named_cells = false;
-    static constexpr float left = 136, height = 24, inset = 3, label_width = 44,
+    static constexpr float left = 184, height = 24, inset = 3, label_width = 44,
                            cell_width = named_cells ? 60 : 32;
 
     static kinetra::Aabb label();

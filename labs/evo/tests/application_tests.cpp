@@ -406,14 +406,14 @@ TEST_CASE("the hand scatters food where it is asked, also while paused, and the 
           std::string::npos);
 }
 
-TEST_CASE("the hand's toolbar sits on the settings row right of the DEBUG cell, its "
-          "HAND label first and a cell per tool, side by side (#628, #643, #728, #939)") {
+TEST_CASE("the hand's toolbar sits on the settings row right of the DEBUG and STATS cells, its "
+          "HAND label first and a cell per tool, side by side (#628, #643, #728, #939, #1200)") {
     const auto bounds = evo::HandToolbar::bounds();
-    CHECK(bounds.min == kinetra::Vec2{136, 0});
+    CHECK(bounds.min == kinetra::Vec2{184, 0});
     CHECK(bounds.max.y == 24);
     CHECK(evo::HandToolbar::label().min == bounds.min);
     CHECK(evo::HandToolbar::button(0).min.x == evo::HandToolbar::label().max.x);
-    CHECK(bounds.max.x <= 136 + 44 + 5 * 32);
+    CHECK(bounds.max.x <= 184 + 44 + 5 * 32);
     for (std::size_t index = 0; index < evo::hand_tools.size(); ++index) {
         const auto button = evo::HandToolbar::button(index);
         CHECK(button.max - button.min ==
