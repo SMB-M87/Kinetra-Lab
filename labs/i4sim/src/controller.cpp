@@ -41,6 +41,7 @@ const kinetra::Bindings<FactoryAction> &bindings() {
         result[FactoryAction::forces] = {{{Key::four}}, {}};
         result[FactoryAction::borders] = {{{Key::five}}, {}};
         result[FactoryAction::detection] = {{{Key::six}}, {}};
+        result[FactoryAction::disrupt] = {{{Key::b}}, {}};
         return result;
     }();
     return factory;
@@ -114,6 +115,9 @@ void FactoryController::handle_keys(const FactoryActions &actions, Camera2D &cam
         blueprint_.simulation().set_workload(!simulation().workload());
     if (hit(FactoryAction::fit))
         view_.frame_scene_now(camera, simulation().blueprint().dimension);
+    if (hit(FactoryAction::disrupt))
+        if (const auto next = selected_disruption())
+            disrupt(*next);
     const std::pair<FactoryAction, Layer> layer_actions[]{
         {FactoryAction::grid, Layer::grid},       {FactoryAction::heatmap, Layer::heatmap},
         {FactoryAction::paths, Layer::paths},     {FactoryAction::forces, Layer::forces},

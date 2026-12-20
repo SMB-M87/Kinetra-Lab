@@ -26,7 +26,7 @@ struct DisruptionChip {
     Disruption disruption;
 };
 
-std::string disruption_chip_label(Disruption next);
+std::string disruption_chip_label(Disruption next, kinetra::Device device);
 struct RecoveryPanel {
     kinetra::ui::Rect rect;
     std::vector<std::string> lines;

@@ -9,7 +9,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
         kinetra::ui::ExplainCard{
             "i4sim.disruption.chip",
             "Break or repair",
-            "Breaks the selected mover or stops the selected producer; pressed again, it repairs it.",
+            "Breaks the selected mover or stops the selected producer, as B does; then repairs it.",
             "A disruption is recorded at a tick boundary, so the same run with it repeats exactly.",
             "Break a mover in a busy aisle and watch the others route around it.",
             "labs/i4sim/docs/cards.md#disruptions",

@@ -1614,6 +1614,21 @@ TEST_CASE("a selected mover gets a chip that breaks it by a click, and the click
                   "the mover stays selected under the chip");
 }
 
+TEST_CASE("B breaks the selected mover, and does nothing without a selection") {
+    Camera2D camera;
+    camera.viewport = {1280, 800};
+    auto session = corridor_session();
+    SyntheticInput input;
+    session->advance(0, input.next_frame(), camera);
+    session->advance(0, input.tap(Key::b).next_frame(), camera);
+    session->advance(0, input.next_frame(), camera);
+    CHECK_FALSE(card_rect(*session, i4sim::recovery_panel_card));
+    session->advance(0, click_at(input, camera.world_to_screen({300, -700})), camera);
+    session->advance(0, input.tap(Key::b).next_frame(), camera);
+    session->advance(0, input.next_frame(), camera);
+    CHECK(card_rect(*session, i4sim::recovery_panel_card));
+}
+
 TEST_CASE(
     "on a phone a tap selects a mover, the chip is a finger high and inside the screen, and a tap breaks") {
     Camera2D camera;
@@ -1638,13 +1653,17 @@ TEST_CASE(
                  after->top() < panel->bottom() && panel->top() < after->bottom()));
 }
 
-TEST_CASE("the chip names what it will do to the selected mover or producer") {
+TEST_CASE("the chip shows its key off a touch screen only, and names what it will do") {
     using i4sim::Disruption;
     using i4sim::DisruptionKind;
-    CHECK(i4sim::disruption_chip_label({DisruptionKind::mover_failure, 0, true}) == "BREAK");
-    CHECK(i4sim::disruption_chip_label({DisruptionKind::mover_failure, 0, false}) == "REPAIR");
-    CHECK(i4sim::disruption_chip_label({DisruptionKind::producer_stop, 0, true}) == "STOP");
-    CHECK(i4sim::disruption_chip_label({DisruptionKind::producer_stop, 0, false}) == "START");
+    CHECK(i4sim::disruption_chip_label({DisruptionKind::mover_failure, 0, true}, kinetra::Device::mouse) ==
+          "B  BREAK");
+    CHECK(i4sim::disruption_chip_label({DisruptionKind::mover_failure, 0, false},
+                                       kinetra::Device::keyboard) == "B  REPAIR");
+    CHECK(i4sim::disruption_chip_label({DisruptionKind::producer_stop, 0, true}, kinetra::Device::touch) ==
+          "STOP");
+    CHECK(i4sim::disruption_chip_label({DisruptionKind::producer_stop, 0, false}, kinetra::Device::touch) ==
+          "START");
 }
 
 TEST_CASE("the recovery panel says what failed, how the throughput compares and whether it is back") {
