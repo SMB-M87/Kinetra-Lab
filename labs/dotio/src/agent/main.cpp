@@ -22,7 +22,8 @@
 namespace {
 
 constexpr std::string_view usage =
-    "Usage: kinetra_dotio_agent [--policy idle|flee|rules] [--weights FILE] "
+    "Usage: kinetra_dotio_agent [--policy idle|flee|rules] "
+    "[--weights FILE, rules only; default the committed weights-<difficulty>.json] "
     "[--difficulty easy|medium|hard|legendary] [--seeds A-B] [--cap-seconds N] [--decision-ticks N] "
     "[--jobs J] [--out DIR]";
 
@@ -76,8 +77,8 @@ Options parse(const std::vector<std::string> &arguments) {
         else
             throw std::invalid_argument(std::string(usage));
     }
-    if ((options.policy == dotio::AgentPolicy::rules) != options.weights.has_value())
-        throw std::invalid_argument("--weights FILE goes with --policy rules, and only with it");
+    if (options.weights && options.policy != dotio::AgentPolicy::rules)
+        throw std::invalid_argument("--weights FILE goes only with --policy rules");
     return options;
 }
 
@@ -112,9 +113,9 @@ Watchable watchable(const std::filesystem::path &folder, const Options &options,
 }
 
 int run(const Options &options) {
-    dotio::RuleWeights weights;
-    if (options.weights)
-        weights = dotio::read_rule_weights(text_of(kinetra_lab::utf8_path(*options.weights)));
+    const auto weights = options.weights
+                             ? dotio::read_rule_weights(text_of(kinetra_lab::utf8_path(*options.weights)))
+                             : dotio::committed_rule_weights(options.difficulty);
     std::vector<std::uint64_t> seeds;
     for (auto seed = options.first_seed; seed <= options.last_seed; ++seed)
         seeds.push_back(seed);

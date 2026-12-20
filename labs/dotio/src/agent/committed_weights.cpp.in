@@ -1,0 +1,16 @@
+#include "dotio/agent.h"
+#include "dotio/difficulty.h"
+
+#include <array>
+#include <cstddef>
+#include <string_view>
+
+namespace dotio {
+
+RuleWeights committed_rule_weights(Difficulty difficulty) {
+    static constexpr std::array<std::string_view, difficulty_count> texts{
+@DOTIO_COMMITTED_WEIGHTS@    };
+    return read_rule_weights(texts[static_cast<std::size_t>(difficulty)]);
+}
+
+}

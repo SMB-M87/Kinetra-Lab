@@ -62,6 +62,7 @@ inline constexpr std::array rule_weight_fields{
 
 RuleWeights read_rule_weights(std::string_view json);
 std::string rule_weights_text(const RuleWeights &weights);
+RuleWeights committed_rule_weights(Difficulty difficulty);
 
 enum class AgentPolicy { idle, flee, rules };
 AgentPolicy parse_agent_policy(std::string_view word);

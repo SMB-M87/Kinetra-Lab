@@ -73,7 +73,8 @@ TEST_CASE("rule weights read back what they write, and refuse an unknown or a mi
         CAPTURE(difficulty);
         const auto text = file_text(std::string(DOTIO_AGENT_DIR) + "/weights-" + difficulty + ".json");
         REQUIRE_FALSE(text.empty());
-        CHECK_NOTHROW(dotio::read_rule_weights(text));
+        CHECK(dotio::read_rule_weights(text) ==
+              dotio::committed_rule_weights(dotio::parse_difficulty(difficulty)));
     }
 }
 
