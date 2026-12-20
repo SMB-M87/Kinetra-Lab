@@ -838,7 +838,7 @@ TEST_CASE(
 
     meadow.time().set_paused(false);
     const auto start = meadow.world().ticks();
-    while (meadow.world().ticks() - start < 10 * 60)
+    while (meadow.world().ticks() - start < std::uint64_t{600})
         meadow.advance(1.0 / 60, {}, camera);
     CHECK(meadow.charges().left(evo::HandTool::food) == 1);
     CHECK(meadow.hand_preview({2, 1}).ready);

@@ -1526,7 +1526,7 @@ const char *hand_tool_card(HandTool tool, bool offered) {
     return "evo.hand.food";
 }
 
-constexpr float charge_dot = 3, charge_gap = 2, charge_line = 3;
+constexpr float charge_dot = 3, charge_gap = 2, charge_line = 2;
 constexpr float charge_dots_width =
     static_cast<float>(HandCharges::full) * charge_dot + (HandCharges::full - 1) * charge_gap;
 
@@ -1537,23 +1537,26 @@ std::string hand_cell_text(std::size_t index) {
 
 static_assert(kinetra::text_width("2 WOOD") <= HandToolbar::play_cell_width - 4 * HandToolbar::inset,
               "a play tool's cell holds its digit and its name");
-static_assert(7 + charge_line + charge_dot <= HandToolbar::height - 2 * HandToolbar::inset - 2,
-              "a play tool's charges fit under its name");
+static_assert(2 + 7 + charge_line + charge_dot + 2 <= HandToolbar::height - 2 * HandToolbar::inset - 2,
+              "a play tool's charges fit under its name, above the refill bar");
+
+void draw_charge_dots(Runtime &runtime, Vec2 start, float dot, float gap, int left, Color color) {
+    for (int charge = 0; charge < HandCharges::full; ++charge) {
+        const auto at = kinetra::overlay::snapped(start + Vec2{static_cast<float>(charge) * (dot + gap), 0});
+        if (charge < left)
+            kinetra::overlay::draw_rectangle(runtime, at, {dot, dot}, color);
+        else
+            kinetra::overlay::draw_outline(runtime, at, {dot, dot}, 1, color);
+    }
+}
 
 void draw_charges(Runtime &runtime, const Application &application, HandTool tool, kinetra::Aabb box,
                   float top, bool selected) {
-    const auto &colors = runtime.theme().colors;
     const auto &charges = application.charges();
-    const Color full = selected ? colors.surface : hand_tool_color(runtime.theme(), tool);
-    const Color spent = selected ? hand_tool_color(runtime.theme(), tool) : colors.rule;
+    const Color full = selected ? runtime.theme().colors.surface : hand_tool_color(runtime.theme(), tool);
     const auto size = box.max - box.min;
-    const Vec2 start{box.min.x + (size.x - charge_dots_width) / 2, top};
-    for (int charge = 0; charge < HandCharges::full; ++charge) {
-        const Vec2 at = start + Vec2{static_cast<float>(charge) * (charge_dot + charge_gap), 0};
-        const bool left = charge < charges.left(tool);
-        kinetra::overlay::draw_rectangle(runtime, kinetra::overlay::snapped(at), {charge_dot, charge_dot},
-                                         left ? full : spent);
-    }
+    draw_charge_dots(runtime, {box.min.x + (size.x - charge_dots_width) / 2, top}, charge_dot, charge_gap,
+                     charges.left(tool), full);
     if (const float filled = charges.filled(tool); filled > 0) {
         constexpr float bar = 1;
         kinetra::overlay::draw_rectangle(runtime, box.min + Vec2{1, size.y - 1 - bar},
@@ -1584,16 +1587,16 @@ void draw_hand_toolbar(Runtime &runtime, const Application &application) {
                                        selected ? hand_tool_color(runtime.theme(), tool)
                                                 : runtime.theme().colors.border);
         const auto label = hand_cell_text(index);
+        const bool named = play_tool(tool);
         const Color text = selected  ? runtime.theme().colors.surface
                            : offered ? runtime.theme().colors.text
+                           : named   ? runtime.theme().colors.dim
                                      : runtime.theme().colors.rule;
-        const bool named = play_tool(tool);
         const bool charged = named && offered;
         constexpr float swatch = 6, gap = 4;
         const float width = kinetra::drawn_text_width(runtime, label);
         const float drawn = named ? width : width + gap + swatch;
-        const float high = charged ? 7 + charge_line + charge_dot : 7;
-        const Vec2 start = box.min + Vec2{(size.x - drawn) / 2, (size.y - high) / 2};
+        const Vec2 start = box.min + Vec2{(size.x - drawn) / 2, charged ? 2 : (size.y - 7) / 2};
         kinetra::draw_text(runtime, label, kinetra::overlay::snapped(start), 1, text);
         if (charged)
             draw_charges(runtime, application, tool, box, start.y + 7 + charge_line, selected);
@@ -1627,17 +1630,14 @@ void draw_tool_column(Runtime &runtime, const Application &application,
         const auto name_rect = tool_name_rect(theme, scale, button, name);
         const bool offered = application.tool_available(tool);
         kinetra::ui::draw_text(runtime, theme, kinetra::ui::TextRole::small, name, name_rect.corner, scale,
-                               offered ? theme.colors.text : theme.colors.rule);
+                               offered ? theme.colors.text : theme.colors.dim);
         if (offered) {
-            const float dot = charge_dot * scale, gap = charge_gap * scale;
+            const float dot = 1.5f * charge_dot * scale, gap = 1.5f * charge_gap * scale;
             const float width = static_cast<float>(HandCharges::full) * dot + (HandCharges::full - 1) * gap;
-            Vec2 at{name_rect.corner.x + name_rect.size.x - width,
-                    name_rect.corner.y + name_rect.size.y + gap};
-            for (int charge = 0; charge < HandCharges::full; ++charge, at.x += dot + gap)
-                kinetra::overlay::draw_rectangle(runtime, kinetra::overlay::snapped(at), {dot, dot},
-                                                 charge < application.charges().left(tool)
-                                                     ? hand_tool_color(runtime.theme(), tool)
-                                                     : theme.colors.rule);
+            draw_charge_dots(
+                runtime,
+                {name_rect.corner.x + name_rect.size.x - width, name_rect.corner.y + name_rect.size.y + gap},
+                dot, gap, application.charges().left(tool), hand_tool_color(runtime.theme(), tool));
         }
         if (tool != application.hand_tool)
             return;
