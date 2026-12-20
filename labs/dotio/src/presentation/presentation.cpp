@@ -527,9 +527,9 @@ HudLayout hud_layout(Application &application, Vec2 viewport,
     if (touch)
         hud.scale = std::min(hud.scale, std::max(0.f, right - left - grip) / 200);
     const float grip_shift = touch ? grip / 2 : grip;
-    const float x = (touch ? (left + right) / 2 - 92 * hud.scale : 8 * hud.scale) + grip_shift;
     for (std::size_t i = 0; i < hud.bars.size(); ++i) {
         const float y = viewport.y - (62.f - static_cast<float>(i) * 18) * hud.scale;
+        const float x = (touch ? (left + right) / 2 - 92 * hud.scale : 8 * hud.scale) + grip_shift;
         hud.bars[i] = {{x, y - 7 * hud.scale}, Vec2{184, 14} * hud.scale};
     }
     hud.bars_group = {hud.bars[0].corner, Vec2{184, 50} * hud.scale};
@@ -557,10 +557,10 @@ HudLayout hud_layout(Application &application, Vec2 viewport,
     const bool overlaps_hud = viewport.x - (widest + 9) * hud.statistics_scale < 200 * hud.scale;
     const float baseline = touch ? controls_top - 11 * hud.statistics_scale
                                  : viewport.y - (overlaps_hud ? 80 : 18) * hud.statistics_scale;
+    const float start = std::min(hud.bars_group.corner.x, viewport.x - (widest + 9) * hud.statistics_scale);
     const auto row = [&](const std::string &text, float y, Vec2 &origin, ui::Rect &rect) {
         const float scale = hud.statistics_scale;
-        const float right_aligned = viewport.x - (width(text) + 9) * scale;
-        origin = {touch ? std::min(x, right_aligned) : right_aligned, y};
+        origin = {touch ? start : viewport.x - (width(text) + 9) * scale, y};
         rect = {origin - Vec2{2, 2} * scale, Vec2{width(text) + 4, 11} * scale};
     };
     if (!hud.population.empty())
