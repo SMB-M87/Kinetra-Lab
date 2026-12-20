@@ -26,7 +26,7 @@ struct DisruptionChip {
     Disruption disruption;
 };
 
-std::string disruption_chip_label(Disruption next, kinetra::Device device);
+std::string disruption_chip_label(Disruption next);
 std::vector<std::string> recovery_lines(const Simulation &simulation);
 kinetra::ui::Rect recovery_panel_rect(kinetra::Vec2 viewport, std::size_t lines, float line_height,
                                       float widest);

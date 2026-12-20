@@ -47,8 +47,7 @@ std::vector<kinetra::SettingsRow> settings_panel_rows(bool &statistics, bool &de
                                           "SHIFT + RIGHT CLICK  INSPECT",
                                           "SHIFT CLICK FREE MOVER GOAL",
                                           "R  RESET",
-                                          "P  REPORT",
-                                          "C  BREAK / REPAIR SELECTED"};
+                                          "P  REPORT"};
     return kinetra_lab::with_cards(
         kinetra_lab::settings_rows(
             statistics, debug, frame_times, accessibility, sound, sim_controls,

@@ -39,10 +39,9 @@ std::string percent_text(double share) {
 }
 }
 
-std::string disruption_chip_label(Disruption next, kinetra::Device device) {
+std::string disruption_chip_label(Disruption next) {
     const bool mover = next.kind == DisruptionKind::mover_failure;
-    const std::string action = next.active ? (mover ? "BREAK" : "STOP") : (mover ? "REPAIR" : "START");
-    return device == kinetra::Device::touch ? action : "C  " + action;
+    return next.active ? (mover ? "BREAK" : "STOP") : (mover ? "REPAIR" : "START");
 }
 
 std::vector<std::string> recovery_lines(const Simulation &simulation) {
@@ -146,7 +145,7 @@ std::optional<DisruptionChip> place_disruption_chip(const Simulation &simulation
             least = count;
             rect = candidates[i];
         }
-    return DisruptionChip{rect, disruption_chip_label(next, device), next};
+    return DisruptionChip{rect, disruption_chip_label(next), next};
 }
 
 bool disruption_chip_hit(const DisruptionChip &chip, Vec2 point, kinetra::Device device, float density) {
@@ -169,9 +168,9 @@ std::optional<DisruptionChip> disruption_chip(const ui::Theme &theme, const Simu
                                               std::optional<ui::Rect> avoid) {
     if (!next)
         return std::nullopt;
-    return place_disruption_chip(
-        simulation, *next, camera, device, density,
-        ui::text_width(theme, ui::TextRole::body, disruption_chip_label(*next, device)), avoid);
+    return place_disruption_chip(simulation, *next, camera, device, density,
+                                 ui::text_width(theme, ui::TextRole::body, disruption_chip_label(*next)),
+                                 avoid);
 }
 
 void draw_disruption_chip(kinetra::Runtime &runtime, const DisruptionChip &chip, bool lit) {

@@ -790,7 +790,7 @@ try: Run a blueprint to its time cap, or press P at any moment.
 
 ```card id=i4sim.disruption.chip
 title: Break or repair
-what: Breaks the selected mover or stops the selected producer, as C does; then repairs it.
+what: Breaks the selected mover or stops the selected producer; pressed again, it repairs it.
 why: A disruption is recorded at a tick boundary, so the same run with it repeats exactly.
 try: Break a mover in a busy aisle and watch the others route around it.
 ```
