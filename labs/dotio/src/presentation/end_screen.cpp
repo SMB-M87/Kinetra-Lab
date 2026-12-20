@@ -235,10 +235,45 @@ std::optional<SeedEntryLayout> seed_entry_layout(const kinetra::ui::Frame &frame
         row, {row.corner, {field, row.size.y}}, {{row.right() - fresh, row.top()}, {fresh, row.size.y}}};
 }
 
+namespace {
+
+std::vector<std::string_view> row_labels(bool watch) {
+    if (watch)
+        return {replays_button_label, watch_button_label, launcher_label};
+    return {replays_button_label, launcher_label};
+}
+
+std::optional<kinetra::ui::EndRow> centred_row(const kinetra::ui::Frame &frame, kinetra::ui::Rect area,
+                                               const kinetra::ui::EndScreen &screen, bool watch) {
+    namespace ui = kinetra::ui;
+    const ui::EndScreenLayout layout = ui::end_screen_layout(frame, area, screen);
+    const auto &theme = frame.theme();
+    const float scale = frame.scale();
+    const float pad = theme.metrics.padding * scale;
+    const auto labels = row_labels(watch);
+    const auto count = static_cast<float>(labels.size());
+    float taken = layout.action.size.x + count * theme.metrics.gap * scale;
+    for (const std::string_view label : labels)
+        taken += ui::text_width(theme, ui::TextRole::body, label) * scale;
+    const float room = layout.card.size.x - 4 * pad;
+    const float padding = std::min(2 * pad, (room - taken) / (2 * count));
+    if (padding < pad / 2)
+        return std::nullopt;
+    ui::EndRow row;
+    for (const std::string_view label : labels)
+        row.widths.push_back(ui::text_width(theme, ui::TextRole::body, label) * scale + 2 * padding);
+    row.action = labels.size();
+    return row;
+}
+
+}
+
 kinetra::ui::Rect launcher_layout(const kinetra::ui::Frame &frame, kinetra::ui::Rect area,
                                   const kinetra::ui::EndScreen &screen) {
     namespace ui = kinetra::ui;
     const ui::EndScreenLayout layout = ui::end_screen_layout(frame, area, screen);
+    if (screen.row && !layout.row.empty())
+        return layout.row.back();
     const auto &metrics = frame.theme().metrics;
     const float scale = frame.scale();
     const float left = layout.card.left() + 2 * metrics.padding * scale;
@@ -273,6 +308,8 @@ ReplayButtons replay_buttons_layout(const kinetra::ui::Frame &frame, kinetra::ui
                                     bool watch) {
     namespace ui = kinetra::ui;
     const ui::EndScreenLayout layout = ui::end_screen_layout(frame, area, screen);
+    if (screen.row && layout.row.size() == row_labels(watch).size())
+        return watch ? ReplayButtons{layout.row[1], layout.row[0]} : ReplayButtons{{}, layout.row[0]};
     const auto &metrics = frame.theme().metrics;
     const float scale = frame.scale();
     const float gap = metrics.gap * scale;
@@ -325,6 +362,10 @@ void fit_end_screen(kinetra::ui::EndScreen &screen, const kinetra::ui::Frame &fr
     screen.narrow_width = end_narrow_width * frame.scale();
     if (const auto row = button_row_section(screen))
         screen.sections.erase(screen.sections.begin() + static_cast<std::ptrdiff_t>(*row));
+    screen.row.reset();
+    screen.row = centred_row(frame, area, screen, watch);
+    if (screen.row)
+        return;
     const ReplayButtons buttons =
         replay_buttons_layout(frame, area, screen, launcher_layout(frame, area, screen), watch);
     if ((!watch || buttons.watch.size.x > 0) && buttons.list.size.x > 0)
