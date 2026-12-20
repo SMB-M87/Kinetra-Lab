@@ -199,9 +199,7 @@ class FactorySession final : public kinetra_lab::Session {
             else if (examination.toggle_lock)
                 controller_.toggle_camera_lock();
         }
-        const ui::Rect menu_rect{menu_.origin(camera.viewport),
-                                 Vec2{DebugMenu::panel_width, DebugMenu::height(entries.size())} *
-                                     DebugMenu::scale(camera.viewport)};
+        const ui::Rect menu_rect = menu_.panel_rect(camera.viewport, entries.size());
         const auto on_panel = [&](Vec2 at) {
             return (menu_.visible && menu_rect.contains(at)) || inspector_box.overlaps({at, at});
         };
