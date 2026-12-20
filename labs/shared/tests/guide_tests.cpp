@@ -148,6 +148,19 @@ TEST_CASE("the guide's explain card keeps clear of the areas it was given, and w
     CHECK(moved->bottom() <= 800);
 }
 
+TEST_CASE("the drawn frame keeps a finger that is still down, at its place, without starting it again") {
+    Fixture fixture;
+    kinetra::SyntheticInput finger;
+    fixture.guide.remember_shown(finger.touch_down(1, {420, 320}).touch_tap(2, {600, 400}).next_frame());
+    const auto &fingers = fixture.guide.shown_input().fingers;
+    REQUIRE(fingers.size() == 1);
+    CHECK(fingers[0].id == 1);
+    CHECK(fingers[0].position.x == 420);
+    CHECK(fingers[0].position.y == 320);
+    CHECK_FALSE(fingers[0].started);
+    CHECK(fingers[0].down);
+}
+
 TEST_CASE("on a phone a drifting tap beside the `?` button turns explain mode on and stays from the world "
           "(#1131)") {
     Fixture fixture;
