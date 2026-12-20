@@ -5,6 +5,7 @@
 #include <kinetra/view/actions.h>
 #include <kinetra/view/camera.h>
 #include <kinetra/view/ui/layout.h>
+#include <kinetra/view/ui/theme.h>
 
 #include <optional>
 #include <string>
@@ -36,9 +37,12 @@ std::optional<DisruptionChip> place_disruption_chip(const Simulation &simulation
 bool disruption_chip_hit(const DisruptionChip &chip, kinetra::Vec2 point, kinetra::Device device,
                          float density);
 
-std::optional<DisruptionChip> draw_disruption_chip(kinetra::Runtime &runtime, const Simulation &simulation,
-                                                   std::optional<Disruption> next, kinetra::Device device,
-                                                   float density, std::optional<kinetra::ui::Rect> avoid,
-                                                   bool lit);
-std::optional<kinetra::ui::Rect> draw_recovery_panel(kinetra::Runtime &runtime, const Simulation &simulation);
+std::optional<kinetra::ui::Rect> recovery_panel(const kinetra::ui::Theme &theme, kinetra::Vec2 viewport,
+                                                const Simulation &simulation);
+std::optional<DisruptionChip> disruption_chip(const kinetra::ui::Theme &theme, const Simulation &simulation,
+                                              std::optional<Disruption> next, const kinetra::Camera2D &camera,
+                                              kinetra::Device device, float density,
+                                              std::optional<kinetra::ui::Rect> avoid);
+void draw_disruption_chip(kinetra::Runtime &runtime, const DisruptionChip &chip, bool lit);
+void draw_recovery_panel(kinetra::Runtime &runtime, const Simulation &simulation, kinetra::ui::Rect panel);
 }

@@ -1,10 +1,13 @@
 #include "i4sim/blueprint/blueprint.h"
+#include "i4sim/blueprint/scenario.h"
 #include "i4sim/controller.h"
+#include "i4sim/presentation/detail/disruption_view.h"
 #include "i4sim/presentation/detail/hud.h"
 #include "i4sim/presentation/detail/world_view.h"
 #include "i4sim/presentation/end_report.h"
 #include "i4sim/presentation/session.h"
 #include "i4sim/presentation/theme.h"
+#include "i4sim/simulation/run_report.h"
 #include "i4sim/testing/showcase.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/route.h"
@@ -1492,4 +1495,124 @@ TEST_CASE("a run that reaches its time cap opens RUN COMPLETE by itself, once") 
 
     session->advance(0.1, input.tap(kinetra::Key::p).next_frame(), camera);
     CHECK_MESSAGE(shows_card(*session, i4sim::report_screen_card), "P reopens it after the cap");
+}
+
+namespace {
+
+std::optional<kinetra::ui::Rect> card_rect(const kinetra_lab::Session &session, std::string_view card) {
+    for (const auto &entry : session.explained().entries())
+        if (entry.card == card)
+            return entry.rect;
+    return std::nullopt;
+}
+
+std::unique_ptr<kinetra_lab::Session> corridor_session() {
+    return i4sim::create_session(42, i4sim::default_blueprint_directory(),
+                                 i4sim::test::showcase_blueprint("corridor-passing"));
+}
+
+bool inside(kinetra::ui::Rect rect, Vec2 viewport) {
+    return rect.left() >= 0 && rect.top() >= 0 && rect.right() <= viewport.x && rect.bottom() <= viewport.y;
+}
+
+}
+
+TEST_CASE("a selected mover gets a chip that breaks it by a click, and the click stays off the world") {
+    Camera2D camera;
+    camera.viewport = {1280, 800};
+    auto session = corridor_session();
+    SyntheticInput input;
+    session->advance(0, input.next_frame(), camera);
+    CHECK_FALSE(card_rect(*session, i4sim::disruption_chip_card));
+    session->advance(0, click_at(input, camera.world_to_screen({300, -700})), camera);
+    session->advance(0, input.next_frame(), camera);
+    const auto chip = card_rect(*session, i4sim::disruption_chip_card);
+    REQUIRE(chip);
+    CHECK(inside(*chip, camera.viewport));
+    CHECK_FALSE(card_rect(*session, i4sim::recovery_panel_card));
+
+    session->advance(0, click_at(input, chip->center()), camera);
+    session->advance(0, input.next_frame(), camera);
+    CHECK(card_rect(*session, i4sim::recovery_panel_card));
+    CHECK_MESSAGE(card_rect(*session, i4sim::disruption_chip_card),
+                  "the mover stays selected under the chip");
+}
+
+TEST_CASE("C breaks the selected mover, and does nothing without a selection") {
+    Camera2D camera;
+    camera.viewport = {1280, 800};
+    auto session = corridor_session();
+    SyntheticInput input;
+    session->advance(0, input.next_frame(), camera);
+    session->advance(0, input.tap(Key::c).next_frame(), camera);
+    session->advance(0, input.next_frame(), camera);
+    CHECK_FALSE(card_rect(*session, i4sim::recovery_panel_card));
+    session->advance(0, click_at(input, camera.world_to_screen({300, -700})), camera);
+    session->advance(0, input.tap(Key::c).next_frame(), camera);
+    session->advance(0, input.next_frame(), camera);
+    CHECK(card_rect(*session, i4sim::recovery_panel_card));
+}
+
+TEST_CASE(
+    "on a phone a tap selects a mover, the chip is a finger high and inside the screen, and a tap breaks") {
+    Camera2D camera;
+    camera.viewport = {390, 844};
+    auto session = corridor_session();
+    SyntheticInput input;
+    session->advance(0, input.next_frame(), camera);
+    session->advance(0, input.touch_tap(1, camera.world_to_screen({300, -700})).next_frame(), camera);
+    session->advance(0, input.next_frame(), camera);
+    const auto chip = card_rect(*session, i4sim::disruption_chip_card);
+    REQUIRE(chip);
+    CHECK(chip->size.y >= kinetra::min_touch_target);
+    CHECK(inside(*chip, camera.viewport));
+    session->advance(0, input.touch_tap(2, chip->center()).next_frame(), camera);
+    session->advance(0, input.next_frame(), camera);
+    const auto panel = card_rect(*session, i4sim::recovery_panel_card);
+    REQUIRE(panel);
+    CHECK(inside(*panel, camera.viewport));
+    const auto after = card_rect(*session, i4sim::disruption_chip_card);
+    REQUIRE(after);
+    CHECK_FALSE((after->left() < panel->right() && panel->left() < after->right() &&
+                 after->top() < panel->bottom() && panel->top() < after->bottom()));
+}
+
+TEST_CASE("the chip shows its key off a touch screen only, and names what it will do") {
+    using i4sim::Disruption;
+    using i4sim::DisruptionKind;
+    CHECK(i4sim::disruption_chip_label({DisruptionKind::mover_failure, 0, true}, kinetra::Device::mouse) ==
+          "C  BREAK");
+    CHECK(i4sim::disruption_chip_label({DisruptionKind::mover_failure, 0, false},
+                                       kinetra::Device::keyboard) == "C  REPAIR");
+    CHECK(i4sim::disruption_chip_label({DisruptionKind::producer_stop, 0, true}, kinetra::Device::touch) ==
+          "STOP");
+    CHECK(i4sim::disruption_chip_label({DisruptionKind::producer_stop, 0, false}, kinetra::Device::touch) ==
+          "START");
+}
+
+TEST_CASE("the recovery panel says what failed, how the throughput compares and whether it is back") {
+    i4sim::Simulation s(i4sim::load_blueprint(i4sim::test::fixture_blueprint("disruption-environment")), 1);
+    CHECK(i4sim::recovery_lines(s).empty());
+    i4sim::apply_scenario(*i4sim::load_scenario(i4sim::test::fixture_blueprint("disruption-environment")), s);
+    s.run();
+    while (s.time() < 25)
+        s.tick();
+    auto lines = i4sim::recovery_lines(s);
+    REQUIRE(lines.size() >= 3);
+    CHECK(lines[0] == "RECOVERY");
+    CHECK(lines[1] == "APM4220_1 FAILED AT 0:00:20");
+    while (s.time() < 130)
+        s.tick();
+    lines = i4sim::recovery_lines(s);
+    CHECK(lines[1] == "Kuka_1 STOPPED AT 0:00:30, STARTED AT 0:00:40");
+    const auto last = i4sim::recoveries(s).back();
+    REQUIRE(last.before_per_minute);
+    CHECK(std::ranges::any_of(lines, [](const std::string &line) {
+        return line.starts_with("BACK AFTER ") || line == "NOT BACK YET";
+    }));
+    const auto report = i4sim::end_report_screen(i4sim::run_report(s));
+    const auto *notes = std::get_if<kinetra::ui::EndNotes>(&report.sections.back());
+    REQUIRE(notes);
+    CHECK(notes->lines[0] == "DISRUPTIONS · 2, LATEST FIRST");
+    CHECK(notes->lines[1].starts_with("0:00:30  Kuka_1 stopped, started at 0:00:40"));
 }

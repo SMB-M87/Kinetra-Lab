@@ -96,9 +96,9 @@ class FactorySession final : public kinetra_lab::Session {
             return;
         }
         watch_report_button(pointer);
-        watch_chip(pointer);
-        const Input input =
-            without_chip(without_report_button(guide_.world_input(pointer, settings_.visible())));
+        const Input world = guide_.world_input(pointer, settings_.visible());
+        watch_chip(world, camera);
+        const Input input = without_chip(without_report_button(world));
         sound_.click_if(kinetra_lab::pointer_pressed(pointer) && !kinetra_lab::pointer_pressed(input));
         advance_factory(elapsed, input, camera);
         if (!controller_.loaded()) {
@@ -128,11 +128,11 @@ class FactorySession final : public kinetra_lab::Session {
                    controller_.selected_mover(),
                    [this](std::size_t mover) { return controller_.trail(mover); });
         draw_hud(runtime, simulation, hud_content());
-        recovery_panel_ = draw_recovery_panel(runtime, simulation);
-        chip_ = settings_.visible() || report_screen_
-                    ? std::nullopt
-                    : draw_disruption_chip(runtime, simulation, controller_.selected_disruption(),
-                                           guide_.device(), density_, recovery_panel_, chip_lit_);
+        place_disruption_view(runtime.theme(), runtime.camera);
+        if (recovery_panel_)
+            draw_recovery_panel(runtime, simulation, *recovery_panel_);
+        if (chip_)
+            draw_disruption_chip(runtime, *chip_, chip_lit_);
         if (controller_.awaiting_start())
             draw_start_button(runtime, start_button(runtime.camera.viewport), start_lit_);
         controls_.draw(runtime, runtime.theme());
@@ -318,8 +318,17 @@ class FactorySession final : public kinetra_lab::Session {
         if (shown && point.started && report_button_rect().contains(point.position))
             report_asked_ = true;
     }
-    void watch_chip(const Input &pointer) {
+    void place_disruption_view(const ui::Theme &theme, const Camera2D &camera) {
+        const auto &simulation = controller_.simulation();
+        recovery_panel_ = recovery_panel(theme, camera.viewport, simulation);
+        chip_ = settings_.visible() || report_screen_
+                    ? std::nullopt
+                    : disruption_chip(theme, simulation, controller_.selected_disruption(), camera,
+                                      guide_.device(), density_, recovery_panel_);
+    }
+    void watch_chip(const Input &pointer, const Camera2D &camera) {
         density_ = pointer.density;
+        place_disruption_view(ui::theme_for(*accessibility_, i4sim::theme()), camera);
         const auto device = guide_.device();
         chip_lit_ = chip_ && disruption_chip_hit(*chip_, pointer.mouse, device, density_);
         const auto point = kinetra::ui_actions(pointer).point;
