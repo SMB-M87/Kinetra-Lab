@@ -10,7 +10,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "i4sim.compare.button",
             "Compare",
             "Opens the list of settings to compare this run with, as C does; while comparing it reads END.",
-            "Two runs of one seed differ only by the setting you choose, so the difference is that setting's.",
+            "Two runs of one seed differ only by the chosen setting, so the difference is that setting's.",
             "Compare with GUARANTEED AVOIDANCE and watch the collisions between the halves.",
             "labs/i4sim/docs/cards.md#side-by-side",
         },
