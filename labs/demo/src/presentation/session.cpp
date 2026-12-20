@@ -125,7 +125,7 @@ class DemoSession final : public Session {
         const kinetra::Input played = modal                   ? idle
                                       : menu_.keys_captured() ? kinetra::without_keys(input)
                                                               : input;
-        actions_ = controls_.read(played, demo::bindings(), actions_, camera.viewport);
+        actions_ = controls_.read(played, demo::bindings(), actions_, camera.viewport, input);
         auto commands = demo::read_commands(actions_);
         auto &time = application_.time();
         kinetra_lab::read_time_keys(played, time, debug_);

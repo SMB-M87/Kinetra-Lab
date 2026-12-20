@@ -181,7 +181,7 @@ class FactorySession final : public kinetra_lab::Session {
         if (modal) {
             Input idle;
             idle.mouse = input.mouse;
-            actions_ = controls_.read(idle, bindings(), actions_, camera.viewport);
+            actions_ = controls_.read(idle, bindings(), actions_, camera.viewport, input);
             return;
         }
         const auto before = controller_.selected_mover();
@@ -217,7 +217,7 @@ class FactorySession final : public kinetra_lab::Session {
             return std::ranges::find(panel_touches_, finger.went_down) != panel_touches_.end();
         });
         const bool grabbing = actions_.drag_from.has_value();
-        actions_ = controls_.read(played, bindings(), actions_, camera.viewport);
+        actions_ = controls_.read(played, bindings(), actions_, camera.viewport, input);
         if (actions_.drag_from && !grabbing &&
             (captured || examination.captured || on_panel(*actions_.drag_from)))
             actions_.drag_from.reset();

@@ -595,7 +595,7 @@ class DotioSession final : public Session {
                                       : menu_.keys_captured() || typing() ? kinetra::without_keys(input)
                                       : hud_holds ? without_pointer(input, hud.fingers)
                                                   : input;
-        actions_ = controls_.read(played, dotio::bindings(), actions_, camera.viewport);
+        actions_ = controls_.read(played, dotio::bindings(), actions_, camera.viewport, input);
         if (actions_[dotio::Action::map].started && dotio::map_style.placement != dotio::MapPlacement::corner)
             application_.large_map = !application_.large_map;
         auto commands = dotio::read_commands(
