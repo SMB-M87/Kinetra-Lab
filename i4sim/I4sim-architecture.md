@@ -63,7 +63,7 @@ Kinetra never imports factory models or Lab headers. Priority steering is a sepa
 
 | Component | File | Owns | Responsibility |
 | --- | --- | --- | --- |
-| `FloorPlan` | [floor_plan.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/include/i4sim/simulation/detail/floor_plan.h) | Weighted grid, borders, zone geometry, processing cells | Topology built once from the blueprint; heatmap weights |
+| `FloorPlan` | [floor_plan.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/include/i4sim/simulation/detail/floor_plan.h) | Weighted grid, borders, zone geometry, processing cells | Topology built once from the blueprint; heatmap weights; the presence count of each cell, one per mover per tick, for the [run report](I4sim#the-run-report) |
 | `Fleet` | [fleet.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/include/i4sim/simulation/detail/fleet.h) | Movers, progress counters, per-tick controls and stop lines | Shared mover data that the components pass to each other; the counts of waiting movers |
 | Routing | [routing.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/include/i4sim/simulation/detail/routing.h) | Nothing | Grid routes refined around stationary movers; Navigation recovery routes; the waypoint rule `PassWithinReach`, the target policy of each mover's `kinetra::RouteFollower` |
 | `Traffic` | [traffic.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/include/i4sim/simulation/detail/traffic.h) | Gates, exit reservations, corridor recoveries | Junction and corridor admission, exit pockets, corridor recovery |
@@ -74,7 +74,7 @@ Kinetra never imports factory models or Lab headers. Priority steering is a sepa
 | `MakeWay` | [make_way.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/include/i4sim/simulation/detail/make_way.h) | Kinetra's request lifecycle, the factory route adapter, and when each yielding mover's trip ended | Checked parking relief after stall observation, including outward withdrawal from newly protected space; gives a yielding mover that is stranded after its trip, standing still or driving without getting nearer, back to the factory |
 | `EventLog` | [event_log.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/include/i4sim/simulation/detail/event_log.h) | Recording flag, events | Opt-in passing, contact, stall, make-way and safety-stop events; Kinetra's [`EventLog`](https://github.com/SMB-M87/Kinetra/blob/main/include/kinetra/simulation/events.h) over i4sim's event type, which a simulation stops at construction |
 | `Shuttle` | [shuttle.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/include/i4sim/simulation/detail/shuttle.h) | Shuttling movers, their two ends, the tick they all arrived | When shuttling movers turn together (`Simulation::shuttle`); decides only, `Simulation` sends the legs |
-| `StallDetector` | [stall_detector.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/include/i4sim/simulation/detail/stall_detector.h) | Kinetra's [`StallDetector`](https://github.com/SMB-M87/Kinetra/wiki/Engine-navigation#stall-detection), which holds the observations and the active episode's onset diagnosis | Tell the detector each mover's state and route progress after motion, production and shuttle updates. Supply the inspector and record episode transitions. |
+| `StallDetector` | [stall_detector.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/include/i4sim/simulation/detail/stall_detector.h) | Kinetra's [`StallDetector`](https://github.com/SMB-M87/Kinetra/wiki/Engine-navigation#stall-detection), which holds the observations and the active episode's onset diagnosis | Tell the detector each mover's state and route progress after motion, production and shuttle updates. Supply the inspector and record episode transitions. Keep a record of each stall (start, end, mover, reason, blocker, place), at most the 64 longest, and a count of all, for the [run report](I4sim#the-run-report) |
 
 ```mermaid
 flowchart TD
@@ -116,9 +116,9 @@ flowchart TD
 5. Move (`MotionStep::run`, a `kinetra::Pipeline` of six systems): grant and end rights of way and find the way a head-on holder's neighbor clears its leg (`RightOfWayAdapter`), prepare routes (`PrepareRoutes`), snapshot the bodies (`SnapshotBodies`), then corridor recovery, predictive passing and zone admission (`CoordinateTraffic`), then move each mover in turn (`MoveMovers`, a second pipeline of eight steps per mover): steer it against the snapshot and integrate it, with its move cut short where it would touch a neighbor where that one stands now, or cross a border (SAFETY STOP), and finally count and resolve contacts (`ContactResolver`). The systems and steps are listed under [a motion tick](I4sim#a-motion-tick).
 6. Advance production and drop completed products.
 7. Turn the shuttle: once every shuttling mover has stood still for `shuttle_pause_seconds` (2 s, 400 ticks at the default step), send each one to its other end through the checks of `move_to`.
-8. Observe stall episodes, give stranded yielding movers back to the factory, then advance MAKE WAY trips.
+8. Observe stall episodes, count each mover in its floor cell (`FloorPlan::count_presence`), give stranded yielding movers back to the factory, then advance MAKE WAY trips.
 9. Update waiting counters.
-10. At the tick whose step reaches the blueprint's time cap, change to `RunState::finished`.
+10. At the tick whose step reaches the blueprint's time cap, change to `RunState::finished`; the window then opens the [run report](I4sim#the-run-report).
 
 **Rules in seconds.** Every rule with a time or a length is named once in [simulation_constants.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/include/i4sim/simulation/detail/simulation_constants.h) and converted to steps in `per_tick_settings()`, at least one step each. The ones a reader meets most:
 

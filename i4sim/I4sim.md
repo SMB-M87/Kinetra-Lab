@@ -68,7 +68,7 @@ The session opens on the **blueprint screen**, the catalog that CMake copies to 
 | `--run`, `--ups N`, `--frames N` | Graphical: start every blueprint running, at N ticks per second (1 to 1,000,000); stop after N frames |
 | `--data DIR`, `--data memory` | Graphical: keep the run's saved data in `DIR`, or nothing; omit for the data folder ([saved data](Shared-saved-data)) |
 
-`summary.json` holds the run's totals (`blueprint`, `ticks`, `seconds`, `stepsPerSecond`, `completed` products, `contactTicks`, `collisions`, the contacts that started, `safetyStops`, `safetyStopTicks`), then one object per mover (`distance` in millimeters, `idleTicks`, `transportTicks`, `interactions`, `blocked` for held), per producer (`interactions`, `processingTicks`, `idleTicks`, its `queue` of product ids, `blocked`) and per product, completed first, then open (`kind`, recipe `step`, `state` as a number in the order waiting, transporting, queued, processing, completed, the ticks it was `created` and `finished`, `transportTicks`, `processingTicks` and its transport `distance`). Counts are in ticks of the run's step; `seconds` and `stepsPerSecond` convert them.
+`summary.json` holds the run's [report](#the-run-report), the same numbers the window shows: the totals (`blueprint`, `ticks`, `seconds`, `stepsPerSecond`, `finished` once the time cap is reached, `completed` products, `contactTicks`, `collisions`, the contacts that started, `safetyStops`, `safetyStopTicks`, `waitingShare` of all mover time), `throughput` (`binSeconds` and the products `finished` in each bin), `presence` (the floor grid's `width`, `height`, `cellSize` and its `ticks`, one per mover per tick in each cell, row by row), `stallCount` and the longest `stalls` kept (`mover`, `started` and `ticks`, `startedSeconds` and `seconds`, `ongoing`, `reason`, `blocker` or null, `position`, the producer it was `near`), then one object per mover (`distance` in millimeters, `idleTicks`, `transportTicks`, `interactions`, `blocked` for held, `waitingSeconds`, `contactTicks`), per producer (`interactions`, `processingTicks`, `idleTicks`, its `queue` of product ids, `blocked`) and per product, completed first, then open (`kind`, recipe `step`, `state` as a number in the order waiting, transporting, queued, processing, completed, the ticks it was `created` and `finished`, `transportTicks`, `processingTicks` and its transport `distance`). Counts are in ticks of the run's step; `seconds` and `stepsPerSecond` convert them.
 
 ## Controls
 
@@ -86,6 +86,7 @@ The session opens on the **blueprint screen**, the catalog that CMake copies to 
 | Enter / Space | On the blueprint screen's error page, retry the load |
 | SETTINGS / Ctrl | Open the settings panel, with BLUEPRINTS back to the blueprint screen; the simulation pauses |
 | DEBUG / Shift+Ctrl | Open the debug menu, which switches Debug Mode on |
+| REPORT / P | Open the [run report](#the-run-report) so far over the paused run; CONTINUE, a click on it or P (after its lock) closes it and the run goes on. At the time cap it opens by itself, once, as RUN COMPLETE with CLOSE; R restarts once it is closed |
 | Touch: drag one finger | Pan, as a left-button drag |
 | Touch: `R` button | Restart |
 | Touch: tap | As a left click: inspect, or press RUN |
@@ -104,6 +105,7 @@ Everything i4sim draws over a loaded blueprint has an explain card, as in every 
 - **Memory.** The run's CALM MODE, SOUND and store live in the `GuideMemory` that the launcher keeps for the run ([shared Lab code](Labs#shared-lab-code)), so they hold across blueprints.
 - **The blueprint screen** registers its rows and buttons too, but Kinetra's launch menu draws a whole frame of its own, so the `?` button and the cards do not show there yet.
 - **The inspector and AIDS.** The inspector shows the selected mover's state, route, forces, passing plan and stall diagnosis; LOCKED keeps the camera on it. The AIDS layer shows what its steering took into account in the last tick ([`MoverAids`](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/include/i4sim/simulation/motion_aids.h), [screenshot](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/i4sim-aids.png)).
+- **The run report.** The REPORT button on the toolbar, right of where DEBUG shows and drawn as DEBUG is, opens the [run report](#the-run-report) by mouse or touch, so a phone reaches it too; the world does not take its press. The settings panel lists `P  REPORT`, and the button and the report have their cards.
 - **Colors.** Every set of colors that carries meaning stays apart for every color vision ([colors](I4sim-docs-cards#colors)).
 
 ## Structure
@@ -152,7 +154,7 @@ Folders follow the [topic layout](https://github.com/SMB-M87/Kinetra/wiki/Work-c
 | `blueprint/` | The loaders of blueprints and scenarios |
 | `controller.h`, `control/` | The headless controller |
 | `control.h` | `ControlledRun`, the factory under the agent channel, and the one syntax of a mover that `--inspect` and the channel's `inspect` name (its id, else its index) |
-| `presentation/` | The session behind `create_session` |
+| `presentation/` | The session behind `create_session`, and the run report's screen (`end_report.h`) |
 | `src/main.cpp` | The arguments and the batch loop |
 | [blueprints/](I4sim-blueprints) | The catalog, the showcase scenes and the scenario format |
 | [experiments/](https://github.com/SMB-M87/Kinetra-Lab/tree/main/labs/i4sim/experiments) | The experiment files of `kinetra_bench` |
@@ -172,9 +174,20 @@ Folders follow the [topic layout](https://github.com/SMB-M87/Kinetra/wiki/Work-c
 - **Rows act where the state lives.** Each row is a `kinetra::DebugEntry`, rebuilt every frame; motion rows hand a changed copy of the settings to `configure_motion`, which may refuse it.
 - **Drawing between ticks.** Movers are drawn between their last two positions (`Simulation::interpolation()`), so motion stays even at 60 frames and 200 ticks per second.
 
+### The run report
+
+`i4sim::run_report(const Simulation &)` ([run_report.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/include/i4sim/simulation/run_report.h)) is headless: it builds one `RunReport` from the simulation as it stands, and both the window and `Simulation::dump` read it, so the screen and `summary.json` cannot disagree (#494, [#1140](https://github.com/SMB-M87/Kinetra-Lab/pull/1140)). The window shows it on Kinetra's shared end screen (`kinetra/runtime/ui/end_screen.h`, #476), filled by `end_report_screen` ([end_report.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/include/i4sim/presentation/end_report.h)), taken once when it opens:
+
+- **Figures.** FINISHED, PER HOUR, CONTACTS, SAFETY STOPS, STALLS, LONGEST STALL, WAITING (the share of all mover time spent waiting) and MOVERS.
+- **Throughput over time** beside the **busiest places**: products finished per bin, the bin the smallest of 10 s, 30 s, 1, 5, 15, 30 min, 1 or 2 h that gives at most 48 bins over the run, and past 96 h a multiple of 2 h that keeps it at 48; the busiest places are the floor's presence counts, summed over the run.
+- **The movers that waited most**, four, with their waiting and contact ticks; **the longest stalls**, four, with their clock time, mover, the producer nearest to where they stood and their length.
+- **Title and action.** Before the cap REPORT SO FAR, badge PAUSED, action CONTINUE; at the cap RUN COMPLETE, badge TIME CAP, action CLOSE. The action is CLOSE rather than RESTART because the end screen counts a click anywhere on its backdrop as its action, and a restart there would wipe the result by accident.
+
+The run collects what the report needs at no choice of a setting: `FloorPlan` counts each mover in its cell every tick (exact and integer, independent of the heatmap and of a step change), and the stall detector keeps a record of every stall, with or without the event log (at most the 64 longest, and a count of all). The clock follows the step: `Simulation` keeps every step change, and `time_at(tick)` gives any tick its simulated time, which the throughput bins and a stall's time and length use. Comparison with an earlier run (#1133) and saving the report as a picture (#1134) are follow-ups.
+
 ### A tick of the simulation
 
-`Simulation::tick` opens a product, refreshes the heatmap, runs the parking interlock, moves, advances production, turns the shuttle, observes stalls, advances MAKE WAY and updates waiting counters ([tick order](I4sim-architecture#simulation-structure)). Two choices explain most of the code:
+`Simulation::tick` opens a product, refreshes the heatmap, runs the parking interlock, moves, advances production, turns the shuttle, observes stalls, counts presence, advances MAKE WAY and updates waiting counters ([tick order](I4sim-architecture#simulation-structure)). Two choices explain most of the code:
 
 - **One snapshot per tick.** Every decision reads the same positions, in a stable mover order, so a run is reproducible tick for tick.
 - **Policies set targets; steering drives.** A traffic policy puts up a stop line or a temporary target that the existing steering follows; it never moves a body. A stop line only brakes, so it never pushes a mover sideways into a neighbor.
@@ -254,10 +267,10 @@ Each is off by default, in DEBUG → TRAFFIC; the exact rules are in the [archit
 - **Motion tick.** The order is the two type lists; no system references another, and no state outlives a tick in a context.
 - **Trips.** `route` follows a trip exactly while the mover is `moving()`; its last waypoint is the destination (within 0.05 mm after a recovery detour). The simulation starts a trip only with a route it found and ends it at arrival; the follower never plans or ends one (`route_settings` in [model.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/include/i4sim/simulation/model.h)).
 - **Only goals move goals.** A destination changes only through `Goals`, which cancels what depended on the old one. A queue changes only through `Production::enqueue()` and `dequeue()`, whose count reschedules waiting products.
-- **Observation does not decide.** Stall detection, the event log, `FlowMetrics` and drawing change no decision.
+- **Observation does not decide.** Stall detection and its records, the presence counts, the event log, `FlowMetrics`, the run report and drawing change no decision.
 - **Controller.** Calls that touch the simulation require `loaded()`; a load, restart or close invalidates `simulation()`. A failed load changes nothing.
 - **Layers.** The logic library uses `Kinetra::Simulation` and only `input.h` and `debug.h` of `kinetra_lab` ([Lab boundaries](Work-agent-guide#lab-boundaries)).
-- **A snapshot is the whole state.** `i4sim::store_snapshot()` writes Kinetra's snapshot header and `Simulation::store()`: the blueprint, the seed and the motion settings, from which `Simulation::restored()` builds the simulation, then what each part changes while it runs (`store_state()` in `src/simulation/state.cpp`, and the engine's mechanisms their own); `i4sim::restored_snapshot()` refuses a result whose `fingerprint()` is not the header's ([snapshots](Shared-diagnostics#snapshots)). A part that gains a member that changes while running stores it, or the snapshot test, which compares the whole state of the restored run with the original's as both go on, fails.
+- **A snapshot is the whole state.** `i4sim::store_snapshot()` writes Kinetra's snapshot header and `Simulation::store()`: the blueprint, the seed and the motion settings, from which `Simulation::restored()` builds the simulation, then what each part changes while it runs (`store_state()` in `src/simulation/state.cpp`, and the engine's mechanisms their own); `i4sim::restored_snapshot()` refuses a result whose `fingerprint()` is not the header's ([snapshots](Shared-diagnostics#snapshots)). The counts the [run report](#the-run-report) reads (presence, stall records and their count, the step changes) are part of that state (version 3), so a restored run reports as the run it came from; the fingerprint does not include them. A part that gains a member that changes while running stores it, or the snapshot test, which compares the whole state of the restored run with the original's as both go on, fails.
 
 ## Changing this module
 
