@@ -341,6 +341,15 @@ TEST_CASE("Evo's page is a card per world that starts at once: one line, the ope
     CHECK_MESSAGE(menu.depth() == 0, "M did not return to the list: Evo's page has none below it");
 }
 
+TEST_CASE("the EVO tile on the first page shows the still of the card Evo's page opens on") {
+    const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
+    const auto &choice = registrations[evo_row].choice;
+    REQUIRE(choice.preview);
+    const auto opened = choice.configurations.at(choice.default_configuration);
+    CHECK(opened == "ONE LINE");
+    CHECK(choice.preview == launcher::still(launcher::still_name("evo", opened)));
+}
+
 TEST_CASE("each of Evo's worlds shows its explain card on its card") {
     const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
     const auto &cards = registrations[evo_row].choice.entries;

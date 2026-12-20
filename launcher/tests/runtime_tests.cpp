@@ -503,6 +503,49 @@ TEST_CASE("Evo starts every card's world at once, with compiled-in founders and 
                            5, runtime.camera));
 }
 
+TEST_CASE("Evo's one line and river grow from any launcher seed, the open world from its own") {
+    using launcher::EvoHabitat;
+    Runtime runtime("Launcher integration", 160, 120);
+    runtime.poll(false);
+    const auto founders = evo::graduate_founders(evo::stored_schools());
+    for (const std::uint32_t seed : {0U, 1U, 7U, 4294967295U}) {
+        CAPTURE(seed);
+        const auto registrations = launcher::applications({0, seed, dotio::default_difficulty});
+        const auto &registration = registrations.at(static_cast<std::size_t>(Variant::evo));
+        for (const auto &[row, settings] : {std::pair{EvoHabitat::one_line, evo::one_line_settings()},
+                                            std::pair{EvoHabitat::river, evo::river_settings()}}) {
+            CAPTURE(static_cast<int>(row));
+            auto session = registration.create(runtime.camera, static_cast<std::size_t>(row));
+            const auto &application = dynamic_cast<evo::Session &>(*session).application();
+            CHECK(application.seed() == seed);
+            const evo::World measured(settings, seed, founders);
+            const evo::World other(settings, seed + 1, founders);
+            REQUIRE_MESSAGE(!std::ranges::equal(measured.food(), other.food()),
+                            "two seeds grow the same food: this check cannot see the seed");
+            CHECK(std::ranges::equal(application.world().food(), measured.food()));
+        }
+        auto open = registration.create(runtime.camera, static_cast<std::size_t>(EvoHabitat::open_world));
+        CHECK(dynamic_cast<evo::Session &>(*open).application().seed() == evo::open_world_seed);
+    }
+}
+
+TEST_CASE("an Evo card started again, after the others, starts the world it started the first time") {
+    Runtime runtime("Launcher integration", 160, 120);
+    runtime.poll(false);
+    const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
+    const auto &registration = registrations.at(static_cast<std::size_t>(Variant::evo));
+    const auto run = [&](std::size_t card) {
+        return evo_status_after(registration.create(runtime.camera, card), 3, runtime.camera);
+    };
+    std::vector<std::string> first;
+    for (std::size_t card = 0; card < launcher::evo_habitat_count; ++card)
+        first.push_back(run(card));
+    for (std::size_t card = launcher::evo_habitat_count; card-- > 0;) {
+        CAPTURE(card);
+        CHECK(run(card) == first[card]);
+    }
+}
+
 TEST_CASE("the i4sim blueprint screen asks for the menu on escape") {
     Runtime runtime("Launcher integration", 160, 120);
     runtime.poll(false);
