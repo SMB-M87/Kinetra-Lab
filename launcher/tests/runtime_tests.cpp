@@ -4,6 +4,7 @@
 #include "evo/configuration.h"
 #include "evo/graduates.h"
 #include "evo/open_world.h"
+#include "evo/presentation/presentation.h"
 #include "evo/presentation/session.h"
 #include "evo/school/founders.h"
 #include "i4sim/blueprint/blueprint.h"
@@ -1022,6 +1023,101 @@ TEST_CASE("on a page that cannot end the program, Escape in Evo lands in the lau
                           (exits ? SessionStep::running : SessionStep::menu),
                       "on the desktop Escape is the window's, which closes before the step");
         CHECK(static_cast<bool>(lab.host.session()) == exits);
+    }
+}
+
+TEST_CASE("on a page that cannot end the program, Escape that cancels Evo's name draft keeps Evo running") {
+    Runtime runtime("Web Evo name draft", 1280, 800);
+    runtime.poll(false);
+    evo::WorldSettings settings;
+    settings.half_extents = {12, 10};
+    settings.rocks = 0;
+    settings.food_at_start = 0;
+    settings.food_per_second = 0;
+    settings.founders = 1;
+    settings.hunters = 0;
+    settings.mutate_founders = false;
+    settings.rescue_below = settings.hunter_rescue_below = 0;
+    auto first = evo::create_session(4, {{evo::Brain{}, 0}}, settings);
+    auto &application = first->application();
+    application.statistics = false;
+    LeftLab lab(Variant::evo, runtime.camera, false, std::move(first),
+                launcher::selection(Variant::evo, {0, 42, dotio::default_difficulty}).configuration);
+    const auto frame = [&](const Input &input) {
+        const auto step = lab.step(input, runtime.camera);
+        if (lab.host.session())
+            lab.host.session()->render(runtime);
+        return step;
+    };
+    REQUIRE(frame(lab.input.next_frame()) == SessionStep::running);
+    const auto target = application.world().creatures().front().position;
+    REQUIRE(frame(click_at(lab.input, runtime.camera.world_to_screen(target))) == SessionStep::running);
+    REQUIRE(application.selected() != nullptr);
+    REQUIRE(frame(click_at(lab.input, evo::brain_panel(runtime.camera.viewport).name_button.center())) ==
+            SessionStep::running);
+    REQUIRE_FALSE(lab.host.session()->close_on_escape());
+    CHECK_MESSAGE(frame(lab.input.tap(Key::escape).next_frame()) == SessionStep::running,
+                  "on the desktop this Escape only closes the draft, so on the web it must too");
+    REQUIRE(lab.host.session());
+    CHECK(lab.host.session()->close_on_escape());
+    CHECK_MESSAGE(frame(lab.input.tap(Key::escape).next_frame()) == SessionStep::menu,
+                  "the next Escape, with no draft open, leaves Evo");
+}
+
+TEST_CASE(
+    "on a page that cannot end the program, a finger's tap on a lab's settings EXIT lands in the menu") {
+    Runtime runtime("Web settings tap", 640, 480);
+    runtime.poll(false);
+    struct Lab {
+        Variant variant;
+        std::size_t sim_lines;
+    };
+    for (const auto &[variant, sim_lines] :
+         {Lab{Variant::demo, 4}, Lab{Variant::dotio, 3}, Lab{Variant::evo, 8}}) {
+        CAPTURE(static_cast<int>(variant));
+        LeftLab lab(variant, runtime.camera, false);
+        PanelLayout layout(sim_lines, runtime.camera.viewport, actions_of(variant));
+        CHECK(lab.step(lab.input.next_frame(), runtime.camera) == SessionStep::running);
+        CHECK(lab.step(settings_key(lab.input), runtime.camera) == SessionStep::running);
+        const auto exit = layout.overlay.screen_point(
+            runtime.camera.viewport, {SettingsOverlay::exit_x, layout.overlay.actions_y() + 3});
+        auto step = SessionStep::running;
+        for (std::int64_t finger = 1; finger < 5 && step == SessionStep::running; ++finger) {
+            layout.overlay.update(layout.mirror_input.touch_tap(finger, exit).next_frame(), layout.camera);
+            step = lab.step(lab.input.touch_tap(finger, exit).next_frame(), runtime.camera);
+        }
+        CHECK(step == SessionStep::menu);
+        CHECK_FALSE(lab.host.session());
+    }
+}
+
+TEST_CASE("on a page that cannot end the program, a lab left through EXIT starts again from the menu") {
+    Runtime runtime("Web exit again", 640, 480);
+    runtime.poll(false);
+    struct Lab {
+        Variant variant;
+        std::size_t sim_lines;
+    };
+    for (const auto &[variant, sim_lines] :
+         {Lab{Variant::demo, 4}, Lab{Variant::dotio, 3}, Lab{Variant::evo, 8}}) {
+        CAPTURE(static_cast<int>(variant));
+        LeftLab lab(variant, runtime.camera, false);
+        const auto selection = launcher::selection(variant, {0, 42, dotio::default_difficulty});
+        for (int round = 0; round < 2; ++round) {
+            CAPTURE(round);
+            if (round > 0)
+                lab.host.start({0, selection.configuration}, runtime.camera);
+            REQUIRE(lab.host.session());
+            PanelLayout layout(sim_lines, runtime.camera.viewport, actions_of(variant));
+            CHECK(lab.step(lab.input.next_frame(), runtime.camera) == SessionStep::running);
+            CHECK(lab.step(settings_key(lab.input), runtime.camera) == SessionStep::running);
+            auto step = SessionStep::running;
+            for (int frame = 0; frame < 4 && step == SessionStep::running; ++frame)
+                step = lab.step(layout.click_action(lab.input, SettingsOverlay::exit_x), runtime.camera);
+            CHECK(step == SessionStep::menu);
+            CHECK_FALSE(lab.host.session());
+            CHECK_FALSE_MESSAGE(lab.menu.exit_requested(), "the menu never asks to end the program");
+        }
     }
 }
 
