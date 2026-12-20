@@ -497,7 +497,9 @@ std::optional<fs::path> save_download(const fs::path &folder, std::string_view f
         return std::nullopt;
     std::error_code error;
     fs::create_directories(folder, error);
-    const auto name = utf8_path(file_name);
+    const auto name = utf8_path(file_name).filename();
+    if (name.empty() || name == "." || name == "..")
+        return std::nullopt;
     for (int copy = 1; copy <= 99; ++copy) {
         auto numbered = name.stem();
         numbered += "-" + std::to_string(copy);

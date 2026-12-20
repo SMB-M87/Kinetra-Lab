@@ -1,6 +1,7 @@
 #include "dotio/presentation/replay_file.h"
 
 #include <algorithm>
+#include <cctype>
 #include <exception>
 #include <string>
 
@@ -27,8 +28,12 @@ kinetra_lab::Budget replay_budget(bool web) {
 
 std::string replay_download_name(const OpenedReplay &replay) {
     std::string name = "dotio-replay-" + std::to_string(replay.seed);
-    if (!replay.date.empty())
-        name += "-" + replay.date;
+    std::string date;
+    for (const char letter : replay.date)
+        if (std::isalnum(static_cast<unsigned char>(letter)) != 0 || letter == '-')
+            date += letter;
+    if (!date.empty())
+        name += "-" + date;
     return name + ".txt";
 }
 
