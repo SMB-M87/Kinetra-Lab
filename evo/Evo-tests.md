@@ -363,10 +363,12 @@ A scenario per claim of `BodyScale` ([bodies and ecology](Evo-bodies-and-ecology
 - **Flows panel**: it keeps above the statistics' highest line in every kind of world and hides in a low window, shows nothing before the first whole minute, bands as tall as `flows_band()` says with the light's the tallest, the litter's and the heat's bars, nothing under pieces, and starts again at a restart.
 - **Kiln smoke**: a working kiln's smoke is drawn in the open world.
 - **The layer**: the layer is drawn at noon and at midnight.
+- **The hand's ring and the OS cursor**: two cases warp the real cursor, which on Windows every process on the desktop shares. So every `kinetra_evo_graphics:` case holds ctest's `RESOURCE_LOCK os_cursor` and they run one after another, and `warp_on_desktop` requires each warp target on the window's display, a 1024×768 desktop as on a GitHub Windows runner; the corner case's window is 960×600 for that ([#1208](https://github.com/SMB-M87/Kinetra-Lab/pull/1208)). To reproduce such a race on Linux, run with `SDL_VIDEODRIVER=x11` on one shared `Xvfb :N -screen 0 1024x768x24`; the presets' `offscreen` driver hides it.
 
 ### The program (`../CMakeLists.txt`, `*.cmake`)
 
 - **`kinetra_evo_arguments:`**: it checks the program's refusals and a census with hunters, `kinetra_evo_arguments:speed-table` among them.
+- **`kinetra_evo_graphics_cursor_lock`** (`cursor_lock.cmake`): fails when an Evo graphics case lacks `RESOURCE_LOCK os_cursor`.
 - **`kinetra_evo_arguments:school-cells`**: the option and its refusal.
 - **`kinetra_evo_arguments:world`** (`world.cmake`): it stores a world with the program, goes on from the file and compares the result, byte for byte, with one run of the whole time.
 - **`kinetra_evo_arguments:world`, bodies**: it stores a meadow of bodies, loads it on as bodies and refuses `--movement glide` for it.
