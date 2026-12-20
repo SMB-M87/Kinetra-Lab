@@ -2,6 +2,7 @@
 #include "i4sim/controller.h"
 #include "i4sim/presentation/detail/hud.h"
 #include "i4sim/presentation/detail/world_view.h"
+#include "i4sim/presentation/end_report.h"
 #include "i4sim/presentation/session.h"
 #include "i4sim/presentation/theme.h"
 #include "i4sim/testing/showcase.h"
@@ -35,11 +36,13 @@
 #include <fstream>
 #include <iterator>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <variant>
 #include <vector>
 
 using namespace kinetra;
@@ -1339,4 +1342,148 @@ TEST_CASE("i4sim clicks for a press its settings toolbar takes, not for one on t
                     camera);
     REQUIRE_MESSAGE(guided->sounds().size() == 1, "a press the guide takes clicks");
     CHECK(guided->sounds()[0].effect.tones[0].start_hz == kinetra::sounds::ui::click().tones[0].start_hz);
+}
+
+namespace {
+
+bool shows_card(const kinetra_lab::Session &session, std::string_view card) {
+    const auto &entries = session.explained().entries();
+    return std::ranges::any_of(entries,
+                               [&](const kinetra::ui::ExplainEntry &entry) { return entry.card == card; });
+}
+
+std::unique_ptr<kinetra_lab::Session> running_factory(const std::string &blueprint, unsigned ups = 200) {
+    return i4sim::create_session(42, i4sim::default_blueprint_directory(),
+                                 i4sim::default_blueprint_directory() / blueprint, true, ups);
+}
+
+}
+
+TEST_CASE("the end report names the run and shows its numbers, its throughput beside the busiest places") {
+    i4sim::RunReport report;
+    report.blueprint = "1680x960-";
+    report.seconds = 1800;
+    report.time_cap = 3600;
+    report.steps_per_second = 200;
+    report.completed = 40;
+    report.collisions = 3;
+    report.stall_count = 2;
+    report.waiting_share = 0.25;
+    report.throughput = {.bin_seconds = 60, .bin_ticks = 12000, .finished = {1, 4, 2}};
+    report.presence = {.width = 4, .height = 2, .cell_size = {100, 100}, .ticks = {0, 1, 2, 3, 4, 5, 6, 7}};
+    report.movers = {{"M1", 120, 0, 10}, {"M2", 300, 5, 20}};
+    report.stalls = {{.mover = 1, .started = 2000, .ticks = 400, .ongoing = true, .near = "Kuka_1"}};
+
+    auto screen = i4sim::end_report_screen(report);
+    CHECK(screen.title == "REPORT SO FAR");
+    CHECK(screen.badge == "PAUSED");
+    CHECK(screen.action == "CONTINUE");
+    CHECK(screen.subtitle == "1680x960- · 0:30:00 of 1:00:00 simulated");
+    CHECK(screen.card == i4sim::report_screen_card);
+    REQUIRE(screen.sections.size() == 4);
+    const auto &figures = std::get<kinetra::ui::EndFigures>(screen.sections[0]).figures;
+    const auto value = [&](std::string_view label) {
+        const auto found =
+            std::ranges::find_if(figures, [&](const auto &figure) { return figure.label == label; });
+        REQUIRE(found != figures.end());
+        return found->value;
+    };
+    CHECK(value("FINISHED") == "40");
+    CHECK(value("PER HOUR") == "80");
+    CHECK(value("CONTACTS") == "3");
+    CHECK(value("STALLS") == "2");
+    CHECK(value("LONGEST STALL") == "2 s");
+    CHECK(value("WAITING") == "25 %");
+    const auto &series = std::get<kinetra::ui::EndSeries>(screen.sections[1]);
+    CHECK(series.label == "THROUGHPUT · FINISHED PER 1 MIN");
+    CHECK(series.samples == std::vector<float>{1, 4, 2});
+    CHECK(series.high == 4);
+    REQUIRE(series.view);
+    CHECK(series.view->aspect == doctest::Approx(2));
+    const auto &movers = std::get<kinetra::ui::EndNotes>(screen.sections[2]).lines;
+    REQUIRE(movers.size() == 3);
+    CHECK(movers[1].starts_with("M2"));
+    const auto &stalls = std::get<kinetra::ui::EndNotes>(screen.sections[3]).lines;
+    REQUIRE(stalls.size() == 2);
+    CHECK(stalls[1] == "0:00:10  M2 near Kuka_1 · 2 s, still on");
+
+    report.finished = true;
+    screen = i4sim::end_report_screen(report);
+    CHECK(screen.title == "RUN COMPLETE");
+    CHECK(screen.badge == "TIME CAP");
+    CHECK(screen.action == "CLOSE");
+    CHECK(i4sim::clock_text(3725) == "1:02:05");
+    CHECK(i4sim::clock_text(-1) == "0:00:00");
+}
+
+TEST_CASE("P opens the report so far over a paused run, and P closes it so the run goes on") {
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    auto session = running_factory("1680x960+.json");
+    kinetra::SyntheticInput input;
+    for (int i = 0; i < 3; ++i)
+        session->advance(0.1, input.next_frame(), camera);
+    CHECK(shows_card(*session, i4sim::report_button_card));
+    CHECK_FALSE(shows_card(*session, i4sim::report_screen_card));
+    CHECK(session->status().ends_with("RUNNING"));
+
+    session->advance(0.1, input.tap(kinetra::Key::p).next_frame(), camera);
+    CHECK(shows_card(*session, i4sim::report_screen_card));
+    session->advance(0.1, input.next_frame(), camera);
+    CHECK(session->status().ends_with("PAUSED"));
+    session->advance(0.1, input.tap(kinetra::Key::p).next_frame(), camera);
+    CHECK_MESSAGE(shows_card(*session, i4sim::report_screen_card), "the report holds for its lock first");
+
+    session->advance(0.6, input.next_frame(), camera);
+    session->advance(0.1, input.tap(kinetra::Key::p).next_frame(), camera);
+    session->advance(0.1, input.next_frame(), camera);
+    CHECK_FALSE(shows_card(*session, i4sim::report_screen_card));
+    CHECK(session->status().ends_with("RUNNING"));
+}
+
+TEST_CASE("the REPORT button opens the report by mouse and by touch, and the world does not take the press") {
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    const auto button = i4sim::report_button_rect().center();
+
+    auto clicked = running_factory("1680x960+.json");
+    kinetra::SyntheticInput mouse;
+    clicked->advance(0.1, mouse.next_frame(), camera);
+    clicked->advance(0.1, mouse.move_to(button).click().next_frame(), camera);
+    clicked->advance(0.1, mouse.next_frame(), camera);
+    CHECK(shows_card(*clicked, i4sim::report_screen_card));
+
+    auto touched = running_factory("1680x960+.json");
+    kinetra::SyntheticInput finger;
+    touched->advance(0.1, finger.next_frame(), camera);
+    touched->advance(0.1, finger.touch_tap(1, button).next_frame(), camera);
+    touched->advance(0.1, finger.next_frame(), camera);
+    CHECK(shows_card(*touched, i4sim::report_screen_card));
+    touched->advance(0.6, finger.next_frame(), camera);
+    touched->advance(0.1, finger.touch_tap(2, {640, 760}).next_frame(), camera);
+    touched->advance(0.1, finger.next_frame(), camera);
+    CHECK_MESSAGE(!shows_card(*touched, i4sim::report_screen_card), "a tap after the lock continues");
+}
+
+TEST_CASE("a run that reaches its time cap opens RUN COMPLETE by itself, once") {
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    auto session = running_factory("1680x960-.json", 100000);
+    kinetra::SyntheticInput input;
+    int frames = 0;
+    while (!shows_card(*session, i4sim::report_screen_card) && frames++ < 2000)
+        session->advance(0.25, input.next_frame(), camera);
+    REQUIRE(shows_card(*session, i4sim::report_screen_card));
+    CHECK(session->status().ends_with("PAUSED"));
+
+    session->advance(0.6, input.next_frame(), camera);
+    session->advance(0.1, input.tap(kinetra::Key::enter).next_frame(), camera);
+    session->advance(0.1, input.next_frame(), camera);
+    CHECK_FALSE(shows_card(*session, i4sim::report_screen_card));
+    session->advance(0.1, input.next_frame(), camera);
+    CHECK_MESSAGE(!shows_card(*session, i4sim::report_screen_card),
+                  "a closed report stays closed at the cap");
+
+    session->advance(0.1, input.tap(kinetra::Key::p).next_frame(), camera);
+    CHECK_MESSAGE(shows_card(*session, i4sim::report_screen_card), "P reopens it after the cap");
 }

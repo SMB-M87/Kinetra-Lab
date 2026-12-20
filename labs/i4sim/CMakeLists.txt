@@ -51,7 +51,7 @@ target_link_libraries(kinetra_i4sim PRIVATE kinetra_i4sim_logic kinetra_lab_stor
 kinetra_i4sim_bundle_blueprints(kinetra_i4sim)
 kinetra_executable_icon(kinetra_i4sim)
 if(KINETRA_BUILD_RUNTIME)
-    add_library(kinetra_i4sim_presentation src/presentation/blueprint_screen.cpp src/presentation/hud.cpp
+    add_library(kinetra_i4sim_presentation src/presentation/blueprint_screen.cpp src/presentation/end_report.cpp src/presentation/hud.cpp
         src/presentation/session.cpp src/presentation/world_view.cpp)
     target_link_libraries(kinetra_i4sim_presentation
         PUBLIC kinetra_i4sim_logic kinetra_lab kinetra_lab_storage Kinetra::Launcher)

@@ -10,6 +10,7 @@ The explain cards of everything i4sim draws over a loaded blueprint, as `card` b
 - [The debug menu](#the-debug-menu)
 - [The inspector](#the-inspector)
 - [The settings panel](#the-settings-panel)
+- [The end report](#the-end-report)
 - [The rest of the screen](#the-rest-of-the-screen)
 - [Colors](#colors)
 
@@ -766,6 +767,22 @@ title: Exit
 what: Ends the program.
 why: Nothing is saved: a blueprint and a seed give the same run again.
 try: Restart with the same seed and see the same run.
+```
+
+## The end report
+
+```card id=i4sim.report.button
+title: Report button
+what: Opens the run's report so far, as P does; the run waits under it.
+why: A run without a time cap never ends by itself, so the report is there on request too.
+try: Open the report after a few minutes, then again later, and compare.
+```
+
+```card id=i4sim.report.screen
+title: End report
+what: The run in numbers: finished products, throughput over time, the busiest places, the movers that waited most and the longest stalls.
+why: It shows the same numbers that batch mode writes to summary.json.
+try: Run a blueprint to its time cap, or press P at any moment.
 ```
 
 ## The rest of the screen
