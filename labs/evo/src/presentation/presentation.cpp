@@ -1670,9 +1670,13 @@ void draw_pack(Runtime &runtime, const Application &application, const HandPrevi
     }
 }
 
+bool pointer_known(const kinetra::Input &input) {
+    return input.touch_events == 0 && (input.mouse.x != 0 || input.mouse.y != 0);
+}
+
 void draw_hand_preview(Runtime &runtime, const Application &application, bool brain_shown) {
     const auto mouse = runtime.input().mouse;
-    if (!pointer_on_world(runtime, brain_shown))
+    if (!pointer_known(runtime.input()) || !pointer_on_world(runtime, brain_shown))
         return;
     const auto preview = application.hand_preview(runtime.camera.screen_to_world(mouse));
     const auto color =

@@ -1,4 +1,5 @@
 #include "evo/configuration.h"
+#include "evo/genes.h"
 #include "evo/graduates.h"
 #include "evo/ladder.h"
 #include "evo/observatory.h"
@@ -14,6 +15,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -321,4 +323,138 @@ TEST_CASE("an observatory of a river world writes one line per trip with what fo
         CHECK((line.find("\"path\":") != std::string::npos) == !world.trips()[index].path.empty());
     }
     std::filesystem::remove_all(directory);
+}
+
+TEST_CASE("a hungry grazer who knows ACROSS goes for food before the way across") {
+    auto world = river_world(1);
+    const auto &river = *world.river();
+    const float breed = evo::river_settings().breed_energy;
+    const auto to_ford = [&](std::optional<kinetra::Vec2> target) {
+        return target && std::ranges::any_of(world.camps(), [&](const evo::Camp &camp) {
+                   return camp.ford && (*target == river.ford_beyond(*camp.ford, false) ||
+                                        *target == river.ford_beyond(*camp.ford, true));
+               });
+    };
+    const auto with_energy = [&](evo::Creature creature, float share) {
+        creature.energy = breed * evo::scale_of(creature.body).mass * share;
+        creature.temperament.diligence = 1;
+        return creature;
+    };
+    std::optional<evo::Creature> walker;
+    while (world.seconds() < 600 && !walker) {
+        world.tick();
+        for (const auto &creature : world.creatures())
+            if (creature.role == evo::Role::grazer && !river.across(creature.position) &&
+                (creature.know_how & evo::across_know_how) != 0 &&
+                std::ranges::all_of(creature.carried, [](auto count) { return count == 0; }) &&
+                to_ford(world.attractor_of(with_energy(creature, 1))))
+                walker = creature;
+    }
+    REQUIRE(walker.has_value());
+    CHECK_FALSE(to_ford(world.attractor_of(with_energy(*walker, 0.9f))));
+    CHECK_FALSE(to_ford(world.attractor_of(with_energy(*walker, 0.1f))));
+}
+
+namespace {
+
+evo::Creature at_share_of_breeding(evo::Creature creature, float share) {
+    creature.energy = evo::river_settings().breed_energy * evo::scale_of(creature.body).mass * share;
+    creature.temperament.diligence = 1;
+    return creature;
+}
+
+bool empty_handed(const evo::Creature &creature) {
+    return std::ranges::all_of(creature.carried, [](auto count) { return count == 0; });
+}
+
+bool at_a_ford_end(const evo::River &river, std::optional<kinetra::Vec2> target) {
+    return target && std::ranges::any_of(std::array{evo::Ford::narrow, evo::Ford::wide}, [&](evo::Ford ford) {
+               return *target == river.ford_beyond(ford, false) || *target == river.ford_beyond(ford, true);
+           });
+}
+
+}
+
+TEST_CASE("a hungry grazer bringing stone back across still takes its ford home") {
+    auto world = river_world(1);
+    const auto &river = *world.river();
+    std::optional<evo::Creature> bearer;
+    while (world.seconds() < 600 && !bearer) {
+        world.tick();
+        for (const auto &creature : world.creatures())
+            if (creature.role == evo::Role::grazer && river.across(creature.position) &&
+                !empty_handed(creature) &&
+                at_a_ford_end(river, world.attractor_of(at_share_of_breeding(creature, 1))))
+                bearer = creature;
+    }
+    REQUIRE(bearer.has_value());
+    CHECK(at_a_ford_end(river, world.attractor_of(at_share_of_breeding(*bearer, 0.1f))));
+    CHECK(world.attractor_of(at_share_of_breeding(*bearer, 0.1f)) ==
+          world.attractor_of(at_share_of_breeding(*bearer, 1)));
+}
+
+TEST_CASE("an empty-handed grazer who knows ACROSS seeks the stone ground on the far bank only when fed") {
+    auto world = river_world(1);
+    const auto &river = *world.river();
+    const auto stone_ground = river.stone_ground.center();
+    std::optional<evo::Creature> seeker;
+    while (world.seconds() < 600 && !seeker) {
+        world.tick();
+        for (const auto &creature : world.creatures())
+            if (creature.role == evo::Role::grazer && river.across(creature.position) &&
+                empty_handed(creature) && (creature.know_how & evo::across_know_how) != 0 &&
+                world.attractor_of(at_share_of_breeding(creature, 1)) == stone_ground)
+                seeker = creature;
+    }
+    REQUIRE(seeker.has_value());
+    CHECK(world.attractor_of(at_share_of_breeding(*seeker, 0.999f)) != stone_ground);
+    CHECK(world.attractor_of(at_share_of_breeding(*seeker, 0.1f)) != stone_ground);
+}
+
+TEST_CASE("a hungry grazer who knows ACROSS seeks what one who does not know it seeks") {
+    auto world = river_world(1);
+    const auto &river = *world.river();
+    std::optional<evo::Creature> walker;
+    while (world.seconds() < 600 && !walker) {
+        world.tick();
+        for (const auto &creature : world.creatures())
+            if (creature.role == evo::Role::grazer && !river.across(creature.position) &&
+                empty_handed(creature) && (creature.know_how & evo::across_know_how) != 0 &&
+                at_a_ford_end(river, world.attractor_of(at_share_of_breeding(creature, 1))))
+                walker = creature;
+    }
+    REQUIRE(walker.has_value());
+    auto unknowing = *walker;
+    unknowing.know_how &= static_cast<std::uint8_t>(~evo::across_know_how);
+    for (const float share : {0.999f, 0.5f, 0.1f})
+        CHECK(world.attractor_of(at_share_of_breeding(*walker, share)) ==
+              world.attractor_of(at_share_of_breeding(unknowing, share)));
+    CHECK(world.attractor_of(at_share_of_breeding(*walker, 1)) !=
+          world.attractor_of(at_share_of_breeding(unknowing, 1)));
+}
+
+TEST_CASE("the bar a grazer who knows ACROSS must reach before the way across grows with its body's mass") {
+    auto world = river_world(1);
+    const auto &river = *world.river();
+    const float breed = evo::river_settings().breed_energy;
+    std::optional<evo::Creature> walker;
+    while (world.seconds() < 600 && !walker) {
+        world.tick();
+        for (const auto &creature : world.creatures())
+            if (creature.role == evo::Role::grazer && !river.across(creature.position) &&
+                empty_handed(creature) && (creature.know_how & evo::across_know_how) != 0 &&
+                at_a_ford_end(river, world.attractor_of(at_share_of_breeding(creature, 1))))
+                walker = creature;
+    }
+    REQUIRE(walker.has_value());
+    auto heavy = *walker;
+    heavy.body.size = evo::size_range[1];
+    const float heavy_mass = evo::scale_of(heavy.body).mass;
+    const float own_mass = evo::scale_of(walker->body).mass;
+    REQUIRE(heavy_mass > own_mass * 1.25f);
+    REQUIRE(at_a_ford_end(river, world.attractor_of(at_share_of_breeding(heavy, 1))));
+    auto fed_for_its_old_body = at_share_of_breeding(heavy, 1);
+    fed_for_its_old_body.energy = breed * own_mass * 1.2f;
+    CHECK_FALSE(at_a_ford_end(river, world.attractor_of(fed_for_its_old_body)));
+    CHECK_FALSE(at_a_ford_end(river, world.attractor_of(at_share_of_breeding(heavy, 0.95f))));
 }
