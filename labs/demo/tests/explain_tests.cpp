@@ -1,8 +1,10 @@
 #include "demo/application.h"
+#include "demo/presentation/renderer.h"
 #include "demo/presentation/session.h"
 #include "demo/testing/scenes.h"
 
 #include "kinetra_lab/settings.h"
+#include "kinetra_lab/testing/touch_session.h"
 
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/runtime/ui/explain_mode.h>
@@ -347,4 +349,33 @@ TEST_CASE("Demo's toolbar holds SETTINGS and ?, and DEBUG beside ? in debug mode
         INFO("DEBUG MODE on again: three buttons");
         check_toolbar(*session, three);
     }
+}
+
+TEST_CASE("on a phone Demo's explain card keeps clear of its touch controls wherever the finger rests") {
+    auto camera = demo::testing::session_camera();
+    camera.viewport = {844, 390};
+    auto session =
+        demo::create_session(8, 42, demo::Scenario::terrain, std::make_shared<demo::GuideMemory>());
+    kinetra_lab::testing::TouchSession touch{*session, camera};
+    touch.show_controls();
+    const auto areas = kinetra_lab::testing::shown_areas(demo::touch_controls(), camera.viewport);
+    REQUIRE(areas.size() == 3);
+    touch.tap_help();
+    REQUIRE(session->explaining());
+    const auto sweep = kinetra_lab::testing::sweep_explain_cards(touch, areas);
+    CHECK(sweep.shown > 0);
+    for (const kinetra::Vec2 point : sweep.covering)
+        FAIL_CHECK("the card covers a control with the finger at " << point.x << "," << point.y);
+}
+
+TEST_CASE("Demo hides its touch controls for digits typed into its debug menu, through the session") {
+    auto camera = demo::testing::session_camera();
+    auto session =
+        demo::create_session(8, 42, demo::Scenario::terrain, std::make_shared<demo::GuideMemory>());
+    kinetra_lab::testing::TouchSession touch{*session, camera};
+    touch.show_controls();
+    REQUIRE(touch.shows("demo.hud.move_stick"));
+    const auto seen = kinetra_lab::testing::type_digit_on_debug_row(touch, "demo.hud.move_stick");
+    REQUIRE_MESSAGE(seen.shown_with_finger, "the controls show while a finger rests on the menu");
+    CHECK_FALSE_MESSAGE(seen.shown_after_digit, "a digit the debug menu kept still hides them");
 }

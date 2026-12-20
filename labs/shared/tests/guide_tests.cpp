@@ -9,6 +9,7 @@
 #include <doctest/doctest.h>
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <cstddef>
 #include <memory>
 #include <optional>
@@ -79,6 +80,85 @@ TEST_CASE("a tap on the `?` button is the guide's, elsewhere the world's") {
     };
     CHECK_FALSE(tapped(Guide::help_rect().center()));
     CHECK(tapped({600, 400}));
+}
+
+TEST_CASE("on a dense screen the `?` button's touch target and tap slop grow with the density") {
+    Fixture fixture;
+    const auto edge = [](float density) {
+        const kinetra::Vec2 help = Guide::help_rect().center();
+        float gap = 0;
+        while (gap < 400 &&
+               Guide::on_help({help.x, Guide::help_rect().bottom() + gap}, kinetra::Device::touch, density))
+            gap += 1;
+        return kinetra::Vec2{help.x, Guide::help_rect().bottom() + gap};
+    };
+    const auto kept = [&](kinetra::Vec2 from, kinetra::Vec2 to, float density) {
+        kinetra::SyntheticInput finger;
+        finger.touch_down(1, from);
+        if (from.y != to.y)
+            finger.touch_move(1, to);
+        kinetra::Input input = finger.next_frame();
+        input.density = density;
+        return fixture.guide.world_input(input).fingers.size();
+    };
+    const kinetra::Vec2 beside = edge(1);
+    REQUIRE(Guide::on_help(beside, kinetra::Device::touch, 2));
+    CHECK(kept(beside, beside, 1) == 1);
+    CHECK(kept(beside, beside, 2) == 0);
+    const kinetra::Vec2 outside = edge(2);
+    const kinetra::Vec2 drifted = outside - kinetra::Vec2{0, 20};
+    REQUIRE(Guide::on_help(drifted, kinetra::Device::touch, 2));
+    CHECK(kept(outside, drifted, 1) == 1);
+    CHECK(kept(outside, drifted, 2) == 0);
+}
+
+namespace {
+std::optional<ui::Rect> card_beside_world(const std::vector<ui::Rect> &clear) {
+    Fixture fixture;
+    fixture.guide.keep_clear(clear);
+    kinetra::SyntheticInput mouse;
+    fixture.frame(mouse.move_to(Guide::help_rect().center()).click().next_frame());
+    REQUIRE(fixture.guide.explaining());
+    mouse.move_to({420, 320});
+    for (int i = 0; i < 4; ++i)
+        fixture.frame(mouse.next_frame(), false, 0.25);
+    const ui::Rect world{{400, 300}, {40, 40}};
+    for (const auto &entry : fixture.guide.explained().entries())
+        if (entry.card == "t.world" && !(entry.rect == world))
+            return entry.rect;
+    return std::nullopt;
+}
+}
+
+TEST_CASE("the guide's explain card keeps clear of the areas it was given, and without any stays put") {
+    const auto plain = card_beside_world({});
+    REQUIRE(plain);
+    const auto beside = card_beside_world({ui::Rect{{0, 700}, {60, 60}}});
+    REQUIRE(beside);
+    CHECK(beside->left() == plain->left());
+    CHECK(beside->top() == plain->top());
+    const auto moved = card_beside_world({*plain});
+    REQUIRE(moved);
+    const float x = std::min(moved->right(), plain->right()) - std::max(moved->left(), plain->left());
+    const float y = std::min(moved->bottom(), plain->bottom()) - std::max(moved->top(), plain->top());
+    CHECK_FALSE((x >= 1 && y >= 1));
+    CHECK(moved->left() >= 0);
+    CHECK(moved->top() >= 0);
+    CHECK(moved->right() <= 1280);
+    CHECK(moved->bottom() <= 800);
+}
+
+TEST_CASE("the drawn frame keeps a finger that is still down, at its place, without starting it again") {
+    Fixture fixture;
+    kinetra::SyntheticInput finger;
+    fixture.guide.remember_shown(finger.touch_down(1, {420, 320}).touch_tap(2, {600, 400}).next_frame());
+    const auto &fingers = fixture.guide.shown_input().fingers;
+    REQUIRE(fingers.size() == 1);
+    CHECK(fingers[0].id == 1);
+    CHECK(fingers[0].position.x == 420);
+    CHECK(fingers[0].position.y == 320);
+    CHECK_FALSE(fingers[0].started);
+    CHECK(fingers[0].down);
 }
 
 TEST_CASE("on a phone a drifting tap beside the `?` button turns explain mode on and stays from the world "

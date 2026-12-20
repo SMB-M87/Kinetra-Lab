@@ -1,6 +1,7 @@
 #include "demo/presentation/renderer.h"
 #include "demo/presentation/session.h"
 #include "demo/zoom.h"
+#include "kinetra_lab/guide.h"
 #include "kinetra_lab/session.h"
 
 #include <kinetra/runtime/debug_menu.h>
@@ -604,6 +605,31 @@ TEST_CASE("Demo draws its touch controls only while touch is the device") {
     CHECK_MESSAGE(frame_at(input.next_frame()) == without, "a key must hide the controls");
 }
 
+TEST_CASE("Demo hides its touch controls for digits typed into its debug menu") {
+    Runtime runtime("Demo touch keys", 640, 400);
+    runtime.reader().read_back(true);
+    auto session = demo::create_session(8, 42);
+    SyntheticInput input;
+    input.move_to({320, 200});
+    auto layout = demo::touch_controls();
+    layout.read(SyntheticInput{}.next_frame(), demo::bindings(), {}, runtime.camera.viewport);
+    const auto turn = layout.states()[1];
+    const auto frame_at = [&](const kinetra::Input &frame_input) {
+        session->advance(0, frame_input, runtime.camera);
+        session->render(runtime);
+        const auto pixel =
+            runtime.reader().frame().pixel(int(turn.center.x + turn.radius - 2), int(turn.center.y));
+        return std::array{pixel[0], pixel[1], pixel[2]};
+    };
+    frame_at(input.next_frame());
+    const auto hidden = frame_at(input.tap(Key::shift).tap(Key::control).next_frame());
+    frame_at(input.touch_down(1, row_point(*session, runtime.camera.viewport, "UPS")).next_frame());
+    const auto shown = frame_at(input.next_frame());
+    REQUIRE_MESSAGE(shown != hidden, "a finger resting on the menu must show the controls");
+    frame_at(input.type("3").next_frame());
+    CHECK_MESSAGE(frame_at(input.next_frame()) == hidden, "digits the debug menu kept must still hide them");
+}
+
 TEST_CASE("Demo clicks for a press its settings toolbar takes, not for one on the world") {
     kinetra::Camera2D camera;
     camera.viewport = {1280, 800};
@@ -628,4 +654,45 @@ TEST_CASE("Demo clicks for a press its settings toolbar takes, not for one on th
     REQUIRE(session->sounds().size() == 1);
     CHECK(session->sounds()[0].effect.count == kinetra::sounds::ui::click().count);
     CHECK(session->sounds()[0].effect.tones[0].start_hz == kinetra::sounds::ui::click().tones[0].start_hz);
+}
+
+TEST_CASE("on a phone a tap on ? turns explain mode on, and it stays on after the finger lifts (#1167)") {
+    Runtime runtime("Demo phone", 412, 915);
+    auto session = demo::create_session(6, 42);
+    SyntheticInput input;
+    const auto frame = [&] {
+        REQUIRE(runtime.poll(false));
+        session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+        session->render(runtime);
+    };
+    frame();
+    input.touch_tap(1, kinetra_lab::Guide::help_rect().center());
+    frame();
+    CHECK(session->explaining());
+    for (int i = 0; i < 10; ++i)
+        frame();
+    CHECK_MESSAGE(session->explaining(), "the drawn frame took the lifted finger as a second tap");
+}
+
+TEST_CASE("on a phone a second tap on ? turns explain mode off, and it stays off after the finger lifts") {
+    Runtime runtime("Demo phone off", 412, 915);
+    auto session = demo::create_session(6, 42);
+    SyntheticInput input;
+    const auto frame = [&] {
+        REQUIRE(runtime.poll(false));
+        session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+        session->render(runtime);
+    };
+    frame();
+    input.touch_tap(1, kinetra_lab::Guide::help_rect().center());
+    frame();
+    for (int i = 0; i < 10; ++i)
+        frame();
+    REQUIRE(session->explaining());
+    input.touch_tap(2, kinetra_lab::Guide::help_rect().center());
+    frame();
+    CHECK_FALSE(session->explaining());
+    for (int i = 0; i < 10; ++i)
+        frame();
+    CHECK_FALSE_MESSAGE(session->explaining(), "the drawn frame took the lifted finger as a second tap");
 }
