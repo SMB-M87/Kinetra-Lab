@@ -6,14 +6,12 @@
 #include "evo/open_world.h"
 #include "evo/presentation/presentation.h"
 #include "evo/presentation/session.h"
-#include "evo/school/founders.h"
 #include "i4sim/blueprint/blueprint.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
 #include "launcher/alone.h"
 #include "launcher/applications.h"
-#include "launcher/school_wait.h"
 #include <SDL2/SDL.h>
 #include <glad/glad.h>
 #include <kinetra/runtime/debug_menu.h>
@@ -29,7 +27,6 @@
 
 #include <algorithm>
 #include <array>
-#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -38,7 +35,6 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
-#include <thread>
 #include <utility>
 #include <vector>
 
@@ -66,8 +62,7 @@ std::unique_ptr<Session> start(Variant variant, Camera2D &camera,
     const launcher::Options options{0, 42, difficulty};
     auto registrations = launcher::applications(options);
     const auto selection = launcher::selection(variant, options);
-    return launcher::schooled(registrations.at(selection.application).create(camera, selection.configuration),
-                              camera);
+    return registrations.at(selection.application).create(camera, selection.configuration);
 }
 
 std::string status(Session &session) {
@@ -412,25 +407,12 @@ TEST_CASE("every launch creates a clean session with its own camera") {
 }
 
 namespace {
-Session &evo_world(Session &session, Camera2D &camera) {
-    auto *wait = dynamic_cast<launcher::SchoolWait *>(&session);
-    if (!wait)
-        return session;
-    SyntheticInput input;
-    while (!wait->world()) {
-        REQUIRE(wait->request() == kinetra::SessionRequest::none);
-        wait->advance(0, input.next_frame(), camera);
-    }
-    return *wait->world();
-}
-
 std::string evo_status_after(std::unique_ptr<Session> session, int seconds, Camera2D &camera) {
-    auto &world = evo_world(*session, camera);
-    dynamic_cast<kinetra_lab::Session &>(world).run_every_due_tick();
+    dynamic_cast<kinetra_lab::Session &>(*session).run_every_due_tick();
     SyntheticInput input;
     for (int second = 0; second < seconds; ++second)
-        world.advance(1, input.next_frame(), camera);
-    return status(world);
+        session->advance(1, input.next_frame(), camera);
+    return status(*session);
 }
 }
 
@@ -442,7 +424,6 @@ TEST_CASE("Evo starts one line at once, from a stored graduate, as the world the
     const auto registrations = launcher::applications({0, seed, dotio::default_difficulty});
     const auto &registration = registrations.at(static_cast<std::size_t>(Variant::evo));
     auto session = registration.create(runtime.camera, static_cast<std::size_t>(EvoHabitat::one_line));
-    REQUIRE(dynamic_cast<launcher::SchoolWait *>(session.get()) == nullptr);
     const auto &application = dynamic_cast<evo::Session &>(*session).application();
     CHECK(application.seed() == seed);
     CHECK(application.one_line());
@@ -458,7 +439,7 @@ TEST_CASE("Evo starts one line at once, from a stored graduate, as the world the
     CHECK(world.settings().food_per_second == measured.settings().food_per_second);
 }
 
-TEST_CASE("Evo starts each launcher configuration with its schooled tribes and its selected settings") {
+TEST_CASE("Evo starts every card's world at once, with compiled-in founders and no school") {
     using launcher::EvoHabitat;
     Runtime runtime("Launcher integration", 160, 120);
     runtime.poll(false);
@@ -467,57 +448,37 @@ TEST_CASE("Evo starts each launcher configuration with its schooled tribes and i
     const auto &registration = registrations.at(static_cast<std::size_t>(Variant::evo));
     struct Row {
         EvoHabitat row;
+        evo::Configuration configuration;
         evo::Habitat habitat;
-        bool hunters;
-        bool tools{};
-        bool settling{};
     };
-    for (const auto &[row, habitat, hunters, tools, settling] :
-         {Row{EvoHabitat::meadow, evo::Habitat::meadow, false},
-          Row{EvoHabitat::meadow_with_hunters, evo::Habitat::meadow, true},
-          Row{EvoHabitat::maze, evo::Habitat::maze, false},
-          Row{EvoHabitat::maze_with_hunters, evo::Habitat::maze, true},
-          Row{EvoHabitat::rift, evo::Habitat::rift, false},
-          Row{EvoHabitat::rift_with_tools, evo::Habitat::rift, false, true},
-          Row{EvoHabitat::meadow_with_camps, evo::Habitat::meadow, true, false, true},
-          Row{EvoHabitat::open_world, evo::Habitat::open, false, false, true},
-          Row{EvoHabitat::settlers, evo::Habitat::meadow, false, false, true}}) {
+    for (const auto &[row, configuration, habitat] :
+         {Row{EvoHabitat::one_line, evo::Configuration::one_line, evo::Habitat::meadow},
+          Row{EvoHabitat::open_world, evo::Configuration::open_world, evo::Habitat::open},
+          Row{EvoHabitat::river, evo::Configuration::river, evo::Habitat::river}}) {
         CAPTURE(static_cast<int>(row));
         runtime.camera.position = {40, -7};
         auto session = registration.create(runtime.camera, static_cast<std::size_t>(row));
         CHECK(session->title() == "Evo");
         CHECK_MESSAGE((runtime.camera.position.x == 0 && runtime.camera.position.y == 0),
                       "the start kept the camera of what ran before");
-        const bool schooled = dynamic_cast<launcher::SchoolWait *>(session.get()) != nullptr;
-        CHECK(schooled == (row == EvoHabitat::meadow || row == EvoHabitat::settlers));
-        if (schooled)
-            session->render(runtime);
-        auto &world = evo_world(*session, runtime.camera);
-        const auto &application = dynamic_cast<evo::Session &>(world).application();
+        auto *started = dynamic_cast<evo::Session *>(session.get());
+        REQUIRE_MESSAGE(started, "the card did not start Evo's world at once");
+        const auto &application = started->application();
         const bool release = row == EvoHabitat::open_world;
-        CHECK(application.tool_available(evo::HandTool::hunters));
+        CHECK(application.seed() == (release ? evo::open_world_seed : seed));
+        CHECK(evo::configuration_of(application.world().settings()) == configuration);
+        CHECK((application.world().ticks() > 0) == release);
+        CHECK(application.world().settings().habitat == habitat);
+        CHECK(application.world().settings().settling);
+        CHECK_FALSE(application.world().settings().tools);
+        CHECK(application.world().settings().experience_rate == 0.f);
+        CHECK((application.world().open_terrain() != nullptr) == release);
+        CHECK(application.tool_available(evo::HandTool::hunters) == release);
         if (release)
             CHECK(application.hunter_founder()->brain.genome() ==
                   evo::stored_open_world_hunter().brain.genome());
-        CHECK(application.seed() == (release                       ? evo::open_world_seed
-                                     : row == EvoHabitat::settlers ? launcher::evo_settlers_seed
-                                                                   : seed));
-        CHECK(evo::configuration_of(application.world().settings()) == static_cast<evo::Configuration>(row));
-        CHECK((application.world().ticks() > 0) == release);
-        CHECK(application.world().settings().habitat == habitat);
-        CHECK(application.world().settings().tools == tools);
-        CHECK(application.world().settings().settling == settling);
-        CHECK(application.world().settings().experience_rate ==
-              (tools ? evo::experience_learning_rate : 0.f));
-        CHECK(application.world().rift_gate().has_value() == (habitat == evo::Habitat::rift));
-        CHECK((application.world().open_terrain() != nullptr) == (habitat == evo::Habitat::open));
-        CHECK(application.world().work_sites().has_value() == tools);
-        CHECK(application.world().stones().empty() == !tools);
-        const auto count = evo::census(application.world());
-        REQUIRE(count.tribes.size() == (release ? evo::habitats.size() : 3));
-        for (const auto living : count.tribes)
-            CHECK(living > 0);
-        CHECK(count.hunters == (hunters ? static_cast<std::size_t>(evo::school::default_hunters) : 0));
+        else
+            CHECK(application.world().creatures().size() == 1);
         SyntheticInput input;
         session->advance(0, input.next_frame(), runtime.camera);
         session->render(runtime);
@@ -535,84 +496,54 @@ TEST_CASE("Evo starts each launcher configuration with its schooled tribes and i
     CHECK(evo_status_after(
               registration.create(runtime.camera, static_cast<std::size_t>(EvoHabitat::open_world)), 5,
               runtime.camera) == released);
-
-    const auto hunted_maze = static_cast<std::size_t>(EvoHabitat::maze_with_hunters);
-    evo::WorldSettings settings;
-    settings.habitat = evo::Habitat::maze;
-    settings.hunters = evo::school::default_hunters;
-    settings.movement = evo::default_movement;
-    const auto by_hand = evo_status_after(
-        evo::create_session(
-            seed, evo::school::founders(seed, evo::school::Schools::all, evo::school::HunterSchool::demo),
-            settings),
-        5, runtime.camera);
-    CHECK(by_hand.find("tick 0 ") == std::string::npos);
-    for (int start = 0; start < 2; ++start)
-        CHECK(evo_status_after(registration.create(runtime.camera, hunted_maze), 5, runtime.camera) ==
-              by_hand);
-
-    evo::WorldSettings film;
-    film.settling = true;
-    film.movement = evo::default_movement;
-    const auto film_seed = launcher::evo_settlers_seed;
-    CHECK(
-        evo_status_after(registration.create(runtime.camera, static_cast<std::size_t>(EvoHabitat::settlers)),
-                         5, runtime.camera) ==
-        evo_status_after(
-            evo::create_session(film_seed, evo::school::grazer_founders(film_seed, evo::school::Schools::all),
-                                film),
-            5, runtime.camera));
+    CHECK(evo_status_after(registration.create(runtime.camera, static_cast<std::size_t>(EvoHabitat::river)),
+                           5, runtime.camera) ==
+          evo_status_after(evo::create_session(seed, evo::graduate_founders(evo::stored_schools()),
+                                               evo::river_settings(), nullptr, std::nullopt),
+                           5, runtime.camera));
 }
 
-TEST_CASE("the founders' school wait draws while they learn, and Escape goes back to the page") {
-    using launcher::SchoolWait;
+TEST_CASE("Evo's one line and river grow from any launcher seed, the open world from its own") {
+    using launcher::EvoHabitat;
     Runtime runtime("Launcher integration", 160, 120);
     runtime.poll(false);
-    std::atomic<bool> released{false};
-    bool founded = false;
-    SchoolWait wait(
-        [&](const evo::school::Graduated &graduated) {
-            while (!released.load())
-                std::this_thread::yield();
-            graduated({"Demo", false, 0, {}});
-            return std::vector<evo::Founder>{};
-        },
-        1, "Demo teaches them.",
-        [&](const std::vector<evo::Founder> &) {
-            founded = true;
-            return std::unique_ptr<Session>{};
-        });
-    SyntheticInput input;
-    wait.advance(0.5, input.next_frame(), runtime.camera);
-    wait.render(runtime);
-    CHECK(wait.title() == "Evo");
-    CHECK_FALSE(wait.close_on_escape());
-    CHECK(wait.world() == nullptr);
-    wait.advance(0, input.tap(Key::escape).next_frame(), runtime.camera);
-    CHECK(wait.request() == kinetra::SessionRequest::configurations);
-    released = true;
-    CHECK_FALSE(founded);
+    const auto founders = evo::graduate_founders(evo::stored_schools());
+    for (const std::uint32_t seed : {0U, 1U, 7U, 4294967295U}) {
+        CAPTURE(seed);
+        const auto registrations = launcher::applications({0, seed, dotio::default_difficulty});
+        const auto &registration = registrations.at(static_cast<std::size_t>(Variant::evo));
+        for (const auto &[row, settings] : {std::pair{EvoHabitat::one_line, evo::one_line_settings()},
+                                            std::pair{EvoHabitat::river, evo::river_settings()}}) {
+            CAPTURE(static_cast<int>(row));
+            auto session = registration.create(runtime.camera, static_cast<std::size_t>(row));
+            const auto &application = dynamic_cast<evo::Session &>(*session).application();
+            CHECK(application.seed() == seed);
+            const evo::World measured(settings, seed, founders);
+            const evo::World other(settings, seed + 1, founders);
+            REQUIRE_MESSAGE(!std::ranges::equal(measured.food(), other.food()),
+                            "two seeds grow the same food: this check cannot see the seed");
+            CHECK(std::ranges::equal(application.world().food(), measured.food()));
+        }
+        auto open = registration.create(runtime.camera, static_cast<std::size_t>(EvoHabitat::open_world));
+        CHECK(dynamic_cast<evo::Session &>(*open).application().seed() == evo::open_world_seed);
+    }
+}
 
-    CHECK(SchoolWait::seconds_left(0, 0, 3) >= 5);
-    CHECK(SchoolWait::seconds_left(2, 1, 3) == 4);
-    CHECK(SchoolWait::seconds_left(3, 3, 3) == 0);
-    CHECK(SchoolWait::seconds_left(130, 0, 3) > 1);
-
-    auto schooling = std::make_unique<SchoolWait>(
-        [](const evo::school::Graduated &graduated) {
-            graduated({"Demo", false, 0, {}});
-            return std::vector<evo::Founder>{};
-        },
-        1, "Demo teaches them.",
-        [&](const std::vector<evo::Founder> &) { return start(Variant::demo, runtime.camera); });
-    CHECK(launcher::shown(schooling.get()) == schooling.get());
-    schooling->finish(runtime.camera);
-    REQUIRE(schooling->world() != nullptr);
-    CHECK(launcher::shown(schooling.get()) == schooling->world());
-    auto *world = schooling->world();
-    const auto demo = launcher::schooled(std::move(schooling), runtime.camera);
-    CHECK(demo.get() == world);
-    CHECK(dynamic_cast<demo::Session *>(demo.get()) != nullptr);
+TEST_CASE("an Evo card started again, after the others, starts the world it started the first time") {
+    Runtime runtime("Launcher integration", 160, 120);
+    runtime.poll(false);
+    const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
+    const auto &registration = registrations.at(static_cast<std::size_t>(Variant::evo));
+    const auto run = [&](std::size_t card) {
+        return evo_status_after(registration.create(runtime.camera, card), 3, runtime.camera);
+    };
+    std::vector<std::string> first;
+    for (std::size_t card = 0; card < launcher::evo_habitat_count; ++card)
+        first.push_back(run(card));
+    for (std::size_t card = launcher::evo_habitat_count; card-- > 0;) {
+        CAPTURE(card);
+        CHECK(run(card) == first[card]);
+    }
 }
 
 TEST_CASE("the i4sim blueprint screen asks for the menu on escape") {

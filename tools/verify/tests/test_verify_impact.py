@@ -142,7 +142,7 @@ class ClassifyTests(unittest.TestCase):
                 ("dev", "^kinetra_menu:"),
                 (
                     "graphics",
-                    "^kinetra_graphics:(Evo starts|.*alone)|^kinetra_smoke:(demo|dotio|i4sim|evo)$",
+                    "^kinetra_graphics:(Evo starts|Evo's one line|an Evo card|.*alone)|^kinetra_smoke:(demo|dotio|i4sim|evo)$",
                 ),
             ],
         )

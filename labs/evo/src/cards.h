@@ -475,7 +475,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Fire tool",
             "A right click lights a cold hearth; dimmed in a world without camps.",
             "The hand gives the first fuel; after that the camp burns its own wood.",
-            "In MEADOW WITH CAMPS, pick 2 and right-click a camp's hearth.",
+            "In OPEN WORLD, pick 2 and right-click a camp's cold hearth.",
             "labs/evo/docs/cards.md#the-hand",
         },
         kinetra::ui::ExplainCard{
@@ -483,7 +483,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Fire button",
             "Picks FIRE, as 2 does; then hold a finger still on a cold hearth to light it.",
             "FIRE works only in a settling world; elsewhere the button does nothing.",
-            "In MEADOW WITH CAMPS, hold a finger on a camp's hearth until its ring closes.",
+            "In OPEN WORLD, hold a finger on a camp's cold hearth until its ring closes.",
             "labs/evo/docs/cards.md#the-hand",
         },
         kinetra::ui::ExplainCard{
@@ -507,7 +507,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Hunters tool",
             "A right click releases a pack of three hunters within 2.5 units of the pointer.",
             "No more hunters walk in after them: the pack lives while it catches, then dies out.",
-            "In MEADOW, pick 5, release a pack, and watch the grazers flee or fall.",
+            "In OPEN WORLD, pick 5, release a pack, and watch the grazers flee or fall.",
             "labs/evo/docs/cards.md#the-hand",
         },
         kinetra::ui::ExplainCard{
@@ -515,7 +515,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Hunters tool, dimmed",
             "Dimmed here: this world has no hunter to release. It was stored without a hunter founder.",
             "The hand releases copies of the world's hunter founder, or of one the program schooled.",
-            "Open a MEADOW from the launcher: there, 5 releases a pack of three hunters.",
+            "Start OPEN WORLD from the launcher: there, 5 releases a pack of three hunters.",
             "labs/evo/docs/cards.md#the-hand",
         },
         kinetra::ui::ExplainCard{
@@ -531,7 +531,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Stone tool",
             "A right click gives the camp under it four stones; dimmed in a world without camps.",
             "A hearth, a hut and a kiln wait for stone; the hand shows what a camp does with it.",
-            "In MEADOW WITH CAMPS, pick 3 and right-click a camp's ring.",
+            "In OPEN WORLD, pick 3 and right-click a camp's ring.",
             "labs/evo/docs/cards.md#the-hand",
         },
         kinetra::ui::ExplainCard{
@@ -539,7 +539,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Stone button",
             "Picks STONE, as 3 does; then hold a finger still on a camp to give it stone.",
             "STONE works only in a settling world; elsewhere the button does nothing.",
-            "In MEADOW WITH CAMPS, hold a finger on a camp until its ring closes.",
+            "In OPEN WORLD, hold a finger on a camp until its ring closes.",
             "labs/evo/docs/cards.md#the-hand",
         },
         kinetra::ui::ExplainCard{
@@ -1243,7 +1243,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Habitats",
             "Back to the launcher's page of Evo's worlds, to start another.",
             "Each world tests one thing; comparing them is the point of the habitats.",
-            "Start the maze after the meadow and compare who wins.",
+            "Start RIVER after ONE LINE and compare where the line settles.",
             "labs/evo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{

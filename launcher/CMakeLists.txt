@@ -7,7 +7,7 @@ if(KINETRA_LAB_BUILD_RUNTIME)
             -P "${CMAKE_CURRENT_SOURCE_DIR}/EmbedPreviews.cmake"
         DEPENDS EmbedPreviews.cmake ${preview_files}
         VERBATIM)
-    add_library(kinetra_sessions src/applications.cpp src/alone.cpp src/my_data.cpp src/notice.cpp src/school_wait.cpp
+    add_library(kinetra_sessions src/applications.cpp src/alone.cpp src/my_data.cpp src/notice.cpp
         src/png_reader.cpp src/stills.cpp "${preview_header}")
     target_include_directories(kinetra_sessions PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
     target_include_directories(kinetra_sessions PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
@@ -39,7 +39,6 @@ if(KINETRA_LAB_BUILD_RUNTIME)
     kinetra_lab_add_smoke(launcher-dotio kinetra --variant dotio --difficulty medium --seed 42)
     kinetra_lab_add_smoke(launcher-i4sim kinetra --variant i4sim --seed 42)
     kinetra_lab_add_smoke(launcher-evo kinetra --variant evo --seed 42)
-    kinetra_lab_add_smoke(launcher-evo-school kinetra --habitat meadow --seed 42)
     kinetra_lab_add_smoke(launcher-scene-demo kinetra --scene
         "${CMAKE_CURRENT_SOURCE_DIR}/../labs/demo/tests/data/two-groups.json" --seed 42)
     kinetra_lab_add_smoke(launcher-dotio-legendary kinetra --variant dotio --difficulty legendary --seed 42)
@@ -78,19 +77,24 @@ if(KINETRA_LAB_BUILD_RUNTIME)
         kinetra_lab_add_argument_check(kinetra_launcher:agents-too-many kinetra
             "Kinetra: Argument outside supported range" --agents 301)
         kinetra_lab_add_argument_check(kinetra_launcher:habitat-unknown kinetra
-            "Kinetra: Habitat must be meadow, .* or river" --habitat lake)
+            "Kinetra: Habitat must be one-line, open-world or river" --habitat lake)
+        foreach(gone meadow meadow-with-hunters maze maze-with-hunters rift rift-with-tools meadow-with-camps
+                settlers)
+            kinetra_lab_add_argument_check(kinetra_launcher:habitat-school-world-${gone} kinetra
+                "Kinetra: Habitat must be one-line, open-world or river" --habitat ${gone} --seed 42 --frames 1)
+        endforeach()
         kinetra_lab_add_argument_check(kinetra_launcher:habitat-and-variant kinetra
-            "Kinetra: --habitat is available for Evo" --variant dotio --habitat meadow)
+            "Kinetra: --habitat is available for Evo" --variant dotio --habitat river)
         foreach(value bad Demo dem demos)
             kinetra_lab_add_argument_check(kinetra_launcher:variant-unknown-${value} kinetra
                 "Kinetra: Variant must be demo, dotio, i4sim or evo" --variant ${value})
         endforeach()
         foreach(variant demo i4sim)
             kinetra_lab_add_argument_check(kinetra_launcher:variant-${variant}-is-not-evo kinetra
-                "Kinetra: --habitat is available for Evo" --variant ${variant} --habitat meadow)
+                "Kinetra: --habitat is available for Evo" --variant ${variant} --habitat river)
         endforeach()
         kinetra_lab_add_argument_check(kinetra_launcher:variant-evo-takes-habitat kinetra
-            "Kinetra: --scenario is available for Demo" --variant evo --habitat meadow --scenario terrain)
+            "Kinetra: --scenario is available for Demo" --variant evo --habitat river --scenario terrain)
         set(demo_scenes ${CMAKE_CURRENT_SOURCE_DIR}/../labs/demo/tests/data)
         set(dotio_balance ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/dotio-balance.json)
         kinetra_lab_add_argument_check(kinetra_launcher:scene-demo-broken kinetra
