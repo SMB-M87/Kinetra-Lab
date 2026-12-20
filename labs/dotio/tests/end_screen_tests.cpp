@@ -924,3 +924,76 @@ TEST_CASE("fitting Dotio's death overview keeps every section the card was made 
         }
     }
 }
+
+TEST_CASE("on a desktop window Dotio's REPLAYS, WATCH and LAUNCHER keep two paddings beside their label, and "
+          "only on a phone does that padding shrink (#1185)") {
+    kinetra::SyntheticInput synthetic;
+    const auto none = synthetic.next_frame();
+    const auto theme = kinetra::ui::default_theme();
+    for (const kinetra::Vec2 size : {kinetra::Vec2{1280, 720}, kinetra::Vec2{1920, 1080},
+                                     kinetra::Vec2{360, 640}, kinetra::Vec2{412, 915}}) {
+        CAPTURE(size.x);
+        CAPTURE(size.y);
+        auto screen = dotio::end_screen_of(counted_round(), {}, {}, 42u);
+        kinetra::ui::FrameState state;
+        const float scale = kinetra::DebugMenu::scale(size);
+        const kinetra::ui::Frame frame(none, theme, scale, state, nullptr);
+        const kinetra::ui::Rect area{{0, 0}, size};
+        dotio::fit_end_screen(screen, frame, area, true);
+        REQUIRE(screen.row);
+        const auto launcher = dotio::launcher_layout(frame, area, screen);
+        const auto replays = dotio::replay_buttons_layout(frame, area, screen, launcher, true);
+        const float pad = theme.metrics.padding * scale;
+        const bool desktop = size.x >= 1280;
+        for (const auto &[rect, label] : {std::pair{replays.list, dotio::replays_button_label},
+                                          std::pair{replays.watch, dotio::watch_button_label},
+                                          std::pair{launcher, dotio::launcher_label}}) {
+            CAPTURE(label);
+            const float full =
+                kinetra::ui::text_width(theme, kinetra::ui::TextRole::body, label) * scale + 4 * pad;
+            if (desktop)
+                CHECK(rect.size.x == doctest::Approx(full));
+            else
+                CHECK(rect.size.x < full - 0.5f);
+        }
+    }
+}
+
+TEST_CASE(
+    "where the centred row does not fit Dotio's card, REPLAYS, WATCH, LAUNCHER and PLAY AGAIN all still "
+    "show inside the card, none on another (#1185)") {
+    kinetra::SyntheticInput synthetic;
+    const auto none = synthetic.next_frame();
+    const auto theme = kinetra::ui::default_theme();
+    const auto overlaps = [](kinetra::ui::Rect a, kinetra::ui::Rect b) {
+        return a.left() < b.right() && b.left() < a.right() && a.top() < b.bottom() && b.top() < a.bottom();
+    };
+    for (const bool watch : {true, false})
+        for (const kinetra::Vec2 size : {kinetra::Vec2{390, 844}, kinetra::Vec2{412, 915}}) {
+            CAPTURE(watch);
+            CAPTURE(size.x);
+            auto screen = dotio::end_screen_of(counted_round(), {}, {}, 42u);
+            kinetra::ui::FrameState state;
+            const kinetra::ui::Frame frame(none, theme, 2, state, nullptr);
+            const kinetra::ui::Rect area{{0, 0}, size};
+            dotio::fit_end_screen(screen, frame, area, watch);
+            CHECK_FALSE(screen.row);
+            const auto layout = kinetra::ui::end_screen_layout(frame, area, screen);
+            const auto launcher = dotio::launcher_layout(frame, area, screen);
+            const auto replays = dotio::replay_buttons_layout(frame, area, screen, launcher, watch);
+            std::vector<kinetra::ui::Rect> buttons{layout.action, launcher, replays.list};
+            if (watch)
+                buttons.push_back(replays.watch);
+            for (std::size_t i = 0; i < buttons.size(); ++i) {
+                CAPTURE(i);
+                CHECK(buttons[i].size.x > 0);
+                CHECK(buttons[i].size.y > 0);
+                CHECK(buttons[i].left() >= layout.card.left() - 0.01f);
+                CHECK(buttons[i].right() <= layout.card.right() + 0.01f);
+                CHECK(buttons[i].top() >= layout.card.top() - 0.01f);
+                CHECK(buttons[i].bottom() <= layout.card.bottom() + 0.01f);
+                for (std::size_t j = i + 1; j < buttons.size(); ++j)
+                    CHECK_FALSE(overlaps(buttons[i], buttons[j]));
+            }
+        }
+}
