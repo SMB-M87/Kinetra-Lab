@@ -60,6 +60,8 @@ using MoverTrails = std::function<const kinetra::Trail *(std::size_t)>;
 
 void draw_world(kinetra::Runtime &runtime, const Simulation &simulation, const ViewLayers &layers,
                 std::optional<std::size_t> selected_mover, const MoverTrails &trails = {});
+void draw_world(kinetra::Runtime &runtime, const Simulation &simulation, const ViewLayers &layers,
+                std::optional<std::size_t> selected_mover, float blend, const MoverTrails &trails = {});
 
 void explain_world(kinetra::ui::Frame &frame, const Simulation &simulation);
 

@@ -57,6 +57,7 @@ class CompareChooser {
 kinetra::ui::Rect compare_area(kinetra::Vec2 viewport);
 std::vector<kinetra_lab::PairedMeasure> compare_measures(const RunReport &a, const RunReport &b);
 std::string compare_tag(CompareChoice choice, const MotionSettings &settings);
+std::string compare_tag(CompareChoice choice, const MotionSettings &shown, const MotionSettings &other);
 
 class CompareView {
   public:
@@ -67,6 +68,7 @@ class CompareView {
 
     void start(const BlueprintSession &leader, CompareChoice choice);
     void end();
+    void keep_up(const BlueprintSession &leader);
     void advance(const BlueprintSession &leader, double elapsed);
     const std::vector<kinetra_lab::PairedMeasure> &measures() const { return measures_; }
     const std::string &heading() const { return heading_; }

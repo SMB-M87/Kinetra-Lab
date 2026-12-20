@@ -228,3 +228,17 @@ TEST_CASE("the chooser's value for B is the other one for every choice, whatever
                   i4sim::compare_value(choice, a));
         }
 }
+
+TEST_CASE("the differences between two settings name every choice whose value differs") {
+    MotionSettings a;
+    a.profile = i4sim::SteeringProfile::reciprocal;
+    a.geometry.guaranteed_avoidance = true;
+    const auto b = i4sim::compared(a, CompareChoice::steering);
+    CHECK(i4sim::compare_differences(a, b) ==
+          std::vector<CompareChoice>{CompareChoice::guarantee, CompareChoice::steering});
+    CHECK(i4sim::compare_differences(a, a).empty());
+    for (const auto choice :
+         {CompareChoice::junction_traffic, CompareChoice::make_way, CompareChoice::safety_stop})
+        CHECK(i4sim::compare_differences(a, i4sim::compared(a, choice)) ==
+              std::vector<CompareChoice>{choice});
+}

@@ -1,6 +1,7 @@
 #include "i4sim/blueprint/blueprint.h"
 #include "i4sim/blueprint/scenario.h"
 #include "i4sim/controller.h"
+#include "i4sim/presentation/detail/compare_view.h"
 #include "i4sim/presentation/detail/disruption_view.h"
 #include "i4sim/presentation/detail/hud.h"
 #include "i4sim/presentation/detail/world_view.h"
@@ -1651,6 +1652,49 @@ TEST_CASE(
     REQUIRE(after);
     CHECK_FALSE((after->left() < panel->right() && panel->left() < after->right() &&
                  after->top() < panel->bottom() && panel->top() < after->bottom()));
+}
+
+TEST_CASE("under an open chooser a tap on the chip breaks nothing") {
+    for (const Vec2 viewport : {Vec2{390, 844}, Vec2{844, 390}, Vec2{1280, 800}}) {
+        INFO(viewport.x);
+        Camera2D camera;
+        camera.viewport = viewport;
+        auto session = corridor_session();
+        SyntheticInput input;
+        session->advance(0, input.next_frame(), camera);
+        session->advance(0, input.touch_tap(1, camera.world_to_screen({300, -700})).next_frame(), camera);
+        session->advance(0, input.next_frame(), camera);
+        const auto chip = card_rect(*session, i4sim::disruption_chip_card);
+        REQUIRE(chip);
+        session->advance(0, input.touch_tap(2, i4sim::compare_button_rect().center()).next_frame(), camera);
+        REQUIRE(session->status().ends_with(" | CHOOSING"));
+        const bool covered = i4sim::chooser_layout(viewport).panel.contains(chip->center());
+        session->advance(0, input.touch_tap(3, chip->center()).next_frame(), camera);
+        session->advance(0, input.next_frame(), camera);
+        CHECK_FALSE(card_rect(*session, i4sim::recovery_panel_card));
+        CHECK(session->status().ends_with(" | CHOOSING") == covered);
+    }
+}
+
+TEST_CASE("leaving to the blueprint screen ends a comparison, and the next blueprint opens as a single run") {
+    Camera2D camera;
+    camera.viewport = {1280, 800};
+    auto session = corridor_session();
+    SyntheticInput input;
+    session->advance(0, input.next_frame(), camera);
+    session->advance(0, input.tap(Key::c).next_frame(), camera);
+    session->advance(0, input.tap(Key::enter).next_frame(), camera);
+    REQUIRE(session->status().find(" | COMPARE ") != std::string::npos);
+    CHECK_FALSE(card_rect(*session, i4sim::report_button_card));
+    click_in_settings(*session, input, camera, settings_action(camera.viewport, SettingsOverlay::leave_x));
+    session->advance(0, input.next_frame(), camera);
+    REQUIRE(session->status() == "Loadscreen");
+    session->advance(0, input.tap(Key::enter).next_frame(), camera);
+    session->advance(0, input.next_frame(), camera);
+    session->advance(0, input.next_frame(), camera);
+    REQUIRE_FALSE(session->status().starts_with("Loadscreen"));
+    CHECK(session->status().find(" | COMPARE ") == std::string::npos);
+    CHECK(card_rect(*session, i4sim::report_button_card));
 }
 
 TEST_CASE("the chip shows its key off a touch screen only, and names what it will do") {

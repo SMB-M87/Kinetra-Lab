@@ -167,6 +167,14 @@ std::string compare_tag(CompareChoice choice, const MotionSettings &settings) {
     return std::string(compare_name(choice)) + "  " + std::string(compare_value(choice, settings));
 }
 
+std::string compare_tag(CompareChoice choice, const MotionSettings &shown, const MotionSettings &other) {
+    auto tag = compare_tag(choice, shown);
+    for (const auto difference : compare_differences(shown, other))
+        if (difference != choice)
+            tag += "  " + compare_tag(difference, shown);
+    return tag;
+}
+
 void CompareView::start(const BlueprintSession &leader, CompareChoice choice) {
     run_.emplace(leader, choice);
     chooser_.show(false);
@@ -181,12 +189,19 @@ void CompareView::end() {
     refreshed_ticks_ = 0;
 }
 
-void CompareView::advance(const BlueprintSession &leader, double elapsed) {
+void CompareView::keep_up(const BlueprintSession &leader) {
     if (!run_ || !leader.loaded())
         return;
     run_->follow(leader);
+    kinetra_lab::lockstep(
+        leader.simulation().ticks(), [this] { return run_->ticks(); }, [this] { run_->step(); });
+}
+
+void CompareView::advance(const BlueprintSession &leader, double elapsed) {
+    if (!run_ || !leader.loaded())
+        return;
+    keep_up(leader);
     const auto &lead = leader.simulation();
-    kinetra_lab::lockstep(lead.ticks(), [this] { return run_->ticks(); }, [this] { run_->step(); });
     since_refresh_ += elapsed;
     if (since_refresh_ >= compare_refresh_seconds || lead.ticks() < refreshed_ticks_)
         refresh(lead);
@@ -205,12 +220,13 @@ void CompareView::draw(Runtime &runtime, const Simulation &leader, const kinetra
     if (!run_)
         return;
     const auto layout = kinetra_lab::side_by_side(compare_area(runtime.camera.viewport));
+    const float blend = float(leader.interpolation());
     const auto draw_half = [&](ui::Rect rect, const Simulation &simulation) {
         kinetra::Camera2D camera = half;
         camera.viewport = rect.size;
         runtime.draw_into(rect, camera, [&] {
             runtime.begin(world_background);
-            draw_world(runtime, simulation, ViewLayers::none(), std::nullopt);
+            draw_world(runtime, simulation, ViewLayers::none(), std::nullopt, blend);
         });
     };
     draw_half(layout.a, leader);
@@ -218,9 +234,8 @@ void CompareView::draw(Runtime &runtime, const Simulation &leader, const kinetra
     const auto colors = side_colors(runtime);
     kinetra_lab::draw_paired_measures(runtime, layout.between, layout.upright, measures_, heading_, colors);
     const Vec2 inset{tag_inset, tag_inset};
-    draw_tag(runtime, layout.a.corner + inset, "A", compare_tag(run_->choice(), leader.motion_settings()),
-             colors.a);
-    draw_tag(runtime, layout.b.corner + inset, "B",
-             compare_tag(run_->choice(), run_->simulation().motion_settings()), colors.b);
+    const auto &a = leader.motion_settings(), &b = run_->simulation().motion_settings();
+    draw_tag(runtime, layout.a.corner + inset, "A", compare_tag(run_->choice(), a, b), colors.a);
+    draw_tag(runtime, layout.b.corner + inset, "B", compare_tag(run_->choice(), b, a), colors.b);
 }
 }

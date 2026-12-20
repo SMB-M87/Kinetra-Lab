@@ -90,6 +90,7 @@ class FactorySession final : public kinetra_lab::Session {
         const bool on_blueprint_screen = !controller_.loaded();
         if (!controller_.begin_frame(elapsed)) {
             close_report();
+            leave_compare();
             if (on_blueprint_screen) {
                 advance_screen(pointer, camera.viewport);
                 explain_blueprint_screen(pointer, camera.viewport);
@@ -108,7 +109,7 @@ class FactorySession final : public kinetra_lab::Session {
         advance_factory(elapsed, input, camera);
         if (!controller_.loaded()) {
             close_report();
-            end_compare();
+            leave_compare();
             return;
         }
         follow_compare(elapsed);
@@ -265,6 +266,7 @@ class FactorySession final : public kinetra_lab::Session {
             }
             if (!controller_.loaded())
                 return std::uint64_t{0};
+            compare_.keep_up(controller_.blueprint());
             const auto last_tick = controller_.simulation().ticks();
             return last_tick >= first_tick ? last_tick - first_tick : last_tick;
         })));
@@ -371,6 +373,10 @@ class FactorySession final : public kinetra_lab::Session {
         density_ = pointer.density;
         place_disruption_view(ui::theme_for(*accessibility_, i4sim::theme()), camera);
         const auto device = guide_.device();
+        if (compare_.chooser().shown()) {
+            chip_lit_ = false;
+            return;
+        }
         chip_lit_ = chip_ && disruption_chip_hit(*chip_, pointer.mouse, device, density_);
         const auto point = kinetra::ui_actions(pointer).point;
         if (chip_ && point.started && disruption_chip_hit(*chip_, point.position, device, density_)) {
@@ -468,6 +474,10 @@ class FactorySession final : public kinetra_lab::Session {
             return;
         compare_.end();
         controller_.fit_later();
+    }
+    void leave_compare() {
+        compare_.chooser().show(false);
+        end_compare();
     }
     FactoryActions compared_actions(Vec2 viewport) {
         auto actions = actions_;

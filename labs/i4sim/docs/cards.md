@@ -808,14 +808,14 @@ try: Break a mover, repair it half a minute later, and wait until it says back.
 ```card id=i4sim.compare.button
 title: Compare
 what: Opens the list of settings to compare this run with, as C does; while comparing it reads END.
-why: Two runs of one seed differ only by the chosen setting, so the difference is that setting's.
+why: One seed, two runs: they differ only by the chosen setting and what it needs.
 try: Compare with GUARANTEED AVOIDANCE and watch the collisions between the halves.
 ```
 
 ```card id=i4sim.compare.chooser
 title: Compare with
 what: One setting that B turns the other way; START restarts both runs at tick 0 on the same seed.
-why: Only runs that start together give numbers that can be set side by side.
+why: Only runs started together compare; the guarantee needs RECIPROCAL, so a tag may name two.
 try: Pick a row with a click or a tap, then START or Enter.
 ```
 

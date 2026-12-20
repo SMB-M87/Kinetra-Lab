@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <stdexcept>
+#include <vector>
 
 namespace i4sim {
 
@@ -88,6 +89,14 @@ std::string_view compare_value(CompareChoice choice, const MotionSettings &setti
         return on(settings.safety_stop);
     }
     throw std::invalid_argument("Unknown compare choice");
+}
+
+std::vector<CompareChoice> compare_differences(const MotionSettings &a, const MotionSettings &b) {
+    std::vector<CompareChoice> differences;
+    for (const auto choice : compare_choices)
+        if (compare_value(choice, a) != compare_value(choice, b))
+            differences.push_back(choice);
+    return differences;
 }
 
 ComparedRun::ComparedRun(const BlueprintSession &leader, CompareChoice choice)

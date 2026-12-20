@@ -6,6 +6,7 @@
 #include <array>
 #include <cstdint>
 #include <string_view>
+#include <vector>
 
 namespace i4sim {
 
@@ -27,6 +28,7 @@ inline constexpr std::array compare_choices{
 MotionSettings compared(MotionSettings settings, CompareChoice choice);
 std::string_view compare_name(CompareChoice choice);
 std::string_view compare_value(CompareChoice choice, const MotionSettings &settings);
+std::vector<CompareChoice> compare_differences(const MotionSettings &a, const MotionSettings &b);
 
 class ComparedRun {
   public:

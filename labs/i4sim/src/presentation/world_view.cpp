@@ -366,7 +366,11 @@ void explain_world(kinetra::ui::Frame &frame, const Simulation &simulation) {
 
 void draw_world(Runtime &runtime, const Simulation &simulation, const ViewLayers &layers,
                 std::optional<std::size_t> selected_mover, const MoverTrails &trails) {
-    const float blend = float(simulation.interpolation());
+    draw_world(runtime, simulation, layers, selected_mover, float(simulation.interpolation()), trails);
+}
+
+void draw_world(Runtime &runtime, const Simulation &simulation, const ViewLayers &layers,
+                std::optional<std::size_t> selected_mover, float blend, const MoverTrails &trails) {
     draw_floor(runtime, simulation, layers);
     draw_producers(runtime, simulation);
     draw_movers(runtime, simulation, layers, selected_mover, blend, trails);

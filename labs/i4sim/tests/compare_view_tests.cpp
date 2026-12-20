@@ -10,11 +10,13 @@
 
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/settings_view.h>
+#include <kinetra/simulation/math.h>
 #include <kinetra/view/synthetic_input.h>
 
 #include <doctest/doctest.h>
 
 #include <array>
+#include <cstddef>
 #include <memory>
 #include <string>
 
@@ -169,6 +171,90 @@ TEST_CASE("the side-by-side view draws both halves and the measures between them
     view.end();
     CHECK_FALSE(view.comparing());
     CHECK(view.measures().empty());
+}
+
+TEST_CASE("a tag names every setting in which the two runs differ, the chosen one first") {
+    i4sim::MotionSettings a;
+    a.profile = i4sim::SteeringProfile::reciprocal;
+    a.geometry.guaranteed_avoidance = true;
+    const auto b = i4sim::compared(a, CompareChoice::steering);
+    CHECK(i4sim::compare_tag(CompareChoice::steering, a, b) ==
+          "STEERING  RECIPROCAL  GUARANTEED AVOIDANCE  ON");
+    CHECK(i4sim::compare_tag(CompareChoice::steering, b, a) ==
+          "STEERING  IMPROVED  GUARANTEED AVOIDANCE  OFF");
+    const auto c = i4sim::compared(a, CompareChoice::make_way);
+    CHECK(i4sim::compare_tag(CompareChoice::make_way, c, a) ==
+          i4sim::compare_tag(CompareChoice::make_way, c));
+}
+
+TEST_CASE("keeping up brings B to A's tick and leaves the measures for the next refresh") {
+    i4sim::BlueprintSession leader(42, true, 200);
+    REQUIRE(leader.load(i4sim::test::showcase_blueprint("corridor-passing")));
+    i4sim::CompareView view;
+    view.start(leader, CompareChoice::junction_traffic);
+    const auto heading = view.heading();
+    for (int i = 0; i < 10; ++i) {
+        leader.advance(1.0 / 60);
+        view.keep_up(leader);
+        CHECK(view.run()->ticks() == leader.simulation().ticks());
+    }
+    CHECK(leader.simulation().ticks() > 0);
+    CHECK(view.heading() == heading);
+}
+
+TEST_CASE("both halves draw the same picture on the same tick, also between ticks at a low rate") {
+    i4sim::BlueprintSession leader(42, true, 10);
+    REQUIRE(leader.load(i4sim::test::showcase_blueprint("corridor-passing")));
+    i4sim::CompareView view;
+    view.start(leader, CompareChoice::safety_stop);
+    const Vec2 window{1280, 800};
+    kinetra::Runtime runtime("i4sim compare blend", int(window.x), int(window.y));
+    runtime.reader().read_back(true);
+    runtime.poll(false);
+    runtime.camera.viewport = window;
+    const auto layout = kinetra_lab::side_by_side(i4sim::compare_area(window));
+    REQUIRE(layout.a.size.x == doctest::Approx(layout.b.size.x));
+    kinetra::Camera2D half = runtime.camera;
+    half.viewport = layout.a.size;
+    half.pixels_per_unit = 4;
+    int compared_frames = 0;
+    for (int frame = 0; frame < 240; ++frame) {
+        leader.advance(1.0 / 60);
+        view.advance(leader, 1.0 / 60);
+        REQUIRE(view.run()->ticks() == leader.simulation().ticks());
+        const double blend = leader.simulation().interpolation();
+        if (frame % 15 != 7 || !(blend > 0.05 && blend < 0.95))
+            continue;
+        const auto &a_movers = leader.simulation().fleet().movers;
+        const auto &b_movers = view.run()->simulation().fleet().movers;
+        REQUIRE(a_movers.size() == b_movers.size());
+        bool same = true;
+        for (std::size_t i = 0; i < a_movers.size(); ++i)
+            same = same && a_movers[i].body.position == b_movers[i].body.position &&
+                   a_movers[i].previous_position == b_movers[i].previous_position;
+        REQUIRE_MESSAGE(same, "SAFETY STOP changes nothing this early on corridor-passing");
+        half.position = kinetra::flip_y(a_movers.front().body.position);
+        runtime.begin(i4sim::world_background);
+        view.draw(runtime, leader.simulation(), half);
+        runtime.end();
+        const auto &pixels = runtime.reader().frame();
+        const Vec2 label = layout.a.size / 2;
+        const auto on_label = [&](int x, int y) {
+            return float(x) > label.x - 90 && float(x) < label.x + 90 && float(y) > label.y - 40 &&
+                   float(y) < label.y + 4;
+        };
+        int differing = 0;
+        for (int y = 40; y < int(layout.a.size.y) - 4; ++y)
+            for (int x = 0; x < int(layout.a.size.x); ++x)
+                differing +=
+                    !on_label(x, y) && pixels.pixel(int(layout.a.left()) + x, int(layout.a.top()) + y) !=
+                                           pixels.pixel(int(layout.b.left()) + x, int(layout.b.top()) + y);
+        CAPTURE(frame);
+        CAPTURE(blend);
+        CHECK(differing == 0);
+        ++compared_frames;
+    }
+    CHECK(compared_frames > 0);
 }
 
 TEST_CASE(
