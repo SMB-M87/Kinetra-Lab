@@ -54,6 +54,9 @@ class BlueprintSession {
     void halve_update_rate();
     void double_update_rate();
     void change_step(MotionSettings settings, unsigned steps_per_second);
+    Simulation build(const MotionSettings &motion) const;
+    std::uint64_t generation() const { return generation_; }
+    std::uint64_t motion_revision() const { return motion_revision_; }
     kinetra::DebugSetter<MotionSettings> motion_setter();
 
   private:
@@ -71,6 +74,8 @@ class BlueprintSession {
     unsigned updates_per_second_;
     std::uint64_t tick_limit_{default_tick_limit};
     std::optional<Simulation> simulation_;
+    std::uint64_t generation_{};
+    std::uint64_t motion_revision_{};
     std::optional<Scenario> scenario_;
     RestartTimer restart_timer_;
     std::string message_;

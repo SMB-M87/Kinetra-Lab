@@ -47,7 +47,7 @@ const quiet = 1500;
 
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const context = await browser.newContext();
-await context.addInitScript(() => {
+const count_frames = () => {
   const request = window.requestAnimationFrame.bind(window);
   window.__smoke = { frames: 0, last: 0, longest: 0 };
   window.requestAnimationFrame = (callback) =>
@@ -62,7 +62,8 @@ await context.addInitScript(() => {
         smoke.longest = Math.max(smoke.longest, smoke.last - start);
       }
     });
-});
+};
+await context.addInitScript(count_frames);
 let failed = false;
 const rows = [];
 
@@ -292,6 +293,109 @@ async function exit_check() {
   return checks;
 }
 
+
+async function compare_check(view) {
+  const phone = await browser.newContext({ viewport: view, hasTouch: true, deviceScaleFactor: 1 });
+  await phone.addInitScript(count_frames);
+  const page = await phone.newPage();
+  const errors = [];
+  page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
+  page.on('pageerror', (error) => errors.push(error.message));
+  const args = ['--variant', 'i4sim', '--seed', '42', '--frames', '100000'];
+  await page.goto(`${base}?${args.map((arg) => `arg=${encodeURIComponent(arg)}`).join('&')}`);
+  const drawn = () => page.evaluate(() => window.__smoke.frames);
+  const after_frames = async (count) => {
+    const target = (await drawn()) + count;
+    const deadline = Date.now() + 60000;
+    while ((await drawn()) < target && errors.length === 0 && Date.now() < deadline) await page.waitForTimeout(100);
+    return (await drawn()) >= target;
+  };
+  const shot = (rect) => page.screenshot({ clip: rect });
+  const until_changed = async (rect, before, count) => {
+    for (let frame = 0; frame < count && errors.length === 0; frame += 2) {
+      if (!before.equals(await shot(rect))) return true;
+      if (!(await after_frames(2))) return false;
+    }
+    return !before.equals(await shot(rect));
+  };
+  const seen = () =>
+    page.evaluate(() => {
+      const canvas = document.querySelector('#canvas').getBoundingClientRect();
+      const visual = window.visualViewport;
+      return {
+        left: Math.max(canvas.left, visual ? visual.offsetLeft : 0),
+        top: Math.max(canvas.top, visual ? visual.offsetTop : 0),
+        right: Math.min(canvas.right, visual ? visual.offsetLeft + visual.width : window.innerWidth),
+        bottom: Math.min(canvas.bottom, visual ? visual.offsetTop + visual.height : window.innerHeight),
+      };
+    });
+  const inside = (rect, area) =>
+    rect.x >= area.left &&
+    rect.y >= area.top &&
+    rect.x + rect.width <= area.right &&
+    rect.y + rect.height <= area.bottom;
+  const steady = async (rect) => {
+    const first = await shot(rect);
+    await after_frames(5);
+    return first.equals(await shot(rect));
+  };
+  const center = (rect) => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
+  const toolbar_cell = { x: 195, y: 3, width: 70, height: 18 };
+  const width = Math.min(320, view.width - 16);
+  const left = Math.min(toolbar_cell.x, Math.max(8, view.width - 8 - width));
+  const pitch = Math.min(Math.max((view.height - 134) / 7, 26), 38);
+  const row = (index) => ({ x: left + 12, y: 74 + pitch * index, width: width - 24, height: pitch - 4 });
+  const start_row = { x: left + 12, y: 74 + pitch * 7 + 4, width: width - 24, height: 36 };
+  const size = `${view.width}x${view.height}`;
+  const checks = {};
+  await after_frames(30);
+  await page.focus('#canvas');
+  await page.keyboard.press('Enter');
+  await after_frames(60);
+  const visible = await seen();
+  const cell_unlit = await shot(toolbar_cell);
+  const start_closed = await shot(start_row);
+  const tap = async (rect) => {
+    const point = center(rect);
+    await page.touchscreen.tap(point.x, point.y);
+  };
+  await tap(toolbar_cell);
+  const chooser = (await until_changed(start_row, start_closed, 60)) && (await steady(start_row));
+  const start_open = await shot(start_row);
+  await tap(row(1));
+  await after_frames(6);
+  await tap(start_row);
+  const split = chooser && (await until_changed(start_row, start_open, 60));
+  await after_frames(10);
+  const end_steady = await steady(toolbar_cell);
+  const cell_end = await shot(toolbar_cell);
+  const middle = { x: view.width / 2 - 20, y: view.height / 2 - 20, width: 40, height: 40 };
+  const between = await shot(middle);
+  await tap(toolbar_cell);
+  const ended =
+    split &&
+    end_steady &&
+    (await until_changed(toolbar_cell, cell_end, 60)) &&
+    (await until_changed(middle, between, 60));
+  checks[`compare ${size}: START inside the window`] = inside(start_row, visible)
+    ? 'ok'
+    : `START ${JSON.stringify(start_row)} outside ${JSON.stringify(visible)}`;
+  checks[`compare ${size}: END inside the window`] = inside(toolbar_cell, visible)
+    ? 'ok'
+    : `END ${JSON.stringify(toolbar_cell)} outside ${JSON.stringify(visible)}`;
+  checks[`compare ${size}: a tap on COMPARE opens the chooser`] = chooser ? 'ok' : 'nothing changed at START';
+  checks[`compare ${size}: a tap on START splits the window`] = split ? 'ok' : 'the chooser stayed at START';
+  checks[`compare ${size}: the cell shows END`] = !end_steady
+    ? 'the cell changed from frame to frame'
+    : cell_end.equals(cell_unlit)
+      ? 'the cell kept its look'
+      : 'ok';
+  checks[`compare ${size}: a tap on END closes the split`] = ended ? 'ok' : 'the cell or the measures between the halves stayed';
+  checks[`compare ${size}: no error`] = errors.length === 0 ? 'ok' : errors.join('; ');
+  await phone.close();
+  return checks;
+}
+
 for (const [name, state] of Object.entries(await key_check())) {
   console.log(`${state === 'ok' ? 'PASS' : 'FAIL'} ${name}${state === 'ok' ? '' : `: ${state}`}`);
   rows.push(`| ${name} | ${state === 'ok' ? 'pass' : 'FAIL'} | | | |`);
@@ -308,6 +412,17 @@ for (const [name, state] of Object.entries(await exit_check())) {
   console.log(`${state === 'ok' ? 'PASS' : 'FAIL'} ${name}${state === 'ok' ? '' : `: ${state}`}`);
   rows.push(`| ${name} | ${state === 'ok' ? 'pass' : 'FAIL'} | | | |`);
   failed ||= state !== 'ok';
+}
+
+for (const view of [
+  { width: 390, height: 844 },
+  { width: 844, height: 390 },
+]) {
+  for (const [name, state] of Object.entries(await compare_check(view))) {
+    console.log(`${state === 'ok' ? 'PASS' : 'FAIL'} ${name}${state === 'ok' ? '' : `: ${state}`}`);
+    rows.push(`| ${name} | ${state === 'ok' ? 'pass' : 'FAIL'} | | | |`);
+    failed ||= state !== 'ok';
+  }
 }
 
 if (site) {

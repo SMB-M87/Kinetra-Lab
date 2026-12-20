@@ -13,7 +13,8 @@ target_link_libraries(kinetra_lab INTERFACE Kinetra::Simulation)
 target_compile_features(kinetra_lab INTERFACE cxx_std_20)
 if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_lab_tests PREFIX kinetra_lab
-        SOURCES shared/tests/shared_tests.cpp LIBRARIES kinetra_lab nlohmann_json::nlohmann_json)
+        SOURCES shared/tests/shared_tests.cpp shared/tests/side_by_side_tests.cpp LIBRARIES kinetra_lab
+            nlohmann_json::nlohmann_json)
     kinetra_add_doctest(kinetra_lab_control_tests PREFIX kinetra_lab_control
         SOURCES shared/tests/control_tests.cpp LIBRARIES kinetra_lab Kinetra::Control Threads::Threads)
     kinetra_add_doctest(kinetra_lab_record_tests PREFIX kinetra_lab_record

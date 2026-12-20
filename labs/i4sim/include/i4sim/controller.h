@@ -39,6 +39,7 @@ enum class FactoryAction {
     detection,
     report,
     disrupt,
+    compare,
     count
 };
 using FactoryActions = kinetra::Actions<FactoryAction>;
@@ -68,6 +69,9 @@ class FactoryController {
     bool load(const std::filesystem::path &path);
     bool loaded() const { return blueprint_.loaded(); }
     const Simulation &simulation() const { return blueprint_.simulation(); }
+    const BlueprintSession &blueprint() const { return blueprint_; }
+    void restart();
+    void fit_later() { view_.fit_later(); }
     void record_events(bool on) { blueprint_.simulation().record_events(on); }
     void clear_events() { blueprint_.simulation().clear_events(); }
     std::string_view description() const { return blueprint_.description(); }

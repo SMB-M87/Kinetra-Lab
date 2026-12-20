@@ -1,10 +1,14 @@
 #include "../src/cards.h"
 #include "i4sim/blueprint/blueprint.h"
 #include "i4sim/blueprint/scenario.h"
+#include "i4sim/control/blueprint_session.h"
+#include "i4sim/control/compare.h"
 #include "i4sim/controller.h"
+#include "i4sim/presentation/detail/compare_view.h"
 #include "i4sim/presentation/detail/hud.h"
 #include "i4sim/presentation/session.h"
 #include "i4sim/simulation/event_log_entry.h"
+#include "i4sim/simulation/run_report.h"
 #include "i4sim/simulation/simulation.h"
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/settings.h"
@@ -445,6 +449,45 @@ TEST_CASE("a drag pans by mouse and by touch, no key or gamepad does, and the re
     }
 }
 
+TEST_CASE(
+    "while two runs are compared, R restarts both, RUN starts both, and every card points at what is drawn") {
+    for (const Vec2 viewport : {Vec2{1280, 800}, Vec2{844, 390}, Vec2{390, 844}}) {
+        INFO(viewport.x);
+        auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", true, 200,
+                                             std::make_shared<kinetra_lab::GuideMemory>());
+        kinetra::Camera2D camera;
+        camera.viewport = viewport;
+        SyntheticInput input;
+        input.move_to({viewport.x / 2, 30});
+        input.touch_tap(1, {viewport.x / 2, viewport.y / 2});
+        run(*session, input, camera);
+        input.touch_tap(4, i4sim::compare_button_rect().center());
+        run(*session, input, camera, 1);
+        input.touch_tap(5, i4sim::chooser_layout(viewport).start.center());
+        run(*session, input, camera, 30);
+        REQUIRE(session->status().find(" | COMPARE ") != std::string::npos);
+        CHECK(unexplained(*session) == 0);
+        CHECK(shows(*session, "i4sim.compare.view"));
+        CHECK(shows(*session, "i4sim.compare.button"));
+        CHECK_FALSE(shows(*session, "i4sim.hud.time"));
+        CHECK_FALSE(shows(*session, "i4sim.hud.description"));
+        const auto restart = rect_of(*session, "i4sim.hud.restart_button");
+        REQUIRE(restart.has_value());
+        input.touch_tap(2, restart->center());
+        run(*session, input, camera, 1);
+        CHECK(session->status().find(" | PAUSED | COMPARE ") != std::string::npos);
+        const auto start = rect_of(*session, "i4sim.hud.run");
+        REQUIRE(start.has_value());
+        input.touch_tap(3, start->center());
+        run(*session, input, camera, 10);
+        CHECK(session->status().find(" | RUNNING | COMPARE ") != std::string::npos);
+        input.touch_tap(6, i4sim::compare_button_rect().center());
+        run(*session, input, camera, 1);
+        CHECK(session->status().find(" | COMPARE ") == std::string::npos);
+        CHECK(session->status().ends_with("| RUNNING"));
+    }
+}
+
 TEST_CASE("a tap on the debug menu or the inspector reaches nothing, and a tap beside them selects") {
     auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", false, 200,
                                          std::make_shared<kinetra_lab::GuideMemory>());
@@ -716,4 +759,46 @@ TEST_CASE("i4sim hides its touch button for digits typed into its debug menu whi
     REQUIRE_MESSAGE(seen.shown_with_finger,
                     "a tap beside the menu shows the button, and a finger resting on the menu keeps it");
     CHECK_FALSE_MESSAGE(seen.shown_after_digit, "a digit the debug menu kept still hides it");
+}
+
+TEST_CASE("the measures between the halves are the run report of each half, refreshed twice a second") {
+    i4sim::BlueprintSession leader(42, true, 200);
+    REQUIRE(leader.load(catalog / "showcase" / "junction-crossing.json"));
+    i4sim::CompareView view;
+    view.start(leader, i4sim::CompareChoice::guarantee);
+    const auto agree = [&] {
+        const auto a = i4sim::run_report(leader.simulation());
+        const auto b = i4sim::run_report(view.run()->simulation());
+        const auto &measures = view.measures();
+        REQUIRE(measures.size() == 5);
+        CHECK(measures[0].name == "COMPLETED");
+        CHECK(measures[0].a == double(a.completed));
+        CHECK(measures[0].b == double(b.completed));
+        CHECK_FALSE(measures[0].lower_better);
+        CHECK(measures[1].a == double(a.collisions));
+        CHECK(measures[1].b == double(b.collisions));
+        CHECK(measures[2].a == double(a.contact_ticks));
+        CHECK(measures[2].b == double(b.contact_ticks));
+        CHECK(measures[3].a == double(a.safety_stops));
+        CHECK(measures[3].b == double(b.safety_stops));
+        CHECK(measures[4].name == "WAITING %");
+        CHECK(measures[4].a == doctest::Approx(100 * a.waiting_share));
+        CHECK(measures[4].b == doctest::Approx(100 * b.waiting_share));
+        for (std::size_t i = 1; i < measures.size(); ++i)
+            CHECK(measures[i].lower_better);
+    };
+    for (int refresh = 0; refresh < 60; ++refresh) {
+        for (int frame = 0; frame < 29; ++frame) {
+            leader.advance(1.0 / 60);
+            view.advance(leader, 1.0 / 60);
+            REQUIRE(view.run()->ticks() == leader.simulation().ticks());
+        }
+        leader.advance(1.0 / 60);
+        view.advance(leader, i4sim::compare_refresh_seconds);
+        agree();
+    }
+    leader.restart();
+    view.advance(leader, 1.0 / 60);
+    CHECK(view.run()->ticks() == 0);
+    agree();
 }

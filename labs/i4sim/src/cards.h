@@ -7,6 +7,30 @@ namespace i4sim {
 inline kinetra::ui::CardCatalog i4sim_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
+            "i4sim.compare.button",
+            "Compare",
+            "Opens the list of settings to compare this run with, as C does; while comparing it reads END.",
+            "One seed, two runs: they differ only by the chosen setting and what it needs.",
+            "Compare with GUARANTEED AVOIDANCE and watch the collisions between the halves.",
+            "labs/i4sim/docs/cards.md#side-by-side",
+        },
+        kinetra::ui::ExplainCard{
+            "i4sim.compare.chooser",
+            "Compare with",
+            "One setting that B turns the other way; START restarts both runs at tick 0 on the same seed.",
+            "Only runs started together compare; the guarantee needs RECIPROCAL, so a tag may name two.",
+            "Pick a row with a click or a tap, then START or Enter.",
+            "labs/i4sim/docs/cards.md#side-by-side",
+        },
+        kinetra::ui::ExplainCard{
+            "i4sim.compare.view",
+            "Side by side",
+            "A on one side, B on the other, and their numbers between them; the better value is bright.",
+            "Both runs advance tick for tick, so at every moment they have run equally long.",
+            "Drag or pinch in either half: both move together.",
+            "labs/i4sim/docs/cards.md#side-by-side",
+        },
+        kinetra::ui::ExplainCard{
             "i4sim.disruption.chip",
             "Break or repair",
             "Breaks the selected mover or stops the selected producer, as B does; then repairs it.",
