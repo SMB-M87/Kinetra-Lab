@@ -34,7 +34,7 @@ void World::wayfare(Creature &creature) {
     }
     if (!way.stone_across) {
         way.walked += kinetra::distance(way.last, creature.position);
-        if ((ticks_ - way.since) % trip_path_ticks == 0 && way.path.size() < trip_path_limit)
+        if ((ticks_ - way.since) % trip_path_ticks == 0 && way.path.size() + 1 < trip_path_limit)
             way.path.push_back(creature.position);
     }
     way.last = creature.position;

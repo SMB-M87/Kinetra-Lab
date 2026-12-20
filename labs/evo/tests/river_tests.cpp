@@ -142,7 +142,7 @@ TEST_CASE("a line brings stone across, its camp keeps a ford, and its grazers le
     for (const auto &trip : world.trips()) {
         CHECK(trip.end_tick > trip.start_tick);
         CHECK(trip.shortest <= trip.walked * 1.0001f);
-        CHECK(trip.path.size() <= evo::trip_path_limit + 1);
+        CHECK(trip.path.size() <= evo::trip_path_limit);
     }
 }
 
