@@ -210,8 +210,8 @@ async function exit_check() {
     while ((await drawn()) < target && errors.length === 0 && Date.now() < deadline) await page.waitForTimeout(100);
     return (await drawn()) >= target;
   };
-  const column = async (x) => {
-    const png = (await page.screenshot({ clip: { x, y: 0, width: 1, height: view.height } })).toString('base64');
+  const pixels = async (clip) => {
+    const png = (await page.screenshot({ clip })).toString('base64');
     return page.evaluate(async (data) => {
       const image = new Image();
       image.src = `data:image/png;base64,${data}`;
@@ -224,19 +224,14 @@ async function exit_check() {
       return [...new Uint32Array(context2d.getImageData(0, 0, image.width, image.height).data.buffer)];
     }, png);
   };
-  const colors = async (clip) => {
-    const png = (await page.screenshot({ clip })).toString('base64');
-    return page.evaluate(async (data) => {
-      const image = new Image();
-      image.src = `data:image/png;base64,${data}`;
-      await image.decode();
-      const canvas = document.createElement('canvas');
-      canvas.width = image.width;
-      canvas.height = image.height;
-      const context2d = canvas.getContext('2d');
-      context2d.drawImage(image, 0, 0);
-      return new Set(new Uint32Array(context2d.getImageData(0, 0, image.width, image.height).data.buffer)).size;
-    }, png);
+  const colors = async (clip) => new Set(await pixels(clip)).size;
+  const near = (a, b) => [0, 8, 16].every((shift) => Math.abs(((a >>> shift) & 255) - ((b >>> shift) & 255)) <= 16);
+  const until = async (test, count) => {
+    for (let frame = 0; frame < count && errors.length === 0; frame += 2) {
+      if (await test()) return true;
+      if (!(await after_frames(2))) return false;
+    }
+    return test();
   };
   const checks = {};
   await after_frames(30);
@@ -244,31 +239,54 @@ async function exit_check() {
   await page.mouse.move(view.width - 1, view.height - 1);
   await page.focus('#canvas');
   await page.keyboard.press('Control');
-  await after_frames(10);
   const scale = Math.min(2, view.width / 228, view.height / 440);
   const panel_left = view.width / 2 - (208 / 2) * scale;
-  const pixels = await column(Math.round(panel_left + 4 * scale));
   const middle = Math.round(view.height / 2);
-  let bottom = middle;
-  while (bottom + 1 < pixels.length && pixels[bottom + 1] === pixels[middle]) bottom += 1;
+  const panel_bottom = async () => {
+    const line = await pixels({ x: Math.round(panel_left + 4 * scale), y: 0, width: 1, height: view.height });
+    let bottom = middle;
+    while (bottom + 1 < line.length && near(line[bottom + 1], line[middle])) bottom += 1;
+    return bottom;
+  };
+  let bottom = -1;
+  const settled = await until(async () => {
+    const seen = await panel_bottom();
+    const same = seen === bottom && seen > middle && seen + 1 < view.height;
+    bottom = seen;
+    return same;
+  }, 60);
   const exit = { x: view.width / 2 + (176 - 208 / 2) * scale, y: bottom + 1 - (22 - 3) * scale };
+  const button = {
+    x: Math.round(exit.x - 8 * scale),
+    y: Math.round(exit.y - 4 * scale),
+    width: Math.round(16 * scale),
+    height: Math.round(8 * scale),
+  };
+  const unlit = (await pixels(button)).join();
   await page.mouse.move(exit.x, exit.y);
-  await after_frames(3);
-  await page.mouse.click(exit.x, exit.y);
-  const running = await after_frames(30);
+  const lit = settled && (await until(async () => (await pixels(button)).join() !== unlit, 30));
+  if (lit) await page.mouse.click(exit.x, exit.y);
+  const in_menu = lit && (await until(async () => (await page.title()) === 'Launcher', 60));
+  const running = await after_frames(10);
   const menu_title = await page.title();
   const menu_scale = Math.min(2, view.width / 480, view.height / 360);
-  const menu_exit = {
-    x: view.width - (12 + 110) * menu_scale,
-    y: 12 * menu_scale,
-    width: 110 * menu_scale,
-    height: 24 * menu_scale,
-  };
-  const exit_colors = await colors(menu_exit);
+  const menu_button = { y: 12 * menu_scale, width: 110 * menu_scale, height: 24 * menu_scale };
+  const exit_colors = await colors({ ...menu_button, x: view.width - (12 + 110) * menu_scale });
+  const launcher_colors = await colors({ ...menu_button, x: 12 * menu_scale });
+  const leave_failure = !settled
+    ? 'the settings panel did not settle after Control'
+    : !lit
+      ? `no button lit under the pointer at ${Math.round(exit.x)}, ${Math.round(exit.y)}`
+      : `title ${menu_title}, ${running ? 'running' : 'the loop stopped'}`;
   checks['exit: the lab ran'] = lab_title !== 'Launcher' ? 'ok' : 'the page opened on the menu';
-  checks['exit: EXIT lands in the menu'] =
-    running && menu_title === 'Launcher' ? 'ok' : `title ${menu_title}, ${running ? 'running' : 'the loop stopped'}`;
-  checks['exit: the menu shows no EXIT'] = exit_colors <= 4 ? 'ok' : `${exit_colors} colors where EXIT would be`;
+  checks['exit: EXIT lands in the menu'] = in_menu && running && menu_title === 'Launcher' ? 'ok' : leave_failure;
+  checks['exit: the menu shows no EXIT'] = !in_menu
+    ? 'not in the menu'
+    : launcher_colors <= 4
+      ? `${launcher_colors} colors on the menu's left button, so the spot proves nothing`
+      : exit_colors <= 4
+        ? 'ok'
+        : `${exit_colors} colors where EXIT would be`;
   checks['exit: no error'] = errors.length === 0 ? 'ok' : errors.join('; ');
   await page.close();
   return checks;
