@@ -3,6 +3,8 @@
 #include "dotio/presentation/hud_grips.h"
 #include "dotio/presentation/presentation.h"
 #include "dotio/presentation/record_file.h"
+#include "dotio/presentation/replay_file.h"
+#include "dotio/presentation/replay_studio.h"
 #include "dotio/presentation/session.h"
 #include "dotio/presentation/sound.h"
 #include "dotio/presentation/theme.h"
@@ -2645,4 +2647,80 @@ TEST_CASE("a Dotio death plays its last seconds again in the end card, and a new
     CHECK_FALSE_MESSAGE(killcam_series(*session).view, "a death the re-run cannot reach shows no killcam");
     session->render(runtime);
     CHECK(killcam_chip_pixels(runtime) == 0);
+}
+
+namespace {
+std::optional<kinetra::ui::Rect> explained_rect(const kinetra_lab::Session &session, std::string_view card,
+                                                std::size_t occurrence = 0) {
+    for (const auto &entry : session.explained().entries())
+        if (entry.card == card && occurrence-- == 0)
+            return entry.rect;
+    return std::nullopt;
+}
+
+void click(dotio::Session &session, SyntheticInput &input, kinetra::Camera2D &camera, kinetra::Vec2 at) {
+    input.move_to(at);
+    session.advance(end_frame, input.next_frame(), camera);
+    session.advance(end_frame, input.click(MouseButton::left).next_frame(), camera);
+}
+
+void play_to_death(dotio::Session &session, SyntheticInput &input, kinetra::Camera2D &camera) {
+    input.move_to({900, 300}).press_button(MouseButton::left).press(Key::d);
+    int frames = 0;
+    while (!session.application().simulation().round_over() && frames < 60 * 120) {
+        session.advance(end_frame, input.next_frame(), camera);
+        ++frames;
+    }
+    input.release_button(MouseButton::left).release(Key::d);
+    REQUIRE(frames_until_end_screen(session, input, camera, 600) < 600);
+    for (int frame = 0; frame < 40; ++frame)
+        session.advance(end_frame, input.next_frame(), camera);
+}
+}
+
+TEST_CASE("a Dotio run's end screen opens its replay, which plays the run again and keeps it (#477)") {
+    Runtime runtime("Dotio replay", 1280, 800);
+    runtime.reader().read_back(true);
+    runtime.camera.pixels_per_unit = dotio::initial_zoom;
+    auto memory = kinetra_lab::guide_memory(std::make_shared<kinetra_lab::MemoryStore>(), "dotio");
+    auto session = dotio::create_session(42, static_cast<std::size_t>(dotio::Difficulty::legendary), memory);
+    SyntheticInput input;
+    play_to_death(*session, input, runtime.camera);
+    const auto died = session->application().ticks_total();
+    const auto print = session->application().fingerprint();
+    const auto kept = memory->store->entries();
+    REQUIRE(kept.size() >= 1);
+    CHECK(std::ranges::count_if(
+              kept, [](const auto &entry) { return entry.name.starts_with(dotio::replay_folder); }) >= 1);
+
+    session->render(runtime);
+    const auto watch = explained_rect(*session, dotio::studio_card);
+    REQUIRE(watch);
+    const auto camera_before = runtime.camera;
+    click(*session, input, runtime.camera, watch->center());
+    session->render(runtime);
+    REQUIRE(explained_rect(*session, dotio::studio_bar_card));
+    for (int frame = 0; frame < 120; ++frame) {
+        session->advance(end_frame, input.next_frame(), runtime.camera);
+        session->render(runtime);
+    }
+    REQUIRE(explained_rect(*session, dotio::studio_bar_card));
+    CHECK_MESSAGE(session->application().ticks_total() == died, "the live run stays at its death");
+    CHECK(session->application().fingerprint() == print);
+
+    session->advance(end_frame, input.tap(Key::escape).next_frame(), runtime.camera);
+    session->render(runtime);
+    CHECK_FALSE(explained_rect(*session, dotio::studio_bar_card));
+    CHECK(runtime.camera.pixels_per_unit == camera_before.pixels_per_unit);
+    CHECK(session->end_screen());
+
+    const auto list = explained_rect(*session, dotio::replays_card);
+    REQUIRE(list);
+    click(*session, input, runtime.camera, list->center());
+    session->render(runtime);
+    CHECK(explained_rect(*session, dotio::replays_card));
+    CHECK_FALSE(explained_rect(*session, dotio::end_screen_card));
+    session->advance(end_frame, input.tap(Key::escape).next_frame(), runtime.camera);
+    session->render(runtime);
+    CHECK(explained_rect(*session, dotio::end_screen_card));
 }

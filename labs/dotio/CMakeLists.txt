@@ -88,7 +88,8 @@ endif()
 if(KINETRA_BUILD_RUNTIME)
     add_library(kinetra_dotio_presentation src/presentation/end_screen.cpp src/presentation/hud_file.cpp
         src/presentation/hud_grips.cpp src/presentation/map.cpp src/presentation/presentation.cpp
-        src/presentation/record_file.cpp src/presentation/replay_file.cpp src/presentation/session.cpp
+        src/presentation/record_file.cpp src/presentation/replay_file.cpp src/presentation/replay_studio.cpp
+        src/presentation/session.cpp
         src/presentation/settings_file.cpp)
     target_link_libraries(kinetra_dotio_presentation
         PUBLIC kinetra_dotio_logic kinetra_dotio_replay kinetra_lab kinetra_lab_storage Kinetra::Runtime)

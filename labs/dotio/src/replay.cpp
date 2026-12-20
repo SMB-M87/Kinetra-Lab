@@ -287,6 +287,7 @@ ReplayPlayer::ReplayPlayer(OpenedReplay replay)
     : replay_(std::move(replay)),
       application_(std::make_unique<Application>(replay_.seed, Balance(replay_.difficulty))) {
     application_->simulation().set_after_death(AfterDeath::wait);
+    application_->time().set_paused(true);
     kinetra::ControlTarget target;
     target.tick = [this] { return application_->ticks_total(); };
     target.commands = replay_commands(input_);
@@ -346,6 +347,7 @@ void ReplayPlayer::restore_before(std::uint64_t tick_wanted, std::uint64_t frame
         return;
     application_ = std::move(restored);
     application_->simulation().set_after_death(AfterDeath::wait);
+    application_->time().set_paused(true);
     input_ = chosen->input;
     replayer_->resume(chosen->position);
 }

@@ -36,6 +36,7 @@ struct GuideMemory {
     std::string lab{};
     bool silent{};
     std::function<std::vector<kinetra::ActionRow>()> data_rows{};
+    std::shared_ptr<PageFiles> files{};
 };
 
 class RunSettings {

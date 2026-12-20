@@ -1,0 +1,95 @@
+#pragma once
+
+#include "dotio/presentation/replay_file.h"
+#include "dotio/replay.h"
+
+#include <kinetra/runtime/ui/frame.h>
+#include <kinetra/runtime/ui/widgets.h>
+#include <kinetra/view/camera.h>
+#include <kinetra/view/input.h>
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace kinetra {
+class Runtime;
+}
+
+namespace dotio {
+
+inline constexpr std::string_view studio_card = "dotio.replay.studio";
+inline constexpr std::string_view studio_bar_card = "dotio.replay.bar";
+inline constexpr std::string_view replays_card = "dotio.replay.list";
+inline constexpr std::array<double, 6> studio_speeds{0.25, 0.5, 1, 2, 4, 8};
+inline constexpr float free_pan_pixels_per_second = 500;
+inline constexpr std::string_view not_kept_note =
+    "Not kept: it does not fit with the other replays; DOWNLOAD keeps it.";
+
+std::string speed_text(double speed);
+std::string replay_length(std::uint64_t ticks);
+std::string replay_card_text(const OpenedReplay &replay);
+std::string divergence_text(const OpenedReplay &replay, const kinetra::RunDivergence &divergence);
+std::string listed_text(const ListedReplay &listed);
+double next_speed(double speed);
+
+struct StudioNote {
+    std::string text;
+    bool bad{};
+};
+
+enum class StudioChoice { none, back, download };
+
+class ReplayStudio {
+  public:
+    explicit ReplayStudio(OpenedReplay replay);
+
+    void advance(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera);
+    StudioChoice frame(kinetra::ui::Frame &frame, kinetra::ui::Rect area, bool drawn_only);
+    void render(kinetra::Runtime &runtime);
+
+    ReplayPlayer &player() { return player_; }
+    const ReplayPlayer &player() const { return player_; }
+    bool following() const { return follow_; }
+    bool layers() const { return layers_; }
+    void set_note(StudioNote note) { note_ = std::move(note); }
+    const StudioNote &note() const { return note_; }
+
+  private:
+    ReplayPlayer player_;
+    bool follow_{true};
+    bool layers_{};
+    kinetra::Vec2 free_offset_{};
+    float free_zoom_{};
+    StudioNote note_;
+};
+
+enum class ListAction { none, back, play, download, open };
+
+struct ListChoice {
+    ListAction action{ListAction::none};
+    std::size_t index{};
+};
+
+class ReplayList {
+  public:
+    ReplayList(std::vector<ListedReplay> replays, bool can_open)
+        : replays_(std::move(replays)), can_open_(can_open) {}
+
+    ListChoice frame(kinetra::ui::Frame &frame, kinetra::ui::Rect area, bool drawn_only);
+    const std::vector<ListedReplay> &replays() const { return replays_; }
+    void set_note(StudioNote note) { note_ = std::move(note); }
+    const StudioNote &note() const { return note_; }
+
+  private:
+    std::vector<ListedReplay> replays_;
+    bool can_open_{};
+    kinetra::ui::ListState state_;
+    StudioNote note_;
+};
+
+}
