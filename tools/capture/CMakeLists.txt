@@ -35,6 +35,8 @@ target_link_libraries(kinetra_capture_core PUBLIC ZLIB::ZLIB kinetra_sessions PR
 add_executable(kinetra_capture src/main.cpp)
 target_link_libraries(kinetra_capture PRIVATE kinetra_capture_core)
 kinetra_i4sim_bundle_blueprints(kinetra_capture)
+add_executable(kinetra_sketch_495 src/sketch_495.cpp)
+target_link_libraries(kinetra_sketch_495 PRIVATE kinetra_capture_core kinetra_i4sim_presentation)
 
 if(BUILD_TESTING)
     kinetra_lab_add_argument_check(kinetra_capture_arguments:unknown-part kinetra_capture
