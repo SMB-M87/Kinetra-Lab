@@ -9,6 +9,7 @@
 #include <doctest/doctest.h>
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <cstddef>
 #include <memory>
 #include <optional>
@@ -109,6 +110,42 @@ TEST_CASE("on a dense screen the `?` button's touch target and tap slop grow wit
     REQUIRE(Guide::on_help(drifted, kinetra::Device::touch, 2));
     CHECK(kept(outside, drifted, 1) == 1);
     CHECK(kept(outside, drifted, 2) == 0);
+}
+
+namespace {
+std::optional<ui::Rect> card_beside_world(const std::vector<ui::Rect> &clear) {
+    Fixture fixture;
+    fixture.guide.keep_clear(clear);
+    kinetra::SyntheticInput mouse;
+    fixture.frame(mouse.move_to(Guide::help_rect().center()).click().next_frame());
+    REQUIRE(fixture.guide.explaining());
+    mouse.move_to({420, 320});
+    for (int i = 0; i < 4; ++i)
+        fixture.frame(mouse.next_frame(), false, 0.25);
+    const ui::Rect world{{400, 300}, {40, 40}};
+    for (const auto &entry : fixture.guide.explained().entries())
+        if (entry.card == "t.world" && !(entry.rect == world))
+            return entry.rect;
+    return std::nullopt;
+}
+}
+
+TEST_CASE("the guide's explain card keeps clear of the areas it was given, and without any stays put") {
+    const auto plain = card_beside_world({});
+    REQUIRE(plain);
+    const auto beside = card_beside_world({ui::Rect{{0, 700}, {60, 60}}});
+    REQUIRE(beside);
+    CHECK(beside->left() == plain->left());
+    CHECK(beside->top() == plain->top());
+    const auto moved = card_beside_world({*plain});
+    REQUIRE(moved);
+    const float x = std::min(moved->right(), plain->right()) - std::max(moved->left(), plain->left());
+    const float y = std::min(moved->bottom(), plain->bottom()) - std::max(moved->top(), plain->top());
+    CHECK_FALSE((x >= 1 && y >= 1));
+    CHECK(moved->left() >= 0);
+    CHECK(moved->top() >= 0);
+    CHECK(moved->right() <= 1280);
+    CHECK(moved->bottom() <= 800);
 }
 
 TEST_CASE("on a phone a drifting tap beside the `?` button turns explain mode on and stays from the world "
