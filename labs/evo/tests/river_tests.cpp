@@ -432,3 +432,29 @@ TEST_CASE("a hungry grazer who knows ACROSS seeks what one who does not know it 
     CHECK(world.attractor_of(at_share_of_breeding(*walker, 1)) !=
           world.attractor_of(at_share_of_breeding(unknowing, 1)));
 }
+
+TEST_CASE("the bar a grazer who knows ACROSS must reach before the way across grows with its body's mass") {
+    auto world = river_world(1);
+    const auto &river = *world.river();
+    const float breed = evo::river_settings().breed_energy;
+    std::optional<evo::Creature> walker;
+    while (world.seconds() < 600 && !walker) {
+        world.tick();
+        for (const auto &creature : world.creatures())
+            if (creature.role == evo::Role::grazer && !river.across(creature.position) &&
+                empty_handed(creature) && (creature.know_how & evo::across_know_how) != 0 &&
+                at_a_ford_end(river, world.attractor_of(at_share_of_breeding(creature, 1))))
+                walker = creature;
+    }
+    REQUIRE(walker.has_value());
+    auto heavy = *walker;
+    heavy.body.size = evo::size_range[1];
+    const float heavy_mass = evo::scale_of(heavy.body).mass;
+    const float own_mass = evo::scale_of(walker->body).mass;
+    REQUIRE(heavy_mass > own_mass * 1.25f);
+    REQUIRE(at_a_ford_end(river, world.attractor_of(at_share_of_breeding(heavy, 1))));
+    auto fed_for_its_old_body = at_share_of_breeding(heavy, 1);
+    fed_for_its_old_body.energy = breed * own_mass * 1.2f;
+    CHECK_FALSE(at_a_ford_end(river, world.attractor_of(fed_for_its_old_body)));
+    CHECK_FALSE(at_a_ford_end(river, world.attractor_of(at_share_of_breeding(heavy, 0.95f))));
+}
