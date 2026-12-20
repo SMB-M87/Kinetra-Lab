@@ -2056,7 +2056,7 @@ TEST_CASE("Evo clicks for a press its settings toolbar takes, not for one on the
 
 TEST_CASE(
     "the hand's ring waits for a pointer: no green ring at the screen's corner before the mouse moves") {
-    kinetra::Runtime runtime("Evo presentation", 1280, 800);
+    kinetra::Runtime runtime("Evo presentation", 960, 600);
     runtime.reader().read_back(true);
     auto session = evo::create_session(3, wanderers(1));
     auto &application = session->application();
