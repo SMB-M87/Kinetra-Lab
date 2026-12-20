@@ -147,8 +147,10 @@ class EvoSession final : public Session {
         const auto panel = brain_panel(camera.viewport);
         const kinetra::Aabb pointer{at, at};
         const bool over_brain = application_.chosen() && panel.bounds.overlaps(pointer);
+        const auto map_place = map_layout(application_, theme_, camera.viewport);
+        const bool map_above = !controls_.shown() && map_place && map_place->bounds.contains(at);
         if (const auto sheet = press_statistics(application_, input, camera.viewport, &controls_, theme_);
-            sheet.taken && !over_brain) {
+            sheet.taken && !over_brain && !map_above) {
             if (sheet.toggle)
                 application_.statistics = !application_.statistics;
             return commands;
@@ -208,7 +210,7 @@ class EvoSession final : public Session {
             else
                 commands.select = camera.screen_to_world(at);
         }
-        if (input.right_clicked && !over_brain && !on_toolbar)
+        if (input.right_clicked && !over_brain && !on_toolbar && !on_chrome(input.mouse, camera))
             commands.hand = camera.screen_to_world(input.mouse);
         return commands;
     }
