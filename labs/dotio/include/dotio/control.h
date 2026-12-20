@@ -148,7 +148,8 @@ class ControlledRun {
                 .log = log_,
                 .quit = [this] { quit_ = true; },
                 .commands = commands(),
-                .outcome = [this] { return round_outcome(application_.simulation()); }};
+                .outcome =
+                    [this] { return first_end_ ? *first_end_ : round_outcome(application_.simulation()); }};
     }
 
     const Commands &commands_held() const { return commands_; }
@@ -157,6 +158,11 @@ class ControlledRun {
     void frame() {
         application_.advance(Application::tick_seconds, commands_, camera_);
         ticks_ += application_.ticks_run();
+        if (!first_end_) {
+            auto outcome = round_outcome(application_.simulation());
+            if (outcome.ended)
+                first_end_ = std::move(outcome);
+        }
         if (log_)
             log_->set_time({ticks_, 0});
     }
@@ -197,6 +203,7 @@ class ControlledRun {
 
     Application application_;
     Commands commands_{};
+    std::optional<kinetra::ControlOutcome> first_end_{};
     kinetra::Camera2D camera_{};
     kinetra::Log *log_{};
     std::uint64_t ticks_{};
