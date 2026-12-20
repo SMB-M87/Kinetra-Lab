@@ -49,6 +49,8 @@ stateDiagram-v2
     Menu --> [*]: EXIT or window closed
 ```
 
+On the web the program cannot end itself (Kinetra's `program_exits`): the menu shows no EXIT, and every EXIT of a lab, and Evo's Escape, returns to the menu (#1158); `web_smoke.mjs` leaves Demo through its settings EXIT and checks the menu is back.
+
 *Takeaway:* sessions leave through their own requests; the launcher binds no keys. Every lab's configuration page is one list of cards, with no page below it.
 
 1. `main` reads the arguments and takes the world seed from `--seed`, or draws a random one, and prints it, so `--seed` can start the same world again.

@@ -48,7 +48,7 @@ A direct executable (`kinetra_demo`, `kinetra_dotio`, `kinetra_i4sim`, `kinetra_
 | Settings SCENARIOS (Demo) or DIFFICULTY (Dotio) (`SessionRequest::configurations`), in place of Kinetra's default LAUNCHER | Back to the page that lists the running configuration, with it selected: Dotio's or Demo's configuration page, a page of cards. On a configuration page LAUNCHER or M returns to the application list | The same; LAUNCHER leads to an application list with the lab as its only entry |
 | Settings BLUEPRINTS (i4sim, `SessionRequest::configurations` that the session serves itself) | Back to i4sim's blueprint screen | The same |
 | Settings HABITATS (Evo, `SessionRequest::configurations`) | Back to Evo's page of worlds, with the running world selected | Evo's own page |
-| Settings EXIT (`SessionRequest::exit`) | Ends the program | Ends the program |
+| Settings EXIT (`SessionRequest::exit`), i4sim's screen EXIT, Evo's Escape | Ends the program; on the web, back to the menu (SMB-M87/Kinetra#607, #1158) | The same |
 | i4sim blueprint screen: LAUNCHER on either page, or Escape or M (`menu`) | Back to the menu | An application list with I4SIM as its only entry |
 | Dotio's end screen: its LAUNCHER, or Escape while the card shows (`menu`, #1056) | Back to the menu | An application list with DOTIO as its only entry |
 | Window close button | Ends the program | Ends the program |
