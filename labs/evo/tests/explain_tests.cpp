@@ -2411,3 +2411,25 @@ TEST_CASE("on a phone the Statistics panel takes no pointer path from another co
         CHECK_MESSAGE(cut, "at least one size is short enough that a line drops");
     }
 }
+
+TEST_CASE("on a phone the hand's top-row toolbar gives way to thumb buttons of at least a finger's size: a tap "
+          "on a top-row cell picks no tool (#1131)") {
+    PhoneHand phone;
+    const auto available = phone.application.available_tools();
+    constexpr std::array<std::string_view, evo::hand_tools.size()> cards{
+        "evo.hand.food_button", "evo.hand.fire_button", "evo.hand.stone_button", "evo.hand.drought_button",
+        "evo.hand.hunters_button"};
+    for (std::size_t index = 0; index < evo::hand_tools.size(); ++index) {
+        if (!available[index])
+            continue;
+        CAPTURE(index);
+        const auto thumb = rect_of(*phone.session, cards[index]);
+        REQUIRE(thumb.has_value());
+        CHECK(thumb->size.x >= kinetra::min_touch_target);
+        CHECK(thumb->size.y >= kinetra::min_touch_target);
+        CHECK(thumb->corner.y > evo::HandToolbar::bounds().max.y);
+        phone.input.touch_tap(4, evo::HandToolbar::button(index).center());
+        phone.frames(2);
+        CHECK(phone.application.hand_tool == evo::HandTool::food);
+    }
+}
