@@ -26,6 +26,7 @@ constexpr std::array<Named, configurations.size()> named{{
     {"OPEN WORLD", "evo.habitat.open_world"},
     {"SETTLERS", "evo.habitat.settlers"},
     {"ONE LINE", "evo.habitat.one_line"},
+    {"RIVER", "evo.habitat.river"},
 }};
 constexpr std::uint32_t name_stream = 0x4e414d45u;
 }
@@ -57,6 +58,8 @@ Configuration configuration_of(const WorldSettings &settings) {
         return settings.tools ? Configuration::rift_with_tools : Configuration::rift;
     case Habitat::maze:
         return settings.hunters > 0 ? Configuration::maze_with_hunters : Configuration::maze;
+    case Habitat::river:
+        return Configuration::river;
     case Habitat::meadow:
         break;
     }
@@ -83,6 +86,12 @@ WorldSettings one_line_settings() {
     settings.settling = true;
     settings.movement = default_movement;
     found_one_line(settings);
+    return settings;
+}
+
+WorldSettings river_settings() {
+    auto settings = one_line_settings();
+    settings.habitat = Habitat::river;
     return settings;
 }
 

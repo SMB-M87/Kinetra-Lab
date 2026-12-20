@@ -1,0 +1,126 @@
+#include "evo/world.h"
+
+#include <algorithm>
+
+namespace evo {
+
+namespace {
+
+bool knows_across(const Creature &creature) {
+    return (creature.know_how & across_know_how) != 0;
+}
+
+}
+
+void World::begin_trip(Creature &creature) const {
+    auto &way = creature.wayfare;
+    way.started = river_->near_bank().overlaps({creature.position, creature.position});
+    way.since = ticks_;
+    way.walked = 0;
+    way.from = creature.position;
+    way.last = creature.position;
+    way.ford.reset();
+    way.stone_across = false;
+    way.path.clear();
+    if (way.started)
+        way.path.push_back(creature.position);
+}
+
+void World::wayfare(Creature &creature) {
+    auto &way = creature.wayfare;
+    if (!way.started) {
+        begin_trip(creature);
+        return;
+    }
+    if (!way.stone_across) {
+        way.walked += kinetra::distance(way.last, creature.position);
+        if ((ticks_ - way.since) % trip_path_ticks == 0 && way.path.size() + 1 < trip_path_limit)
+            way.path.push_back(creature.position);
+    }
+    way.last = creature.position;
+    if (const auto ford = river_->ford_at(creature.position))
+        way.ford = ford;
+}
+
+void World::end_trip(Creature &creature, kinetra::Vec2 stone) {
+    auto &way = creature.wayfare;
+    if (!way.started || way.stone_across || !river_->across(stone) || !way.ford)
+        return;
+    way.stone_across = true;
+    Trip trip;
+    trip.id = creature.id;
+    trip.generation = creature.generation;
+    trip.tribe = creature.tribe;
+    trip.start_tick = way.since;
+    trip.end_tick = ticks_;
+    trip.walked = way.walked;
+    trip.shortest = river_->shortest(way.from, creature.position);
+    trip.ford = *way.ford;
+    trip.knew = knows_across(creature);
+    if (trip_paths_.size() <= creature.generation)
+        trip_paths_.resize(creature.generation + std::size_t{1});
+    if (trip_paths_[creature.generation] < trip_paths_per_generation) {
+        ++trip_paths_[creature.generation];
+        trip.path = way.path;
+        trip.path.push_back(stone);
+    }
+    way.path.clear();
+    trips_.push_back(std::move(trip));
+}
+
+void World::bring_across(Creature &creature, Camp &camp) {
+    auto &way = creature.wayfare;
+    way.stone_across = false;
+    ++tally_.crossings;
+    if (!way.ford)
+        return;
+    const auto took = ticks_ - way.since;
+    if (!camp.ford)
+        chronicle_.push_back({ticks_, EventKind::crossed, camp.tribe});
+    if (!camp.ford || took < camp.ford_ticks) {
+        camp.ford = way.ford;
+        camp.ford_ticks = took;
+    }
+    if (settings_.across) {
+        camp.shows |= across_know_how;
+        creature.know_how |= across_know_how;
+    }
+}
+
+std::optional<kinetra::Vec2> World::way_across(const Creature &creature, const Camp *home, int carrying,
+                                               int stone_wanted) const {
+    const auto &way = creature.wayfare;
+    const bool far = river_->across(creature.position);
+    const bool known = settings_.across && knows_across(creature) && home && home->ford;
+    std::optional<Ford> ford;
+    bool to_far = false;
+    if (carrying > 0 && far)
+        ford = way.ford ? way.ford : known ? home->ford : std::nullopt;
+    else if (carrying == 0 && known && stone_wanted > 0) {
+        if (far)
+            return river_->stone_ground.center();
+        ford = home->ford;
+        to_far = true;
+    }
+    if (!ford)
+        return std::nullopt;
+    const auto entry = river_->ford_beyond(*ford, !to_far);
+    const auto exit = river_->ford_beyond(*ford, to_far);
+    const float step = river_->far_x - river_->near_x;
+    const bool entered =
+        river_->ford_at(creature.position).has_value() || kinetra::distance(creature.position, entry) < step;
+    return entered ? exit : entry;
+}
+
+void World::lay_hearth_stones() {
+    const auto bank = river_->near_bank();
+    const kinetra::Vec2 center = creatures_.empty() ? bank.center() : creatures_.front().position;
+    const kinetra::Vec2 reach{settings_.camp_spacing / 4, settings_.camp_spacing / 4};
+    const kinetra::Aabb around{
+        {std::max(center.x - reach.x, bank.min.x), std::max(center.y - reach.y, bank.min.y)},
+        {std::min(center.x + reach.x, bank.max.x), std::min(center.y + reach.y, bank.max.y)}};
+    for (int stone = 0; stone < settings_.hearth_stones; ++stone)
+        materials_.push_back({free_point(settings_.creature_radius, around), Material::stone});
+}
+
+}

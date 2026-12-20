@@ -144,7 +144,8 @@ constexpr std::array<std::string_view, 8> hand_over_names{"TOLA", "KAI", "MIRA",
 }
 
 bool Application::one_line() const {
-    return configuration_of(world_.settings()) == Configuration::one_line;
+    const auto configuration = configuration_of(world_.settings());
+    return configuration == Configuration::one_line || configuration == Configuration::river;
 }
 
 void Application::take_up_line(kinetra::Camera2D &camera) {

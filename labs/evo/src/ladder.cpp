@@ -5,8 +5,14 @@
 namespace evo {
 
 std::string_view rung_name(Rung rung) {
-    constexpr std::array<std::string_view, rung_count> names{"CHILD", "CAMP", "FIRE", "HUT", "FIELD"};
+    constexpr std::array<std::string_view, rung_count> names{"CHILD", "CAMP",  "FIRE",
+                                                             "HUT",   "FIELD", "ACROSS"};
     return names.at(static_cast<std::size_t>(rung));
+}
+
+std::span<const Rung> rungs_of(Habitat habitat) {
+    const std::span<const Rung> all{all_rungs};
+    return habitat == Habitat::river ? all : all.first(rung_count - 1);
 }
 
 std::optional<Rung> rung_of(const Event &event) {
@@ -21,6 +27,8 @@ std::optional<Rung> rung_of(const Event &event) {
         if (event.craft == Craft::farming)
             return Rung::field;
         return std::nullopt;
+    case EventKind::crossed:
+        return Rung::across;
     case EventKind::craft_found:
     case EventKind::fire_out:
     case EventKind::camp_left:
@@ -33,7 +41,7 @@ std::optional<Rung> rung_of(const Event &event) {
 }
 
 std::optional<Rung> Ladder::next() const {
-    for (const auto rung : all_rungs)
+    for (const auto rung : rungs())
         if (!reached(rung))
             return rung;
     return std::nullopt;
@@ -43,6 +51,7 @@ void Ladder::observe(const World &world) {
     if (world.ticks() < tick_ || world.chronicle().size() < chronicle_read_)
         clear();
     tick_ = world.ticks();
+    habitat_ = world.settings().habitat;
     for (const auto &creature : world.creatures())
         if (creature.role == Role::grazer)
             front_ = std::max(front_, creature.generation);

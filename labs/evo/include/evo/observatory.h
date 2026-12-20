@@ -36,15 +36,16 @@ class Observatory {
 
     void lineage(const World &world);
     void chronicle(const World &world);
+    void trips(const World &world);
     void observation(const World &world);
     std::string_view tribe_name(std::uint8_t tribe) const;
 
     std::filesystem::path directory_;
     std::span<const std::string_view> tribes_;
-    std::ofstream run_, tribe_lines_, camps_, events_, lineage_, ledger_lines_;
+    std::ofstream run_, tribe_lines_, camps_, events_, lineage_, ledger_lines_, trip_lines_;
     std::optional<Ledger> ledger_at_;
     std::uint32_t last_id_{};
-    std::size_t events_written_{};
+    std::size_t events_written_{}, trips_written_{};
     double observed_at_{};
     std::uint64_t observations_{};
     std::map<std::pair<std::uint8_t, Role>, Changes> changes_;

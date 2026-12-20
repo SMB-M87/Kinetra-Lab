@@ -50,7 +50,8 @@ constexpr const char *usage =
     "[--school-cells N] [--school-debug-layers] [--school-boids] "
     "[--hunters demo|dotio|i4sim|random [--hunter-count N]] [--duel CODE CODE] [--imitation] [--experience] "
     "[--habitat "
-    "meadow|maze|rift|open] [--tools] [--patches] [--no-bodies] [--body-drift X] [--temperament-drift X] "
+    "meadow|maze|rift|open|river] [--no-across] [--tools] [--patches] [--no-bodies] [--body-drift X] "
+    "[--temperament-drift X] "
     "[--evolve-mutation] [--brain-kind reflex|mind [--reward X]] [--movement glide|body] [--ecology "
     "pieces|flow] [--one-founder] [--night on|unsheltered|off [--night-pack N]] [--settle [--crafts "
     "N] "
@@ -137,7 +138,7 @@ void print_census(const evo::World &world, TribeNames tribes) {
 
 void print_ladder(const evo::Ladder &ladder, float tick_seconds) {
     std::cout << "Ladder:";
-    for (const auto rung : evo::all_rungs) {
+    for (const auto rung : ladder.rungs()) {
         std::cout << (rung == evo::Rung::child ? " " : ", ") << evo::rung_name(rung) << ' ';
         if (const auto &reached = ladder.reached(rung))
             std::cout << std::lround(static_cast<double>(reached->tick) * static_cast<double>(tick_seconds))
@@ -765,7 +766,9 @@ evo::World print_run(evo::World world, std::uint64_t seconds, std::uint64_t repo
     auto next_report = report, next_keep = keep_every;
     std::uint64_t kept = 0;
     bool rift_reported = false;
-    const bool one_line = evo::configuration_of(world.settings()) == evo::Configuration::one_line;
+    const auto configuration = evo::configuration_of(world.settings());
+    const bool one_line =
+        configuration == evo::Configuration::one_line || configuration == evo::Configuration::river;
     evo::Ladder ladder;
     while (world.seconds() < end) {
         log.set_time({world.ticks(), 0});
@@ -852,6 +855,7 @@ int main(int argc, char **argv) {
         bool brain = false, code = false, imitation = false, experience = false, tools = false;
         bool patches = false, settle = false, no_bodies = false, evolve_mutation = false;
         bool one_founder = false;
+        bool across = true;
         std::optional<std::string> night;
         std::optional<int> night_pack;
         std::optional<int> crafts;
@@ -975,6 +979,8 @@ int main(int argc, char **argv) {
                 patches = true;
             else if (option == "--one-founder")
                 one_founder = true;
+            else if (option == "--no-across")
+                across = false;
             else if (option == "--night" && i + 1 < arguments.size()) {
                 night = arguments[++i];
                 if (*night != "on" && *night != "unsheltered" && *night != "off")
@@ -1251,6 +1257,10 @@ int main(int argc, char **argv) {
                 std::cout << '\n';
             }
             start.settings.habitat = habitat;
+            start.settings.across = across;
+            if (habitat == evo::Habitat::river)
+                std::cout << "River: a narrow and a wide ford, stone only across"
+                          << (across ? "" : "; no grazer learns the ford (--no-across)") << '\n';
             if (std::ranges::any_of(start.founders, [](const evo::Founder &founder) {
                     return founder.brain.kind() == evo::BrainKind::mind;
                 }))

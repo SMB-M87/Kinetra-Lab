@@ -109,6 +109,8 @@ void write_stills(const std::filesystem::path &directory, std::span<const std::s
         auto look = framing(card.variant);
         if (card.name == "dotio-legendary")
             look.seconds = 14;
+        if (card.name == "evo-river")
+            look.scale = 0.25f;
         kinetra::Runtime runtime("Kinetra capture", static_cast<int>(look.zoom * region_width),
                                  static_cast<int>(look.zoom * region_height));
         runtime.pacer().limit_frames(false);

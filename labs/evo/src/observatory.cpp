@@ -69,6 +69,8 @@ std::string_view event_name(EventKind kind) {
         return "night_lit";
     case EventKind::night_dark:
         return "night_dark";
+    case EventKind::crossed:
+        return "crossed";
     case EventKind::died_in_night:
         break;
     }
@@ -114,6 +116,11 @@ class Line {
             first = false;
             quoted(craft_names[rung]);
         }
+        if ((know_how & across_know_how) != 0) {
+            if (!first)
+                text_ += ',';
+            quoted("across");
+        }
         text_ += ']';
         return *this;
     }
@@ -125,6 +132,19 @@ class Line {
         for (std::size_t index = 0; index < Count; ++index)
             inner.whole(names[index], static_cast<std::uint64_t>(values[index]));
         text_ += inner.done();
+        return *this;
+    }
+    Line &points(std::string_view key, std::span<const kinetra::Vec2> values) {
+        name(key);
+        text_ += '[';
+        for (std::size_t index = 0; index < values.size(); ++index) {
+            text_ += index > 0 ? ",[" : "[";
+            append(values[index].x);
+            text_ += ',';
+            append(values[index].y);
+            text_ += ']';
+        }
+        text_ += ']';
         return *this;
     }
     Line &object(std::string_view key, const Line &inner) {
@@ -257,6 +277,7 @@ Observatory::Observatory(const std::filesystem::path &directory, const World &wo
     camps_ = opened(directory / "camps.jsonl");
     events_ = opened(directory / "events.jsonl");
     lineage_ = opened(directory / "lineage.jsonl");
+    trip_lines_ = opened(directory / "trips.jsonl");
 
     const auto &settings = world.settings();
     std::vector<std::string> names;
@@ -319,6 +340,7 @@ Observatory::Observatory(const std::filesystem::path &directory, const World &wo
         changes_.try_emplace({creature.tribe, creature.role});
     }
     events_written_ = world.chronicle().size();
+    trips_written_ = world.trips().size();
 }
 
 std::string_view Observatory::tribe_name(std::uint8_t tribe) const {
@@ -336,6 +358,7 @@ std::string_view Observatory::tribe_name(std::uint8_t tribe) const {
 void Observatory::observe(const World &world) {
     lineage(world);
     chronicle(world);
+    trips(world);
     if (world.seconds() >= observed_at_ + observation_seconds)
         observation(world);
 }
@@ -343,7 +366,8 @@ void Observatory::observe(const World &world) {
 void Observatory::close(const World &world) {
     if (world.seconds() > observed_at_ || observations_ == 0)
         observation(world);
-    for (auto *file : {&run_, &tribe_lines_, &camps_, &events_, &lineage_, &ledger_lines_}) {
+    trips(world);
+    for (auto *file : {&run_, &tribe_lines_, &camps_, &events_, &lineage_, &ledger_lines_, &trip_lines_}) {
         if (file == &ledger_lines_ && !ledger_at_)
             continue;
         file->flush();
@@ -388,6 +412,26 @@ void Observatory::lineage(const World &world) {
                             .whole("generation", creature.generation)
                             .crafts("know_how", creature.know_how));
         last_id_ = creature.id;
+    }
+}
+
+void Observatory::trips(const World &world) {
+    const auto trips = world.trips();
+    for (; trips_written_ < trips.size(); ++trips_written_) {
+        const auto &trip = trips[trips_written_];
+        Line line;
+        line.whole("id", trip.id)
+            .whole("generation", trip.generation)
+            .whole("tribe", trip.tribe)
+            .whole("start_tick", trip.start_tick)
+            .whole("end_tick", trip.end_tick)
+            .number("walked", trip.walked)
+            .number("shortest", trip.shortest)
+            .text("ford", trip.ford == Ford::narrow ? "narrow" : "wide")
+            .flag("knew", trip.knew);
+        if (!trip.path.empty())
+            line.points("path", trip.path);
+        write(trip_lines_, line);
     }
 }
 
@@ -534,6 +578,7 @@ void Observatory::observation(const World &world) {
     camps_.flush();
     events_.flush();
     lineage_.flush();
+    trip_lines_.flush();
 }
 
 }

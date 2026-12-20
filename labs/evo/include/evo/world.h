@@ -5,6 +5,7 @@
 #include "evo/ecology.h"
 #include "evo/genes.h"
 #include "evo/open_terrain.h"
+#include "evo/river.h"
 #include "evo/senses.h"
 #include "evo/settling.h"
 
@@ -26,9 +27,11 @@
 
 namespace evo {
 
-enum class Habitat { meadow, maze, rift, open };
+enum class Habitat { meadow, maze, rift, open, river };
 inline constexpr std::array<Habitat, 4> habitats{Habitat::meadow, Habitat::maze, Habitat::rift,
                                                  Habitat::open};
+inline constexpr std::array<Habitat, 5> all_habitats{Habitat::meadow, Habitat::maze, Habitat::rift,
+                                                     Habitat::open, Habitat::river};
 
 std::string_view habitat_name(Habitat habitat);
 std::optional<Habitat> habitat_named(std::string_view name);
@@ -137,6 +140,7 @@ struct WorldSettings {
     int engine_metal{2}, engine_wood{2}, engine_wear{4};
     float engine_seconds{3}, engine_ripen{0.5f};
     float diligence{0.675f}, diligence_drift{0.05f};
+    bool across{true};
     float body_drift{0};
     float temperament_drift{0};
     float mutation_adaptation{0};
@@ -179,6 +183,7 @@ struct Creature {
     bool at_rift_gate{};
     Crafting crafting;
     std::array<std::uint8_t, material_kinds> carried{};
+    Wayfare wayfare{};
     bool cart{};
     Body body;
     Temperament temperament;
@@ -219,6 +224,7 @@ struct Tally {
     std::uint64_t droughts{};
     std::uint64_t hand_hunters{};
     std::uint64_t nights{}, night_hunters{};
+    std::uint64_t crossings{};
 
     bool touched() const {
         return scattered > 0 || hand_fires > 0 || hand_stones > 0 || droughts > 0 || hand_hunters > 0;
@@ -263,6 +269,8 @@ class World {
     const OpenTerrain *open_terrain() const { return open_ ? &*open_ : nullptr; }
     void explore(kinetra::Aabb view);
     std::optional<kinetra::Aabb> rift_gate() const { return rift_gate_; }
+    const River *river() const { return river_ ? &*river_ : nullptr; }
+    std::span<const Trip> trips() const { return trips_; }
     std::optional<kinetra::Aabb> beyond_rift() const { return beyond_rift_; }
     int rift_hits() const { return rift_hits_; }
     int rift_damage() const;
@@ -315,6 +323,9 @@ class World {
     std::optional<OpenTerrain> open_;
     std::optional<Plants> plants_;
     std::optional<kinetra::Aabb> rift_gate_, beyond_rift_;
+    std::optional<River> river_;
+    std::vector<Trip> trips_;
+    std::vector<std::size_t> trip_paths_;
     std::optional<std::array<kinetra::Vec2, 2>> work_sites_;
     int rift_hits_{};
     std::vector<kinetra::ConvexShape> obstacles_;
@@ -343,6 +354,13 @@ class World {
     void work(Creature &creature);
     void drop_materials(const Creature &creature);
     void settle(Creature &creature);
+    void wayfare(Creature &creature);
+    void begin_trip(Creature &creature) const;
+    void end_trip(Creature &creature, kinetra::Vec2 stone);
+    void bring_across(Creature &creature, Camp &camp);
+    std::optional<kinetra::Vec2> way_across(const Creature &creature, const Camp *home, int carrying,
+                                            int stone_wanted) const;
+    void lay_hearth_stones();
     void use_camp(Camp &camp, Creature &creature);
     bool tend_fire(Camp &camp, Creature &creature);
     void start_fire(Camp &camp);

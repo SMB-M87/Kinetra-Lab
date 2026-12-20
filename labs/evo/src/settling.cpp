@@ -236,6 +236,8 @@ bool World::clear(kinetra::Vec2 center, float radius) const {
 }
 
 bool World::camp_fits(kinetra::Vec2 center) const {
+    if (river_ && !river_->near_bank().overlaps({center, center}))
+        return false;
     const float glow = settings_.fire_glow;
     if (!open_ && (center.x - glow < bounds_.min.x || center.x + glow > bounds_.max.x ||
                    center.y - glow < bounds_.min.y || center.y + glow > bounds_.max.y))
@@ -390,6 +392,9 @@ std::optional<kinetra::Vec2> World::settle_target(const Creature &creature, floa
         if (const auto piece = wanted_piece(creature.position, work_reach, demand))
             return materials_[*piece].position;
     }
+    if (river_)
+        if (const auto way = way_across(creature, home, carrying, demand[stone]))
+            return way;
     if (carrying > 0)
         if (const auto camp = camp_for(creature))
             return camps_[*camp].center;
@@ -421,10 +426,13 @@ void World::settle(Creature &creature) {
         if (!mine_stone(creature, demand[stone]))
             if (const auto piece =
                     wanted_piece(creature.position, pickup_reach * settings_.creature_radius, demand)) {
-                ++creature.carried[static_cast<std::size_t>(materials_[*piece].kind)];
+                const auto taken = materials_[*piece];
+                ++creature.carried[static_cast<std::size_t>(taken.kind)];
                 materials_[*piece] = materials_.back();
                 materials_.pop_back();
                 ++tally_.gathered;
+                if (river_ && taken.kind == Material::stone)
+                    end_trip(creature, taken.position);
             }
     }
     const bool near =
@@ -461,6 +469,8 @@ void World::settle(Creature &creature) {
     if (held(creature) == 0) {
         if (kinetra::distance(creature.position, camp.center) >= settings_.camp_radius)
             return;
+        if (river_)
+            begin_trip(creature);
         const bool work =
             wanted_piece(creature.position, haul_reach(), demand_of(creature.tribe)).has_value();
         if (creature.cart && !work) {
@@ -476,6 +486,7 @@ void World::settle(Creature &creature) {
     if (kinetra::distance(creature.position, store.center) >= settings_.camp_radius)
         return;
     int laid = 0;
+    int stone_laid = 0;
     for (const auto kind : {wood, stone}) {
         const int limit = kind == wood ? settings_.pile_limit : stones_wanted(store);
         const int carried = creature.carried[kind];
@@ -487,7 +498,11 @@ void World::settle(Creature &creature) {
         store.stock[kind] += given;
         creature.carried[kind] = static_cast<std::uint8_t>(carried - given);
         laid += given;
+        if (kind == stone)
+            stone_laid = given;
     }
+    if (river_ && stone_laid > 0 && creature.wayfare.stone_across)
+        bring_across(creature, store);
     tally_.delivered += static_cast<std::uint64_t>(laid);
     if (laid > 0)
         use_camp(store, creature);
@@ -651,7 +666,12 @@ void World::grow_materials() {
                 --loose;
             }
         }
-        if (loose < settings_.material_limit)
+        if (loose < settings_.material_limit && river_)
+            materials_.push_back(
+                {free_point(settings_.creature_radius,
+                            kind == Material::stone ? river_->stone_ground : river_->near_bank()),
+                 kind});
+        else if (loose < settings_.material_limit)
             materials_.push_back({resource_point(settings_.creature_radius), kind});
     }
 }
