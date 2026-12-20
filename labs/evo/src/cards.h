@@ -722,7 +722,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "evo.hud.stats",
             "Statistics button",
             "STATS opens the statistics as a sheet from the bottom and closes it again.",
-            "The play screen holds the ladder, the world and the hand; the counts come when you ask for them.",
+            "The play screen holds the ladder, the world and the hand; the counts come on request.",
             "Press STATS, read the counts, and press it again to give the world back.",
             "labs/evo/docs/cards.md#the-statistics",
         },

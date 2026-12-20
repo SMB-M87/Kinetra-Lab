@@ -464,7 +464,7 @@ try: Raise UPS and watch the highest generation climb.
 ```card id=evo.hud.stats
 title: Statistics button
 what: STATS opens the statistics as a sheet from the bottom and closes it again.
-why: The play screen holds the ladder, the world and the hand; the counts come when you ask for them.
+why: The play screen holds the ladder, the world and the hand; the counts come on request.
 try: Press STATS, read the counts, and press it again to give the world back.
 ```
 
