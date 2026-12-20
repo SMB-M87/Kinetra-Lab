@@ -32,10 +32,10 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
         },
         kinetra::ui::ExplainCard{
             "i4sim.disruption.chip",
-            "Break or repair",
-            "Breaks the selected mover or stops the selected producer, as B does; then repairs it.",
+            "Disrupt",
+            "B breaks a mover, stops a producer or closes an aisle, then undoes it; U rushes a carried order.",
             "A disruption is recorded at a tick boundary, so the same run with it repeats exactly.",
-            "Break a mover in a busy aisle and watch the others route around it.",
+            "Tap free floor to pick an aisle, close it and watch the routes go around.",
             "labs/i4sim/docs/cards.md#disruptions",
         },
         kinetra::ui::ExplainCard{
@@ -703,6 +703,14 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "labs/i4sim/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
+            "i4sim.object.closed_aisle",
+            "Closed aisle",
+            "A strip of floor closed by B: hatched, with a barrier at each end; no route enters it.",
+            "A mover inside when it closed drives out by the nearer end, then the others go around.",
+            "Select it and press B again to open it, and see the routes come back.",
+            "labs/i4sim/docs/cards.md#the-objects",
+        },
+        kinetra::ui::ExplainCard{
             "i4sim.object.floor",
             "Floor",
             "The factory floor of the blueprint, in millimeters.",
@@ -732,6 +740,14 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "A mover the operator sent somewhere with Shift + click.",
             "The factory leaves it alone until it arrives; GOAL TYPE in the inspector reads MANUAL.",
             "Select a mover and Shift + click an empty cell far away.",
+            "labs/i4sim/docs/cards.md#the-objects",
+        },
+        kinetra::ui::ExplainCard{
+            "i4sim.object.mover_rush",
+            "Rushed order",
+            "A mover whose product was rushed with U: framed, with a double arrow; it goes first.",
+            "A rushed product overtakes the queue at each station; the report shows its lead time.",
+            "Rush an order early and compare its LEAD TIME with the USUAL one in the panel.",
             "labs/i4sim/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
