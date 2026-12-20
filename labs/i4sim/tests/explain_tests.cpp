@@ -1,11 +1,14 @@
 #include "../src/cards.h"
 #include "i4sim/blueprint/blueprint.h"
 #include "i4sim/blueprint/scenario.h"
+#include "i4sim/control/blueprint_session.h"
+#include "i4sim/control/compare.h"
 #include "i4sim/controller.h"
 #include "i4sim/presentation/detail/compare_view.h"
 #include "i4sim/presentation/detail/hud.h"
 #include "i4sim/presentation/session.h"
 #include "i4sim/simulation/event_log_entry.h"
+#include "i4sim/simulation/run_report.h"
 #include "i4sim/simulation/simulation.h"
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/settings.h"
@@ -756,4 +759,46 @@ TEST_CASE("i4sim hides its touch button for digits typed into its debug menu whi
     REQUIRE_MESSAGE(seen.shown_with_finger,
                     "a tap beside the menu shows the button, and a finger resting on the menu keeps it");
     CHECK_FALSE_MESSAGE(seen.shown_after_digit, "a digit the debug menu kept still hides it");
+}
+
+TEST_CASE("the measures between the halves are the run report of each half, refreshed twice a second") {
+    i4sim::BlueprintSession leader(42, true, 200);
+    REQUIRE(leader.load(catalog / "showcase" / "junction-crossing.json"));
+    i4sim::CompareView view;
+    view.start(leader, i4sim::CompareChoice::guarantee);
+    const auto agree = [&] {
+        const auto a = i4sim::run_report(leader.simulation());
+        const auto b = i4sim::run_report(view.run()->simulation());
+        const auto &measures = view.measures();
+        REQUIRE(measures.size() == 5);
+        CHECK(measures[0].name == "COMPLETED");
+        CHECK(measures[0].a == double(a.completed));
+        CHECK(measures[0].b == double(b.completed));
+        CHECK_FALSE(measures[0].lower_better);
+        CHECK(measures[1].a == double(a.collisions));
+        CHECK(measures[1].b == double(b.collisions));
+        CHECK(measures[2].a == double(a.contact_ticks));
+        CHECK(measures[2].b == double(b.contact_ticks));
+        CHECK(measures[3].a == double(a.safety_stops));
+        CHECK(measures[3].b == double(b.safety_stops));
+        CHECK(measures[4].name == "WAITING %");
+        CHECK(measures[4].a == doctest::Approx(100 * a.waiting_share));
+        CHECK(measures[4].b == doctest::Approx(100 * b.waiting_share));
+        for (std::size_t i = 1; i < measures.size(); ++i)
+            CHECK(measures[i].lower_better);
+    };
+    for (int refresh = 0; refresh < 60; ++refresh) {
+        for (int frame = 0; frame < 29; ++frame) {
+            leader.advance(1.0 / 60);
+            view.advance(leader, 1.0 / 60);
+            REQUIRE(view.run()->ticks() == leader.simulation().ticks());
+        }
+        leader.advance(1.0 / 60);
+        view.advance(leader, i4sim::compare_refresh_seconds);
+        agree();
+    }
+    leader.restart();
+    view.advance(leader, 1.0 / 60);
+    CHECK(view.run()->ticks() == 0);
+    agree();
 }
