@@ -48,7 +48,7 @@ The logic (`kinetra_dotio_logic`) is headless and builds without the runtime; th
 
 The bundled launcher's DOTIO card opens a page of four cards, EASY, MEDIUM, HARD and LEGENDARY, each with its still and its line, and a pick plays: Dotio has no scenes or files to choose (#941) ([difficulty page](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/launcher-difficulty.png)); resting on one plays it in the card's overlay, and DIFFICULTY in the settings panel returns there. `--variant dotio --difficulty hard` skips the menu. `kinetra_dotio` accepts `--difficulty easy|medium|hard|legendary`, `--frames`, `--seed N` and `--data DIR|memory` (where the run keeps its saved data, [saved data](Shared-saved-data)); both executables print the seed they play, and the same seed and input give the same game.
 
-`kinetra_dotio --seed N --ticks N --inspect SLOT-GENERATION` writes the inspector of one enemy (title ENEMY 0-1 → `--inspect 0-1`) as one JSON record per update, without a window. `kinetra_dotio --seed N --control-port N` runs it without a window under the [agent channel](Shared-diagnostics#agent-channel); `inspect 0-1` there names the same enemy. Both work in a build without the runtime too.
+`kinetra_dotio --seed N --ticks N --inspect SLOT-GENERATION` writes the inspector of one enemy (title ENEMY 0-1 → `--inspect 0-1`) as one JSON record per update, without a window. `kinetra_dotio --seed N --control-port N` runs it without a window under the [agent channel](Shared-diagnostics#agent-channel); `inspect 0-1` there names the same enemy, and `go`, `shoot`, `observe` and `outcome` let an agent play it ([the agent channel](#the-agent-channel)). Both work in a build without the runtime too.
 
 ## Controls
 
@@ -357,6 +357,33 @@ flowchart LR
 - **Stepping and seeking.** `ReplayPlayer` runs Kinetra's `RunReplayer` a frame at a time and takes a snapshot every 15 seconds of play with its `ReplayPosition`; a step or seek back restores the snapshot before and runs forward, at most 900 frames per drawn frame (`replay_frames_per_advance`).
 - **Download and upload.** On the web DOWNLOAD is the browser's download (`kinetra_lab::PageFiles`, which the launcher hands the session in `GuideMemory::files`), and OPEN A FILE its picker. On the desktop DOWNLOAD writes to `kinetra_lab::downloads_folder()` (`USERPROFILE\Downloads`; on Linux `XDG_DOWNLOAD_DIR` from the environment or the desktop's `user-dirs.dirs`, else `~/Downloads`, [a file of the desktop](Shared-saved-data#moving-it)) through `save_download()`, never over a file of the same name (`-2`, `-3`), and the studio names the path; a file dropped on the window (Kinetra's `Input::dropped`) while the end screen, the list or the studio shows opens it, read with `read_text_file()` up to 8 MB. A good file is kept under the time it was opened; a refused one is not kept and the list says why. During a live run a drop is ignored, since opening it would end the run.
 
+### The agent channel
+
+[control.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/include/dotio/control.h) ([#1196](https://github.com/SMB-M87/Kinetra-Lab/pull/1196), step L1 of [#1189](https://github.com/SMB-M87/Kinetra-Lab/issues/1189)). Over `--control-port`, or in the process through `ControlledRun::target()`, an agent steers the player, sees the game and reads the round's end, besides the time and debug rows every lab offers ([agent channel](Shared-diagnostics#agent-channel)). Steering fills the same `Commands` the keys and sticks fill, so a steered run is played by the same `run_frame` and recorded like any other.
+
+```text
+view 1280 720        # fix the viewport first: enemies stream by its size
+go 0.6 -0.8          # walk; held until changed
+shoot 3.5 2          # aim at a world point and fire; held until cease
+step 30
+observe              # the player, enemies, arrows and the round, as JSON
+outcome              # open, or how the first life ended
+```
+
+| Command | Takes | Does |
+| --- | --- | --- |
+| `go X Y` | Two decimals, each in [-1, 1] | The move stick's direction, held until the next `go`. Outside the stick's range is refused, since the player maps the square stick onto a disc |
+| `shoot X Y` | A world point, in the frame `observe` answers in | Aims there and fires, held until `cease`. The aim stays absolute: across a recenter of the world it still points at the same place |
+| `cease` | Nothing | Stops firing and clears the aim |
+| `view W H` | Two decimals, 0 to 65536 | The headless viewport. The default stays 0 by 0, so the committed records replay unchanged |
+| `observe` | Nothing; a query, never recorded | `player` (`x`, `y`, `vx`, `vy`, `radius`, `health`, `max_health`), `enemies` (each active one with its `id` as `inspect` takes it, its body, `state` label and `frozen`), `arrows` (bodies) and `round` (`seconds`, `kills`, `over`) |
+| `outcome` | Nothing; Kinetra's built-in | Open while no round has ended; after the first death `reason` `arrow` or `kamikaze`, and `numbers` `seconds`, `kills` and `counts` (1 when the round [counts](#the-end-screen)) |
+
+- **Numbers** are decimals in the C form (`0.6`, `-0.8`), finite only; a malformed line (out of range, `nan`, `inf`, hex, a comma, a word too many or too few) answers `ok:false` and changes nothing held. The run record keeps the line as sent, so a replay parses the same float; the [replay](#the-replay)'s own file keeps its hex words.
+- **One frame for everything.** Positions are absolute world units (`to_world(position + world_offset())`), and `radius` too (`world_length()`), the frame `shoot` aims in, so they do not jump when the world recenters and an agent aims at what it sees. Every active enemy is listed: choosing the near ones is the agent's work, which keeps mathematics out of the channel.
+- **An episode is one life.** `ControlledRun` restarts after a death by default (`AfterDeath::restart`), so `round_over()` is gone a frame later; the outcome reads `Simulation::last_round()` and is latched after the frame the first life ends in, and `round.over` follows that latch, so a later death never overwrites it.
+- **Fix the view in an evaluation.** Enemies are brought in and dropped by the viewport's size, so a run at 0 by 0 meets other enemies than one at 1280 by 720: set `view` first and keep it in the record.
+
 ### The record
 
 [record.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/include/dotio/record.h) keeps the best round per difficulty. `RecordBook::offer` takes a finished round's numbers (`RoundNumbers`: difficulty, seconds survived, kills, highest bolt speed) and makes it its difficulty's record when it counts and beats the record: a longer time survived, or the same time with more kills; an equal round keeps the old record and its date. The caller decides whether a round counts ([what counts](#the-end-screen)) and passes the day, because logic has no clock. Each difficulty has its own record, and the card compares a round only with its own difficulty's.
@@ -399,6 +426,7 @@ A bolt's kill plays nothing: with the fire button held it would drown the rest. 
 - **A death ends the round once.** `end_round()` draws no random number before `reset()`, so `AfterDeath::restart` keeps every recorded run; while `round_over()` it does nothing, and nothing harms the inert player.
 - **The killcam is the run's own.** `Killcam::ready()` only after its re-run reached the death's tick with the live run's fingerprint; a frame's world work goes through `Application::run_frame(FrameInput)`, the one path of play and re-run.
 - **Every button stays on the card.** After `fit_end_screen()` PLAY AGAIN, LAUNCHER and, when shown, WATCH and REPLAYS lie inside the card without overlap at every window size from 360 by 640 up, upright or on its side; notes give way to buttons, never the reverse ([#1176](https://github.com/SMB-M87/Kinetra-Lab/pull/1176)). At phone scale they form one row centred on the card, the same height and top as PLAY AGAIN, each at least its label plus half a padding wide ([#1190](https://github.com/SMB-M87/Kinetra-Lab/pull/1190)).
+- **The channel's steering is held input.** `ControlledRun::frame()` hands the held `Commands` to `advance`; a run that sends no `go`, `shoot`, `cease` or `view` hands the empty `Commands` and 0-by-0 view it always did and keeps its fingerprint. `observe` and `outcome` change nothing in the run.
 - **A replay is the run's own.** A replay plays through `Application::run_frame`, as the killcam does, and its checkpoints stop it at the first second a build plays otherwise (`ReplayPlayer::divergence()`), never showing a wrong run. A change to the logic must still play `labs/dotio/tests/data/replay-v1-seed-42.txt` without divergence; a change that plays it otherwise raises `replay_version`, so a kept replay of the old version is refused with its reason, and writes the new version's kept replay with the skipped test case `write the kept replay of this version`.
 - **The record's format is a contract.** A change to the fields of `dotio.record` adds a version with its migration to `record_format()`; a saved record is never dropped silently.
 - **The map only reads.** `ExploredMap` and the minimap read the world and change nothing in it, so the fingerprint and the recordings do not see them; the large map holds no time either, and the world runs on while it shows.
