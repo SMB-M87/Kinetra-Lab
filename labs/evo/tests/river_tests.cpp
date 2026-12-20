@@ -287,6 +287,7 @@ TEST_CASE("an observatory of a river world writes one line per trip with what fo
     std::vector<std::string> lines;
     for (std::string line; std::getline(file, line);)
         lines.push_back(line);
+    file.close();
     REQUIRE(lines.size() == world.trips().size());
     for (std::size_t index = 0; index < lines.size(); ++index) {
         const auto &line = lines[index];
