@@ -202,6 +202,7 @@ class Guide {
     }
 
     void keep_clear(std::vector<kinetra::ui::Rect> areas) { clear_ = std::move(areas); }
+    const kinetra::ui::Theme &theme() const { return theme_; }
 
     void remember_shown(const kinetra::Input &pointer) {
         shown_input_ = without_presses(pointer);

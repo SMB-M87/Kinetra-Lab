@@ -479,7 +479,7 @@ class DotioSession final : public Session {
     EndChoice ui_frame(const kinetra::Input &input, const kinetra::Camera2D &camera, double elapsed,
                        kinetra::Runtime *runtime) {
         EndChoice choice = EndChoice::none;
-        guide_.keep_clear(controls_.areas());
+        guide_.keep_clear(controls_.areas(guide_.theme()));
         guide_.frame(input, camera, elapsed, runtime, settings_.visible(), [&](ui::Frame &frame) {
             const ui::Rect area{{0, 0}, camera.viewport};
             if (studio_) {
