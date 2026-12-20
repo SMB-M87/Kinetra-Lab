@@ -729,7 +729,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
         kinetra::ui::ExplainCard{
             "i4sim.report.screen",
             "End report",
-            "The run in numbers: products finished, throughput, the busiest places, the longest waits and stalls.",
+            "Products finished, throughput, the busiest places, the longest waits and the stalls.",
             "It shows the same numbers that batch mode writes to summary.json.",
             "Run a blueprint to its time cap, or press P at any moment.",
             "labs/i4sim/docs/cards.md#the-end-report",
