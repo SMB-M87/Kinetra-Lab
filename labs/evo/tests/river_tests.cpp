@@ -1,15 +1,24 @@
 #include "evo/configuration.h"
 #include "evo/graduates.h"
 #include "evo/ladder.h"
+#include "evo/observatory.h"
 #include "evo/river.h"
 #include "evo/world.h"
 
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <map>
 #include <sstream>
+#include <stdexcept>
 #include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 namespace {
 
@@ -22,6 +31,12 @@ evo::World river_world(std::uint32_t seed, bool across = true) {
 void run(evo::World &world, double seconds) {
     while (world.seconds() < seconds)
         world.tick();
+}
+
+std::string stored(const evo::World &world) {
+    std::ostringstream out;
+    world.store(out);
+    return out.str();
 }
 
 bool inside(kinetra::Aabb box, kinetra::Vec2 point) {
@@ -168,4 +183,106 @@ TEST_CASE("a stored river world keeps its river and its camps' fords") {
         CHECK(again.camps()[index].ford_ticks == world.camps()[index].ford_ticks);
     }
     CHECK(again.fingerprint() == world.fingerprint());
+}
+
+TEST_CASE("a river world stored mid-life goes on tick for tick") {
+    auto world = river_world(1);
+    run(world, 300);
+    std::istringstream in(stored(world));
+    auto again = evo::World::restored(in, world.settings());
+    run(world, 420);
+    run(again, 420);
+    CHECK(again.fingerprint() == world.fingerprint());
+    CHECK(stored(again) == stored(world));
+}
+
+TEST_CASE("the same seed walks the same trips across the river") {
+    auto first = river_world(2);
+    auto second = river_world(2);
+    run(first, 300);
+    run(second, 300);
+    REQUIRE_FALSE(first.trips().empty());
+    REQUIRE(first.trips().size() == second.trips().size());
+    for (std::size_t index = 0; index < first.trips().size(); ++index) {
+        const auto &one = first.trips()[index];
+        const auto &other = second.trips()[index];
+        CHECK(one.id == other.id);
+        CHECK(one.start_tick == other.start_tick);
+        CHECK(one.end_tick == other.end_tick);
+        CHECK(one.walked == other.walked);
+        CHECK(one.ford == other.ford);
+        CHECK(one.path.size() == other.path.size());
+    }
+}
+
+TEST_CASE("a trip that keeps its path walks from the near bank to the stone it picked up across") {
+    for (const std::uint32_t seed : {1u, 2u, 3u, 4u}) {
+        auto world = river_world(seed);
+        run(world, 600);
+        const auto &river = *world.river();
+        for (const auto &trip : world.trips()) {
+            if (trip.path.empty())
+                continue;
+            CAPTURE(seed);
+            CAPTURE(trip.generation);
+            CHECK(trip.path.size() >= 2);
+            CHECK(trip.path.size() <= evo::trip_path_limit);
+            CHECK_FALSE(river.across(trip.path.front()));
+            CHECK(river.across(trip.path.back()));
+        }
+    }
+}
+
+TEST_CASE("a meadow too small for two fords and a far bank refuses the river") {
+    auto settings = evo::river_settings();
+    settings.half_extents = {12, 6};
+    CHECK_THROWS_AS(evo::river_of(settings), std::invalid_argument);
+    settings.half_extents = {32, 20};
+    CHECK_NOTHROW(evo::river_of(settings));
+}
+
+TEST_CASE("a straight line through the wide ford is the shortest walk, and a walk is as long both ways") {
+    const auto river = evo::river_of(evo::river_settings());
+    const auto wide = river.ford_center(evo::Ford::wide);
+    const kinetra::Vec2 near{river.near_x - 6, wide.y}, far{river.far_x + 6, wide.y};
+    CHECK(river.shortest(near, far) == doctest::Approx(kinetra::distance(near, far)).epsilon(1e-3));
+    const kinetra::Vec2 below{river.near_x - 6, 0}, beyond{river.far_x + 6, 0};
+    CHECK(river.shortest(below, beyond) > kinetra::distance(below, beyond) + 1);
+    const std::vector<std::pair<kinetra::Vec2, kinetra::Vec2>> pairs{
+        {near, river.stone_ground.center()}, {below, far}, {{-20, 15}, {25, -18}}};
+    for (const auto &[from, to] : pairs)
+        CHECK(river.shortest(from, to) == doctest::Approx(river.shortest(to, from)));
+}
+
+TEST_CASE("an observatory of a river world writes one line per trip with what ford.py reads") {
+    const auto directory = std::filesystem::temp_directory_path() / "kinetra_evo_river_trips";
+    std::filesystem::remove_all(directory);
+    auto world = river_world(1);
+    constexpr std::array<std::string_view, 1> tribes{"river"};
+    {
+        evo::Observatory observatory(directory, world, tribes);
+        while (world.seconds() < 300) {
+            world.tick();
+            observatory.observe(world);
+        }
+        observatory.close(world);
+    }
+    REQUIRE_FALSE(world.trips().empty());
+    std::ifstream file(directory / "trips.jsonl", std::ios::binary);
+    REQUIRE(file);
+    std::vector<std::string> lines;
+    for (std::string line; std::getline(file, line);)
+        lines.push_back(line);
+    REQUIRE(lines.size() == world.trips().size());
+    for (std::size_t index = 0; index < lines.size(); ++index) {
+        const auto &line = lines[index];
+        for (const std::string_view key :
+             {"\"generation\":", "\"start_tick\":", "\"end_tick\":", "\"walked\":", "\"shortest\":"})
+            CHECK(line.find(key) != std::string::npos);
+        const bool narrow = world.trips()[index].ford == evo::Ford::narrow;
+        CHECK(line.find(narrow ? "\"ford\":\"narrow\"" : "\"ford\":\"wide\"") != std::string::npos);
+        CHECK(line.find("\"knew\":") != std::string::npos);
+        CHECK((line.find("\"path\":") != std::string::npos) == !world.trips()[index].path.empty());
+    }
+    std::filesystem::remove_all(directory);
 }
