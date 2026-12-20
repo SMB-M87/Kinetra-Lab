@@ -15,6 +15,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -352,4 +353,82 @@ TEST_CASE("a hungry grazer who knows ACROSS goes for food before the way across"
     REQUIRE(walker.has_value());
     CHECK_FALSE(to_ford(world.attractor_of(with_energy(*walker, 0.9f))));
     CHECK_FALSE(to_ford(world.attractor_of(with_energy(*walker, 0.1f))));
+}
+
+namespace {
+
+evo::Creature at_share_of_breeding(evo::Creature creature, float share) {
+    creature.energy = evo::river_settings().breed_energy * evo::scale_of(creature.body).mass * share;
+    creature.temperament.diligence = 1;
+    return creature;
+}
+
+bool empty_handed(const evo::Creature &creature) {
+    return std::ranges::all_of(creature.carried, [](auto count) { return count == 0; });
+}
+
+bool at_a_ford_end(const evo::River &river, std::optional<kinetra::Vec2> target) {
+    return target && std::ranges::any_of(std::array{evo::Ford::narrow, evo::Ford::wide}, [&](evo::Ford ford) {
+               return *target == river.ford_beyond(ford, false) || *target == river.ford_beyond(ford, true);
+           });
+}
+
+}
+
+TEST_CASE("a hungry grazer bringing stone back across still takes its ford home") {
+    auto world = river_world(1);
+    const auto &river = *world.river();
+    std::optional<evo::Creature> bearer;
+    while (world.seconds() < 600 && !bearer) {
+        world.tick();
+        for (const auto &creature : world.creatures())
+            if (creature.role == evo::Role::grazer && river.across(creature.position) &&
+                !empty_handed(creature) &&
+                at_a_ford_end(river, world.attractor_of(at_share_of_breeding(creature, 1))))
+                bearer = creature;
+    }
+    REQUIRE(bearer.has_value());
+    CHECK(at_a_ford_end(river, world.attractor_of(at_share_of_breeding(*bearer, 0.1f))));
+    CHECK(world.attractor_of(at_share_of_breeding(*bearer, 0.1f)) ==
+          world.attractor_of(at_share_of_breeding(*bearer, 1)));
+}
+
+TEST_CASE("an empty-handed grazer who knows ACROSS seeks the stone ground on the far bank only when fed") {
+    auto world = river_world(1);
+    const auto &river = *world.river();
+    const auto stone_ground = river.stone_ground.center();
+    std::optional<evo::Creature> seeker;
+    while (world.seconds() < 600 && !seeker) {
+        world.tick();
+        for (const auto &creature : world.creatures())
+            if (creature.role == evo::Role::grazer && river.across(creature.position) &&
+                empty_handed(creature) && (creature.know_how & evo::across_know_how) != 0 &&
+                world.attractor_of(at_share_of_breeding(creature, 1)) == stone_ground)
+                seeker = creature;
+    }
+    REQUIRE(seeker.has_value());
+    CHECK(world.attractor_of(at_share_of_breeding(*seeker, 0.999f)) != stone_ground);
+    CHECK(world.attractor_of(at_share_of_breeding(*seeker, 0.1f)) != stone_ground);
+}
+
+TEST_CASE("a hungry grazer who knows ACROSS seeks what one who does not know it seeks") {
+    auto world = river_world(1);
+    const auto &river = *world.river();
+    std::optional<evo::Creature> walker;
+    while (world.seconds() < 600 && !walker) {
+        world.tick();
+        for (const auto &creature : world.creatures())
+            if (creature.role == evo::Role::grazer && !river.across(creature.position) &&
+                empty_handed(creature) && (creature.know_how & evo::across_know_how) != 0 &&
+                at_a_ford_end(river, world.attractor_of(at_share_of_breeding(creature, 1))))
+                walker = creature;
+    }
+    REQUIRE(walker.has_value());
+    auto unknowing = *walker;
+    unknowing.know_how &= static_cast<std::uint8_t>(~evo::across_know_how);
+    for (const float share : {0.999f, 0.5f, 0.1f})
+        CHECK(world.attractor_of(at_share_of_breeding(*walker, share)) ==
+              world.attractor_of(at_share_of_breeding(unknowing, share)));
+    CHECK(world.attractor_of(at_share_of_breeding(*walker, 1)) !=
+          world.attractor_of(at_share_of_breeding(unknowing, 1)));
 }
