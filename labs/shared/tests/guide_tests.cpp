@@ -549,3 +549,27 @@ TEST_CASE("switching UI sounds off in one lab's run silences the interface click
     CHECK(evo.pending().size() == 1);
     CHECK(demo.pending().size() == 1);
 }
+
+TEST_CASE("on a phone a world drag that crosses the `?` button stays the world's drag and never turns explain "
+          "mode on (#1131)") {
+    Fixture fixture;
+    fixture.camera.viewport = {412, 915};
+    const kinetra::Vec2 help = Guide::help_rect().center();
+    kinetra::SyntheticInput finger;
+    bool always_seen = true;
+    bool panned = false;
+    const auto step = [&](const kinetra::Input &input) {
+        fixture.frame(input);
+        const kinetra::Input world = fixture.guide.world_input(input);
+        always_seen = always_seen && world.fingers.size() == 1;
+        panned = panned || kinetra_lab::actions(world).panning;
+    };
+    step(finger.touch_down(1, {help.x, 200}).next_frame());
+    step(finger.touch_move(1, {help.x, 100}).next_frame());
+    step(finger.touch_move(1, help).next_frame());
+    step(finger.touch_move(1, {help.x, 200}).next_frame());
+    step(finger.touch_up(1).next_frame());
+    CHECK(always_seen);
+    CHECK(panned);
+    CHECK_FALSE(fixture.guide.explaining());
+}

@@ -12,6 +12,7 @@
 #include <kinetra/view/accessibility.h>
 #include <kinetra/view/actions.h>
 #include <kinetra/view/camera.h>
+#include <kinetra/view/gestures.h>
 #include <kinetra/view/input.h>
 #include <kinetra/view/ui/explain.h>
 #include <kinetra/view/ui/layout.h>
@@ -163,7 +164,8 @@ class Guide {
             return pointer;
         kinetra::Input input = pointer;
         std::erase_if(input.fingers, [](const kinetra::Finger &finger) {
-            return on_help(finger.start, kinetra::Device::touch);
+            const bool tap = finger.farthest <= kinetra::GestureThresholds{}.tap_slop;
+            return on_help(tap ? finger.position : finger.start, kinetra::Device::touch);
         });
         return on_help(pointer.mouse, kinetra::Device::mouse) ? without_presses(input) : input;
     }
