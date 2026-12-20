@@ -2,8 +2,10 @@
 #include "dotio/application.h"
 #include "dotio/debug/menu.h"
 #include "dotio/difficulty.h"
+#include "dotio/presentation/presentation.h"
 #include "dotio/presentation/session.h"
 #include "kinetra_lab/session.h"
+#include "kinetra_lab/testing/touch_session.h"
 
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/simulation/log.h>
@@ -475,4 +477,39 @@ TEST_CASE(
     CHECK(swap.fields[2] == kinetra::LogField("op", std::string("action")));
     CHECK(swap.fields[3] == kinetra::LogField("old", true));
     CHECK(swap.fields[4] == kinetra::LogField("new", false));
+}
+
+namespace {
+kinetra::Camera2D dotio_camera(Vec2 viewport) {
+    kinetra::Camera2D camera;
+    camera.viewport = viewport;
+    camera.pixels_per_unit = dotio::initial_zoom;
+    return camera;
+}
+}
+
+TEST_CASE("on a phone Dotio's explain card keeps clear of its touch sticks wherever the finger rests") {
+    auto session =
+        dotio::create_session(42, dotio::default_difficulty, std::make_shared<kinetra_lab::GuideMemory>());
+    kinetra_lab::testing::TouchSession touch{*session, dotio_camera({844, 390})};
+    touch.show_controls();
+    const auto areas = kinetra_lab::testing::shown_areas(dotio::touch_controls(), touch.camera.viewport);
+    REQUIRE(areas.size() == 2);
+    touch.tap_help();
+    REQUIRE(session->explaining());
+    const auto sweep = kinetra_lab::testing::sweep_explain_cards(touch, areas);
+    CHECK(sweep.shown > 0);
+    for (const Vec2 point : sweep.covering)
+        FAIL_CHECK("the card covers a stick with the finger at " << point.x << "," << point.y);
+}
+
+TEST_CASE("Dotio hides its touch sticks for digits typed into its debug menu") {
+    auto session =
+        dotio::create_session(42, dotio::default_difficulty, std::make_shared<kinetra_lab::GuideMemory>());
+    kinetra_lab::testing::TouchSession touch{*session, dotio_camera({1280, 800})};
+    touch.show_controls();
+    REQUIRE(touch.shows("dotio.hud.move_stick"));
+    const auto seen = kinetra_lab::testing::type_digit_on_debug_row(touch, "dotio.hud.move_stick");
+    REQUIRE_MESSAGE(seen.shown_with_finger, "the sticks show while a finger rests on the menu");
+    CHECK_FALSE_MESSAGE(seen.shown_after_digit, "a digit the debug menu kept still hides them");
 }

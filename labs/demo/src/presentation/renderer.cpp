@@ -395,7 +395,7 @@ StatisticsPlace statistics_place(Vec2 viewport, std::string_view text,
     const float scale =
         width > 0 ? std::clamp((room - 2 * hud::margin) / width, 0.f, hud::text_scale) : hud::text_scale;
     const float band_width = std::min(room, 2 * hud::margin + width * scale);
-    const ui::Rect band{{(left + right - band_width) / 2, viewport.y - 28}, {band_width, 26}};
+    const ui::Rect band{{left, viewport.y - 28}, {band_width, 26}};
     return {band, {band.corner.x + hud::margin, band.center().y - 3.5f * scale}, scale};
 }
 

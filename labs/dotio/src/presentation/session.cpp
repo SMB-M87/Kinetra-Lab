@@ -480,6 +480,7 @@ class DotioSession final : public Session {
     EndChoice ui_frame(const kinetra::Input &input, const kinetra::Camera2D &camera, double elapsed,
                        kinetra::Runtime *runtime) {
         EndChoice choice = EndChoice::none;
+        guide_.keep_clear(controls_.areas(guide_.theme()));
         guide_.frame(input, camera, elapsed, runtime, settings_.visible(), [&](ui::Frame &frame) {
             const ui::Rect area{{0, 0}, camera.viewport};
             if (studio_) {
@@ -597,7 +598,7 @@ class DotioSession final : public Session {
                                       : menu_.keys_captured() || typing() ? kinetra::without_keys(input)
                                       : hud_holds ? without_pointer(input, hud.fingers)
                                                   : input;
-        actions_ = controls_.read(played, dotio::bindings(), actions_, camera.viewport);
+        actions_ = controls_.read(played, dotio::bindings(), actions_, camera.viewport, input);
         if (actions_[dotio::Action::map].started && dotio::map_style.placement != dotio::MapPlacement::corner)
             application_.large_map = !application_.large_map;
         auto commands = dotio::read_commands(
@@ -672,6 +673,7 @@ class DotioSession final : public Session {
     Application &application() override { return application_; }
     std::uint32_t seed() const override { return seed_; }
     const ui::EndScreen *end_screen() const override { return end_screen_ ? &*end_screen_ : nullptr; }
+    bool explaining() const override { return guide_.explaining(); }
     const ui::ExplainRegistry &explained() const override { return guide_.explained(); }
     const ui::CardCatalog &cards() const override { return guide_.cards(); }
     kinetra::Device device() const override { return guide_.device(); }

@@ -1288,6 +1288,82 @@ TEST_CASE("while the touch controls show, the HUD lies between them and a messag
     }
 }
 
+TEST_CASE("i4sim's touch HUD keeps its start when a statistic grows by a digit (#1156)") {
+    i4sim::Simulation simulation(
+        i4sim::load_blueprint(i4sim::default_blueprint_directory() / "4320x2400.json"), 42);
+    for (const Vec2 viewport : {Vec2{390, 844}, Vec2{844, 390}, Vec2{1280, 800}, Vec2{1920, 1080}}) {
+        CAPTURE(viewport.x);
+        auto controls = i4sim::touch_controls();
+        i4sim::FactoryActions touched;
+        touched.device = Device::touch;
+        touched.read = true;
+        controls.read(SyntheticInput{}.next_frame(), i4sim::bindings(), touched, viewport);
+        REQUIRE(controls.shown());
+        i4sim::HudContent content;
+        content.controls = &controls;
+        content.measured_ups = 9;
+        const auto narrow = i4sim::hud_place(viewport, simulation, content);
+        content.measured_ups = 1e12;
+        const auto wide = i4sim::hud_place(viewport, simulation, content);
+        CHECK(wide.left == narrow.left);
+    }
+}
+
+TEST_CASE("i4sim's touch HUD starts a margin past the left edge and ends a margin before the pause control "
+          "at every statistic, selection and message (#1156)") {
+    i4sim::Simulation simulation(
+        i4sim::load_blueprint(i4sim::default_blueprint_directory() / "4320x2400.json"), 42);
+    for (const Vec2 viewport : {Vec2{360, 640}, Vec2{390, 844}, Vec2{844, 390}, Vec2{1920, 1080}}) {
+        CAPTURE(viewport.x);
+        auto controls = i4sim::touch_controls();
+        i4sim::FactoryActions touched;
+        touched.device = Device::touch;
+        touched.read = true;
+        controls.read(SyntheticInput{}.next_frame(), i4sim::bindings(), touched, viewport);
+        REQUIRE(controls.shown());
+        const auto pause = controls.states()[0];
+        const float room_right = pause.center.x - pause.radius;
+        for (const bool selected : {false, true})
+            for (const bool message : {false, true})
+                for (const double ups : {0.0, 9.0, 99.0, 9999.0, 1e6, 1e12}) {
+                    CAPTURE(selected);
+                    CAPTURE(message);
+                    CAPTURE(ups);
+                    i4sim::HudContent content;
+                    content.controls = &controls;
+                    content.measured_ups = ups;
+                    if (selected)
+                        content.selected_producer = 0;
+                    if (message)
+                        content.message = "the blueprint loaded";
+                    const auto place = i4sim::hud_place(viewport, simulation, content);
+                    CHECK(place.left == doctest::Approx(hud::margin));
+                    CHECK(place.left + place.width * place.scale ==
+                          doctest::Approx(room_right - hud::margin));
+                    CHECK(place.scale > 0);
+                    CHECK(place.scale <= hud::text_scale);
+                }
+    }
+}
+
+TEST_CASE("i4sim's keyboard HUD keeps its margin, scale and width whatever the statistics show (#1156)") {
+    i4sim::Simulation simulation(
+        i4sim::load_blueprint(i4sim::default_blueprint_directory() / "4320x2400.json"), 42);
+    const Vec2 viewport{1280, 800};
+    auto controls = i4sim::touch_controls();
+    controls.read(SyntheticInput{}.next_frame(), i4sim::bindings(), {}, viewport);
+    REQUIRE_FALSE(controls.shown());
+    for (const double ups : {9.0, 1e12}) {
+        i4sim::HudContent content;
+        content.controls = &controls;
+        content.measured_ups = ups;
+        const auto place = i4sim::hud_place(viewport, simulation, content);
+        CHECK(place.left == hud::margin);
+        CHECK(place.scale == hud::text_scale);
+        CHECK(place.width == hud::line_width(viewport.x));
+    }
+}
+
 TEST_CASE("i4sim clicks for a press its settings toolbar takes, not for one on the world") {
     kinetra::Camera2D camera;
     camera.viewport = {1280, 800};
@@ -1492,4 +1568,22 @@ TEST_CASE("a run that reaches its time cap opens RUN COMPLETE by itself, once") 
 
     session->advance(0.1, input.tap(kinetra::Key::p).next_frame(), camera);
     CHECK_MESSAGE(shows_card(*session, i4sim::report_screen_card), "P reopens it after the cap");
+}
+
+TEST_CASE("on a phone a tap on ? turns explain mode on, and it stays on after the finger lifts (#1167)") {
+    Runtime runtime("i4sim phone", 412, 915);
+    auto session = running_factory("1680x960+.json");
+    SyntheticInput input;
+    const auto frame = [&] {
+        REQUIRE(runtime.poll(false));
+        session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+        session->render(runtime);
+    };
+    frame();
+    input.touch_tap(1, kinetra_lab::Guide::help_rect().center());
+    frame();
+    CHECK(session->explaining());
+    for (int i = 0; i < 10; ++i)
+        frame();
+    CHECK_MESSAGE(session->explaining(), "the drawn frame took the lifted finger as a second tap");
 }
