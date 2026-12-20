@@ -172,7 +172,7 @@ int main(int argc, char **argv) {
         else if (scene)
             initial = launcher::scene_selection(options, registrations);
         const int frames = kinetra::run_launcher(runtime, std::move(registrations), initial, frame_limit,
-                                                 launcher::bindings);
+                                                 launcher::launcher_bindings(options));
         std::cout << frames << " frames\n";
     } catch (const std::exception &error) {
         std::cerr << "Kinetra: " << error.what() << '\n';
