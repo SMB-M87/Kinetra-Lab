@@ -962,7 +962,7 @@ void evo_part(Tour &tour) {
 
     tour.caption("ALSO IN EVO: THE OPEN WORLD, A RIVER, CODES AND DUELS");
     tour.say("Evo's page has two more worlds that start at once: an open "
-             "world with three tribes, and a river. A creature can be shared as a line of text, and "
+             "world with four tribes, and a river. A creature can be shared as a line of text, and "
              "two of them can duel, to see whose children outlive the other's.");
     tour.listen();
     tour.caption("HABITATS, THEN THE LAUNCHER");
