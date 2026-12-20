@@ -415,7 +415,7 @@ class DotioSession final : public Session {
     }
 
     std::optional<dotio::SeedEntryLayout> seed_rects(const ui::Frame &frame, ui::Rect area) const {
-        if (!end_screen_ || end_state_.opacity() < 1)
+        if (!end_screen_ || end_state_.opacity(frame.theme().motion) < 1)
             return std::nullopt;
         return dotio::seed_entry_layout(frame, area, *end_screen_);
     }
@@ -437,7 +437,8 @@ class DotioSession final : public Session {
         const bool go_on = ui::end_screen(frame, area, *end_screen_, end_state_);
         if (drawn_only && killcam_.ready() && frame.runtime())
             if (const auto view = dotio::killcam_view(frame, area, *end_screen_)) {
-                kinetra::ScopedOpacity fade(frame.runtime()->renderer(), end_state_.opacity());
+                kinetra::ScopedOpacity fade(frame.runtime()->renderer(),
+                                            end_state_.opacity(frame.theme().motion));
                 dotio::draw_killcam(frame, *view, *killcam_.shown(), killcam_live_, killcam_.progress());
             }
         frame.cover({});
