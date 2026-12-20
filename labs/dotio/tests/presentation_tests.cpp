@@ -2711,7 +2711,7 @@ std::array<float, 3> mean_color(const Runtime &runtime, kinetra::ui::Rect rect) 
     for (int y = int((rect.top() + 2) * sy); y < int((rect.bottom() - 2) * sy); ++y)
         for (int x = int((rect.left() + 2) * sx); x < int((rect.right() - 2) * sx); ++x) {
             const auto pixel = picture.pixel(x, y);
-            for (int channel = 0; channel < 3; ++channel)
+            for (std::size_t channel = 0; channel < 3; ++channel)
                 sum[channel] += float(pixel[channel]);
             ++count;
         }
@@ -2774,7 +2774,7 @@ TEST_CASE("the killcam's fade does not reach the launcher button drawn after it 
     REQUIRE(plain_launcher.size.x > 8);
     session->render(runtime);
     const auto without_killcam = mean_color(runtime, plain_launcher);
-    for (int channel = 0; channel < 3; ++channel)
+    for (std::size_t channel = 0; channel < 3; ++channel)
         CHECK_MESSAGE(std::abs(with_killcam[channel] - without_killcam[channel]) <= 6,
                       "the launcher button is faded again by the killcam's opacity");
 }
