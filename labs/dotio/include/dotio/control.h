@@ -6,6 +6,7 @@
 #include "kinetra_lab/arguments.h"
 
 #include <kinetra/control/interpreter.h>
+#include <kinetra/control/value.h>
 #include <kinetra/simulation/log.h>
 #include <kinetra/view/camera.h>
 #include <kinetra/view/debug_steer.h>
@@ -59,6 +60,60 @@ inline kinetra::Vec2 decimal_pair(std::span<const std::string_view> words, std::
     return {value(words[0]), value(words[1])};
 }
 
+inline kinetra::ControlObject observed_body(const kinetra::Body &body) {
+    const auto position = to_world(body.position);
+    const auto velocity = to_world(body.velocity);
+    return {{"x", position.x},
+            {"y", position.y},
+            {"vx", velocity.x},
+            {"vy", velocity.y},
+            {"radius", body.radius}};
+}
+
+inline kinetra::ControlValue observation(Application &application) {
+    auto &world = application.simulation();
+    const auto &player = world.get_player();
+    auto seen = observed_body(player.body);
+    seen.push_back({"health", player.health});
+    seen.push_back({"max_health", player.max_health});
+    kinetra::ControlArray enemies;
+    auto &tracked = world.get_enemies();
+    for (std::size_t slot = 0; slot < tracked.get_size(); ++slot) {
+        const auto &enemy = tracked.get_instances()[slot];
+        if (!enemy.is_active)
+            continue;
+        auto each = observed_body(enemy.body);
+        each.insert(each.begin(), {"id", std::to_string(slot) + "-" + std::to_string(enemy.generation())});
+        each.push_back({"state", enemy.state_traits().label});
+        each.push_back({"frozen", enemy.frozen});
+        enemies.emplace_back(std::move(each));
+    }
+    kinetra::ControlArray arrows;
+    for (const auto &arrow : world.get_arrows())
+        if (arrow.is_active)
+            arrows.emplace_back(observed_body(arrow.body));
+    const bool over = world.round_over() != nullptr;
+    return kinetra::ControlObject{{"player", std::move(seen)},
+                                  {"enemies", std::move(enemies)},
+                                  {"arrows", std::move(arrows)},
+                                  {"round", kinetra::ControlObject{{"seconds", world.survival_seconds()},
+                                                                   {"kills", world.round_kills()},
+                                                                   {"over", over}}}};
+}
+
+inline kinetra::ControlOutcome round_outcome(const Simulation &world) {
+    const auto &last = world.last_round();
+    if (!last)
+        return {.ended = false,
+                .reason = "",
+                .numbers = {{"seconds", world.survival_seconds()}, {"kills", double(world.round_kills())}}};
+    return {.ended = true,
+            .reason = last->cause == DeathCause::arrow ? "arrow" : "kamikaze",
+            .numbers = {{"seconds", double(last->numbers.seconds_survived)},
+                        {"kills", double(last->numbers.kills)},
+                        {"counts", last->counts() ? 1.0 : 0.0}}};
+}
+
 class ControlledRun {
   public:
     ControlledRun(std::uint32_t seed, Difficulty difficulty, kinetra::Log *log = nullptr)
@@ -92,7 +147,8 @@ class ControlledRun {
                     },
                 .log = log_,
                 .quit = [this] { quit_ = true; },
-                .commands = commands()};
+                .commands = commands(),
+                .outcome = [this] { return round_outcome(application_.simulation()); }};
     }
 
     const Commands &commands_held() const { return commands_; }
@@ -125,6 +181,13 @@ class ControlledRun {
                  commands_.shoot = false;
                  commands_.aim = {};
              }},
+            {.name = "observe",
+             .query =
+                 [this](std::span<const std::string_view> words) {
+                     if (!words.empty())
+                         throw std::invalid_argument("usage: observe");
+                     return observation(application_);
+                 }},
             {"view",
              [this](std::span<const std::string_view> words) {
                  camera_.viewport = decimal_pair(words, "view <width> <height>", 0, control_widest_view);

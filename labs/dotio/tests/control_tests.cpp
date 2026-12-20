@@ -198,3 +198,66 @@ TEST_CASE("a steered Dotio run records its commands and replays to the same fing
     CHECK(again.fingerprint() == live.fingerprint());
     CHECK(again.commands_held().direction == kinetra::Vec2{-1, 0});
 }
+
+TEST_CASE("observe answers the player, enemies, arrows and round as data, and is never recorded") {
+    dotio::ControlledRun run(7, dotio::Difficulty::legendary);
+    std::ostringstream file;
+    kinetra::RunRecorder recorder(file,
+                                  kinetra_lab::record_header(run, dotio::record_kind, dotio::record_version,
+                                                             7, {{"difficulty", "legendary"}}));
+    kinetra::ControlInterpreter control(kinetra_lab::recorded_target(run, &recorder));
+    run.time().set_paused(true);
+
+    const auto first = kinetra::parse_json(*control.execute("observe"));
+    CHECK(first.at("ok").boolean());
+    const auto &data = first.at("data");
+    CHECK(data.at("player").at("health").number() == doctest::Approx(100));
+    CHECK(data.at("round").at("over").boolean() == false);
+    const double start_x = data.at("player").at("x").number();
+
+    control.execute("view 1280 720");
+    control.execute("go 1 0");
+    control.submit("step 120");
+    for (int frame = 0; frame < 200 && run.ticks() < 120; ++frame) {
+        control.drain();
+        kinetra_lab::recorded_frame(run, &recorder);
+    }
+    control.drain();
+    const auto later = kinetra::parse_json(*control.execute("observe")).at("data");
+    CHECK(later.at("player").at("x").number() > start_x);
+    CHECK(later.at("round").at("seconds").number() > 1.9);
+    CHECK_FALSE(later.at("enemies").array().empty());
+    for (const auto &enemy : later.at("enemies").array()) {
+        CHECK(enemy.at("id").text().find('-') != std::string::npos);
+        CHECK_FALSE(enemy.at("state").text().empty());
+    }
+    CHECK(kinetra::parse_json(*control.execute("observe now")).at("ok").boolean() == false);
+    recorder.end();
+
+    std::istringstream in(file.str());
+    const auto record = kinetra::read_run_record(in, dotio::record_kind);
+    for (const auto &command : record.commands)
+        CHECK_FALSE(command.line.starts_with("observe"));
+    CHECK(record.commands.size() == 3);
+}
+
+TEST_CASE("the outcome stays open while the player lives and names the round once it ends") {
+    dotio::ControlledRun run(3, dotio::Difficulty::legendary);
+    kinetra::ControlInterpreter control(run.target());
+    run.time().set_paused(true);
+    const auto open = kinetra::parse_json(*control.execute("outcome"));
+    CHECK(open.at("ended").boolean() == false);
+    CHECK(open.at("numbers").at("seconds").number() == doctest::Approx(0));
+
+    control.execute("view 1280 720");
+    control.execute("resume");
+    constexpr std::uint64_t cap = std::uint64_t{20} * 60 * 60;
+    while (run.ticks() < cap && !dotio::round_outcome(run.application().simulation()).ended)
+        run.frame();
+    const auto ended = kinetra::parse_json(*control.execute("outcome"));
+    REQUIRE(ended.at("ended").boolean());
+    const auto reason = ended.at("reason").text();
+    CHECK((reason == "arrow" || reason == "kamikaze"));
+    CHECK(ended.at("numbers").at("seconds").number() > 0);
+    CHECK(ended.at("numbers").at("counts").number() == doctest::Approx(1));
+}
