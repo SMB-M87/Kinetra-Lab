@@ -51,7 +51,9 @@ constexpr Color background{0.02f, 0.03f, 0.04f}, border{0.25f, 0.30f, 0.22f},
     flame_color{1.00f, 0.55f, 0.10f}, flame_core{1.00f, 0.90f, 0.45f}, soil_color{0.21f, 0.15f, 0.08f},
     sprout_color{0.55f, 0.78f, 0.30f}, hut_wall{0.56f, 0.38f, 0.20f}, hut_roof{0.36f, 0.22f, 0.11f},
     wheel_color{0.20f, 0.15f, 0.10f}, smoke_floor{0.11f, 0.11f, 0.12f}, smoke_color{0.52f, 0.52f, 0.56f},
-    brick_color{0.62f, 0.26f, 0.17f}, metal_color{0.66f, 0.72f, 0.80f}, drought_color{0.86f, 0.74f, 0.42f};
+    brick_color{0.62f, 0.26f, 0.17f}, metal_color{0.66f, 0.72f, 0.80f}, drought_color{0.86f, 0.74f, 0.42f},
+    water_color{0.11f, 0.27f, 0.42f}, shallow_color{0.25f, 0.47f, 0.60f}, far_floor{0.08f, 0.15f, 0.10f};
+constexpr float ford_stone = 0.28f;
 constexpr float call_circle = 1.6f, call_spread = 1.6f;
 constexpr float hunter_ring = 1.4f, hunter_hollow = 0.85f;
 constexpr float body_fill = 0.8f, mark_radius = 0.5f, mark_brightness = 0.35f;
@@ -386,6 +388,12 @@ void draw_meadow(Runtime &runtime, const Application &application) {
         const auto ground = scaled(floor_color, daylight);
         renderer.box(bounds.center(), bounds.half_extents(), 0,
                      clock && clock->moonlit ? mixed(ground, moon_silver, moon_share) : ground);
+        if (const auto *river = world.river()) {
+            const auto far = river->far_bank();
+            const auto bank = scaled(far_floor, daylight);
+            renderer.box(far.center(), far.half_extents(), 0,
+                         clock && clock->moonlit ? mixed(bank, moon_silver, moon_share) : bank);
+        }
         draw_plants(runtime, world, bounds);
     }
     if (const auto beyond = world.beyond_rift())
@@ -405,7 +413,25 @@ void draw_meadow(Runtime &runtime, const Application &application) {
                 renderer.circle(tile.rock.position, tile.rock.radius, rock_color);
         });
     for (const auto &wall : world.walls())
-        renderer.box(wall.center(), wall.half_extents(), 0, rock_color);
+        renderer.box(wall.center(), wall.half_extents(), 0, world.river() ? water_color : rock_color);
+    if (const auto *river = world.river())
+        for (const auto ford : fords) {
+            const auto slot = static_cast<std::size_t>(ford);
+            const kinetra::Aabb area{{river->near_x, river->ford_low[slot]},
+                                     {river->far_x, river->ford_high[slot]}};
+            renderer.box(area.center(), area.half_extents(), 0, shallow_color);
+            const auto size = area.max - area.min;
+            const int columns = 4, rows = ford == Ford::narrow ? 2 : 5;
+            for (int column = 0; column < columns; ++column)
+                for (int row = 0; row < rows; ++row) {
+                    if (ford == Ford::narrow && (column + row) % 2 == 1)
+                        continue;
+                    const Vec2 share{(static_cast<float>(column) + .5f) / columns,
+                                     (static_cast<float>(row) + .5f) / static_cast<float>(rows)};
+                    renderer.circle(area.min + Vec2{size.x * share.x, size.y * share.y}, ford_stone,
+                                    cobble_color);
+                }
+        }
     for (const auto piece : world.food())
         renderer.circle(piece, settings.food_radius, by_night(world, piece, food_color));
     for (const auto stone : world.stones())
@@ -1693,14 +1719,15 @@ float split_share(const WorldSettings &settings, const Creature &creature) {
     return std::clamp(creature.energy / (settings.breed_energy * scale_of(creature.body).mass), 0.f, 1.f);
 }
 
-std::array<kinetra::Aabb, rung_count> ladder_chips(Vec2 viewport, bool toolbar) {
+std::vector<kinetra::Aabb> ladder_chips(Vec2 viewport, bool toolbar, std::size_t count) {
     constexpr float height = HandToolbar::height - 2 * HandToolbar::inset;
-    constexpr float gaps = (rung_count - 1) * chip_gap;
+    const auto many = static_cast<float>(count);
+    const float gaps = (many - 1) * chip_gap;
     const float after_toolbar = top_row_free(toolbar) + 8, right = viewport.x - 12;
-    const float width = std::min(chip_width, (right - after_toolbar - gaps) / rung_count);
-    const float row = rung_count * width + gaps;
+    const float width = std::min(chip_width, (right - after_toolbar - gaps) / many);
+    const float row = many * width + gaps;
     float left = std::max(viewport.x / 2 - row / 2, after_toolbar);
-    std::array<kinetra::Aabb, rung_count> chips{};
+    std::vector<kinetra::Aabb> chips(count);
     for (auto &chip : chips) {
         chip = {{left, HandToolbar::inset}, {left + width, HandToolbar::inset + height}};
         left += width + chip_gap;
@@ -1708,8 +1735,8 @@ std::array<kinetra::Aabb, rung_count> ladder_chips(Vec2 viewport, bool toolbar) 
     return chips;
 }
 
-bool chips_hold_times(const std::array<kinetra::Aabb, rung_count> &chips) {
-    return chips.front().max.x - chips.front().min.x >= kinetra::text_width("FIELD 10:00") + 14;
+bool chips_hold_times(std::span<const kinetra::Aabb> chips) {
+    return chips.front().max.x - chips.front().min.x >= kinetra::text_width("ACROSS 10:00") + 14;
 }
 
 std::string chip_text(const Ladder &ladder, Rung rung, float tick_seconds, bool timed) {
@@ -1724,13 +1751,14 @@ std::string chip_text(const Ladder &ladder, Rung rung, float tick_seconds, bool 
 }
 
 std::string_view chip_card(Rung rung) {
-    constexpr std::array<std::string_view, rung_count> cards{
-        "evo.line.child", "evo.line.camp", "evo.line.fire", "evo.line.hut", "evo.line.field"};
+    constexpr std::array<std::string_view, rung_count> cards{"evo.line.child", "evo.line.camp",
+                                                             "evo.line.fire",  "evo.line.hut",
+                                                             "evo.line.field", "evo.line.across"};
     return cards.at(static_cast<std::size_t>(rung));
 }
 
-kinetra::Aabb night_clock_rect(Vec2 viewport, std::string_view text, bool toolbar) {
-    const auto chips = ladder_chips(viewport, toolbar);
+kinetra::Aabb night_clock_rect(Vec2 viewport, std::string_view text, bool toolbar, std::size_t rungs) {
+    const auto chips = ladder_chips(viewport, toolbar, rungs);
     const float width = kinetra::text_width(text);
     const float center = (chips.front().min.x + chips.back().max.x) / 2;
     const float top = chips.front().max.y + 6;
@@ -1742,7 +1770,8 @@ void draw_night_clock(Runtime &runtime, const World &world, bool toolbar) {
     if (!clock)
         return;
     const auto text = night_clock_text(*clock);
-    const auto rect = night_clock_rect(runtime.camera.viewport, text, toolbar);
+    const auto rect =
+        night_clock_rect(runtime.camera.viewport, text, toolbar, rungs_of(world.settings().habitat).size());
     kinetra::draw_text(runtime, text, kinetra::overlay::snapped(rect.min), 1,
                        clock->night ? clock_by_night : runtime.theme().colors.text);
 }
@@ -1750,10 +1779,11 @@ void draw_night_clock(Runtime &runtime, const World &world, bool toolbar) {
 void draw_ladder(Runtime &runtime, const Application &application, bool toolbar) {
     const auto &colors = runtime.theme().colors;
     const auto &ladder = application.ladder();
-    const auto chips = ladder_chips(runtime.camera.viewport, toolbar);
+    const auto rungs = rungs_of(application.world().settings().habitat);
+    const auto chips = ladder_chips(runtime.camera.viewport, toolbar, rungs.size());
     const bool timed = chips_hold_times(chips);
     const auto next = ladder.next();
-    for (const auto rung : all_rungs) {
+    for (const auto rung : rungs) {
         const auto &chip = chips.at(static_cast<std::size_t>(rung));
         const bool reached = ladder.reached(rung).has_value();
         const auto size = chip.max - chip.min;
@@ -2677,6 +2707,8 @@ std::string_view event_card(EventKind kind) {
         return "evo.chronicle.night_dark";
     case EventKind::died_in_night:
         return "evo.chronicle.died_in_night";
+    case EventKind::crossed:
+        return "evo.chronicle.crossed";
     }
     return "evo.hud.chronicle";
 }
@@ -2732,6 +2764,9 @@ std::vector<FeedEntry> chronicle_feed(std::span<const Event> chronicle, float no
             break;
         case EventKind::night_dark:
             words = "had no fire as night fell: hunters come";
+            break;
+        case EventKind::crossed:
+            words = "brought stone across the river";
             break;
         case EventKind::died_in_night:
             words = "died out in the night: no fire kept the hunters off";
@@ -2899,7 +2934,13 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
                 circle(tile.rock.position, tile.rock.radius, "evo.object.rock");
         });
     for (const auto &wall : world.walls())
-        box(wall, "evo.object.wall");
+        box(wall, world.river() ? "evo.object.river" : "evo.object.wall");
+    if (const auto *river = world.river())
+        for (const auto ford : fords) {
+            const auto slot = static_cast<std::size_t>(ford);
+            box({{river->near_x, river->ford_low[slot]}, {river->far_x, river->ford_high[slot]}},
+                ford == Ford::narrow ? "evo.object.narrow_ford" : "evo.object.wide_ford");
+        }
     for (const auto piece : world.food())
         circle(piece, rules.food_radius, "evo.object.food");
     for (const auto stone : world.stones())
@@ -3043,13 +3084,14 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
                           hand_tool_card(hand_tools[index], application.tool_available(hand_tools[index])));
     }
     if (of_line) {
-        const auto chips = ladder_chips(viewport, !touch_shown(controls));
-        for (const auto rung : all_rungs)
+        const auto rungs = rungs_of(application.world().settings().habitat);
+        const auto chips = ladder_chips(viewport, !touch_shown(controls), rungs.size());
+        for (const auto rung : rungs)
             frame.explain(rect_of(chips.at(static_cast<std::size_t>(rung))), chip_card(rung));
         if (const auto clock = application.world().night_clock())
-            frame.explain(
-                rect_of(night_clock_rect(viewport, night_clock_text(*clock), !touch_shown(controls))),
-                "evo.hud.night_clock");
+            frame.explain(rect_of(night_clock_rect(viewport, night_clock_text(*clock), !touch_shown(controls),
+                                                   rungs.size())),
+                          "evo.hud.night_clock");
     } else {
         frame.explain(
             rect_of(habitat_title(viewport, configuration_label(configuration), !touch_shown(controls))),

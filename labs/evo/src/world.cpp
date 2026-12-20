@@ -113,12 +113,14 @@ std::string_view habitat_name(Habitat habitat) {
         return "rift";
     case Habitat::open:
         return "open";
+    case Habitat::river:
+        return "river";
     }
     throw std::invalid_argument("Unknown habitat");
 }
 
 std::optional<Habitat> habitat_named(std::string_view name) {
-    for (const auto habitat : {Habitat::meadow, Habitat::maze, Habitat::rift, Habitat::open})
+    for (const auto habitat : all_habitats)
         if (name == habitat_name(habitat))
             return habitat;
     return std::nullopt;
@@ -221,9 +223,10 @@ void validate(const WorldSettings &s) {
                           std::isfinite(s.reward_rate);
     if (!sizes || !motion || !counts || !energy || !mutation || s.food_patches < 0)
         throw std::invalid_argument("Invalid world settings");
-    if (s.habitat != Habitat::meadow && s.habitat != Habitat::maze && s.habitat != Habitat::rift &&
-        s.habitat != Habitat::open)
+    if (std::ranges::find(all_habitats, s.habitat) == all_habitats.end())
         throw std::invalid_argument("Unknown habitat");
+    if (s.habitat == Habitat::river)
+        river_of(s);
     if (s.reward_rate > 0 && s.brain_kind != BrainKind::mind)
         throw std::invalid_argument("Reward learning needs a world of minds (--brain-kind mind)");
     if (s.tools && s.habitat != Habitat::rift)
@@ -334,6 +337,11 @@ World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const 
         for (const auto &box : maze_layout)
             add_wall({scale(box.min), scale(box.max)});
     }
+    if (settings_.habitat == Habitat::river) {
+        river_ = river_of(settings_);
+        for (const auto &box : river_->walls())
+            add_wall(box);
+    }
     if (settings_.habitat == Habitat::rift) {
         const float gate_half = half.y * gate_height_share;
         rift_gate_ = kinetra::Aabb{{half.x, -gate_half}, {half.x + wall_thickness, gate_half}};
@@ -391,6 +399,8 @@ World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const 
         creatures_.push_back(founder_creature(settings_.mutate_founders, Role::grazer));
     for (int creature = 0; creature < settings_.hunters; ++creature)
         creatures_.push_back(founder_creature(settings_.mutate_founders, Role::hunter));
+    if (river_ && settings_.settling)
+        lay_hearth_stones();
     if (settings_.tools)
         set_up_crafting();
 }
@@ -1437,6 +1447,8 @@ void World::tick() {
         auto &creature = creatures_[index];
         const auto before = creature.position;
         move(creature);
+        if (river_ && settings_.settling && creature.role == Role::grazer)
+            wayfare(creature);
         if (plants_ && open_)
             cover_revealed();
         moved_most_ = std::max(moved_most_, kinetra::distance(before, creature.position));

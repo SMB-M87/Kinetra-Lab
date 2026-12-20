@@ -21,9 +21,10 @@ enum class Configuration {
     meadow_with_camps,
     open_world,
     settlers,
-    one_line
+    one_line,
+    river
 };
-inline constexpr std::array<Configuration, 10> configurations{Configuration::meadow,
+inline constexpr std::array<Configuration, 11> configurations{Configuration::meadow,
                                                               Configuration::meadow_with_hunters,
                                                               Configuration::maze,
                                                               Configuration::maze_with_hunters,
@@ -32,7 +33,8 @@ inline constexpr std::array<Configuration, 10> configurations{Configuration::mea
                                                               Configuration::meadow_with_camps,
                                                               Configuration::open_world,
                                                               Configuration::settlers,
-                                                              Configuration::one_line};
+                                                              Configuration::one_line,
+                                                              Configuration::river};
 
 Configuration configuration_of(const WorldSettings &settings);
 std::string_view configuration_label(Configuration configuration);
@@ -41,6 +43,7 @@ kinetra::ui::ExplainCard configuration_explain_card(Configuration configuration)
 
 void found_one_line(WorldSettings &settings);
 WorldSettings one_line_settings();
+WorldSettings river_settings();
 inline constexpr float one_line_food_per_second = 2;
 inline constexpr int one_line_food_at_start = 60, one_line_food_limit = 160;
 

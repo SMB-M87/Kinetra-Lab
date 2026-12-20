@@ -1,5 +1,7 @@
 #pragma once
 
+#include "evo/river.h"
+
 #include <kinetra/simulation/math.h>
 
 #include <array>
@@ -70,6 +72,8 @@ struct Camp {
     float engine_due{};
     int engine_sowings{};
     std::optional<Mine> mine;
+    std::optional<Ford> ford;
+    std::uint64_t ford_ticks{};
 };
 
 enum class EventKind : std::uint8_t {
@@ -82,6 +86,7 @@ enum class EventKind : std::uint8_t {
     night_lit,
     night_dark,
     died_in_night,
+    crossed,
 };
 
 struct Event {

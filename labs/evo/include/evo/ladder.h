@@ -6,14 +6,17 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string_view>
 
 namespace evo {
 
-enum class Rung : std::uint8_t { child, camp, fire, hut, field };
-inline constexpr std::size_t rung_count = 5;
-inline constexpr std::array<Rung, rung_count> all_rungs{Rung::child, Rung::camp, Rung::fire, Rung::hut,
-                                                        Rung::field};
+enum class Rung : std::uint8_t { child, camp, fire, hut, field, across };
+inline constexpr std::size_t rung_count = 6;
+inline constexpr std::array<Rung, rung_count> all_rungs{Rung::child, Rung::camp,  Rung::fire,
+                                                        Rung::hut,   Rung::field, Rung::across};
+
+std::span<const Rung> rungs_of(Habitat habitat);
 
 std::string_view rung_name(Rung rung);
 
@@ -32,6 +35,7 @@ class Ladder {
         return reached_[static_cast<std::size_t>(rung)];
     }
     std::optional<Rung> next() const;
+    std::span<const Rung> rungs() const { return rungs_of(habitat_); }
     void clear() { *this = {}; }
 
   private:
@@ -39,6 +43,7 @@ class Ladder {
     std::size_t chronicle_read_{};
     std::uint64_t tick_{};
     std::uint32_t front_{};
+    Habitat habitat_{Habitat::meadow};
 };
 
 }

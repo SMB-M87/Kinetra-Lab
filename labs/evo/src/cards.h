@@ -303,6 +303,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
+            "evo.chronicle.crossed",
+            "Brought stone across",
+            "A grazer of the tribe carried the first stone from the far bank of the river back to a camp.",
+            "Stone grows only across the river; from now on the camp keeps the ford of its fastest trip.",
+            "Watch which ford the next grazers take.",
+            "labs/evo/docs/cards.md#the-statistics",
+        },
+        kinetra::ui::ExplainCard{
             "evo.chronicle.died_in_night",
             "Died in the night",
             "A hunter caught the last grazer of the tribe by night.",
@@ -412,6 +420,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The rift, where grazers make stone wedges and carry them to the gate or the wall.",
             "A wedge does three impacts at once; grazers learn which work site pays off.",
             "Watch the STONES line: stones gathered, wedges made, placed and helped.",
+            "labs/evo/docs/cards.md#the-worlds",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.habitat.river",
+            "River",
+            "One line, as in ONE LINE, beside a river with a narrow and a wide ford; stone grows only on the far bank.",
+            "Its huts need stone, so the line must cross: a later generation should walk straight to the ford its camp knows.",
+            "Follow the stone: see whether the line takes the narrow ford, in line with the stone, or the wide one far below.",
             "labs/evo/docs/cards.md#the-worlds",
         },
         kinetra::ui::ExplainCard{
@@ -759,6 +775,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "labs/evo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
+            "evo.line.across",
+            "ACROSS",
+            "The sixth step, on the river map only: the first stone carried from the far bank back to a camp.",
+            "Stone grows only across the river. The camp keeps the ford of its fastest trip, and grazers learn it at the fire.",
+            "Watch the narrow ford: once a line knows it, its grazers walk straight there.",
+            "labs/evo/docs/cards.md#one-line",
+        },
+        kinetra::ui::ExplainCard{
             "evo.line.camp",
             "CAMP",
             "The second step: the line's first camp, a ring where its grazers bring wood and stone.",
@@ -967,6 +991,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "labs/evo/docs/cards.md#a-creature-up-close",
         },
         kinetra::ui::ExplainCard{
+            "evo.object.narrow_ford",
+            "Narrow ford",
+            "Stepping stones two bodies wide, in line with the stone on the far bank.",
+            "The short way to the stone, but hard to stumble on.",
+            "Watch whether a later generation goes here straight from the camp.",
+            "labs/evo/docs/cards.md#the-objects",
+        },
+        kinetra::ui::ExplainCard{
             "evo.object.patch",
             "Food patch",
             "Richer ground where food grows now; after 160 pieces it wilts and sprouts elsewhere.",
@@ -996,6 +1028,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The purple gate in the east wall; it brightens with each impact.",
             "Twelve separate impacts open it onto a food cache.",
             "Watch RIFT GATE in the statistics as creatures push it.",
+            "labs/evo/docs/cards.md#the-objects",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.object.river",
+            "River",
+            "Water three bodies wide: no creature can cross it but at a ford.",
+            "Stone grows only on the far bank, so a line that wants huts has to find a ford.",
+            "Follow a grazer with empty hands from its camp and see which way it takes.",
             "labs/evo/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
@@ -1052,6 +1092,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A wall of the maze or the habitat: bodies slide along it.",
             "A wall hides food from sight and splits the world into corridors.",
             "Turn on TERRAIN in LAYERS to see every wall's outline.",
+            "labs/evo/docs/cards.md#the-objects",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.object.wide_ford",
+            "Wide ford",
+            "Shallows five bodies wide, far below the stone.",
+            "Easy to stumble on, but the walk to the stone is long.",
+            "Compare the first grazers that cross with those that knew the way.",
             "labs/evo/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{

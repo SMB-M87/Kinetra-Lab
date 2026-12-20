@@ -83,6 +83,13 @@ why: Its line climbs the ladder at the top: its first child, a camp, a fire, a h
 try: Feed it with FOOD and watch its ring fill until it splits; when it dies, its eldest leads.
 ```
 
+```card id=evo.habitat.river
+title: River
+what: One line, as in ONE LINE, beside a river with a narrow and a wide ford; stone grows only on the far bank.
+why: Its huts need stone, so the line must cross: a later generation should walk straight to the ford its camp knows.
+try: Follow the stone: see whether the line takes the narrow ford, in line with the stone, or the wide one far below.
+```
+
 ```card id=evo.habitat.open_world
 title: Open world
 what: The world of the release: four tribes, one per habitat's school, going on from a save.
@@ -127,6 +134,13 @@ title: FIELD
 what: The fifth step: the line's first field, laid out beside a camp, where food is sown.
 why: A field feeds the camp without walking far; it needs a hut first.
 try: Raise UPS in the debug menu to see the line get there sooner.
+```
+
+```card id=evo.line.across
+title: ACROSS
+what: The sixth step, on the river map only: the first stone carried from the far bank back to a camp.
+why: Stone grows only across the river. The camp keeps the ford of its fastest trip, and grazers learn it at the fire.
+try: Watch the narrow ford: once a line knows it, its grazers walk straight there.
 ```
 
 ```card id=evo.line.ring
@@ -192,6 +206,27 @@ title: Wall
 what: A wall of the maze or the habitat: bodies slide along it.
 why: A wall hides food from sight and splits the world into corridors.
 try: Turn on TERRAIN in LAYERS to see every wall's outline.
+```
+
+```card id=evo.object.river
+title: River
+what: Water three bodies wide: no creature can cross it but at a ford.
+why: Stone grows only on the far bank, so a line that wants huts has to find a ford.
+try: Follow a grazer with empty hands from its camp and see which way it takes.
+```
+
+```card id=evo.object.narrow_ford
+title: Narrow ford
+what: Stepping stones two bodies wide, in line with the stone on the far bank.
+why: The short way to the stone, but hard to stumble on.
+try: Watch whether a later generation goes here straight from the camp.
+```
+
+```card id=evo.object.wide_ford
+title: Wide ford
+what: Shallows five bodies wide, far below the stone.
+why: Easy to stumble on, but the walk to the stone is long.
+try: Compare the first grazers that cross with those that knew the way.
 ```
 
 ```card id=evo.object.patch
@@ -543,6 +578,13 @@ title: Died in the night
 what: A hunter caught the last grazer of the tribe by night.
 why: No fire's light or hut kept the hunters off where the last of the family stood.
 try: Look back in the chronicle for the fire it lacked.
+```
+
+```card id=evo.chronicle.crossed
+title: Brought stone across
+what: A grazer of the tribe carried the first stone from the far bank of the river back to a camp.
+why: Stone grows only across the river; from now on the camp keeps the ford of its fastest trip.
+try: Watch which ford the next grazers take.
 ```
 
 ```card id=evo.hud.mines

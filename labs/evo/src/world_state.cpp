@@ -140,7 +140,8 @@ template <class Counts, class Visit> void each_count(Counts &tally, bool with_ha
     auto &[births, starved, aged, eaten, caught, rescued, stones_collected, wedges_crafted, wedges_used,
            useful_wedges, gathered, delivered, tries, found, fires_lit, huts, fields, carts, sown, ripened,
            kilns, smelted, engines, engine_sown, smothered, mines, mined, scattered, hand_fires, hand_stones,
-           droughts, hand_hunters, nights, night_hunters] = tally;
+           droughts, hand_hunters, nights, night_hunters, crossings] = tally;
+    static_cast<void>(crossings);
     static_cast<void>(nights);
     static_cast<void>(night_hunters);
     static_cast<void>(hand_stones);
@@ -288,9 +289,10 @@ Founder founder_of(std::istream &in, bool with_genes, const Held &held) {
 
 void put(std::ostream &out, const Creature &creature, bool with_genes, bool bodies, bool with_grains) {
     const auto &[position, velocity, facing, angular_velocity, felt, action, energy, age, brain, learned,
-                 mind, seen, exploring, at_rift_gate, crafting, carried, cart, body, temperament, mutation,
-                 know_how, id, parent, generation, tribe, role, handicap, eaten, children, grains,
+                 mind, seen, exploring, at_rift_gate, crafting, carried, wayfare, cart, body, temperament,
+                 mutation, know_how, id, parent, generation, tribe, role, handicap, eaten, children, grains,
                  heard_from] = creature;
+    static_cast<void>(wayfare);
     const auto &[materials, destination, memory, ready_at] = crafting;
     Row row(out, "c");
     row.whole(id).whole(parent).whole(generation).whole(tribe).whole(static_cast<unsigned>(role));
@@ -385,9 +387,9 @@ Creature creature_of(std::istream &in, bool with_genes, const Held &held) {
     return creature;
 }
 
-void put(std::ostream &out, const Camp &camp) {
+void put(std::ostream &out, const Camp &camp, bool river) {
     const auto &[center, tribe, stock, hearth, fire, burn_left, shows, huts, hut_count, field, carts, kiln,
-                 metal, engine, engine_due, engine_sowings, mine] = camp;
+                 metal, engine, engine_due, engine_sowings, mine, ford, ford_ticks] = camp;
     Row row(out, "k");
     row.point(center).whole(tribe);
     for (const int pieces : stock)
@@ -412,9 +414,14 @@ void put(std::ostream &out, const Camp &camp) {
         const auto &[at, remaining, ready_at] = *mine;
         row.point(at).whole(static_cast<std::uint64_t>(remaining)).time(ready_at);
     }
+    if (!river)
+        return;
+    row.whole(ford.has_value());
+    if (ford)
+        row.whole(static_cast<unsigned>(*ford)).whole(ford_ticks);
 }
 
-Camp camp_of(std::istream &in) {
+Camp camp_of(std::istream &in, bool river) {
     Line line(in, "k");
     Camp camp;
     camp.center = line.point();
@@ -453,6 +460,10 @@ Camp camp_of(std::istream &in) {
         mine.remaining = line.as<int>(most_items);
         mine.ready_at = line.time();
         camp.mine = mine;
+    }
+    if (river && line.flag()) {
+        camp.ford = line.as<Ford>(static_cast<std::uint64_t>(Ford::wide));
+        camp.ford_ticks = line.whole(most64);
     }
     return camp;
 }
@@ -758,7 +769,7 @@ void World::store(std::ostream &out) const {
     }
     Row(out, "camps").whole(camps_.size());
     for (const auto &camp : camps_)
-        put(out, camp);
+        put(out, camp, settings_.habitat == Habitat::river);
     Row(out, "chronicle").whole(chronicle_.size());
     for (const auto &event : chronicle_) {
         const auto &[tick, what, tribe, craft] = event;
@@ -951,12 +962,12 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     }
     std::vector<Camp> camps(count_of(in, "camps"));
     for (auto &camp : camps)
-        camp = camp_of(in);
+        camp = camp_of(in, settings.habitat == Habitat::river);
     std::vector<Event> chronicle(count_of(in, "chronicle"));
     for (auto &event : chronicle) {
         Line line(in, "e");
         event.tick = line.whole(most64);
-        event.kind = line.as<EventKind>(static_cast<std::uint64_t>(EventKind::died_in_night));
+        event.kind = line.as<EventKind>(static_cast<std::uint64_t>(EventKind::crossed));
         event.tribe = line.as<std::uint8_t>(255);
         event.craft = line.as<Craft>(255);
         if (std::ranges::find(ladder, event.craft) == ladder.end())
@@ -1027,6 +1038,8 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     }
     world.rocks_ = std::move(rocks);
     world.walls_ = std::move(walls);
+    if (settings.habitat == Habitat::river)
+        world.river_ = river_of(settings);
     world.rebuild_obstacles();
     world.founders_ = std::move(founders);
     world.creatures_ = std::move(creatures);

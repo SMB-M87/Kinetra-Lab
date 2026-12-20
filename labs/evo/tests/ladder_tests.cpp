@@ -384,9 +384,10 @@ TEST_CASE("the window's line climbs at the times and generations the measurement
     auto application = line_session(1);
     auto camera = window();
     run_until(application, camera, 330, [&] { return !application.ladder().next(); });
-    constexpr std::array<std::pair<long, std::uint32_t>, evo::rung_count> measured{
+    constexpr std::array<std::pair<long, std::uint32_t>, evo::rung_count - 1> measured{
         {{5, 1}, {28, 2}, {87, 5}, {167, 7}, {311, 13}}};
-    for (const auto rung : evo::all_rungs) {
+    REQUIRE(application.ladder().rungs().size() == measured.size());
+    for (const auto rung : application.ladder().rungs()) {
         CAPTURE(evo::rung_name(rung));
         const auto [seconds, generation] = measured[static_cast<std::size_t>(rung)];
         CHECK(seconds_of(application, rung) == seconds);

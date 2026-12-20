@@ -83,6 +83,9 @@ evo::WorldSettings settings_of(evo::Configuration configuration) {
     case Configuration::one_line:
         settings = evo::one_line_settings();
         break;
+    case Configuration::river:
+        settings = evo::river_settings();
+        break;
     }
     return settings;
 }
@@ -376,10 +379,11 @@ TEST_CASE("every world shows nothing without an explain card, and names its conf
         input.move_to(rest);
         run(*session, input, camera, 30);
         CHECK(unexplained(*session) == 0);
-        if (configuration == evo::Configuration::one_line) {
+        if (configuration == evo::Configuration::one_line || configuration == evo::Configuration::river) {
             for (const auto chip :
                  {"evo.line.child", "evo.line.camp", "evo.line.fire", "evo.line.hut", "evo.line.field"})
                 CHECK(shows(*session, chip));
+            CHECK(shows(*session, "evo.line.across") == (configuration == evo::Configuration::river));
             CHECK(shows(*session, "evo.line.ring", true));
             CHECK(shows(*session, "evo.object.name"));
         } else {
