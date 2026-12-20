@@ -7,6 +7,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <optional>
@@ -263,6 +264,8 @@ TEST_CASE("the outcome stays open while the player lives and names the round onc
     CHECK((reason == "arrow" || reason == "kamikaze"));
     CHECK(ended.at("numbers").at("seconds").number() > 0);
     CHECK(ended.at("numbers").at("counts").number() == doctest::Approx(1));
+    const auto seen = kinetra::parse_json(*control.execute("observe")).at("data");
+    CHECK(seen.at("round").at("over").boolean());
 }
 
 namespace {
@@ -412,4 +415,59 @@ TEST_CASE("the outcome keeps naming the first life after the run restarts and th
     CHECK(later.at("reason").text() == first.at("reason").text());
     CHECK(later.at("numbers").at("seconds").number() == first.at("numbers").at("seconds").number());
     CHECK(later.at("numbers").at("kills").number() == first.at("numbers").at("kills").number());
+}
+
+TEST_CASE("observe answers every length in the frame of its positions") {
+    dotio::ControlledRun run(7, dotio::Difficulty::easy);
+    kinetra::ControlInterpreter control(run.target());
+    const auto player = kinetra::parse_json(*control.execute("observe")).at("data").at("player");
+    const auto &body = run.application().simulation().get_player().body;
+    CHECK(player.at("radius").number() == doctest::Approx(dotio::world_length(body.radius)));
+    CHECK(player.at("radius").number() == doctest::Approx(body.radius / dotio::world_units));
+    const auto position = dotio::to_world(body.position + run.application().simulation().world_offset());
+    CHECK(player.at("x").number() == doctest::Approx(position.x));
+    CHECK(player.at("y").number() == doctest::Approx(position.y));
+}
+
+TEST_CASE("observe and a held shoot stay in one frame when the world recenters under the player") {
+    dotio::ControlledRun run(7, dotio::Difficulty::easy);
+    run.application().debug = true;
+    run.application().invulnerable = true;
+    auto &world = run.application().simulation();
+    kinetra::ControlInterpreter control(run.target());
+    const auto x_now = [&] {
+        return kinetra::parse_json(*control.execute("observe")).at("data").at("player").at("x").number();
+    };
+    run.frame();
+    auto &player = world.get_player();
+    const auto row =
+        kinetra::grid_cell(player.body.position, dotio::Grid::cell_size, dotio::Grid::origin).row;
+    std::optional<kinetra::Vec2> beyond;
+    for (int column = 110; column < 140 && !beyond; ++column) {
+        const kinetra::Vec2 point =
+            dotio::Grid::origin + kinetra::Vec2{(float(column) + 0.5f) * dotio::Grid::cell_size,
+                                                (float(row) + 0.5f) * dotio::Grid::cell_size};
+        if (run.application().teleport_clear(point, player.body.radius))
+            beyond = point;
+    }
+    REQUIRE(beyond);
+    player.body.position = *beyond;
+    player.body.velocity = {};
+
+    const auto start = world.window_corner();
+    const double before = x_now();
+    control.execute("shoot " + std::to_string(before + 1000) + " 0");
+    const auto held = run.commands_held().aim;
+    run.frame();
+    const auto corner = world.window_corner();
+    REQUIRE(corner.column != start.column);
+    CHECK(corner.row == start.row);
+    CHECK(std::abs(x_now() - before) < 1);
+    CHECK(run.commands_held().aim == held);
+
+    const auto offset = dotio::to_world(world.world_offset());
+    run.frame();
+    CHECK(run.application().last_frame().commands.aim == held - offset);
+    CHECK(run.application().last_frame().commands.aim != held);
+    CHECK_FALSE(dotio::round_outcome(world).ended);
 }

@@ -31,11 +31,16 @@
 
 namespace dotio {
 
+inline constexpr float world_units = 25;
+
 inline kinetra::Vec2 to_world(kinetra::Vec2 point) {
-    return kinetra::flip_y(point) / 25;
+    return kinetra::flip_y(point) / world_units;
 }
 inline kinetra::Vec2 from_world(kinetra::Vec2 point) {
-    return kinetra::flip_y(point) * 25;
+    return kinetra::flip_y(point) * world_units;
+}
+inline float world_length(float length) {
+    return length / world_units;
 }
 
 namespace tuning_step {

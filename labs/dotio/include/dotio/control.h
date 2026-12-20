@@ -60,20 +60,21 @@ inline kinetra::Vec2 decimal_pair(std::span<const std::string_view> words, std::
     return {value(words[0]), value(words[1])};
 }
 
-inline kinetra::ControlObject observed_body(const kinetra::Body &body) {
-    const auto position = to_world(body.position);
+inline kinetra::ControlObject observed_body(const kinetra::Body &body, kinetra::Vec2 offset) {
+    const auto position = to_world(body.position + offset);
     const auto velocity = to_world(body.velocity);
     return {{"x", position.x},
             {"y", position.y},
             {"vx", velocity.x},
             {"vy", velocity.y},
-            {"radius", body.radius}};
+            {"radius", world_length(body.radius)}};
 }
 
-inline kinetra::ControlValue observation(Application &application) {
+inline kinetra::ControlValue observation(Application &application, bool over) {
     auto &world = application.simulation();
+    const auto offset = world.world_offset();
     const auto &player = world.get_player();
-    auto seen = observed_body(player.body);
+    auto seen = observed_body(player.body, offset);
     seen.push_back({"health", player.health});
     seen.push_back({"max_health", player.max_health});
     kinetra::ControlArray enemies;
@@ -82,7 +83,7 @@ inline kinetra::ControlValue observation(Application &application) {
         const auto &enemy = tracked.get_instances()[slot];
         if (!enemy.is_active)
             continue;
-        auto each = observed_body(enemy.body);
+        auto each = observed_body(enemy.body, offset);
         each.insert(each.begin(), {"id", std::to_string(slot) + "-" + std::to_string(enemy.generation())});
         each.push_back({"state", enemy.state_traits().label});
         each.push_back({"frozen", enemy.frozen});
@@ -91,8 +92,7 @@ inline kinetra::ControlValue observation(Application &application) {
     kinetra::ControlArray arrows;
     for (const auto &arrow : world.get_arrows())
         if (arrow.is_active)
-            arrows.emplace_back(observed_body(arrow.body));
-    const bool over = world.round_over() != nullptr;
+            arrows.emplace_back(observed_body(arrow.body, offset));
     return kinetra::ControlObject{{"player", std::move(seen)},
                                   {"enemies", std::move(enemies)},
                                   {"arrows", std::move(arrows)},
@@ -156,7 +156,11 @@ class ControlledRun {
     kinetra::Vec2 view() const { return camera_.viewport; }
 
     void frame() {
-        application_.advance(Application::tick_seconds, commands_, camera_);
+        auto sent = commands_;
+        const auto corner = application_.simulation().window_corner();
+        if (sent.shoot && (corner.row != 0 || corner.column != 0))
+            sent.aim = commands_.aim - to_world(application_.simulation().world_offset());
+        application_.advance(Application::tick_seconds, sent, camera_);
         ticks_ += application_.ticks_run();
         if (!first_end_) {
             auto outcome = round_outcome(application_.simulation());
@@ -192,7 +196,7 @@ class ControlledRun {
                  [this](std::span<const std::string_view> words) {
                      if (!words.empty())
                          throw std::invalid_argument("usage: observe");
-                     return observation(application_);
+                     return observation(application_, first_end_.has_value());
                  }},
             {"view",
              [this](std::span<const std::string_view> words) {
