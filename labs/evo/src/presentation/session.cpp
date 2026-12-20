@@ -47,6 +47,7 @@ class EvoSession final : public Session {
     kinetra::ui::TouchControls<PlayAction> controls_{touch_controls()};
     kinetra::ui::FrameState map_state_;
     kinetra::ui::FrameState statistics_state_;
+    kinetra::ui::FrameState census_state_;
     PlayActions actions_{};
     kinetra::LongPress long_press_;
     std::vector<std::uint64_t> placing_touches_;
@@ -239,6 +240,7 @@ class EvoSession final : public Session {
         rift_open_ = open;
     }
     void advance(double elapsed, const kinetra::Input &raw, kinetra::Camera2D &camera) override {
+        census_state_.advance(elapsed);
         const kinetra::Input pointer = kinetra_lab::pointer_only(raw);
         const kinetra::Input world = guide_.world_input(pointer, settings_.visible());
         kinetra::Input input = world;
@@ -300,7 +302,7 @@ class EvoSession final : public Session {
         theme_ = runtime.theme();
         const auto name_draft = name_draft_ ? std::optional<std::string_view>{*name_draft_} : std::nullopt;
         evo::render(
-            runtime, application_, settings_, menu_, name_draft, guide_.explaining(),
+            runtime, application_, settings_, menu_, census_state_, name_draft, guide_.explaining(),
             [this, &runtime](const kinetra::Camera2D &camera) {
                 if (const auto &pressing = long_press_.pressing();
                     pressing && pressing->share >= hold_ring_from && !guide_.explaining() &&

@@ -5,6 +5,7 @@
 #include "evo/presentation/presentation.h"
 #include "evo/presentation/recording.h"
 #include "evo/presentation/session.h"
+#include "evo/presentation/theme.h"
 #include "test_worlds.h"
 
 #include <kinetra/runtime/engine.h>
@@ -1510,6 +1511,46 @@ TEST_CASE("under flow the statistics show the flows panel of the last whole minu
     CHECK(evo::flows_band(10, 10) == evo::flows_band_most);
     CHECK(evo::flows_band(1e-9, 10) == evo::flows_band_least);
     CHECK(evo::flows_band(2.5, 10) == doctest::Approx(evo::flows_band_most / 2));
+}
+
+TEST_CASE("the census bars follow a changed count over frames, and snap to it in calm") {
+    kinetra::Runtime runtime("Evo census motion", 1280, 800);
+    std::mt19937 random(5);
+    const std::vector<evo::Founder> founders{{evo::Brain::random(random, 0.6f), 0, evo::Role::grazer},
+                                             {evo::Brain::random(random, 0.6f), 1, evo::Role::grazer}};
+    evo::Application application(3, founders, evo::WorldSettings{});
+    const auto moved = [&](const kinetra::ui::Theme &theme) {
+        runtime.set_theme(theme);
+        kinetra::ui::FrameState state;
+        const auto draw = [&] {
+            runtime.begin();
+            evo::draw_census(runtime, application, state);
+            runtime.end();
+        };
+        state.advance(1.0 / 60);
+        draw();
+        REQUIRE_FALSE(state.followed.empty());
+        std::vector<float> targets;
+        for (auto &followed : state.followed) {
+            targets.push_back(followed.follower.target());
+            followed.follower.snap(followed.follower.target() + 10);
+        }
+        state.advance(1.0 / 60);
+        draw();
+        REQUIRE(state.followed.size() == targets.size());
+        std::vector<float> offsets;
+        for (std::size_t value = 0; value < targets.size(); ++value) {
+            CHECK(state.followed[value].follower.target() == targets[value]);
+            offsets.push_back(state.followed[value].follower.value() - targets[value]);
+        }
+        return offsets;
+    };
+    for (const float offset : moved(evo::theme())) {
+        CHECK(offset > 0);
+        CHECK(offset < 10);
+    }
+    for (const float offset : moved(kinetra::ui::theme_for({.calm = true}, evo::theme())))
+        CHECK(offset == 0);
 }
 
 TEST_CASE(
