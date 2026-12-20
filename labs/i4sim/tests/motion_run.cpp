@@ -18,6 +18,12 @@ MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettin
     const auto floor = blueprint.dimension;
     Simulation simulation(std::move(blueprint), seed);
     simulation.configure_motion(settings);
+    std::vector<ScheduledDisruption> schedule;
+    for (const auto &entry : options.disruptions)
+        schedule.push_back(
+            {resolve_disruption(simulation, entry.kind, entry.target, entry.repair), entry.seconds});
+    if (!schedule.empty())
+        simulation.schedule(std::move(schedule));
     simulation.record_events(true);
     simulation.run();
     FlowMetrics flow;
@@ -90,6 +96,7 @@ MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettin
     result.unguarded_solves = simulation.motion().unguarded_solves();
     if (options.keep_events)
         result.events.assign(events.begin(), events.end());
+    result.disruptions = simulation.disruptions().size();
     return result;
 }
 

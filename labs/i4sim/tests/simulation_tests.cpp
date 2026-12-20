@@ -5806,3 +5806,332 @@ TEST_CASE("a blueprint caps a run in seconds and refuses the old tick cap") {
     CHECK(error("zero", R"("timeCap": 0,)").find("timeCap must be a positive number") != std::string::npos);
     CHECK(error("text", R"("timeCap": "1",)").find("timeCap must be a positive number") != std::string::npos);
 }
+
+TEST_CASE(
+    "a disruption takes effect at the next tick boundary and is kept with the first tick that runs it") {
+    Simulation s(load_blueprint(i4sim::test::fixture_blueprint("test-environment")), 3);
+    s.run();
+    for (int i = 0; i < 10; ++i)
+        s.tick();
+    CHECK(s.disrupt({DisruptionKind::mover_failure, 2, true}));
+    CHECK(s.disrupted(DisruptionKind::mover_failure, 2));
+    CHECK(s.fleet().movers[2].operator_held);
+    CHECK(s.fleet().movers[2].body.velocity == Vec2{});
+    CHECK_FALSE(s.disrupt({DisruptionKind::mover_failure, 2, true}));
+    REQUIRE(s.disruptions().size() == 1);
+    CHECK(s.disruptions()[0].disruption == Disruption{DisruptionKind::mover_failure, 2, true});
+    CHECK(s.disruptions()[0].tick == 11);
+    s.tick();
+    CHECK(s.disrupt({DisruptionKind::producer_stop, 1, true}));
+    CHECK(s.production().producers()[1].blocked);
+    CHECK(s.disrupt({DisruptionKind::mover_failure, 2, false}));
+    CHECK_FALSE(s.fleet().movers[2].operator_held);
+    REQUIRE(s.disruptions().size() == 3);
+    CHECK(s.disruptions()[1].tick == 12);
+    CHECK(s.disruptions()[2].tick == 12);
+    CHECK_THROWS_AS(s.disrupt({DisruptionKind::mover_failure, 11, true}), std::out_of_range);
+    CHECK_THROWS_AS(s.disrupt({DisruptionKind::producer_stop, 4, true}), std::out_of_range);
+    CHECK(s.disruptions().size() == 3);
+}
+
+TEST_CASE("the right-click hold and the producer toggle are recorded disruptions") {
+    Simulation s(load_blueprint(i4sim::test::fixture_blueprint("test-environment")), 3);
+    s.toggle_mover(0);
+    s.toggle_producer(0);
+    s.toggle_mover(0);
+    REQUIRE(s.disruptions().size() == 3);
+    CHECK(s.disruptions()[0].disruption == Disruption{DisruptionKind::mover_failure, 0, true});
+    CHECK(s.disruptions()[1].disruption == Disruption{DisruptionKind::producer_stop, 0, true});
+    CHECK(s.disruptions()[2].disruption == Disruption{DisruptionKind::mover_failure, 0, false});
+}
+
+TEST_CASE("the same disruption at the same tick repeats to the same fingerprint, and changes the run") {
+    const auto blueprint = load_blueprint(i4sim::test::fixture_blueprint("test-environment"));
+    const auto run = [&blueprint](bool disrupted) {
+        Simulation s(blueprint, 5);
+        s.run();
+        for (int i = 0; i < 2000; ++i) {
+            if (disrupted && s.ticks() == 300)
+                s.disrupt({DisruptionKind::mover_failure, 1, true});
+            if (disrupted && s.ticks() == 900)
+                s.disrupt({DisruptionKind::mover_failure, 1, false});
+            s.tick();
+        }
+        return s.fingerprint();
+    };
+    CHECK(run(true) == run(true));
+    CHECK(run(true) != run(false));
+    CHECK(run(false) == run(false));
+}
+
+TEST_CASE("a failed mover stands still and takes no work until it is repaired") {
+    Simulation s(load_blueprint(i4sim::test::fixture_blueprint("test-environment")), 5);
+    s.run();
+    s.disrupt({DisruptionKind::mover_failure, 0, true});
+    const auto where = s.fleet().movers[0].body.position;
+    for (int i = 0; i < 3000; ++i) {
+        s.tick();
+        REQUIRE(s.fleet().movers[0].body.position == where);
+    }
+    CHECK_FALSE(s.fleet().movers[0].product.has_value());
+    const auto elsewhere = s.fleet().movers[5].body.position;
+    const auto refused = s.move_to(0, elsewhere);
+    REQUIRE_FALSE(refused);
+    CHECK(refused.rejection == std::optional{GoalRejection::held});
+    s.disrupt({DisruptionKind::mover_failure, 0, false});
+    const auto after = s.move_to(0, elsewhere);
+    CHECK(after.rejection != std::optional{GoalRejection::held});
+}
+
+TEST_CASE("a scheduled disruption applies at the first tick boundary at or after its time") {
+    Simulation s(load_blueprint(i4sim::test::fixture_blueprint("test-environment")), 5);
+    s.schedule(
+        {{{DisruptionKind::mover_failure, 3, true}, 1.0}, {{DisruptionKind::producer_stop, 2, true}, 0.5}});
+    s.run();
+    while (s.time() < 1.5)
+        s.tick();
+    REQUIRE(s.disruptions().size() == 2);
+    CHECK(s.disruptions()[0].disruption.kind == DisruptionKind::producer_stop);
+    const auto &failure = s.disruptions()[1];
+    CHECK(failure.disruption == Disruption{DisruptionKind::mover_failure, 3, true});
+    CHECK(s.time_at(failure.tick - 1) >= 1.0);
+    CHECK(s.time_at(failure.tick - 2) < 1.0);
+    CHECK_THROWS_AS(s.schedule({{{DisruptionKind::mover_failure, 99, true}, 1.0}}), std::out_of_range);
+    CHECK_THROWS_AS(s.schedule({{{DisruptionKind::mover_failure, 0, true}, -1.0}}), std::invalid_argument);
+}
+
+TEST_CASE("a scenario's disruptions are read, named by ID or index, and refused when they name nothing") {
+    const auto scenario = load_scenario(i4sim::test::fixture_blueprint("disruption-environment"));
+    REQUIRE(scenario);
+    REQUIRE(scenario->disruptions.size() == 4);
+    CHECK(scenario->disruptions[0].seconds == 20);
+    CHECK(scenario->disruptions[0].kind == DisruptionKind::mover_failure);
+    CHECK(scenario->disruptions[0].target == "APM4220_1");
+    CHECK(scenario->disruptions[2].repair);
+    Simulation s(load_blueprint(i4sim::test::fixture_blueprint("disruption-environment")), 1);
+    apply_scenario(*scenario, s);
+    CHECK(s.scheduled().size() == 4);
+    CHECK(resolve_disruption(s, DisruptionKind::mover_failure, "3", true) ==
+          Disruption{DisruptionKind::mover_failure, 3, false});
+    CHECK_THROWS_WITH_AS(resolve_disruption(s, DisruptionKind::producer_stop, "Crane_1", false),
+                         doctest::Contains("names no producer: Crane_1"), std::runtime_error);
+
+    const auto dir = std::filesystem::temp_directory_path() / "kinetra-i4sim-disruptions";
+    std::filesystem::create_directories(dir);
+    const auto refused = [&dir](const std::string &entry) {
+        auto root = nlohmann::json::parse(std::ifstream(i4sim::test::fixture_blueprint("test-environment")));
+        root["scenario"] = nlohmann::json::parse(R"({"disruptions": [)" + entry + "]}");
+        const auto file = dir / "scenario.json";
+        std::ofstream(file) << root.dump();
+        try {
+            (void)load_scenario(file);
+        } catch (const std::runtime_error &e) {
+            return std::string(e.what());
+        }
+        return std::string();
+    };
+    CHECK(refused(R"({"seconds": 1})").find("either a mover or a producer") != std::string::npos);
+    CHECK(refused(R"({"seconds": 1, "mover": "1", "producer": "1"})").find("either") != std::string::npos);
+    CHECK(refused(R"({"mover": "1"})").find("seconds of zero or more") != std::string::npos);
+    CHECK(refused(R"({"seconds": -2, "mover": "1"})").find("seconds of zero or more") != std::string::npos);
+    CHECK(refused(R"({"seconds": 1, "mover": ""})").find("must be an ID") != std::string::npos);
+    CHECK(refused(R"({"seconds": 1, "mover": "1", "when": 3})").find("when") != std::string::npos);
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("recovery compares the throughput after a disruption with the minute before it") {
+    Simulation s(load_blueprint(i4sim::test::fixture_blueprint("disruption-environment")), 1);
+    apply_scenario(*load_scenario(i4sim::test::fixture_blueprint("disruption-environment")), s);
+    s.run();
+    while (s.time() < 130)
+        s.tick();
+    const auto recoveries = i4sim::recoveries(s);
+    REQUIRE(recoveries.size() == 2);
+    const auto &mover = recoveries[0];
+    CHECK(mover.start.disruption == Disruption{DisruptionKind::mover_failure, 0, true});
+    CHECK(mover.start_seconds == doctest::Approx(20).epsilon(0.01));
+    REQUIRE(mover.ended_seconds);
+    CHECK(*mover.ended_seconds == doctest::Approx(50).epsilon(0.01));
+    CHECK(mover.window_seconds == doctest::Approx(mover.start_seconds));
+    REQUIRE(mover.before_per_minute);
+    REQUIRE(mover.now_per_minute);
+    CHECK(*mover.before_per_minute == 0);
+    CHECK_FALSE(mover.back_after);
+    const auto &producer = recoveries[1];
+    CHECK(producer.start.disruption.kind == DisruptionKind::producer_stop);
+    REQUIRE(producer.ended_seconds);
+    CHECK(*producer.ended_seconds == doctest::Approx(40).epsilon(0.01));
+    REQUIRE(producer.before_per_minute);
+    CHECK(*producer.before_per_minute > 0);
+    REQUIRE(producer.back_after);
+    CHECK(*producer.back_after == doctest::Approx(producer.window_seconds));
+    const auto report = run_report(s);
+    REQUIRE(report.disruptions.size() == 2);
+    CHECK(report.disruptions[0].before_per_minute == mover.before_per_minute);
+    CHECK(report.disruptions[0].back_after == mover.back_after);
+    CHECK(target_id(s, mover.start.disruption) == "APM4220_1");
+
+    const auto dir = std::filesystem::temp_directory_path() / "kinetra-i4sim-recovery";
+    std::filesystem::create_directories(dir);
+    s.dump(dir);
+    std::ifstream in(dir / "summary.json");
+    const auto summary = nlohmann::json::parse(in);
+    REQUIRE(summary["disruptions"].size() == 2);
+    const auto &written = summary["disruptions"][0];
+    CHECK(written["kind"] == "mover_failure");
+    CHECK(written["target"] == "APM4220_1");
+    CHECK(written["tick"] == mover.start.tick);
+    CHECK(written["seconds"].get<double>() == doctest::Approx(mover.start_seconds));
+    CHECK(written["endedSeconds"].get<double>() == doctest::Approx(*mover.ended_seconds));
+    CHECK(written["delayed"] == mover.start.delayed);
+    CHECK(written["beforePerMinute"].get<double>() == doctest::Approx(*mover.before_per_minute));
+    CHECK(written["nowPerMinute"].get<double>() == doctest::Approx(*mover.now_per_minute));
+    CHECK(written["backAfterSeconds"].is_null());
+    CHECK(summary["disruptions"][1]["kind"] == "producer_stop");
+    CHECK(summary["disruptions"][1]["backAfterSeconds"].get<double>() ==
+          doctest::Approx(*producer.back_after));
+}
+
+TEST_CASE("a run without disruptions writes none to its summary") {
+    auto s = seeded_run();
+    for (int i = 0; i < 100; ++i)
+        s.tick();
+    const auto dir = std::filesystem::temp_directory_path() / "kinetra-i4sim-no-disruptions";
+    std::filesystem::create_directories(dir);
+    s.dump(dir);
+    std::ifstream in(dir / "summary.json");
+    CHECK_FALSE(nlohmann::json::parse(in).contains("disruptions"));
+}
+
+TEST_CASE("a disruption too early for a window before it has no throughput to compare") {
+    Simulation s(load_blueprint(i4sim::test::fixture_blueprint("test-environment")), 1);
+    s.run();
+    s.tick();
+    s.disrupt({DisruptionKind::mover_failure, 0, true});
+    while (s.time() < 30)
+        s.tick();
+    const auto recoveries = i4sim::recoveries(s);
+    REQUIRE(recoveries.size() == 1);
+    CHECK_FALSE(recoveries[0].before_per_minute);
+    CHECK_FALSE(recoveries[0].back_after);
+    CHECK_FALSE(recoveries[0].ended);
+}
+
+TEST_CASE("scheduled disruptions apply in time order, ties in their written order, and a no-op is not kept") {
+    Simulation s(load_blueprint(i4sim::test::fixture_blueprint("test-environment")), 5);
+    s.schedule({{{DisruptionKind::mover_failure, 2, true}, 1.0},
+                {{DisruptionKind::mover_failure, 2, false}, 1.0},
+                {{DisruptionKind::mover_failure, 3, true}, 0.5},
+                {{DisruptionKind::mover_failure, 3, true}, 0.7}});
+    s.run();
+    while (s.time() < 1.5)
+        s.tick();
+    REQUIRE(s.disruptions().size() == 3);
+    CHECK(s.disruptions()[0].disruption == Disruption{DisruptionKind::mover_failure, 3, true});
+    CHECK(s.disruptions()[1].disruption == Disruption{DisruptionKind::mover_failure, 2, true});
+    CHECK(s.disruptions()[2].disruption == Disruption{DisruptionKind::mover_failure, 2, false});
+    CHECK(s.disruptions()[1].tick == s.disruptions()[2].tick);
+    CHECK(s.time_at(s.disruptions()[0].tick - 1) < 0.7);
+    CHECK_FALSE(s.disrupted(DisruptionKind::mover_failure, 2));
+    CHECK(s.disrupted(DisruptionKind::mover_failure, 3));
+}
+
+TEST_CASE("a disruption scheduled exactly on a tick boundary is applied at that boundary") {
+    Simulation s(load_blueprint(i4sim::test::fixture_blueprint("test-environment")), 5);
+    s.schedule({{{DisruptionKind::producer_stop, 0, true}, s.time_at(120)}});
+    s.run();
+    while (s.ticks() < 130)
+        s.tick();
+    REQUIRE(s.disruptions().size() == 1);
+    CHECK(s.disruptions()[0].tick == 121);
+}
+
+TEST_CASE("recovery's rates and back-after follow the trailing-window definition on the run's own finishes") {
+    Simulation s(load_blueprint(i4sim::test::blueprint_directory() / "3840x2400.json"), 5);
+    std::vector<ScheduledDisruption> schedule{{{DisruptionKind::mover_failure, 0, true}, 100}};
+    for (std::size_t p = 0; p < s.production().producers().size(); ++p) {
+        schedule.push_back({{DisruptionKind::producer_stop, p, true}, 90});
+        schedule.push_back({{DisruptionKind::producer_stop, p, false}, 150});
+    }
+    s.schedule(schedule);
+    s.run();
+    while (s.time() < 330)
+        s.tick();
+    std::vector<double> finished;
+    for (const auto &product : s.production().completed_products())
+        finished.push_back(s.time_at(product.finished));
+    std::ranges::sort(finished);
+    const auto in = [&finished](double from, double to) {
+        return double(std::ranges::count_if(finished, [&](double t) { return t > from && t <= to; }));
+    };
+    const double now = s.time();
+    const auto recoveries = i4sim::recoveries(s);
+    REQUIRE(recoveries.size() == s.production().producers().size() + 1);
+    bool some_back = false;
+    for (const auto &recovery : recoveries) {
+        const double start = recovery.start_seconds;
+        const double window = std::min(60.0, start);
+        CHECK(recovery.window_seconds == doctest::Approx(window));
+        const double before = in(start - window, start);
+        REQUIRE(before >= 5);
+        REQUIRE(recovery.before_per_minute);
+        CHECK(*recovery.before_per_minute == doctest::Approx(before * 60 / window));
+        REQUIRE(recovery.now_per_minute);
+        CHECK(*recovery.now_per_minute == doctest::Approx(in(now - window, now) * 60 / window));
+        std::vector<double> candidates{start + window};
+        for (const double t : finished)
+            if (t > start + window && t <= now)
+                candidates.push_back(t);
+        std::optional<double> expected;
+        for (const double t : candidates)
+            if (before > 0 && t <= now && in(t - window, t) >= 0.9 * before) {
+                expected = t - start;
+                break;
+            }
+        REQUIRE(recovery.back_after.has_value() == expected.has_value());
+        if (expected) {
+            some_back = true;
+            CHECK(*recovery.back_after == doctest::Approx(*expected));
+        }
+    }
+    CHECK(some_back);
+}
+
+TEST_CASE("a failure counts the product it strands and the product still finishes after the repair") {
+    Simulation s(load_blueprint(i4sim::test::fixture_blueprint("test-environment")), 5);
+    s.run();
+    std::optional<std::size_t> carrier;
+    while (!carrier && s.ticks() < 5000) {
+        s.tick();
+        for (std::size_t i = 0; i < s.fleet().movers.size(); ++i)
+            if (s.fleet().movers[i].product)
+                carrier = i;
+    }
+    REQUIRE(carrier);
+    const auto product = *s.fleet().movers[*carrier].product;
+    REQUIRE(s.disrupt({DisruptionKind::mover_failure, *carrier, true}));
+    CHECK(s.disruptions().back().delayed == 1);
+    for (int i = 0; i < 600; ++i)
+        s.tick();
+    CHECK(s.fleet().movers[*carrier].product == std::optional{product});
+    s.disrupt({DisruptionKind::mover_failure, *carrier, false});
+    const auto done = [&] {
+        return std::ranges::any_of(s.production().completed_products(),
+                                   [&](const auto &p) { return p.id == product; });
+    };
+    for (int i = 0; i < 60000 && !done(); ++i)
+        s.tick();
+    CHECK(done());
+
+    std::optional<std::size_t> busy;
+    for (int i = 0; i < 20000 && !busy; ++i) {
+        s.tick();
+        for (std::size_t p = 0; p < s.production().producers().size(); ++p)
+            if (s.production().producers()[p].queue.size() >= 2)
+                busy = p;
+    }
+    REQUIRE(busy);
+    const auto queued = s.production().producers()[*busy].queue.size();
+    REQUIRE(s.disrupt({DisruptionKind::producer_stop, *busy, true}));
+    CHECK(s.disruptions().back().delayed == queued);
+}

@@ -98,3 +98,46 @@ TEST_CASE("an i4sim run-to a tick already passed is refused and runs nothing") {
         run.frame();
     CHECK(run.controller().simulation().ticks() == start + 4);
 }
+
+TEST_CASE(
+    "a disrupt command breaks and repairs a mover at a tick boundary, and the same script repeats exactly") {
+    const auto script = [](std::uint64_t &fingerprint, std::vector<std::string> &answers) {
+        i4sim::ControlledRun run(corridor, 42, 200);
+        kinetra::ControlInterpreter control(run.target());
+        const auto start = run.controller().simulation().ticks();
+        answers = session(run, control,
+                          {"pause", "run-to " + std::to_string(start + 40), "disrupt mover APM4220_west",
+                           "run-to " + std::to_string(start + 80), "disrupt mover 0 repair",
+                           "run-to " + std::to_string(start + 120)});
+        const auto &applied = run.controller().simulation().disruptions();
+        REQUIRE(applied.size() == 2);
+        CHECK(applied[0].disruption == i4sim::Disruption{i4sim::DisruptionKind::mover_failure, 0, true});
+        CHECK(applied[0].tick == start + 41);
+        CHECK(applied[1].disruption == i4sim::Disruption{i4sim::DisruptionKind::mover_failure, 0, false});
+        CHECK(applied[1].tick == start + 81);
+        fingerprint = run.controller().simulation().fingerprint();
+    };
+    std::uint64_t first = 0, second = 0;
+    std::vector<std::string> answers, again;
+    script(first, answers);
+    script(second, again);
+    CHECK(first == second);
+    CHECK(answers == again);
+    for (const auto &answer : answers)
+        CHECK(answer.starts_with(R"({"ok":true)"));
+}
+
+TEST_CASE("a disrupt command names its usage and refuses a target that does not exist") {
+    i4sim::ControlledRun run(corridor, 42, 200);
+    kinetra::ControlInterpreter control(run.target());
+    const auto answers = session(run, control,
+                                 {"disrupt", "disrupt crane 0", "disrupt mover 0 later",
+                                  "disrupt mover nobody", "disrupt producer 99", "disrupt mover 7"});
+    REQUIRE(answers.size() == 6);
+    for (std::size_t i = 0; i < 3; ++i)
+        CHECK(answers[i].find("usage: disrupt <mover|producer> <id or index> [repair]") != std::string::npos);
+    CHECK(answers[3].find("names no mover: nobody") != std::string::npos);
+    CHECK(answers[4].find("names no producer: 99") != std::string::npos);
+    CHECK(answers[5].find("names no mover: 7") != std::string::npos);
+    CHECK(run.controller().simulation().disruptions().empty());
+}

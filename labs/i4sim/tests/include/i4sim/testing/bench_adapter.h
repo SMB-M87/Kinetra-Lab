@@ -1,5 +1,6 @@
 #pragma once
 #include "i4sim/blueprint/blueprint.h"
+#include "i4sim/blueprint/scenario.h"
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/testing/motion_run.h"
 #include "i4sim/testing/transform.h"
@@ -32,6 +33,7 @@ struct BenchFloor {
     std::string name;
     std::filesystem::path path;
     Blueprint blueprint;
+    std::vector<ScenarioDisruption> disruptions;
 };
 
 class BenchAdapter {

@@ -118,6 +118,46 @@ ScenarioGoal goal(const Json &object) {
     only_keys(object.at("position"), {"x", "y"}, "scenario.goals[].position");
     return {object.at("mover").get<std::string>(), json_fields::vector(object.at("position"))};
 }
+
+ScenarioDisruption disruption(const Json &object) {
+    only_keys(object, {"seconds", "mover", "producer", "repair"}, "scenario.disruptions");
+    if (object.contains("mover") == object.contains("producer"))
+        throw std::runtime_error("A disruption names either a mover or a producer");
+    const char *key = object.contains("mover") ? "mover" : "producer";
+    if (!object.at(key).is_string() || object.at(key).get<std::string>().empty())
+        throw std::runtime_error(std::string("A disruption's ") + key + " must be an ID");
+    if (!object.contains("seconds") || !object.at("seconds").is_number() ||
+        !std::isfinite(object.at("seconds").get<double>()) || object.at("seconds").get<double>() < 0)
+        throw std::runtime_error("A disruption needs seconds of zero or more");
+    return {object.at("seconds").get<double>(),
+            object.contains("mover") ? DisruptionKind::mover_failure : DisruptionKind::producer_stop,
+            object.at(key).get<std::string>(), flag(object, "repair", false)};
+}
+}
+
+Disruption resolve_disruption(const Simulation &simulation, DisruptionKind kind, std::string_view target,
+                              bool repair) {
+    std::optional<std::size_t> index;
+    const auto find = [&](const auto &items) {
+        for (std::size_t i = 0; i < items.size(); ++i)
+            if (items[i].definition.id == target)
+                index = i;
+        if (!index && !target.empty() &&
+            std::ranges::all_of(target, [](char c) { return c >= '0' && c <= '9'; }) && target.size() < 10) {
+            const auto number = std::stoull(std::string(target));
+            if (number < items.size())
+                index = std::size_t(number);
+        }
+    };
+    if (kind == DisruptionKind::mover_failure)
+        find(simulation.fleet().movers);
+    else
+        find(simulation.production().producers());
+    if (!index)
+        throw std::runtime_error(std::string("A disruption names no ") +
+                                 (kind == DisruptionKind::mover_failure ? "mover" : "producer") + ": " +
+                                 std::string(target));
+    return {kind, *index, !repair};
 }
 
 MotionSettings parse_motion_settings(std::string_view text, std::string_view where) {
@@ -139,7 +179,8 @@ std::optional<Scenario> load_scenario(const std::filesystem::path &path) {
         if (!root.contains("scenario"))
             return std::nullopt;
         const auto &section = root.at("scenario");
-        only_keys(section, {"description", "motion", "workload", "goals", "repeat"}, "scenario");
+        only_keys(section, {"description", "motion", "workload", "goals", "repeat", "disruptions"},
+                  "scenario");
         Scenario scenario;
         if (section.contains("description")) {
             if (!section.at("description").is_string())
@@ -156,6 +197,12 @@ std::optional<Scenario> load_scenario(const std::filesystem::path &path) {
                 throw std::runtime_error("scenario.goals must be an array");
             for (const auto &entry : section.at("goals"))
                 scenario.goals.push_back(goal(entry));
+        }
+        if (section.contains("disruptions")) {
+            if (!section.at("disruptions").is_array())
+                throw std::runtime_error("scenario.disruptions must be an array");
+            for (const auto &entry : section.at("disruptions"))
+                scenario.disruptions.push_back(disruption(entry));
         }
         return scenario;
     } catch (const std::exception &e) {
@@ -184,6 +231,12 @@ void apply_scenario(const Scenario &scenario, Simulation &simulation) {
         if (!sent)
             throw std::runtime_error("Scenario goal rejected for mover " + target.mover);
     }
+    std::vector<ScheduledDisruption> schedule;
+    for (const auto &entry : scenario.disruptions)
+        schedule.push_back(
+            {resolve_disruption(simulation, entry.kind, entry.target, entry.repair), entry.seconds});
+    if (!schedule.empty())
+        simulation.schedule(std::move(schedule));
 }
 
 bool RestartTimer::due(const Simulation &simulation) {

@@ -43,8 +43,14 @@ void Production::generate(std::size_t movers, std::uint64_t tick) {
 }
 
 void Production::toggle_producer(std::size_t index) {
+    stop_producer(index, !producers_.at(index).blocked);
+}
+
+void Production::stop_producer(std::size_t index, bool stopped) {
     auto &p = producers_.at(index);
-    p.blocked = !p.blocked;
+    if (p.blocked == stopped)
+        return;
+    p.blocked = stopped;
     ++availability_;
 }
 

@@ -208,15 +208,6 @@ void Simulation::advance(double elapsed, kinetra::RunMode mode, double speed, st
 std::uint64_t Simulation::add_product(ProductKind kind) {
     return production_.add_product(kind, fleet_.movers.size(), ticks_);
 }
-void Simulation::toggle_mover(std::size_t index) {
-    auto &m = fleet_.movers.at(index);
-    m.operator_held = !m.operator_held;
-    if (m.operator_held)
-        m.body.velocity = {};
-}
-void Simulation::toggle_producer(std::size_t index) {
-    production_.toggle_producer(index);
-}
 GoalResult Simulation::move_to(std::size_t index, Vec2 target) {
     const auto result = send_manual(index, target);
     if (result)
@@ -261,6 +252,7 @@ void Simulation::tick() {
         state_ = RunState::finished;
         return;
     }
+    apply_scheduled();
     ++ticks_;
     for (auto &m : fleet_.movers)
         m.previous_position = m.body.position;
@@ -330,6 +322,22 @@ void Simulation::dump(const std::filesystem::path &directory) const {
                                : Json(nullptr);
         data["stalls"].push_back(std::move(entry));
     }
+    if (!report.disruptions.empty())
+        data["disruptions"] = Json::array();
+    const auto optional_number = [](const std::optional<double> &value) {
+        return value ? Json(*value) : Json(nullptr);
+    };
+    for (const auto &recovery : report.disruptions)
+        data["disruptions"].push_back({{"kind", name(recovery.start.disruption.kind)},
+                                       {"target", recovery.target},
+                                       {"tick", recovery.start.tick},
+                                       {"seconds", recovery.start_seconds},
+                                       {"endedSeconds", optional_number(recovery.ended_seconds)},
+                                       {"delayed", recovery.start.delayed},
+                                       {"windowSeconds", recovery.window_seconds},
+                                       {"beforePerMinute", optional_number(recovery.before_per_minute)},
+                                       {"nowPerMinute", optional_number(recovery.now_per_minute)},
+                                       {"backAfterSeconds", optional_number(recovery.back_after)}});
     for (std::size_t i = 0; i < fleet_.movers.size(); ++i) {
         const auto &m = fleet_.movers[i];
         data["movers"].push_back({{"id", m.definition.id},
