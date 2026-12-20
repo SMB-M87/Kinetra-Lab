@@ -48,14 +48,16 @@ if(BUILD_TESTING)
     set_tests_properties(kinetra_demo_bench_smoke PROPERTIES LABELS unit)
 endif()
 if(KINETRA_BUILD_RUNTIME)
-    add_library(kinetra_demo_presentation src/presentation/renderer.cpp src/presentation/scene_file.cpp
-        src/presentation/session.cpp)
+    add_library(kinetra_demo_presentation src/presentation/effects.cpp src/presentation/renderer.cpp
+        src/presentation/scene_file.cpp src/presentation/session.cpp)
     target_link_libraries(kinetra_demo_presentation
         PUBLIC kinetra_demo_logic kinetra_lab kinetra_lab_storage Kinetra::Runtime)
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     kinetra_add_doctest(kinetra_demo_explain_tests PREFIX kinetra_demo_explain
         SOURCES tests/explain_tests.cpp LIBRARIES kinetra_demo_presentation kinetra_demo_testing)
+    kinetra_add_doctest(kinetra_demo_effects_tests PREFIX kinetra_demo_effects
+        SOURCES tests/effects_tests.cpp LIBRARIES kinetra_demo_presentation kinetra_demo_testing)
     kinetra_add_doctest(kinetra_demo_scene_file_tests PREFIX kinetra_demo_scene_file
         SOURCES tests/scene_file_tests.cpp LIBRARIES kinetra_demo_presentation kinetra_demo_testing)
     target_compile_definitions(kinetra_demo_scene_file_tests PRIVATE

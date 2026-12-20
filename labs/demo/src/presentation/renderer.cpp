@@ -6,6 +6,7 @@
 #include "kinetra_lab/settings.h"
 #include <kinetra/runtime/body_view.h>
 #include <kinetra/runtime/debug_shapes.h>
+#include <kinetra/runtime/effects.h>
 #include <kinetra/runtime/frame_time_graph.h>
 #include <kinetra/runtime/hud_text.h>
 #include <kinetra/runtime/inspector_layout.h>
@@ -18,6 +19,7 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -182,6 +184,9 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
     const bool streamed = simulation.scenario() == Scenario::terrain;
     const kinetra::ScopedCameraShift follow_drawn_body(runtime.camera, drawn_camera_shift(application));
     runtime.begin();
+    std::optional<kinetra::ScopedShake> shaken;
+    if (overlays.shake)
+        shaken.emplace(runtime, *overlays.shake);
     if (streamed && !simulation.following()) {
         const auto center = world.body(player).position;
         const auto half = runtime.camera.viewport * (1.25f / 10.f);
@@ -339,6 +344,9 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
         for (const auto &agent : simulation.population().agents())
             if (agent.active())
                 runtime.renderer().circle(position(agent.body()), 0.18f, layer_color::active_agents);
+    if (overlays.particles)
+        kinetra::draw_particles(runtime.renderer(), *overlays.particles);
+    shaken.reset();
 
     if (overlays.statistics) {
         const auto text = statistics_text(application, overlays);

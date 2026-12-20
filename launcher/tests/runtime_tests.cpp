@@ -864,6 +864,46 @@ TEST_CASE("lab bindings keep m and escape inside the running session") {
     CHECK(destroyed == 1);
 }
 
+TEST_CASE("calm set inside a lab reaches the launcher and the lab's theme on the next frame") {
+    Runtime runtime("Launcher calm", 160, 120);
+    launcher::Options options;
+    options.settings = std::make_shared<kinetra_lab::RunSettings>(options.store);
+    struct CalmSession final : kinetra_lab::Session {
+        std::shared_ptr<Accessibility> accessibility;
+        std::vector<ui::Motion> &seen;
+        int frame{};
+        CalmSession(std::shared_ptr<Accessibility> a, std::vector<ui::Motion> &s)
+            : accessibility(std::move(a)), seen(s) {}
+        void advance(double, const Input &, Camera2D &) override {
+            if (++frame == 2)
+                accessibility->calm = true;
+        }
+        void render(Runtime &r) override {
+            seen.push_back(r.theme().motion);
+            r.begin();
+            r.end();
+        }
+        std::string title() override { return "CALM TEST"; }
+        std::string status() override { return {}; }
+    };
+    std::vector<ui::Motion> seen;
+    const int frames =
+        run_launcher(runtime,
+                     {{{"REGISTERED", "TEST", {}, 0},
+                       [&](Camera2D &, std::size_t) {
+                           return std::make_unique<CalmSession>(options.settings->accessibility(), seen);
+                       }}},
+                     LaunchSelection{}, 3, launcher::launcher_bindings(options));
+    CHECK(frames == 3);
+    REQUIRE(seen.size() == 3);
+    CHECK(seen[0].transition_scale > 0);
+    CHECK(seen[1].transition_scale > 0);
+    CHECK(seen[2].transition_scale == ui::calm_motion.transition_scale);
+    CHECK(seen[2].shake_scale == ui::calm_motion.shake_scale);
+    CHECK(seen[2].particle_scale == ui::calm_motion.particle_scale);
+    CHECK(seen[2].flashes == ui::calm_motion.flashes);
+}
+
 namespace {
 class OpensItsMenu final : public Session {
     std::unique_ptr<Session> lab_;

@@ -1087,14 +1087,15 @@ float census_bottom(const World &world, Vec2 viewport) {
     return kinetra::hud::line_top(viewport, statistics_lines(world)) - 6;
 }
 
-float draw_census(Runtime &runtime, const Application &application) {
+}
+
+float draw_census(Runtime &runtime, const Application &application, kinetra::ui::FrameState &state) {
     const auto viewport = runtime.camera.viewport;
     const auto &theme = kinetra::ui::overlay_theme(runtime);
     const float scale = kinetra::DebugMenu::scale(viewport);
     const auto panel = census_panel(application);
     const auto layout = census_layout(panel, theme, scale, census_bottom(application.world(), viewport));
     const kinetra::Input none{};
-    kinetra::ui::FrameState state;
     kinetra::ui::Frame frame(none, theme, scale, state, &runtime);
     kinetra::ui::panel(frame, layout.bounds, "Census", "evo.hud.census");
     const auto population = static_cast<float>(panel.population);
@@ -1125,6 +1126,8 @@ float draw_census(Runtime &runtime, const Application &application) {
                                scale, theme.colors.value);
     return layout.bounds.top();
 }
+
+namespace {
 
 struct OverlayView {
     float cell{overlay_cell};
@@ -2087,7 +2090,8 @@ kinetra::SettingsOverlay make_settings(Application &application, kinetra::Access
 }
 
 void render(Runtime &runtime, Application &application, const kinetra::SettingsOverlay &settings,
-            const kinetra::DebugMenu &menu, std::optional<std::string_view> name_draft, bool explaining,
+            const kinetra::DebugMenu &menu, kinetra::ui::FrameState &census,
+            std::optional<std::string_view> name_draft, bool explaining,
             const std::function<void(const kinetra::Camera2D &)> &on_top,
             const kinetra::ui::TouchControls<PlayAction> *controls) {
     runtime.begin(background);
@@ -2121,7 +2125,7 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
     if (application.statistics) {
         draw_statistics(runtime, application, controls);
         if (toolbar) {
-            const float census_top = draw_census(runtime, application);
+            const float census_top = draw_census(runtime, application, census);
             draw_history(runtime, application);
             draw_flows(runtime, application, census_top);
             draw_chronicle(runtime, application, chosen != nullptr);

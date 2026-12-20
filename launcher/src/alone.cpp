@@ -33,7 +33,7 @@ int run_alone(kinetra::Runtime &runtime, Variant variant, const Options &options
     auto initial = selection(variant, options);
     initial.application = 0;
     return kinetra::run_launcher(runtime, alone(variant, options, std::move(first)), initial, frame_limit,
-                                 bindings);
+                                 launcher_bindings(options));
 }
 
 }

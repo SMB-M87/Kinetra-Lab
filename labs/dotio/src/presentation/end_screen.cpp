@@ -25,11 +25,9 @@ kinetra::Slowdown end_slowdown(bool calm) {
     return kinetra::Slowdown{calm ? 0.0 : end_slowdown_seconds, end_hold_seconds};
 }
 
-kinetra::ui::EndScreenState end_screen_state(bool calm) {
+kinetra::ui::EndScreenState end_screen_state() {
     kinetra::ui::EndScreenState state;
     state.lock = end_lock_seconds;
-    if (calm)
-        state.fade = 0;
     return state;
 }
 
