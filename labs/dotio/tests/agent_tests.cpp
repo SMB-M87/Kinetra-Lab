@@ -10,6 +10,7 @@
 #include <doctest/doctest.h>
 
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <fstream>
 #include <iterator>
@@ -480,4 +481,113 @@ TEST_CASE("a round still running counts until it uses invulnerability or a balan
     const auto ended = dotio::round_outcome(tuned.application().simulation());
     REQUIRE(ended.ended);
     CHECK(ended.number("counts").value_or(-1) == 0);
+}
+
+namespace {
+
+dotio::AgentTraining short_training(unsigned jobs) {
+    return {.difficulty = dotio::Difficulty::legendary,
+            .seeds = {1, 2},
+            .cap_seconds = 8,
+            .generations = 2,
+            .population = 4,
+            .step = 0.2,
+            .search_seed = 7,
+            .jobs = jobs,
+            .start = {}};
+}
+
+}
+
+TEST_CASE("a point of rule weights is each weight over its most, and a point outside the cube is clamped") {
+    const dotio::RuleWeights weights;
+    const auto point = dotio::rule_weights_point(weights);
+    REQUIRE(point.size() == dotio::rule_weight_fields.size());
+    const auto back = dotio::rule_weights_at(point);
+    for (std::size_t i = 0; i < point.size(); ++i) {
+        const auto &field = dotio::rule_weight_fields[i];
+        CHECK(point[i] > 0);
+        CHECK(point[i] < 1);
+        CHECK(back.*(field.member) == doctest::Approx(weights.*(field.member)));
+    }
+    std::vector<double> outside(point.size(), 2.0);
+    outside.front() = -1;
+    const auto clamped = dotio::rule_weights_at(outside);
+    CHECK(clamped.*(dotio::rule_weight_fields.front().member) == 0);
+    CHECK(clamped.*(dotio::rule_weight_fields.back().member) == dotio::rule_weight_fields.back().most);
+    CHECK_THROWS_WITH_AS(dotio::rule_weights_at(std::vector<double>(3, 0.5)), doctest::Contains("not 3"),
+                         std::invalid_argument);
+}
+
+TEST_CASE("a weights file reads back the weights it was written from") {
+    dotio::RuleWeights weights;
+    weights.arrow_side = 0.123f;
+    weights.shot_range = 17.25f;
+    const auto text = dotio::rule_weights_file(weights);
+    CHECK(text.front() == '{');
+    CHECK(text.back() == '\n');
+    CHECK(dotio::read_rule_weights(text) == weights);
+}
+
+TEST_CASE("training gives the same weights from the same settings, on one thread or two, and never loses ground") {
+    std::vector<dotio::TrainingGeneration> seen;
+    const auto one =
+        dotio::train_rule_weights(short_training(1), [&seen](const auto &each) { seen.push_back(each); });
+    const auto two = dotio::train_rule_weights(short_training(2));
+    CHECK(one.weights == two.weights);
+    CHECK(one.mean_seconds == two.mean_seconds);
+    CHECK(one.generations == 2);
+    CHECK(one.evaluations == 8);
+    CHECK(one.stop == "generations");
+    CHECK(one.mean_seconds >= one.start_mean_seconds);
+    CHECK(one.start_mean_seconds == dotio::training_mean_seconds(short_training(1), {}));
+    CHECK(one.mean_seconds == dotio::training_mean_seconds(short_training(1), one.weights));
+    REQUIRE(seen.size() == 2);
+    CHECK(seen[0].generation == 1);
+    CHECK(seen[1].best_mean >= seen[0].best_mean);
+    CHECK(seen[1].generation_best >= seen[1].generation_median);
+    const auto line = kinetra::to_json(dotio::generation_value(seen[1], dotio::Difficulty::legendary));
+    CHECK(line.find("\"generation\":2,") != std::string::npos);
+    CHECK(dotio::read_rule_weights(
+              kinetra::to_json(kinetra::parse_json(line).at("best"))) == seen[1].best);
+}
+
+TEST_CASE("training refuses no seeds and no generations") {
+    auto none = short_training(1);
+    none.seeds.clear();
+    CHECK_THROWS_WITH_AS(dotio::train_rule_weights(none), doctest::Contains("one seed"), std::invalid_argument);
+    auto idle = short_training(1);
+    idle.generations = 0;
+    CHECK_THROWS_WITH_AS(dotio::train_rule_weights(idle), doctest::Contains("one generation"),
+                         std::invalid_argument);
+}
+
+TEST_CASE("the recorded check table names every difficulty on the four check seeds") {
+    const auto lines = dotio::committed_check_lines();
+    REQUIRE(lines.size() == dotio::difficulty_count * dotio::agent_check_seeds.size());
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        const auto value = kinetra::parse_json(lines[i]);
+        const auto difficulty = static_cast<dotio::Difficulty>(i / dotio::agent_check_seeds.size());
+        CHECK(value.at("difficulty").text() == dotio::difficulty_word(difficulty));
+        CHECK(std::uint64_t(value.at("seed").integer()) ==
+              dotio::agent_check_seeds[i % dotio::agent_check_seeds.size()]);
+        CHECK(value.at("policy").text() == "rules");
+    }
+}
+
+TEST_CASE("a wall within wall_reach pushes the rules player away from it, one beyond does not") {
+    auto weights = still_weights();
+    weights.calm = 0;
+    const auto with_wall = [](double x) {
+        auto value = seen({}, {});
+        auto object = value.object();
+        object.push_back({"walls", kinetra::ControlArray{kinetra::ControlObject{{"x", x}, {"y", 0.0}}}});
+        return kinetra::ControlValue(std::move(object));
+    };
+    const auto near = dotio::rule_turn(with_wall(1.5), weights, {});
+    CHECK(near.go.x < 0);
+    CHECK(near.go.y == 0);
+    CHECK(dotio::rule_turn(with_wall(double(weights.wall_reach) + 0.5), weights, {}).go == kinetra::Vec2{});
+    weights.wall_push = 0;
+    CHECK(dotio::rule_turn(with_wall(1.5), weights, {}).go == kinetra::Vec2{});
 }

@@ -8,6 +8,8 @@
     "kamikaze_push": 4,
     "crowd_reach": 14,
     "crowd_push": 0.6,
+    "wall_reach": 3,
+    "wall_push": 2,
     "momentum": 0.35,
     "urgency": 3,
     "calm": 0.05,

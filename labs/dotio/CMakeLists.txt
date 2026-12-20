@@ -42,11 +42,22 @@ foreach(difficulty easy medium hard legendary)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS agent/weights-${difficulty}.json)
 endforeach()
 configure_file(src/agent/committed_weights.cpp.in committed_weights.cpp @ONLY)
-add_library(kinetra_dotio_agent_logic src/agent/episode.cpp src/agent/policies.cpp
-    ${CMAKE_CURRENT_BINARY_DIR}/committed_weights.cpp)
+file(READ agent/check.jsonl DOTIO_COMMITTED_CHECK)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS agent/check.jsonl)
+configure_file(src/agent/committed_check.cpp.in committed_check.cpp @ONLY)
+add_library(kinetra_dotio_agent_logic src/agent/episode.cpp src/agent/policies.cpp src/agent/training.cpp
+    src/agent/check.cpp ${CMAKE_CURRENT_BINARY_DIR}/committed_weights.cpp
+    ${CMAKE_CURRENT_BINARY_DIR}/committed_check.cpp)
 target_link_libraries(kinetra_dotio_agent_logic PUBLIC kinetra_dotio_replay Kinetra::Control PRIVATE Kinetra::Experiment)
 add_executable(kinetra_dotio_agent src/agent/main.cpp)
 target_link_libraries(kinetra_dotio_agent PRIVATE kinetra_dotio_agent_logic kinetra_lab_storage)
+add_executable(kinetra_dotio_agent_train src/agent/train_main.cpp)
+target_link_libraries(kinetra_dotio_agent_train PRIVATE kinetra_dotio_agent_logic kinetra_lab_storage)
+add_executable(kinetra_dotio_agent_check src/agent/check_main.cpp)
+target_link_libraries(kinetra_dotio_agent_check PRIVATE kinetra_dotio_agent_logic)
+if(EMSCRIPTEN)
+    target_link_options(kinetra_dotio_agent_check PRIVATE "-sEXIT_RUNTIME=1")
+endif()
 if(BUILD_TESTING)
     add_library(kinetra_dotio_testing INTERFACE)
     target_include_directories(kinetra_dotio_testing INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/tests/include)
@@ -63,10 +74,14 @@ if(BUILD_TESTING)
         DOTIO_AGENT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/agent")
     add_test(NAME kinetra_dotio_agent_smoke COMMAND ${CMAKE_COMMAND}
         "-DAGENT=$<TARGET_FILE:kinetra_dotio_agent>" "-DDOTIO=$<TARGET_FILE:kinetra_dotio>"
+        "-DTRAIN=$<TARGET_FILE:kinetra_dotio_agent_train>"
         "-DWEIGHTS=${CMAKE_CURRENT_SOURCE_DIR}/agent/weights-legendary.json"
         "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/agent-smoke"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/agent_smoke.cmake")
     set_tests_properties(kinetra_dotio_agent_smoke PROPERTIES LABELS unit TIMEOUT 300)
+    add_test(NAME kinetra_dotio_agent_check COMMAND kinetra_dotio_agent_check)
+    set_tests_properties(kinetra_dotio_agent_check PROPERTIES LABELS unit TIMEOUT 300
+        PASS_REGULAR_EXPRESSION "equal to the recorded table")
     kinetra_add_doctest(kinetra_dotio_snapshot_tests PREFIX kinetra_dotio_snapshot
         SOURCES tests/snapshot_tests.cpp tests/killcam_tests.cpp LIBRARIES kinetra_dotio_logic)
     kinetra_add_doctest(kinetra_dotio_record_tests PREFIX kinetra_dotio_record

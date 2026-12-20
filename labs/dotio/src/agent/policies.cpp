@@ -87,6 +87,15 @@ std::string rule_weights_text(const RuleWeights &weights) {
     return kinetra::to_json(kinetra::ControlValue(std::move(fields)));
 }
 
+std::string rule_weights_file(const RuleWeights &weights) {
+    std::string text = "{";
+    for (const auto &each : rule_weight_fields) {
+        text += text.size() == 1 ? "\n" : ",\n";
+        text += "    \"" + std::string(each.name) + "\": " + decimal_text(weights.*(each.member));
+    }
+    return text + "\n}\n";
+}
+
 AgentPolicy parse_agent_policy(std::string_view word) {
     if (word == "idle")
         return AgentPolicy::idle;
@@ -148,6 +157,14 @@ AgentTurn rule_turn(const kinetra::ControlValue &seen, const RuleWeights &weight
         const auto direction = kinetra::lerp(away, side, weights.arrow_side);
         push += direction * (weights.arrow_push * (1 + weights.arrow_closing * closing) / distance);
     }
+
+    if (const auto *walls = seen.find("walls"))
+        for (const auto &wall : walls->array()) {
+            const auto offset = me - point_of(wall);
+            const auto distance = kinetra::length(offset);
+            if (distance > 0 && distance <= weights.wall_reach)
+                push += kinetra::normalized(offset) * (weights.wall_push / distance);
+        }
 
     std::optional<float> soonest;
     kinetra::Vec2 aim{};
