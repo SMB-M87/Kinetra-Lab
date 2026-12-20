@@ -74,7 +74,8 @@ def markdown(counts: Mapping[str, Mapping[str, int]], title: str) -> str:
         lines.append(f"| {label} | " + " | ".join(cells) + " |")
     lines += [
         "",
-        "The logic suites of the `coverage` preset without the soak runs; tests and their "
+        "The logic suites of the `coverage` preset, without the soak runs, the gates (label `gate`) "
+        "and the suites named `kinetra_evo*`, whose sources the report does not include; tests and their "
         "helpers are not counted. Every file's lines and branches are in the `coverage-report` artifact.",
         "",
     ]
