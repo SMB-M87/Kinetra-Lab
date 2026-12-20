@@ -3,16 +3,20 @@
 #include <kinetra/view/ui/layout.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <ios>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace kinetra_lab {
 
 inline constexpr float between_column = 190, between_column_narrow = 150, narrow_window = 1000,
                        between_band = 120;
+inline constexpr float measure_padding = 10, measure_line = 14, measure_bar = 8, measure_value_width = 52,
+                       measure_cell_width = 110, measure_cell_height = 2 * measure_line + 6;
 
 struct SideBySide {
     kinetra::ui::Rect a, b, between;
@@ -38,6 +42,20 @@ inline SideBySide side_by_side(kinetra::ui::Rect area) {
             .b = {area.corner + Vec2{half + column, 0}, {area.size.x - half - column, area.size.y}},
             .between = {area.corner + Vec2{half, 0}, {column, area.size.y}},
             .upright = false};
+}
+
+inline std::vector<kinetra::ui::Rect> measure_cells(kinetra::ui::Rect band, std::size_t count) {
+    const float left = band.left() + measure_padding, top = band.top() + measure_padding + 2 * measure_line;
+    const auto across =
+        static_cast<std::size_t>(std::max(0.f, (band.size.x - 2 * measure_padding) / measure_cell_width));
+    const auto lines = static_cast<std::size_t>(std::max(0.f, (band.bottom() - top) / measure_cell_height));
+    std::vector<kinetra::ui::Rect> cells;
+    for (std::size_t line = 0; line < lines; ++line)
+        for (std::size_t column = 0; column < across && cells.size() < count; ++column)
+            cells.push_back(
+                {{left + measure_cell_width * float(column), top + measure_cell_height * float(line)},
+                 {measure_cell_width, measure_cell_height}});
+    return cells;
 }
 
 template <class Ticks, class Step> std::uint64_t lockstep(std::uint64_t leader, Ticks ticks, Step step) {

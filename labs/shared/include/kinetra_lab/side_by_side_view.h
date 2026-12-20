@@ -18,9 +18,6 @@ struct PairedColors {
     kinetra::Color a{}, b{};
 };
 
-inline constexpr float measure_padding = 10, measure_line = 14, measure_bar = 8, measure_value_width = 52,
-                       measure_cell_width = 120;
-
 inline void draw_paired_measures(kinetra::Runtime &runtime, kinetra::ui::Rect rect, bool band,
                                  std::span<const PairedMeasure> rows, std::string_view heading,
                                  PairedColors colors) {
@@ -38,21 +35,17 @@ inline void draw_paired_measures(kinetra::Runtime &runtime, kinetra::ui::Rect re
     const float left = rect.left() + measure_padding;
     text(heading, {left, rect.top() + measure_padding}, palette.dim);
     if (band) {
-        const auto fitting =
-            static_cast<std::size_t>(std::max(1.f, (rect.size.x - 2 * measure_padding) / measure_cell_width));
-        const std::size_t shown = std::min(rows.size(), fitting);
-        const float cell = (rect.size.x - 2 * measure_padding) / float(std::max<std::size_t>(shown, 1));
-        const float top = rect.top() + measure_padding + 2 * measure_line;
-        for (std::size_t i = 0; i < shown; ++i) {
+        const auto cells = measure_cells(rect, rows.size());
+        for (std::size_t i = 0; i < cells.size(); ++i) {
             const auto &row = rows[i];
-            const float x = left + cell * float(i);
-            text(row.name, {x, top}, palette.dim);
-            ui::draw_frame(runtime, {{x, top + measure_line + 2}, {measure_bar, measure_bar}},
+            const float x = cells[i].left(), y = cells[i].top(), half = cells[i].size.x / 2;
+            text(row.name, {x, y}, palette.dim);
+            ui::draw_frame(runtime, {{x, y + measure_line + 2}, {measure_bar, measure_bar}},
                            {.fill = colors.a}, 1);
-            text(measure_text(row.a), {x + measure_bar + 6, top + measure_line}, value_color(row, Better::a));
-            ui::draw_frame(runtime, {{x, top + 2 * measure_line + 2}, {measure_bar, measure_bar}},
+            text(measure_text(row.a), {x + measure_bar + 6, y + measure_line}, value_color(row, Better::a));
+            ui::draw_frame(runtime, {{x + half, y + measure_line + 2}, {measure_bar, measure_bar}},
                            {.fill = colors.b}, 1);
-            text(measure_text(row.b), {x + measure_bar + 6, top + 2 * measure_line},
+            text(measure_text(row.b), {x + half + measure_bar + 6, y + measure_line},
                  value_color(row, Better::b));
         }
         return;

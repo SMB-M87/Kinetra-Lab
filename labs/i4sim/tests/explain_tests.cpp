@@ -2,6 +2,7 @@
 #include "i4sim/blueprint/blueprint.h"
 #include "i4sim/blueprint/scenario.h"
 #include "i4sim/controller.h"
+#include "i4sim/presentation/detail/compare_view.h"
 #include "i4sim/presentation/detail/hud.h"
 #include "i4sim/presentation/session.h"
 #include "i4sim/simulation/event_log_entry.h"
@@ -442,6 +443,45 @@ TEST_CASE("a drag pans by mouse and by touch, no key or gamepad does, and the re
         press(restart->center());
         CHECK(session->status().ends_with("| PAUSED"));
         CHECK(shows(*session, "i4sim.hud.run"));
+    }
+}
+
+TEST_CASE(
+    "while two runs are compared, R restarts both, RUN starts both, and every card points at what is drawn") {
+    for (const Vec2 viewport : {Vec2{1280, 800}, Vec2{844, 390}, Vec2{390, 844}}) {
+        INFO(viewport.x);
+        auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", true, 200,
+                                             std::make_shared<kinetra_lab::GuideMemory>());
+        kinetra::Camera2D camera;
+        camera.viewport = viewport;
+        SyntheticInput input;
+        input.move_to({viewport.x / 2, 30});
+        input.touch_tap(1, {viewport.x / 2, viewport.y / 2});
+        run(*session, input, camera);
+        input.touch_tap(4, i4sim::compare_button_rect().center());
+        run(*session, input, camera, 1);
+        input.touch_tap(5, i4sim::chooser_layout(viewport).start.center());
+        run(*session, input, camera, 30);
+        REQUIRE(session->status().find(" | COMPARE ") != std::string::npos);
+        CHECK(unexplained(*session) == 0);
+        CHECK(shows(*session, "i4sim.compare.view"));
+        CHECK(shows(*session, "i4sim.compare.button"));
+        CHECK_FALSE(shows(*session, "i4sim.hud.time"));
+        CHECK_FALSE(shows(*session, "i4sim.hud.description"));
+        const auto restart = rect_of(*session, "i4sim.hud.restart_button");
+        REQUIRE(restart.has_value());
+        input.touch_tap(2, restart->center());
+        run(*session, input, camera, 1);
+        CHECK(session->status().find(" | PAUSED | COMPARE ") != std::string::npos);
+        const auto start = rect_of(*session, "i4sim.hud.run");
+        REQUIRE(start.has_value());
+        input.touch_tap(3, start->center());
+        run(*session, input, camera, 10);
+        CHECK(session->status().find(" | RUNNING | COMPARE ") != std::string::npos);
+        input.touch_tap(6, i4sim::compare_button_rect().center());
+        run(*session, input, camera, 1);
+        CHECK(session->status().find(" | COMPARE ") == std::string::npos);
+        CHECK(session->status().ends_with("| RUNNING"));
     }
 }
 

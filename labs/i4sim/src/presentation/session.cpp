@@ -3,6 +3,7 @@
 
 #include "i4sim/controller.h"
 #include "i4sim/presentation/detail/blueprint_screen.h"
+#include "i4sim/presentation/detail/compare_view.h"
 #include "i4sim/presentation/detail/disruption_view.h"
 #include "i4sim/presentation/detail/hud.h"
 #include "i4sim/presentation/detail/world_view.h"
@@ -96,15 +97,21 @@ class FactorySession final : public kinetra_lab::Session {
             return;
         }
         watch_report_button(pointer);
+        watch_compare_button(pointer);
         const Input world = guide_.world_input(pointer, settings_.visible());
         watch_chip(world, camera);
-        const Input input = without_chip(without_report_button(world));
+        const bool choosing = compare_.chooser().shown();
+        choose_compare(raw, world, camera.viewport);
+        const Input input = choosing ? without_pointer(kinetra::without_keys(world))
+                                     : without_compare_button(without_chip(without_report_button(world)));
         sound_.click_if(kinetra_lab::pointer_pressed(pointer) && !kinetra_lab::pointer_pressed(input));
         advance_factory(elapsed, input, camera);
         if (!controller_.loaded()) {
             close_report();
+            end_compare();
             return;
         }
+        follow_compare(elapsed);
         follow_report(elapsed);
         ui_frame(pointer, camera, elapsed, nullptr);
         take_report_choice();
@@ -121,13 +128,19 @@ class FactorySession final : public kinetra_lab::Session {
             screen_.draw(runtime, controller_.message());
             return;
         }
-        controller_.update_camera(runtime.camera);
         const auto &simulation = controller_.simulation();
         runtime.begin(world_background);
-        draw_world(runtime, simulation, debug_ ? controller_.layers() : ViewLayers::none(),
-                   controller_.selected_mover(),
-                   [this](std::size_t mover) { return controller_.trail(mover); });
-        draw_hud(runtime, simulation, hud_content());
+        if (compare_.comparing()) {
+            half_camera_.viewport = compare_half(runtime.camera.viewport);
+            controller_.update_camera(half_camera_);
+            compare_.draw(runtime, simulation, half_camera_);
+        } else {
+            controller_.update_camera(runtime.camera);
+            draw_world(runtime, simulation, debug_ ? controller_.layers() : ViewLayers::none(),
+                       controller_.selected_mover(),
+                       [this](std::size_t mover) { return controller_.trail(mover); });
+            draw_hud(runtime, simulation, hud_content());
+        }
         place_disruption_view(runtime.theme(), runtime.camera);
         if (recovery_panel_)
             draw_recovery_panel(runtime, *recovery_panel_);
@@ -143,8 +156,12 @@ class FactorySession final : public kinetra_lab::Session {
                                 frame_times_ ? &runtime.pacer().frame_times() : nullptr,
                                 kinetra_lab::statistics_space);
         settings_.draw(runtime);
-        if (!settings_.visible() && !report_screen_)
+        if (toolbar_shown() && !compare_.comparing())
             draw_report_button(runtime, report_lit_);
+        if (toolbar_shown()) {
+            draw_compare_button(runtime, compare_.comparing(), compare_lit_ || compare_.chooser().shown());
+            compare_.chooser().draw(runtime, simulation.motion_settings());
+        }
         ui_frame(guide_.shown_input(), runtime.camera, 0, &runtime);
         runtime.end();
     }
@@ -238,8 +255,14 @@ class FactorySession final : public kinetra_lab::Session {
         controller_.limit_ticks(frame_tick_limit(budget_, controller_.frame_rate().interval()));
         const auto first_tick = controller_.simulation().ticks();
         ups_.count(int(kinetra::timed_ticks(budget_, [&] {
-            controller_.handle_input(elapsed, actions_, camera,
-                                     {captured || examination.captured, debug_, world_drag});
+            if (compare_.comparing()) {
+                half_camera_.viewport = compare_half(camera.viewport);
+                controller_.handle_input(elapsed, compared_actions(camera.viewport), half_camera_,
+                                         {captured || examination.captured, debug_, world_drag});
+            } else {
+                controller_.handle_input(elapsed, actions_, camera,
+                                         {captured || examination.captured, debug_, world_drag});
+            }
             if (!controller_.loaded())
                 return std::uint64_t{0};
             const auto last_tick = controller_.simulation().ticks();
@@ -272,8 +295,13 @@ class FactorySession final : public kinetra_lab::Session {
             return controller_.message().empty() ? "Loadscreen" : "Loadscreen | " + controller_.message();
         const auto &simulation = controller_.simulation();
         const auto off = simulation.systems_off();
+        const auto *compared = compare_.run();
         return simulation.blueprint().name + (simulation.running() ? " | RUNNING" : " | PAUSED") +
-               (off.empty() ? std::string() : " | " + kinetra::systems_off_line(off));
+               (off.empty() ? std::string() : " | " + kinetra::systems_off_line(off)) +
+               (compared ? " | COMPARE " +
+                               compare_tag(compared->choice(), compared->simulation().motion_settings())
+                         : std::string()) +
+               (compare_.chooser().shown() ? " | CHOOSING" : std::string());
     }
 
   private:
@@ -304,8 +332,16 @@ class FactorySession final : public kinetra_lab::Session {
                 return;
             }
             explain_screen(frame, entries, camera.viewport);
-            if (!settings_.visible())
+            if (!settings_.visible() && !compare_.comparing())
                 frame.explain(report_button_rect(), report_button_card);
+            if (!settings_.visible()) {
+                frame.explain(compare_button_rect(), compare_button_card);
+                if (compare_.chooser().shown())
+                    frame.explain(chooser_layout(camera.viewport).panel, compare_chooser_card);
+                if (compare_.comparing())
+                    frame.explain(kinetra_lab::side_by_side(compare_area(camera.viewport)).between,
+                                  compare_view_card);
+            }
             if (!settings_.visible() && chip_)
                 frame.explain(chip_->rect, disruption_chip_card);
             if (!settings_.visible() && recovery_panel_)
@@ -315,7 +351,7 @@ class FactorySession final : public kinetra_lab::Session {
 
     void watch_report_button(const Input &pointer) {
         const auto point = kinetra::ui_actions(pointer).point;
-        const bool shown = !settings_.visible() && !report_screen_;
+        const bool shown = toolbar_shown() && !compare_.comparing();
         report_lit_ = shown && report_button_rect().contains(pointer.mouse);
         if (shown && point.started && report_button_rect().contains(point.position))
             report_asked_ = true;
@@ -323,7 +359,9 @@ class FactorySession final : public kinetra_lab::Session {
     void place_disruption_view(const ui::Theme &theme, const Camera2D &camera) {
         const auto &simulation = controller_.simulation();
         recovery_panel_ = recovery_panel(theme, camera.viewport, simulation);
-        chip_ = settings_.visible() || report_screen_
+        if (compare_.comparing())
+            recovery_panel_.reset();
+        chip_ = settings_.visible() || report_screen_ || compare_.comparing()
                     ? std::nullopt
                     : disruption_chip(theme, simulation, controller_.selected_disruption(), camera,
                                       guide_.device(), density_,
@@ -357,6 +395,91 @@ class FactorySession final : public kinetra_lab::Session {
                       [&](const kinetra::Finger &finger) { return button.contains(finger.start); });
         return button.contains(input.mouse) ? kinetra_lab::without_presses(input) : input;
     }
+    bool toolbar_shown() const { return !settings_.visible() && !report_screen_; }
+    static Vec2 compare_half(Vec2 viewport) {
+        return kinetra_lab::side_by_side(compare_area(viewport)).a.size;
+    }
+    void watch_compare_button(const Input &pointer) {
+        const auto point = kinetra::ui_actions(pointer).point;
+        const bool shown = toolbar_shown();
+        compare_lit_ = shown && compare_button_rect().contains(pointer.mouse);
+        if (shown && point.started && compare_button_rect().contains(point.position))
+            compare_asked_ = true;
+    }
+    Input without_compare_button(Input input) const {
+        const auto button = compare_button_rect();
+        std::erase_if(input.fingers,
+                      [&](const kinetra::Finger &finger) { return button.contains(finger.start); });
+        return button.contains(input.mouse) ? kinetra_lab::without_presses(input) : input;
+    }
+    static Input without_pointer(Input input) {
+        input.fingers.clear();
+        input.wheel = 0;
+        return kinetra_lab::without_presses(input);
+    }
+    void choose_compare(const Input &raw, const Input &world, Vec2 viewport) {
+        if (!toolbar_shown()) {
+            compare_.chooser().show(false);
+            return;
+        }
+        Input keyed = world;
+        keyed.held = raw.held;
+        keyed.pressed = raw.pressed;
+        const bool toggle = compare_asked_ || (compare_.chooser().shown() && keyed.hit(kinetra::Key::c));
+        compare_asked_ = false;
+        if (toggle && compare_.chooser().shown()) {
+            compare_.chooser().show(false);
+            compare_toggled_ = true;
+            return;
+        }
+        if (const auto choice = compare_.chooser().update(keyed, viewport))
+            start_compare(*choice);
+        if (toggle) {
+            compare_toggled_ = true;
+            if (compare_.comparing())
+                end_compare();
+            else
+                compare_.chooser().show(true);
+        }
+    }
+    void follow_compare(double elapsed) {
+        if (actions_[FactoryAction::compare].started && !compare_toggled_) {
+            if (compare_.comparing())
+                end_compare();
+            else
+                compare_.chooser().show(toolbar_shown());
+        }
+        compare_toggled_ = false;
+        compare_.advance(controller_.blueprint(), elapsed);
+    }
+    void start_compare(CompareChoice choice) {
+        const bool running = controller_.simulation().running();
+        controller_.restart();
+        if (!controller_.loaded())
+            return;
+        if (running && controller_.awaiting_start())
+            controller_.time().set_paused(false);
+        close_report();
+        controller_.fit_later();
+        compare_.start(controller_.blueprint(), choice);
+    }
+    void end_compare() {
+        if (!compare_.comparing())
+            return;
+        compare_.end();
+        controller_.fit_later();
+    }
+    FactoryActions compared_actions(Vec2 viewport) {
+        auto actions = actions_;
+        const Vec2 at = actions.point.position;
+        if (actions.point.started && controller_.awaiting_start() &&
+            start_button(viewport).overlaps({at, at}))
+            controller_.time().set_paused(false);
+        actions.point.started = false;
+        actions.app.at(static_cast<std::size_t>(FactoryAction::hold)) = {};
+        actions.app.at(static_cast<std::size_t>(FactoryAction::disrupt)) = {};
+        return actions;
+    }
     void open_report() {
         report_ = run_report(controller_.simulation());
         report_screen_ = end_report_screen(*report_);
@@ -379,7 +502,9 @@ class FactorySession final : public kinetra_lab::Session {
                 report_state_.advance(elapsed);
             return;
         }
-        if (finished && !finish_reported_) {
+        if (compare_.comparing()) {
+            finish_reported_ = finished;
+        } else if (finished && !finish_reported_) {
             finish_reported_ = true;
             open_report();
         } else if (actions_[FactoryAction::report].started || report_asked_) {
@@ -403,8 +528,18 @@ class FactorySession final : public kinetra_lab::Session {
     }
     void explain_screen(ui::Frame &frame, std::span<const DebugEntry> entries, Vec2 viewport) const {
         const auto &simulation = controller_.simulation();
-        explain_world(frame, simulation);
-        explain_hud(frame, viewport, simulation, hud_content());
+        if (compare_.comparing())
+            explain_hud(frame, viewport, simulation,
+                        {.statistics = false,
+                         .selected_producer = std::nullopt,
+                         .description = {},
+                         .message = {},
+                         .measured_ups = 0,
+                         .controls = &controls_});
+        else {
+            explain_world(frame, simulation);
+            explain_hud(frame, viewport, simulation, hud_content());
+        }
         if (controller_.awaiting_start())
             explain_start_button(frame, start_button(viewport));
         menu_.explain(frame, viewport, entries, "i4sim.menu.panel");
@@ -473,6 +608,9 @@ class FactorySession final : public kinetra_lab::Session {
     std::optional<ui::EndScreen> report_screen_;
     ui::EndScreenState report_state_;
     bool report_asked_{}, report_closed_{}, report_lit_{}, finish_reported_{};
+    CompareView compare_;
+    Camera2D half_camera_{};
+    bool compare_lit_{}, compare_asked_{}, compare_toggled_{};
     std::optional<DisruptionChip> chip_;
     std::optional<RecoveryPanel> recovery_panel_;
     bool chip_lit_{};

@@ -12,6 +12,7 @@ The explain cards of everything i4sim draws over a loaded blueprint, as `card` b
 - [The settings panel](#the-settings-panel)
 - [The end report](#the-end-report)
 - [Disruptions](#disruptions)
+- [Side by side](#side-by-side)
 - [The rest of the screen](#the-rest-of-the-screen)
 - [Colors](#colors)
 
@@ -800,6 +801,29 @@ title: Recovery
 what: The last disruption, its throughput against the minute before, and when it was back.
 why: Back means nine tenths of the earlier throughput; the report and summary.json agree.
 try: Break a mover, repair it half a minute later, and wait until it says back.
+```
+
+## Side by side
+
+```card id=i4sim.compare.button
+title: Compare
+what: Opens the list of settings to compare this run with, as C does; while comparing it reads END.
+why: Two runs of one seed differ only by the setting you choose, so the difference is that setting's.
+try: Compare with GUARANTEED AVOIDANCE and watch the collisions between the halves.
+```
+
+```card id=i4sim.compare.chooser
+title: Compare with
+what: One setting that B turns the other way; START restarts both runs at tick 0 on the same seed.
+why: Only runs that start together give numbers that can be set side by side.
+try: Pick a row with a click or a tap, then START or Enter.
+```
+
+```card id=i4sim.compare.view
+title: Side by side
+what: A on one side, B on the other, and their numbers between them; the better value is bright.
+why: Both runs advance tick for tick, so at every moment they have run equally long.
+try: Drag or pinch in either half: both move together.
 ```
 
 ## The rest of the screen

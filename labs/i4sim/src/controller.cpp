@@ -42,6 +42,7 @@ const kinetra::Bindings<FactoryAction> &bindings() {
         result[FactoryAction::borders] = {{{Key::five}}, {}};
         result[FactoryAction::detection] = {{{Key::six}}, {}};
         result[FactoryAction::disrupt] = {{{Key::b}}, {}};
+        result[FactoryAction::compare] = {{{Key::c}}, {}};
         return result;
     }();
     return factory;
@@ -98,6 +99,11 @@ bool FactoryController::run_frame(double elapsed, const Input &input, Camera2D &
     return true;
 }
 
+void FactoryController::restart() {
+    blueprint_.restart();
+    view_.forget_selection();
+}
+
 void FactoryController::update_camera(Camera2D &camera) {
     if (loaded())
         view_.update_camera(camera, simulation().blueprint().dimension);
@@ -106,8 +112,7 @@ void FactoryController::update_camera(Camera2D &camera) {
 void FactoryController::handle_keys(const FactoryActions &actions, Camera2D &camera) {
     const auto hit = [&actions](FactoryAction action) { return actions[action].started; };
     if (hit(FactoryAction::restart)) {
-        blueprint_.restart();
-        view_.forget_selection();
+        restart();
         if (!loaded())
             return;
     }

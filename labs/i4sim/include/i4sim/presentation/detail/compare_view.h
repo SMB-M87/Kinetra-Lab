@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace i4sim {
@@ -22,6 +23,9 @@ inline constexpr float compare_button_width = 76, compare_panel_width = 320, com
                        compare_row_pitch = 38, compare_row_pitch_least = 26, compare_row_gap = 4,
                        compare_panel_title = 46, compare_start_height = 36;
 inline constexpr double compare_refresh_seconds = 0.5;
+inline constexpr std::string_view compare_button_card = "i4sim.compare.button",
+                                  compare_chooser_card = "i4sim.compare.chooser",
+                                  compare_view_card = "i4sim.compare.view";
 
 kinetra::ui::Rect compare_button_rect();
 void draw_compare_button(kinetra::Runtime &runtime, bool comparing, bool lit);

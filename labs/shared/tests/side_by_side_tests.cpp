@@ -2,6 +2,7 @@
 
 #include <doctest/doctest.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <stdexcept>
 
@@ -68,6 +69,30 @@ TEST_CASE("the measurements between the halves never take more than a third") {
     CHECK(wide.between.size.x == doctest::Approx(kinetra_lab::between_column));
     const auto phone = kinetra_lab::side_by_side({{0, 0}, {844, 366}});
     CHECK(phone.between.size.x == doctest::Approx(kinetra_lab::between_column_narrow));
+}
+
+TEST_CASE("the band of a phone held upright shows five measures in whole-pixel cells inside it") {
+    for (const float width : {390.f, 412.f, 360.f}) {
+        CAPTURE(width);
+        const auto band = kinetra_lab::side_by_side({{0, 24}, {width, 820}}).between;
+        const auto cells = kinetra_lab::measure_cells(band, 5);
+        REQUIRE(cells.size() == 5);
+        for (std::size_t i = 0; i < cells.size(); ++i) {
+            CAPTURE(i);
+            CHECK(inside(cells[i], band));
+            CHECK(cells[i].left() == static_cast<float>(static_cast<int>(cells[i].left())));
+            for (std::size_t j = 0; j < i; ++j)
+                CHECK(apart(cells[i], cells[j]));
+        }
+    }
+}
+
+TEST_CASE("the band shows only the measures that fit and none in a band too small for one") {
+    CHECK(kinetra_lab::measure_cells({{0, 0}, {800, 120}}, 3).size() == 3);
+    CHECK(kinetra_lab::measure_cells({{0, 0}, {800, 120}}, 20).size() == 14);
+    CHECK(kinetra_lab::measure_cells({{0, 0}, {800, 120}}, 0).empty());
+    CHECK(kinetra_lab::measure_cells({{0, 0}, {800, 60}}, 5).empty());
+    CHECK(kinetra_lab::measure_cells({{0, 0}, {100, 120}}, 5).empty());
 }
 
 TEST_CASE("an empty area has no side-by-side layout") {

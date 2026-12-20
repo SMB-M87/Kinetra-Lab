@@ -3,7 +3,9 @@
 #include "i4sim/presentation/detail/compare_view.h"
 #include "i4sim/presentation/detail/world_view.h"
 #include "i4sim/presentation/end_report.h"
+#include "i4sim/presentation/session.h"
 #include "i4sim/testing/showcase.h"
+#include "kinetra_lab/session.h"
 #include "kinetra_lab/side_by_side.h"
 
 #include <kinetra/runtime/engine.h>
@@ -13,6 +15,7 @@
 #include <doctest/doctest.h>
 
 #include <array>
+#include <memory>
 #include <string>
 
 using i4sim::CompareChoice;
@@ -30,6 +33,14 @@ bool inside(Rect inner, Vec2 window) {
 
 kinetra::Input frame(SyntheticInput &input) {
     return input.next_frame();
+}
+
+bool comparing(kinetra_lab::Session &session) {
+    return session.status().find(" | COMPARE ") != std::string::npos;
+}
+
+bool choosing(kinetra_lab::Session &session) {
+    return session.status().find(" | CHOOSING") != std::string::npos;
 }
 }
 
@@ -158,4 +169,60 @@ TEST_CASE("the side-by-side view draws both halves and the measures between them
     view.end();
     CHECK_FALSE(view.comparing());
     CHECK(view.measures().empty());
+}
+
+TEST_CASE(
+    "the session opens the chooser from COMPARE by C, a click and a tap, and END closes the comparison") {
+    for (const auto window : windows) {
+        CAPTURE(window.x);
+        CAPTURE(window.y);
+        auto session = i4sim::create_session(42, i4sim::default_blueprint_directory(),
+                                             i4sim::test::showcase_blueprint("corridor-passing"));
+        kinetra::Camera2D camera;
+        camera.viewport = window;
+        SyntheticInput input;
+        session->advance(0, frame(input), camera);
+        REQUIRE_FALSE(session->status().starts_with("Loadscreen"));
+        REQUIRE_FALSE(comparing(*session));
+
+        session->advance(0, frame(input.tap(Key::c)), camera);
+        CHECK(choosing(*session));
+        session->advance(0, frame(input.tap(Key::c)), camera);
+        CHECK_FALSE(choosing(*session));
+
+        session->advance(0, frame(input.tap(Key::c)), camera);
+        REQUIRE(choosing(*session));
+        const bool running = session->status().find(" | RUNNING") != std::string::npos;
+        session->advance(0, frame(input.tap(Key::enter)), camera);
+        CHECK_FALSE(choosing(*session));
+        CHECK(comparing(*session));
+        CHECK_MESSAGE((session->status().find(" | RUNNING") != std::string::npos) == running,
+                      "a comparison keeps the run going or paused as it was");
+        for (int i = 0; i < 30; ++i)
+            session->advance(1.0 / 60, frame(input), camera);
+        CHECK(comparing(*session));
+        session->advance(0, frame(input.tap(Key::c)), camera);
+        CHECK_FALSE(comparing(*session));
+
+        const auto button = i4sim::compare_button_rect().center();
+        session->advance(0, frame(input.move_to(button).click()), camera);
+        REQUIRE(choosing(*session));
+        session->advance(0, frame(input.move_to(i4sim::chooser_layout(window).start.center()).click()),
+                         camera);
+        CHECK(comparing(*session));
+        session->advance(0, frame(input.move_to(button).click()), camera);
+        CHECK_FALSE(comparing(*session));
+        CHECK_FALSE(choosing(*session));
+
+        session->advance(0, frame(input.touch_tap(1, button)), camera);
+        REQUIRE(choosing(*session));
+        session->advance(0, frame(input.touch_tap(2, i4sim::chooser_layout(window).rows[1].center())),
+                         camera);
+        session->advance(0, frame(input.touch_tap(3, i4sim::chooser_layout(window).start.center())), camera);
+        CHECK(comparing(*session));
+        CHECK(session->status().find(" | COMPARE " + std::string(i4sim::compare_name(
+                                                         i4sim::compare_choices[1]))) != std::string::npos);
+        session->advance(0, frame(input.touch_tap(4, button)), camera);
+        CHECK_FALSE(comparing(*session));
+    }
 }
