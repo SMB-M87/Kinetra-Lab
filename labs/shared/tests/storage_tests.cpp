@@ -643,6 +643,19 @@ TEST_CASE("a download never overwrites a file of the same name, and a text file 
     CHECK_FALSE(kinetra_lab::read_text_file(folder.path / "none.txt", 100));
 }
 
+TEST_CASE("a download is written only inside its folder, whatever name it is given (#477)") {
+    const TemporaryFolder folder("kinetra-lab-downloads-inside");
+    const auto downloads = folder.path / "a" / "Downloads";
+    for (const std::string name : {"../escaped.txt", "../../escaped.txt", "sub/../../escaped.txt"}) {
+        CAPTURE(name);
+        const auto saved = kinetra_lab::save_download(downloads, name, "text");
+        if (saved)
+            CHECK(fs::weakly_canonical(*saved).parent_path() == fs::weakly_canonical(downloads));
+    }
+    CHECK_FALSE(fs::exists(folder.path / "a" / "escaped.txt"));
+    CHECK_FALSE(fs::exists(folder.path / "escaped.txt"));
+}
+
 #ifdef _WIN32
 namespace {
 struct ScopedAppData {
