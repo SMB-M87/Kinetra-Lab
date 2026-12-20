@@ -468,6 +468,35 @@ TEST_CASE("pointer commands report walking teleport route and agent results") {
         "Teleport before reset failed");
 }
 
+TEST_CASE("the application keeps its seed and counts each action it reports, with where it was aimed") {
+    Application application(6, 42);
+    CHECK(application.seed() == 42);
+    CHECK(Application(0, 7, Scenario::gravity).seed() == 7);
+    Camera2D camera;
+    application.advance(0, {}, camera);
+    application.time().toggle_pause();
+    CHECK(application.actions() == 0);
+    const auto aimed = [&](PointerAction action, Vec2 at, bool ghost) {
+        FrameCommands commands;
+        commands.debug = commands.ghost = ghost;
+        commands.pointer = PointerCommand{action, camera.world_to_screen(at)};
+        application.advance(0, commands, camera);
+        CHECK(application.action_at().x == doctest::Approx(at.x));
+        CHECK(application.action_at().y == doctest::Approx(at.y));
+    };
+    aimed(PointerAction::walk, {12, 0}, false);
+    CHECK(application.last_action() == ActionResult::walking);
+    CHECK(application.actions() == 1);
+    aimed(PointerAction::teleport, {9999, 9999}, true);
+    CHECK(application.last_action() == ActionResult::teleport_blocked);
+    CHECK(application.actions() == 2);
+    aimed(PointerAction::teleport, {0, 0}, true);
+    CHECK(application.last_action() == ActionResult::teleported);
+    CHECK(application.actions() == 3);
+    application.advance(0, {}, camera);
+    CHECK(application.actions() == 3);
+}
+
 TEST_CASE("clicking the same agent keeps it selected and closing clears the selection in Ghost") {
     Application application(6, 42);
     Camera2D camera;

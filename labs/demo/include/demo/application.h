@@ -10,6 +10,7 @@
 #include <kinetra/view/time_control.h>
 #include <kinetra/view/trail.h>
 
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -34,6 +35,9 @@ class Application {
     const kinetra::TimeControl &time() const { return time_; }
     bool paused() const { return time_.paused(); }
     ActionResult last_action() const { return last_action_; }
+    std::uint64_t actions() const { return actions_; }
+    kinetra::Vec2 action_at() const { return action_at_; }
+    std::uint32_t seed() const { return seed_; }
     static constexpr double trail_seconds = 3;
     bool camera_locked() const { return camera_locked_; }
     std::optional<kinetra::BodyHandle> camera_target() const { return camera_target_; }
@@ -42,12 +46,15 @@ class Application {
     Pose presented_pose(kinetra::BodyHandle body) const;
 
   private:
+    std::uint32_t seed_;
     Simulation simulation_;
     kinetra::RunClock run_{double(real_time_ups)};
     kinetra::TimeControl time_;
     bool gravity_{};
     bool falls_alone_{};
     ActionResult last_action_{};
+    std::uint64_t actions_{};
+    kinetra::Vec2 action_at_{};
     TickSnapshots snapshots_;
     std::uint64_t ticks_total_{};
     bool camera_locked_{};
@@ -63,6 +70,7 @@ class Application {
     void run_ticks(std::uint64_t steps, const FrameCommands &commands);
     void update_camera(double elapsed, const FrameCommands &commands, kinetra::Camera2D &camera);
     void apply_pointer(const PointerCommand &command, const kinetra::Camera2D &camera);
+    void report(ActionResult result, kinetra::Vec2 at);
 };
 
 }
