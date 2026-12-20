@@ -446,6 +446,53 @@ TEST_CASE("Dotio's touch statistics rows share the bars' start at every rate fro
     }
 }
 
+TEST_CASE("Dotio's touch statistics keep one start through every slow label and four-digit rates on "
+          "phones (#1156)") {
+    const auto width = [](std::string_view text) { return dotio::hud_text_width(text); };
+    for (const Vec2 viewport : {Vec2{360, 640}, Vec2{390, 844}, Vec2{844, 390}}) {
+        CAPTURE(viewport.x);
+        CAPTURE(viewport.y);
+        dotio::Application application(42);
+        application.statistics = true;
+        application.debug = true;
+        auto controls = dotio::touch_controls();
+        dotio::Actions touched;
+        touched.device = kinetra::Device::touch;
+        controls.read(SyntheticInput{}.next_frame(), dotio::bindings(), touched, viewport);
+        REQUIRE(controls.shown());
+        const auto move = controls.states()[0], fire = controls.states()[1];
+        float start = -1, longest = 0;
+        for (int slowed = 0; slowed < 4; ++slowed) {
+            CAPTURE(slowed);
+            if (slowed > 0)
+                application.time().slower();
+            REQUIRE(application.time().speed_index() == static_cast<std::size_t>(slowed));
+            for (const int rate : {0, 7, 60, 144, 999, 9999}) {
+                CAPTURE(rate);
+                for (auto *counter :
+                     {&application.frame_rate, &application.update_rate, &application.decision_rate}) {
+                    counter->count(rate);
+                    counter->advance(1);
+                }
+                const auto hud = dotio::hud_layout(application, viewport, width, &controls);
+                REQUIRE_FALSE(hud.population.empty());
+                REQUIRE((slowed == 0) == (hud.rates.find("SLOW") == std::string::npos));
+                longest = std::max(longest, width(hud.rates));
+                if (start < 0)
+                    start = hud.rates_origin.x;
+                CHECK(hud.rates_origin.x == doctest::Approx(start));
+                CHECK(hud.population_origin.x == doctest::Approx(start));
+                CHECK(hud.rates_rect.left() >= move.center.x + move.radius - 0.01f);
+                CHECK(hud.rates_rect.right() <= viewport.x);
+                CHECK(hud.population_rect.right() <= viewport.x);
+                CHECK(hud.rates_rect.bottom() <=
+                      std::min(move.center.y - move.radius, fire.center.y - fire.radius));
+            }
+        }
+        CHECK(longest > width("FPS 9999 UPS 9999 TPS 9999"));
+    }
+}
+
 TEST_CASE("Dotio's statistics rows stay right-aligned without touch, whatever the rate (#1156)") {
     const auto width = [](std::string_view text) { return dotio::hud_text_width(text); };
     for (const Vec2 viewport : {Vec2{390, 844}, Vec2{1280, 800}}) {
