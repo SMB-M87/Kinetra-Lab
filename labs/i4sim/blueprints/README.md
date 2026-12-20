@@ -75,6 +75,11 @@ A blueprint may carry one optional `scenario` object. `load_blueprint` ignores i
   "goals": [
     {"mover": "west", "position": {"x": 1100, "y": 700}},
     {"mover": "north", "position": {"x": 700, "y": 1100}}
+  ],
+  "disruptions": [
+    {"seconds": 20, "mover": "APM4220_west"},
+    {"seconds": 30, "producer": "Kuka_1"},
+    {"seconds": 40, "producer": "Kuka_1", "repair": true}
   ]
 }
 ```
@@ -93,6 +98,9 @@ A blueprint may carry one optional `scenario` object. `load_blueprint` ignores i
 | `repeat` | `none` (default), `shuttle`, `restart` | How the scene repeats once its movers have arrived; see [Showcase scenes](#showcase-scenes) |
 | `goals[].mover` | string | The mover's `id` from the `movers` array, without the model prefix the loader adds |
 | `goals[].position` | `{x, y}` in millimeters | Center of the goal, unlike blueprint positions, which are top-left corners |
+| `disruptions[].seconds` | number, 0 or more | Simulated time at which the disruption applies, at the first tick boundary at or after it |
+| `disruptions[].mover`, `disruptions[].producer` | string, exactly one of the two | The full `id` of the mover (with its model prefix, `APM4220_west`) or producer it breaks or stops, or its index in the blueprint |
+| `disruptions[].repair` | boolean, `false` | `true` repairs the mover or starts the producer again instead |
 
-A wrong type or an out-of-range number fails like an unknown property, with the file name. A goal that names no mover, names several (the same `id` under two models), or that `Simulation::move_to` (or `Simulation::shuttle`) rejects (a blocked cell, no room in the cell, no route) makes loading the scene fail with the file name and the cause; the blueprint screen shows the error and stays open.
+A wrong type or an out-of-range number fails like an unknown property, with the file name. A disruption that names neither or both of `mover` and `producer`, or a target the blueprint lacks, fails the same way. A goal that names no mover, names several (the same `id` under two models), or that `Simulation::move_to` (or `Simulation::shuttle`) rejects (a blocked cell, no room in the cell, no route) makes loading the scene fail with the file name and the cause; the blueprint screen shows the error and stays open.
 
