@@ -47,6 +47,7 @@ Where each area is tested, before the cases one by one.
 | The program | `kinetra_evo_arguments:`, `kinetra_evo_duel`, `kinetra_evo_generations`, `kinetra_smoke:evo` | Options, refusals, duels, tournaments, films |
 | Night and day | `night_tests.cpp` | The clock, the pack and its shelter, the moon, the chronicle and a world stored by night |
 | One line | `ladder_tests.cpp`, `presentation_tests.cpp`, `explain_tests.cpp`, `kinetra_evo_arguments:one-line-ladder` | The ladder by pace.py's rule and at the measured times, the camera that follows the line and hands it over, the window's ladder, ring, names and first child, and the founder's name drawn from the seed |
+| The river | `river_tests.cpp`, `ladder_tests.cpp`, `explain_tests.cpp`, menu cases, `test_ford.py` | The river's geometry and shortest walks, walls only the fords pass, stone only across, ACROSS learned and its control, the sixth rung, stored river worlds tick for tick, trips and `trips.jsonl`, camps on the near bank, the RIVER card |
 
 ## The meadow, the brain and the window
 
@@ -540,6 +541,18 @@ On one line, and on a short day of 4 s and night of 2 s so a case sees several (
 ### The program (`../CMakeLists.txt`)
 
 - **`kinetra_evo_arguments:one-line-ladder`**: `--seed 1 --graduates --settle --one-founder --seconds 30` prints the ladder of the measurement.
+
+### The river (`river_tests.cpp`)
+
+On the river map ([habitats](Evo-habitats#habitats), [#1121](https://github.com/SMB-M87/Kinetra-Lab/pull/1121)):
+
+- **The geometry**: three walls with a narrow ford above and a wide one below, the stone field in line with the narrow ford; the shortest walk on one side is the straight line, across it goes through a ford and never beats the straight line, a straight line through the wide ford is the shortest walk, and a walk is as long both ways; a meadow too small for two fords and a far bank refuses the river.
+- **The world**: it names its habitat, has the river as its one obstacle and the ACROSS rung; it starts with the hearth's stones near the founder and grows stone only across; no creature stands in the river outside its fords over 120 s (seed 3); every camp lies on the near bank.
+- **ACROSS**: on seed 1 a line brings stone across by 300 s, its camp keeps a ford and its grazers learn ACROSS at the fire, and each trip ends across with directness at most 1; under `--no-across` a line still crosses but no grazer learns the ford; the ladder's ACROSS is the tick of the `crossed` event.
+- **Stored**: a stored river world keeps its river and its camps' fords and fingerprint, and goes on tick for tick, also when stored while a grazer brings stone back across.
+- **Trips**: the same seed walks the same trips; a trip that keeps its path walks from the near bank to the stone it picked up across, in at most `trip_path_limit` points; an observatory writes one line per trip with what `ford.py` reads. No case reaches the eighth trip of a generation, the bound on kept paths: a run makes at most 5 per generation.
+
+Elsewhere: `ladder_tests.cpp` counts the rungs per habitat, six on the river and five on the others; `explain_tests.cpp` holds that every world has its cards and ACROSS only on the river; the launcher's `menu_tests.cpp` holds the RIVER card at the start of Evo's second page; the recorded fingerprints of meadow, maze, rift and open and the stored schools hold every other world unchanged.
 
 ## Explain cards
 

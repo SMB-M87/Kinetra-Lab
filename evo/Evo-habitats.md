@@ -1,6 +1,6 @@
 # Evo: habitats
 
-The options that change the world a creature lives in: hunters, calls with deaf and mute lines, the habitats (the maze, the rift with its stone tools, the open world) and food in patches. It is a page of [Evo's guide](Evo#options-at-a-glance), which gives each option one line; a creature's life and the core terms are there.
+The options that change the world a creature lives in: hunters, calls with deaf and mute lines, the habitats (the maze, the rift with its stone tools, the open world, the river) and food in patches. It is a page of [Evo's guide](Evo#options-at-a-glance), which gives each option one line; a creature's life and the core terms are there.
 
 ## Table of contents
 
@@ -19,6 +19,7 @@ The options that change the world a creature lives in: hunters, calls with deaf 
 | Term | Meaning |
 | --- | --- |
 | Patch | A round place where food grows in a run with `--patches`. After a set number of pieces it wilts and sprouts again somewhere else |
+| Ford, trip, ACROSS | On the river map: a gap in the river a creature can walk through, a narrow one above and a wide one below; a grazer's walk from its camp, or its birth, to its first stone on the far bank; and the know-how of a grazer that brought far-bank stone to a camp, or learned the way at a fire |
 | Handicap | What a whole line lacks in an experiment: a deaf line hears no call, a mute line never calls. It is inherited like the tribe, and is no gene and no part of a code |
 
 ## Hunters
@@ -55,13 +56,16 @@ With `--experience`, a grazer increases a site's value when a placement advances
 
 **Open world.** The launcher’s OPEN WORLD habitat is the world of the release: the stored open world ([below](Evo-schools-and-duels#habitat-schools-and-the-world-of-the-release)), which goes on from the tick it was stored at, with its camps and fires where they stood. RESTART in the debug menu goes back to it as it was stored. The camera reveals seeded terrain in squares as you pan, even while paused. Creatures also reveal terrain as they travel, with food and building materials spawning near the population: once the food is at its limit, a piece that lies more than two squares from every creature is moved to where the creatures are, but never a piece the hand scattered ([issue 627](https://github.com/SMB-M87/Kinetra-Lab/issues/627)). Returning to a place reveals the same rocks and ground. The starting meadow’s dimensions set the initial camera fit.
 
+**The river.** With `--habitat river` ([issue 1119](https://github.com/SMB-M87/Kinetra-Lab/issues/1119), the launcher's RIVER card with ONE LINE's founder and food) a river runs over the full height of the 64 by 40 meadow, from x = 14 to x = 17, as three walls with two gaps: the narrow ford, 2 bodies wide, above (y = +9), and the wide ford, 5 bodies wide, below (y = −13). A creature senses the river as it senses a maze's walls and crosses only at a ford. In a settling world stone grows only on the far bank, in a field in line with the narrow ford, and wood only on the near bank; the world starts with the hearth's three stones beside the founder, so FIRE needs no crossing, but HUT and every later craft need stone from across. Every camp lies on the near bank. A grazer that brings far-bank stone to a camp shows ACROSS there: it learns the ford, the camp keeps the ford of its fastest trip, and the tribe's grazers learn ACROSS at that camp's fire, as they learn the crafts. One that knows ACROSS and whose camp wants stone walks to its camp's ford and on to the stone field. ACROSS is the ladder's sixth rung on this map only, reached at the chronicle's `crossed`. `--no-across` is the control: lines still cross, but no grazer learns the ford. Each trip is recorded, and `--observe` writes it to `trips.jsonl` ([observed runs](Evo-reference#observed-runs)).
+
 **Food in patches.** With `--patches`, food grows only inside three round patches of radius 3, a piece for each in turn, at the meadow's usual rate and up to its usual limit. A patch that has grown 160 pieces, which takes about half a minute, wilts: what it grew stays until it is eaten, and the patch sprouts again at a random free point, clear of rocks and walls. The patches start a third of a life apart, so one wilts about every eleven seconds. The same option shortens the sense of smell to the reach of sight, 6 units, for a hunter's prey as for food, and lengthens hearing to 40 units, most of the meadow: a creature that has lost its patch hears others long before it smells food. That makes a world in which a call could carry news. It works in every habitat; in the rift, the food cache beyond the gate is scattered as before.
 
-*Measured:* patches feed more creatures with the same food, but crash now and then ([findings](Evo-findings#food-in-patches)); tools: [findings](Evo-findings#stone-tools).
+*Measured:* patches feed more creatures with the same food, but crash now and then ([findings](Evo-findings#food-in-patches)); tools: [findings](Evo-findings#stone-tools); the river: a line does not yet learn the ford by generation, but ACROSS makes its trips more direct ([findings](Evo-findings#the-river-and-its-fords)).
 
 ## Invariants
 
 - **Patches change nothing without them.** A run without `--patches` draws exactly as before: the food at the start and every later piece take the same draws, so the recorded fingerprint stands. With patches, each piece and each new patch takes its draws from the placement stream.
+- **The river is a habitat of its own.** Its geometry is `evo::river_of()` ([river.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/river.h)), and only a river world draws or decides anything by it; a meadow too small for two fords and a far bank refuses it. The river map has no school of its own: it uses the meadow's, so `habitats` stays four and the stored schools stand, while `all_habitats` holds five.
 
 ## Changing the habitats
 

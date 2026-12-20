@@ -15,6 +15,7 @@ What the Evo lab measured, with the commands to measure it again. The [Evo guide
 - [Deaf and mute lines](#deaf-and-mute-lines)
 - [The world of the release](#the-world-of-the-release)
 - [The pace of one line](#the-pace-of-one-line)
+- [The river and its fords](#the-river-and-its-fords)
 - [The v0.3.0 batch](#the-v030-batch)
 - [The crafts](#the-crafts)
 - [Industry](#industry)
@@ -33,6 +34,7 @@ What the Evo lab measured, with the commands to measure it again. The [Evo guide
 - **[Calling is a habit, not a profit](#deaf-and-mute-lines).** A brain that evolved among callers often loses to its own deaf or mute twin, but a line that never heard does as well as one that did, in the meadow and among patches.
 - **[Fire is what pays against hunters](#the-crafts).** Fire is found in every run, and with it a meadow with hunters held almost half more grazers, with a quarter fewer caught; fields feed a tenth more without hunters.
 - **[One grazer founds a village in minutes](#the-pace-of-one-line).** A meadow founded by one grazer lit its first fire within 36 to 151 seconds and raised its first hut within 54 to 374 on all ten seeds, but it held some 170 grazers by the fourth minute: for Evo's redesign the line's growth is too fast, not its crafts too slow.
+- **[A line does not yet learn the ford by generation](#the-river-and-its-fords).** On the river map no seed of ten walks to the ford more directly in a late generation than in an early one, because the first crossing comes late and ACROSS spreads within a generation or two; against a control without ACROSS, grazers that know the ford walk more directly (0.77 against 0.58) and take the narrow ford more often (81% against 50%).
 - **[Work pays the tribe, not the worker](#diligence).** Diligent grazers keep a meadow with hunters fuller (110 against 78), yet when diligence evolves it falls from every start: inside a tribe the one that works less has more children.
 
 ## School
@@ -271,6 +273,41 @@ tools/evo_observe/night.py /tmp/night
 # A world of one founder has the night since #1048 (--night off for the world before it).
 # Without a fire's shelter, and the gentler pack:
 #   ... --night unsheltered      ... --night-pack 2
+```
+
+## The river and its fords
+
+**Does a later generation find the ford more directly than generation 1?** Measured on 2026-12-20 for [issue 1119](https://github.com/SMB-M87/Kinetra-Lab/issues/1119), step 4 of [issue 945](https://github.com/SMB-M87/Kinetra-Lab/issues/945), on the branch of [pull request 1121](https://github.com/SMB-M87/Kinetra-Lab/pull/1121) at 13cf2f8, in a Release build: ONE LINE's world on the [river map](Evo-habitats#habitats) (`--graduates --settle --one-founder --habitat river`), seeds 1 to 10, 600 simulated seconds each, and the same with `--no-across` as the control, where no grazer learns the ford. The [redesign](Evo-redesign)'s THEN AND NOW picture claims that generation 12 walks to the ford more directly than generation 1; this is the measurement of that claim.
+
+A trip runs from a grazer's camp, or its birth, to the first stone it picks up on the far bank. Its directness is the shortest walk through either ford divided by the length it walked, at most 1. [ford.py](Tools-evo_observe#the-river-and-its-fords) compares per seed the earliest generation with at least 3 trips ("then") with the latest ("now"), and counts a seed as having learned the ford when now is at least 1.5 times as direct as then and most of now's trips take the narrow ford.
+
+| | With ACROSS | Control (`--no-across`) |
+| --- | --- | --- |
+| Learned the ford (rule above) | 0 of 10 seeds | 0 of 10 seeds |
+| Trips per seed | 0 to 22, 128 in all | 0 to 16, 103 in all |
+| Seeds with a "then" and a "now" | 7; on 3 of them two different generations: 0.81 → 0.71, 0.69 → 0.74, 0.84 → 0.59 | 5; on 1 two different generations: 0.84 → 0.53 |
+| Trips by grazers who knew ACROSS | 103: directness 0.77, 15 s, 81% narrow | — |
+| Trips by grazers who did not | 25: directness 0.65, 23 s, 68% narrow | 103: directness 0.58, 25 s, 50% narrow |
+| Lines that died out | 3 of 10 (at 90, 272 and 480 s) | 1 of 10 (at 90 s) |
+| FIRE before the first night | 9 of 10 | 9 of 10 |
+| HUT within 600 s | 8 of 10 | 9 of 10 |
+
+- **Not by generation.** Generation 1 never crosses: the hearth's stones beside the founder light the fire, so the first trips come with the first hut, from generation 7 to 11. ACROSS then spreads at the fire within a generation or two, so the earliest generation with enough trips already knows the ford, and "then" and "now" are alike or the same generation.
+- **ACROSS does make the trip better, against the control:** directness 0.77 against 0.58, 15 s against 25 s to the stone, and 81% through the narrow ford against 50%. The picture the data supports is "with ACROSS against without", or a line's trips before its camp knows a ford against after, rather than generation 1 against a late generation.
+- **It costs lives:** 3 lines die out against 1 in the control. The largest directness measured is 0.993: the shortest walk, through 17 sampled crossing points per ford, stays below the walked one.
+- **The rules to tune, in order:**
+  1. Hunger before the way across. `World::attractor_near` asks `settle_target` before food, and the way across (`World::way_across`, `wayfaring.cpp`) sits in `settle_target`, so a hungry grazer that knows ACROSS still walks to the far bank. Only a fed grazer should take the way across.
+  2. What "then" is: compare a line's trips before its camp knows a ford with those after (or ACROSS against the control), since the generation alone does not separate them.
+  3. The number of trips: stone is wanted only for huts and later crafts, so a line makes at most 22 trips in ten minutes and at most 5 per generation.
+- **THEN AND NOW waits** ([issue 1123](https://github.com/SMB-M87/Kinetra-Lab/issues/1123)) until a line meets the rule above, or the rule is changed as in point 2.
+
+```sh
+cmake --build --preset release --target kinetra_evo
+tools/evo_observe/observe_seeds.py --seeds 1-10 --seconds 600 --output /tmp/river -- --graduates --settle --one-founder --habitat river
+tools/evo_observe/observe_seeds.py --seeds 1-10 --seconds 600 --output /tmp/river-control -- --graduates --settle --one-founder --habitat river --no-across
+tools/evo_observe/ford.py /tmp/river
+tools/evo_observe/ford.py /tmp/river-control
+tools/evo_observe/pace.py /tmp/river  # FIRE and HUT
 ```
 
 ## The v0.3.0 batch
