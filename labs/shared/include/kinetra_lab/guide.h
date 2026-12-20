@@ -155,19 +155,20 @@ class Guide {
         return {targets[0], targets[2]};
     }
 
-    static bool on_help(kinetra::Vec2 point, kinetra::Device device) {
-        return kinetra::SettingsOverlay::toolbar_at(point, device) == kinetra::ToolbarButton::help;
+    static bool on_help(kinetra::Vec2 point, kinetra::Device device, float density = 1) {
+        return kinetra::SettingsOverlay::toolbar_at(point, device, density) == kinetra::ToolbarButton::help;
     }
 
     kinetra::Input world_input(const kinetra::Input &pointer, bool panel = false) const {
         if (panel)
             return pointer;
         kinetra::Input input = pointer;
-        std::erase_if(input.fingers, [](const kinetra::Finger &finger) {
-            const bool tap = finger.farthest <= kinetra::GestureThresholds{}.tap_slop;
-            return on_help(tap ? finger.position : finger.start, kinetra::Device::touch);
+        const float density = pointer.density;
+        std::erase_if(input.fingers, [density](const kinetra::Finger &finger) {
+            const bool tap = finger.farthest <= kinetra::GestureThresholds{}.tap_slop_at(density);
+            return on_help(tap ? finger.position : finger.start, kinetra::Device::touch, density);
         });
-        return on_help(pointer.mouse, kinetra::Device::mouse) ? without_presses(input) : input;
+        return on_help(pointer.mouse, kinetra::Device::mouse, density) ? without_presses(input) : input;
     }
 
     void frame(const kinetra::Input &input, const kinetra::Camera2D &camera, double elapsed,
@@ -193,17 +194,23 @@ class Guide {
                     catalog = &with_live;
                 }
         }
-        const auto shown = kinetra::ui::explain_mode(frame, explain_, *catalog, camera, elapsed);
+        const auto shown = kinetra::ui::explain_mode(frame, explain_, *catalog, camera, elapsed, clear_);
         shown_ = shown.card ? std::optional{*shown.card} : std::nullopt;
         explained_ = frame.explained();
         if (memory_->settings)
             memory_->settings->keep();
     }
 
+    void keep_clear(std::vector<kinetra::ui::Rect> areas) { clear_ = std::move(areas); }
+    const kinetra::ui::Theme &theme() const { return theme_; }
+
     void remember_shown(const kinetra::Input &pointer) {
         shown_input_ = without_presses(pointer);
         shown_input_.mouse_down = pointer.mouse_down;
         shown_input_.right_mouse_down = pointer.right_mouse_down;
+        std::erase_if(shown_input_.fingers, [](const kinetra::Finger &finger) { return finger.ended; });
+        for (kinetra::Finger &finger : shown_input_.fingers)
+            finger.started = false;
     }
     const kinetra::Input &shown_input() const { return shown_input_; }
 
@@ -224,6 +231,7 @@ class Guide {
     kinetra::ui::ExplainModeState explain_;
     kinetra::Input shown_input_;
     kinetra::ui::ExplainRegistry explained_;
+    std::vector<kinetra::ui::Rect> clear_;
 };
 
 }

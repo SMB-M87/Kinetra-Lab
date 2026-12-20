@@ -1,6 +1,7 @@
 #include "demo/presentation/renderer.h"
 #include "demo/presentation/session.h"
 #include "demo/zoom.h"
+#include "kinetra_lab/guide.h"
 #include "kinetra_lab/session.h"
 
 #include <kinetra/runtime/debug_menu.h>
@@ -537,6 +538,49 @@ TEST_CASE("Demo's statistics line sits between the touch controls while they sho
     }
 }
 
+TEST_CASE("Demo's touch statistics keep their start when a number grows by a digit (#1156)") {
+    for (const Vec2 viewport : {Vec2{390, 844}, Vec2{844, 390}}) {
+        CAPTURE(viewport.x);
+        auto controls = demo::touch_controls();
+        demo::Actions touched;
+        touched.device = Device::touch;
+        touched.read = true;
+        controls.read(SyntheticInput{}.next_frame(), demo::bindings(), touched, viewport);
+        REQUIRE(controls.shown());
+        const auto narrow = demo::statistics_place(viewport, "FPS 9 AGENTS 8/8 CHUNKS 12", &controls);
+        const auto wide = demo::statistics_place(viewport, "FPS 99 AGENTS 80/80 CHUNKS 120", &controls);
+        CHECK(wide.origin.x == narrow.origin.x);
+        CHECK(wide.band.corner.x == narrow.band.corner.x);
+    }
+}
+
+TEST_CASE("Demo's touch statistics start a margin past the move stick and stay between the controls, "
+          "from an empty line to one too wide to fit (#1156)") {
+    const std::string long_line = "FPS 9999 AGENTS 123456/123456 CHUNKS 99999 AVOID LIMIT 123456789 "
+                                  "SLOW 0.25x PATHS ON LAYERS ON";
+    for (const Vec2 viewport : {Vec2{360, 640}, Vec2{390, 844}, Vec2{844, 390}, Vec2{1920, 1080}}) {
+        CAPTURE(viewport.x);
+        auto controls = demo::touch_controls();
+        demo::Actions touched;
+        touched.device = Device::touch;
+        touched.read = true;
+        controls.read(SyntheticInput{}.next_frame(), demo::bindings(), touched, viewport);
+        REQUIRE(controls.shown());
+        const auto move = controls.states()[0], turn = controls.states()[1];
+        const float left = move.center.x + move.radius;
+        const float right = turn.center.x - turn.radius;
+        for (const std::string &text : {std::string{}, std::string{"FPS 9"}, std::string{"FPS 60 AGENTS 8/8"},
+                                        std::string{"FPS 144 AGENTS 80/80 CHUNKS 120"}, long_line}) {
+            CAPTURE(text);
+            const auto place = demo::statistics_place(viewport, text, &controls);
+            CHECK(place.band.corner.x == doctest::Approx(left));
+            CHECK(place.origin.x == doctest::Approx(left + hud::margin));
+            CHECK(place.band.right() <= right + 0.01f);
+            CHECK(place.origin.x + text_width(text) * place.scale <= place.band.right() + 0.01f);
+        }
+    }
+}
+
 TEST_CASE("Demo draws its touch controls only while touch is the device") {
     Runtime runtime("Demo touch drawing", 640, 400);
     runtime.reader().read_back(true);
@@ -559,6 +603,31 @@ TEST_CASE("Demo draws its touch controls only while touch is the device") {
     CHECK_MESSAGE(with != without, "the > button must show while touch is the device");
     frame_at(input.tap(Key::w).next_frame());
     CHECK_MESSAGE(frame_at(input.next_frame()) == without, "a key must hide the controls");
+}
+
+TEST_CASE("Demo hides its touch controls for digits typed into its debug menu") {
+    Runtime runtime("Demo touch keys", 640, 400);
+    runtime.reader().read_back(true);
+    auto session = demo::create_session(8, 42);
+    SyntheticInput input;
+    input.move_to({320, 200});
+    auto layout = demo::touch_controls();
+    layout.read(SyntheticInput{}.next_frame(), demo::bindings(), {}, runtime.camera.viewport);
+    const auto turn = layout.states()[1];
+    const auto frame_at = [&](const kinetra::Input &frame_input) {
+        session->advance(0, frame_input, runtime.camera);
+        session->render(runtime);
+        const auto pixel =
+            runtime.reader().frame().pixel(int(turn.center.x + turn.radius - 2), int(turn.center.y));
+        return std::array{pixel[0], pixel[1], pixel[2]};
+    };
+    frame_at(input.next_frame());
+    const auto hidden = frame_at(input.tap(Key::shift).tap(Key::control).next_frame());
+    frame_at(input.touch_down(1, row_point(*session, runtime.camera.viewport, "UPS")).next_frame());
+    const auto shown = frame_at(input.next_frame());
+    REQUIRE_MESSAGE(shown != hidden, "a finger resting on the menu must show the controls");
+    frame_at(input.type("3").next_frame());
+    CHECK_MESSAGE(frame_at(input.next_frame()) == hidden, "digits the debug menu kept must still hide them");
 }
 
 TEST_CASE("Demo clicks for a press its settings toolbar takes, not for one on the world") {
@@ -585,4 +654,45 @@ TEST_CASE("Demo clicks for a press its settings toolbar takes, not for one on th
     REQUIRE(session->sounds().size() == 1);
     CHECK(session->sounds()[0].effect.count == kinetra::sounds::ui::click().count);
     CHECK(session->sounds()[0].effect.tones[0].start_hz == kinetra::sounds::ui::click().tones[0].start_hz);
+}
+
+TEST_CASE("on a phone a tap on ? turns explain mode on, and it stays on after the finger lifts (#1167)") {
+    Runtime runtime("Demo phone", 412, 915);
+    auto session = demo::create_session(6, 42);
+    SyntheticInput input;
+    const auto frame = [&] {
+        REQUIRE(runtime.poll(false));
+        session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+        session->render(runtime);
+    };
+    frame();
+    input.touch_tap(1, kinetra_lab::Guide::help_rect().center());
+    frame();
+    CHECK(session->explaining());
+    for (int i = 0; i < 10; ++i)
+        frame();
+    CHECK_MESSAGE(session->explaining(), "the drawn frame took the lifted finger as a second tap");
+}
+
+TEST_CASE("on a phone a second tap on ? turns explain mode off, and it stays off after the finger lifts") {
+    Runtime runtime("Demo phone off", 412, 915);
+    auto session = demo::create_session(6, 42);
+    SyntheticInput input;
+    const auto frame = [&] {
+        REQUIRE(runtime.poll(false));
+        session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+        session->render(runtime);
+    };
+    frame();
+    input.touch_tap(1, kinetra_lab::Guide::help_rect().center());
+    frame();
+    for (int i = 0; i < 10; ++i)
+        frame();
+    REQUIRE(session->explaining());
+    input.touch_tap(2, kinetra_lab::Guide::help_rect().center());
+    frame();
+    CHECK_FALSE(session->explaining());
+    for (int i = 0; i < 10; ++i)
+        frame();
+    CHECK_FALSE_MESSAGE(session->explaining(), "the drawn frame took the lifted finger as a second tap");
 }

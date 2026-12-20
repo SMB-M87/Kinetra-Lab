@@ -79,6 +79,7 @@ class EvoSession final : public Session {
     void ui_frame(const kinetra::Input &input, const kinetra::Camera2D &camera, double elapsed,
                   kinetra::Runtime *runtime) {
         live_.clear();
+        guide_.keep_clear(controls_.areas(guide_.theme()));
         guide_.frame(
             input, camera, elapsed, runtime, settings_.visible(),
             [&](ui::Frame &frame) {
@@ -273,7 +274,7 @@ class EvoSession final : public Session {
                                       : menu_.keys_captured() ? kinetra::without_keys(input)
                                                               : input;
         const bool grabbing = actions_.drag_from.has_value();
-        actions_ = controls_.read(played, bindings(), actions_, camera.viewport);
+        actions_ = controls_.read(played, bindings(), actions_, camera.viewport, input);
         if (actions_.drag_from && !grabbing && (captured || on_chrome(*actions_.drag_from, camera)))
             actions_.drag_from.reset();
         const auto long_pressed = long_press_.update(actions_.press, elapsed);
@@ -320,6 +321,7 @@ class EvoSession final : public Session {
         return kinetra::debug_row_labels(application_.debug_entries());
     }
     Application &application() override { return application_; }
+    bool explaining() const override { return guide_.explaining(); }
     const ui::ExplainRegistry &explained() const override { return guide_.explained(); }
     const ui::CardCatalog &cards() const override { return guide_.cards(); }
     const std::optional<ui::ExplainCard> &shown_card() const override { return guide_.shown(); }

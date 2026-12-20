@@ -148,6 +148,7 @@ class FactorySession final : public kinetra_lab::Session {
         runtime.end();
     }
 
+    bool explaining() const override { return guide_.explaining(); }
     const ui::ExplainRegistry &explained() const override {
         return guide_registered_ ? guide_.explained() : screen_explained_;
     }
@@ -189,7 +190,7 @@ class FactorySession final : public kinetra_lab::Session {
         if (modal) {
             Input idle;
             idle.mouse = input.mouse;
-            actions_ = controls_.read(idle, bindings(), actions_, camera.viewport);
+            actions_ = controls_.read(idle, bindings(), actions_, camera.viewport, input);
             return;
         }
         const auto before = controller_.selected_mover();
@@ -223,7 +224,7 @@ class FactorySession final : public kinetra_lab::Session {
             return std::ranges::find(panel_touches_, finger.went_down) != panel_touches_.end();
         });
         const bool grabbing = actions_.drag_from.has_value();
-        actions_ = controls_.read(played, bindings(), actions_, camera.viewport);
+        actions_ = controls_.read(played, bindings(), actions_, camera.viewport, input);
         if (actions_.drag_from && !grabbing &&
             (captured || examination.captured || on_panel(*actions_.drag_from)))
             actions_.drag_from.reset();
@@ -295,6 +296,7 @@ class FactorySession final : public kinetra_lab::Session {
     void ui_frame(const Input &input, const Camera2D &camera, double elapsed, Runtime *runtime) {
         const auto entries =
             kinetra::entries_while_visible(menu_, [this] { return controller_.menu(layer_color); });
+        guide_.keep_clear(controls_.areas(guide_.theme()));
         guide_.frame(input, camera, elapsed, runtime, settings_.visible(), [&](ui::Frame &frame) {
             if (report_screen_) {
                 report_frame(frame, {{0, 0}, camera.viewport}, runtime != nullptr || settings_.visible());
