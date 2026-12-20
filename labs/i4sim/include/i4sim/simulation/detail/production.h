@@ -25,6 +25,7 @@ class Production {
     std::uint64_t add_product(ProductKind kind, std::size_t movers, std::uint64_t tick);
     void generate(std::size_t movers, std::uint64_t tick);
     void toggle_producer(std::size_t index);
+    void stop_producer(std::size_t index, bool stopped);
     void add_distance(std::uint64_t product, float moved);
     void update(Goals &goals);
 

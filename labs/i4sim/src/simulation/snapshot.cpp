@@ -33,7 +33,7 @@ using kinetra::float_text;
 using kinetra::number_of;
 using kinetra::point_text;
 
-constexpr std::string_view state_heading = "i4sim-state 3";
+constexpr std::string_view state_heading = "i4sim-state 4";
 
 std::string motion_line(const MotionSettings &motion) {
     const auto flag = flag_text;
@@ -246,6 +246,17 @@ std::uint64_t Simulation::fingerprint() const {
         hash.add(product.step);
     }
     hash.add(production_.completed());
+    if (!disruptions_.empty() || !scheduled_.empty()) {
+        for (const auto &applied : disruptions_) {
+            hash.add(int(applied.disruption.kind));
+            hash.add(applied.disruption.target);
+            hash.add(applied.disruption.active);
+            hash.add(applied.tick);
+        }
+        for (const auto &producer : production_.producers())
+            hash.add(producer.blocked);
+        hash.add(next_scheduled_);
+    }
     return hash.value();
 }
 
@@ -268,6 +279,13 @@ void Simulation::store(std::ostream &out) const {
     stalls_.store_state(state);
     waiting_.store_state(state);
     make_way_.store_state(state);
+    state.line("disruptions") << disruptions_.size() << scheduled_.size() << next_scheduled_;
+    for (const auto &applied : disruptions_)
+        state.line("applied") << applied.disruption.kind << applied.disruption.target
+                              << applied.disruption.active << applied.tick << applied.delayed;
+    for (const auto &entry : scheduled_)
+        state.line("scheduled") << entry.disruption.kind << entry.disruption.target << entry.disruption.active
+                                << entry.seconds;
     state.line("end");
 }
 
@@ -276,7 +294,7 @@ Simulation Simulation::restored(std::istream &in) {
     {
         std::string heading;
         if (!std::getline(in, heading) || heading != state_heading)
-            throw std::runtime_error("Not an i4sim state of version 3: '" + heading + "'");
+            throw std::runtime_error("Not an i4sim state of version 4: '" + heading + "'");
     }
     reader.line("seed");
     const auto seed = number_of<std::uint32_t>(reader.words(2)[1], "seed");
@@ -322,9 +340,44 @@ Simulation Simulation::restored(std::istream &in) {
     s.stalls_.restore_state(state, s.fleet_.movers.size());
     s.waiting_.restore_state(state);
     s.make_way_.restore_state(state, s.fleet_.movers.size());
+    s.restore_disruptions(state);
     state.line("end");
     state.end_line();
     return simulation;
+}
+
+void Simulation::restore_disruptions(kinetra::StateReader &state) {
+    state.line("disruptions");
+    const auto applied = state.value<std::size_t>(), scheduled = state.value<std::size_t>();
+    next_scheduled_ = state.value<std::size_t>();
+    if (applied > ticks_ + 1 || scheduled > std::size_t{1} << 20 || next_scheduled_ > scheduled)
+        throw std::runtime_error("i4sim state: invalid disruption counts");
+    const auto target = [this](kinetra::StateReader &line) {
+        Disruption disruption;
+        disruption.kind = line.choice(DisruptionKind::producer_stop);
+        line >> disruption.target >> disruption.active;
+        const auto count = disruption.kind == DisruptionKind::mover_failure ? fleet_.movers.size()
+                                                                            : production_.producers().size();
+        if (disruption.target >= count)
+            throw std::runtime_error("i4sim state: invalid disruption target");
+        return disruption;
+    };
+    disruptions_.resize(applied);
+    for (auto &entry : disruptions_) {
+        state.line("applied");
+        entry.disruption = target(state);
+        state >> entry.tick >> entry.delayed;
+        if (entry.tick > ticks_ + 1)
+            throw std::runtime_error("i4sim state: invalid disruption tick");
+    }
+    scheduled_.resize(scheduled);
+    for (auto &entry : scheduled_) {
+        state.line("scheduled");
+        entry.disruption = target(state);
+        state >> entry.seconds;
+        if (!std::isfinite(entry.seconds) || entry.seconds < 0)
+            throw std::runtime_error("i4sim state: invalid scheduled disruption");
+    }
 }
 
 void store_snapshot(std::ostream &out, const Simulation &simulation) {

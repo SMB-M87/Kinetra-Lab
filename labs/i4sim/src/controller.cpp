@@ -2,6 +2,8 @@
 
 #include "kinetra_lab/input.h"
 
+#include <kinetra/view/ui/touch_target.h>
+
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
@@ -39,6 +41,7 @@ const kinetra::Bindings<FactoryAction> &bindings() {
         result[FactoryAction::forces] = {{{Key::four}}, {}};
         result[FactoryAction::borders] = {{{Key::five}}, {}};
         result[FactoryAction::detection] = {{{Key::six}}, {}};
+        result[FactoryAction::disrupt] = {{{Key::c}}, {}};
         return result;
     }();
     return factory;
@@ -112,6 +115,9 @@ void FactoryController::handle_keys(const FactoryActions &actions, Camera2D &cam
         blueprint_.simulation().set_workload(!simulation().workload());
     if (hit(FactoryAction::fit))
         view_.frame_scene_now(camera, simulation().blueprint().dimension);
+    if (hit(FactoryAction::disrupt))
+        if (const auto next = selected_disruption())
+            disrupt(*next);
     const std::pair<FactoryAction, Layer> layer_actions[]{
         {FactoryAction::grid, Layer::grid},       {FactoryAction::heatmap, Layer::heatmap},
         {FactoryAction::paths, Layer::paths},     {FactoryAction::forces, Layer::forces},
@@ -125,24 +131,59 @@ void FactoryController::handle_keys(const FactoryActions &actions, Camera2D &cam
         blueprint_.double_update_rate();
 }
 
-void FactoryController::pick(Vec2 point, bool toggle) {
+std::optional<Disruption> FactoryController::selected_disruption() const {
+    if (!loaded())
+        return std::nullopt;
+    const auto next = [this](DisruptionKind kind, std::size_t target) {
+        return Disruption{kind, target, !simulation().disrupted(kind, target)};
+    };
+    if (const auto mover = view_.selected_mover())
+        return next(DisruptionKind::mover_failure, *mover);
+    if (const auto producer = view_.selected_producer())
+        return next(DisruptionKind::producer_stop, *producer);
+    return std::nullopt;
+}
+
+bool FactoryController::disrupt(Disruption disruption) {
+    return loaded() && blueprint_.simulation().disrupt(disruption);
+}
+
+void FactoryController::pick(Vec2 at, const Camera2D &camera, kinetra::Device device, bool toggle) {
     auto &simulation = blueprint_.simulation();
-    for (std::size_t i = 0; i < simulation.fleet().movers.size(); ++i)
-        if (bounds(simulation.fleet().movers[i].body).overlaps({point, point})) {
-            view_.select_mover(i);
-            if (toggle)
-                simulation.toggle_mover(i);
-            return;
-        }
+    const auto &movers = simulation.fleet().movers;
+    const auto &producers = simulation.production().producers();
+    const auto screen_rect = [&camera](Vec2 low, Vec2 high) {
+        const Vec2 a = camera.world_to_screen(flip_y(low)), b = camera.world_to_screen(flip_y(high));
+        const Vec2 corner{std::min(a.x, b.x), std::min(a.y, b.y)};
+        return kinetra::ui::Rect{corner, Vec2{std::max(a.x, b.x), std::max(a.y, b.y)} - corner};
+    };
+    std::vector<kinetra::ui::Rect> rects;
+    rects.reserve(movers.size() + producers.size());
+    for (const auto &mover : movers) {
+        const auto box = bounds(mover.body);
+        rects.push_back(screen_rect(box.min, box.max));
+    }
     const auto cell = simulation.blueprint().cell_size;
-    const float radius = std::max(cell.x, cell.y) / 2;
-    for (std::size_t i = 0; i < simulation.production().producers().size(); ++i)
-        if (distance(point, simulation.production().producers()[i].definition.position) <= radius) {
-            view_.select_producer(i);
-            if (toggle)
-                simulation.toggle_producer(i);
-            return;
-        }
+    const Vec2 reach{std::max(cell.x, cell.y) / 2, std::max(cell.x, cell.y) / 2};
+    for (const auto &producer : producers)
+        rects.push_back(
+            screen_rect(producer.definition.position - reach, producer.definition.position + reach));
+    const float minimum =
+        device == kinetra::Device::touch ? kinetra::ui::touch_minimum(device, density_) : mouse_pick_pixels;
+    const auto hit = kinetra::ui::touch_hit(rects, at, minimum);
+    if (hit && *hit < movers.size()) {
+        view_.select_mover(*hit);
+        if (toggle)
+            simulation.toggle_mover(*hit);
+        return;
+    }
+    if (hit) {
+        const auto index = *hit - movers.size();
+        view_.select_producer(index);
+        if (toggle)
+            simulation.toggle_producer(index);
+        return;
+    }
     if (!toggle)
         view_.clear_selected_producer();
 }
@@ -166,7 +207,7 @@ void FactoryController::handle_pointer(const FactoryActions &actions, const Came
         else
             blueprint_.show_for_a_while(goal_rejection_message(*result.rejection));
     } else {
-        pick(point, right_clicked && !shift);
+        pick(at, camera, actions.device, right_clicked && !shift);
     }
 }
 
@@ -175,6 +216,7 @@ void FactoryController::handle_input(double elapsed, const Input &input, Camera2
     if (!std::isfinite(elapsed) || elapsed < 0)
         throw std::invalid_argument("Frame time must be finite and not negative");
     kinetra_lab::read_time_keys(input, time(), panels.debug_mode);
+    density_ = input.density;
     read_ = kinetra::read_actions(input, bindings(), read_);
     handle_input(elapsed, read_, camera, panels);
 }

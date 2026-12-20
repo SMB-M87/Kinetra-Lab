@@ -216,7 +216,7 @@ TEST_CASE("an i4sim snapshot refuses what is not one, and a state that does not 
                          std::runtime_error);
     CHECK_THROWS_WITH_AS(restored(replaced(" i4sim 3 ", " i4sim 1 ")), doctest::Contains("version 1"),
                          std::runtime_error);
-    CHECK_THROWS_WITH_AS(restored(replaced("i4sim-state 3", "i4sim-state 9")),
+    CHECK_THROWS_WITH_AS(restored(replaced("i4sim-state 4", "i4sim-state 9")),
                          doctest::Contains("i4sim state"), std::runtime_error);
     CHECK_THROWS_WITH_AS(restored(replaced("\nend\n", "\n")), doctest::Contains("end"), std::runtime_error);
     CHECK_THROWS_WITH_AS(restored(replaced("\nseed 7\n", "\nseed seven\n")), doctest::Contains("seed"),

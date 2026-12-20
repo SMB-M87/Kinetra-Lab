@@ -63,6 +63,69 @@ unsigned throughput_bin_seconds(double seconds) {
     return unsigned(std::min(blocks * longest, double(std::numeric_limits<unsigned>::max())));
 }
 
+std::string target_id(const Simulation &simulation, const Disruption &disruption) {
+    return disruption.kind == DisruptionKind::mover_failure
+               ? simulation.fleet().movers.at(disruption.target).definition.id
+               : simulation.production().producers().at(disruption.target).definition.id;
+}
+
+std::vector<Recovery> recoveries(const Simulation &simulation) {
+    std::vector<double> finished;
+    for (const auto &product : simulation.production().completed_products())
+        finished.push_back(simulation.time_at(product.finished));
+    std::ranges::sort(finished);
+    const auto count = [&finished](double from, double to) {
+        return double(std::upper_bound(finished.begin(), finished.end(), to) -
+                      std::upper_bound(finished.begin(), finished.end(), from));
+    };
+    const auto boundary = [&simulation](std::uint64_t tick) {
+        return simulation.time_at(tick > 0 ? tick - 1 : 0);
+    };
+    const double now = simulation.time();
+    const auto &applied = simulation.disruptions();
+    std::vector<Recovery> result;
+    for (std::size_t i = 0; i < applied.size(); ++i) {
+        if (!applied[i].disruption.active)
+            continue;
+        Recovery recovery;
+        recovery.start = applied[i];
+        recovery.start_seconds = boundary(applied[i].tick);
+        for (std::size_t j = i + 1; j < applied.size(); ++j)
+            if (applied[j].disruption.kind == applied[i].disruption.kind &&
+                applied[j].disruption.target == applied[i].disruption.target) {
+                recovery.ended = applied[j].tick;
+                recovery.ended_seconds = boundary(applied[j].tick);
+                break;
+            }
+        const double start = recovery.start_seconds;
+        recovery.window_seconds = std::min(recovery_window_seconds, start);
+        const double window = recovery.window_seconds;
+        if (window < shortest_recovery_window) {
+            result.push_back(recovery);
+            continue;
+        }
+        const double before = count(start - window, start);
+        recovery.before_per_minute = before * 60 / window;
+        const double since = std::min(window, now - start);
+        if (since >= shortest_recovery_window)
+            recovery.now_per_minute = count(now - since, now) * 60 / since;
+        const double target = recovered_share * before;
+        if (before > 0 && start + window <= now) {
+            if (count(start, start + window) >= target)
+                recovery.back_after = window;
+            else
+                for (auto at = std::upper_bound(finished.begin(), finished.end(), start + window);
+                     at != finished.end() && *at <= now; ++at)
+                    if (count(*at - window, *at) >= target) {
+                        recovery.back_after = *at - start;
+                        break;
+                    }
+        }
+        result.push_back(recovery);
+    }
+    return result;
+}
+
 RunReport run_report(const Simulation &simulation) {
     RunReport report;
     const auto &motion = simulation.motion();
@@ -81,6 +144,7 @@ RunReport run_report(const Simulation &simulation) {
     report.stall_count = simulation.stalls().stall_count();
     report.throughput = throughput_of(simulation);
     report.presence = presence_of(simulation);
+    report.disruptions = recoveries(simulation);
     double waiting = 0;
     for (std::size_t i = 0; i < movers.size(); ++i) {
         const auto &mover = movers[i];
