@@ -159,12 +159,25 @@ std::string watchable_replay(const kinetra::EpisodeResult &result, Difficulty di
                                            },
                                        .tick = [&run] { return run.ticks(); },
                                        .fingerprint = [&run] { return run.fingerprint(); }};
-    kinetra::replay(record, target, {.stop_at_divergence = false});
+    const auto replayed = kinetra::replay(record, target, {.stop_at_divergence = false});
+    const auto refused = [&result](const std::string &why) {
+        return std::runtime_error("No replay of seed " + std::to_string(result.seed) + ": " + why);
+    };
+    if (!replayed.arrived)
+        throw refused("the replay stopped after " + std::to_string(replayed.frames) + " frames");
+    if (const auto &divergence = replayed.divergence;
+        divergence && !(divergence->frame && *divergence->frame + 1 == replayed.frames &&
+                        divergence->reason == "fingerprint"))
+        throw refused(
+            "the replay diverged from the episode " +
+            (divergence->frame ? "at frame " + std::to_string(*divergence->frame) : "at its start") + " (" +
+            divergence->reason + ")");
+    if (run.target().outcome() != result.outcome)
+        throw refused("the replay ended another round than the episode scored");
     auto text = recorder.finish(live, "");
     if (!text)
-        throw std::runtime_error("No replay of seed " + std::to_string(result.seed) + ": " +
-                                 (recorder.why_dropped().empty() ? std::string("the episode ran no frame")
-                                                                 : recorder.why_dropped()));
+        throw refused(recorder.why_dropped().empty() ? std::string("the episode ran no frame")
+                                                     : recorder.why_dropped());
     return std::move(*text);
 }
 

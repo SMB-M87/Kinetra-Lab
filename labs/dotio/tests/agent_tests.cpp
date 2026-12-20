@@ -179,6 +179,8 @@ TEST_CASE("the replay of an episode opens in Dotio's replay window and plays to 
         player.step();
     CHECK(player.finished());
     CHECK_FALSE(player.divergence());
+    CHECK(dotio::round_outcome(player.shown().simulation()).number("seconds") ==
+          result.outcome.number("seconds"));
 }
 
 TEST_CASE("an episode's score and the summary name the seconds, the reason and the seeds") {
@@ -422,6 +424,34 @@ TEST_CASE("a replay that cannot be made is an error that names the seed") {
     const kinetra::EpisodeResult empty{.seed = 1005, .record = out.str()};
     CHECK_THROWS_WITH_AS(dotio::watchable_replay(empty, dotio::Difficulty::legendary),
                          doctest::Contains("No replay of seed 1005"), std::runtime_error);
+}
+
+TEST_CASE("a replay that diverges from its episode before the last frame is an error that names the frame") {
+    const auto result = episodes(dotio::AgentPolicy::rules, dotio::Difficulty::legendary, {1005}, 20).front();
+    CHECK_NOTHROW(dotio::watchable_replay(result, dotio::Difficulty::legendary));
+    std::istringstream in(result.record);
+    auto record = kinetra::read_run_record(in, dotio::record_kind);
+    REQUIRE(record.frames.size() >= 3);
+    record.frames[record.frames.size() / 2].state.fingerprint ^= 1;
+    std::ostringstream out;
+    kinetra::write_run_record(out, record);
+    auto diverged = result;
+    diverged.record = out.str();
+    CHECK_THROWS_WITH_AS(
+        dotio::watchable_replay(diverged, dotio::Difficulty::legendary),
+        doctest::Contains("No replay of seed 1005: the replay diverged from the episode at frame " +
+                          std::to_string(record.frames[record.frames.size() / 2].frame) + " (fingerprint)"),
+        std::runtime_error);
+}
+
+TEST_CASE("a replay that ends another round than the episode scored is an error") {
+    auto result = episodes(dotio::AgentPolicy::rules, dotio::Difficulty::legendary, {1005}, 20).front();
+    for (auto &each : result.outcome.numbers)
+        if (each.name == "seconds")
+            each.value += 1;
+    CHECK_THROWS_WITH_AS(dotio::watchable_replay(result, dotio::Difficulty::legendary),
+                         doctest::Contains("No replay of seed 1005: the replay ended another round"),
+                         std::runtime_error);
 }
 
 TEST_CASE("a round still running counts until it uses invulnerability or a balance change") {

@@ -100,10 +100,15 @@ std::string named(const Options &options, std::string_view part) {
            std::string(dotio::difficulty_word(options.difficulty)) + '-' + std::string(part);
 }
 
-void write_watchable(const std::filesystem::path &folder, const Options &options,
-                     const kinetra::EpisodeResult &result, std::string_view which) {
-    write_text(folder / named(options, std::string(which) + '-' + std::to_string(result.seed) + ".txt"),
-               dotio::watchable_replay(result, options.difficulty));
+struct Watchable {
+    std::filesystem::path path;
+    std::string text;
+};
+
+Watchable watchable(const std::filesystem::path &folder, const Options &options,
+                    const kinetra::EpisodeResult &result, std::string_view which) {
+    return {folder / named(options, std::string(which) + '-' + std::to_string(result.seed) + ".txt"),
+            dotio::watchable_replay(result, options.difficulty)};
 }
 
 int run(const Options &options) {
@@ -140,12 +145,15 @@ int run(const Options &options) {
     const auto summary_value = kinetra::parse_json(summary);
     const auto best_seed = std::uint64_t(summary_value.at("best_seed").integer());
     const auto worst_seed = std::uint64_t(summary_value.at("worst_seed").integer());
+    std::vector<Watchable> replays;
     for (const auto &result : results) {
         if (result.seed == best_seed)
-            write_watchable(folder, options, result, "best");
+            replays.push_back(watchable(folder, options, result, "best"));
         if (result.seed == worst_seed && worst_seed != best_seed)
-            write_watchable(folder, options, result, "worst");
+            replays.push_back(watchable(folder, options, result, "worst"));
     }
+    for (const auto &each : replays)
+        write_text(each.path, each.text);
     return 0;
 }
 
