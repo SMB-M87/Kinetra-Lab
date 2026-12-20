@@ -64,9 +64,41 @@ unsigned throughput_bin_seconds(double seconds) {
 }
 
 std::string target_id(const Simulation &simulation, const Disruption &disruption) {
-    return disruption.kind == DisruptionKind::mover_failure
-               ? simulation.fleet().movers.at(disruption.target).definition.id
-               : simulation.production().producers().at(disruption.target).definition.id;
+    switch (disruption.kind) {
+    case DisruptionKind::mover_failure:
+        return simulation.fleet().movers.at(disruption.target).definition.id;
+    case DisruptionKind::producer_stop:
+        return simulation.production().producers().at(disruption.target).definition.id;
+    case DisruptionKind::aisle_block: {
+        const auto width = std::size_t(simulation.floor_plan().grid().width());
+        return "AISLE " + std::to_string(disruption.target % width) + "," +
+               std::to_string(disruption.target / width);
+    }
+    case DisruptionKind::rush_order:
+        return "ORDER " + std::to_string(disruption.target);
+    }
+    return {};
+}
+
+namespace {
+void rush_lead(const Simulation &simulation, const AppliedDisruption &rush, Recovery &recovery) {
+    const auto &completed = simulation.production().completed_products();
+    const auto at = std::ranges::find(completed, std::uint64_t(rush.disruption.target), &Product::id);
+    if (at == completed.end())
+        return;
+    recovery.ended = at->finished;
+    recovery.ended_seconds = simulation.time_at(at->finished);
+    recovery.lead_seconds = simulation.time_at(at->finished) - simulation.time_at(at->created);
+    double total = 0;
+    std::size_t count = 0;
+    for (const auto &product : completed)
+        if (product.kind == at->kind && product.finished < rush.tick) {
+            total += simulation.time_at(product.finished) - simulation.time_at(product.created);
+            ++count;
+        }
+    if (count > 0)
+        recovery.usual_lead_seconds = total / double(count);
+}
 }
 
 std::vector<Recovery> recoveries(const Simulation &simulation) {
@@ -91,13 +123,16 @@ std::vector<Recovery> recoveries(const Simulation &simulation) {
         recovery.start = applied[i];
         recovery.target = target_id(simulation, applied[i].disruption);
         recovery.start_seconds = boundary(applied[i].tick);
-        for (std::size_t j = i + 1; j < applied.size(); ++j)
-            if (applied[j].disruption.kind == applied[i].disruption.kind &&
-                applied[j].disruption.target == applied[i].disruption.target) {
-                recovery.ended = applied[j].tick;
-                recovery.ended_seconds = boundary(applied[j].tick);
-                break;
-            }
+        if (applied[i].disruption.kind == DisruptionKind::rush_order)
+            rush_lead(simulation, applied[i], recovery);
+        else
+            for (std::size_t j = i + 1; j < applied.size(); ++j)
+                if (applied[j].disruption.kind == applied[i].disruption.kind &&
+                    applied[j].disruption.target == applied[i].disruption.target) {
+                    recovery.ended = applied[j].tick;
+                    recovery.ended_seconds = boundary(applied[j].tick);
+                    break;
+                }
         const double start = recovery.start_seconds;
         recovery.window_seconds = std::min(recovery_window_seconds, start);
         const double window = recovery.window_seconds;

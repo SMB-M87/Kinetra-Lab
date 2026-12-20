@@ -3,10 +3,14 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <fstream>
 #include <initializer_list>
 #include <limits>
+#include <optional>
+#include <sstream>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 
 namespace i4sim {
@@ -119,24 +123,102 @@ ScenarioGoal goal(const Json &object) {
     return {object.at("mover").get<std::string>(), json_fields::vector(object.at("position"))};
 }
 
+std::string number_text(double value) {
+    std::ostringstream text;
+    text << value;
+    return text.str();
+}
+
 ScenarioDisruption disruption(const Json &object) {
-    only_keys(object, {"seconds", "mover", "producer", "repair"}, "scenario.disruptions");
-    if (object.contains("mover") == object.contains("producer"))
-        throw std::runtime_error("A disruption names either a mover or a producer");
-    const char *key = object.contains("mover") ? "mover" : "producer";
-    if (!object.at(key).is_string() || object.at(key).get<std::string>().empty())
-        throw std::runtime_error(std::string("A disruption's ") + key + " must be an ID");
+    only_keys(object, {"seconds", "mover", "producer", "aisle", "product", "repair"}, "scenario.disruptions");
+    const int named = int(object.contains("mover")) + int(object.contains("producer")) +
+                      int(object.contains("aisle")) + int(object.contains("product"));
+    if (named != 1)
+        throw std::runtime_error("A disruption names one of a mover, a producer, an aisle or a product");
     if (!object.contains("seconds") || !object.at("seconds").is_number() ||
         !std::isfinite(object.at("seconds").get<double>()) || object.at("seconds").get<double>() < 0)
         throw std::runtime_error("A disruption needs seconds of zero or more");
-    return {object.at("seconds").get<double>(),
-            object.contains("mover") ? DisruptionKind::mover_failure : DisruptionKind::producer_stop,
-            object.at(key).get<std::string>(), flag(object, "repair", false)};
+    const double seconds = object.at("seconds").get<double>();
+    const bool repair = flag(object, "repair", false);
+    if (object.contains("aisle")) {
+        const auto &aisle = object.at("aisle");
+        if (aisle.is_number_unsigned())
+            return {seconds, DisruptionKind::aisle_block, std::to_string(aisle.get<std::uint64_t>()), repair};
+        if (!aisle.is_object())
+            throw std::runtime_error("A disruption's aisle is a cell number or a position {x, y}");
+        only_keys(aisle, {"x", "y"}, "scenario.disruptions[].aisle");
+        const auto point = json_fields::vector(aisle);
+        return {seconds, DisruptionKind::aisle_block, number_text(point.x) + "," + number_text(point.y),
+                repair};
+    }
+    if (object.contains("product")) {
+        if (!object.at("product").is_number_unsigned())
+            throw std::runtime_error("A disruption's product is a product number");
+        if (repair)
+            throw std::runtime_error("A rush order cannot be repaired");
+        return {seconds, DisruptionKind::rush_order,
+                std::to_string(object.at("product").get<std::uint64_t>()), false};
+    }
+    const char *key = object.contains("mover") ? "mover" : "producer";
+    if (!object.at(key).is_string() || object.at(key).get<std::string>().empty())
+        throw std::runtime_error(std::string("A disruption's ") + key + " must be an ID");
+    return {seconds, object.contains("mover") ? DisruptionKind::mover_failure : DisruptionKind::producer_stop,
+            object.at(key).get<std::string>(), repair};
+}
+}
+
+namespace {
+std::optional<std::uint64_t> whole_number(std::string_view text) {
+    if (text.empty() || text.size() >= 19 ||
+        !std::ranges::all_of(text, [](char c) { return c >= '0' && c <= '9'; }))
+        return std::nullopt;
+    return std::stoull(std::string(text));
+}
+
+std::optional<std::size_t> aisle_cell(const Simulation &simulation, std::string_view target) {
+    const auto &floor = simulation.floor_plan();
+    int cell = -1;
+    if (const auto comma = target.find(','); comma != std::string_view::npos) {
+        try {
+            std::size_t used = 0;
+            const std::string x(target.substr(0, comma)), y(target.substr(comma + 1));
+            const float px = std::stof(x, &used);
+            if (used != x.size())
+                return std::nullopt;
+            const float py = std::stof(y, &used);
+            if (used != y.size())
+                return std::nullopt;
+            cell = floor.grid().cell({px, py});
+        } catch (const std::logic_error &) {
+            return std::nullopt;
+        }
+    } else if (const auto number = whole_number(target);
+               number &&
+               *number < std::uint64_t(floor.grid().width()) * std::uint64_t(floor.grid().height())) {
+        cell = int(*number);
+    }
+    if (!floor.aisle_origin(cell))
+        return std::nullopt;
+    return std::size_t(cell);
 }
 }
 
 Disruption resolve_disruption(const Simulation &simulation, DisruptionKind kind, std::string_view target,
                               bool repair) {
+    if (kind == DisruptionKind::aisle_block) {
+        const auto cell = aisle_cell(simulation, target);
+        if (!cell)
+            throw std::runtime_error("A disruption names no aisle on free floor: " + std::string(target));
+        return {kind, *cell, !repair};
+    }
+    if (kind == DisruptionKind::rush_order) {
+        const auto product = whole_number(target);
+        if (!product)
+            throw std::runtime_error("A rush order names a product number: " + std::string(target));
+        if (repair)
+            throw std::runtime_error("A rush order cannot be repaired");
+        return {kind, std::size_t(*product), true};
+    }
     std::optional<std::size_t> index;
     const auto find = [&](const auto &items) {
         for (std::size_t i = 0; i < items.size(); ++i)

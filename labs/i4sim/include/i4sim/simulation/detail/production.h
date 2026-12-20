@@ -27,6 +27,9 @@ class Production {
     void toggle_producer(std::size_t index);
     void stop_producer(std::size_t index, bool stopped);
     void add_distance(std::uint64_t product, float moved);
+    std::optional<std::size_t> rush(std::uint64_t product);
+    bool rushed(std::uint64_t product) const;
+    void restore_rush(std::uint64_t product);
     void update(Goals &goals);
 
     void store_state(kinetra::StateWriter &out) const;
@@ -53,6 +56,9 @@ class Production {
     }
 
     void enqueue(Producer &producer, std::uint64_t product);
+    std::size_t rush_position(const Producer &producer) const;
+    Product *find(std::uint64_t product);
+    const Product *find(std::uint64_t product) const;
     void dequeue(Producer &producer, std::uint64_t product);
 
     void schedule(Product &product, Goals &goals);

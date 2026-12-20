@@ -13,7 +13,9 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace i4sim {
@@ -40,9 +42,44 @@ std::string percent_text(double share) {
 }
 
 std::string disruption_chip_label(Disruption next, kinetra::Device device) {
-    const bool mover = next.kind == DisruptionKind::mover_failure;
-    const std::string action = next.active ? (mover ? "BREAK" : "STOP") : (mover ? "REPAIR" : "START");
-    return device == kinetra::Device::touch ? action : "B  " + action;
+    std::string_view action;
+    switch (next.kind) {
+    case DisruptionKind::mover_failure:
+        action = next.active ? "BREAK" : "REPAIR";
+        break;
+    case DisruptionKind::producer_stop:
+        action = next.active ? "STOP" : "START";
+        break;
+    case DisruptionKind::aisle_block:
+        action = next.active ? "BLOCK AISLE" : "OPEN AISLE";
+        break;
+    case DisruptionKind::rush_order:
+        action = "RUSH";
+        break;
+    }
+    if (device == kinetra::Device::touch)
+        return std::string(action);
+    return std::string(next.kind == DisruptionKind::rush_order ? "U  " : "B  ") + std::string(action);
+}
+
+namespace {
+struct RecoveryWords {
+    std::string_view started, ended, delayed{"DELAYED "};
+};
+
+RecoveryWords recovery_words(DisruptionKind kind) {
+    switch (kind) {
+    case DisruptionKind::mover_failure:
+        return {" FAILED AT ", ", REPAIRED AT "};
+    case DisruptionKind::producer_stop:
+        return {" STOPPED AT ", ", STARTED AT "};
+    case DisruptionKind::aisle_block:
+        return {" CLOSED AT ", ", OPENED AT ", "REROUTED "};
+    case DisruptionKind::rush_order:
+        break;
+    }
+    return {" RUSHED AT ", ", FINISHED AT ", "OVERTOOK "};
+}
 }
 
 std::vector<std::string> recovery_lines(const Simulation &simulation) {
@@ -50,13 +87,15 @@ std::vector<std::string> recovery_lines(const Simulation &simulation) {
     if (all.empty())
         return {};
     const auto &last = all.back();
-    const bool mover = last.start.disruption.kind == DisruptionKind::mover_failure;
+    const auto words = recovery_words(last.start.disruption.kind);
     std::vector<std::string> lines{"RECOVERY"};
-    std::string what =
-        last.target + (mover ? " FAILED AT " : " STOPPED AT ") + clock_text(last.start_seconds);
+    std::string what = last.target + std::string(words.started) + clock_text(last.start_seconds);
     if (last.ended_seconds)
-        what += (mover ? ", REPAIRED AT " : ", STARTED AT ") + clock_text(*last.ended_seconds);
+        what += std::string(words.ended) + clock_text(*last.ended_seconds);
     lines.push_back(std::move(what));
+    if (last.lead_seconds)
+        lines.push_back("LEAD TIME " + clock_text(*last.lead_seconds) +
+                        (last.usual_lead_seconds ? ", USUAL " + clock_text(*last.usual_lead_seconds) : ""));
     if (!last.before_per_minute)
         lines.emplace_back("THROUGHPUT: TOO EARLY TO COMPARE");
     else if (!last.now_per_minute)
@@ -72,7 +111,7 @@ std::vector<std::string> recovery_lines(const Simulation &simulation) {
     else if (last.before_per_minute && *last.before_per_minute > 0)
         lines.emplace_back("NOT BACK YET");
     if (last.start.delayed > 0)
-        lines.push_back("DELAYED " + std::to_string(last.start.delayed));
+        lines.push_back(std::string(words.delayed) + std::to_string(last.start.delayed));
     return lines;
 }
 
@@ -85,16 +124,21 @@ ui::Rect recovery_panel_rect(Vec2 viewport, std::size_t lines, float line_height
             {std::max(0.f, width), height}};
 }
 
-std::optional<DisruptionChip> place_disruption_chip(const Simulation &simulation, Disruption next,
-                                                    const kinetra::Camera2D &camera, kinetra::Device device,
-                                                    float density, float text_width,
-                                                    std::optional<ui::Rect> avoid) {
+std::vector<DisruptionChip> place_disruption_chips(const Simulation &simulation,
+                                                   std::span<const Disruption> all,
+                                                   const kinetra::Camera2D &camera, kinetra::Device device,
+                                                   float density, float text_width,
+                                                   std::optional<ui::Rect> avoid) {
+    if (all.empty())
+        return {};
+    const auto next = all.front();
     const Vec2 viewport = camera.viewport;
     const auto box = target_screen_box(simulation, camera, next.kind, next.target);
-    const float height = std::max(toolbar_bottom, ui::touch_minimum(device, density));
+    const float chip_height = std::max(toolbar_bottom, ui::touch_minimum(device, density));
+    const float height = float(all.size()) * chip_height + float(all.size() - 1) * gap;
     const float width = text_width + 2 * padding;
     if (width + 2 * edge > viewport.x || height + toolbar_bottom + 2 * edge > viewport.y)
-        return std::nullopt;
+        return {};
     const float lowest = std::max(toolbar_bottom + edge, viewport.y - 4 * panel_line - edge - height);
     const auto fit = [&](Vec2 corner) {
         return ui::Rect{{std::clamp(corner.x, edge, viewport.x - edge - width),
@@ -147,7 +191,23 @@ std::optional<DisruptionChip> place_disruption_chip(const Simulation &simulation
             least = count;
             rect = candidates[i];
         }
-    return DisruptionChip{rect, disruption_chip_label(next, device), next};
+    std::vector<DisruptionChip> chips;
+    for (std::size_t i = 0; i < all.size(); ++i)
+        chips.push_back({{{rect.left(), rect.top() + float(i) * (chip_height + gap)}, {width, chip_height}},
+                         disruption_chip_label(all[i], device),
+                         all[i]});
+    return chips;
+}
+
+std::optional<DisruptionChip> place_disruption_chip(const Simulation &simulation, Disruption next,
+                                                    const kinetra::Camera2D &camera, kinetra::Device device,
+                                                    float density, float text_width,
+                                                    std::optional<ui::Rect> avoid) {
+    const std::array one{next};
+    auto chips = place_disruption_chips(simulation, one, camera, device, density, text_width, avoid);
+    if (chips.empty())
+        return std::nullopt;
+    return chips.front();
 }
 
 bool disruption_chip_hit(const DisruptionChip &chip, Vec2 point, kinetra::Device device, float density) {
@@ -175,6 +235,17 @@ std::optional<DisruptionChip> disruption_chip(const ui::Theme &theme, const Simu
     return place_disruption_chip(
         simulation, *next, camera, device, density,
         ui::text_width(theme, ui::TextRole::body, disruption_chip_label(*next, device)), avoid);
+}
+
+std::vector<DisruptionChip> disruption_chips(const ui::Theme &theme, const Simulation &simulation,
+                                             std::span<const Disruption> next,
+                                             const kinetra::Camera2D &camera, kinetra::Device device,
+                                             float density, std::optional<ui::Rect> avoid) {
+    float widest = 0;
+    for (const auto &disruption : next)
+        widest = std::max(
+            widest, ui::text_width(theme, ui::TextRole::body, disruption_chip_label(disruption, device)));
+    return place_disruption_chips(simulation, next, camera, device, density, widest, avoid);
 }
 
 void draw_disruption_chip(kinetra::Runtime &runtime, const DisruptionChip &chip, bool lit) {

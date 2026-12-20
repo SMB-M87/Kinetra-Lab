@@ -36,6 +36,7 @@ class ComparedRun {
 
     void follow(const BlueprintSession &leader);
     void step();
+    void mirror(const Simulation &leader);
 
     CompareChoice choice() const { return choice_; }
     const Simulation &simulation() const { return simulation_; }

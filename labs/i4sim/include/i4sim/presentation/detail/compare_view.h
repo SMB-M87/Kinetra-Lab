@@ -59,6 +59,11 @@ std::vector<kinetra_lab::PairedMeasure> compare_measures(const RunReport &a, con
 std::string compare_tag(CompareChoice choice, const MotionSettings &settings);
 std::string compare_tag(CompareChoice choice, const MotionSettings &shown, const MotionSettings &other);
 
+struct CompareSelection {
+    std::optional<std::size_t> mover;
+    std::optional<int> aisle;
+};
+
 class CompareView {
   public:
     bool comparing() const { return run_.has_value(); }
@@ -72,7 +77,8 @@ class CompareView {
     void advance(const BlueprintSession &leader, double elapsed);
     const std::vector<kinetra_lab::PairedMeasure> &measures() const { return measures_; }
     const std::string &heading() const { return heading_; }
-    void draw(kinetra::Runtime &runtime, const Simulation &leader, const kinetra::Camera2D &half) const;
+    void draw(kinetra::Runtime &runtime, const Simulation &leader, const kinetra::Camera2D &half,
+              CompareSelection selection = {}) const;
 
   private:
     void refresh(const Simulation &leader);
