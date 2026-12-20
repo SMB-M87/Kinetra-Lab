@@ -2143,6 +2143,28 @@ bool inside(const kinetra::ui::Rect &inner, const kinetra::ui::Rect &outer) {
 }
 }
 
+TEST_CASE("Evo's touch statistics keep their start when a line grows (#1156)") {
+    for (const Vec2 viewport : {Vec2{390, 844}, Vec2{844, 390}}) {
+        CAPTURE(viewport.x);
+        PhoneScreen phone(evo::Configuration::open_world, viewport);
+        auto controls = evo::touch_controls();
+        kinetra::Actions<evo::PlayAction> touched;
+        touched.device = kinetra::Device::touch;
+        touched.read = true;
+        controls.read(SyntheticInput{}.next_frame(), evo::bindings(), touched, viewport);
+        phone.application().time().set_paused(false);
+        const auto narrow = evo::statistics_band(phone.application(), viewport, &controls, evo::theme());
+        phone.application().time().set_paused(true);
+        const auto wide = evo::statistics_band(phone.application(), viewport, &controls, evo::theme());
+        REQUIRE(narrow.has_value());
+        REQUIRE(wide.has_value());
+        REQUIRE_FALSE(narrow->rows.empty());
+        REQUIRE_FALSE(wide->rows.empty());
+        CHECK(wide->bounds.left() == narrow->bounds.left());
+        CHECK(wide->rows.front().corner.x == narrow->rows.front().corner.x);
+    }
+}
+
 TEST_CASE("on the common phone sizes the statistics panel stays on screen, below the top row, holds its "
           "rows and overlaps no other control, folded and open (#1057)") {
     for (const Vec2 viewport :

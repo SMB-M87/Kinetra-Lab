@@ -146,7 +146,7 @@ HudPlace hud_place(Vec2 viewport, const Simulation &simulation, const HudContent
     if (!content.message.empty())
         widest = std::max(widest, std::min(kinetra::text_width(content.message), room / hud::text_scale));
     const float scale = widest > 0 ? std::clamp(room / widest, 0.f, hud::text_scale) : hud::text_scale;
-    const float start = std::max(left + hud::margin, (left + right - widest * scale) / 2);
+    const float start = left + hud::margin;
     const float width = scale > 0 ? std::max(0.f, (right - hud::margin - start) / scale) : 0;
     return {start, scale, width};
 }
