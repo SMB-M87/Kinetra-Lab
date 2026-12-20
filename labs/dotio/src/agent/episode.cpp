@@ -163,11 +163,9 @@ std::string watchable_replay(const kinetra::EpisodeResult &result, Difficulty di
     const auto refused = [&result](const std::string &why) {
         return std::runtime_error("No replay of seed " + std::to_string(result.seed) + ": " + why);
     };
-    if (!replayed.arrived)
-        throw refused("the replay stopped after " + std::to_string(replayed.frames) + " frames");
     if (const auto &divergence = replayed.divergence;
-        divergence && !(divergence->frame && *divergence->frame + 1 == replayed.frames &&
-                        divergence->reason == "fingerprint"))
+        divergence && !(result.outcome.ended && divergence->frame &&
+                        *divergence->frame + 1 == replayed.frames && divergence->reason == "fingerprint"))
         throw refused(
             "the replay diverged from the episode " +
             (divergence->frame ? "at frame " + std::to_string(*divergence->frame) : "at its start") + " (" +

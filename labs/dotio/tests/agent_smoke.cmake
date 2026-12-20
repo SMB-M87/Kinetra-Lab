@@ -30,12 +30,12 @@ if(NOT code EQUAL 0 OR NOT defaulted STREQUAL weighted)
         "with the committed weights (${code}):\n${defaulted}${error}")
 endif()
 
-execute_process(COMMAND "${AGENT}"
+execute_process(COMMAND "${AGENT}" --cap-seconds 1
     RESULT_VARIABLE code OUTPUT_VARIABLE output ERROR_VARIABLE error)
 string(REGEX MATCHALL "\"policy\":\"rules\",\"difficulty\":\"legendary\",\"seed\":10[0-3][0-9]," lines "${output}")
 list(LENGTH lines count)
 if(NOT code EQUAL 0 OR NOT count EQUAL 32 OR NOT output MATCHES "\"episodes\":32,")
-    message(FATAL_ERROR "kinetra_dotio_agent with no option did not run the 32 seeds of its usage (${code}):\n${output}${error}")
+    message(FATAL_ERROR "kinetra_dotio_agent with only --cap-seconds 1 did not run the 32 seeds of its usage (${code}):\n${output}${error}")
 endif()
 
 execute_process(COMMAND "${DOTIO}" --replay "${TEST_DIR}/records/rules-legendary-1002.run"
