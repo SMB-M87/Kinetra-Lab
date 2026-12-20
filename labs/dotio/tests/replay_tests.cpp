@@ -278,3 +278,103 @@ TEST_CASE("the kept replay of a version still plays on this build (#477)") {
 TEST_CASE("write the kept replay of this version" * doctest::skip()) {
     std::ofstream(DOTIO_TEST_DATA "/replay-v1-seed-42.txt") << played_run(42, Difficulty::hard);
 }
+
+TEST_CASE("a recording gives its replay once, and a recorder that saw no frame gives none (#477)") {
+    Live fresh(42, Difficulty::hard);
+    CHECK_FALSE(fresh.recorder.finish(fresh.application, "2026-12-20"));
+
+    Live *live = nullptr;
+    const auto text = played_run(42, Difficulty::hard, &live);
+    CHECK_FALSE(text.empty());
+    CHECK_FALSE(live->recorder.recording());
+    CHECK_FALSE(live->recorder.finish(live->application, "2026-12-20"));
+}
+
+TEST_CASE("a replay whose seed, difficulty, kills or marks cannot be read is refused (#477)") {
+    const auto text = played_run(42, Difficulty::hard);
+    const auto changed = [&text](std::string_view from, std::string_view to) {
+        auto copy = text;
+        const auto at = copy.find(from);
+        REQUIRE(at != std::string::npos);
+        copy.replace(at, from.size(), to);
+        return copy;
+    };
+    const auto refused = [](const std::string &damaged) {
+        CAPTURE(damaged.substr(0, 160));
+        const auto opening = open_replay(damaged);
+        CHECK_FALSE(opening.replay);
+        CHECK(opening.refusal.starts_with("Not a Dotio replay: "));
+    };
+    refused(changed("seed 42\n", "seed 4294967338\n"));
+    refused(changed("config difficulty hard", "config difficulty impossible"));
+    auto no_kills = text;
+    const auto kills_at = no_kills.find("config kills ") + 13;
+    no_kills.replace(kills_at, no_kills.find('\n', kills_at) - kills_at, "many");
+    refused(no_kills);
+    refused(changed("config date", "config kill-ticks soon\nconfig date"));
+}
+
+TEST_CASE(
+    "a seek before the first tick shows the start, and a step back at the first frame stays there (#477)") {
+    const auto text = played_run(42, Difficulty::hard);
+    ReplayPlayer player(opened(text));
+    const auto first = player.replay().first_tick;
+    const auto start = player.replay().record.start.fingerprint;
+    CHECK(player.tick() == first);
+    CHECK(player.frame() == 0);
+    player.step_back();
+    CHECK(player.frame() == 0);
+    CHECK(player.tick() == first);
+    CHECK(player.shown().fingerprint() == start);
+    CHECK_FALSE(player.finished());
+
+    play_to_end(player);
+    REQUIRE(player.finished());
+    const auto end_tick = player.tick();
+    player.step();
+    CHECK(player.tick() == end_tick);
+
+    player.seek(0);
+    while (player.seeking())
+        player.advance(0);
+    CHECK(player.tick() == first);
+    CHECK(player.shown().fingerprint() == start);
+    CHECK(player.progress() == doctest::Approx(0.0));
+    CHECK_FALSE(player.divergence());
+}
+
+TEST_CASE("a paused or finished replay does not move on its own (#477)") {
+    ReplayPlayer player(opened(played_run(42, Difficulty::hard)));
+    const auto first = player.tick();
+    player.advance(5.0);
+    CHECK(player.tick() == first);
+    player.set_playing(true);
+    player.advance(-5.0);
+    CHECK(player.tick() == first);
+    play_to_end(player);
+    REQUIRE(player.finished());
+    player.set_playing(true);
+    CHECK_FALSE(player.playing());
+}
+
+TEST_CASE("a kill or hit mark is a tick of the run, in order, and kills are marked only when there are kills "
+          "(#477)") {
+    for (const std::uint32_t seed : {3u, 42u, 7u}) {
+        CAPTURE(seed);
+        Live *live = nullptr;
+        const auto replay = opened(played_run(seed, Difficulty::easy, &live));
+        const auto in_run = [&replay](const std::vector<std::uint64_t> &ticks) {
+            for (std::size_t i = 0; i < ticks.size(); ++i) {
+                CHECK(ticks[i] > replay.first_tick);
+                CHECK(ticks[i] <= replay.last_tick);
+                if (i > 0)
+                    CHECK(ticks[i] > ticks[i - 1]);
+            }
+        };
+        in_run(replay.marks.kills);
+        in_run(replay.marks.hits);
+        CHECK(replay.marks.kills.size() <= static_cast<std::size_t>(replay.kills));
+        CHECK(replay.marks.kills.empty() == (replay.kills == 0));
+        CHECK_FALSE(replay.marks.hits.empty());
+    }
+}

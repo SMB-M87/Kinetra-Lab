@@ -82,3 +82,40 @@ TEST_CASE("a downloaded replay is named by its seed and date (#477)") {
     REQUIRE(opening.replay);
     CHECK(replay_download_name(*opening.replay) == "dotio-replay-42-2026-12-20.txt");
 }
+
+TEST_CASE("a downloaded replay's name stays a file name whatever date the replay names (#477)") {
+    auto opening = open_replay(kept_replay());
+    REQUIRE(opening.replay);
+    for (const std::string date : {"../../.config/autostart/run", "..\\..\\run", "/etc/run", "a/b"}) {
+        CAPTURE(date);
+        opening.replay->date = date;
+        const auto name = replay_download_name(*opening.replay);
+        CHECK(name.starts_with("dotio-replay-42"));
+        CHECK(name.ends_with(".txt"));
+        CHECK(name.find('/') == std::string::npos);
+        CHECK(name.find('\\') == std::string::npos);
+    }
+}
+
+TEST_CASE("a new best replaces its difficulty's best, and the best of each difficulty stays pinned (#477)") {
+    const auto hard = kept_replay();
+    auto legendary = hard;
+    legendary.replace(legendary.find("config difficulty hard"), 22, "config difficulty legendary");
+    REQUIRE(open_replay(legendary).replay);
+    kinetra_lab::MemoryStore store;
+    CHECK(keep_replay(store, false, dated(hard, 1), "20261220-000001", 42, Difficulty::hard).best_kept);
+    CHECK(keep_replay(store, false, dated(hard, 2), "20261220-000002", 42, Difficulty::hard).best_kept);
+    CHECK(keep_replay(store, false, legendary, "20261220-000003", 42, Difficulty::legendary).best_kept);
+    for (int run = 1; run <= 12; ++run)
+        CHECK(keep_replay(store, false, dated(hard, run), "20261220-0001" + std::to_string(10 + run), 42, {})
+                  .kept);
+    const auto listed = list_replays(store);
+    REQUIRE(listed.size() >= 2);
+    CHECK(listed[0].entry == best_replay_entry(Difficulty::legendary));
+    CHECK(listed[0].best);
+    CHECK(listed[1].entry == best_replay_entry(Difficulty::hard));
+    CHECK(listed[1].best);
+    CHECK(listed[1].date == "2026-11-12");
+    for (std::size_t i = 2; i < listed.size(); ++i)
+        CHECK_FALSE(listed[i].best);
+}
