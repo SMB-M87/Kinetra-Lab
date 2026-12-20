@@ -88,7 +88,7 @@ endif()
 if(KINETRA_BUILD_RUNTIME)
     add_library(kinetra_dotio_presentation src/presentation/end_screen.cpp src/presentation/hud_file.cpp
         src/presentation/hud_grips.cpp src/presentation/map.cpp src/presentation/presentation.cpp
-        src/presentation/record_file.cpp src/presentation/session.cpp
+        src/presentation/record_file.cpp src/presentation/replay_file.cpp src/presentation/session.cpp
         src/presentation/settings_file.cpp)
     target_link_libraries(kinetra_dotio_presentation
         PUBLIC kinetra_dotio_logic kinetra_dotio_replay kinetra_lab kinetra_lab_storage Kinetra::Runtime)
@@ -96,6 +96,10 @@ endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     kinetra_add_doctest(kinetra_dotio_record_file_tests PREFIX kinetra_dotio_record_file
         SOURCES tests/record_file_tests.cpp LIBRARIES kinetra_dotio_presentation)
+    kinetra_add_doctest(kinetra_dotio_replay_file_tests PREFIX kinetra_dotio_replay_file
+        SOURCES tests/replay_file_tests.cpp LIBRARIES kinetra_dotio_presentation)
+    target_compile_definitions(kinetra_dotio_replay_file_tests PRIVATE
+        DOTIO_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
     kinetra_add_doctest(kinetra_dotio_settings_file_tests PREFIX kinetra_dotio_settings_file
         SOURCES tests/settings_file_tests.cpp LIBRARIES kinetra_dotio_presentation)
     kinetra_add_doctest(kinetra_dotio_end_screen_tests PREFIX kinetra_dotio_end_screen

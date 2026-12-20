@@ -1,0 +1,84 @@
+#include "dotio/presentation/replay_file.h"
+
+#include <doctest/doctest.h>
+
+#include <fstream>
+#include <sstream>
+#include <string>
+
+using namespace dotio;
+
+namespace {
+
+std::string kept_replay() {
+    std::ifstream in(DOTIO_TEST_DATA "/replay-v1-seed-42.txt");
+    std::ostringstream text;
+    text << in.rdbuf();
+    return text.str();
+}
+
+std::string dated(std::string text, int day) {
+    const auto at = text.find("config date 2026-12-20");
+    REQUIRE(at != std::string::npos);
+    text.replace(at, 22, "config date 2026-11-" + std::to_string(10 + day));
+    return text;
+}
+
+}
+
+TEST_CASE("replays are kept newest last under dotio/replays, the best run per difficulty pinned (#477)") {
+    const auto text = kept_replay();
+    REQUIRE(open_replay(text).replay);
+    kinetra_lab::MemoryStore store;
+    CHECK(keep_replay(store, false, text, "20261220-000000", 42, Difficulty::hard).best_kept);
+    for (int run = 1; run <= 12; ++run) {
+        const auto kept =
+            keep_replay(store, false, dated(text, run), "20261220-0000" + std::to_string(10 + run), 42, {});
+        CHECK(kept.kept);
+        CHECK_FALSE(kept.best_kept);
+    }
+    const auto entries = store.entries();
+    CHECK(entries.size() == kinetra_lab::budgets::dotio_replays_kept);
+    CHECK(store.read(best_replay_entry(Difficulty::hard)));
+    CHECK_FALSE(store.read(replay_entry("20261220-000000", 42)));
+    CHECK(store.read(replay_entry("20261220-000022", 42)));
+
+    const auto listed = list_replays(store);
+    REQUIRE(listed.size() == kinetra_lab::budgets::dotio_replays_kept);
+    CHECK(listed.front().best);
+    CHECK(listed.front().entry == "dotio/replays/best-hard.txt");
+    CHECK(listed[1].entry == replay_entry("20261220-000022", 42));
+    CHECK(listed[1].seed == 42);
+    CHECK(listed[1].difficulty == Difficulty::hard);
+    CHECK(listed[1].ticks > 0);
+}
+
+TEST_CASE(
+    "the web keeps replays within its two megabytes, and a damaged entry is left out of the list (#477)") {
+    const auto text = kept_replay();
+    kinetra_lab::MemoryStore store;
+    std::string large = text;
+    while (large.size() <= kinetra_lab::budgets::dotio_web_replay_bytes)
+        large += "\n";
+    CHECK_FALSE(keep_replay(store, true, large, "20261220-000001", 42, {}).kept);
+    CHECK(keep_replay(store, true, text, "20261220-000002", 42, {}).kept);
+    CHECK(store.write("dotio/replays/20261220-000003-1.txt", "not a replay"));
+    const auto listed = list_replays(store);
+    REQUIRE(listed.size() == 1);
+    CHECK(listed.front().entry == replay_entry("20261220-000002", 42));
+}
+
+TEST_CASE("a run that is the best is listed once, as the best (#477)") {
+    kinetra_lab::MemoryStore store;
+    const auto text = kept_replay();
+    keep_replay(store, false, text, "20261220-000001", 42, Difficulty::hard);
+    const auto listed = list_replays(store);
+    REQUIRE(listed.size() == 1);
+    CHECK(listed.front().best);
+}
+
+TEST_CASE("a downloaded replay is named by its seed and date (#477)") {
+    const auto opening = open_replay(kept_replay());
+    REQUIRE(opening.replay);
+    CHECK(replay_download_name(*opening.replay) == "dotio-replay-42-2026-12-20.txt");
+}
