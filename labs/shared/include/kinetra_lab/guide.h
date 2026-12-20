@@ -155,19 +155,20 @@ class Guide {
         return {targets[0], targets[2]};
     }
 
-    static bool on_help(kinetra::Vec2 point, kinetra::Device device) {
-        return kinetra::SettingsOverlay::toolbar_at(point, device) == kinetra::ToolbarButton::help;
+    static bool on_help(kinetra::Vec2 point, kinetra::Device device, float density = 1) {
+        return kinetra::SettingsOverlay::toolbar_at(point, device, density) == kinetra::ToolbarButton::help;
     }
 
     kinetra::Input world_input(const kinetra::Input &pointer, bool panel = false) const {
         if (panel)
             return pointer;
         kinetra::Input input = pointer;
-        std::erase_if(input.fingers, [](const kinetra::Finger &finger) {
-            const bool tap = finger.farthest <= kinetra::GestureThresholds{}.tap_slop;
-            return on_help(tap ? finger.position : finger.start, kinetra::Device::touch);
+        const float density = pointer.density;
+        std::erase_if(input.fingers, [density](const kinetra::Finger &finger) {
+            const bool tap = finger.farthest <= kinetra::GestureThresholds{}.tap_slop_at(density);
+            return on_help(tap ? finger.position : finger.start, kinetra::Device::touch, density);
         });
-        return on_help(pointer.mouse, kinetra::Device::mouse) ? without_presses(input) : input;
+        return on_help(pointer.mouse, kinetra::Device::mouse, density) ? without_presses(input) : input;
     }
 
     void frame(const kinetra::Input &input, const kinetra::Camera2D &camera, double elapsed,

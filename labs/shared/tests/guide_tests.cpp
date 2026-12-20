@@ -81,6 +81,36 @@ TEST_CASE("a tap on the `?` button is the guide's, elsewhere the world's") {
     CHECK(tapped({600, 400}));
 }
 
+TEST_CASE("on a dense screen the `?` button's touch target and tap slop grow with the density") {
+    Fixture fixture;
+    const auto edge = [](float density) {
+        const kinetra::Vec2 help = Guide::help_rect().center();
+        float gap = 0;
+        while (gap < 400 &&
+               Guide::on_help({help.x, Guide::help_rect().bottom() + gap}, kinetra::Device::touch, density))
+            gap += 1;
+        return kinetra::Vec2{help.x, Guide::help_rect().bottom() + gap};
+    };
+    const auto kept = [&](kinetra::Vec2 from, kinetra::Vec2 to, float density) {
+        kinetra::SyntheticInput finger;
+        finger.touch_down(1, from);
+        if (from.y != to.y)
+            finger.touch_move(1, to);
+        kinetra::Input input = finger.next_frame();
+        input.density = density;
+        return fixture.guide.world_input(input).fingers.size();
+    };
+    const kinetra::Vec2 beside = edge(1);
+    REQUIRE(Guide::on_help(beside, kinetra::Device::touch, 2));
+    CHECK(kept(beside, beside, 1) == 1);
+    CHECK(kept(beside, beside, 2) == 0);
+    const kinetra::Vec2 outside = edge(2);
+    const kinetra::Vec2 drifted = outside - kinetra::Vec2{0, 20};
+    REQUIRE(Guide::on_help(drifted, kinetra::Device::touch, 2));
+    CHECK(kept(outside, drifted, 1) == 1);
+    CHECK(kept(outside, drifted, 2) == 0);
+}
+
 TEST_CASE("on a phone a drifting tap beside the `?` button turns explain mode on and stays from the world "
           "(#1131)") {
     Fixture fixture;
