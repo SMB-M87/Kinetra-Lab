@@ -8,7 +8,7 @@ add_library(kinetra_i4sim_logic src/controller.cpp src/control/blueprint_session
     src/simulation/neighbor_query.cpp src/simulation/predictive_passing.cpp
     src/simulation/production.cpp src/simulation/right_of_way_adapter.cpp src/simulation/routing.cpp
     src/simulation/safety_stop.cpp src/simulation/shuttle.cpp src/simulation/simulation.cpp src/simulation/snapshot.cpp src/simulation/state.cpp
-    src/simulation/stall_detector.cpp src/simulation/per_tick_settings.cpp src/simulation/traffic.cpp)
+    src/simulation/run_report.cpp src/simulation/stall_detector.cpp src/simulation/per_tick_settings.cpp src/simulation/traffic.cpp)
 target_include_directories(kinetra_i4sim_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(kinetra_i4sim_logic PUBLIC Kinetra::Simulation kinetra_lab
     PRIVATE nlohmann_json::nlohmann_json)
@@ -51,7 +51,7 @@ target_link_libraries(kinetra_i4sim PRIVATE kinetra_i4sim_logic kinetra_lab_stor
 kinetra_i4sim_bundle_blueprints(kinetra_i4sim)
 kinetra_executable_icon(kinetra_i4sim)
 if(KINETRA_BUILD_RUNTIME)
-    add_library(kinetra_i4sim_presentation src/presentation/blueprint_screen.cpp src/presentation/hud.cpp
+    add_library(kinetra_i4sim_presentation src/presentation/blueprint_screen.cpp src/presentation/end_report.cpp src/presentation/hud.cpp
         src/presentation/session.cpp src/presentation/world_view.cpp)
     target_link_libraries(kinetra_i4sim_presentation
         PUBLIC kinetra_i4sim_logic kinetra_lab kinetra_lab_storage Kinetra::Launcher)

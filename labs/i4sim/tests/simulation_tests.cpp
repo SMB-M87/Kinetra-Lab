@@ -11,6 +11,7 @@
 #include "i4sim/simulation/detail/traffic.h"
 #include "i4sim/simulation/flow_metrics.h"
 #include "i4sim/simulation/inspector.h"
+#include "i4sim/simulation/run_report.h"
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/simulation/snapshot.h"
 #include "i4sim/testing/event_counts.h"
@@ -20,6 +21,7 @@
 #include "kinetra_lab/testing/test_support.h"
 
 #include <doctest/doctest.h>
+#include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <array>
@@ -620,6 +622,49 @@ TEST_CASE("a head-on stall reports its neighbor and ends when the mover is held"
     REQUIRE(event.stall);
     CHECK(event.stall->detected_at == before->detected_at);
     CHECK_THROWS_AS(standstill.stalls().details(2), std::out_of_range);
+}
+
+TEST_CASE("the run report keeps each stall with its mover, place and length without the event log") {
+    Simulation standstill(corridor_fixture());
+    start_corridor(standstill, false, {1900, 700}, {300, 700});
+    for (int tick = 0; tick < 1500; ++tick)
+        standstill.tick();
+    CHECK(standstill.event_log().events().empty());
+
+    auto report = i4sim::run_report(standstill);
+    CHECK(report.stall_count == 2);
+    REQUIRE(report.stalls.size() == 2);
+    for (const auto &stall : report.stalls) {
+        CAPTURE(stall.mover);
+        const auto diagnosis = standstill.stalls().details(stall.mover);
+        REQUIRE(diagnosis);
+        CHECK(stall.ongoing);
+        CHECK(stall.started == diagnosis->detected_at);
+        CHECK(stall.ticks == standstill.ticks() - stall.started);
+        CHECK(stall.reason == StallReason::opposing_mover);
+        CHECK(stall.blocker == 1 - stall.mover);
+        CHECK(kinetra::distance(stall.position, standstill.fleet().movers[stall.mover].body.position) <
+              standstill.floor_plan().cell_size().x);
+    }
+
+    standstill.toggle_mover(0);
+    standstill.tick();
+    report = i4sim::run_report(standstill);
+    const auto ended =
+        std::ranges::find_if(report.stalls, [](const auto &stall) { return stall.mover == 0; });
+    REQUIRE(ended != report.stalls.end());
+    CHECK_FALSE(ended->ongoing);
+    CHECK(ended->ticks == standstill.ticks() - ended->started);
+    CHECK(report.stall_count == 2);
+}
+
+TEST_CASE("a stall record lasts to its end, or to now while it goes on") {
+    using i4sim::detail::kept_stall_records;
+    i4sim::detail::StallRecord record{.started = 10, .ended = 15};
+    CHECK(record.length(100) == 5);
+    record.ended.reset();
+    CHECK(record.length(100) == 90);
+    CHECK(kept_stall_records >= i4sim::report_stall_count);
 }
 
 TEST_CASE("stall diagnosis uses stationary obstacles and meaningful direction reversals") {
@@ -4253,6 +4298,245 @@ TEST_CASE("a run exports its summary") {
     std::filesystem::create_directories(dir);
     a.dump(dir);
     CHECK_MESSAGE(std::filesystem::file_size(dir / "summary.json") > 100, "Summary export missing");
+
+    std::ifstream in(dir / "summary.json");
+    const auto summary = nlohmann::json::parse(in);
+    const auto report = i4sim::run_report(a);
+    CHECK(summary["completed"] == report.completed);
+    CHECK(summary["finished"] == report.finished);
+    CHECK(summary["stallCount"] == report.stall_count);
+    CHECK(summary["stalls"].size() == report.stalls.size());
+    CHECK(summary["waitingShare"].get<double>() == doctest::Approx(report.waiting_share));
+    CHECK(summary["throughput"]["binSeconds"] == report.throughput.bin_seconds);
+    CHECK(summary["throughput"]["finished"].get<std::vector<std::uint32_t>>() == report.throughput.finished);
+    CHECK(summary["presence"]["width"] == report.presence.width);
+    CHECK(summary["presence"]["ticks"].get<std::vector<std::uint64_t>>() == report.presence.ticks);
+    REQUIRE(summary["movers"].size() == report.movers.size());
+    for (std::size_t i = 0; i < report.movers.size(); ++i) {
+        CHECK(summary["movers"][i]["id"] == report.movers[i].id);
+        CHECK(summary["movers"][i]["waitingSeconds"].get<double>() ==
+              doctest::Approx(report.movers[i].waiting_seconds));
+        CHECK(summary["movers"][i]["contactTicks"] == report.movers[i].contact_ticks);
+    }
+}
+
+TEST_CASE("the run report adds up to the run: finished products, mover ticks, waiting and contacts") {
+    Simulation run(i4sim::load_blueprint(i4sim::test::blueprint_directory() / "1680x960+.json"), 7);
+    run.run();
+    while (run.production().completed() < 3 && run.ticks() < 200000)
+        run.tick();
+    const auto report = i4sim::run_report(run);
+    CHECK(report.ticks == run.ticks());
+    CHECK(report.completed == run.production().completed());
+    CHECK(report.completed >= 3);
+    std::uint64_t finished = 0;
+    for (const auto count : report.throughput.finished)
+        finished += count;
+    CHECK(finished == report.completed);
+    CHECK(report.throughput.bin_seconds == i4sim::throughput_bin_seconds(run.time()));
+    CHECK(report.throughput.finished.size() <= i4sim::most_throughput_bins + 1);
+    std::uint64_t present = 0;
+    for (const auto ticks : report.presence.ticks)
+        present += ticks;
+    CHECK(present == run.ticks() * run.fleet().movers.size());
+    CHECK(report.presence.ticks.size() ==
+          std::size_t(run.floor_plan().grid().width() * run.floor_plan().grid().height()));
+    REQUIRE(report.movers.size() == run.fleet().movers.size());
+    for (std::size_t i = 0; i < report.movers.size(); ++i) {
+        CHECK(report.movers[i].waiting_seconds == run.waiting(i).total);
+        CHECK(report.movers[i].contact_ticks == run.fleet().movers[i].collision_ticks);
+    }
+    CHECK(report.waiting_share >= 0);
+    CHECK(report.waiting_share <= 1);
+    const auto order = i4sim::most_waiting(report);
+    CHECK(order.size() == std::min(i4sim::report_mover_count, report.movers.size()));
+    for (std::size_t i = 1; i < order.size(); ++i)
+        CHECK(report.movers[order[i - 1]].waiting_seconds >= report.movers[order[i]].waiting_seconds);
+}
+
+TEST_CASE("the throughput bin grows with the run so a report has at most its bins") {
+    CHECK(i4sim::throughput_bin_seconds(0) == 10);
+    CHECK(i4sim::throughput_bin_seconds(480) == 10);
+    CHECK(i4sim::throughput_bin_seconds(481) == 30);
+    CHECK(i4sim::throughput_bin_seconds(18000) == 900);
+    CHECK(i4sim::throughput_bin_seconds(1e9) % 7200 == 0);
+    CHECK(1e9 <= double(i4sim::throughput_bin_seconds(1e9)) * double(i4sim::most_throughput_bins));
+}
+
+TEST_CASE("the throughput bin is the smallest that fits a run of up to two days in the plot's bins") {
+    constexpr std::array<unsigned, 8> choices{10, 30, 60, 300, 900, 1800, 3600, 7200};
+    for (double seconds = 1; seconds <= 48.0 * 7200; seconds *= 1.37) {
+        CAPTURE(seconds);
+        const unsigned bin = i4sim::throughput_bin_seconds(seconds);
+        const auto chosen = std::ranges::find(choices, bin);
+        REQUIRE(chosen != choices.end());
+        CHECK(std::ceil(seconds / bin) <= double(i4sim::most_throughput_bins));
+        if (chosen != choices.begin())
+            CHECK(std::ceil(seconds / *std::prev(chosen)) > double(i4sim::most_throughput_bins));
+    }
+}
+
+TEST_CASE("the report of a run that has not ticked is empty and divides by nothing") {
+    Simulation run(i4sim::load_blueprint(i4sim::test::blueprint_directory() / "1680x960+.json"), 7);
+    const auto report = i4sim::run_report(run);
+    CHECK(report.ticks == 0);
+    CHECK(report.seconds == 0);
+    CHECK_FALSE(report.finished);
+    CHECK(report.completed == 0);
+    CHECK(report.stall_count == 0);
+    CHECK(report.stalls.empty());
+    CHECK(report.waiting_share == 0);
+    CHECK(report.throughput.bin_seconds == 10);
+    CHECK(report.throughput.finished == std::vector<std::uint32_t>{0});
+    CHECK(report.presence.ticks.size() ==
+          std::size_t(report.presence.width) * std::size_t(report.presence.height));
+    CHECK(std::ranges::all_of(report.presence.ticks, [](std::uint64_t ticks) { return ticks == 0; }));
+    CHECK(report.movers.size() == run.fleet().movers.size());
+}
+
+TEST_CASE("most waiting lists the longest waiters first, ties in mover order, and never more than asked") {
+    i4sim::RunReport report;
+    for (const double waiting : {2.0, 5.0, 5.0, 1.0, 9.0})
+        report.movers.push_back({.id = "m", .waiting_seconds = waiting});
+    CHECK(i4sim::most_waiting(report, 3) == std::vector<std::size_t>{4, 1, 2});
+    CHECK(i4sim::most_waiting(report, 0).empty());
+    CHECK(i4sim::most_waiting(report, 99) == std::vector<std::size_t>{4, 1, 2, 0, 3});
+    CHECK(i4sim::most_waiting(i4sim::RunReport{}).empty());
+}
+
+TEST_CASE("the throughput bins follow the run's clock when the step rate changes mid-run") {
+    Simulation run(i4sim::load_blueprint(i4sim::test::blueprint_directory() / "1680x960+.json"), 7);
+    run.run();
+    std::vector<double> finished_at;
+    auto advance_until = [&](double seconds) {
+        while (run.time() < seconds && run.running()) {
+            const auto before = run.production().completed();
+            run.tick();
+            for (auto done = before; done < run.production().completed(); ++done)
+                finished_at.push_back(run.time());
+        }
+    };
+    advance_until(200);
+    auto motion = run.motion_settings();
+    motion.steps_per_second *= 2;
+    run.configure_motion(motion);
+    advance_until(400);
+    REQUIRE(finished_at.size() >= 2);
+
+    const auto report = i4sim::run_report(run);
+    const double bin = report.throughput.bin_seconds;
+    CHECK(bin == i4sim::throughput_bin_seconds(report.seconds));
+    REQUIRE(report.throughput.finished.size() == std::size_t(std::ceil(report.seconds / bin - 1e-9)));
+    std::vector<std::uint32_t> expected(report.throughput.finished.size(), 0);
+    for (const double seconds : finished_at)
+        ++expected[std::min(expected.size() - 1, std::size_t(std::ceil(seconds / bin - 1e-9)) - 1)];
+    CHECK(report.throughput.finished == expected);
+}
+
+TEST_CASE("each tick keeps the time of the step rate it ran at, across step changes") {
+    Simulation run(i4sim::load_blueprint(i4sim::test::blueprint_directory() / "1680x960+.json"), 7);
+    run.run();
+    auto motion = run.motion_settings();
+    const auto rate = [&](unsigned steps) {
+        motion.steps_per_second = steps;
+        run.configure_motion(motion);
+    };
+    rate(200);
+    for (int i = 0; i < 1000; ++i)
+        run.tick();
+    rate(400);
+    rate(100);
+    rate(400);
+    for (int i = 0; i < 1000; ++i)
+        run.tick();
+    rate(100);
+    for (int i = 0; i < 500; ++i)
+        run.tick();
+    CHECK(run.time_at(0) == 0);
+    CHECK(run.time_at(500) == doctest::Approx(2.5));
+    CHECK(run.time_at(1000) == doctest::Approx(5));
+    CHECK(run.time_at(1400) == doctest::Approx(6));
+    CHECK(run.time_at(2000) == doctest::Approx(7.5));
+    CHECK(run.time_at(2500) == doctest::Approx(12.5));
+    CHECK(run.time() == run.time_at(run.ticks()));
+
+    std::stringstream stored;
+    run.store(stored);
+    const auto restored = Simulation::restored(stored);
+    for (const std::uint64_t tick : {0u, 500u, 1000u, 1400u, 2000u, 2500u})
+        CHECK(restored.time_at(tick) == run.time_at(tick));
+}
+
+TEST_CASE("a stall's clock time and length follow the step rate it ran at") {
+    Simulation run(i4sim::load_blueprint(i4sim::test::blueprint_directory() / "4320x2400.json"), 3);
+    run.run();
+    while (run.stalls().stall_count() < 4 && run.ticks() < 60000)
+        run.tick();
+    REQUIRE(run.stalls().stall_count() >= 4);
+    auto motion = run.motion_settings();
+    motion.steps_per_second *= 2;
+    run.configure_motion(motion);
+    const auto changed = run.ticks();
+    while (run.stalls().stall_count() < 8 && run.ticks() < changed + 120000)
+        run.tick();
+    const auto report = i4sim::run_report(run);
+    REQUIRE_FALSE(report.stalls.empty());
+    bool across = false;
+    for (const auto &stall : report.stalls) {
+        CHECK(stall.started_seconds == run.time_at(stall.started));
+        CHECK(stall.seconds ==
+              doctest::Approx(run.time_at(stall.started + stall.ticks) - stall.started_seconds));
+        across = across || stall.started + stall.ticks > changed;
+    }
+    CHECK(across);
+}
+
+TEST_CASE("past two days the throughput bin grows in steps of two hours and keeps the plot's bins") {
+    const double longest = 7200.0 * double(i4sim::most_throughput_bins);
+    CHECK(i4sim::throughput_bin_seconds(longest) == 7200);
+    CHECK(i4sim::throughput_bin_seconds(longest + 1) == 14400);
+    CHECK(i4sim::throughput_bin_seconds(2 * longest) == 14400);
+    CHECK(i4sim::throughput_bin_seconds(2 * longest + 1) == 21600);
+    for (const double seconds : {longest + 1, 3.5 * longest, 10 * longest})
+        CHECK(seconds <=
+              double(i4sim::throughput_bin_seconds(seconds)) * double(i4sim::most_throughput_bins));
+}
+
+TEST_CASE("the report's longest stalls are the run's longest, also after more stalls than it keeps") {
+    Simulation run(i4sim::load_blueprint(i4sim::test::blueprint_directory() / "4320x2400.json"), 3);
+    run.record_events(true);
+    run.run();
+    while (run.stalls().stall_count() <= i4sim::detail::kept_stall_records + 16 && run.ticks() < 120000)
+        run.tick();
+    REQUIRE(run.stalls().stall_count() > i4sim::detail::kept_stall_records);
+
+    std::vector<std::uint64_t> lengths;
+    std::vector<std::optional<std::uint64_t>> open(run.fleet().movers.size());
+    for (const auto &event : run.event_log().events()) {
+        auto &started = open.at(event.movers[0]);
+        if (event.kind == i4sim::EventKind::stall_started)
+            started = event.tick;
+        else if (event.kind == i4sim::EventKind::stall_ended && started) {
+            lengths.push_back(event.tick - *started);
+            started.reset();
+        }
+    }
+    for (const auto &started : open)
+        if (started)
+            lengths.push_back(run.ticks() - *started);
+    REQUIRE(lengths.size() == run.stalls().stall_count());
+    std::ranges::sort(lengths, std::greater{});
+
+    const auto report = i4sim::run_report(run);
+    CHECK(report.stall_count == lengths.size());
+    CHECK(report.stalls.size() == i4sim::detail::kept_stall_records);
+    REQUIRE(report.stalls.size() >= i4sim::report_stall_count);
+    for (std::size_t i = 0; i < i4sim::report_stall_count; ++i) {
+        CAPTURE(i);
+        CHECK(report.stalls[i].ticks == lengths[i]);
+    }
+    for (std::size_t i = 1; i < report.stalls.size(); ++i)
+        CHECK(report.stalls[i - 1].ticks >= report.stalls[i].ticks);
 }
 
 TEST_CASE("an invalid blueprint is rejected with its file name") {

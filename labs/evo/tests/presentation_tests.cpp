@@ -15,6 +15,7 @@
 #include <kinetra/runtime/ui/draw.h>
 #include <kinetra/view/synthetic_input.h>
 
+#include <SDL2/SDL.h>
 #include <doctest/doctest.h>
 
 #include <algorithm>
@@ -2009,4 +2010,96 @@ TEST_CASE("Evo clicks for a press its settings toolbar takes, not for one on the
     REQUIRE(session->sounds().size() == 1);
     CHECK(session->sounds()[0].effect.count == kinetra::sounds::ui::click().count);
     CHECK(session->sounds()[0].effect.tones[0].start_hz == kinetra::sounds::ui::click().tones[0].start_hz);
+}
+
+TEST_CASE(
+    "the hand's ring waits for a pointer: no green ring at the screen's corner before the mouse moves") {
+    kinetra::Runtime runtime("Evo presentation", 1280, 800);
+    runtime.reader().read_back(true);
+    auto session = evo::create_session(3, wanderers(1));
+    auto &application = session->application();
+    application.time().set_paused(true);
+    application.statistics = false;
+    kinetra::SyntheticInput input;
+    SDL_WarpMouseInWindow(SDL_GL_GetCurrentWindow(), 0, 0);
+    REQUIRE(runtime.poll(false));
+    session->advance(0, input.next_frame(), runtime.camera);
+    session->render(runtime);
+    REQUIRE(application.hand_tool == evo::HandTool::food);
+    REQUIRE(runtime.input().mouse.x == 0);
+    REQUIRE(runtime.input().mouse.y == 0);
+    const auto &frame = runtime.reader().frame();
+    const float scale = static_cast<float>(frame.width) / runtime.camera.viewport.x;
+    const auto corner = runtime.camera.screen_to_world({0, 0});
+    const float radius =
+        runtime.camera.world_to_screen(corner + Vec2{application.world().settings().hand_radius, 0}).x *
+        scale;
+    const kinetra::Color ring{0.45f, 0.85f, 0.30f};
+    int green = 0;
+    for (int y = 0; y <= static_cast<int>(radius) + 2; ++y)
+        for (int x = 0; x <= static_cast<int>(radius) + 2; ++x)
+            if (std::abs(kinetra::distance(Vec2{static_cast<float>(x), static_cast<float>(y)}, Vec2{}) -
+                         radius) < 2)
+                green += is_color(frame.pixel(x, y), ring) ? 1 : 0;
+    CHECK(green == 0);
+}
+
+namespace {
+
+int hand_ring_pixels(kinetra::Runtime &runtime, const evo::Application &application, Vec2 pointer) {
+    const auto &frame = runtime.reader().frame();
+    const float scale = static_cast<float>(frame.width) / runtime.camera.viewport.x;
+    const auto aimed = runtime.camera.screen_to_world(pointer);
+    const float radius =
+        (runtime.camera.world_to_screen(aimed + Vec2{application.world().settings().hand_radius, 0}).x -
+         pointer.x) *
+        scale;
+    const Vec2 center = pointer * scale;
+    const kinetra::Color ring{0.45f, 0.85f, 0.30f};
+    int green = 0;
+    for (int y = static_cast<int>(center.y - radius) - 2; y <= static_cast<int>(center.y + radius) + 2; ++y)
+        for (int x = static_cast<int>(center.x - radius) - 2; x <= static_cast<int>(center.x + radius) + 2;
+             ++x)
+            if (x >= 0 && y >= 0 && x < frame.width && y < frame.height &&
+                std::abs(kinetra::distance(Vec2{static_cast<float>(x), static_cast<float>(y)}, center) -
+                         radius) < 2)
+                green += is_color(frame.pixel(x, y), ring) ? 1 : 0;
+    return green;
+}
+
+}
+
+TEST_CASE(
+    "the hand's ring follows a mouse that has moved, and stays away once a finger has touched the screen") {
+    kinetra::Runtime runtime("Evo presentation", 1280, 800);
+    runtime.reader().read_back(true);
+    auto session = evo::create_session(3, wanderers(1));
+    auto &application = session->application();
+    application.time().set_paused(true);
+    application.statistics = false;
+    kinetra::SyntheticInput input;
+    REQUIRE(runtime.poll(false));
+    REQUIRE(application.hand_tool == evo::HandTool::food);
+    const Vec2 pointer = runtime.camera.viewport / 2;
+    SDL_Window *window = SDL_GL_GetCurrentWindow();
+    REQUIRE(window != nullptr);
+    SDL_WarpMouseInWindow(window, static_cast<int>(pointer.x), static_cast<int>(pointer.y));
+    REQUIRE(runtime.poll(false));
+    REQUIRE(runtime.input().mouse.x == doctest::Approx(pointer.x));
+    REQUIRE(runtime.input().mouse.y == doctest::Approx(pointer.y));
+    session->advance(0, input.next_frame(), runtime.camera);
+    session->render(runtime);
+    CHECK(hand_ring_pixels(runtime, application, pointer) > 0);
+    SDL_Event finger{};
+    finger.type = SDL_FINGERDOWN;
+    finger.tfinger.fingerId = 1;
+    finger.tfinger.x = 0.25f;
+    finger.tfinger.y = 0.25f;
+    REQUIRE(SDL_PushEvent(&finger) == 1);
+    REQUIRE(runtime.poll(false));
+    REQUIRE(runtime.input().touch_events > 0);
+    REQUIRE(runtime.input().mouse.x == doctest::Approx(pointer.x));
+    session->advance(0, input.next_frame(), runtime.camera);
+    session->render(runtime);
+    CHECK(hand_ring_pixels(runtime, application, pointer) == 0);
 }

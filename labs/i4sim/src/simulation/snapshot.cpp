@@ -6,7 +6,9 @@
 #include <kinetra/simulation/snapshot.h>
 #include <kinetra/simulation/state_text.h>
 
+#include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <istream>
 #include <limits>
 #include <ostream>
@@ -31,7 +33,7 @@ using kinetra::float_text;
 using kinetra::number_of;
 using kinetra::point_text;
 
-constexpr std::string_view state_heading = "i4sim-state 2";
+constexpr std::string_view state_heading = "i4sim-state 3";
 
 std::string motion_line(const MotionSettings &motion) {
     const auto flag = flag_text;
@@ -252,8 +254,9 @@ void Simulation::store(std::ostream &out) const {
     write_blueprint(out, blueprint_);
     out << motion_line(motion_) << '\n';
     kinetra::StateWriter state(out);
-    state.line("run") << state_ << workload_ << ups_ << ticks_ << time_at_step_change_
-                      << ticks_at_step_change_;
+    state.line("run") << state_ << workload_ << ups_ << ticks_ << step_changes_.size();
+    for (const auto &change : step_changes_)
+        state.line("step_change") << change.ticks << change.time << change.steps_before;
     run_.store_state(state);
     floor_.store_state(state);
     store_fleet(state, fleet_);
@@ -273,7 +276,7 @@ Simulation Simulation::restored(std::istream &in) {
     {
         std::string heading;
         if (!std::getline(in, heading) || heading != state_heading)
-            throw std::runtime_error("Not an i4sim state of version 1: '" + heading + "'");
+            throw std::runtime_error("Not an i4sim state of version 3: '" + heading + "'");
     }
     reader.line("seed");
     const auto seed = number_of<std::uint32_t>(reader.words(2)[1], "seed");
@@ -290,9 +293,23 @@ Simulation Simulation::restored(std::istream &in) {
     kinetra::StateReader state(in);
     state.line("run");
     s.state_ = state.choice(RunState::finished);
-    state >> s.workload_ >> s.ups_ >> s.ticks_ >> s.time_at_step_change_ >> s.ticks_at_step_change_;
+    state >> s.workload_ >> s.ups_ >> s.ticks_;
     if (s.ups_ < 1 || s.ups_ > most_updates_per_second)
         throw std::runtime_error("i4sim state: invalid UPS");
+    s.step_changes_.resize(state.value<std::size_t>());
+    if (s.step_changes_.size() > s.ticks_)
+        throw std::runtime_error("i4sim state: too many step changes");
+    std::uint64_t last_tick = 0;
+    double last_time = 0;
+    for (auto &change : s.step_changes_) {
+        state.line("step_change") >> change.ticks >> change.time >> change.steps_before;
+        if (change.ticks <= last_tick || change.ticks > s.ticks_ || !std::isfinite(change.time) ||
+            change.time < last_time || change.steps_before < fewest_steps_per_second ||
+            change.steps_before > most_steps_per_second)
+            throw std::runtime_error("i4sim state: invalid step change");
+        last_tick = change.ticks;
+        last_time = change.time;
+    }
     s.run_.rate(s.ups_);
     s.run_.restore_state(state);
     s.floor_.restore_state(state);

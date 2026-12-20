@@ -719,6 +719,22 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "labs/i4sim/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
+            "i4sim.report.button",
+            "Report button",
+            "Opens the run's report so far, as P does; the run waits under it.",
+            "A run without a time cap never ends by itself, so the report is there on request too.",
+            "Open the report after a few minutes, then again later, and compare.",
+            "labs/i4sim/docs/cards.md#the-end-report",
+        },
+        kinetra::ui::ExplainCard{
+            "i4sim.report.screen",
+            "End report",
+            "Products finished, throughput, the busiest places, the longest waits and the stalls.",
+            "It shows the same numbers that batch mode writes to summary.json.",
+            "Run a blueprint to its time cap, or press P at any moment.",
+            "labs/i4sim/docs/cards.md#the-end-report",
+        },
+        kinetra::ui::ExplainCard{
             "i4sim.screen.blueprint",
             "Blueprint",
             "A factory layout: floor, grid, movers, producers and forbidden zones.",
