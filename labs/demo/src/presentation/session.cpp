@@ -91,6 +91,7 @@ class DemoSession final : public Session {
                   const kinetra::FrameTimes *times, kinetra::Runtime *runtime) {
         const auto entries = menu_rows();
         const auto snapshot = settings_.visible() ? std::nullopt : inspection();
+        guide_.keep_clear(controls_.areas());
         guide_.frame(input, camera, elapsed, runtime, settings_.visible(), [&](ui::Frame &frame) {
             explain_screen(frame, application_, overlays(entries, snapshot ? &*snapshot : nullptr, times),
                            camera);

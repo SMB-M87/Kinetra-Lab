@@ -194,12 +194,14 @@ class Guide {
                     catalog = &with_live;
                 }
         }
-        const auto shown = kinetra::ui::explain_mode(frame, explain_, *catalog, camera, elapsed);
+        const auto shown = kinetra::ui::explain_mode(frame, explain_, *catalog, camera, elapsed, clear_);
         shown_ = shown.card ? std::optional{*shown.card} : std::nullopt;
         explained_ = frame.explained();
         if (memory_->settings)
             memory_->settings->keep();
     }
+
+    void keep_clear(std::vector<kinetra::ui::Rect> areas) { clear_ = std::move(areas); }
 
     void remember_shown(const kinetra::Input &pointer) {
         shown_input_ = without_presses(pointer);
@@ -225,6 +227,7 @@ class Guide {
     kinetra::ui::ExplainModeState explain_;
     kinetra::Input shown_input_;
     kinetra::ui::ExplainRegistry explained_;
+    std::vector<kinetra::ui::Rect> clear_;
 };
 
 }

@@ -287,6 +287,7 @@ class FactorySession final : public kinetra_lab::Session {
     void ui_frame(const Input &input, const Camera2D &camera, double elapsed, Runtime *runtime) {
         const auto entries =
             kinetra::entries_while_visible(menu_, [this] { return controller_.menu(layer_color); });
+        guide_.keep_clear(controls_.areas());
         guide_.frame(input, camera, elapsed, runtime, settings_.visible(), [&](ui::Frame &frame) {
             if (report_screen_) {
                 report_frame(frame, {{0, 0}, camera.viewport}, runtime != nullptr || settings_.visible());

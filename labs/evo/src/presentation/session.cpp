@@ -79,6 +79,7 @@ class EvoSession final : public Session {
     void ui_frame(const kinetra::Input &input, const kinetra::Camera2D &camera, double elapsed,
                   kinetra::Runtime *runtime) {
         live_.clear();
+        guide_.keep_clear(controls_.areas());
         guide_.frame(
             input, camera, elapsed, runtime, settings_.visible(),
             [&](ui::Frame &frame) {
