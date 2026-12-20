@@ -536,8 +536,9 @@ fs::path downloads_folder(bool windows, const EnvironmentVariable &variable, con
 }
 
 fs::path downloads_folder() {
-    return downloads_folder(on_windows(), environment_variable,
-                            [](const fs::path &path) { return read_text_file(path, 64 * 1024); });
+    return downloads_folder(on_windows(), environment_variable, [](const fs::path &path) {
+        return read_text_file(path, std::size_t{64} * 1024);
+    });
 }
 
 std::optional<fs::path> save_download(const fs::path &folder, std::string_view file_name,
