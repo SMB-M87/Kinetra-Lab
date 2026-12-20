@@ -321,3 +321,43 @@ TEST_CASE("a paused i4sim snapshot restores paused, and once run goes on as the 
         }
     }
 }
+
+TEST_CASE("an i4sim snapshot keeps the disruptions, the schedule and what is still to come") {
+    auto simulation = scene_named("factory");
+    simulation.schedule({{{i4sim::DisruptionKind::mover_failure, 1, true}, 1e6},
+                         {{i4sim::DisruptionKind::producer_stop, 0, true}, 0}});
+    drive(simulation);
+    simulation.disrupt({i4sim::DisruptionKind::mover_failure, 0, true});
+    std::stringstream stored;
+    i4sim::store_snapshot(stored, simulation);
+    auto restored = i4sim::restored_snapshot(stored);
+    CHECK(restored.disruptions() == simulation.disruptions());
+    CHECK(restored.scheduled() == simulation.scheduled());
+    CHECK(restored.fingerprint() == simulation.fingerprint());
+    for (int i = 0; i < 200; ++i) {
+        simulation.tick();
+        restored.tick();
+    }
+    CHECK(restored.fingerprint() == simulation.fingerprint());
+    CHECK(restored.disrupted(i4sim::DisruptionKind::mover_failure, 0));
+    CHECK(restored.disrupted(i4sim::DisruptionKind::producer_stop, 0));
+}
+
+TEST_CASE("an i4sim snapshot refuses a disruption that names nothing") {
+    auto simulation = scene_named("factory");
+    simulation.disrupt({i4sim::DisruptionKind::mover_failure, 0, true});
+    std::stringstream stored;
+    i4sim::store_snapshot(stored, simulation);
+    auto text = stored.str();
+    const auto at = text.find("\napplied 0 0 1 ");
+    REQUIRE(at != std::string::npos);
+    auto broken = text;
+    broken.replace(at, 15, "\napplied 0 999 1 ");
+    std::stringstream in(broken);
+    CHECK_THROWS_WITH_AS(i4sim::restored_snapshot(in), doctest::Contains("disruption target"),
+                         std::runtime_error);
+    broken = text;
+    broken.replace(at, 15, "\napplied 7 0 1 ");
+    std::stringstream kind(broken);
+    CHECK_THROWS_AS(i4sim::restored_snapshot(kind), std::runtime_error);
+}

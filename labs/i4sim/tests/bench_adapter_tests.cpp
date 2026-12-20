@@ -630,3 +630,17 @@ TEST_CASE("motion above the limits the run was asked for is a motion violation")
     CHECK_THROWS_AS(InvariantChecker(given, {0, 100}), std::invalid_argument);
     CHECK(invariant_name(Invariant::conservation) == "conservation");
 }
+
+TEST_CASE("a bench floor's scripted disruptions are applied in its runs, the same each time") {
+    const auto bench = adapter({"disruption-environment", "test-environment"},
+                               {{"original", R"({"profile": "original"})"}}, 55);
+    REQUIRE(bench.floors()[0].disruptions.size() == 4);
+    CHECK(bench.floors()[1].disruptions.empty());
+    const auto disrupted = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
+    const auto again = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
+    const auto calm = bench.run({.variant = 0, .scenario = 1, .seed = 1}, std::nullopt);
+    CHECK(disrupted.disruptions == 4);
+    CHECK(calm.disruptions == 0);
+    check_same(disrupted, again);
+    CHECK(disrupted.completed <= calm.completed);
+}

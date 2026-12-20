@@ -5806,3 +5806,178 @@ TEST_CASE("a blueprint caps a run in seconds and refuses the old tick cap") {
     CHECK(error("zero", R"("timeCap": 0,)").find("timeCap must be a positive number") != std::string::npos);
     CHECK(error("text", R"("timeCap": "1",)").find("timeCap must be a positive number") != std::string::npos);
 }
+
+TEST_CASE(
+    "a disruption takes effect at the next tick boundary and is kept with the first tick that runs it") {
+    Simulation s(load_blueprint(i4sim::test::fixture_blueprint("test-environment")), 3);
+    s.run();
+    for (int i = 0; i < 10; ++i)
+        s.tick();
+    CHECK(s.disrupt({DisruptionKind::mover_failure, 2, true}));
+    CHECK(s.disrupted(DisruptionKind::mover_failure, 2));
+    CHECK(s.fleet().movers[2].operator_held);
+    CHECK(s.fleet().movers[2].body.velocity == Vec2{});
+    CHECK_FALSE(s.disrupt({DisruptionKind::mover_failure, 2, true}));
+    REQUIRE(s.disruptions().size() == 1);
+    CHECK(s.disruptions()[0].disruption == Disruption{DisruptionKind::mover_failure, 2, true});
+    CHECK(s.disruptions()[0].tick == 11);
+    s.tick();
+    CHECK(s.disrupt({DisruptionKind::producer_stop, 1, true}));
+    CHECK(s.production().producers()[1].blocked);
+    CHECK(s.disrupt({DisruptionKind::mover_failure, 2, false}));
+    CHECK_FALSE(s.fleet().movers[2].operator_held);
+    REQUIRE(s.disruptions().size() == 3);
+    CHECK(s.disruptions()[1].tick == 12);
+    CHECK(s.disruptions()[2].tick == 12);
+    CHECK_THROWS_AS(s.disrupt({DisruptionKind::mover_failure, 11, true}), std::out_of_range);
+    CHECK_THROWS_AS(s.disrupt({DisruptionKind::producer_stop, 4, true}), std::out_of_range);
+    CHECK(s.disruptions().size() == 3);
+}
+
+TEST_CASE("the right-click hold and the producer toggle are recorded disruptions") {
+    Simulation s(load_blueprint(i4sim::test::fixture_blueprint("test-environment")), 3);
+    s.toggle_mover(0);
+    s.toggle_producer(0);
+    s.toggle_mover(0);
+    REQUIRE(s.disruptions().size() == 3);
+    CHECK(s.disruptions()[0].disruption == Disruption{DisruptionKind::mover_failure, 0, true});
+    CHECK(s.disruptions()[1].disruption == Disruption{DisruptionKind::producer_stop, 0, true});
+    CHECK(s.disruptions()[2].disruption == Disruption{DisruptionKind::mover_failure, 0, false});
+}
+
+TEST_CASE("the same disruption at the same tick repeats to the same fingerprint, and changes the run") {
+    const auto blueprint = load_blueprint(i4sim::test::fixture_blueprint("test-environment"));
+    const auto run = [&blueprint](bool disrupted) {
+        Simulation s(blueprint, 5);
+        s.run();
+        for (int i = 0; i < 2000; ++i) {
+            if (disrupted && s.ticks() == 300)
+                s.disrupt({DisruptionKind::mover_failure, 1, true});
+            if (disrupted && s.ticks() == 900)
+                s.disrupt({DisruptionKind::mover_failure, 1, false});
+            s.tick();
+        }
+        return s.fingerprint();
+    };
+    CHECK(run(true) == run(true));
+    CHECK(run(true) != run(false));
+    CHECK(run(false) == run(false));
+}
+
+TEST_CASE("a failed mover stands still and takes no work until it is repaired") {
+    Simulation s(load_blueprint(i4sim::test::fixture_blueprint("test-environment")), 5);
+    s.run();
+    s.disrupt({DisruptionKind::mover_failure, 0, true});
+    const auto where = s.fleet().movers[0].body.position;
+    for (int i = 0; i < 3000; ++i) {
+        s.tick();
+        REQUIRE(s.fleet().movers[0].body.position == where);
+    }
+    CHECK_FALSE(s.fleet().movers[0].product.has_value());
+    const auto elsewhere = s.fleet().movers[5].body.position;
+    const auto refused = s.move_to(0, elsewhere);
+    REQUIRE_FALSE(refused);
+    CHECK(refused.rejection == std::optional{GoalRejection::held});
+    s.disrupt({DisruptionKind::mover_failure, 0, false});
+    const auto after = s.move_to(0, elsewhere);
+    CHECK(after.rejection != std::optional{GoalRejection::held});
+}
+
+TEST_CASE("a scheduled disruption applies at the first tick boundary at or after its time") {
+    Simulation s(load_blueprint(i4sim::test::fixture_blueprint("test-environment")), 5);
+    s.schedule(
+        {{{DisruptionKind::mover_failure, 3, true}, 1.0}, {{DisruptionKind::producer_stop, 2, true}, 0.5}});
+    s.run();
+    while (s.time() < 1.5)
+        s.tick();
+    REQUIRE(s.disruptions().size() == 2);
+    CHECK(s.disruptions()[0].disruption.kind == DisruptionKind::producer_stop);
+    const auto &failure = s.disruptions()[1];
+    CHECK(failure.disruption == Disruption{DisruptionKind::mover_failure, 3, true});
+    CHECK(s.time_at(failure.tick - 1) >= 1.0);
+    CHECK(s.time_at(failure.tick - 2) < 1.0);
+    CHECK_THROWS_AS(s.schedule({{{DisruptionKind::mover_failure, 99, true}, 1.0}}), std::out_of_range);
+    CHECK_THROWS_AS(s.schedule({{{DisruptionKind::mover_failure, 0, true}, -1.0}}), std::invalid_argument);
+}
+
+TEST_CASE("a scenario's disruptions are read, named by ID or index, and refused when they name nothing") {
+    const auto scenario = load_scenario(i4sim::test::fixture_blueprint("disruption-environment"));
+    REQUIRE(scenario);
+    REQUIRE(scenario->disruptions.size() == 4);
+    CHECK(scenario->disruptions[0].seconds == 20);
+    CHECK(scenario->disruptions[0].kind == DisruptionKind::mover_failure);
+    CHECK(scenario->disruptions[0].target == "APM4220_1");
+    CHECK(scenario->disruptions[2].repair);
+    Simulation s(load_blueprint(i4sim::test::fixture_blueprint("disruption-environment")), 1);
+    apply_scenario(*scenario, s);
+    CHECK(s.scheduled().size() == 4);
+    CHECK(resolve_disruption(s, DisruptionKind::mover_failure, "3", true) ==
+          Disruption{DisruptionKind::mover_failure, 3, false});
+    CHECK_THROWS_WITH_AS(resolve_disruption(s, DisruptionKind::producer_stop, "Crane_1", false),
+                         doctest::Contains("names no producer: Crane_1"), std::runtime_error);
+
+    const auto dir = std::filesystem::temp_directory_path() / "kinetra-i4sim-disruptions";
+    std::filesystem::create_directories(dir);
+    const auto refused = [&dir](const std::string &entry) {
+        auto root = nlohmann::json::parse(std::ifstream(i4sim::test::fixture_blueprint("test-environment")));
+        root["scenario"] = nlohmann::json::parse(R"({"disruptions": [)" + entry + "]}");
+        const auto file = dir / "scenario.json";
+        std::ofstream(file) << root.dump();
+        try {
+            (void)load_scenario(file);
+        } catch (const std::runtime_error &e) {
+            return std::string(e.what());
+        }
+        return std::string();
+    };
+    CHECK(refused(R"({"seconds": 1})").find("either a mover or a producer") != std::string::npos);
+    CHECK(refused(R"({"seconds": 1, "mover": "1", "producer": "1"})").find("either") != std::string::npos);
+    CHECK(refused(R"({"mover": "1"})").find("seconds of zero or more") != std::string::npos);
+    CHECK(refused(R"({"seconds": -2, "mover": "1"})").find("seconds of zero or more") != std::string::npos);
+    CHECK(refused(R"({"seconds": 1, "mover": ""})").find("must be an ID") != std::string::npos);
+    CHECK(refused(R"({"seconds": 1, "mover": "1", "when": 3})").find("when") != std::string::npos);
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("recovery compares the throughput after a disruption with the minute before it") {
+    Simulation s(load_blueprint(i4sim::test::fixture_blueprint("disruption-environment")), 1);
+    apply_scenario(*load_scenario(i4sim::test::fixture_blueprint("disruption-environment")), s);
+    s.run();
+    while (s.time() < 130)
+        s.tick();
+    const auto recoveries = i4sim::recoveries(s);
+    REQUIRE(recoveries.size() == 2);
+    const auto &mover = recoveries[0];
+    CHECK(mover.start.disruption == Disruption{DisruptionKind::mover_failure, 0, true});
+    CHECK(mover.start_seconds == doctest::Approx(20).epsilon(0.01));
+    REQUIRE(mover.ended_seconds);
+    CHECK(*mover.ended_seconds == doctest::Approx(50).epsilon(0.01));
+    CHECK(mover.window_seconds == doctest::Approx(mover.start_seconds));
+    REQUIRE(mover.before_per_minute);
+    REQUIRE(mover.now_per_minute);
+    if (mover.back_after)
+        CHECK(*mover.back_after >= mover.window_seconds);
+    const auto &producer = recoveries[1];
+    CHECK(producer.start.disruption.kind == DisruptionKind::producer_stop);
+    REQUIRE(producer.ended_seconds);
+    CHECK(*producer.ended_seconds == doctest::Approx(40).epsilon(0.01));
+    const auto report = run_report(s);
+    REQUIRE(report.disruptions.size() == 2);
+    CHECK(report.disruptions[0].before_per_minute == mover.before_per_minute);
+    CHECK(report.disruptions[0].back_after == mover.back_after);
+    CHECK(target_id(s, mover.start.disruption) == "APM4220_1");
+}
+
+TEST_CASE("a disruption too early for a window before it has no throughput to compare") {
+    Simulation s(load_blueprint(i4sim::test::fixture_blueprint("test-environment")), 1);
+    s.run();
+    s.tick();
+    s.disrupt({DisruptionKind::mover_failure, 0, true});
+    while (s.time() < 30)
+        s.tick();
+    const auto recoveries = i4sim::recoveries(s);
+    REQUIRE(recoveries.size() == 1);
+    CHECK_FALSE(recoveries[0].before_per_minute);
+    CHECK_FALSE(recoveries[0].back_after);
+    CHECK_FALSE(recoveries[0].ended);
+}
