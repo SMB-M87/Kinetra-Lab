@@ -1474,6 +1474,7 @@ TEST_CASE("under flow the statistics show the flows panel of the last whole minu
         auto session = evo::create_session(2, founders, settings);
         auto &application = session->application();
         application.ups = 600;
+        application.statistics = true;
         kinetra::SyntheticInput input;
         const auto frame = [&](double elapsed) {
             REQUIRE(runtime.poll(false));
@@ -1898,7 +1899,8 @@ TEST_CASE("the chronicle feed sits right above the population graph, clear of th
     CHECK_FALSE(evo::feed_layout(5, theme, scale, {1280, 200}, false));
 }
 
-TEST_CASE("Evo draws its touch controls only while touch is the device, with the statistics between them") {
+TEST_CASE("Evo draws its touch controls only while touch is the device, and its statistics sheet across the "
+          "bottom") {
     kinetra::Runtime runtime("Evo touch drawing", 844, 390);
     runtime.reader().read_back(true);
     auto session = evo::create_session(3, wanderers(1));
@@ -1927,17 +1929,20 @@ TEST_CASE("Evo draws its touch controls only while touch is the device, with the
     touched.read = true;
     shown.read(kinetra::SyntheticInput{}.next_frame(), evo::bindings(), touched, runtime.camera.viewport);
     REQUIRE(shown.shown());
-    const auto band = evo::statistics_band(session->application(), runtime.camera.viewport, &shown);
-    REQUIRE(band.has_value());
-    const auto states = shown.states();
-    const auto left = std::ranges::find_if(states, [&](const kinetra::ui::TouchControlState &state) {
-        return state.center.x < runtime.camera.viewport.x / 2;
-    });
-    REQUIRE(left != states.end());
-    CHECK(band->bounds.left() >= left->center.x + left->radius);
-    CHECK(band->scale >= evo::statistics_smallest_scale);
-    CHECK(band->scale <= kinetra::hud::text_scale);
-    CHECK_FALSE(evo::statistics_band(session->application(), runtime.camera.viewport, &layout).has_value());
+    CHECK_FALSE(evo::statistics_sheet(session->application(), runtime.camera.viewport, &shown).has_value());
+    session->application().statistics = true;
+    const auto sheet = evo::statistics_sheet(session->application(), runtime.camera.viewport, &shown);
+    REQUIRE(sheet.has_value());
+    CHECK(sheet->bounds.left() == 0);
+    CHECK(sheet->bounds.right() == runtime.camera.viewport.x);
+    CHECK(sheet->bounds.bottom() == runtime.camera.viewport.y);
+    CHECK_FALSE(sheet->rows.empty());
+    CHECK(sheet->scale >= evo::statistics_smallest_scale);
+    CHECK(sheet->scale <= kinetra::hud::text_scale);
+    const auto desk = evo::statistics_sheet(session->application(), runtime.camera.viewport, &layout);
+    REQUIRE(desk.has_value());
+    CHECK_MESSAGE(desk->rows.empty(), "on a desktop the sheet draws the lines at the bottom left itself");
+    session->application().statistics = false;
     const auto keys = evo::statistics_place();
     CHECK(keys.left == kinetra::hud::margin);
     CHECK(keys.line_top(runtime.camera.viewport, 2) == kinetra::hud::line_top(runtime.camera.viewport, 2));
