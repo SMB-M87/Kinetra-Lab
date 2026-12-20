@@ -140,11 +140,12 @@ template <class Counts, class Visit> void each_count(Counts &tally, bool with_ha
     auto &[births, starved, aged, eaten, caught, rescued, stones_collected, wedges_crafted, wedges_used,
            useful_wedges, gathered, delivered, tries, found, fires_lit, huts, fields, carts, sown, ripened,
            kilns, smelted, engines, engine_sown, smothered, mines, mined, scattered, hand_fires, hand_stones,
-           droughts, hand_hunters, nights, night_hunters, crossings] = tally;
+           hand_wood, droughts, hand_hunters, nights, night_hunters, crossings] = tally;
     static_cast<void>(crossings);
     static_cast<void>(nights);
     static_cast<void>(night_hunters);
     static_cast<void>(hand_stones);
+    static_cast<void>(hand_wood);
     static_cast<void>(droughts);
     static_cast<void>(hand_hunters);
     for (auto *count :
@@ -159,6 +160,7 @@ template <class Counts, class Visit> void each_count(Counts &tally, bool with_ha
 
 template <class Counts, class Visit> void each_hand_count(Counts &tally, Visit visit) {
     visit(std::string_view("stones"), tally.hand_stones);
+    visit(std::string_view("wood"), tally.hand_wood);
     visit(std::string_view("droughts"), tally.droughts);
     visit(std::string_view("hunters"), tally.hand_hunters);
 }

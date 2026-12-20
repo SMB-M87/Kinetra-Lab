@@ -118,12 +118,12 @@ TEST_CASE("the hand gives stone to a camp, and a stored world keeps it as versio
     CHECK(untouched.starts_with("evo-world 7\n"));
     CHECK_FALSE(world.tally().touched());
 
-    CHECK_FALSE(world.camp_for_stone({100'000, 100'000}));
+    CHECK_FALSE(world.camp_for_hand({100'000, 100'000}));
     CHECK_FALSE(world.give_stone({100'000, 100'000}));
     CHECK_FALSE(world.give_stone({std::numeric_limits<float>::quiet_NaN(), 0}));
     CHECK(stored(world) == untouched);
     const auto aimed = center + kinetra::Vec2{world.settings().camp_radius / 2, 0};
-    CHECK(world.camp_for_stone(aimed) == &camp);
+    CHECK(world.camp_for_hand(aimed) == &camp);
     REQUIRE(world.give_stone(aimed));
     CHECK(camp.stock[stone] == stones + world.settings().hand_stones);
     CHECK(world.tally().hand_stones == 4);

@@ -91,7 +91,7 @@ struct WorldSettings {
     int patch_pieces{160};
     int hand_pieces{12};
     float hand_radius{2.5f};
-    int hand_stones{4};
+    int hand_stones{4}, hand_wood{5};
     float drought_seconds{60};
     float drought_factor{0.5f};
     int hand_hunters{3};
@@ -221,13 +221,15 @@ struct Tally {
     std::uint64_t scattered{};
     std::uint64_t hand_fires{};
     std::uint64_t hand_stones{};
+    std::uint64_t hand_wood{};
     std::uint64_t droughts{};
     std::uint64_t hand_hunters{};
     std::uint64_t nights{}, night_hunters{};
     std::uint64_t crossings{};
 
     bool touched() const {
-        return scattered > 0 || hand_fires > 0 || hand_stones > 0 || droughts > 0 || hand_hunters > 0;
+        return scattered > 0 || hand_fires > 0 || hand_stones > 0 || hand_wood > 0 || droughts > 0 ||
+               hand_hunters > 0;
     }
 };
 
@@ -242,7 +244,8 @@ class World {
     bool light_camp_fire(kinetra::Vec2 point);
     const Camp *hearth_to_light(kinetra::Vec2 point) const;
     bool give_stone(kinetra::Vec2 point);
-    const Camp *camp_for_stone(kinetra::Vec2 point) const;
+    bool give_wood(kinetra::Vec2 point);
+    const Camp *camp_for_hand(kinetra::Vec2 point) const;
     bool start_drought();
     std::uint64_t drought_ticks() const { return drought_ticks_; }
     double drought_left() const { return static_cast<double>(drought_ticks_) * settings_.tick_seconds; }

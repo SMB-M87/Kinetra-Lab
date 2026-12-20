@@ -6,6 +6,8 @@ std::string_view hand_tool_label(HandTool tool) {
     switch (tool) {
     case HandTool::food:
         return "FOOD";
+    case HandTool::wood:
+        return "WOOD";
     case HandTool::fire:
         return "FIRE";
     case HandTool::stone:
@@ -23,12 +25,14 @@ kinetra::Aabb HandToolbar::label() {
 }
 
 kinetra::Aabb HandToolbar::button(std::size_t index) {
-    const float x = left + label_width + static_cast<float>(index) * cell_width;
-    return {{x, 0}, {x + cell_width, height}};
+    float x = left + label_width;
+    for (std::size_t before = 0; before < index; ++before)
+        x += cell_width(before);
+    return {{x, 0}, {x + cell_width(index), height}};
 }
 
-kinetra::Aabb HandToolbar::bounds() {
-    return {label().min, button(hand_tools.size() - 1).max};
+kinetra::Aabb HandToolbar::bounds(bool debug) {
+    return {label().min, button(shown_tool_count(debug) - 1).max};
 }
 
 std::optional<HandTool> picked_tool(const HandToolFlags &started, bool clicked, kinetra::Vec2 pointer,
@@ -50,8 +54,44 @@ std::optional<HandTool> picked_tool(const kinetra::Input &input, const HandToolF
     return picked_tool(started, input.clicked, input.mouse, available);
 }
 
-bool over_toolbar(kinetra::Vec2 screen_point) {
-    return HandToolbar::bounds().overlaps(kinetra::Aabb{screen_point, screen_point});
+bool over_toolbar(kinetra::Vec2 screen_point, bool debug) {
+    return HandToolbar::bounds(debug).overlaps(kinetra::Aabb{screen_point, screen_point});
+}
+
+int HandCharges::left(HandTool tool) const {
+    return play_tool(tool) ? left_[static_cast<std::size_t>(tool)] : full;
+}
+
+float HandCharges::filled(HandTool tool) const {
+    if (!play_tool(tool) || left(tool) == full)
+        return 0;
+    return filling_[static_cast<std::size_t>(tool)] / refill_seconds;
+}
+
+bool HandCharges::spend(HandTool tool) {
+    if (!play_tool(tool))
+        return true;
+    auto &charges = left_[static_cast<std::size_t>(tool)];
+    if (charges == 0)
+        return false;
+    --charges;
+    return true;
+}
+
+void HandCharges::refill(float seconds) {
+    if (!(seconds > 0))
+        return;
+    for (std::size_t index = 0; index < play_tool_count; ++index) {
+        if (left_[index] == full)
+            continue;
+        filling_[index] += seconds;
+        while (filling_[index] >= refill_seconds && left_[index] < full) {
+            filling_[index] -= refill_seconds;
+            ++left_[index];
+        }
+        if (left_[index] == full)
+            filling_[index] = 0;
+    }
 }
 
 }

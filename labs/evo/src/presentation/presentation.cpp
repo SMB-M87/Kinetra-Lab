@@ -1036,7 +1036,7 @@ kinetra::ui::Rect tool_name_rect(const kinetra::ui::Theme &theme, float scale,
 template <class Each>
 void for_each_tool_button(const kinetra::ui::TouchControls<PlayAction> &controls, Each each) {
     const auto states = controls.states();
-    for (std::size_t index = 0; index < hand_tools.size() && index < states.size(); ++index)
+    for (std::size_t index = 0; index < play_tool_count && index < states.size(); ++index)
         each(states[index], hand_tool_label(hand_tools[index]));
 }
 
@@ -1494,6 +1494,8 @@ Color hand_tool_color(const kinetra::ui::Theme &theme, HandTool tool) {
     switch (tool) {
     case HandTool::food:
         break;
+    case HandTool::wood:
+        return wood_color;
     case HandTool::fire:
         return flame_color;
     case HandTool::stone:
@@ -1510,16 +1512,53 @@ const char *hand_tool_card(HandTool tool, bool offered) {
     switch (tool) {
     case HandTool::food:
         break;
+    case HandTool::wood:
+        return offered ? "evo.hand.wood" : "evo.hand.after_camp";
     case HandTool::fire:
         return "evo.hand.fire";
     case HandTool::stone:
-        return "evo.hand.stone";
+        return offered ? "evo.hand.stone" : "evo.hand.after_camp";
     case HandTool::drought:
         return "evo.hand.drought";
     case HandTool::hunters:
         return offered ? "evo.hand.hunters" : "evo.hand.hunters_absent";
     }
     return "evo.hand.food";
+}
+
+constexpr float charge_dot = 3, charge_gap = 2, charge_line = 3;
+constexpr float charge_dots_width =
+    static_cast<float>(HandCharges::full) * charge_dot + (HandCharges::full - 1) * charge_gap;
+
+std::string hand_cell_text(std::size_t index) {
+    const auto digit = std::to_string(index + 1);
+    return index < play_tool_count ? digit + " " + std::string(hand_tool_label(hand_tools[index])) : digit;
+}
+
+static_assert(kinetra::text_width("2 WOOD") <= HandToolbar::play_cell_width - 4 * HandToolbar::inset,
+              "a play tool's cell holds its digit and its name");
+static_assert(7 + charge_line + charge_dot <= HandToolbar::height - 2 * HandToolbar::inset - 2,
+              "a play tool's charges fit under its name");
+
+void draw_charges(Runtime &runtime, const Application &application, HandTool tool, kinetra::Aabb box,
+                  float top, bool selected) {
+    const auto &colors = runtime.theme().colors;
+    const auto &charges = application.charges();
+    const Color full = selected ? colors.surface : hand_tool_color(runtime.theme(), tool);
+    const Color spent = selected ? hand_tool_color(runtime.theme(), tool) : colors.rule;
+    const auto size = box.max - box.min;
+    const Vec2 start{box.min.x + (size.x - charge_dots_width) / 2, top};
+    for (int charge = 0; charge < HandCharges::full; ++charge) {
+        const Vec2 at = start + Vec2{static_cast<float>(charge) * (charge_dot + charge_gap), 0};
+        const bool left = charge < charges.left(tool);
+        kinetra::overlay::draw_rectangle(runtime, kinetra::overlay::snapped(at), {charge_dot, charge_dot},
+                                         left ? full : spent);
+    }
+    if (const float filled = charges.filled(tool); filled > 0) {
+        constexpr float bar = 1;
+        kinetra::overlay::draw_rectangle(runtime, box.min + Vec2{1, size.y - 1 - bar},
+                                         {(size.x - 2) * std::clamp(filled, 0.f, 1.f), bar}, full);
+    }
 }
 
 void draw_hand_toolbar(Runtime &runtime, const Application &application) {
@@ -1530,7 +1569,7 @@ void draw_hand_toolbar(Runtime &runtime, const Application &application) {
         kinetra::overlay::snapped(hand_cell.min + Vec2{(hand_cell.max.x - hand_cell.min.x - hand_width) / 2,
                                                        (HandToolbar::height - 7) / 2}),
         1, runtime.theme().colors.dim);
-    for (std::size_t index = 0; index < hand_tools.size(); ++index) {
+    for (std::size_t index = 0; index < shown_tool_count(application.debug); ++index) {
         const auto tool = hand_tools[index];
         const auto cell = HandToolbar::button(index);
         const kinetra::Aabb box{cell.min + Vec2{HandToolbar::inset, HandToolbar::inset},
@@ -1544,18 +1583,21 @@ void draw_hand_toolbar(Runtime &runtime, const Application &application) {
         kinetra::overlay::draw_outline(runtime, box.min, size, 1,
                                        selected ? hand_tool_color(runtime.theme(), tool)
                                                 : runtime.theme().colors.border);
-        const auto label = HandToolbar::named_cells
-                               ? std::to_string(index + 1) + " " + std::string(hand_tool_label(tool))
-                               : std::to_string(index + 1);
+        const auto label = hand_cell_text(index);
         const Color text = selected  ? runtime.theme().colors.surface
                            : offered ? runtime.theme().colors.text
                                      : runtime.theme().colors.rule;
+        const bool named = play_tool(tool);
+        const bool charged = named && offered;
         constexpr float swatch = 6, gap = 4;
         const float width = kinetra::drawn_text_width(runtime, label);
-        const float drawn = HandToolbar::named_cells ? width : width + gap + swatch;
-        const Vec2 start = box.min + Vec2{(size.x - drawn) / 2, (size.y - 7) / 2};
+        const float drawn = named ? width : width + gap + swatch;
+        const float high = charged ? 7 + charge_line + charge_dot : 7;
+        const Vec2 start = box.min + Vec2{(size.x - drawn) / 2, (size.y - high) / 2};
         kinetra::draw_text(runtime, label, kinetra::overlay::snapped(start), 1, text);
-        if (!HandToolbar::named_cells)
+        if (charged)
+            draw_charges(runtime, application, tool, box, start.y + 7 + charge_line, selected);
+        if (!named)
             kinetra::overlay::draw_rectangle(
                 runtime, kinetra::overlay::snapped(start + Vec2{width + gap, (7 - swatch) / 2}),
                 {swatch, swatch},
@@ -1582,9 +1624,21 @@ void draw_tool_column(Runtime &runtime, const Application &application,
     std::size_t index = 0;
     for_each_tool_button(controls, [&](const kinetra::ui::TouchControlState &button, std::string_view name) {
         const auto tool = hand_tools[index++];
-        kinetra::ui::draw_text(runtime, theme, kinetra::ui::TextRole::small, name,
-                               tool_name_rect(theme, scale, button, name).corner, scale,
-                               application.tool_available(tool) ? theme.colors.text : theme.colors.rule);
+        const auto name_rect = tool_name_rect(theme, scale, button, name);
+        const bool offered = application.tool_available(tool);
+        kinetra::ui::draw_text(runtime, theme, kinetra::ui::TextRole::small, name, name_rect.corner, scale,
+                               offered ? theme.colors.text : theme.colors.rule);
+        if (offered) {
+            const float dot = charge_dot * scale, gap = charge_gap * scale;
+            const float width = static_cast<float>(HandCharges::full) * dot + (HandCharges::full - 1) * gap;
+            Vec2 at{name_rect.corner.x + name_rect.size.x - width,
+                    name_rect.corner.y + name_rect.size.y + gap};
+            for (int charge = 0; charge < HandCharges::full; ++charge, at.x += dot + gap)
+                kinetra::overlay::draw_rectangle(runtime, kinetra::overlay::snapped(at), {dot, dot},
+                                                 charge < application.charges().left(tool)
+                                                     ? hand_tool_color(runtime.theme(), tool)
+                                                     : theme.colors.rule);
+        }
         if (tool != application.hand_tool)
             return;
         constexpr float ring = 3;
@@ -1599,10 +1653,10 @@ void draw_tool_column(Runtime &runtime, const Application &application,
     });
 }
 
-bool pointer_on_world(Runtime &runtime, bool brain_shown) {
+bool pointer_on_world(Runtime &runtime, bool brain_shown, bool debug) {
     const auto mouse = runtime.input().mouse;
     const kinetra::Aabb pointer{mouse, mouse};
-    return !over_toolbar(mouse) &&
+    return !over_toolbar(mouse, debug) &&
            !(brain_shown && brain_panel(runtime.camera.viewport).bounds.overlaps(pointer));
 }
 
@@ -1628,7 +1682,7 @@ void draw_drought_mark(Runtime &runtime, const Application &application, bool pr
 float top_right_line(const Application &application, int line) {
     const float first = application.frame_times  ? kinetra::FrameTimeGraph::origin({}).y +
                                                        kinetra::FrameTimeGraph::total_height + 4
-                        : application.one_line() ? HandToolbar::bounds().max.y + 6
+                        : application.one_line() ? HandToolbar::bounds(application.debug).max.y + 6
                                                  : 12.f;
     return first + 12.f * static_cast<float>(line);
 }
@@ -1683,7 +1737,7 @@ bool pointer_known(const kinetra::Input &input) {
 
 void draw_hand_preview(Runtime &runtime, const Application &application, bool brain_shown) {
     const auto mouse = runtime.input().mouse;
-    if (!pointer_known(runtime.input()) || !pointer_on_world(runtime, brain_shown))
+    if (!pointer_known(runtime.input()) || !pointer_on_world(runtime, brain_shown, application.debug))
         return;
     const auto preview = application.hand_preview(runtime.camera.screen_to_world(mouse));
     const auto color =
@@ -1701,7 +1755,7 @@ void draw_hand_preview(Runtime &runtime, const Application &application, bool br
 }
 
 float top_row_free(bool toolbar, bool debug) {
-    return toolbar ? HandToolbar::bounds().max.x
+    return toolbar ? HandToolbar::bounds(debug).max.x
                    : stats_button(debug).right() + kinetra::SettingsOverlay::toolbar_inset;
 }
 
@@ -2125,7 +2179,7 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
     draw_drought_mark(runtime, application,
                       hand_shown && application.hand_tool == HandTool::drought &&
                           application.world().drought_ticks() == 0 &&
-                          pointer_on_world(runtime, chosen != nullptr));
+                          pointer_on_world(runtime, chosen != nullptr, application.debug));
     const bool toolbar = !touch_shown(controls);
     if (application.statistics && toolbar) {
         draw_statistics(runtime, application, controls);
@@ -2464,6 +2518,8 @@ PlayAction tool_action(HandTool tool) {
     switch (tool) {
     case HandTool::food:
         break;
+    case HandTool::wood:
+        return PlayAction::wood;
     case HandTool::fire:
         return PlayAction::fire;
     case HandTool::stone:
@@ -2496,10 +2552,8 @@ kinetra::ui::TouchControls<PlayAction> touch_controls() {
     namespace ui = kinetra::ui;
     return ui::TouchControls<PlayAction>{
         {ui::action_button(PlayAction::food, "1", ui::TouchCorner::bottom_right),
-         ui::action_button(PlayAction::fire, "2", ui::TouchCorner::bottom_right),
+         ui::action_button(PlayAction::wood, "2", ui::TouchCorner::bottom_right),
          ui::action_button(PlayAction::stone, "3", ui::TouchCorner::bottom_right),
-         ui::action_button(PlayAction::drought, "4", ui::TouchCorner::bottom_right),
-         ui::action_button(PlayAction::hunters, "5", ui::TouchCorner::bottom_right),
          ui::action_button(PlayAction::next_cluster, "G", ui::TouchCorner::bottom_left)}};
 }
 
@@ -3061,7 +3115,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
         explain_brain(frame, application, *chosen, viewport, naming);
     if (!settings.visible() && !naming && !touch_shown(controls)) {
         frame.explain(rect_of(HandToolbar::label()), "evo.hand.toolbar");
-        for (std::size_t index = 0; index < hand_tools.size(); ++index)
+        for (std::size_t index = 0; index < shown_tool_count(application.debug); ++index)
             frame.explain(rect_of(HandToolbar::button(index)),
                           hand_tool_card(hand_tools[index], application.tool_available(hand_tools[index])));
     }
@@ -3095,25 +3149,22 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
                        {kinetra::FrameTimeGraph::width + 8, kinetra::FrameTimeGraph::total_height}},
                       "evo.hud.frame_times");
     if (touch_shown(controls)) {
-        constexpr std::array control_cards{"evo.hand.food_button",    "evo.hand.fire_button",
-                                           "evo.hand.stone_button",   "evo.hand.drought_button",
-                                           "evo.hand.hunters_button", "evo.hud.next_group"};
+        constexpr std::array control_cards{"evo.hand.food_button", "evo.hand.wood_button",
+                                           "evo.hand.stone_button", "evo.hud.next_group"};
+        static_assert(control_cards.size() == play_tool_count + 1, "one card per play tool, then G");
+        const auto card = [&](std::size_t i) {
+            return i < play_tool_count && !application.tool_available(hand_tools[i]) ? "evo.hand.after_camp"
+                                                                                     : control_cards[i];
+        };
         const auto states = controls->states();
-        constexpr std::size_t hunters_button = 4;
-        static_assert(std::string_view(control_cards[hunters_button]) == "evo.hand.hunters_button");
-        const bool hunters_offered = application.tool_available(HandTool::hunters);
         for (std::size_t i = 0; i < states.size() && i < control_cards.size(); ++i)
             frame.explain({states[i].center - Vec2{states[i].radius, states[i].radius},
                            Vec2{2 * states[i].radius, 2 * states[i].radius}},
-                          i == hunters_button && !hunters_offered ? "evo.hand.hunters_absent"
-                                                                  : control_cards[i]);
+                          card(i));
         std::size_t button = 0;
         for_each_tool_button(
             *controls, [&](const kinetra::ui::TouchControlState &state, std::string_view name) {
-                frame.explain(tool_name_rect(frame.theme(), frame.scale(), state, name),
-                              button == hunters_button && !hunters_offered ? "evo.hand.hunters_absent"
-                                                                           : control_cards[button]);
-                ++button;
+                frame.explain(tool_name_rect(frame.theme(), frame.scale(), state, name), card(button++));
             });
     }
     if (menu.visible)

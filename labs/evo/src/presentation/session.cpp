@@ -61,7 +61,7 @@ class EvoSession final : public Session {
 
     bool on_meadow(kinetra::Vec2 at, const kinetra::Camera2D &camera) {
         const kinetra::Aabb point{at, at};
-        return at.y > HandToolbar::bounds().max.y && !on_chrome(at, camera) &&
+        return at.y > HandToolbar::bounds(application_.debug).max.y && !on_chrome(at, camera) &&
                !on_tool_name(controls_, theme_, camera.viewport, at) &&
                !(application_.chosen() && brain_panel(camera.viewport).bounds.overlaps(point));
     }
@@ -182,7 +182,7 @@ class EvoSession final : public Session {
         }
         const bool toolbar = !controls_.shown();
         commands.pick = picked_tool(started, pressed && toolbar, at, available);
-        const bool on_toolbar = toolbar && over_toolbar(at);
+        const bool on_toolbar = toolbar && over_toolbar(at, application_.debug);
         std::optional<HandTool> held;
         std::optional<kinetra::Vec2> landing;
         std::uint64_t landing_touch{};

@@ -25,7 +25,7 @@
 
 namespace evo {
 
-enum class PlayAction { food, fire, stone, drought, hunters, next_cluster, count };
+enum class PlayAction { food, wood, stone, fire, drought, hunters, next_cluster, count };
 using PlayActions = kinetra::Actions<PlayAction>;
 PlayAction tool_action(HandTool tool);
 enum class DroughtLook : std::uint8_t { frame, wash, quiet };
