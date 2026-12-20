@@ -1054,6 +1054,9 @@ void draw_statistics(Runtime &runtime, const Application &application,
     const kinetra::Input none{};
     kinetra::ui::FrameState state;
     kinetra::ui::Frame frame(none, theme, scale, state, &runtime);
+    auto backdrop = theme.colors.surface;
+    backdrop.a = 1;
+    kinetra::overlay::draw_rectangle(runtime, sheet->bounds.corner, sheet->bounds.size, backdrop);
     kinetra::ui::panel(frame, sheet->bounds, "Statistics", statistics_card);
     kinetra::ui::draw_icon_button(runtime, theme, sheet->close, kinetra::ui::Icon::close, scale, false);
     for (const auto &row : sheet->rows)
