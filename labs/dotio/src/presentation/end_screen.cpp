@@ -262,9 +262,10 @@ bool blank_notes(const kinetra::ui::EndSection &section) {
 }
 
 std::optional<std::size_t> button_row_section(const kinetra::ui::EndScreen &screen) {
-    if (!screen.sections.empty() && blank_notes(screen.sections.back()))
-        return screen.sections.size() - 1;
-    return std::nullopt;
+    const auto row = std::find_if(screen.sections.begin(), screen.sections.end(), blank_notes);
+    if (row == screen.sections.end())
+        return std::nullopt;
+    return static_cast<std::size_t>(row - screen.sections.begin());
 }
 
 ReplayButtons replay_buttons_layout(const kinetra::ui::Frame &frame, kinetra::ui::Rect area,
@@ -334,7 +335,18 @@ void fit_end_screen(kinetra::ui::EndScreen &screen, const kinetra::ui::Frame &fr
     ui::EndNotes blank{{std::string()}};
     while (line > 0 && static_cast<float>(blank.lines.size()) * line < button)
         blank.lines.emplace_back();
-    screen.sections.emplace_back(std::move(blank));
+    std::size_t at = screen.sections.size();
+    while (at > 0 && std::holds_alternative<ui::EndNotes>(screen.sections[at - 1]))
+        --at;
+    for (std::size_t place = screen.sections.size(); place > at; --place) {
+        auto tried = screen;
+        tried.sections.insert(tried.sections.begin() + static_cast<std::ptrdiff_t>(place), blank);
+        if (ui::end_screen_layout(frame, area, tried).sections[place].size.y >= button) {
+            screen = std::move(tried);
+            return;
+        }
+    }
+    screen.sections.insert(screen.sections.begin() + static_cast<std::ptrdiff_t>(at), std::move(blank));
 }
 
 kinetra::ui::EndScreen end_screen_of(const RoundEnd &end, RoundTime time, const RecordShown &record,
