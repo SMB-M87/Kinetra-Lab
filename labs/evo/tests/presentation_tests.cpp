@@ -15,6 +15,7 @@
 #include <kinetra/runtime/ui/draw.h>
 #include <kinetra/view/synthetic_input.h>
 
+#include <SDL2/SDL.h>
 #include <doctest/doctest.h>
 
 #include <algorithm>
@@ -2020,6 +2021,7 @@ TEST_CASE(
     application.time().set_paused(true);
     application.statistics = false;
     kinetra::SyntheticInput input;
+    SDL_WarpMouseInWindow(SDL_GL_GetCurrentWindow(), 0, 0);
     REQUIRE(runtime.poll(false));
     session->advance(0, input.next_frame(), runtime.camera);
     session->render(runtime);
