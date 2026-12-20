@@ -801,8 +801,8 @@ try: Wait half a second, then press Space or tap to play this maze again; LAUNCH
 
 ```card id=dotio.replay.studio
 title: Replay
-what: A run played again from its seed and input: PLAY, STEP a frame either way, the speed, FOLLOW or FREE, LAYERS, DOWNLOAD.
-why: The game runs again, tick by tick, so what you see is the run itself, checked against its record once a second.
+what: A run played again from its seed and input: PLAY, STEP, speed, FOLLOW, LAYERS, DOWNLOAD.
+why: The game runs again tick by tick, checked against its record each second.
 try: Press Space to pause, then the arrows to step; FREE pans with WASD and zooms with the wheel.
 ```
 
@@ -817,7 +817,7 @@ try: Click or drag on the bar to jump to a moment.
 title: Replays
 what: The replays kept here: the best run per difficulty first, then the newest ten.
 why: Every run that counts for the record keeps one; on the web they share 2 MB.
-try: PLAY one, or DOWNLOAD it to send to someone; they open it by dropping it on the window or with OPEN A FILE.
+try: PLAY one or DOWNLOAD it; a file opens when dropped on the window or with OPEN A FILE.
 ```
 
 ```card id=dotio.hud.help
