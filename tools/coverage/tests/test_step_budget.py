@@ -51,6 +51,86 @@ class Report(unittest.TestCase):
             self.assertIn("::warning title=Coverage step near its limit::", out.getvalue())
 
 
+REAL_CTEST = """\
+Test project /work/build-coverage
+    Start 1: kinetra_i4sim:the 8640x4800 factory
+    Start 2: kinetra_fast
+1/6 Test #2: kinetra_fast ..................................   Passed    0.40 sec
+2/6 Test #3: kinetra_shared:a record keeps its order .......   Passed   12.00 sec
+3/6 Test #4: kinetra_demo:agents ...........................   Passed   30.00 sec
+4/6 Test #5: kinetra_dotio:the board .......................   Passed   40.00 sec
+5/6 Test #6: kinetra_bench_adapter .........................   Passed   50.00 sec
+6/6 Test #1: kinetra_i4sim:the 8640x4800 factory ...........   Passed  258.92 sec
+
+100% tests passed, 0 tests failed out of 6
+
+Total Test time (real) = 259.10 sec
+"""
+
+
+class SlowestTestsAsCtestPrintsThem(unittest.TestCase):
+    def test_names_a_case_with_spaces_in_full(self):
+        self.assertEqual(step_budget.slowest_tests(REAL_CTEST, 1), [("kinetra_i4sim:the 8640x4800 factory", 258.92)])
+
+    def test_lists_the_five_slowest_and_drops_the_rest(self):
+        names = [name for name, _ in step_budget.slowest_tests(REAL_CTEST)]
+        self.assertEqual(len(names), 5)
+        self.assertNotIn("kinetra_fast", names)
+
+
+class BudgetBoundary(unittest.TestCase):
+    def test_exactly_the_budget_is_not_over_it(self):
+        line, over = step_budget.report(0.75 * 30 * 60, 30, "")
+        self.assertFalse(over)
+        self.assertNotIn("exceeded", line)
+
+    def test_one_second_above_the_budget_warns(self):
+        _, over = step_budget.report(0.75 * 30 * 60 + 1, 30, "")
+        self.assertTrue(over)
+
+    def test_the_share_option_moves_the_budget(self):
+        out = StringIO()
+        with redirect_stdout(out):
+            step_budget.main(["--elapsed", "1000", "--limit-minutes", "30", "--share", "0.5"])
+        self.assertIn("::warning", out.getvalue())
+
+
+class MainInTheStep(unittest.TestCase):
+    def test_keeps_what_the_summary_already_holds(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            summary = pathlib.Path(tmp) / "summary.md"
+            summary.write_text("earlier step\n")
+            with redirect_stdout(StringIO()):
+                step_budget.main(["--elapsed", "600", "--limit-minutes", "30", "--summary", str(summary)])
+            text = summary.read_text()
+            self.assertTrue(text.startswith("earlier step\n"))
+            self.assertIn("10m 00s of 30m 00s, margin 20m 00s", text)
+
+    def test_a_missing_log_still_reports_and_passes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = StringIO()
+            with redirect_stdout(out):
+                code = step_budget.main(
+                    ["--elapsed", "1500", "--limit-minutes", "30", "--ctest-log", str(pathlib.Path(tmp) / "none.log")]
+                )
+            self.assertEqual(code, 0)
+            self.assertIn("margin 5m 00s", out.getvalue())
+            self.assertNotIn("Slowest", out.getvalue())
+
+    def test_a_warning_never_fails_the_step(self):
+        with redirect_stdout(StringIO()):
+            self.assertEqual(step_budget.main(["--elapsed", "1799", "--limit-minutes", "30"]), 0)
+
+
+class GateLabel(unittest.TestCase):
+    def test_bench_gates_carry_gate_and_keep_unit(self):
+        bench = (ROOT / "tools/bench/CMakeLists.txt").read_text()
+        for gate in ("kinetra_bench_guarantee_mutation:", "kinetra_bench_standard:"):
+            match = re.search(rf"set_tests_properties\({re.escape(gate)}\S* PROPERTIES LABELS \"([^\"]*)\"", bench)
+            self.assertIsNotNone(match, gate)
+            self.assertEqual(set(match.group(1).split(";")), {"unit", "gate"}, gate)
+
+
 class CiStep(unittest.TestCase):
     def step(self):
         workflow = (ROOT / ".github/workflows/ci.yml").read_text()
