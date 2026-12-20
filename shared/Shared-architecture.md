@@ -89,7 +89,7 @@ sequenceDiagram
     participant Session as Application session (kinetra_lab::Session)
     participant App as Application state
     participant Runtime as Kinetra Runtime
-    Main->>Host: run_launcher(runtime, launcher::applications(options), initial, frames, launcher::bindings)
+    Main->>Host: run_launcher(runtime, launcher::applications(options), initial, frames, launcher::launcher_bindings(options))
     loop every frame while runtime.poll(Escape policy)
         alt no session
             Host->>Host: LaunchMenu.update, then SessionHost.start runs the registered factory

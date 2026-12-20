@@ -112,6 +112,7 @@ SETTINGS and DEBUG open the [settings panel](Launcher-overlays#settings-policy) 
 Everything Demo draws has an explain card, as in every lab ([explain cards](Labs#explain-cards)): the `?` button at the right of the toolbar turns explain mode on. Demo's card blocks are on its [cards page](Demo-docs-cards), compiled into [cards.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/demo/src/cards.h). A test runs every scene a few frames and requires that nothing on screen lacks a card (`kinetra_demo_explain_tests`).
 
 - **Explain mode.** While `?` is lit, Kinetra's kit draws a thin border around the window and a small `?` beside the pointer; nothing starts by itself at a first start, and no strip of hints shows (#938).
+- **Sparks and shake** ([#1163](https://github.com/SMB-M87/Kinetra-Lab/pull/1163)). A click that sends the player or the controlled agents walking throws a small burst of sparks (12) at the goal; a teleport throws a larger one (32) at the arrival and shakes the view; a click refused (no route, a teleport blocked) only shakes it, less than a teleport. Only the world shakes, the HUD stays still. In calm mode there are neither; how to change or remove them is under [changing this module](#changing-this-module).
 - **Memory.** Each scene starts a new session, so the run's CALM MODE, SOUND and store live in a `GuideMemory` ([shared Lab code](Labs#explain-cards)) that the launcher keeps for the run and hands to every Demo session.
 
 
@@ -184,7 +185,7 @@ classDiagram
 | `debug/` | Layers, choices, menu, trails |
 | `frame/` | Snapshots |
 | `input/` | Commands and the window-free key mapping |
-| `presentation/` | Drawing, the inspector, the theme, the session and the scene file (`kinetra_demo_presentation`) |
+| `presentation/` | Drawing, the inspector, the theme, the sparks and shake (`effects.h`), the session and the scene file (`kinetra_demo_presentation`) |
 | The top | `application.h`, `simulation.h`, `scenario.h` and `zoom.h` |
 | `tests/` | The suites and their helpers ([test guide](Demo-tests)) |
 | `experiments/` | The experiments of `kinetra_bench` ([experiments](Demo-tests#experiments)) |
@@ -195,6 +196,8 @@ classDiagram
 ### A frame
 
 The `?` button keeps its presses from the rest (`Guide::world_input`), and hides with the toolbar while the settings panel is open. The UI kit's frame uses the camera `render` draws with (`drawn_camera_shift`), so explain mode sees the drawn screen. The settings panel and debug menu take the input first (an open panel pauses through `kinetra::ModalPause`); `DebugChoices::apply` completes the frame's commands with what the menu decided. The time keys (in debug mode) act on the application's `kinetra::TimeControl` (`Application::time()`), as the RUNNING and SINGLE TICK rows do. `Application::advance` then applies toggles and zoom, streams, resolves a click against this frame's camera, streams again, and runs the ticks the clock owes at the UPS rate times the slow-motion speed. Everything that changes the simulation happens before its ticks, in a fixed order. The clock consumes time even while paused, so resuming never replays it.
+
+**The effects.** `Application` counts the pointer results it reports (`actions()`, with `action_at()` the point and `last_action()` the result), where `apply_pointer` sets them; nothing of this enters `Simulation`. After `advance`, the session's `demo::Effects` (`effects.h`) steps Kinetra's `ParticleField` and `Shake` and, for a count it has not seen, emits sparks or adds trauma by the result, scaled by the frame theme's `Motion` (`theme_for(accessibility, demo::theme())`), so calm motion emits nothing and adds no trauma. `render` gets both through `FrameOverlays::particles` and `shake`: it sets a `kinetra::ScopedShake` after `runtime.begin()`, draws the sparks after the bodies and debug layers, and drops the shake before the statistics and the UI kit.
 
 Drawing blends each body's pose before and after the last tick (`TickSnapshots`, `Application::presented_pose`); a teleported or moved body shows its exact state, and after a pause or a change of UPS the blend starts from the current poses. Last come the UI kit's parts, in its order: `explain_screen` registers every body in view and every overlay with its card, then the `?` button and explain mode. They act on the frame's presses at the end of `advance`, and `render` draws them again over everything without the presses. The renderer draws movers in mover order and terrain in loaded order, never in the world's order, which removals shuffle ([drawing between ticks](Shared-architecture#drawing-between-ticks)).
 
@@ -309,6 +312,7 @@ A scene other than Terrain is a value, `demo::SceneLayout` ([scene_layout.h](htt
 
 - **Its look is its theme.** Demo's look is Calm itself (`demo::theme()` in [theme.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/demo/include/demo/presentation/theme.h)), the neutral one among the labs, handed over as in every lab ([its look is its theme](Labs#its-look-is-its-theme)).
 - **Determinism.** A seed fixes terrain, the population and every agent's random sequence, drawn from a seeded `std::mt19937`; the same seed, viewport and commands repeat exactly, on Linux and Windows, by the Lab's [determinism rules](Labs#determinism). The viewport counts because the streamed areas scale with it ([streaming](#streaming)), so a wider window wakes and populates more of Terrain. Without `--seed`, `kinetra_demo` draws one from `std::random_device`; a windowed run prints it (`World seed: N`) and the run log records it, so any run can be repeated. `--inspect` needs `--seed`.
+- **Effects are presentation.** The sparks and the shake are seeded by the Demo's own seed (`Application::seed()`), so the same seed and actions give the same sparks and offset; the action counter and its point are not in `Simulation::store()` or `fingerprint()`, so snapshots, recordings and the characterization lines do not see them. A preview takes no pointer commands and shows none.
 - **Handles name bodies.** Every world body is a mover of `BodyStore::movers()` or a terrain body of `TerrainStreamer::handles()`; only `BodyStore` changes the world, and a removal changes no other handle.
 - **Two orders.** Mover order (the order added, which eviction keeps) drives the snapshot, avoidance ids, passing and the steering record. The world's order is what physics visits and follows only from the order of calls, so a run repeats exactly, but the same bodies in another world order can step differently ([indices and handles](https://github.com/SMB-M87/Kinetra/wiki/Engine-math-physics#bodies-in-a-world-indices-and-handles)).
 - **Sleep is the world's.** The sleep flag lives on `kinetra::World` and moves with the body; `NavigateAgents` sets it before every step, and Demo keeps no copy.
@@ -343,6 +347,8 @@ A scene other than Terrain is a value, `demo::SceneLayout` ([scene_layout.h](htt
 3. Explain why in the pull request. A refactor leaves every line as it is; a changed fingerprint behind unchanged counts means changed arithmetic or order.
 
 **Smaller changes:**
+
+- **The sparks and shake.** Every count and strength is a named constant in [effects.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/demo/src/presentation/effects.cpp) (a teleport's shake 0.35, a refusal's 0.25, at most 24 pixels, fading in 0.5 s; Kinetra's shake scales its offset by the trauma squared). The effect comes out whole by removing the `Effects` member of `DemoSession`, its one `advance` call and the two `FrameOverlays` pointers; `effects_tests.cpp` pins what it shows.
 
 - **A step in a tick.** A system with `run(TickContext &)` at its place in the `TickPipeline`, and its entry in `tick_systems` (a row, or `false` when a later system needs its output unguarded); hand-offs in the context, state as members. The characterization shows any change of order.
 - **A showcase script.** A class with `agent_count` and `update(dt, agents, legs)`, starting legs only through `ShowcaseLegs::send`, as an alternative of `Showcase::Script`; test it alone in `showcase_tests.cpp`.

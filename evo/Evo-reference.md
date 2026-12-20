@@ -152,7 +152,7 @@ In explain mode the card of any piece of a camp starts with its tribe, whether i
 
 ### Panels
 
-**The census**, at the bottom left, has a row per living tribe: its color, the school its founders came from (Meadow, Maze, Rift and Open in the open world, Demo, Dotio and i4sim elsewhere), its grazers and a bar of their share of the living, and in a settling world an icon per craft of the ladder (a flame, a hut, a field, a wheel, a kiln, a gear and a pick), which fills in the tribe's color once one of its grazers knows it. Then come the hunters while any live, the food lying in the world, and the births and deaths of the last simulated minute.
+**The census**, at the bottom left, has a row per living tribe: its color, the school its founders came from (Meadow, Maze, Rift and Open in the open world, Demo, Dotio and i4sim elsewhere), its grazers and a bar of their share of the living, and in a settling world an icon per craft of the ladder (a flame, a hut, a field, a wheel, a kiln, a gear and a pick), which fills in the tribe's color once one of its grazers knows it. Then come the hunters while any live, the food lying in the world, and the births and deaths of the last simulated minute. Each bar glides to its new share rather than jumping, and in calm mode it shows the share at once.
 
 **The statistics lines** below it, each with its card, show the time in simulated seconds and the tally, the mean and highest generation, the mean energy out of the most a creature stores, the creatures calling and the grazers caught. A settling world adds the camps, fires, huts, fields, carts out, kilns, engines, pieces of metal, pieces delivered and the grazers' mean diligence in percent, and the mines and the stone mined.
 
