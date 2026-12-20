@@ -111,6 +111,65 @@ TEST_CASE("on a phone a drifting tap beside the `?` button turns explain mode on
     CHECK(fixture.guide.world_input(click_at(below)).clicked);
 }
 
+namespace {
+struct Swipe {
+    bool explaining;
+    bool world_pointed;
+    bool world_saw_finger;
+};
+
+Swipe swipe(kinetra::Vec2 from, kinetra::Vec2 to) {
+    Fixture fixture;
+    fixture.camera.viewport = {412, 915};
+    kinetra::SyntheticInput finger;
+    Swipe seen{false, false, false};
+    const auto step = [&](const kinetra::Input &input) {
+        fixture.frame(input);
+        const kinetra::Input world = fixture.guide.world_input(input);
+        seen.world_pointed = seen.world_pointed || kinetra_lab::actions(world).point.started;
+        seen.world_saw_finger = seen.world_saw_finger || !world.fingers.empty();
+    };
+    step(finger.touch_down(1, from).next_frame());
+    step(finger.touch_move(1, to).next_frame());
+    step(finger.touch_up(1).next_frame());
+    seen.explaining = fixture.guide.explaining();
+    return seen;
+}
+}
+
+TEST_CASE("on a phone a tap that lands on the `?` button after a drift from below turns explain mode on "
+          "and never reaches the world (#1131)") {
+    const kinetra::Vec2 help = Guide::help_rect().center();
+    const Swipe seen = swipe({help.x, 40}, {help.x, 30});
+    CHECK_MESSAGE(seen.explaining, "the tap was lifted on the `?` target");
+    CHECK_FALSE_MESSAGE(seen.world_pointed, "the world also took the tap the `?` button answered");
+}
+
+TEST_CASE(
+    "on a phone a tap that drifts off the `?` button and lands on the world is the world's tap (#1131)") {
+    const kinetra::Vec2 help = Guide::help_rect().center();
+    const Swipe seen = swipe({help.x, 30}, {help.x, 40});
+    CHECK_FALSE_MESSAGE(seen.explaining, "the tap was lifted off the `?` target");
+    CHECK_MESSAGE(seen.world_pointed, "a tap lifted on the world reached neither the guide nor the world");
+}
+
+TEST_CASE("on a phone a finger on the `?` button may drift 13 px and still turn explain mode on (#1131)") {
+    const kinetra::Vec2 help = Guide::help_rect().center();
+    const Swipe seen = swipe(help, help + kinetra::Vec2{0, 13});
+    CHECK(seen.explaining);
+    CHECK_FALSE(seen.world_pointed);
+    CHECK_FALSE(seen.world_saw_finger);
+}
+
+TEST_CASE("on a phone a finger that starts on the `?` button and drifts past the tap slop is no tap and no "
+          "world drag") {
+    const kinetra::Vec2 help = Guide::help_rect().center();
+    const Swipe seen = swipe(help, help + kinetra::Vec2{0, 16});
+    CHECK_FALSE(seen.explaining);
+    CHECK_FALSE(seen.world_pointed);
+    CHECK_FALSE(seen.world_saw_finger);
+}
+
 TEST_CASE("the `?` button turns explain mode on, and the frame registers the screen and the button") {
     Fixture fixture;
     fixture.frame({});
