@@ -77,6 +77,7 @@ inline kinetra::ControlValue observation(Application &application, bool over) {
     auto seen = observed_body(player.body, offset);
     seen.push_back({"health", player.health});
     seen.push_back({"max_health", player.max_health});
+    seen.push_back({"bolt_speed", world_length(player.shot_speed())});
     kinetra::ControlArray enemies;
     auto &tracked = world.get_enemies();
     for (std::size_t slot = 0; slot < tracked.get_size(); ++slot) {
@@ -106,7 +107,9 @@ inline kinetra::ControlOutcome round_outcome(const Simulation &world) {
     if (!last)
         return {.ended = false,
                 .reason = "",
-                .numbers = {{"seconds", world.survival_seconds()}, {"kills", double(world.round_kills())}}};
+                .numbers = {{"seconds", world.survival_seconds()},
+                            {"kills", double(world.round_kills())},
+                            {"counts", world.round_counts() ? 1.0 : 0.0}}};
     return {.ended = true,
             .reason = last->cause == DeathCause::arrow ? "arrow" : "kamikaze",
             .numbers = {{"seconds", double(last->numbers.seconds_survived)},

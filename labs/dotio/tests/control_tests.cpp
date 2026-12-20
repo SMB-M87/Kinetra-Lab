@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <sstream>
 #include <string>
@@ -423,7 +424,8 @@ TEST_CASE("observe answers every length in the frame of its positions") {
     const auto player = kinetra::parse_json(*control.execute("observe")).at("data").at("player");
     const auto &body = run.application().simulation().get_player().body;
     CHECK(player.at("radius").number() == doctest::Approx(dotio::world_length(body.radius)));
-    CHECK(player.at("radius").number() == doctest::Approx(body.radius / dotio::world_units));
+    CHECK(player.at("radius").number() == doctest::Approx(0.8));
+    CHECK(player.at("bolt_speed").number() == doctest::Approx(0.244));
     const auto position = dotio::to_world(body.position + run.application().simulation().world_offset());
     CHECK(player.at("x").number() == doctest::Approx(position.x));
     CHECK(player.at("y").number() == doctest::Approx(position.y));
@@ -456,7 +458,9 @@ TEST_CASE("observe and a held shoot stay in one frame when the world recenters u
 
     const auto start = world.window_corner();
     const double before = x_now();
-    control.execute("shoot " + std::to_string(before + 1000) + " 0");
+    const double before_y =
+        kinetra::parse_json(*control.execute("observe")).at("data").at("player").at("y").number();
+    control.execute("shoot " + std::to_string(before + 3) + " " + std::to_string(before_y + 4));
     const auto held = run.commands_held().aim;
     run.frame();
     const auto corner = world.window_corner();
@@ -470,4 +474,20 @@ TEST_CASE("observe and a held shoot stay in one frame when the world recenters u
     CHECK(run.application().last_frame().commands.aim == held - offset);
     CHECK(run.application().last_frame().commands.aim != held);
     CHECK_FALSE(dotio::round_outcome(world).ended);
+
+    const auto shot = world.bolts_shot();
+    for (int frame = 0; frame < 120 && world.bolts_shot() == shot; ++frame)
+        run.frame();
+    REQUIRE(world.bolts_shot() > shot);
+    std::optional<kinetra::Vec2> flight;
+    float nearest = std::numeric_limits<float>::max();
+    for (const auto &bolt : world.get_bolts())
+        if (const auto distance = kinetra::distance(bolt.body.position, player.body.position);
+            bolt.is_active && distance < nearest) {
+            nearest = distance;
+            flight = kinetra::normalized(dotio::to_world(bolt.body.velocity));
+        }
+    REQUIRE(flight);
+    CHECK(flight->x == doctest::Approx(0.6).epsilon(0.05));
+    CHECK(flight->y == doctest::Approx(0.8).epsilon(0.05));
 }

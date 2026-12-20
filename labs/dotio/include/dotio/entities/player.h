@@ -34,5 +34,6 @@ class Player final : public PhysicsObject {
     void update(float delta);
 
     void shoot(const kinetra::Vec2 mouse, const bool invulnerable);
+    float shot_speed() const;
 };
 }

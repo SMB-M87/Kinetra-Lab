@@ -37,7 +37,7 @@ constexpr Vec2 corner_window_share{0.4f, 0.35f};
 constexpr float large_share = 0.8f;
 constexpr kinetra::Color large_backdrop{0, 0, 0, 0.6f};
 constexpr float enemy_dot = 2.5f, player_dot = 3.5f;
-constexpr float cell_units = Grid::cell_size / 25;
+constexpr float cell_units = Grid::cell_size / world_units;
 
 Aabb cell_box(const Simulation &world, int row, int first_column, int columns) {
     const auto corner = world.window_corner();
