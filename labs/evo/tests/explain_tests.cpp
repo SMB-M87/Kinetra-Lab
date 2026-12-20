@@ -2591,10 +2591,11 @@ TEST_CASE("on the desktop a right click on the open statistics sheet uses no han
             SyntheticInput input;
             auto session = desktop_session(evo::Configuration::meadow, camera, input);
             auto &application = session->application();
-            application.hand_tool = evo::HandTool::drought;
             const Vec2 low{viewport.x / 2, viewport.y - 24};
             if (open)
                 REQUIRE(open_sheet(*session, input, camera).contains(low));
+            application.debug = true;
+            application.hand_tool = evo::HandTool::drought;
             REQUIRE(application.world().drought_ticks() == 0);
             input.move_to(low).click(kinetra::MouseButton::right);
             run(*session, input, camera);
@@ -2704,7 +2705,7 @@ TEST_CASE("in debug mode STATS opens the statistics from its cell after DEBUG, a
     const auto moved = evo::stats_button(true), plain = evo::stats_button(false);
     CHECK(stats->left() == doctest::Approx(moved.left()));
     CHECK(moved.left() >= plain.right());
-    CHECK(evo::HandToolbar::bounds().min.x >= moved.right());
+    CHECK(evo::HandToolbar::bounds(false).min.x >= moved.right());
     input.move_to(plain.center()).click();
     run(*session, input, camera);
     CHECK_FALSE(application.statistics);
