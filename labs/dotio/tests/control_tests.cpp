@@ -1,11 +1,19 @@
 #include "dotio/control.h"
+#include "kinetra_lab/record.h"
 
 #include <kinetra/control/interpreter.h>
+#include <kinetra/control/record.h>
 #include <kinetra/simulation/log.h>
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <optional>
+#include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -95,4 +103,371 @@ TEST_CASE("a Dotio session refuses a malformed enemy without stopping") {
     }
     CHECK(session(run, control, {"step 1"}) ==
           std::vector<std::string>{R"({"ok":true,"tick":1,"command":"step","ticks":1})"});
+}
+
+TEST_CASE("a Dotio session steers the player with go, shoot, cease and view in decimals") {
+    dotio::ControlledRun run(7, dotio::Difficulty::legendary);
+    kinetra::ControlInterpreter control(run.target());
+
+    const auto answers =
+        session(run, control, {"pause", "view 1280 720", "go 1 -0.5", "shoot 3.25 -2", "cease"});
+    REQUIRE(answers.size() == 5);
+    CHECK(answers[1] == R"({"ok":true,"tick":0,"command":"view"})");
+    CHECK(answers[2] == R"({"ok":true,"tick":0,"command":"go"})");
+    CHECK(answers[3] == R"({"ok":true,"tick":0,"command":"shoot"})");
+    CHECK(answers[4] == R"({"ok":true,"tick":0,"command":"cease"})");
+    CHECK(run.view() == kinetra::Vec2{1280, 720});
+    CHECK(run.commands_held().direction == kinetra::Vec2{1, -0.5f});
+    CHECK_FALSE(run.commands_held().shoot);
+    CHECK(run.commands_held().aim == kinetra::Vec2{});
+
+    session(run, control, {"shoot 3.25 -2"});
+    CHECK(run.commands_held().shoot);
+    CHECK(run.commands_held().aim == kinetra::Vec2{3.25f, -2});
+}
+
+TEST_CASE("a Dotio session refuses a steering command it cannot run, and keeps what it held") {
+    dotio::ControlledRun run(7, dotio::Difficulty::medium);
+    kinetra::ControlInterpreter control(run.target());
+    session(run, control, {"pause", "view 800 600", "go 0.5 0.5", "shoot 1 1"});
+
+    const std::vector<std::string> refused{"go 1.5 0",       "go 0 -1.01",   "go nan 0",      "go inf 0",
+                                           "go 1",           "go 1 0 0",     "go 3f800000 0", "go 1,5 0",
+                                           "shoot x 0",      "shoot 1e39 0", "cease now",     "view -1 600",
+                                           "view 800 65537", "view 800"};
+    const auto answers = session(run, control, refused);
+    REQUIRE(answers.size() == refused.size());
+    for (const auto &answer : answers)
+        CHECK(answer.starts_with(R"({"ok":false,"tick":0,)"));
+    CHECK(answers[0].find("out of range: 1.5") != std::string::npos);
+    CHECK(answers[4].find("usage: go <x> <y>") != std::string::npos);
+    CHECK(run.view() == kinetra::Vec2{800, 600});
+    CHECK(run.commands_held().direction == kinetra::Vec2{0.5f, 0.5f});
+    CHECK(run.commands_held().shoot);
+    CHECK(run.commands_held().aim == kinetra::Vec2{1, 1});
+}
+
+TEST_CASE("go moves the player the way it points, and a run without steering is as before") {
+    const auto player_x = [](const std::vector<std::string> &lines) {
+        dotio::ControlledRun run(11, dotio::Difficulty::easy);
+        kinetra::ControlInterpreter control(run.target());
+        auto all = lines;
+        all.insert(all.begin(), "pause");
+        all.emplace_back("step 60");
+        session(run, control, all);
+        CHECK(run.ticks() == 60);
+        return run.application().simulation().get_player().body.position.x;
+    };
+    const auto still = player_x({});
+    CHECK(player_x({"go 1 0"}) > still);
+    CHECK(player_x({"go -1 0"}) < still);
+    CHECK(player_x({"go 0 0"}) == still);
+
+    dotio::ControlledRun plain(11, dotio::Difficulty::easy);
+    dotio::ControlledRun held(11, dotio::Difficulty::easy);
+    kinetra::ControlInterpreter control(held.target());
+    session(held, control, {"go 0 0", "cease"}, 1);
+    for (int frame = 0; frame < 30; ++frame) {
+        plain.frame();
+        held.frame();
+    }
+    CHECK(plain.fingerprint() == held.fingerprint());
+}
+
+TEST_CASE("a steered Dotio run records its commands and replays to the same fingerprints") {
+    dotio::ControlledRun live(5, dotio::Difficulty::hard);
+    std::ostringstream file;
+    kinetra::RunRecorder recorder(
+        file, kinetra_lab::record_header(
+                  live, dotio::record_kind, dotio::record_version, 5,
+                  {{"difficulty", std::string(dotio::difficulty_word(dotio::Difficulty::hard))}}));
+    kinetra::ControlInterpreter control(kinetra_lab::recorded_target(live, &recorder));
+    for (const auto *line :
+         {"pause", "view 1280 720", "go 0.7 0.7", "shoot 4 4", "step 90", "go -1 0", "cease", "step 90"})
+        control.submit(line);
+    for (int frame = 0; frame < 400 && live.ticks() < 180; ++frame) {
+        control.drain();
+        kinetra_lab::recorded_frame(live, &recorder);
+    }
+    control.drain();
+    recorder.end();
+    REQUIRE(live.ticks() == 180);
+
+    std::istringstream in(file.str());
+    const auto record = kinetra::read_run_record(in, dotio::record_kind);
+    CHECK(record.commands.size() == 8);
+    dotio::ControlledRun again(5, dotio::Difficulty::hard);
+    const auto result = kinetra_lab::replay_run(again, record, std::nullopt, nullptr);
+    CHECK(result.passed());
+    CHECK(again.fingerprint() == live.fingerprint());
+    CHECK(again.commands_held().direction == kinetra::Vec2{-1, 0});
+}
+
+TEST_CASE("observe answers the player, enemies, arrows and round as data, and is never recorded") {
+    dotio::ControlledRun run(7, dotio::Difficulty::legendary);
+    std::ostringstream file;
+    kinetra::RunRecorder recorder(file,
+                                  kinetra_lab::record_header(run, dotio::record_kind, dotio::record_version,
+                                                             7, {{"difficulty", "legendary"}}));
+    kinetra::ControlInterpreter control(kinetra_lab::recorded_target(run, &recorder));
+    run.time().set_paused(true);
+
+    const auto first = kinetra::parse_json(*control.execute("observe"));
+    CHECK(first.at("ok").boolean());
+    const auto &data = first.at("data");
+    CHECK(data.at("player").at("health").number() == doctest::Approx(100));
+    CHECK(data.at("round").at("over").boolean() == false);
+    const double start_x = data.at("player").at("x").number();
+
+    control.execute("view 1280 720");
+    control.execute("go 1 0");
+    control.submit("step 120");
+    for (int frame = 0; frame < 200 && run.ticks() < 120; ++frame) {
+        control.drain();
+        kinetra_lab::recorded_frame(run, &recorder);
+    }
+    control.drain();
+    const auto later = kinetra::parse_json(*control.execute("observe")).at("data");
+    CHECK(later.at("player").at("x").number() > start_x);
+    CHECK(later.at("round").at("seconds").number() > 1.9);
+    CHECK_FALSE(later.at("enemies").array().empty());
+    for (const auto &enemy : later.at("enemies").array()) {
+        CHECK(enemy.at("id").text().find('-') != std::string::npos);
+        CHECK_FALSE(enemy.at("state").text().empty());
+    }
+    CHECK(kinetra::parse_json(*control.execute("observe now")).at("ok").boolean() == false);
+    recorder.end();
+
+    std::istringstream in(file.str());
+    const auto record = kinetra::read_run_record(in, dotio::record_kind);
+    for (const auto &command : record.commands)
+        CHECK_FALSE(command.line.starts_with("observe"));
+    CHECK(record.commands.size() == 3);
+}
+
+TEST_CASE("the outcome stays open while the player lives and names the round once it ends") {
+    dotio::ControlledRun run(3, dotio::Difficulty::legendary);
+    kinetra::ControlInterpreter control(run.target());
+    run.time().set_paused(true);
+    const auto open = kinetra::parse_json(*control.execute("outcome"));
+    CHECK(open.at("ended").boolean() == false);
+    CHECK(open.at("numbers").at("seconds").number() == doctest::Approx(0));
+
+    control.execute("view 1280 720");
+    control.execute("resume");
+    constexpr std::uint64_t cap = std::uint64_t{20} * 60 * 60;
+    while (run.ticks() < cap && !dotio::round_outcome(run.application().simulation()).ended)
+        run.frame();
+    const auto ended = kinetra::parse_json(*control.execute("outcome"));
+    REQUIRE(ended.at("ended").boolean());
+    const auto reason = ended.at("reason").text();
+    CHECK((reason == "arrow" || reason == "kamikaze"));
+    CHECK(ended.at("numbers").at("seconds").number() > 0);
+    CHECK(ended.at("numbers").at("counts").number() == doctest::Approx(1));
+    const auto seen = kinetra::parse_json(*control.execute("observe")).at("data");
+    CHECK(seen.at("round").at("over").boolean());
+}
+
+namespace {
+
+kinetra::ControlValue observed(kinetra::ControlInterpreter &control) {
+    return kinetra::parse_json(*control.execute("observe")).at("data");
+}
+
+void run_to(dotio::ControlledRun &run, kinetra::ControlInterpreter &control, std::uint64_t tick) {
+    control.submit("run-to " + std::to_string(tick));
+    for (int frame = 0; frame < 4000 && run.ticks() < tick; ++frame) {
+        control.drain();
+        run.frame();
+    }
+    control.drain();
+}
+
+}
+
+TEST_CASE("go 0 1 moves the observed player up and go 0 -1 down, in the frame observe answers") {
+    const auto after = [](const char *go) {
+        dotio::ControlledRun run(11, dotio::Difficulty::easy);
+        kinetra::ControlInterpreter control(run.target());
+        run.time().set_paused(true);
+        const double start = observed(control).at("player").at("y").number();
+        control.execute(go);
+        run_to(run, control, 60);
+        const auto player = observed(control).at("player");
+        return std::pair{player.at("y").number() - start, player.at("vy").number()};
+    };
+    const auto [up, up_speed] = after("go 0 1");
+    const auto [down, down_speed] = after("go 0 -1");
+    CHECK(up > 0);
+    CHECK(up_speed > 0);
+    CHECK(down < 0);
+    CHECK(down_speed < 0);
+}
+
+TEST_CASE("shoot aims at a point in the frame observe answers") {
+    const auto bolt_heading = [](double dx, double dy) {
+        dotio::ControlledRun run(11, dotio::Difficulty::easy);
+        kinetra::ControlInterpreter control(run.target());
+        run.time().set_paused(true);
+        const auto player = observed(control).at("player");
+        const double x = player.at("x").number() + dx;
+        const double y = player.at("y").number() + dy;
+        control.execute("shoot " + std::to_string(x) + " " + std::to_string(y));
+        run_to(run, control, 30);
+        auto &bolts = run.application().simulation().get_bolts();
+        for (std::size_t slot = 0; slot < bolts.get_size(); ++slot) {
+            const auto &bolt = bolts.get_instances()[slot];
+            if (bolt.is_active)
+                return std::optional{dotio::to_world(bolt.body.velocity)};
+        }
+        return std::optional<kinetra::Vec2>{};
+    };
+    const auto right = bolt_heading(8, 0);
+    const auto up = bolt_heading(0, 8);
+    const auto left_down = bolt_heading(-8, -8);
+    REQUIRE(right);
+    REQUIRE(up);
+    REQUIRE(left_down);
+    CHECK(right->x > 0);
+    CHECK(std::abs(right->y) < right->x * 0.05f);
+    CHECK(up->y > 0);
+    CHECK(std::abs(up->x) < up->y * 0.05f);
+    CHECK(left_down->x < 0);
+    CHECK(left_down->y < 0);
+}
+
+TEST_CASE("observe and outcome on every frame leave the run as a run without them") {
+    dotio::ControlledRun plain(9, dotio::Difficulty::hard);
+    dotio::ControlledRun watched(9, dotio::Difficulty::hard);
+    kinetra::ControlInterpreter control(watched.target());
+    for (int frame = 0; frame < 240; ++frame) {
+        const auto tick = watched.ticks();
+        CHECK(kinetra::parse_json(*control.execute("observe")).at("ok").boolean());
+        CHECK(kinetra::parse_json(*control.execute("outcome")).at("ok").boolean());
+        CHECK(watched.ticks() == tick);
+        plain.frame();
+        watched.frame();
+    }
+    CHECK(plain.ticks() == watched.ticks());
+    CHECK(plain.fingerprint() == watched.fingerprint());
+}
+
+TEST_CASE("cease stops firing and keeps the direction go holds") {
+    dotio::ControlledRun run(11, dotio::Difficulty::easy);
+    kinetra::ControlInterpreter control(run.target());
+    run.time().set_paused(true);
+    control.execute("go -1 0");
+    control.execute("shoot 50 0");
+    run_to(run, control, 60);
+    const auto shot = run.application().simulation().bolts_shot();
+    CHECK(shot > 0);
+    control.execute("cease");
+    const double x = observed(control).at("player").at("x").number();
+    run_to(run, control, 180);
+    CHECK(run.application().simulation().bolts_shot() == shot);
+    CHECK(observed(control).at("player").at("x").number() < x);
+    CHECK(run.commands_held().direction == kinetra::Vec2{-1, 0});
+}
+
+TEST_CASE("an enemy id that observe answers is one inspect takes") {
+    dotio::ControlledRun run(7, dotio::Difficulty::legendary);
+    kinetra::ControlInterpreter control(run.target());
+    run.time().set_paused(true);
+    control.execute("view 1280 720");
+    run_to(run, control, 120);
+    const auto enemies = observed(control).at("enemies").array();
+    REQUIRE_FALSE(enemies.empty());
+    for (const auto &enemy : enemies) {
+        const auto id = enemy.at("id").text();
+        const auto answer = kinetra::parse_json(*control.execute("inspect " + id));
+        CHECK_MESSAGE(answer.at("ok").boolean(), id);
+    }
+}
+
+TEST_CASE("view takes the bounds of its range and a zero view") {
+    dotio::ControlledRun run(7, dotio::Difficulty::medium);
+    kinetra::ControlInterpreter control(run.target());
+    CHECK(kinetra::parse_json(*control.execute("view 65536 65536")).at("ok").boolean());
+    CHECK(run.view() == kinetra::Vec2{65536, 65536});
+    CHECK(kinetra::parse_json(*control.execute("view 0 0")).at("ok").boolean());
+    CHECK(run.view() == kinetra::Vec2{0, 0});
+    CHECK(kinetra::parse_json(*control.execute("go 1 -1")).at("ok").boolean());
+    CHECK(run.commands_held().direction == kinetra::Vec2{1, -1});
+}
+
+TEST_CASE("the outcome keeps naming the first life after the run restarts and the player dies again") {
+    dotio::ControlledRun run(3, dotio::Difficulty::legendary);
+    kinetra::ControlInterpreter control(run.target());
+    control.execute("view 1280 720");
+    auto &world = run.application().simulation();
+    REQUIRE(world.after_death() == dotio::AfterDeath::restart);
+    constexpr std::uint64_t cap = std::uint64_t{20} * 60 * 60;
+    while (run.ticks() < cap && !dotio::round_outcome(world).ended)
+        run.frame();
+    const auto first = kinetra::parse_json(*control.execute("outcome"));
+    REQUIRE(first.at("ended").boolean());
+    const auto resets = world.reset_count();
+    while (run.ticks() < 2 * cap && world.reset_count() == resets)
+        run.frame();
+    REQUIRE(world.reset_count() > resets);
+    const auto later = kinetra::parse_json(*control.execute("outcome"));
+    CHECK(later.at("ended").boolean());
+    CHECK(later.at("reason").text() == first.at("reason").text());
+    CHECK(later.at("numbers").at("seconds").number() == first.at("numbers").at("seconds").number());
+    CHECK(later.at("numbers").at("kills").number() == first.at("numbers").at("kills").number());
+}
+
+TEST_CASE("observe answers every length in the frame of its positions") {
+    dotio::ControlledRun run(7, dotio::Difficulty::easy);
+    kinetra::ControlInterpreter control(run.target());
+    const auto player = kinetra::parse_json(*control.execute("observe")).at("data").at("player");
+    const auto &body = run.application().simulation().get_player().body;
+    CHECK(player.at("radius").number() == doctest::Approx(dotio::world_length(body.radius)));
+    CHECK(player.at("radius").number() == doctest::Approx(body.radius / dotio::world_units));
+    const auto position = dotio::to_world(body.position + run.application().simulation().world_offset());
+    CHECK(player.at("x").number() == doctest::Approx(position.x));
+    CHECK(player.at("y").number() == doctest::Approx(position.y));
+}
+
+TEST_CASE("observe and a held shoot stay in one frame when the world recenters under the player") {
+    dotio::ControlledRun run(7, dotio::Difficulty::easy);
+    run.application().debug = true;
+    run.application().invulnerable = true;
+    auto &world = run.application().simulation();
+    kinetra::ControlInterpreter control(run.target());
+    const auto x_now = [&] {
+        return kinetra::parse_json(*control.execute("observe")).at("data").at("player").at("x").number();
+    };
+    run.frame();
+    auto &player = world.get_player();
+    const auto row =
+        kinetra::grid_cell(player.body.position, dotio::Grid::cell_size, dotio::Grid::origin).row;
+    std::optional<kinetra::Vec2> beyond;
+    for (int column = 110; column < 140 && !beyond; ++column) {
+        const kinetra::Vec2 point =
+            dotio::Grid::origin + kinetra::Vec2{(float(column) + 0.5f) * dotio::Grid::cell_size,
+                                                (float(row) + 0.5f) * dotio::Grid::cell_size};
+        if (run.application().teleport_clear(point, player.body.radius))
+            beyond = point;
+    }
+    REQUIRE(beyond);
+    player.body.position = *beyond;
+    player.body.velocity = {};
+
+    const auto start = world.window_corner();
+    const double before = x_now();
+    control.execute("shoot " + std::to_string(before + 1000) + " 0");
+    const auto held = run.commands_held().aim;
+    run.frame();
+    const auto corner = world.window_corner();
+    REQUIRE(corner.column != start.column);
+    CHECK(corner.row == start.row);
+    CHECK(std::abs(x_now() - before) < 1);
+    CHECK(run.commands_held().aim == held);
+
+    const auto offset = dotio::to_world(world.world_offset());
+    run.frame();
+    CHECK(run.application().last_frame().commands.aim == held - offset);
+    CHECK(run.application().last_frame().commands.aim != held);
+    CHECK_FALSE(dotio::round_outcome(world).ended);
 }

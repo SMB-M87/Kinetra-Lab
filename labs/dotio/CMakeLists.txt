@@ -159,6 +159,8 @@ kinetra_lab_add_control_session(kinetra_dotio_control_session kinetra_dotio --se
 kinetra_lab_add_record_session(kinetra_dotio_control_record_session kinetra_dotio --seed 7)
 kinetra_lab_add_record_session(kinetra_dotio_control_record_session:slow kinetra_dotio --seed 7
     SESSION "set dotio.simulation.ups 30|step 5|run-to 30|pause|step 10|run-to 60" PART 40 WHOLE 60)
+kinetra_lab_add_record_session(kinetra_dotio_control_record_session:steer kinetra_dotio --seed 7 --difficulty legendary
+    SESSION "pause|view 1280 720|go 0.6 -0.8|shoot 3.5 2|step 30|go -1 0|cease|run-to 60" PART 40 WHOLE 60)
 kinetra_lab_add_replay(kinetra_dotio_control_replay:hard-11 kinetra_dotio labs/dotio/tests/records/hard-11.run 200)
 kinetra_lab_add_argument_check(kinetra_dotio_arguments:replay-missing kinetra_dotio
     "Cannot read the run record" --replay missing.run)
