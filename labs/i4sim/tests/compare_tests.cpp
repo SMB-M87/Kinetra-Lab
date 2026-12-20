@@ -2,12 +2,14 @@
 #include "i4sim/blueprint/scenario.h"
 #include "i4sim/control/blueprint_session.h"
 #include "i4sim/control/compare.h"
+#include "i4sim/simulation/detail/motion_step.h"
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/testing/showcase.h"
 #include "kinetra_lab/side_by_side.h"
 
 #include <doctest/doctest.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <optional>
@@ -172,4 +174,57 @@ TEST_CASE("turning the guarantee off keeps the reciprocal steering it ran with")
     CHECK_FALSE(i4sim::guaranteed_avoidance(off));
     CHECK(i4sim::compare_value(CompareChoice::guarantee, off) == "OFF");
     CHECK(i4sim::compare_value(CompareChoice::steering, off) == "RECIPROCAL");
+}
+
+TEST_CASE("a system switched off in the debug menu during a comparison is switched off in the compared run") {
+    BlueprintSession leader(seed, true, ups);
+    REQUIRE(leader.load(factory()));
+    ComparedRun run(leader, CompareChoice::make_way);
+    play(leader, run, uneven_frames(6));
+    for (std::size_t system = 0; system < i4sim::detail::MotionPipeline::size; ++system) {
+        CAPTURE(system);
+        leader.simulation().switch_system(system, false);
+        keep_up(leader, run);
+        CHECK_FALSE(run.simulation().system_on(system));
+        leader.simulation().switch_system(system, true);
+        keep_up(leader, run);
+        CHECK(run.simulation().system_on(system));
+    }
+}
+
+TEST_CASE("the compared run takes the leader's workload switch and its pause") {
+    BlueprintSession leader(seed, true, ups);
+    REQUIRE(leader.load(factory()));
+    ComparedRun run(leader, CompareChoice::corridor_traffic);
+    play(leader, run, uneven_frames(6));
+    REQUIRE(leader.simulation().state() == i4sim::RunState::running);
+    CHECK(run.simulation().state() == i4sim::RunState::running);
+    leader.simulation().set_workload(!leader.simulation().workload());
+    leader.toggle_pause();
+    play(leader, run, uneven_frames(3));
+    CHECK(run.simulation().workload() == leader.simulation().workload());
+    CHECK(run.simulation().state() == leader.simulation().state());
+    leader.toggle_pause();
+    play(leader, run, uneven_frames(6));
+    CHECK(run.simulation().state() == i4sim::RunState::running);
+    CHECK(run.ticks() == leader.simulation().ticks());
+}
+
+TEST_CASE("the chooser's value for B is the other one for every choice, whatever A runs with") {
+    std::vector<MotionSettings> starts(4);
+    starts[1].profile = i4sim::SteeringProfile::original;
+    starts[2].profile = i4sim::SteeringProfile::reciprocal;
+    starts[2].geometry.guaranteed_avoidance = true;
+    starts[3].profile = i4sim::SteeringProfile::improved;
+    starts[3].geometry.guaranteed_avoidance = true;
+    starts[3].junction_traffic = !starts[3].junction_traffic;
+    starts[3].safety_stop = !starts[3].safety_stop;
+    for (std::size_t start = 0; start < starts.size(); ++start)
+        for (const auto choice : i4sim::compare_choices) {
+            CAPTURE(start);
+            CAPTURE(std::string(i4sim::compare_name(choice)));
+            const auto &a = starts[start];
+            CHECK(i4sim::compare_value(choice, i4sim::compared(a, choice)) !=
+                  i4sim::compare_value(choice, a));
+        }
 }

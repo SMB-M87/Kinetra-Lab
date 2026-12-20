@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <stdexcept>
 
 namespace {
@@ -131,4 +132,46 @@ TEST_CASE("a measure shows whole numbers without a fraction and others with one 
     CHECK(kinetra_lab::measure_text(0.24) == "0.2");
     CHECK(kinetra_lab::measure_text(-3) == "-3");
     CHECK(kinetra_lab::measure_text(1e20) == "100000000000000000000");
+}
+
+TEST_CASE("a square area away from the origin sits side by side and is tiled where it lies") {
+    for (const Vec2 size : {Vec2{600, 600}, Vec2{601, 333}, Vec2{333, 601}}) {
+        CAPTURE(size.x);
+        CAPTURE(size.y);
+        const Rect area{{30, 50}, size};
+        const auto layout = kinetra_lab::side_by_side(area);
+        CHECK(layout.upright == (size.y > size.x));
+        for (const Rect part : {layout.a, layout.b, layout.between})
+            CHECK(inside(part, area));
+        CHECK(apart(layout.a, layout.b));
+        CHECK(apart(layout.a, layout.between));
+        CHECK(apart(layout.b, layout.between));
+        CHECK(area_of(layout.a) + area_of(layout.b) + area_of(layout.between) ==
+              doctest::Approx(area_of(area)));
+        CHECK(layout.a.left() == doctest::Approx(area.left()));
+        CHECK(layout.a.top() == doctest::Approx(area.top()));
+        CHECK(layout.b.right() == doctest::Approx(area.right()));
+        CHECK(layout.b.bottom() == doctest::Approx(area.bottom()));
+    }
+}
+
+TEST_CASE(
+    "lockstep with a follower that takes several ticks a step stops at the first step past the leader") {
+    std::uint64_t ticks = 0;
+    const auto now = [&] { return ticks; };
+    const auto three = [&] { ticks += 3; };
+    CHECK(kinetra_lab::lockstep(10, now, three) == 4);
+    CHECK(ticks == 12);
+    ticks = 0;
+    CHECK(kinetra_lab::lockstep(9, now, three) == 3);
+    CHECK(ticks == 9);
+    CHECK(kinetra_lab::lockstep(0, now, three) == 0);
+    CHECK(ticks == 9);
+}
+
+TEST_CASE("an area with no width or height in any form has no side-by-side layout") {
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    CHECK_THROWS_AS(kinetra_lab::side_by_side({{0, 0}, {nan, 100}}), std::invalid_argument);
+    CHECK_THROWS_AS(kinetra_lab::side_by_side({{0, 0}, {100, nan}}), std::invalid_argument);
+    CHECK_THROWS_AS(kinetra_lab::side_by_side({{0, 0}, {-100, -100}}), std::invalid_argument);
 }
