@@ -283,13 +283,16 @@ jobs:
         if: matrix.check == 'fuzz'
         run: cmake --workflow --preset fuzz
 
-      - name: Logic suites with coverage counters (coverage preset, without soak runs)
+      - name: Logic suites with coverage counters (coverage preset, without soak runs and gates)
         if: matrix.check == 'coverage'
         timeout-minutes: 30
         run: |
+          set -o pipefail
           cmake --preset coverage
           cmake --build --preset coverage
-          ctest --preset coverage -j 4
+          ctest --preset coverage -j 4 | tee "$RUNNER_TEMP/coverage-ctest.log"
+          python3 tools/coverage/step_budget.py --elapsed "$SECONDS" --limit-minutes 30 \
+            --ctest-log "$RUNNER_TEMP/coverage-ctest.log" --summary "$GITHUB_STEP_SUMMARY"
 
       - name: Coverage report (gcovr)
         if: matrix.check == 'coverage'

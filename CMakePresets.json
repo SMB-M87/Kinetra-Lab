@@ -333,7 +333,8 @@
       "inherits": "base",
       "filter": {
         "exclude": {
-          "label": "^(soak|release-shot)$"
+          "label": "^(soak|release-shot|gate)$",
+          "name": "^kinetra_evo"
         }
       }
     },

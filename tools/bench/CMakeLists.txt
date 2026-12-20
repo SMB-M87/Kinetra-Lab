@@ -55,7 +55,7 @@ foreach(check IN ITEMS "i4sim|steering_contact_s" "demo|agent_contact_episodes")
         "-DMETRIC=${metric}"
         "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/guarantee-mutation-${lab}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/guarantee_mutation.cmake")
-    set_tests_properties(kinetra_bench_guarantee_mutation:${lab} PROPERTIES LABELS unit TIMEOUT 900)
+    set_tests_properties(kinetra_bench_guarantee_mutation:${lab} PROPERTIES LABELS "unit;gate" TIMEOUT 900)
 endforeach()
 
 foreach(slice IN ITEMS "demo|--seed;1" "dotio|--seed;1" "i4sim|--seed;1;--scenario;3840x2400")
@@ -65,7 +65,7 @@ foreach(slice IN ITEMS "demo|--seed;1" "dotio|--seed;1" "i4sim|--seed;1;--scenar
         COMMAND kinetra_bench run "${PROJECT_SOURCE_DIR}/labs/${lab}/experiments/standard.json" ${parts}
             --output "${CMAKE_CURRENT_BINARY_DIR}/standard-${lab}" --events
             --recorded "${PROJECT_SOURCE_DIR}/labs/${lab}/experiments/standard.recording.csv")
-    set_tests_properties(kinetra_bench_standard:${lab} PROPERTIES LABELS unit TIMEOUT 600
+    set_tests_properties(kinetra_bench_standard:${lab} PROPERTIES LABELS "unit;gate" TIMEOUT 600
         PASS_REGULAR_EXPRESSION "Every run equals the recording")
 endforeach()
 
