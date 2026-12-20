@@ -73,6 +73,11 @@ ReplayButtons replay_buttons_layout(const kinetra::ui::Frame &frame, kinetra::ui
                                     const kinetra::ui::EndScreen &screen, kinetra::ui::Rect launcher,
                                     bool watch);
 
+inline constexpr float end_narrow_width = 480;
+std::optional<std::size_t> button_row_section(const kinetra::ui::EndScreen &screen);
+void fit_end_screen(kinetra::ui::EndScreen &screen, const kinetra::ui::Frame &frame, kinetra::ui::Rect area,
+                    bool watch);
+
 inline constexpr std::string_view killcam_label = "KILLCAM, LAST 5 SECONDS";
 inline constexpr std::string_view killcam_whole_label = "KILLCAM, THE WHOLE RUN";
 inline constexpr std::string_view killcam_health_label = "HEALTH, SAME SECONDS";

@@ -2890,3 +2890,59 @@ TEST_CASE("a Dotio run's end screen opens its replay, which plays the run again 
     session->render(runtime);
     CHECK(explained_rect(*session, dotio::end_screen_card));
 }
+
+TEST_CASE("on a phone upright and on its side, Dotio's death overview draws the killcam, and a tap reaches "
+          "WATCH, REPLAYS and LAUNCHER (#1168)") {
+    for (const kinetra::Vec2 size : {kinetra::Vec2{390, 844}, kinetra::Vec2{844, 390},
+                                     kinetra::Vec2{412, 915}, kinetra::Vec2{915, 412}}) {
+        CAPTURE(size.x);
+        CAPTURE(size.y);
+        Runtime runtime("Dotio phone end card", static_cast<int>(size.x), static_cast<int>(size.y));
+        runtime.reader().read_back(true);
+        runtime.camera.pixels_per_unit = dotio::initial_zoom;
+        auto memory = kinetra_lab::guide_memory(std::make_shared<kinetra_lab::MemoryStore>(), "dotio");
+        auto session = dotio::create_session(42, dotio::default_difficulty, memory);
+        session->application().simulation().get_player().health = 1;
+        SyntheticInput input;
+        int frames = 0;
+        while (!session->end_screen() && frames < 60 * 300) {
+            session->advance(end_frame, input.next_frame(), runtime.camera);
+            ++frames;
+        }
+        REQUIRE(session->end_screen());
+        REQUIRE(killcam_series(*session).view);
+        idle(*session, input, runtime.camera, 40);
+        session->render(runtime);
+        CHECK_MESSAGE(killcam_chip_pixels(runtime) > 0, "the killcam's preview is drawn");
+        const auto watch = explained_rect(*session, dotio::studio_card);
+        const auto list = explained_rect(*session, dotio::replays_card);
+        REQUIRE_MESSAGE(watch, "WATCH is drawn");
+        REQUIRE_MESSAGE(list, "REPLAYS is drawn");
+
+        session->advance(end_frame, input.touch_tap(1, watch->center()).next_frame(), runtime.camera);
+        idle(*session, input, runtime.camera, 1);
+        session->render(runtime);
+        CHECK_MESSAGE(explained_rect(*session, dotio::studio_bar_card), "a tap on WATCH opens the run");
+        session->advance(end_frame, input.tap(Key::escape).next_frame(), runtime.camera);
+        idle(*session, input, runtime.camera, 1);
+        session->render(runtime);
+        REQUIRE(explained_rect(*session, dotio::end_screen_card));
+
+        session->advance(end_frame, input.touch_tap(2, list->center()).next_frame(), runtime.camera);
+        idle(*session, input, runtime.camera, 1);
+        session->render(runtime);
+        CHECK_MESSAGE(explained_rect(*session, dotio::replays_card), "a tap on REPLAYS opens the list");
+        CHECK_FALSE(explained_rect(*session, dotio::end_screen_card));
+        session->advance(end_frame, input.tap(Key::escape).next_frame(), runtime.camera);
+        idle(*session, input, runtime.camera, 1);
+        session->render(runtime);
+        REQUIRE(explained_rect(*session, dotio::end_screen_card));
+
+        const auto launcher = launcher_rect(runtime, *session, input);
+        REQUIRE(launcher.size.x > 0);
+        session->advance(end_frame, input.touch_tap(3, launcher.center()).next_frame(), runtime.camera);
+        idle(*session, input, runtime.camera, 1);
+        CHECK_MESSAGE(session->request() == kinetra::SessionRequest::menu, "a tap on LAUNCHER leaves");
+        CHECK(session->application().simulation().round_over());
+    }
+}
