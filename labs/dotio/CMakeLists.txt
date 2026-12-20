@@ -35,6 +35,10 @@ target_include_directories(kinetra_dotio_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR
 target_link_libraries(kinetra_dotio_logic PUBLIC Kinetra::Simulation kinetra_lab)
 add_library(kinetra_dotio_replay src/replay.cpp)
 target_link_libraries(kinetra_dotio_replay PUBLIC kinetra_dotio_logic Kinetra::Control)
+add_library(kinetra_dotio_agent_logic src/agent/episode.cpp src/agent/policies.cpp)
+target_link_libraries(kinetra_dotio_agent_logic PUBLIC kinetra_dotio_replay Kinetra::Control PRIVATE Kinetra::Experiment)
+add_executable(kinetra_dotio_agent src/agent/main.cpp)
+target_link_libraries(kinetra_dotio_agent PRIVATE kinetra_dotio_agent_logic kinetra_lab_storage)
 if(BUILD_TESTING)
     add_library(kinetra_dotio_testing INTERFACE)
     target_include_directories(kinetra_dotio_testing INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/tests/include)
@@ -45,6 +49,16 @@ if(BUILD_TESTING)
         LIBRARIES kinetra_dotio_testing nlohmann_json::nlohmann_json)
     kinetra_add_doctest(kinetra_dotio_control_tests PREFIX kinetra_dotio_control
         SOURCES tests/control_tests.cpp LIBRARIES kinetra_dotio_logic Kinetra::Control)
+    kinetra_add_doctest(kinetra_dotio_agent_tests PREFIX kinetra_dotio_agent
+        SOURCES tests/agent_tests.cpp LIBRARIES kinetra_dotio_agent_logic kinetra_lab)
+    target_compile_definitions(kinetra_dotio_agent_tests PRIVATE
+        DOTIO_AGENT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/agent")
+    add_test(NAME kinetra_dotio_agent_smoke COMMAND ${CMAKE_COMMAND}
+        "-DAGENT=$<TARGET_FILE:kinetra_dotio_agent>" "-DDOTIO=$<TARGET_FILE:kinetra_dotio>"
+        "-DWEIGHTS=${CMAKE_CURRENT_SOURCE_DIR}/agent/weights-legendary.json"
+        "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/agent-smoke"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/agent_smoke.cmake")
+    set_tests_properties(kinetra_dotio_agent_smoke PROPERTIES LABELS unit TIMEOUT 300)
     kinetra_add_doctest(kinetra_dotio_snapshot_tests PREFIX kinetra_dotio_snapshot
         SOURCES tests/snapshot_tests.cpp tests/killcam_tests.cpp LIBRARIES kinetra_dotio_logic)
     kinetra_add_doctest(kinetra_dotio_record_tests PREFIX kinetra_dotio_record
