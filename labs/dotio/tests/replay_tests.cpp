@@ -10,6 +10,7 @@
 #include <array>
 #include <cstdint>
 #include <fstream>
+#include <limits>
 #include <optional>
 #include <sstream>
 #include <string>
@@ -152,6 +153,8 @@ TEST_CASE("a replay plays the same at any speed and after any seek (#477)") {
     CHECK(fast.speed() == 8.0);
     fast.set_speed(0);
     CHECK(fast.speed() == 0.25);
+    fast.set_speed(std::numeric_limits<double>::quiet_NaN());
+    CHECK(fast.speed() == 0.25);
     fast.set_speed(4);
     fast.set_playing(true);
     for (int i = 0; i < 100000 && !fast.finished(); ++i)
@@ -183,6 +186,30 @@ TEST_CASE("a replay of another kind, version or a damaged one is refused with it
     auto no_difficulty = text;
     no_difficulty.replace(no_difficulty.find("config difficulty"), 17, "config hardness");
     CHECK(open_replay(no_difficulty).refusal == "Not a Dotio replay: it names no difficulty.");
+}
+
+TEST_CASE(
+    "a replay whose frame runs too many ticks or views too wide a world is refused before it plays (#477)") {
+    const auto text = played_run(3, Difficulty::legendary);
+    REQUIRE(open_replay(text).replay);
+    const auto damaged = [&text](std::string_view from, std::string_view to) {
+        auto changed = text;
+        const auto at = changed.find(from);
+        REQUIRE(at != std::string::npos);
+        changed.replace(at, from.size(), to);
+        return open_replay(changed).refusal;
+    };
+    CHECK(damaged("command 0 steps 1\n", "command 0 steps 4000000000\n") ==
+          "Not a Dotio replay: a frame runs more than 600 ticks.");
+    CHECK(damaged("command 0 steps 1\n", "command 0 steps 600\n").empty());
+    for (const std::string_view view :
+         {"7f800000 44480000", "7fc00000 44480000", "44a00000 bf800000", "7149f2ca 44480000"}) {
+        CAPTURE(view);
+        CHECK(damaged("command 0 view 44a00000 44480000", "command 0 view " + std::string(view)) ==
+              "Not a Dotio replay: a view is wider than a screen.");
+    }
+    CHECK(damaged("command 0 steps 1\n", "command 0 jump 1\n") ==
+          "Not a Dotio replay: it holds an unknown command: jump.");
 }
 
 TEST_CASE("a replay whose run no longer plays the same reports where it parted (#477)") {

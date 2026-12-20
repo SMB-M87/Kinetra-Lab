@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <cmath>
 #include <exception>
 #include <limits>
 #include <span>
@@ -24,6 +25,27 @@ float word_value(std::string_view word) {
     if (word.size() != 8)
         throw std::invalid_argument("not a number: " + std::string(word));
     return std::bit_cast<float>(kinetra::number_of<std::uint32_t>(word, "number", 16));
+}
+
+void check_commands(const kinetra::RunRecord &record) {
+    FrameInput scratch;
+    const auto commands = replay_commands(scratch);
+    for (const auto &command : record.commands) {
+        std::vector<std::string_view> words;
+        std::string_view rest = command.line;
+        while (!rest.empty()) {
+            const auto space = rest.find_first_of(" \t");
+            if (space != 0)
+                words.push_back(rest.substr(0, space));
+            rest = space == std::string_view::npos ? std::string_view{} : rest.substr(space + 1);
+        }
+        if (words.empty())
+            continue;
+        const auto found = std::ranges::find(commands, words.front(), &kinetra::ControlCommand::name);
+        if (found == commands.end())
+            throw std::invalid_argument("it holds an unknown command: " + std::string(words.front()));
+        found->run(std::span<const std::string_view>(words).subspan(1));
+    }
 }
 
 std::string pair_text(kinetra::Vec2 value) {
@@ -80,11 +102,19 @@ std::vector<kinetra::ControlCommand> replay_commands(FrameInput &input) {
          [&input](std::span<const std::string_view> words) {
              if (words.size() != 1)
                  throw std::invalid_argument("usage: steps <ticks>");
-             input.steps = kinetra::number_of<std::uint64_t>(words[0], "steps");
+             const auto steps = kinetra::number_of<std::uint64_t>(words[0], "steps");
+             if (steps > replay_most_steps)
+                 throw std::invalid_argument("a frame runs more than " + std::to_string(replay_most_steps) +
+                                             " ticks");
+             input.steps = steps;
          }},
         {"view",
          [&input](std::span<const std::string_view> words) {
-             input.viewport = pair_value(words, "usage: view <width> <height>");
+             const auto view = pair_value(words, "usage: view <width> <height>");
+             if (!(view.x >= 0 && view.x <= replay_widest_view && view.y >= 0 &&
+                   view.y <= replay_widest_view))
+                 throw std::invalid_argument("a view is wider than a screen");
+             input.viewport = view;
          }},
         {"go",
          [&input](std::span<const std::string_view> words) {
@@ -274,6 +304,7 @@ ReplayOpening open_replay(std::string_view text) {
         const auto kills = record.setting("kills");
         replay.kills = kills ? kinetra::number_of<int>(*kills, "kills") : 0;
         replay.date = record.setting("date").value_or("");
+        check_commands(record);
     } catch (const std::exception &error) {
         return refuse("Not a Dotio replay: " + std::string(error.what()) + ".");
     }
@@ -370,7 +401,8 @@ void ReplayPlayer::set_playing(bool playing) {
 }
 
 void ReplayPlayer::set_speed(double speed) {
-    speed_ = std::clamp(speed, 0.25, 8.0);
+    if (!std::isnan(speed))
+        speed_ = std::clamp(speed, 0.25, 8.0);
 }
 
 void ReplayPlayer::seek(std::uint64_t wanted) {
