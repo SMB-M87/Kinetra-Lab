@@ -2890,3 +2890,23 @@ TEST_CASE("a Dotio run's end screen opens its replay, which plays the run again 
     session->render(runtime);
     CHECK(explained_rect(*session, dotio::end_screen_card));
 }
+
+TEST_CASE(
+    "on a phone a tap on ? turns Dotio's explain mode on, and it stays on after the finger lifts (#1167)") {
+    Runtime runtime("Dotio phone", 412, 915);
+    auto session =
+        dotio::create_session(42, dotio::default_difficulty, std::make_shared<kinetra_lab::GuideMemory>());
+    SyntheticInput input;
+    const auto frame = [&] {
+        REQUIRE(runtime.poll(false));
+        session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+        session->render(runtime);
+    };
+    frame();
+    input.touch_tap(1, kinetra_lab::Guide::help_rect().center());
+    frame();
+    CHECK(session->explaining());
+    for (int i = 0; i < 10; ++i)
+        frame();
+    CHECK_MESSAGE(session->explaining(), "the drawn frame took the lifted finger as a second tap");
+}

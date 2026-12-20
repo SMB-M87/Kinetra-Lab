@@ -10,6 +10,7 @@
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/settings.h"
 #include "kinetra_lab/testing/device_words.h"
+#include "kinetra_lab/testing/touch_session.h"
 
 #include <kinetra/runtime/hud_text.h>
 #include <kinetra/runtime/settings_view.h>
@@ -2433,4 +2434,28 @@ TEST_CASE(
         phone.frames(2);
         CHECK(phone.application.hand_tool == evo::HandTool::food);
     }
+}
+
+TEST_CASE("on a phone Evo's explain card keeps clear of its touch buttons wherever the finger rests") {
+    auto session = session_of(evo::Configuration::open_world, std::make_shared<kinetra_lab::GuideMemory>());
+    kinetra_lab::testing::TouchSession touch{*session, window({844, 390})};
+    touch.show_controls();
+    REQUIRE(touch.shows("evo.hand.food_button"));
+    const auto areas = kinetra_lab::testing::shown_areas(evo::touch_controls(), touch.camera.viewport);
+    touch.tap_help();
+    REQUIRE(session->explaining());
+    const auto sweep = kinetra_lab::testing::sweep_explain_cards(touch, areas);
+    CHECK(sweep.shown > 0);
+    for (const Vec2 point : sweep.covering)
+        FAIL_CHECK("the card covers a button with the finger at " << point.x << "," << point.y);
+}
+
+TEST_CASE("Evo hides its touch buttons for digits typed into its debug menu") {
+    auto session = session_of(evo::Configuration::open_world, std::make_shared<kinetra_lab::GuideMemory>());
+    kinetra_lab::testing::TouchSession touch{*session, window()};
+    touch.show_controls();
+    REQUIRE(touch.shows("evo.hand.food_button"));
+    const auto seen = kinetra_lab::testing::type_digit_on_debug_row(touch, "evo.hand.food_button");
+    REQUIRE_MESSAGE(seen.shown_with_finger, "the buttons show while a finger rests on the menu");
+    CHECK_FALSE_MESSAGE(seen.shown_after_digit, "a digit the debug menu kept still hides them");
 }
