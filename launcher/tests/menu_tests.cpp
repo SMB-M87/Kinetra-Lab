@@ -276,7 +276,7 @@ TEST_CASE("Evo offers its habitats in order and starts with one line") {
     REQUIRE(choice.configurations == std::vector<std::string>{"MEADOW", "MEADOW WITH HUNTERS", "MAZE",
                                                               "MAZE WITH HUNTERS", "RIFT", "RIFT WITH TOOLS",
                                                               "MEADOW WITH CAMPS", "OPEN WORLD", "SETTLERS",
-                                                              "ONE LINE"});
+                                                              "ONE LINE", "RIVER"});
     CHECK(choice.configurations[std::size_t(EvoHabitat::meadow)] == "MEADOW");
     CHECK(choice.configurations[std::size_t(EvoHabitat::meadow_with_hunters)] == "MEADOW WITH HUNTERS");
     CHECK(choice.configurations[std::size_t(EvoHabitat::maze)] == "MAZE");
@@ -287,6 +287,7 @@ TEST_CASE("Evo offers its habitats in order and starts with one line") {
     CHECK(choice.configurations[std::size_t(EvoHabitat::open_world)] == "OPEN WORLD");
     CHECK(choice.configurations[std::size_t(EvoHabitat::settlers)] == "SETTLERS");
     CHECK(choice.configurations[std::size_t(EvoHabitat::one_line)] == "ONE LINE");
+    CHECK(choice.configurations[std::size_t(EvoHabitat::river)] == "RIVER");
     CHECK(choice.default_configuration == std::size_t(EvoHabitat::one_line));
     const auto selection = launcher::selection(Variant::evo, options);
     CHECK(selection.application == evo_row);
@@ -299,6 +300,7 @@ TEST_CASE("--habitat names each of Evo's worlds by its label in lower case, and 
     CHECK(launcher::evo_habitat_name(EvoHabitat::meadow_with_hunters) == "meadow-with-hunters");
     CHECK(launcher::evo_habitat_name(EvoHabitat::open_world) == "open-world");
     CHECK(launcher::evo_habitat_name(EvoHabitat::one_line) == "one-line");
+    CHECK(launcher::evo_habitat_name(EvoHabitat::river) == "river");
     CHECK(launcher::evo_habitat_named("ada-s-line") == EvoHabitat::one_line);
     for (std::size_t index = 0; index < launcher::evo_habitat_count; ++index) {
         const auto habitat = static_cast<EvoHabitat>(index);
@@ -327,6 +329,7 @@ TEST_CASE("Evo's page is a card per world, one line, the open world and the camp
     CHECK(menu.row_name(1) == "OPEN WORLD");
     CHECK(menu.row_name(2) == "SETTLERS");
     CHECK(menu.row_name(3) == "MEADOW WITH CAMPS");
+    CHECK(menu.row_name(4) == "RIVER");
     CHECK(launcher::evo_card(launcher::EvoHabitat::one_line) == 0);
     CHECK(launcher::evo_card(launcher::EvoHabitat::meadow_with_camps) < kinetra::MenuLayout::page_size);
     menu.show_configurations({evo_row, std::size_t(launcher::EvoHabitat::maze_with_hunters)});

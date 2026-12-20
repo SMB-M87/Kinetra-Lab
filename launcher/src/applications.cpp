@@ -67,7 +67,8 @@ constexpr EvoStart evo_starts[]{{"MEADOW", evo::Habitat::meadow, false},
                                 {"MEADOW WITH CAMPS", evo::Habitat::meadow, true, false, true},
                                 {"OPEN WORLD", evo::Habitat::open, false, false, true, true},
                                 {"SETTLERS", evo::Habitat::meadow, false, false, true, false, true},
-                                {"ONE LINE", evo::Habitat::meadow, false, false, true, false, false, true}};
+                                {"ONE LINE", evo::Habitat::meadow, false, false, true, false, false, true},
+                                {"RIVER", evo::Habitat::river, false, false, true, false, false, true}};
 static_assert(std::size(evo_starts) == evo_habitat_count);
 static_assert(evo::configurations.size() == evo_habitat_count);
 static_assert(static_cast<std::size_t>(evo::Configuration::open_world) ==
@@ -78,6 +79,8 @@ static_assert(static_cast<std::size_t>(evo::Configuration::settlers) ==
               static_cast<std::size_t>(EvoHabitat::settlers));
 static_assert(static_cast<std::size_t>(evo::Configuration::one_line) ==
               static_cast<std::size_t>(EvoHabitat::one_line));
+static_assert(static_cast<std::size_t>(evo::Configuration::river) ==
+              static_cast<std::size_t>(EvoHabitat::river));
 
 constexpr const char *settlers_film =
     "Seed 1, the run of the release film, whatever the launcher's seed. Watch for a tribe's first "
@@ -113,7 +116,9 @@ std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t inde
         return evo::create_session(evo::stored_open_world(settings), guide, evo::stored_open_world_hunter());
     if (start.line)
         return evo::create_session(seed, evo::graduate_founders(evo::stored_schools()),
-                                   evo::one_line_settings(), guide, std::nullopt);
+                                   start.habitat == evo::Habitat::river ? evo::river_settings()
+                                                                        : evo::one_line_settings(),
+                                   guide, std::nullopt);
     settings.movement = evo::default_movement;
     if (start.film)
         seed = evo_settlers_seed;
