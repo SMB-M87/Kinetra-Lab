@@ -1288,6 +1288,27 @@ TEST_CASE("while the touch controls show, the HUD lies between them and a messag
     }
 }
 
+TEST_CASE("i4sim's touch HUD keeps its start when a statistic grows by a digit (#1156)") {
+    i4sim::Simulation simulation(
+        i4sim::load_blueprint(i4sim::default_blueprint_directory() / "4320x2400.json"), 42);
+    for (const Vec2 viewport : {Vec2{390, 844}, Vec2{844, 390}, Vec2{1280, 800}, Vec2{1920, 1080}}) {
+        CAPTURE(viewport.x);
+        auto controls = i4sim::touch_controls();
+        i4sim::FactoryActions touched;
+        touched.device = Device::touch;
+        touched.read = true;
+        controls.read(SyntheticInput{}.next_frame(), i4sim::bindings(), touched, viewport);
+        REQUIRE(controls.shown());
+        i4sim::HudContent content;
+        content.controls = &controls;
+        content.measured_ups = 9;
+        const auto narrow = i4sim::hud_place(viewport, simulation, content);
+        content.measured_ups = 1e12;
+        const auto wide = i4sim::hud_place(viewport, simulation, content);
+        CHECK(wide.left == narrow.left);
+    }
+}
+
 TEST_CASE("i4sim clicks for a press its settings toolbar takes, not for one on the world") {
     kinetra::Camera2D camera;
     camera.viewport = {1280, 800};

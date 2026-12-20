@@ -537,6 +537,22 @@ TEST_CASE("Demo's statistics line sits between the touch controls while they sho
     }
 }
 
+TEST_CASE("Demo's touch statistics keep their start when a number grows by a digit (#1156)") {
+    for (const Vec2 viewport : {Vec2{390, 844}, Vec2{844, 390}}) {
+        CAPTURE(viewport.x);
+        auto controls = demo::touch_controls();
+        demo::Actions touched;
+        touched.device = Device::touch;
+        touched.read = true;
+        controls.read(SyntheticInput{}.next_frame(), demo::bindings(), touched, viewport);
+        REQUIRE(controls.shown());
+        const auto narrow = demo::statistics_place(viewport, "FPS 9 AGENTS 8/8 CHUNKS 12", &controls);
+        const auto wide = demo::statistics_place(viewport, "FPS 99 AGENTS 80/80 CHUNKS 120", &controls);
+        CHECK(wide.origin.x == narrow.origin.x);
+        CHECK(wide.band.corner.x == narrow.band.corner.x);
+    }
+}
+
 TEST_CASE("Demo draws its touch controls only while touch is the device") {
     Runtime runtime("Demo touch drawing", 640, 400);
     runtime.reader().read_back(true);

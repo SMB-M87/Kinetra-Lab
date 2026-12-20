@@ -382,6 +382,33 @@ TEST_CASE("Dotio's HUD bars sit between the touch sticks while they show, bottom
     }
 }
 
+TEST_CASE("Dotio's touch statistics keep their start when a rate grows by a digit (#1156)") {
+    const auto width = [](std::string_view text) { return dotio::hud_text_width(text); };
+    for (const Vec2 viewport : {Vec2{390, 844}, Vec2{844, 390}}) {
+        CAPTURE(viewport.x);
+        dotio::Application application(42);
+        application.statistics = true;
+        application.debug = true;
+        auto controls = dotio::touch_controls();
+        dotio::Actions touched;
+        touched.device = kinetra::Device::touch;
+        controls.read(SyntheticInput{}.next_frame(), dotio::bindings(), touched, viewport);
+        REQUIRE(controls.shown());
+        application.frame_rate.count(9);
+        application.frame_rate.advance(1);
+        const auto narrow = dotio::hud_layout(application, viewport, width, &controls);
+        application.frame_rate.count(144);
+        application.frame_rate.advance(1);
+        const auto wide = dotio::hud_layout(application, viewport, width, &controls);
+        REQUIRE(wide.rates.size() > narrow.rates.size());
+        CHECK(wide.rates_origin.x == narrow.rates_origin.x);
+        CHECK(wide.population_origin.x == narrow.population_origin.x);
+        CHECK(wide.rates_rect.right() <= viewport.x);
+        const auto fire = controls.states()[1];
+        CHECK(wide.rates_rect.bottom() <= fire.center.y - fire.radius);
+    }
+}
+
 TEST_CASE("Dotio's HUD bars stay where they are while both thumbs hold their sticks away from their rest "
           "(#1072)") {
     dotio::Application application(42);
