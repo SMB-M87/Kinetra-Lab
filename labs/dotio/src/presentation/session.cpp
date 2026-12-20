@@ -327,7 +327,7 @@ class DotioSession final : public Session {
             const auto record = keep_record(*over);
             end_screen_ = end_screen_of(*over, round_time_, record, seed_);
             keep_run_replay(*over, record.new_record);
-            end_state_ = end_screen_state(accessibility_->calm);
+            end_state_ = end_screen_state();
             if (killcam_.ready())
                 dotio::show_killcam(*end_screen_, killcam_.window_seconds());
             seed_field_ = {};
