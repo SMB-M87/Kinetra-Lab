@@ -241,6 +241,8 @@ GoalResult Simulation::send_manual(std::size_t index, Vec2 target) {
         return {GoalRejection::no_room};
     if (grid.path(m.body.position, *goal, m.body.half_extents).empty())
         return {GoalRejection::unreachable};
+    if (floor_.closed_for(grid.cell(*goal), floor_.closed_aisles_at(m.body.position)))
+        return {GoalRejection::aisle_closed};
     goals().set(m, *goal);
     m.goal_source = GoalKind::manual;
     return {};
@@ -337,7 +339,9 @@ void Simulation::dump(const std::filesystem::path &directory) const {
                                        {"windowSeconds", recovery.window_seconds},
                                        {"beforePerMinute", optional_number(recovery.before_per_minute)},
                                        {"nowPerMinute", optional_number(recovery.now_per_minute)},
-                                       {"backAfterSeconds", optional_number(recovery.back_after)}});
+                                       {"backAfterSeconds", optional_number(recovery.back_after)},
+                                       {"leadSeconds", optional_number(recovery.lead_seconds)},
+                                       {"usualLeadSeconds", optional_number(recovery.usual_lead_seconds)}});
     for (std::size_t i = 0; i < fleet_.movers.size(); ++i) {
         const auto &m = fleet_.movers[i];
         data["movers"].push_back({{"id", m.definition.id},

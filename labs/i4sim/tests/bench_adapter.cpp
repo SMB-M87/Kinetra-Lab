@@ -21,7 +21,7 @@ constexpr std::uint64_t most_ticks = 100000000;
 std::filesystem::path floor_path(const std::string &name, const std::filesystem::path &base) {
     if (name.size() > 5 && name.ends_with(".json"))
         return base / name;
-    if (name == "test-environment" || name == "disruption-environment")
+    if (name == "test-environment" || name == "disruption-environment" || name == "aisle-rush-environment")
         return fixture_blueprint(name);
     return default_blueprint_directory() / (name + ".json");
 }

@@ -58,6 +58,8 @@ std::string goal_rejection_message(GoalRejection rejection) {
         return "GOAL REJECTED: CELL BLOCKED";
     case GoalRejection::no_room:
         return "GOAL REJECTED: NO ROOM FOR THE MOVER";
+    case GoalRejection::aisle_closed:
+        return "GOAL REJECTED: AISLE CLOSED";
     case GoalRejection::unreachable:
         break;
     }

@@ -127,6 +127,32 @@ TEST_CASE(
         CHECK(answer.starts_with(R"({"ok":true)"));
 }
 
+TEST_CASE("a disrupt command closes and opens an aisle by position or cell, and rushes a product") {
+    i4sim::ControlledRun run(corridor, 42, 200);
+    kinetra::ControlInterpreter control(run.target());
+    const auto &simulation = run.controller().simulation();
+    const auto at = simulation.fleet().movers[0].body.position;
+    const auto cell = simulation.floor_plan().grid().cell(at);
+    const auto start = simulation.ticks();
+    const auto answers =
+        session(run, control,
+                {"pause", "disrupt aisle " + std::to_string(int(at.x)) + "," + std::to_string(int(at.y)),
+                 "run-to " + std::to_string(start + 10), "disrupt aisle " + std::to_string(cell) + " repair",
+                 "disrupt rush 1", "disrupt rush 1 repair", "disrupt aisle 1e9,0", "disrupt rush first"});
+    REQUIRE(answers.size() == 8);
+    for (std::size_t i = 0; i < 4; ++i)
+        CHECK(answers[i].starts_with(R"({"ok":true)"));
+    const auto &applied = simulation.disruptions();
+    REQUIRE(applied.size() >= 2);
+    CHECK(applied[0].disruption ==
+          i4sim::Disruption{i4sim::DisruptionKind::aisle_block, std::size_t(cell), true});
+    CHECK(applied[1].disruption ==
+          i4sim::Disruption{i4sim::DisruptionKind::aisle_block, std::size_t(cell), false});
+    CHECK(answers[5].find("usage: disrupt") != std::string::npos);
+    CHECK(answers[6].find("names no aisle on free floor: 1e9,0") != std::string::npos);
+    CHECK(answers[7].find("names a product number: first") != std::string::npos);
+}
+
 TEST_CASE("a disrupt command names its usage and refuses a target that does not exist") {
     i4sim::ControlledRun run(corridor, 42, 200);
     kinetra::ControlInterpreter control(run.target());
@@ -135,7 +161,8 @@ TEST_CASE("a disrupt command names its usage and refuses a target that does not 
                                   "disrupt mover nobody", "disrupt producer 99", "disrupt mover 7"});
     REQUIRE(answers.size() == 6);
     for (std::size_t i = 0; i < 3; ++i)
-        CHECK(answers[i].find("usage: disrupt <mover|producer> <id or index> [repair]") != std::string::npos);
+        CHECK(answers[i].find("usage: disrupt <mover|producer> <id or index> [repair] | disrupt aisle") !=
+              std::string::npos);
     CHECK(answers[3].find("names no mover: nobody") != std::string::npos);
     CHECK(answers[4].find("names no producer: 99") != std::string::npos);
     CHECK(answers[5].find("names no mover: 7") != std::string::npos);
