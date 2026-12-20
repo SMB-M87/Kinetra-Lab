@@ -111,7 +111,7 @@ Step 2 ([issue 1032](https://github.com/SMB-M87/Kinetra-Lab/issues/1032)) puts t
 
 ## PLAY and LAB, one large world
 
-The user tried the web build on a phone on 2026-12-20 and found Evo "only fun as debug and with interaction", with a bad wait before most cards and the statistics in the middle of the screen. The investigation, its pictures and the user's answers are in [pull request 1195](https://github.com/SMB-M87/Kinetra-Lab/pull/1195) ([issue 1174](https://github.com/SMB-M87/Kinetra-Lab/issues/1174)); nothing of it is built yet.
+The user tried the web build on a phone on 2026-12-20 and found Evo "only fun as debug and with interaction", with a bad wait before most cards and the statistics in the middle of the screen. The investigation, its pictures and the user's answers are in [pull request 1195](https://github.com/SMB-M87/Kinetra-Lab/pull/1195) ([issue 1174](https://github.com/SMB-M87/Kinetra-Lab/issues/1174)); its steps are built under [epic 1198](https://github.com/SMB-M87/Kinetra-Lab/issues/1198): every card starts at once ([#1199](https://github.com/SMB-M87/Kinetra-Lab/issues/1199)) and PLAY's one screen with statistics on demand ([#1200](https://github.com/SMB-M87/Kinetra-Lab/issues/1200)).
 
 - **The wait** is the school before 8 of the 11 cards (AT SCHOOL natively, *PREPARING EVO* on the web, some 9 seconds on a CI runner). The fix is to remove it, not to shorten it.
 - **"Only fun as debug"** points at what the debug view draws for a chosen creature: its senses' reach, its goal, its brain at work and the layers, which play hides behind Shift+Ctrl and a click.
