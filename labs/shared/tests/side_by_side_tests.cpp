@@ -132,6 +132,9 @@ TEST_CASE("a measure shows whole numbers without a fraction and others with one 
     CHECK(kinetra_lab::measure_text(0.24) == "0.2");
     CHECK(kinetra_lab::measure_text(-3) == "-3");
     CHECK(kinetra_lab::measure_text(1e20) == "100000000000000000000");
+    CHECK(kinetra_lab::measure_text(0.96) == kinetra_lab::measure_text(1));
+    CHECK(kinetra_lab::measure_text(9.97) == "10");
+    CHECK(kinetra_lab::measure_text(-0.01) == "0");
 }
 
 TEST_CASE("a square area away from the origin sits side by side and is tiled where it lies") {

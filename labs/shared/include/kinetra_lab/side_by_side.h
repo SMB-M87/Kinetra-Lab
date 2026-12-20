@@ -85,14 +85,13 @@ inline Better better(const PairedMeasure &measure) {
 }
 
 inline std::string measure_text(double value) {
-    std::ostringstream text;
-    text.setf(std::ios::fixed);
-    const double tenths = value * 10;
-    const bool whole =
-        !(tenths > -1e15 && tenths < 1e15) ||
-        (tenths == double(static_cast<std::int64_t>(tenths)) && static_cast<std::int64_t>(tenths) % 10 == 0);
-    text.precision(whole ? 0 : 1);
-    text << value;
-    return text.str();
+    std::ostringstream stream;
+    stream.setf(std::ios::fixed);
+    stream.precision(1);
+    stream << value;
+    std::string text = stream.str();
+    if (text.ends_with(".0"))
+        text.resize(text.size() - 2);
+    return text == "-0" ? "0" : text;
 }
 }

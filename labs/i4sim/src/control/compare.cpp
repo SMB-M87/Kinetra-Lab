@@ -1,5 +1,7 @@
 #include "i4sim/control/compare.h"
+#include "i4sim/simulation/detail/motion_step.h"
 
+#include <cstddef>
 #include <stdexcept>
 
 namespace i4sim {
@@ -110,6 +112,9 @@ void ComparedRun::follow(const BlueprintSession &leader) {
         simulation_.updates_per_second(lead.updates_per_second());
     if (simulation_.workload() != lead.workload())
         simulation_.set_workload(lead.workload());
+    for (std::size_t system = 0; system < detail::MotionPipeline::size; ++system)
+        if (simulation_.system_on(system) != lead.system_on(system))
+            simulation_.switch_system(system, lead.system_on(system));
     if (lead.state() == RunState::running)
         simulation_.run();
     else if (lead.state() == RunState::paused)
