@@ -1,4 +1,4 @@
-add_library(kinetra_i4sim_logic src/controller.cpp src/control/blueprint_session.cpp src/control/controller_menu.cpp src/control/view_control.cpp
+add_library(kinetra_i4sim_logic src/controller.cpp src/control/blueprint_session.cpp src/control/compare.cpp src/control/controller_menu.cpp src/control/view_control.cpp
     src/blueprint/blueprint.cpp src/blueprint/scenario.cpp
     src/simulation/contact_resolver.cpp src/simulation/floor_plan.cpp
     src/simulation/flow_metrics.cpp src/simulation/geometry.cpp src/simulation/goals.cpp
@@ -51,7 +51,7 @@ target_link_libraries(kinetra_i4sim PRIVATE kinetra_i4sim_logic kinetra_lab_stor
 kinetra_i4sim_bundle_blueprints(kinetra_i4sim)
 kinetra_executable_icon(kinetra_i4sim)
 if(KINETRA_BUILD_RUNTIME)
-    add_library(kinetra_i4sim_presentation src/presentation/blueprint_screen.cpp src/presentation/end_report.cpp src/presentation/hud.cpp
+    add_library(kinetra_i4sim_presentation src/presentation/blueprint_screen.cpp src/presentation/compare_view.cpp src/presentation/end_report.cpp src/presentation/hud.cpp
         src/presentation/session.cpp src/presentation/world_view.cpp)
     target_link_libraries(kinetra_i4sim_presentation
         PUBLIC kinetra_i4sim_logic kinetra_lab kinetra_lab_storage Kinetra::Launcher)
@@ -184,7 +184,7 @@ if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_i4sim_metamorphic_tests PREFIX kinetra_i4sim_metamorphic
         SOURCES tests/metamorphic_tests.cpp LIBRARIES kinetra_i4sim_bench_adapter)
     kinetra_add_doctest(kinetra_i4sim_controller_tests PREFIX kinetra_i4sim_controller
-        SOURCES tests/controller_tests.cpp LIBRARIES kinetra_i4sim_testing)
+        SOURCES tests/controller_tests.cpp tests/compare_tests.cpp LIBRARIES kinetra_i4sim_testing)
     kinetra_add_doctest(kinetra_i4sim_control_tests PREFIX kinetra_i4sim_control
         SOURCES tests/control_tests.cpp LIBRARIES kinetra_i4sim_testing Kinetra::Control)
     add_test(NAME kinetra_i4sim_relocation COMMAND ${CMAKE_COMMAND}
@@ -196,7 +196,7 @@ if(BUILD_TESTING)
         find_package(SDL2 REQUIRED)
         find_package(OpenGL REQUIRED)
         kinetra_add_doctest(kinetra_i4sim_presentation_tests PREFIX kinetra_i4sim_graphics
-            SOURCES tests/presentation_tests.cpp
+            SOURCES tests/presentation_tests.cpp tests/compare_view_tests.cpp
             LIBRARIES kinetra_i4sim_presentation kinetra_i4sim_testing SDL2::SDL2 OpenGL::GL
             LABELS graphics)
         kinetra_i4sim_bundle_blueprints(kinetra_i4sim_presentation_tests)

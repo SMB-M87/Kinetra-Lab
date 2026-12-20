@@ -24,6 +24,7 @@ bool BlueprintSession::load(const std::filesystem::path &path) {
         if (scenario)
             apply_scenario(*scenario, next);
         simulation_ = std::move(next);
+        ++generation_;
         scenario_ = std::move(scenario);
         restart_timer_ = {};
         simulation_->updates_per_second(updates_per_second_);
@@ -105,6 +106,7 @@ kinetra::DebugSetter<MotionSettings> BlueprintSession::motion_setter() {
                 [this](const MotionSettings &settings) {
                     try {
                         simulation_->configure_motion(settings);
+                        ++motion_revision_;
                         clear_message();
                     } catch (const std::exception &e) {
                         show_for_a_while(e.what());
@@ -117,6 +119,7 @@ void BlueprintSession::change_step(MotionSettings settings, unsigned steps_per_s
     settings.steps_per_second = steps_per_second;
     try {
         simulation_->configure_motion(settings);
+        ++motion_revision_;
         clear_message();
     } catch (const std::exception &e) {
         show_for_a_while(horizon_steps(settings) > float(longest_horizon_steps)
@@ -139,27 +142,34 @@ void BlueprintSession::double_update_rate() {
     simulation_->updates_per_second(rate > fastest_update_rate / 2 ? fastest_update_rate : rate * 2);
 }
 
-void BlueprintSession::rebuild(bool running) {
-    const auto motion = simulation_->motion_settings();
+Simulation BlueprintSession::build(const MotionSettings &motion) const {
+    if (!simulation_)
+        throw std::logic_error("No blueprint is loaded");
     Simulation fresh(simulation_->blueprint(), seed_);
     fresh.updates_per_second(simulation_->updates_per_second());
     for (std::size_t system = 0; system < detail::MotionPipeline::size; ++system)
         fresh.switch_system(system, simulation_->system_on(system));
-    simulation_ = std::move(fresh);
-    restart_timer_ = {};
-    clear_message();
     if (scenario_) {
         auto replay = *scenario_;
         replay.motion = motion;
-        try {
-            apply_scenario(replay, *simulation_);
-        } catch (const std::exception &e) {
-            close();
-            report_error(e.what());
-            return;
-        }
+        apply_scenario(replay, fresh);
     } else
-        simulation_->configure_motion(motion);
+        fresh.configure_motion(motion);
+    return fresh;
+}
+
+void BlueprintSession::rebuild(bool running) {
+    try {
+        auto fresh = build(simulation_->motion_settings());
+        simulation_ = std::move(fresh);
+    } catch (const std::exception &e) {
+        close();
+        report_error(e.what());
+        return;
+    }
+    ++generation_;
+    restart_timer_ = {};
+    clear_message();
     awaiting_start_ = false;
     hold(!running);
 }
