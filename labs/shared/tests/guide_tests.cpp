@@ -81,6 +81,36 @@ TEST_CASE("a tap on the `?` button is the guide's, elsewhere the world's") {
     CHECK(tapped({600, 400}));
 }
 
+TEST_CASE("on a phone a drifting tap beside the `?` button turns explain mode on and stays from the world "
+          "(#1131)") {
+    Fixture fixture;
+    fixture.camera.viewport = {412, 915};
+    const kinetra::Vec2 help = Guide::help_rect().center();
+    const kinetra::Vec2 below{help.x, Guide::help_rect().bottom() + 10};
+    CHECK_FALSE(Guide::help_rect().contains(below));
+    kinetra::SyntheticInput finger;
+    finger.touch_down(1, below);
+    const kinetra::Input pressed = finger.next_frame();
+    fixture.frame(pressed);
+    CHECK(fixture.guide.world_input(pressed).fingers.empty());
+    finger.touch_move(1, below + kinetra::Vec2{6, -4}).touch_up(1);
+    const kinetra::Input lifted = finger.next_frame();
+    CHECK_FALSE(kinetra_lab::actions(fixture.guide.world_input(lifted)).point.started);
+    fixture.frame(lifted);
+    CHECK_MESSAGE(fixture.guide.explaining(), "a tap 10 px below `?` with a small drift missed it");
+
+    const kinetra::Vec2 below_settings{30, Guide::help_rect().bottom() + 10};
+    finger.touch_tap(2, below_settings);
+    const kinetra::Input settings_tap = finger.next_frame();
+    fixture.frame(settings_tap);
+    CHECK_MESSAGE(fixture.guide.explaining(), "a tap meant for SETTINGS also turned `?`");
+    CHECK(kinetra_lab::actions(fixture.guide.world_input(settings_tap)).point.started);
+
+    fixture.frame(click_at(below));
+    CHECK_MESSAGE(fixture.guide.explaining(), "a mouse click keeps to the drawn `?`");
+    CHECK(fixture.guide.world_input(click_at(below)).clicked);
+}
+
 TEST_CASE("the `?` button turns explain mode on, and the frame registers the screen and the button") {
     Fixture fixture;
     fixture.frame({});

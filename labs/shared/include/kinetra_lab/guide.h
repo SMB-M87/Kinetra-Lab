@@ -16,6 +16,7 @@
 #include <kinetra/view/ui/explain.h>
 #include <kinetra/view/ui/layout.h>
 
+#include <array>
 #include <cstddef>
 #include <functional>
 #include <memory>
@@ -146,20 +147,25 @@ class Guide {
     Guide(const Guide &) = delete;
     Guide &operator=(const Guide &) = delete;
 
-    static constexpr kinetra::ui::Rect help_rect() {
-        using Overlay = kinetra::SettingsOverlay;
-        const float side = Overlay::toolbar_height - 2 * Overlay::toolbar_inset;
-        return {{Overlay::settings_button_right + Overlay::toolbar_inset, Overlay::toolbar_inset},
-                {side, side}};
+    static constexpr kinetra::ui::Rect help_rect() { return kinetra::SettingsOverlay::help_rect(); }
+
+    static constexpr std::array<kinetra::ui::Rect, 2> help_rivals() {
+        const auto targets = kinetra::SettingsOverlay::toolbar_targets();
+        return {targets[0], targets[2]};
+    }
+
+    static bool on_help(kinetra::Vec2 point, kinetra::Device device) {
+        return kinetra::SettingsOverlay::toolbar_at(point, device) == kinetra::ToolbarButton::help;
     }
 
     kinetra::Input world_input(const kinetra::Input &pointer, bool panel = false) const {
         if (panel)
             return pointer;
         kinetra::Input input = pointer;
-        std::erase_if(input.fingers,
-                      [](const kinetra::Finger &finger) { return help_rect().contains(finger.start); });
-        return help_rect().contains(pointer.mouse) ? without_presses(input) : input;
+        std::erase_if(input.fingers, [](const kinetra::Finger &finger) {
+            return on_help(finger.start, kinetra::Device::touch);
+        });
+        return on_help(pointer.mouse, kinetra::Device::mouse) ? without_presses(input) : input;
     }
 
     void frame(const kinetra::Input &input, const kinetra::Camera2D &camera, double elapsed,
@@ -171,7 +177,7 @@ class Guide {
         kinetra::ui::Frame frame(input, theme_, kinetra::DebugMenu::scale(camera.viewport), state_, runtime);
         screen(frame);
         if (!panel)
-            kinetra::ui::help_button(frame, help_rect(), explain_, help_card_);
+            kinetra::ui::help_button(frame, help_rect(), explain_, help_card_, help_rivals());
         const kinetra::ui::CardCatalog *catalog = &catalog_;
         kinetra::ui::CardCatalog with_live;
         if (explain_.on && live) {
