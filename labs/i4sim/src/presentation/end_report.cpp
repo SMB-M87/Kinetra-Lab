@@ -57,11 +57,10 @@ ui::EndFigure figure(std::string label, std::string value) {
 }
 
 ui::EndFigures figures(const RunReport &report) {
-    const double sps = std::max(1u, report.steps_per_second);
     const std::string per_hour =
         report.seconds > 0 ? number(double(report.completed) * 3600 / report.seconds) : std::string("-");
     const std::string longest =
-        report.stalls.empty() ? std::string("-") : seconds_text(double(report.stalls.front().ticks) / sps);
+        report.stalls.empty() ? std::string("-") : seconds_text(report.stalls.front().seconds);
     ui::EndFigures shown;
     shown.figures = {figure("FINISHED", std::to_string(report.completed)),
                      figure("PER HOUR", per_hour),
@@ -106,16 +105,15 @@ ui::EndNotes movers(const RunReport &report) {
 }
 
 ui::EndNotes stalls(const RunReport &report) {
-    const double sps = std::max(1u, report.steps_per_second);
     ui::EndNotes notes{{"STALLS · " + std::to_string(report.stall_count) + ", LONGEST FIRST"}};
     if (report.stalls.empty())
         notes.lines.emplace_back("No stall so far.");
     for (std::size_t i = 0; i < std::min(report_stall_count, report.stalls.size()); ++i) {
         const auto &stall = report.stalls[i];
-        std::string line = clock_text(double(stall.started) / sps) + "  " + report.movers[stall.mover].id;
+        std::string line = clock_text(stall.started_seconds) + "  " + report.movers[stall.mover].id;
         if (!stall.near.empty())
             line += " near " + stall.near;
-        line += " · " + seconds_text(double(stall.ticks) / sps);
+        line += " · " + seconds_text(stall.seconds);
         if (stall.ongoing)
             line += ", still on";
         notes.lines.push_back(std::move(line));

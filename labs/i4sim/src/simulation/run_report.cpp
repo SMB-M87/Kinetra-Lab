@@ -15,6 +15,11 @@ namespace {
 
 constexpr std::array<unsigned, 8> bin_choices{10, 30, 60, 300, 900, 1800, 3600, 7200};
 
+std::size_t bin_of(double seconds, double bin_seconds) {
+    const double bins = seconds / bin_seconds - 1e-9;
+    return bins > 0 ? std::size_t(bins) : 0;
+}
+
 std::string nearest_producer(const Simulation &simulation, Vec2 position) {
     std::string near;
     float best = std::numeric_limits<float>::max();
@@ -31,15 +36,10 @@ std::string nearest_producer(const Simulation &simulation, Vec2 position) {
 Throughput throughput_of(const Simulation &simulation) {
     Throughput result;
     result.bin_seconds = throughput_bin_seconds(simulation.time());
-    result.bin_ticks = std::max<std::uint64_t>(1, std::uint64_t{result.bin_seconds} *
-                                                      simulation.motion_settings().steps_per_second);
-    const std::uint64_t ticks = simulation.ticks();
-    result.finished.assign(
-        std::size_t(std::max<std::uint64_t>(1, (ticks + result.bin_ticks - 1) / result.bin_ticks)), 0);
+    result.finished.assign(bin_of(simulation.time(), result.bin_seconds) + 1, 0);
     for (const auto &product : simulation.production().completed_products()) {
-        const std::uint64_t finished = product.finished > 0 ? product.finished - 1 : 0;
-        const auto bin =
-            std::min<std::size_t>(std::size_t(finished / result.bin_ticks), result.finished.size() - 1);
+        const auto bin = std::min(bin_of(simulation.time_at(product.finished), result.bin_seconds),
+                                  result.finished.size() - 1);
         ++result.finished[bin];
     }
     return result;
@@ -58,7 +58,9 @@ unsigned throughput_bin_seconds(double seconds) {
     for (const unsigned choice : bin_choices)
         if (seconds <= double(choice) * double(most_throughput_bins))
             return choice;
-    return bin_choices.back();
+    const double longest = double(bin_choices.back());
+    const double blocks = double(bin_of(seconds, longest * double(most_throughput_bins)) + 1);
+    return unsigned(std::min(blocks * longest, double(std::numeric_limits<unsigned>::max())));
 }
 
 RunReport run_report(const Simulation &simulation) {
@@ -89,15 +91,19 @@ RunReport run_report(const Simulation &simulation) {
     }
     if (!movers.empty() && report.seconds > 0)
         report.waiting_share = std::min(1.0, waiting / (double(movers.size()) * report.seconds));
-    for (const auto &record : simulation.stalls().records())
+    for (const auto &record : simulation.stalls().records()) {
+        const double started = simulation.time_at(record.started);
         report.stalls.push_back({.mover = record.mover,
                                  .started = record.started,
                                  .ticks = record.length(report.ticks),
+                                 .started_seconds = started,
+                                 .seconds = simulation.time_at(record.ended.value_or(report.ticks)) - started,
                                  .ongoing = !record.ended,
                                  .reason = record.reason,
                                  .blocker = record.blocker,
                                  .position = record.position,
                                  .near = nearest_producer(simulation, record.position)});
+    }
     std::ranges::stable_sort(report.stalls,
                              [](const ReportStall &a, const ReportStall &b) { return a.ticks > b.ticks; });
     return report;

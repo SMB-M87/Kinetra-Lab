@@ -658,7 +658,7 @@ TEST_CASE("the run report keeps each stall with its mover, place and length with
     CHECK(report.stall_count == 2);
 }
 
-TEST_CASE("the stall records keep the longest stalls and count them all") {
+TEST_CASE("a stall record lasts to its end, or to now while it goes on") {
     using i4sim::detail::kept_stall_records;
     i4sim::detail::StallRecord record{.started = 10, .ended = 15};
     CHECK(record.length(100) == 5);
@@ -4359,7 +4359,8 @@ TEST_CASE("the throughput bin grows with the run so a report has at most its bin
     CHECK(i4sim::throughput_bin_seconds(480) == 10);
     CHECK(i4sim::throughput_bin_seconds(481) == 30);
     CHECK(i4sim::throughput_bin_seconds(18000) == 900);
-    CHECK(i4sim::throughput_bin_seconds(1e9) == 7200);
+    CHECK(i4sim::throughput_bin_seconds(1e9) % 7200 == 0);
+    CHECK(1e9 <= double(i4sim::throughput_bin_seconds(1e9)) * double(i4sim::most_throughput_bins));
 }
 
 TEST_CASE("the throughput bin is the smallest that fits a run of up to two days in the plot's bins") {
@@ -4430,6 +4431,75 @@ TEST_CASE("the throughput bins follow the run's clock when the step rate changes
     for (const double seconds : finished_at)
         ++expected[std::min(expected.size() - 1, std::size_t(std::ceil(seconds / bin - 1e-9)) - 1)];
     CHECK(report.throughput.finished == expected);
+}
+
+TEST_CASE("each tick keeps the time of the step rate it ran at, across step changes") {
+    Simulation run(i4sim::load_blueprint(i4sim::test::blueprint_directory() / "1680x960+.json"), 7);
+    run.run();
+    auto motion = run.motion_settings();
+    const auto rate = [&](unsigned steps) {
+        motion.steps_per_second = steps;
+        run.configure_motion(motion);
+    };
+    rate(200);
+    for (int i = 0; i < 1000; ++i)
+        run.tick();
+    rate(400);
+    rate(100);
+    rate(400);
+    for (int i = 0; i < 1000; ++i)
+        run.tick();
+    rate(100);
+    for (int i = 0; i < 500; ++i)
+        run.tick();
+    CHECK(run.time_at(0) == 0);
+    CHECK(run.time_at(500) == doctest::Approx(2.5));
+    CHECK(run.time_at(1000) == doctest::Approx(5));
+    CHECK(run.time_at(1400) == doctest::Approx(6));
+    CHECK(run.time_at(2000) == doctest::Approx(7.5));
+    CHECK(run.time_at(2500) == doctest::Approx(12.5));
+    CHECK(run.time() == run.time_at(run.ticks()));
+
+    std::stringstream stored;
+    run.store(stored);
+    const auto restored = Simulation::restored(stored);
+    for (const std::uint64_t tick : {0u, 500u, 1000u, 1400u, 2000u, 2500u})
+        CHECK(restored.time_at(tick) == run.time_at(tick));
+}
+
+TEST_CASE("a stall's clock time and length follow the step rate it ran at") {
+    Simulation run(i4sim::load_blueprint(i4sim::test::blueprint_directory() / "4320x2400.json"), 3);
+    run.run();
+    while (run.stalls().stall_count() < 4 && run.ticks() < 60000)
+        run.tick();
+    REQUIRE(run.stalls().stall_count() >= 4);
+    auto motion = run.motion_settings();
+    motion.steps_per_second *= 2;
+    run.configure_motion(motion);
+    const auto changed = run.ticks();
+    while (run.stalls().stall_count() < 8 && run.ticks() < changed + 120000)
+        run.tick();
+    const auto report = i4sim::run_report(run);
+    REQUIRE_FALSE(report.stalls.empty());
+    bool across = false;
+    for (const auto &stall : report.stalls) {
+        CHECK(stall.started_seconds == run.time_at(stall.started));
+        CHECK(stall.seconds ==
+              doctest::Approx(run.time_at(stall.started + stall.ticks) - stall.started_seconds));
+        across = across || stall.started + stall.ticks > changed;
+    }
+    CHECK(across);
+}
+
+TEST_CASE("past two days the throughput bin grows in steps of two hours and keeps the plot's bins") {
+    const double longest = 7200.0 * double(i4sim::most_throughput_bins);
+    CHECK(i4sim::throughput_bin_seconds(longest) == 7200);
+    CHECK(i4sim::throughput_bin_seconds(longest + 1) == 14400);
+    CHECK(i4sim::throughput_bin_seconds(2 * longest) == 14400);
+    CHECK(i4sim::throughput_bin_seconds(2 * longest + 1) == 21600);
+    for (const double seconds : {longest + 1, 3.5 * longest, 10 * longest})
+        CHECK(seconds <=
+              double(i4sim::throughput_bin_seconds(seconds)) * double(i4sim::most_throughput_bins));
 }
 
 TEST_CASE("the report's longest stalls are the run's longest, also after more stalls than it keeps") {

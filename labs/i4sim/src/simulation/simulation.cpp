@@ -63,18 +63,31 @@ Simulation::MoverWait Simulation::waiting(std::size_t index) const {
             double(waiting_.waiting_windows(index)) * window};
 }
 double Simulation::time() const {
-    return time_at_step_change_ + double(ticks_ - ticks_at_step_change_) / motion_.steps_per_second;
+    return time_at(ticks_);
+}
+double Simulation::time_at(std::uint64_t tick) const {
+    std::uint64_t from = 0;
+    double time = 0;
+    for (const auto &change : step_changes_) {
+        if (tick <= change.ticks)
+            return time + double(tick - from) / change.steps_before;
+        from = change.ticks;
+        time = change.time;
+    }
+    return time + double(tick - from) / motion_.steps_per_second;
 }
 std::uint64_t Simulation::finishing_tick() const {
     if (!std::isfinite(blueprint_.time_cap))
         return std::numeric_limits<std::uint64_t>::max();
-    const double remaining = (blueprint_.time_cap - time_at_step_change_) * motion_.steps_per_second;
+    const std::uint64_t from = step_changes_.empty() ? 0 : step_changes_.back().ticks;
+    const double since = step_changes_.empty() ? 0 : step_changes_.back().time;
+    const double remaining = (blueprint_.time_cap - since) * motion_.steps_per_second;
     if (remaining <= 0)
-        return ticks_at_step_change_;
+        return from;
     const double steps = std::ceil(remaining - 1e-9 * std::max(1.0, remaining));
-    if (steps >= double(std::numeric_limits<std::uint64_t>::max() - ticks_at_step_change_))
+    if (steps >= double(std::numeric_limits<std::uint64_t>::max() - from))
         return std::numeric_limits<std::uint64_t>::max();
-    return ticks_at_step_change_ + std::uint64_t(steps);
+    return from + std::uint64_t(steps);
 }
 void Simulation::configure_motion(MotionSettings settings) {
     if (int(settings.profile) < int(SteeringProfile::improved) ||
@@ -108,8 +121,8 @@ void Simulation::configure_motion(MotionSettings settings) {
     }
     fleet_.stops.clear();
     if (settings.steps_per_second != motion_.steps_per_second) {
-        time_at_step_change_ = time();
-        ticks_at_step_change_ = ticks_;
+        if (ticks_ > (step_changes_.empty() ? 0 : step_changes_.back().ticks))
+            step_changes_.push_back({ticks_, time(), motion_.steps_per_second});
         const float ratio = float(double(motion_.steps_per_second) / settings.steps_per_second);
         for (auto &m : fleet_.movers) {
             m.body.velocity = m.body.velocity * ratio;
@@ -291,9 +304,7 @@ void Simulation::dump(const std::filesystem::path &directory) const {
               {"safetyStopTicks", report.safety_stop_ticks},
               {"waitingShare", report.waiting_share},
               {"throughput",
-               {{"binSeconds", report.throughput.bin_seconds},
-                {"binTicks", report.throughput.bin_ticks},
-                {"finished", report.throughput.finished}}},
+               {{"binSeconds", report.throughput.bin_seconds}, {"finished", report.throughput.finished}}},
               {"presence",
                {{"width", report.presence.width},
                 {"height", report.presence.height},
@@ -308,6 +319,8 @@ void Simulation::dump(const std::filesystem::path &directory) const {
         Json entry{{"mover", report.movers[stall.mover].id},
                    {"started", stall.started},
                    {"ticks", stall.ticks},
+                   {"startedSeconds", stall.started_seconds},
+                   {"seconds", stall.seconds},
                    {"ongoing", stall.ongoing},
                    {"reason", name(stall.reason)},
                    {"position", {stall.position.x, stall.position.y}},

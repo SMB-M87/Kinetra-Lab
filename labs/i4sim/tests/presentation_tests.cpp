@@ -1369,10 +1369,16 @@ TEST_CASE("the end report names the run and shows its numbers, its throughput be
     report.collisions = 3;
     report.stall_count = 2;
     report.waiting_share = 0.25;
-    report.throughput = {.bin_seconds = 60, .bin_ticks = 12000, .finished = {1, 4, 2}};
+    report.throughput = {.bin_seconds = 60, .finished = {1, 4, 2}};
     report.presence = {.width = 4, .height = 2, .cell_size = {100, 100}, .ticks = {0, 1, 2, 3, 4, 5, 6, 7}};
     report.movers = {{"M1", 120, 0, 10}, {"M2", 300, 5, 20}};
-    report.stalls = {{.mover = 1, .started = 2000, .ticks = 400, .ongoing = true, .near = "Kuka_1"}};
+    report.stalls = {{.mover = 1,
+                      .started = 2000,
+                      .ticks = 400,
+                      .started_seconds = 10,
+                      .seconds = 2,
+                      .ongoing = true,
+                      .near = "Kuka_1"}};
 
     auto screen = i4sim::end_report_screen(report);
     CHECK(screen.title == "REPORT SO FAR");

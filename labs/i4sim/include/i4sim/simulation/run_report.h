@@ -18,7 +18,6 @@ inline constexpr std::size_t report_mover_count = 4;
 
 struct Throughput {
     unsigned bin_seconds{};
-    std::uint64_t bin_ticks{};
     std::vector<std::uint32_t> finished;
 };
 
@@ -39,6 +38,8 @@ struct ReportStall {
     std::size_t mover{};
     std::uint64_t started{};
     std::uint64_t ticks{};
+    double started_seconds{};
+    double seconds{};
     bool ongoing{};
     StallReason reason{StallReason::unknown};
     std::optional<std::size_t> blocker{};
