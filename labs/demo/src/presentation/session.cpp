@@ -91,6 +91,7 @@ class DemoSession final : public Session {
                   const kinetra::FrameTimes *times, kinetra::Runtime *runtime) {
         const auto entries = menu_rows();
         const auto snapshot = settings_.visible() ? std::nullopt : inspection();
+        guide_.keep_clear(controls_.areas(guide_.theme()));
         guide_.frame(input, camera, elapsed, runtime, settings_.visible(), [&](ui::Frame &frame) {
             explain_screen(frame, application_, overlays(entries, snapshot ? &*snapshot : nullptr, times),
                            camera);
@@ -129,7 +130,7 @@ class DemoSession final : public Session {
         const kinetra::Input played = modal                   ? idle
                                       : menu_.keys_captured() ? kinetra::without_keys(input)
                                                               : input;
-        actions_ = controls_.read(played, demo::bindings(), actions_, camera.viewport);
+        actions_ = controls_.read(played, demo::bindings(), actions_, camera.viewport, input);
         auto commands = demo::read_commands(actions_);
         auto &time = application_.time();
         kinetra_lab::read_time_keys(played, time, debug_);
@@ -179,6 +180,7 @@ class DemoSession final : public Session {
         return kinetra::debug_row_labels(demo::debug_menu(application_, choices_));
     }
     const Application &application() const override { return application_; }
+    bool explaining() const override { return guide_.explaining(); }
     const ui::ExplainRegistry &explained() const override { return guide_.explained(); }
     const ui::CardCatalog &cards() const override { return guide_.cards(); }
     kinetra::Device device() const override { return guide_.device(); }

@@ -21,7 +21,7 @@ constexpr std::uint64_t most_ticks = 100000000;
 std::filesystem::path floor_path(const std::string &name, const std::filesystem::path &base) {
     if (name.size() > 5 && name.ends_with(".json"))
         return base / name;
-    if (name == "test-environment")
+    if (name == "test-environment" || name == "disruption-environment")
         return fixture_blueprint(name);
     return default_blueprint_directory() / (name + ".json");
 }
@@ -126,7 +126,10 @@ BenchAdapter::BenchAdapter(const kinetra::Experiment &experiment,
         if (!stems.insert(stem).second)
             throw std::runtime_error("Duplicate blueprint: " + name);
         try {
-            floors_.push_back({name, path, load_blueprint(path)});
+            auto blueprint = load_blueprint(path);
+            const auto scenario = load_scenario(path);
+            floors_.push_back({name, path, std::move(blueprint),
+                               scenario ? scenario->disruptions : std::vector<ScenarioDisruption>{}});
         } catch (const std::exception &e) {
             throw std::runtime_error("Blueprint " + name + ": " + e.what());
         }
@@ -181,7 +184,8 @@ MotionRun BenchAdapter::run(const kinetra::ExperimentRun &run,
                     .warmup_ticks = warmup_ticks(variant),
                     .keep_events = event_log.has_value(),
                     .check_invariants = true,
-                    .log = log});
+                    .log = log,
+                    .disruptions = floors_.at(run.scenario).disruptions});
     if (event_log) {
         write_events(*event_log, result.events);
         result.events = {};

@@ -12,6 +12,7 @@
 #include <kinetra/view/input.h>
 #include <kinetra/view/time_control.h>
 #include <kinetra/view/trail.h>
+#include <kinetra/view/ui/layout.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -37,6 +38,7 @@ enum class FactoryAction {
     borders,
     detection,
     report,
+    disrupt,
     count
 };
 using FactoryActions = kinetra::Actions<FactoryAction>;
@@ -49,6 +51,11 @@ struct PanelState {
 };
 
 kinetra::Aabb start_button(Vec2 viewport);
+
+inline constexpr float mouse_pick_pixels = 12;
+
+kinetra::ui::Rect target_screen_box(const Simulation &simulation, const kinetra::Camera2D &camera,
+                                    DisruptionKind kind, std::size_t target);
 
 std::string goal_rejection_message(GoalRejection rejection);
 
@@ -74,6 +81,8 @@ class FactoryController {
     static constexpr double trail_seconds = ViewControl::trail_seconds;
     const kinetra::Trail *trail(std::size_t index) const { return view_.trail(index); }
     std::optional<std::size_t> selected_producer() const { return view_.selected_producer(); }
+    std::optional<Disruption> selected_disruption() const;
+    bool disrupt(Disruption disruption);
 
     const std::string &message() const { return blueprint_.message(); }
     void report_error(const std::string &message) { blueprint_.report_error(message); }
@@ -100,11 +109,12 @@ class FactoryController {
 
     void handle_keys(const FactoryActions &actions, kinetra::Camera2D &camera);
     void handle_pointer(const FactoryActions &actions, const kinetra::Camera2D &camera);
-    void pick(Vec2 point, bool toggle);
+    void pick(Vec2 at, const kinetra::Camera2D &camera, kinetra::Device device, bool toggle);
 
     BlueprintSession blueprint_;
     ViewControl view_;
     ControllerMenu menu_{blueprint_, view_};
     FactoryActions read_{};
+    float density_{1};
 };
 }

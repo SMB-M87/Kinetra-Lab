@@ -2,12 +2,14 @@
 #include "i4sim/blueprint/blueprint.h"
 #include "i4sim/blueprint/scenario.h"
 #include "i4sim/controller.h"
+#include "i4sim/presentation/detail/hud.h"
 #include "i4sim/presentation/session.h"
 #include "i4sim/simulation/event_log_entry.h"
 #include "i4sim/simulation/simulation.h"
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/settings.h"
 #include "kinetra_lab/testing/device_words.h"
+#include "kinetra_lab/testing/touch_session.h"
 
 #include <kinetra/runtime/launcher.h>
 #include <kinetra/runtime/settings_view.h>
@@ -676,4 +678,42 @@ TEST_CASE(
         CHECK(events[at].fields == entry.fields);
         CHECK(events[at].time.tick == expected[at].tick);
     }
+}
+
+namespace {
+std::unique_ptr<kinetra_lab::Session> running_corridor() {
+    return i4sim::create_session(42, catalog, catalog / "showcase" / "corridor-passing.json", true, 200,
+                                 std::make_shared<kinetra_lab::GuideMemory>());
+}
+
+kinetra::Camera2D sized(Vec2 viewport) {
+    kinetra::Camera2D camera;
+    camera.viewport = viewport;
+    return camera;
+}
+}
+
+TEST_CASE("on a phone i4sim's explain card keeps clear of its touch button wherever the finger rests") {
+    auto session = running_corridor();
+    kinetra_lab::testing::TouchSession touch{*session, sized({844, 390})};
+    touch.show_controls();
+    REQUIRE(touch.shows("i4sim.hud.restart_button"));
+    const auto areas = kinetra_lab::testing::shown_areas(i4sim::touch_controls(), touch.camera.viewport);
+    touch.tap_help();
+    REQUIRE(session->explaining());
+    const auto sweep = kinetra_lab::testing::sweep_explain_cards(touch, areas);
+    CHECK(sweep.shown > 0);
+    for (const Vec2 point : sweep.covering)
+        FAIL_CHECK("the card covers the button with the finger at " << point.x << "," << point.y);
+}
+
+TEST_CASE("i4sim hides its touch button for digits typed into its debug menu while a blueprint runs") {
+    auto session = running_corridor();
+    kinetra_lab::testing::TouchSession touch{*session, sized({1280, 800})};
+    touch.show_controls();
+    REQUIRE(touch.shows("i4sim.hud.restart_button"));
+    const auto seen = kinetra_lab::testing::type_digit_on_debug_row(touch, "i4sim.hud.restart_button");
+    REQUIRE_MESSAGE(seen.shown_with_finger,
+                    "a tap beside the menu shows the button, and a finger resting on the menu keeps it");
+    CHECK_FALSE_MESSAGE(seen.shown_after_digit, "a digit the debug menu kept still hides it");
 }

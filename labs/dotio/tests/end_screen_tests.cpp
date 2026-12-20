@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -603,4 +604,227 @@ TEST_CASE("the killcam's camera follows the re-run's player and shows a wider pi
           doctest::Approx(dotio::to_world(shown.simulation().get_player().body.position).y));
     CHECK(camera.viewport.x / camera.pixels_per_unit ==
           doctest::Approx(dotio::killcam_screen_share * live.viewport.x / live.pixels_per_unit));
+}
+
+TEST_CASE(
+    "Dotio's death overview on a phone, upright and on its side, shows the killcam and all its buttons, "
+    "apart (#1168)") {
+    kinetra::SyntheticInput synthetic;
+    const auto none = synthetic.next_frame();
+    const auto theme = kinetra::ui::default_theme();
+    const auto overlaps = [](kinetra::ui::Rect a, kinetra::ui::Rect b) {
+        return a.left() < b.right() && b.left() < a.right() && a.top() < b.bottom() && b.top() < a.bottom();
+    };
+    const auto inside = [](kinetra::ui::Rect inner, kinetra::ui::Rect outer) {
+        return inner.left() >= outer.left() && inner.right() <= outer.right() && inner.top() >= outer.top() &&
+               inner.bottom() <= outer.bottom();
+    };
+    dotio::RoundEnd fullest = counted_round();
+    fullest.invulnerable_used = true;
+    dotio::RecordShown record;
+    record.before = dotio::Record{};
+    for (const bool full : {false, true})
+        for (const bool watch : {true, false})
+            for (const kinetra::Vec2 size :
+                 {kinetra::Vec2{390, 844}, kinetra::Vec2{844, 390}, kinetra::Vec2{412, 915},
+                  kinetra::Vec2{915, 412}, kinetra::Vec2{844, 340}, kinetra::Vec2{915, 330},
+                  kinetra::Vec2{1280, 800}}) {
+                CAPTURE(full);
+                CAPTURE(watch);
+                CAPTURE(size.x);
+                CAPTURE(size.y);
+                auto screen = full ? dotio::end_screen_of(fullest, {}, record, 42u)
+                                   : dotio::end_screen_of(counted_round(), {}, {}, 42u);
+                dotio::show_killcam(screen, dotio::killcam_seconds);
+                kinetra::ui::FrameState state;
+                const kinetra::ui::Frame frame(none, theme, kinetra::DebugMenu::scale(size), state, nullptr);
+                const kinetra::ui::Rect area{{0, 0}, size};
+                dotio::fit_end_screen(screen, frame, area, watch);
+                const auto layout = kinetra::ui::end_screen_layout(frame, area, screen);
+                const auto view = dotio::killcam_view(frame, area, screen);
+                REQUIRE_MESSAGE(view, "the killcam's preview is shown");
+                CHECK(inside(*view, layout.card));
+                const auto launcher = dotio::launcher_layout(frame, area, screen);
+                const auto replays = dotio::replay_buttons_layout(frame, area, screen, launcher, watch);
+                std::vector<std::pair<kinetra::ui::Rect, std::string_view>> buttons{
+                    {layout.action, "PLAY AGAIN"},
+                    {launcher, dotio::launcher_label},
+                    {replays.list, dotio::replays_button_label}};
+                if (watch)
+                    buttons.emplace_back(replays.watch, dotio::watch_button_label);
+                else
+                    CHECK(replays.watch.size.x == 0);
+                const auto seed = dotio::seed_entry_layout(frame, area, screen);
+                CHECK_MESSAGE(seed, "the seed's row is shown");
+                for (std::size_t index = 0; index < buttons.size(); ++index) {
+                    const auto [rect, label] = buttons[index];
+                    CAPTURE(label);
+                    CHECK(rect.size.x >=
+                          kinetra::ui::text_width(theme, kinetra::ui::TextRole::body, label) * frame.scale());
+                    CHECK(rect.size.y == doctest::Approx(layout.action.size.y));
+                    CHECK(inside(rect, layout.card));
+                    CHECK(inside(rect, area));
+                    CHECK_FALSE(overlaps(rect, *view));
+                    if (seed)
+                        CHECK_FALSE(overlaps(rect, seed->row));
+                    for (std::size_t other = index + 1; other < buttons.size(); ++other)
+                        CHECK_FALSE(overlaps(rect, buttons[other].first));
+                    for (std::size_t section = 0; section < layout.sections.size(); ++section)
+                        if (section != dotio::button_row_section(screen))
+                            CHECK_FALSE(overlaps(rect, layout.sections[section]));
+                }
+            }
+}
+
+TEST_CASE("fitting Dotio's card to the window again leaves one button row at most, and none when the buttons "
+          "fit beside PLAY AGAIN (#1168)") {
+    kinetra::SyntheticInput synthetic;
+    const auto none = synthetic.next_frame();
+    const auto theme = kinetra::ui::default_theme();
+    auto screen = dotio::end_screen_of(counted_round(), {}, {}, 42u);
+    const auto sections = screen.sections.size();
+    const auto fit = [&](kinetra::Vec2 size, bool watch) {
+        kinetra::ui::FrameState state;
+        const kinetra::ui::Frame frame(none, theme, kinetra::DebugMenu::scale(size), state, nullptr);
+        dotio::fit_end_screen(screen, frame, {{0, 0}, size}, watch);
+        CHECK(screen.narrow_width == doctest::Approx(dotio::end_narrow_width * frame.scale()));
+    };
+    fit({390, 844}, true);
+    fit({390, 844}, true);
+    CHECK(screen.sections.size() == sections + 1);
+    REQUIRE(dotio::button_row_section(screen));
+    CHECK(*dotio::button_row_section(screen) == sections);
+    fit({1280, 800}, true);
+    CHECK(screen.sections.size() == sections);
+    CHECK_FALSE(dotio::button_row_section(screen));
+    CHECK(notes_of(dotio::end_screen_of(counted_round(), {}, {}, 42u)) == nullptr);
+}
+
+namespace {
+
+struct FittedCard {
+    std::size_t sections{};
+    std::optional<kinetra::ui::Rect> view;
+    kinetra::ui::Rect card, action, launcher, watch, list;
+};
+
+FittedCard fit_card(kinetra::ui::EndScreen &screen, kinetra::Vec2 size, bool watch) {
+    kinetra::SyntheticInput synthetic;
+    const auto none = synthetic.next_frame();
+    const auto theme = kinetra::ui::default_theme();
+    kinetra::ui::FrameState state;
+    const kinetra::ui::Frame frame(none, theme, kinetra::DebugMenu::scale(size), state, nullptr);
+    const kinetra::ui::Rect area{{0, 0}, size};
+    dotio::fit_end_screen(screen, frame, area, watch);
+    const auto layout = kinetra::ui::end_screen_layout(frame, area, screen);
+    const auto launcher = dotio::launcher_layout(frame, area, screen);
+    const auto replays = dotio::replay_buttons_layout(frame, area, screen, launcher, watch);
+    return {screen.sections.size(),
+            dotio::killcam_view(frame, area, screen),
+            layout.card,
+            layout.action,
+            launcher,
+            replays.watch,
+            replays.list};
+}
+
+bool same_rect(kinetra::ui::Rect a, kinetra::ui::Rect b) {
+    return a.corner.x == doctest::Approx(b.corner.x) && a.corner.y == doctest::Approx(b.corner.y) &&
+           a.size.x == doctest::Approx(b.size.x) && a.size.y == doctest::Approx(b.size.y);
+}
+
+}
+
+TEST_CASE(
+    "Dotio's death overview with every note, the whole-run killcam and a refused seed keeps the killcam "
+    "and every button on common phone sizes, upright, on its side and in device pixels (#1168)") {
+    const auto overlaps = [](kinetra::ui::Rect a, kinetra::ui::Rect b) {
+        return a.left() < b.right() && b.left() < a.right() && a.top() < b.bottom() && b.top() < a.bottom();
+    };
+    const auto inside = [](kinetra::ui::Rect inner, kinetra::ui::Rect outer) {
+        return inner.left() >= outer.left() && inner.right() <= outer.right() && inner.top() >= outer.top() &&
+               inner.bottom() <= outer.bottom();
+    };
+    dotio::RoundEnd end = counted_round();
+    end.invulnerable_used = true;
+    end.balance_changed = true;
+    dotio::RecordShown record;
+    record.before = dotio::Record{};
+    record.new_record = true;
+    record.save_failed = true;
+    for (const kinetra::Vec2 size :
+         {kinetra::Vec2{360, 640}, kinetra::Vec2{640, 360}, kinetra::Vec2{360, 800}, kinetra::Vec2{800, 360},
+          kinetra::Vec2{412, 915}, kinetra::Vec2{915, 412}, kinetra::Vec2{1080, 2400},
+          kinetra::Vec2{2400, 1080}}) {
+        CAPTURE(size.x);
+        CAPTURE(size.y);
+        auto screen = dotio::end_screen_of(end, {.slowed = true, .stepped = true}, record, 4294967295u);
+        dotio::show_killcam(screen, dotio::killcam_seconds / 2);
+        dotio::show_seed_refused(screen, true);
+        const FittedCard fitted = fit_card(screen, size, true);
+        const kinetra::ui::Rect area{{0, 0}, size};
+        REQUIRE_MESSAGE(fitted.view, "the killcam's preview is shown");
+        CHECK(fitted.view->size.x >= 1);
+        CHECK(inside(*fitted.view, area));
+        const std::vector<std::pair<kinetra::ui::Rect, std::string_view>> buttons{
+            {fitted.action, "PLAY AGAIN"},
+            {fitted.launcher, dotio::launcher_label},
+            {fitted.watch, dotio::watch_button_label},
+            {fitted.list, dotio::replays_button_label}};
+        for (std::size_t index = 0; index < buttons.size(); ++index) {
+            const auto [rect, label] = buttons[index];
+            CAPTURE(label);
+            CHECK(rect.size.x > 0);
+            CHECK(rect.size.y > 0);
+            CHECK(inside(rect, area));
+            CHECK_FALSE(overlaps(rect, *fitted.view));
+            for (std::size_t other = index + 1; other < buttons.size(); ++other)
+                CHECK_FALSE(overlaps(rect, buttons[other].first));
+        }
+    }
+}
+
+TEST_CASE("fitting Dotio's death overview keeps every section the card was made with, in order, and a card "
+          "turned from side to side lays out as one fitted fresh at that size (#1168)") {
+    dotio::RoundEnd end = counted_round();
+    end.invulnerable_used = true;
+    dotio::RecordShown record;
+    record.save_failed = true;
+    const auto made = [&] {
+        auto screen = dotio::end_screen_of(end, {}, record, 42u);
+        dotio::show_killcam(screen, dotio::killcam_seconds);
+        return screen;
+    };
+    const auto original = made();
+    auto turned = made();
+    for (const kinetra::Vec2 size :
+         {kinetra::Vec2{412, 915}, kinetra::Vec2{915, 412}, kinetra::Vec2{1280, 800}, kinetra::Vec2{390, 844},
+          kinetra::Vec2{915, 330}, kinetra::Vec2{412, 915}, kinetra::Vec2{1280, 800},
+          kinetra::Vec2{915, 412}}) {
+        CAPTURE(size.x);
+        CAPTURE(size.y);
+        for (const bool watch : {false, true}) {
+            CAPTURE(watch);
+            const FittedCard again = fit_card(turned, size, watch);
+            auto fresh_screen = made();
+            const FittedCard fresh = fit_card(fresh_screen, size, watch);
+            CHECK(again.sections == fresh.sections);
+            CHECK(again.sections <= original.sections.size() + 1);
+            for (std::size_t index = 0; index < original.sections.size(); ++index) {
+                CAPTURE(index);
+                CHECK(turned.sections[index].index() == original.sections[index].index());
+            }
+            if (const auto *notes = std::get_if<kinetra::ui::EndNotes>(&turned.sections.back());
+                notes && turned.sections.size() == original.sections.size())
+                CHECK(notes->lines == std::vector<std::string>{"The new record could not be saved."});
+            REQUIRE(again.view);
+            REQUIRE(fresh.view);
+            CHECK(same_rect(*again.view, *fresh.view));
+            CHECK(same_rect(again.card, fresh.card));
+            CHECK(same_rect(again.action, fresh.action));
+            CHECK(same_rect(again.launcher, fresh.launcher));
+            CHECK(same_rect(again.watch, fresh.watch));
+            CHECK(same_rect(again.list, fresh.list));
+        }
+    }
 }

@@ -7,6 +7,22 @@ namespace i4sim {
 inline kinetra::ui::CardCatalog i4sim_cards() {
     return kinetra::ui::CardCatalog({
         kinetra::ui::ExplainCard{
+            "i4sim.disruption.chip",
+            "Break or repair",
+            "Breaks the selected mover or stops the selected producer, as B does; then repairs it.",
+            "A disruption is recorded at a tick boundary, so the same run with it repeats exactly.",
+            "Break a mover in a busy aisle and watch the others route around it.",
+            "labs/i4sim/docs/cards.md#disruptions",
+        },
+        kinetra::ui::ExplainCard{
+            "i4sim.disruption.recovery",
+            "Recovery",
+            "The last disruption, its throughput against the minute before, and when it was back.",
+            "Back means nine tenths of the earlier throughput; the report and summary.json agree.",
+            "Break a mover, repair it half a minute later, and wait until it says back.",
+            "labs/i4sim/docs/cards.md#disruptions",
+        },
+        kinetra::ui::ExplainCard{
             "i4sim.hud.avoid_limit",
             "Avoid limit",
             "Under Reciprocal: how often avoidance found no velocity that kept every neighbor clear.",

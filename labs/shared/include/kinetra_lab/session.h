@@ -33,6 +33,7 @@ class Session : public kinetra::Session {
         static const kinetra::ui::ExplainRegistry none;
         return none;
     }
+    virtual bool explaining() const { return false; }
     virtual kinetra::Device device() const { return kinetra::Device::none; }
     virtual std::span<const SoundCues::Cue> sounds() const { return {}; }
     virtual const kinetra::ui::CardCatalog &cards() const {

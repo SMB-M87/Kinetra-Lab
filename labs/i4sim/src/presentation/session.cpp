@@ -3,6 +3,7 @@
 
 #include "i4sim/controller.h"
 #include "i4sim/presentation/detail/blueprint_screen.h"
+#include "i4sim/presentation/detail/disruption_view.h"
 #include "i4sim/presentation/detail/hud.h"
 #include "i4sim/presentation/detail/world_view.h"
 #include "i4sim/presentation/end_report.h"
@@ -46,7 +47,8 @@ std::vector<kinetra::SettingsRow> settings_panel_rows(bool &statistics, bool &de
                                           "SHIFT + RIGHT CLICK  INSPECT",
                                           "SHIFT CLICK FREE MOVER GOAL",
                                           "R  RESET",
-                                          "P  REPORT"};
+                                          "P  REPORT",
+                                          "B  BREAK / REPAIR SELECTED"};
     return kinetra_lab::with_cards(
         kinetra_lab::settings_rows(
             statistics, debug, frame_times, accessibility, sound, sim_controls,
@@ -94,7 +96,9 @@ class FactorySession final : public kinetra_lab::Session {
             return;
         }
         watch_report_button(pointer);
-        const Input input = without_report_button(guide_.world_input(pointer, settings_.visible()));
+        const Input world = guide_.world_input(pointer, settings_.visible());
+        watch_chip(world, camera);
+        const Input input = without_chip(without_report_button(world));
         sound_.click_if(kinetra_lab::pointer_pressed(pointer) && !kinetra_lab::pointer_pressed(input));
         advance_factory(elapsed, input, camera);
         if (!controller_.loaded()) {
@@ -124,6 +128,11 @@ class FactorySession final : public kinetra_lab::Session {
                    controller_.selected_mover(),
                    [this](std::size_t mover) { return controller_.trail(mover); });
         draw_hud(runtime, simulation, hud_content());
+        place_disruption_view(runtime.theme(), runtime.camera);
+        if (recovery_panel_)
+            draw_recovery_panel(runtime, *recovery_panel_);
+        if (chip_)
+            draw_disruption_chip(runtime, *chip_, chip_lit_);
         if (controller_.awaiting_start())
             draw_start_button(runtime, start_button(runtime.camera.viewport), start_lit_);
         controls_.draw(runtime, runtime.theme());
@@ -140,6 +149,7 @@ class FactorySession final : public kinetra_lab::Session {
         runtime.end();
     }
 
+    bool explaining() const override { return guide_.explaining(); }
     const ui::ExplainRegistry &explained() const override {
         return guide_registered_ ? guide_.explained() : screen_explained_;
     }
@@ -181,7 +191,7 @@ class FactorySession final : public kinetra_lab::Session {
         if (modal) {
             Input idle;
             idle.mouse = input.mouse;
-            actions_ = controls_.read(idle, bindings(), actions_, camera.viewport);
+            actions_ = controls_.read(idle, bindings(), actions_, camera.viewport, input);
             return;
         }
         const auto before = controller_.selected_mover();
@@ -215,7 +225,7 @@ class FactorySession final : public kinetra_lab::Session {
             return std::ranges::find(panel_touches_, finger.went_down) != panel_touches_.end();
         });
         const bool grabbing = actions_.drag_from.has_value();
-        actions_ = controls_.read(played, bindings(), actions_, camera.viewport);
+        actions_ = controls_.read(played, bindings(), actions_, camera.viewport, input);
         if (actions_.drag_from && !grabbing &&
             (captured || examination.captured || on_panel(*actions_.drag_from)))
             actions_.drag_from.reset();
@@ -287,6 +297,7 @@ class FactorySession final : public kinetra_lab::Session {
     void ui_frame(const Input &input, const Camera2D &camera, double elapsed, Runtime *runtime) {
         const auto entries =
             kinetra::entries_while_visible(menu_, [this] { return controller_.menu(layer_color); });
+        guide_.keep_clear(controls_.areas(guide_.theme()));
         guide_.frame(input, camera, elapsed, runtime, settings_.visible(), [&](ui::Frame &frame) {
             if (report_screen_) {
                 report_frame(frame, {{0, 0}, camera.viewport}, runtime != nullptr || settings_.visible());
@@ -295,6 +306,10 @@ class FactorySession final : public kinetra_lab::Session {
             explain_screen(frame, entries, camera.viewport);
             if (!settings_.visible())
                 frame.explain(report_button_rect(), report_button_card);
+            if (!settings_.visible() && chip_)
+                frame.explain(chip_->rect, disruption_chip_card);
+            if (!settings_.visible() && recovery_panel_)
+                frame.explain(recovery_panel_->rect, recovery_panel_card);
         });
     }
 
@@ -304,6 +319,37 @@ class FactorySession final : public kinetra_lab::Session {
         report_lit_ = shown && report_button_rect().contains(pointer.mouse);
         if (shown && point.started && report_button_rect().contains(point.position))
             report_asked_ = true;
+    }
+    void place_disruption_view(const ui::Theme &theme, const Camera2D &camera) {
+        const auto &simulation = controller_.simulation();
+        recovery_panel_ = recovery_panel(theme, camera.viewport, simulation);
+        chip_ = settings_.visible() || report_screen_
+                    ? std::nullopt
+                    : disruption_chip(theme, simulation, controller_.selected_disruption(), camera,
+                                      guide_.device(), density_,
+                                      recovery_panel_ ? std::optional{recovery_panel_->rect} : std::nullopt);
+    }
+    void watch_chip(const Input &pointer, const Camera2D &camera) {
+        density_ = pointer.density;
+        place_disruption_view(ui::theme_for(*accessibility_, i4sim::theme()), camera);
+        const auto device = guide_.device();
+        chip_lit_ = chip_ && disruption_chip_hit(*chip_, pointer.mouse, device, density_);
+        const auto point = kinetra::ui_actions(pointer).point;
+        if (chip_ && point.started && disruption_chip_hit(*chip_, point.position, device, density_)) {
+            controller_.disrupt(chip_->disruption);
+            chip_.reset();
+        }
+    }
+    Input without_chip(Input input) const {
+        if (!chip_)
+            return input;
+        const auto device = guide_.device();
+        std::erase_if(input.fingers, [&](const kinetra::Finger &finger) {
+            return disruption_chip_hit(*chip_, finger.start, device, density_);
+        });
+        return disruption_chip_hit(*chip_, input.mouse, device, density_)
+                   ? kinetra_lab::without_presses(input)
+                   : input;
     }
     Input without_report_button(Input input) const {
         const auto button = report_button_rect();
@@ -427,6 +473,10 @@ class FactorySession final : public kinetra_lab::Session {
     std::optional<ui::EndScreen> report_screen_;
     ui::EndScreenState report_state_;
     bool report_asked_{}, report_closed_{}, report_lit_{}, finish_reported_{};
+    std::optional<DisruptionChip> chip_;
+    std::optional<RecoveryPanel> recovery_panel_;
+    bool chip_lit_{};
+    float density_{1};
     BlueprintScreen screen_;
     bool leave_{}, exit_{};
     DebugMenu menu_;

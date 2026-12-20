@@ -121,6 +121,26 @@ ui::EndNotes stalls(const RunReport &report) {
     return notes;
 }
 
+ui::EndNotes disruptions(const RunReport &report) {
+    ui::EndNotes notes{{"DISRUPTIONS · " + std::to_string(report.disruptions.size()) + ", LATEST FIRST"}};
+    const auto shown = std::min(report_stall_count, report.disruptions.size());
+    for (std::size_t i = 0; i < shown; ++i) {
+        const auto &recovery = report.disruptions[report.disruptions.size() - 1 - i];
+        const bool mover = recovery.start.disruption.kind == DisruptionKind::mover_failure;
+        std::string line =
+            clock_text(recovery.start_seconds) + "  " + recovery.target + (mover ? " failed" : " stopped");
+        if (recovery.ended_seconds)
+            line += (mover ? ", repaired at " : ", started at ") + clock_text(*recovery.ended_seconds);
+        if (recovery.back_after)
+            line += (*recovery.back_after <= recovery.window_seconds ? " · back within " : " · back after ") +
+                    clock_text(*recovery.back_after);
+        else if (recovery.before_per_minute && *recovery.before_per_minute > 0)
+            line += " · not back";
+        notes.lines.push_back(std::move(line));
+    }
+    return notes;
+}
+
 }
 
 std::string clock_text(double seconds) {
@@ -137,6 +157,8 @@ ui::EndScreen end_report_screen(const RunReport &report) {
     screen.badge = report.finished ? "TIME CAP" : "PAUSED";
     screen.subtitle = subtitle(report);
     screen.sections = {figures(report), throughput(report), movers(report), stalls(report)};
+    if (!report.disruptions.empty())
+        screen.sections.emplace_back(disruptions(report));
     screen.action = report.finished ? "CLOSE" : "CONTINUE";
     screen.hint =
         report.finished ? "ONCE CLOSED: P REOPENS IT, R RESTARTS" : "P OR ESC CLOSES · THE RUN WAITS";

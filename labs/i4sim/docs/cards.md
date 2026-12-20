@@ -11,6 +11,7 @@ The explain cards of everything i4sim draws over a loaded blueprint, as `card` b
 - [The inspector](#the-inspector)
 - [The settings panel](#the-settings-panel)
 - [The end report](#the-end-report)
+- [Disruptions](#disruptions)
 - [The rest of the screen](#the-rest-of-the-screen)
 - [Colors](#colors)
 
@@ -783,6 +784,22 @@ title: End report
 what: Products finished, throughput, the busiest places, the longest waits and the stalls.
 why: It shows the same numbers that batch mode writes to summary.json.
 try: Run a blueprint to its time cap, or press P at any moment.
+```
+
+## Disruptions
+
+```card id=i4sim.disruption.chip
+title: Break or repair
+what: Breaks the selected mover or stops the selected producer, as B does; then repairs it.
+why: A disruption is recorded at a tick boundary, so the same run with it repeats exactly.
+try: Break a mover in a busy aisle and watch the others route around it.
+```
+
+```card id=i4sim.disruption.recovery
+title: Recovery
+what: The last disruption, its throughput against the minute before, and when it was back.
+why: Back means nine tenths of the earlier throughput; the report and summary.json agree.
+try: Break a mover, repair it half a minute later, and wait until it says back.
 ```
 
 ## The rest of the screen

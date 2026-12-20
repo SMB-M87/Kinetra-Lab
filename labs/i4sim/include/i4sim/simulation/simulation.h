@@ -12,12 +12,14 @@
 #include "i4sim/simulation/detail/shuttle.h"
 #include "i4sim/simulation/detail/stall_detector.h"
 #include "i4sim/simulation/detail/traffic.h"
+#include "i4sim/simulation/disruption.h"
 #include "i4sim/simulation/events.h"
 #include "i4sim/simulation/model.h"
 #include "i4sim/simulation/motion_aids.h"
 #include <istream>
 #include <kinetra/simulation/clock.h>
 #include <kinetra/simulation/progress_windows.h>
+#include <kinetra/simulation/state_text.h>
 #include <kinetra/simulation/steering.h>
 #include <kinetra/simulation/weighted_grid.h>
 #include <ostream>
@@ -92,6 +94,11 @@ class Simulation {
     std::uint64_t add_product(ProductKind kind);
     void toggle_mover(std::size_t index);
     void toggle_producer(std::size_t index);
+    bool disrupt(Disruption disruption);
+    void schedule(std::vector<ScheduledDisruption> schedule);
+    bool disrupted(DisruptionKind kind, std::size_t target) const;
+    const std::vector<AppliedDisruption> &disruptions() const { return disruptions_; }
+    const std::vector<ScheduledDisruption> &scheduled() const { return scheduled_; }
     GoalResult move_to(std::size_t index, Vec2 destination);
     GoalResult shuttle(std::size_t index, Vec2 destination);
 
@@ -111,6 +118,8 @@ class Simulation {
     void settle_previous_positions();
     GoalResult send_manual(std::size_t index, Vec2 target);
     void turn_shuttle();
+    void apply_scheduled();
+    void restore_disruptions(kinetra::StateReader &state);
 
     RunState state_{RunState::paused};
     bool workload_{true};
@@ -139,5 +148,8 @@ class Simulation {
         unsigned steps_before{};
     };
     std::vector<StepChange> step_changes_;
+    std::vector<AppliedDisruption> disruptions_;
+    std::vector<ScheduledDisruption> scheduled_;
+    std::size_t next_scheduled_{};
 };
 }

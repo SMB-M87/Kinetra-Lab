@@ -382,6 +382,139 @@ TEST_CASE("Dotio's HUD bars sit between the touch sticks while they show, bottom
     }
 }
 
+TEST_CASE("Dotio's touch statistics keep their start when a rate grows by a digit (#1156)") {
+    const auto width = [](std::string_view text) { return dotio::hud_text_width(text); };
+    for (const Vec2 viewport : {Vec2{390, 844}, Vec2{844, 390}}) {
+        CAPTURE(viewport.x);
+        dotio::Application application(42);
+        application.statistics = true;
+        application.debug = true;
+        auto controls = dotio::touch_controls();
+        dotio::Actions touched;
+        touched.device = kinetra::Device::touch;
+        controls.read(SyntheticInput{}.next_frame(), dotio::bindings(), touched, viewport);
+        REQUIRE(controls.shown());
+        application.frame_rate.count(9);
+        application.frame_rate.advance(1);
+        const auto narrow = dotio::hud_layout(application, viewport, width, &controls);
+        application.frame_rate.count(144);
+        application.frame_rate.advance(1);
+        const auto wide = dotio::hud_layout(application, viewport, width, &controls);
+        REQUIRE(wide.rates.size() > narrow.rates.size());
+        CHECK(wide.rates_origin.x == narrow.rates_origin.x);
+        CHECK(wide.population_origin.x == narrow.population_origin.x);
+        CHECK(wide.rates_rect.right() <= viewport.x);
+        const auto fire = controls.states()[1];
+        CHECK(wide.rates_rect.bottom() <= fire.center.y - fire.radius);
+    }
+}
+
+TEST_CASE("Dotio's touch statistics rows share the bars' start at every rate from one to four digits, "
+          "on phones and larger windows (#1156)") {
+    const auto width = [](std::string_view text) { return dotio::hud_text_width(text); };
+    for (const Vec2 viewport :
+         {Vec2{360, 640}, Vec2{390, 844}, Vec2{844, 390}, Vec2{1280, 800}, Vec2{1920, 1080}}) {
+        CAPTURE(viewport.x);
+        CAPTURE(viewport.y);
+        dotio::Application application(42);
+        application.statistics = true;
+        application.debug = true;
+        auto controls = dotio::touch_controls();
+        dotio::Actions touched;
+        touched.device = kinetra::Device::touch;
+        controls.read(SyntheticInput{}.next_frame(), dotio::bindings(), touched, viewport);
+        REQUIRE(controls.shown());
+        const auto move = controls.states()[0], fire = controls.states()[1];
+        float start = -1;
+        for (const int rate : {0, 7, 60, 144, 999, 2400, 9999}) {
+            CAPTURE(rate);
+            application.frame_rate.count(rate);
+            application.frame_rate.advance(1);
+            const auto hud = dotio::hud_layout(application, viewport, width, &controls);
+            REQUIRE_FALSE(hud.population.empty());
+            if (start < 0)
+                start = hud.rates_origin.x;
+            CHECK(hud.rates_origin.x == doctest::Approx(start));
+            CHECK(hud.population_origin.x == doctest::Approx(start));
+            CHECK(hud.rates_origin.x == doctest::Approx(hud.bars[0].corner.x));
+            CHECK(hud.rates_rect.left() >= move.center.x + move.radius - 0.01f);
+            CHECK(hud.rates_rect.right() <= viewport.x);
+            CHECK(hud.population_rect.right() <= viewport.x);
+            CHECK(hud.rates_rect.bottom() <=
+                  std::min(move.center.y - move.radius, fire.center.y - fire.radius));
+        }
+    }
+}
+
+TEST_CASE("Dotio's touch statistics keep one start through every slow label and four-digit rates on "
+          "phones (#1156)") {
+    const auto width = [](std::string_view text) { return dotio::hud_text_width(text); };
+    for (const Vec2 viewport : {Vec2{360, 640}, Vec2{390, 844}, Vec2{844, 390}}) {
+        CAPTURE(viewport.x);
+        CAPTURE(viewport.y);
+        dotio::Application application(42);
+        application.statistics = true;
+        application.debug = true;
+        auto controls = dotio::touch_controls();
+        dotio::Actions touched;
+        touched.device = kinetra::Device::touch;
+        controls.read(SyntheticInput{}.next_frame(), dotio::bindings(), touched, viewport);
+        REQUIRE(controls.shown());
+        const auto move = controls.states()[0], fire = controls.states()[1];
+        float start = -1, longest = 0;
+        for (int slowed = 0; slowed < 4; ++slowed) {
+            CAPTURE(slowed);
+            if (slowed > 0)
+                application.time().slower();
+            REQUIRE(application.time().speed_index() == static_cast<std::size_t>(slowed));
+            for (const int rate : {0, 7, 60, 144, 999, 9999}) {
+                CAPTURE(rate);
+                for (auto *counter :
+                     {&application.frame_rate, &application.update_rate, &application.decision_rate}) {
+                    counter->count(rate);
+                    counter->advance(1);
+                }
+                const auto hud = dotio::hud_layout(application, viewport, width, &controls);
+                REQUIRE_FALSE(hud.population.empty());
+                REQUIRE((slowed == 0) == (hud.rates.find("SLOW") == std::string::npos));
+                longest = std::max(longest, width(hud.rates));
+                if (start < 0)
+                    start = hud.rates_origin.x;
+                CHECK(hud.rates_origin.x == doctest::Approx(start));
+                CHECK(hud.population_origin.x == doctest::Approx(start));
+                CHECK(hud.rates_rect.left() >= move.center.x + move.radius - 0.01f);
+                CHECK(hud.rates_rect.right() <= viewport.x);
+                CHECK(hud.population_rect.right() <= viewport.x);
+                CHECK(hud.rates_rect.bottom() <=
+                      std::min(move.center.y - move.radius, fire.center.y - fire.radius));
+            }
+        }
+        CHECK(longest > width("FPS 9999 UPS 9999 TPS 9999"));
+    }
+}
+
+TEST_CASE("Dotio's statistics rows stay right-aligned without touch, whatever the rate (#1156)") {
+    const auto width = [](std::string_view text) { return dotio::hud_text_width(text); };
+    for (const Vec2 viewport : {Vec2{390, 844}, Vec2{1280, 800}}) {
+        CAPTURE(viewport.x);
+        dotio::Application application(42);
+        application.statistics = true;
+        application.debug = true;
+        auto controls = dotio::touch_controls();
+        controls.read(SyntheticInput{}.next_frame(), dotio::bindings(), {}, viewport);
+        REQUIRE_FALSE(controls.shown());
+        for (const int rate : {7, 144, 9999}) {
+            application.frame_rate.count(rate);
+            application.frame_rate.advance(1);
+            const auto hud = dotio::hud_layout(application, viewport, width, &controls);
+            const float scale = hud.statistics_scale;
+            CHECK(hud.rates_origin.x == doctest::Approx(viewport.x - (width(hud.rates) + 9) * scale));
+            CHECK(hud.population_origin.x ==
+                  doctest::Approx(viewport.x - (width(hud.population) + 9) * scale));
+        }
+    }
+}
+
 TEST_CASE("Dotio's HUD bars stay where they are while both thumbs hold their sticks away from their rest "
           "(#1072)") {
     dotio::Application application(42);
@@ -2889,4 +3022,80 @@ TEST_CASE("a Dotio run's end screen opens its replay, which plays the run again 
     session->advance(end_frame, input.tap(Key::escape).next_frame(), runtime.camera);
     session->render(runtime);
     CHECK(explained_rect(*session, dotio::end_screen_card));
+}
+
+TEST_CASE("on a phone upright and on its side, Dotio's death overview draws the killcam, and a tap reaches "
+          "WATCH, REPLAYS and LAUNCHER (#1168)") {
+    for (const kinetra::Vec2 size : {kinetra::Vec2{390, 844}, kinetra::Vec2{844, 390},
+                                     kinetra::Vec2{412, 915}, kinetra::Vec2{915, 412}}) {
+        CAPTURE(size.x);
+        CAPTURE(size.y);
+        Runtime runtime("Dotio phone end card", static_cast<int>(size.x), static_cast<int>(size.y));
+        runtime.reader().read_back(true);
+        runtime.camera.pixels_per_unit = dotio::initial_zoom;
+        auto memory = kinetra_lab::guide_memory(std::make_shared<kinetra_lab::MemoryStore>(), "dotio");
+        auto session = dotio::create_session(42, dotio::default_difficulty, memory);
+        session->application().simulation().get_player().health = 1;
+        SyntheticInput input;
+        int frames = 0;
+        while (!session->end_screen() && frames < 60 * 300) {
+            session->advance(end_frame, input.next_frame(), runtime.camera);
+            ++frames;
+        }
+        REQUIRE(session->end_screen());
+        REQUIRE(killcam_series(*session).view);
+        idle(*session, input, runtime.camera, 40);
+        session->render(runtime);
+        CHECK_MESSAGE(killcam_chip_pixels(runtime) > 0, "the killcam's preview is drawn");
+        const auto watch = explained_rect(*session, dotio::studio_card);
+        const auto list = explained_rect(*session, dotio::replays_card);
+        REQUIRE_MESSAGE(watch, "WATCH is drawn");
+        REQUIRE_MESSAGE(list, "REPLAYS is drawn");
+
+        session->advance(end_frame, input.touch_tap(1, watch->center()).next_frame(), runtime.camera);
+        idle(*session, input, runtime.camera, 1);
+        session->render(runtime);
+        CHECK_MESSAGE(explained_rect(*session, dotio::studio_bar_card), "a tap on WATCH opens the run");
+        session->advance(end_frame, input.tap(Key::escape).next_frame(), runtime.camera);
+        idle(*session, input, runtime.camera, 1);
+        session->render(runtime);
+        REQUIRE(explained_rect(*session, dotio::end_screen_card));
+
+        session->advance(end_frame, input.touch_tap(2, list->center()).next_frame(), runtime.camera);
+        idle(*session, input, runtime.camera, 1);
+        session->render(runtime);
+        CHECK_MESSAGE(explained_rect(*session, dotio::replays_card), "a tap on REPLAYS opens the list");
+        CHECK_FALSE(explained_rect(*session, dotio::end_screen_card));
+        session->advance(end_frame, input.tap(Key::escape).next_frame(), runtime.camera);
+        idle(*session, input, runtime.camera, 1);
+        session->render(runtime);
+        REQUIRE(explained_rect(*session, dotio::end_screen_card));
+
+        const auto launcher = launcher_rect(runtime, *session, input);
+        REQUIRE(launcher.size.x > 0);
+        session->advance(end_frame, input.touch_tap(3, launcher.center()).next_frame(), runtime.camera);
+        idle(*session, input, runtime.camera, 1);
+        CHECK_MESSAGE(session->request() == kinetra::SessionRequest::menu, "a tap on LAUNCHER leaves");
+        CHECK(session->application().simulation().round_over());
+    }
+}
+
+TEST_CASE(
+    "on a phone a tap on ? turns Dotio's explain mode on, and it stays on after the finger lifts (#1167)") {
+    Runtime runtime("Dotio phone", 412, 915);
+    auto session =
+        dotio::create_session(42, dotio::default_difficulty, std::make_shared<kinetra_lab::GuideMemory>());
+    SyntheticInput input;
+    const auto frame = [&] {
+        REQUIRE(runtime.poll(false));
+        session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+        session->render(runtime);
+    };
+    frame();
+    input.touch_tap(1, kinetra_lab::Guide::help_rect().center());
+    frame();
+    CHECK(session->explaining());
+    for (int i = 0; i < 10; ++i)
+        frame();
+    CHECK_MESSAGE(session->explaining(), "the drawn frame took the lifted finger as a second tap");
 }

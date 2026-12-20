@@ -1,5 +1,6 @@
 #pragma once
 #include "i4sim/blueprint/blueprint.h"
+#include "i4sim/blueprint/scenario.h"
 #include "i4sim/simulation/events.h"
 #include "i4sim/simulation/simulation.h"
 
@@ -23,6 +24,7 @@ struct MotionRunOptions {
     bool keep_events{};
     bool check_invariants{};
     kinetra::Log *log{};
+    std::vector<ScenarioDisruption> disruptions{};
 };
 
 struct MotionRun {
@@ -42,6 +44,7 @@ struct MotionRun {
     std::string first_violation;
     double seconds{};
     std::vector<SimulationEvent> events;
+    std::size_t disruptions{};
 };
 
 MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettings &settings,

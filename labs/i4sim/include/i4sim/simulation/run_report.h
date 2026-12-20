@@ -1,5 +1,6 @@
 #pragma once
 
+#include "i4sim/simulation/disruption.h"
 #include "i4sim/simulation/events.h"
 #include "i4sim/simulation/model.h"
 #include <cstddef>
@@ -15,6 +16,10 @@ class Simulation;
 inline constexpr std::size_t most_throughput_bins = 48;
 inline constexpr std::size_t report_stall_count = 4;
 inline constexpr std::size_t report_mover_count = 4;
+
+inline constexpr double recovery_window_seconds = 60;
+inline constexpr double shortest_recovery_window = 5;
+inline constexpr double recovered_share = 0.9;
 
 struct Throughput {
     unsigned bin_seconds{};
@@ -63,10 +68,13 @@ struct RunReport {
     Presence presence;
     std::vector<ReportMover> movers;
     std::vector<ReportStall> stalls;
+    std::vector<Recovery> disruptions;
 };
 
 unsigned throughput_bin_seconds(double seconds);
 RunReport run_report(const Simulation &simulation);
+std::vector<Recovery> recoveries(const Simulation &simulation);
+std::string target_id(const Simulation &simulation, const Disruption &disruption);
 std::vector<std::size_t> most_waiting(const RunReport &report, std::size_t count = report_mover_count);
 
 }
