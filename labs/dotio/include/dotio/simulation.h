@@ -64,6 +64,7 @@ class Simulation {
     std::optional<RoundEnd> last_round_;
     bool waiting_{};
     int round_kills_{};
+    std::uint64_t bolts_shot_{};
     float highest_bolt_speed_{};
     std::uint64_t round_ticks_{};
     std::array<float, RoundEnd::trace_samples - 1> trace_{};
@@ -95,6 +96,8 @@ class Simulation {
 
     void reset();
     std::uint64_t reset_count() const { return resets_; }
+    int round_kills() const { return round_kills_; }
+    std::uint64_t bolts_shot() const { return bolts_shot_; }
 
     AfterDeath after_death() const { return after_death_; }
     void set_after_death(AfterDeath after_death) { after_death_ = after_death; }

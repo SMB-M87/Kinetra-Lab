@@ -437,25 +437,99 @@ fs::path data_folder(bool windows, const EnvironmentVariable &variable) {
     return home ? utf8_path(*home) / ".local" / "share" / "kinetra-lab" : fs::path{};
 }
 
-fs::path data_folder() {
+namespace {
+
+std::optional<std::string> environment_variable(const char *name) {
 #ifdef _WIN32
-    return data_folder(true, [](const char *name) -> std::optional<std::string> {
-        const std::string_view narrow(name);
-        std::wstring wide(narrow.size(), L'\0');
-        std::ranges::transform(narrow, wide.begin(), [](char c) { return static_cast<wchar_t>(c); });
-        const wchar_t *value = _wgetenv(wide.c_str());
-        if (!value)
-            return std::nullopt;
-        return utf8_text(fs::path(value).u8string());
-    });
+    const std::string_view narrow(name);
+    std::wstring wide(narrow.size(), L'\0');
+    std::ranges::transform(narrow, wide.begin(), [](char c) { return static_cast<wchar_t>(c); });
+    const wchar_t *value = _wgetenv(wide.c_str());
+    if (!value)
+        return std::nullopt;
+    return utf8_text(fs::path(value).u8string());
 #else
-    return data_folder(false, [](const char *name) -> std::optional<std::string> {
-        const char *value = std::getenv(name);
-        if (!value)
-            return std::nullopt;
-        return std::string(value);
-    });
+    const char *value = std::getenv(name);
+    if (!value)
+        return std::nullopt;
+    return std::string(value);
 #endif
+}
+
+constexpr bool on_windows() {
+#ifdef _WIN32
+    return true;
+#else
+    return false;
+#endif
+}
+
+}
+
+fs::path data_folder() {
+    return data_folder(on_windows(), environment_variable);
+}
+
+fs::path downloads_folder(bool windows, const EnvironmentVariable &variable) {
+    const auto named = [&variable](const char *name) -> std::optional<std::string> {
+        auto value = variable(name);
+        if (value && value->empty())
+            return std::nullopt;
+        return value;
+    };
+    if (windows) {
+        const auto profile = named("USERPROFILE");
+        return profile ? utf8_path(*profile) / "Downloads" : fs::path{};
+    }
+    if (const auto chosen = named("XDG_DOWNLOAD_DIR"); chosen && chosen->front() == '/')
+        return utf8_path(*chosen);
+    const auto home = named("HOME");
+    return home ? utf8_path(*home) / "Downloads" : fs::path{};
+}
+
+fs::path downloads_folder() {
+    return downloads_folder(on_windows(), environment_variable);
+}
+
+std::optional<fs::path> save_download(const fs::path &folder, std::string_view file_name,
+                                      std::string_view text) {
+    if (folder.empty() || file_name.empty())
+        return std::nullopt;
+    std::error_code error;
+    fs::create_directories(folder, error);
+    const auto name = utf8_path(file_name).filename();
+    if (name.empty() || name == "." || name == "..")
+        return std::nullopt;
+    for (int copy = 1; copy <= 99; ++copy) {
+        auto numbered = name.stem();
+        numbered += "-" + std::to_string(copy);
+        numbered += name.extension();
+        auto path = folder / (copy == 1 ? name : numbered);
+        if (fs::exists(path, error))
+            continue;
+        std::ofstream out(path, std::ios::binary);
+        out.write(text.data(), static_cast<std::streamsize>(text.size()));
+        out.close();
+        if (!out) {
+            fs::remove(path, error);
+            return std::nullopt;
+        }
+        return path;
+    }
+    return std::nullopt;
+}
+
+std::optional<std::string> read_text_file(const fs::path &path, std::size_t limit) {
+    std::error_code error;
+    const auto size = fs::file_size(path, error);
+    if (error || size > limit)
+        return std::nullopt;
+    std::ifstream in(path, std::ios::binary);
+    std::string text(static_cast<std::size_t>(size), '\0');
+    in.read(text.data(), static_cast<std::streamsize>(text.size()));
+    if (!in)
+        return std::nullopt;
+    return text;
 }
 
 std::shared_ptr<Store> run_store(const std::optional<std::string> &data) {

@@ -192,6 +192,11 @@ using EnvironmentVariable = std::function<std::optional<std::string>(const char 
 
 [[nodiscard]] std::filesystem::path data_folder(bool windows, const EnvironmentVariable &variable);
 [[nodiscard]] std::filesystem::path data_folder();
+[[nodiscard]] std::filesystem::path downloads_folder(bool windows, const EnvironmentVariable &variable);
+[[nodiscard]] std::filesystem::path downloads_folder();
+[[nodiscard]] std::optional<std::filesystem::path>
+save_download(const std::filesystem::path &folder, std::string_view file_name, std::string_view text);
+[[nodiscard]] std::optional<std::string> read_text_file(const std::filesystem::path &path, std::size_t limit);
 
 inline constexpr std::string_view memory_data = "memory";
 

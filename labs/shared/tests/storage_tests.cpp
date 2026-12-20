@@ -614,6 +614,48 @@ TEST_CASE("the data folder is APPDATA's on Windows and XDG's elsewhere, with HOM
     CHECK(data_folder(false, environment({})).empty());
 }
 
+TEST_CASE("the downloads folder is the profile's on Windows and XDG's or HOME's elsewhere (#477)") {
+    using kinetra_lab::downloads_folder;
+    CHECK(downloads_folder(true, environment({{"USERPROFILE", "C:/Users/a"}, {"HOME", "/home/a"}})) ==
+          fs::path("C:/Users/a") / "Downloads");
+    CHECK(downloads_folder(true, environment({{"HOME", "/home/a"}})).empty());
+    CHECK(downloads_folder(false, environment({{"XDG_DOWNLOAD_DIR", "/down"}, {"HOME", "/home/a"}})) ==
+          fs::path("/down"));
+    CHECK(downloads_folder(false, environment({{"XDG_DOWNLOAD_DIR", "down"}, {"HOME", "/home/a"}})) ==
+          fs::path("/home/a") / "Downloads");
+    CHECK(downloads_folder(false, environment({{"HOME", ""}})).empty());
+}
+
+TEST_CASE("a download never overwrites a file of the same name, and a text file reads back within its limit "
+          "(#477)") {
+    const TemporaryFolder folder("kinetra-lab-downloads");
+    const auto first = kinetra_lab::save_download(folder.path / "Downloads", "run.txt", "one");
+    const auto second = kinetra_lab::save_download(folder.path / "Downloads", "run.txt", "two");
+    REQUIRE(first);
+    REQUIRE(second);
+    CHECK(*first == folder.path / "Downloads" / "run.txt");
+    CHECK(*second == folder.path / "Downloads" / "run-2.txt");
+    CHECK(file_text(*first) == "one");
+    CHECK(file_text(*second) == "two");
+    CHECK_FALSE(kinetra_lab::save_download({}, "run.txt", "x"));
+    CHECK(kinetra_lab::read_text_file(*second, 3) == "two");
+    CHECK_FALSE(kinetra_lab::read_text_file(*second, 2));
+    CHECK_FALSE(kinetra_lab::read_text_file(folder.path / "none.txt", 100));
+}
+
+TEST_CASE("a download is written only inside its folder, whatever name it is given (#477)") {
+    const TemporaryFolder folder("kinetra-lab-downloads-inside");
+    const auto downloads = folder.path / "a" / "Downloads";
+    for (const std::string name : {"../escaped.txt", "../../escaped.txt", "sub/../../escaped.txt"}) {
+        CAPTURE(name);
+        const auto saved = kinetra_lab::save_download(downloads, name, "text");
+        if (saved)
+            CHECK(fs::weakly_canonical(*saved).parent_path() == fs::weakly_canonical(downloads));
+    }
+    CHECK_FALSE(fs::exists(folder.path / "a" / "escaped.txt"));
+    CHECK_FALSE(fs::exists(folder.path / "escaped.txt"));
+}
+
 #ifdef _WIN32
 namespace {
 struct ScopedAppData {

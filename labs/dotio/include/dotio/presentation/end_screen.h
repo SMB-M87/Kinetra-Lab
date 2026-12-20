@@ -64,6 +64,15 @@ inline constexpr std::string_view launcher_label = "LAUNCHER";
 kinetra::ui::Rect launcher_layout(const kinetra::ui::Frame &frame, kinetra::ui::Rect area,
                                   const kinetra::ui::EndScreen &screen);
 
+inline constexpr std::string_view watch_button_label = "WATCH";
+inline constexpr std::string_view replays_button_label = "REPLAYS";
+struct ReplayButtons {
+    kinetra::ui::Rect watch, list;
+};
+ReplayButtons replay_buttons_layout(const kinetra::ui::Frame &frame, kinetra::ui::Rect area,
+                                    const kinetra::ui::EndScreen &screen, kinetra::ui::Rect launcher,
+                                    bool watch);
+
 inline constexpr std::string_view killcam_label = "KILLCAM, LAST 5 SECONDS";
 inline constexpr std::string_view killcam_whole_label = "KILLCAM, THE WHOLE RUN";
 inline constexpr std::string_view killcam_health_label = "HEALTH, SAME SECONDS";

@@ -426,6 +426,7 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
         auto made = kinetra_lab::lab_memory(settings, std::move(lab));
         if (data)
             made->data_rows = [data] { return data->rows(); };
+        made->files = options.page_files;
         return made;
     };
     const auto demo_scenes = std::make_shared<DemoScenes>();

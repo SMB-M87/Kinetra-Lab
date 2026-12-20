@@ -799,6 +799,27 @@ why: Only rounds without cheats, debug tuning or slow time count for each diffic
 try: Wait half a second, then press Space or tap to play this maze again; LAUNCHER or Esc leaves.
 ```
 
+```card id=dotio.replay.studio
+title: Replay
+what: A run played again from its seed and input: PLAY, STEP, speed, FOLLOW, LAYERS, DOWNLOAD.
+why: The game runs again tick by tick, checked against its record each second.
+try: Press Space to pause, then the arrows to step; FREE pans with WASD and zooms with the wheel.
+```
+
+```card id=dotio.replay.bar
+title: Replay bar
+what: The whole run, with each kill marked above and each hit you took below.
+why: A tall mark is where this build began to play the run differently; the replay stops there.
+try: Click or drag on the bar to jump to a moment.
+```
+
+```card id=dotio.replay.list
+title: Replays
+what: The replays kept here: the best run per difficulty first, then the newest ten.
+why: Every run that counts for the record keeps one; on the web they share 2 MB.
+try: PLAY one or DOWNLOAD it; a file opens when dropped on the window or with OPEN A FILE.
+```
+
 ```card id=dotio.hud.help
 title: Help
 what: Turns explain mode on or off.

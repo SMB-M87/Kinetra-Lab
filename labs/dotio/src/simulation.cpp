@@ -318,6 +318,7 @@ void Simulation::add_arrow(const kinetra::Vec2 position, const kinetra::Vec2 vel
 
 void Simulation::add_bolt(const kinetra::Vec2 position, const kinetra::Vec2 velocity) {
     highest_bolt_speed_ = std::max(highest_bolt_speed_, kinetra::length(velocity));
+    ++bolts_shot_;
     projectiles_.add_bolt(position, velocity);
 }
 
