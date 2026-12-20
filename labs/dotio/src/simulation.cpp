@@ -248,6 +248,11 @@ void Simulation::end_round(DeathCause cause, kinetra::Vec2 from) {
     player_.body.velocity = {};
 }
 
+bool Simulation::round_counts() const {
+    return !invulnerable_used_ && !balance_changed_ &&
+           balance_.settings == settings_for(balance_.difficulty) && balance_.tuning == EnemyTuning{};
+}
+
 void Simulation::continue_round() {
     if (!waiting_)
         return;

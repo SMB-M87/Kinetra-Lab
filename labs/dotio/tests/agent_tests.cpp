@@ -322,6 +322,7 @@ TEST_CASE("a capped episode scores as the cap, and one that died keeps its reaso
     CHECK(score.capped);
     CHECK(score.seconds == doctest::Approx(10));
     CHECK(score.kills == 3);
+    CHECK(score.counts);
     CHECK(score.ticks == 600);
 
     kinetra::EpisodeResult died{.seed = 8};
@@ -421,4 +422,27 @@ TEST_CASE("a replay that cannot be made is an error that names the seed") {
     const kinetra::EpisodeResult empty{.seed = 1005, .record = out.str()};
     CHECK_THROWS_WITH_AS(dotio::watchable_replay(empty, dotio::Difficulty::legendary),
                          doctest::Contains("No replay of seed 1005"), std::runtime_error);
+}
+
+TEST_CASE("a round still running counts until it uses invulnerability or a balance change") {
+    dotio::ControlledRun clean(1001, dotio::Difficulty::easy);
+    for (int frame = 0; frame < 30; ++frame)
+        clean.frame();
+    const auto open = dotio::round_outcome(clean.application().simulation());
+    REQUIRE_FALSE(open.ended);
+    CHECK(open.number("counts").value_or(-1) == 1);
+
+    dotio::ControlledRun shielded(1001, dotio::Difficulty::easy);
+    shielded.application().debug = true;
+    shielded.application().invulnerable = true;
+    shielded.frame();
+    shielded.application().debug = false;
+    shielded.application().invulnerable = false;
+    shielded.frame();
+    CHECK(dotio::round_outcome(shielded.application().simulation()).number("counts").value_or(-1) == 0);
+
+    dotio::ControlledRun tuned(1001, dotio::Difficulty::easy);
+    tuned.frame();
+    tuned.application().simulation().settings().enemy_hits += 1;
+    CHECK(dotio::round_outcome(tuned.application().simulation()).number("counts").value_or(-1) == 0);
 }
