@@ -409,6 +409,65 @@ TEST_CASE("Dotio's touch statistics keep their start when a rate grows by a digi
     }
 }
 
+TEST_CASE("Dotio's touch statistics rows share the bars' start at every rate from one to four digits, "
+          "on phones and larger windows (#1156)") {
+    const auto width = [](std::string_view text) { return dotio::hud_text_width(text); };
+    for (const Vec2 viewport :
+         {Vec2{360, 640}, Vec2{390, 844}, Vec2{844, 390}, Vec2{1280, 800}, Vec2{1920, 1080}}) {
+        CAPTURE(viewport.x);
+        CAPTURE(viewport.y);
+        dotio::Application application(42);
+        application.statistics = true;
+        application.debug = true;
+        auto controls = dotio::touch_controls();
+        dotio::Actions touched;
+        touched.device = kinetra::Device::touch;
+        controls.read(SyntheticInput{}.next_frame(), dotio::bindings(), touched, viewport);
+        REQUIRE(controls.shown());
+        const auto move = controls.states()[0], fire = controls.states()[1];
+        float start = -1;
+        for (const int rate : {0, 7, 60, 144, 999, 2400, 9999}) {
+            CAPTURE(rate);
+            application.frame_rate.count(rate);
+            application.frame_rate.advance(1);
+            const auto hud = dotio::hud_layout(application, viewport, width, &controls);
+            REQUIRE_FALSE(hud.population.empty());
+            if (start < 0)
+                start = hud.rates_origin.x;
+            CHECK(hud.rates_origin.x == doctest::Approx(start));
+            CHECK(hud.population_origin.x == doctest::Approx(start));
+            CHECK(hud.rates_origin.x == doctest::Approx(hud.bars[0].corner.x));
+            CHECK(hud.rates_rect.left() >= move.center.x + move.radius - 0.01f);
+            CHECK(hud.rates_rect.right() <= viewport.x);
+            CHECK(hud.population_rect.right() <= viewport.x);
+            CHECK(hud.rates_rect.bottom() <=
+                  std::min(move.center.y - move.radius, fire.center.y - fire.radius));
+        }
+    }
+}
+
+TEST_CASE("Dotio's statistics rows stay right-aligned without touch, whatever the rate (#1156)") {
+    const auto width = [](std::string_view text) { return dotio::hud_text_width(text); };
+    for (const Vec2 viewport : {Vec2{390, 844}, Vec2{1280, 800}}) {
+        CAPTURE(viewport.x);
+        dotio::Application application(42);
+        application.statistics = true;
+        application.debug = true;
+        auto controls = dotio::touch_controls();
+        controls.read(SyntheticInput{}.next_frame(), dotio::bindings(), {}, viewport);
+        REQUIRE_FALSE(controls.shown());
+        for (const int rate : {7, 144, 9999}) {
+            application.frame_rate.count(rate);
+            application.frame_rate.advance(1);
+            const auto hud = dotio::hud_layout(application, viewport, width, &controls);
+            const float scale = hud.statistics_scale;
+            CHECK(hud.rates_origin.x == doctest::Approx(viewport.x - (width(hud.rates) + 9) * scale));
+            CHECK(hud.population_origin.x ==
+                  doctest::Approx(viewport.x - (width(hud.population) + 9) * scale));
+        }
+    }
+}
+
 TEST_CASE("Dotio's HUD bars stay where they are while both thumbs hold their sticks away from their rest "
           "(#1072)") {
     dotio::Application application(42);

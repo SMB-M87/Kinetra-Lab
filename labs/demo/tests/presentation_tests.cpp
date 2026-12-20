@@ -553,6 +553,33 @@ TEST_CASE("Demo's touch statistics keep their start when a number grows by a dig
     }
 }
 
+TEST_CASE("Demo's touch statistics start a margin past the move stick and stay between the controls, "
+          "from an empty line to one too wide to fit (#1156)") {
+    const std::string long_line = "FPS 9999 AGENTS 123456/123456 CHUNKS 99999 AVOID LIMIT 123456789 "
+                                  "SLOW 0.25x PATHS ON LAYERS ON";
+    for (const Vec2 viewport : {Vec2{360, 640}, Vec2{390, 844}, Vec2{844, 390}, Vec2{1920, 1080}}) {
+        CAPTURE(viewport.x);
+        auto controls = demo::touch_controls();
+        demo::Actions touched;
+        touched.device = Device::touch;
+        touched.read = true;
+        controls.read(SyntheticInput{}.next_frame(), demo::bindings(), touched, viewport);
+        REQUIRE(controls.shown());
+        const auto move = controls.states()[0], turn = controls.states()[1];
+        const float left = move.center.x + move.radius;
+        const float right = turn.center.x - turn.radius;
+        for (const std::string &text : {std::string{}, std::string{"FPS 9"}, std::string{"FPS 60 AGENTS 8/8"},
+                                        std::string{"FPS 144 AGENTS 80/80 CHUNKS 120"}, long_line}) {
+            CAPTURE(text);
+            const auto place = demo::statistics_place(viewport, text, &controls);
+            CHECK(place.band.corner.x == doctest::Approx(left));
+            CHECK(place.origin.x == doctest::Approx(left + hud::margin));
+            CHECK(place.band.right() <= right + 0.01f);
+            CHECK(place.origin.x + text_width(text) * place.scale <= place.band.right() + 0.01f);
+        }
+    }
+}
+
 TEST_CASE("Demo draws its touch controls only while touch is the device") {
     Runtime runtime("Demo touch drawing", 640, 400);
     runtime.reader().read_back(true);

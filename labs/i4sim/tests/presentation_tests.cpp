@@ -1309,6 +1309,61 @@ TEST_CASE("i4sim's touch HUD keeps its start when a statistic grows by a digit (
     }
 }
 
+TEST_CASE("i4sim's touch HUD starts a margin past the left edge and ends a margin before the pause control "
+          "at every statistic, selection and message (#1156)") {
+    i4sim::Simulation simulation(
+        i4sim::load_blueprint(i4sim::default_blueprint_directory() / "4320x2400.json"), 42);
+    for (const Vec2 viewport : {Vec2{360, 640}, Vec2{390, 844}, Vec2{844, 390}, Vec2{1920, 1080}}) {
+        CAPTURE(viewport.x);
+        auto controls = i4sim::touch_controls();
+        i4sim::FactoryActions touched;
+        touched.device = Device::touch;
+        touched.read = true;
+        controls.read(SyntheticInput{}.next_frame(), i4sim::bindings(), touched, viewport);
+        REQUIRE(controls.shown());
+        const auto pause = controls.states()[0];
+        const float room_right = pause.center.x - pause.radius;
+        for (const bool selected : {false, true})
+            for (const bool message : {false, true})
+                for (const double ups : {0.0, 9.0, 99.0, 9999.0, 1e6, 1e12}) {
+                    CAPTURE(selected);
+                    CAPTURE(message);
+                    CAPTURE(ups);
+                    i4sim::HudContent content;
+                    content.controls = &controls;
+                    content.measured_ups = ups;
+                    if (selected)
+                        content.selected_producer = 0;
+                    if (message)
+                        content.message = "the blueprint loaded";
+                    const auto place = i4sim::hud_place(viewport, simulation, content);
+                    CHECK(place.left == doctest::Approx(hud::margin));
+                    CHECK(place.left + place.width * place.scale ==
+                          doctest::Approx(room_right - hud::margin));
+                    CHECK(place.scale > 0);
+                    CHECK(place.scale <= hud::text_scale);
+                }
+    }
+}
+
+TEST_CASE("i4sim's keyboard HUD keeps its margin, scale and width whatever the statistics show (#1156)") {
+    i4sim::Simulation simulation(
+        i4sim::load_blueprint(i4sim::default_blueprint_directory() / "4320x2400.json"), 42);
+    const Vec2 viewport{1280, 800};
+    auto controls = i4sim::touch_controls();
+    controls.read(SyntheticInput{}.next_frame(), i4sim::bindings(), {}, viewport);
+    REQUIRE_FALSE(controls.shown());
+    for (const double ups : {9.0, 1e12}) {
+        i4sim::HudContent content;
+        content.controls = &controls;
+        content.measured_ups = ups;
+        const auto place = i4sim::hud_place(viewport, simulation, content);
+        CHECK(place.left == hud::margin);
+        CHECK(place.scale == hud::text_scale);
+        CHECK(place.width == hud::line_width(viewport.x));
+    }
+}
+
 TEST_CASE("i4sim clicks for a press its settings toolbar takes, not for one on the world") {
     kinetra::Camera2D camera;
     camera.viewport = {1280, 800};
