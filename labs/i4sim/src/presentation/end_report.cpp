@@ -132,7 +132,8 @@ ui::EndNotes disruptions(const RunReport &report) {
         if (recovery.ended_seconds)
             line += (mover ? ", repaired at " : ", started at ") + clock_text(*recovery.ended_seconds);
         if (recovery.back_after)
-            line += " · back after " + clock_text(*recovery.back_after);
+            line += (*recovery.back_after <= recovery.window_seconds ? " · back within " : " · back after ") +
+                    clock_text(*recovery.back_after);
         else if (recovery.before_per_minute && *recovery.before_per_minute > 0)
             line += " · not back";
         notes.lines.push_back(std::move(line));

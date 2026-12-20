@@ -1586,14 +1586,26 @@ TEST_CASE("the recovery panel says what failed, how the throughput compares and 
         s.tick();
     lines = i4sim::recovery_lines(s);
     CHECK(lines[1] == "Kuka_1 STOPPED AT 0:00:30, STARTED AT 0:00:40");
-    const auto last = i4sim::recoveries(s).back();
-    REQUIRE(last.before_per_minute);
-    CHECK(std::ranges::any_of(lines, [](const std::string &line) {
-        return line.starts_with("BACK AFTER ") || line == "NOT BACK YET";
-    }));
+    CHECK(std::ranges::find(lines, std::string{"BACK WITHIN 0:00:30"}) != lines.end());
     const auto report = i4sim::end_report_screen(i4sim::run_report(s));
     const auto *notes = std::get_if<kinetra::ui::EndNotes>(&report.sections.back());
     REQUIRE(notes);
+    REQUIRE(notes->lines.size() == 3);
     CHECK(notes->lines[0] == "DISRUPTIONS · 2, LATEST FIRST");
-    CHECK(notes->lines[1].starts_with("0:00:30  Kuka_1 stopped, started at 0:00:40"));
+    CHECK(notes->lines[1] == "0:00:30  Kuka_1 stopped, started at 0:00:40 · back within 0:00:30");
+    CHECK(notes->lines[2] == "0:00:20  APM4220_1 failed, repaired at 0:00:50");
+}
+
+TEST_CASE("the recovery panel says when nothing finished before a disruption, and claims no return") {
+    i4sim::Simulation s(i4sim::load_blueprint(i4sim::test::fixture_blueprint("disruption-environment")), 1);
+    s.run();
+    while (s.time() < 20)
+        s.tick();
+    s.disrupt({i4sim::DisruptionKind::mover_failure, 0, true});
+    while (s.time() < 90)
+        s.tick();
+    const auto lines = i4sim::recovery_lines(s);
+    CHECK(std::ranges::find(lines, std::string{"THROUGHPUT: NOTHING FINISHED BEFORE"}) != lines.end());
+    CHECK(std::ranges::none_of(
+        lines, [](const std::string &line) { return line.starts_with("BACK ") || line == "NOT BACK YET"; }));
 }

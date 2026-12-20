@@ -66,7 +66,8 @@ std::vector<std::string> recovery_lines(const Simulation &simulation) {
         lines.push_back("THROUGHPUT " + percent_text(*last.now_per_minute / *last.before_per_minute) +
                         " OF BEFORE");
     if (last.back_after)
-        lines.push_back("BACK AFTER " + clock_text(*last.back_after));
+        lines.push_back((*last.back_after <= last.window_seconds ? "BACK WITHIN " : "BACK AFTER ") +
+                        clock_text(*last.back_after));
     else if (last.before_per_minute && *last.before_per_minute > 0)
         lines.emplace_back("NOT BACK YET");
     if (last.start.delayed > 0)

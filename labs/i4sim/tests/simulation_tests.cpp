@@ -5955,12 +5955,16 @@ TEST_CASE("recovery compares the throughput after a disruption with the minute b
     CHECK(mover.window_seconds == doctest::Approx(mover.start_seconds));
     REQUIRE(mover.before_per_minute);
     REQUIRE(mover.now_per_minute);
-    if (mover.back_after)
-        CHECK(*mover.back_after >= mover.window_seconds);
+    CHECK(*mover.before_per_minute == 0);
+    CHECK_FALSE(mover.back_after);
     const auto &producer = recoveries[1];
     CHECK(producer.start.disruption.kind == DisruptionKind::producer_stop);
     REQUIRE(producer.ended_seconds);
     CHECK(*producer.ended_seconds == doctest::Approx(40).epsilon(0.01));
+    REQUIRE(producer.before_per_minute);
+    CHECK(*producer.before_per_minute > 0);
+    REQUIRE(producer.back_after);
+    CHECK(*producer.back_after == doctest::Approx(producer.window_seconds));
     const auto report = run_report(s);
     REQUIRE(report.disruptions.size() == 2);
     CHECK(report.disruptions[0].before_per_minute == mover.before_per_minute);
@@ -5982,11 +5986,10 @@ TEST_CASE("recovery compares the throughput after a disruption with the minute b
     CHECK(written["delayed"] == mover.start.delayed);
     CHECK(written["beforePerMinute"].get<double>() == doctest::Approx(*mover.before_per_minute));
     CHECK(written["nowPerMinute"].get<double>() == doctest::Approx(*mover.now_per_minute));
-    if (mover.back_after)
-        CHECK(written["backAfterSeconds"].get<double>() == doctest::Approx(*mover.back_after));
-    else
-        CHECK(written["backAfterSeconds"].is_null());
+    CHECK(written["backAfterSeconds"].is_null());
     CHECK(summary["disruptions"][1]["kind"] == "producer_stop");
+    CHECK(summary["disruptions"][1]["backAfterSeconds"].get<double>() ==
+          doctest::Approx(*producer.back_after));
 }
 
 TEST_CASE("a run without disruptions writes none to its summary") {
