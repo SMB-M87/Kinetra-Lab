@@ -138,6 +138,7 @@ struct TrainedWeights {
     RuleWeights weights{};
     double mean_seconds{};
     double start_mean_seconds{};
+    double best_candidate_mean_seconds{};
     std::size_t generations{};
     std::size_t evaluations{};
     std::string stop{};

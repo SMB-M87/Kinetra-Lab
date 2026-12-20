@@ -79,6 +79,8 @@ TrainedWeights train_rule_weights(const AgentTraining &training,
     TrainedWeights trained{.weights = training.start};
     trained.start_mean_seconds = training_mean_seconds(training, training.start);
     trained.mean_seconds = trained.start_mean_seconds;
+    double best_mean = trained.start_mean_seconds;
+    RuleWeights best = training.start;
     while (!search.stopped()) {
         std::vector<double> values;
         TrainingGeneration generation{.generation = search.generation() + 1};
@@ -86,9 +88,9 @@ TrainedWeights train_rule_weights(const AgentTraining &training,
             const auto weights = rule_weights_at(candidate);
             const auto mean = training_mean_seconds(training, weights);
             values.push_back(-mean);
-            if (mean > trained.mean_seconds) {
-                trained.mean_seconds = mean;
-                trained.weights = weights;
+            if (mean > best_mean) {
+                best_mean = mean;
+                best = weights;
             }
         }
         search.tell(values);
@@ -96,11 +98,11 @@ TrainedWeights train_rule_weights(const AgentTraining &training,
         for (const double value : values)
             means.push_back(-value);
         const auto described = kinetra::describe(means);
-        generation.best_mean = trained.mean_seconds;
+        generation.best_mean = best_mean;
         generation.generation_best = described.maximum;
         generation.generation_median = described.median;
         generation.step = search.step_size();
-        generation.best = trained.weights;
+        generation.best = best;
         if (each_generation)
             each_generation(generation);
     }
@@ -109,6 +111,7 @@ TrainedWeights train_rule_weights(const AgentTraining &training,
         trained.mean_seconds = mean;
         trained.weights = mean_weights;
     }
+    trained.best_candidate_mean_seconds = best_mean;
     trained.generations = search.generation();
     trained.evaluations = search.evaluations();
     trained.stop = stop_word(*search.stopped());

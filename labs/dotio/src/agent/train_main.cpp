@@ -90,6 +90,7 @@ int run(const Options &options) {
         {"cap_seconds", training.cap_seconds},
         {"start_mean", trained.start_mean_seconds},
         {"mean", trained.mean_seconds},
+        {"best_candidate_mean", trained.best_candidate_mean_seconds},
         {"generations", std::uint64_t(trained.generations)},
         {"evaluations", std::uint64_t(trained.evaluations)},
         {"stop", trained.stop},

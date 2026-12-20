@@ -546,6 +546,8 @@ TEST_CASE("training gives the same weights from the same settings, on one thread
     CHECK(seen[0].generation == 1);
     CHECK(seen[1].best_mean >= seen[0].best_mean);
     CHECK(seen[1].generation_best >= seen[1].generation_median);
+    CHECK(one.best_candidate_mean_seconds == seen[1].best_mean);
+    CHECK(one.best_candidate_mean_seconds >= one.start_mean_seconds);
     const auto line = kinetra::to_json(dotio::generation_value(seen[1], dotio::Difficulty::legendary));
     CHECK(line.find("\"generation\":2,") != std::string::npos);
     CHECK(dotio::read_rule_weights(
