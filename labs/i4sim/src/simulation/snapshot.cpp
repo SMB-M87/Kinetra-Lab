@@ -350,7 +350,7 @@ void Simulation::restore_disruptions(kinetra::StateReader &state) {
     state.line("disruptions");
     const auto applied = state.value<std::size_t>(), scheduled = state.value<std::size_t>();
     next_scheduled_ = state.value<std::size_t>();
-    if (applied > ticks_ + 1 || scheduled > std::size_t{1} << 20 || next_scheduled_ > scheduled)
+    if (applied > std::size_t{1} << 20 || scheduled > std::size_t{1} << 20 || next_scheduled_ > scheduled)
         throw std::runtime_error("i4sim state: invalid disruption counts");
     const auto target = [this](kinetra::StateReader &line) {
         Disruption disruption;
@@ -363,12 +363,14 @@ void Simulation::restore_disruptions(kinetra::StateReader &state) {
         return disruption;
     };
     disruptions_.resize(applied);
+    std::uint64_t previous = 0;
     for (auto &entry : disruptions_) {
         state.line("applied");
         entry.disruption = target(state);
         state >> entry.tick >> entry.delayed;
-        if (entry.tick > ticks_ + 1)
+        if (entry.tick > ticks_ + 1 || entry.tick < previous)
             throw std::runtime_error("i4sim state: invalid disruption tick");
+        previous = entry.tick;
     }
     scheduled_.resize(scheduled);
     for (auto &entry : scheduled_) {
