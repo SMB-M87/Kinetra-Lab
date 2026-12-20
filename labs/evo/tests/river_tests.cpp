@@ -197,6 +197,27 @@ TEST_CASE("a river world stored mid-life goes on tick for tick") {
     CHECK(stored(again) == stored(world));
 }
 
+TEST_CASE("a river world stored while a grazer brings stone back across goes on tick for tick") {
+    const auto stone = static_cast<std::size_t>(evo::Material::stone);
+    auto world = river_world(1);
+    const auto across_with_stone = [&] {
+        return std::ranges::any_of(world.creatures(), [&](const evo::Creature &creature) {
+            return creature.role == evo::Role::grazer && world.river()->across(creature.position) &&
+                   creature.carried[stone] > 0;
+        });
+    };
+    while (world.seconds() < 600 && !across_with_stone())
+        world.tick();
+    REQUIRE(across_with_stone());
+    std::istringstream in(stored(world));
+    auto again = evo::World::restored(in, world.settings());
+    const double until = world.seconds() + 60;
+    run(world, until);
+    run(again, until);
+    CHECK(again.fingerprint() == world.fingerprint());
+    CHECK(stored(again) == stored(world));
+}
+
 TEST_CASE("the same seed walks the same trips across the river") {
     auto first = river_world(2);
     auto second = river_world(2);

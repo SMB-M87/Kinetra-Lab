@@ -287,12 +287,12 @@ Founder founder_of(std::istream &in, bool with_genes, const Held &held) {
     return founder;
 }
 
-void put(std::ostream &out, const Creature &creature, bool with_genes, bool bodies, bool with_grains) {
+void put(std::ostream &out, const Creature &creature, bool with_genes, bool bodies, bool with_grains,
+         bool river) {
     const auto &[position, velocity, facing, angular_velocity, felt, action, energy, age, brain, learned,
                  mind, seen, exploring, at_rift_gate, crafting, carried, wayfare, cart, body, temperament,
                  mutation, know_how, id, parent, generation, tribe, role, handicap, eaten, children, grains,
                  heard_from] = creature;
-    static_cast<void>(wayfare);
     const auto &[materials, destination, memory, ready_at] = crafting;
     Row row(out, "c");
     row.whole(id).whole(parent).whole(generation).whole(tribe).whole(static_cast<unsigned>(role));
@@ -320,9 +320,17 @@ void put(std::ostream &out, const Creature &creature, bool with_genes, bool bodi
         put_mind(row, mind, seen);
     if (with_grains)
         row.whole(static_cast<std::uint64_t>(grains));
+    if (!river)
+        return;
+    const auto &[started, since, walked, from, last, ford, stone_across, path] = wayfare;
+    static_cast<void>(path);
+    row.whole(started).whole(since).real(walked).point(from).point(last).whole(stone_across);
+    row.whole(ford.has_value());
+    if (ford)
+        row.whole(static_cast<unsigned>(*ford));
 }
 
-Creature creature_of(std::istream &in, bool with_genes, const Held &held) {
+Creature creature_of(std::istream &in, bool with_genes, const Held &held, bool river) {
     Line line(in, "c");
     Creature creature;
     creature.id = line.as<std::uint32_t>(most32);
@@ -384,6 +392,17 @@ Creature creature_of(std::istream &in, bool with_genes, const Held &held) {
         mind_of(line, creature.mind, creature.seen);
     if (held.grains)
         creature.grains = line.as<std::int32_t>(most_grains);
+    if (!river)
+        return creature;
+    auto &way = creature.wayfare;
+    way.started = line.flag();
+    way.since = line.whole(most64);
+    way.walked = line.real();
+    way.from = line.point();
+    way.last = line.point();
+    way.stone_across = line.flag();
+    if (line.flag())
+        way.ford = line.as<Ford>(static_cast<std::uint64_t>(Ford::wide));
     return creature;
 }
 
@@ -746,7 +765,7 @@ void World::store(std::ostream &out) const {
         put(out, founder, with_genes);
     Row(out, "creatures").whole(creatures_.size());
     for (const auto &creature : creatures_)
-        put(out, creature, with_genes, bodies, flow);
+        put(out, creature, with_genes, bodies, flow, settings_.habitat == Habitat::river);
     Row(out, "food").whole(food_.size());
     for (std::size_t piece = 0; piece < food_.size(); ++piece) {
         Row row(out, "p");
@@ -936,7 +955,7 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
         founder = founder_of(in, with_genes, held);
     std::vector<Creature> creatures(count_of(in, "creatures"));
     for (auto &creature : creatures)
-        creature = creature_of(in, with_genes, held);
+        creature = creature_of(in, with_genes, held, settings.habitat == Habitat::river);
     std::vector<kinetra::Vec2> food(count_of(in, "food"));
     std::vector<std::uint8_t> food_by_hand(food.size());
     for (std::size_t piece = 0; piece < food.size(); ++piece) {
