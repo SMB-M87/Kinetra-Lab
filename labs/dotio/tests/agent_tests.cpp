@@ -476,4 +476,8 @@ TEST_CASE("a round still running counts until it uses invulnerability or a balan
     tuned.frame();
     tuned.application().simulation().settings().enemy_hits += 1;
     CHECK(dotio::round_outcome(tuned.application().simulation()).number("counts").value_or(-1) == 0);
+    tuned.application().simulation().end_round(dotio::DeathCause::arrow, {});
+    const auto ended = dotio::round_outcome(tuned.application().simulation());
+    REQUIRE(ended.ended);
+    CHECK(ended.number("counts").value_or(-1) == 0);
 }

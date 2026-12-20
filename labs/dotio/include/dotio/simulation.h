@@ -73,6 +73,7 @@ class Simulation {
     bool balance_changed_{};
 
     void start_round();
+    bool balance_off_preset() const;
 
   public:
     explicit Simulation(Difficulty difficulty = Difficulty::medium) : balance_(difficulty) {}
