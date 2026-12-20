@@ -2412,8 +2412,9 @@ TEST_CASE("on a phone the Statistics panel takes no pointer path from another co
     }
 }
 
-TEST_CASE("on a phone the hand's top-row toolbar gives way to thumb buttons of at least a finger's size: a tap "
-          "on a top-row cell picks no tool (#1131)") {
+TEST_CASE(
+    "on a phone the hand's top-row toolbar gives way to thumb buttons of at least a finger's size: a tap "
+    "on a top-row cell picks no tool (#1131)") {
     PhoneHand phone;
     const auto available = phone.application.available_tools();
     constexpr std::array<std::string_view, evo::hand_tools.size()> cards{
