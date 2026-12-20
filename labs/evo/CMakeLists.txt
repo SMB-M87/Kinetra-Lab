@@ -104,6 +104,9 @@ if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME AND KINETRA_TEST_GRAPHICS)
         "  set_tests_properties(\${kinetra_evo_presentation_tests_TESTS} PROPERTIES RESOURCE_LOCK os_cursor)\n"
         "endif()\n")
     set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES "${evo_cursor_lock}")
+    add_test(NAME kinetra_evo_graphics_cursor_lock COMMAND ${CMAKE_COMMAND} "-DCTEST=${CMAKE_CTEST_COMMAND}"
+        "-DBUILD_DIR=${CMAKE_BINARY_DIR}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cursor_lock.cmake")
+    set_tests_properties(kinetra_evo_graphics_cursor_lock PROPERTIES LABELS "graphics;unit" TIMEOUT 60)
 endif()
 kinetra_lab_add_argument_check(kinetra_evo_arguments:seed-text kinetra_evo "^Invalid seed" --seed abc)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:seconds-zero kinetra_evo "^Invalid seconds" --seconds 0)
