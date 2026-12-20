@@ -321,6 +321,7 @@ class EvoSession final : public Session {
         return kinetra::debug_row_labels(application_.debug_entries());
     }
     Application &application() override { return application_; }
+    bool explaining() const override { return guide_.explaining(); }
     const ui::ExplainRegistry &explained() const override { return guide_.explained(); }
     const ui::CardCatalog &cards() const override { return guide_.cards(); }
     const std::optional<ui::ExplainCard> &shown_card() const override { return guide_.shown(); }

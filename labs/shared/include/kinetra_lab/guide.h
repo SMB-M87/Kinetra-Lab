@@ -207,6 +207,9 @@ class Guide {
         shown_input_ = without_presses(pointer);
         shown_input_.mouse_down = pointer.mouse_down;
         shown_input_.right_mouse_down = pointer.right_mouse_down;
+        std::erase_if(shown_input_.fingers, [](const kinetra::Finger &finger) { return finger.ended; });
+        for (kinetra::Finger &finger : shown_input_.fingers)
+            finger.started = false;
     }
     const kinetra::Input &shown_input() const { return shown_input_; }
 

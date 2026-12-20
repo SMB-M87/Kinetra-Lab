@@ -140,6 +140,7 @@ class FactorySession final : public kinetra_lab::Session {
         runtime.end();
     }
 
+    bool explaining() const override { return guide_.explaining(); }
     const ui::ExplainRegistry &explained() const override {
         return guide_registered_ ? guide_.explained() : screen_explained_;
     }

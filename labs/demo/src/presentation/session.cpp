@@ -180,6 +180,7 @@ class DemoSession final : public Session {
         return kinetra::debug_row_labels(demo::debug_menu(application_, choices_));
     }
     const Application &application() const override { return application_; }
+    bool explaining() const override { return guide_.explaining(); }
     const ui::ExplainRegistry &explained() const override { return guide_.explained(); }
     const ui::CardCatalog &cards() const override { return guide_.cards(); }
     kinetra::Device device() const override { return guide_.device(); }
