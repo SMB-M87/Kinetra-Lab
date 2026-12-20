@@ -85,9 +85,9 @@ try: Feed it with FOOD and watch its ring fill until it splits; when it dies, it
 
 ```card id=evo.habitat.river
 title: River
-what: One line, as in ONE LINE, beside a river with a narrow and a wide ford; stone grows only on the far bank.
-why: Its huts need stone, so the line must cross: a later generation should walk straight to the ford its camp knows.
-try: Follow the stone: see whether the line takes the narrow ford, in line with the stone, or the wide one far below.
+what: One line beside a river with a narrow and a wide ford; stone grows only on the far bank.
+why: Huts need stone, so the line must cross; a later generation should walk straight to its ford.
+try: Follow the stone: does the line take the narrow ford beside it, or the wide one far below?
 ```
 
 ```card id=evo.habitat.open_world
@@ -138,8 +138,8 @@ try: Raise UPS in the debug menu to see the line get there sooner.
 
 ```card id=evo.line.across
 title: ACROSS
-what: The sixth step, on the river map only: the first stone carried from the far bank back to a camp.
-why: Stone grows only across the river. The camp keeps the ford of its fastest trip, and grazers learn it at the fire.
+what: The sixth step, on the river map only: the first stone carried from the far bank to a camp.
+why: Stone grows only across the river; a camp keeps its fastest ford, taught at the fire.
 try: Watch the narrow ford: once a line knows it, its grazers walk straight there.
 ```
 

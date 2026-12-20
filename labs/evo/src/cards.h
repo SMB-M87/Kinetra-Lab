@@ -425,9 +425,9 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.habitat.river",
             "River",
-            "One line, as in ONE LINE, beside a river with a narrow and a wide ford; stone grows only on the far bank.",
-            "Its huts need stone, so the line must cross: a later generation should walk straight to the ford its camp knows.",
-            "Follow the stone: see whether the line takes the narrow ford, in line with the stone, or the wide one far below.",
+            "One line beside a river with a narrow and a wide ford; stone grows only on the far bank.",
+            "Huts need stone, so the line must cross; a later generation should walk straight to its ford.",
+            "Follow the stone: does the line take the narrow ford beside it, or the wide one far below?",
             "labs/evo/docs/cards.md#the-worlds",
         },
         kinetra::ui::ExplainCard{
@@ -777,8 +777,8 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.line.across",
             "ACROSS",
-            "The sixth step, on the river map only: the first stone carried from the far bank back to a camp.",
-            "Stone grows only across the river. The camp keeps the ford of its fastest trip, and grazers learn it at the fire.",
+            "The sixth step, on the river map only: the first stone carried from the far bank to a camp.",
+            "Stone grows only across the river; a camp keeps its fastest ford, taught at the fire.",
             "Watch the narrow ford: once a line knows it, its grazers walk straight there.",
             "labs/evo/docs/cards.md#one-line",
         },
