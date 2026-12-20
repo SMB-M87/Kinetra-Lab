@@ -329,7 +329,7 @@ flowchart LR
 - **The proof.** `start()` at the death picks the newest snapshot at most 5 s before it, restores it, runs the kept frames to the death once, and requires the death's tick and `Application::fingerprint()` of the live run; then `ready()` is true. About 25 ms in Release, at the start of the slow-down. A death within the first 5 s shows the whole run, labelled KILLCAM, THE WHOLE RUN.
 - **What breaks it.** A change to the world between two frames, or inside `Application::advance` but outside `run_frame`: a debug teleport or Ghost pan, a balance change from the settings, a test's direct `end_round()`. The proof then fails and the card shows no killcam, as before #1116. New world work belongs in `run_frame`, or the killcam is refused after it.
 - **The loop.** `advance(elapsed)` plays the re-run's ticks at real time, holds 0.6 s on the death and starts again from the window's first tick; it waits while the settings panel is open. `progress()` moves the playhead (`killcam_marker()`).
-- **On the card** (`end_screen.cpp`). `show_killcam()` gives the health section Kinetra's `EndView` (16:9, beside the plot; above it on a narrow card) and a `marker` ([end screen](https://github.com/SMB-M87/Kinetra/wiki/Engine-ui#end-screen)). Once the card has faded in, the session draws the restored world into `killcam_view()` with `Runtime::draw_into`, without the HUD, at a zoom that shows 60 % of the game's width, with a KILLCAM chip in the danger color and a progress bar along the bottom. Nothing is saved, so it needs no storage.
+- **On the card** (`end_screen.cpp`). `show_killcam()` gives the health section Kinetra's `EndView` (16:9, beside the plot; above it on a narrow card) and a `marker` ([end screen](https://github.com/SMB-M87/Kinetra/wiki/Engine-ui#end-screen)). The session draws the restored world into `killcam_view()` with `Runtime::draw_into` under `ScopedOpacity(end_state_.opacity())`, so it fades in with the card ([#1124](https://github.com/SMB-M87/Kinetra-Lab/pull/1124)), without the HUD, at a zoom that shows 60 % of the game's width, with a KILLCAM chip in the danger color and a progress bar along the bottom. Nothing is saved, so it needs no storage.
 
 ### The record
 
@@ -400,7 +400,6 @@ All suites but the graphics one run without a window. The [test guide](Dotio-tes
 - AIDS has no real SENSING range: enemies sense by contact only. SEPARATION is drawn at true length, which can reach far past the ring.
 - A failed shelter search still costs about 8 ms once per cell change of the cornered enemy or the player ([performance](Shared-performance#dotio)).
 - The large map draws one box per run of wall or floor in a row: a very long life is thousands of boxes a frame while it shows; merging runs down the columns, as Evo's map does for its squares, would cut that.
-- During the card's fade-in the killcam's view shows an empty frame and its label: Kinetra's `draw_into` clears the inset, which the renderer's opacity does not fade, so Dotio draws the world only at full opacity ([SMB-M87/Kinetra#586](https://github.com/SMB-M87/Kinetra/issues/586)).
 - The killcam's costs (a snapshot 1.8 ms, the proof 25 ms) are measured in a native Release build, not on the web.
 - `GridEntry` keeps three aliases; `Enemy` keeps three independent flags (`line_of_sight`, `debug`, `frozen`), which are no lifecycle.
 
