@@ -31,7 +31,7 @@ using kinetra::float_text;
 using kinetra::number_of;
 using kinetra::point_text;
 
-constexpr std::string_view state_heading = "i4sim-state 2";
+constexpr std::string_view state_heading = "i4sim-state 3";
 
 std::string motion_line(const MotionSettings &motion) {
     const auto flag = flag_text;
@@ -273,7 +273,7 @@ Simulation Simulation::restored(std::istream &in) {
     {
         std::string heading;
         if (!std::getline(in, heading) || heading != state_heading)
-            throw std::runtime_error("Not an i4sim state of version 1: '" + heading + "'");
+            throw std::runtime_error("Not an i4sim state of version 3: '" + heading + "'");
     }
     reader.line("seed");
     const auto seed = number_of<std::uint32_t>(reader.words(2)[1], "seed");

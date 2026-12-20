@@ -14,6 +14,7 @@ FloorPlan::FloorPlan(const Blueprint &blueprint)
       border_index_(std::max(blueprint.cell_size.x, blueprint.cell_size.y)), cell_size_(blueprint.cell_size),
       dimension_(blueprint.dimension), mover_max_extent_(blueprint.mover_max_extent),
       length_scale_(blueprint.length_scale) {
+    presence_.assign(std::size_t(grid_.width() * grid_.height()), 0);
     auto block_area = [&](Vec2 p, Vec2 size) {
         for (float y = p.y; y < p.y + size.y; y += cell_size_.y)
             for (float x = p.x; x < p.x + size.x; x += cell_size_.x) {
@@ -174,5 +175,13 @@ void FloorPlan::update_heatmap(std::span<const Mover> movers, bool enabled) {
     if (!enabled)
         std::fill(weights.begin(), weights.end(), 0.f);
     grid_.weights(weights);
+}
+
+void FloorPlan::count_presence(std::span<const Mover> movers) {
+    for (const auto &m : movers) {
+        const int id = grid_.cell(m.body.position);
+        if (id >= 0)
+            ++presence_[std::size_t(id)];
+    }
 }
 }

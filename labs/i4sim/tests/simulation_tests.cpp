@@ -11,6 +11,7 @@
 #include "i4sim/simulation/detail/traffic.h"
 #include "i4sim/simulation/flow_metrics.h"
 #include "i4sim/simulation/inspector.h"
+#include "i4sim/simulation/run_report.h"
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/simulation/snapshot.h"
 #include "i4sim/testing/event_counts.h"
@@ -20,6 +21,7 @@
 #include "kinetra_lab/testing/test_support.h"
 
 #include <doctest/doctest.h>
+#include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <array>
@@ -620,6 +622,49 @@ TEST_CASE("a head-on stall reports its neighbor and ends when the mover is held"
     REQUIRE(event.stall);
     CHECK(event.stall->detected_at == before->detected_at);
     CHECK_THROWS_AS(standstill.stalls().details(2), std::out_of_range);
+}
+
+TEST_CASE("the run report keeps each stall with its mover, place and length without the event log") {
+    Simulation standstill(corridor_fixture());
+    start_corridor(standstill, false, {1900, 700}, {300, 700});
+    for (int tick = 0; tick < 1500; ++tick)
+        standstill.tick();
+    CHECK(standstill.event_log().events().empty());
+
+    auto report = i4sim::run_report(standstill);
+    CHECK(report.stall_count == 2);
+    REQUIRE(report.stalls.size() == 2);
+    for (const auto &stall : report.stalls) {
+        CAPTURE(stall.mover);
+        const auto diagnosis = standstill.stalls().details(stall.mover);
+        REQUIRE(diagnosis);
+        CHECK(stall.ongoing);
+        CHECK(stall.started == diagnosis->detected_at);
+        CHECK(stall.ticks == standstill.ticks() - stall.started);
+        CHECK(stall.reason == StallReason::opposing_mover);
+        CHECK(stall.blocker == 1 - stall.mover);
+        CHECK(kinetra::distance(stall.position, standstill.fleet().movers[stall.mover].body.position) <
+              standstill.floor_plan().cell_size().x);
+    }
+
+    standstill.toggle_mover(0);
+    standstill.tick();
+    report = i4sim::run_report(standstill);
+    const auto ended =
+        std::ranges::find_if(report.stalls, [](const auto &stall) { return stall.mover == 0; });
+    REQUIRE(ended != report.stalls.end());
+    CHECK_FALSE(ended->ongoing);
+    CHECK(ended->ticks == standstill.ticks() - ended->started);
+    CHECK(report.stall_count == 2);
+}
+
+TEST_CASE("the stall records keep the longest stalls and count them all") {
+    using i4sim::detail::kept_stall_records;
+    i4sim::detail::StallRecord record{.started = 10, .ended = 15};
+    CHECK(record.length(100) == 5);
+    record.ended.reset();
+    CHECK(record.length(100) == 90);
+    CHECK(kept_stall_records >= i4sim::report_stall_count);
 }
 
 TEST_CASE("stall diagnosis uses stationary obstacles and meaningful direction reversals") {
@@ -4253,6 +4298,68 @@ TEST_CASE("a run exports its summary") {
     std::filesystem::create_directories(dir);
     a.dump(dir);
     CHECK_MESSAGE(std::filesystem::file_size(dir / "summary.json") > 100, "Summary export missing");
+
+    std::ifstream in(dir / "summary.json");
+    const auto summary = nlohmann::json::parse(in);
+    const auto report = i4sim::run_report(a);
+    CHECK(summary["completed"] == report.completed);
+    CHECK(summary["finished"] == report.finished);
+    CHECK(summary["stallCount"] == report.stall_count);
+    CHECK(summary["stalls"].size() == report.stalls.size());
+    CHECK(summary["waitingShare"].get<double>() == doctest::Approx(report.waiting_share));
+    CHECK(summary["throughput"]["binSeconds"] == report.throughput.bin_seconds);
+    CHECK(summary["throughput"]["finished"].get<std::vector<std::uint32_t>>() == report.throughput.finished);
+    CHECK(summary["presence"]["width"] == report.presence.width);
+    CHECK(summary["presence"]["ticks"].get<std::vector<std::uint64_t>>() == report.presence.ticks);
+    REQUIRE(summary["movers"].size() == report.movers.size());
+    for (std::size_t i = 0; i < report.movers.size(); ++i) {
+        CHECK(summary["movers"][i]["id"] == report.movers[i].id);
+        CHECK(summary["movers"][i]["waitingSeconds"].get<double>() ==
+              doctest::Approx(report.movers[i].waiting_seconds));
+        CHECK(summary["movers"][i]["contactTicks"] == report.movers[i].contact_ticks);
+    }
+}
+
+TEST_CASE("the run report adds up to the run: finished products, mover ticks, waiting and contacts") {
+    Simulation run(i4sim::load_blueprint(i4sim::test::blueprint_directory() / "1680x960+.json"), 7);
+    run.run();
+    while (run.production().completed() < 3 && run.ticks() < 200000)
+        run.tick();
+    const auto report = i4sim::run_report(run);
+    CHECK(report.ticks == run.ticks());
+    CHECK(report.completed == run.production().completed());
+    CHECK(report.completed >= 3);
+    std::uint64_t finished = 0;
+    for (const auto count : report.throughput.finished)
+        finished += count;
+    CHECK(finished == report.completed);
+    CHECK(report.throughput.bin_seconds == i4sim::throughput_bin_seconds(run.time()));
+    CHECK(report.throughput.finished.size() <= i4sim::most_throughput_bins + 1);
+    std::uint64_t present = 0;
+    for (const auto ticks : report.presence.ticks)
+        present += ticks;
+    CHECK(present == run.ticks() * run.fleet().movers.size());
+    CHECK(report.presence.ticks.size() ==
+          std::size_t(run.floor_plan().grid().width() * run.floor_plan().grid().height()));
+    REQUIRE(report.movers.size() == run.fleet().movers.size());
+    for (std::size_t i = 0; i < report.movers.size(); ++i) {
+        CHECK(report.movers[i].waiting_seconds == run.waiting(i).total);
+        CHECK(report.movers[i].contact_ticks == run.fleet().movers[i].collision_ticks);
+    }
+    CHECK(report.waiting_share >= 0);
+    CHECK(report.waiting_share <= 1);
+    const auto order = i4sim::most_waiting(report);
+    CHECK(order.size() == std::min(i4sim::report_mover_count, report.movers.size()));
+    for (std::size_t i = 1; i < order.size(); ++i)
+        CHECK(report.movers[order[i - 1]].waiting_seconds >= report.movers[order[i]].waiting_seconds);
+}
+
+TEST_CASE("the throughput bin grows with the run so a report has at most its bins") {
+    CHECK(i4sim::throughput_bin_seconds(0) == 10);
+    CHECK(i4sim::throughput_bin_seconds(480) == 10);
+    CHECK(i4sim::throughput_bin_seconds(481) == 30);
+    CHECK(i4sim::throughput_bin_seconds(18000) == 900);
+    CHECK(i4sim::throughput_bin_seconds(1e9) == 7200);
 }
 
 TEST_CASE("an invalid blueprint is rejected with its file name") {

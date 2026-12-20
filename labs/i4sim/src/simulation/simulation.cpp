@@ -2,6 +2,7 @@
 #include "i4sim/simulation/detail/routing.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
 #include "i4sim/simulation/flow_metrics.h"
+#include "i4sim/simulation/run_report.h"
 
 #include <kinetra/simulation/box_route.h>
 #include <nlohmann/json.hpp>
@@ -260,6 +261,7 @@ void Simulation::tick() {
     production_.update(goals_now);
     turn_shuttle();
     stalls_.observe(fleet_, step_, ticks_, log_);
+    floor_.count_presence(fleet_.movers);
     make_way_.update(goals_now, production_.products(), shuttle_, stalls_);
     const float final_approach = FlowLimits{}.arrival_distance * blueprint_.length_scale;
     waiting_samples_.resize(fleet_.movers.size());
@@ -276,25 +278,56 @@ void Simulation::tick() {
 void Simulation::dump(const std::filesystem::path &directory) const {
     using Json = nlohmann::json;
     std::filesystem::create_directories(directory);
-    Json data{{"blueprint", blueprint_.name},
-              {"ticks", ticks_},
-              {"seconds", time()},
-              {"stepsPerSecond", motion_.steps_per_second},
-              {"completed", production_.completed()},
-              {"contactTicks", motion_step_.contact_ticks()},
-              {"collisions", motion_step_.collisions()},
-              {"safetyStops", motion_step_.safety_stops()},
-              {"safetyStopTicks", motion_step_.safety_stop_ticks()},
+    const auto report = run_report(*this);
+    Json data{{"blueprint", report.blueprint},
+              {"ticks", report.ticks},
+              {"seconds", report.seconds},
+              {"stepsPerSecond", report.steps_per_second},
+              {"finished", report.finished},
+              {"completed", report.completed},
+              {"contactTicks", report.contact_ticks},
+              {"collisions", report.collisions},
+              {"safetyStops", report.safety_stops},
+              {"safetyStopTicks", report.safety_stop_ticks},
+              {"waitingShare", report.waiting_share},
+              {"throughput",
+               {{"binSeconds", report.throughput.bin_seconds},
+                {"binTicks", report.throughput.bin_ticks},
+                {"finished", report.throughput.finished}}},
+              {"presence",
+               {{"width", report.presence.width},
+                {"height", report.presence.height},
+                {"cellSize", {report.presence.cell_size.x, report.presence.cell_size.y}},
+                {"ticks", report.presence.ticks}}},
+              {"stallCount", report.stall_count},
+              {"stalls", Json::array()},
               {"movers", Json::array()},
               {"producers", Json::array()},
               {"products", Json::array()}};
-    for (const auto &m : fleet_.movers)
+    for (const auto &stall : report.stalls) {
+        Json entry{{"mover", report.movers[stall.mover].id},
+                   {"started", stall.started},
+                   {"ticks", stall.ticks},
+                   {"ongoing", stall.ongoing},
+                   {"reason", name(stall.reason)},
+                   {"position", {stall.position.x, stall.position.y}},
+                   {"near", stall.near}};
+        entry["blocker"] = stall.blocker && *stall.blocker < report.movers.size()
+                               ? Json(report.movers[*stall.blocker].id)
+                               : Json(nullptr);
+        data["stalls"].push_back(std::move(entry));
+    }
+    for (std::size_t i = 0; i < fleet_.movers.size(); ++i) {
+        const auto &m = fleet_.movers[i];
         data["movers"].push_back({{"id", m.definition.id},
                                   {"distance", m.distance},
                                   {"idleTicks", m.idle_ticks},
                                   {"transportTicks", m.transport_ticks},
                                   {"interactions", m.interactions},
-                                  {"blocked", m.operator_held}});
+                                  {"blocked", m.operator_held},
+                                  {"waitingSeconds", report.movers[i].waiting_seconds},
+                                  {"contactTicks", report.movers[i].contact_ticks}});
+    }
     for (const auto &p : production_.producers())
         data["producers"].push_back({{"id", p.definition.id},
                                      {"interactions", p.interactions},
