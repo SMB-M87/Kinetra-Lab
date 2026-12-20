@@ -1599,10 +1599,13 @@ void draw_tool_column(Runtime &runtime, const Application &application,
     });
 }
 
-bool pointer_on_world(Runtime &runtime, bool brain_shown) {
+bool pointer_on_world(Runtime &runtime, const Application &application,
+                      const kinetra::ui::TouchControls<PlayAction> *controls, bool brain_shown) {
     const auto mouse = runtime.input().mouse;
     const kinetra::Aabb pointer{mouse, mouse};
-    return !over_toolbar(mouse) &&
+    const auto sheet =
+        statistics_sheet(application, runtime.camera.viewport, controls, kinetra::ui::overlay_theme(runtime));
+    return !over_toolbar(mouse) && !(sheet && sheet->bounds.contains(mouse)) &&
            !(brain_shown && brain_panel(runtime.camera.viewport).bounds.overlaps(pointer));
 }
 
@@ -1681,9 +1684,10 @@ bool pointer_known(const kinetra::Input &input) {
     return input.touch_events == 0 && (input.mouse.x != 0 || input.mouse.y != 0);
 }
 
-void draw_hand_preview(Runtime &runtime, const Application &application, bool brain_shown) {
+void draw_hand_preview(Runtime &runtime, const Application &application,
+                       const kinetra::ui::TouchControls<PlayAction> *controls, bool brain_shown) {
     const auto mouse = runtime.input().mouse;
-    if (!pointer_known(runtime.input()) || !pointer_on_world(runtime, brain_shown))
+    if (!pointer_known(runtime.input()) || !pointer_on_world(runtime, application, controls, brain_shown))
         return;
     const auto preview = application.hand_preview(runtime.camera.screen_to_world(mouse));
     const auto color =
@@ -2125,7 +2129,7 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
     draw_drought_mark(runtime, application,
                       hand_shown && application.hand_tool == HandTool::drought &&
                           application.world().drought_ticks() == 0 &&
-                          pointer_on_world(runtime, chosen != nullptr));
+                          pointer_on_world(runtime, application, controls, chosen != nullptr));
     const bool toolbar = !touch_shown(controls);
     if (application.statistics && toolbar) {
         draw_statistics(runtime, application, controls);
@@ -2138,7 +2142,7 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
         draw_brain(runtime, application, *chosen, listeners, name_draft);
     if (!settings.visible() && !name_draft) {
         if (!explaining)
-            draw_hand_preview(runtime, application, chosen != nullptr);
+            draw_hand_preview(runtime, application, controls, chosen != nullptr);
         if (toolbar)
             draw_hand_toolbar(runtime, application);
     }
