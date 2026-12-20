@@ -2,6 +2,7 @@
 #include "evo/application.h"
 #include "evo/brain.h"
 #include "evo/configuration.h"
+#include "evo/ecology.h"
 #include "evo/graduates.h"
 #include "evo/open_world.h"
 #include "evo/presentation/presentation.h"
@@ -2554,4 +2555,200 @@ TEST_CASE("Evo hides its touch buttons for digits typed into its debug menu") {
     const auto seen = kinetra_lab::testing::type_digit_on_debug_row(touch, "evo.hand.food_button");
     REQUIRE_MESSAGE(seen.shown_with_finger, "the buttons show while a finger rests on the menu");
     CHECK_FALSE_MESSAGE(seen.shown_after_digit, "a digit the debug menu kept still hides them");
+}
+
+namespace {
+std::unique_ptr<evo::Session> desktop_session(evo::Configuration configuration, kinetra::Camera2D &camera,
+                                              SyntheticInput &input) {
+    auto session = session_of(configuration, std::make_shared<kinetra_lab::GuideMemory>());
+    session->application().time().set_paused(true);
+    input.move_to(camera.viewport / 2);
+    run(*session, input, camera);
+    session->application().clear_selection();
+    return session;
+}
+
+kinetra::ui::Rect open_sheet(kinetra_lab::Session &session, SyntheticInput &input,
+                             kinetra::Camera2D &camera) {
+    const auto stats = rect_of(session, "evo.hud.stats");
+    REQUIRE(stats.has_value());
+    input.move_to(stats->center()).click();
+    run(session, input, camera);
+    input.move_to(rest);
+    run(session, input, camera);
+    const auto sheet = rect_of(session, "evo.hud.statistics");
+    REQUIRE(sheet.has_value());
+    return *sheet;
+}
+}
+
+TEST_CASE("on the desktop a right click on the open statistics sheet uses no hand tool on the world beneath "
+          "it, where the same right click with the sheet closed does (#1200)") {
+    for (const Vec2 viewport : {Vec2{1280, 800}, Vec2{640, 480}}) {
+        for (const bool open : {false, true}) {
+            INFO(viewport.x << (open ? " open" : " closed"));
+            auto camera = window(viewport);
+            SyntheticInput input;
+            auto session = desktop_session(evo::Configuration::meadow, camera, input);
+            auto &application = session->application();
+            application.hand_tool = evo::HandTool::drought;
+            const Vec2 low{viewport.x / 2, viewport.y - 24};
+            if (open)
+                REQUIRE(open_sheet(*session, input, camera).contains(low));
+            REQUIRE(application.world().drought_ticks() == 0);
+            input.move_to(low).click(kinetra::MouseButton::right);
+            run(*session, input, camera);
+            CHECK((application.world().drought_ticks() > 0) == !open);
+            CHECK(application.statistics == open);
+        }
+    }
+}
+
+TEST_CASE("on the desktop a mouse drag that starts on the open statistics sheet moves no camera (#1200)") {
+    auto camera = window();
+    SyntheticInput input;
+    auto session = desktop_session(evo::Configuration::meadow, camera, input);
+    const auto sheet = open_sheet(*session, input, camera);
+    const Vec2 grip{camera.viewport.x / 2, sheet.bottom() - 24};
+    const auto start = camera.position;
+    input.move_to(grip).press_button(kinetra::MouseButton::left);
+    run(*session, input, camera, 1);
+    input.move_to(grip - Vec2{120, 60});
+    run(*session, input, camera, 1);
+    input.release_button(kinetra::MouseButton::left);
+    run(*session, input, camera, 1);
+    CHECK(camera.position.x == doctest::Approx(start.x));
+    CHECK(camera.position.y == doctest::Approx(start.y));
+    CHECK(session->application().statistics);
+}
+
+TEST_CASE("on the desktop the open world keeps its map with the statistics open, and a click on the map's "
+          "NEXT GROUP or fold reaches the map wherever the sheet lies behind it (#1200)") {
+    for (const Vec2 viewport : {Vec2{1280, 800}, Vec2{1024, 768}, Vec2{640, 480}}) {
+        for (const bool open : {false, true}) {
+            INFO(viewport.x << "x" << viewport.y << (open ? " open" : " closed"));
+            auto camera = window(viewport);
+            SyntheticInput input;
+            auto session = desktop_session(evo::Configuration::open_world, camera, input);
+            auto &application = session->application();
+            if (open)
+                open_sheet(*session, input, camera);
+            const auto next = rect_of(*session, "evo.hud.next_group");
+            REQUIRE(next.has_value());
+            const auto start = camera.position;
+            input.move_to(next->center()).click();
+            run(*session, input, camera);
+            input.move_to(rest);
+            run(*session, input, camera);
+            CHECK(distance(camera.position, start) > 1.f);
+            CHECK(application.statistics == open);
+            const auto fold = rect_of(*session, "evo.hud.map_fold");
+            REQUIRE(fold.has_value());
+            input.move_to(fold->center()).click();
+            run(*session, input, camera);
+            CHECK(application.map_folded);
+            CHECK(application.statistics == open);
+        }
+    }
+}
+
+TEST_CASE("the statistics sheet never reaches STATS: on every window, by mouse and by touch, STATS opens the "
+          "sheet and closes it again from the same place (#1200)") {
+    for (const Vec2 viewport :
+         {Vec2{1280, 800}, Vec2{640, 480}, Vec2{480, 320}, Vec2{320, 240}, Vec2{320, 180}}) {
+        INFO("mouse " << viewport.x << "x" << viewport.y);
+        auto camera = window(viewport);
+        SyntheticInput input;
+        auto session = desktop_session(evo::Configuration::meadow_with_camps, camera, input);
+        auto &application = session->application();
+        const auto stats = rect_of(*session, "evo.hud.stats");
+        REQUIRE(stats.has_value());
+        const auto sheet = open_sheet(*session, input, camera);
+        REQUIRE(application.statistics);
+        CHECK(sheet.top() >= stats->bottom());
+        CHECK(sheet.bottom() == doctest::Approx(viewport.y));
+        input.move_to(stats->center()).click();
+        run(*session, input, camera);
+        CHECK_FALSE(application.statistics);
+    }
+    for (const Vec2 viewport :
+         {Vec2{390, 844}, Vec2{844, 390}, Vec2{568, 320}, Vec2{480, 320}, Vec2{320, 240}}) {
+        INFO("touch " << viewport.x << "x" << viewport.y);
+        PhoneScreen phone(evo::Configuration::meadow_with_camps, viewport);
+        auto &application = phone.application();
+        const auto stats = rect_of(*phone.session, "evo.hud.stats");
+        REQUIRE(stats.has_value());
+        phone.input.touch_tap(7, stats->center());
+        run(*phone.session, phone.input, phone.camera);
+        REQUIRE(application.statistics);
+        const auto sheet = rect_of(*phone.session, "evo.hud.statistics");
+        REQUIRE(sheet.has_value());
+        CHECK(sheet->top() >= stats->bottom());
+        CHECK(sheet->size.y >= viewport.y / 3 - 0.5f);
+        phone.input.touch_tap(8, stats->center());
+        run(*phone.session, phone.input, phone.camera);
+        CHECK_FALSE(application.statistics);
+    }
+}
+
+TEST_CASE("in debug mode STATS opens the statistics from its cell after DEBUG, and DEBUG's cell before it "
+          "leaves them closed (#1200)") {
+    auto camera = window();
+    SyntheticInput input;
+    auto session = desktop_session(evo::Configuration::meadow, camera, input);
+    auto &application = session->application();
+    application.debug = true;
+    run(*session, input, camera);
+    const auto stats = rect_of(*session, "evo.hud.stats");
+    REQUIRE(stats.has_value());
+    const auto moved = evo::stats_button(true), plain = evo::stats_button(false);
+    CHECK(stats->left() == doctest::Approx(moved.left()));
+    CHECK(moved.left() >= plain.right());
+    CHECK(evo::HandToolbar::bounds().min.x >= moved.right());
+    input.move_to(plain.center()).click();
+    run(*session, input, camera);
+    CHECK_FALSE(application.statistics);
+    input.move_to(rest);
+    run(*session, input, camera);
+    input.move_to(stats->center()).click();
+    run(*session, input, camera);
+    CHECK(application.statistics);
+}
+
+TEST_CASE(
+    "on the desktop the open sheet holds the flows and the chronicle as well, with and without a chosen "
+    "creature (#1200)") {
+    auto settings = settings_of(evo::Configuration::settlers);
+    settings.ecology = evo::Ecology::flow;
+    std::mt19937 random(7);
+    std::vector<evo::Founder> founders{{evo::Brain::random(random, 0.6f), 0},
+                                       {evo::Brain::random(random, 0.6f), 1}};
+    auto session = evo::create_session(7, std::move(founders), settings,
+                                       std::make_shared<kinetra_lab::GuideMemory>(), std::nullopt);
+    auto &application = session->application();
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    REQUIRE(application.world().plants() != nullptr);
+    REQUIRE(
+        run_until(*session, input, camera, [&] { return !application.world().chronicle().empty(); }, 20000));
+    application.time().set_paused(true);
+    application.clear_selection();
+    open_sheet(*session, input, camera);
+    for (const bool chosen : {false, true}) {
+        INFO("chosen " << chosen);
+        if (chosen)
+            REQUIRE(follow(application, [](const evo::Creature &) { return true; }));
+        run(*session, input, camera);
+        const auto sheet = rect_of(*session, "evo.hud.statistics");
+        REQUIRE(sheet.has_value());
+        for (const std::string_view card : {"evo.hud.flows", "evo.hud.chronicle", "evo.hud.census"}) {
+            INFO(card);
+            const auto panel = rect_of(*session, card);
+            if (chosen && !panel)
+                continue;
+            REQUIRE(panel.has_value());
+            CHECK(inside(*panel, *sheet));
+        }
+    }
 }
