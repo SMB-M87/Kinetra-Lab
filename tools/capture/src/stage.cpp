@@ -7,7 +7,6 @@
 #include "dotio/zoom.h"
 #include "evo/presentation/session.h"
 #include "i4sim/presentation/session.h"
-#include "launcher/school_wait.h"
 #include <algorithm>
 
 #include "kinetra_lab/session.h"
@@ -63,10 +62,8 @@ void Stage::start(launcher::Variant variant, std::optional<std::size_t> configur
     const auto options = capture_options();
     auto registrations = launcher::applications(options);
     const auto selection = launcher::selection(variant, options);
-    session_ =
-        launcher::schooled(registrations.at(selection.application)
-                               .create(runtime_.camera, configuration.value_or(selection.configuration)),
-                           runtime_.camera);
+    session_ = registrations.at(selection.application)
+                   .create(runtime_.camera, configuration.value_or(selection.configuration));
     if (auto *played = dynamic_cast<dotio::Session *>(session_.get()))
         played->application().simulation().set_after_death(dotio::AfterDeath::restart);
     run_every_due_tick(session_.get());

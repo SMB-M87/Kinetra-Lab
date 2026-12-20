@@ -8,8 +8,6 @@
 #include "dotio/presentation/session.h"
 #include "evo/application.h"
 #include "evo/presentation/session.h"
-#include "evo/school/dotio_teacher.h"
-#include "evo/school/i4sim_teacher.h"
 #include "i4sim/blueprint/blueprint.h"
 #include "i4sim/simulation/view.h"
 #include "kinetra_lab/settings.h"
@@ -794,25 +792,20 @@ void i4sim_part(Tour &tour) {
     tour.caption("");
 }
 
-constexpr auto evo_meadow = launcher::evo_card(launcher::EvoHabitat::meadow),
-               evo_hunted_maze = launcher::evo_card(launcher::EvoHabitat::maze_with_hunters),
-               evo_camps = launcher::evo_card(launcher::EvoHabitat::meadow_with_camps),
-               evo_settlers = launcher::evo_card(launcher::EvoHabitat::settlers);
+constexpr auto evo_line = launcher::evo_card(launcher::EvoHabitat::one_line),
+               evo_river = launcher::evo_card(launcher::EvoHabitat::river);
 constexpr int evo_fast = 3;
-constexpr int evo_faster = evo_fast + 1;
 constexpr float evo_graph_room = 320;
 constexpr float evo_brain_seconds = 60;
 constexpr int evo_select_tries = 3;
 constexpr int evo_close_notches = 9;
-constexpr double evo_hunter_seconds = 4;
 
 std::optional<Vec2>
-evo_creature_point(Tour &tour, evo::Role role,
-                   const std::function<std::optional<float>(const evo::Creature &)> &rank) {
+evo_creature_point(Tour &tour, const std::function<std::optional<float>(const evo::Creature &)> &rank) {
     const evo::Creature *best = nullptr;
     float best_rank = 0;
     for (const auto &creature : evo_application(tour).world().creatures()) {
-        if (creature.role != role)
+        if (creature.role != evo::Role::grazer)
             continue;
         if (const auto value = rank(creature); value && (!best || *value > best_rank)) {
             best = &creature;
@@ -822,11 +815,9 @@ evo_creature_point(Tour &tour, evo::Role role,
     return best ? std::optional(tour.camera().world_to_screen(best->position)) : std::nullopt;
 }
 
-Vec2 evo_tribe_point(Tour &tour, std::uint8_t tribe, Vec2 near) {
-    return evo_creature_point(tour, evo::Role::grazer,
+Vec2 evo_grazer_point(Tour &tour, Vec2 near) {
+    return evo_creature_point(tour,
                               [&](const evo::Creature &creature) -> std::optional<float> {
-                                  if (creature.tribe != tribe)
-                                      return std::nullopt;
                                   return -kinetra::length(tour.camera().world_to_screen(creature.position) -
                                                           near);
                               })
@@ -851,7 +842,7 @@ std::uint32_t evo_subject(Tour &tour) {
                                                                  : std::nullopt;
         });
     if (!subject)
-        throw std::runtime_error("Evo's meadow holds no grazer in the middle of the window that lives long "
+        throw std::runtime_error("Evo's line holds no grazer in the middle of the window that lives long "
                                  "enough for the tour to explain its brain: " +
                                  evo_application(tour).status());
     return *subject;
@@ -882,15 +873,6 @@ void select_evo_creature(Tour &tour, std::uint32_t id) {
     require_evo_brain(tour, id, "after " + std::to_string(evo_select_tries) + " clicks on it");
 }
 
-Vec2 evo_camp_point(Tour &tour, const std::function<std::optional<Vec2>(const evo::Camp &)> &pick,
-                    const char *what) {
-    for (const auto &camp : evo_application(tour).world().camps())
-        if (const auto point = pick(camp))
-            return tour.camera().world_to_screen(*point);
-    throw std::runtime_error(
-        std::string("The tour shows ") + what +
-        " in Evo's settling meadow, and no camp has one: " + evo_application(tour).status());
-}
 
 void evo_to_habitats(Tour &tour) {
     tour.open_settings(evo_sim_lines, evo_debug_lines);
@@ -905,62 +887,34 @@ void evo_part(Tour &tour) {
     tour.click_menu_card(evo_row, launcher_cards);
     tour.pause(0.6, 0.9);
     const auto worlds = tour.menu_layout(evo_cards);
-    tour.move_to(worlds.card(evo_settlers % kinetra::MenuLayout::page_size).center());
+    tour.move_to(worlds.card(evo_river % kinetra::MenuLayout::page_size).center());
     tour.pause(0.3, 0.5);
     tour.keep_corner_free(evo_graph_room);
-    tour.click_listed_card(evo_meadow, evo_cards);
+    tour.click_listed_card(evo_line, evo_cards);
 
     tour.chapter("Evo: creatures that learn, then evolve",
-                 "Creatures with a small neural network as their brain go to school with the AI of Demo, "
-                 "Dotio and i4sim, then eat, breed with mutations and die in a meadow. Sped up, one tribe "
-                 "takes it over.");
+                 "One creature with a small neural network as its brain, which went to school with the AI of "
+                 "Demo, Dotio and i4sim, eats, has children with mutations and dies. Sped up, its line "
+                 "grows and settles.");
     tour.caption("EVO: EVERY CREATURE HAS A SMALL NEURAL NETWORK AS ITS BRAIN");
-    tour.say("Nobody programmed what these creatures do. Each has a small neural network as its "
+    tour.say("Nobody programmed what this creature does. It has a small neural network as its "
              "brain, and decides with it where to go.");
     tour.term("NEURAL NETWORK: NUMBERS GO IN, A DECISION COMES OUT, AND THE WEIGHTS BETWEEN CAN CHANGE");
     tour.listen();
 
-    tour.caption("THREE TRIBES: PUPILS OF DEMO IN ORANGE, OF DOTIO IN SKY BLUE, OF I4SIM IN GREEN");
-    tour.say("First they went to school. One watched the agents of Demo, one the enemies of Dotio "
-             "and one the movers of i four sim, and learned to do as its teacher did. Their copies "
-             "are three tribes: orange, sky blue and green.");
-    for (const std::uint8_t tribe :
-         {evo::school::demo_tribe, evo::school::dotio_tribe, evo::school::i4sim_tribe}) {
-        tour.move_to(evo_tribe_point(tour, tribe, at(tour, .5f, .45f)));
-        tour.wait(1.8);
-    }
+    tour.caption("ITS BRAIN WENT TO SCHOOL WITH DEMO, DOTIO AND I4SIM");
+    tour.say("First its brain went to school. It watched the agents of Demo, the enemies of Dotio "
+             "and the movers of i four sim, and learned to do as its teachers did. It starts at once: "
+             "its brain comes with the program.");
+    tour.move_to(evo_grazer_point(tour, at(tour, .5f, .45f)));
+    tour.wait(1.8);
     tour.listen();
-
-    tour.caption("FOOD IS GREEN: ENOUGH OF IT GIVES A CHILD, NONE OF IT IS THE END");
-    tour.say("Then they live in this meadow. A creature that eats enough has a child, which gets "
-             "its brain with small random changes. One that runs out of energy is gone. Nothing "
-             "else scores them.");
-    tour.term("MUTATION: A CHILD GETS ITS PARENT'S BRAIN WITH SMALL RANDOM CHANGES");
-    tour.listen();
-
-    tour.caption("UPS: EIGHT TIMES AS FAST, SO GENERATIONS FLY BY");
-    tour.toggle_debug_menu();
-    tour.pause(0.5, 0.8);
-    tour.step_row("UPS", true, evo_fast);
-    tour.say("Sped up, generations fly by. The census at the lower left counts the living of each "
-             "tribe, and the graph at the lower right counts them all. In this run the pupils of "
-             "Demo, in orange, take over the meadow.");
-    tour.wait(7);
-    tour.caption("LOWER LEFT: THE CENSUS, A ROW PER TRIBE: DEMO, DOTIO, I4SIM");
-    tour.wait(17);
-    tour.listen();
-    if (const auto count = evo::census(evo_application(tour).world());
-        count.tribes.empty() || 10 * count.tribes[evo::school::demo_tribe] < 9 * count.population)
-        throw std::runtime_error("The tour says Demo's tribe takes over Evo's meadow, and it did not: " +
-                                 evo_application(tour).status());
 
     tour.chapter("Evo: senses, a network and a genome",
                  "A click shows a brain at work: 32 senses, 12 hidden units and 3 outputs. Its 435 weights "
                  "are the genome, and a child gets each changed with a chance of 8 percent. School is "
                  "gradient descent on what a teacher sensed and did.",
                  Audience::programmers);
-    tour.step_row("UPS", false, evo_fast);
-    tour.toggle_debug_menu();
     tour.caption("A CLICK SHOWS WHAT A CREATURE SENSES AND ITS BRAIN AT WORK");
     tour.say("For programmers. A click shows a brain at work. Thirty-two senses go in: the "
              "direction of its food, its speed and its hunger, and how near bodies, walls and "
@@ -980,97 +934,37 @@ void evo_part(Tour &tour) {
     require_evo_brain(tour, subject, "after the line about its outputs and genome");
     tour.caption("SCHOOL: GRADIENT DESCENT ON WHAT A TEACHER SENSED AND DID");
     tour.say("School is gradient descent on lessons: what a teacher sensed, and what it did next. "
-             "No teacher ever saw food. They headed for a waypoint, and in the meadow food takes "
+             "No teacher ever saw food. They headed for a waypoint, and in Evo food takes "
              "the waypoint's place.");
     tour.listen();
     require_evo_brain(tour, subject, "after the line about school");
-    tour.caption("HABITATS IN THE SETTINGS LEADS TO EVO'S OTHER HABITATS");
-    evo_to_habitats(tour);
-    tour.click_listed_card(evo_hunted_maze, evo_cards);
+    tour.scroll(-evo_close_notches);
 
-    tour.chapter(
-        "Evo: hunters, calls and duels",
-        "A maze with hunters: pupils of Demo that chase grazers as they learned to walk to a waypoint. Calls "
-        "that have no meaning yet. Creatures as codes that duel, and imitation within a lifetime.");
-    tour.caption("A MAZE WITH HUNTERS: THE RINGS CATCH THE DISCS");
-    tour.say("Back to plain language. This is a maze, with hunters: the rings. They went to school "
-             "too, and what they learned as walking to a waypoint is now chasing prey.");
-    tour.play(evo_hunter_seconds, [&](int) {
-        tour.aim_at(evo_creature_point(tour, evo::Role::hunter, [&](const evo::Creature &hunter) {
-                        return std::optional(-kinetra::length(tour.camera().world_to_screen(hunter.position) -
-                                                              tour.pointer()));
-                    }).value_or(tour.pointer()));
-    });
-    tour.listen();
-    tour.say("No teacher ever met a hunter, so no pupil knows how to flee. If fleeing comes, it "
-             "comes from evolution.");
-    tour.move_to(at(tour, .5f, .04f));
-    tour.listen();
-    tour.caption("PALE CIRCLES: CREATURES THAT CALL");
-    tour.say("The pale circles are calls. No teacher calls either, so what a call means is left to "
-             "evolution. So far it means nothing: over thirty simulated minutes, a meadow that "
-             "hears did no better than a deaf one.");
-    tour.listen();
-    tour.caption("ALSO IN EVO: CREATURES AS CODES, DUELS, AND IMITATION WITHIN A LIFETIME");
-    tour.say("A creature can be shared as a line of text, and two of them can duel, to see whose "
-             "children outlive the other's. And with imitation on, a creature also learns from "
-             "its best fed neighbor while it lives.");
-    tour.listen();
-    tour.caption("HABITATS, THEN THE FIRST PAGE: A MEADOW WITH CAMPS");
-    evo_to_habitats(tour);
-    tour.click_listed_card(evo_camps, evo_cards);
 
-    tour.chapter("Evo: camps, fire and a village",
-                 "Grazers carry wood and stone to camps and find fire, then huts, fields and carts. "
-                 "Know-how is taught; how much they work is inherited, and evolves.");
-    tour.caption("WOOD AND STONE LIE IN THE MEADOW, AND FED GRAZERS CARRY THEM TO A CAMP");
-    tour.say("This meadow has hunters too, and something new: wood and stone. A grazer that has eaten "
-             "enough picks them up and carries them to a camp of its tribe.");
+    tour.chapter("Evo: a line that grows and settles",
+                 "Food gives children with mutations; sped up, the ladder at the top counts the line's first "
+                 "child, camp, fire, hut and field.");
+    tour.caption("FOOD IS GREEN: ENOUGH OF IT GIVES A CHILD, NONE OF IT IS THE END");
+    tour.say("Back to plain language. A creature that eats enough has a child, which gets its brain with small random "
+             "changes. One that runs out of energy is gone. Nothing else scores them.");
+    tour.term("MUTATION: A CHILD GETS ITS PARENT'S BRAIN WITH SMALL RANDOM CHANGES");
     tour.listen();
-    tour.caption("A CAMP TRIES TO LIGHT A FIRE: ONE TRY IN TWENTY CATCHES");
+
+    tour.caption("UPS: EIGHT TIMES AS FAST, SO GENERATIONS FLY BY");
     tour.toggle_debug_menu();
     tour.pause(0.5, 0.8);
-    tour.step_row("UPS", true, evo_faster);
-    tour.say("At a camp they try to light a fire, and mostly fail. When a try catches, that creature "
-             "knows fire. Its children are taught it, and others of its tribe learn it in the fire's "
-             "light. No gene holds it: it is knowledge, and it can be lost.");
-    tour.term("KNOW-HOW: FOUND BY TRYING, TAUGHT TO CHILDREN, SEEN AT A FIRE, NOT INHERITED");
+    tour.step_row("UPS", true, evo_fast);
+    tour.say("Sped up, generations fly by. The ladder at the top counts what its line has reached: "
+             "its first child, a camp, a fire, a hut and a field.");
+    tour.wait(24);
     tour.listen();
-    tour.caption("IN A FIRE'S LIGHT NO HUNTER CATCHES A GRAZER");
-    tour.say("In the light of a fire no hunter smells or catches a grazer. Measured on eight seeds, "
-             "a meadow with fire held almost half as many grazers again as one without.");
-    tour.move_to(evo_camp_point(
-        tour, [](const evo::Camp &camp) { return camp.fire ? std::optional(camp.center) : std::nullopt; },
-        "a fire"));
-    tour.listen();
-    tour.caption("BY ITS FIRE A CAMP FINDS THE NEXT CRAFTS: HUTS, FIELDS, CARTS");
-    tour.say("By its fire a camp finds the next crafts, one after the other. Huts, where a grazer is "
-             "safe without a fire. Fields, which a grazer sows and which then grow food. And the "
-             "wheel: carts that carry more, from farther away.");
-    tour.listen();
-    tour.step_row("UPS", false, evo_faster);
+    tour.step_row("UPS", false, evo_fast);
     tour.toggle_debug_menu();
-    tour.caption("A HUT: SHELTER WITHOUT A FIRE");
-    tour.move_to(evo_camp_point(
-        tour,
-        [](const evo::Camp &camp) { return camp.hut_count > 0 ? std::optional(camp.huts[0]) : std::nullopt; },
-        "a hut"));
-    tour.wait(2.2);
-    tour.caption("A FIELD: SOWN SEEDS RIPEN INTO FOOD");
-    tour.move_to(evo_camp_point(
-        tour,
-        [](const evo::Camp &camp) { return camp.field ? std::optional(camp.field->center) : std::nullopt; },
-        "a field"));
-    tour.wait(2.2);
-    if (evo_application(tour).world().tally().carts == 0)
-        throw std::runtime_error(
-            "The tour says the camps make carts in Evo's settling meadow, and none did: " +
-            evo_application(tour).status());
-    tour.caption("LOWER LEFT: DILIGENCE, HOW MUCH A LINE WORKS, IS INHERITED AND EVOLVES");
-    tour.say("How much a creature works is inherited, as its brain is. Over many runs it falls. A "
-             "tribe does better when all work, but inside a tribe the one that works less has more "
-             "children. Nobody wrote that rule. Evolution found it.");
-    tour.term("DILIGENCE: A CHILD GETS ITS PARENT'S WITH A SMALL RANDOM CHANGE");
+
+    tour.caption("ALSO IN EVO: THE OPEN WORLD, A RIVER, CODES AND DUELS");
+    tour.say("Evo's page has two more worlds that start at once: an open "
+             "world with three tribes, and a river. A creature can be shared as a line of text, and "
+             "two of them can duel, to see whose children outlive the other's.");
     tour.listen();
     tour.caption("HABITATS, THEN THE LAUNCHER");
     evo_to_habitats(tour);

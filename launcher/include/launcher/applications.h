@@ -20,34 +20,12 @@ namespace launcher {
 
 enum class Variant { demo, dotio, i4sim, evo };
 
-enum class EvoHabitat {
-    meadow,
-    meadow_with_hunters,
-    maze,
-    maze_with_hunters,
-    rift,
-    rift_with_tools,
-    meadow_with_camps,
-    open_world,
-    settlers,
-    one_line,
-    river
-};
+enum class EvoHabitat { one_line, open_world, river };
 inline constexpr auto evo_habitat_count = static_cast<std::size_t>(EvoHabitat::river) + 1;
 std::string evo_habitat_name(EvoHabitat habitat);
 EvoHabitat evo_habitat_named(std::string_view name);
-inline constexpr std::uint32_t evo_settlers_seed = 1;
-inline constexpr std::array<EvoHabitat, evo_habitat_count> evo_cards{EvoHabitat::one_line,
-                                                                     EvoHabitat::open_world,
-                                                                     EvoHabitat::settlers,
-                                                                     EvoHabitat::meadow_with_camps,
-                                                                     EvoHabitat::river,
-                                                                     EvoHabitat::meadow,
-                                                                     EvoHabitat::meadow_with_hunters,
-                                                                     EvoHabitat::maze,
-                                                                     EvoHabitat::maze_with_hunters,
-                                                                     EvoHabitat::rift,
-                                                                     EvoHabitat::rift_with_tools};
+inline constexpr std::array<EvoHabitat, evo_habitat_count> evo_cards{EvoHabitat::one_line, EvoHabitat::open_world,
+                                                                     EvoHabitat::river};
 constexpr std::size_t evo_card(EvoHabitat habitat) {
     std::size_t card = 0;
     while (evo_cards.at(card) != habitat)
