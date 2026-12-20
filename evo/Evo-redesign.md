@@ -1,6 +1,6 @@
 # Evo redesign: one line, from a creature to a village
 
-What Evo becomes, chosen by the user on 2026-12-18 ([issue 945](https://github.com/SMB-M87/Kinetra-Lab/issues/945)) as the combination of three proposals, A: Lineage, B: Village and C: Proving ground, whose pages and mockups are in [pull request 985](https://github.com/SMB-M87/Kinetra-Lab/pull/985). You start with one creature, as in A; her family becomes a tribe that settles, lights its first fire before the first night and climbs the crafts, as in B; and what the line learned over the generations is shown side by side, generation 1 against now, as in C. One run, one map, one ladder of goals. Until it is built, the rest of Evo's pages describe Evo as it is. Built so far, as ONE LINE: the measured pace and the sparse meadow ([issue 999](https://github.com/SMB-M87/Kinetra-Lab/issues/999)), the first minute on screen in look A ([issue 1032](https://github.com/SMB-M87/Kinetra-Lab/issues/1032)), the founder named by the seed instead of always ADA ([issue 1050](https://github.com/SMB-M87/Kinetra-Lab/issues/1050)) and the night with its hunters ([issue 1048](https://github.com/SMB-M87/Kinetra-Lab/issues/1048), [night and day](Evo-habitats#night-and-day)).
+What Evo becomes, chosen by the user on 2026-12-18 ([issue 945](https://github.com/SMB-M87/Kinetra-Lab/issues/945)) as the combination of three proposals, A: Lineage, B: Village and C: Proving ground, whose pages and mockups are in [pull request 985](https://github.com/SMB-M87/Kinetra-Lab/pull/985). You start with one creature, as in A; her family becomes a tribe that settles, lights its first fire before the first night and climbs the crafts, as in B; and what the line learned over the generations is shown side by side, generation 1 against now, as in C. One run, one map, one ladder of goals. On 2026-12-20 the user widened it to direction C, [PLAY and LAB](#play-and-lab-one-large-world) ([pull request 1195](https://github.com/SMB-M87/Kinetra-Lab/pull/1195)): this page's Evo becomes the PLAY view, beside a LAB view of the same world, in one large open world. Until it is built, the rest of Evo's pages describe Evo as it is. Built so far, as ONE LINE: the measured pace and the sparse meadow ([issue 999](https://github.com/SMB-M87/Kinetra-Lab/issues/999)), the first minute on screen in look A ([issue 1032](https://github.com/SMB-M87/Kinetra-Lab/issues/1032)), the founder named by the seed instead of always ADA ([issue 1050](https://github.com/SMB-M87/Kinetra-Lab/issues/1050)) and the night with its hunters ([issue 1048](https://github.com/SMB-M87/Kinetra-Lab/issues/1048), [night and day](Evo-habitats#night-and-day)).
 
 ## Table of contents
 
@@ -15,6 +15,7 @@ What Evo becomes, chosen by the user on 2026-12-18 ([issue 945](https://github.c
 - [Cost and risk](#cost-and-risk)
 - [First buildable step](#first-buildable-step)
 - [The first minute on screen](#the-first-minute-on-screen)
+- [PLAY and LAB, one large world](#play-and-lab-one-large-world)
 
 [Evo](Evo) · [Parent guide](Labs) · [Documentation index](Home)
 
@@ -107,3 +108,20 @@ Step 2 ([issue 1032](https://github.com/SMB-M87/Kinetra-Lab/issues/1032)) puts t
 | **A: chips.** The ladder as five chips that fill with their time; the name above her in large letters; a thin ring that fills clockwise | ![A at the first child: chips at the top, ADA in large letters over a thin ring, BO just born with FIRST CHILD above](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/2026-12-18-evo-d-step2-a-first-child.png) | ![A after the first fire: CHILD, CAMP and FIRE filled with their times, HUT next](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/2026-12-18-evo-d-step2-a-first-fire.png) |
 | **B: steps.** The ladder as a line of five steps with time and generation under each one reached; the name in a tag with its generation; a ring of ten segments | ![B at the first child: a line of steps, ADA GEN 0 in a tag over a ring of segments, BO GEN 1](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/2026-12-18-evo-d-step2-b-first-child.png) | ![B after the first fire: three steps reached with times and generations](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/2026-12-18-evo-d-step2-b-first-fire.png) |
 | **C: a line.** The ladder as one line of what is done, what is next and how many of five; the name in a callout beside her, with her energy as a bar in it and no ring | ![C at the first child: one line at the top, a callout ADA with a bar, BO with a smaller one](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/2026-12-18-evo-d-step2-c-first-child.png) | ![C after the first fire: the line says CHILD, CAMP and FIRE with times and NEXT: HUT](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/2026-12-18-evo-d-step2-c-first-fire.png) |
+
+## PLAY and LAB, one large world
+
+The user tried the web build on a phone on 2026-12-20 and found Evo "only fun as debug and with interaction", with a bad wait before most cards and the statistics in the middle of the screen. The investigation, its pictures and the user's answers are in [pull request 1195](https://github.com/SMB-M87/Kinetra-Lab/pull/1195) ([issue 1174](https://github.com/SMB-M87/Kinetra-Lab/issues/1174)); nothing of it is built yet.
+
+- **The wait** is the school before 8 of the 11 cards (AT SCHOOL natively, *PREPARING EVO* on the web, some 9 seconds on a CI runner). The fix is to remove it, not to shorten it.
+- **"Only fun as debug"** points at what the debug view draws for a chosen creature: its senses' reach, its goal, its brain at work and the layers, which play hides behind Shift+Ctrl and a click.
+- **The statistics** sit across a phone's screen by #1074's portrait band; the user wants them only on demand.
+- **The habitats feel too small**: a habitat is a 64 by 40 meadow, while OPEN WORLD already reveals seeded terrain as the camera pans.
+
+The user chose direction C: one running world with two views, switched by one PLAY / LAB button that keeps the time, the camera and the chosen creature.
+
+- **PLAY** is this page's Evo with the cuts of [From today's Evo](#from-todays-evo) made: the ladder, the line, a hand of FOOD, WOOD and STONE with charges, and the statistics behind a STATS button as a sheet.
+- **LAB** makes what debug shows the play of that view: tap a creature for its senses, goal and brain, a SEE row of layer buttons, the world's rules as live sliders, and DROUGHT, FIRE and HUNTERS in its hand.
+- **One large open world** (the user's own requirement, R7): OPEN WORLD's terrain gains regions of the habitats' kinds, meadow, maze walls, a rift with its gate and a river with its fords; the line starts in a meadow region, and the habitat cards return as places in that world. A headless measurement of frame time and pace on a phone comes before anything is drawn.
+
+The order, eight proposed steps, none an issue yet: every card starts at once and the eight school cards leave the launcher; PLAY's one screen with statistics on demand; PLAY's hand with charges; the switch with inspect by tap and the SEE row; LAB's live rules, recorded so a run replays; the large world; THEN AND NOW on its river; how a run ends. Which steps enter v0.3.0 is the user's choice.
