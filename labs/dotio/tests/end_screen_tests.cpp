@@ -676,28 +676,124 @@ TEST_CASE(
             }
 }
 
-TEST_CASE("fitting Dotio's card to the window again leaves one button row at most, and none when the buttons "
-          "fit beside PLAY AGAIN (#1168)") {
+TEST_CASE("fitting Dotio's card to the window again keeps one button row at most: a blank row only where the "
+          "centred row does not fit, and none once it does (#1168, #1185)") {
     kinetra::SyntheticInput synthetic;
     const auto none = synthetic.next_frame();
     const auto theme = kinetra::ui::default_theme();
     auto screen = dotio::end_screen_of(counted_round(), {}, {}, 42u);
     const auto sections = screen.sections.size();
-    const auto fit = [&](kinetra::Vec2 size, bool watch) {
+    const auto fit = [&](kinetra::Vec2 size, float scale, bool watch) {
         kinetra::ui::FrameState state;
-        const kinetra::ui::Frame frame(none, theme, kinetra::DebugMenu::scale(size), state, nullptr);
+        const kinetra::ui::Frame frame(none, theme, scale, state, nullptr);
         dotio::fit_end_screen(screen, frame, {{0, 0}, size}, watch);
         CHECK(screen.narrow_width == doctest::Approx(dotio::end_narrow_width * frame.scale()));
     };
-    fit({390, 844}, true);
-    fit({390, 844}, true);
+    fit({390, 844}, 2, true);
+    fit({390, 844}, 2, true);
+    CHECK_FALSE(screen.row);
     CHECK(screen.sections.size() == sections + 1);
     REQUIRE(dotio::button_row_section(screen));
     CHECK(*dotio::button_row_section(screen) == sections);
-    fit({1280, 800}, true);
+    fit({390, 844}, kinetra::DebugMenu::scale({390, 844}), true);
+    CHECK(screen.row);
     CHECK(screen.sections.size() == sections);
     CHECK_FALSE(dotio::button_row_section(screen));
+    fit({1280, 800}, kinetra::DebugMenu::scale({1280, 800}), false);
+    REQUIRE(screen.row);
+    CHECK(screen.row->widths.size() == 2);
+    CHECK(screen.sections.size() == sections);
     CHECK(notes_of(dotio::end_screen_of(counted_round(), {}, {}, 42u)) == nullptr);
+}
+
+TEST_CASE(
+    "Dotio's death overview puts REPLAYS, WATCH, LAUNCHER and PLAY AGAIN on one row centred on the card, "
+    "each a touch target around its whole label, upright, on its side and on a larger phone (#1185)") {
+    kinetra::SyntheticInput synthetic;
+    const auto none = synthetic.next_frame();
+    const auto theme = kinetra::ui::default_theme();
+    dotio::RoundEnd fullest = counted_round();
+    fullest.invulnerable_used = true;
+    dotio::RecordShown record;
+    record.before = dotio::Record{};
+    record.save_failed = true;
+    for (const bool full : {false, true})
+        for (const bool watch : {true, false})
+            for (const kinetra::Vec2 size :
+                 {kinetra::Vec2{360, 640}, kinetra::Vec2{640, 360}, kinetra::Vec2{412, 915},
+                  kinetra::Vec2{915, 412}, kinetra::Vec2{320, 568}, kinetra::Vec2{390, 844},
+                  kinetra::Vec2{844, 340}, kinetra::Vec2{1280, 800}}) {
+                CAPTURE(full);
+                CAPTURE(watch);
+                CAPTURE(size.x);
+                CAPTURE(size.y);
+                auto screen = full ? dotio::end_screen_of(fullest, {}, record, 42u)
+                                   : dotio::end_screen_of(counted_round(), {}, {}, 42u);
+                dotio::show_killcam(screen, dotio::killcam_seconds);
+                kinetra::ui::FrameState state;
+                const float scale = kinetra::DebugMenu::scale(size);
+                const kinetra::ui::Frame frame(none, theme, scale, state, nullptr);
+                const kinetra::ui::Rect area{{0, 0}, size};
+                dotio::fit_end_screen(screen, frame, area, watch);
+                CHECK_FALSE(dotio::button_row_section(screen));
+                const auto layout = kinetra::ui::end_screen_layout(frame, area, screen);
+                const auto launcher = dotio::launcher_layout(frame, area, screen);
+                const auto replays = dotio::replay_buttons_layout(frame, area, screen, launcher, watch);
+                std::vector<std::pair<kinetra::ui::Rect, std::string_view>> row{
+                    {replays.list, dotio::replays_button_label}};
+                if (watch)
+                    row.emplace_back(replays.watch, dotio::watch_button_label);
+                else
+                    CHECK(replays.watch.size.x == 0);
+                row.emplace_back(launcher, dotio::launcher_label);
+                row.emplace_back(layout.action, "PLAY AGAIN");
+                const float pad = theme.metrics.padding * scale;
+                for (std::size_t index = 0; index < row.size(); ++index) {
+                    const auto [rect, label] = row[index];
+                    CAPTURE(label);
+                    CHECK(rect.size.x >=
+                          kinetra::ui::text_width(theme, kinetra::ui::TextRole::body, label) * scale + pad -
+                              0.01f);
+                    CHECK(rect.size.y == doctest::Approx(layout.action.size.y));
+                    CHECK(rect.top() == doctest::Approx(layout.action.top()));
+                    CHECK(rect.left() >= layout.card.left() + 2 * pad - 0.01f);
+                    CHECK(rect.right() <= layout.card.right() - 2 * pad + 0.01f);
+                    if (index > 0)
+                        CHECK(rect.left() > row[index - 1].first.right());
+                }
+                const float middle = (row.front().first.left() + row.back().first.right()) / 2;
+                CHECK(middle == doctest::Approx(layout.card.center().x).epsilon(0.001));
+            }
+}
+
+TEST_CASE("with one button row, Dotio's card shows its not-counted reason and save note again, upright, "
+          "on its side and on a larger phone (#1185)") {
+    kinetra::SyntheticInput synthetic;
+    const auto none = synthetic.next_frame();
+    const auto theme = kinetra::ui::default_theme();
+    dotio::RoundEnd end = counted_round();
+    end.invulnerable_used = true;
+    dotio::RecordShown record;
+    record.before = dotio::Record{};
+    record.save_failed = true;
+    for (const kinetra::Vec2 size : {kinetra::Vec2{360, 640}, kinetra::Vec2{640, 360},
+                                     kinetra::Vec2{412, 915}, kinetra::Vec2{915, 412}}) {
+        CAPTURE(size.x);
+        CAPTURE(size.y);
+        auto screen = dotio::end_screen_of(end, {}, record, 42u);
+        dotio::show_killcam(screen, dotio::killcam_seconds);
+        kinetra::ui::FrameState state;
+        const kinetra::ui::Frame frame(none, theme, kinetra::DebugMenu::scale(size), state, nullptr);
+        const kinetra::ui::Rect area{{0, 0}, size};
+        dotio::fit_end_screen(screen, frame, area, true);
+        const auto layout = kinetra::ui::end_screen_layout(frame, area, screen);
+        std::size_t shown = 0;
+        for (std::size_t index = 0; index < screen.sections.size(); ++index)
+            if (std::holds_alternative<kinetra::ui::EndNotes>(screen.sections[index]) &&
+                layout.sections[index].size.y > 0)
+                ++shown;
+        CHECK(shown == 2);
+    }
 }
 
 namespace {
