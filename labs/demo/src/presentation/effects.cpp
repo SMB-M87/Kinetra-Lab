@@ -48,11 +48,13 @@ void Effects::advance(double elapsed, const Application &application, const kine
         break;
     case ActionResult::teleported:
         burst(sparks, at, teleport_sparks, motion_color::player, motion);
-        shake.add(teleport_shake);
+        if (motion.shake_scale > 0)
+            shake.add(teleport_shake);
         break;
     case ActionResult::no_route:
     case ActionResult::teleport_blocked:
-        shake.add(refused_shake);
+        if (motion.shake_scale > 0)
+            shake.add(refused_shake);
         break;
     case ActionResult::none:
         break;

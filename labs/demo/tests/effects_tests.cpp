@@ -121,6 +121,16 @@ TEST_CASE("in calm the actions show no sparks and no shake") {
     CHECK(offset.y == 0);
 }
 
+TEST_CASE("actions in calm leave no shake behind once calm is turned off") {
+    Played played(42);
+    played.act(PointerAction::teleport, {0, 0}, true, kinetra::ui::calm_motion);
+    played.act(PointerAction::teleport, {9999, 9999}, true, kinetra::ui::calm_motion);
+    CHECK(played.effects.shake.trauma() == 0);
+    const Vec2 offset = played.effects.shake.offset({});
+    CHECK(offset.x == 0);
+    CHECK(offset.y == 0);
+}
+
 TEST_CASE("a walk with no route only shakes, at the refused strength") {
     Played played(42);
     played.act(PointerAction::walk, {9999, 9999}, false);
