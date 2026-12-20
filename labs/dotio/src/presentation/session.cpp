@@ -435,9 +435,11 @@ class DotioSession final : public Session {
                     : replays.list.contains(pointer)      ? replays.list
                                                           : kinetra_lab::Guide::help_rect());
         const bool go_on = ui::end_screen(frame, area, *end_screen_, end_state_);
-        if (drawn_only && killcam_.ready() && end_state_.opacity() >= 1)
-            if (const auto view = dotio::killcam_view(frame, area, *end_screen_))
+        if (drawn_only && killcam_.ready() && frame.runtime())
+            if (const auto view = dotio::killcam_view(frame, area, *end_screen_)) {
+                kinetra::ScopedOpacity fade(frame.runtime()->renderer(), end_state_.opacity());
                 dotio::draw_killcam(frame, *view, *killcam_.shown(), killcam_live_, killcam_.progress());
+            }
         frame.cover({});
         const bool leave =
             launcher.size.x > 0 && ui::button(frame, launcher, dotio::launcher_label, dotio::end_screen_card);
