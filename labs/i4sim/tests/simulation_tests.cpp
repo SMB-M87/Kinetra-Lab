@@ -5966,6 +5966,38 @@ TEST_CASE("recovery compares the throughput after a disruption with the minute b
     CHECK(report.disruptions[0].before_per_minute == mover.before_per_minute);
     CHECK(report.disruptions[0].back_after == mover.back_after);
     CHECK(target_id(s, mover.start.disruption) == "APM4220_1");
+
+    const auto dir = std::filesystem::temp_directory_path() / "kinetra-i4sim-recovery";
+    std::filesystem::create_directories(dir);
+    s.dump(dir);
+    std::ifstream in(dir / "summary.json");
+    const auto summary = nlohmann::json::parse(in);
+    REQUIRE(summary["disruptions"].size() == 2);
+    const auto &written = summary["disruptions"][0];
+    CHECK(written["kind"] == "mover_failure");
+    CHECK(written["target"] == "APM4220_1");
+    CHECK(written["tick"] == mover.start.tick);
+    CHECK(written["seconds"].get<double>() == doctest::Approx(mover.start_seconds));
+    CHECK(written["endedSeconds"].get<double>() == doctest::Approx(*mover.ended_seconds));
+    CHECK(written["delayed"] == mover.start.delayed);
+    CHECK(written["beforePerMinute"].get<double>() == doctest::Approx(*mover.before_per_minute));
+    CHECK(written["nowPerMinute"].get<double>() == doctest::Approx(*mover.now_per_minute));
+    if (mover.back_after)
+        CHECK(written["backAfterSeconds"].get<double>() == doctest::Approx(*mover.back_after));
+    else
+        CHECK(written["backAfterSeconds"].is_null());
+    CHECK(summary["disruptions"][1]["kind"] == "producer_stop");
+}
+
+TEST_CASE("a run without disruptions writes none to its summary") {
+    auto s = seeded_run();
+    for (int i = 0; i < 100; ++i)
+        s.tick();
+    const auto dir = std::filesystem::temp_directory_path() / "kinetra-i4sim-no-disruptions";
+    std::filesystem::create_directories(dir);
+    s.dump(dir);
+    std::ifstream in(dir / "summary.json");
+    CHECK_FALSE(nlohmann::json::parse(in).contains("disruptions"));
 }
 
 TEST_CASE("a disruption too early for a window before it has no throughput to compare") {
