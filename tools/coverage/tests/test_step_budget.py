@@ -22,7 +22,7 @@ class SlowestTests(unittest.TestCase):
     def test_orders_by_time_and_keeps_failures(self):
         self.assertEqual(
             step_budget.slowest_tests(CTEST, 2),
-            [("kinetra_i4sim:the", 258.92), ("kinetra_evo:the", 240.71)],
+            [("kinetra_i4sim:the 8640x4800 factory", 258.92), ("kinetra_evo:the books", 240.71)],
         )
 
     def test_empty_output_has_none(self):
@@ -34,7 +34,7 @@ class Report(unittest.TestCase):
         line, over = step_budget.report(20 * 60, 30, CTEST)
         self.assertFalse(over)
         self.assertIn("20m 00s of 30m 00s, margin 10m 00s", line)
-        self.assertIn("`kinetra_i4sim:the` 259 s", line)
+        self.assertIn("`kinetra_i4sim:the 8640x4800 factory` 259 s", line)
 
     def test_over_budget_warns(self):
         line, over = step_budget.report(29 * 60 + 10, 30, "")

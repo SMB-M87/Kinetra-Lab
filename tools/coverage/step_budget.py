@@ -19,7 +19,7 @@ from collections.abc import Sequence
 
 BUDGET_SHARE = 0.75
 SLOWEST = 5
-PASSED = re.compile(r"Test +#\d+: (\S+) .*?(?:Passed|Failed|\*\*\*\w+) +([0-9.]+) sec")
+PASSED = re.compile(r"Test +#\d+: (.+?) \.*\s*(?:Passed|\*\*\*\S+(?: [A-Za-z]+)*) +([0-9.]+) sec")
 
 
 def slowest_tests(ctest_output: str, count: int = SLOWEST) -> list[tuple[str, float]]:
