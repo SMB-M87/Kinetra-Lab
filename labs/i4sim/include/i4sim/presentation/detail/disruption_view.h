@@ -8,6 +8,7 @@
 #include <kinetra/view/ui/theme.h>
 
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -39,6 +40,11 @@ std::optional<DisruptionChip> place_disruption_chip(const Simulation &simulation
                                                     const kinetra::Camera2D &camera, kinetra::Device device,
                                                     float density, float text_width,
                                                     std::optional<kinetra::ui::Rect> avoid);
+std::vector<DisruptionChip> place_disruption_chips(const Simulation &simulation,
+                                                   std::span<const Disruption> all,
+                                                   const kinetra::Camera2D &camera, kinetra::Device device,
+                                                   float density, float text_width,
+                                                   std::optional<kinetra::ui::Rect> avoid);
 bool disruption_chip_hit(const DisruptionChip &chip, kinetra::Vec2 point, kinetra::Device device,
                          float density);
 
@@ -48,6 +54,10 @@ std::optional<DisruptionChip> disruption_chip(const kinetra::ui::Theme &theme, c
                                               std::optional<Disruption> next, const kinetra::Camera2D &camera,
                                               kinetra::Device device, float density,
                                               std::optional<kinetra::ui::Rect> avoid);
+std::vector<DisruptionChip> disruption_chips(const kinetra::ui::Theme &theme, const Simulation &simulation,
+                                             std::span<const Disruption> next,
+                                             const kinetra::Camera2D &camera, kinetra::Device device,
+                                             float density, std::optional<kinetra::ui::Rect> avoid);
 void draw_disruption_chip(kinetra::Runtime &runtime, const DisruptionChip &chip, bool lit);
 void draw_recovery_panel(kinetra::Runtime &runtime, const RecoveryPanel &panel);
 }

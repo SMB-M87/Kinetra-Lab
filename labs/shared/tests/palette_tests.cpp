@@ -66,6 +66,14 @@ TEST_CASE("i4sim's traffic zones and the route and targets in them are told apar
     check_palette(drawn);
 }
 
+TEST_CASE("i4sim's closed aisle, its barrier and a rushed mover are told apart from the movers and routes") {
+    std::vector<kinetra::Color> drawn(i4sim::disruption_color::all.begin(),
+                                      i4sim::disruption_color::all.end());
+    drawn.insert(drawn.end(), i4sim::mover_color::all.begin(), i4sim::mover_color::all.end());
+    drawn.push_back(i4sim::target_color::route);
+    check_palette(drawn);
+}
+
 TEST_CASE("i4sim's heatmap grows lighter with the weight under every color vision") {
     constexpr int steps = 16;
     for (const auto vision : kinetra::color_visions) {

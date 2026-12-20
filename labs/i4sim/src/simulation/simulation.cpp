@@ -236,12 +236,15 @@ GoalResult Simulation::send_manual(std::size_t index, Vec2 target) {
     const int cell = grid.cell(target);
     if (grid.blocked(cell))
         return {GoalRejection::blocked};
+    const auto inside = floor_.closed_aisles_at(m.body.position);
+    if (floor_.closed_for(cell, inside))
+        return {GoalRejection::aisle_closed};
     const auto goal = fitting_point(grid, target, m.body.half_extents);
     if (!goal)
         return {GoalRejection::no_room};
     if (grid.path(m.body.position, *goal, m.body.half_extents).empty())
         return {GoalRejection::unreachable};
-    if (floor_.closed_for(grid.cell(*goal), floor_.closed_aisles_at(m.body.position)))
+    if (floor_.closed_for(grid.cell(*goal), inside))
         return {GoalRejection::aisle_closed};
     goals().set(m, *goal);
     m.goal_source = GoalKind::manual;

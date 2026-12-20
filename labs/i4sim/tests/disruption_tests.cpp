@@ -112,7 +112,8 @@ TEST_CASE("an aisle closes and opens at the next tick boundary and is recorded")
     CHECK(s.disrupt({DisruptionKind::aisle_block, aisle, false}));
     CHECK_FALSE(s.floor_plan().aisle_closed(int(aisle)));
     CHECK(s.disruptions()[1].tick == 12);
-    const auto cells = std::size_t(s.floor_plan().grid().width() * s.floor_plan().grid().height());
+    const auto cells =
+        std::size_t(s.floor_plan().grid().width()) * std::size_t(s.floor_plan().grid().height());
     CHECK_THROWS_AS(s.disrupt({DisruptionKind::aisle_block, cells, true}), std::out_of_range);
 }
 
@@ -190,6 +191,11 @@ TEST_CASE("a goal inside a closed aisle is unreachable until it opens") {
         ++outside;
     REQUIRE(outside < s.fleet().movers.size());
     CHECK(s.move_to(outside, middle).rejection == GoalRejection::aisle_closed);
+    for (const int cell : s.floor_plan().aisle_cells(int(aisle))) {
+        CAPTURE(cell);
+        CHECK(s.move_to(outside, s.floor_plan().grid().center(cell)).rejection ==
+              GoalRejection::aisle_closed);
+    }
     s.disrupt({DisruptionKind::aisle_block, aisle, false});
     CHECK(s.move_to(outside, middle));
 }
@@ -370,7 +376,7 @@ TEST_CASE("a scenario closes an aisle by position or cell and rushes a product b
     CHECK(refused(R"({"seconds": 1, "product": "4"})").find("a product number") != std::string::npos);
     CHECK(refused(R"({"seconds": 1, "aisle": "4"})").find("a cell number or a position") !=
           std::string::npos);
-    CHECK(refused(R"({"seconds": 1, "aisle": {"x": 1}})").find("y") != std::string::npos);
+    CHECK(refused(R"({"seconds": 1, "aisle": {"x": 1}})").find('y') != std::string::npos);
     CHECK(refused(R"({"seconds": 1, "aisle": 4, "product": 4})").find("one of") != std::string::npos);
     CHECK_THROWS_WITH_AS(resolve_disruption(s, DisruptionKind::aisle_block, "-5,-5", false),
                          doctest::Contains("names no aisle on free floor"), std::runtime_error);
