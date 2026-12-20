@@ -790,15 +790,15 @@ try: Run a blueprint to its time cap, or press P at any moment.
 
 ```card id=i4sim.disruption.chip
 title: Break or repair
-what: Breaks the selected mover or stops the selected producer, as C does; once broken, it repairs it.
+what: Breaks the selected mover or stops the selected producer, as C does; then repairs it.
 why: A disruption is recorded at a tick boundary, so the same run with it repeats exactly.
 try: Break a mover in a busy aisle and watch the others route around it.
 ```
 
 ```card id=i4sim.disruption.recovery
 title: Recovery
-what: The last disruption, the throughput since compared with the minute before it, and when it was back.
-why: Back means the throughput reached nine tenths of what it was; the report and summary.json show the same numbers.
+what: The last disruption, its throughput against the minute before, and when it was back.
+why: Back means nine tenths of the earlier throughput; the report and summary.json agree.
 try: Break a mover, repair it half a minute later, and wait until it says back.
 ```
 

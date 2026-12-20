@@ -9,7 +9,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
         kinetra::ui::ExplainCard{
             "i4sim.disruption.chip",
             "Break or repair",
-            "Breaks the selected mover or stops the selected producer, as C does; once broken, it repairs it.",
+            "Breaks the selected mover or stops the selected producer, as C does; then repairs it.",
             "A disruption is recorded at a tick boundary, so the same run with it repeats exactly.",
             "Break a mover in a busy aisle and watch the others route around it.",
             "labs/i4sim/docs/cards.md#disruptions",
@@ -17,8 +17,8 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
         kinetra::ui::ExplainCard{
             "i4sim.disruption.recovery",
             "Recovery",
-            "The last disruption, the throughput since compared with the minute before it, and when it was back.",
-            "Back means the throughput reached nine tenths of what it was; the report and summary.json show the same numbers.",
+            "The last disruption, its throughput against the minute before, and when it was back.",
+            "Back means nine tenths of the earlier throughput; the report and summary.json agree.",
             "Break a mover, repair it half a minute later, and wait until it says back.",
             "labs/i4sim/docs/cards.md#disruptions",
         },

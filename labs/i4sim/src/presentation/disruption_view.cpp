@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -32,7 +33,9 @@ bool overlapping(const ui::Rect &a, const ui::Rect &b) {
 }
 
 std::string percent_text(double share) {
-    return std::to_string(static_cast<long long>(std::lround(share * 100))) + "%";
+    char text[32];
+    std::snprintf(text, sizeof text, "%.0f%%", share * 100);
+    return text;
 }
 }
 
