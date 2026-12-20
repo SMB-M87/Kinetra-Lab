@@ -23,16 +23,27 @@ class ViewControl {
 
     std::optional<std::size_t> selected_mover() const { return selected_mover_; }
     std::optional<std::size_t> selected_producer() const { return selected_producer_; }
+    std::optional<int> selected_aisle() const { return selected_aisle_; }
+    void select_aisle(int origin) {
+        selected_aisle_ = origin;
+        selected_producer_.reset();
+    }
+    void clear_selected_aisle() { selected_aisle_.reset(); }
     void select_mover(std::size_t index) {
         selected_mover_ = index;
         selected_producer_.reset();
+        selected_aisle_.reset();
     }
-    void select_producer(std::size_t index) { selected_producer_ = index; }
+    void select_producer(std::size_t index) {
+        selected_producer_ = index;
+        selected_aisle_.reset();
+    }
     void clear_selected_mover() { selected_mover_.reset(); }
     void clear_selected_producer() { selected_producer_.reset(); }
     void forget_selection() {
         selected_mover_.reset();
         selected_producer_.reset();
+        selected_aisle_.reset();
     }
 
     bool camera_locked() const { return camera_locked_; }
@@ -59,6 +70,7 @@ class ViewControl {
   private:
     ViewLayers layers_;
     std::optional<std::size_t> selected_mover_, selected_producer_;
+    std::optional<int> selected_aisle_;
     bool camera_locked_{};
     bool fit_pending_{};
     kinetra::ZoomControl zoom_;

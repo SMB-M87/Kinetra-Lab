@@ -13,6 +13,7 @@
 #include <kinetra/view/synthetic_input.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -21,6 +22,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace i4sim {
 
@@ -100,11 +102,22 @@ class ControlledRun {
 
   private:
     void disrupt(std::span<const std::string_view> words) {
-        constexpr std::string_view usage = "usage: disrupt <mover|producer> <id or index> [repair]";
+        constexpr std::string_view usage =
+            "usage: disrupt <mover|producer> <id or index> [repair] | disrupt aisle <x,y or cell> [repair] | "
+            "disrupt rush <product>";
+        constexpr std::array<std::pair<std::string_view, DisruptionKind>, 4> kinds{
+            {{"mover", DisruptionKind::mover_failure},
+             {"producer", DisruptionKind::producer_stop},
+             {"aisle", DisruptionKind::aisle_block},
+             {"rush", DisruptionKind::rush_order}}};
+        const auto named =
+            words.empty()
+                ? kinds.end()
+                : std::ranges::find(kinds, words[0], &std::pair<std::string_view, DisruptionKind>::first);
         if (words.size() < 2 || words.size() > 3 || (words.size() == 3 && words[2] != "repair") ||
-            (words[0] != "mover" && words[0] != "producer"))
+            named == kinds.end() || (named->second == DisruptionKind::rush_order && words.size() == 3))
             throw std::invalid_argument(std::string(usage));
-        const auto kind = words[0] == "mover" ? DisruptionKind::mover_failure : DisruptionKind::producer_stop;
+        const auto kind = named->second;
         controller_.disrupt(resolve_disruption(controller_.simulation(), kind, words[1], words.size() == 3));
     }
 

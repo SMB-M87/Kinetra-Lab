@@ -16,9 +16,12 @@
 #include <string>
 #include <vector>
 
+using i4sim::AppliedDisruption;
 using i4sim::BlueprintSession;
 using i4sim::CompareChoice;
 using i4sim::ComparedRun;
+using i4sim::Disruption;
+using i4sim::DisruptionKind;
 using i4sim::MotionSettings;
 using i4sim::Simulation;
 
@@ -49,7 +52,12 @@ Simulation separate(const std::filesystem::path &path, std::optional<CompareChoi
 
 void keep_up(const BlueprintSession &leader, ComparedRun &run) {
     run.follow(leader);
-    kinetra_lab::lockstep(leader.simulation().ticks(), [&] { return run.ticks(); }, [&] { run.step(); });
+    kinetra_lab::lockstep(
+        leader.simulation().ticks(), [&] { return run.ticks(); },
+        [&] {
+            run.mirror(leader.simulation());
+            run.step();
+        });
 }
 
 void play(BlueprintSession &leader, ComparedRun &run, const std::vector<double> &frames) {
@@ -241,4 +249,78 @@ TEST_CASE("the differences between two settings name every choice whose value di
          {CompareChoice::junction_traffic, CompareChoice::make_way, CompareChoice::safety_stop})
         CHECK(i4sim::compare_differences(a, i4sim::compared(a, choice)) ==
               std::vector<CompareChoice>{choice});
+}
+
+namespace {
+std::size_t open_aisle(const Simulation &simulation) {
+    const auto &floor = simulation.floor_plan();
+    const int cells = floor.grid().width() * floor.grid().height();
+    for (int cell = cells / 2; cell < cells; ++cell)
+        if (floor.aisle_origin(cell) && floor.aisle_cells(cell).size() > 2)
+            return std::size_t(cell);
+    FAIL("no aisle on the floor");
+    return 0;
+}
+
+std::optional<std::size_t> carried(const Simulation &simulation) {
+    for (const auto &mover : simulation.fleet().movers)
+        if (mover.product)
+            return std::size_t(*mover.product);
+    return std::nullopt;
+}
+
+struct Disrupted {
+    std::uint64_t leader, compared;
+    std::vector<AppliedDisruption> leader_records, compared_records;
+};
+
+Disrupted disrupt_both() {
+    BlueprintSession leader(seed, true, ups);
+    REQUIRE(leader.load(factory()));
+    ComparedRun run(leader, CompareChoice::guarantee);
+    play(leader, run, uneven_frames(120));
+    const auto aisle = open_aisle(leader.simulation());
+    REQUIRE(leader.simulation().disrupt({DisruptionKind::aisle_block, aisle, true}));
+    play(leader, run, uneven_frames(60));
+    std::optional<std::size_t> product;
+    for (int frame = 0; frame < 600 && !product; ++frame) {
+        play(leader, run, {1.0 / 60});
+        product = carried(leader.simulation());
+    }
+    REQUIRE(product);
+    REQUIRE(leader.simulation().disrupt({DisruptionKind::rush_order, *product, true}));
+    play(leader, run, uneven_frames(240));
+    REQUIRE(leader.simulation().disrupt({DisruptionKind::aisle_block, aisle, false}));
+    play(leader, run, uneven_frames(60));
+    return {leader.simulation().fingerprint(), run.simulation().fingerprint(),
+            leader.simulation().disruptions(), run.simulation().disruptions()};
+}
+}
+
+TEST_CASE("a closed aisle and a rush order of the leader reach the compared run at the same tick") {
+    const auto first = disrupt_both();
+    REQUIRE(first.leader_records.size() == 3);
+    REQUIRE(first.compared_records.size() == first.leader_records.size());
+    for (std::size_t i = 0; i < first.leader_records.size(); ++i) {
+        CAPTURE(i);
+        CHECK(first.compared_records[i].disruption == first.leader_records[i].disruption);
+        CHECK(first.compared_records[i].tick == first.leader_records[i].tick);
+    }
+    CHECK(first.compared != first.leader);
+    const auto second = disrupt_both();
+    CHECK(second.leader == first.leader);
+    CHECK(second.compared == first.compared);
+    CHECK(second.compared_records == first.compared_records);
+}
+
+TEST_CASE("a scheduled disruption the compared run applies itself is not applied twice") {
+    const auto path = i4sim::test::fixture_blueprint("aisle-rush-environment");
+    BlueprintSession leader(seed, true, ups);
+    REQUIRE(leader.load(path));
+    ComparedRun run(leader, CompareChoice::guarantee);
+    play(leader, run, uneven_frames(3600));
+    REQUIRE_FALSE(leader.simulation().disruptions().empty());
+    CHECK(run.simulation().disruptions().size() == leader.simulation().disruptions().size());
+    for (std::size_t i = 0; i < run.simulation().disruptions().size(); ++i)
+        CHECK(run.simulation().disruptions()[i].tick == leader.simulation().disruptions()[i].tick);
 }

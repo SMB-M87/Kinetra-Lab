@@ -927,6 +927,7 @@ TEST_CASE("each goal rejection has its own message") {
     CHECK(i4sim::goal_rejection_message(GoalRejection::blocked) == "GOAL REJECTED: CELL BLOCKED");
     CHECK(i4sim::goal_rejection_message(GoalRejection::no_room) == "GOAL REJECTED: NO ROOM FOR THE MOVER");
     CHECK(i4sim::goal_rejection_message(GoalRejection::unreachable) == "GOAL REJECTED: NO ROUTE");
+    CHECK(i4sim::goal_rejection_message(GoalRejection::aisle_closed) == "GOAL REJECTED: AISLE CLOSED");
 }
 
 TEST_CASE("a captured pointer selects nothing and does not zoom") {
@@ -1836,4 +1837,45 @@ TEST_CASE("every row of every section and list of the debug menu has its own val
         FAIL_CHECK(problem);
     CHECK(found.labels.size() > 40);
     CHECK(found.labels.contains("i4sim.sections.systems"));
+}
+
+TEST_CASE("a mover that carries a product offers U RUSH next to B, and U rushes its order once") {
+    FactoryController controller(42, true, 400);
+    REQUIRE(controller.load(factory));
+    auto camera = camera_for(controller);
+    SyntheticInput input;
+    std::optional<std::size_t> carrier;
+    for (int step = 0; step < 4000 && !carrier; ++step) {
+        frame(controller, camera, input, 1.0 / 60);
+        const auto &movers = controller.simulation().fleet().movers;
+        for (std::size_t i = 0; i < movers.size() && !carrier; ++i)
+            if (movers[i].product)
+                carrier = i;
+    }
+    REQUIRE(carrier);
+    const auto product = *controller.simulation().fleet().movers[*carrier].product;
+    controller.time().set_paused(true);
+    frame(controller, camera,
+          click(input, camera, controller.simulation().fleet().movers[*carrier].body.position));
+    REQUIRE(controller.selected_mover() == carrier);
+    const auto offered = controller.selected_disruptions();
+    REQUIRE(offered.size() == 2);
+    CHECK(offered[0].kind == i4sim::DisruptionKind::mover_failure);
+    CHECK(offered[1] == i4sim::Disruption{i4sim::DisruptionKind::rush_order, std::size_t(product), true});
+    frame(controller, camera, tap(input, FactoryAction::rush));
+    CHECK(controller.simulation().production().rushed(product));
+    const auto records = controller.simulation().disruptions().size();
+    CHECK_MESSAGE(controller.selected_disruptions().size() == 1, "a rushed order is offered no second rush");
+    frame(controller, camera, tap(input, FactoryAction::rush));
+    CHECK(controller.simulation().disruptions().size() == records);
+}
+
+TEST_CASE("U rushes nothing without a selected carrier, and U is the rush key") {
+    CHECK(key_of(FactoryAction::rush) == Key::u);
+    FactoryController controller(42, true, 400);
+    REQUIRE(controller.load(factory));
+    auto camera = camera_for(controller);
+    SyntheticInput input;
+    frame(controller, camera, tap(input, FactoryAction::rush));
+    CHECK(controller.simulation().disruptions().empty());
 }

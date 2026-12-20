@@ -40,6 +40,7 @@ enum class FactoryAction {
     report,
     disrupt,
     compare,
+    rush,
     count
 };
 using FactoryActions = kinetra::Actions<FactoryAction>;
@@ -49,6 +50,7 @@ struct PanelState {
     bool pointer_captured{};
     bool debug_mode{true};
     bool world_drag{};
+    bool start_button{true};
 };
 
 kinetra::Aabb start_button(Vec2 viewport);
@@ -86,6 +88,9 @@ class FactoryController {
     const kinetra::Trail *trail(std::size_t index) const { return view_.trail(index); }
     std::optional<std::size_t> selected_producer() const { return view_.selected_producer(); }
     std::optional<Disruption> selected_disruption() const;
+    std::optional<Disruption> selected_rush() const;
+    std::vector<Disruption> selected_disruptions() const;
+    std::optional<int> selected_aisle() const { return view_.selected_aisle(); }
     bool disrupt(Disruption disruption);
 
     const std::string &message() const { return blueprint_.message(); }
@@ -112,7 +117,7 @@ class FactoryController {
     friend struct test::SessionAccess;
 
     void handle_keys(const FactoryActions &actions, kinetra::Camera2D &camera);
-    void handle_pointer(const FactoryActions &actions, const kinetra::Camera2D &camera);
+    void handle_pointer(const FactoryActions &actions, const kinetra::Camera2D &camera, bool start_shown);
     void pick(Vec2 at, const kinetra::Camera2D &camera, kinetra::Device device, bool toggle);
 
     BlueprintSession blueprint_;

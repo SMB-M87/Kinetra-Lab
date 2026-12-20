@@ -123,6 +123,7 @@ enum class GoalRejection {
     blocked,
     no_room,
     unreachable,
+    aisle_closed,
 };
 struct GoalResult {
     std::optional<GoalRejection> rejection;
@@ -144,6 +145,7 @@ struct Product {
     std::optional<std::size_t> mover, producer;
     std::uint64_t created{}, finished{}, transport_ticks{}, processing_ticks{};
     double distance{};
+    bool rush{};
 };
 struct PassingDetails {
     std::uint64_t id;

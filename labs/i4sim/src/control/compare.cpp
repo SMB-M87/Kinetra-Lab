@@ -1,6 +1,7 @@
 #include "i4sim/control/compare.h"
 #include "i4sim/simulation/detail/motion_step.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <stdexcept>
 #include <vector>
@@ -128,6 +129,13 @@ void ComparedRun::follow(const BlueprintSession &leader) {
         simulation_.run();
     else if (lead.state() == RunState::paused)
         simulation_.pause();
+}
+
+void ComparedRun::mirror(const Simulation &leader) {
+    const auto next = simulation_.ticks() + 1;
+    const auto due = std::ranges::equal_range(leader.disruptions(), next, {}, &AppliedDisruption::tick);
+    for (const auto &applied : due)
+        simulation_.disrupt(applied.disruption);
 }
 
 void ComparedRun::step() {

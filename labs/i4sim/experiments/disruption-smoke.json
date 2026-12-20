@@ -1,9 +1,9 @@
 {
   "lab": "i4sim",
-  "description": "Disruption smoke experiment: the test floor with a mover that fails at 20 s and a producer that stops at 30 s, both repaired, against the same floor undisturbed",
+  "description": "Disruption smoke experiment: the test floor with a mover that fails at 20 s and a producer that stops at 30 s, both repaired, and with an aisle closed from 20 s to 50 s and a product rushed at 25 s, against the same floor undisturbed",
   "seconds": 70,
   "budgetSeconds": 60,
-  "scenarios": ["test-environment", "disruption-environment"],
+  "scenarios": ["test-environment", "disruption-environment", "aisle-rush-environment"],
   "seeds": {"from": 1, "count": 2},
   "baseline": "original",
   "variants": {

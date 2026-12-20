@@ -644,3 +644,13 @@ TEST_CASE("a bench floor's scripted disruptions are applied in its runs, the sam
     check_same(disrupted, again);
     CHECK(disrupted.completed <= calm.completed);
 }
+
+TEST_CASE("a bench floor's scripted aisle and rush are applied in its runs, the same each time") {
+    const auto bench = adapter({"aisle-rush-environment", "test-environment"},
+                               {{"original", R"({"profile": "original"})"}}, 60);
+    REQUIRE(bench.floors()[0].disruptions.size() == 3);
+    const auto disrupted = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
+    const auto again = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
+    CHECK(disrupted.disruptions == 3);
+    check_same(disrupted, again);
+}

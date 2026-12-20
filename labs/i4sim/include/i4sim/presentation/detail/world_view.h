@@ -49,6 +49,11 @@ inline constexpr kinetra::Color route{0.15f, 0.3f, 1}, retreat{0.6f, 0.4f, 0.65f
 inline constexpr std::array all{route, retreat, passing};
 }
 
+namespace disruption_color {
+inline constexpr kinetra::Color closed{0.42f, 0.46f, 0.55f}, barrier{0.6f, 0.6f, 1}, rush{0, 1, 1};
+inline constexpr std::array all{closed, barrier, rush};
+}
+
 kinetra::Color heatmap_color(float share);
 
 inline constexpr float arrow_reference_extents = 1;
@@ -62,6 +67,8 @@ void draw_world(kinetra::Runtime &runtime, const Simulation &simulation, const V
                 std::optional<std::size_t> selected_mover, const MoverTrails &trails = {});
 void draw_world(kinetra::Runtime &runtime, const Simulation &simulation, const ViewLayers &layers,
                 std::optional<std::size_t> selected_mover, float blend, const MoverTrails &trails = {});
+
+void draw_selected_aisle(kinetra::Runtime &runtime, const Simulation &simulation, int origin);
 
 void explain_world(kinetra::ui::Frame &frame, const Simulation &simulation);
 

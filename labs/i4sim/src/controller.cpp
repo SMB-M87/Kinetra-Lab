@@ -42,6 +42,7 @@ const kinetra::Bindings<FactoryAction> &bindings() {
         result[FactoryAction::borders] = {{{Key::five}}, {}};
         result[FactoryAction::detection] = {{{Key::six}}, {}};
         result[FactoryAction::disrupt] = {{{Key::b}}, {}};
+        result[FactoryAction::rush] = {{{Key::u}}, {}};
         result[FactoryAction::compare] = {{{Key::c}}, {}};
         return result;
     }();
@@ -58,6 +59,8 @@ std::string goal_rejection_message(GoalRejection rejection) {
         return "GOAL REJECTED: CELL BLOCKED";
     case GoalRejection::no_room:
         return "GOAL REJECTED: NO ROOM FOR THE MOVER";
+    case GoalRejection::aisle_closed:
+        return "GOAL REJECTED: AISLE CLOSED";
     case GoalRejection::unreachable:
         break;
     }
@@ -123,6 +126,9 @@ void FactoryController::handle_keys(const FactoryActions &actions, Camera2D &cam
     if (hit(FactoryAction::disrupt))
         if (const auto next = selected_disruption())
             disrupt(*next);
+    if (hit(FactoryAction::rush))
+        if (const auto next = selected_rush())
+            disrupt(*next);
     const std::pair<FactoryAction, Layer> layer_actions[]{
         {FactoryAction::grid, Layer::grid},       {FactoryAction::heatmap, Layer::heatmap},
         {FactoryAction::paths, Layer::paths},     {FactoryAction::forces, Layer::forces},
@@ -139,16 +145,37 @@ void FactoryController::handle_keys(const FactoryActions &actions, Camera2D &cam
 kinetra::ui::Rect target_screen_box(const Simulation &simulation, const Camera2D &camera, DisruptionKind kind,
                                     std::size_t target) {
     Vec2 low, high;
-    if (kind == DisruptionKind::mover_failure) {
-        const auto box = bounds(simulation.fleet().movers.at(target).body);
+    const auto mover_box = [&](std::size_t index) {
+        const auto box = bounds(simulation.fleet().movers.at(index).body);
         low = box.min;
         high = box.max;
-    } else {
+    };
+    switch (kind) {
+    case DisruptionKind::mover_failure:
+        mover_box(target);
+        break;
+    case DisruptionKind::producer_stop: {
         const auto cell = simulation.blueprint().cell_size;
         const float half = std::max(cell.x, cell.y) / 2;
         const auto center = simulation.production().producers().at(target).definition.position;
         low = center - Vec2{half, half};
         high = center + Vec2{half, half};
+        break;
+    }
+    case DisruptionKind::aisle_block: {
+        const auto box = simulation.floor_plan().aisle_bounds(int(target));
+        low = box.min;
+        high = box.max;
+        break;
+    }
+    case DisruptionKind::rush_order: {
+        const auto &movers = simulation.fleet().movers;
+        const auto carrier = std::ranges::find(movers, std::optional<std::uint64_t>(target), &Mover::product);
+        if (carrier == movers.end())
+            return {};
+        mover_box(std::size_t(carrier - movers.begin()));
+        break;
+    }
     }
     const Vec2 a = camera.world_to_screen(flip_y(low)), b = camera.world_to_screen(flip_y(high));
     const Vec2 corner{std::min(a.x, b.x), std::min(a.y, b.y)};
@@ -161,11 +188,34 @@ std::optional<Disruption> FactoryController::selected_disruption() const {
     const auto next = [this](DisruptionKind kind, std::size_t target) {
         return Disruption{kind, target, !simulation().disrupted(kind, target)};
     };
+    if (const auto aisle = view_.selected_aisle())
+        return next(DisruptionKind::aisle_block, std::size_t(*aisle));
     if (const auto mover = view_.selected_mover())
         return next(DisruptionKind::mover_failure, *mover);
     if (const auto producer = view_.selected_producer())
         return next(DisruptionKind::producer_stop, *producer);
     return std::nullopt;
+}
+
+std::optional<Disruption> FactoryController::selected_rush() const {
+    if (!loaded() || view_.selected_aisle())
+        return std::nullopt;
+    const auto mover = view_.selected_mover();
+    if (!mover)
+        return std::nullopt;
+    const auto product = simulation().fleet().movers.at(*mover).product;
+    if (!product || simulation().disrupted(DisruptionKind::rush_order, std::size_t(*product)))
+        return std::nullopt;
+    return Disruption{DisruptionKind::rush_order, std::size_t(*product), true};
+}
+
+std::vector<Disruption> FactoryController::selected_disruptions() const {
+    std::vector<Disruption> result;
+    if (const auto first = selected_disruption())
+        result.push_back(*first);
+    if (const auto rush = selected_rush())
+        result.push_back(*rush);
+    return result;
 }
 
 bool FactoryController::disrupt(Disruption disruption) {
@@ -198,17 +248,31 @@ void FactoryController::pick(Vec2 at, const Camera2D &camera, kinetra::Device de
             simulation.toggle_producer(index);
         return;
     }
-    if (!toggle)
+    if (toggle)
+        return;
+    if (view_.selected_producer() || view_.selected_aisle()) {
         view_.clear_selected_producer();
+        view_.clear_selected_aisle();
+        return;
+    }
+    if (view_.selected_mover())
+        return;
+    const auto &floor = simulation.floor_plan();
+    const int cell = floor.grid().cell(flip_y(camera.screen_to_world(at)));
+    if (!floor.aisle_origin(cell))
+        return;
+    const auto closed = floor.closed_aisles_at(floor.grid().center(cell));
+    view_.select_aisle(closed.empty() ? cell : closed.back());
 }
 
-void FactoryController::handle_pointer(const FactoryActions &actions, const Camera2D &camera) {
+void FactoryController::handle_pointer(const FactoryActions &actions, const Camera2D &camera,
+                                       bool start_shown) {
     const bool clicked = actions.point.started;
     const bool right_clicked = actions[FactoryAction::hold].started;
     if (!clicked && !right_clicked)
         return;
     const Vec2 at = clicked ? actions.point.position : actions.mouse;
-    if (awaiting_start() && start_button(camera.viewport).overlaps({at, at})) {
+    if (start_shown && awaiting_start() && start_button(camera.viewport).overlaps({at, at})) {
         if (clicked)
             blueprint_.toggle_pause();
         return;
@@ -247,7 +311,7 @@ void FactoryController::handle_input(double elapsed, const FactoryActions &actio
     const bool pans = actions.panning && (panels.world_drag || !panels.pointer_captured);
     view_.move_camera(camera, wheel_zooms ? actions.zoom : 0, pans ? actions.pan : Vec2{});
     if (!panels.pointer_captured)
-        handle_pointer(actions, camera);
+        handle_pointer(actions, camera, panels.start_button);
     blueprint_.simulation().keep_steering(true);
     blueprint_.simulation().diagnose_forces(panels.debug_mode || view_.selected_mover().has_value());
     blueprint_.simulation().record_aids(view_.aided_movers(panels.debug_mode), view_.selected_mover());

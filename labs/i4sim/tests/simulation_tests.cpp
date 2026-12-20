@@ -5930,8 +5930,9 @@ TEST_CASE("a scenario's disruptions are read, named by ID or index, and refused 
         }
         return std::string();
     };
-    CHECK(refused(R"({"seconds": 1})").find("either a mover or a producer") != std::string::npos);
-    CHECK(refused(R"({"seconds": 1, "mover": "1", "producer": "1"})").find("either") != std::string::npos);
+    CHECK(refused(R"({"seconds": 1})").find("one of a mover, a producer, an aisle or a product") !=
+          std::string::npos);
+    CHECK(refused(R"({"seconds": 1, "mover": "1", "producer": "1"})").find("one of") != std::string::npos);
     CHECK(refused(R"({"mover": "1"})").find("seconds of zero or more") != std::string::npos);
     CHECK(refused(R"({"seconds": -2, "mover": "1"})").find("seconds of zero or more") != std::string::npos);
     CHECK(refused(R"({"seconds": 1, "mover": ""})").find("must be an ID") != std::string::npos);

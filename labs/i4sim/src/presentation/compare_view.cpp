@@ -194,7 +194,11 @@ void CompareView::keep_up(const BlueprintSession &leader) {
         return;
     run_->follow(leader);
     kinetra_lab::lockstep(
-        leader.simulation().ticks(), [this] { return run_->ticks(); }, [this] { run_->step(); });
+        leader.simulation().ticks(), [this] { return run_->ticks(); },
+        [this, &leader] {
+            run_->mirror(leader.simulation());
+            run_->step();
+        });
 }
 
 void CompareView::advance(const BlueprintSession &leader, double elapsed) {
@@ -216,21 +220,24 @@ void CompareView::refresh(const Simulation &leader) {
     refreshed_ticks_ = leader.ticks();
 }
 
-void CompareView::draw(Runtime &runtime, const Simulation &leader, const kinetra::Camera2D &half) const {
+void CompareView::draw(Runtime &runtime, const Simulation &leader, const kinetra::Camera2D &half,
+                       CompareSelection selection) const {
     if (!run_)
         return;
     const auto layout = kinetra_lab::side_by_side(compare_area(runtime.camera.viewport));
     const float blend = float(leader.interpolation());
-    const auto draw_half = [&](ui::Rect rect, const Simulation &simulation) {
+    const auto draw_half = [&](ui::Rect rect, const Simulation &simulation, CompareSelection shown) {
         kinetra::Camera2D camera = half;
         camera.viewport = rect.size;
         runtime.draw_into(rect, camera, [&] {
             runtime.begin(world_background);
-            draw_world(runtime, simulation, ViewLayers::none(), std::nullopt, blend);
+            draw_world(runtime, simulation, ViewLayers::none(), shown.mover, blend);
+            if (shown.aisle)
+                draw_selected_aisle(runtime, simulation, *shown.aisle);
         });
     };
-    draw_half(layout.a, leader);
-    draw_half(layout.b, run_->simulation());
+    draw_half(layout.a, leader, selection);
+    draw_half(layout.b, run_->simulation(), {});
     const auto colors = side_colors(runtime);
     kinetra_lab::draw_paired_measures(runtime, layout.between, layout.upright, measures_, heading_, colors);
     const Vec2 inset{tag_inset, tag_inset};

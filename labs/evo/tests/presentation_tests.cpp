@@ -2054,16 +2054,33 @@ TEST_CASE("Evo clicks for a press its settings toolbar takes, not for one on the
     CHECK(session->sounds()[0].effect.tones[0].start_hz == kinetra::sounds::ui::click().tones[0].start_hz);
 }
 
+namespace {
+
+void warp_on_desktop(SDL_Window *window, Vec2 point) {
+    REQUIRE(window != nullptr);
+    int left = 0;
+    int top = 0;
+    SDL_GetWindowPosition(window, &left, &top);
+    SDL_Rect desktop{};
+    REQUIRE(SDL_GetDisplayBounds(SDL_GetWindowDisplayIndex(window), &desktop) == 0);
+    const SDL_Point on_screen{left + static_cast<int>(point.x), top + static_cast<int>(point.y)};
+    INFO("warp target on screen: ", on_screen.x, ",", on_screen.y, " desktop: ", desktop.w, "x", desktop.h);
+    REQUIRE(SDL_PointInRect(&on_screen, &desktop));
+    SDL_WarpMouseInWindow(window, static_cast<int>(point.x), static_cast<int>(point.y));
+}
+
+}
+
 TEST_CASE(
     "the hand's ring waits for a pointer: no green ring at the screen's corner before the mouse moves") {
-    kinetra::Runtime runtime("Evo presentation", 1280, 800);
+    kinetra::Runtime runtime("Evo presentation", 960, 600);
     runtime.reader().read_back(true);
     auto session = evo::create_session(3, wanderers(1));
     auto &application = session->application();
     application.time().set_paused(true);
     application.statistics = false;
     kinetra::SyntheticInput input;
-    SDL_WarpMouseInWindow(SDL_GL_GetCurrentWindow(), 0, 0);
+    warp_on_desktop(SDL_GL_GetCurrentWindow(), {0, 0});
     REQUIRE(runtime.poll(false));
     session->advance(0, input.next_frame(), runtime.camera);
     session->render(runtime);
@@ -2125,7 +2142,7 @@ TEST_CASE(
     const Vec2 pointer = runtime.camera.viewport / 2;
     SDL_Window *window = SDL_GL_GetCurrentWindow();
     REQUIRE(window != nullptr);
-    SDL_WarpMouseInWindow(window, static_cast<int>(pointer.x), static_cast<int>(pointer.y));
+    warp_on_desktop(window, pointer);
     REQUIRE(runtime.poll(false));
     REQUIRE(runtime.input().mouse.x == doctest::Approx(pointer.x));
     REQUIRE(runtime.input().mouse.y == doctest::Approx(pointer.y));

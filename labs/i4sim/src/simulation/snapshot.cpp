@@ -354,12 +354,17 @@ void Simulation::restore_disruptions(kinetra::StateReader &state) {
         throw std::runtime_error("i4sim state: invalid disruption counts");
     const auto target = [this](kinetra::StateReader &line) {
         Disruption disruption;
-        disruption.kind = line.choice(DisruptionKind::producer_stop);
+        disruption.kind = line.choice(DisruptionKind::rush_order);
         line >> disruption.target >> disruption.active;
-        const auto count = disruption.kind == DisruptionKind::mover_failure ? fleet_.movers.size()
-                                                                            : production_.producers().size();
+        const auto count = disruption.kind == DisruptionKind::mover_failure   ? fleet_.movers.size()
+                           : disruption.kind == DisruptionKind::producer_stop ? production_.producers().size()
+                           : disruption.kind == DisruptionKind::aisle_block
+                               ? std::size_t(floor_.grid().width()) * std::size_t(floor_.grid().height())
+                               : std::numeric_limits<std::size_t>::max();
         if (disruption.target >= count)
             throw std::runtime_error("i4sim state: invalid disruption target");
+        if (disruption.kind == DisruptionKind::aisle_block && !floor_.aisle_origin(int(disruption.target)))
+            throw std::runtime_error("i4sim state: invalid aisle");
         return disruption;
     };
     disruptions_.resize(applied);
@@ -380,6 +385,18 @@ void Simulation::restore_disruptions(kinetra::StateReader &state) {
         if (!std::isfinite(entry.seconds) || entry.seconds < 0)
             throw std::runtime_error("i4sim state: invalid scheduled disruption");
     }
+    std::vector<int> closed;
+    for (const auto &entry : disruptions_) {
+        const int origin = int(entry.disruption.target);
+        if (entry.disruption.kind == DisruptionKind::aisle_block && entry.disruption.active) {
+            closed.push_back(origin);
+        } else if (entry.disruption.kind == DisruptionKind::aisle_block) {
+            std::erase(closed, origin);
+        } else if (entry.disruption.kind == DisruptionKind::rush_order) {
+            production_.restore_rush(entry.disruption.target);
+        }
+    }
+    floor_.restore_closed(closed);
 }
 
 void store_snapshot(std::ostream &out, const Simulation &simulation) {

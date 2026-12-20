@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <limits>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -9,33 +10,101 @@
 namespace i4sim {
 namespace {
 std::size_t target_count(const detail::Fleet &fleet, const detail::Production &production,
-                         DisruptionKind kind) {
-    return kind == DisruptionKind::mover_failure ? fleet.movers.size() : production.producers().size();
+                         const detail::FloorPlan &floor, DisruptionKind kind) {
+    switch (kind) {
+    case DisruptionKind::mover_failure:
+        return fleet.movers.size();
+    case DisruptionKind::producer_stop:
+        return production.producers().size();
+    case DisruptionKind::aisle_block:
+        return std::size_t(floor.grid().width()) * std::size_t(floor.grid().height());
+    case DisruptionKind::rush_order:
+        break;
+    }
+    return std::numeric_limits<std::size_t>::max();
 }
 }
 
 bool Simulation::disrupted(DisruptionKind kind, std::size_t target) const {
-    if (target >= target_count(fleet_, production_, kind))
+    if (target >= target_count(fleet_, production_, floor_, kind))
         throw std::out_of_range("No such disruption target");
-    return kind == DisruptionKind::mover_failure ? fleet_.movers[target].operator_held
-                                                 : production_.producers()[target].blocked;
+    switch (kind) {
+    case DisruptionKind::mover_failure:
+        return fleet_.movers[target].operator_held;
+    case DisruptionKind::producer_stop:
+        return production_.producers()[target].blocked;
+    case DisruptionKind::aisle_block:
+        if (!floor_.aisle_origin(int(target)))
+            throw std::out_of_range("No such disruption target");
+        return floor_.aisle_closed(int(target));
+    case DisruptionKind::rush_order:
+        return production_.rushed(target);
+    }
+    return false;
+}
+
+std::size_t Simulation::reroute_for_aisles(bool opened) {
+    std::size_t rerouted = 0;
+    auto goals_now = goals();
+    for (auto &m : fleet_.movers) {
+        if (m.operator_held)
+            continue;
+        const bool crossing = m.moving() && m.route.following() && kinetra::finite(m.body.position) &&
+                              floor_.crosses_closed(m.body.position, m.route.route(), {});
+        const bool stranded = opened && m.lifecycle == MoverLifecycle::unreachable;
+        if (!crossing && !stranded)
+            continue;
+        const auto kind = m.goal_source;
+        goals_now.set(m, m.destination);
+        m.goal_source = kind;
+        ++rerouted;
+    }
+    return rerouted;
 }
 
 bool Simulation::disrupt(Disruption disruption) {
+    if (disruption.kind == DisruptionKind::rush_order) {
+        if (!disruption.active)
+            return false;
+        const auto overtaken = production_.rush(disruption.target);
+        if (!overtaken)
+            return false;
+        disruptions_.push_back({disruption, ticks_ + 1, *overtaken});
+        return true;
+    }
+    if (disruption.kind == DisruptionKind::aisle_block && !disruption.active &&
+        !disrupted(disruption.kind, disruption.target)) {
+        const auto covering = floor_.closed_aisles_at(floor_.grid().center(int(disruption.target)));
+        if (covering.empty())
+            return false;
+        disruption.target = std::size_t(covering.back());
+    }
     if (disrupted(disruption.kind, disruption.target) == disruption.active)
         return false;
     std::size_t delayed = 0;
-    if (disruption.kind == DisruptionKind::mover_failure) {
+    switch (disruption.kind) {
+    case DisruptionKind::mover_failure: {
         auto &m = fleet_.movers[disruption.target];
         m.operator_held = disruption.active;
         if (disruption.active) {
             m.body.velocity = {};
             delayed = m.product ? 1 : 0;
         }
-    } else {
+        break;
+    }
+    case DisruptionKind::producer_stop:
         production_.stop_producer(disruption.target, disruption.active);
         if (disruption.active)
             delayed = production_.producers()[disruption.target].queue.size();
+        break;
+    case DisruptionKind::aisle_block: {
+        floor_.close_aisle(int(disruption.target), disruption.active);
+        const auto rerouted = reroute_for_aisles(!disruption.active);
+        delayed = disruption.active ? rerouted : 0;
+        break;
+    }
+    case DisruptionKind::rush_order:
+        break;
     }
     disruptions_.push_back({disruption, ticks_ + 1, delayed});
     return true;
@@ -51,7 +120,9 @@ void Simulation::toggle_producer(std::size_t index) {
 
 void Simulation::schedule(std::vector<ScheduledDisruption> schedule) {
     for (const auto &entry : schedule) {
-        if (entry.disruption.target >= target_count(fleet_, production_, entry.disruption.kind))
+        if (entry.disruption.target >= target_count(fleet_, production_, floor_, entry.disruption.kind) ||
+            (entry.disruption.kind == DisruptionKind::aisle_block &&
+             !floor_.aisle_origin(int(entry.disruption.target))))
             throw std::out_of_range("No such disruption target");
         if (!(entry.seconds >= 0))
             throw std::invalid_argument("A scheduled disruption needs a time of zero or more seconds");

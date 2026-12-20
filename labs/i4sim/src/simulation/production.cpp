@@ -54,8 +54,59 @@ void Production::stop_producer(std::size_t index, bool stopped) {
     ++availability_;
 }
 
+Product *Production::find(std::uint64_t product) {
+    const auto at = std::ranges::find(products_, product, &Product::id);
+    return at == products_.end() ? nullptr : &*at;
+}
+
+const Product *Production::find(std::uint64_t product) const {
+    const auto at = std::ranges::find(products_, product, &Product::id);
+    return at == products_.end() ? nullptr : &*at;
+}
+
+bool Production::rushed(std::uint64_t product) const {
+    const auto *p = find(product);
+    return p && p->rush;
+}
+
+std::size_t Production::rush_position(const Producer &producer) const {
+    std::size_t at = 0;
+    while (at < producer.queue.size() &&
+           (producer.queue[at] == producer.product || rushed(producer.queue[at])))
+        ++at;
+    return at;
+}
+
+std::optional<std::size_t> Production::rush(std::uint64_t product) {
+    auto *p = find(product);
+    if (!p || p->rush || p->state == ProductState::completed)
+        return std::nullopt;
+    std::size_t overtaken = 0;
+    if (p->producer && producers_[*p->producer].product != product) {
+        auto &queue = producers_[*p->producer].queue;
+        if (const auto at = std::ranges::find(queue, product); at != queue.end()) {
+            const auto behind = std::size_t(at - queue.begin());
+            queue.erase(at);
+            const auto position = rush_position(producers_[*p->producer]);
+            overtaken = behind > position ? behind - position : 0;
+            queue.insert(queue.begin() + std::ptrdiff_t(position), product);
+            ++availability_;
+        }
+    }
+    p->rush = true;
+    return overtaken;
+}
+
+void Production::restore_rush(std::uint64_t product) {
+    if (auto *p = find(product))
+        p->rush = true;
+}
+
 void Production::enqueue(Producer &producer, std::uint64_t product) {
-    producer.queue.push_back(product);
+    if (rushed(product))
+        producer.queue.insert(producer.queue.begin() + std::ptrdiff_t(rush_position(producer)), product);
+    else
+        producer.queue.push_back(product);
     ++availability_;
 }
 
@@ -103,7 +154,11 @@ void Production::schedule(Product &product, Goals &goals) {
             available = true;
             const double transport =
                 product.mover ? 1 + distance(fleet.movers[*product.mover].body.position, goal) : 1;
-            const double cost = double(3 + 5 * p.queue.size()) * transport;
+            const std::size_t ahead =
+                product.rush ? std::size_t(std::ranges::count_if(
+                                   p.queue, [&](std::uint64_t id) { return id == p.product || rushed(id); }))
+                             : p.queue.size();
+            const double cost = double(3 + 5 * ahead) * transport;
             if (cost < best) {
                 best = cost;
                 product.producer = i;
