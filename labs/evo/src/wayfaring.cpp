@@ -37,7 +37,7 @@ void World::wayfare(Creature &creature) {
     }
     way.last = creature.position;
     if (const auto ford = river_->ford_at(creature.position))
-        way.ford = *ford;
+        way.ford = ford;
 }
 
 void World::end_trip(Creature &creature, kinetra::Vec2 stone) {
