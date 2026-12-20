@@ -76,6 +76,63 @@ void draw_floor(Runtime &runtime, const Simulation &simulation, const ViewLayers
     }
 }
 
+constexpr float barrier_pixels = 10;
+constexpr int barrier_stripes = 5;
+constexpr float hatch_pixels = 2;
+constexpr float rush_frame_pixels = 4;
+constexpr float chevron_pixels = 7;
+
+void draw_barrier(Runtime &runtime, Vec2 from, Vec2 to) {
+    const float width = runtime.camera.world_length(barrier_pixels);
+    runtime.renderer().line(flip_y(from), flip_y(to), width, world_background);
+    const Vec2 stripe = (to - from) / float(barrier_stripes);
+    for (int i = 0; i < barrier_stripes; i += 2)
+        runtime.renderer().line(flip_y(from + stripe * float(i)), flip_y(from + stripe * float(i + 1)), width,
+                                disruption_color::barrier);
+}
+
+void draw_closed_aisles(Runtime &runtime, const Simulation &simulation) {
+    const auto &floor = simulation.floor_plan();
+    const auto &grid = floor.grid();
+    const Vec2 half = simulation.blueprint().cell_size / 2;
+    const float hatch = runtime.camera.world_length(hatch_pixels);
+    for (const int origin : floor.closed_aisles()) {
+        for (const int cell : floor.aisle_cells(origin)) {
+            const Vec2 center = grid.center(cell);
+            runtime.renderer().box(flip_y(center), half, 0, blocked_cell_color);
+            runtime.renderer().line(flip_y(center - half), flip_y(center + half), hatch,
+                                    disruption_color::closed);
+            runtime.renderer().line(flip_y({center.x - half.x, center.y}),
+                                    flip_y({center.x, center.y + half.y}), hatch, disruption_color::closed);
+            runtime.renderer().line(flip_y({center.x, center.y - half.y}),
+                                    flip_y({center.x + half.x, center.y}), hatch, disruption_color::closed);
+        }
+        const auto bounds = floor.aisle_bounds(origin);
+        const Vec2 low = bounds.min, high = bounds.max;
+        if (high.x - low.x >= high.y - low.y) {
+            draw_barrier(runtime, low, {low.x, high.y});
+            draw_barrier(runtime, {high.x, low.y}, high);
+        } else {
+            draw_barrier(runtime, low, {high.x, low.y});
+            draw_barrier(runtime, {low.x, high.y}, high);
+        }
+    }
+}
+
+void draw_rush(Runtime &runtime, Vec2 position, Vec2 half_extents) {
+    const float frame = runtime.camera.world_length(rush_frame_pixels);
+    const Vec2 outer = half_extents + Vec2{frame, frame} * 1.5f;
+    draw_debug_box(runtime, flip_y(position), outer, 0, disruption_color::rush);
+    draw_debug_box(runtime, flip_y(position), outer - Vec2{frame, frame} / 2, 0, disruption_color::rush);
+    const float size = runtime.camera.world_length(chevron_pixels);
+    for (const float step : {0.f, 1.f}) {
+        const Vec2 tip{position.x, position.y - outer.y - size * (1 + step)};
+        const std::array chevron{flip_y(tip), flip_y(tip + Vec2{-size, size}),
+                                 flip_y(tip + Vec2{size, size})};
+        runtime.renderer().polygon(chevron, disruption_color::rush);
+    }
+}
+
 void draw_producers(Runtime &runtime, const Simulation &simulation) {
     const auto &blueprint = simulation.blueprint();
     const float radius = producer_radius(blueprint);
@@ -241,6 +298,8 @@ void draw_movers(Runtime &runtime, const Simulation &simulation, const ViewLayer
             if (layers.shows(Layer::velocity) || layers.shows(Layer::forces) || layers.shows(Layer::wanted))
                 draw_debug_circle(runtime, flip_y(position), arrow_reference(simulation), limit_ring_color);
         }
+        if (mover.product && simulation.production().rushed(*mover.product))
+            draw_rush(runtime, position, mover.body.half_extents);
         if (layers.shows(Layer::contact_shapes))
             draw_debug_box(runtime, flip_y(position), mover.body.half_extents, 0, mover_alert_color);
     }
@@ -270,6 +329,13 @@ void draw_traffic_zones(Runtime &runtime, const Simulation &simulation) {
                 draw_zone(runtime, *exit, exit_reservation_color);
         }
 }
+}
+
+void draw_selected_aisle(Runtime &runtime, const Simulation &simulation, int origin) {
+    const auto bounds = simulation.floor_plan().aisle_bounds(origin);
+    const float ring = runtime.camera.world_length(3);
+    draw_debug_box(runtime, flip_y(bounds.center()), bounds.half_extents() + Vec2{ring, ring}, 0,
+                   selection_color);
 }
 
 Color heatmap_color(float share) {
@@ -346,6 +412,10 @@ void explain_world(kinetra::ui::Frame &frame, const Simulation &simulation) {
     for (int id = 0; id < grid.width() * grid.height(); ++id)
         if (grid.blocked(id))
             explain_box(frame, flip_y(grid.center(id)), blueprint.cell_size / 2, "i4sim.object.blocked_cell");
+    for (const int origin : simulation.floor_plan().closed_aisles()) {
+        const auto bounds = simulation.floor_plan().aisle_bounds(origin);
+        explain_box(frame, flip_y(bounds.center()), bounds.half_extents(), "i4sim.object.closed_aisle");
+    }
     const float radius = producer_radius(blueprint);
     const Vec2 extent{blueprint.mover_max_extent, blueprint.mover_max_extent};
     for (const auto &producer : simulation.production().producers()) {
@@ -361,7 +431,10 @@ void explain_world(kinetra::ui::Frame &frame, const Simulation &simulation) {
     }
     const float blend = float(simulation.interpolation());
     for (const auto &mover : simulation.fleet().movers)
-        explain_box(frame, flip_y(shown_position(mover, blend)), mover.body.half_extents, mover_card(mover));
+        explain_box(frame, flip_y(shown_position(mover, blend)), mover.body.half_extents,
+                    mover.product && simulation.production().rushed(*mover.product)
+                        ? "i4sim.object.mover_rush"
+                        : mover_card(mover));
 }
 
 void draw_world(Runtime &runtime, const Simulation &simulation, const ViewLayers &layers,
@@ -372,6 +445,7 @@ void draw_world(Runtime &runtime, const Simulation &simulation, const ViewLayers
 void draw_world(Runtime &runtime, const Simulation &simulation, const ViewLayers &layers,
                 std::optional<std::size_t> selected_mover, float blend, const MoverTrails &trails) {
     draw_floor(runtime, simulation, layers);
+    draw_closed_aisles(runtime, simulation);
     draw_producers(runtime, simulation);
     draw_movers(runtime, simulation, layers, selected_mover, blend, trails);
     if (layers.shows(Layer::traffic_zones))

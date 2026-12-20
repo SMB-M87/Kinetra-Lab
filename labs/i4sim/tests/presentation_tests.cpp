@@ -1710,6 +1710,211 @@ TEST_CASE("the chip shows its key off a touch screen only, and names what it wil
           "START");
 }
 
+namespace {
+i4sim::Simulation corridor_simulation() {
+    return i4sim::Simulation(i4sim::load_blueprint(i4sim::test::showcase_blueprint("corridor-passing")), 42);
+}
+
+std::vector<int> quiet_aisles(const i4sim::Simulation &s) {
+    const auto &floor = s.floor_plan();
+    const float clearance = 2 * std::max(s.blueprint().cell_size.x, s.blueprint().cell_size.y);
+    const auto near = [&](Vec2 a, Vec2 b) {
+        return std::abs(a.x - b.x) < clearance && std::abs(a.y - b.y) < clearance;
+    };
+    std::vector<int> found;
+    for (int cell = 0; cell < floor.grid().width() * floor.grid().height(); ++cell) {
+        if (!floor.aisle_origin(cell))
+            continue;
+        const Vec2 at = floor.grid().center(cell);
+        bool quiet = true;
+        for (const auto &mover : s.fleet().movers)
+            quiet = quiet && !near(at, mover.body.position);
+        for (const auto &producer : s.production().producers())
+            quiet = quiet && !near(at, producer.definition.position) &&
+                    !near(at, producer.definition.processing_position);
+        for (const int other : found)
+            for (const int taken : floor.aisle_cells(other))
+                quiet = quiet && !near(at, floor.grid().center(taken));
+        if (quiet)
+            found.push_back(cell);
+    }
+    return found;
+}
+
+Vec2 cell_on_screen(const i4sim::Simulation &s, const Camera2D &camera, int cell) {
+    return camera.world_to_screen(kinetra::flip_y(s.floor_plan().grid().center(cell)));
+}
+
+std::size_t chip_count(const kinetra_lab::Session &session) {
+    return std::size_t(std::ranges::count_if(session.explained().entries(), [](const auto &entry) {
+        return entry.card == i4sim::disruption_chip_card;
+    }));
+}
+
+void tap(kinetra_lab::Session &session, SyntheticInput &input, Camera2D &camera, Vec2 at,
+         std::int64_t finger) {
+    session.advance(0, input.touch_tap(finger, at).next_frame(), camera);
+    session.advance(0, input.next_frame(), camera);
+}
+}
+
+TEST_CASE("the chip names an aisle and a rush order, with B and U off a touch screen only") {
+    using i4sim::DisruptionKind;
+    CHECK(i4sim::disruption_chip_label({DisruptionKind::aisle_block, 7, true}, kinetra::Device::mouse) ==
+          "B  BLOCK AISLE");
+    CHECK(i4sim::disruption_chip_label({DisruptionKind::aisle_block, 7, false}, kinetra::Device::keyboard) ==
+          "B  OPEN AISLE");
+    CHECK(i4sim::disruption_chip_label({DisruptionKind::rush_order, 3, true}, kinetra::Device::mouse) ==
+          "U  RUSH");
+    CHECK(i4sim::disruption_chip_label({DisruptionKind::aisle_block, 7, true}, kinetra::Device::touch) ==
+          "BLOCK AISLE");
+    CHECK(i4sim::disruption_chip_label({DisruptionKind::rush_order, 3, true}, kinetra::Device::touch) ==
+          "RUSH");
+}
+
+TEST_CASE("two chips stack at one width without overlapping, a finger high each") {
+    const auto s = corridor_simulation();
+    Camera2D camera;
+    for (const Vec2 viewport : {Vec2{390, 844}, Vec2{844, 390}, Vec2{1280, 800}}) {
+        INFO(viewport.x);
+        camera.viewport = viewport;
+        camera.position = kinetra::flip_y(s.blueprint().dimension / 2);
+        camera.pixels_per_unit =
+            std::min(viewport.x / s.blueprint().dimension.x, viewport.y / s.blueprint().dimension.y);
+        const std::array next{i4sim::Disruption{i4sim::DisruptionKind::mover_failure, 0, true},
+                              i4sim::Disruption{i4sim::DisruptionKind::rush_order, 0, true}};
+        const auto chips =
+            i4sim::place_disruption_chips(s, next, camera, kinetra::Device::touch, 1, 120, std::nullopt);
+        REQUIRE(chips.size() == 2);
+        CHECK(chips[0].rect.size == chips[1].rect.size);
+        CHECK(chips[0].rect.size.y >= kinetra::min_touch_target);
+        CHECK(chips[1].rect.top() >= chips[0].rect.bottom());
+        CHECK(inside(chips[0].rect, viewport));
+        CHECK(inside(chips[1].rect, viewport));
+        CHECK(chips[1].label == "RUSH");
+    }
+}
+
+TEST_CASE("a tap on free floor picks an aisle, its chip closes it, and the next floor tap only clears") {
+    const auto s = corridor_simulation();
+    const auto aisles = quiet_aisles(s);
+    REQUIRE(aisles.size() >= 2);
+    for (const Vec2 viewport : {Vec2{390, 844}, Vec2{844, 390}, Vec2{1280, 800}}) {
+        INFO(viewport.x);
+        Camera2D camera;
+        camera.viewport = viewport;
+        auto session = corridor_session();
+        SyntheticInput input;
+        session->advance(0, input.next_frame(), camera);
+        REQUIRE(chip_count(*session) == 0);
+        tap(*session, input, camera, cell_on_screen(s, camera, aisles[0]), 1);
+        REQUIRE(chip_count(*session) == 1);
+        const auto chip = card_rect(*session, i4sim::disruption_chip_card);
+        REQUIRE(chip);
+        CHECK(chip->size.y >= kinetra::min_touch_target);
+        CHECK(inside(*chip, viewport));
+        tap(*session, input, camera, chip->center(), 2);
+        CHECK(card_rect(*session, i4sim::recovery_panel_card));
+        CHECK(card_rect(*session, "i4sim.object.closed_aisle"));
+        REQUIRE_MESSAGE(chip_count(*session) == 1, "the aisle stays selected, its chip now opens it");
+
+        tap(*session, input, camera, cell_on_screen(s, camera, aisles[1]), 3);
+        CHECK_MESSAGE(chip_count(*session) == 0, "the first tap on the floor clears the selection");
+        tap(*session, input, camera, cell_on_screen(s, camera, aisles[1]), 4);
+        CHECK_MESSAGE(chip_count(*session) == 1, "the next one picks the aisle under it");
+        CHECK(card_rect(*session, "i4sim.object.closed_aisle"));
+    }
+}
+
+TEST_CASE("with a mover selected a floor tap picks no aisle, and a shift-click still sends the mover") {
+    const auto s = corridor_simulation();
+    const auto aisles = quiet_aisles(s);
+    REQUIRE_FALSE(aisles.empty());
+    Camera2D camera;
+    camera.viewport = {1280, 800};
+    auto session = corridor_session();
+    SyntheticInput input;
+    session->advance(0, input.next_frame(), camera);
+    session->advance(0, click_at(input, camera.world_to_screen({300, -700})), camera);
+    session->advance(0, input.next_frame(), camera);
+    const auto mover_chip = card_rect(*session, i4sim::disruption_chip_card);
+    REQUIRE(mover_chip);
+    session->advance(0, click_at(input, cell_on_screen(s, camera, aisles[0])), camera);
+    session->advance(0, input.next_frame(), camera);
+    CHECK_MESSAGE(card_rect(*session, i4sim::disruption_chip_card) == mover_chip,
+                  "the mover keeps its chip; the tap picked no aisle");
+    session->advance(0, shift_click_at(input, cell_on_screen(s, camera, aisles[0])), camera);
+    session->advance(0, input.next_frame(), camera);
+    CHECK_MESSAGE(chip_count(*session) == 1, "the mover is still the one selected, with its one chip");
+}
+
+TEST_CASE(
+    "while comparing a tap on side A picks an aisle, its chip lies on A, and closing it keeps comparing") {
+    const auto s = corridor_simulation();
+    for (const Vec2 viewport : {Vec2{390, 844}, Vec2{844, 390}, Vec2{1280, 800}}) {
+        INFO(viewport.x);
+        Camera2D camera;
+        camera.viewport = viewport;
+        auto session = corridor_session();
+        SyntheticInput input;
+        session->advance(0, input.next_frame(), camera);
+        tap(*session, input, camera, i4sim::compare_button_rect().center(), 1);
+        session->advance(0, input.tap(Key::enter).next_frame(), camera);
+        session->advance(0, input.next_frame(), camera);
+        REQUIRE(session->status().find(" | COMPARE ") != std::string::npos);
+        const auto side = kinetra_lab::side_by_side(i4sim::compare_area(viewport));
+        Camera2D half = camera;
+        half.viewport = side.a.size;
+        std::optional<Vec2> on_a;
+        for (const int cell : quiet_aisles(s)) {
+            const Vec2 at = cell_on_screen(s, half, cell) + side.a.corner;
+            if (kinetra::ui::inset(side.a, 40).contains(at)) {
+                on_a = at;
+                break;
+            }
+        }
+        REQUIRE(on_a);
+        tap(*session, input, camera, *on_a, 2);
+        const auto chip = card_rect(*session, i4sim::disruption_chip_card);
+        REQUIRE(chip);
+        CHECK(chip->size.y >= kinetra::min_touch_target);
+        CHECK(side.a.contains(chip->corner));
+        CHECK(side.a.contains(chip->corner + chip->size - Vec2{1, 1}));
+        tap(*session, input, camera, chip->center(), 3);
+        for (int frame = 0; frame < 4; ++frame)
+            session->advance(1.0 / 60, input.next_frame(), camera);
+        CHECK(session->status().find(" | COMPARE ") != std::string::npos);
+    }
+}
+
+TEST_CASE(
+    "while a comparison waits for start, a tap where side A's own start button would be does not start it") {
+    for (const Vec2 viewport : {Vec2{390, 844}, Vec2{844, 390}, Vec2{1280, 800}}) {
+        INFO(viewport.x);
+        Camera2D camera;
+        camera.viewport = viewport;
+        auto session = i4sim::create_session();
+        SyntheticInput input;
+        session->advance(0, input.next_frame(), camera);
+        session->advance(0, point_at_card(*session, input, camera, showcase_scenes()), camera);
+        session->advance(0, input.tap(Key::enter).next_frame(), camera);
+        session->advance(0, input.next_frame(), camera);
+        REQUIRE(card_rect(*session, "i4sim.hud.run"));
+        tap(*session, input, camera, i4sim::compare_button_rect().center(), 1);
+        session->advance(0, input.tap(Key::enter).next_frame(), camera);
+        session->advance(0, input.next_frame(), camera);
+        REQUIRE(session->status().find(" | COMPARE ") != std::string::npos);
+        REQUIRE(card_rect(*session, "i4sim.hud.run"));
+        const auto side = kinetra_lab::side_by_side(i4sim::compare_area(viewport));
+        const Vec2 at = side.a.corner + i4sim::start_button(side.a.size).center();
+        REQUIRE_FALSE(i4sim::start_button(viewport).overlaps({at, at}));
+        tap(*session, input, camera, at, 2);
+        for (int frame = 0; frame < 4; ++frame)
+            session->advance(1.0 / 60, input.next_frame(), camera);
+        CHECK(card_rect(*session, "i4sim.hud.run"));
+    }
+}
+
 TEST_CASE("the recovery panel says what failed, how the throughput compares and whether it is back") {
     i4sim::Simulation s(i4sim::load_blueprint(i4sim::test::fixture_blueprint("disruption-environment")), 1);
     CHECK(i4sim::recovery_lines(s).empty());
@@ -1733,6 +1938,26 @@ TEST_CASE("the recovery panel says what failed, how the throughput compares and 
     CHECK(notes->lines[0] == "DISRUPTIONS · 2, LATEST FIRST");
     CHECK(notes->lines[1] == "0:00:30  Kuka_1 stopped, started at 0:00:40 · back within 0:00:30");
     CHECK(notes->lines[2] == "0:00:20  APM4220_1 failed, repaired at 0:00:50");
+}
+
+TEST_CASE("the recovery panel and the end report name a closed aisle and a rushed order with its lead time") {
+    const auto path = i4sim::test::fixture_blueprint("aisle-rush-environment");
+    i4sim::Simulation s(i4sim::load_blueprint(path), 1);
+    i4sim::apply_scenario(*i4sim::load_scenario(path), s);
+    s.run();
+    while (s.time() < 240)
+        s.tick();
+    const auto lines = i4sim::recovery_lines(s);
+    REQUIRE(lines.size() >= 3);
+    CHECK(lines[1] == "ORDER 4 RUSHED AT 0:00:25, FINISHED AT 0:01:09");
+    CHECK(lines[2] == "LEAD TIME 0:01:09");
+    CHECK(lines.back() == "OVERTOOK 1");
+    const auto report = i4sim::end_report_screen(i4sim::run_report(s));
+    const auto *notes = std::get_if<kinetra::ui::EndNotes>(&report.sections.back());
+    REQUIRE(notes);
+    REQUIRE(notes->lines.size() == 3);
+    CHECK(notes->lines[1] == "0:00:25  ORDER 4 rushed, finished at 0:01:09 · lead 0:01:09");
+    CHECK(notes->lines[2] == "0:00:20  AISLE 4,0 closed, opened at 0:00:50");
 }
 
 TEST_CASE("the recovery panel says when nothing finished before a disruption, and claims no return") {

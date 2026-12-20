@@ -11,6 +11,7 @@
 #include <limits>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -121,16 +122,39 @@ ui::EndNotes stalls(const RunReport &report) {
     return notes;
 }
 
+struct DisruptionWords {
+    std::string_view started, ended;
+};
+
+DisruptionWords disruption_words(DisruptionKind kind) {
+    switch (kind) {
+    case DisruptionKind::mover_failure:
+        return {" failed", ", repaired at "};
+    case DisruptionKind::producer_stop:
+        return {" stopped", ", started at "};
+    case DisruptionKind::aisle_block:
+        return {" closed", ", opened at "};
+    case DisruptionKind::rush_order:
+        break;
+    }
+    return {" rushed", ", finished at "};
+}
+
 ui::EndNotes disruptions(const RunReport &report) {
     ui::EndNotes notes{{"DISRUPTIONS · " + std::to_string(report.disruptions.size()) + ", LATEST FIRST"}};
     const auto shown = std::min(report_stall_count, report.disruptions.size());
     for (std::size_t i = 0; i < shown; ++i) {
         const auto &recovery = report.disruptions[report.disruptions.size() - 1 - i];
-        const bool mover = recovery.start.disruption.kind == DisruptionKind::mover_failure;
+        const auto words = disruption_words(recovery.start.disruption.kind);
         std::string line =
-            clock_text(recovery.start_seconds) + "  " + recovery.target + (mover ? " failed" : " stopped");
+            clock_text(recovery.start_seconds) + "  " + recovery.target + std::string(words.started);
         if (recovery.ended_seconds)
-            line += (mover ? ", repaired at " : ", started at ") + clock_text(*recovery.ended_seconds);
+            line += std::string(words.ended) + clock_text(*recovery.ended_seconds);
+        if (recovery.lead_seconds) {
+            line += " · lead " + clock_text(*recovery.lead_seconds);
+            if (recovery.usual_lead_seconds)
+                line += ", usual " + clock_text(*recovery.usual_lead_seconds);
+        }
         if (recovery.back_after)
             line += (*recovery.back_after <= recovery.window_seconds ? " · back within " : " · back after ") +
                     clock_text(*recovery.back_after);

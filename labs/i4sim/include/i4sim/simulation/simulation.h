@@ -119,6 +119,7 @@ class Simulation {
     GoalResult send_manual(std::size_t index, Vec2 target);
     void turn_shuttle();
     void apply_scheduled();
+    std::size_t reroute_for_aisles(bool opened);
     void restore_disruptions(kinetra::StateReader &state);
 
     RunState state_{RunState::paused};

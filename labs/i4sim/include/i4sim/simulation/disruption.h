@@ -7,10 +7,20 @@
 #include <string_view>
 
 namespace i4sim {
-enum class DisruptionKind { mover_failure, producer_stop };
+enum class DisruptionKind { mover_failure, producer_stop, aisle_block, rush_order };
 
 constexpr std::string_view name(DisruptionKind kind) {
-    return kind == DisruptionKind::mover_failure ? "mover_failure" : "producer_stop";
+    switch (kind) {
+    case DisruptionKind::mover_failure:
+        return "mover_failure";
+    case DisruptionKind::producer_stop:
+        return "producer_stop";
+    case DisruptionKind::aisle_block:
+        return "aisle_block";
+    case DisruptionKind::rush_order:
+        return "rush_order";
+    }
+    return "unknown";
 }
 
 struct Disruption {
@@ -43,5 +53,7 @@ struct Recovery {
     std::optional<double> before_per_minute;
     std::optional<double> now_per_minute;
     std::optional<double> back_after;
+    std::optional<double> lead_seconds;
+    std::optional<double> usual_lead_seconds;
 };
 }

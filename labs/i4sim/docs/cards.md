@@ -69,6 +69,20 @@ why: A* searches the free cells only, so routes bend around these.
 try: Turn on GRID and PATHS and follow a route around a block.
 ```
 
+```card id=i4sim.object.closed_aisle
+title: Closed aisle
+what: A strip of floor closed by B: hatched, with a barrier at each end; no route enters it.
+why: A mover inside when it closed drives out by the nearer end, then the others go around.
+try: Select it and press B again to open it, and see the routes come back.
+```
+
+```card id=i4sim.object.mover_rush
+title: Rushed order
+what: A mover whose product was rushed with U: framed, with a double arrow; it goes first.
+why: A rushed product overtakes the queue at each station; the report shows its lead time.
+try: Rush an order early and compare its LEAD TIME with the USUAL one in the panel.
+```
+
 ```card id=i4sim.object.floor
 title: Floor
 what: The factory floor of the blueprint, in millimeters.
@@ -790,10 +804,10 @@ try: Run a blueprint to its time cap, or press P at any moment.
 ## Disruptions
 
 ```card id=i4sim.disruption.chip
-title: Break or repair
-what: Breaks the selected mover or stops the selected producer, as B does; then repairs it.
+title: Disrupt
+what: B breaks a mover, stops a producer, closes an aisle or undoes it. U rushes an order.
 why: A disruption is recorded at a tick boundary, so the same run with it repeats exactly.
-try: Break a mover in a busy aisle and watch the others route around it.
+try: Tap free floor to pick an aisle, close it and watch the routes go around.
 ```
 
 ```card id=i4sim.disruption.recovery

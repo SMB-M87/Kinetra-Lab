@@ -11,6 +11,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -35,6 +36,20 @@ class FloorPlan {
     std::size_t corridor_count() const { return zones_.size() - junction_count_; }
     Vec2 junction_center(std::size_t index) const;
     kinetra::Aabb corridor_bounds(std::size_t index) const;
+    static constexpr int aisle_reach = 2;
+    static constexpr float closed_weight = 4096;
+    bool aisle_origin(int cell) const;
+    std::vector<int> aisle_cells(int origin) const;
+    kinetra::Aabb aisle_bounds(int origin) const;
+    bool aisle_closed(int origin) const;
+    void close_aisle(int origin, bool closed);
+    void restore_closed(std::span<const int> origins);
+    std::vector<int> closed_aisles() const;
+    std::vector<int> closed_aisles_at(Vec2 position) const;
+    bool closed_cell(int cell) const;
+    bool closed_for(int cell, std::span<const int> allowed) const;
+    bool any_closed() const { return !closed_.empty(); }
+    bool crosses_closed(Vec2 from, std::span<const Vec2> route, std::span<const int> allowed) const;
     const kinetra::SpatialGrid &zone_index() const { return zone_index_; }
 
     Vec2 cell_size() const { return cell_size_; }
@@ -59,6 +74,7 @@ class FloorPlan {
 
   private:
     kinetra::WeightedGrid grid_;
+    kinetra::WeightedGrid closed_grid_;
     kinetra::SpatialGrid zone_index_, border_index_;
     std::vector<kinetra::Segment> borders_;
     std::vector<kinetra::Aabb> border_boxes_;
@@ -68,6 +84,13 @@ class FloorPlan {
     std::vector<bool> processing_cells_;
     std::vector<std::uint64_t> presence_;
     std::vector<kinetra::Aabb> processing_reservations_;
+    struct ClosedAisle {
+        int origin;
+        std::vector<int> cells;
+    };
+    std::vector<ClosedAisle> closed_;
+    std::vector<std::uint16_t> closed_cells_;
+    void mark_closed(int origin, bool closed);
     Vec2 cell_size_, dimension_;
     float mover_max_extent_{}, length_scale_{1};
     void find_junctions();
