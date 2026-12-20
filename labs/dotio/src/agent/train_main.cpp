@@ -55,7 +55,8 @@ Options parse(const std::vector<std::string> &arguments) {
         else if (option == "--step")
             training.step = kinetra_lab::number_argument<double>(value, "Invalid step: " + value, 0.001, 1);
         else if (option == "--search-seed")
-            training.search_seed = kinetra_lab::number_argument<std::uint32_t>(value, "Invalid search seed: " + value);
+            training.search_seed =
+                kinetra_lab::number_argument<std::uint32_t>(value, "Invalid search seed: " + value);
         else if (option == "--jobs")
             training.jobs = kinetra_lab::number_argument<unsigned>(value, "Invalid jobs: " + value, 1, 256);
         else if (option == "--out")
@@ -79,11 +80,13 @@ void write_text(const std::filesystem::path &path, std::string_view text) {
 int run(const Options &options) {
     const auto &training = options.training;
     std::ostringstream log;
-    const auto trained = dotio::train_rule_weights(training, [&](const dotio::TrainingGeneration &generation) {
-        const auto line = kinetra::to_json(dotio::generation_value(generation, training.difficulty));
-        log << line << '\n';
-        std::cout << line << std::endl;
-    });
+    const auto trained =
+        dotio::train_rule_weights(training, [&](const dotio::TrainingGeneration &generation) {
+            const auto line = kinetra::to_json(dotio::generation_value(generation, training.difficulty));
+            log << line << '\n';
+            std::cout << line << '\n';
+            std::cout.flush();
+        });
     const kinetra::ControlObject summary{
         {"difficulty", std::string(dotio::difficulty_word(training.difficulty))},
         {"seeds", std::to_string(options.first_seed) + '-' + std::to_string(options.last_seed)},

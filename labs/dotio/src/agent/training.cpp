@@ -44,8 +44,9 @@ std::vector<double> rule_weights_point(const RuleWeights &weights) {
 
 RuleWeights rule_weights_at(std::span<const double> point) {
     if (point.size() != rule_weight_fields.size())
-        throw std::invalid_argument("A point of rule weights has " + std::to_string(rule_weight_fields.size()) +
-                                    " parts, not " + std::to_string(point.size()));
+        throw std::invalid_argument("A point of rule weights has " +
+                                    std::to_string(rule_weight_fields.size()) + " parts, not " +
+                                    std::to_string(point.size()));
     RuleWeights weights;
     for (std::size_t i = 0; i < point.size(); ++i)
         weights.*(rule_weight_fields[i].member) =

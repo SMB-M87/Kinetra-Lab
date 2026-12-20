@@ -529,7 +529,8 @@ TEST_CASE("a weights file reads back the weights it was written from") {
     CHECK(dotio::read_rule_weights(text) == weights);
 }
 
-TEST_CASE("training gives the same weights from the same settings, on one thread or two, and never loses ground") {
+TEST_CASE(
+    "training gives the same weights from the same settings, on one thread or two, and never loses ground") {
     std::vector<dotio::TrainingGeneration> seen;
     const auto one =
         dotio::train_rule_weights(short_training(1), [&seen](const auto &each) { seen.push_back(each); });
@@ -550,14 +551,14 @@ TEST_CASE("training gives the same weights from the same settings, on one thread
     CHECK(one.best_candidate_mean_seconds >= one.start_mean_seconds);
     const auto line = kinetra::to_json(dotio::generation_value(seen[1], dotio::Difficulty::legendary));
     CHECK(line.find("\"generation\":2,") != std::string::npos);
-    CHECK(dotio::read_rule_weights(
-              kinetra::to_json(kinetra::parse_json(line).at("best"))) == seen[1].best);
+    CHECK(dotio::read_rule_weights(kinetra::to_json(kinetra::parse_json(line).at("best"))) == seen[1].best);
 }
 
 TEST_CASE("training refuses no seeds and no generations") {
     auto none = short_training(1);
     none.seeds.clear();
-    CHECK_THROWS_WITH_AS(dotio::train_rule_weights(none), doctest::Contains("one seed"), std::invalid_argument);
+    CHECK_THROWS_WITH_AS(dotio::train_rule_weights(none), doctest::Contains("one seed"),
+                         std::invalid_argument);
     auto idle = short_training(1);
     idle.generations = 0;
     CHECK_THROWS_WITH_AS(dotio::train_rule_weights(idle), doctest::Contains("one generation"),

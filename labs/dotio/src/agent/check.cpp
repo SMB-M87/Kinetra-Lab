@@ -16,11 +16,12 @@ std::vector<std::string> agent_check_lines(unsigned jobs) {
     for (std::size_t each = 0; each < difficulty_count; ++each) {
         const auto difficulty = static_cast<Difficulty>(each);
         const auto settings = agent_settings(agent_check_seeds, agent_check_cap_seconds, jobs);
-        const auto results =
-            kinetra::run_episodes(dotio_episodes(difficulty, AgentPolicy::rules),
-                                  agent_policy(AgentPolicy::rules, committed_rule_weights(difficulty)), settings);
+        const auto results = kinetra::run_episodes(
+            dotio_episodes(difficulty, AgentPolicy::rules),
+            agent_policy(AgentPolicy::rules, committed_rule_weights(difficulty)), settings);
         for (const auto &result : results)
-            lines.push_back(kinetra::to_json(score_value(agent_score(result), AgentPolicy::rules, difficulty)));
+            lines.push_back(
+                kinetra::to_json(score_value(agent_score(result), AgentPolicy::rules, difficulty)));
     }
     return lines;
 }

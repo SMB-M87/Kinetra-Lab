@@ -492,11 +492,13 @@ TEST_CASE("observe and a held shoot stay in one frame when the world recenters u
     CHECK(flight->y == doctest::Approx(0.8).epsilon(0.05));
 }
 
-TEST_CASE("observe answers the walls a feeler from the player meets within its reach, in the frame of its positions") {
+TEST_CASE("observe answers the walls a feeler from the player meets within its reach, in the frame of its "
+          "positions") {
     dotio::ControlledRun run(7, dotio::Difficulty::easy);
     kinetra::ControlInterpreter control(run.target());
     const auto data = kinetra::parse_json(*control.execute("observe")).at("data");
-    const kinetra::Vec2 me{float(data.at("player").at("x").number()), float(data.at("player").at("y").number())};
+    const kinetra::Vec2 me{float(data.at("player").at("x").number()),
+                           float(data.at("player").at("y").number())};
     const auto &walls = data.at("walls").array();
     CHECK(walls.size() <= 8);
     for (const auto &wall : walls) {
@@ -506,13 +508,15 @@ TEST_CASE("observe answers the walls a feeler from the player meets within its r
 
     auto &world = run.application().simulation();
     auto &player = world.get_player();
-    const auto row = kinetra::grid_cell(player.body.position, dotio::Grid::cell_size, dotio::Grid::origin).row;
+    const auto row =
+        kinetra::grid_cell(player.body.position, dotio::Grid::cell_size, dotio::Grid::origin).row;
     std::optional<kinetra::Vec2> by_wall;
     for (int column = 1; column < 200 && !by_wall; ++column) {
         const kinetra::Vec2 point =
             dotio::Grid::origin + kinetra::Vec2{(float(column) + 0.5f) * dotio::Grid::cell_size,
                                                 (float(row) + 0.5f) * dotio::Grid::cell_size};
-        if (column + 1 < dotio::Grid::columns && run.application().teleport_clear(point, player.body.radius) &&
+        if (column + 1 < dotio::Grid::columns &&
+            run.application().teleport_clear(point, player.body.radius) &&
             world.grid().cell(row, column + 1) != 0)
             by_wall = point;
     }

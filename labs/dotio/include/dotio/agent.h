@@ -145,8 +145,9 @@ struct TrainedWeights {
 };
 
 double training_mean_seconds(const AgentTraining &training, const RuleWeights &weights);
-TrainedWeights train_rule_weights(const AgentTraining &training,
-                                  const std::function<void(const TrainingGeneration &)> &each_generation = {});
+TrainedWeights
+train_rule_weights(const AgentTraining &training,
+                   const std::function<void(const TrainingGeneration &)> &each_generation = {});
 kinetra::ControlValue generation_value(const TrainingGeneration &generation, Difficulty difficulty);
 
 inline constexpr std::array<std::uint64_t, 4> agent_check_seeds{1001, 1002, 1003, 1004};
