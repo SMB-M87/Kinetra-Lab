@@ -496,8 +496,8 @@ TEST_CASE("Evo starts every card's world at once, with compiled-in founders and 
     CHECK(evo_status_after(
               registration.create(runtime.camera, static_cast<std::size_t>(EvoHabitat::open_world)), 5,
               runtime.camera) == released);
-    CHECK(evo_status_after(registration.create(runtime.camera, static_cast<std::size_t>(EvoHabitat::river)), 5,
-                           runtime.camera) ==
+    CHECK(evo_status_after(registration.create(runtime.camera, static_cast<std::size_t>(EvoHabitat::river)),
+                           5, runtime.camera) ==
           evo_status_after(evo::create_session(seed, evo::graduate_founders(evo::stored_schools()),
                                                evo::river_settings(), nullptr, std::nullopt),
                            5, runtime.camera));

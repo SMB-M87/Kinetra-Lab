@@ -873,7 +873,6 @@ void select_evo_creature(Tour &tour, std::uint32_t id) {
     require_evo_brain(tour, id, "after " + std::to_string(evo_select_tries) + " clicks on it");
 }
 
-
 void evo_to_habitats(Tour &tour) {
     tour.open_settings(evo_sim_lines, evo_debug_lines);
     tour.pause(0.5, 0.8);
@@ -940,12 +939,12 @@ void evo_part(Tour &tour) {
     require_evo_brain(tour, subject, "after the line about school");
     tour.scroll(-evo_close_notches);
 
-
     tour.chapter("Evo: a line that grows and settles",
                  "Food gives children with mutations; sped up, the ladder at the top counts the line's first "
                  "child, camp, fire, hut and field.");
     tour.caption("FOOD IS GREEN: ENOUGH OF IT GIVES A CHILD, NONE OF IT IS THE END");
-    tour.say("Back to plain language. A creature that eats enough has a child, which gets its brain with small random "
+    tour.say("Back to plain language. A creature that eats enough has a child, which gets its brain with "
+             "small random "
              "changes. One that runs out of energy is gone. Nothing else scores them.");
     tour.term("MUTATION: A CHILD GETS ITS PARENT'S BRAIN WITH SMALL RANDOM CHANGES");
     tour.listen();

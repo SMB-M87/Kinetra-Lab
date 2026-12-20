@@ -24,8 +24,8 @@ enum class EvoHabitat { one_line, open_world, river };
 inline constexpr auto evo_habitat_count = static_cast<std::size_t>(EvoHabitat::river) + 1;
 std::string evo_habitat_name(EvoHabitat habitat);
 EvoHabitat evo_habitat_named(std::string_view name);
-inline constexpr std::array<EvoHabitat, evo_habitat_count> evo_cards{EvoHabitat::one_line, EvoHabitat::open_world,
-                                                                     EvoHabitat::river};
+inline constexpr std::array<EvoHabitat, evo_habitat_count> evo_cards{
+    EvoHabitat::one_line, EvoHabitat::open_world, EvoHabitat::river};
 constexpr std::size_t evo_card(EvoHabitat habitat) {
     std::size_t card = 0;
     while (evo_cards.at(card) != habitat)

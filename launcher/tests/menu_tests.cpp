@@ -309,8 +309,8 @@ TEST_CASE("--habitat names each of Evo's worlds by its label in lower case, and 
     }
     CHECK_THROWS_AS(launcher::evo_habitat_named("lake"), std::invalid_argument);
     CHECK_THROWS_AS(launcher::evo_habitat_named("RIVER"), std::invalid_argument);
-    for (const auto *gone : {"meadow", "meadow-with-hunters", "maze", "maze-with-hunters", "rift", "rift-with-tools",
-                             "meadow-with-camps", "settlers"}) {
+    for (const auto *gone : {"meadow", "meadow-with-hunters", "maze", "maze-with-hunters", "rift",
+                             "rift-with-tools", "meadow-with-camps", "settlers"}) {
         CAPTURE(gone);
         CHECK_THROWS_AS(launcher::evo_habitat_named(gone), std::invalid_argument);
     }

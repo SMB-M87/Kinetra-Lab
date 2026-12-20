@@ -73,7 +73,7 @@ std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t inde
     }
     return evo::create_session(seed, evo::graduate_founders(evo::stored_schools()),
                                configuration == evo::Configuration::river ? evo::river_settings()
-                                                                         : evo::one_line_settings(),
+                                                                          : evo::one_line_settings(),
                                guide, std::nullopt);
 }
 std::vector<kinetra::LaunchEntry> evo_entries() {
