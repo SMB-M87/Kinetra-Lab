@@ -89,6 +89,7 @@ std::vector<Recovery> recoveries(const Simulation &simulation) {
             continue;
         Recovery recovery;
         recovery.start = applied[i];
+        recovery.target = target_id(simulation, applied[i].disruption);
         recovery.start_seconds = boundary(applied[i].tick);
         for (std::size_t j = i + 1; j < applied.size(); ++j)
             if (applied[j].disruption.kind == applied[i].disruption.kind &&

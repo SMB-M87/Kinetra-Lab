@@ -12,6 +12,7 @@
 #include <kinetra/view/input.h>
 #include <kinetra/view/time_control.h>
 #include <kinetra/view/trail.h>
+#include <kinetra/view/ui/layout.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -52,6 +53,9 @@ struct PanelState {
 kinetra::Aabb start_button(Vec2 viewport);
 
 inline constexpr float mouse_pick_pixels = 12;
+
+kinetra::ui::Rect target_screen_box(const Simulation &simulation, const kinetra::Camera2D &camera,
+                                    DisruptionKind kind, std::size_t target);
 
 std::string goal_rejection_message(GoalRejection rejection);
 

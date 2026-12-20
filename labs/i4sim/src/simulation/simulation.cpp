@@ -329,7 +329,7 @@ void Simulation::dump(const std::filesystem::path &directory) const {
     };
     for (const auto &recovery : report.disruptions)
         data["disruptions"].push_back({{"kind", name(recovery.start.disruption.kind)},
-                                       {"target", target_id(*this, recovery.start.disruption)},
+                                       {"target", recovery.target},
                                        {"tick", recovery.start.tick},
                                        {"seconds", recovery.start_seconds},
                                        {"endedSeconds", optional_number(recovery.ended_seconds)},

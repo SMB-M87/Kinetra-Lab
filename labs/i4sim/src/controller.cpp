@@ -131,6 +131,25 @@ void FactoryController::handle_keys(const FactoryActions &actions, Camera2D &cam
         blueprint_.double_update_rate();
 }
 
+kinetra::ui::Rect target_screen_box(const Simulation &simulation, const Camera2D &camera, DisruptionKind kind,
+                                    std::size_t target) {
+    Vec2 low, high;
+    if (kind == DisruptionKind::mover_failure) {
+        const auto box = bounds(simulation.fleet().movers.at(target).body);
+        low = box.min;
+        high = box.max;
+    } else {
+        const auto cell = simulation.blueprint().cell_size;
+        const float half = std::max(cell.x, cell.y) / 2;
+        const auto center = simulation.production().producers().at(target).definition.position;
+        low = center - Vec2{half, half};
+        high = center + Vec2{half, half};
+    }
+    const Vec2 a = camera.world_to_screen(flip_y(low)), b = camera.world_to_screen(flip_y(high));
+    const Vec2 corner{std::min(a.x, b.x), std::min(a.y, b.y)};
+    return {corner, Vec2{std::max(a.x, b.x), std::max(a.y, b.y)} - corner};
+}
+
 std::optional<Disruption> FactoryController::selected_disruption() const {
     if (!loaded())
         return std::nullopt;
@@ -152,22 +171,12 @@ void FactoryController::pick(Vec2 at, const Camera2D &camera, kinetra::Device de
     auto &simulation = blueprint_.simulation();
     const auto &movers = simulation.fleet().movers;
     const auto &producers = simulation.production().producers();
-    const auto screen_rect = [&camera](Vec2 low, Vec2 high) {
-        const Vec2 a = camera.world_to_screen(flip_y(low)), b = camera.world_to_screen(flip_y(high));
-        const Vec2 corner{std::min(a.x, b.x), std::min(a.y, b.y)};
-        return kinetra::ui::Rect{corner, Vec2{std::max(a.x, b.x), std::max(a.y, b.y)} - corner};
-    };
     std::vector<kinetra::ui::Rect> rects;
     rects.reserve(movers.size() + producers.size());
-    for (const auto &mover : movers) {
-        const auto box = bounds(mover.body);
-        rects.push_back(screen_rect(box.min, box.max));
-    }
-    const auto cell = simulation.blueprint().cell_size;
-    const Vec2 reach{std::max(cell.x, cell.y) / 2, std::max(cell.x, cell.y) / 2};
-    for (const auto &producer : producers)
-        rects.push_back(
-            screen_rect(producer.definition.position - reach, producer.definition.position + reach));
+    for (std::size_t i = 0; i < movers.size(); ++i)
+        rects.push_back(target_screen_box(simulation, camera, DisruptionKind::mover_failure, i));
+    for (std::size_t i = 0; i < producers.size(); ++i)
+        rects.push_back(target_screen_box(simulation, camera, DisruptionKind::producer_stop, i));
     const float minimum =
         device == kinetra::Device::touch ? kinetra::ui::touch_minimum(device, density_) : mouse_pick_pixels;
     const auto hit = kinetra::ui::touch_hit(rects, at, minimum);

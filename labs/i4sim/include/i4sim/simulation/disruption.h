@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <string_view>
 
 namespace i4sim {
@@ -34,6 +35,7 @@ struct ScheduledDisruption {
 
 struct Recovery {
     AppliedDisruption start;
+    std::string target;
     std::optional<std::uint64_t> ended;
     double start_seconds{};
     std::optional<double> ended_seconds;
