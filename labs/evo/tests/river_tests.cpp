@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -231,6 +232,19 @@ TEST_CASE("a trip that keeps its path walks from the near bank to the stone it p
             CHECK(river.across(trip.path.back()));
         }
     }
+}
+
+TEST_CASE("every camp of a river world lies on the near bank") {
+    std::size_t camps = 0;
+    for (const std::uint32_t seed : {1u, 2u, 3u, 4u}) {
+        auto world = river_world(seed);
+        run(world, 600);
+        CAPTURE(seed);
+        camps += world.camps().size();
+        for (const auto &camp : world.camps())
+            CHECK_FALSE(world.river()->across(camp.center));
+    }
+    CHECK(camps > 0);
 }
 
 TEST_CASE("a meadow too small for two fords and a far bank refuses the river") {

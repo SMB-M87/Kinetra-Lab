@@ -236,6 +236,8 @@ bool World::clear(kinetra::Vec2 center, float radius) const {
 }
 
 bool World::camp_fits(kinetra::Vec2 center) const {
+    if (river_ && !river_->near_bank().overlaps({center, center}))
+        return false;
     const float glow = settings_.fire_glow;
     if (!open_ && (center.x - glow < bounds_.min.x || center.x + glow > bounds_.max.x ||
                    center.y - glow < bounds_.min.y || center.y + glow > bounds_.max.y))

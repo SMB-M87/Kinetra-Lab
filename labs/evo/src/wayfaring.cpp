@@ -14,14 +14,16 @@ bool knows_across(const Creature &creature) {
 
 void World::begin_trip(Creature &creature) const {
     auto &way = creature.wayfare;
-    way.started = true;
+    way.started = river_->near_bank().overlaps({creature.position, creature.position});
     way.since = ticks_;
     way.walked = 0;
     way.from = creature.position;
     way.last = creature.position;
     way.ford.reset();
     way.stone_across = false;
-    way.path.assign(1, creature.position);
+    way.path.clear();
+    if (way.started)
+        way.path.push_back(creature.position);
 }
 
 void World::wayfare(Creature &creature) {
