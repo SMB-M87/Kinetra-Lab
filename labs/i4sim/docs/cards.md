@@ -805,7 +805,7 @@ try: Run a blueprint to its time cap, or press P at any moment.
 
 ```card id=i4sim.disruption.chip
 title: Disrupt
-what: B breaks a mover, stops a producer or closes an aisle, then undoes it; U rushes a carried order.
+what: B breaks a mover, stops a producer, closes an aisle or undoes it. U rushes an order.
 why: A disruption is recorded at a tick boundary, so the same run with it repeats exactly.
 try: Tap free floor to pick an aisle, close it and watch the routes go around.
 ```

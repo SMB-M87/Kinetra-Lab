@@ -33,7 +33,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
         kinetra::ui::ExplainCard{
             "i4sim.disruption.chip",
             "Disrupt",
-            "B breaks a mover, stops a producer or closes an aisle, then undoes it; U rushes a carried order.",
+            "B breaks a mover, stops a producer, closes an aisle or undoes it. U rushes an order.",
             "A disruption is recorded at a tick boundary, so the same run with it repeats exactly.",
             "Tap free floor to pick an aisle, close it and watch the routes go around.",
             "labs/i4sim/docs/cards.md#disruptions",
