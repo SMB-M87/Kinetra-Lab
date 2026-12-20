@@ -96,7 +96,8 @@ std::optional<kinetra::Vec2> World::way_across(const Creature &creature, const C
     bool to_far = false;
     if (carrying > 0 && far)
         ford = way.ford ? way.ford : known ? home->ford : std::nullopt;
-    else if (carrying == 0 && known && stone_wanted > 0) {
+    else if (carrying == 0 && known && stone_wanted > 0 &&
+             creature.energy >= settings_.breed_energy * scale_of(creature.body).mass) {
         if (far)
             return river_->stone_ground.center();
         ford = home->ford;

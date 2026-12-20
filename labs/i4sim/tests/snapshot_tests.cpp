@@ -1,4 +1,5 @@
 #include "i4sim/blueprint/scenario.h"
+#include "i4sim/simulation/run_report.h"
 #include "i4sim/simulation/snapshot.h"
 #include "i4sim/testing/showcase.h"
 
@@ -97,7 +98,7 @@ TEST_CASE("an i4sim snapshot restores the simulation, which goes on with the sam
         drive(simulation);
         const auto text = snapshot_of(simulation);
         CHECK(
-            text.starts_with("kinetra-snapshot 1 i4sim 2 tick " + std::to_string(simulation.ticks()) + " "));
+            text.starts_with("kinetra-snapshot 1 i4sim 3 tick " + std::to_string(simulation.ticks()) + " "));
         auto again = restored(text);
         REQUIRE(again.fingerprint() == simulation.fingerprint());
         CHECK(again.ticks() == simulation.ticks());
@@ -120,6 +121,28 @@ TEST_CASE("an i4sim snapshot restores the simulation, which goes on with the sam
         CHECK_FALSE(kinetra::first_difference(ran_on, went_on).has_value());
         CHECK(again.motion().collisions() == simulation.motion().collisions());
     }
+}
+
+TEST_CASE("an i4sim snapshot keeps the run report: stalls and the busiest places") {
+    auto simulation = scene_named("factory");
+    drive(simulation);
+    std::stringstream stored;
+    i4sim::store_snapshot(stored, simulation);
+    auto restored = i4sim::restored_snapshot(stored);
+    for (int i = 0; i < 40; ++i) {
+        simulation.tick();
+        restored.tick();
+    }
+    const auto a = i4sim::run_report(simulation), b = i4sim::run_report(restored);
+    CHECK(a.presence.ticks == b.presence.ticks);
+    CHECK(a.stall_count == b.stall_count);
+    REQUIRE(a.stalls.size() == b.stalls.size());
+    for (std::size_t i = 0; i < a.stalls.size(); ++i) {
+        CHECK(a.stalls[i].mover == b.stalls[i].mover);
+        CHECK(a.stalls[i].started == b.stalls[i].started);
+        CHECK(a.stalls[i].ticks == b.stalls[i].ticks);
+    }
+    CHECK(a.throughput.finished == b.throughput.finished);
 }
 
 TEST_CASE("an i4sim snapshot taken at any tick goes on as the run does") {
@@ -189,11 +212,11 @@ TEST_CASE("an i4sim snapshot refuses what is not one, and a state that does not 
         REQUIRE(at != std::string::npos);
         return changed.replace(at, from.size(), to);
     };
-    CHECK_THROWS_WITH_AS(restored(replaced(" i4sim 2 ", " evo 2 ")), doctest::Contains("not of i4sim"),
+    CHECK_THROWS_WITH_AS(restored(replaced(" i4sim 3 ", " evo 3 ")), doctest::Contains("not of i4sim"),
                          std::runtime_error);
-    CHECK_THROWS_WITH_AS(restored(replaced(" i4sim 2 ", " i4sim 1 ")), doctest::Contains("version 1"),
+    CHECK_THROWS_WITH_AS(restored(replaced(" i4sim 3 ", " i4sim 1 ")), doctest::Contains("version 1"),
                          std::runtime_error);
-    CHECK_THROWS_WITH_AS(restored(replaced("i4sim-state 2", "i4sim-state 9")),
+    CHECK_THROWS_WITH_AS(restored(replaced("i4sim-state 3", "i4sim-state 9")),
                          doctest::Contains("i4sim state"), std::runtime_error);
     CHECK_THROWS_WITH_AS(restored(replaced("\nend\n", "\n")), doctest::Contains("end"), std::runtime_error);
     CHECK_THROWS_WITH_AS(restored(replaced("\nseed 7\n", "\nseed seven\n")), doctest::Contains("seed"),

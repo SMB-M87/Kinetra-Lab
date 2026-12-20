@@ -10,6 +10,7 @@
 #include <kinetra/simulation/weighted_grid.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <span>
 #include <vector>
 
@@ -50,6 +51,8 @@ class FloorPlan {
     bool processing_clear(kinetra::Aabb footprint) const;
 
     void update_heatmap(std::span<const Mover> movers, bool enabled);
+    void count_presence(std::span<const Mover> movers);
+    std::span<const std::uint64_t> presence() const { return presence_; }
 
     void store_state(kinetra::StateWriter &out) const;
     void restore_state(kinetra::StateReader &in);
@@ -63,6 +66,7 @@ class FloorPlan {
     std::vector<ZoneGeometry> zones_;
     std::size_t junction_count_{};
     std::vector<bool> processing_cells_;
+    std::vector<std::uint64_t> presence_;
     std::vector<kinetra::Aabb> processing_reservations_;
     Vec2 cell_size_, dimension_;
     float mover_max_extent_{}, length_scale_{1};

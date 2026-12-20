@@ -161,9 +161,14 @@ void restore_fleet(StateReader &in, Fleet &fleet, std::size_t zones) {
 
 void FloorPlan::store_state(StateWriter &out) const {
     grid_.store_state(out);
+    out.list("presence", presence_);
 }
 void FloorPlan::restore_state(StateReader &in) {
     grid_.restore_state(in);
+    auto presence = in.list<std::uint64_t>("presence", presence_.size());
+    if (presence.size() != presence_.size())
+        throw std::runtime_error("i4sim state: presence does not match the floor");
+    presence_ = std::move(presence);
 }
 
 void Traffic::store_state(StateWriter &out) const {
@@ -284,9 +289,24 @@ void Shuttle::restore_state(StateReader &in, std::size_t movers) {
 
 void StallDetector::store_state(StateWriter &out) const {
     detector_.store_state(out);
+    out.line("stall_records") << stall_count_ << records_.size();
+    for (const auto &record : records_)
+        out.line("stall_record") << record.mover << record.started << record.ended << record.reason
+                                 << record.blocker << record.position;
 }
 void StallDetector::restore_state(StateReader &in, std::size_t movers) {
     detector_.restore_state(in, movers);
+    in.line("stall_records") >> stall_count_;
+    records_.resize(in.value<std::size_t>());
+    if (records_.size() > kept_stall_records)
+        throw std::runtime_error("i4sim state: too many stall records");
+    for (auto &record : records_) {
+        in.line("stall_record") >> record.mover >> record.started >> record.ended;
+        record.reason = in.choice(StallReason::unknown);
+        in >> record.blocker >> record.position;
+        if (record.mover >= movers)
+            throw std::runtime_error("i4sim state: stall record of an unknown mover");
+    }
 }
 
 void MakeWay::store_state(StateWriter &out) const {

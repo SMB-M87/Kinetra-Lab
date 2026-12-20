@@ -45,6 +45,7 @@ class Simulation {
     const Blueprint &blueprint() const;
     std::uint64_t ticks() const;
     double time() const;
+    double time_at(std::uint64_t tick) const;
     bool stalled(std::size_t mover) const;
     const MotionSettings &motion_settings() const;
     std::uint32_t seed() const;
@@ -132,7 +133,11 @@ class Simulation {
     kinetra::RunClock run_{200};
     unsigned ups_{200};
     std::uint64_t ticks_{};
-    double time_at_step_change_{};
-    std::uint64_t ticks_at_step_change_{};
+    struct StepChange {
+        std::uint64_t ticks{};
+        double time{};
+        unsigned steps_before{};
+    };
+    std::vector<StepChange> step_changes_;
 };
 }

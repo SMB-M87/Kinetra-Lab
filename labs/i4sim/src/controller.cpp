@@ -26,6 +26,7 @@ const kinetra::Bindings<FactoryAction> &bindings() {
         result.point = {};
         result.drag = {{}, {kinetra::MouseButton::left}};
         result[FactoryAction::restart] = {{{Key::r}}, {}};
+        result[FactoryAction::report] = {{{Key::p}}, {}};
         result[FactoryAction::workload] = {{{Key::g}}, {}};
         result[FactoryAction::fit] = {{{Key::f}}, {}};
         result[FactoryAction::slower] = {{{Key::q}}, {}};

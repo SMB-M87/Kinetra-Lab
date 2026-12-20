@@ -36,6 +36,7 @@ enum class FactoryAction {
     forces,
     borders,
     detection,
+    report,
     count
 };
 using FactoryActions = kinetra::Actions<FactoryAction>;

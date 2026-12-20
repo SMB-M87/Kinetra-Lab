@@ -64,13 +64,39 @@ void StallDetector::observe(const Fleet &fleet, const PerTickSettings &motion, s
         }
         return observed_;
     };
-    for (const auto &event : detector_.observe(progress_, stall_observation(motion), tick, movers))
+    for (const auto &event : detector_.observe(progress_, stall_observation(motion), tick, movers)) {
+        keep(event, fleet.movers.at(event.mover).body.position, tick);
         if (log.recording())
             log.add({.tick = tick,
                      .kind = event.kind == StallEvent::Kind::started ? EventKind::stall_started
                                                                      : EventKind::stall_ended,
                      .movers = {event.mover, 0},
                      .stall = event.diagnosis});
+    }
+}
+
+void StallDetector::keep(const StallEvent &event, Vec2 position, std::uint64_t tick) {
+    if (event.kind == StallEvent::Kind::ended) {
+        const auto open = std::ranges::find_if(records_, [&](const StallRecord &record) {
+            return record.mover == event.mover && !record.ended;
+        });
+        if (open != records_.end())
+            open->ended = tick;
+        return;
+    }
+    ++stall_count_;
+    records_.push_back({.mover = event.mover,
+                        .started = tick,
+                        .reason = event.diagnosis.reason,
+                        .blocker = event.diagnosis.blocker,
+                        .position = position});
+    if (records_.size() <= kept_stall_records)
+        return;
+    const auto shortest = std::ranges::min_element(records_, [&](const StallRecord &a, const StallRecord &b) {
+        return (a.ended ? a.length(tick) : std::numeric_limits<std::uint64_t>::max()) <
+               (b.ended ? b.length(tick) : std::numeric_limits<std::uint64_t>::max());
+    });
+    records_.erase(shortest);
 }
 
 std::optional<StallDetails> StallDetector::details(std::size_t mover) const {

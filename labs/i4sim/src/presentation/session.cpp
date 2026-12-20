@@ -5,6 +5,7 @@
 #include "i4sim/presentation/detail/blueprint_screen.h"
 #include "i4sim/presentation/detail/hud.h"
 #include "i4sim/presentation/detail/world_view.h"
+#include "i4sim/presentation/end_report.h"
 #include "i4sim/presentation/theme.h"
 #include "i4sim/simulation/event_log_entry.h"
 #include "i4sim/simulation/inspector.h"
@@ -40,9 +41,12 @@ std::vector<kinetra::SettingsRow> settings_panel_rows(bool &statistics, bool &de
                                                       kinetra::Accessibility &accessibility,
                                                       kinetra::SoundSettings &sound,
                                                       std::vector<kinetra::ActionRow> my_data) {
-    std::vector<std::string> sim_controls{"DRAG  MOVE", "CLICK SELECT / RIGHT BLOCK",
-                                          "SHIFT + RIGHT CLICK  INSPECT", "SHIFT CLICK FREE MOVER GOAL",
-                                          "R  RESET"};
+    std::vector<std::string> sim_controls{"DRAG  MOVE",
+                                          "CLICK SELECT / RIGHT BLOCK",
+                                          "SHIFT + RIGHT CLICK  INSPECT",
+                                          "SHIFT CLICK FREE MOVER GOAL",
+                                          "R  RESET",
+                                          "P  REPORT"};
     return kinetra_lab::with_cards(
         kinetra_lab::settings_rows(
             statistics, debug, frame_times, accessibility, sound, sim_controls,
@@ -82,18 +86,24 @@ class FactorySession final : public kinetra_lab::Session {
         const Input pointer = kinetra_lab::pointer_only(raw);
         const bool on_blueprint_screen = !controller_.loaded();
         if (!controller_.begin_frame(elapsed)) {
+            close_report();
             if (on_blueprint_screen) {
                 advance_screen(pointer, camera.viewport);
                 explain_blueprint_screen(pointer, camera.viewport);
             }
             return;
         }
-        const Input input = guide_.world_input(pointer, settings_.visible());
+        watch_report_button(pointer);
+        const Input input = without_report_button(guide_.world_input(pointer, settings_.visible()));
         sound_.click_if(kinetra_lab::pointer_pressed(pointer) && !kinetra_lab::pointer_pressed(input));
         advance_factory(elapsed, input, camera);
-        if (!controller_.loaded())
+        if (!controller_.loaded()) {
+            close_report();
             return;
+        }
+        follow_report(elapsed);
         ui_frame(pointer, camera, elapsed, nullptr);
+        take_report_choice();
         guide_registered_ = true;
         guide_.remember_shown(pointer);
     }
@@ -124,6 +134,8 @@ class FactorySession final : public kinetra_lab::Session {
                                 frame_times_ ? &runtime.pacer().frame_times() : nullptr,
                                 kinetra_lab::statistics_space);
         settings_.draw(runtime);
+        if (!settings_.visible() && !report_screen_)
+            draw_report_button(runtime, report_lit_);
         ui_frame(guide_.shown_input(), runtime.camera, 0, &runtime);
         runtime.end();
     }
@@ -156,8 +168,8 @@ class FactorySession final : public kinetra_lab::Session {
             log_time(controller_.simulation().ticks());
             controller_.record_events(log() && log()->enabled(events_category, kinetra::LogLevel::info));
         }
-        const bool modal = settings_.update(input, camera);
-        controller_.suspend(settings_.visible());
+        const bool modal = settings_.update(input, camera) || report_screen_.has_value();
+        controller_.suspend(settings_.visible() || report_screen_.has_value());
         if (settings_.request() == SessionRequest::configurations) {
             controller_.close_later();
             settings_.clear_request();
@@ -277,8 +289,75 @@ class FactorySession final : public kinetra_lab::Session {
     void ui_frame(const Input &input, const Camera2D &camera, double elapsed, Runtime *runtime) {
         const auto entries =
             kinetra::entries_while_visible(menu_, [this] { return controller_.menu(layer_color); });
-        guide_.frame(input, camera, elapsed, runtime, settings_.visible(),
-                     [&](ui::Frame &frame) { explain_screen(frame, entries, camera.viewport); });
+        guide_.frame(input, camera, elapsed, runtime, settings_.visible(), [&](ui::Frame &frame) {
+            if (report_screen_) {
+                report_frame(frame, {{0, 0}, camera.viewport}, runtime != nullptr || settings_.visible());
+                return;
+            }
+            explain_screen(frame, entries, camera.viewport);
+            if (!settings_.visible())
+                frame.explain(report_button_rect(), report_button_card);
+        });
+    }
+
+    void watch_report_button(const Input &pointer) {
+        const auto point = kinetra::ui_actions(pointer).point;
+        const bool shown = !settings_.visible() && !report_screen_;
+        report_lit_ = shown && report_button_rect().contains(pointer.mouse);
+        if (shown && point.started && report_button_rect().contains(point.position))
+            report_asked_ = true;
+    }
+    Input without_report_button(Input input) const {
+        const auto button = report_button_rect();
+        std::erase_if(input.fingers,
+                      [&](const kinetra::Finger &finger) { return button.contains(finger.start); });
+        return button.contains(input.mouse) ? kinetra_lab::without_presses(input) : input;
+    }
+    void open_report() {
+        report_ = run_report(controller_.simulation());
+        report_screen_ = end_report_screen(*report_);
+        report_state_ = {};
+        if (accessibility_->calm)
+            report_state_.fade = 0;
+        report_closed_ = false;
+    }
+    void close_report() {
+        report_screen_.reset();
+        report_.reset();
+        report_state_.reset();
+        report_asked_ = false;
+        report_closed_ = false;
+    }
+    void follow_report(double elapsed) {
+        const bool finished = controller_.simulation().state() == RunState::finished;
+        if (!finished)
+            finish_reported_ = false;
+        if (report_screen_) {
+            if (!settings_.visible())
+                report_state_.advance(elapsed);
+            return;
+        }
+        if (finished && !finish_reported_) {
+            finish_reported_ = true;
+            open_report();
+        } else if (actions_[FactoryAction::report].started || report_asked_) {
+            open_report();
+        }
+        report_asked_ = false;
+    }
+    void report_frame(ui::Frame &frame, ui::Rect area, bool drawn_only) {
+        const bool go_on = ui::end_screen(frame, area, *report_screen_, report_state_);
+        if (frame.runtime())
+            if (const auto view = busiest_view(frame, area, *report_screen_))
+                draw_busiest(frame, *view, report_->presence, report_state_.opacity());
+        if (drawn_only || !report_state_.unlocked())
+            return;
+        if (go_on || frame.input().hit(kinetra::Key::escape) || frame.input().hit(kinetra::Key::p))
+            report_closed_ = true;
+    }
+    void take_report_choice() {
+        if (report_closed_)
+            close_report();
     }
     void explain_screen(ui::Frame &frame, std::span<const DebugEntry> entries, Vec2 viewport) const {
         const auto &simulation = controller_.simulation();
@@ -348,6 +427,10 @@ class FactorySession final : public kinetra_lab::Session {
     }
 
     FactoryController controller_;
+    std::optional<RunReport> report_;
+    std::optional<ui::EndScreen> report_screen_;
+    ui::EndScreenState report_state_;
+    bool report_asked_{}, report_closed_{}, report_lit_{}, finish_reported_{};
     BlueprintScreen screen_;
     bool leave_{}, exit_{};
     DebugMenu menu_;
