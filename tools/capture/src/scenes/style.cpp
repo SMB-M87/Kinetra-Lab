@@ -374,7 +374,7 @@ void dotio_explain(Stage &stage) {
 }
 
 void evo_explain_brain(Stage &stage) {
-    stage.start(launcher::Variant::evo, static_cast<std::size_t>(launcher::EvoHabitat::meadow_with_hunters));
+    stage.start(launcher::Variant::evo, static_cast<std::size_t>(launcher::EvoHabitat::one_line));
     stage.wait(5.0);
     const kinetra::Vec2 help{kinetra::SettingsOverlay::settings_button_right + 12, 12};
     stage.click(help);

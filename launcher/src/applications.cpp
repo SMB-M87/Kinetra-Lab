@@ -13,7 +13,6 @@
 #include "evo/open_world.h"
 #include "evo/presentation/session.h"
 #include "evo/presentation/theme.h"
-#include "evo/school/founders.h"
 #include "i4sim/presentation/session.h"
 #include "i4sim/presentation/theme.h"
 #include "kinetra_lab/scene_file.h"
@@ -21,7 +20,6 @@
 #include "kinetra_lab/storage.h"
 #include "launcher/my_data.h"
 #include "launcher/notice.h"
-#include "launcher/school_wait.h"
 #include "launcher/stills.h"
 
 #include <algorithm>
@@ -31,7 +29,6 @@
 #include <filesystem>
 #include <functional>
 #include <iterator>
-#include <map>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -50,111 +47,34 @@ void reset(kinetra::Camera2D &camera, float zoom) {
 
 struct EvoStart {
     const char *label;
-    evo::Habitat habitat;
-    bool hunters;
-    bool tools{};
-    bool settling{};
-    bool release{};
-    bool film{};
-    bool line{};
+    evo::Configuration configuration;
 };
-constexpr EvoStart evo_starts[]{{"MEADOW", evo::Habitat::meadow, false},
-                                {"MEADOW WITH HUNTERS", evo::Habitat::meadow, true},
-                                {"MAZE", evo::Habitat::maze, false},
-                                {"MAZE WITH HUNTERS", evo::Habitat::maze, true},
-                                {"RIFT", evo::Habitat::rift, false},
-                                {"RIFT WITH TOOLS", evo::Habitat::rift, false, true},
-                                {"MEADOW WITH CAMPS", evo::Habitat::meadow, true, false, true},
-                                {"OPEN WORLD", evo::Habitat::open, false, false, true, true},
-                                {"SETTLERS", evo::Habitat::meadow, false, false, true, false, true},
-                                {"ONE LINE", evo::Habitat::meadow, false, false, true, false, false, true},
-                                {"RIVER", evo::Habitat::river, false, false, true, false, false, true}};
+constexpr EvoStart evo_starts[]{{"ONE LINE", evo::Configuration::one_line},
+                                {"OPEN WORLD", evo::Configuration::open_world},
+                                {"RIVER", evo::Configuration::river}};
 static_assert(std::size(evo_starts) == evo_habitat_count);
-static_assert(evo::configurations.size() == evo_habitat_count);
-static_assert(static_cast<std::size_t>(evo::Configuration::open_world) ==
-              static_cast<std::size_t>(EvoHabitat::open_world));
-static_assert(static_cast<std::size_t>(evo::Configuration::meadow_with_camps) ==
-              static_cast<std::size_t>(EvoHabitat::meadow_with_camps));
-static_assert(static_cast<std::size_t>(evo::Configuration::settlers) ==
-              static_cast<std::size_t>(EvoHabitat::settlers));
-static_assert(static_cast<std::size_t>(evo::Configuration::one_line) ==
-              static_cast<std::size_t>(EvoHabitat::one_line));
-static_assert(static_cast<std::size_t>(evo::Configuration::river) ==
-              static_cast<std::size_t>(EvoHabitat::river));
-
-constexpr const char *settlers_film =
-    "Seed 1, the run of the release film, whatever the launcher's seed. Watch for a tribe's first "
-    "fire at about minute 4, a kiln at about minute 16, an engine by minute 19 and a mine by minute 23; "
-    "raise UPS in the debug menu (Shift+Ctrl) to get there sooner.";
 
 std::string evo_world_text(std::size_t habitat) {
-    const auto card = evo::configuration_explain_card(static_cast<evo::Configuration>(habitat));
-    auto text = card.what + "\n" + card.why + "\nTry: " + card.try_this;
-    if (evo_starts[habitat].film)
-        text += std::string("\n") + settlers_film;
-    return text;
+    const auto card = evo::configuration_explain_card(evo_starts[habitat].configuration);
+    return card.what + "\n" + card.why + "\nTry: " + card.try_this;
 }
 
-struct EvoFounders {
-    std::vector<evo::Founder> grazers;
-    std::optional<evo::Founder> hunter;
-};
-
 std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t index,
-                                            const std::shared_ptr<std::map<std::uint32_t, EvoFounders>> &kept,
                                             const std::shared_ptr<kinetra_lab::GuideMemory> &guide) {
-    namespace school = evo::school;
     if (index >= std::size(evo_starts))
         throw std::out_of_range("Evo has no habitat " + std::to_string(index));
-    const auto &start = evo_starts[index];
-    evo::WorldSettings settings;
-    settings.habitat = start.habitat;
-    settings.tools = start.tools;
-    settings.settling = start.settling;
-    settings.experience_rate = start.tools ? evo::experience_learning_rate : 0.f;
-    if (start.release)
+    const auto configuration = evo_starts[index].configuration;
+    if (configuration == evo::Configuration::open_world) {
+        evo::WorldSettings settings;
+        settings.habitat = evo::Habitat::open;
+        settings.settling = true;
+        settings.experience_rate = 0.f;
         return evo::create_session(evo::stored_open_world(settings), guide, evo::stored_open_world_hunter());
-    if (start.line)
-        return evo::create_session(seed, evo::graduate_founders(evo::stored_schools()),
-                                   start.habitat == evo::Habitat::river ? evo::river_settings()
-                                                                        : evo::one_line_settings(),
-                                   guide, std::nullopt);
-    settings.movement = evo::default_movement;
-    if (start.film)
-        seed = evo_settlers_seed;
-    auto &founded = (*kept)[seed];
-    const bool grazers = founded.grazers.empty();
-    const bool hunter = !founded.hunter;
-    if (start.hunters)
-        settings.hunters = school::default_hunters;
-    const auto found = [seed, settings, guide, hunters = start.hunters, &founded]() {
-        auto founders = founded.grazers;
-        if (hunters)
-            founders.push_back(*founded.hunter);
-        return evo::create_session(seed, std::move(founders), settings, guide, founded.hunter);
-    };
-    if (!grazers && !hunter)
-        return found();
-    const std::size_t pupils = (grazers ? 3U : 0U) + (hunter ? 1U : 0U);
-    auto job = [seed, grazers, hunter](const school::Graduated &graduated) {
-        std::vector<evo::Founder> founders;
-        if (grazers)
-            founders = school::grazer_founders(seed, school::Schools::all, graduated);
-        if (hunter)
-            founders.push_back(school::hunter_founder(seed, school::HunterSchool::demo, graduated));
-        return founders;
-    };
-    return std::make_unique<SchoolWait>(
-        std::move(job), pupils, "Demo, Dotio and i4sim teach them.",
-        [grazers, hunter, kept, &founded, found](std::vector<evo::Founder> founders) {
-            if (hunter) {
-                founded.hunter = std::move(founders.back());
-                founders.pop_back();
-            }
-            if (grazers)
-                founded.grazers = std::move(founders);
-            return found();
-        });
+    }
+    return evo::create_session(seed, evo::graduate_founders(evo::stored_schools()),
+                               configuration == evo::Configuration::river ? evo::river_settings()
+                                                                          : evo::one_line_settings(),
+                               guide, std::nullopt);
 }
 std::vector<kinetra::LaunchEntry> evo_entries() {
     std::vector<kinetra::LaunchEntry> cards;
@@ -556,13 +476,13 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
         "EVO", "Watch creatures with a neural network learn from the other labs and then evolve.",
         std::move(habitats), static_cast<std::size_t>(EvoHabitat::one_line)};
     evo.entries = evo_entries();
-    attach_stills(evo, "evo", "MEADOW");
+    attach_stills(evo, "evo", "ONE LINE");
     result.push_back(
         {std::move(evo),
-         [options, kept = std::make_shared<std::map<std::uint32_t, EvoFounders>>(), guide = memory("evo")](
-             kinetra::Camera2D &camera, std::size_t habitat) -> std::unique_ptr<kinetra::Session> {
+         [options, guide = memory("evo")](kinetra::Camera2D &camera,
+                                          std::size_t habitat) -> std::unique_ptr<kinetra::Session> {
              camera.position = {};
-             return start_evo(options.seed, habitat, kept, guide);
+             return start_evo(options.seed, habitat, guide);
          },
          evo::theme(),
          [](kinetra::Camera2D &, std::size_t) -> std::unique_ptr<kinetra::Session> { return nullptr; }});
@@ -600,8 +520,6 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
 void attach_log(kinetra::Session *session, kinetra::Log *log) {
     if (auto *lab = dynamic_cast<kinetra_lab::Session *>(session))
         lab->attach_log(log);
-    else if (auto *wait = dynamic_cast<SchoolWait *>(session))
-        wait->attach_log(log);
 }
 
 std::size_t demo_card(std::size_t scenario) {
