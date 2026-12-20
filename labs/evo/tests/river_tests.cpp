@@ -1,4 +1,5 @@
 #include "evo/configuration.h"
+#include "evo/genes.h"
 #include "evo/graduates.h"
 #include "evo/ladder.h"
 #include "evo/observatory.h"
@@ -321,4 +322,34 @@ TEST_CASE("an observatory of a river world writes one line per trip with what fo
         CHECK((line.find("\"path\":") != std::string::npos) == !world.trips()[index].path.empty());
     }
     std::filesystem::remove_all(directory);
+}
+
+TEST_CASE("a hungry grazer who knows ACROSS goes for food before the way across") {
+    auto world = river_world(1);
+    const auto &river = *world.river();
+    const float breed = evo::river_settings().breed_energy;
+    const auto to_ford = [&](std::optional<kinetra::Vec2> target) {
+        return target && std::ranges::any_of(world.camps(), [&](const evo::Camp &camp) {
+                   return camp.ford && (*target == river.ford_beyond(*camp.ford, false) ||
+                                        *target == river.ford_beyond(*camp.ford, true));
+               });
+    };
+    const auto with_energy = [&](evo::Creature creature, float share) {
+        creature.energy = breed * evo::scale_of(creature.body).mass * share;
+        creature.temperament.diligence = 1;
+        return creature;
+    };
+    std::optional<evo::Creature> walker;
+    while (world.seconds() < 600 && !walker) {
+        world.tick();
+        for (const auto &creature : world.creatures())
+            if (creature.role == evo::Role::grazer && !river.across(creature.position) &&
+                (creature.know_how & evo::across_know_how) != 0 &&
+                std::ranges::all_of(creature.carried, [](auto count) { return count == 0; }) &&
+                to_ford(world.attractor_of(with_energy(creature, 1))))
+                walker = creature;
+    }
+    REQUIRE(walker.has_value());
+    CHECK_FALSE(to_ford(world.attractor_of(with_energy(*walker, 0.9f))));
+    CHECK_FALSE(to_ford(world.attractor_of(with_energy(*walker, 0.1f))));
 }
