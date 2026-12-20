@@ -222,8 +222,7 @@ void Simulation::start_round() {
 void Simulation::end_round(DeathCause cause, kinetra::Vec2 from) {
     if (waiting_)
         return;
-    balance_changed_ = balance_changed_ || balance_.settings != settings_for(balance_.difficulty) ||
-                       balance_.tuning != EnemyTuning{};
+    balance_changed_ = balance_changed_ || balance_off_preset();
     RoundEnd end;
     end.numbers = {.difficulty = balance_.difficulty,
                    .seconds_survived = float(survival_seconds_),
@@ -248,6 +247,14 @@ void Simulation::end_round(DeathCause cause, kinetra::Vec2 from) {
     player_.body.velocity = {};
 }
 
+bool Simulation::balance_off_preset() const {
+    return balance_.settings != settings_for(balance_.difficulty) || balance_.tuning != EnemyTuning{};
+}
+
+bool Simulation::round_counts() const {
+    return !invulnerable_used_ && !balance_changed_ && !balance_off_preset();
+}
+
 void Simulation::continue_round() {
     if (!waiting_)
         return;
@@ -259,8 +266,7 @@ void Simulation::finish_tick(bool invulnerable) {
     if (waiting_)
         return;
     invulnerable_used_ = invulnerable_used_ || invulnerable;
-    balance_changed_ = balance_changed_ || balance_.settings != settings_for(balance_.difficulty) ||
-                       balance_.tuning != EnemyTuning{};
+    balance_changed_ = balance_changed_ || balance_off_preset();
     if (++round_ticks_ % 6 == 0) {
         trace_[trace_count_ % trace_.size()] = std::clamp(player_.health / player_.max_health, 0.f, 1.f);
         ++trace_count_;

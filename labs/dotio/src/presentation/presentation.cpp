@@ -87,13 +87,13 @@ class RuntimeRenderer {
         : runtime_(runtime), half_view_(runtime.camera.viewport / (2 * runtime.camera.pixels_per_unit)) {}
     void draw_circle(kinetra::Vec2 center, float radius, kinetra::Color color) {
         const auto position = to_world(center);
-        const float world_radius = radius / 25;
+        const float world_radius = world_length(radius);
         if (visible(position, {world_radius, world_radius}))
             runtime_.renderer().circle(position, world_radius, color);
     }
     void draw_glyph(dotio::StateGlyph glyph, kinetra::Vec2 center, float radius) {
         const auto at = to_world(center);
-        const float world_radius = radius / 25;
+        const float world_radius = world_length(radius);
         if (world_radius * runtime_.camera.pixels_per_unit < min_glyph_radius ||
             !visible(at, {world_radius, world_radius}))
             return;
@@ -329,7 +329,7 @@ void draw_world(Runtime &runtime, Application &application) {
                                         Vec2{float(entry.column) + 0.5f, float(entry.row) + 0.5f} * cell),
                                Vec2{cell, cell} / 50, 0, layer_color::sensing);
             for (const auto &contact : enemy.contacts())
-                draw_debug_circle(runtime, to_world(contact.position), contact.radius / 25,
+                draw_debug_circle(runtime, to_world(contact.position), world_length(contact.radius),
                                   layer_color::sensing);
         }
         if (const auto *partner = parts.encounter ? partner_of(slot) : nullptr)
@@ -340,7 +340,7 @@ void draw_world(Runtime &runtime, Application &application) {
         const auto center = to_world(prop.body.position);
         renderer.draw_circle(prop.body.position, prop.body.radius, {0.65f, 0.45f, 0.2f, 1});
         if (application.debug && application.layers.selected(Layer::collision_shapes))
-            draw_debug_circle(runtime, center, prop.body.radius / 25, {1, 0.8f, 0.2f});
+            draw_debug_circle(runtime, center, world_length(prop.body.radius), {1, 0.8f, 0.2f});
     }
     draw_bodies(renderer, world, application.debug, [&](dotio::Enemy &enemy) {
         if (shows_path(enemy)) {
@@ -372,10 +372,11 @@ void draw_world(Runtime &runtime, Application &application) {
     for (std::size_t slot = 0; aids && parts.encounter && slot < enemies.get_size(); ++slot)
         if (enemies[slot].is_active && enemies[slot].aided)
             if (const auto *partner = partner_of(slot))
-                draw_debug_circle(runtime, to_world(partner->body.position), partner->body.radius / 25 + 0.1f,
-                                  layer_color::encounter);
+                draw_debug_circle(runtime, to_world(partner->body.position),
+                                  world_length(partner->body.radius) + 0.1f, layer_color::encounter);
     if (const auto *enemy = application.selected_enemy()) {
-        draw_debug_circle(runtime, to_world(enemy->body.position), enemy->body.radius / 25 + 0.1f, {1, 1, 0});
+        draw_debug_circle(runtime, to_world(enemy->body.position), world_length(enemy->body.radius) + 0.1f,
+                          {1, 1, 0});
         if (vectors || forces || (aids && parts.wanted))
             draw_debug_circle(runtime, to_world(enemy->body.position), arrow_reference, limit_ring_color);
     }
@@ -387,13 +388,14 @@ void draw_world(Runtime &runtime, Application &application) {
             if (application.layers.selected(Layer::active_agents) && !enemy.frozen)
                 runtime.renderer().circle(position, 0.18f, {1, 1, 0});
             if (application.layers.selected(Layer::collision_shapes))
-                draw_debug_circle(runtime, position, enemy.body.radius / 25, layer_color::collisions);
+                draw_debug_circle(runtime, position, world_length(enemy.body.radius),
+                                  layer_color::collisions);
             if (application.layers.selected(Layer::ai_states)) {
                 const std::string_view label = enemy.state_traits().label;
                 const auto screen = runtime.camera.world_to_screen(position);
                 if (screen.x >= 0 && screen.y >= 0 && screen.x < runtime.camera.viewport.x &&
                     screen.y < runtime.camera.viewport.y) {
-                    const float radius = enemy.body.radius / 25 * runtime.camera.pixels_per_unit;
+                    const float radius = world_length(enemy.body.radius) * runtime.camera.pixels_per_unit;
                     const auto &look = runtime.theme();
                     const float width = ui::drawn_text_width(runtime, look, ui::TextRole::body, label);
                     const Vec2 origin = screen + Vec2{-width / 2, -radius - 6 - 7};
@@ -404,10 +406,11 @@ void draw_world(Runtime &runtime, Application &application) {
     }
     if (application.debug && application.layers.selected(Layer::collision_shapes)) {
         draw_debug_circle(runtime, to_world(world.get_player().body.position),
-                          world.get_player().body.radius / 25, layer_color::collisions);
+                          world_length(world.get_player().body.radius), layer_color::collisions);
         for (const auto &bolt : world.get_bolts())
             if (bolt.is_active)
-                draw_debug_circle(runtime, to_world(bolt.body.position), dotio::Bolt::radius / 25, {1, 1, 0});
+                draw_debug_circle(runtime, to_world(bolt.body.position), world_length(dotio::Bolt::radius),
+                                  {1, 1, 0});
     }
     if (application.debug)
         for (auto &enemy : world.get_enemies()) {
@@ -606,7 +609,7 @@ void explain_screen(ui::Frame &frame, Application &application, const SettingsOv
     auto &world = application.simulation();
     const auto circle = [&frame](Vec2 center, float radius, std::string_view card) {
         const std::array core{to_world(center)};
-        frame.explain_world(core, radius / 25, card);
+        frame.explain_world(core, world_length(radius), card);
     };
     {
         const PresentedPositions presented(application);

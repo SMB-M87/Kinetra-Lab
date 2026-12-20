@@ -2171,6 +2171,62 @@ TEST_CASE(
     CHECK(hand_ring_pixels(runtime, application, pointer) == 0);
 }
 
+TEST_CASE("on the desktop the hand's ring and the drought frame stay off the open statistics sheet, which "
+          "takes the click beneath them, and show there with the sheet closed (#1200)") {
+    kinetra::Runtime runtime("Evo presentation", 1280, 800);
+    runtime.reader().read_back(true);
+    auto session = evo::create_session(3, wanderers(1));
+    auto &application = session->application();
+    application.time().set_paused(true);
+    application.debug = true;
+    kinetra::SyntheticInput input;
+    REQUIRE(runtime.poll(false));
+    SDL_Window *window = SDL_GL_GetCurrentWindow();
+    const auto frame_at = [&](Vec2 pointer) {
+        warp_on_desktop(window, pointer);
+        REQUIRE(runtime.poll(false));
+        session->advance(0, input.next_frame(), runtime.camera);
+        session->render(runtime);
+    };
+    const auto edge_at = [&](float y) {
+        const auto &frame = runtime.reader().frame();
+        const float scale = static_cast<float>(frame.width) / runtime.camera.viewport.x;
+        std::vector<std::array<std::uint8_t, 4>> pixels;
+        for (int x = 0; x < static_cast<int>(4 * scale); ++x)
+            pixels.push_back(frame.pixel(x, static_cast<int>(y * scale)));
+        return pixels;
+    };
+    const auto viewport = runtime.camera.viewport;
+    application.statistics = true;
+    const auto sheet =
+        evo::statistics_sheet(application, viewport, nullptr, kinetra::ui::overlay_theme(runtime));
+    REQUIRE(sheet.has_value());
+    const Vec2 on_sheet{viewport.x * 0.75f, (sheet->bounds.top() + sheet->bounds.bottom()) / 2};
+    const Vec2 above{viewport.x / 2, (evo::HandToolbar::bounds(false).max.y + sheet->bounds.top()) / 2};
+    REQUIRE_FALSE(sheet->bounds.contains(above));
+    REQUIRE(application.hand_tool == evo::HandTool::food);
+    for (const bool open : {false, true}) {
+        INFO(open);
+        application.statistics = open;
+        frame_at(on_sheet);
+        CHECK((hand_ring_pixels(runtime, application, on_sheet) > 0) == !open);
+    }
+
+    session->advance(0, input.tap(kinetra::Key::five).next_frame(), runtime.camera);
+    REQUIRE(application.hand_tool == evo::HandTool::drought);
+    REQUIRE(application.world().drought_ticks() == 0);
+    if (evo::drought_look != evo::DroughtLook::quiet) {
+        frame_at(above);
+        const auto framed = edge_at(above.y);
+        frame_at(on_sheet);
+        CHECK(edge_at(above.y) != framed);
+        application.statistics = false;
+        frame_at(on_sheet);
+        CHECK(edge_at(above.y) == framed);
+    }
+    CHECK(application.world().drought_ticks() == 0);
+}
+
 TEST_CASE(
     "on a phone a tap on ? turns Evo's explain mode on, and it stays on after the finger lifts (#1167)") {
     kinetra::Runtime runtime("Evo phone", 412, 915);

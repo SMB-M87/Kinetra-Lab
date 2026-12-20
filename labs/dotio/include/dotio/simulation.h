@@ -73,6 +73,7 @@ class Simulation {
     bool balance_changed_{};
 
     void start_round();
+    bool balance_off_preset() const;
 
   public:
     explicit Simulation(Difficulty difficulty = Difficulty::medium) : balance_(difficulty) {}
@@ -104,6 +105,7 @@ class Simulation {
     void end_round(DeathCause cause, kinetra::Vec2 from);
     const RoundEnd *round_over() const { return waiting_ ? &*last_round_ : nullptr; }
     const std::optional<RoundEnd> &last_round() const { return last_round_; }
+    bool round_counts() const;
     void continue_round();
     void finish_tick(bool invulnerable);
     std::uint64_t smoothing_fallbacks() const { return smoothing_fallbacks_; }
