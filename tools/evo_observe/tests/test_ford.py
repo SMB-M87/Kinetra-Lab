@@ -86,6 +86,27 @@ class FordTests(unittest.TestCase):
         self.assertIn("knew ACROSS: 3", out.getvalue())
         self.assertIn("1 of 1 seeds", out.getvalue())
 
+    def test_now_exactly_the_factor_times_as_direct_as_then_has_learned(self):
+        write_seed(self.output, 1, [trip(2, 100, 20, 10)] * 3 + [trip(7, 100, 40, 30)] * 3)
+        [seed] = ford.seeds(self.output)
+        self.assertEqual(seed.then.directness, 0.5)
+        self.assertEqual(seed.now.directness, 0.75)
+        self.assertTrue(seed.learned(1.5))
+
+    def test_half_of_now_through_the_narrow_ford_is_not_most_of_it(self):
+        trips = [trip(2, 100, 40, 10)] * 3 + [trip(7, 100, 10, 10, "narrow")] * 2 + [trip(7, 100, 10, 10, "wide")] * 2
+        write_seed(self.output, 1, trips)
+        [seed] = ford.seeds(self.output)
+        self.assertEqual(seed.now.narrow, 0.5)
+        self.assertFalse(seed.learned(1.5))
+
+    def test_a_generation_is_measured_by_its_median_trip_not_its_mean(self):
+        trips = [trip(2, 100, 100, 10), trip(2, 300, 20, 10), trip(2, 800, 50, 30)]
+        write_seed(self.output, 1, trips + [trip(6, 100, 10, 10)] * 3)
+        [seed] = ford.seeds(self.output)
+        self.assertAlmostEqual(seed.then.directness, 0.5)
+        self.assertAlmostEqual(seed.then.seconds, 30.0)
+
     def test_an_empty_output_is_an_error(self):
         with redirect_stderr(io.StringIO()):
             self.assertEqual(ford.main([str(self.output)]), 2)
