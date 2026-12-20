@@ -616,15 +616,144 @@ TEST_CASE("the data folder is APPDATA's on Windows and XDG's elsewhere, with HOM
 
 TEST_CASE("the downloads folder is the profile's on Windows and XDG's or HOME's elsewhere (#477)") {
     using kinetra_lab::downloads_folder;
-    CHECK(downloads_folder(true, environment({{"USERPROFILE", "C:/Users/a"}, {"HOME", "/home/a"}})) ==
-          fs::path("C:/Users/a") / "Downloads");
-    CHECK(downloads_folder(true, environment({{"HOME", "/home/a"}})).empty());
-    CHECK(downloads_folder(false, environment({{"XDG_DOWNLOAD_DIR", "/down"}, {"HOME", "/home/a"}})) ==
-          fs::path("/down"));
-    CHECK(downloads_folder(false, environment({{"XDG_DOWNLOAD_DIR", "down"}, {"HOME", "/home/a"}})) ==
-          fs::path("/home/a") / "Downloads");
-    CHECK(downloads_folder(false, environment({{"HOME", ""}})).empty());
+    const kinetra_lab::TextOfFile no_file = [](const fs::path &) { return std::optional<std::string>{}; };
+    CHECK(downloads_folder(true, environment({{"USERPROFILE", "C:/Users/a"}, {"HOME", "/home/a"}}),
+                           no_file) == fs::path("C:/Users/a") / "Downloads");
+    CHECK(downloads_folder(true, environment({{"HOME", "/home/a"}}), no_file).empty());
+    CHECK(downloads_folder(false, environment({{"XDG_DOWNLOAD_DIR", "/down"}, {"HOME", "/home/a"}}),
+                           no_file) == fs::path("/down"));
+    CHECK(downloads_folder(false, environment({{"XDG_DOWNLOAD_DIR", "down"}, {"HOME", "/home/a"}}),
+                           no_file) == fs::path("/home/a") / "Downloads");
+    CHECK(downloads_folder(false, environment({{"HOME", ""}}), no_file).empty());
 }
+
+TEST_CASE("on Linux the downloads folder is the one the desktop names in user-dirs.dirs (#1129)") {
+    using kinetra_lab::downloads_folder;
+    const std::string user_dirs = "# written by xdg-user-dirs-update\n"
+                                  "XDG_DESKTOP_DIR=\"$HOME/Bureaublad\"\n"
+                                  "XDG_DOWNLOAD_DIR=\"$HOME/Hente \\\"nu\\\"\"\n";
+    std::vector<fs::path> asked;
+    const kinetra_lab::TextOfFile config = [&asked, &user_dirs](const fs::path &path) {
+        asked.push_back(path);
+        return std::optional<std::string>(user_dirs);
+    };
+    CHECK(downloads_folder(false, environment({{"HOME", "/home/a"}}), config) ==
+          fs::path("/home/a") / "Hente \"nu\"");
+    CHECK(asked.back() == fs::path("/home/a/.config/user-dirs.dirs"));
+    CHECK(downloads_folder(false, environment({{"HOME", "/home/a"}, {"XDG_CONFIG_HOME", "/etc/a"}}),
+                           config) == fs::path("/home/a") / "Hente \"nu\"");
+    CHECK(asked.back() == fs::path("/etc/a/user-dirs.dirs"));
+    CHECK(downloads_folder(false, environment({{"HOME", "/home/a"}, {"XDG_DOWNLOAD_DIR", "/down"}}),
+                           config) == fs::path("/down"));
+
+    using kinetra_lab::user_dirs_download;
+    const fs::path home("/home/a");
+    CHECK(user_dirs_download("XDG_DOWNLOAD_DIR=\"/mnt/files\"\n", home) == fs::path("/mnt/files"));
+    CHECK(user_dirs_download("XDG_DOWNLOAD_DIR=\"$HOME/\"", home) == home);
+    CHECK(user_dirs_download("XDG_DOWNLOAD_DIR=\"$HOME/a\"\nXDG_DOWNLOAD_DIR=\"$HOME/b\"\n", home) ==
+          home / "b");
+    CHECK_FALSE(user_dirs_download("# XDG_DOWNLOAD_DIR=\"/mnt\"\n", home));
+    CHECK_FALSE(user_dirs_download("XDG_DOWNLOAD_DIR=\"files\"\n", home));
+    CHECK_FALSE(user_dirs_download("XDG_DOWNLOAD_DIR=\"$HOMEWORK/a\"\n", home));
+    CHECK_FALSE(user_dirs_download("XDG_DOWNLOAD_DIR=\"/mnt", home));
+    CHECK_FALSE(user_dirs_download("XDG_DOWNLOAD_DIR=\"$HOME/a\"", {}));
+    CHECK(downloads_folder(false, environment({{"HOME", "/home/a"}}), [](const fs::path &) {
+              return std::optional<std::string>("XDG_DOWNLOAD_DIR=\"x\"");
+          }) == fs::path("/home/a") / "Downloads");
+}
+
+TEST_CASE("on Windows the downloads folder never comes from a user-dirs.dirs file (#1129)") {
+    std::vector<fs::path> asked;
+    const kinetra_lab::TextOfFile config = [&asked](const fs::path &path) {
+        asked.push_back(path);
+        return std::optional<std::string>("XDG_DOWNLOAD_DIR=\"/mnt/files\"\n");
+    };
+    CHECK(kinetra_lab::downloads_folder(true,
+                                        environment({{"USERPROFILE", "C:/Users/a"}, {"HOME", "/home/a"}}),
+                                        config) == fs::path("C:/Users/a") / "Downloads");
+    CHECK(asked.empty());
+}
+
+TEST_CASE("a relative or empty XDG_CONFIG_HOME reads user-dirs.dirs from HOME's .config (#1129)") {
+    std::vector<fs::path> asked;
+    const kinetra_lab::TextOfFile config = [&asked](const fs::path &path) {
+        asked.push_back(path);
+        return std::optional<std::string>("XDG_DOWNLOAD_DIR=\"$HOME/Files\"\n");
+    };
+    CHECK(kinetra_lab::downloads_folder(false, environment({{"HOME", "/home/a"}, {"XDG_CONFIG_HOME", "cfg"}}),
+                                        config) == fs::path("/home/a") / "Files");
+    CHECK(asked.back() == fs::path("/home/a/.config/user-dirs.dirs"));
+    CHECK(kinetra_lab::downloads_folder(false, environment({{"HOME", "/home/a"}, {"XDG_CONFIG_HOME", ""}}),
+                                        config) == fs::path("/home/a") / "Files");
+    CHECK(asked.back() == fs::path("/home/a/.config/user-dirs.dirs"));
+}
+
+TEST_CASE("without HOME an absolute XDG_CONFIG_HOME still names the downloads folder, and without both none "
+          "is read (#1129)") {
+    std::vector<fs::path> asked;
+    const kinetra_lab::TextOfFile config = [&asked](const fs::path &path) {
+        asked.push_back(path);
+        return std::optional<std::string>("XDG_DOWNLOAD_DIR=\"/mnt/files\"\nXDG_DOWNLOAD_DIR=\"$HOME/x\"\n");
+    };
+    CHECK(kinetra_lab::downloads_folder(false, environment({{"XDG_CONFIG_HOME", "/etc/a"}}), config) ==
+          fs::path("/mnt/files"));
+    CHECK(asked.back() == fs::path("/etc/a/user-dirs.dirs"));
+    asked.clear();
+    CHECK(kinetra_lab::downloads_folder(false, environment({}), config).empty());
+    CHECK(asked.empty());
+}
+
+TEST_CASE("a later line that names no usable folder keeps the earlier one in user-dirs.dirs (#1129)") {
+    using kinetra_lab::user_dirs_download;
+    const fs::path home("/home/a");
+    CHECK(user_dirs_download("XDG_DOWNLOAD_DIR=\"$HOME/a\"\nXDG_DOWNLOAD_DIR=\"files\"\n", home) ==
+          home / "a");
+    CHECK(user_dirs_download("XDG_DOWNLOAD_DIR=\"$HOME/a\"\nXDG_DOWNLOAD_DIR=\"/mnt\n", home) == home / "a");
+    CHECK(user_dirs_download("XDG_DOWNLOAD_DIR=\"$HOME/a\"\nXDG_DOWNLOAD_DIR=\"\"\n", home) == home / "a");
+    CHECK_FALSE(user_dirs_download("XDG_DOWNLOAD_DIR=\"\"\n", home));
+    CHECK(kinetra_lab::downloads_folder(false, environment({{"HOME", "/home/a"}}), [](const fs::path &) {
+              return std::optional<std::string>("XDG_DOWNLOAD_DIR=\"\"\n");
+          }) == fs::path("/home/a") / "Downloads");
+}
+
+TEST_CASE("user-dirs.dirs takes a bare $HOME, an escaped backslash and Windows line ends (#1129)") {
+    using kinetra_lab::user_dirs_download;
+    const fs::path home("/home/a");
+    CHECK(user_dirs_download("XDG_DOWNLOAD_DIR=\"$HOME\"\n", home) == home);
+    CHECK(user_dirs_download("XDG_DOWNLOAD_DIR=\"$HOME/a\\\\b\"\n", home) == home / "a\\b");
+    CHECK(user_dirs_download("XDG_DOWNLOAD_DIR=\"$HOME/Files\"\r\nXDG_MUSIC_DIR=\"$HOME/Music\"\r\n", home) ==
+          home / "Files");
+    CHECK_FALSE(user_dirs_download("XDG_DOWNLOAD_DIRS=\"/mnt\"\n", home));
+}
+
+#ifndef _WIN32
+TEST_CASE("the downloads folder reads the real user-dirs.dirs under XDG_CONFIG_HOME (#1129)") {
+    TemporaryFolder folder("kinetra-lab-user-dirs");
+    fs::create_directories(folder.path / "config");
+    std::ofstream(folder.path / "config" / "user-dirs.dirs") << "XDG_DOWNLOAD_DIR=\"$HOME/Hente\"\n";
+    const auto saved = [](const char *name) -> std::optional<std::string> {
+        const char *value = std::getenv(name);
+        return value ? std::optional<std::string>(value) : std::nullopt;
+    };
+    const auto home = saved("HOME");
+    const auto config_home = saved("XDG_CONFIG_HOME");
+    const auto download = saved("XDG_DOWNLOAD_DIR");
+    ::setenv("HOME", folder.path.c_str(), 1);
+    ::setenv("XDG_CONFIG_HOME", (folder.path / "config").c_str(), 1);
+    ::unsetenv("XDG_DOWNLOAD_DIR");
+    const auto found = kinetra_lab::downloads_folder();
+    const auto restore = [](const char *name, const std::optional<std::string> &value) {
+        if (value)
+            ::setenv(name, value->c_str(), 1);
+        else
+            ::unsetenv(name);
+    };
+    restore("HOME", home);
+    restore("XDG_CONFIG_HOME", config_home);
+    restore("XDG_DOWNLOAD_DIR", download);
+    CHECK(found == folder.path / "Hente");
+}
+#endif
 
 TEST_CASE("a download never overwrites a file of the same name, and a text file reads back within its limit "
           "(#477)") {
