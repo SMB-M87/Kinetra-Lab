@@ -420,6 +420,7 @@ class DotioSession final : public Session {
         return dotio::seed_entry_layout(frame, area, *end_screen_);
     }
     EndChoice end_screen_frame(ui::Frame &frame, ui::Rect area, bool drawn_only) {
+        dotio::fit_end_screen(*end_screen_, frame, area, last_replay_.has_value());
         const auto rects = seed_rects(frame, area);
         const auto actions = kinetra::ui_actions(frame.input());
         const kinetra::Vec2 pointer = actions.point.position;

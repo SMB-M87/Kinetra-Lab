@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <limits>
@@ -249,6 +250,23 @@ kinetra::ui::Rect launcher_layout(const kinetra::ui::Frame &frame, kinetra::ui::
     return {{layout.action.left() - gap - width, layout.action.top()}, {width, layout.action.size.y}};
 }
 
+namespace {
+
+bool blank_notes(const kinetra::ui::EndSection &section) {
+    const auto *notes = std::get_if<kinetra::ui::EndNotes>(&section);
+    return notes && !notes->lines.empty() &&
+           std::all_of(notes->lines.begin(), notes->lines.end(),
+                       [](const std::string &line) { return line.empty(); });
+}
+
+}
+
+std::optional<std::size_t> button_row_section(const kinetra::ui::EndScreen &screen) {
+    if (!screen.sections.empty() && blank_notes(screen.sections.back()))
+        return screen.sections.size() - 1;
+    return std::nullopt;
+}
+
 ReplayButtons replay_buttons_layout(const kinetra::ui::Frame &frame, kinetra::ui::Rect area,
                                     const kinetra::ui::EndScreen &screen, kinetra::ui::Rect launcher,
                                     bool watch) {
@@ -256,24 +274,67 @@ ReplayButtons replay_buttons_layout(const kinetra::ui::Frame &frame, kinetra::ui
     const ui::EndScreenLayout layout = ui::end_screen_layout(frame, area, screen);
     const auto &metrics = frame.theme().metrics;
     const float scale = frame.scale();
-    const float left = layout.card.left() + 2 * metrics.padding * scale;
+    const float gap = metrics.gap * scale;
     const auto wanted = [&](std::string_view label) {
         return (ui::text_width(frame.theme(), ui::TextRole::body, label) + 4 * metrics.padding) * scale;
     };
-    float right = (launcher.size.x > 0 ? launcher.left() : layout.action.left()) - 2 * metrics.gap * scale;
-    const auto place = [&](std::string_view label) -> ui::Rect {
-        const float width = wanted(label);
-        if (right - width < left)
-            return {};
-        const ui::Rect rect{{right - width, layout.action.top()}, {width, layout.action.size.y}};
-        right = rect.left() - metrics.gap * scale;
-        return rect;
-    };
     ReplayButtons buttons;
+    std::vector<std::pair<ui::Rect *, std::string_view>> shown;
     if (watch)
-        buttons.watch = place(watch_button_label);
-    buttons.list = place(replays_button_label);
+        shown.emplace_back(&buttons.watch, watch_button_label);
+    shown.emplace_back(&buttons.list, replays_button_label);
+
+    const float inner = 2 * metrics.padding * scale;
+    float right = (launcher.size.x > 0 ? launcher.left() : layout.action.left()) - 2 * gap;
+    float after = layout.action.right() + 2 * gap;
+    bool all = true;
+    for (const auto &[rect, label] : shown) {
+        const float width = wanted(label);
+        if (right - width >= layout.card.left() + inner) {
+            *rect = {{right - width, layout.action.top()}, {width, layout.action.size.y}};
+            right -= width + gap;
+        } else if (after + width <= layout.card.right() - inner) {
+            *rect = {{after, layout.action.top()}, {width, layout.action.size.y}};
+            after += width + gap;
+        } else {
+            all = false;
+        }
+    }
+    const auto row = button_row_section(screen);
+    if (all || !row)
+        return buttons;
+    const ui::Rect section = layout.sections[*row];
+    float total = -gap;
+    for (const auto &[rect, label] : shown)
+        total += wanted(label) + gap;
+    if (section.size.y < layout.action.size.y || total > section.size.x)
+        return buttons;
+    right = section.center().x + total / 2;
+    for (const auto &[rect, label] : shown) {
+        const float width = wanted(label);
+        *rect = {{right - width, section.bottom() - layout.action.size.y}, {width, layout.action.size.y}};
+        right -= width + gap;
+    }
     return buttons;
+}
+
+void fit_end_screen(kinetra::ui::EndScreen &screen, const kinetra::ui::Frame &frame, kinetra::ui::Rect area,
+                    bool watch) {
+    namespace ui = kinetra::ui;
+    screen.narrow_width = end_narrow_width * frame.scale();
+    if (const auto row = button_row_section(screen))
+        screen.sections.erase(screen.sections.begin() + static_cast<std::ptrdiff_t>(*row));
+    const ReplayButtons buttons =
+        replay_buttons_layout(frame, area, screen, launcher_layout(frame, area, screen), watch);
+    if ((!watch || buttons.watch.size.x > 0) && buttons.list.size.x > 0)
+        return;
+    const auto &theme = frame.theme();
+    const float line = (ui::text_height(theme, ui::TextRole::small) + theme.metrics.gap) * frame.scale();
+    const float button = ui::end_screen_layout(frame, area, screen).action.size.y;
+    ui::EndNotes blank{{std::string()}};
+    while (line > 0 && static_cast<float>(blank.lines.size()) * line < button)
+        blank.lines.emplace_back();
+    screen.sections.emplace_back(std::move(blank));
 }
 
 kinetra::ui::EndScreen end_screen_of(const RoundEnd &end, RoundTime time, const RecordShown &record,
