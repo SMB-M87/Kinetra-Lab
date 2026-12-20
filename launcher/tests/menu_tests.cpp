@@ -127,6 +127,21 @@ TEST_CASE("a lab started alone keeps its look") {
     CHECK(registrations[0].theme->font == kinetra::ui::FontStyle::pixel);
 }
 
+TEST_CASE("the launcher's bindings hold the run's calm, the guide's when it is set") {
+    launcher::Options options;
+    CHECK_FALSE(launcher::launcher_bindings(options).accessibility);
+    options.settings = std::make_shared<kinetra_lab::RunSettings>(options.store);
+    auto bound = launcher::launcher_bindings(options);
+    CHECK(bound.accessibility == options.settings->accessibility());
+    CHECK(bound.menu_action == launcher::bindings.menu_action);
+    CHECK(bound.escape_closes_menu == launcher::bindings.escape_closes_menu);
+    CHECK(bound.exits == launcher::bindings.exits);
+    options.settings->accessibility()->calm = true;
+    CHECK(bound.accessibility->calm);
+    options.guide = std::make_shared<kinetra_lab::GuideMemory>();
+    CHECK(launcher::launcher_bindings(options).accessibility == options.guide->accessibility);
+}
+
 namespace {
 std::vector<std::uint8_t> committed_still(std::string_view name) {
     std::ifstream file(std::filesystem::path(KINETRA_LAB_PREVIEWS) / (std::string(name) + ".png"),

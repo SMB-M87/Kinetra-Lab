@@ -315,8 +315,6 @@ class FactorySession final : public kinetra_lab::Session {
         report_ = run_report(controller_.simulation());
         report_screen_ = end_report_screen(*report_);
         report_state_ = {};
-        if (accessibility_->calm)
-            report_state_.fade = 0;
         report_closed_ = false;
     }
     void close_report() {
@@ -347,7 +345,7 @@ class FactorySession final : public kinetra_lab::Session {
         const bool go_on = ui::end_screen(frame, area, *report_screen_, report_state_);
         if (frame.runtime())
             if (const auto view = busiest_view(frame, area, *report_screen_))
-                draw_busiest(frame, *view, report_->presence, report_state_.opacity());
+                draw_busiest(frame, *view, report_->presence, report_state_.opacity(frame.theme().motion));
         if (drawn_only || !report_state_.unlocked())
             return;
         if (go_on || frame.input().hit(kinetra::Key::escape) || frame.input().hit(kinetra::Key::p))

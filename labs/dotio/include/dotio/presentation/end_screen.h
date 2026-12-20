@@ -34,7 +34,7 @@ struct RecordShown {
 };
 
 kinetra::Slowdown end_slowdown(bool calm);
-kinetra::ui::EndScreenState end_screen_state(bool calm);
+kinetra::ui::EndScreenState end_screen_state();
 
 std::string hit_side(kinetra::Vec2 from);
 std::string survival_time(float seconds);

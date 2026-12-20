@@ -412,6 +412,15 @@ kinetra::LaunchChoice demo_choice(const Options &options, DemoScenes &scenes) {
 }
 }
 
+kinetra::LauncherBindings launcher_bindings(const Options &options) {
+    auto result = bindings;
+    if (options.guide)
+        result.accessibility = options.guide->accessibility;
+    else if (options.settings)
+        result.accessibility = options.settings->accessibility();
+    return result;
+}
+
 std::vector<kinetra::ApplicationRegistration> applications(const Options &options) {
     std::vector<kinetra::ApplicationRegistration> result;
     auto settings = options.settings;

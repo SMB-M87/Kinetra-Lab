@@ -10,6 +10,8 @@
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/runtime/ui/frame.h>
 #include <kinetra/runtime/ui/touch_controls.h>
+#include <kinetra/view/motion.h>
+#include <kinetra/view/particles.h>
 #include <span>
 #include <string>
 #include <string_view>
@@ -34,6 +36,8 @@ struct FrameOverlays {
     const kinetra::InspectorView *inspector{};
     const kinetra::InspectorSnapshot *inspection{};
     const kinetra::ui::TouchControls<Action> *controls{};
+    const kinetra::ParticleField *particles{};
+    const kinetra::Shake *shake{};
     std::function<void(const kinetra::Camera2D &)> on_top{};
 };
 

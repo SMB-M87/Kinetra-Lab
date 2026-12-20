@@ -77,6 +77,7 @@ struct Options {
 };
 
 inline const kinetra::LauncherBindings bindings{.menu_action = false, .escape_closes_menu = false};
+kinetra::LauncherBindings launcher_bindings(const Options &options);
 
 std::vector<kinetra::ApplicationRegistration> applications(const Options &options);
 

@@ -125,6 +125,7 @@ struct CensusLayout {
 CensusLayout census_layout(const CensusPanel &panel, const kinetra::ui::Theme &theme, float scale,
                            float bottom);
 inline constexpr float census_width = 236;
+float draw_census(kinetra::Runtime &runtime, const Application &application, kinetra::ui::FrameState &state);
 
 float statistics_top(const Application &application, kinetra::Vec2 viewport,
                      const kinetra::ui::TouchControls<PlayAction> *controls = nullptr,
@@ -246,8 +247,9 @@ kinetra::SettingsOverlay make_settings(Application &application, kinetra::Access
                                        std::vector<kinetra::ActionRow> my_data = {});
 
 void render(kinetra::Runtime &runtime, Application &application, const kinetra::SettingsOverlay &settings,
-            const kinetra::DebugMenu &menu, std::optional<std::string_view> name_draft = std::nullopt,
-            bool explaining = false, const std::function<void(const kinetra::Camera2D &)> &on_top = {},
+            const kinetra::DebugMenu &menu, kinetra::ui::FrameState &census,
+            std::optional<std::string_view> name_draft = std::nullopt, bool explaining = false,
+            const std::function<void(const kinetra::Camera2D &)> &on_top = {},
             const kinetra::ui::TouchControls<PlayAction> *controls = nullptr);
 
 struct LiveObject {

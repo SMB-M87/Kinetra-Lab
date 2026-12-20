@@ -4,6 +4,7 @@
 #include "demo/debug/choices.h"
 #include "demo/debug/menu.h"
 #include "demo/input/mapping.h"
+#include "demo/presentation/effects.h"
 #include "demo/presentation/renderer.h"
 #include "demo/presentation/theme.h"
 #include "demo/world/inspector.h"
@@ -35,6 +36,7 @@ std::vector<std::string> sim_controls() {
 }
 class DemoSession final : public Session {
     demo::Application application_;
+    demo::Effects effects_{application_.seed()};
     demo::DebugChoices choices_;
     kinetra::DebugMenu menu_;
     kinetra::InspectorView inspector_;
@@ -81,7 +83,9 @@ class DemoSession final : public Session {
                 .frame_times = frame_times_ ? times : nullptr,
                 .inspector = &inspector_,
                 .inspection = inspection,
-                .controls = &controls_};
+                .controls = &controls_,
+                .particles = &effects_.sparks,
+                .shake = &effects_.shake};
     }
     void ui_frame(const kinetra::Input &input, const kinetra::Camera2D &camera, double elapsed,
                   const kinetra::FrameTimes *times, kinetra::Runtime *runtime) {
@@ -141,6 +145,8 @@ class DemoSession final : public Session {
             return application_.ticks_run();
         })));
         ticks_ += application_.ticks_run();
+        effects_.advance(elapsed, application_,
+                         kinetra::ui::theme_for(*accessibility_, demo::theme()).motion);
         const auto after = application_.simulation().selection().home();
         if (before != after)
             inspector_.reset();

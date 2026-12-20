@@ -254,15 +254,17 @@ TEST_CASE("Dotio's slow-down lasts 1.0 s then holds 0.3 s, and in calm mode stop
     CHECK(calm.length() == 0);
     CHECK(calm.hold() == doctest::Approx(0.3));
     CHECK(calm.rate_factor(0.0) == 0);
+}
 
-    const auto state = dotio::end_screen_state(false);
+TEST_CASE("Dotio's end screen fades in 0.25 s, at once in calm, without a calm case of its own") {
+    auto state = dotio::end_screen_state();
     CHECK(state.lock == doctest::Approx(0.5));
-    CHECK(state.fade > 0);
+    CHECK(state.fade == doctest::Approx(0.25));
     CHECK_FALSE(state.unlocked());
-    const auto calm_state = dotio::end_screen_state(true);
-    CHECK(calm_state.lock == doctest::Approx(0.5));
-    CHECK(calm_state.fade == 0);
-    CHECK_FALSE(calm_state.unlocked());
+    CHECK(state.opacity(kinetra::ui::calm_motion) == 1);
+    CHECK(state.opacity({}) < 1);
+    state.advance(0.25);
+    CHECK(state.opacity({}) == 1);
 }
 
 TEST_CASE("Dotio's run_factor scales the world's time and keeps the fraction of a tick (#476)") {

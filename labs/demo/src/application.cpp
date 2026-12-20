@@ -21,13 +21,14 @@ std::optional<PointerCommand> world_pointer(const FrameCommands &commands) {
 }
 
 Application::Application(int agent_count, std::uint32_t seed, Scenario scenario)
-    : simulation_(agent_count, seed, scenario), gravity_(scenario == Scenario::gravity),
+    : seed_(seed), simulation_(agent_count, seed, scenario), gravity_(scenario == Scenario::gravity),
       falls_alone_(gravity_) {
     apply_gravity(false);
 }
 
 Application::Application(std::uint32_t seed, const SceneLayout &layout, std::string name)
-    : simulation_(layout, seed, std::move(name)), gravity_(layout.props), falls_alone_(layout.props) {
+    : seed_(seed), simulation_(layout, seed, std::move(name)), gravity_(layout.props),
+      falls_alone_(layout.props) {
     apply_gravity(false);
 }
 
@@ -60,22 +61,30 @@ void Application::apply_pointer(const PointerCommand &command, const kinetra::Ca
         simulation_.clear_selection();
         break;
     case PointerAction::teleport:
-        last_action_ =
-            simulation_.teleport(destination) ? ActionResult::teleported : ActionResult::teleport_blocked;
+        report(simulation_.teleport(destination) ? ActionResult::teleported : ActionResult::teleport_blocked,
+               destination);
         break;
     case PointerAction::target_agents:
         simulation_.target_agents(destination);
-        last_action_ = ActionResult::agent_goals_set;
+        report(ActionResult::agent_goals_set, destination);
         break;
     case PointerAction::walk:
         if (simulation_.select_or_target(destination))
             break;
-        last_action_ = simulation_.walk_to(destination) ? ActionResult::walking : ActionResult::no_route;
+        report(simulation_.walk_to(destination) ? ActionResult::walking : ActionResult::no_route,
+               destination);
         break;
     case PointerAction::walk_player:
-        last_action_ = simulation_.walk_to(destination) ? ActionResult::walking : ActionResult::no_route;
+        report(simulation_.walk_to(destination) ? ActionResult::walking : ActionResult::no_route,
+               destination);
         break;
     }
+}
+
+void Application::report(ActionResult result, kinetra::Vec2 at) {
+    last_action_ = result;
+    action_at_ = at;
+    ++actions_;
 }
 
 void Application::place_camera(kinetra::Camera2D &camera) const {
