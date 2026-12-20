@@ -10,12 +10,16 @@
 #include <kinetra/view/camera.h>
 #include <kinetra/view/debug_steer.h>
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace dotio {
 
@@ -36,6 +40,23 @@ inline InspectedEnemy inspected_enemy(std::string_view object) {
                                                             "Invalid numeric argument: " + std::string(text));
     };
     return {number(object.substr(0, dash), std::size_t{}), number(object.substr(dash + 1), std::uint64_t{})};
+}
+
+inline constexpr float control_widest_view = 65536;
+
+inline kinetra::Vec2 decimal_pair(std::span<const std::string_view> words, std::string_view usage,
+                                  float lowest, float highest) {
+    if (words.size() != 2)
+        throw std::invalid_argument("usage: " + std::string(usage));
+    const auto value = [&](std::string_view word) {
+        const auto parsed = kinetra_lab::number_argument<float>(word, "not a number: " + std::string(word));
+        if (!std::isfinite(parsed))
+            throw std::invalid_argument("not a number: " + std::string(word));
+        if (parsed < lowest || parsed > highest)
+            throw std::invalid_argument("out of range: " + std::string(word));
+        return parsed;
+    };
+    return {value(words[0]), value(words[1])};
 }
 
 class ControlledRun {
@@ -70,18 +91,49 @@ class ControlledRun {
                         return application_.inspect_enemy(enemy.slot, enemy.generation);
                     },
                 .log = log_,
-                .quit = [this] { quit_ = true; }};
+                .quit = [this] { quit_ = true; },
+                .commands = commands()};
     }
 
+    const Commands &commands_held() const { return commands_; }
+    kinetra::Vec2 view() const { return camera_.viewport; }
+
     void frame() {
-        application_.advance(Application::tick_seconds, {}, camera_);
+        application_.advance(Application::tick_seconds, commands_, camera_);
         ticks_ += application_.ticks_run();
         if (log_)
             log_->set_time({ticks_, 0});
     }
 
   private:
+    std::vector<kinetra::ControlCommand> commands() {
+        constexpr float widest = std::numeric_limits<float>::max();
+        return {
+            {"go",
+             [this](std::span<const std::string_view> words) {
+                 commands_.direction = decimal_pair(words, "go <x> <y>", -1, 1);
+             }},
+            {"shoot",
+             [this](std::span<const std::string_view> words) {
+                 commands_.aim = decimal_pair(words, "shoot <x> <y>", -widest, widest);
+                 commands_.shoot = true;
+             }},
+            {"cease",
+             [this](std::span<const std::string_view> words) {
+                 if (!words.empty())
+                     throw std::invalid_argument("usage: cease");
+                 commands_.shoot = false;
+                 commands_.aim = {};
+             }},
+            {"view",
+             [this](std::span<const std::string_view> words) {
+                 camera_.viewport = decimal_pair(words, "view <width> <height>", 0, control_widest_view);
+             }},
+        };
+    }
+
     Application application_;
+    Commands commands_{};
     kinetra::Camera2D camera_{};
     kinetra::Log *log_{};
     std::uint64_t ticks_{};
