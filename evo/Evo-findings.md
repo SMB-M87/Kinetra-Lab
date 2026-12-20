@@ -34,7 +34,7 @@ What the Evo lab measured, with the commands to measure it again. The [Evo guide
 - **[Calling is a habit, not a profit](#deaf-and-mute-lines).** A brain that evolved among callers often loses to its own deaf or mute twin, but a line that never heard does as well as one that did, in the meadow and among patches.
 - **[Fire is what pays against hunters](#the-crafts).** Fire is found in every run, and with it a meadow with hunters held almost half more grazers, with a quarter fewer caught; fields feed a tenth more without hunters.
 - **[One grazer founds a village in minutes](#the-pace-of-one-line).** A meadow founded by one grazer lit its first fire within 36 to 151 seconds and raised its first hut within 54 to 374 on all ten seeds, but it held some 170 grazers by the fourth minute: for Evo's redesign the line's growth is too fast, not its crafts too slow.
-- **[A line does not yet learn the ford by generation](#the-river-and-its-fords).** On the river map no seed of ten walks to the ford more directly in a late generation than in an early one, because the first crossing comes late and ACROSS spreads within a generation or two; against a control without ACROSS, grazers that know the ford walk more directly (0.77 against 0.58) and take the narrow ford more often (81% against 50%).
+- **[A line does not yet learn the ford by generation](#the-river-and-its-fords).** On the river map no seed of ten walks to the ford more directly in a late generation than in an early one, because the first crossing comes late and ACROSS spreads within a generation or two; against a control without ACROSS, grazers that know the ford walk more directly (0.77 against 0.58) and take the narrow ford more often (81% against 50%). Since [hunger comes before the way across](#hunger-before-the-way-across), ACROSS costs no more lines than the control, but its trip is no longer more direct.
 - **[Work pays the tribe, not the worker](#diligence).** Diligent grazers keep a meadow with hunters fuller (110 against 78), yet when diligence evolves it falls from every start: inside a tribe the one that works less has more children.
 
 ## School
@@ -296,8 +296,8 @@ A trip runs from a grazer's camp, or its birth, to the first stone it picks up o
 - **ACROSS does make the trip better, against the control:** directness 0.77 against 0.58, 15 s against 25 s to the stone, and 81% through the narrow ford against 50%. The picture the data supports is "with ACROSS against without", or a line's trips before its camp knows a ford against after, rather than generation 1 against a late generation.
 - **It costs lives:** 3 lines die out against 1 in the control. The largest directness measured is 0.993: the shortest walk, through 17 sampled crossing points per ford, stays below the walked one.
 - **The rules to tune, in order:**
-  1. Hunger before the way across. `World::attractor_near` asks `settle_target` before food, and the way across (`World::way_across`, `wayfaring.cpp`) sits in `settle_target`, so a hungry grazer that knows ACROSS still walks to the far bank. Only a fed grazer should take the way across.
-  2. What "then" is: compare a line's trips before its camp knows a ford with those after (or ACROSS against the control), since the generation alone does not separate them.
+  1. Hunger before the way across: done in [pull request 1139](https://github.com/SMB-M87/Kinetra-Lab/pull/1139), measured [below](#hunger-before-the-way-across). `World::attractor_near` asks `settle_target` before food, and the way across (`World::way_across`, `wayfaring.cpp`) sits in `settle_target`, so a hungry grazer that knows ACROSS walked to the far bank; now only a fed grazer takes it.
+  2. What "then" is: compare a line's trips before its camp knows a ford with those after (or ACROSS against the control), since the generation alone does not separate them, proposed in [issue 1138](https://github.com/SMB-M87/Kinetra-Lab/issues/1138), which also asks where a trip starts.
   3. The number of trips: stone is wanted only for huts and later crafts, so a line makes at most 22 trips in ten minutes and at most 5 per generation.
 - **THEN AND NOW waits** ([issue 1123](https://github.com/SMB-M87/Kinetra-Lab/issues/1123)) until a line meets the rule above, or the rule is changed as in point 2.
 
@@ -309,6 +309,28 @@ tools/evo_observe/ford.py /tmp/river
 tools/evo_observe/ford.py /tmp/river-control
 tools/evo_observe/pace.py /tmp/river  # FIRE and HUT
 ```
+
+### Hunger before the way across
+
+**Does ACROSS still cost lines once a hungry grazer eats first?** Measured for [issue 1127](https://github.com/SMB-M87/Kinetra-Lab/issues/1127) on the branch of [pull request 1139](https://github.com/SMB-M87/Kinetra-Lab/pull/1139), in a Release build, with the runs above: seeds 1 to 10, 600 s, with and without `--no-across`; before is `main` at the branch point, after is 890754af. An empty-handed grazer that knows ACROSS now takes the way across only at `energy >= breed_energy × mass` ([decision](Evo-decisions#the-river)); a grazer carrying stone home is not held.
+
+| | ACROSS, before | ACROSS, after | Control (`--no-across`), before = after |
+| --- | --- | --- | --- |
+| Ford learned (`ford.py`) | 0 of 10 | **0 of 10** | 0 of 10 |
+| Lines that died out | 3 of 10 (seeds 5, 6, 2 at 90, 272, 480 s) | **1 of 10** (seed 5, at 90 s) | 1 of 10 (seed 5, at 90 s) |
+| Mean living at 600 s | 13.3 | **26.9** | 18.5 |
+| Trips in all | 128 | 107 | 103 |
+| Trips by grazers who knew ACROSS | 103: directness 0.77, 15 s, 81% narrow | 78: directness 0.60, 23 s, 55% narrow | — |
+| Trips by grazers who did not | 25: 0.65, 23 s, 68% narrow | 29: 0.59, 36 s, 62% narrow | 103: 0.58, 25 s, 50% narrow |
+| FIRE before the first night / HUT within 600 s / FIELD | 9 / 8 / 7 of 10 | 9 / 9 / 9 of 10 | 9 / 9 / 7 of 10 |
+
+- **Lines: done.** With ACROSS no more lines die out than in the control (1 against 1, the same seed, before any trip), and ACROSS lines now end with more grazers than the control's.
+- **The ford is still not learned:** 0 of 10, before and after. The rule does not move that measurement.
+- **The trip got worse:** a knower's trip now has the control's directness (0.60 against 0.58) and is no faster. A plausible cause: a grazer now starts the trip where it got fed, not from its camp, and the fewer fed grazers make fewer trips. [Issue 1138](https://github.com/SMB-M87/Kinetra-Lab/issues/1138) measures trips before and after the camp knows a ford (rule 2), and asks where a trip starts.
+- The control is identical before and after, as it must be: the rule only acts when a grazer knows ACROSS.
+- **Open for the version:** should the bar be lower, say the energy a grazer works at (`birth_energy × mass × 0.65`), so that fed grazers cross more often and ACROSS keeps its better trip? Pull request 1139 took the stricter bar, because the measurement asked first for no lost lines.
+
+To measure a build against another, copy each build's `kinetra_evo` aside and pass it to `observe_seeds.py --program`, and leave the sources alone while the Release build runs.
 
 ## The v0.3.0 batch
 
