@@ -87,7 +87,7 @@ Start with one creature and grow her family into a village: a ladder of goals fr
 
 - **Cost:** the largest of the four in presentation, but no new rule as large as C's seasons: the new rules are night, WOOD, hand charges and the river map; the rest draws what the world already holds.
 - **Risk:** the pace. Measured on 2026-12-18 ([findings](Evo-findings#the-pace-of-one-line)): a line from one grazer lights its first fire after a median 58 seconds and raises its first hut after 129, on all ten seeds, but it is some 170 grazers by the fourth minute. The risk is that the line grows too fast to follow, not that it climbs too slowly.
-- **Risk:** THEN AND NOW must show a real difference: generation 12 must find the ford more directly than generation 1, measured across seeds, or the picture would be a claim the world does not make.
+- **Risk:** THEN AND NOW must show a real difference: generation 12 must find the ford more directly than generation 1, measured across seeds, or the picture would be a claim the world does not make. Measured on the river map of [#1121](https://github.com/SMB-M87/Kinetra-Lab/pull/1121) (2026-12-20): not yet. Generation 1 never crosses and ACROSS spreads within a generation or two, so no seed of ten separates early from late; ACROSS against a control without it does (directness 0.77 against 0.58). THEN AND NOW ([#1123](https://github.com/SMB-M87/Kinetra-Lab/issues/1123)) waits for the rule the [findings](Evo-findings#the-river-and-its-fords) name.
 - **Risk:** a lot at once. The ladder brings it in one step at a time: the first minute is only Ada and food.
 
 ## First buildable step

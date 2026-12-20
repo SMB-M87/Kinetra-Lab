@@ -15,6 +15,7 @@
   - [What it writes](#what-it-writes-1)
 - [The pace of one line](#the-pace-of-one-line)
   - [The night of one line](#the-night-of-one-line)
+- [The river and its fords](#the-river-and-its-fords)
 - [Tests](#tests)
 
 ## Use
@@ -138,9 +139,20 @@ tools/evo_observe/observe_seeds.py --seeds 1-10 --seconds 600 --output /tmp/nigh
 tools/evo_observe/night.py /tmp/night
 ```
 
+## The river and its fords
+
+`ford.py` reads the seeds `observe_seeds.py` wrote on the river map (`--habitat river --one-founder --settle`) and their `trips.jsonl` ([observed runs](Evo-reference#observed-runs), [issue 1119](https://github.com/SMB-M87/Kinetra-Lab/issues/1119)): one line per trip of a grazer from its camp, or its birth, to the first stone it picked up on the far bank. It measures whether a later generation walks to the ford more directly than an early one, the claim of the [redesign](Evo-redesign)'s THEN AND NOW.
+
+```sh
+tools/evo_observe/observe_seeds.py --seeds 1-10 --seconds 600 --output /tmp/river -- --graduates --settle --one-founder --habitat river
+tools/evo_observe/ford.py /tmp/river                 # --least 3 trips a generation, --factor 1.5
+```
+
+A trip's directness is its `shortest` walk through a ford divided by the length it `walked`, at most 1; its seconds are its ticks times the run's `tick_seconds`. Per seed, "then" is the earliest generation with at least `--least` trips and "now" the latest; each is the median directness, the median seconds and the share of trips through the narrow ford. A seed has learned the ford when then and now are different generations, now's directness is at least `--factor` times then's, and more than half of now's trips take the narrow ford. It prints a table per seed (trips, then, now, learned), the medians over the seeds with two generations, how many seeds learned, and the trips of grazers who knew ACROSS against those who did not. Run it once more on a run with `--no-across` for the control ([findings](Evo-findings#the-river-and-its-fords)). Standard library only; it reads, it runs nothing.
+
 ## Tests
 
-`kinetra_evo_observe_seeds` (Linux, Python 3) runs the scripts against a stand-in for `kinetra_evo` written by the test: the command each seed gets, the summary of a tribe that dies out and of one that lives, a run that fails and one that hangs, and refused input; an experiment against its control file, a sweep and its ranking, shared runs that run once, a failed seed left out, and refused experiment files. The statistics are checked on small inputs worked out by hand: the t quantiles of a printed table, a mean with its interval, Hedges' g, and a sweep's ranking. The pace of one line is checked on a run written by hand: each step's second and front generation, a line that dies out, and the minutes counted.
+`kinetra_evo_observe_seeds` (Linux, Python 3) runs the scripts against a stand-in for `kinetra_evo` written by the test: the command each seed gets, the summary of a tribe that dies out and of one that lives, a run that fails and one that hangs, and refused input; an experiment against its control file, a sweep and its ranking, shared runs that run once, a failed seed left out, and refused experiment files. The statistics are checked on small inputs worked out by hand: the t quantiles of a printed table, a mean with its interval, Hedges' g, and a sweep's ranking. The pace of one line is checked on a run written by hand: each step's second and front generation, a line that dies out, and the minutes counted. `test_ford.py` checks `ford.py`: then and now as the earliest and latest generation with enough trips, a seed with one generation or none, directness within 1, the trips split by ACROSS, the factor's and the narrow share's boundaries, the median rather than the mean, and an empty output.
 
 ```sh
 python3 -B -m unittest discover -s tools/evo_observe/tests -v

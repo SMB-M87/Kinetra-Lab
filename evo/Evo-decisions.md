@@ -10,6 +10,7 @@ Why the Evo lab works as it does: each choice with its reason, made by the agent
 - [Ecology](#ecology)
 - [Hunters and calls](#hunters-and-calls)
 - [Settling](#settling)
+- [The river](#the-river)
 - [Formats](#formats)
 - [v0.3.0 options](#v030-options)
 - [Window and explain](#window-and-explain)
@@ -185,6 +186,22 @@ Camps, wood and stone, fire, the crafts after it, industry and diligence; see [s
 - **A fire keeps hunters off in its light and halves the cost of rest there; a hut keeps them off without a fire, and does not warm**: Each craft has an effect of its own that a census can show. A hut is what is left of a camp's safety when its fire is out
 - **Camps belong to a tribe, lie 16 units apart, and are left with their tribe**: Several camps keep a walk short and show where a tribe lives. A tribe with nobody left should hold no ground
 - **`--settle` and `--tools` do not go together yet**: Tools give a grazer stones of their own to carry; one pair of hands for both is a step of its own
+
+## The river
+
+The river map of the redesign's direction D ([#1119](https://github.com/SMB-M87/Kinetra-Lab/issues/1119), [#1121](https://github.com/SMB-M87/Kinetra-Lab/pull/1121)); see [habitats](Evo-habitats#habitats) and its [measurement](Evo-findings#the-river-and-its-fords).
+
+- **Look A of three: a straight river with a narrow and a wide ford, chosen by the user on 2026-12-19 ([#1121](https://github.com/SMB-M87/Kinetra-Lab/pull/1121))**: It matches the redesign's ten-minute picture and needs no new movement rule; B's slow shallows would add a wading rule, C's diagonal river only a smaller far bank
+- **The river is a fifth habitat, `--habitat river`, on the 64 × 40 meadow: three wall boxes from x = 14 to 17 over the full height, with the narrow ford (2 bodies) above and the wide one (5 bodies) below; the schooled habitats stay four (`habitats`), `all_habitats` holds five**: Walls and their sensing exist in the maze and the rift, so a creature crosses as it passes a gap. The river map uses the meadow's school, so the stored schools stay as they are
+- **Stone grows only on the far bank, in a field in line with the narrow ford, and wood only on the near bank; the world starts with the hearth's 3 stones beside the founder**: FIRE stays before the first night, and HUT and every later craft need the river. Beside the founder rather than at a fixed place, because the founder's camp is where FIRE needs them
+- **ACROSS is know-how, a bit beside the crafts (`across_know_how`), not a `Craft`**: No craft is carried by hand. A grazer that brings far-bank stone to a camp shows ACROSS there and learns it, the camp keeps the ford of its fastest trip, and others learn it at the fire as they learn the crafts: brains do not change their path in a few generations, and know-how at the fire is how Evo passes things on
+- **ACROSS is the ladder's sixth rung, after FIELD, on the river map only, with its chip and the chronicle's `crossed`; other maps keep five**: The measurement needs it, and the redesign's ladder has ACROSS after FIELD
+- **A trip starts when a grazer is born or leaves its camp with empty hands, and ends at its first stone picked up on the far bank; the first 8 trips of each generation keep a path of one point every half second, up to 240**: Starting at the camp rather than at the edge of its range is simpler and adds the walk out of the camp to every trip alike; the paths keep memory bounded
+- **Directness is the shortest walk through either ford (`kinetra::polyline_length` over 17 crossing points per ford) ÷ the length walked, at most 1; a line has learned the ford when, on at least 8 of 10 seeds, its latest generation is at least 1.5 times as direct as its earliest and mostly narrow, beside the control `--no-across`**: No new mathematics, and the sampled points keep the shortest walk below the walked one. Without the control the claim is true by construction
+- **In a river world every camp lies on the near bank, and a trip starts only there**: The tester found camps founded across on seeds 1, 3 and 4, whose trips measured no ford; the river is the obstacle for every camp, and every trip measures a ford
+- **A saved river world stores each grazer's trip in progress, without its path, and each camp's ford; finished trips are not stored**: It goes on tick for tick, as every stored world does
+- **The launcher's RIVER card is the first of Evo's second page, after MEADOW WITH CAMPS, with ONE LINE's founder and food**: The first page holds four cards and keeps ONE LINE, OPEN WORLD, SETTLERS and MEADOW WITH CAMPS; a map nobody can open is not seen
+- **THEN AND NOW comes after the measurement, in [#1123](https://github.com/SMB-M87/Kinetra-Lab/issues/1123) (the user, 2026-12-19), and #1121 tunes nothing**: The claim waits for its numbers; the [findings](Evo-findings#the-river-and-its-fords) name the rule to tune first
 
 ## Formats
 
