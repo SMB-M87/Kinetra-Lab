@@ -9,6 +9,7 @@
 
 #include <doctest/doctest.h>
 
+#include <cmath>
 #include <cstdint>
 #include <fstream>
 #include <iterator>
@@ -211,4 +212,192 @@ TEST_CASE("flee outlives idle on EASY over eight seeds") {
     const auto idle = episodes(dotio::AgentPolicy::idle, dotio::Difficulty::easy, seeds, 60, 4);
     const auto flee = episodes(dotio::AgentPolicy::flee, dotio::Difficulty::easy, seeds, 60, 4);
     CHECK(median_seconds(flee) > median_seconds(idle));
+}
+
+namespace {
+
+dotio::RuleWeights still_weights() {
+    dotio::RuleWeights weights;
+    weights.momentum = 0;
+    weights.crowd_push = 0;
+    weights.enemy_push = 0;
+    weights.kamikaze_push = 0;
+    return weights;
+}
+
+dotio::AgentScore score_of(std::uint64_t seed, double seconds, bool capped) {
+    return {.seed = seed, .seconds = seconds, .reason = capped ? "cap" : "arrow", .capped = capped};
+}
+
+}
+
+TEST_CASE("the rules player aims where a bolt at bolt_speed meets a moving enemy, scaled by aim_lead") {
+    auto weights = still_weights();
+    const auto full = dotio::rule_turn(seen({enemy(5, 0, 0, 0.1f)}, {}), weights, {});
+    REQUIRE(full.shoot);
+    const float time = 5 / std::sqrt(0.25f * 0.25f - 0.1f * 0.1f);
+    CHECK(full.shoot->x == doctest::Approx(5));
+    CHECK(full.shoot->y == doctest::Approx(0.1 * time));
+    CHECK(std::hypot(full.shoot->x, full.shoot->y) == doctest::Approx(0.25 * time));
+
+    weights.aim_lead = 0.5f;
+    const auto half = dotio::rule_turn(seen({enemy(5, 0, 0, 0.1f)}, {}), weights, {});
+    REQUIRE(half.shoot);
+    CHECK(half.shoot->x == doctest::Approx(5));
+    CHECK(half.shoot->y == doctest::Approx(0.05 * time));
+}
+
+TEST_CASE("the rules player aims at the enemy its bolt reaches first, not the nearest one") {
+    const auto turn =
+        dotio::rule_turn(seen({enemy(6, 0, 0, 0), enemy(0, 7, 0, -0.3f)}, {}), still_weights(), {});
+    REQUIRE(turn.shoot);
+    const double time = 7 / (0.25 + 0.3);
+    CHECK(turn.shoot->x == doctest::Approx(0));
+    CHECK(turn.shoot->y == doctest::Approx(7 - 0.3 * time));
+}
+
+TEST_CASE("the rules player holds its fire at an enemy that outruns the bolt") {
+    CHECK_FALSE(dotio::rule_turn(seen({enemy(4, 0, 1, 0)}, {}), still_weights(), {}).shoot);
+    CHECK_FALSE(dotio::rule_turn(seen({}, {}), dotio::RuleWeights{}, {}).shoot);
+}
+
+TEST_CASE("a KAMIKAZE pushes the rules player away harder than a pursuer at the same distance") {
+    dotio::RuleWeights weights;
+    weights.momentum = 0;
+    weights.urgency = 0.1f;
+    weights.shot_range = 0;
+    const auto pursuer = dotio::rule_turn(seen({enemy(3, 0, 0, 0)}, {}), weights, {});
+    const auto kamikaze = dotio::rule_turn(seen({enemy(3, 0, 0, 0, "KAMIKAZE")}, {}), weights, {});
+    CHECK(pursuer.go.x < 0);
+    CHECK(pursuer.go.y == doctest::Approx(0));
+    CHECK(kamikaze.go.x < pursuer.go.x);
+    CHECK(kamikaze.go.y == doctest::Approx(0));
+    CHECK(kamikaze.go.x >= -1);
+}
+
+TEST_CASE("an enemy beyond every reach does not move the rules player") {
+    dotio::RuleWeights weights;
+    weights.momentum = 0;
+    const auto turn = dotio::rule_turn(seen({enemy(weights.crowd_reach + 1, 0, 0, 0)}, {}), weights, {});
+    CHECK(turn.go == kinetra::Vec2{});
+}
+
+TEST_CASE("with no threat the rules player keeps its momentum, and stands when the push is under calm") {
+    dotio::RuleWeights weights;
+    weights.momentum = 0.2f;
+    weights.urgency = 1;
+    weights.calm = 0.05f;
+    const auto kept = dotio::rule_turn(seen({}, {}), weights, {1, 0});
+    CHECK(kept.go.x == doctest::Approx(0.2));
+    CHECK(kept.go.y == doctest::Approx(0));
+    weights.calm = 0.3f;
+    CHECK(dotio::rule_turn(seen({}, {}), weights, {1, 0}).go == kinetra::Vec2{});
+}
+
+TEST_CASE("a turn stops the stick with go 0 0, aims again when the aim moves, and shoots without a go") {
+    const dotio::AgentTurn aiming{.go = {0.5f, -1}, .shoot = kinetra::Vec2{3, 2}};
+    CHECK(dotio::turn_lines({.go = {}, .shoot = kinetra::Vec2{3, 2}}, aiming) ==
+          std::vector<std::string>{"go 0 0"});
+    CHECK(dotio::turn_lines({.go = {0.5f, -1}, .shoot = kinetra::Vec2{4, 2}}, aiming) ==
+          std::vector<std::string>{"shoot 4 2"});
+    CHECK(dotio::turn_lines({.go = {}, .shoot = kinetra::Vec2{-1.5f, 0}}, std::nullopt) ==
+          std::vector<std::string>{"shoot -1.5 0"});
+    CHECK(dotio::turn_lines({.go = {}, .shoot = std::nullopt}, aiming) ==
+          std::vector<std::string>{"go 0 0", "cease"});
+}
+
+TEST_CASE("rule weights refuse a weight that is not a number, and a file that is not an object") {
+    auto fields = kinetra::parse_json(dotio::rule_weights_text({})).object();
+    fields.front().value = std::string("9");
+    CHECK_THROWS(dotio::read_rule_weights(kinetra::to_json(kinetra::ControlValue(std::move(fields)))));
+    CHECK_THROWS(dotio::read_rule_weights("[1, 2]"));
+    CHECK_THROWS(dotio::read_rule_weights(""));
+    CHECK(dotio::read_rule_weights(dotio::rule_weights_text({})) == dotio::RuleWeights{});
+}
+
+TEST_CASE("a capped episode scores as the cap, and one that died keeps its reason") {
+    kinetra::EpisodeResult capped{.seed = 7, .capped = true, .ticks = 600};
+    capped.outcome.reason = "arrow";
+    capped.outcome.numbers = {{"seconds", 10.0}, {"kills", 3.0}, {"counts", 1.0}};
+    const auto score = dotio::agent_score(capped);
+    CHECK(score.reason == "cap");
+    CHECK(score.capped);
+    CHECK(score.seconds == doctest::Approx(10));
+    CHECK(score.kills == 3);
+    CHECK(score.counts);
+    CHECK(score.ticks == 600);
+
+    kinetra::EpisodeResult died{.seed = 8};
+    died.outcome.reason = "kamikaze";
+    died.outcome.numbers = {{"seconds", 4.5}, {"counts", 0.0}};
+    const auto lost = dotio::agent_score(died);
+    CHECK(lost.reason == "kamikaze");
+    CHECK_FALSE(lost.capped);
+    CHECK_FALSE(lost.counts);
+    CHECK(lost.kills == 0);
+}
+
+TEST_CASE("the summary's numbers and its best and worst seed follow the episodes' seconds") {
+    const std::vector<dotio::AgentScore> scores{score_of(11, 5, false), score_of(12, 1, false),
+                                                score_of(13, 3, false), score_of(14, 9, true),
+                                                score_of(15, 7, false)};
+    const auto summary = dotio::score_summary(scores, dotio::AgentPolicy::rules, dotio::Difficulty::hard, 9);
+    CHECK(summary.at("policy").text() == "rules");
+    CHECK(summary.at("difficulty").text() == "hard");
+    CHECK(summary.at("episodes").integer() == 5);
+    CHECK(summary.at("cap_seconds").number() == doctest::Approx(9));
+    CHECK(summary.at("median").number() == doctest::Approx(5));
+    CHECK(summary.at("p10").number() == doctest::Approx(1.8));
+    CHECK(summary.at("minimum").number() == doctest::Approx(1));
+    CHECK(summary.at("best").number() == doctest::Approx(9));
+    CHECK(summary.at("mean").number() == doctest::Approx(5));
+    CHECK(summary.at("capped").integer() == 1);
+    CHECK(summary.at("best_seed").integer() == 14);
+    CHECK(summary.at("worst_seed").integer() == 12);
+    CHECK_THROWS_AS(dotio::score_summary({}, dotio::AgentPolicy::rules, dotio::Difficulty::hard, 9),
+                    std::invalid_argument);
+}
+
+TEST_CASE("the settings cap an episode at the seconds asked, up to twenty minutes") {
+    const std::vector<std::uint64_t> seeds{3, 4};
+    const auto longest = dotio::agent_settings(seeds, 1200, 2, 9);
+    CHECK(longest.tick_cap == 72000);
+    CHECK(longest.decision_ticks == 9);
+    CHECK(longest.jobs == 2);
+    CHECK(longest.seeds == seeds);
+    CHECK(longest.record);
+    CHECK(dotio::agent_settings(seeds, 2.5, 1).tick_cap == 150);
+    CHECK(dotio::agent_settings(seeds, 2.5, 1).decision_ticks == dotio::agent_decision_ticks);
+    CHECK_THROWS_AS(dotio::agent_settings(seeds, -1, 1), std::invalid_argument);
+    CHECK_THROWS_AS(dotio::agent_settings(seeds, std::nan(""), 1), std::invalid_argument);
+}
+
+TEST_CASE("a capped episode runs to the cap, and its record opens with the view") {
+    const auto result = episodes(dotio::AgentPolicy::rules, dotio::Difficulty::easy, {1001}, 5).front();
+    CHECK(result.capped);
+    CHECK(result.ticks == 300);
+    const auto score = dotio::agent_score(result);
+    CHECK(score.reason == "cap");
+    CHECK(score.seconds == doctest::Approx(5).epsilon(0.02));
+    std::istringstream in(result.record);
+    const auto record = kinetra::read_run_record(in, dotio::record_kind);
+    REQUIRE_FALSE(record.commands.empty());
+    CHECK(record.commands.front().line == "view " + std::string(dotio::agent_view));
+}
+
+TEST_CASE("the rules player outlives flee by half again on LEGENDARY over eight seeds") {
+    const std::vector<std::uint64_t> seeds{1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008};
+    const auto settings = dotio::agent_settings(seeds, 60, 4);
+    const auto flee = episodes(dotio::AgentPolicy::flee, dotio::Difficulty::legendary, seeds, 60, 4);
+    const auto rules = kinetra::run_episodes(
+        dotio::dotio_episodes(dotio::Difficulty::legendary, dotio::AgentPolicy::rules),
+        dotio::agent_policy(
+            dotio::AgentPolicy::rules,
+            dotio::read_rule_weights(file_text(std::string(DOTIO_AGENT_DIR) + "/weights-legendary.json"))),
+        settings);
+    CHECK(median_seconds(rules) > 1.5 * median_seconds(flee));
+    int kills = 0;
+    for (const auto &each : rules)
+        kills += dotio::agent_score(each).kills;
+    CHECK(kills > 0);
 }
