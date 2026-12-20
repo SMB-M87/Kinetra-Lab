@@ -361,3 +361,30 @@ TEST_CASE("an i4sim snapshot refuses a disruption that names nothing") {
     std::stringstream kind(broken);
     CHECK_THROWS_AS(i4sim::restored_snapshot(kind), std::runtime_error);
 }
+
+TEST_CASE("a snapshot taken between scheduled disruptions continues without applying the past ones again") {
+    const auto make = [] {
+        auto simulation = scene_named("factory");
+        simulation.schedule({{{i4sim::DisruptionKind::mover_failure, 1, true}, 0.2},
+                             {{i4sim::DisruptionKind::mover_failure, 1, false}, 0.4},
+                             {{i4sim::DisruptionKind::mover_failure, 1, true}, 0.9}});
+        simulation.set_workload(true);
+        simulation.run();
+        return simulation;
+    };
+    auto simulation = make();
+    while (simulation.time() < 0.6)
+        simulation.tick();
+    REQUIRE(simulation.disruptions().size() == 2);
+    std::stringstream stored;
+    i4sim::store_snapshot(stored, simulation);
+    auto restored = i4sim::restored_snapshot(stored);
+    restored.run();
+    while (simulation.time() < 1.2) {
+        simulation.tick();
+        restored.tick();
+    }
+    CHECK(simulation.disruptions().size() == 3);
+    CHECK(restored.disruptions() == simulation.disruptions());
+    CHECK(restored.fingerprint() == simulation.fingerprint());
+}

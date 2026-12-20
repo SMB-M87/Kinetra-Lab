@@ -6013,3 +6013,122 @@ TEST_CASE("a disruption too early for a window before it has no throughput to co
     CHECK_FALSE(recoveries[0].back_after);
     CHECK_FALSE(recoveries[0].ended);
 }
+
+TEST_CASE("scheduled disruptions apply in time order, ties in their written order, and a no-op is not kept") {
+    Simulation s(load_blueprint(i4sim::test::fixture_blueprint("test-environment")), 5);
+    s.schedule({{{DisruptionKind::mover_failure, 2, true}, 1.0},
+                {{DisruptionKind::mover_failure, 2, false}, 1.0},
+                {{DisruptionKind::mover_failure, 3, true}, 0.5},
+                {{DisruptionKind::mover_failure, 3, true}, 0.7}});
+    s.run();
+    while (s.time() < 1.5)
+        s.tick();
+    REQUIRE(s.disruptions().size() == 3);
+    CHECK(s.disruptions()[0].disruption == Disruption{DisruptionKind::mover_failure, 3, true});
+    CHECK(s.disruptions()[1].disruption == Disruption{DisruptionKind::mover_failure, 2, true});
+    CHECK(s.disruptions()[2].disruption == Disruption{DisruptionKind::mover_failure, 2, false});
+    CHECK(s.disruptions()[1].tick == s.disruptions()[2].tick);
+    CHECK(s.time_at(s.disruptions()[0].tick - 1) < 0.7);
+    CHECK_FALSE(s.disrupted(DisruptionKind::mover_failure, 2));
+    CHECK(s.disrupted(DisruptionKind::mover_failure, 3));
+}
+
+TEST_CASE("a disruption scheduled exactly on a tick boundary is applied at that boundary") {
+    Simulation s(load_blueprint(i4sim::test::fixture_blueprint("test-environment")), 5);
+    s.schedule({{{DisruptionKind::producer_stop, 0, true}, s.time_at(120)}});
+    s.run();
+    while (s.ticks() < 130)
+        s.tick();
+    REQUIRE(s.disruptions().size() == 1);
+    CHECK(s.disruptions()[0].tick == 121);
+}
+
+TEST_CASE("recovery's rates and back-after follow the trailing-window definition on the run's own finishes") {
+    Simulation s(load_blueprint(i4sim::test::blueprint_directory() / "3840x2400.json"), 5);
+    std::vector<ScheduledDisruption> schedule{{{DisruptionKind::mover_failure, 0, true}, 100}};
+    for (std::size_t p = 0; p < s.production().producers().size(); ++p) {
+        schedule.push_back({{DisruptionKind::producer_stop, p, true}, 90});
+        schedule.push_back({{DisruptionKind::producer_stop, p, false}, 150});
+    }
+    s.schedule(schedule);
+    s.run();
+    while (s.time() < 330)
+        s.tick();
+    std::vector<double> finished;
+    for (const auto &product : s.production().completed_products())
+        finished.push_back(s.time_at(product.finished));
+    std::ranges::sort(finished);
+    const auto in = [&finished](double from, double to) {
+        return double(std::ranges::count_if(finished, [&](double t) { return t > from && t <= to; }));
+    };
+    const double now = s.time();
+    const auto recoveries = i4sim::recoveries(s);
+    REQUIRE(recoveries.size() == s.production().producers().size() + 1);
+    bool some_back = false;
+    for (const auto &recovery : recoveries) {
+        const double start = recovery.start_seconds;
+        const double window = std::min(60.0, start);
+        CHECK(recovery.window_seconds == doctest::Approx(window));
+        const double before = in(start - window, start);
+        REQUIRE(before >= 5);
+        REQUIRE(recovery.before_per_minute);
+        CHECK(*recovery.before_per_minute == doctest::Approx(before * 60 / window));
+        REQUIRE(recovery.now_per_minute);
+        CHECK(*recovery.now_per_minute == doctest::Approx(in(now - window, now) * 60 / window));
+        std::vector<double> candidates{start + window};
+        for (const double t : finished)
+            if (t > start + window && t <= now)
+                candidates.push_back(t);
+        std::optional<double> expected;
+        for (const double t : candidates)
+            if (before > 0 && t <= now && in(t - window, t) >= 0.9 * before) {
+                expected = t - start;
+                break;
+            }
+        REQUIRE(recovery.back_after.has_value() == expected.has_value());
+        if (expected) {
+            some_back = true;
+            CHECK(*recovery.back_after == doctest::Approx(*expected));
+        }
+    }
+    CHECK(some_back);
+}
+
+TEST_CASE("a failure counts the product it strands and the product still finishes after the repair") {
+    Simulation s(load_blueprint(i4sim::test::fixture_blueprint("test-environment")), 5);
+    s.run();
+    std::optional<std::size_t> carrier;
+    while (!carrier && s.ticks() < 5000) {
+        s.tick();
+        for (std::size_t i = 0; i < s.fleet().movers.size(); ++i)
+            if (s.fleet().movers[i].product)
+                carrier = i;
+    }
+    REQUIRE(carrier);
+    const auto product = *s.fleet().movers[*carrier].product;
+    REQUIRE(s.disrupt({DisruptionKind::mover_failure, *carrier, true}));
+    CHECK(s.disruptions().back().delayed == 1);
+    for (int i = 0; i < 600; ++i)
+        s.tick();
+    CHECK(s.fleet().movers[*carrier].product == std::optional{product});
+    s.disrupt({DisruptionKind::mover_failure, *carrier, false});
+    const auto done = [&] {
+        return std::ranges::any_of(s.production().completed_products(),
+                                   [&](const auto &p) { return p.id == product; });
+    };
+    for (int i = 0; i < 60000 && !done(); ++i)
+        s.tick();
+    CHECK(done());
+
+    std::optional<std::size_t> busy;
+    for (int i = 0; i < 20000 && !busy; ++i) {
+        s.tick();
+        for (std::size_t p = 0; p < s.production().producers().size(); ++p)
+            if (s.production().producers()[p].queue.size() >= 2)
+                busy = p;
+    }
+    REQUIRE(busy);
+    const auto queued = s.production().producers()[*busy].queue.size();
+    REQUIRE(s.disrupt({DisruptionKind::producer_stop, *busy, true}));
+    CHECK(s.disruptions().back().delayed == queued);
+}
