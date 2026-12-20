@@ -18,7 +18,7 @@ The explain cards of everything Evo draws, as `card` blocks: Kinetra's [make_car
 
 ## The worlds
 
-Each world the launcher starts tests one thing; its card is the law of that world.
+Each world Evo starts tests one thing; its card is the law of that world.
 
 ```card id=evo.habitat.meadow
 title: Meadow
@@ -665,14 +665,14 @@ try: Drop food far from everyone and watch who comes.
 title: Fire tool
 what: A right click lights a cold hearth; dimmed in a world without camps.
 why: The hand gives the first fuel; after that the camp burns its own wood.
-try: In MEADOW WITH CAMPS, pick 2 and right-click a camp's hearth.
+try: In OPEN WORLD, pick 2 and right-click a camp's cold hearth.
 ```
 
 ```card id=evo.hand.stone
 title: Stone tool
 what: A right click gives the camp under it four stones; dimmed in a world without camps.
 why: A hearth, a hut and a kiln wait for stone; the hand shows what a camp does with it.
-try: In MEADOW WITH CAMPS, pick 3 and right-click a camp's ring.
+try: In OPEN WORLD, pick 3 and right-click a camp's ring.
 ```
 
 ```card id=evo.hand.drought
@@ -686,14 +686,14 @@ try: Pick 4, right-click, and watch the food thin out while the countdown runs.
 title: Hunters tool
 what: A right click releases a pack of three hunters within 2.5 units of the pointer.
 why: No more hunters walk in after them: the pack lives while it catches, then dies out.
-try: In MEADOW, pick 5, release a pack, and watch the grazers flee or fall.
+try: In OPEN WORLD, pick 5, release a pack, and watch the grazers flee or fall.
 ```
 
 ```card id=evo.hand.hunters_absent
 title: Hunters tool, dimmed
 what: Dimmed here: this world has no hunter to release. It was stored without a hunter founder.
 why: The hand releases copies of the world's hunter founder, or of one the program schooled.
-try: Open a MEADOW from the launcher: there, 5 releases a pack of three hunters.
+try: Start OPEN WORLD from the launcher: there, 5 releases a pack of three hunters.
 ```
 
 ```card id=evo.hand.food_button
@@ -707,14 +707,14 @@ try: Hold a finger far from everyone until its ring closes, then watch who finds
 title: Fire button
 what: Picks FIRE, as 2 does; then hold a finger still on a cold hearth to light it.
 why: FIRE works only in a settling world; elsewhere the button does nothing.
-try: In MEADOW WITH CAMPS, hold a finger on a camp's hearth until its ring closes.
+try: In OPEN WORLD, hold a finger on a camp's cold hearth until its ring closes.
 ```
 
 ```card id=evo.hand.stone_button
 title: Stone button
 what: Picks STONE, as 3 does; then hold a finger still on a camp to give it stone.
 why: STONE works only in a settling world; elsewhere the button does nothing.
-try: In MEADOW WITH CAMPS, hold a finger on a camp until its ring closes.
+try: In OPEN WORLD, hold a finger on a camp until its ring closes.
 ```
 
 ```card id=evo.hand.drought_button
@@ -1170,7 +1170,7 @@ try: Type a number into UPS.
 title: Habitats
 what: Back to the launcher's page of Evo's worlds, to start another.
 why: Each world tests one thing; comparing them is the point of the habitats.
-try: Start the maze after the meadow and compare who wins.
+try: Start RIVER after ONE LINE and compare where the line settles.
 ```
 
 ```card id=evo.settings.resume
