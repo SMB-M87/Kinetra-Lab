@@ -40,8 +40,9 @@ struct Live {
     int frame{};
     double fixed_seconds{};
 
-    Live(std::uint32_t seed_, Difficulty difficulty_)
-        : seed(seed_), difficulty(difficulty_), application(seed_, Balance(difficulty_)) {
+    Live(std::uint32_t chosen_seed, Difficulty chosen_difficulty)
+        : seed(chosen_seed), difficulty(chosen_difficulty),
+          application(chosen_seed, Balance(chosen_difficulty)) {
         application.simulation().set_after_death(AfterDeath::wait);
         camera.viewport = {1280, 800};
         camera.pixels_per_unit = 20;

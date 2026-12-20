@@ -502,7 +502,7 @@ std::optional<fs::path> save_download(const fs::path &folder, std::string_view f
         auto numbered = name.stem();
         numbered += "-" + std::to_string(copy);
         numbered += name.extension();
-        const auto path = folder / (copy == 1 ? name : numbered);
+        auto path = folder / (copy == 1 ? name : numbered);
         if (fs::exists(path, error))
             continue;
         std::ofstream out(path, std::ios::binary);

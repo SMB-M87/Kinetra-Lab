@@ -20,7 +20,7 @@ namespace dotio {
 inline constexpr std::string_view replay_kind = "dotio-replay";
 inline constexpr std::uint32_t replay_version = 1;
 inline constexpr std::uint64_t replay_checkpoint_ticks = Application::real_time_ups;
-inline constexpr std::uint64_t replay_longest_ticks = 20 * 60 * Application::real_time_ups;
+inline constexpr std::uint64_t replay_longest_ticks = std::uint64_t{20} * 60 * Application::real_time_ups;
 inline constexpr std::uint64_t replay_snapshot_ticks = 15 * Application::real_time_ups;
 inline constexpr std::size_t replay_frames_per_advance = 900;
 
