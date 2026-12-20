@@ -194,6 +194,86 @@ async function card_check() {
   return checks;
 }
 
+async function exit_check() {
+  const page = await context.newPage();
+  const view = { width: 1280, height: 800 };
+  await page.setViewportSize(view);
+  const errors = [];
+  page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
+  page.on('pageerror', (error) => errors.push(error.message));
+  const args = ['--variant', 'demo', '--seed', '42', '--frames', '100000'];
+  await page.goto(`${base}?${args.map((arg) => `arg=${encodeURIComponent(arg)}`).join('&')}`);
+  const drawn = () => page.evaluate(() => window.__smoke.frames);
+  const after_frames = async (count) => {
+    const target = (await drawn()) + count;
+    const deadline = Date.now() + 60000;
+    while ((await drawn()) < target && errors.length === 0 && Date.now() < deadline) await page.waitForTimeout(100);
+    return (await drawn()) >= target;
+  };
+  const column = async (x) => {
+    const png = (await page.screenshot({ clip: { x, y: 0, width: 1, height: view.height } })).toString('base64');
+    return page.evaluate(async (data) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${data}`;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context2d = canvas.getContext('2d');
+      context2d.drawImage(image, 0, 0);
+      return [...new Uint32Array(context2d.getImageData(0, 0, image.width, image.height).data.buffer)];
+    }, png);
+  };
+  const colors = async (clip) => {
+    const png = (await page.screenshot({ clip })).toString('base64');
+    return page.evaluate(async (data) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${data}`;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context2d = canvas.getContext('2d');
+      context2d.drawImage(image, 0, 0);
+      return new Set(new Uint32Array(context2d.getImageData(0, 0, image.width, image.height).data.buffer)).size;
+    }, png);
+  };
+  const checks = {};
+  await after_frames(30);
+  const lab_title = await page.title();
+  await page.mouse.move(view.width - 1, view.height - 1);
+  await page.focus('#canvas');
+  await page.keyboard.press('Control');
+  await after_frames(10);
+  const scale = Math.min(2, view.width / 228, view.height / 440);
+  const panel_left = view.width / 2 - (208 / 2) * scale;
+  const pixels = await column(Math.round(panel_left + 4 * scale));
+  const middle = Math.round(view.height / 2);
+  let bottom = middle;
+  while (bottom + 1 < pixels.length && pixels[bottom + 1] === pixels[middle]) bottom += 1;
+  const exit = { x: view.width / 2 + (176 - 208 / 2) * scale, y: bottom + 1 - (22 - 3) * scale };
+  await page.mouse.move(exit.x, exit.y);
+  await after_frames(3);
+  await page.mouse.click(exit.x, exit.y);
+  const running = await after_frames(30);
+  const menu_title = await page.title();
+  const menu_scale = Math.min(2, view.width / 480, view.height / 360);
+  const menu_exit = {
+    x: view.width - (12 + 110) * menu_scale,
+    y: 12 * menu_scale,
+    width: 110 * menu_scale,
+    height: 24 * menu_scale,
+  };
+  const exit_colors = await colors(menu_exit);
+  checks['exit: the lab ran'] = lab_title !== 'Launcher' ? 'ok' : 'the page opened on the menu';
+  checks['exit: EXIT lands in the menu'] =
+    running && menu_title === 'Launcher' ? 'ok' : `title ${menu_title}, ${running ? 'running' : 'the loop stopped'}`;
+  checks['exit: the menu shows no EXIT'] = exit_colors <= 4 ? 'ok' : `${exit_colors} colors where EXIT would be`;
+  checks['exit: no error'] = errors.length === 0 ? 'ok' : errors.join('; ');
+  await page.close();
+  return checks;
+}
+
 for (const [name, state] of Object.entries(await key_check())) {
   console.log(`${state === 'ok' ? 'PASS' : 'FAIL'} ${name}${state === 'ok' ? '' : `: ${state}`}`);
   rows.push(`| ${name} | ${state === 'ok' ? 'pass' : 'FAIL'} | | | |`);
@@ -201,6 +281,12 @@ for (const [name, state] of Object.entries(await key_check())) {
 }
 
 for (const [name, state] of Object.entries(await card_check())) {
+  console.log(`${state === 'ok' ? 'PASS' : 'FAIL'} ${name}${state === 'ok' ? '' : `: ${state}`}`);
+  rows.push(`| ${name} | ${state === 'ok' ? 'pass' : 'FAIL'} | | | |`);
+  failed ||= state !== 'ok';
+}
+
+for (const [name, state] of Object.entries(await exit_check())) {
   console.log(`${state === 'ok' ? 'PASS' : 'FAIL'} ${name}${state === 'ok' ? '' : `: ${state}`}`);
   rows.push(`| ${name} | ${state === 'ok' ? 'pass' : 'FAIL'} | | | |`);
   failed ||= state !== 'ok';
