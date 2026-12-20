@@ -2010,3 +2010,34 @@ TEST_CASE("Evo clicks for a press its settings toolbar takes, not for one on the
     CHECK(session->sounds()[0].effect.count == kinetra::sounds::ui::click().count);
     CHECK(session->sounds()[0].effect.tones[0].start_hz == kinetra::sounds::ui::click().tones[0].start_hz);
 }
+
+TEST_CASE(
+    "the hand's ring waits for a pointer: no green ring at the screen's corner before the mouse moves") {
+    kinetra::Runtime runtime("Evo presentation", 1280, 800);
+    runtime.reader().read_back(true);
+    auto session = evo::create_session(3, wanderers(1));
+    auto &application = session->application();
+    application.time().set_paused(true);
+    application.statistics = false;
+    kinetra::SyntheticInput input;
+    REQUIRE(runtime.poll(false));
+    session->advance(0, input.next_frame(), runtime.camera);
+    session->render(runtime);
+    REQUIRE(application.hand_tool == evo::HandTool::food);
+    REQUIRE(runtime.input().mouse.x == 0);
+    REQUIRE(runtime.input().mouse.y == 0);
+    const auto &frame = runtime.reader().frame();
+    const float scale = static_cast<float>(frame.width) / runtime.camera.viewport.x;
+    const auto corner = runtime.camera.screen_to_world({0, 0});
+    const float radius =
+        runtime.camera.world_to_screen(corner + Vec2{application.world().settings().hand_radius, 0}).x *
+        scale;
+    const kinetra::Color ring{0.45f, 0.85f, 0.30f};
+    int green = 0;
+    for (int y = 0; y <= static_cast<int>(radius) + 2; ++y)
+        for (int x = 0; x <= static_cast<int>(radius) + 2; ++x)
+            if (std::abs(kinetra::distance(Vec2{static_cast<float>(x), static_cast<float>(y)}, Vec2{}) -
+                         radius) < 2)
+                green += is_color(frame.pixel(x, y), ring) ? 1 : 0;
+    CHECK(green == 0);
+}
