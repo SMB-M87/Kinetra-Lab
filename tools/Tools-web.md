@@ -20,6 +20,8 @@ Then a key check (SMB-M87/Kinetra-Lab#728): Demo's Crossing runs on, the script 
 
 Then a card check (#937), in a 1920 x 1080 page whose menu has the layout of [launcher.png](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/launcher.png): each of the four cards of the application list shows its still (a rectangle of its picture has at least eight colors, where a card without its still has its flat fill), and on Demo's page, opened by a click on DEMO, the overlay of the card under the pointer plays its scene (the overlay's picture changes between frames). The rectangles are measured on that screenshot, so a change of `kinetra::MenuLayout` moves them.
 
+Then an exit check (#1158, #1159): on the web the program cannot end itself, so the script opens Demo's settings, clicks EXIT and passes when the title is *Launcher* again and the menu shows no EXIT of its own. The settings panel is drawn at 96 % opacity, so the paused scene shows through it: the script finds the panel's rows by its colour within ±16 per channel, clicks only after two equal readings of the panel's bottom and after a button lit under the pointer, and counts "no EXIT" only once the menu is drawn, with its left top-bar button at the mirrored spot. A pixel check over that panel must tolerate the scene behind it (SMB-M87/Kinetra-Lab#1161).
+
 With `--site` the folder is a packaged site, served from `index.html`, and three more checks follow: the manifest the page links loads with a name and icons, a service worker becomes active, and a reload with the network off draws its frames from the worker's cache.
 
 ```sh
