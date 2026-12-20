@@ -36,7 +36,14 @@ std::uint32_t seed_argument(const std::string &value) {
     return kinetra_lab::number_argument<std::uint32_t>(value, "Invalid seed");
 }
 
-const std::array<std::string, 4> variant_names{"demo", "dotio", "i4sim", "evo"};
+constexpr std::array<std::string_view, 4> variant_names{"demo", "dotio", "i4sim", "evo"};
+
+std::optional<launcher::Variant> variant_named(std::string_view value) {
+    for (std::size_t i = 0; i < variant_names.size(); ++i)
+        if (variant_names[i] == value)
+            return static_cast<launcher::Variant>(i);
+    return std::nullopt;
+}
 
 constexpr int broken_scene = 2;
 
@@ -82,16 +89,8 @@ int main(int argc, char **argv) {
         for (std::size_t i = 1; i < arguments.size(); ++i) {
             const std::string &option = arguments[i];
             if (option == "--variant" && i + 1 < arguments.size()) {
-                const std::string &value = arguments[++i];
-                if (value == "demo")
-                    initial_variant = launcher::Variant::demo;
-                else if (value == "dotio")
-                    initial_variant = launcher::Variant::dotio;
-                else if (value == "i4sim")
-                    initial_variant = launcher::Variant::i4sim;
-                else if (value == "evo")
-                    initial_variant = launcher::Variant::evo;
-                else
+                initial_variant = variant_named(arguments[++i]);
+                if (!initial_variant)
                     throw std::invalid_argument("Variant must be demo, dotio, i4sim or evo");
             } else if (option == "--difficulty" && i + 1 < arguments.size()) {
                 options.dotio_difficulty = dotio::difficulty_index(arguments[++i]);
@@ -147,15 +146,16 @@ int main(int argc, char **argv) {
                 dotio::saved_difficulty(*options.store).value_or(options.dotio_difficulty);
         options.seed = seed ? *seed : std::random_device{}();
         kinetra_lab::RunLog run_log(log_options, "launcher", options.seed, std::cerr);
-        run_log.log().info(
-            "launcher.run", "configuration",
-            {{"variant",
-              initial_variant ? variant_names.at(static_cast<std::size_t>(*initial_variant)) : std::string()},
-             {"agents", options.agents},
-             {"difficulty", options.dotio_difficulty},
-             {"scenario", options.demo_scenario},
-             {"scene", scene.value_or(std::string())},
-             {"frames", frame_limit}});
+        const std::string_view variant = initial_variant
+                                             ? variant_names.at(static_cast<std::size_t>(*initial_variant))
+                                             : std::string_view();
+        run_log.log().info("launcher.run", "configuration",
+                           {{"variant", std::string(variant)},
+                            {"agents", options.agents},
+                            {"difficulty", options.dotio_difficulty},
+                            {"scenario", options.demo_scenario},
+                            {"scene", scene.value_or(std::string())},
+                            {"frames", frame_limit}});
         options.log = &run_log.log();
         kinetra::Runtime runtime{std::string(kinetra::launcher_window_title), kinetra_lab::window_width,
                                  kinetra_lab::window_height, &run_log.log()};
