@@ -470,7 +470,45 @@ fs::path data_folder() {
     return data_folder(on_windows(), environment_variable);
 }
 
-fs::path downloads_folder(bool windows, const EnvironmentVariable &variable) {
+std::optional<fs::path> user_dirs_download(std::string_view user_dirs, const fs::path &home) {
+    constexpr std::string_view key = "XDG_DOWNLOAD_DIR=\"";
+    std::optional<fs::path> found;
+    while (!user_dirs.empty()) {
+        const auto end = user_dirs.find('\n');
+        auto line = user_dirs.substr(0, end);
+        user_dirs = end == std::string_view::npos ? std::string_view{} : user_dirs.substr(end + 1);
+        line.remove_prefix(std::min(line.find_first_not_of(" \t"), line.size()));
+        if (!line.starts_with(key))
+            continue;
+        line.remove_prefix(key.size());
+        std::string value;
+        bool closed = false;
+        for (std::size_t at = 0; at < line.size(); ++at) {
+            if (line[at] == '"') {
+                closed = true;
+                break;
+            }
+            if (line[at] == '\\' && at + 1 < line.size())
+                ++at;
+            value += line[at];
+        }
+        if (!closed)
+            continue;
+        constexpr std::string_view home_word = "$HOME";
+        if (value.starts_with(home_word) &&
+            (value.size() == home_word.size() || value[home_word.size()] == '/')) {
+            if (home.empty())
+                continue;
+            const auto rest = std::string_view(value).substr(home_word.size());
+            found = rest.size() <= 1 ? home : home / utf8_path(rest.substr(1));
+        } else if (value.starts_with('/')) {
+            found = utf8_path(value);
+        }
+    }
+    return found;
+}
+
+fs::path downloads_folder(bool windows, const EnvironmentVariable &variable, const TextOfFile &text_of) {
     const auto named = [&variable](const char *name) -> std::optional<std::string> {
         auto value = variable(name);
         if (value && value->empty())
@@ -483,12 +521,23 @@ fs::path downloads_folder(bool windows, const EnvironmentVariable &variable) {
     }
     if (const auto chosen = named("XDG_DOWNLOAD_DIR"); chosen && chosen->front() == '/')
         return utf8_path(*chosen);
-    const auto home = named("HOME");
-    return home ? utf8_path(*home) / "Downloads" : fs::path{};
+    const auto home_text = named("HOME");
+    const fs::path home = home_text ? utf8_path(*home_text) : fs::path{};
+    fs::path config;
+    if (const auto config_home = named("XDG_CONFIG_HOME"); config_home && config_home->front() == '/')
+        config = utf8_path(*config_home);
+    else if (!home.empty())
+        config = home / ".config";
+    if (!config.empty())
+        if (const auto user_dirs = text_of(config / "user-dirs.dirs"))
+            if (auto chosen = user_dirs_download(*user_dirs, home))
+                return *chosen;
+    return home.empty() ? fs::path{} : home / "Downloads";
 }
 
 fs::path downloads_folder() {
-    return downloads_folder(on_windows(), environment_variable);
+    return downloads_folder(on_windows(), environment_variable,
+                            [](const fs::path &path) { return read_text_file(path, 64 * 1024); });
 }
 
 std::optional<fs::path> save_download(const fs::path &folder, std::string_view file_name,
