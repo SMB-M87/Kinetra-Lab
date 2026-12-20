@@ -382,3 +382,83 @@ TEST_CASE("a scenario closes an aisle by position or cell and rushes a product b
                          doctest::Contains("names no aisle on free floor"), std::runtime_error);
     std::filesystem::remove_all(dir);
 }
+
+TEST_CASE("a mover inside a closed aisle cannot be sent to another cell of that aisle") {
+    auto s = warmed(3, 0);
+    const auto &floor = s.floor_plan();
+    const auto &grid = floor.grid();
+    std::optional<std::size_t> mover, aisle;
+    for (std::size_t i = 0; i < s.fleet().movers.size() && !mover; ++i) {
+        const int cell = grid.cell(s.fleet().movers[i].body.position);
+        if (floor.aisle_origin(cell) && floor.aisle_cells(cell).size() > 1) {
+            mover = i;
+            aisle = std::size_t(cell);
+        }
+    }
+    REQUIRE(mover);
+    REQUIRE(s.disrupt({DisruptionKind::aisle_block, *aisle, true}));
+    REQUIRE(inside(s, *mover, *aisle));
+    for (const int cell : floor.aisle_cells(int(*aisle))) {
+        if (cell == int(*aisle))
+            continue;
+        CAPTURE(cell);
+        CHECK(s.move_to(*mover, grid.center(cell)).rejection == GoalRejection::aisle_closed);
+    }
+}
+
+TEST_CASE("a closed aisle keeps its routing cost from the first moment after a restore") {
+    Simulation s(test_floor(), 7);
+    s.run();
+    for (int i = 0; i < 600; ++i)
+        s.tick();
+    const auto aisle = busiest_aisle(s);
+    REQUIRE(s.disrupt({DisruptionKind::aisle_block, aisle, true}));
+    s.tick();
+    std::stringstream stored;
+    s.store(stored);
+    auto again = Simulation::restored(stored);
+    for (const int cell : s.floor_plan().aisle_cells(int(aisle))) {
+        CAPTURE(cell);
+        CHECK(again.floor_plan().grid().weight(cell) == doctest::Approx(s.floor_plan().grid().weight(cell)));
+        CHECK(again.floor_plan().grid().weight(cell) >= detail::FloorPlan::closed_weight);
+    }
+}
+
+TEST_CASE("an aisle closed, then opened, with another closed, restores to the same closed set") {
+    auto s = warmed(3, 20);
+    const auto first = free_cell(s);
+    const auto cells = s.floor_plan().aisle_cells(int(first));
+    std::optional<std::size_t> second;
+    for (int id = 0; id < s.floor_plan().grid().width() * s.floor_plan().grid().height() && !second; ++id) {
+        if (!s.floor_plan().aisle_origin(id))
+            continue;
+        const auto other = s.floor_plan().aisle_cells(id);
+        if (std::ranges::none_of(other, [&](int c) { return std::ranges::find(cells, c) != cells.end(); }))
+            second = std::size_t(id);
+    }
+    REQUIRE(second);
+    REQUIRE(s.disrupt({DisruptionKind::aisle_block, first, true}));
+    s.tick();
+    REQUIRE(s.disrupt({DisruptionKind::aisle_block, *second, true}));
+    s.tick();
+    REQUIRE(s.disrupt({DisruptionKind::aisle_block, first, false}));
+    s.tick();
+    std::stringstream stored;
+    s.store(stored);
+    const auto again = Simulation::restored(stored);
+    CHECK(again.floor_plan().closed_aisles() == std::vector<int>{int(*second)});
+    CHECK_FALSE(again.disrupted(DisruptionKind::aisle_block, first));
+    for (const int cell : cells)
+        CHECK_FALSE(again.floor_plan().closed_cell(cell));
+}
+
+TEST_CASE("a finished product cannot be rushed and nothing is recorded") {
+    auto s = warmed(5, 0);
+    for (int i = 0; i < 40000 && s.production().completed_products().empty(); ++i)
+        s.tick();
+    REQUIRE_FALSE(s.production().completed_products().empty());
+    const auto done = s.production().completed_products().front().id;
+    const auto before = s.disruptions().size();
+    CHECK_FALSE(s.disrupt({DisruptionKind::rush_order, done, true}));
+    CHECK(s.disruptions().size() == before);
+}
