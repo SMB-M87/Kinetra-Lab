@@ -18,9 +18,12 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace dotio {
+
+static_assert(agent_cap_seconds * Application::real_time_ups <= replay_longest_ticks);
 
 namespace {
 
@@ -71,9 +74,12 @@ kinetra::EpisodeFactory dotio_episodes(Difficulty difficulty, AgentPolicy policy
 
 kinetra::EpisodeSettings agent_settings(std::span<const std::uint64_t> seeds, double cap_seconds,
                                         unsigned jobs, std::uint64_t decision_ticks) {
-    if (!(cap_seconds > 0) || cap_seconds > double(agent_cap_seconds))
-        throw std::invalid_argument("An episode's cap is more than 0 and at most " +
-                                    std::to_string(agent_cap_seconds) + " seconds");
+    if (!(cap_seconds * double(Application::real_time_ups) >= 1))
+        throw std::invalid_argument("An episode's cap is one tick or more: 1/" +
+                                    std::to_string(Application::real_time_ups) + " of a second");
+    if (cap_seconds > double(agent_cap_seconds))
+        throw std::invalid_argument("An episode's cap is at most " + std::to_string(agent_cap_seconds) +
+                                    " seconds, the longest run a replay holds");
     return {.seeds = {seeds.begin(), seeds.end()},
             .tick_cap = static_cast<std::uint64_t>(cap_seconds * double(Application::real_time_ups)),
             .decision_ticks = decision_ticks,
@@ -134,7 +140,7 @@ kinetra::ControlValue score_summary(std::span<const AgentScore> scores, AgentPol
                                   {"worst_seed", worst->seed}};
 }
 
-std::optional<std::string> watchable_replay(const kinetra::EpisodeResult &result, Difficulty difficulty) {
+std::string watchable_replay(const kinetra::EpisodeResult &result, Difficulty difficulty) {
     std::istringstream in(result.record);
     const auto record = kinetra::read_run_record(in, record_kind);
     const auto seed = dotio_seed(result.seed);
@@ -154,7 +160,12 @@ std::optional<std::string> watchable_replay(const kinetra::EpisodeResult &result
                                        .tick = [&run] { return run.ticks(); },
                                        .fingerprint = [&run] { return run.fingerprint(); }};
     kinetra::replay(record, target, {.stop_at_divergence = false});
-    return recorder.finish(live, "");
+    auto text = recorder.finish(live, "");
+    if (!text)
+        throw std::runtime_error("No replay of seed " + std::to_string(result.seed) + ": " +
+                                 (recorder.why_dropped().empty() ? std::string("the episode ran no frame")
+                                                                 : recorder.why_dropped()));
+    return std::move(*text);
 }
 
 }

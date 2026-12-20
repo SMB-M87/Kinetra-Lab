@@ -170,9 +170,7 @@ TEST_CASE("an agent's episode record fixes the view and replays to the same fing
 
 TEST_CASE("the replay of an episode opens in Dotio's replay window and plays to its end") {
     const auto result = episodes(dotio::AgentPolicy::rules, dotio::Difficulty::legendary, {1005}, 20).front();
-    const auto text = dotio::watchable_replay(result, dotio::Difficulty::legendary);
-    REQUIRE(text);
-    auto opening = dotio::open_replay(*text);
+    auto opening = dotio::open_replay(dotio::watchable_replay(result, dotio::Difficulty::legendary));
     REQUIRE(opening.replay);
     CHECK(opening.replay->seed == 1005);
     CHECK(opening.replay->difficulty == dotio::Difficulty::legendary);
@@ -324,7 +322,6 @@ TEST_CASE("a capped episode scores as the cap, and one that died keeps its reaso
     CHECK(score.capped);
     CHECK(score.seconds == doctest::Approx(10));
     CHECK(score.kills == 3);
-    CHECK(score.counts);
     CHECK(score.ticks == 600);
 
     kinetra::EpisodeResult died{.seed = 8};
@@ -379,6 +376,7 @@ TEST_CASE("a capped episode runs to the cap, and its record opens with the view"
     const auto score = dotio::agent_score(result);
     CHECK(score.reason == "cap");
     CHECK(score.seconds == doctest::Approx(5).epsilon(0.02));
+    CHECK(score.counts);
     std::istringstream in(result.record);
     const auto record = kinetra::read_run_record(in, dotio::record_kind);
     REQUIRE_FALSE(record.commands.empty());
@@ -400,4 +398,27 @@ TEST_CASE("the rules player outlives flee by half again on LEGENDARY over eight 
     for (const auto &each : rules)
         kills += dotio::agent_score(each).kills;
     CHECK(kills > 0);
+}
+
+TEST_CASE("a cap under one tick or past what a replay holds is refused with its own reason") {
+    const std::vector<std::uint64_t> seeds{3};
+    CHECK(dotio::agent_settings(seeds, 0.02, 1).tick_cap == 1);
+    CHECK_THROWS_WITH_AS(dotio::agent_settings(seeds, 0.001, 1), doctest::Contains("one tick or more"),
+                         std::invalid_argument);
+    CHECK_THROWS_WITH_AS(dotio::agent_settings(seeds, 0, 1), doctest::Contains("one tick or more"),
+                         std::invalid_argument);
+    CHECK_THROWS_WITH_AS(dotio::agent_settings(seeds, 1200.01, 1), doctest::Contains("a replay holds"),
+                         std::invalid_argument);
+    CHECK(dotio::agent_settings(seeds, double(dotio::agent_cap_seconds), 1).tick_cap <=
+          dotio::replay_longest_ticks);
+}
+
+TEST_CASE("a replay that cannot be made is an error that names the seed") {
+    kinetra::RunRecord header{
+        .kind = std::string(dotio::record_kind), .version = dotio::record_version, .seed = 1005};
+    std::ostringstream out;
+    kinetra::write_run_record(out, header);
+    const kinetra::EpisodeResult empty{.seed = 1005, .record = out.str()};
+    CHECK_THROWS_WITH_AS(dotio::watchable_replay(empty, dotio::Difficulty::legendary),
+                         doctest::Contains("No replay of seed 1005"), std::runtime_error);
 }

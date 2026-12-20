@@ -99,6 +99,6 @@ AgentScore agent_score(const kinetra::EpisodeResult &result);
 kinetra::ControlValue score_value(const AgentScore &score, AgentPolicy policy, Difficulty difficulty);
 kinetra::ControlValue score_summary(std::span<const AgentScore> scores, AgentPolicy policy,
                                     Difficulty difficulty, double cap_seconds);
-std::optional<std::string> watchable_replay(const kinetra::EpisodeResult &result, Difficulty difficulty);
+std::string watchable_replay(const kinetra::EpisodeResult &result, Difficulty difficulty);
 
 }

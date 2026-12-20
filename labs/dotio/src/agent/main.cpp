@@ -102,13 +102,8 @@ std::string named(const Options &options, std::string_view part) {
 
 void write_watchable(const std::filesystem::path &folder, const Options &options,
                      const kinetra::EpisodeResult &result, std::string_view which) {
-    const auto replay = dotio::watchable_replay(result, options.difficulty);
-    const auto name = named(options, std::string(which) + '-' + std::to_string(result.seed) + ".txt");
-    if (!replay) {
-        std::cerr << "No replay of seed " << result.seed << " (" << which << ")\n";
-        return;
-    }
-    write_text(folder / name, *replay);
+    write_text(folder / named(options, std::string(which) + '-' + std::to_string(result.seed) + ".txt"),
+               dotio::watchable_replay(result, options.difficulty));
 }
 
 int run(const Options &options) {
