@@ -28,6 +28,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -57,6 +58,115 @@ std::vector<kinetra::SettingsRow> settings_panel_rows(bool &statistics, bool &de
 namespace {
 using namespace kinetra;
 namespace ui = kinetra::ui;
+
+ui::Rect sketch_ring(Vec2 center, float radius) {
+    return {{center.x - radius, center.y - radius}, {2 * radius, 2 * radius}};
+}
+
+void sketch_text(Runtime &runtime, std::string_view text, Vec2 at, Color color) {
+    const auto &theme = ui::overlay_theme(runtime);
+    ui::draw_text(runtime, theme, ui::TextRole::body, text, at, 1, color);
+}
+
+ui::Rect sketch_button(Runtime &runtime, Vec2 corner, std::string_view text, bool lit, float width = 0) {
+    const auto &theme = ui::overlay_theme(runtime);
+    const float w = width > 0 ? width : ui::text_width(theme, ui::TextRole::body, text) + 20;
+    const ui::Rect rect{corner, {w, 30}};
+    ui::draw_text_button(runtime, theme, rect, text, 1, lit);
+    return rect;
+}
+
+void sketch_panel(Runtime &runtime, ui::Rect rect) {
+    ui::draw_frame(runtime, rect, ui::panel_frame(ui::overlay_theme(runtime)), 1);
+}
+
+void sketch_mark(Runtime &runtime, Vec2 at, float radius, Color color, float width = 3) {
+    ui::draw_frame(runtime, sketch_ring(at, radius), {{0, 0, 0, 0}, color, width, radius}, 1);
+}
+
+void sketch_recovery(Runtime &runtime, Vec2 viewport, std::string_view what) {
+    const auto &colors = ui::overlay_theme(runtime).colors;
+    const float width = std::min(300.f, viewport.x - 16);
+    const ui::Rect box{{viewport.x - width - 8, 44}, {width, 104}};
+    sketch_panel(runtime, box);
+    const float x = box.left() + 10;
+    sketch_text(runtime, "RECOVERY", {x, box.top() + 10}, colors.bright);
+    sketch_text(runtime, what, {x, box.top() + 32}, colors.danger);
+    sketch_text(runtime, "THROUGHPUT 71% OF BEFORE", {x, box.top() + 52}, colors.warning);
+    sketch_text(runtime, "BACK IN --   LATE 6   LOST 0", {x, box.top() + 72}, colors.text);
+}
+
+void draw_sketch(Runtime &runtime, const Simulation &simulation) {
+    const char *which = std::getenv("I4SIM_SKETCH");
+    if (!which)
+        return;
+    const auto &colors = ui::overlay_theme(runtime).colors;
+    const Vec2 viewport = runtime.camera.viewport;
+    const bool phone = viewport.x < viewport.y;
+    const auto screen = [&runtime](Vec2 world) { return runtime.camera.world_to_screen(flip_y(world)); };
+    const auto &movers = simulation.fleet().movers;
+    const auto on_screen = [&](Vec2 p) {
+        return p.x > 40 && p.x < viewport.x - 40 && p.y > 170 && p.y < viewport.y - 140;
+    };
+    std::vector<Vec2> visible;
+    for (const auto &m : movers)
+        if (on_screen(screen(m.body.position)))
+            visible.push_back(screen(m.body.position));
+    const Vec2 broken = visible.size() > 0 ? visible[0] : viewport / 2.f;
+    const Vec2 chosen = visible.size() > 2 ? visible[2] : viewport / 3.f;
+    const float ring = std::max(10.f, runtime.camera.pixels_per_unit * movers.front().body.radius * 1.6f);
+    const std::string mode = which;
+    if (mode == "a") {
+        sketch_mark(runtime, broken, ring, colors.danger, 4);
+        sketch_text(runtime, "X", {broken.x - 4, broken.y - 5}, colors.danger);
+        sketch_mark(runtime, chosen, ring, colors.accent, 3);
+        const float chip_x = std::min(chosen.x + ring + 6, viewport.x - 170);
+        const auto chip = sketch_button(runtime, {chip_x, chosen.y - 15}, "B  BREAK MOVER", true);
+        sketch_button(runtime, {chip.left(), chip.bottom() + 4}, "SHIFT B  BLOCK AISLE", false);
+        sketch_text(runtime, phone ? "TAP A MOVER, AISLE OR PRODUCER" : "CLICK OR TAP A MOVER, AISLE OR PRODUCER;",
+                    {12, phone ? 160.f : 50.f}, colors.bright);
+        sketch_text(runtime, phone ? "THEN TAP ITS CHIP" : "B (OR ITS CHIP) BREAKS IT, B AGAIN REPAIRS",
+                    {12, phone ? 180.f : 70.f}, colors.text);
+        sketch_recovery(runtime, viewport, "MOVER 4 FAILED  0:42 AGO");
+        return;
+    }
+    if (mode == "b") {
+        const auto report = report_button_rect();
+        const auto button = sketch_button(runtime, {report.right() + 8, report.top()}, "X  DISRUPT", true);
+        const float width = phone ? viewport.x - 16 : 240;
+        const float left = phone ? 8 : button.left();
+        const ui::Rect menu{{left, button.bottom() + 6}, {width, 4 * 36 + 16}};
+        sketch_panel(runtime, menu);
+        const char *rows[] = {"1  BREAK A MOVER", "2  BLOCK AN AISLE", "3  STOP A PRODUCER", "4  RUSH ORDER"};
+        for (int i = 0; i < 4; ++i)
+            sketch_button(runtime, {menu.left() + 8, menu.top() + 8 + 36 * float(i)}, rows[i], i == 0, width - 16);
+        const ui::Rect banner{{viewport.x / 2 - std::min(190.f, viewport.x / 2 - 8), viewport.y - 200},
+                              {std::min(380.f, viewport.x - 16), 30}};
+        sketch_panel(runtime, banner);
+        sketch_text(runtime, "TAP A MOVER TO BREAK IT   ESC CANCELS", {banner.left() + 10, banner.top() + 10},
+                    colors.warning);
+        sketch_mark(runtime, chosen, ring, colors.warning, 3);
+        sketch_mark(runtime, broken, ring, colors.danger, 4);
+        if (!phone)
+            sketch_recovery(runtime, viewport, "MOVER 4 FAILED  0:42 AGO");
+        return;
+    }
+    const char *rows[] = {"7  BREAK A MOVER", "8  BLOCK AN AISLE", "9  STOP A PRODUCER", "0  RUSH ORDER"};
+    if (phone) {
+        const float w = (viewport.x - 24) / 2;
+        for (int i = 0; i < 4; ++i)
+            sketch_button(runtime, {8 + (w + 8) * float(i % 2), viewport.y - 230 + 36 * float(i / 2)}, rows[i],
+                          i == 0, w);
+    } else {
+        const float w = 200;
+        for (int i = 0; i < 4; ++i)
+            sketch_button(runtime, {viewport.x - w - 8, viewport.y - 4 * 36 - 60 + 36 * float(i)}, rows[i], i == 0,
+                          w);
+    }
+    sketch_mark(runtime, broken, ring, colors.danger, 4);
+    sketch_text(runtime, "THE RUN PICKS THE TARGET FROM ITS SEED", {12, phone ? 160.f : 50.f}, colors.text);
+    sketch_recovery(runtime, viewport, "MOVER 4 FAILED  0:42 AGO");
+}
 
 const SettingsCards settings_cards =
     kinetra::SettingsCards{.panel = "i4sim.settings.panel",
@@ -137,6 +247,7 @@ class FactorySession final : public kinetra_lab::Session {
         if (!settings_.visible() && !report_screen_)
             draw_report_button(runtime, report_lit_);
         ui_frame(guide_.shown_input(), runtime.camera, 0, &runtime);
+        draw_sketch(runtime, simulation);
         runtime.end();
     }
 

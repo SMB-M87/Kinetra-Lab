@@ -149,6 +149,30 @@ int main(int argc, char **argv) {
             capture::write_stills(argv[2], std::vector<std::string>(argv + 3, argv + argc));
             return EXIT_SUCCESS;
         }
+        if (mode == "--sketch") {
+            const std::filesystem::path output = argv[2];
+            std::filesystem::create_directories(output);
+            const std::pair<const char *, std::pair<int, int>> sizes[] = {{"web", {1280, 800}},
+                                                                          {"phone", {390, 844}}};
+            for (const char *variant : {"a", "b", "c"})
+                for (const auto &[size_name, size] : sizes) {
+                    kinetra::Runtime runtime("Kinetra capture", size.first, size.second);
+                    runtime.pacer().limit_frames(false);
+                    runtime.pacer().fix_frame_times(capture::Stage::step_seconds);
+                    runtime.poll(false);
+                    capture::Stage stage(runtime, output,
+                                         std::string("sketch-") + variant + "-" + size_name);
+                    unsetenv("I4SIM_SKETCH");
+                    stage.start_i4sim("3840x2400.json");
+                    stage.press(kinetra::Key::space);
+                    stage.wait(12);
+                    stage.press(kinetra::Key::f);
+                    stage.wait(0.5);
+                    setenv("I4SIM_SKETCH", variant, 1);
+                    stage.shot();
+                }
+            return EXIT_SUCCESS;
+        }
         int first = 1;
         auto vision = kinetra::ColorVision::normal;
         if (mode == "--color-vision") {
